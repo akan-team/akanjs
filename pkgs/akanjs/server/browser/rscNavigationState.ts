@@ -48,7 +48,6 @@ export type AkanSegmentPatchFailureReason =
   | "stale"
   | "unsupported-suffix"
   | "decode-error"
-  | "outlet-missing"
   | "redirect-in-patch"
   | "error-in-patch"
   | "head-unsafe"

@@ -1,4 +1,3 @@
-import { AkanError } from "../../base/akanError";
 import * as LateTexts from "../../client/lateTexts";
 import { type FlightRowPass, flightRowPassOf, flightRowsEndWatcher } from "../shared/flightRowReader";
 import { AKAN_RSC_DICTIONARY_HEADER, readAkanRouterStateResponseHeader } from "../shared/routeState";
@@ -8,7 +7,6 @@ import { normalizeHref } from "./rscClientCache";
 import { chunkRecorderOf } from "./rscClientChunks";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { validateRscPatchForGuardedCommit } from "./rscClientPatch";
-import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { loadLaterDictionaries } from "./rscLateDictionary";
 import { forgetMove } from "./rscLoadingMove";
 import { RscFetchFailed } from "./rscMoveErrors";
@@ -95,16 +93,12 @@ export const fetchRscPage = async (
         createThenable: thenableOf,
         navId: asked.navId,
         getCurrentNavId: () => requests.navId,
-        getHeadSnapshotPatchFailureReason: getAkanHeadSnapshotPatchFailureReason,
       }),
       dictionaryReady,
     ]);
     if (patchResult.status !== "patched")
       return fetchRscPage(navigation, href, { ...asked, prefetched: undefined, sendRouterState: false });
-    const { tree, patchedNode, outletKey, headSnapshot } = patchResult;
-    if (!headSnapshot)
-      throw new AkanError("invalidRscResponse", "[rscClient] validated RSC patch is missing a head snapshot");
-    return { type: "patched", tree, patchedNode, patch: answer.patch, outletKey, headSnapshot };
+    return { ...patchResult, type: "patched", patch: answer.patch };
   }
   const stream = getRscPayloadStream(response);
   if (!stream) throw new RscFetchFailed(res.status);

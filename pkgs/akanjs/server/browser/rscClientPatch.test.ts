@@ -1,4 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import type { ReactNode } from "react";
+import { readRscRoutePatch, subscribeRscRoutePatch } from "../../client/rscRoutePatch";
 import { joinBytes, rowShapedText, streamOfChunks, textRow } from "../shared/flightRows.fixture";
 import {
   AKAN_RSC_RESPONSE_STATE_HEADER,
@@ -7,7 +9,12 @@ import {
   encodeAkanRouterState,
 } from "../shared/routeState";
 import { RSC_CONTENT_TYPE } from "../shared/rscHttp";
-import { validateRscPatchForGuardedCommit, validateRscSegmentPatch } from "./rscClientPatch";
+import {
+  commitRscPatch,
+  type RscPatchedResult,
+  validateRscPatchForGuardedCommit,
+  validateRscSegmentPatch,
+} from "./rscClientPatch";
 import { makePatch, makeRouterState, makeTreeOf } from "./rscNavigation.fixture";
 
 //? RSDW's browser client reads `__webpack_require__.u` as its module loads.
@@ -79,12 +86,11 @@ describe("rscClient patch fallback flow", () => {
     expect(result).toEqual({ status: "rejected", reason: "decode-error" });
   });
 
-  test("rejects guarded patch commits when the target outlet is not mounted", async () => {
+  test("accepts guarded patch commits when metadata is head-safe", async () => {
     const currentState = makeRouterState("https://example.test/docs/intro", "/docs/intro");
     const targetState = makeRouterState("https://example.test/docs/api", "/docs/api");
     const currentTree = makeTreeOf(currentState, "intro");
     const response = patchResponse("patch flight", targetState);
-
     const result = await validateRscPatchForGuardedCommit({
       href: targetState.href,
       response,
@@ -93,72 +99,34 @@ describe("rscClient patch fallback flow", () => {
       createThenable: (rows) => new Response(rows()).text().then(() => "api"),
     });
 
-    expect(result).toEqual({ status: "rejected", reason: "outlet-missing" });
+    expect(result.status).toBe("patched");
+    if (result.status !== "patched") return;
+    expect(result.patchedNode.segment.key).toBe("page:/docs/api:2");
+    expect(result.outletKey).toBe("slot:layout:/docs:1:2");
+    expect(result.headSnapshot).toEqual(makeHeadSnapshot());
+    await expect(result.patchedNode.thenable).resolves.toBe("api");
   });
 
-  test("accepts guarded patch commits when metadata is head-safe and the outlet is mounted", async () => {
-    const currentState = makeRouterState("https://example.test/docs/intro", "/docs/intro");
-    const targetState = makeRouterState("https://example.test/docs/api", "/docs/api");
-    const currentTree = makeTreeOf(currentState, "intro");
-    const response = patchResponse("patch flight", targetState);
-    globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__ = {
-      entries: new Map(),
-      listeners: new Map([["slot:layout:/docs:1:2", new Set([() => {}])]]),
-      drawn: new Map(),
-      drawWaiters: new WeakMap(),
-    };
-
-    try {
-      const result = await validateRscPatchForGuardedCommit({
-        href: targetState.href,
-        response,
-        patch: { ...makePatch("/docs/api"), headSafe: true, headSnapshot: makeHeadSnapshot() },
-        currentTree,
-        createThenable: (rows) => new Response(rows()).text().then(() => "api"),
-      });
-
-      expect(result.status).toBe("patched");
-      if (result.status !== "patched") return;
-      expect(result.patchedNode.segment.key).toBe("page:/docs/api:2");
-      expect(result.outletKey).toBe("slot:layout:/docs:1:2");
-      expect(result.headSnapshot).toEqual(makeHeadSnapshot());
-      await expect(result.patchedNode.thenable).resolves.toBe("api");
-    } finally {
-      delete globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__;
-    }
-  });
-
-  test("accepts guarded same-route searchParams patch commits when the page outlet is mounted", async () => {
+  test("accepts guarded same-route searchParams patch commits", async () => {
     const currentState = makeRouterState("https://example.test/docs?page=1", "/docs");
     const targetState = makeRouterState("https://example.test/docs?page=2", "/docs");
     const currentTree = makeTreeOf(currentState, "page 1");
     const response = patchResponse("patch flight", targetState);
-    globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__ = {
-      entries: new Map(),
-      listeners: new Map([["slot:layout:/docs:1:2", new Set([() => {}])]]),
-      drawn: new Map(),
-      drawWaiters: new WeakMap(),
-    };
+    const result = await validateRscPatchForGuardedCommit({
+      href: targetState.href,
+      response,
+      patch: { ...makePatch("/docs"), headSafe: true, headSnapshot: makeHeadSnapshot("Docs page 2") },
+      currentTree,
+      createThenable: (rows) => new Response(rows()).text().then(() => "page 2"),
+    });
 
-    try {
-      const result = await validateRscPatchForGuardedCommit({
-        href: targetState.href,
-        response,
-        patch: { ...makePatch("/docs"), headSafe: true, headSnapshot: makeHeadSnapshot("Docs page 2") },
-        currentTree,
-        createThenable: (rows) => new Response(rows()).text().then(() => "page 2"),
-      });
-
-      expect(result.status).toBe("patched");
-      if (result.status !== "patched") return;
-      expect(result.patchedNode.segment.key).toBe("page:/docs:2");
-      expect(result.patchedNode.href).toBe("https://example.test/docs?page=2");
-      expect(result.outletKey).toBe("slot:layout:/docs:1:2");
-      expect(result.headSnapshot).toEqual(makeHeadSnapshot("Docs page 2"));
-      await expect(result.patchedNode.thenable).resolves.toBe("page 2");
-    } finally {
-      delete globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__;
-    }
+    expect(result.status).toBe("patched");
+    if (result.status !== "patched") return;
+    expect(result.patchedNode.segment.key).toBe("page:/docs:2");
+    expect(result.patchedNode.href).toBe("https://example.test/docs?page=2");
+    expect(result.outletKey).toBe("slot:layout:/docs:1:2");
+    expect(result.headSnapshot).toEqual(makeHeadSnapshot("Docs page 2"));
+    await expect(result.patchedNode.thenable).resolves.toBe("page 2");
   });
 
   test("rejects guarded patch commits without explicit head safety", async () => {
@@ -274,5 +242,77 @@ describe("rscClient patch fallback flow", () => {
     });
 
     expect(result.status).toBe("patched");
+  });
+});
+
+describe("a patch laid on the screen", () => {
+  const outletKey = "slot:layout:/docs:1:2";
+  const store = () => globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__;
+  const mountOutlet = () => {
+    globalThis.__AKAN_RSC_SEGMENT_OUTLET_STORE__ = {
+      entries: new Map(),
+      listeners: new Map([[outletKey, new Set([() => {}])]]),
+      drawn: new Map(),
+      drawWaiters: new WeakMap(),
+    };
+  };
+  const patchOf = async (): Promise<RscPatchedResult<Promise<ReactNode>>> => {
+    const targetState = makeRouterState("https://example.test/docs/api", "/docs/api");
+    const patch = { ...makePatch("/docs/api"), headSafe: true, headSnapshot: makeHeadSnapshot() };
+    const result = await validateRscPatchForGuardedCommit<Promise<ReactNode>>({
+      href: targetState.href,
+      response: patchResponse("patch flight", targetState),
+      patch,
+      currentTree: makeTreeOf<ReactNode>(makeRouterState("https://example.test/docs/intro", "/docs/intro"), "intro"),
+      createThenable: (rows) => new Response(rows()).text(),
+    });
+    if (result.status !== "patched") throw new Error(result.reason);
+    return { ...result, type: "patched", patch };
+  };
+  const lay = (patch: RscPatchedResult<Promise<ReactNode>>, layBase?: () => void) => {
+    const done: string[] = [];
+    const layBaseToo = () => {
+      done.push("base");
+      layBase?.();
+    };
+    const isLaid = commitRscPatch("/docs/api", patch, {
+      layBase: layBase && layBaseToo,
+      onCommitted: () => done.push("committed"),
+      onLateControl: () => undefined,
+    });
+    return { isLaid, done };
+  };
+
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, "__AKAN_RSC_SEGMENT_OUTLET_STORE__");
+    Reflect.deleteProperty(globalThis, "__AKAN_RSC_ROUTE_PATCH__");
+  });
+
+  test("hands its body to the outlet and its head to the route head", async () => {
+    mountOutlet();
+    subscribeRscRoutePatch(() => undefined, { head: true });
+    const patch = await patchOf();
+
+    expect(lay(patch)).toEqual({ isLaid: true, done: ["committed"] });
+    expect(store()?.entries.get(outletKey)).toBe(patch.patchedNode.thenable);
+    expect(readRscRoutePatch()).toEqual({ href: "/docs/api", head: makeHeadSnapshot() });
+  });
+
+  test("is refused, writing nothing, where the page on screen has no outlet or no route head for it", async () => {
+    const patch = await patchOf();
+    const unmountHead = subscribeRscRoutePatch(() => undefined, { head: true });
+    expect(lay(patch)).toEqual({ isLaid: false, done: [] });
+    unmountHead();
+    mountOutlet();
+    expect(lay(patch)).toEqual({ isLaid: false, done: [] });
+    expect(store()?.entries.size).toBe(0);
+    expect(readRscRoutePatch()).toBeNull();
+  });
+
+  test("brings the outlet and the route head with the page it goes under", async () => {
+    const patch = await patchOf();
+    expect(lay(patch, mountOutlet)).toEqual({ isLaid: true, done: ["base", "committed"] });
+    expect(store()?.entries.get(outletKey)).toBe(patch.patchedNode.thenable);
+    expect(readRscRoutePatch()?.href).toBe("/docs/api");
   });
 });

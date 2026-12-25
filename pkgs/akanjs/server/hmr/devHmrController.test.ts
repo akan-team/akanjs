@@ -181,7 +181,6 @@ describe("DevHmrController pages-updated broadcast", () => {
       "browser/rscClientPatch.ts",
       "browser/rscClientChunks.ts",
       "browser/rscClientFetch.ts",
-      "browser/rscHeadPatch.ts",
       "browser/rscInlineStream.ts",
       "browser/rscNavigationState.ts",
       "browser/rscParkedRedirect.ts",

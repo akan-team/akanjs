@@ -2,20 +2,17 @@ import "../../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
 import { act, type ReactNode, startTransition } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { hasRscRouteHead } from "../../client/rscRoutePatch";
+import { hasRscRouteHead, writeRscRoutePatch } from "../../client/rscRoutePatch";
 import type { AkanHeadSnapshotV1 } from "../shared/routeState";
-import { commitPreparedAkanHeadSnapshotPatch, prepareAkanHeadSnapshotPatch } from "./rscHeadPatch";
 import {
   AkanRouteHead,
   AkanSegmentOutlet,
-  commitAkanSegmentOutletPatch,
+  hasAkanSegmentOutlet,
+  layAkanSegmentOutletPatch,
   resetAkanSegmentOutletPatches,
 } from "./rscSegmentOutlet";
 
-const applyHead = (snapshot: AkanHeadSnapshotV1, href: string) => {
-  const prepared = prepareAkanHeadSnapshotPatch(snapshot, href);
-  return prepared ? commitPreparedAkanHeadSnapshotPatch(prepared) : false;
-};
+const applyHead = (snapshot: AkanHeadSnapshotV1, href: string) => writeRscRoutePatch({ href, head: snapshot });
 
 const layouts: AkanHeadSnapshotV1 = {
   version: 1,
@@ -185,7 +182,7 @@ describe("AkanSegmentOutlet", () => {
     await act(async () => {
       startTransition(() => {
         applyHead(pageOf("Routing", "routes"), "/en/docs/routing");
-        commitAkanSegmentOutletPatch("slot:layout:1:2", resolved(<p>Routing body</p>));
+        layAkanSegmentOutletPatch("slot:layout:1:2", resolved(<p>Routing body</p>));
       });
     });
     await act(async () => {
@@ -208,9 +205,9 @@ describe("AkanSegmentOutlet", () => {
     );
     expect(container.textContent).toBe("first");
 
-    expect(commitAkanSegmentOutletPatch("slot:other:9", resolved(<p>elsewhere</p>))).toBe(false);
+    expect(hasAkanSegmentOutlet("slot:other:9")).toBe(false);
     await act(async () => {
-      commitAkanSegmentOutletPatch("slot:layout:1:2", resolved(<p>patched</p>));
+      layAkanSegmentOutletPatch("slot:layout:1:2", resolved(<p>patched</p>));
     });
     expect(container.textContent).toBe("patched");
 
@@ -219,6 +216,6 @@ describe("AkanSegmentOutlet", () => {
     });
     expect(container.textContent).toBe("first");
     unmount();
-    expect(commitAkanSegmentOutletPatch("slot:layout:1:2", resolved(<p>gone</p>))).toBe(false);
+    expect(hasAkanSegmentOutlet("slot:layout:1:2")).toBe(false);
   });
 });

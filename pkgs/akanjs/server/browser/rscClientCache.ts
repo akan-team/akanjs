@@ -154,11 +154,7 @@ export class RscClientCache<T extends object> {
     if (laid.status !== "patched") return undefined;
     rememberRscCacheNode(this.pages, node.base, RscClientCache.maxEntries);
     rememberRscCacheEntry(this.#patches, pageKeyOf(target), node, RscClientCache.maxEntries);
-    const { tree, patchedNode, outletKey, headSnapshot } = laid;
-    return {
-      base: node.base,
-      patch: { type: "patched", tree, patchedNode, patch: node.patch, outletKey, headSnapshot },
-    };
+    return { base: node.base, patch: { ...laid, type: "patched", patch: node.patch } };
   }
 
   replayPatch(target: string, navId: number, commit: (patch: RscPatchedResult<T>) => boolean): boolean {
@@ -167,8 +163,7 @@ export class RscClientCache<T extends object> {
     if (!cachedPatch) return false;
     const patchResult = this.#patchReplayOf(cachedPatch, navId);
     if (patchResult.status === "patched") {
-      const { tree, patchedNode, outletKey, headSnapshot } = patchResult;
-      if (commit({ type: "patched", tree, patchedNode, patch: cachedPatch.patch, outletKey, headSnapshot })) {
+      if (commit({ ...patchResult, type: "patched", patch: cachedPatch.patch })) {
         rememberRscCacheEntry(this.#patches, key, cachedPatch, RscClientCache.maxEntries);
         return true;
       }

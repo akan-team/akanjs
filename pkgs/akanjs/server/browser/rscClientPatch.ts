@@ -1,6 +1,5 @@
 import { type ReactNode, startTransition } from "react";
-import { AkanError } from "../../base/akanError";
-import { writeRscRoutePatch } from "../../client/rscRoutePatch";
+import { hasRscRouteHead, writeRscRoutePatch } from "../../client/rscRoutePatch";
 import { type FlightLineRowHandler, type FlightRowPass, flightRowPassOf } from "../shared/flightRowReader";
 import {
   type AkanHeadSnapshotV1,
@@ -9,22 +8,13 @@ import {
 } from "../shared/routeState";
 import { getRscPayloadStream } from "../shared/rscHttp";
 import {
-  commitPreparedAkanHeadSnapshotPatch,
-  prepareAkanHeadSnapshotPatch,
-  rollbackPreparedAkanHeadSnapshotPatch,
-} from "./rscHeadPatch";
-import {
   type AkanSegmentCacheNode,
   type AkanSegmentPatchFailureReason,
   type AkanSegmentPatchResult,
   applyAkanSegmentCachePatch,
+  type RscPatchNavigationCacheResult,
 } from "./rscNavigationState";
-import {
-  commitAkanSegmentOutletPatch,
-  hasAkanSegmentOutlet,
-  layAkanSegmentOutletPatch,
-  resetAkanSegmentOutletPatches,
-} from "./rscSegmentOutlet";
+import { hasAkanSegmentOutlet, layAkanSegmentOutletPatch, resetAkanSegmentOutletPatches } from "./rscSegmentOutlet";
 
 const RSC_PATCH_REDIRECT_ROW_RE = /^[0-9a-z]+:E\{[^\n]*"digest":"AKAN_REDIRECT(?:;[^"]*)?"[^\n]*\}\n?$/;
 //? An empty digest is React's dev-only debug row (a rejected promise a component caught), not a failed render.
@@ -49,7 +39,6 @@ interface ValidateRscSegmentPatchInput<T extends PromiseLike<unknown>> {
   createThenable: (rows: FlightRowPass) => T;
   navId?: number;
   getCurrentNavId?: () => number;
-  getHeadSnapshotPatchFailureReason?: (snapshot: AkanHeadSnapshotV1) => AkanSegmentPatchFailureReason | null;
 }
 
 function patchControlRowGuard(
@@ -125,73 +114,35 @@ export async function validateRscSegmentPatch<T extends PromiseLike<unknown>>({
 
 export async function validateRscPatchForGuardedCommit<T extends PromiseLike<unknown>>(
   input: ValidateRscSegmentPatchInput<T>,
-): Promise<AkanSegmentPatchResult<T>> {
+): Promise<RscPatchNavigationCacheResult<T>> {
   const patchResult = await validateRscSegmentPatch(input);
   if (patchResult.status === "rejected" && patchResult.reason !== "missing-current-tree") return patchResult;
   if (input.patch.headSafe !== true) return { status: "rejected", reason: "head-unsafe" };
   if (input.patch.headSnapshotFailure) return { status: "rejected", reason: input.patch.headSnapshotFailure };
   if (!input.patch.headSnapshot) return { status: "rejected", reason: "head-missing" };
-  const headPatchFailureReason = input.getHeadSnapshotPatchFailureReason?.(input.patch.headSnapshot);
-  if (headPatchFailureReason) return { status: "rejected", reason: headPatchFailureReason };
   if (patchResult.status === "rejected") return patchResult;
   if (!patchResult.patchedNode.thenable) return { status: "rejected", reason: "decode-error" };
-  if (!hasAkanSegmentOutlet(patchResult.outletKey)) return { status: "rejected", reason: "outlet-missing" };
   return { ...patchResult, headSnapshot: input.patch.headSnapshot };
 }
 
-/** Lays a kept patch together with the page it went under, whose outlet and head mount with it. */
-export function commitRscPatchWithBase<T extends PromiseLike<ReactNode>>(
+/** Lays a patch on the page on screen or, by `layBase`, with the kept page it went under, whose outlet and head mount with it. */
+export function commitRscPatch<T extends PromiseLike<ReactNode>>(
   target: string,
   patch: RscPatchedResult<T>,
-  layBase: () => void,
-  onCommitted: () => void,
-  onLateControl: () => void,
+  { layBase, onCommitted, onLateControl }: { layBase?: () => void; onCommitted: () => void; onLateControl: () => void },
 ): boolean {
   const patchThenable = patch.patchedNode.thenable;
   if (!patchThenable || patchesWithControlRows.has(patchThenable)) return false;
+  if (!layBase && !(hasRscRouteHead() && hasAkanSegmentOutlet(patch.outletKey))) return false;
   startTransition(() => {
-    resetAkanSegmentOutletPatches();
-    layBase();
+    if (layBase) {
+      resetAkanSegmentOutletPatches();
+      layBase();
+    }
     writeRscRoutePatch({ href: target, head: patch.headSnapshot });
     layAkanSegmentOutletPatch(patch.outletKey, patchThenable);
     onCommitted();
     lateControlHandlers.set(patchThenable, onLateControl);
   });
   return true;
-}
-
-export function commitRscPatch<T extends PromiseLike<ReactNode>>(
-  target: string,
-  patch: RscPatchedResult<T>,
-  onCommitted: () => void,
-  onLateControl: () => void,
-): boolean {
-  const patchThenable = patch.patchedNode.thenable;
-  if (!patchThenable)
-    throw new AkanError("invalidRscResponse", "[rscClient] validated RSC patch is missing a thenable");
-  if (patchesWithControlRows.has(patchThenable)) return false;
-  const preparedHeadPatch = prepareAkanHeadSnapshotPatch(patch.headSnapshot, target);
-  if (!preparedHeadPatch) return false;
-
-  let outletCommitted = false;
-  let headApplied = false;
-  startTransition(() => {
-    try {
-      headApplied = commitPreparedAkanHeadSnapshotPatch(preparedHeadPatch);
-      if (!headApplied) return;
-      outletCommitted = commitAkanSegmentOutletPatch(patch.outletKey, patchThenable);
-      if (!outletCommitted) {
-        rollbackPreparedAkanHeadSnapshotPatch(preparedHeadPatch);
-        return;
-      }
-      onCommitted();
-      lateControlHandlers.set(patchThenable, onLateControl);
-    } catch {
-      if (headApplied) rollbackPreparedAkanHeadSnapshotPatch(preparedHeadPatch);
-      if (outletCommitted) resetAkanSegmentOutletPatches();
-      headApplied = false;
-      outletCommitted = false;
-    }
-  });
-  return outletCommitted && headApplied;
 }

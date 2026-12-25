@@ -2,7 +2,7 @@ import { startTransition } from "react";
 import { AkanError } from "../../base/akanError";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import { normalizeHref, RscClientCache } from "./rscClientCache";
-import { commitRscPatch, commitRscPatchWithBase } from "./rscClientPatch";
+import { commitRscPatch } from "./rscClientPatch";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { beginMove, isOverLoadingMove, keepsMoveOnItsWay, takeOverMove } from "./rscLoadingMove";
 import { RscFetchFailed, RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
@@ -153,10 +153,7 @@ export class RscMove {
       if (screen.tree === patch.tree && !requests.isPending && !RscDocumentLoad.isUnderWay)
         void globalThis.__AKAN_RSC_REFRESH__?.();
     };
-    const committed = layBase
-      ? commitRscPatchWithBase(rendered, patch, layBase, onCommitted, onLateControl)
-      : commitRscPatch(rendered, patch, onCommitted, onLateControl);
-    if (!committed) return false;
+    if (!commitRscPatch(rendered, patch, { layBase, onCommitted, onLateControl })) return false;
     screen.isFromCache = fromCache;
     screen.showPatch(patch);
     const { thenable } = patch.patchedNode;
