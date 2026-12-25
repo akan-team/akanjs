@@ -48,29 +48,45 @@ export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElem
   (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 };
 
-/** What had the focus as `open` turned true. */
-export const useOpenedFrom = (open: boolean) => {
-  const openedFrom = useRef<Element | null>(null);
-  const wasOpen = useRef(false);
-  // Read while rendering: by the time an effect runs, an `autoFocus` field in the surface already has the focus.
-  if (open !== wasOpen.current && typeof document !== "undefined") {
-    wasOpen.current = open;
-    if (open) openedFrom.current = document.activeElement;
+/** A dialog, sheet, drawer or question on screen, what had the focus as it opened, and the one that was in. */
+interface Surface {
+  panelRef: RefObject<HTMLElement | null>;
+  from: Element | null;
+  under?: Surface;
+}
+const openSurfaces = new Set<Surface>();
+
+/** What to go back to: one that has closed took its buttons along, so the focus goes to what that one was opened from. */
+const openerOf = (surface: Surface) => {
+  while (surface.under && !openSurfaces.has(surface.under)) {
+    const { from, under } = surface.under;
+    Object.assign(surface, { from, under });
   }
-  return openedFrom;
+  return surface.from;
 };
 
 /** Moves focus into a surface as it opens and back to where it was as it closes. */
 export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | null>) => {
-  const openedFrom = useOpenedFrom(open);
+  const surface = useRef<Surface | null>(null);
+  // Read while rendering: by the time an effect runs, an `autoFocus` field in the surface already has the focus.
+  if (open !== !!surface.current && typeof document !== "undefined") {
+    const from = document.activeElement;
+    const under = [...openSurfaces].reverse().find((other) => other.panelRef.current?.contains(from));
+    surface.current = open ? { panelRef, from, under } : null;
+  }
   useEffect(() => {
-    if (!open) return;
+    const own = surface.current;
+    if (!open || !own) return;
+    openSurfaces.add(own);
+    openerOf(own);
     const cancel = panelRef.current?.contains(document.activeElement) ? null : focusOnceShown(() => panelRef.current);
     return () => {
       cancel?.();
-      const from = openedFrom.current;
+      openSurfaces.delete(own);
+      const from = openerOf(own);
       const at = document.activeElement;
-      const isLeftBehind = !at || at === document.body || !!panelRef.current?.contains(at);
+      const layer = panelRef.current?.closest("[data-akan-overlay]") ?? panelRef.current;
+      const isLeftBehind = !at || at === document.body || !!layer?.contains(at);
       if (isLeftBehind && from instanceof HTMLElement && document.contains(from)) from.focus({ preventScroll: true });
     };
   }, [open]);
