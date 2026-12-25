@@ -40,6 +40,8 @@ export interface AkanNativeBoot {
   runtimeVersion: string;
   dev: boolean;
   app: AppInfo | null;
+  /** Desktop: nobody is there to answer a question (desktop.recovery "reload"). */
+  unattended?: true;
   env: Record<string, string>;
   plugins: Record<string, PluginDecl>;
   /** Desktop: this page's window (1 = the window the app opened, SH-6). Absent elsewhere. */

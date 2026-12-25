@@ -16,7 +16,11 @@ const HOOKS = {
   AKAN_NATIVE_TEST_NO_THROTTLING: "1",
 };
 
-async function resources(name: string, profile: BuildProfile): Promise<{ boot: { dev: boolean }; shell: object }> {
+async function resources(
+  name: string,
+  profile: BuildProfile,
+  desktop?: AkanNativeConfig["desktop"],
+): Promise<{ boot: { dev: boolean; unattended?: true }; shell: object }> {
   const dir = join(root, name);
   mkdirSync(join(dir, "web"), { recursive: true });
   writeFileSync(join(dir, "web", "index.html"), "<!doctype html><html><head></head><body>hi</body></html>");
@@ -24,6 +28,7 @@ async function resources(name: string, profile: BuildProfile): Promise<{ boot: {
     app: { id: "com.akanjs.desktoptest", name: "Desktop Test", version: "1.0.0" },
     web: { dir: "web" },
     shell: { devtools: true },
+    desktop,
   };
   const outDir = join(dir, "out");
   mkdirSync(outDir, { recursive: true });
@@ -67,6 +72,11 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("the page knows an app nobody attends, which asks no question", async () => {
+    expect((await resources("attended", "release")).boot).not.toHaveProperty("unattended");
+    expect((await resources("kiosk", "release", { recovery: "reload" })).boot.unattended).toBe(true);
+  });
+
   test("devtools in a release build is the inspector alone: the build's environment never makes it a dev build", async () => {
     const saved = Object.keys(HOOKS).map((key) => [key, process.env[key]] as const);
     Object.assign(process.env, HOOKS);

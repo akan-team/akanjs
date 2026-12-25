@@ -15,6 +15,7 @@ export declare class AkanNativeError extends Error {
 
 export interface DesktopContext {
     app: AppInfo;
+    replacedBy(): ReplacedBy | null;
     readonly dev: boolean;
     readonly devServer: null | {
         url: string;
@@ -200,6 +201,8 @@ interface PageVeto<D> {
 }
 
 type QuitReason = "lastWindowClosed" | "session" | "user";
+
+type ReplacedBy = Required<Pick<AppInfo, "build" | "version">>;
 
 interface ResolvedCommand {
     path: string;
