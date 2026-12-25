@@ -38,11 +38,41 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
     return !!modifiedCount;
   }
   // uploading -> failed: no progress since `idleSince`, so the instance streaming it is gone and nothing will finish it.
+  // A file sent in parts waits for its sender, a phone that may be asleep, until its key ends.
   async failStaleUploads(idleSince: Dayjs) {
     const { modifiedCount } = await this.File.updateMany(
-      { status: "uploading", updatedAt: q.lt(idleSince.toDate()) },
+      { status: "uploading", updatedAt: q.lt(idleSince.toDate()), ...q.empty("partsUntil") },
       { status: "failed" },
     );
     return modifiedCount;
+  }
+  async listLapsedParts(now: Dayjs, limit: number) {
+    return await this.File.find({
+      status: "uploading",
+      partsUntil: q.lt(now.toDate()),
+      ...q.empty("joiningUntil"),
+    }).limit(limit);
+  }
+  async listDroppedJoins(now: Dayjs, limit: number) {
+    return await this.File.find({ status: "uploading", joiningUntil: q.lt(now.toDate()) }).limit(limit);
+  }
+  // The parts are all there. From here on the row waits for an instance, past the end of its key and over a restart.
+  async readyToJoin(id: string) {
+    const { modifiedCount } = await this.File.updateOne(
+      { id, status: "uploading", ...q.empty("joiningUntil") },
+      { joiningUntil: new Date() },
+    );
+    return !!modifiedCount;
+  }
+  // Only one instance puts the parts together at a time; the hold of one that died runs out.
+  async holdJoin(id: string, parts: db.FileParts, until: Dayjs) {
+    const { modifiedCount } = await this.File.updateOne(
+      { id, status: "uploading", joiningUntil: q.lte(new Date()) },
+      { joiningUntil: until, parts },
+    );
+    return !!modifiedCount;
+  }
+  async keepJoin(id: string, until: Dayjs) {
+    await this.File.updateOne({ id, status: "uploading" }, { joiningUntil: until });
   }
 }

@@ -1,8 +1,4 @@
-import {
-  type BackgroundOutcome,
-  type BackgroundTask,
-  background as shell,
-} from "@akanjs/native/plugins/background";
+import { background as shell, type BackgroundOutcome, type BackgroundTask } from "@akanjs/native/plugins/background";
 import type { BackgroundHandlers, BackgroundRun } from "../client/background";
 import { getStoredAuthToken, initAuth } from "../client/cookie";
 

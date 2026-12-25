@@ -22,7 +22,6 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sig
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Platform } from "../../../core/src/index.ts";
-import type { WebPages } from "./html.ts";
 import {
   checkUpdateEnvelope,
   isBundleId,
@@ -36,6 +35,7 @@ import {
 } from "../../../core/src/kernel.ts";
 import { runtimeVersion } from "./boot.ts";
 import { BUNDLE_FILE, readBundleInfo, webPath } from "./compat.ts";
+import type { WebPages } from "./html.ts";
 import { CliError } from "./log.ts";
 import { akanNativeHome } from "./toolchains.ts";
 
@@ -150,7 +150,10 @@ export function webFiles(
       if (statSync(path).isDirectory()) walk(path);
       else {
         const rel = webPath(webDir, path);
-        files.push({ path: rel, data: pages[rel] === undefined ? readFileSync(path) : new TextEncoder().encode(pages[rel]) });
+        files.push({
+          path: rel,
+          data: pages[rel] === undefined ? readFileSync(path) : new TextEncoder().encode(pages[rel]),
+        });
       }
     }
   };

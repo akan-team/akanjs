@@ -14,6 +14,8 @@ export class ServerLimits {
   static readonly defaultWsBackpressureBytes = 1024 * 1024;
   static readonly loopbackHost = "127.0.0.1";
   static readonly #agentTurnPath = "/runAgentTurn";
+  static readonly #filePartPath = "/file/addFilePart";
+  static readonly #filePartBytes = 16 * 1024 * 1024;
   static readonly #tooLarge = new AkanError("payloadTooLarge", "Request body is over the server's limit", {
     statusCode: 413,
   });
@@ -127,11 +129,14 @@ export class ServerLimits {
 
   //? Multipart carries the uploads and takes the server-wide ceiling; every other body is parsed whole in memory.
   //? The agent turn resends its whole transcript, attachments included, so it takes the ceiling its relay limits fit under.
+  //? Security: one part of a file (`libs/shared`) names its key inside the form, so anybody's body is read before it is refused.
   bodyLimitOf(req: Request): number | null {
     if (this.requestBodyBytes === null || req.method === "GET" || req.method === "HEAD") return null;
     const type = req.headers.get("content-type")?.toLowerCase() ?? "";
-    if (type.startsWith("multipart/form-data")) return null;
-    return new URL(req.url).pathname.endsWith(ServerLimits.#agentTurnPath) ? null : this.requestBodyBytes;
+    const { pathname } = new URL(req.url);
+    if (type.startsWith("multipart/form-data"))
+      return pathname.endsWith(ServerLimits.#filePartPath) ? ServerLimits.#filePartBytes : null;
+    return pathname.endsWith(ServerLimits.#agentTurnPath) ? null : this.requestBodyBytes;
   }
 
   refuseDeclared(req: Request): Response | null {

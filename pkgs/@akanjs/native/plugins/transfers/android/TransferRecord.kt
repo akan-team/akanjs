@@ -21,9 +21,14 @@ class TransferRecord private constructor(
     @Volatile var state = TransfersTransferState.WAITING
     @Volatile var bytes = 0L
     @Volatile var total: Long? = null
+    /** Parts that arrived. */
+    @Volatile var sent = 0
     /** The ETag or date of the file a download began with: a server that has another one by now sends it all again. */
     @Volatile var validator: String? = null
     @Volatile var end: TransfersTransferEnd? = null
+
+    /** Nobody waits for its end, but the person has to hear that it was refused. */
+    val lost get() = plan.forget && end?.result == TransfersTransferResult.FAILED
 
     /** The bytes of a download so far. */
     val part get() = File(folder, "$id.part")
@@ -31,7 +36,7 @@ class TransferRecord private constructor(
 
     @Synchronized
     fun save() {
-        val json = JSONObject().put("id", id).put("jobId", jobId).put("created", created).put("kind", plan.kind.json).put("options", options).put("state", state.json)
+        val json = JSONObject().put("id", id).put("jobId", jobId).put("created", created).put("kind", plan.kind.json).put("options", options).put("state", state.json).put("sent", sent)
         total?.let { json.put("total", it) }
         validator?.let { json.put("validator", it) }
         end?.let { json.put("end", it.toAkanNative()) }
@@ -51,7 +56,7 @@ class TransferRecord private constructor(
     fun ended(result: TransfersTransferResult, status: Int? = null, error: String? = null, body: String? = null) =
         TransfersTransferEnd(id, plan.kind, plan.url, plan.file, result, status?.toDouble(), error, body)
 
-    val listed get() = TransfersTransfer(id, plan.kind, plan.url, plan.file, state, bytes.toDouble(), total?.toDouble())
+    val listed get() = TransfersTransfer(id, plan.kind, plan.url, plan.file, if (lost) TransfersTransferState.FAILED else state, bytes.toDouble(), total?.toDouble())
 
     companion object {
         fun all(folder: File): List<TransferRecord> = folder.listFiles { file -> file.name.endsWith(".json") }.orEmpty().mapNotNull { file ->
@@ -73,7 +78,8 @@ class TransferRecord private constructor(
                 state = if (json.getString("state") == TransfersTransferState.PAUSED.json) TransfersTransferState.PAUSED else TransfersTransferState.WAITING
                 total = if (json.has("total")) json.getLong("total") else null
                 validator = json.optString("validator").ifEmpty { null }
-                bytes = if (plan.kind == TransfersTransferKind.DOWNLOAD) part.length() else 0
+                sent = json.getInt("sent")
+                bytes = if (plan.kind == TransfersTransferKind.DOWNLOAD) part.length() else sent * (plan.partSize ?: 0)
                 end = json.optJSONObject("end")?.let { TransfersTransferEnd.fromAkanNative(it, "end") }
             }
         }

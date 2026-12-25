@@ -4,7 +4,6 @@ import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../command";
 import { Executor } from "../executors";
-import { BackgroundPageBuilder } from "../frontendBuild/backgroundPageBuilder";
 import { BackgroundSource } from "../frontendBuild/backgroundSource";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";
@@ -110,9 +109,7 @@ export class NativeApp {
         html: path.join(dist, "csr", targetHtmlFilename(this.target.config)),
         publicDir,
         webOnly,
-        fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
-        stylesDir: path.join(dist, ".akan", "artifact", "styles"),
-        backgroundDir: BackgroundPageBuilder.outputDirOf(dist),
+        ...NativeWebDir.artifactsOf(dist),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
