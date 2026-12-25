@@ -122,13 +122,12 @@ object BackgroundRunner : AkanNativeBackgroundPage {
         if (page == null) load(next.work)
     }
 
-    /** The system wants the app to rest now. */
-    fun giveUp() {
-        val left = listOfNotNull(running) + waiting
-        running = null
-        waiting.clear()
-        for (item in left) item.done(AkanNativeBackgroundOutcome.FAILED)
-        leave()
+    /** The system wants back the time it gave for [work]. */
+    fun giveUp(work: AkanNativeBackgroundWork) {
+        if (running?.work === work) return broken("its job was stopped")
+        val item = waiting.find { it.work === work } ?: return
+        waiting.remove(item)
+        item.done(AkanNativeBackgroundOutcome.FAILED)
     }
 
     /** After this turn of the loop: the page's last question is being answered. */

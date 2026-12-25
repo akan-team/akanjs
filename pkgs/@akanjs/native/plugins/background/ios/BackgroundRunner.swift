@@ -104,8 +104,12 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
         let left = [running].compactMap { $0 } + waiting
         running = nil
         waiting = []
-        for item in left { item.done(.failed) }
         leave()
+        // Before the callers hear of it: work they come with next asks the system for time of its own.
+        let id = awake
+        awake = .invalid
+        for item in left { item.done(.failed) }
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
     }
 
     /// After this turn of the loop: the page's last question is being answered.
