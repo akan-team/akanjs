@@ -214,7 +214,7 @@ export interface ReactFont {
   subsets?: ReactFontSubset[];
   subsetText?: string;
   subsetFiles?: string[];
-  /** `"auto"` serves the letters the app's own source uses first, and the rest once a page shows one of them. */
+  /** `"auto"` serves Latin and common Hangul first, and each group of rarer letters once a page shows one of them. */
   split?: "auto";
   subset?: false;
   category?: ReactFontCategory;

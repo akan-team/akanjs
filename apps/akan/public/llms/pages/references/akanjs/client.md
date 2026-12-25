@@ -749,7 +749,7 @@ module.default; // the render every loader reads
 
 - subsets (string[], default ["latin"]): Character sets to keep, such as `latin` or `ks-x-1001` for Korean.
 
-- split ("auto"): Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.
+- split ("auto"): Cuts each file by letters: Latin and common Hangul, preloaded, and rarer ones, fetched when a page shows one.
 
 - subset (false): Skips subsetting. The file is only converted to woff2.
 
@@ -790,7 +790,7 @@ export default rootLayout()
 
 **A variable font is one path.** Write its range, as in `weight: "400 700"`, and the build cuts the font's weight axis to it, so weights you do not use are not downloaded.
 
-**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`, or files of them in `subsetFiles`: a page needing both files shows its first text sooner but downloads a little more in total.
+**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page first fetches Latin and the 1,200 most common Hangul letters, then a file of rarer ones only when it shows one. The files keep their names when your text changes. Letters in `subsetText`, or in the files of `subsetFiles`, join the first file.
 
 **createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
 
