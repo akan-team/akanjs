@@ -37,6 +37,7 @@ export {
   normalizeIpAddress,
 } from "./clientAddress";
 export { CommonValueError, type CommonValueErrorCode } from "./commonValueError";
+export type { ChangedFields } from "./changedFields";
 export { type CookieEntry, CookieJar, type CookieRead } from "./cookieJar";
 export {
   type CrudEndpointArg,

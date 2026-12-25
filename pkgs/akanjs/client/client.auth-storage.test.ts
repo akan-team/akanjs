@@ -7,6 +7,7 @@ import { interpolateTranslation } from "../common/interpolateTranslation";
 import { isRecord } from "../common/isRecord";
 import { decodeJwtPayload } from "../common/jwtDecode";
 import { pathGetLoose } from "../common/objectPath";
+import { until } from "../test/until";
 
 type Side = "server" | "client";
 type RenderMode = "ssr" | "csr";
@@ -966,11 +967,12 @@ describe("the account of every tab", () => {
     const heard: boolean[] = [];
     page.addEventListener("akan:auth", (event) => heard.push((event as WindowEventMap["akan:auth"]).detail.fromTab));
     const leave = other.followTabAccount(() => moved.push(moved.length));
-    const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt) => {
+    const act = async (run: (tab: CookieModule) => void, sent: string | null = jwt, isFollowed = true) => {
       run(acting);
       fetchState.jwt = sent;
       socketState.state = "open";
       socketState.handshakes = 0;
+      if (isFollowed) await until(() => moved.length > 0 && socketState.handshakes > 0, 5_000, 1);
       await Bun.sleep(30);
       return { moved: moved.length, jwt: fetchState.jwt as string | null, handshakes: socketState.handshakes };
     };
@@ -1010,10 +1012,16 @@ describe("the account of every tab", () => {
 
   test("a token refresh in one tab moves no other tab", async () => {
     const tabs = await openTabs("refresh", account("u1", 1));
-    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u1", 2) }), undefined, false)).toMatchObject({
+      moved: 0,
+      handshakes: 0,
+    });
     expect(tabs.heard).toEqual([false]);
     const renamed = account("u1", 3, { nickname: "new name", roles: ["user", "editor"] });
-    expect(await tabs.act((tab) => tab.setAuth({ jwt: renamed }))).toMatchObject({ moved: 0, handshakes: 0 });
+    expect(await tabs.act((tab) => tab.setAuth({ jwt: renamed }), undefined, false)).toMatchObject({
+      moved: 0,
+      handshakes: 0,
+    });
     expect(await tabs.act((tab) => tab.setAuth({ jwt: account("u2", 4) }))).toMatchObject({ moved: 1, handshakes: 1 });
     tabs.leave();
   });

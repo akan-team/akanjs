@@ -18,6 +18,7 @@ import { InternalArgValues } from "./internalArgValues";
 import { LiveReadCursor } from "./liveReadCursor";
 import type { MiddlewareCls } from "./middleware";
 import { MiddlewareChain } from "./middlewareChain";
+import { ModelUpdate } from "./modelUpdate";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { ReturnResolver } from "./returnResolver";
 import { RoomKey } from "./roomKey";
@@ -261,10 +262,12 @@ export class SignalContext<
         if (typeof account?.id === "string") this.trace.setAttr("userId", account.id);
       }
       if (this.#signalArgs.bodyPending) await this.#signalArgs.readBody();
+      if (this.endpointInfo.type === "mutation") await ModelUpdate.rebase(this, this.#signalArgs);
       // Parsed only now: a caller the account guards refused never reaches an argument parser.
       this.#signalArgs.parseOnce();
       if (this.#spanned) await traceSpan("resourceGuards", () => this.#checkGuards("resource"));
       else await this.#checkGuards("resource");
+      ModelUpdate.refuseOverwrite(this);
       const { internalArgs, defaultArgs } = this.endpointInfo;
       if (internalArgs.length > 0) this.internalArgs = await InternalArgValues.resolve(this, internalArgs);
       const execArgs = [...this.args, ...this.internalArgs];

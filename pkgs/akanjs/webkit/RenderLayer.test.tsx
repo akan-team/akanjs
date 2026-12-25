@@ -18,6 +18,7 @@ import { sessionIdentity } from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
 import { CsrRefresh } from "./csrRefresh";
 import { RenderLayer } from "./RenderLayer";
+import { RouteRun } from "./RouteRun";
 
 class UnreachableErr extends Error {
   readonly error = "base.error.serverUnreachable";
@@ -69,6 +70,7 @@ const routerOf = () => {
     type: "csr",
     lang: "en",
     router: {
+      ...RouteRun.routerHooks,
       push: () => undefined,
       replace: (href) => void replaced.push(href),
       back: () => undefined,
@@ -295,6 +297,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -359,6 +362,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -413,6 +417,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -466,6 +471,7 @@ describe("RenderLayer", () => {
       type: "csr",
       lang: "en",
       router: {
+        ...RouteRun.routerHooks,
         push: () => undefined,
         replace: (href) => void replaced.push(href),
         back: () => undefined,
@@ -1034,6 +1040,34 @@ describe("RenderLayer", () => {
     expect(container.textContent).toBe("shell 2");
   });
 
+  test("a root layout that redirects on a refresh leaves the app standing, and draws again at the next", async () => {
+    const replaced = routerOf();
+    let isSignedIn = true;
+    let runs = 0;
+    const shell = layoutOf(({ children }) => {
+      runs += 1;
+      if (!isSignedIn) return router.redirect("/signin");
+      return (
+        <div>
+          shell {runs}
+          {children}
+        </div>
+      );
+    }, true);
+    const pathRoute = { path: "/anywhere", renderRootLayouts: [shell], renderLayouts: [], renderPage: null } as never;
+    const container = await mount([shell]);
+    await settle();
+
+    isSignedIn = false;
+    await refreshAt(pathRoute);
+    await settle();
+    expect([container.textContent, runs]).toEqual(["shell 1", 2]);
+    isSignedIn = true;
+    await refreshAt(pathRoute);
+    expect(container.textContent).toBe("shell 3");
+    expect(replaced).toHaveLength(1);
+  });
+
   test("a page-only refresh reruns the page under the layouts it leaves as drawn, and a whole one reruns both", async () => {
     routerOf();
     const runs = { shell: 0, root: 0, feed: 0 };
@@ -1204,23 +1238,137 @@ describe("RenderLayer", () => {
     expect(replaced).toEqual(["/en/signin"]);
   });
 
-  test("a page never drawn shows the notice when the line fails it", async () => {
+  test("a page never drawn shows the notice when the line fails it, and draws itself once the line is back", async () => {
+    routerOf();
+    const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+    const answers: ((error?: Error) => void)[] = [];
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      Loading: (() => <i>loading</i>) as unknown as RouteRender["Loading"],
+      render: (async () => {
+        const run = answers.length + 1;
+        await new Promise<void>((resolve, reject) => answers.push((error) => (error ? reject(error) : resolve())));
+        return <p>feed {run}</p>;
+      }) as RouteRender["render"],
+    };
+    const answer = async (error?: Error) => {
+      await act(async () => answers.at(-1)?.(error));
+      await settle();
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+    try {
+      await show({});
+      expect(container.textContent).toBe("loading");
+      await answer(new UnreachableErr());
+      const notice = container.querySelector("[role=alert]");
+      expect(notice?.textContent).toContain("base.error.serverUnreachable");
+
+      for (const run of [2, 3]) {
+        await lineReturns();
+        expect(answers).toHaveLength(run);
+        expect(container.querySelector("[role=alert]")).toBe(notice);
+        expect(container.textContent).not.toContain("loading");
+        if (run === 2) await answer(new UnreachableErr());
+      }
+      expect(logged).toHaveBeenCalledTimes(1);
+
+      await answer();
+      expect(container.innerHTML).toBe("<p>feed 3</p>");
+      await lineReturns();
+      expect(answers).toHaveLength(3);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  test.each([
+    ["the line", "hidden"],
+    ["the line", "prev"],
+    ["the page", "hidden"],
+    ["the page", "prev"],
+  ] as const)(
+    "a page %s failed is asked again as the visitor comes back from %s, without the old notice",
+    async (by, activity) => {
+      routerOf();
+      const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+      let runs = 0;
+      let answer: () => void = () => undefined;
+      const feed: RouteRender = {
+        kind: "page",
+        isAsync: true,
+        Loading: (() => <i>loading</i>) as unknown as RouteRender["Loading"],
+        render: (async () => {
+          runs += 1;
+          if (runs === 1) throw by === "the line" ? new UnreachableErr() : new Error("feed.error.closed");
+          await new Promise<void>((resolve) => (answer = resolve));
+          return <p>feed</p>;
+        }) as RouteRender["render"],
+      };
+      const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+      const { container, show } = stackOf([feed], pathRoute);
+      try {
+        await show({});
+        expect(container.querySelector("[role=alert]")).not.toBeNull();
+        await show({ activity });
+        await show({});
+        expect(container.textContent).toBe("loading");
+        await act(async () => answer());
+        await settle();
+        expect([container.innerHTML, runs]).toEqual(["<p>feed</p>", 2]);
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
+
+  test("the notice's button asks at once, though a try of its own is on the way", async () => {
     routerOf();
     let runs = 0;
     const feed: RouteRender = {
       kind: "page",
       isAsync: true,
+      Loading: (() => <i>loading</i>) as unknown as RouteRender["Loading"],
       render: (async () => {
         runs += 1;
         if (runs === 1) throw new UnreachableErr();
+        if (runs === 2) await new Promise<void>(() => {});
         return <p>feed {runs}</p>;
       }) as RouteRender["render"],
     };
     const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
     const { container, show } = stackOf([feed], pathRoute);
     await show({});
-    expect(container.querySelector("[role=alert]")?.textContent).toContain("base.error.serverUnreachable");
-    expect(runs).toBe(1);
+    await lineReturns();
+    expect(runs).toBe(2);
+    await act(async () => container.querySelector("button")?.click());
+    await settle();
+    expect(container.innerHTML).toBe("<p>feed 3</p>");
+  });
+
+  test("a page whose render is wrong shows the notice and is not asked again by itself", async () => {
+    routerOf();
+    const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+    let runs = 0;
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => {
+        runs += 1;
+        throw new Error("feed.error.closed");
+      }) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+    try {
+      await show({});
+      await lineReturns();
+      expect(runs).toBe(1);
+      expect(container.querySelector("[role=alert]")).not.toBeNull();
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   test("starts the async layers under a loading one at once, and each runs once as it mounts", async () => {

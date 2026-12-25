@@ -21,7 +21,7 @@ const originalWindow = globalThis.window;
 
 beforeEach(() => {
   Object.defineProperty(globalThis, "window", {
-    value: { location: { origin: "https://example.test" } },
+    value: { location: { origin: "https://example.test" }, addEventListener: () => undefined },
     configurable: true,
   });
 });

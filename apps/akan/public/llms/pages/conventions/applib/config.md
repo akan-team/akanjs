@@ -314,7 +314,7 @@ To serve only the routes of `libs/shared`:
 
 externalLibs
 
-`externalLibs` keeps a package out of the bundle and installs it as a real dependency of the production build. Native and runtime-sensitive packages need this; plain TypeScript helpers do not:
+`externalLibs` keeps a package out of the bundle and installs it as a real dependency of the production build. Native and runtime-sensitive packages need this; plain TypeScript helpers do not. `akan build` stops at a package whose native file the bundle cannot carry, and names the line to add:
 
 A library declares the packages its own runtime needs the same way:
 

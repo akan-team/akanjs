@@ -268,7 +268,9 @@ Member
 
 - { idempotencyKey }: Runs a mutation once per key and signed-in caller, however often it is sent. With no session, it is never retried.
 
-- { untilAnswered: true }: For what a page reads by itself: sent until the server is reached, given up after three tries with no answer in time.
+- { untilAnswered: true }: For what a page reads by itself: sent until the server is reached, given up after three late answers.
+
+- { keepalive: true }: For a mutation sent as its page is left: the browser goes on with it, 64 KB of these at once, files not.
 
 - connect(), disconnect(): Open or close the WebSocket that `pubsub` and `message` endpoints use.
 

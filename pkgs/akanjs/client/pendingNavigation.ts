@@ -9,6 +9,8 @@ export interface PendingNavigationEntry {
   traversal: boolean;
   //? False while nothing is asked of the server: a page replayed from the client cache, or a prefetch that has arrived.
   waits: boolean;
+  /** Gives up a push that has no history entry yet, as its page has not come: Back then means the page on screen. */
+  drop?: () => void;
   left?: { promise: Promise<void>; resolve: () => void };
 }
 

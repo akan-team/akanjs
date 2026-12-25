@@ -20,6 +20,11 @@ export class BitSet {
       this.#words[index] = this.#wordAt(index) | other.#wordAt(index);
   }
 
+  keepShared(other: BitSet): void {
+    for (let index = 0; index < this.#words.length; index++)
+      this.#words[index] = this.#wordAt(index) & other.#wordAt(index);
+  }
+
   /** How many members both sets hold. */
   shared(other: BitSet): number {
     let count = 0;
@@ -36,11 +41,14 @@ export class BitSet {
     return left;
   }
 
-  /** `left.without(other).size` without the set. */
-  sizeWithout(other: BitSet): number {
+  /** `left.without(...others).size` without the set. */
+  sizeWithout(...others: readonly BitSet[]): number {
     let count = 0;
-    for (let index = 0; index < this.#words.length; index++)
-      count += BitSet.#bitsIn(this.#wordAt(index) & ~other.#wordAt(index));
+    for (let index = 0; index < this.#words.length; index++) {
+      let word = this.#wordAt(index);
+      for (const other of others) word &= ~other.#wordAt(index);
+      count += BitSet.#bitsIn(word);
+    }
     return count;
   }
 

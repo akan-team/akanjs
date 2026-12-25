@@ -167,6 +167,22 @@ describe("BootReads, replaying it at the next start", () => {
     expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
   });
 
+  test("keeps what no request took until the app has started, however long that takes, and ten seconds more", async () => {
+    jest.useFakeTimers();
+    BootReads.replay(record(), { jwt, origins: [origin] });
+    await jest.advanceTimersByTimeAsync(30_000);
+    BootReads.booted();
+    await jest.advanceTimersByTimeAsync(9_000);
+    expect(sent[0]?.signal?.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(1_500);
+    expect(sent[0]?.signal?.aborted).toBe(true);
+    expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
+
+    BootReads.replay(record(), { jwt, origins: [origin] });
+    await jest.advanceTimersByTimeAsync(61_000);
+    expect(sent[1]?.signal?.aborted).toBe(true);
+  });
+
   test("rejects a taker whose own signal aborts, and aborts the read", async () => {
     globalThis.fetch = ((url: string, init: RequestInit = {}) => {
       sent.push({ url, headers: init.headers as Record<string, string>, signal: init.signal });

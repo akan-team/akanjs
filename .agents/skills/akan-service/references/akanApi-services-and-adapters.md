@@ -25,6 +25,8 @@ serve<Db extends DatabaseModel, Injection extends InjectBuilder, LibSrvs extends
 serve<Db extends DatabaseModel, Injection extends InjectBuilder, LibSrvs extends Cls[] = []>(db: Db, option: ServiceOptions, injectBuilder: Injection, ...extendSrvs: LibSrvs): ServiceCls<Db["refName"], DatabaseServiceForModel<Db, LibSrvs>, ReturnType<Injection>>
 ```
 
+`onInit()` runs in every process that starts the app, an `ops` command too; `onServe()` only in one that serves, before its port opens: take over what a stopped server left open there.
+
 ### `ServiceOptions`
 
 ```ts

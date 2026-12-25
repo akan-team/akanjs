@@ -39,11 +39,20 @@ const exportsKeyOf = (map: BarrelExportMap | null): string =>
   JSON.stringify(map ? [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null);
 
 /** `"use client"` discovery over the import graph (dynamic imports included), flattening barrels as the bundler does. */
+const RENDER_ENV = "process.env.AKAN_PUBLIC_RENDER_ENV";
+const bareImportsOf = (source: string) =>
+  new Set([...source.matchAll(/^\s*import\s*["']([^"']+)["']/gm)].map(([, path = ""]) => path));
+
 export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
   #akanConfig: Pick<AkanConfig, "barrelImports">;
   #resolvePackage: PackageResolver;
   #analyzer: BarrelAnalyzer;
   #tsTranspiler = new Bun.Transpiler({ loader: "tsx" });
+  #webTranspiler = new Bun.Transpiler({
+    loader: "tsx",
+    define: { [RENDER_ENV]: JSON.stringify("ssr") },
+    trimUnusedImports: true,
+  });
   #fileExistsCache = new Map<string, Lookup<boolean>>();
   // Facts, never source text: this instance lives as long as the builder process, so texts would pin every file walked.
   #factsCache = new Map<string, Promise<FileFacts | null>>();
@@ -329,7 +338,12 @@ export class GraphClientEntryDiscovery implements ClientEntryDiscovery {
 
   #scanImports(source: string): ScannedImport[] {
     try {
-      return this.#tsTranspiler.scanImports(source);
+      const imports = this.#tsTranspiler.scanImports(source);
+      if (!source.includes(RENDER_ENV)) return imports;
+      //? What only a branch for the phone app names is no page's: its page stack would ride in the chunk of the small
+      //? files every page loads. Bun drops the branch and leaves the name's import behind as a bare one.
+      const bare = bareImportsOf(this.#webTranspiler.transformSync(source)).difference(bareImportsOf(source));
+      return imports.filter((imported) => !bare.has(imported.path));
     } catch {
       return [];
     }

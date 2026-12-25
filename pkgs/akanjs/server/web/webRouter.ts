@@ -28,6 +28,7 @@ import { SessionRefresh } from "../sessionRefresh";
 import type { RouteCacheInvalidation } from "../shared/cachePolicy";
 import { RouteCacheTally } from "../shared/routeCacheTally";
 import { ArtifactRouting } from "./artifactRouting";
+import { FileNamePath } from "./fileNamePath";
 import { HtmlResultCache } from "./htmlResultCache";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
@@ -168,6 +169,8 @@ export class WebRouter {
 
     const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc, storedFiles });
     const { csrDir: csrOutputDir, siteFiles } = parts;
+    const fileNames = new FileNamePath(context);
+    const drawPage = SessionRefresh.answering((req: Request) => this.#document.render(req, new URL(req.url)));
 
     const renderEnvRoutes: HttpRoutes = {
       ...(this.web.csr ? this.#csr.routes(csrOutputDir) : {}),
@@ -186,7 +189,7 @@ export class WebRouter {
       }),
       ...this.#rscRoute.routes(),
       ...parts.wellKnownRoutes(),
-      "/*": SessionRefresh.answering(async (req) => {
+      "/*": async (req) => {
         const url = new URL(req.url);
         const image = parts.image(req, url);
         if (image) return image;
@@ -196,8 +199,9 @@ export class WebRouter {
         }
         const siteFile = await siteFiles.answer(req, url);
         if (siteFile) return siteFile;
-        return await this.#document.render(req, url);
-      }),
+        const page = await fileNames.pageOf(req, url);
+        return page instanceof Response ? page : await drawPage(page);
+      },
     };
     return { renderEnvRoutes, hmrHub: this.#hub, builderRpc: this.#builderRpc };
   }

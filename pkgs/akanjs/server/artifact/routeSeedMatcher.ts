@@ -1,4 +1,5 @@
 import { compareRouteSpecificity, matchPageParts, routeParts } from "../../common/routeConvention";
+import { isServedLang } from "../shared/servedLang";
 import type { MatchedRoute, RouteSeedEntry } from "./routeSeedIndexStore";
 
 interface CompiledEntry {
@@ -31,7 +32,8 @@ export class RouteSeedMatcher {
 
   match(pathname: string): MatchedRoute | null {
     const pathParts = routeParts(pathname);
-    return this.#first(pathParts, (parts) => parts.length === pathParts.length);
+    const matched = this.#first(pathParts, (parts) => parts.length === pathParts.length);
+    return matched && isServedLang(matched.params.lang) ? matched : null;
   }
 
   matchPrefix(pathname: string): MatchedRoute | null {

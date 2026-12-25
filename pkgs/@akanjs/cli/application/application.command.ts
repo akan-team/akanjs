@@ -345,7 +345,7 @@ const buildAndTestTargets = ({ public: target }: ApplicationBuilderContext) => (
     })
     .option("junit", String, { desc: "also write a JUnit XML report to this path", nullable: true })
     .option("timeout", Number, {
-      desc: "milliseconds one test may take unless it names its own limit (default: bun's 5000)",
+      desc: "milliseconds one test may take unless it names its own limit (default: 20000)",
       nullable: true,
     })
     .option("live", Boolean, {

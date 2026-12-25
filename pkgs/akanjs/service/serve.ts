@@ -1,6 +1,7 @@
 import { type BaseEnv, type Cls, INJECT_META, LIBS_REMOVE_HOOK, type PromiseOrObject } from "akanjs/base";
 import { applyMixins, Logger, lowerlize, modelNames, moduleNames } from "akanjs/common";
 import type { DatabaseModel } from "akanjs/document";
+import { ComposedFields } from "./composedFields";
 import { InjectError } from "./injectError";
 import {
   type ExtractInjectInfoObject,
@@ -28,10 +29,12 @@ type DatabaseServicePatch = Partial<DatabaseServiceDoc>;
 
 const avoidKeys = new Set([
   "onInit",
+  "onServe",
   "onDestroy",
   "transaction",
   "afterCommit",
   "_libsOnInit",
+  "_libsOnServe",
   "_libsOnDestroy",
   "_preCreate",
   "_postCreate",
@@ -58,8 +61,15 @@ const databaseOf = (service: { __database?: DatabaseAdaptor }, method: string) =
 
 export interface Service {
   readonly logger: Logger;
+  /** In every process that starts the app, an `ops` command, a console and a script included: wiring and caches. */
   onInit(): Promise<void> | void;
   _libsOnInit(): Promise<void>;
+  /**
+   * In a process that serves alone, after every `onInit` and before its port opens or its schedules run: taking over
+   * what a stopped server left open belongs here. Each replica and each batch process runs it.
+   */
+  onServe(): Promise<void> | void;
+  _libsOnServe(): Promise<void>;
   onDestroy(): Promise<void> | void;
   _libsOnDestroy(): Promise<void>;
   transaction<T>(fn: () => PromiseOrObject<T>): Promise<T>;
@@ -152,7 +162,14 @@ export function serve(
     static [INJECT_META] = {};
     readonly logger = new Logger(this.constructor.name);
     declare readonly __database?: DatabaseAdaptor;
+    constructor() {
+      // eslint-disable-next-line no-constructor-return -- a library's class writes its fields on what this returns
+      return ComposedFields.compose(this, new.target, Service, extSrvs) as Service;
+    }
     onInit(): Promise<void> | void {
+      //
+    }
+    onServe(): Promise<void> | void {
       //
     }
     onDestroy(): Promise<void> | void {
@@ -168,11 +185,15 @@ export function serve(
   applyMixins(srvRef, extSrvs, avoidKeys);
   Object.assign(srvRef[INJECT_META], ...extSrvs.map((srv) => srv[INJECT_META]), injectInfoMap);
   const onInitFns = extSrvs.map((srv) => srv.prototype.onInit);
+  const onServeFns = extSrvs.map((srv) => srv.prototype.onServe);
   const onDestroyFns = extSrvs.map((srv) => srv.prototype.onDestroy);
   Object.assign(srvRef.prototype, {
     async _libsOnInit(this: Service) {
       // Wrapped so a sync hook's throw rejects instead of stranding the promises earlier hooks already started.
       await Promise.all([...onInitFns, this.onInit].map(async (onInit) => await onInit?.call(this)));
+    },
+    async _libsOnServe(this: Service) {
+      await Promise.all([...onServeFns, this.onServe].map(async (onServe) => await onServe?.call(this)));
     },
     async _libsOnDestroy(this: Service) {
       await Promise.all([...onDestroyFns, this.onDestroy].map(async (onDestroy) => await onDestroy?.call(this)));

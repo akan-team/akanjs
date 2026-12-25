@@ -1582,30 +1582,95 @@ describe("router navigation guards", () => {
     expect(calls).toEqual([["push", "/en/admin/list"]]);
   });
 
-  test("an async guard holds the move until it answers, and refuses every other move meanwhile", async () => {
-    envState.side = "client";
-    installSessionHistory("/en/admin/doc/1");
-    const calls: unknown[] = [];
-    const router = await ssrRouter(calls);
-    let answer: (value: boolean) => void = () => undefined;
-    let asks = 0;
-    router.addNavigationGuard(() => {
-      asks += 1;
-      return new Promise<boolean>((resolve) => {
-        answer = resolve;
+  describe("while an async guard decides on a move", () => {
+    const settleMicrotasks = async () => {
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    };
+    const decidingRouter = async (path = "/en/admin/doc/1") => {
+      envState.side = "client";
+      const session = installSessionHistory(path);
+      const calls: unknown[] = [];
+      const router = await ssrRouter(calls);
+      const asked: (string | null)[] = [];
+      const answers: ((value: boolean) => void)[] = [];
+      const holdMoves = () =>
+        router.addNavigationGuard(({ to }) => {
+          asked.push(to);
+          return new Promise<boolean>((resolve) => answers.push(resolve));
+        });
+      return { router, session, calls, asked, answers, holdMoves };
+    };
+
+    test("the newest move asked for meanwhile takes its place, and navigation() of each follows that one", async () => {
+      const { router, calls, asked, answers, holdMoves } = await decidingRouter();
+      holdMoves();
+      const moves = ["/list", "/second", "/other"].map((href) => {
+        router.push(href);
+        return router.navigation();
       });
+      await settleMicrotasks();
+      expect([calls, asked]).toEqual([[], ["/list"]]);
+
+      answers[0]?.(true);
+      await settleMicrotasks();
+      expect([calls, asked]).toEqual([[], ["/list", "/other"]]);
+      answers[1]?.(true);
+      await Promise.all(moves);
+      expect(calls).toEqual([["push", "/en/admin/other"]]);
     });
 
-    router.push("/list");
-    const first = router.navigation();
-    router.push("/other");
-    await expect(router.navigation()).rejects.toMatchObject({ name: "NavigationRefused" });
-    expect(calls).toEqual([]);
+    test("a refusal keeps the page from that move alone: the one asked for meanwhile is asked about itself", async () => {
+      const { router, calls, asked, answers, holdMoves } = await decidingRouter();
+      holdMoves();
+      router.push("/list");
+      const first = router.navigation();
+      router.replace("/other");
+      answers[0]?.(false);
+      await expect(first).rejects.toMatchObject({ name: "NavigationRefused" });
+      await settleMicrotasks();
+      expect(asked).toEqual(["/list", "/other"]);
+      answers[1]?.(true);
+      await router.navigation();
+      expect(calls).toEqual([["replace", "/en/admin/other", undefined]]);
+    });
 
-    answer(true);
-    await expect(first).resolves.toBeUndefined();
-    expect(calls).toEqual([["push", "/en/admin/list"]]);
-    expect(asks).toBe(1);
+    test("the same move asked for again is made once and not asked about twice", async () => {
+      const { router, calls, asked, answers, holdMoves } = await decidingRouter();
+      holdMoves();
+      router.push("/list");
+      const first = router.navigation();
+      router.push("/list");
+      answers[0]?.(true);
+      await Promise.all([first, router.navigation()]);
+      expect([calls, asked]).toEqual([[["push", "/en/admin/list"]], ["/list"]]);
+
+      router.push("/doc/2");
+      router.push("/doc/2");
+      answers[1]?.(false);
+      await expect(router.navigation()).rejects.toMatchObject({ name: "NavigationRefused" });
+      expect(asked).toEqual(["/list", "/doc/2"]);
+    });
+
+    test("the browser's back asked for meanwhile is made in its place", async () => {
+      const { router, session, calls, asked, answers, holdMoves } = await decidingRouter("/en/admin/list");
+      router.push("/doc/1");
+      calls.length = 0;
+      holdMoves();
+      router.push("/other");
+      const first = router.navigation();
+      session.browserBack();
+      await session.settle();
+      expect(session.at()).toBe("/en/admin/doc/1");
+
+      answers[0]?.(true);
+      await first;
+      await settleMicrotasks();
+      answers[1]?.(true);
+      await session.settle();
+      expect(asked).toEqual(["/other", "/list"]);
+      expect(calls).toEqual([]);
+      expect(session.at()).toBe("/en/admin/list");
+    });
   });
 
   test("guards are asked in turn, and one that throws or rejects keeps the page", async () => {
@@ -1695,6 +1760,44 @@ describe("router navigation guards", () => {
     expect(session.at()).toBe("/en/admin/list");
     expect(session.shown).toEqual(["/en/admin/list"]);
     expect(asked).toHaveLength(2);
+  });
+
+  test("a browser back from a page that has not come gives that page up, and asks no guard about it", async () => {
+    envState.side = "client";
+    const session = installSessionHistory("/en/admin/list");
+    const router = await ssrRouter([]);
+    const { PendingNavigation } = await import("./pendingNavigation");
+    router.push("/doc/1");
+    let asks = 0;
+    router.addNavigationGuard(() => {
+      asks += 1;
+      return false;
+    });
+    const pending = PendingNavigation.begin("https://example.test/en/admin/doc/2");
+    pending.drop = () => PendingNavigation.end(pending);
+
+    session.browserBack();
+    await session.settle();
+    expect(PendingNavigation.target()).toBeNull();
+    expect([session.at(), session.shown, asks]).toEqual(["/en/admin/doc/1", [], 0]);
+  });
+
+  test("a move the app makes to an entry of its own, back to the page on screen, asks no guard", async () => {
+    envState.side = "client";
+    const session = installSessionHistory("/en/admin/list");
+    const router = await ssrRouter([]);
+    const { csrLocation } = await import("./csrLocation");
+    router.push("/doc/1");
+    session.browserBack();
+    let asks = 0;
+    router.addNavigationGuard(() => {
+      asks += 1;
+      return false;
+    });
+
+    csrLocation.go(1);
+    await session.settle();
+    expect([session.at(), session.shown, asks]).toEqual(["/en/admin/doc/1", ["/en/admin/list", "/en/admin/doc/1"], 0]);
   });
 
   test("a guard is told a browser back from a browser forward", async () => {

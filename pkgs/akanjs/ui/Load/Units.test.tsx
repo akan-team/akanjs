@@ -449,6 +449,51 @@ describe("Load.Units", () => {
   });
 });
 
+const tooSlow = () => Object.assign(new Error("base.error.gatewayTimeout"), { error: "base.error.gatewayTimeout" });
+const comesBack = async () => {
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+    await Bun.sleep(5);
+  });
+};
+
+describe("Load.Units read again by itself, and given up", () => {
+  test("a stale list is owed its read until the line is back, once, and only while it is on screen", async () => {
+    makeStore();
+    const list = calls.loadTestItemList;
+    const stale = (
+      <Units<"loadTestItem", Item>
+        init={serverInit({ initAt: new Date(0) })}
+        staleTime={0}
+        renderItem={(item: Item) => <span>{item.title}</span>}
+      />
+    );
+    list.mockClear();
+    list.mockImplementationOnce(async () => {
+      throw tooSlow();
+    });
+    const { container, unmount } = mount(stale);
+    await waitFor(() => list.mock.calls.length === 1);
+    await comesBack();
+    await comesBack();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("Ada");
+    expect(sliceState.get().messages).toEqual([]);
+
+    await unmount();
+    list.mockClear();
+    list.mockImplementationOnce(async () => {
+      throw tooSlow();
+    });
+    makeStore();
+    const left = mount(stale);
+    await waitFor(() => list.mock.calls.length === 1);
+    await left.unmount();
+    await comesBack();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Load.Units sharing a slice with another list", () => {
   let inits: Record<Project, ServerInit<"loadTestItem", Item>>;
   beforeEach(() => {
@@ -474,6 +519,43 @@ describe("Load.Units sharing a slice with another list", () => {
   );
   const textOf = (container: HTMLElement, id: string) => container.querySelector(`#${id}`)?.textContent;
   const listedProjects = () => projectCalls.loadTestItemList.mock.calls.map(([project]) => project);
+
+  const failTakingBack = async () => {
+    const page = mount(stackOf([["a", "current", "p1"]]));
+    await page.rerender(
+      stackOf([
+        ["a", "hidden", "p1"],
+        ["b", "current", "p2"],
+      ]),
+    );
+    projectCalls.loadTestItemList.mockClear();
+    projectCalls.loadTestItemList.mockImplementationOnce(async () => {
+      throw tooSlow();
+    });
+    await page.rerender(stackOf([["a", "current", "p1"]]));
+    await waitFor(() => listedProjects().length === 1);
+    return page;
+  };
+
+  test("a page that could not take its list back is owed it until the line is back", async () => {
+    const { container, unmount } = await failTakingBack();
+    await comesBack();
+    await waitFor(() => textOf(container, "a") === "One");
+    expect(listedProjects()).toEqual(["p1", "p1"]);
+    await comesBack();
+    expect(listedProjects()).toHaveLength(2);
+    await unmount();
+  });
+
+  test("a page the reader gave another view meanwhile is not owed the old one", async () => {
+    const { container, unmount } = await failTakingBack();
+    await act(async () => void (await sliceState.do.refreshLoadTestItem({ queryArgs: ["p3"] })));
+    expect(textOf(container, "a")).toBe("Three");
+    await comesBack();
+    expect(listedProjects()).toEqual(["p1", "p3"]);
+    expect(textOf(container, "a")).toBe("Three");
+    await unmount();
+  });
 
   test.each(["hidden", "prev"] as const)(
     "a page shown again from %s takes back the slice a page pushed over it replaced",

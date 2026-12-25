@@ -830,6 +830,49 @@ console.info(new SampleService().name);
     }
   });
 
+  test("a build whose server bundle left a package's native file behind stops, until externalLibs names it", async () => {
+    const { root, workspace } = await createTempApp("portal");
+    const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;
+    const shellEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    const addon = path.join(root, "node_modules", "addon");
+    await mkdir(path.join(addon, "build"), { recursive: true });
+    await writeFile(path.join(addon, "package.json"), '{ "name": "addon", "version": "1.0.0" }\n');
+    await writeFile(path.join(addon, "index.js"), 'module.exports = () => require(__dirname + "/build/addon.node");\n');
+    await writeFile(path.join(addon, "build", "addon.node"), "addon");
+    const manifest = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+    manifest.dependencies.addon = "1.0.0";
+    await writeFile(path.join(root, "package.json"), JSON.stringify(manifest));
+    await writeFile(path.join(root, "apps", "portal", "main.ts"), "");
+    await writeFile(path.join(root, "apps", "portal", "server.ts"), 'import addon from "addon";\naddon();\n');
+    const bundler = Bun.build;
+    const bundle = spyOn(Bun, "build").mockImplementation(async (config) =>
+      config.entrypoints.some((entry) => entry.endsWith("server.ts"))
+        ? bundler(config)
+        : ({ success: true, outputs: [], logs: [] } as unknown as Bun.BuildOutput),
+    );
+    const build = () => {
+      const app = AppExecutor.from(workspace, "portal");
+      app.prepareCommand = async () => ({ env: {} });
+      return new ApplicationBuildRunner(app, { verify: true }).build();
+    };
+    try {
+      await expect(build()).rejects.toThrow('apps/portal/akan.config.ts: externalLibs: ["addon"],');
+      const configured = AppExecutor.from(workspace, "portal");
+      const config = await configured.getConfig();
+      config.externalLibs = ["addon"];
+      configured.prepareCommand = async () => ({ env: {} });
+      configured.getConfig = async () => config;
+      await new ApplicationBuildRunner(configured, { verify: true }).build();
+    } finally {
+      bundle.mockRestore();
+      for (const key of keys) {
+        if (shellEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = shellEnv[key];
+      }
+      await TestFolders.remove(root);
+    }
+  });
+
   test("main.js sets the build's env before a package the bundle leaves outside loads", async () => {
     const { root, workspace } = await createTempApp("portal");
     const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;

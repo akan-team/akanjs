@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { Int } from "akanjs/base";
+import { Int, SLICE_META } from "akanjs/base";
 import { formSetterNames } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
-import type { FetchProxy } from "akanjs/fetch";
+import type { ClientSignal, FetchProxy } from "akanjs/fetch";
 import { makeFormSetter } from "./action";
+import { ownPostSetHook } from "./postSetHook";
 import { store } from "./store";
+import { StoreInstance } from "./storeInstance";
 import { StoreRegistry } from "./storeRegistry";
 
 const Input = via((f) => ({ title: f(String), toBiz: f(String).optional(), tags: f([String]) }));
@@ -54,7 +56,7 @@ describe("generated field setter", () => {
   test("a _postSet hook runs after the write, so it reads the new value", () => {
     const seen: unknown[] = [];
     const { ctx, state } = contextOf({
-      [names.postSetField]: function (this: { get: () => unknown }, value: unknown) {
+      [ownPostSetHook("hookSheet", names.postSetField)]: function (this: { get: () => unknown }, value: unknown) {
         seen.push([value, (this.get() as { hookSheetForm: { toBiz: unknown } }).hookSheetForm.toBiz]);
         return undefined;
       },
@@ -67,7 +69,7 @@ describe("generated field setter", () => {
 
   test("the hook can reach the other generated actions, which is what a cascade needs", () => {
     const { ctx, state } = contextOf({
-      [names.postSetField]: function (this: Actions, value: unknown) {
+      [ownPostSetHook("hookSheet", names.postSetField)]: function (this: Actions, value: unknown) {
         if (value) this.addTagsOnHookSheet?.call(this, [`from:${String(value)}`]);
         return undefined;
       },
@@ -80,7 +82,7 @@ describe("generated field setter", () => {
   test("clearing the field runs the hook too, with null", () => {
     const seen: unknown[] = [];
     const { ctx } = contextOf({
-      [names.postSetField]: (value: unknown) => void seen.push(value),
+      [ownPostSetHook("hookSheet", names.postSetField)]: (value: unknown) => void seen.push(value),
     });
 
     ctx[names.setFieldOnModel]?.call(ctx, null);
@@ -90,10 +92,69 @@ describe("generated field setter", () => {
   test("a hook is per field — writing another field does not run it", () => {
     const seen: unknown[] = [];
     const { ctx } = contextOf({
-      [names.postSetField]: (value: unknown) => void seen.push(value),
+      [ownPostSetHook("hookSheet", names.postSetField)]: (value: unknown) => void seen.push(value),
     });
 
     ctx.setTitleOnHookSheet?.call(ctx, "unrelated");
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("two models with a field of one name", () => {
+  const signalOf = <RefName extends string>(refName: RefName) =>
+    ({
+      refName,
+      _slice: { [SLICE_META]: {} },
+      cnst: ConstantRegistry.getDatabase(refName),
+      fetch: new Proxy({}, { get: () => async () => null }),
+      serializedSignal: { prefix: refName, endpoint: {}, slice: { "": { args: [] } } },
+      slices: [],
+    }) as unknown as ClientSignal<RefName>;
+
+  test("each store's hook runs for its own form, whichever store registers last", () => {
+    const seen: string[] = [];
+    class HookSheetStore extends store(signalOf("hookSheet"), () => ({})) {
+      _postSetToBiz(value: unknown) {
+        seen.push(`hookSheet:${value}`);
+      }
+      _postSetTitle(value: unknown) {
+        seen.push(`title:${value}`);
+      }
+    }
+    class WarnSheetStore extends store(signalOf("warnSheet"), () => ({})) {
+      _postSetToBiz(value: unknown) {
+        seen.push(`warnSheet:${value}`);
+      }
+    }
+    const root = StoreRegistry.merge(
+      "twoHooksRoot",
+      StoreRegistry.register(HookSheetStore),
+      StoreRegistry.register(WarnSheetStore),
+    );
+    const { do: actions } = new StoreInstance(root) as unknown as { do: Actions };
+
+    actions.setToBizOnHookSheet?.("a");
+    actions.setToBizOnWarnSheet?.("b");
+    actions.setTitleOnHookSheet?.("c");
+    expect(seen).toEqual(["hookSheet:a", "warnSheet:b", "title:c"]);
+  });
+
+  test("a model without a hook runs no other model's", () => {
+    const seen: unknown[] = [];
+    class HookSheetStore extends store(signalOf("hookSheet"), () => ({})) {}
+    class WarnSheetStore extends store(signalOf("warnSheet"), () => ({})) {
+      _postSetToBiz(value: unknown) {
+        seen.push(value);
+      }
+    }
+    const root = StoreRegistry.merge(
+      "oneHookRoot",
+      StoreRegistry.register(HookSheetStore),
+      StoreRegistry.register(WarnSheetStore),
+    );
+    const { do: actions } = new StoreInstance(root) as unknown as { do: Actions };
+
+    actions.setToBizOnHookSheet?.("a");
     expect(seen).toEqual([]);
   });
 });

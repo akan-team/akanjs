@@ -12,7 +12,6 @@ import { Logger } from "akanjs/common";
 import {
   type Adaptor,
   type AdaptorCls,
-  type AkanRscWorkerStatus,
   type DatabaseConfig,
   ServerHold,
   type Service,
@@ -187,7 +186,9 @@ export class AkanServer {
     );
     this.#listener = new ServerListener(this, this.#di, solo, this.#hosted);
     this.#metrics = new ServerMetrics(this, this.#listener, webRouter);
-    this.#parent = new ParentChannel(this, this.#logging, webRouter, () => this.#rscWorkerStatus());
+    this.#parent = new ParentChannel(this, this.#logging, webRouter, () =>
+      this.#webHold?.hold.pending ? "starting" : (this.#webRouter?.rscWorkerStatus ?? null),
+    );
     this.#builtinRoutes = new BuiltinRoutes({
       owner: this,
       di: this.#di,
@@ -315,6 +316,24 @@ export class AkanServer {
     return await this.#initialize(option, false);
   }
 
+  /**
+   * Opens the database alone, for a command that only reads it beside the server that serves the app: no service and
+   * no adaptor of the app starts, so `get` answers for the database. `models` opens each model's store as well.
+   */
+  async openDatabase(option: { models?: boolean } = {}) {
+    assertStopped(this.status);
+    this.status = "initializing";
+    const open = async () => {
+      await this.#di.initializeDatabase(option).catch((error: unknown) => {
+        this.status = "stopped";
+        throw error;
+      });
+      this.status = "initialized";
+    };
+    await this.#start.unwound(() => this.#start.stoppedDuring(open));
+    return this;
+  }
+
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
     assertStopped(this.status);
     ServerConfig.assertPrefixClearsBasePaths(this.prefix);
@@ -428,6 +447,7 @@ export class AkanServer {
     OtlpExporter.install();
     if (await this.#start.stoppedDuring(() => this.#logging.startTransport(listen ? this.#webRouter : null)))
       return this;
+    if ((listen || this.#schedules) && (await this.#start.stoppedDuring(() => this.#di.serveAll()))) return this;
     if (listen) this.#logging.startFileLogging(this.serverMode);
     const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
     this.status = "running";
@@ -475,11 +495,6 @@ export class AkanServer {
     this.logger.debug(`Web surface attached in ${(performance.now() - start).toFixed(1)}ms (${stages.join(" · ")})`);
   }
 
-  #rscWorkerStatus(): AkanRscWorkerStatus {
-    if (this.#webHold?.hold.pending) return "starting";
-    return this.#webRouter?.rscWorkerStatus ?? null;
-  }
-
   #sendReady(bound: { unix?: string; port?: number } | null) {
     const self = {
       pid: process.pid,
@@ -495,7 +510,7 @@ export class AkanServer {
       upstream: unix ? { type: "unix", socketPath: unix } : { type: "tcp", host: "127.0.0.1", port: Number(port) },
       wsUpstream: typeof wsPort === "number" ? { type: "tcp", host: "127.0.0.1", port: wsPort } : undefined,
       crossSite: CrossSiteGuard.option(),
-      rscWorker: this.#rscWorkerStatus(),
+      rscWorker: this.#parent.rscWorker(),
       ...(this.#webHold?.hold.pending ? { webPending: true } : {}),
       ...(this.#hosted ? { hostedPaths: this.#hosted.paths } : {}),
     });

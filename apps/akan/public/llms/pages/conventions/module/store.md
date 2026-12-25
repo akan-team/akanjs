@@ -204,7 +204,7 @@ Base actions
 
 - create<Model>InForm(options?): Creates from `<model>Form`, resets the form and adds the row to the list.
 
-- update<Model>InForm(options?): Saves `<model>Form` over its record, resets the form and patches loaded lists.
+- update<Model>InForm(options?): Saves the fields of `<model>Form` that changed since it opened, resets the form and patches loaded lists.
 
 - create<Model>(data, options?): Creates a record from `data`; the form is untouched.
 
@@ -243,6 +243,16 @@ Base actions
 - sliceName (string, default <model>): Slice whose list receives a created row, such as `ticketInProject`.
 
 - path (string): Also writes the saved model into this state key.
+
+- refuseOverwrite (boolean, default false): Refuses the save once when someone else changed the same field meanwhile. Saving again replaces their value.
+
+Two people in one form
+
+A save names the fields that changed since the form opened, and the server writes those alone. Guards and hooks still get the whole form, with every other field as it is stored by then. A list or an embedded value counts as one field.
+
+When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedMeanwhile`, which names the field.
+
+This holds for a form opened by `new<Model>` or `edit<Model>`, as `Load.Edit` and the `Model` editors do. `update<Model>(id, data)` and a form you `set` yourself are written as given.
 
 Form setters
 

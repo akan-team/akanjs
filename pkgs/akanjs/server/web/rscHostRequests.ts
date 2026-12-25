@@ -175,7 +175,7 @@ export class RscHostRequests {
   #sendRenderOrQueue(
     requestId: string,
     req: Request,
-    { clientManifest, clientIp, prefetch }: RscRenderOptions,
+    { clientManifest, clientIp, prefetch, encoding }: RscRenderOptions,
     trace: RscRenderTrace,
   ): void {
     const send = (proc: RscProcess) => {
@@ -192,6 +192,7 @@ export class RscHostRequests {
         manifestRevision: named?.revision,
         clientManifest: named?.held ? undefined : clientManifest,
         prefetch,
+        encoding,
         ...trace,
       });
       this.#hold(requestId, proc, new URL(url).pathname);

@@ -425,6 +425,27 @@ jobs:
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor
 
+  browser:
+    name: Tab turns and form keys in a browser
+    # Two suites of nightly-e2e.yml, for what no test without a browser sees: when a tab draws, and what a screen reader
+    # is told. One of them reads the clock, so like route-js-budget they skip the run npm-publish.yml calls.
+    needs: tested
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun test --isolate ./ui/formKeys.e2e.test.ts
+        working-directory: pkgs/akanjs
+        env:
+          AKAN_BROWSER_E2E: "1"
+      - if: ${{ !cancelled() }}
+        run: bun test --isolate "$PWD/csrE2e/csrTabTurn.e2e.test.ts"
+        working-directory: pkgs/@akanjs/devkit
+        env:
+          AKAN_CSR_E2E: "1"
+
   sync:
     name: Sync is clean
     needs: tested

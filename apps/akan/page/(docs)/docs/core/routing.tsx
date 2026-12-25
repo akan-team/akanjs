@@ -45,13 +45,13 @@ const routeFiles = [
 const crawlerFiles = [
   {
     name: "/robots.txt",
-    en: "Opens public pages to every crawler, AI crawlers included, and closes the API and admin paths.",
-    ko: "AI 크롤러를 포함한 모든 크롤러에게 공개 페이지를 열고, API와 관리자 경로는 닫습니다.",
+    en: "Opens public pages to every crawler, AI ones included, closes the API and admin pages, and names the sitemap.",
+    ko: "AI 크롤러를 포함한 모든 크롤러에게 공개 페이지를 열고, API와 관리자 페이지는 닫고, sitemap을 알립니다.",
   },
   {
     name: "/sitemap.xml",
-    en: "Lists every static page once per locale; a page with a [param] segment is left out.",
-    ko: "정적 페이지를 언어마다 모두 나열합니다. [param] 세그먼트가 있는 페이지는 빠집니다.",
+    en: "Lists every static page a signed-out visitor can open, once per locale, except noindex and closed ones.",
+    ko: "로그인 없이 열 수 있는 정적 페이지를 언어마다 나열합니다. noindex나 robots.txt가 닫은 페이지는 빠집니다.",
   },
 ];
 
@@ -466,6 +466,12 @@ export default page()
               ko: "head는 root부터 아래로 병합됩니다. 더 깊은 .head()는 <title>, name이나 property가 같은 meta, canonical·manifest·icon link를 덮어쓰고 나머지는 그대로 둡니다. canonical link와 og:url은 URL 하나를 가리키므로, 페이지는 레이아웃의 것을 물려받지 않고 자기 .head()에 적은 것만 씁니다. og:image나 twitter:image를 적은 레벨은 물려받은 og:image:*, twitter:image:* 태그를 버리고, viewport의 themeColor는 .head()가 적은 theme-color meta에 자리를 내줍니다. 병합되는 것은 .head()뿐입니다. 컴포넌트 안에 쓴 <title>이나 <meta>는 병합되지 않고 그대로 렌더링되므로 <title>이 둘 생길 수 있습니다. <title>의 자식은 문자열 하나로 쓰고, 값이 들어가면 template literal을 사용합니다. hreflang alternate는 Akan이 locale마다 직접 넣으므로 적지 않습니다. page() 체인은 모듈의 유일한 export여야 하며, .param(), .prompt(), .app()의 이름은 문자열 리터럴로 씁니다.",
             })}
           </Docs.Alert>
+          <Docs.Alert type="info">
+            {l.trans({
+              en: "With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().",
+              ko: ".head()가 하나도 없으면 제목은 AKAN_PUBLIC_APP_NAME이고 링크 미리보기에는 설명도 그림도 없습니다. root 레이아웃의 .head()에 한 번 적으면 모든 페이지에 들어갑니다. og:image, og:url, twitter:image에 경로만 적어도 전체 주소로 나갑니다. 일부 언어에만 있는 페이지는 자기 .head()에 그 언어의 hreflang link를 직접 적습니다.",
+            })}
+          </Docs.Alert>
         </Scroll.Slide>
         <Divider />
 
@@ -827,11 +833,15 @@ export default rootLayout()
             language="yaml"
             code={`User-agent: *
 Allow: /
-Disallow: /api
-Disallow: /_akan
-Disallow: /admin
-Disallow: /manager
-Disallow: /private`}
+Allow: /_akan/client/
+# … styles, fonts and images the same way
+Disallow: /api/
+Disallow: /_akan/
+Disallow: /en/admin$
+Disallow: /en/admin/
+# … /manager and /private, and every locale, the same way
+
+Sitemap: https://example.com/sitemap.xml`}
           />
           <Docs.Alert type="info">
             {l.trans({

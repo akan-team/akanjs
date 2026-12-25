@@ -31,6 +31,7 @@ import { createPortal } from "react-dom";
 import { AgentActivity } from "use-agentic";
 import { CsrKeptLayout, type KeptLayoutNode, type KeptNode } from "../../webkit/CsrKeptLayout";
 import { CsrLazyRoute } from "../../webkit/CsrLazyRoute";
+import { CsrPageBoundary } from "../../webkit/CsrPageBoundary";
 import { CsrPageReadiness } from "../../webkit/csrPageReadiness";
 import { CsrSlide } from "../../webkit/csrSlide";
 import { NativeSplash } from "../../webkit/nativeSplash";
@@ -550,15 +551,17 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
             prefix={prefix}
           >
             <AgentActivity active={activity === "current"}>
-              <RenderLayer
-                renders={renders}
-                index={0}
-                params={location.params}
-                searchParams={location.searchParams}
-                {...(node.kind === "kept"
-                  ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
-                  : {})}
-              />
+              <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
+                <RenderLayer
+                  renders={renders}
+                  index={0}
+                  params={location.params}
+                  searchParams={location.searchParams}
+                  {...(node.kind === "kept"
+                    ? { until: node.until, leaf: <KeptOutlet node={node} prefix={prefix} /> }
+                    : {})}
+                />
+              </CsrPageBoundary>
             </AgentActivity>
           </ClientPathWrapper>
         </animated.div>,

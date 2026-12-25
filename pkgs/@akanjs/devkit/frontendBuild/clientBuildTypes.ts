@@ -72,7 +72,7 @@ export interface ClientBundleGraph {
   chunksByModule: Map<string, string[]>;
   /** Static imports only: a chunk loaded by `import()` runs after the chunk asking for it. */
   importsByChunk: Map<string, string[]>;
-  /** What the bundler placed on its own: a file taken apart by export is several, held together in the maps above. */
+  /** What the bundler placed on its own: a file taken apart by export is several, one file in the maps above. */
   linked?: ClientLinkedInput[];
 }
 
@@ -80,8 +80,11 @@ export interface ClientBundleGraph {
 export type AskedExports = ReadonlyMap<string, readonly string[] | null>;
 
 export interface ClientLinkedInput {
+  /** The bundler's own name of it: the parts of one file share their `module`, and import each other by this. */
+  input: string;
   module: string;
-  imports: ClientModuleImport[];
+  /** The inputs it imports, but for those it asks for with `import()`. */
+  needs: string[];
   chunks: string[];
 }
 

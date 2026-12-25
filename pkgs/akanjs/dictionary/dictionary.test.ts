@@ -649,6 +649,24 @@ describe("modelDictionary extension", () => {
   });
 });
 
+describe("a model field named as a group of its texts", () => {
+  test("has its label, and the group keeps its texts", () => {
+    const dict = modelDictionary(["en", "ko"])
+      .model<{ error: string; insight: string; title: string }>((t) => ({
+        error: t(["Failure", "실패"]).desc(["What went wrong", "무엇이 잘못됐는지"]),
+        insight: t(["Finding", "발견"]),
+        title: t(["Title", "제목"]),
+      }))
+      .insight<{ total: number }>((t) => ({ total: t(["Total", "합계"]) }))
+      .error({ notFound: ["No such call", "없는 호출입니다"] });
+    const { translate } = makeTrans({ dictionaryTestCallLog: { dict } as never });
+    const textsOf = (...keys: string[]) => keys.map((key) => translate("ko", `dictionaryTestCallLog.${key}` as never));
+
+    expect(textsOf("error", "error.desc", "error.notFound")).toEqual(["실패", "무엇이 잘못됐는지", "없는 호출입니다"]);
+    expect(textsOf("insight", "insight.total")).toEqual(["발견", "합계"]);
+  });
+});
+
 describe("makeDictionary", () => {
   test("merges dictionary fragments from left to right", () => {
     expect(makeDictionary({ a: "A", nested: { left: true } }, { b: "B", nested: { right: true } })).toEqual({

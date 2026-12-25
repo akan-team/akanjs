@@ -90,7 +90,7 @@ Method
 
 - refresh({ scope }): Renders the current route again: its guards, layouts and page. `{ scope: "page" }` renders the page alone and keeps the layouts and the guards' verdict, for a change only the page shows; in a native app that skips every read the layouts make. On the web one request answers the whole route, so scope is only a hint. Browser only.
 
-- redirect(href, { method, status, external }): On the server, answers with a redirect (307 by default). In the browser, navigates. A URL on another origin goes to the index path instead unless `external: true`.
+- redirect(href, { method, status, external }): On the server, answers with a redirect (307 by default). In the browser, navigates: a guard's or a render's first one counts, and 20 in a row that end nowhere show an error page. A URL on another origin goes to the index path instead unless `external: true`.
 
 - notFound(): Shows the nearest layout's .notFound() view with a 404. Raised in a body under a .loading() after the page has begun streaming, the view still shows but a browser keeps status 200; crawlers and ssr: "block" routes get the 404.
 
@@ -118,7 +118,7 @@ A store action that opens the record it just created:
 
 **Redirect from a guard.** In a route's `.guard()`, `router.redirect("/signin")` answers the request with a 307 before anything renders, even after an awaited query.
 
-**A page visited before shows at once.** A link or Back to it on an SSR page draws the last render from memory. If that is over 15 seconds old, or this tab has written through `fetch` since, the page is asked for again behind it and swapped in, keeping the scroll, open forms and component state.
+**A page visited before shows at once.** A link or Back on an SSR page draws it from memory, which holds the last 16 until the account changes or one refuses the visitor. After 15 seconds, or a write through `fetch`, it is asked for again behind and swapped in, keeping scroll, open forms and component state.
 
 **Two quick moves build on each other.** `router.getPath()` and `window.location` keep the old address until the new page is drawn. `router.getDestination()` is the address the last `push` or `replace` is loading, so a query value added to it keeps the one before. A move a navigation guard still holds is not in it.
 
@@ -632,9 +632,9 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 
 - initAuth({ jwt? }): Restores the token from the cookie at startup. Ignores another app's token, and reads a cookie sent twice as signed out.
 
-- resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
+- resetAuth({ sessionEnded? }): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's form drafts go with it, unless `sessionEnded` says nobody signed out.
 
-- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
+- setServerOrigin(origin, { jwt?, sessionEnded?, href?, persist? }): Points a native CSR app at a server in `allowedServerOrigins` (`null`: its home), else rejects with `serverOriginRefused`. Open requests end; each server keeps its token. To sign in there, call it with that `origin`, then switch with the `jwt` and `href`, the page to open. `jwt: null` signs out; `sessionEnded` keeps form drafts. `persist` includes the next launch.
 
 - serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
 

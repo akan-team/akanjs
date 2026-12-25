@@ -8,7 +8,8 @@ import type {
   DocumentTouchOptions,
   DocumentUpdateInput,
 } from "akanjs/document";
-import { type DatabaseService, type ServiceCls, ServiceModel } from "akanjs/service";
+import { type DatabaseService, type ServiceCls, ServiceModel, type ServiceUpdateOption } from "akanjs/service";
+import { UntouchedData } from "../../service/untouchedData";
 import type { CascadeRunner } from "./CascadeRunner";
 import { DatabaseResolver } from "./database.resolver";
 
@@ -33,9 +34,10 @@ export class ServiceResolver {
           created.push(await this.__libsPostCreate(doc));
         return created;
       },
-      async __update(this: DatabaseService, id: string, data: DataInputOf) {
+      async __update(this: DatabaseService, id: string, data: DataInputOf, { untouched }: ServiceUpdateOption = {}) {
+        const untouchedData = new UntouchedData(data, untouched);
         const input = await this.__libsPreUpdate(id, data);
-        const doc = await this.__databaseModel.__update(id, input);
+        const doc = await this.__databaseModel.__update(id, untouchedData.leaveOutOf(input));
         return await this.__libsPostUpdate(doc);
       },
       async __remove(this: DatabaseService, id: string): Promise<Doc> {

@@ -72,27 +72,61 @@ describe("what a build loading per module checks in its own output", () => {
     expect(failuresOf({ imports: lazy, chunks: apart })).toEqual([]);
   });
 
-  test("a file bundled in parts is checked part by part: only the chunk of the part importing a piece has to reach it", () => {
-    const graph = graphOf({
-      imports: { [card]: [storePiece], [storePiece]: [] },
-      chunks: { [card]: ["/out/naming.js", "/out/plain.js"], [storePiece]: ["/out/piece.js"] },
-      chunkImports: { "/out/naming.js": ["/out/piece.js"] },
-    });
-    const part = (id: string) => `${abs(card)}?akan-part=${id}`;
-    const linked = [
-      { module: part("p0"), imports: [{ path: abs(storePiece), lazy: false }], chunks: ["/out/naming.js"] },
-      { module: part("p1"), imports: [], chunks: ["/out/plain.js"] },
-      { module: abs(storePiece), imports: [], chunks: ["/out/piece.js"] },
-    ];
+  describe("a file bundled in parts", () => {
+    interface PlacedPart {
+      needs: string[];
+      chunks: string[];
+    }
+    //? The bundler imports a part by its own name, so what holds the parts together is only the file they are of.
+    const failuresOfParts = (parts: Record<string, PlacedPart>, chunkImports: Record<string, string[]>) => {
+      const linked = Object.entries({ ...parts, [storePiece]: { needs: [], chunks: ["/out/piece.js"] } }).map(
+        ([input, { needs, chunks }]) => ({ input, module: abs(input.split("?")[0] ?? ""), needs, chunks }),
+      );
+      const chunksOf = Map.groupBy(linked, ({ module }) => module);
+      const graph: ClientBundleGraph = {
+        ...graphOf({ imports: {}, chunkImports }),
+        chunksByModule: new Map([...chunksOf].map(([module, held]) => [module, held.flatMap(({ chunks }) => chunks)])),
+        linked,
+      };
+      return new RouteRuntimeCheck(root, graph).failures;
+    };
+    const part = (id: string) => `${card}?akan-part=${id}`;
+    const missing = (chunk: string) =>
+      `apps/demo/ui/Card.tsx needs apps/demo/lib/__client/memo.st.ts loaded first, but its chunk ${chunk} does not import the chunk holding that piece`;
 
-    expect(new RouteRuntimeCheck(root, graph, null).failures).toHaveLength(1);
-    expect(new RouteRuntimeCheck(root, { ...graph, linked }, null).failures).toEqual([]);
-    const misplaced = linked.map((input) =>
-      input.module === part("p0") ? { ...input, chunks: ["/out/plain.js"] } : input,
-    );
-    expect(new RouteRuntimeCheck(root, { ...graph, linked: misplaced }, null).failures).toEqual([
-      "apps/demo/ui/Card.tsx?akan-part=p0 needs apps/demo/lib/__client/memo.st.ts loaded first, but its chunk plain.js does not import the chunk holding that piece",
-    ]);
+    test("is checked part by part: only the chunk of the part importing a piece has to reach it", () => {
+      const parts = {
+        [part("p0")]: { needs: [storePiece], chunks: ["/out/naming.js"] },
+        [part("p1")]: { needs: [], chunks: ["/out/plain.js"] },
+      };
+
+      expect(failuresOfParts(parts, { "/out/naming.js": ["/out/piece.js"] })).toEqual([]);
+      expect(failuresOfParts(parts, { "/out/plain.js": ["/out/piece.js"] })).toEqual([missing("naming.js")]);
+    });
+
+    test("needs what the part it takes from imports: a piece the file loads is loaded before each of its exports", () => {
+      const parts = {
+        [part("p0")]: { needs: [part("rest")], chunks: ["/out/card.js"] },
+        [part("rest")]: { needs: [storePiece], chunks: ["/out/rest.js"] },
+      };
+
+      expect(failuresOfParts(parts, { "/out/rest.js": ["/out/piece.js"] })).toEqual([missing("card.js")]);
+      expect(failuresOfParts(parts, { "/out/card.js": ["/out/rest.js"], "/out/rest.js": ["/out/piece.js"] })).toEqual(
+        [],
+      );
+      expect(failuresOfParts(parts, { "/out/card.js": ["/out/rest.js"] })).toEqual([missing("rest.js")]);
+    });
+
+    test("needs what a file left without code imports", () => {
+      const barrel = "apps/demo/ui/index.ts";
+      const parts = {
+        [card]: { needs: [barrel], chunks: ["/out/card.js"] },
+        [barrel]: { needs: [storePiece], chunks: [] },
+      };
+
+      expect(failuresOfParts(parts, {})).toEqual([missing("card.js")]);
+      expect(failuresOfParts(parts, { "/out/card.js": ["/out/piece.js"] })).toEqual([]);
+    });
   });
 
   test("no store file is imported back by a runtime piece that a file it imports loads", () => {

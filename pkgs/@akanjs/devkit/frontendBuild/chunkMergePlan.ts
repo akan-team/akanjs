@@ -15,7 +15,7 @@ interface MergeGroup {
   members: number[];
   size: number;
   first: BitSet;
-  all: BitSet;
+  late: BitSet;
   /** Every chunk loaded along with it, its members included. */
   loads: BitSet;
 }
@@ -33,6 +33,10 @@ export class ChunkMergePlan {
   static readonly joinedBytes = 128 * 1024;
   /** The most of a page's own code it may be given on top, unused. */
   static readonly unusedShare = 0.05;
+  /** The same for a part a page opens later, of the part's own code and next to the page's share; at least a request. */
+  static readonly laterUnusedShare = 0.5;
+  //? A page opens few of the parts it could, so a byte one of them brings weighs less than a byte of its start.
+  static readonly laterWeight = 0.1;
   //? One request in bytes of minified JavaScript, about 2 KB served: its headers, a share of a round trip, the module a
   //? phone starts for it, and what brotli loses on a file with little text to look back on.
   static readonly requestBytes = 6 * 1024;
@@ -45,18 +49,30 @@ export class ChunkMergePlan {
   readonly #groupOf = new Map<number, MergeGroup>();
   /** What each chunk loads, itself included, with the chunks it was joined with so far. */
   readonly #reach: readonly BitSet[];
-  /** The routes each chunk reaches so far, before they are live and at any time. */
+  /** The routes loading each chunk so far before they are live, and the openings that bring it later. */
   readonly #first: readonly BitSet[];
-  readonly #all: readonly BitSet[];
-  readonly #unusedOf: number[];
-  readonly #unusedLimitOf: number[];
+  readonly #late: readonly BitSet[];
+  readonly #openings: readonly string[];
+  /** The routes each opening may happen on. */
+  readonly #openedOn: readonly BitSet[];
+  /** By moment: a route's start, or one opening on it, see `#momentOf`. */
+  readonly #unusedOf = new Map<number, number>();
+  readonly #unusedLimitOf = new Map<number, number>();
 
   private constructor(candidates: readonly MergeCandidate[], importsOf: (chunk: string) => Iterable<string>) {
     //? A chunk's name changes with its content, so the plan never depends on it: a deploy would regroup other files.
     this.#candidates = candidates.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-    this.#routes = [...new Set(candidates.flatMap(({ all, first }) => [...all, ...first]))].sort();
+    const openedOn = new Map(candidates.flatMap(({ later }) => [...later]));
+    this.#openings = [...openedOn.keys()].sort();
+    this.#routes = [
+      ...new Set([
+        ...candidates.flatMap(({ first }) => [...first]),
+        ...[...openedOn.values()].flatMap((on) => [...on]),
+      ]),
+    ].sort();
     const placeOf = new Map(this.#candidates.map(({ chunk }, place) => [chunk, place]));
     const routeOf = new Map(this.#routes.map((route, index) => [route, index]));
+    const openingOf = new Map(this.#openings.map((opening, index) => [opening, index]));
     const routesIn = (routes: ReadonlySet<string>) =>
       new BitSet(
         this.#routes.length,
@@ -64,18 +80,19 @@ export class ChunkMergePlan {
       );
     this.#imports = this.#candidates.map(({ chunk }) => [...importsOf(chunk)].flatMap((to) => placeOf.get(to) ?? []));
     this.#first = this.#candidates.map(({ first }) => routesIn(first));
-    this.#all = this.#candidates.map(({ all, first }) => routesIn(all.union(first)));
+    this.#late = this.#candidates.map(
+      ({ later }) =>
+        new BitSet(
+          this.#openings.length,
+          [...later.keys()].flatMap((opening) => openingOf.get(opening) ?? []),
+        ),
+    );
+    this.#openedOn = this.#openings.map((opening) => routesIn(openedOn.get(opening) ?? new Set()));
     this.#reach = this.#imports.map((_, place) => {
       const loaded = new Set([place]);
       for (const at of loaded) for (const to of this.#imports[at] ?? []) loaded.add(to);
       return new BitSet(this.#candidates.length, loaded);
     });
-    this.#unusedOf = this.#routes.map(() => 0);
-    this.#unusedLimitOf = this.#routes.map(
-      (_, route) =>
-        ChunkMergePlan.unusedShare *
-        this.#candidates.reduce((sum, { bytes }, place) => sum + (this.#first[place]?.has(route) ? bytes : 0), 0),
-    );
   }
 
   /** `importsOf` must name every chunk that has to run before the one given. */
@@ -95,11 +112,11 @@ export class ChunkMergePlan {
 
   //? Ahead of the rest, which compares every pair: joining what the same routes load costs none of them anything.
   #joinSame(): void {
-    const small = this.#candidates.flatMap(({ joins, first, all, bytes }, place) =>
-      joins && first.size > 0 && bytes <= ChunkMergePlan.pieceBytes ? [{ place, first, all }] : [],
+    const small = this.#candidates.flatMap(({ joins, first, later, bytes }, place) =>
+      joins && first.size > 0 && bytes <= ChunkMergePlan.pieceBytes ? [{ place, first, later }] : [],
     );
-    const same = Map.groupBy(small, ({ first, all }) =>
-      [first, all].map((routes) => [...routes].sort().join("\n")).join("\n\n"),
+    const same = Map.groupBy(small, ({ first, later }) =>
+      [first, later].map((moments) => [...moments.keys()].sort().join("\n")).join("\n\n"),
     );
     for (const alike of same.values()) {
       const joined: MergeGroup[] = [];
@@ -140,7 +157,7 @@ export class ChunkMergePlan {
       members,
       size: members.reduce((sum, place) => sum + this.#sizeAt(place), 0),
       first: new BitSet(this.#routes.length),
-      all: new BitSet(this.#routes.length),
+      late: new BitSet(this.#openings.length),
       loads: new BitSet(this.#candidates.length),
     };
     for (const place of members) {
@@ -149,7 +166,7 @@ export class ChunkMergePlan {
       this.#groupOf.set(place, group);
       for (const [into, from] of [
         [group.first, this.#first[place]],
-        [group.all, this.#all[place]],
+        [group.late, this.#late[place]],
         [group.loads, this.#reach[place]],
       ] as const)
         if (from) into.addAll(from);
@@ -165,7 +182,7 @@ export class ChunkMergePlan {
     for (const other of this.#groups) if (other.loads.shared(own) > 0) other.loads.addAll(group.loads);
     for (const place of group.loads) {
       this.#first[place]?.addAll(group.first);
-      this.#all[place]?.addAll(group.all);
+      this.#late[place]?.addAll(group.late);
     }
   }
 
@@ -176,12 +193,13 @@ export class ChunkMergePlan {
   #mergeOf(a: MergeGroup, b: MergeGroup): Merge[] {
     if (!ChunkMergePlan.#fits(a, b)) return [];
     const saved = a.first.shared(b.first) * ChunkMergePlan.requestBytes;
+    if (saved === 0) return [];
     const gain = saved - this.#broughtTo(a, b, saved);
     return gain > 0 ? [{ a, b, gain }] : [];
   }
 
-  //? What a file imports comes along with it, and can be far larger than the file. A page coming to one of them only
-  //? later is brought the other then.
+  //? What a file imports comes along with it, and can be far larger than the file. A page opening a part that loads one
+  //? of them is brought the other then, unless it holds that from its start or the part loads it too.
   #broughtTo(a: MergeGroup, b: MergeGroup, most: number): number {
     let bytes = 0;
     for (const [to, group] of [
@@ -189,21 +207,53 @@ export class ChunkMergePlan {
       [b, a],
     ] as const) {
       const first = to.first.without(group.first);
-      const later = to.all.without(to.first, group.all);
-      const pages = first.size + later.size;
+      if (bytes + first.size * group.size >= most) return most;
+      const late = to.late.without(group.late);
+      const opening = this.#pagesOpening(late, to.first, group.first);
+      const pages = first.size + opening * ChunkMergePlan.laterWeight;
       if (pages === 0) continue;
       if (bytes + pages * group.size >= most) return most;
       for (const place of group.loads) {
-        const [loadedFirst, loadedAll, size] = [this.#first[place], this.#all[place], this.#sizeAt(place)];
-        if (!loadedFirst || !loadedAll || size === 0) continue;
-        bytes += (first.sizeWithout(loadedFirst) + later.sizeWithout(loadedAll)) * size;
+        const [loadedFirst, loadedLate, size] = [this.#first[place], this.#late[place], this.#sizeAt(place)];
+        if (!loadedFirst || !loadedLate || size === 0) continue;
+        const isLater = opening > 0 && late.sizeWithout(loadedLate) > 0;
+        const later = isLater ? this.#pagesOpening(late.without(loadedLate), to.first, loadedFirst) : 0;
+        bytes += (first.sizeWithout(loadedFirst) + later * ChunkMergePlan.laterWeight) * size;
         if (bytes >= most) return most;
       }
     }
     return bytes;
   }
 
-  //? Kept per page: a sum over every page would let one light page carry what the heavy ones save.
+  /** How many routes one of the openings may happen on, without those that hold one of `held` from their start. */
+  #pagesOpening(openings: BitSet, ...held: readonly BitSet[]): number {
+    const routes = new BitSet(this.#routes.length);
+    for (const opening of openings) {
+      const on = this.#openedOn[opening];
+      if (on) routes.addAll(on);
+    }
+    return routes.sizeWithout(...held);
+  }
+
+  #momentOf(route: number, opening = -1): number {
+    return (opening + 1) * this.#routes.length + route;
+  }
+
+  #limitOf(moment: number): number {
+    return this.#unusedLimitOf.getOrInsertComputed(moment, () => {
+      const route = this.#routes[moment % this.#routes.length] ?? "";
+      const opening = this.#openings[Math.floor(moment / this.#routes.length) - 1];
+      const bytesOf = (loads: (candidate: MergeCandidate) => boolean) =>
+        this.#candidates.reduce((sum, candidate) => sum + (loads(candidate) ? candidate.bytes : 0), 0);
+      const share = ChunkMergePlan.unusedShare * bytesOf(({ first }) => first.has(route));
+      if (opening === undefined) return share;
+      const part = bytesOf(({ first, later }) => later.has(opening) && !first.has(route));
+      return Math.max(ChunkMergePlan.requestBytes, share + ChunkMergePlan.laterUnusedShare * part);
+    });
+  }
+
+  //? Kept per moment of each page: a sum over every page would let one light page carry what the heavy ones save, and
+  //? one over all a page may open would let a part it opens bring the code of every other.
   #take({ a, b }: Merge): boolean {
     const unused = new Map<number, number>();
     for (const [to, group] of [
@@ -211,15 +261,20 @@ export class ChunkMergePlan {
       [b, a],
     ] as const) {
       const first = to.first.without(group.first);
+      const late = to.late.without(group.late);
       for (const place of group.loads) {
-        const loaded = this.#first[place];
-        if (!loaded) continue;
-        for (const route of first.without(loaded)) unused.set(route, (unused.get(route) ?? 0) + this.#sizeAt(place));
+        const [loadedFirst, loadedLate, size] = [this.#first[place], this.#late[place], this.#sizeAt(place)];
+        if (!loadedFirst || !loadedLate) continue;
+        const moments = [...first.without(loadedFirst)].map((route) => this.#momentOf(route));
+        for (const opening of late.without(loadedLate))
+          for (const route of this.#openedOn[opening]?.without(to.first, loadedFirst) ?? [])
+            moments.push(this.#momentOf(route, opening));
+        for (const moment of moments) unused.set(moment, (unused.get(moment) ?? 0) + size);
       }
     }
-    for (const [route, bytes] of unused)
-      if ((this.#unusedOf[route] ?? 0) + bytes > (this.#unusedLimitOf[route] ?? 0)) return false;
-    for (const [route, bytes] of unused) this.#unusedOf[route] = (this.#unusedOf[route] ?? 0) + bytes;
+    for (const [moment, bytes] of unused)
+      if ((this.#unusedOf.get(moment) ?? 0) + bytes > this.#limitOf(moment)) return false;
+    for (const [moment, bytes] of unused) this.#unusedOf.set(moment, (this.#unusedOf.get(moment) ?? 0) + bytes);
     return true;
   }
 

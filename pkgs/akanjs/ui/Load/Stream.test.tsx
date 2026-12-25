@@ -1,8 +1,8 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
-import { router } from "akanjs/client";
+import { type PageActivity, pageActivityContext, router } from "akanjs/client";
 import { Err } from "akanjs/common";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { mount } from "../testHelpers.fixture";
@@ -148,6 +148,36 @@ describe("Load.Stream", () => {
       await rerender(draw(Promise.resolve({ label: "second" })));
       await flush();
       expect(container.textContent).toBe("second");
+      await unmount();
+    } finally {
+      if (renderEnv === undefined) delete process.env.AKAN_PUBLIC_RENDER_ENV;
+      else process.env.AKAN_PUBLIC_RENDER_ENV = renderEnv;
+    }
+  });
+
+  test("in a CSR bundle a read that failed is asked again as the visitor comes back to its page", async () => {
+    const renderEnv = process.env.AKAN_PUBLIC_RENDER_ENV;
+    process.env.AKAN_PUBLIC_RENDER_ENV = "csr";
+    let refreshes = 0;
+    const still = { push: () => undefined, replace: () => undefined, back: () => undefined };
+    router.init({ type: "csr", lang: "en", router: { ...still, refresh: () => void (refreshes += 1) } });
+    const read = Promise.reject<{ label: string }>(new Error("load failed"));
+    read.catch(() => undefined);
+    const drawIn = (activity: PageActivity) => (
+      <pageActivityContext.Provider value={{ activity, focused: activity === "current" }}>
+        <Stream of={read}>{(value) => <span>{value.label}</span>}</Stream>
+      </pageActivityContext.Provider>
+    );
+    try {
+      const { container, rerender, unmount } = await mountAsync(<StrictMode>{drawIn("current")}</StrictMode>);
+      expect(container.querySelector("[role=alert]")).not.toBeNull();
+      for (const away of ["prev", "hidden"] as const) {
+        refreshes = 0;
+        await rerender(<StrictMode>{drawIn(away)}</StrictMode>);
+        expect(refreshes).toBe(0);
+        await rerender(<StrictMode>{drawIn("current")}</StrictMode>);
+        expect(refreshes).toBe(1);
+      }
       await unmount();
     } finally {
       if (renderEnv === undefined) delete process.env.AKAN_PUBLIC_RENDER_ENV;

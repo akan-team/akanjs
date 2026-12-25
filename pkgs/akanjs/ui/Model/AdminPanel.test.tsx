@@ -611,7 +611,7 @@ describe("Model.AdminPanel view modal", () => {
     await waitFor(() => !!buttonOf("base.updateModel") && !buttonOf("base.updateModel")?.disabled);
     await click(buttonOf("base.updateModel"));
     await waitFor(viewing("Hopper"));
-    expect(calls.updateAdminTestItem).toHaveBeenCalledWith(offPageId, expect.anything());
+    expect(calls.updateAdminTestItem).toHaveBeenCalledWith(offPageId, expect.anything(), { changed: [] });
     expect(replaces).toEqual([]);
 
     await act(() => storeDo.resetAdminTestItem());

@@ -1,4 +1,5 @@
 import type { BackoffPolicy } from "./backoff";
+import type { ChangedFields } from "./changedFields";
 
 /** Its first wait is 500 ms unless `min` names one. */
 export interface RetryPolicy extends BackoffPolicy {
@@ -48,14 +49,21 @@ export interface FetchPolicy<_Returns = unknown> {
   retry?: RetryPolicy | false;
   /**
    * For what a page reads by itself, with nobody waiting (a badge, a poll, a list as the tab returns). A server out of
-   * reach is asked until it answers, a minute apart at the most and sooner when the line is back or the tab is shown.
-   * One that is too slow, or a line that only loses its packets, gets 15, 30, then 60 seconds, or the declared
-   * `timeout` if that is longer, and the third that has no answer by then rejects with `base.error.gatewayTimeout`; a
-   * refusal rejects at once. `signal` ends it. `retry` changes the first limit and the waits for a server out of reach,
-   * and its `attempts` count every try. Outside a page it is six tries within the call's own `timeout` unless `retry`
-   * says otherwise, and one while a page renders, whose visitor waits. A mutation and a stream ignore it.
+   * reach is asked until it answers, a minute apart at the most and sooner when the line is back or the tab is shown; so
+   * is one behind a line that only loses its packets. One that is too slow gets 15, 30, then 60 seconds, or the declared
+   * `timeout` if that is longer, and the third late answer rejects with `base.error.gatewayTimeout`; a refusal rejects
+   * at once. `signal` ends it. `retry` changes the first limit and the waits for a server out of reach, and its
+   * `attempts` count every try. Outside a page it is six tries within the call's own `timeout` unless `retry` says
+   * otherwise, and one while a page renders, whose visitor waits. A mutation and a stream ignore it. A store action given
+   * it fails with a line in the log and no message on screen.
    */
   untilAnswered?: boolean;
+  /**
+   * `update<Model>` only: the fields of `data` the caller changed. The server sets these and leaves every other as it is
+   * stored by then. Given with the value each was read with, it answers 409 `base.error.changedMeanwhile` when someone
+   * else has changed one of them since.
+   */
+  changed?: ChangedFields;
   /**
    * Sent as `Idempotency-Key` on a mutation, in 256 characters at most: a server that already ran it with this key for
    * this caller answers that run's result. A signed-out call runs every time.
@@ -71,6 +79,12 @@ export interface FetchPolicy<_Returns = unknown> {
    * pages a link prefetched survive it, where any other write sends them again.
    */
   keepsReads?: boolean;
+  /**
+   * For a mutation sent as its page is left, a draft or a read mark: the browser goes on sending it once the tab or the
+   * page is gone, where it would drop any other. Nobody hears the answer by then, so nothing tries it again. A browser
+   * carries 64 KB of these at once; one past that, or one with a file, goes as any other does.
+   */
+  keepalive?: boolean;
   /**
    * `false` sends a call made while the server renders a page without the visitor's session or address, so it answers
    * as to a stranger and the render can stay in the route result cache. An explicit `token` and the client's own `jwt`

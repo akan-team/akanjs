@@ -139,7 +139,7 @@ An apply runs in one transaction, so a failure leaves nothing half done. On SQLi
 
 In A Container
 
-The built image carries every migration, so nothing is copied into a container. There, `bun main.js ops migrate` takes the same actions and options as `akan migrate`, without the app name:
+The built image carries every migration, so nothing is copied into a container. There, `bun main.js ops migrate` takes the same actions and options as `akan migrate`, without the app name. `list` opens the database alone, and no action runs a service's `onServe`:
 
 **`--json` prints one JSON line last,** with `ok` and, on failure, a `code` naming why. The exit code is 0 on success, 2 for a mistake in the command, 3 when verify finds problems and 1 otherwise, `alreadyApplied` included.
 

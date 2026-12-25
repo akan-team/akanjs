@@ -366,8 +366,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "update<Model>InForm(options?)",
         desc: l.trans({
-          en: "Saves `<model>Form` over its record, resets the form and patches loaded lists.",
-          ko: "`<model>Form`을 해당 레코드에 저장하고, 폼을 초기값으로 되돌린 뒤 목록을 갱신합니다.",
+          en: "Saves the fields of `<model>Form` that changed since it opened, resets the form and patches loaded lists.",
+          ko: "`<model>Form`을 연 뒤에 바뀐 필드를 레코드에 저장하고, 폼을 초기값으로 되돌린 뒤 목록을 갱신합니다.",
         }),
       },
       {
@@ -501,6 +501,15 @@ this.set((state) => { state.ticketForm.title = ""; });`,
         desc: l.trans({
           en: "Also writes the saved model into this state key.",
           ko: "저장된 모델을 이 상태 key에도 씁니다.",
+        }),
+      },
+      {
+        key: "refuseOverwrite",
+        type: "boolean",
+        default: "false",
+        desc: l.trans({
+          en: "Refuses the save once when someone else changed the same field meanwhile. Saving again replaces their value.",
+          ko: "그 사이 다른 사람이 같은 필드를 바꿨다면 저장을 한 번 거절합니다. 다시 저장하면 덮어씁니다.",
         }),
       },
     ];
@@ -1322,6 +1331,27 @@ export class UserStore extends store(
               })}
             </div>
             <Docs.OptionTable items={createOptions} />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Two people in one form", ko: "두 사람이 같은 폼을 고칠 때" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A save names the fields that changed since the form opened, and the server writes those alone. Guards and hooks still get the whole form, with every other field as it is stored by then. A list or an embedded value counts as one field.",
+                ko: "저장할 때 폼을 연 뒤에 바뀐 필드를 함께 알리고, 서버는 그 필드만 씁니다. guard와 hook은 여전히 폼 전체를 받으며, 나머지 필드에는 그때 저장되어 있는 값이 들어 있습니다. 배열과 내장 값은 통째로 필드 하나입니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedMeanwhile`, which names the field.",
+                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedMeanwhile`로 한 번 거절합니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "This holds for a form opened by `new<Model>` or `edit<Model>`, as `Load.Edit` and the `Model` editors do. `update<Model>(id, data)` and a form you `set` yourself are written as given.",
+                ko: "`new<Model>`이나 `edit<Model>`로 연 폼에 적용되며, `Load.Edit`과 `Model` 편집기가 그렇게 엽니다. `update<Model>(id, data)`와 직접 `set`한 폼은 준 그대로 씁니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>{l.trans({ en: "Form setters", ko: "폼 setter" })}</Docs.SubSubTitle>
             <div>
               {l.trans({

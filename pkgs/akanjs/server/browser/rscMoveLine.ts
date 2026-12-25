@@ -1,4 +1,5 @@
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
+import { RedirectCircle } from "../../client/redirectCircle";
 import { RscSilence } from "./rscBody";
 import { isBuildBundle } from "./rscClientChunks";
 import type { RscRefreshRetry } from "./rscRefreshRetry";
@@ -14,6 +15,7 @@ interface RscMoveLineOptions {
 export class RscMoveLine {
   static #drawnPage: object | null = null;
   static #awaited: { line: RscMoveLine; page: object } | null = null;
+  static #undrawn: RscMoveLine | null = null;
   readonly silence: RscSilence | undefined;
   readonly #pending: PendingNavigationEntry;
   readonly #options: RscMoveLineOptions;
@@ -39,6 +41,11 @@ export class RscMoveLine {
     awaited.line.drawn();
   }
 
+  /** A refresh laid `page` over the one a move laid and React has not drawn: the move ends with this one. */
+  static laidOver(page: object) {
+    if (RscMoveLine.#undrawn) RscMoveLine.#awaited = { line: RscMoveLine.#undrawn, page };
+  }
+
   //? React draws a transition later, and a replay of the page on screen sets the same thenable, which draws nothing.
   drawnWith(page: object) {
     if (page === RscMoveLine.#drawnPage) this.drawn();
@@ -49,11 +56,14 @@ export class RscMoveLine {
   laid(page: object) {
     this.#entryIdx = this.#options.scroll.entryIdx;
     if (this.#isDrawn) this.#options.scroll.shownAt(this.#entryIdx);
+    else RscMoveLine.#undrawn = this;
     this.#options.retry.mend(page, () => (this.isHeld() ? this.#undo() : this.#options.isCurrent()));
   }
 
   drawn() {
     this.#isDrawn = true;
+    if (RscMoveLine.#undrawn === this) RscMoveLine.#undrawn = null;
+    RedirectCircle.drawn();
     if (this.#entryIdx !== null) this.#options.scroll.shownAt(this.#entryIdx);
     PendingNavigation.end(this.#pending);
   }

@@ -36,6 +36,11 @@ export class ModuleGraph {
     return this.#inputsByPath.get(this.#absOf(file)) ?? [];
   }
 
+  /** The inputs one imports, but for those it asks for with `import()`. */
+  importsOf(input: string): string[] {
+    return this.#imports.get(input) ?? [];
+  }
+
   /** The modules with code in the chunk, in the order it runs: Bun also lists ones it left nothing of. */
   codeIn(chunk: string): string[] {
     return this.#codeByChunk.get(chunk) ?? [];

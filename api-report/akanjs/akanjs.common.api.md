@@ -119,6 +119,8 @@ export interface BackoffPolicy {
     jitter?: number;
 }
 
+export type ChangedFields = Readonly<Record<string, unknown>> | readonly string[];
+
 export declare class CommonValueError extends AkanError<CommonValueErrorCode> {
 }
 
@@ -264,9 +266,11 @@ export interface FetchPolicy<_Returns = unknown> {
     onRefused?: (error: unknown) => void;
     retry?: RetryPolicy | false;
     untilAnswered?: boolean;
+    changed?: ChangedFields;
     idempotencyKey?: string;
     duringRender?: boolean;
     keepsReads?: boolean;
+    keepalive?: boolean;
     forwardVisitor?: boolean;
 }
 
