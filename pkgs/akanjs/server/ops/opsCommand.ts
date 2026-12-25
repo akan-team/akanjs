@@ -5,7 +5,6 @@ import { errorMessageOf } from "../../common/errorMessageOf";
 import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
-import { isEnvEnabled } from "../serverEnv";
 import { BackupLedger, type LeftBackups } from "./backupLedger";
 import { jobUsage } from "./jobUsage";
 import { OpsCommandError } from "./opsCommandError";
