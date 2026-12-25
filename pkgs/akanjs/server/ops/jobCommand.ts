@@ -17,10 +17,21 @@ interface JobArgs {
   json: boolean;
 }
 
+interface FailedId {
+  id: string;
+  error: string;
+}
+
 type JobResult =
   | { action: "list"; queues: QueueStats[] }
   | { action: "list"; name: string; jobs: (Omit<FailedJob, "args"> & { args?: unknown[] })[] }
-  | { action: "rerun" | "drop"; name: string; done: string[]; notFound: string[] };
+  | {
+      action: "rerun" | "drop";
+      name: string;
+      done: string[];
+      notFound: string[];
+      failed: FailedId[];
+    };
 
 /** `ops jobs`: the jobs that failed for good, and what becomes of them. */
 export class JobCommand {
@@ -44,7 +55,7 @@ export class JobCommand {
       });
     }
     await JobCommand.#print(args.json ? JSON.stringify(result) : JobCommand.render(result));
-    return "notFound" in result && result.notFound.length ? 1 : 0;
+    return "done" in result && result.notFound.length + result.failed.length ? 1 : 0;
   }
 
   static parse(argv: string[]): JobArgs {
@@ -74,7 +85,8 @@ export class JobCommand {
         "The queue adaptor of this app cannot list its jobs or run them again",
       );
     if (!name) return { action: "list", queues: await queue.stats(names) };
-    if (!names.includes(name))
+    //? A process that was renamed or removed leaves its failed jobs behind, which nothing would run again.
+    if (!names.includes(name) && (action === "rerun" || !(await queue.failedJobs(name, 1)).length))
       throw new OpsCommandError(
         "unknownJob",
         `No process is named "${name}"; this app has ${names.join(", ") || "none"}`,
@@ -83,12 +95,16 @@ export class JobCommand {
       const jobs = await queue.failedJobs(name, limit);
       return { action, name, jobs: showsArgs ? jobs : jobs.map(({ args, ...job }) => job) };
     }
-    const [done, notFound]: [string[], string[]] = [[], []];
+    const answer = { action, name, done: [] as string[], notFound: [] as string[], failed: [] as FailedId[] };
     for (const id of ids) {
-      const isDone = await (action === "rerun" ? queue.rerunFailed(name, id) : queue.dropFailed(name, id));
-      (isDone ? done : notFound).push(id);
+      try {
+        const isDone = await (action === "rerun" ? queue.rerunFailed(name, id) : queue.dropFailed(name, id));
+        (isDone ? answer.done : answer.notFound).push(id);
+      } catch (error) {
+        answer.failed.push({ id, error: reasonMessage(error) });
+      }
     }
-    return { action, name, done, notFound };
+    return answer;
   }
 
   static #answers(queue?: QueueAdaptor): queue is Required<QueueAdaptor> {
@@ -120,6 +136,7 @@ export class JobCommand {
     return [
       ...result.done.map((id) => `${id}  ${said}`),
       ...result.notFound.map((id) => `${id}  no failed job of ${result.name}`),
+      ...result.failed.map(({ id, error }) => `${id}  ${error}`),
     ].join("\n");
   }
 

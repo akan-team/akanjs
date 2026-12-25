@@ -19,8 +19,9 @@ interface JobPayload {
   opts?: AkanJobOptions;
 }
 
-//? A claim is its worker and attempt: a run that lost its lease to a later claim, or to failStalled, matches no row.
-const ownClaim = `"id" = ? AND "status" = 'running' AND "lockedBy" = ? AND "attempts" = ?`;
+//? Every claim has a name of its own: a run that lost its lease to a later claim, or to failStalled, matches no row,
+//? also where the job was run again from its first attempt since.
+const ownClaim = `"id" = ? AND "status" = 'running' AND "lockedBy" = ?`;
 //? json_type throws on malformed JSON, so one unreadable job's row would otherwise fail every cleanup sweep.
 const optionOf = (option: string) =>
   `CASE WHEN json_valid("payload") THEN json_type("payload", '$.opts.${option}') END`;
@@ -65,6 +66,10 @@ export class SolidQueue
   #file!: SolidDatabase;
   #workers = new Map<string, SolidWorker>();
   readonly #runs = new JobRuns();
+  readonly #claims = new WeakMap<AkanJob, string>();
+  #claimNum = 0;
+  /** The jobs that run here, until the file has their outcome. */
+  readonly #held = new Set<AkanJob>();
   #line!: SolidJobLine;
   #report!: SolidJobReport;
   #cleanupTimer: Timer | null = null;
@@ -199,6 +204,7 @@ export class SolidQueue
   }
 
   #claimNext(db: Database, name: string, now: number): AkanJob | null {
+    this.#keepHeld(db, now);
     for (;;) {
       const row = this.#line.next(name, now);
       if (!row) return null;
@@ -207,12 +213,17 @@ export class SolidQueue
         this.#failUnreadable(db, row, now);
         continue;
       }
+      this.#claimNum += 1;
+      const claim = `${this.workerId}#${this.#claimNum}`;
       db.query(
         `UPDATE "_akan_solid_jobs"
            SET "status" = 'running', "attempts" = "attempts" + 1, "lockedBy" = ?, "lockedUntil" = ?, "updatedAt" = ?
            WHERE "id" = ?`,
-      ).run(this.workerId, now + this.config.queueLeaseMs, now, row.id);
-      return { id: row.id, name: row.name, data: payload.args, attemptsMade: row.attempts + 1, opts: payload.opts };
+      ).run(claim, now + this.config.queueLeaseMs, now, row.id);
+      const attemptsMade = row.attempts + 1;
+      const job = { id: row.id, name: row.name, data: payload.args, attemptsMade, opts: payload.opts };
+      this.#claims.set(job, claim);
+      return job;
     }
   }
 
@@ -236,10 +247,26 @@ export class SolidQueue
   }
 
   #claimOf(job: AkanJob) {
-    return [job.id, this.workerId, job.attemptsMade] as const;
+    return [job.id, this.#claims.get(job) ?? ""] as const;
   }
 
-  async runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }: ProcessWorkerOptions = {}) {
+  //? The clock jumps or the process stands still, and a free lane comes before the renewal: it must not find its own
+  //? running jobs dead.
+  #keepHeld(db: Database, now: number) {
+    const keep = db.query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = ? WHERE ${ownClaim} AND "lockedUntil" <= ?`);
+    for (const job of this.#held) keep.run(now + this.config.queueLeaseMs, ...this.#claimOf(job), now);
+  }
+
+  async runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options: ProcessWorkerOptions = {}) {
+    this.#held.add(job);
+    try {
+      await this.#runHeld(job, handler, options);
+    } finally {
+      this.#held.delete(job);
+    }
+  }
+
+  async #runHeld(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }: ProcessWorkerOptions) {
     const failure = await this.#runLeased(job, handler);
     if (failure === JobRuns.takenBack) {
       await this.#putBack(job);
@@ -332,8 +359,9 @@ export class SolidQueue
   async failStalled(name: string, { onFailed }: ProcessWorkerOptions = {}) {
     const now = this.now();
     const { message } = JobRuns.stalled();
-    const rows = (await this.#file.write((db) =>
-      db
+    const rows = (await this.#file.write((db) => {
+      this.#keepHeld(db, now);
+      return db
         .query(
           `UPDATE "_akan_solid_jobs"
          SET "status" = 'failed', "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
@@ -341,8 +369,8 @@ export class SolidQueue
            AND "attempts" >= "maxAttempts"
          RETURNING "id", "name", "payload", "attempts"`,
         )
-        .all(message, now, this.queueName, name, now),
-    )) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
+        .all(message, now, this.queueName, name, now);
+    })) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
     for (const row of rows) {
       const payload = SolidQueue.#payloadOf(row.payload);
       const job = {

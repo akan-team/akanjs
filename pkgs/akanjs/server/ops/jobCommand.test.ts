@@ -9,14 +9,15 @@ const failed: FailedJob[] = [
   { id: "b", name: "sendMail", failedAt, attempts: 3, error: "Error: refused\n    at send", args: ["ann"] },
   { id: "a", name: "sendMail", failedAt, attempts: 1, error: "Error: silent", args: ["ben"] },
 ];
+const left: FailedJob = { id: "c", name: "sendLetter", failedAt, attempts: 1, error: "Error: lost", args: [] };
 const queue: QueueAdaptor = {
   registerProcessWorker: () => ({ close: () => undefined }),
   registerProcessQueue: async () => ({ id: "", name: "", data: [], attemptsMade: 0 }),
   stats: async (names) =>
     names.map((name) => ({ name, waiting: 12, delayed: 0, running: 1, failed: 2, oldestWaitingMs: 5 })),
-  failedJobs: async (_name, limit = 50) => failed.slice(0, limit),
+  failedJobs: async (name, limit = 50) => [...failed, left].filter((job) => job.name === name).slice(0, limit),
   rerunFailed: async (_name, id) => failed.some((job) => job.id === id),
-  dropFailed: async (_name, id) => failed.some((job) => job.id === id),
+  dropFailed: async (_name, id) => [...failed, left].some((job) => job.id === id),
 };
 
 const appOf = (adaptor: QueueAdaptor) => {
@@ -79,6 +80,30 @@ describe("ops jobs", () => {
     expect(await run(["drop", "sendMail", "a", "gone"])).toMatchObject({
       code: 1,
       text: "a  dropped\ngone  no failed job of sendMail\n",
+    });
+  });
+
+  test("answers for the ids beside one the queue failed at", async () => {
+    const rerunFailed = async (_name: string, id: string) => {
+      if (id === "b") throw new Error("Redis is away");
+      return true;
+    };
+    expect(await run(["rerun", "sendMail", "a", "b", "c"], { ...queue, rerunFailed })).toMatchObject({
+      code: 1,
+      text: "a  queued again with all its attempts\nc  queued again with all its attempts\nb  Redis is away\n",
+      calls: ["open the queue", "stop"],
+    });
+  });
+
+  test("lists and drops what a process the app no longer has left behind, and runs none of it", async () => {
+    expect(await run(["list", "sendLetter"])).toMatchObject({
+      code: 0,
+      text: "c  2026-12-25T04:51:05.000Z  1 run  Error: lost\n",
+    });
+    expect(await run(["drop", "sendLetter", "c"])).toMatchObject({ code: 0, text: "c  dropped\n" });
+    expect(await run(["rerun", "sendLetter", "c"])).toMatchObject({
+      code: 1,
+      text: 'ops jobs: No process is named "sendLetter"; this app has sendMail, bill\n',
     });
   });
 
