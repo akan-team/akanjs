@@ -2,7 +2,7 @@
 // implementations mirror these rules (ios/FilesystemPlugin.swift, android/FilesystemPlugin.kt).
 import { checkBase64, invalidArgs } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, type CallScope, scopePermits } from "../../../packages/core/src/index.ts";
-import type { BaseDirectory, Encoding, EntryType } from "./index.ts";
+import type { BaseDirectory, Encoding } from "./index.ts";
 
 export const BASES: readonly BaseDirectory[] = ["data", "cache", "documents", "temp"];
 
@@ -115,5 +115,3 @@ export function serialQueue() {
     return run;
   };
 }
-
-export type { EntryType };

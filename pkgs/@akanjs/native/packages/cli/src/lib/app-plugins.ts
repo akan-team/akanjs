@@ -33,7 +33,6 @@ export const SINGLE_INSTANCE_WARNINGS = {
   desktopServer: () =>
     "desktop.server without the single-instance plugin: every launch starts another server on the same data",
 } as const;
-export type SingleInstanceNeed = keyof typeof SINGLE_INSTANCE_WARNINGS;
 
 export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer">) =>
   (["deepLinks", "desktopServer"] as const).filter((need) =>

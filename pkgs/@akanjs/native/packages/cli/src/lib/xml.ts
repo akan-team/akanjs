@@ -9,7 +9,7 @@ export interface XmlElement {
   children: XmlElement[];
 }
 
-const unescape = (text: string) =>
+export const unescapeXml = (text: string) =>
   text.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
     e === "lt"
       ? "<"
@@ -43,7 +43,7 @@ export function parseXml(source: string): XmlElement {
     }
     const attrs: [string, string][] = [...attrText!.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)].map((a) => [
       a[1]!,
-      unescape(a[2] ?? a[3] ?? ""),
+      unescapeXml(a[2] ?? a[3] ?? ""),
     ]);
     const element: XmlElement = { name: name!, attrs, children: [] };
     if (stack.length) stack[stack.length - 1]!.children.push(element);
