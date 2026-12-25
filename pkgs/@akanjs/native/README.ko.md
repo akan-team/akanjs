@@ -61,6 +61,7 @@ bun install
 bun test                                     # TypeScript 테스트
 bun run typecheck
 bun scripts/native-vectors.ts                # 공유 벡터를 Swift·Kotlin 커널로 실행
+bun scripts/sqlite-vectors.ts                # sqlite 벡터를 연결된 Android 기기나 에뮬레이터에서 실행
 CARGO_TARGET_DIR=~/.akan/native/cache/desktop-target/dev cargo test --manifest-path native/desktop/Cargo.toml
 
 bun run akan-native doctor                   # 툴체인: 고정 버전과 찾은 것 비교
