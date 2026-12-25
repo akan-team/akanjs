@@ -1,5 +1,5 @@
 import { codeCoverageForFile } from "bun:jsc";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { Session } from "node:inspector";
 import path from "node:path";
 
@@ -54,7 +54,10 @@ if (out && !isRunner) {
     const text = JSON.stringify(missed);
     mkdirSync(out, { recursive: true });
     //? Named by what it holds, so the hundred children that ran the same lines leave one file.
-    writeFileSync(path.join(out, `${Bun.hash(text).toString(36)}.json`), text);
+    const file = path.join(out, `${Bun.hash(text).toString(36)}.json`);
+    //? A test may kill the child as it writes, and half a file ends the whole report.
+    writeFileSync(`${file}.${process.pid}`, text);
+    renameSync(`${file}.${process.pid}`, file);
   };
   process.on("exit", write);
   //? A signal nobody listens to ends a process without its exit event. First in line, this leaves before the others are
