@@ -6,6 +6,7 @@ import {
   DepartedMembers,
   type DepartureHooks,
   emitSecuritySignal,
+  type HeldRefreshTokens,
   isAgentToken,
   type LeavePolicy,
   MemberPolicy,
@@ -16,6 +17,7 @@ import {
   SelfSeen,
   SessionRenewal,
   SigninClient,
+  type SignoutClaims,
   SignupToken,
   SsoProvider,
   WebSession,
@@ -46,10 +48,6 @@ interface AccessLifetimeOption {
 interface SessionIssueOption extends AccessLifetimeOption {
   kind?: RefreshSessionKind;
   isSignup?: boolean;
-}
-
-export interface SignoutClaims extends AuthTokenMeta {
-  self?: Pick<Self, "id">;
 }
 
 export class UserService extends serve(db.user, ({ use, service }) => ({
@@ -430,6 +428,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       (each) => !(pushDeviceId && each.deviceId === pushDeviceId) && !(sessionId && each.sessionId === sessionId),
     );
     return { jwt: "" };
+  }
+  //* A browser may hold a member and an administrator, each on a session of its own: whoever signs out ends both.
+  async signoutBoth(account: Account<SignoutClaims>, held: HeldRefreshTokens, pushDeviceId: string | null = null) {
+    await this.signoutAdminBeside(account, held.admin);
+    return await this.signoutUser(await this.signingOut(account, held.user), pushDeviceId);
+  }
+  async signoutAdminBeside(account: Account<SignoutClaims>, refreshToken: string | null) {
+    await this.adminService.signoutAdmin(await this.adminService.signingOut(account, refreshToken));
   }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
   async activateUser(userId: string, account?: Account, agreePolicies: string[] = []) {

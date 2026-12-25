@@ -168,8 +168,8 @@ export default page()
       {
         name: "usePageLocation()",
         desc: l.trans({
-          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.searchParams()` moves at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
-          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
+          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.pathname()` and `st.use.searchParams()` move at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
+          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.pathname()`과 `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
         }),
       },
       {

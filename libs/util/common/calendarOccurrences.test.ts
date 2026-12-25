@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { CalendarOccurrences, type CalendarSeriesLike } from "./calendarOccurrences";
+import { cpuClock } from "./cpuClock.spec";
 
 const seriesOf = (patch: Partial<CalendarSeriesLike> & { id: string }): CalendarSeriesLike => ({
   startAt: new Date("2026-11-03T01:00:00Z"),
@@ -82,6 +83,23 @@ describe("CalendarOccurrences", () => {
     );
     expect(CalendarOccurrences.seriesEndOf("FREQ=WEEKLY", start, end, "Asia/Seoul")).toBeNull();
     expect(CalendarOccurrences.seriesEndOf(null, start, end, "Asia/Seoul")).toBe(end);
+  });
+
+  it("finds the end of a series that seldom or never comes round without holding the server", () => {
+    const [startAt, endAt] = [new Date("2026-01-06T01:00:00Z"), new Date("2026-01-06T02:00:00Z")];
+    const everyWeekday = Array.from({ length: 53 }, (_, idx) =>
+      ["SU", "MO", "TU", "WE", "TH", "FR", "SA"].map((day) => `${idx + 1}${day}`),
+    ).flat();
+    const cpuMs = cpuClock();
+    for (const rrule of ["FREQ=YEARLY;BYMONTHDAY=1;BYDAY=53MO;COUNT=5", "FREQ=DAILY;INTERVAL=7;BYDAY=MO;COUNT=5"])
+      expect(CalendarOccurrences.seriesEndOf(rrule, startAt, endAt, "UTC")).toEqual(endAt);
+    for (const rrule of [
+      "FREQ=YEARLY;BYDAY=53MO;COUNT=5000",
+      `FREQ=YEARLY;BYMONTHDAY=31;BYDAY=${everyWeekday.join(",")};COUNT=5000`,
+      "FREQ=MONTHLY;BYMONTHDAY=29;BYDAY=5MO;COUNT=5000",
+    ])
+      expect(CalendarOccurrences.seriesEndOf(rrule, startAt, endAt, "UTC")?.getUTCFullYear()).toBeGreaterThan(2500);
+    expect(cpuMs()).toBeLessThan(1_000);
   });
 
   it("splits a counted series so the two halves keep the total", () => {

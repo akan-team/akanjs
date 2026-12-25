@@ -1,6 +1,7 @@
 import {
   CacheLock,
   createRefreshSession,
+  getRefreshSession,
   hashPassword,
   revokeRefreshSessionBySid,
   revokeRefreshSessions,
@@ -128,6 +129,9 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
     options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "caller"> = {},
   ) {
     return await rotateRefreshSession(this.adminCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
+  }
+  async findRefreshSession(refreshTokenHash: string) {
+    return await getRefreshSession(this.adminCache, refreshTokenHash);
   }
   async revokeRefreshSession(adminId: string, sessionId?: string) {
     await revokeRefreshSessionBySid(this.adminCache, "admin", adminId, sessionId);

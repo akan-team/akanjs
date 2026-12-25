@@ -9,11 +9,14 @@ const l = Object.assign((key: string) => key, {
   trans: ({ en }: { en: string }) => en,
 });
 const none = () => undefined;
+const written: Record<string, unknown>[] = [];
+type Effect = () => void | (() => void);
+let effects: Effect[] = [];
 const chain: unknown = new Proxy(none, { get: () => chain, apply: () => chain });
 const state: Record<string, unknown> = { adminForm: { accountId: "", password: "" } };
 const st = {
   use: new Proxy({}, { get: (_, key: string) => () => state[key] ?? "" }),
-  do: new Proxy({}, { get: () => none }),
+  do: new Proxy({}, { get: (_, action: string) => (value: unknown) => void written.push({ [action]: value }) }),
   tool: () => chain,
 };
 
@@ -23,6 +26,8 @@ let Auth: typeof import("../lib/admin/Admin.Util").Auth;
 configureTestEnv();
 beforeAll(async () => {
   const usePage = () => ({ l, lang: "en", path: "/" });
+  const React = await import("react");
+  mock.module("react", () => ({ ...React, useEffect: (effect: Effect) => void effects.push(effect) }));
   const { registerClientRuntime } = await import("akanjs/client");
   registerClientRuntime({ usePage, msg: {}, fetch: {} } as never);
   mock.module("@libs/shared/client", () => ({ usePage, cnst: {}, fetch: {}, msg: {}, st, Err }));
@@ -78,4 +83,13 @@ test("the bar stands only between two links", () => {
   expect(barsIn(<Sign.SignInPassword redirect="/" />)).toBe(1);
   expect(barsIn(<Sign.SignInPassword redirect="/" forgotPasswordHref={null} />)).toBe(0);
   expect(barsIn(<Sign.SignInPassword redirect="/" signupHref={null} />)).toBe(0);
+});
+
+test("the password typed does not outlive the form, and the address does, for the sign-up it leads to", () => {
+  effects = [];
+  renderToStaticMarkup(<Sign.SignInPassword redirect="/" forgotPasswordHref={null} signupHref={null} />);
+  const leave = effects.map((effect) => effect());
+  written.length = 0;
+  for (const undo of leave) undo?.();
+  expect(written).toEqual([{ setPassword: "" }]);
 });

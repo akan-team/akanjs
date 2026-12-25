@@ -75,6 +75,29 @@ describe("FaultText", () => {
     expect(performance.now() - startedAt).toBeLessThan(250);
   });
 
+  test("eight stacks made to be slow, as many as one report holds, are read at once", () => {
+    const lines = [
+      `a${"@".repeat(149)}${"a".repeat(149)}`,
+      `a${"@".repeat(140)}${"a".repeat(140)}) c.js:1:2`,
+      `${".js".repeat(80)}${"(".repeat(40)} c.js:1:2`,
+      `${":1".repeat(90)}${"-".repeat(100)})c.js:1:2`,
+    ];
+    const startedAt = performance.now();
+    for (const line of lines)
+      for (let report = 0; report < 8; report++) expect(FaultText.framesOf(`${line}\n`.repeat(26))).toEqual([]);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
+  test("a call through a method, a page's address without a caller and an indented line keep their place", () => {
+    const stack = [
+      "\tat Object.<anonymous> (/app/a.js:1:2)  ",
+      "at async https://app.example/_akan/client/b.mjs:3:4",
+      "    at Row.render [as draw] (/app/c.js:5:6)",
+      "(https://app.example/d.tsx:7:8)",
+    ].join("\n");
+    expect(FaultText.framesOf(stack)).toEqual(["Object.<anonymous> a.js:1:2", "b.mjs:3:4", "d.tsx:7:8"]);
+  });
+
   test("a place that is not a route is dropped, whatever a sender puts there", () => {
     expect(FaultText.placeOf("/channel/:channelId?side=memo")).toBe("/channel/:channelId?side=memo");
     expect(FaultText.placeOf("<img src=x>")).toBe("");

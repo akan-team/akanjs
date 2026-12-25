@@ -17,7 +17,7 @@ infra/lint/fixedWait.ts
 libs/shared/common/queryMeta.ts
   casts 3
 libs/shared/lib/_shared/shared.store.ts
-  casts 4
+  casts 3
 libs/shared/lib/_sign/sign.signal.ts
   casts 3
 libs/shared/lib/_sign/sign.store.ts
@@ -25,7 +25,7 @@ libs/shared/lib/_sign/sign.store.ts
 libs/shared/lib/admin/admin.signal.ts
   casts 4
 libs/shared/lib/admin/admin.store.ts
-  casts 1
+  casts 2
 libs/shared/lib/file/file.service.ts
   casts 2
 libs/shared/lib/passkey/passkey.signal.ts

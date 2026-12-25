@@ -18,7 +18,8 @@ In `libs/shared`:
 - A device whose pushes were turned off stays off until they are turned on again, and one that signs in later is
   registered then.
 - The device a password is changed on stays signed in. Every other session and connected app ends.
-- Signing out works after the access token ran out, and ends the session and the device's pushes.
+- Signing out works after the access token ran out. It ends the device's pushes and the sessions of both the member and the
+  administrator signed in there.
 - A restriction without an end lasts until an administrator lifts it.
 - Two role changes to one account at the same moment both hold.
 - A provider's button shows that it is at work until the next page is there, and signing out leads to a sign-in page that does

@@ -47,7 +47,7 @@ export class SesMailer implements MailCarrier {
       const partOf = (data: unknown) => ({ Data: data, Charset: "UTF-8" });
       const { subject = "", html, text } = mail;
       const Body = { ...(html ? { Html: partOf(html) } : {}), ...(text ? { Text: partOf(text) } : {}) };
-      return { Simple: { Subject: partOf(subject), Body } };
+      return { Simple: { Subject: partOf(subject.replace(/[\r\n]+/g, " ")), Body } };
     }
     const { createTransport } = await import("nodemailer");
     //? A mail built without being sent keeps its `Bcc` line, which every recipient would read.

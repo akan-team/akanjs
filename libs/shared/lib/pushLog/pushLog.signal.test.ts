@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, setSystemTime } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { type Dayjs, dayjs } from "akanjs/base";
+import { type Dayjs, dayjs, getApiPrefix } from "akanjs/base";
 import { getLiveService, runInternal } from "akanjs/test";
 
 import type * as srv from "../srv";
@@ -29,6 +29,15 @@ describe("PushLog Signal", () => {
     const logged = (await reader.fetch.pushLogListInSelf()).find((log) => log.title === "Kept for you");
     expect(logged).toMatchObject({ content: "Kept for you body", status: "unread", user: reader.user.id });
     expect((await stranger.fetch.pushLogListInSelf()).some((log) => log.title === "Kept for you")).toBe(false);
+  });
+
+  it("serves no read of anybody else's rows, to an administrator either", async () => {
+    const logId = (await reader.fetch.pushLogListInSelf()).find((log) => log.title === "Kept for you")?.id ?? "";
+    await expect(adminAgent.fetch.pushLogList()).rejects.toThrow(/Access denied/);
+    await expect(adminAgent.fetch.pushLogInsight()).rejects.toThrow(/Access denied/);
+    const url = `http://localhost:${process.env.PORT}${getApiPrefix()}/pushLog/pushLog/${logId}`;
+    const headers = { authorization: `Bearer ${adminAgent.accessToken.jwt}` };
+    expect((await globalThis.fetch(url, { headers })).status).toBe(403);
   });
 
   it("lets only its person read a row, and reads every unread one at once", async () => {
