@@ -6,6 +6,7 @@ import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { errorMessageOf } from "../../common/errorMessageOf";
 import { BackupLedger, type LeftBackups } from "./backupLedger";
+import { RestoreLeftovers } from "./restoreLeftovers";
 import { SnapshotPack } from "./snapshotPack";
 import { SnapshotRestoreError } from "./snapshotRestoreError";
 import type { SnapshotFile, SnapshotManifest, SnapshotSources } from "./snapshotTypes";
@@ -23,6 +24,8 @@ export interface SnapshotRestoreOptions {
   /** Restores a manifest that records no encryption even though a decryptor was given. */
   allowPlaintext?: boolean;
   now?: Date;
+  /** Hears of what earlier restores left, before anything is unpacked beside it. */
+  print?: (line: string) => void;
 }
 
 export interface RestoredFile {
@@ -47,6 +50,7 @@ export class SnapshotRestore {
     decryptor = null,
     allowPlaintext = false,
     now = new Date(),
+    print = () => undefined,
   }: SnapshotRestoreOptions) {
     const manifest = await SnapshotRestore.manifestAt(manifestPath);
     //? A manifest is as easy to forge as the files beside it: an identity is the operator expecting ciphertext.
@@ -67,11 +71,10 @@ export class SnapshotRestore {
             "noRestoreTarget",
             `This deployment has no ${file.role} database to restore into`,
           );
-        staged.push({
-          file,
-          target,
-          staged: await SnapshotRestore.#stage(file, dir, target, stamp, manifest, decryptor),
-        });
+        await RestoreLeftovers.clear(target, print);
+        const stagedPath = RestoreLeftovers.unfinishedPath(target, stamp);
+        staged.push({ file, target, staged: stagedPath });
+        await SnapshotRestore.#stage(file, dir, stagedPath, manifest, decryptor);
       }
     } catch (error) {
       await Promise.all(staged.map(({ staged: file }) => rm(file, { force: true })));
@@ -98,33 +101,26 @@ export class SnapshotRestore {
   static async #stage(
     file: SnapshotFile,
     dir: string,
-    target: string,
-    stamp: string,
+    stagedPath: string,
     manifest: SnapshotManifest,
     decryptor: SnapshotDecryptor | null,
   ) {
     const { input, stages } = await SnapshotUnpack.open(file, dir, manifest.encryption, decryptor);
-    const stagedPath = `${target}.restore-${stamp}.tmp`;
-    await mkdir(path.dirname(target), { recursive: true });
+    await mkdir(path.dirname(stagedPath), { recursive: true });
     const plain = SnapshotPack.meter();
     await pipeline([createReadStream(input), ...stages, plain.stream, createWriteStream(stagedPath)]);
     await SnapshotPack.sync(stagedPath);
-    if (plain.sha256() !== file.sha256) {
-      await rm(stagedPath, { force: true });
+    if (plain.sha256() !== file.sha256)
       throw new SnapshotRestoreError(
         "checksumMismatch",
         `${file.name} decompressed to different bytes than the snapshot recorded`,
       );
-    }
     const problems = SqliteSnapshot.integrityProblems(stagedPath);
-    if (problems.length) {
-      await rm(stagedPath, { force: true });
+    if (problems.length)
       throw new SnapshotRestoreError(
         "integrityFailed",
         `${file.name} fails integrity_check: ${problems.slice(0, 3).join("; ")}`,
       );
-    }
-    return stagedPath;
   }
 
   static #assertFile(file: SnapshotFile) {
@@ -140,7 +136,7 @@ export class SnapshotRestore {
     const preservedAs = existsSync(target) ? kept : null;
     if (preservedAs) {
       SnapshotRestore.#takeInLog(target);
-      await SnapshotRestore.#keep(target, preservedAs);
+      await SnapshotRestore.#keep(target, preservedAs, `${staged}.old`);
     }
     const moved: RestoredFile["moved"] = [];
     for (const suffix of ["-wal", "-journal", "-shm"]) {
@@ -167,12 +163,12 @@ export class SnapshotRestore {
   }
 
   //? A volume without hard links, exFAT or some network shares, gets a copy.
-  static async #keep(target: string, kept: string) {
+  static async #keep(target: string, kept: string, unfinished: string) {
     try {
       await link(target, kept);
     } catch {
-      await copyFile(target, `${kept}.tmp`);
-      await rename(`${kept}.tmp`, kept);
+      await copyFile(target, unfinished);
+      await rename(unfinished, kept);
     }
   }
 }
