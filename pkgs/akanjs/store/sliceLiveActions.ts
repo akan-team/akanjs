@@ -1,32 +1,68 @@
+import type { DataList } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
+import type { BaseObject } from "akanjs/constant";
+import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import { applyLiveActionOf, type LiveRereadSlot } from "./applyLiveAction";
+import { liveCountersOf } from "./liveCounters";
 import { LiveReread } from "./liveReread";
-import { type OwedRead, owedRead } from "./owedRead";
+import { owedRead } from "./owedRead";
+import type { ReadOrder } from "./ReadOrder";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
+interface OwedReread {
+  name: string;
+  order: ReadOrder;
+  read: (signal: AbortSignal) => Promise<void>;
+  isLoading: () => boolean;
+}
+
+const owedRereadOf = ({ name, order, read, isLoading }: OwedReread) => {
+  let begun = 0;
+  const reread = new LiveReread({ read: () => missed.run(), order, isLoading });
+  const missed = owedRead(
+    name,
+    () => {
+      begun = order.begun;
+      return read(reread.signal);
+    },
+    () => !order.hasReadSince(begun),
+    () => reread.ask({ isOwn: true }),
+  );
+  reread.signal.addEventListener("abort", missed.stop, { once: true });
+  return { reread, missed };
+};
+
 export const sliceLiveActionsOf = (list: SliceListContext) => {
   const { fetch, keys, slice, requests, room, roomArgsOf, namesOfSlice } = list;
-  const reread: LiveRereadSlot = { open: null };
+  const reread: LiveRereadSlot = { open: null, counters: null };
+  const applyRow = applyLiveActionOf(list, reread)[namesOfSlice.applyLiveModel];
+  const readCounters = slice.live ? liveCountersOf(list) : null;
   let liveWatchers = 0;
   let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
-  let catchUp: OwedRead | null = null;
   const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
   const closeLiveWatch = (self: SetGet) => {
-    catchUp?.stop();
     reread.open?.stop();
+    reread.counters?.stop();
     reread.open = null;
+    reread.counters = null;
     if (!room.signature) return;
-    liveClosed = { signature: room.signature, rows: rowsDrawnIn(self), begun: requests.begun };
+    liveClosed = { signature: room.signature, rows: rowsDrawnIn(self), begun: requests.rows.begun };
     room.close();
   };
   const livePauseIdxs = (slice.live?.pauseOn ?? [])
     .map((name) => slice.args.findIndex((arg) => arg.name === name))
     .filter((idx) => idx >= 0);
   return {
-    ...applyLiveActionOf(list, reread),
+    [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
+      const modelList = (this.get() as { [key: string]: unknown })[namesOfSlice.modelList] as DataList<BaseObject>;
+      const isEcho = event.op === "enter" && !isOwn && modelList.has(event.id);
+      applyRow.call(this, event, { isOwn });
+      // After the rows, whose own read may have begun by now and brings the counters too.
+      if (!isEcho) reread.counters?.ask({ viewers: event.viewers, isOwn });
+    },
     // Points this slice's live room at `queryArgs` for one more watcher, or lets one go on null; the last one closes it.
     [namesOfSlice.watchLiveModel]: function (this: SetGet, queryArgs: unknown[] | null) {
       if (!slice.live) return;
@@ -55,23 +91,20 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
       if (!subscribe) return;
-      const again = new LiveReread({
-        read: () => missed.run(),
-        begun: () => requests.begun,
-        hasReadSince: (begun) => requests.hasReadSince(begun),
+      const { reread: again, missed } = owedRereadOf({
+        name: namesOfSlice.modelList,
+        order: requests.rows,
+        read: (signal) => refresh({ invalidate: true, untilAnswered: true, signal }),
         isLoading: () => requests.isOpen,
       });
-      let begunBeforeMissed = 0;
-      const missed = owedRead(
-        namesOfSlice.modelList,
-        () => {
-          begunBeforeMissed = requests.begun;
-          return refresh({ invalidate: true, untilAnswered: true, signal: again.signal });
-        },
-        () => !requests.hasReadSince(begunBeforeMissed),
-      );
-      catchUp = missed;
       reread.open = again;
+      if (readCounters)
+        reread.counters = owedRereadOf({
+          name: namesOfSlice.modelInsight,
+          order: requests.counters,
+          read: (signal) => readCounters(this, signal),
+          isLoading: () => requests.isOpen || again.isPlanned,
+        }).reread;
       const policy: LiveSubscribePolicy = {
         crystalize: false,
         // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server
@@ -83,7 +116,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         //? Watched again only by the next watch, so a refused room costs one subscribe per mount, never a retry loop.
         onRefused: (error: unknown) => {
           if (room.signature === signature) room.drop();
-          liveClosed = { signature, rows: rowsDrawnIn(this), begun: requests.begun };
+          liveClosed = { signature, rows: rowsDrawnIn(this), begun: requests.rows.begun };
           this.set({ [namesOfSlice.modelStaleAt]: new Date() });
           const store = this as unknown as { showMessage?: (message: object) => void };
           showActionErrorMessage(error, (content) =>
@@ -93,13 +126,17 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       };
       room.open(signature, (reads) => subscribe(...args, (event: unknown) => apply(event), { ...policy, reads }));
       // Rows that were there as the room was last closed missed the events sent meanwhile, as on a page shown again.
-      if (liveClosed?.signature !== signature || liveClosed.rows !== rows || requests.hasReadSince(liveClosed.begun))
+      if (
+        liveClosed?.signature !== signature ||
+        liveClosed.rows !== rows ||
+        requests.rows.hasReadSince(liveClosed.begun)
+      )
         return;
       this.set({ [namesOfSlice.modelStaleAt]: new Date() });
-      const { begun } = requests;
+      const { begun } = requests.rows;
       //? After the page's other effects, one of which may read the list for arguments of its own.
       queueMicrotask(() => {
-        if (requests.begun === begun) again.ask({ isOwn: true });
+        if (requests.rows.begun === begun) again.ask({ isOwn: true });
       });
     },
   };
