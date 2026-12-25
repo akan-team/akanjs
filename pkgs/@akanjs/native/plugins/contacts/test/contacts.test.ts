@@ -3,7 +3,7 @@ import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
-import { type Contact, contacts } from "../src/index.ts";
+import { type Contact, type ContactEmail, contacts, type GetContactsOptions } from "../src/index.ts";
 
 let host: MockHost | null = null;
 afterEach(() => {
@@ -43,6 +43,25 @@ describe("contacts", () => {
     expect(await contacts.requestPermission()).toEqual({ contacts: "granted" });
     expect(await contacts.getContacts({ projection: { name: false, phones: true } })).toEqual({ contacts: book });
     expect(asked).toEqual([{ projection: { name: false, phones: true } }]);
+  });
+
+  test("emails come only when asked for", async () => {
+    const emails: ContactEmail[] = [{ address: "ada@example.com", label: "work" }];
+    host = installMockHost({
+      platform: "ios",
+      plugins: {
+        contacts: {
+          methods: {
+            getContacts: (args) => {
+              const asked = (args as GetContactsOptions | undefined)?.projection?.emails === true;
+              return { contacts: [{ id: "1", name: "Ada", phones: [], ...(asked ? { emails } : {}) }] };
+            },
+          },
+        },
+      },
+    });
+    expect((await contacts.getContacts({ projection: { emails: true } })).contacts[0]?.emails).toEqual(emails);
+    expect((await contacts.getContacts()).contacts[0]?.emails).toBeUndefined();
   });
 
   test("web and macOS reject UNSUPPORTED", async () => {

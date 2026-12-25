@@ -1,6 +1,7 @@
 import path from "node:path";
 
 //* A source run has no `workers/<name>.js`, so the CLI hands the server the declared source paths in `AKAN_WORKERS`.
+/** @internal */
 export class AppWorkerPath {
   static readonly dir = "workers";
   static readonly envKey = "AKAN_WORKERS";

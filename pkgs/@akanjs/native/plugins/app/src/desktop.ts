@@ -44,6 +44,7 @@ export default defineDesktopPlugin<AppApi, AppEvents>({
       name: ctx.app.name,
       version: ctx.app.version,
       build: ctx.app.build ?? 1,
+      ...(ctx.app.packagedAs ? { packagedAs: ctx.app.packagedAs } : {}),
     }),
     getLaunchUrl: () => ({ url: launchUrl }),
     exit: (_args, ctx) => {

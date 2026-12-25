@@ -137,6 +137,14 @@ export default page()
         }),
       },
       {
+        name: "outsideCall",
+        href: "/conventions/applib/srvkit#adaptor-plug",
+        desc: l.trans({
+          en: "Runs a call to another service and shows its time in the trace and in the metrics.",
+          ko: "다른 서비스를 부르는 호출을 실행하고, 걸린 시간을 trace와 metrics에 남깁니다.",
+        }),
+      },
+      {
         name: <span className="font-sans">{l.trans({ en: "Everything else", ko: "그 밖의 export" })}</span>,
         desc: l.trans({
           en: "Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.",
@@ -603,6 +611,58 @@ export default page()
         }),
       },
       {
+        key: "AKAN_BACKUP_SCHEDULE",
+        type: "cron",
+        desc: l.trans({
+          en: "Has the server take a backup at these times, as `0 3 * * *`. Unset, it takes none by itself.",
+          ko: "`0 3 * * *`처럼 적은 시각마다 서버가 백업을 뜹니다. 없으면 스스로 뜨지 않습니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_TARGET",
+        type: "folder | s3://<bucket>/<prefix>",
+        default: "scheduled/ in the snapshot folder",
+        desc: l.trans({
+          en: "Where those backups go. The folder has to be there already.",
+          ko: "그 백업을 두는 곳입니다. 폴더라면 미리 있어야 합니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_KEEP",
+        type: "number",
+        default: "7",
+        desc: l.trans({
+          en: "How many of them stay. `0` removes none.",
+          ko: "그중 남겨 두는 수입니다. `0`이면 지우지 않습니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_S3_ENDPOINT",
+        type: "https URL",
+        default: "AWS, by the region",
+        desc: l.trans({
+          en: "The service of the bucket, where that is not AWS.",
+          ko: "AWS가 아닌 버킷의 서비스 주소입니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_S3_REGION",
+        type: "string",
+        default: "auto",
+        desc: l.trans({
+          en: "The bucket's region. AWS needs it.",
+          ko: "버킷의 리전입니다. AWS라면 필요합니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_S3_ACCESS_KEY_ID",
+        type: "string",
+        desc: l.trans({
+          en: "The key of the bucket, with `AKAN_BACKUP_S3_SECRET_ACCESS_KEY`. It lists, writes, reads and deletes there.",
+          ko: "버킷의 키입니다. `AKAN_BACKUP_S3_SECRET_ACCESS_KEY`와 함께 줍니다. 그 버킷에서 목록, 쓰기, 읽기, 삭제를 합니다.",
+        }),
+      },
+      {
         key: "AKAN_BACKUP_RECIPIENT",
         type: "age recipient",
         desc: l.trans({
@@ -797,8 +857,8 @@ export default page()
       {
         name: "setCsrHead(fn)",
         desc: l.trans({
-          en: "With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.",
-          ko: "`AKAN_SSR=false AKAN_CSR=true`에서 페이지 요청에 답하는 CSR 문서의 `title`, `meta` 태그, `canonical` 링크를 정합니다. 링크 미리보기나 크롤러가 렌더 없이 읽습니다. `Response`를 돌려주면 404처럼 그 응답이 대신 나갑니다.",
+          en: "With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. That title stands while the address is open; any other page has its `.head()`'s. A `Response` answers instead, such as a 404.",
+          ko: "`AKAN_SSR=false AKAN_CSR=true`에서 페이지 요청에 답하는 CSR 문서의 `title`, `meta` 태그, `canonical` 링크를 정합니다. 링크 미리보기나 크롤러가 렌더 없이 읽습니다. 이 제목은 그 주소에 있는 동안 쓰이고, 다른 페이지는 자기 `.head()`의 제목을 씁니다. `Response`를 돌려주면 404처럼 그 응답이 대신 나갑니다.",
         }),
       },
       {

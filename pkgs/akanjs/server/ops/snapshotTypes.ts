@@ -2,14 +2,25 @@ import type { DatabaseMode } from "../../base/baseEnv";
 
 export type SnapshotFileRole = "main" | "solid";
 
-export interface SnapshotFile {
-  role: SnapshotFileRole;
+export interface PackedFile {
   name: string;
   sizeBytes: number;
   sha256: string;
   encoding: "gzip";
   uploadBytes: number;
   uploadSha256: string;
+}
+
+export interface SnapshotFile extends PackedFile {
+  role: SnapshotFileRole;
+}
+
+/** The list of the uploaded files, a JSON line each, sealed like the database beside it. The files are not in it. */
+export interface SnapshotUploads extends PackedFile {
+  count: number;
+  totalBytes: number;
+  /** Files and folders the server was not allowed to read, so the list has no hash of them. */
+  unreadable?: number;
 }
 
 export interface SnapshotEncryption {
@@ -27,6 +38,8 @@ export interface SnapshotManifest {
   databaseMode: DatabaseMode;
   createdAt: string;
   files: SnapshotFile[];
+  //? Not a role in `files`: a server before 4.0.1 refuses a snapshot with a role it does not know.
+  uploads?: SnapshotUploads;
   integrity: "ok" | string[];
   encryption: SnapshotEncryption | null;
 }

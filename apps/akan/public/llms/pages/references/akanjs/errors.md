@@ -97,6 +97,8 @@ What the caller does
 
 - duplicateKey: A write repeats a value a `unique` index allows once. `data.field` names the field. — Ask for another value. Its `error` is `base.error.duplicate`, which already names the field.
 
+- valueTooLong: An indexed text is longer than Postgres takes, about 870 letters. `data.field` names the field. — Ask for a shorter text, and give the field a `maxlength`. SQLite never refuses one.
+
 - invalidFilter: A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter. — Send the arguments the filter declares.
 
 - unstorableValue: A value to store holds a string with U+0000 (NUL), which no database mode stores. — Remove the NUL character from the text before sending it.
@@ -155,7 +157,7 @@ by status
 
 - base.error.gatewayTimeout: The server took too long to answer. Please try again in a moment.
 
-- base.error.tooManyRequests: Too many requests. Please try again in {seconds} seconds.
+- base.error.tooManyRequests: Too many requests. Please try again in {seconds, plural, one {# second} other {# seconds}}.
 
 - base.error.liveRoomLimit: This list stopped updating live: the server follows as many live lists as it allows. Reload to see the latest.
 
@@ -175,17 +177,21 @@ by status
 
 - base.error.requiredArgument: {name} is required.
 
-- base.error.tooManyItems: {name} takes at most {max} items.
+- base.error.tooManyItems: {name} takes at most {max, plural, one {# item} other {# items}}.
 
 - base.error.invalidField: {field} has an invalid value.
 
 - base.error.duplicate: {field} is already in use.
+
+- base.error.tooLong: {field} is too long.
 
 - base.error.documentNotFound: The requested item does not exist.
 
 - base.error.relationNotFound: The {model} that {field} refers to no longer exists.
 
 - base.error.idempotencyInFlight: The same request is still being handled. Please try again in a moment.
+
+- base.error.alreadyDone: This was already received, but its answer was lost.
 
 - base.error.endpointClosed: {endpoint} is closed: the slice's guards name none that allows it.
 
@@ -233,6 +239,8 @@ by status
 
 - Exception.Conflict (409, answers its own JSON without code, signal/exception.ts): conflict
 
+- BackupError (500, answers code and status, server/ops/backupError.ts): databaseDamaged, invalidConfig, noSpace, notProven, runFailed, targetFailed, targetRefused, unsupportedDatabaseMode
+
 - DatabaseUnavailableError (503, answers code and status, service/databaseUnavailableError.ts): databaseLocked, databaseUnanswered, databaseUnreachable, databaseUnwritable
 
 - ConfigValueError (500, answers code and status, base/configValueError.ts): databaseModeNotBuilt, databaseModeUnset, invalidDatabaseMode, invalidUrl, missingPublicEnv, noDatabaseMode
@@ -279,6 +287,8 @@ by status
 
 - ConstantDeclarationError (500, answers code and status, constant/constantDeclarationError.ts): invalidCascade, invalidModelArgs, invalidModelType, invalidTextField, mapWithoutOf, notRegistered, refNameClash, unstorableField
 
+- TimeZoneError (500, answers code and status, base/timeZoneError.ts): invalidDate, unknownTimeZone
+
 - DocumentStoreError (500, answers code and status, service/documentStoreError.ts): invalidDocument, invalidQuery, invalidSchema, searchMisconfigured, searchUnavailable, tableMissing
 
 - AkanError (400, answers code and status, base/akanError.ts): invalidFileGrant, invalidMessage, invalidStorageKey, serverOriginRefused
@@ -303,7 +313,7 @@ by status
 
 - DocumentQueryError (500, answers code and status, document/documentQueryError.ts): invalidQuery, loaderBatchMismatch, unevaluableQuery
 
-- UiError (500, answers code and status, ui/uiError.ts): invalidSignalArg, missingRenderItem, noAgentSession, sliceMismatch, toolRefused, unknownTool
+- UiError (500, answers code and status, ui/uiError.ts): invalidSignalArg, missingRenderItem, noAgentSession, pictureNotRead, sliceMismatch, toolRefused, unknownTool
 
 - ConstantValueError (500, answers code and status, constant/constantValueError.ts): invalidValue, missingValue, unserializableValue
 
@@ -378,6 +388,8 @@ by status
 - DocumentStoreError (400, answers code and status, service/documentStoreError.ts): unstorableValue
 
 - Exception.UnsupportedMediaType (415, answers its own JSON without code, signal/exception.ts): unsupportedMediaType
+
+- ValueTooLongError (400, answers its own JSON, service/valueTooLongError.ts): valueTooLong
 
 - AppWorkerError (500, answers code and status, server/appWorkerError.ts): workerNotConnected, workerNotDeclared
 

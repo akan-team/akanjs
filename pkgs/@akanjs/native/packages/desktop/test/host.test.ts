@@ -3,9 +3,11 @@
 
 import { CFunction, type Pointer } from "bun:ffi";
 import { afterAll, describe, expect, jest, mock, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as paths from "../src/paths.ts";
+import type { DesktopServerStatus } from "../src/plugin.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-host-"));
 const resources = join(root, "resources");
@@ -56,6 +58,10 @@ mock.module("../src/ffi.ts", () => ({
   resolvePaths: () => ({ lib: "", resources, appDir: join(resources, "app") }),
   openNative: () => ({ symbols }),
 }));
+
+//? Bun reads the home folder once, as it starts: a server the host starts would keep its data in the real one.
+const dataDir = join(root, "server data");
+mock.module("../src/paths.ts", () => ({ ...paths, serverDataDir: () => dataDir }));
 
 const posted: Record<string, unknown>[] = [];
 (globalThis as unknown as { postMessage: (message: Record<string, unknown>) => void }).postMessage = (message) =>
@@ -162,5 +168,43 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
     await until(() => shellOps.length > 0);
     expect(shellOps).toHaveLength(1);
     expect(shellOps[0]).toMatchObject({ op: "alert.show", tag: "akan-server", title: "Host Test" });
+  });
+
+  test("the server and the plugins get one session, whose migration a plugin can take back", async () => {
+    const { startHost } = await import("../src/host.ts");
+    writeFileSync(
+      join(resources, "server.json"),
+      JSON.stringify({ entry: "main.js", env: { AKAN_MIGRATE_AT_START: "all" } }),
+    );
+    mkdirSync(join(resources, "server"));
+    writeFileSync(join(resources, "server.bunfig.toml"), "");
+    writeFileSync(
+      join(resources, "server", "main.js"),
+      `import { writeFileSync } from "node:fs";
+const { AKAN_WORKSPACE_ROOT, AKAN_SHELL_SESSION, AKAN_MIGRATE_AT_START } = process.env;
+const database = AKAN_WORKSPACE_ROOT + "/app.db";
+writeFileSync(database, "newer " + AKAN_MIGRATE_AT_START);
+writeFileSync(database + ".before-migration", "older");
+writeFileSync(
+  AKAN_WORKSPACE_ROOT + "/migration.json",
+  JSON.stringify({ session: AKAN_SHELL_SESSION, database, copy: database + ".before-migration" }),
+);
+process.on("message", () => process.exit(0));
+process.send({ type: "ready" });`,
+    );
+    posted.length = 0;
+    let server: DesktopServerStatus | null = null;
+    startHost([{ id: "updates", methods: {}, setup: (ctx) => void (server = ctx.server) }]);
+    await until(() => posted.length > 0);
+    const status = server as DesktopServerStatus | null;
+    expect([await status?.ready, status?.state]).toEqual([true, "up"]);
+    const database = join(dataDir, "app.db");
+    expect(readFileSync(database, "utf8")).toBe("newer all");
+    expect(await status?.takeBack(status.session)).toBe(true);
+    expect(status?.state).toBe("stopped");
+    expect([database, `${database}.rolled-back`].map((file) => readFileSync(file, "utf8"))).toEqual([
+      "older",
+      "newer all",
+    ]);
   });
 });

@@ -290,12 +290,15 @@ describe("NativeApp", () => {
       expect(release.web.publicEnvHash).toBe(NativePublicEnv.hash(publicEnv));
     });
 
-    test("an update hands its page the server the target names, as the store build does", async () => {
+    test("an update hands its page the server the target names, as the store build does, and the build its calls name", async () => {
       const { root, nativeApp, packEnv } = await building(publicEnv, updates, {
         serverUrl: { main: "https://api.example.com" },
+        buildNum: 7,
       });
       await nativeApp.packUpdate("android", { out: path.join(root, "out") });
-      expect(packEnv).toEqual([{ PUBLIC_AKAN_SERVER_URL: "https://api.example.com" }]);
+      expect(packEnv).toEqual([
+        { PUBLIC_AKAN_SERVER_URL: "https://api.example.com", PUBLIC_AKAN_APP_BUILD: "1.0.0+7" },
+      ]);
       const bundle = await Bun.file(path.join(root, "out/bundle.json")).json();
       expect(bundle.web.serverUrl).toBe("https://api.example.com");
     });
@@ -467,6 +470,28 @@ describe("NativeApp", () => {
     expect(() => NativeApp.assertInstaller("macos", true)).not.toThrow();
     expect(() => NativeApp.assertInstaller("linux", true)).not.toThrow();
     expect(() => NativeApp.assertInstaller("ios", true)).toThrow(/not for ios/);
+  });
+
+  test("a Debian package is made beside the Linux app folder, with the installer or without, and nowhere else", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: () => ({ notice: null, unused: [] }),
+          build: async ({ linux }: { linux?: object }) => {
+            seen.push(linux);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("linux");
+    await nativeApp.build("linux", { packageAs: "deb" });
+    await nativeApp.build("linux", { packageAs: "deb", installer: true });
+    expect(seen).toEqual([undefined, { deb: true }, { appImage: true, deb: true }]);
+    await expect(nativeApp.build("macos", { packageAs: "deb" })).rejects.toThrow("is built on Linux");
   });
 
   test("opens a dev build on its target's home, the CSR shell under the locale, the device's language to pick", () => {

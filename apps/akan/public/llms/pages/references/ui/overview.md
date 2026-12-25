@@ -32,9 +32,9 @@ Open the page for the layer you are working in. Each component there gets its ow
 
 - Core — Link, Image, Layout, Load, Model — The parts most pages are built from: routing, images, page shells, data loading, model CRUD.
 
-- Display — Data, RecentTime, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
+- Display — Data, RecentTime, Time, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
 
-- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button — Form controls and buttons for templates, filters and admin screens.
+- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Scanner, Button — Form controls and buttons for templates, filters and admin screens.
 
 - Overlays — Modal, Dialog, Popconfirm, Dropdown, BottomSheet, Tooltip, Menu, Portal, Copy — What opens over the page: modals, confirmations, sheets, menus, hints and copy buttons.
 
@@ -176,6 +176,8 @@ Export
 
 - Refresh: Pull-to-refresh around a scrolling child.
 
+- Scanner: The camera in the page, reading barcodes and QR codes. Imported from `akanjs/ui/Barcode`.
+
 - ScreenNavigator: A swipeable pager across `Screen`s, with `NavbarItem`; `namespace` publishes it to the agent.
 
 - Select: The selector: single, multiple or searchable.
@@ -191,6 +193,8 @@ Export
 - Tab: Tabs split into parts so the panels stay on the server.
 
 - Table: Draws rows you already have, with columns and an optional pager.
+
+- Time: A date in the visitor's time zone, or in the one you name.
 
 - Toast: The toast stack `System.Provider` mounts; you write into it with `msg.*`.
 
@@ -209,6 +213,8 @@ Export
 - useAgent: Reads the enclosing session from a component.
 
 - useAgentReference: Returns a function that puts data a component shows into the draft as an `@` chip.
+
+- useBarcode: Scans over the whole page, or reads the codes in a picture. Imported from `akanjs/ui/Barcode`.
 
 - useUiOverride, useUiRecipe: How a component looks up its own component slot and recipe slot on the current route.
 

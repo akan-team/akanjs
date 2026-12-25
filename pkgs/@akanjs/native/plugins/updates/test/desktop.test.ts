@@ -20,6 +20,7 @@ import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
 import type { DesktopServerStatus, NativeEvent } from "../../../packages/desktop/src/plugin.ts";
 import { createServerStatus } from "../../../packages/desktop/src/server.ts";
+import { packTar } from "../../../packages/desktop/src/tar.ts";
 import { createDesktopUpdates, type DesktopUpdatesOptions, MAX_STRIKES, type UpdatesConfig } from "../src/desktop.ts";
 
 const APP_ID = "dev.test.updates";
@@ -36,9 +37,13 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const writeApp = (dir: string, marker: string, { server = false } = {}) => {
+const writeApp = (
+  dir: string,
+  marker: string,
+  { server = false, packagedAs }: { server?: boolean; packagedAs?: "deb" } = {},
+) => {
   mkdirSync(join(dir, "resources"), { recursive: true });
-  writeFileSync(join(dir, "resources", "boot.json"), JSON.stringify({ app: { id: APP_ID }, marker }));
+  writeFileSync(join(dir, "resources", "boot.json"), JSON.stringify({ app: { id: APP_ID, packagedAs }, marker }));
   if (server) writeFileSync(join(dir, "resources", "server.json"), "{}");
   writeFileSync(join(dir, EXE), "");
 };
@@ -59,6 +64,8 @@ interface HarnessOptions {
   target?: string;
   /** The installed app carries a server (resources/server.json). */
   carries?: boolean;
+  /** The app was installed from a package (boot.json `app.packagedAs`). */
+  packagedAs?: "deb";
   platform?: NodeJS.Platform;
   embeddedSequence?: number;
   dev?: boolean;
@@ -76,6 +83,7 @@ interface HarnessOptions {
   /** The relaunch helper refuses (another relaunch is under way). */
   relaunchRefuses?: boolean;
   quitHookTimeout?: number;
+  macosVersion?: string;
 }
 
 async function harness(options: HarnessOptions = {}) {
@@ -83,7 +91,7 @@ async function harness(options: HarnessOptions = {}) {
   if (!options.root) roots.push(root);
   const install = join(root, "install");
   const app = join(install, "Renamed App");
-  if (!existsSync(app)) writeApp(app, "installed", { server: options.carries });
+  if (!existsSync(app)) writeApp(app, "installed", { server: options.carries, packagedAs: options.packagedAs });
   const stateDir = join(root, "local", options.dev ? "akan-native-updates-debug" : "akan-native-updates");
   if (options.state) {
     mkdirSync(stateDir, { recursive: true });
@@ -125,6 +133,7 @@ async function harness(options: HarnessOptions = {}) {
       relaunches.push({ exe, moves, ...(recover ? { recover } : {}), ...(start ? {} : { start: false as const }) });
     },
     ...(options.signatureTool ? { signatureTool: options.signatureTool } : {}),
+    ...(options.macosVersion ? { macosVersion: options.macosVersion } : {}),
   });
   const listeners = new Map<string, Set<(event: NativeEvent) => void>>();
   const quits: number[] = [];
@@ -175,8 +184,8 @@ async function harness(options: HarnessOptions = {}) {
 }
 
 /** A carried server the test moves through its states (the plugin host's ctx.server). */
-const fakeServer = () => {
-  const { status, settle, setState } = createServerStatus();
+const fakeServer = (options?: Parameters<typeof createServerStatus>[0]) => {
+  const { status, settle, setState } = createServerStatus(options);
   const up = () => {
     settle(true);
     setState("up");
@@ -282,6 +291,42 @@ describe("desktop updates: the channel a server moves this device to", () => {
     } finally {
       release.stop();
     }
+  });
+});
+
+describe("desktop updates: an app its package manager updates", () => {
+  test("asks no server, takes nothing up and refuses to replace itself", async () => {
+    const asked: string[] = [];
+    using server = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        asked.push(new URL(req.url).pathname.split("/")[1] ?? "");
+        return new Response("{}");
+      },
+    });
+    const checking = { automatic: true, autoCheckDelay: 1 };
+    const { app, call, relaunches, stateDir } = await harness({
+      packagedAs: "deb",
+      url: `http://127.0.0.1:${server.port}/package`,
+      ...checking,
+      //? What an install that did update itself left in this user's folder.
+      state: (app) => ({ v: 1, pending: { bundle: "1.3.0-1001", sequence: 1001, staged: app } }),
+    });
+    expect(await call("check")).toMatchObject({ ok: true, result: { available: false, bundle: null } });
+    expect(await call("getState")).toMatchObject({
+      result: { bundle: null, sequence: BUILD, pending: null, trial: false, channel: "main" },
+    });
+    for (const method of ["download", "apply"])
+      expect(await call(method)).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+    expect(await call("setChannel", { channel: "beta" })).toMatchObject({ error: { code: "NOT_ALLOWED" } });
+    expect(await call("notifyReady")).toMatchObject({ ok: true });
+    //? Started after it with the same delay: once this one has asked, the package's app would have too.
+    await harness({ ...checking, url: `http://127.0.0.1:${server.port}/folder` });
+    await until(() => asked.includes("folder"));
+    expect(new Set(asked)).toEqual(new Set(["folder"]));
+    expect(relaunches).toEqual([]);
+    expect(markerOf(app)).toBe("installed");
+    expect(JSON.parse(readFileSync(join(stateDir, "state.json"), "utf8"))).toHaveProperty("pending");
   });
 });
 
@@ -441,6 +486,96 @@ describe("desktop updates: the trial of a release that carries a server", () => 
     });
     await until(() => state().trial === undefined);
     expect(state()).toMatchObject({ failed: ["2000-aaaaaaaa"], rolledBack: "2000-aaaaaaaa" });
+  });
+});
+
+describe("desktop updates: a release whose server migrated the database", () => {
+  interface Recorded {
+    session: string;
+    app: string;
+  }
+  /** The status of a server that migrates; what it takes back is noted with the app that stood in place then. */
+  const migratingServer = (app: () => string, { refuses = 0 } = {}) => {
+    const { status, ...server } = fakeServer();
+    const taken: Recorded[] = [];
+    const takeBack = async (session: string | undefined) => {
+      taken.push({ session: session ?? "", app: markerOf(app()) });
+      if (taken.length <= refuses) throw new Error("the database is still open in another process");
+      return true;
+    };
+    return { ...server, taken, status: Object.assign(Object.create(status) as DesktopServerStatus, { takeBack }) };
+  };
+
+  test("a rollback puts its data back before the older app is in place", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed);
+    const { state, quits, app } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      serverBootAllowance: 5000,
+      state: (app) => {
+        installed = app;
+        return onTrial(app);
+      },
+    });
+    expect(state()).toMatchObject({ trial: { session: server.status.session } });
+    server.setState("gaveUp");
+    await until(() => quits.length > 0);
+    expect(server.taken).toEqual([{ session: server.status.session, app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("a trial that was cut off is taken back by the run after it, for the run that migrated", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed);
+    const { app } = await harness({
+      server: server.status,
+      state: (app) => {
+        installed = app;
+        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: 1, session: "the run before" } };
+      },
+    });
+    await until(() => markerOf(app) === "previous");
+    expect(server.taken).toEqual([{ session: "the run before", app: "installed" }]);
+  });
+
+  test("a rollback cut short, or refused by a database still open, is made again at the next start", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed, { refuses: 1 });
+    const { state, app, root } = await harness({
+      server: server.status,
+      state: (app) => {
+        installed = app;
+        return { ...onTrial(app), trial: { ...onTrial(app).trial, attempts: 1, pid: 1, session: "the run before" } };
+      },
+    });
+    await until(() => state().trial === undefined);
+    expect(markerOf(app)).toBe("installed");
+    expect(state()).toMatchObject({ rollback: { attempts: 1, session: "the run before" } });
+
+    const next = migratingServer(() => installed);
+    await harness({ server: next.status, root });
+    expect(next.taken).toEqual([{ session: "the run before", app: "installed" }]);
+    expect(markerOf(app)).toBe("previous");
+  });
+
+  test("an app left without its server by a rollback that failed is started again", async () => {
+    let installed = "";
+    const server = migratingServer(() => installed, { refuses: 1 });
+    const { relaunches, quits, app } = await harness({
+      server: server.status,
+      readyTimeout: 5000,
+      serverBootAllowance: 5000,
+      state: (app) => {
+        installed = app;
+        return onTrial(app);
+      },
+    });
+    server.setState("gaveUp");
+    server.setState("stopped");
+    await until(() => quits.length > 0);
+    expect(relaunches).toEqual([{ exe: join(app, EXE), moves: [] }]);
+    expect(markerOf(app)).toBe("installed");
   });
 });
 
@@ -702,12 +837,19 @@ interface ReleaseOptions {
   archiveGate?: Promise<unknown>;
   /** The release is a macOS app, "Sample.app". */
   mac?: boolean;
+  /** The first macOS the manifest says the release opens on, and the one its Info.plist says. */
+  minimumOs?: string;
+  opensOn?: string;
   /** Protocol v2: the envelope `<os>-<arch>/main/app.json` signed by `signer`, and no v1 pair. */
   signer?: KeyObject;
   target?: string;
   revokeKeys?: string[];
   resetSequence?: boolean;
   expiresAt?: unknown;
+  /** Names of files the release's page has. */
+  pageFiles?: string[];
+  /** The tar ends inside its last file. */
+  damaged?: boolean;
   /** An envelope other than the one `signer` seals. */
   envelope?: (manifest: Uint8Array) => { manifest: string; keyId: string; signature: string };
 }
@@ -719,14 +861,14 @@ const keyIdOf = (raw: string) =>
 const newKey = () => generateKeyPairSync("ed25519").privateKey;
 
 /** A macOS app as a release carries it: its executable, and the Info.plist naming the app. */
-const writeMacApp = (dir: string) => {
+const writeMacApp = (dir: string, opensOn?: string) => {
   mkdirSync(join(dir, "Contents", "MacOS"), { recursive: true });
   mkdirSync(join(dir, "Contents", "Resources"), { recursive: true });
   writeFileSync(join(dir, "Contents", "MacOS", EXE), "");
   writeFileSync(
     join(dir, "Contents", "Info.plist"),
     `<?xml version="1.0" encoding="UTF-8"?>
-<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${APP_ID}</string></dict></plist>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${APP_ID}</string>${opensOn ? `<key>LSMinimumSystemVersion</key><string>${opensOn}</string>` : ""}</dict></plist>
 `,
   );
 };
@@ -775,23 +917,29 @@ function releaseFiles(
     bundle = "2000-abcdef12",
     build = 1999,
     mac = false,
+    minimumOs,
+    opensOn,
     signer,
     target,
     revokeKeys,
     resetSequence,
     expiresAt,
     envelope,
+    pageFiles = [],
+    damaged,
   }: ReleaseOptions,
   privateKey: KeyObject,
 ): Record<string, Blob> {
   const built = join(root, "built");
   const name = mac ? "Sample.app" : "Sample";
-  if (mac) writeMacApp(join(built, name));
+  if (mac) writeMacApp(join(built, name), opensOn);
   else writeApp(join(built, name), "new", { server: carries });
-  const tarPath = join(root, "release.tar");
-  const packed = Bun.spawnSync([process.platform === "win32" ? "tar.exe" : "tar", "-cf", tarPath, "-C", built, name]);
-  if (packed.exitCode !== 0) throw new Error(packed.stderr.toString());
-  const tar = readFileSync(tarPath);
+  for (const file of pageFiles) {
+    mkdirSync(join(built, name, "resources", "app"), { recursive: true });
+    writeFileSync(join(built, name, "resources", "app", file), file);
+  }
+  const whole = packTar(join(built, name), name, mac ? "macos" : "linux");
+  const tar = damaged ? whole.subarray(0, 512 * 2 + 10) : whole;
   const gz = Bun.gzipSync(tar);
   const hash = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
   const v2 = !!(signer || envelope);
@@ -809,6 +957,7 @@ function releaseFiles(
       arch: process.arch,
       archive: { sha256: hash(tar), url: "app/release.tar.gz", size: gz.length, gzSha256: hash(gz) },
       ...(server === undefined ? {} : { server }),
+      ...(minimumOs === undefined ? {} : { minimumOs }),
       ...(target === undefined ? {} : { target }),
       ...(revokeKeys ? { revokeKeys } : {}),
       ...(resetSequence === undefined ? {} : { resetSequence }),
@@ -860,6 +1009,38 @@ describe("desktop updates: download and apply", () => {
       expect(markerOf(`${app}.previous`)).toBe("installed");
       expect(readdirSync(install).sort()).toEqual(["Renamed App", "Renamed App.previous"]);
       expect(state().trial).toMatchObject({ bundle: "2000-abcdef12", build: 1999 });
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a release's files keep their names in another alphabet", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    const pageFiles = ["안내.txt", "é.txt", "ü.txt".normalize("NFD"), "Привет.txt", `${"가나다".repeat(20)}.txt`];
+    const release = serveRelease(root, { pageFiles });
+    try {
+      const { call, state } = await harness({ url: release.url, publicKey: release.publicKey });
+      expect(await call("download")).toMatchObject({ ok: true });
+      const { staged } = state().pending as { staged: string };
+      const page = join(staged, "resources", "app");
+      expect(readdirSync(page).sort()).toEqual([...pageFiles].sort());
+      for (const file of pageFiles) expect(readFileSync(join(page, file), "utf8")).toBe(file);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a release that cannot be unpacked is said to be, and leaves the app alone", async () => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-release-"));
+    roots.push(root);
+    const release = serveRelease(root, { damaged: true });
+    try {
+      const { call, state, app } = await harness({ url: release.url, publicKey: release.publicKey });
+      const refused = await call("download");
+      expect(refused.error?.message).toContain("the release could not be unpacked: it is cut short");
+      expect(state().pending).toBeUndefined();
+      expect(markerOf(app)).toBe("installed");
     } finally {
       release.stop();
     }
@@ -1543,6 +1724,69 @@ describe("desktop updates: the signer of a release", () => {
     });
     expect(await call("download")).toMatchObject({ ok: true });
     expect(ops).toEqual([]);
+  });
+});
+
+describe("desktop updates: the macOS a release opens on", () => {
+  const onMac = async (macosVersion: string, options: ReleaseOptions) => {
+    const root = mkdtempSync(join(tmpdir(), "akan-native-updates-macos-"));
+    roots.push(root);
+    const release = serveRelease(root, options);
+    const mac = await harness({
+      url: release.url,
+      publicKey: release.publicKey,
+      platform: "darwin",
+      macosVersion,
+      signatureTool: async () => ({ code: 0, output: "TeamIdentifier=not set\n" }),
+    });
+    return { ...mac, release };
+  };
+
+  test("an earlier Mac is offered nothing, and the release is there once macOS is updated", async () => {
+    const { call, state, install, release } = await onMac("15.8.5", { minimumOs: "26.0" });
+    try {
+      expect(await call("check")).toMatchObject({ ok: true, result: { available: false, downloadSize: null } });
+      const refused = await call("download");
+      expect(refused).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+      expect(refused.error?.message).toContain("opens on macOS 26.0 and later, and this Mac has 15.8.5");
+      expect(release.archiveRequests()).toBe(0);
+      expect(state().failed ?? []).toEqual([]);
+      expect(readdirSync(install)).toEqual(["Renamed App"]);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a Mac at the version or past it is offered the release, as is one whose manifest names none", async () => {
+    for (const [macosVersion, minimumOs] of [
+      ["15.4", "15.4"],
+      ["15.10", "15.4"],
+      ["26.0", "15.4"],
+      ["15.4.1", undefined],
+    ] as const) {
+      const { call, release } = await onMac(macosVersion, { minimumOs });
+      expect(await call("check")).toMatchObject({ ok: true, result: { available: true } });
+      release.stop();
+    }
+  });
+
+  test("a release whose manifest names none is refused by the app it unpacks to, and the installed app stays", async () => {
+    if (process.platform !== "darwin") return;
+    const { call, state, install, release } = await onMac("15.8.5", { mac: true, opensOn: "26.0" });
+    try {
+      expect(await call("download")).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
+      expect(state()).toMatchObject({ failed: ["2000-abcdef12"] });
+      expect(state().pending).toBeUndefined();
+      expect(readdirSync(install)).toEqual(["Renamed App"]);
+    } finally {
+      release.stop();
+    }
+  });
+
+  test("a manifest whose version is not text is refused", async () => {
+    const { call, release } = await onMac("15.4", { minimumOs: 26 as unknown as string });
+    expect(await call("check")).toMatchObject({ ok: false, error: { message: "invalid release manifest" } });
+    release.stop();
   });
 });
 

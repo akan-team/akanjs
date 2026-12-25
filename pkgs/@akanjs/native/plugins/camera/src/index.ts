@@ -1,7 +1,15 @@
 // A namespace import: under React Server Components (react-server) react has no hooks, and named
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
-import { AkanNativeError, definePlugin, type FileRef } from "../../../packages/core/src/index.ts";
+import {
+  AkanNativeError,
+  type CallOptions,
+  definePlugin,
+  type FileRef,
+  type Plugin,
+} from "../../../packages/core/src/index.ts";
+import { markedOptions, restoreMark } from "../../../packages/core/src/restored.ts";
+import { useRestoreKey } from "../../../packages/react/src/index.ts";
 import { web } from "./web.ts";
 
 /** "prompt-with-rationale" is Android's: asked and refused once, so the app should explain before asking again. */
@@ -25,6 +33,8 @@ export interface TakePhotoOptions {
   maxWidth?: number;
   /** Largest height in pixels. Default: none. */
   maxHeight?: number;
+  /** Names the call for takeRestored(), e.g. "profile-photo". Default: the photo is lost when Android ends the app. */
+  restoreKey?: string;
 }
 
 /** A photo served by the host (`/__akan_native/file/<id>`) or, on the web, a blob: URL. Always image/jpeg (see above). */
@@ -42,6 +52,19 @@ export interface PickImagesOptions {
   maxWidth?: number;
   /** Largest height in pixels. Default: none. */
   maxHeight?: number;
+  /** Names the call for takeRestored(), e.g. "listing-photos". Default: the photos are lost when Android ends the app. */
+  restoreKey?: string;
+}
+
+export interface TakeRestoredArgs {
+  /** The `restoreKey` of the call. */
+  restoreKey: string;
+}
+
+export interface RestoredPhotos {
+  /** The call the photos answer. Absent when there is nothing to take. */
+  method?: "takePhoto" | "pickImages";
+  photos: Photo[];
 }
 
 export interface CameraApi {
@@ -52,11 +75,30 @@ export interface CameraApi {
   saveToGallery(args: { url: string }): Promise<void>;
   checkPermission(): Promise<{ camera: PermissionState }>;
   requestPermission(): Promise<{ camera: PermissionState }>;
+  /**
+   * Android ends an app behind the camera on a phone short of memory; the photo then arrives with nobody waiting.
+   * Ask on the page that would show it: this answers once, with the photos of the call that had this `restoreKey`,
+   * for an hour, and to the person who was signed in then (`__AKAN_NATIVE__.person`). A cancelled call leaves nothing.
+   * Only Android keeps an app's dialog when it ends the app: elsewhere UNSUPPORTED, and isSupported() is false.
+   */
+  takeRestored(args: TakeRestoredArgs): Promise<RestoredPhotos>;
 }
 
-export const camera = definePlugin<CameraApi>("camera", {
-  methods: ["takePhoto", "pickImages", "saveToGallery", "checkPermission", "requestPermission"],
+const handle = definePlugin<CameraApi>("camera", {
+  methods: ["takePhoto", "pickImages", "saveToGallery", "checkPermission", "requestPermission", "takeRestored"],
   web,
+});
+
+const keepsResults = () => handle.isSupported("takeRestored");
+
+export const camera: Plugin<CameraApi> = Object.freeze({
+  ...handle,
+  takePhoto: (options?: TakePhotoOptions, call?: CallOptions): Promise<Photo> =>
+    handle.takePhoto(markedOptions(options, keepsResults()), call ?? {}),
+  pickImages: (options?: PickImagesOptions, call?: CallOptions): Promise<{ photos: Photo[] }> =>
+    handle.pickImages(markedOptions(options, keepsResults()), call ?? {}),
+  takeRestored: ({ restoreKey }: TakeRestoredArgs, call?: CallOptions): Promise<RestoredPhotos> =>
+    handle.takeRestored({ restoreKey: restoreMark(restoreKey) }, call ?? {}),
 });
 
 export interface UseCamera {
@@ -68,27 +110,42 @@ export interface UseCamera {
   takePhoto(options?: TakePhotoOptions): Promise<Photo | null>;
 }
 
-export function useCamera(): UseCamera {
+/**
+ * On Android, `photo` is also the one a call took before the system ended the app. It goes to the hook with the same
+ * `restoreKey`; without one, to the only useCamera of the page the app opens at again (useRestoreKey).
+ */
+export function useCamera({ restoreKey }: { restoreKey?: string } = {}): UseCamera {
   const [photo, setPhoto] = React.useState<Photo | null>(null);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<AkanNativeError | null>(null);
+  const callKey = useRestoreKey("camera", restoreKey, (key) => {
+    if (!keepsResults()) return;
+    camera.takeRestored({ restoreKey: key }).then(
+      ({ photos: [restored] }) => restored && setPhoto(restored),
+      (e: unknown) => setError(AkanNativeError.from(e)),
+    );
+  });
 
-  const takePhoto = React.useCallback(async (options?: TakePhotoOptions) => {
-    setPending(true);
-    setError(null);
-    try {
-      // Called before any await so web implementations keep the click's user activation.
-      const result = await camera.takePhoto(options);
-      setPhoto(result);
-      return result;
-    } catch (e) {
-      const err = AkanNativeError.from(e);
-      if (err.code !== "CANCELLED") setError(err);
-      return null;
-    } finally {
-      setPending(false);
-    }
-  }, []);
+  const takePhoto = React.useCallback(
+    async (options?: TakePhotoOptions) => {
+      setPending(true);
+      setError(null);
+      try {
+        // Called before any await so web implementations keep the click's user activation.
+        const key = callKey();
+        const result = await camera.takePhoto(key === undefined ? options : { restoreKey: key, ...options });
+        setPhoto(result);
+        return result;
+      } catch (e) {
+        const err = AkanNativeError.from(e);
+        if (err.code !== "CANCELLED") setError(err);
+        return null;
+      } finally {
+        setPending(false);
+      }
+    },
+    [callKey],
+  );
 
   return { supported: camera.isSupported("takePhoto"), photo, pending, error, takePhoto };
 }

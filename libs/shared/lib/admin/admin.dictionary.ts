@@ -128,4 +128,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     noAccessToSetPassword: ["No access to set password", "비밀번호를 설정할 권한이 없습니다"],
     noRefreshToken: ["No refresh token", "리프레시 토큰이 없습니다"],
     notAllowed: ["Not allowed", "허용되지 않습니다"],
+  })
+  .translate({
+    signinToContinue: ["Sign in to continue", "계속하려면 로그인하세요"],
+    orSignin: ["or", "또는"],
   });

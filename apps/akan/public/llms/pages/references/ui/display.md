@@ -11,6 +11,7 @@
 - Display UI (#display-ui)
 - Data (#Data)
 - RecentTime (#RecentTime)
+- Time (#Time)
 - Loading (#Loading)
 - Badge (#Badge)
 - Empty (#Empty)
@@ -28,6 +29,8 @@ Component
 - Data: The admin listing screen and its parts, bound to one model's slice.
 
 - RecentTime: A time shown as "3 minutes ago", with the exact date in a tooltip.
+
+- Time: A date in the visitor's time zone, or in the one you name.
 
 - Loading: Six waiting indicators: spinner, skeleton, progress bar and three placeholders.
 
@@ -324,6 +327,43 @@ export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
 **It shows the visitor's time.** A server's text is in the server's time zone until the page hydrates; from then on it is in the visitor's, and the label goes on counting.
 
 **`breakUnit` is the first unit printed as a date.** With `"week"`, anything under a week stays relative and anything older prints a date.
+
+### Time
+
+`<Time>` shows a moment in the visitor's time zone, or in the one you name. A date written with `dayjs(at).format()` is in the server's zone instead.
+
+- date (Date | Dayjs | null): `null` draws nothing; a `Date` field nobody has set prints `--:--`.
+
+- format (string, default "YYYY-MM-DD HH:mm"): A dayjs format, in the page's language.
+
+- timeZone (string, default the visitor's): The zone everybody sees it in, as `"Asia/Seoul"`.
+
+- className (string): Classes for the `<time>` element.
+
+Example
+
+When an order was placed, by the visitor's clock and by the shop's:
+
+**apps/koyo/lib/order/Order.View.tsx**
+
+```ts
+import type { cnst } from "@apps/koyo/client";
+import type { ModelProps } from "akanjs/client";
+import { Time } from "akanjs/ui";
+
+export const Times = ({ order }: ModelProps<"order", cnst.LightOrder>) => {
+  return (
+    <div className="text-foreground/60 text-sm">
+      <Time date={order.createdAt} />
+      <Time date={order.createdAt} format="HH:mm" timeZone="Asia/Seoul" />
+    </div>
+  );
+};
+```
+
+**Without a zone the text changes once.** The server writes its own time, and the visitor's replaces it when the page hydrates. A crawler reads the exact moment from `dateTime`.
+
+**With a zone everybody reads the same text,** in the first HTML already. Name it for opening hours, bookings and events that happen somewhere.
 
 ### Loading
 

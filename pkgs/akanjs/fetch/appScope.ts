@@ -10,6 +10,7 @@ declare global {
 /**
  * Marks the run of a page's `.app()` load, which may only query: an MCP view replays those queries from the tool
  * result's snapshot, so a write in the load would run once for the tool call and again when the view draws.
+ * @internal
  */
 export class AppScope {
   static readonly #storage: AppScopeStorage = AppScope.#shared();

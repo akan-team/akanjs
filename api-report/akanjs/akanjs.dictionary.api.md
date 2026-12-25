@@ -24,15 +24,18 @@ export declare class DictionaryLookup {
     text(key: string): string | undefined;
 }
 
+/** @internal */
 export interface DictionaryModuleInfo {
     kind: DictionaryModuleKind;
     languages: string[];
 }
 
+/** @internal */
 export type DictionaryModuleKind = "model" | "scalar" | "service";
 
 export type DictionaryNode = Record<string, unknown>;
 
+/** @internal */
 export declare class DictionaryRegistry {
     static register(root: RootDictionary, transMap: Record<string, DictModule<string, string>>): void;
     static getRoot(): RootDictionary;
@@ -44,13 +47,14 @@ export declare class DictionaryRegistry {
     static clear(): void;
 }
 
+/** @internal */
 export type EnumTrans<EnumValue extends number | string> = {
     [key in EnumValue]: Trans;
 };
 
 export type EnumTranslatorKey<EnumKey extends string> = `${EnumKey}.${string}${"" | ".desc"}`;
 
-export declare const Err: import("./trans").ErrConstructor<"agent.error.accountResolverMissing" | "agent.error.answerRefused" | "agent.error.clientToolsRefused" | "agent.error.contextOverflow" | "agent.error.llmDeclined" | "agent.error.llmRequestFailed" | "agent.error.llmUnavailable" | "agent.error.quotaExceeded" | "agent.error.requestRefused" | "base.error.changedMeanwhile" | "base.error.documentNotFound" | "base.error.duplicate" | "base.error.endpointClosed" | "base.error.forbidden" | "base.error.gatewayTimeout" | "base.error.idempotencyInFlight" | "base.error.immutableField" | "base.error.invalidArgument" | "base.error.invalidField" | "base.error.liveRoomLimit" | "base.error.mutationInApp" | "base.error.mutationInRender" | "base.error.payloadTooLarge" | "base.error.readOnlyDeployment" | "base.error.relationNotFound" | "base.error.requestFailed" | "base.error.requiredArgument" | "base.error.serverUnavailable" | "base.error.serverUnreachable" | "base.error.tooManyItems" | "base.error.tooManyRequests" | "base.error.unexpectedResponse">;
+export declare const Err: import("./trans").ErrConstructor<"agent.error.accountResolverMissing" | "agent.error.answerRefused" | "agent.error.clientToolsRefused" | "agent.error.contextOverflow" | "agent.error.llmDeclined" | "agent.error.llmRequestFailed" | "agent.error.llmUnavailable" | "agent.error.quotaExceeded" | "agent.error.requestRefused" | "base.error.changedMeanwhile" | "base.error.documentNotFound" | "base.error.duplicate" | "base.error.endpointClosed" | "base.error.forbidden" | "base.error.gatewayTimeout" | "base.error.idempotencyInFlight" | "base.error.immutableField" | "base.error.invalidArgument" | "base.error.invalidField" | "base.error.liveRoomLimit" | "base.error.mutationInApp" | "base.error.mutationInRender" | "base.error.payloadTooLarge" | "base.error.readOnlyDeployment" | "base.error.relationNotFound" | "base.error.requestFailed" | "base.error.requiredArgument" | "base.error.serverUnavailable" | "base.error.serverUnreachable" | "base.error.tooLong" | "base.error.tooManyItems" | "base.error.tooManyRequests" | "base.error.unexpectedResponse">;
 
 export type ErrConstructor<ErrorKey extends string> = (new (key: ErrorKey, data?: Record<string, unknown>, option?: ErrRestoreOption) => Err) & {
     prototype: Err;
@@ -78,6 +82,7 @@ export interface ErrRestoreOption {
     timestamp?: string;
 }
 
+/** @internal */
 export interface LocaleGap {
     locale: string;
     total: number;
@@ -200,6 +205,7 @@ export declare class ModelDictInfo<Languages extends [
     };
 }
 
+/** @internal */
 export type ModelTrans<T extends string, Model extends BaseObject, Insight extends BaseInsight, Filter, Slice, Endpoint, ErrorKey extends string, EtcKey extends string> = {
     modelName: Trans;
     modelDesc: Trans;
@@ -273,6 +279,7 @@ export declare class ScalarDictInfo<Languages extends [
     _registerToRoot(refName: string, rootDict: RootDictionary): void;
 }
 
+/** @internal */
 export type ScalarTrans<_T extends string, Model, ErrorKey extends string, EtcKey extends string> = {
     name: Trans;
     desc: Trans;
@@ -320,6 +327,7 @@ export declare class ServiceDictInfo<Languages extends [
     _registerToRoot(refName: string, rootDict: RootDictionary): void;
 }
 
+/** @internal */
 export type ServiceTrans<_T extends string, Endpoint, ErrorKey extends string, EtcKey extends string> = {
     api: {
         [K in keyof DictEndpointShape<Endpoint>]: FnTrans<DictArgNames<DictEndpointShape<Endpoint>[K]>>;
@@ -343,22 +351,24 @@ export interface TransMessageOption {
     data?: TranslationData;
 }
 
+/** @internal */
 export type Translate<Checker> = {
     [K in keyof GetStateObject<Checker>]: Translation;
 } & Record<string, Translation> & {
     modelName: Translation;
 };
 
+/** @internal */
 export type Translation = TranslationSingle | TranslationWithParam;
 
 export type TranslationData = Record<string, unknown>;
 
 export declare const __Dict_Key__: `agentStop.${string}.desc` | `agentStop.${string}` | import("./locale").ScalarTranslatorKey<"agentTurn", AgentTurn, never> | import("./locale").ServiceTranslatorKey<"agent", AgentEndpoint, never> | import("./locale").ServiceTranslatorKey<"base", BaseEndpoint, "actions" | "add" | "addModel" | "agent" | "agentAnswer" | "agentAnswerNeeded" | "agentAttach" | "agentAttachDuplicate" | "agentAttachReading" | "agentAttachRemove" | "agentAttachTooLarge" | "agentAttachTooMany" | "agentAttachTooMuch" | "agentAttachUnsupported" | "agentBusy" | "agentClear" | "agentCmdCompact" | "agentCmdCopy" | "agentCmdHelp" | "agentCmdNew" | "agentCmdRetry" | "agentCmdTools" | "agentCompacted" | "agentCompactsAt" | "agentContinue" | "agentCopied" | "agentCopyFailed" | "agentHelpIntro" | "agentHelpNote" | "agentIntro" | "agentKeepGoing" | "agentListen" | "agentNoAnswer" | "agentNothingToCompact" | "agentNothingToRetry" | "agentPlaceholder" | "agentQuestion" | "agentQueue" | "agentQueueCancel" | "agentQueueEdit" | "agentQueuePlaceholder" | "agentQueued" | "agentReferenceFailed" | "agentReferenceRemove" | "agentSuggestions" | "agentSummarizing" | "agentSummary" | "agentTokens" | "agentTokensOf" | "agentToolCard" | "agentToolDone" | "agentToolFailed" | "agentToolResult" | "agentToolRunning" | "agentToolsHead" | "agentToolsState" | "agentVoiceFailed" | "approve" | "cameraDeniedLater" | "cameraDeniedMessage" | "cameraDeniedSettings" | "cameraDeniedTitle" | "cameraPromptCancel" | "cameraPromptHeader" | "cameraPromptPhoto" | "cameraPromptPicture" | "cancel" | "cardView" | "checkServerStatus" | "clear" | "close" | "closeMenu" | "confirmClose" | "confirmMsg" | "connected" | "connecting" | "copy" | "createModel" | "createSuccess" | "decline" | "devMode" | "draftApplied" | "draftConflict" | "draftDiscard" | "draftRestore" | "draftStartOver" | "edit" | "emailInvalidError" | "error" | "exportCsv" | "exportJson" | "failed" | "filterBy" | "goBack" | "help" | "invalidValueError" | "irreversibleOps" | "itemMoved" | "loadFailed" | "menu" | "more" | "moveItem" | "nameOfModel" | "new" | "nextPage" | "noData" | "noOptions" | "noSelection" | "numberTooBigError" | "numberTooSmallError" | "ok" | "openMenu" | "pageLoadFailed" | "pageNotFound" | "pages" | "password" | "passwordConfirm" | "passwordNotMatchError" | "perPage" | "phoneInvalidError" | "previousPage" | "priceUnit" | "processed" | "processing" | "rangeEnd" | "rangeStart" | "refresh" | "refreshing" | "remove" | "removeItem" | "removeModel" | "removeMsg" | "removeSuccess" | "retry" | "rowsPerPage" | "save" | "selectDateError" | "selectTooLongError" | "selectTooShortError" | "send" | "serverDisconnected" | "serverHasProblem" | "showPassword" | "skip" | "somethingWrong" | "sortBy" | "stop" | "success" | "sureToRemove" | "tableView" | "textTooLongError" | "textTooShortError" | "theme" | "tryReconnecting" | "typeNameToRemove" | "unauthorized" | "updateModel" | "updateSuccess" | "view" | "yesRemove">;
 
-export declare const __Error_Key__: "agent.error.accountResolverMissing" | "agent.error.answerRefused" | "agent.error.clientToolsRefused" | "agent.error.contextOverflow" | "agent.error.llmDeclined" | "agent.error.llmRequestFailed" | "agent.error.llmUnavailable" | "agent.error.quotaExceeded" | "agent.error.requestRefused" | "base.error.changedMeanwhile" | "base.error.documentNotFound" | "base.error.duplicate" | "base.error.endpointClosed" | "base.error.forbidden" | "base.error.gatewayTimeout" | "base.error.idempotencyInFlight" | "base.error.immutableField" | "base.error.invalidArgument" | "base.error.invalidField" | "base.error.liveRoomLimit" | "base.error.mutationInApp" | "base.error.mutationInRender" | "base.error.payloadTooLarge" | "base.error.readOnlyDeployment" | "base.error.relationNotFound" | "base.error.requestFailed" | "base.error.requiredArgument" | "base.error.serverUnavailable" | "base.error.serverUnreachable" | "base.error.tooManyItems" | "base.error.tooManyRequests" | "base.error.unexpectedResponse";
+export declare const __Error_Key__: "agent.error.accountResolverMissing" | "agent.error.answerRefused" | "agent.error.clientToolsRefused" | "agent.error.contextOverflow" | "agent.error.llmDeclined" | "agent.error.llmRequestFailed" | "agent.error.llmUnavailable" | "agent.error.quotaExceeded" | "agent.error.requestRefused" | "base.error.changedMeanwhile" | "base.error.documentNotFound" | "base.error.duplicate" | "base.error.endpointClosed" | "base.error.forbidden" | "base.error.gatewayTimeout" | "base.error.idempotencyInFlight" | "base.error.immutableField" | "base.error.invalidArgument" | "base.error.invalidField" | "base.error.liveRoomLimit" | "base.error.mutationInApp" | "base.error.mutationInRender" | "base.error.payloadTooLarge" | "base.error.readOnlyDeployment" | "base.error.relationNotFound" | "base.error.requestFailed" | "base.error.requiredArgument" | "base.error.serverUnavailable" | "base.error.serverUnreachable" | "base.error.tooLong" | "base.error.tooManyItems" | "base.error.tooManyRequests" | "base.error.unexpectedResponse";
 
 export declare const dictionary: {
-    base: import("./locale").DictModule<import("./locale").ServiceTranslatorKey<"base", BaseEndpoint, "actions" | "add" | "addModel" | "agent" | "agentAnswer" | "agentAnswerNeeded" | "agentAttach" | "agentAttachDuplicate" | "agentAttachReading" | "agentAttachRemove" | "agentAttachTooLarge" | "agentAttachTooMany" | "agentAttachTooMuch" | "agentAttachUnsupported" | "agentBusy" | "agentClear" | "agentCmdCompact" | "agentCmdCopy" | "agentCmdHelp" | "agentCmdNew" | "agentCmdRetry" | "agentCmdTools" | "agentCompacted" | "agentCompactsAt" | "agentContinue" | "agentCopied" | "agentCopyFailed" | "agentHelpIntro" | "agentHelpNote" | "agentIntro" | "agentKeepGoing" | "agentListen" | "agentNoAnswer" | "agentNothingToCompact" | "agentNothingToRetry" | "agentPlaceholder" | "agentQuestion" | "agentQueue" | "agentQueueCancel" | "agentQueueEdit" | "agentQueuePlaceholder" | "agentQueued" | "agentReferenceFailed" | "agentReferenceRemove" | "agentSuggestions" | "agentSummarizing" | "agentSummary" | "agentTokens" | "agentTokensOf" | "agentToolCard" | "agentToolDone" | "agentToolFailed" | "agentToolResult" | "agentToolRunning" | "agentToolsHead" | "agentToolsState" | "agentVoiceFailed" | "approve" | "cameraDeniedLater" | "cameraDeniedMessage" | "cameraDeniedSettings" | "cameraDeniedTitle" | "cameraPromptCancel" | "cameraPromptHeader" | "cameraPromptPhoto" | "cameraPromptPicture" | "cancel" | "cardView" | "checkServerStatus" | "clear" | "close" | "closeMenu" | "confirmClose" | "confirmMsg" | "connected" | "connecting" | "copy" | "createModel" | "createSuccess" | "decline" | "devMode" | "draftApplied" | "draftConflict" | "draftDiscard" | "draftRestore" | "draftStartOver" | "edit" | "emailInvalidError" | "error" | "exportCsv" | "exportJson" | "failed" | "filterBy" | "goBack" | "help" | "invalidValueError" | "irreversibleOps" | "itemMoved" | "loadFailed" | "menu" | "more" | "moveItem" | "nameOfModel" | "new" | "nextPage" | "noData" | "noOptions" | "noSelection" | "numberTooBigError" | "numberTooSmallError" | "ok" | "openMenu" | "pageLoadFailed" | "pageNotFound" | "pages" | "password" | "passwordConfirm" | "passwordNotMatchError" | "perPage" | "phoneInvalidError" | "previousPage" | "priceUnit" | "processed" | "processing" | "rangeEnd" | "rangeStart" | "refresh" | "refreshing" | "remove" | "removeItem" | "removeModel" | "removeMsg" | "removeSuccess" | "retry" | "rowsPerPage" | "save" | "selectDateError" | "selectTooLongError" | "selectTooShortError" | "send" | "serverDisconnected" | "serverHasProblem" | "showPassword" | "skip" | "somethingWrong" | "sortBy" | "stop" | "success" | "sureToRemove" | "tableView" | "textTooLongError" | "textTooShortError" | "theme" | "tryReconnecting" | "typeNameToRemove" | "unauthorized" | "updateModel" | "updateSuccess" | "view" | "yesRemove">, "base.error.changedMeanwhile" | "base.error.documentNotFound" | "base.error.duplicate" | "base.error.endpointClosed" | "base.error.forbidden" | "base.error.gatewayTimeout" | "base.error.idempotencyInFlight" | "base.error.immutableField" | "base.error.invalidArgument" | "base.error.invalidField" | "base.error.liveRoomLimit" | "base.error.mutationInApp" | "base.error.mutationInRender" | "base.error.payloadTooLarge" | "base.error.readOnlyDeployment" | "base.error.relationNotFound" | "base.error.requestFailed" | "base.error.requiredArgument" | "base.error.serverUnavailable" | "base.error.serverUnreachable" | "base.error.tooManyItems" | "base.error.tooManyRequests" | "base.error.unexpectedResponse">;
+    base: import("./locale").DictModule<import("./locale").ServiceTranslatorKey<"base", BaseEndpoint, "actions" | "add" | "addModel" | "agent" | "agentAnswer" | "agentAnswerNeeded" | "agentAttach" | "agentAttachDuplicate" | "agentAttachReading" | "agentAttachRemove" | "agentAttachTooLarge" | "agentAttachTooMany" | "agentAttachTooMuch" | "agentAttachUnsupported" | "agentBusy" | "agentClear" | "agentCmdCompact" | "agentCmdCopy" | "agentCmdHelp" | "agentCmdNew" | "agentCmdRetry" | "agentCmdTools" | "agentCompacted" | "agentCompactsAt" | "agentContinue" | "agentCopied" | "agentCopyFailed" | "agentHelpIntro" | "agentHelpNote" | "agentIntro" | "agentKeepGoing" | "agentListen" | "agentNoAnswer" | "agentNothingToCompact" | "agentNothingToRetry" | "agentPlaceholder" | "agentQuestion" | "agentQueue" | "agentQueueCancel" | "agentQueueEdit" | "agentQueuePlaceholder" | "agentQueued" | "agentReferenceFailed" | "agentReferenceRemove" | "agentSuggestions" | "agentSummarizing" | "agentSummary" | "agentTokens" | "agentTokensOf" | "agentToolCard" | "agentToolDone" | "agentToolFailed" | "agentToolResult" | "agentToolRunning" | "agentToolsHead" | "agentToolsState" | "agentVoiceFailed" | "approve" | "cameraDeniedLater" | "cameraDeniedMessage" | "cameraDeniedSettings" | "cameraDeniedTitle" | "cameraPromptCancel" | "cameraPromptHeader" | "cameraPromptPhoto" | "cameraPromptPicture" | "cancel" | "cardView" | "checkServerStatus" | "clear" | "close" | "closeMenu" | "confirmClose" | "confirmMsg" | "connected" | "connecting" | "copy" | "createModel" | "createSuccess" | "decline" | "devMode" | "draftApplied" | "draftConflict" | "draftDiscard" | "draftRestore" | "draftStartOver" | "edit" | "emailInvalidError" | "error" | "exportCsv" | "exportJson" | "failed" | "filterBy" | "goBack" | "help" | "invalidValueError" | "irreversibleOps" | "itemMoved" | "loadFailed" | "menu" | "more" | "moveItem" | "nameOfModel" | "new" | "nextPage" | "noData" | "noOptions" | "noSelection" | "numberTooBigError" | "numberTooSmallError" | "ok" | "openMenu" | "pageLoadFailed" | "pageNotFound" | "pages" | "password" | "passwordConfirm" | "passwordNotMatchError" | "perPage" | "phoneInvalidError" | "previousPage" | "priceUnit" | "processed" | "processing" | "rangeEnd" | "rangeStart" | "refresh" | "refreshing" | "remove" | "removeItem" | "removeModel" | "removeMsg" | "removeSuccess" | "retry" | "rowsPerPage" | "save" | "selectDateError" | "selectTooLongError" | "selectTooShortError" | "send" | "serverDisconnected" | "serverHasProblem" | "showPassword" | "skip" | "somethingWrong" | "sortBy" | "stop" | "success" | "sureToRemove" | "tableView" | "textTooLongError" | "textTooShortError" | "theme" | "tryReconnecting" | "typeNameToRemove" | "unauthorized" | "updateModel" | "updateSuccess" | "view" | "yesRemove">, "base.error.changedMeanwhile" | "base.error.documentNotFound" | "base.error.duplicate" | "base.error.endpointClosed" | "base.error.forbidden" | "base.error.gatewayTimeout" | "base.error.idempotencyInFlight" | "base.error.immutableField" | "base.error.invalidArgument" | "base.error.invalidField" | "base.error.liveRoomLimit" | "base.error.mutationInApp" | "base.error.mutationInRender" | "base.error.payloadTooLarge" | "base.error.readOnlyDeployment" | "base.error.relationNotFound" | "base.error.requestFailed" | "base.error.requiredArgument" | "base.error.serverUnavailable" | "base.error.serverUnreachable" | "base.error.tooLong" | "base.error.tooManyItems" | "base.error.tooManyRequests" | "base.error.unexpectedResponse">;
     agentTurn: import("./locale").DictModule<`agentStop.${string}.desc` | `agentStop.${string}` | import("./locale").ScalarTranslatorKey<"agentTurn", AgentTurn, never>, never>;
     agent: import("./locale").DictModule<import("./locale").ServiceTranslatorKey<"agent", AgentEndpoint, never>, "agent.error.accountResolverMissing" | "agent.error.answerRefused" | "agent.error.clientToolsRefused" | "agent.error.contextOverflow" | "agent.error.llmDeclined" | "agent.error.llmRequestFailed" | "agent.error.llmUnavailable" | "agent.error.quotaExceeded" | "agent.error.requestRefused">;
 };

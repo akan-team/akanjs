@@ -174,7 +174,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `app-state` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
-| `app` | P1 ✓ | `getInfo() → { id, name, version, build }`, `getLaunchUrl()`, `exit()`, `minimize()`, `relaunch()`, 이벤트 `urlOpen`, `backButton` | △ | ✓ | ✓ | ✓ |
+| `app` | P1 ✓ | `getInfo() → { id, name, version, build, packagedAs? }`, `getLaunchUrl()`, `exit()`, `minimize()`, `relaunch()`, 이벤트 `urlOpen`, `backButton` | △ | ✓ | ✓ | ✓ |
 | `device` | P1 ✓ | `getInfo() → { platform, model, manufacturer, osName, osVersion, isVirtual, webViewVersion }`, `getId()`, `getLanguage() → { tag, code }`, `getBattery() → { level: 0..1 \| null, charging: bool \| null }` | △ | ✓ | ✓ | ✓ |
 | `network` | P1 ✓ | `getStatus() → { connected, type: wifi \| cellular \| ethernet \| none \| unknown }`, 이벤트 `change` | ✓ | `web` | ✓ | ✓ |
 | `screen-orientation` | P2 ✓ | `get()`, `lock({ orientation })`, `unlock()`, 이벤트 `change` | ✓ | – | ✓ | ✓ |
@@ -265,9 +265,9 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `preferences` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
-| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()` | △ | ✓ | ✓ | ✓ |
+| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
 | `secure-storage`† | P2 ✓ | `get`, `set`, `remove` | – | ✓ | ✓ | ✓ |
-| `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (SQLiteRawStatement) |
+| `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
 
 - **clipboard**
@@ -301,6 +301,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 근거: Expo `expo-secure-store`†, Tauri stronghold
 - **sqlite**
   - 세 플랫폼 모두 OS에 SQLite가 있어서 의존성이 늘지 않는다: iOS `libsqlite3`, Android `android.database.sqlite`, 데스크톱 `bun:sqlite`.
+  - Android는 두 경로다. 15부터는 `SQLiteRawStatement`(`SqlRawEngineApi35.kt`), 10~14는 `SQLiteCursor`와 64MB `CursorWindow`(`SqlCursorEngine.kt`)이고, 문장 수·값 해석·트랜잭션·오류 코드는 `SqlConnection.kt` 하나를 함께 쓴다. 커서 경로는 문장을 한 번만 실행한다(커서가 창을 다시 채우면 `INSERT … RETURNING`이 두 번 실행된다).
+  - 다를 수밖에 없는 것: SQLite 버전(Android 10 3.22, 11 3.28, 12·13 3.32, 14 3.39 또는 3.42, 15 3.44, 16 3.50)과, 10~14에서 질의 하나가 돌려주는 양(64MB, 넘으면 INVALID_ARGS). 새 파일에서 앱의 첫 INSERT 전 `lastInsertId`는 Android만 1이다(`android_metadata` 행).
+  - Android 15의 `SQLiteRawStatement.getColumnName`은 행이 있을 때만 답한다(16에서 고쳐졌다). 행이 없는 결과의 열 이름은 실행하지 않은 커서에서 읽는다.
+  - 같은 벡터 `plugins/sqlite/test/vectors/statements.json`을 데스크톱은 `bun test`로, Android는 연결된 기기나 에뮬레이터에서 `bun scripts/sqlite-vectors.ts`로 돌린다. 15 이상에서는 두 경로를 모두 돌린다.
   - 근거: Tauri sql
 
 ### 4.4 카메라·미디어
@@ -308,7 +312,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` | ✓ | ✓ |
-| `barcode-scanner` | 결정 (Q-P2) | `scan({ formats }) → { value, format }` | △ | – | ✓ | ? |
+| 바코드 | 구현됨 (Q-P2) | 플러그인 없음: `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | ✓ | `web` | `web` | `web` |
 
 - **camera: M4 전에 확인할 것**
   - Android에서 manifest에 `CAMERA`를 선언하면 `ACTION_IMAGE_CAPTURE` intent를 쓸 때도 그 권한이 필요하다. 선언하지 않으면 권한 없이 intent가 동작한다 (`capacitor-plugins/camera/…/CameraPlugin.java:200-215`). 아키텍처 §6 예시 manifest가 `CAMERA`를 선언하고 있으므로 intent 방식과 맞춰 본다.
@@ -317,6 +321,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 저장 경로를 instance state에 남긴다 (C6).
   - 디코딩한 bitmap이 null이면 취소로 처리한다 (`:414-419`).
   - 갤러리 저장은 `MediaStore`에 `RELATIVE_PATH=DCIM`으로 한다 (`:608-640`).
+- **camera, file-picker: 앱이 끝난 뒤에 온 결과** (Android, C6)
+  - 호출의 `restoreKey`를 다이얼로그 키에 함께 저장하고, 새 프로세스에서 온 결과는 같은 키로 묻는 쪽에 한 시간 안에 한 번만 준다. 키에는 페이지가 정한 이름과 `__AKAN_NATIVE__.person`(로그인한 사람의 표시, akanjs가 넣는다)이 들어가므로 다른 사람에게는 가지 않는다. 이름이 없는 호출은 남기지 않는다.
+  - `useCamera`·`useFilePicker`는 이름이 없으면 주소를 쓴다. 이름 없는 훅이 둘 이상 떠 있으면 어느 쪽인지 알 수 없어 남기지 않고, 가져가는 것은 앱이 열린 뒤 화면을 건드리기 전에 뜬 훅뿐이다. 같은 주소의 다른 모달이 받는 일을 막는다.
+  - `saveFile`은 쓸 내용이 앱과 함께 사라져서 남기지 않는다. 메모리에만 두므로 가져가기 전에 앱이 다시 끝나면 잃는다.
+  - iOS와 데스크톱은 앱이 끝나면 다이얼로그도 끝나 결과가 오지 않는다. `isSupported("takeRestored")`는 false, 호출은 `UNSUPPORTED`다.
+
 - **camera: iOS 노하우**
   - swipe로 닫거나 popover 바깥을 눌러 닫으면 presentation delegate로 감지해 reject한다 (`capacitor-plugins/camera/…/CameraPlugin.swift:211-217`).
   - PHPicker는 권한이 필요 없다. Capacitor는 EXIF 때문에만 사진 권한을 묻는다 (`:425-445`).
@@ -324,7 +334,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS: `PHPickerViewController`
   - Android: `MediaStore.ACTION_PICK_IMAGES` + `EXTRA_PICK_IMAGES_MAX`
   - 둘 다 권한이 필요 없다.
-- **barcode-scanner**
+- **바코드**: 플러그인 대신 WebView의 `getUserMedia`로 읽는다 (Q-P2). 나중에 네이티브 디코더가 필요해지면:
   - iOS는 VisionKit `DataScannerViewController`나 `AVCaptureMetadataOutput`으로 된다.
   - Android는 프레임워크에 디코더가 없다. Tauri는 CameraX와 MLKit(Play Services)를 쓴다 (`tauri-plugins-workspace/plugins/barcode-scanner/android/build.gradle.kts`).
   - 시뮬레이터에는 카메라가 없어서 어차피 실기기 단계에서 다룬다.
@@ -410,11 +420,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – | ✓ | ✓ |
+| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason })` | – | – | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
-| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones } }) → { contacts: [{ id, name, phones: [{ number, label }] }] }` | – | – | ✓ | ✓ |
+| `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
+| `contact-picker` | ✓ | `pickContacts({ fields, multiple }) → { contacts: [{ name, phones, emails }] }`, `addContact({ name, phones, emails }) → { result: saved \| cancelled \| unknown }`. 권한 없음 | △ | △(추가) | ✓ | ✓ |
 | `calendar`† | P3 | 읽기·추가 | – | ✓ | ✓ | ✓ |
 
 - **geolocation**
@@ -428,10 +439,17 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 - **biometric**
   - iOS·macOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
-- **contacts**: 읽기만 한다. 추가와 macOS는 아직이다.
+- **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. macOS는 아직이다.
   - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
-  - Android: `ContactsContract`와 `READ_CONTACTS`. 연락처와 전화번호를 두 번의 쿼리로 읽어 메모리에서 합친다.
+  - Android: `ContactsContract`와 `READ_CONTACTS`. 연락처, 전화번호, 이메일을 한 번씩 쿼리해 메모리에서 합친다. Google Play는 2027-01-27부터 target 37 이상 앱에 선택기로 부족한 이유를 요구한다(<https://support.google.com/googleplay/android-developer/answer/16935362>).
+  - 이메일은 `projection.emails`가 true일 때만 읽는다. 그 전에 나온 셸은 이 필드를 빼고 답한다.
   - 번호는 주소록에 적힌 그대로다(정규화하지 않는다).
+- **contact-picker**: `contacts`와 따로 둔 이유는 매니페스트다. 한 플러그인이면 고르기만 하는 앱에도 `READ_CONTACTS`가 붙는다.
+  - iOS: `CNContactPickerViewController`(앱 밖에서 돈다)와 `CNContactViewController(forNewContact:)`. 선택기는 delegate가 목록을 받는 메서드를 가지면 여러 명 선택이 되므로 delegate 클래스가 둘이다.
+  - Android 17: `ACTION_PICK_CONTACTS`. 컴파일 SDK가 36이라 상수는 문자열이다. Android 10~16: 전화번호나 이메일 행의 `ACTION_PICK`. 연락처를 고르면 이름만 읽을 수 있고 번호는 읽을 수 없어서 행을 고른다.
+  - Android 추가(`ACTION_INSERT`)는 결과가 문서에 없어, `RESULT_OK`가 아니면 `cancelled` 대신 `unknown`을 준다.
+  - iOS 선택기는 다른 프로세스가 그리므로 `present` 뒤 그 프로세스가 답해야 뜬다(처음에는 2초 넘게, 시뮬레이터에서 확인 2026-12-25). 그래서 `context.present(_, patience: 10)`으로 거절 판단을 미룬다.
+  - 데스크톱: vCard를 앱 임시 폴더에 쓰고 기본 앱으로 연다(`packages/desktop/src/openText.ts`). 폴더는 다음 시작 때 비운다. macOS 선택기(`CNContactPicker`)는 만들지 않았다: 권한을 묻는지 Apple 문서에 없고, 확인하려면 실제 주소록이 필요하다.
 - **nfc**: iOS CoreNFC는 entitlement와 실기기가 필요하다. Android는 `android.nfc`를 쓴다.
 - **센서**: 웹 표준(devicemotion)으로 충분하다. Capacitor motion도 순수 JS다. iOS에서는 사용자 제스처 안에서 `DeviceMotionEvent.requestPermission()`을 불러야 한다.
 
@@ -440,17 +458,18 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 기능 | 단계 | iOS | Android |
 |---|---|---|---|
 | 인앱 결제 (`@akanjs/native/plugins/iap`) | ✓ (akanjs O6-3) | StoreKit 2 (OS 프레임워크) | Play Billing Library 9.1.0 (옵트인 고정 폐포) |
-| 스토어 리뷰 요청 | 결정 (Q-P4) | `AppStore.requestReview(in:)` | Play In-App Review (Play Core 라이브러리) |
+| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
 | Sign in with Apple | P3 | AuthenticationServices (entitlement, 서명 필요) | – |
 | Google 로그인 | 결정 (Q-P5) | auth-session | Credential Manager (androidx.credentials) |
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
 
 - **iap** (akanjs 준비 O6-3, 2026-09-27)
-  - API: `canMakePayments`, `getProducts({ ids, type? })`, `purchase({ productId, offerToken?, promotionalOffer?, accountId?, quantity? })`, `finish({ transactionId, consume? })`, `getUnfinished`, `getEntitlements`, `restore`, `manageSubscriptions`, 이벤트 `transaction`. 웹·데스크톱은 `UNSUPPORTED`.
+  - API: `canMakePayments`, `getProducts({ ids, type? })`, `purchase({ productId, offerToken?, replaces?, promotionalOffer?, accountId?, quantity? })`, `finish({ transactionId, consume? })`, `getUnfinished`, `getEntitlements`, `restore`, `manageSubscriptions`, 이벤트 `transaction`. 웹·데스크톱은 `UNSUPPORTED`.
   - 흐름: 상품 조회 → 구매 → `transaction.verification`을 서버가 검증 → `finish`(소모품은 consume, 나머지는 acknowledge). 구매 호출의 답이 아닌 거래(Ask to Buy 승인, 결제 대기 완료, 갱신, 환불, 다른 기기 구매)는 `transaction` 이벤트이고, 리스너가 붙기 전 것은 첫 리스너에게 간다(C2). 시작할 때 `getUnfinished()`로 남은 것을 처리한다.
   - 검증 데이터: iOS `{ jws, transactionId, originalTransactionId, appReceipt? }`(appReceipt는 verifyReceipt를 쓰는 옛 서버용), Android `{ purchaseToken, orderId, packageName, originalJson, signature }`. 거래 id는 iOS 거래 id, Android 구매 토큰(대기 중에는 orderId가 없다).
   - iOS: `Transaction.updates`를 플러그인 생성(앱 시작) 때부터 읽는다. `accountId`는 UUID여야 한다(appAccountToken). 프로모션 오퍼는 서버가 서명한 JWS(`promotionalOffer(_:compactJWS:)`, iOS 15까지 back-deploy). iOS 17+는 구매 확인을 창 scene에 띄운다. 상품 종류(consumable 등)를 그대로 알려 준다.
   - Android: BillingClient 하나, 연결이 끊겼으면 호출이 다시 연결한다(자동 재연결은 쓰지 않는다: Play 결제가 없는 기기에서 설정을 OK로 알리고 호출마다 3초 재시도 뒤 SERVICE_DISCONNECTED가 된다). 일회성 상품의 결제 대기를 켠다. 상품 종류는 `oneTime`과 `subscription`뿐이다(소모 여부는 앱이 `finish`에서 정한다). `accountId`는 obfuscatedAccountId(64자 이하).
+  - 요금제 변경: `purchase({ replaces: { transactionId, mode? } })`. 페이지는 이 호출을 `changePlan` 메서드로 보낸다. 인자만 더하면 전 바이너리가 무시하고 두 번째 구독을 팔기 때문이다. manifest `optional`이라 `nativeApi`는 그대로다. Android는 보유 구독에서 옛 토큰과 상품 id를 찾아 `SubscriptionProductReplacementParams`(Billing 8.1+)로 넘긴다. 같은 상품의 다른 요금제에서 `mode`가 없으면 아무것도 넘기지 않아 Play Console의 설정이 쓰인다. `startAtRenewal`(DEFERRED)의 새 구매는 갱신 때까지 옛 상품 id를 달고 온다. iOS는 같은 구독 그룹인지 확인하고 시점은 App Store가 정한다.
   - 오류: 사용자 취소 `CANCELLED`, 없는 상품 `NOT_FOUND`, 결제를 못 하는 기기 `UNSUPPORTED`, 이미 소유·잘못된 인자 `INVALID_ARGS`, 네트워크·서비스 `INTERNAL`.
 
 ## 5. 데스크톱 전용 플러그인
@@ -491,9 +510,9 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | # | 항목 | 문제 | 선택지 | 제안 |
 |---|---|---|---|---|
 | Q-P1 | Android push | FCM은 Firebase SDK(`firebase-messaging`)가 필요하고 프레임워크 대안이 없다 (`capacitor-plugins/push-notifications`) | (a) push 플러그인에 한해 Firebase 허용 (b) UnifiedPush (c) Android push 미지원 | **결정(2026-09-26, akanjs): (a)** push 플러그인의 옵트인 FCM 모듈에 한해 firebase-messaging과 그 전이 의존성을 버전·SHA-256으로 고정해 허용한다. push를 켠 앱에만 들어간다 |
-| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: 앱 요구가 생길 때.** 그때는 (b) 직접 작성한 JS 디코더부터 검토(Chrome `BarcodeDetector`는 Android에서 Play Services에 기댈 수 있어 전제로 삼지 않는다) |
+| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: (b).** `BarcodeDetector`가 원하는 형식을 모두 읽으면 쓰고, 없거나 한 번이라도 실패하면 앱이 설치한 `zxing-wasm`으로 읽는다(Android의 `BarcodeDetector`는 Play Services에 기댈 수 있다). 앱의 `permissions: ["barcode"]`가 카메라 문구와 `CAMERA`를 넣는다 |
 | Q-P3 | Android 인앱 결제 | Google Play 정책상 Play Billing Library를 써야 한다 | 허용 / 미지원 | **결정(2026-09-26, akanjs): 허용.** iap 플러그인이 Play Billing Library를 고정 폐포로 쓰고, iap를 쓰는 앱에만 들어간다 |
-| Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). 플러그인은 앱 요구가 생길 때 |
+| Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). `akanjs/webkit`의 `useStoreReview`가 페이지를 열고, 앱이 만든 플러그인을 `ask`로 받는다 |
 | Q-P5 | Google 로그인 | Credential Manager는 androidx.credentials다 | auth-session(OAuth + Custom Tabs)으로 대체 | **결정: 대체**(auth-session) |
 | Q-P6 | 데스크톱 메뉴·트레이·단축키·대화상자·클립보드 구현 수단 | TAO 0.37은 메뉴·트레이·단축키를 별도 crate로 뺐다 (`tao/CHANGELOG.md:387-391`). Tauri는 muda, tray-icon, global-hotkey, rfd(dialog), arboard(clipboard), notify-rust(notification)를 쓴다 (`tauri/crates/tauri/Cargo.toml:87,91`, `tauri-plugins-workspace/plugins/*/Cargo.toml`) | (a) 이 crate들을 저수준 계층으로 허용 (b) TAO·WRY가 이미 쓰는 `objc2-app-kit` 등 바인딩 crate로 akan-native cdylib에 직접 구현 (새 crate 없이 feature만 추가) | **결정: (b).** 새 crate 없이 TAO·WRY가 이미 쓰는 objc2·objc2-app-kit·objc2-foundation(·block2)에 feature만 추가한다. 그 밖의 Apple 프레임워크(UserNotifications, Security, LocalAuthentication, CoreLocation, AVFoundation)는 새 `objc2-*` crate 대신 objc2 런타임(`msg_send!`) + 프레임워크 링크로 부른다. 호출이 많아지면 다시 본다 |
 
@@ -539,7 +558,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | C1 | 권한 요청 이력 | Android 구현 | "요청한 적 없음"과 "영구 거부"를 구분한다(`permissionState`). 2026-09-26: 요청 전에 기록하고 지우지 않던 것을 고쳤다. 이제 답을 받은 뒤 거부만 기록하고 허용되면 지운다(겹친 요청의 취소, "이번만" 만료가 거짓 denied가 되지 않는다). `noBackupFilesDir/akan-native-permissions` 파일이라 기기 이전에 따라가지 않는다. 요청은 하나씩 처리한다(Android는 겹친 요청을 취소한다) |
 | C3 | Activity 콜백 전달 | Android 구현 | `onNewIntent`, `onConfigurationChanged`, `onActivityResult`(요청 코드 맵), `onRequestPermissionsResult` |
 | C4 | 자체 ContentProvider | Android 구현 | `AkanNativeFileProvider`, `captureTarget(name)`. 에뮬레이터 카메라 촬영 → 페이지 표시까지 확인 |
-| C6 | 프로세스 종료 대비 | Android 최소 구현 | 진행 중 요청을 `onSaveInstanceState`에 저장하고, 새 프로세스에서 결과가 오면 `onRestoredActivityResult(key, …)`로 넘긴다. 결과를 페이지에 전달하는 이벤트(C2 버퍼)는 이후 |
+| C6 | 프로세스 종료 대비 | Android 최소 구현 | 진행 중 요청을 `onSaveInstanceState`에 저장하고, 새 프로세스에서 결과가 오면 `onRestoredActivityResult(key, …)`로 넘긴다. camera와 file-picker는 그 결과로 호출을 마저 끝내 `AkanNativeRestored`에 두고, 페이지가 `takeRestored({ restoreKey })`로 한 번 가져간다 |
 | camera | manifest의 CAMERA | **선언하지 않음** | 선언하면 `ACTION_IMAGE_CAPTURE`가 SecurityException. `checkPermission`은 `granted` |
 | S3 | 뒤로가기 | Android 구현 | 히스토리가 있으면 `goBack()`. `app`의 `backButton`을 듣는 동안에는 셸이 뒤로가기를 페이지에 넘긴다(`setBackInterceptor`). 리스너도 히스토리도 없으면 콜백을 등록하지 않아 시스템의 predictive back이 유지된다. 에뮬레이터에서 확인 |
 | S4 | 딥링크 (custom scheme) | 3개 플랫폼 구현 | 설정 `deepLinks.schemes` → iOS·macOS `CFBundleURLTypes`, Android VIEW intent-filter. 실행 URL(`getLaunchUrl`)과 이후 URL(`urlOpen`)은 리스너가 붙을 때까지 버퍼링(C2). 2026-09-26: 실행 URL은 프로세스 동안 고정되고 첫 `urlOpen` 리스너에게도 한 번 전달된다. 버퍼는 App 범위(C11)다. Android(콜드·실행 중)와 macOS(`open akansample://…`)에서 확인. iOS는 `simctl openurl`의 확인창 때문에 자동 확인하지 못했다. universal/app links는 이후 |
@@ -832,7 +851,7 @@ study-84의 아키텍처 검토 결정(메모: CI 보류, 나머지는 추천대
 | O6-1 keyboard | 구현 | `setResizeMode`(resize·none), `willShow`·`didShow`·`willHide`·`didHide`. Android에서 두 모드와 이벤트 확인, iOS는 수동 확인 필요 |
 | O1-2·O1-3 iPhone 빌드·서명·IPA | 구현, 서명 미확인 | iphoneos 빌드와 빌드 환경 키, 키체인 식별자(폐기된 것 제외, SHA-1로 서명), Xcode 프로파일 선택, 프로파일과 entitlements 대조, `embedded.mobileprovision`, codesign, devicectl 설치·실행, release의 .ipa(ditto). 컴파일과 단위 테스트까지 확인했고, 이 Mac에 프로파일이 없어 실제 서명·설치는 확인하지 못했다 |
 | O8 고정 AAR 장치 | 구현 | 잠금(FCM·Billing·둘 다, 69개), SHA-256 캐시, 자체 manifest 병합, 리소스 overlay와 R 클래스, 라이브러리 dex 캐시, R8 consumer 규칙과 aapt2 keep 규칙, 서비스 파일, `.so`. 시험 플러그인으로 debug·release·AAB를 에뮬레이터에서 실행 |
-| 남긴 것 | 이후 | sqlite의 Cursor 경로(사용자 결정으로 하지 않음), Play 업로드(O1-6), TestFlight 업로드. 순수 Kotlin Ed25519는 939ab15에서 구현. 사용자 확인: iOS 16 셀프 테스트, iPhone 서명·설치, iOS 키보드 모드는 끝(2026-09-27). API 29 셀프 테스트는 Google Play 이미지 대기 |
+| 남긴 것 | 이후 | sqlite의 Cursor 경로(2026-12-25 결정으로 구현, 4.3), Play 업로드(O1-6), TestFlight 업로드. 순수 Kotlin Ed25519는 939ab15에서 구현. 사용자 확인: iOS 16 셀프 테스트, iPhone 서명·설치, iOS 키보드 모드는 끝(2026-09-27). API 29 셀프 테스트는 Google Play 이미지 대기 |
 
 확인(2026-09-26): `bun test` 통과, 타입 검사, Kotlin(API 검사 0건)·Swift(iOS 16) 컴파일. 자가 테스트(현재 OS) **macOS 68/68 · Linux 68/68 · Windows 67/67 · Android 67/67 · iOS 66/66**.
 

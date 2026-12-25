@@ -1,5 +1,6 @@
 import { AkanError } from "../../base/akanError";
 
+/** @internal */
 export class EnvProfile {
   static readonly key = "AKAN_ENV_PROFILE";
   //? Security: the build writes the carried profiles in place of this read, so no deployment variable adds one.

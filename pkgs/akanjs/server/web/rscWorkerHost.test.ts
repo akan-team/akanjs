@@ -7,7 +7,6 @@ import type { AkanMetricsReport } from "akanjs/service";
 import { RouteHead } from "../../client/route/RouteHead";
 import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
-import { LruTtlCache } from "../shared/cachePolicy";
 import {
   type AkanHeadSnapshotV1,
   type AkanRouterStateV1,
@@ -25,7 +24,6 @@ import {
   createCachedRscPatchMetadata,
   createRscPatchCacheEntry,
   createRscWorkerCachedPatchReplayDecision,
-  invalidateCachedRscResults,
   isCachedRscPatchMetadataCompatible,
   replayCachedRscResult,
   resolveRscWorkerPatchCacheEntry,
@@ -604,6 +602,7 @@ describe("RscWorker cache invalidation", () => {
       routeId: "/docs",
       tags: ["docs"],
       cacheState: { cacheable: true, routeId: "/docs", tags: ["docs"] },
+      expiresAt: 0,
       patch: createCachedRscPatchMetadata({ targetRouterState, patch }),
     };
 
@@ -638,66 +637,6 @@ describe("RscWorker cache invalidation", () => {
         safePatchDecision,
       }),
     ).toBe(false);
-  });
-
-  test("invalidates cached RSC results by tag and path scope", () => {
-    const makeResult = (pathname: string, tags: string[]): CachedRscResult => ({
-      body: new Uint8Array(0),
-      chunksCount: 0,
-      pathname,
-      routeId: pathname,
-      tags,
-      cacheState: { cacheable: true, routeId: pathname, tags },
-    });
-    const cache = new LruTtlCache<CachedRscResult>(10);
-    cache.set("docs", makeResult("/docs/intro", ["docs"]), 30);
-    cache.set("blog", makeResult("/blog/intro", ["blog"]), 30);
-    cache.set("api", makeResult("/api/reference", ["api"]), 30);
-
-    invalidateCachedRscResults(cache, { tags: ["docs"] });
-    expect(cache.get("docs")).toBeNull();
-    expect(cache.get("blog")?.pathname).toBe("/blog/intro");
-    expect(cache.get("api")?.pathname).toBe("/api/reference");
-
-    invalidateCachedRscResults(cache, { paths: ["/api"] });
-    expect(cache.get("api")).toBeNull();
-    expect(cache.get("blog")?.pathname).toBe("/blog/intro");
-
-    invalidateCachedRscResults(cache, { reason: "manual" });
-    expect(cache.get("blog")).toBeNull();
-  });
-
-  test("invalidates cached patch RSC results with the same route metadata policy", () => {
-    const cache = new LruTtlCache<CachedRscResult>(10);
-    cache.set(
-      "patch-docs",
-      {
-        body: new Uint8Array([1]),
-        chunksCount: 1,
-        pathname: "/docs",
-        routeId: "/docs",
-        tags: ["docs"],
-        cacheState: { cacheable: true, routeId: "/docs", tags: ["docs"] },
-      },
-      30,
-    );
-    cache.set(
-      "patch-blog",
-      {
-        body: new Uint8Array([2]),
-        chunksCount: 1,
-        pathname: "/blog",
-        routeId: "/blog",
-        tags: ["blog"],
-        cacheState: { cacheable: true, routeId: "/blog", tags: ["blog"] },
-      },
-      30,
-    );
-
-    invalidateCachedRscResults(cache, { tags: ["docs"] });
-
-    expect(cache.get("patch-docs")).toBeNull();
-    expect(cache.get("patch-blog")?.pathname).toBe("/blog");
   });
 });
 

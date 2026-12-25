@@ -429,6 +429,8 @@ const config: AppConfig = {
 
 - android.autoplay (boolean, default false): Media plays with sound without a tap first, as it does on iOS and the desktop.
 
+- android.targetSdk (36 | 37, default 36): The Android version whose rules the app follows. Keep 36 if a page calls a server on the local network.
+
 - android.manifest (string[]): XML added at the <manifest> level, with the applicationId placeholder filled in.
 
 - android.application (string[]): XML added inside <application>.
@@ -437,7 +439,7 @@ const config: AppConfig = {
 
 - android.files (Record<string, string>): Files copied into the app, keyed res/<type>/<file> or assets/<path>; the value is app-relative.
 
-- desktop.server (boolean | { omit?, profile?, modules?, env?, restart?, watchdog? }, default false): Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.
+- desktop.server (boolean | { omit?, profile?, modules?, env?, restart?, watchdog?, migrate? }, default false): Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.
 
 - desktop.server.omit (string[]): Packages only the image needs, left out with what only they pull in; the server's own bundle must not import them.
 
@@ -451,6 +453,8 @@ const config: AppConfig = {
 
 - desktop.server.watchdog (boolean | { intervalMs?, failures? }, default false): Asks the server's health route every intervalMs (10000) and restarts it after failures (3) missed answers.
 
+- desktop.server.migrate (boolean | { from: string }, default false): Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.
+
 - desktop.recovery ("errorPage" | "reload", default "errorPage"): "reload" reloads a crashed page every time, relaunches the app and opens no dialog, share sheet, download or link for a page; "errorPage" shows an error page.
 
 - desktop.window ({ fullscreen?, skipTaskbar?, frameless? }): Opens the main window from its first frame fullscreen, without a taskbar button (Windows, Linux), or without a title bar and border (frameless).
@@ -459,7 +463,7 @@ const config: AppConfig = {
 
 - desktop.webview2 ("bootstrapper" | "standalone", default "bootstrapper"): Windows setup: "bootstrapper" downloads the WebView2 Runtime where none is installed; "standalone" carries the whole runtime (~200 MB) for a PC offline at install.
 
-- desktop.publisher (string, default the app name): Windows: who publishes the app, as the installed app's Publisher and its executable's company name.
+- desktop.publisher (string, default the app name): Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.
 
 - desktop.externalView.allowOrigins (string[], default []): The exact origins (scheme://host[:port], no path or wildcard) an external-view may be opened for; a view's own allowOrigins narrow within them. With none, no view opens.
 

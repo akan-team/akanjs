@@ -18,11 +18,13 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
+import { binaryInfo } from "../lib/addons.ts";
 import { buildDmg } from "../lib/dmg.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
@@ -47,6 +49,7 @@ import { SigningError } from "../lib/prepare.ts";
 import type { Project } from "../lib/project.ts";
 import { devIdentity } from "../lib/signing.ts";
 import { shipShell } from "../lib/symbols.ts";
+import { compareVersions } from "../lib/toolchains.ts";
 import { hostArch } from "../lib/updates.ts";
 import {
   buildNativeLibrary,
@@ -60,7 +63,8 @@ import {
 } from "./desktop.ts";
 import { launchThroughLaunchServices } from "./macosLaunch.ts";
 
-export const MACOS_MIN = "26.0";
+/** An app's WKWebView is the system's, whatever Safari is installed: 15.4 is the first with iOS_MIN's WebKit (18.4). */
+export const MACOS_MIN = "15.4";
 
 const MACOS_OWNED_KEYS = [
   "CFBundleExecutable",
@@ -110,7 +114,9 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       await execOrThrow(["xattr", "-cr", appPath], { echo: false });
       //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
       const team = identity.kind === "development" || identity.kind === "distribution";
-      for (const addon of carriedNativeCode(resources)) await codesign(identity, addon, { hardened: team });
+      const carried = carriedNativeCode(resources);
+      for (const warning of newerThanTheApp(resources, carried)) log.warn(warning);
+      for (const file of carried) await codesign(identity, file, { hardened: team });
       await codesign(identity, join(contents, "Frameworks", NATIVE_LIB.macos), { hardened: team });
       const entitlements = team
         ? writeEntitlements(
@@ -227,6 +233,18 @@ export function carriedNativeCode(resources: string): string[] {
       .filter((file) => !/\.(c?js|mjs|ts|json|map|md|txt|html|css)$/i.test(file))
       .map((file) => join(dir, file))
       .filter(isMachO);
+  });
+}
+
+/** The carried files built for a later macOS than the app opens on, which clang does unless it is told the version. */
+export function newerThanTheApp(resources: string, files: string[]): string[] {
+  return files.flatMap((file) => {
+    const needs = binaryInfo(readFileSync(file))?.minimumOs;
+    return needs && compareVersions(needs, MACOS_MIN) > 0
+      ? [
+          `${relative(resources, file)} is built for macOS ${needs} and later, and the app opens from ${MACOS_MIN}: build it with MACOSX_DEPLOYMENT_TARGET=${MACOS_MIN}`,
+        ]
+      : [];
   });
 }
 

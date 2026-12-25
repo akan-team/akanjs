@@ -13,7 +13,7 @@ export interface ActionTag {
   state?: string;
 }
 
-/** Tags a dispatcher (non-enumerable) so a control handed it by reference can emit `data-akan-*`. */
+/** @internal Tags a dispatcher (non-enumerable) so a control handed it by reference can emit `data-akan-*`. */
 export const tagAction = <T extends (...args: never[]) => unknown>(fn: T, tag: ActionTag): T => {
   Object.defineProperty(fn, ACTION_TAG, { value: tag, configurable: true });
   return fn;

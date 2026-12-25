@@ -315,7 +315,7 @@ What it does · SQL
 // → no SQL; applied only to the upsert insert
 ```
 
-- nested path: A dotted key writes inside an object field.
+- nested path: A dotted key writes inside an object field. Any key works in a path to a `Map` of single values, dots included. In a `Map` of objects, change a key that has a dot through the document and `save()`.
 
 **nested path**
 

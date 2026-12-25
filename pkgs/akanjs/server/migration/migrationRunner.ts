@@ -1,14 +1,17 @@
+import { FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { createDocumentId, sanitizeJson } from "akanjs/document";
+import { createDocumentId, DatabaseRegistry, sanitizeJson } from "akanjs/document";
 import {
   type DatabaseAdaptor,
   descriptorHash,
   type PrunedIndex,
+  RawDocumentTable,
   type SqlDocumentStore,
   stableJson,
   StatementProbe,
   type UndeclaredIndex,
 } from "akanjs/service";
+import { requiredFieldsOf } from "../../constant/getDefault";
 import { MigrationChangeLog } from "./migrationChangeLog";
 import { MigrationChanges, type MigrationSkip } from "./migrationChanges";
 import { MigrationContext, type MigrationGet } from "./migrationContext";
@@ -95,6 +98,14 @@ export interface MigrationPruneResult {
   failed: PrunedIndex[];
 }
 
+export interface MigrationMissingField {
+  table: string;
+  field: string;
+  /** Rows without the field or with `null` in it, removed ones too, of the `rows` the table holds. */
+  missing: number;
+  rows: number;
+}
+
 export class MigrationRunner {
   static readonly defaultItemNum = 100;
   readonly #entries: MigrationEntry[];
@@ -150,6 +161,36 @@ export class MigrationRunner {
     );
   }
 
+  /** What is left to apply, oldest first, from migration `from` on. One without `.apply()` only reports, so it never is. */
+  async pending(from: string | null = null): Promise<string[]> {
+    const pending: string[] = [];
+    for (const entry of await this.#unapplied())
+      if ((from === null || entry.id >= from) && (await MigrationRunner.#definition(entry)).applyStage)
+        pending.push(entry.id);
+    return pending;
+  }
+
+  /** Records migrations as applied without running them, all or those before `before`: no row has the older shape. */
+  async baseline({ actor = null, before = null }: { actor?: string | null; before?: string | null } = {}) {
+    const unapplied = (await this.#unapplied()).filter(({ id }) => before === null || id < before);
+    if (!unapplied.length) return;
+    await this.#database.transaction(async () => {
+      for (const entry of unapplied) {
+        const run = await this.#begin("apply", entry, { params: {}, actor });
+        await this.#ledger.complete(run.id, { summary: { changes: 0, baseline: true } });
+      }
+    });
+  }
+
+  async #unapplied() {
+    const runs = await this.#ledger.runsOf();
+    const unapplied: MigrationEntry[] = [];
+    for (const entry of this.#entries)
+      if (!(await this.#ledger.state(runs.filter((run) => run.migrationId === entry.id))).applied)
+        unapplied.push(entry);
+    return unapplied;
+  }
+
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
     const indexes: UndeclaredIndex[] = [];
     for (const store of this.#stores()) indexes.push(...(await store.undeclaredIndexes()));
@@ -165,6 +206,23 @@ export class MigrationRunner {
       `prune-indexes${actor ? ` for ${actor}` : ""}: ${dropped.length} dropped, ${failed.length} failed to drop`,
     );
     return { dropped, failed };
+  }
+
+  /**
+   * The fields this release requires and names no value for, where a stored row has none. Reads each table once, and
+   * opens no store, which would build this release's indexes beside the server that serves the app.
+   */
+  async missingFields(): Promise<MigrationMissingField[]> {
+    const { dialect } = this.#database;
+    if (!dialect) throw new MigrationError("failed", "This database adaptor names no SQL dialect to read rows with");
+    const found: MigrationMissingField[] = [];
+    for (const { refName: table, doc } of DatabaseRegistry.getDatabases()) {
+      const fields = requiredFieldsOf(doc[FIELD_META]);
+      const raw = new RawDocumentTable(table, () => this.#database.getConnection(), dialect);
+      const { rows, missing } = await raw.countMissing(fields);
+      for (const [field, num] of Object.entries(missing)) if (num) found.push({ table, field, missing: num, rows });
+    }
+    return found;
   }
 
   #stores(): SqlDocumentStore[] {
@@ -210,7 +268,16 @@ export class MigrationRunner {
   async apply(
     id: string,
     raw: Record<string, string> = {},
-    { expect = null, actor = null }: { expect?: string | null; actor?: string | null } = {},
+    {
+      expect = null,
+      actor = null,
+      strict = false,
+    }: {
+      expect?: string | null;
+      actor?: string | null;
+      /** Nobody reads the result: a verify that finds problems fails the run, which takes its transaction back. */
+      strict?: boolean;
+    } = {},
   ): Promise<MigrationApplyResult> {
     const { entry, definition } = await this.#load(id);
     const applyStage = definition.applyStage;
@@ -260,6 +327,7 @@ export class MigrationRunner {
           if (expect && expect !== planned.hash)
             throw new MigrationError("planChanged", `${id}'s plan changed since it was approved; plan it again`);
           await applyStage(this.#context(id, params, scope), plan);
+          if (strict) MigrationRunner.#assertVerified(id, await this.#verify(definition, id, params, pulse));
           planned.changes = await MigrationChangeLog.count(this.#database.getConnection(), run.id);
           await pulse.beat({ strict: true, force: true });
           //* Recorded done in the writing transaction, so committed writes are never taken for a run to repeat.
@@ -279,7 +347,7 @@ export class MigrationRunner {
         }
         this.#committedThenFailed(id, error);
       }
-      const problems = await this.#verify(definition, id, params, pulse);
+      const problems = strict ? [] : await this.#verify(definition, id, params, pulse);
       await this.#ledger.finish(run.id, {
         status: "done",
         planHash: planned.hash,
@@ -458,6 +526,12 @@ export class MigrationRunner {
       );
       return [`verify threw: ${MigrationError.messageOf(error)}`];
     }
+  }
+
+  static #assertVerified(id: string, problems: string[]) {
+    if (!problems.length) return;
+    const found = problems.slice(0, 3).join("; ");
+    throw new MigrationError("verifyFailed", `${id}: ${MigrationError.remaining(problems.length)}: ${found}`);
   }
 
   #context(id: string, params: Record<string, unknown>, scope: MigrationScope) {

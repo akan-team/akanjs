@@ -95,6 +95,14 @@ export default page()
         }),
       },
       {
+        name: "useStoreReview",
+        href: "#useStoreReview",
+        desc: l.trans({
+          en: "Asks for a review in the App Store's own sheet, and opens the app's store page.",
+          ko: "App Store의 리뷰 창으로 리뷰를 부탁하고, 앱의 스토어 페이지를 엽니다.",
+        }),
+      },
+      {
         name: "LoginForm",
         href: "#LoginForm",
         desc: l.trans({
@@ -418,6 +426,13 @@ export default page()
         }),
       },
       {
+        name: "restored",
+        desc: l.trans({
+          en: "`{ call, photos }` of a call Android ended the app behind, else `null`.",
+          ko: "Android가 앱을 끝내 버린 호출의 `{ call, photos }`입니다. 없으면 `null`입니다.",
+        }),
+      },
+      {
         name: "permissions",
         desc: l.trans({
           en: '`{ camera }`. Read on mount in the native app, `"prompt"` until then.',
@@ -441,6 +456,15 @@ export default page()
         desc: l.trans({
           en: "Text of the native picker sheet. A missing one comes from the `base` dictionary.",
           ko: "네이티브 선택 시트의 문구입니다. 빠진 것은 `base` 사전에서 현재 언어로 가져옵니다.",
+        }),
+      },
+      {
+        key: "restoreKey",
+        type: "string | null",
+        default: "the page",
+        desc: l.trans({
+          en: "Names this camera's calls for `restored`. `null` keeps nothing.",
+          ko: "`restored`가 찾을 이 카메라의 이름입니다. `null`이면 남기지 않습니다.",
         }),
       },
     ];
@@ -576,7 +600,7 @@ export default page()
         }),
       },
       {
-        name: "purchaseProduct(product, offerToken?)",
+        name: "purchaseProduct(product, { offerToken?, replaces? })",
         desc: l.trans({
           en: 'Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.',
           ko: '스토어 결제 창을 열고 `"purchased"`, `"pending"`, `"cancelled"`, `"unverified"` 중 하나로 답합니다.',
@@ -587,6 +611,87 @@ export default page()
         desc: l.trans({
           en: "Returns what the person owns now, finishing an Android purchase still unacknowledged on the way.",
           ko: "지금 가진 구매 목록을 돌려주고, 아직 확인되지 않은 Android 구매는 그 김에 검증하고 완료합니다.",
+        }),
+      },
+    ];
+
+    const reviewOptionRows = [
+      {
+        key: "appStoreId",
+        type: "string",
+        desc: l.trans({
+          en: "The number in the app's App Store address, for the store page on iOS and macOS.",
+          ko: "앱의 App Store 주소에 있는 번호입니다. iOS와 macOS에서 스토어 페이지를 열 때 씁니다.",
+        }),
+      },
+      {
+        key: "ask",
+        type: "() => Promise<unknown>",
+        desc: l.trans({
+          en: "Shows the sheet on Android, from a plugin of your own with Google's review library.",
+          ko: "Android에서 리뷰 창을 띄웁니다. Google 리뷰 라이브러리를 넣은 앱의 플러그인을 부릅니다.",
+        }),
+      },
+    ];
+
+    const reviewRows = [
+      {
+        name: "askForReview({ minDays? })",
+        desc: l.trans({
+          en: "Asks once per app version and at most every 122 days, and answers `{ asked }`. `minDays: 0` always asks.",
+          ko: "앱 버전마다 한 번, 122일에 한 번까지만 묻고 `{ asked }`로 답합니다. `minDays: 0`이면 늘 묻습니다.",
+        }),
+      },
+      {
+        name: "openStorePage()",
+        desc: l.trans({
+          en: "Opens the App Store's page for writing a review, or the app's Google Play page. Answers `{ opened }`.",
+          ko: "App Store의 리뷰 쓰기 페이지나 앱의 Google Play 페이지를 열고 `{ opened }`로 답합니다.",
+        }),
+      },
+      {
+        name: "canOpenStorePage",
+        desc: l.trans({
+          en: "`false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.",
+          ko: "브라우저, Windows, Linux에서, 그리고 `appStoreId` 없는 Apple 기기에서 `false`입니다. 이때 버튼을 숨깁니다.",
+        }),
+      },
+    ];
+
+    const replaceModeRows = [
+      {
+        name: '"creditTime"',
+        desc: l.trans({
+          en: "Starts now. The money left on the old plan becomes time on the new one. The default.",
+          ko: "바로 시작합니다. 이전 요금제에 남은 금액이 새 요금제의 기간이 됩니다. 기본값입니다.",
+        }),
+      },
+      {
+        name: '"chargeDifference"',
+        desc: l.trans({
+          en: "Starts now and charges the difference until the same renewal date. Upgrades only.",
+          ko: "바로 시작하고, 같은 갱신일까지의 차액을 청구합니다. 더 비싼 요금제로만 됩니다.",
+        }),
+      },
+      {
+        name: '"chargeFullPrice"',
+        desc: l.trans({
+          en: "Starts now and charges the whole price; what was left is added as time.",
+          ko: "바로 시작하고 전액을 청구합니다. 남아 있던 만큼은 기간으로 더합니다.",
+        }),
+      },
+      {
+        name: '"chargeAtRenewal"',
+        desc: l.trans({
+          en: "Starts now; the new price is charged from the next renewal.",
+          ko: "바로 시작하고, 새 가격은 다음 갱신일부터 청구합니다.",
+        }),
+      },
+      {
+        name: '"startAtRenewal"',
+        desc: l.trans({
+          en: "Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.",
+          ko: "다음 갱신일에 시작합니다. 보통 더 싼 요금제로 갈 때 씁니다. 그때까지 구매에는 이전 상품 id가 적혀 있습니다.",
         }),
       },
     ];
@@ -1295,7 +1400,7 @@ export default StorageUsage;`}
               })}
             </div>
             <code className={chip}>
-              useCamera({"{ promptLabels }"} = {"{}"})
+              useCamera({"{ promptLabels, restoreKey }"} = {"{}"})
             </code>
             <Docs.IntroTable type={memberLabel} items={cameraRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Option", ko: "옵션" })}</Docs.SubSubTitle>
@@ -1355,6 +1460,47 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                     <span>
                       <strong>권한을 선언합니다.</strong> <code>native.permissions</code>에 <code>"camera"</code>를
                       넣으면 camera 플러그인과 사용 목적 문구가 들어갑니다. 설치할 패키지는 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android may end the app behind the camera.</strong> It then opens again without the
+                      waiting call, and the photo arrives as <code>restored</code>: use it in an effect.{" "}
+                      <code>Upload.Image</code> does. It goes to the person who took it, on the page the app opens at,
+                      when that page has one camera. The files of <code>useFilePicker</code> come the same way.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 다시 열린 앱에는 기다리던
+                      호출이 없으므로 사진은 <code>restored</code>로 옵니다. effect에서 쓰면 됩니다.{" "}
+                      <code>Upload.Image</code>는 이미 그렇게 합니다. 사진은 찍은 사람에게만, 앱이 다시 열린 페이지에
+                      카메라가 하나일 때 갑니다. <code>useFilePicker</code>의 파일도 같습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Name each of two cameras, and one in a modal.</strong> Give it a <code>restoreKey</code>{" "}
+                      that holds the id of what is edited, such as <code>cover:POST_ID</code>. Without a hook,{" "}
+                      <code>camera.takeRestored</code> hands out what <code>takePhoto</code> left under a name, and{" "}
+                      <code>filePicker.takeRestored</code> the files of <code>pickFiles</code> and{" "}
+                      <code>pickDirectory</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>카메라가 둘이거나 모달 안이면 이름을 줍니다.</strong> <code>cover:POST_ID</code>처럼
+                      편집하는 대상의 id가 든 <code>restoreKey</code>입니다. 훅 없이는 <code>takePhoto</code>가 그
+                      이름으로 남긴 사진을 <code>camera.takeRestored</code>가, <code>pickFiles</code>와{" "}
+                      <code>pickDirectory</code>의 파일을 <code>filePicker.takeRestored</code>가 돌려줍니다.
                     </span>
                   ),
                 })}
@@ -1798,6 +1944,204 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                     <span>
                       <strong>남은 거래는 마운트할 때 정리합니다.</strong> hook이 완료되지 않은 거래를 불러오고 나중에
                       오는 거래(Ask to Buy, 보류된 결제)도 듣습니다. 같은 거래가 두 번 와도 한 번만 지급합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Change a plan", ko: "요금제 바꾸기" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A subscriber who buys another plan names the subscription it replaces, here or in `iap.purchase`. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused with `INVALID_ARGS`.",
+                ko: "구독자가 다른 요금제를 살 때는 여기서나 `iap.purchase`에서나 대신할 구독을 `replaces`로 알려 줍니다. 없으면 Google Play는 둘 다 유지하고 둘 다 청구합니다. iOS는 구독 그룹이 알아서 바꾸므로 `mode`가 아무 일도 하지 않고, 다른 그룹의 요금제는 `INVALID_ARGS`로 거절합니다.",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/ChangePlan.tsx"
+            language="tsx"
+            code={`const { iap } = await import("akanjs/client/native/iap");
+const { transactions } = await iap.getEntitlements();
+const current = transactions.find(({ productId }) => productId === "pro_monthly");
+await purchaseProduct("pro_yearly", {
+  replaces: current && { transactionId: current.id, mode: "chargeDifference" },
+});`}
+          />
+          <Docs.Description>
+            <Docs.IntroTable type="mode" items={replaceModeRows} />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The old purchase ends on your server.</strong> Google&apos;s answer for the new token
+                      names the old one as <code>linkedPurchaseToken</code>: stop honouring it, or one person holds two
+                      plans.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 구매는 서버에서 끝냅니다.</strong> 새 토큰에 대한 Google의 답에{" "}
+                      <code>linkedPurchaseToken</code>으로 이전 토큰이 옵니다. 그 토큰을 더는 인정하지 않아야 한 사람이
+                      요금제 두 개를 갖지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An app from an older store build refuses.</strong> The call throws{" "}
+                      <code>UNSUPPORTED</code> and sells nothing. Ask{" "}
+                      <code>iap.isSupported(&quot;changePlan&quot;)</code> first, and send those people to{" "}
+                      <code>iap.manageSubscriptions()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 스토어 빌드의 앱은 거절합니다.</strong> 호출이 <code>UNSUPPORTED</code>로 실패하고
+                      아무것도 팔지 않습니다. 먼저 <code>iap.isSupported(&quot;changePlan&quot;)</code>로 묻고, 안 되면{" "}
+                      <code>iap.manageSubscriptions()</code>로 보냅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+
+        <Divider />
+
+        <Scroll.Slide id="useStoreReview" title="useStoreReview">
+          <Docs.Title>useStoreReview</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`useStoreReview` asks for a review without leaving the app, in the sheet iOS draws. Elsewhere `askForReview` answers `{ asked: false }` and does nothing, so a shared page may call it anywhere.",
+                ko: "`useStoreReview`는 앱을 떠나지 않고 iOS가 그리는 창으로 리뷰를 부탁합니다. 다른 곳에서 `askForReview`는 아무 일도 하지 않고 `{ asked: false }`로 답하므로, 함께 쓰는 페이지에서 그대로 불러도 됩니다.",
+              })}
+            </div>
+            <code className={chip}>{'import { useStoreReview } from "akanjs/webkit";'}</code>
+            <Docs.SubSubTitle>{l.trans({ en: "Options", ko: "옵션" })}</Docs.SubSubTitle>
+            <Docs.OptionTable items={reviewOptionRows} />
+            <Docs.IntroTable type={memberLabel} items={reviewRows} />
+            <div>
+              {l.trans({
+                en: "A finished order asks for a review, and the settings page keeps a button to the store:",
+                ko: "주문이 끝나면 리뷰를 부탁하고, 설정 페이지에는 스토어로 가는 버튼을 둡니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/Review.tsx"
+            language="tsx"
+            code={`"use client";
+import { buttonRecipe } from "akanjs/ui";
+import { useStoreReview } from "akanjs/webkit";
+import { useEffect } from "react";
+
+export const AskAfterOrder = () => {
+  const { askForReview } = useStoreReview();
+  useEffect(() => {
+    void askForReview();
+  }, []);
+  return null;
+};
+
+interface RateButtonProps {
+  className?: string;
+}
+export const RateButton = ({ className }: RateButtonProps) => {
+  const { canOpenStorePage, openStorePage } = useStoreReview({ appStoreId: "1234567890" });
+  if (!canOpenStorePage) return null;
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "secondary" }, className)}
+      onClick={() => void openStorePage()}
+    >
+      Rate us
+    </button>
+  );
+};`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Add the plugin to the native app.</strong> Name it with{" "}
+                      <code>native: {'{ plugins: ["store-review"] }'}</code> in <code>akan.config.ts</code>. The store
+                      page needs no plugin.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>네이티브 앱에 플러그인을 넣습니다.</strong> <code>akan.config.ts</code>에{" "}
+                      <code>native: {'{ plugins: ["store-review"] }'}</code>로 적습니다. 스토어 페이지를 여는 데에는
+                      플러그인이 필요 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Never ask from a button.</strong> Apple shows the sheet at most three times in 365 days,
+                      so a tap may do nothing. Ask when something went well, and give a button{" "}
+                      <code>openStorePage</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>버튼에서 부탁하지 않습니다.</strong> Apple은 365일에 세 번까지만 창을 띄우므로, 눌러도
+                      아무 일이 없을 수 있습니다. 일이 잘 끝난 순간에 부탁하고, 버튼에는 <code>openStorePage</code>를
+                      답니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>asked</code> is not a review.
+                      </strong>{" "}
+                      No store tells whether the sheet was shown or what came of it. A development build always shows
+                      it, TestFlight never does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>asked</code>는 리뷰를 받았다는 뜻이 아닙니다.
+                      </strong>{" "}
+                      창이 떴는지, 리뷰를 남겼는지는 어느 스토어도 알려 주지 않습니다. 개발 빌드에서는 늘 뜨고
+                      TestFlight에서는 뜨지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>No question before, no reward after.</strong> Google forbids asking &quot;Do you like the
+                      app?&quot; first and drawing over its sheet, Apple forbids a review prompt of your own, and both
+                      forbid paying for reviews.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>먼저 묻지도, 보상하지도 않습니다.</strong> Google은 &quot;앱이 마음에 드나요?&quot;를 먼저
+                      묻거나 창 위에 무엇을 그리는 일을, Apple은 직접 만든 리뷰 창을 금지합니다. 리뷰에 보상을 주는 일은
+                      두 스토어 모두 금지합니다.
                     </span>
                   ),
                 })}

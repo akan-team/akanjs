@@ -45,9 +45,9 @@ akan install-library util
 akan install-library shared
 ```
 
-Commit your own work first.
+The copy is yours to edit.
 
-`install-library` commits everything in the working tree along with the library.
+Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.
 
 A workspace you are about to create needs none of this.
 
@@ -315,6 +315,10 @@ The draft keeps the address and the number, so the person goes on. In screens of
 An email address has to be proven before the account opens.
 
 `signup: { requireVerifiedEmail: false }` in the server env accepts another proof, such as a phone. A password alone is never one.
+
+`Kang@…` and `kang@…` are one account.
+
+Before 4.0.1 they could be two, and both still sign in. To list them, make a migration whose file is `export default mailboxReport()`, from `@libs/shared/srvkit`, and run its `plan`.
 
 Not everybody may sign up?
 

@@ -74,7 +74,7 @@ More in akanjs/common
 
 - isThenable: Tells whether a value can be awaited.
 
-- interpolateTranslation: Fills `{name}` placeholders and leaves one whose value is missing as written. — Example: `interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"`
+- interpolateTranslation: Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is. — Example: `interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"`
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
@@ -305,6 +305,8 @@ Pass an options object, or just a base URL: `new RestClient("https://api.example
 
 - timeout (number (ms)): Aborts a slower request; unset means no limit, and a call's own `timeout` wins.
 
+- name (string): A fixed word for the service. On the server its calls then show in traces and metrics.
+
 Methods
 
 Method
@@ -328,6 +330,7 @@ const api = new RestClient({
   baseUrl: "https://api.example.com",
   headers: { "X-Client": "myapp" },
   timeout: 20_000,
+  name: "example",
 });
 
 const user = await api.get<{ id: string; name: string }>("/users/1");

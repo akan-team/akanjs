@@ -1,13 +1,13 @@
 import { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { copyFile, link, mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
+import { SnapshotPack } from "./snapshotPack";
 import { SnapshotRestoreError } from "./snapshotRestoreError";
 import type { SnapshotFile, SnapshotManifest, SnapshotSources } from "./snapshotTypes";
+import { SnapshotUnpack } from "./snapshotUnpack";
 import { SqliteSnapshot } from "./sqliteSnapshot";
 
 export interface SnapshotDecryptor {
@@ -46,9 +46,7 @@ export class SnapshotRestore {
     allowPlaintext = false,
     now = new Date(),
   }: SnapshotRestoreOptions) {
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as SnapshotManifest;
-    if (manifest.format !== "akan-snapshot/v1")
-      throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot format "${String(manifest.format)}"`);
+    const manifest = await SnapshotRestore.manifestAt(manifestPath);
     //? A manifest is as easy to forge as the files beside it: an identity is the operator expecting ciphertext.
     if (decryptor && !manifest.encryption && !allowPlaintext)
       throw new SnapshotRestoreError(
@@ -82,6 +80,13 @@ export class SnapshotRestore {
     return { manifest, restored };
   }
 
+  static async manifestAt(manifestPath: string) {
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as SnapshotManifest;
+    if (manifest.format !== "akan-snapshot/v1")
+      throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot format "${String(manifest.format)}"`);
+    return manifest;
+  }
+
   static async #stage(
     file: SnapshotFile,
     dir: string,
@@ -90,31 +95,13 @@ export class SnapshotRestore {
     manifest: SnapshotManifest,
     decryptor: SnapshotDecryptor | null,
   ) {
-    const packed = path.join(dir, file.name);
-    const decryptedName = manifest.encryption ? file.name.replace(/\.age$/, "") : null;
-    //* An operator who already ran `age -d -o <name without .age>` restores without handing the identity to the app.
-    const predecrypted = decryptedName && !decryptor ? path.join(dir, decryptedName) : null;
-    if (predecrypted && !existsSync(predecrypted))
-      throw new SnapshotRestoreError(
-        "encryptedFile",
-        `${file.name} is encrypted; pass --identity or run age -d -o ${decryptedName} first`,
-      );
-    const input = predecrypted ?? packed;
-    if (!existsSync(input)) throw new SnapshotRestoreError("fileMissing", `Snapshot file missing: ${input}`);
-    if (!predecrypted) {
-      const uploadSha = await SnapshotRestore.#sha256(input);
-      if (uploadSha !== file.uploadSha256)
-        throw new SnapshotRestoreError("checksumMismatch", `${file.name} does not match its manifest checksum`);
-    }
+    const { input, stages } = await SnapshotUnpack.open(file, dir, manifest, decryptor);
     const stagedPath = `${target}.restore-${stamp}.tmp`;
     await mkdir(path.dirname(target), { recursive: true });
-    const hash = createHash("sha256");
-    const stages: NodeJS.ReadWriteStream[] = [];
-    if (manifest.encryption && decryptor && !predecrypted) stages.push(decryptor.transform());
-    stages.push(createGunzip(), SqliteSnapshot.tap(hash));
-    await pipeline([createReadStream(input), ...stages, createWriteStream(stagedPath)]);
-    await SnapshotRestore.#sync(stagedPath);
-    if (hash.digest("hex") !== file.sha256) {
+    const plain = SnapshotPack.meter();
+    await pipeline([createReadStream(input), ...stages, plain.stream, createWriteStream(stagedPath)]);
+    await SnapshotPack.sync(stagedPath);
+    if (plain.sha256() !== file.sha256) {
       await rm(stagedPath, { force: true });
       throw new SnapshotRestoreError(
         "checksumMismatch",
@@ -135,9 +122,7 @@ export class SnapshotRestore {
   static #assertFile(file: SnapshotFile) {
     if (file.role !== "main" && file.role !== "solid")
       throw new SnapshotRestoreError("invalidManifest", `Unknown snapshot file role "${String(file.role)}"`);
-    const name = String(file.name);
-    if (!name || name === "." || name === ".." || path.basename(name) !== name)
-      throw new SnapshotRestoreError("invalidManifest", `Snapshot file "${name}" must name a file beside the manifest`);
+    SnapshotUnpack.assertBeside(file);
   }
 
   //? SQLite replays any log it finds beside a database, one written for another file too, so none may be left there.
@@ -181,20 +166,5 @@ export class SnapshotRestore {
       await copyFile(target, `${kept}.tmp`);
       await rename(`${kept}.tmp`, kept);
     }
-  }
-
-  static async #sync(file: string) {
-    const handle = await open(file, "r+");
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  }
-
-  static async #sha256(file: string) {
-    const hash = createHash("sha256");
-    for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
-    return hash.digest("hex");
   }
 }

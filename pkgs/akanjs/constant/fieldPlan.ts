@@ -6,9 +6,11 @@ import { FieldObjectCache } from "./fieldObjectCache";
 /**
  * What a response does with a field: leaves it out (`hidden` / `secret`), computes it (`resolve`), copies it (a
  * primitive or a Map), walks into it (an embedded scalar), or loads what it points at (a relation).
+ * @internal
  */
 export type FieldPlanKind = "masked" | "computed" | "value" | "scalar" | "relation";
 
+/** @internal */
 export interface FieldPlanEntry {
   key: string;
   field: ConstantField;
@@ -28,6 +30,7 @@ interface PlanOwner {
   [FIELD_META]: FieldObject;
 }
 
+/** @internal */
 export class FieldPlan {
   static readonly #byFieldObj = new FieldObjectCache((fieldObj) => new FieldPlan(fieldObj));
   static #computingAsync = new Set<FieldPlan>();

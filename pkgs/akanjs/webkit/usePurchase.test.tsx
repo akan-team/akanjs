@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { AkanNativeError } from "@akanjs/native/core";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
-import type { IapProduct, IapTransaction } from "@akanjs/native/plugins/iap";
+import type { IapProduct, IapPurchaseArgs, IapTransaction } from "@akanjs/native/plugins/iap";
 
 import { fakeReact, hooks } from "./hookHarness.fixture";
 
@@ -26,6 +26,7 @@ const purchaseOf = (id: string): IapTransaction => ({
 
 const state = {
   calls: [] as string[],
+  sent: [] as IapPurchaseArgs[],
   finished: [] as string[],
   unfinished: [] as IapTransaction[],
   purchase: null as AkanNativeError | IapTransaction | null,
@@ -63,8 +64,13 @@ const installShell = () => {
             state.calls.push("getUnfinished");
             return { transactions: state.unfinished };
           },
-          purchase: ({ productId }: { productId: string }) => {
-            state.calls.push(`purchase ${productId}`);
+          changePlan: (args: IapPurchaseArgs) => {
+            state.sent.push(args);
+            return { status: "purchased", transaction: state.purchase };
+          },
+          purchase: (args: IapPurchaseArgs) => {
+            state.sent.push(args);
+            state.calls.push(`purchase ${args.productId}`);
             if (state.purchase instanceof AkanNativeError) throw state.purchase;
             return { status: "purchased", transaction: state.purchase };
           },
@@ -96,7 +102,7 @@ afterEach(() => {
   host?.uninstall();
   host = null;
   globalThis.fetch = originalFetch;
-  Object.assign(state, { calls: [], finished: [], unfinished: [], purchase: null });
+  Object.assign(state, { calls: [], sent: [], finished: [], unfinished: [], purchase: null });
 });
 
 describe("usePurchase", () => {
@@ -132,5 +138,22 @@ describe("usePurchase", () => {
     state.purchase = new AkanNativeError("CANCELLED", "closed");
     expect(await purchase.purchaseProduct("coins_100")).toBe("cancelled");
     expect(state.finished).toEqual(["bought-now"]);
+  });
+
+  test("an offer by its token as before, and a plan change with the subscription it replaces", async () => {
+    installShell();
+    const purchase = await hookOf();
+    await settle();
+
+    state.purchase = purchaseOf("with-an-offer");
+    expect(await purchase.purchaseProduct(product, "offer-1")).toBe("purchased");
+    state.purchase = purchaseOf("new-plan");
+    const replaces = { transactionId: "old-plan", mode: "chargeDifference" } as const;
+    expect(await purchase.purchaseProduct("pro_yearly", { offerToken: "offer-2", replaces })).toBe("purchased");
+    expect(state.sent).toEqual([
+      { productId: "coins_100", offerToken: "offer-1" },
+      { productId: "pro_yearly", offerToken: "offer-2", replaces },
+    ]);
+    expect(state.finished).toEqual(["with-an-offer", "new-plan"]);
   });
 });

@@ -60,6 +60,8 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - secret-env: List the secret variables a built server reads, or write them for its deployment.
 
+  - locale-status, export-locale: Count the texts each language has, and write the ones it lacks to be translated.
+
 - Native
 
   - start-ios, start-android: Run the app on a simulator, an emulator or a connected device.
@@ -287,9 +289,9 @@ akan script myapp seed.ts
 
 `akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]`
 
-Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.
+Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `check`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.
 
-- action (String, default list, list | plan | apply | verify | rollback | indexes | prune-indexes): What to do; `plan`, `apply`, `verify` and `rollback` take a target. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.
+- action (String, default list, list | plan | apply | verify | rollback | check | indexes | prune-indexes): What to do; `plan`, `apply`, `verify` and `rollback` take a target. `check` counts the rows with no value in a required field. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.
 
 - target (String): A migration id such as `202610211000_orderToppings`; `rollback` also takes an apply's run id.
 
@@ -320,6 +322,7 @@ akan migrate myapp
 akan migrate myapp plan 202610211000_orderToppings
 akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
 akan migrate myapp rollback 202610211000_orderToppings
+akan migrate myapp check
 akan migrate myapp indexes
 akan migrate myapp prune-indexes
 kubectl exec -n myapp-main deploy/app-deployment -c app -- \
@@ -598,6 +601,31 @@ akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
 akan secret-env myapp --env main --format dotenv --out local/myapp-main.env
 ```
 
+`akan locale-status <app>`
+
+Print, for each language of `i18n.locales`, how many of the app's texts it has, and how many of the descriptions of its API. The framework's and the libraries' texts count with the app's.
+
+**locale-status**
+
+```bash
+akan locale-status myapp
+```
+
+`akan export-locale <app> --lang <lang> [--screens <boolean>]`
+
+Print the texts a language lacks as JSON, each in the words shown in its place. Translate the values and merge them into `lib/__locale/<lang>.json`.
+
+- --lang (String): The language, one of `i18n.locales`.
+
+- --screens (Boolean, default false): Leave out the descriptions of the API, which an MCP client and the API explorer read.
+
+**export-locale**
+
+```bash
+akan export-locale myapp --lang ja > ja.json
+akan export-locale myapp --lang ja --screens
+```
+
 `akan start-ios <app> [--target <target>] [--env <env>] [--release <boolean>] [--device <device>] [--team <team>] [--write <boolean>]`
 
 Run the iOS app on a simulator or a paired iPhone. By default it is a debug build whose pages come from your local dev server; `--release` runs a release build of its own bundle instead.
@@ -745,7 +773,7 @@ Build an APK of the Android app on the native runtime. Like `build-ios`, it make
 akan build-android myapp --target all --env debug
 ```
 
-`akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
+`akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
 
 Build the desktop app on this computer's OS: a `.app` on macOS and an app folder on Windows and Linux. Like `build-ios`, it makes a production web build against `--env` first.A release build is signed only with `--sign`: the environment names which identity, a Developer ID on macOS (`AKAN_NATIVE_MACOS_*`) or an Authenticode certificate on Windows (`AKAN_NATIVE_WINDOWS_*`), and `--notarize` then has Apple notarize the signed macOS app.An unsigned release build warns, since a downloaded copy is blocked or flagged. See the Desktop Release cheatsheet.
 
@@ -756,6 +784,8 @@ Build the desktop app on this computer's OS: a `.app` on macOS and an app folder
 - --debug (Boolean, default false): Make a debug build instead of a release one.
 
 - --installer (Boolean, default false): Also what a person downloads: on Windows `<file>-<version>-<arch>-setup.exe` with NSIS (`winget install NSIS.NSIS`), on macOS a `.dmg`, on Linux an `.AppImage` (needs `mksquashfs`) and a `.tar.gz` whose `install.sh` installs the folder that updates itself.
+
+- --package (String, default none): On Linux, `deb`: also a package for Debian and Ubuntu, which their package manager updates.
 
 - --arch (String, default this computer's): The CPU a Windows or Linux app runs on: `arm64` or `x64`. The server's addons and `bin` follow it. A macOS app is Apple silicon (arm64) only.
 
@@ -810,7 +840,7 @@ Build and sign the iOS app for an App Store release: an iPhone app and its `.ipa
 
 - signing: The certificate and profile are found among the ones Xcode keeps on this Mac: the profile must cover the app id and every capability the app asks for. The command prints the one it used.
 
-- naming the signing: When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (`.mobileprovision` files, relative to the app folder), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.
+- naming the signing: When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILES` (a folder of `.mobileprovision` files, relative to the app folder, searched instead of Xcode's), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (one file each), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.
 
 - output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 

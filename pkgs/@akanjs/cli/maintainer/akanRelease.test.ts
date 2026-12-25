@@ -34,6 +34,10 @@ const changelog = [
   "- 2eccc94: Akan.js 3.5.0.",
   "",
 ].join("\n");
+const lineChangelog = changelog.replace(
+  /## 4\.0\.0[^]*(?=## 3\.5\.0)/,
+  "## 3.5.3\n\n### Patch Changes\n\n- fed9876: A fix.\n\n",
+);
 const notes = [
   "### Major Changes",
   "",
@@ -66,20 +70,25 @@ const registryWith = (versions: Record<string, string[]>) => {
   return fetched;
 };
 
-const releaseCommit = async ({ version = "4.0.0", pushed = true }: { version?: string; pushed?: boolean } = {}) => {
+const releaseCommit = async ({
+  version = "4.0.0",
+  pushed = true,
+  branch = "main",
+  entries = changelog,
+}: { version?: string; pushed?: boolean; branch?: string; entries?: string } = {}) => {
   const { root, workspace } = track(await makeCliTempWorkspace());
   for (const name of packages) await writeJson(path.join(root, "pkgs", name, "package.json"), { name, version });
-  await writeText(path.join(root, "pkgs/akanjs/CHANGELOG.md"), changelog);
+  await writeText(path.join(root, "pkgs/akanjs/CHANGELOG.md"), entries);
   await writeText(path.join(root, ".changeset/README.md"), "# Changesets\n");
   await writeText(path.join(root, ".gitignore"), "dist\n");
-  git(root, "init", "--quiet", "--initial-branch=main");
+  git(root, "init", "--quiet", `--initial-branch=${branch}`);
   git(root, "add", "--all");
   git(root, "commit", "--quiet", "--message", `release: ${version}`);
   if (pushed) {
     const remote = track({ root: await mkdtemp(path.join(os.tmpdir(), "akan-release-remote-")) }).root;
     git(remote, "init", "--quiet", "--bare");
     git(root, "remote", "add", "origin", remote);
-    git(root, "push", "--quiet", "origin", "main");
+    git(root, "push", "--quiet", "origin", branch);
   }
   return { root, workspace, sha: git(root, "rev-parse", "HEAD") };
 };
@@ -114,8 +123,51 @@ describe("AkanReleaseRunner stable release", () => {
       version: "4.0.0",
       sha,
       notes,
+      tag: "latest",
     });
     expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  test("releases an earlier major from its own branch, under a tag of its own", async () => {
+    const { workspace, sha } = await releaseCommit({
+      version: "3.5.3",
+      branch: "release/3.x",
+      entries: lineChangelog,
+    });
+    registryWith({ akanjs: ["3.5.2", "4.0.0"], "@akanjs/cli": ["3.5.2", "4.0.0"] });
+
+    expect(await new AkanReleaseRunner().checkStableRelease(workspace, packages)).toEqual({
+      version: "3.5.3",
+      sha,
+      notes: "### Patch Changes\n\n- fed9876: A fix.",
+      tag: "latest-3",
+    });
+  });
+
+  test("refuses a version that would move latest, or an earlier line's tag, back", async () => {
+    const { root, workspace } = await releaseCommit({ version: "3.5.3", entries: lineChangelog });
+    const refusalOf = async (branch: string, published: string[]) => {
+      git(root, "branch", "--move", branch);
+      registryWith({ akanjs: published, "@akanjs/cli": published });
+      return await new AkanReleaseRunner().checkStableRelease(workspace, packages).then(
+        ({ tag }) => tag,
+        (error: Error) => error.message.split("\n  - ").slice(1),
+      );
+    };
+
+    expect(await refusalOf("main", ["3.5.2", "4.0.0"])).toEqual([
+      "npm's latest is 4.0.0, and every new install would go back to 3.5.3: release it from release/3.x, which publishes under latest-3",
+    ]);
+    expect(await refusalOf("main", ["3.5.2", "3.6.0"])).toEqual([
+      "npm's latest is 3.6.0, and every new install would go back to 3.5.3",
+    ]);
+    expect(await refusalOf("release/3.x", ["3.5.2"])).toEqual([
+      "npm's latest is 3.5.2, so 3.x is no earlier line: release it from main",
+    ]);
+    expect(await refusalOf("release/3.x", ["3.5.2", "3.6.0", "4.0.0"])).toEqual([
+      "npm has 3.6.0, and latest-3 would go back to 3.5.3",
+    ]);
+    expect(await refusalOf("release/2.x", ["3.5.2", "4.0.0"])).toEqual(["release/2.x releases 2.x versions only"]);
   });
 
   test("names every reason a commit cannot be released at once", async () => {
@@ -253,6 +305,29 @@ describe("AkanReleaseRunner stable release", () => {
     expect(await readFile(path.join(packDir, StableRelease.notesFile), "utf8")).toBe(
       "### Patch Changes\n\n- def5678: A fix.\n",
     );
+  });
+
+  test("packs a fix for an earlier major under that major's tag", async () => {
+    const { root, workspace } = await releaseCommit({
+      version: "3.5.3",
+      branch: "release/3.x",
+      entries: lineChangelog,
+    });
+    await writeJson(path.join(root, "dist/pkgs/akanjs/package.json"), { name: "akanjs", version: "3.5.3" });
+    registryWith({ akanjs: ["3.5.2", "4.0.0"] });
+    const spawn = workspace.spawn.bind(workspace);
+    workspace.spawn = (async (command: string, args: string[], options?: { cwd?: string }) =>
+      command === "npm"
+        ? JSON.stringify([{ filename: "akanjs-3.5.3.tgz" }])
+        : await spawn(command, args, options)) as never;
+
+    await new AkanReleaseRunner().deployAkan(workspace, ["akanjs"], { packTo: path.join(root, "dist/packs") });
+
+    expect(await Bun.file(path.join(root, "dist/packs/publish.json")).json()).toEqual({
+      version: "3.5.3",
+      tag: "latest-3",
+      tarballs: ["akanjs-3.5.3.tgz"],
+    });
   });
 
   test("packs no release when npm already has the version, before a manifest is rewritten", async () => {

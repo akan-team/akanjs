@@ -83,7 +83,7 @@ export default config;
 
 - buildNum (number, default 1): Store build number: Android `versionCode`, iOS `CFBundleVersion`. Raise it for every store upload.
 
-- permissions (NativePermission[]): Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.
+- permissions (NativePermission[]): Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.
 
 - plugins (string[]): More runtime plugins, by builtin id such as `iap` or by absolute folder.
 
@@ -113,9 +113,11 @@ Permission
 
 Plugin
 
+- barcode — None: `Scanner` and `useBarcode` use the page's camera — Camera usage text, on macOS too — `CAMERA`
+
 - camera — `camera` — Camera and photo library usage texts — None: the system camera and photo picker need no permission
 
-- contacts — `contacts` (read-only) — Contacts usage text — `READ_CONTACTS`
+- contacts — `contacts`: the whole address book, read-only — Contacts usage text — `READ_CONTACTS`
 
 - location — `geolocation` — Location usage texts, for always and while in use — `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`
 
@@ -210,9 +212,15 @@ By name — native.plugins
 
   - push: APNs on iOS, FCM on Android. Brought by `push`.
 
+  - contact-picker: Lets the user pick or add a contact, with no permission.
+
   - iap: In-app purchase: StoreKit 2 and Play Billing.
 
+  - store-review: The App Store's review sheet on iOS, called with `useStoreReview`.
+
   - appearance: Light or dark for the whole app, and status bar icons that follow the page's theme color.
+
+  - sqlite: A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.
 
   - share · biometric · …: The runtime's other plugins, by id, or a plugin folder by its absolute path.
 
@@ -234,6 +242,8 @@ native: {
 **Nothing goes in package.json.** The plugins ship inside akanjs, so the app installs no native package and pins no version of its own.
 
 **A lib can claim a permission.** A `<name>.plugin.ts` with a `native` block names the permission, its plugins, usage texts and Android permissions; every app that mounts the lib gets them, and it replaces the builtin entry for that permission.
+
+**SQLite is the phone's own.** SQL its version lacks is refused with `INVALID_ARGS`, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an older store build has no SQLite there at all, which `sqlite.isSupported()` tells.
 
 **Rerun after a change.** After changing permissions or `native`, run `start-ios`, `start-android` or a build command again; the app is generated anew each time.
 
@@ -449,14 +459,13 @@ akan build-ios myapp --target default
 akan release-ios myapp --target default --env main
 ```
 
-A build machine names its certificate and profiles in the environment, and the signing is found without them otherwise. A path is relative to the app folder; `_WIDGETS_PROFILE` is for an app with widgets:
+A build machine names its certificate and a folder of profiles in the environment; without them the signing is found on the Mac. The folder, relative to the app's, holds one profile for the app and one for each extension, such as widgets, and each is found by its bundle id:
 
 **Terminal**
 
 ```bash
 export AKAN_NATIVE_IOS_IDENTITY="Apple Distribution: Acme Inc. (ABCDE12345)"
-export AKAN_NATIVE_IOS_PROFILE=secrets/shop.mobileprovision
-export AKAN_NATIVE_IOS_WIDGETS_PROFILE=secrets/shop-widgets.mobileprovision
+export AKAN_NATIVE_IOS_PROFILES=secrets/ios-profiles
 ```
 
 ### Desktop
@@ -500,6 +509,8 @@ const config: AppConfig = {
 **Read runtime files from `AKAN_APP_DIR`.** The server has no `public/`, and its working folder is its data folder, not the app.
 
 **Switching takes a reinstall.** An installed app refuses an update that adds or drops the server, and the reinstall moves no data.
+
+**Stored data is migrated only if you ask for it.** No migration reaches a user's computer until `desktop.server.migrate` is on, and new code must read every older shape until then.
 
 Executables and files
 
@@ -548,6 +559,20 @@ await NativeSecret.remove("llm.apiKey");
 ```
 
 Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not server work: name each in native.plugins and import it from akanjs/client/native/<id>.
+
+Camera, screen, location and calls
+
+A page uses the web's own calls, and each system's engine asks in its own way. A call that has to work on Linux opens in the person's browser, where `typeof RTCPeerConnection === "undefined"`:
+
+What
+
+- Camera, microphone — The system asks once — WebView2 asks once — Open to the app's own pages
+
+- Screen: `getDisplayMedia` — The system asks — WebView2's picker — The desktop's sharing dialog, through its ScreenCast portal
+
+- Location — Not supported — WebView2 asks once — For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`
+
+- Calls: `RTCPeerConnection` — Works — Works — Missing in the engine of Ubuntu, Debian and Fedora
 
 An app nobody attends
 
@@ -602,6 +627,8 @@ export const useAppUpdates = () => {
 **A new release runs on trial** until the page its visitor lands on is shown, and a carried server is up. A failed trial rolls back, and `check()` and `apply()` refuse meanwhile.
 
 **Upload the manifest last, uncached behind a CDN.** A phone's is one file, `<platform>/<channel>/<nativeApi>.json`, after `files/`. A desktop app's is `<os>-<arch>/<channel>/app.json`, after `app/`. An older desktop app reads `<channel>.json`, which goes up after its `.sig`: paired with another release's signature, it stops those apps updating.
+
+**The server outlives the builds that call it.** An app nobody updated keeps calling the endpoints it was built with, so retire an endpoint instead of renaming it.
 
 **`updates.url` is public.** The updater sends no credentials, and a desktop release is the whole app, carried server included.
 

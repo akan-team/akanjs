@@ -17,7 +17,10 @@ securityContext:
 # The server never calls the Kubernetes API, so its pod gets no token for it.
 automountServiceAccountToken: false
 ingress:
-  # `nginx` is ingress-nginx; any other class gets the plain path `/` instead of ingress-nginx's regular expression.
+  # `false` renders no Ingress, for a cluster whose traffic comes through `httpRoute` or a route of its own.
+  enabled: true
+  # `nginx` is ingress-nginx, archived in March 2026 and without security fixes since. Any other class gets the plain
+  # path `/` instead of its regular expression, and takes the body limit from `annotations`, in that controller's words.
   className: nginx
   # Added to the chart's own annotations, each replacing the one of its name; an empty string drops it.
   annotations: {}
@@ -26,6 +29,10 @@ ingress:
   # The app answers CORS itself; ingress-nginx's answer to a preflight and its headers would replace the app's.
   cors:
     enabled: false
+# The Gateway API: with a Gateway named here, such as `{ name: public, namespace: gateway }`, an HTTPRoute for every host of
+# the app is rendered beside the Ingress.
+httpRoute:
+  parentRefs: []
 # Single mode: before the app starts, a root init container hands the sqlite-data claim to runAsUser:runAsGroup.
 volumePermissions:
   enabled: true

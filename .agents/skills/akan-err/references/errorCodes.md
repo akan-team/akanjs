@@ -36,6 +36,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `noRestoreTarget`, `plaintextManifest` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
 | `clientOnly`, `deviceNotLoaded`, `dictionaryLate`, `dictionaryNotFound`, `nonErrorRefusal`, `offsiteRefused`, `routerNotInitialized`, `runtimeNotRegistered` | 500 | `ClientRuntimeError` | no | yes | `client/clientRuntimeError.ts` |
 | `conflict` | 409 | `Exception.Conflict` | yes | no | `signal/exception.ts` |
+| `databaseDamaged`, `invalidConfig`, `noSpace`, `notProven`, `runFailed`, `targetFailed`, `targetRefused`, `unsupportedDatabaseMode` | 500 | `BackupError` | no | yes | `server/ops/backupError.ts` |
 | `databaseLocked`, `databaseUnanswered`, `databaseUnreachable`, `databaseUnwritable` | 503 | `DatabaseUnavailableError` | no | yes | `service/databaseUnavailableError.ts` |
 | `databaseModeNotBuilt`, `databaseModeUnset`, `invalidDatabaseMode`, `invalidUrl`, `missingPublicEnv`, `noDatabaseMode` | 500 | `ConfigValueError` | no | yes | `base/configValueError.ts` |
 | `derivedKeyConflict`, `duplicateStateKey`, `invalidComputedDeps`, `invalidDerivedState`, `invalidSilent`, `invalidStateType`, `notDerivedState`, `notRegistered`, `notWritableState`, `stateFactoryRequired` | 500 | `StoreDeclarationError` | no | yes | `store/storeDeclarationError.ts` |
@@ -59,6 +60,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidArgument` | 400 | `McpArgumentError` | no | yes | `server/mcp/McpExecutionContext.ts` |
 | `invalidArgument`, `missingArgument`, `nullNotAllowed`, `unknownField`, `unsupportedType` | 500 | `AgentToolError` | no | yes | `store/agentic/agentToolError.ts` |
 | `invalidCascade`, `invalidModelArgs`, `invalidModelType`, `invalidTextField`, `mapWithoutOf`, `notRegistered`, `refNameClash`, `unstorableField` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
+| `invalidDate`, `unknownTimeZone` | 500 | `TimeZoneError` | no | yes | `base/timeZoneError.ts` |
 | `invalidDocument`, `invalidQuery`, `invalidSchema`, `searchMisconfigured`, `searchUnavailable`, `tableMissing` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidFileGrant`, `invalidMessage`, `invalidStorageKey`, `serverOriginRefused` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidFilter` | 400 | `FilterQueryError` | no | yes | `document/filterMeta.ts` |
@@ -71,7 +73,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidPath`, `notAnIndex`, `notAnObject`, `pathOverlap`, `unsetInArray` | 500 | `DocPathError` | no | yes | `server/migration/docPathError.ts` |
 | `invalidPrompt`, `unmaskedResource` | 500 | `PromptError` | no | yes | `signal/mcp/promptError.ts` |
 | `invalidQuery`, `loaderBatchMismatch`, `unevaluableQuery` | 500 | `DocumentQueryError` | no | yes | `document/documentQueryError.ts` |
-| `invalidSignalArg`, `missingRenderItem`, `noAgentSession`, `sliceMismatch`, `toolRefused`, `unknownTool` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
+| `invalidSignalArg`, `missingRenderItem`, `noAgentSession`, `pictureNotRead`, `sliceMismatch`, `toolRefused`, `unknownTool` | 500 | `UiError` | no | yes | `ui/uiError.ts` |
 | `invalidValue`, `missingValue`, `unserializableValue` | 500 | `ConstantValueError` | no | yes | `constant/constantValueError.ts` |
 | `invalidValue`, `missingValue`, `scalarNotFound` | 500 | `ScalarError` | no | yes | `base/scalarError.ts` |
 | `livePaused` | 409 | `AkanError` | no | yes | `base/akanError.ts` |
@@ -109,6 +111,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `unixSocketPathTooLong` | 500 | `UnixSocketPathTooLongError` | no | yes | `server/lifecycle/unixSocketPath.ts` |
 | `unstorableValue` | 400 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `unsupportedMediaType` | 415 | `Exception.UnsupportedMediaType` | yes | no | `signal/exception.ts` |
+| `valueTooLong` | 400 | `ValueTooLongError` | yes | yes | `service/valueTooLongError.ts` |
 | `workerNotConnected`, `workerNotDeclared` | 500 | `AppWorkerError` | no | yes | `server/appWorkerError.ts` |
 | set when thrown | set when thrown | `Err` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.BadRequest` | yes | yes | `common/err.ts` |

@@ -258,6 +258,12 @@ export interface AkanNativeConfig {
      */
     minWebViewVersion?: number;
     /**
+     * The Android version whose rules the app follows (targetSdkVersion). Default 36, what Google Play asks for. 37 is
+     * Android 17: a page then reaches a server on the local network only with the ACCESS_LOCAL_NETWORK permission, and
+     * the volume changes in the background only beside a foreground service. On an older Android nothing differs.
+     */
+    targetSdk?: 36 | 37;
+    /**
      * Media plays with sound without a tap first, as it does on iOS and the desktop (WebView's
      * mediaPlaybackRequiresUserGesture off): an app nobody taps, such as a signage screen. Default false.
      */
@@ -346,7 +352,10 @@ export interface AkanNativeConfig {
      * behind a proxy at install. Either runs only where no runtime is installed.
      */
     webview2?: "bootstrapper" | "standalone";
-    /** Windows: the installed app's Publisher (Apps & features) and its executable's company name (default: the app name). */
+    /**
+     * Who gives the app out. Windows: the installed app's Publisher (Apps & features), and its executable's company name
+     * (default: the app name). Linux: the Maintainer of a `--package deb` (default: the app name).
+     */
     publisher?: string;
     /**
      * A server the app starts beside its window (akanjs `native.desktop.server`). `dir` is copied to

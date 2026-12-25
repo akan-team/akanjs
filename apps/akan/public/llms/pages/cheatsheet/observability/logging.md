@@ -357,6 +357,8 @@ Field
 
 - userId: The caller's account id, once the call knows who is asking.
 
+- appBuild: The installed app that called, as `ios-1.4.2+57`: platform, version and build. A browser's call has none.
+
 - link: An id the call was handed but did not take: the `traceparent` or `x-request-id` a caller sent, or for a queued job the trace that enqueued it. Every record of the call carries it as `link` too.
 
 - db, dbMs, cacheHit: SQL statements sent, their time with any wait, and the cache hit ratio, only for a call under `AKAN_TRACE=1`, with a passed `x-akan-debug`, or sampled for export. A statement slower than `AKAN_LOG_SLOW_STATEMENT_MS` writes its own `SlowStatement` line with this call's `traceId` (see Metrics, Find Slow Statements).

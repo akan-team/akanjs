@@ -1,3 +1,4 @@
+/** @internal */
 export interface ClientManifestEntry {
   id: string;
   chunks: string[];
@@ -5,4 +6,5 @@ export interface ClientManifestEntry {
   async?: boolean;
 }
 
+/** @internal */
 export type ClientManifest = Record<string, ClientManifestEntry>;

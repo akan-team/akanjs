@@ -17,9 +17,11 @@ import {
   upsertAgentBlock,
 } from "../guideline/agentsIndex";
 import { CodegenLock } from "../workspace/codegenLock";
+import { DictionaryTexts } from "../workspace/dictionaryTexts";
 import { EnvSeed } from "../workspace/envSeed";
 import { IgnoredLayerPaths } from "../workspace/ignoredLayerPaths";
 import { LibEnvFile } from "../workspace/libEnvFile";
+import { LocaleFiles, type LocaleTextsByLang } from "../workspace/localeFiles";
 import { ManifestDependencies } from "../workspace/manifestDependencies";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AppInfo, isAkanFrameworkDependency, LibInfo } from "../workspace/scanInfo";
@@ -83,6 +85,17 @@ export class SysExecutor extends Executor {
       SysExecutor.#warnedIgnored.add(key);
       this.logger.warn(IgnoredLayerPaths.hintOf(found));
     }
+  }
+
+  async #checkDictionaryTexts(files: LocaleTextsByLang) {
+    //? A dictionary that does not load stops a build with its own error: here it only leaves the app's files unchecked.
+    const texts = await DictionaryTexts.read(this.cwdPath, this.workspace.workspaceRoot, files).catch((error) => {
+      if (Object.keys(files).length) throw error;
+      return null;
+    });
+    LocaleFiles.refuse(texts?.problems() ?? []);
+    const warning = texts?.warning();
+    if (warning) this.logger.warn(warning);
   }
 
   #scanInfo: AppInfo | LibInfo | null = null;
@@ -287,6 +300,7 @@ export class SysExecutor extends Executor {
         ]);
         await this.syncAgentsIndex(scanInfo);
       });
+    if (write) await this.#checkDictionaryTexts(scanInfo.type === "app" ? scanInfo.localeTexts : {});
     this.#scanInfo = scanInfo;
     return scanInfo;
   }

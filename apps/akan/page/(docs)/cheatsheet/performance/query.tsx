@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -311,8 +312,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "nested path", ko: "중첩 경로" })}</span>,
         desc: l.trans({
-          en: "A dotted key reaches into a nested object.",
-          ko: "점으로 이은 key로 중첩 객체 안을 봅니다.",
+          en: "A dotted key reaches into a nested object, a `Map` or a list, where `tags.0` is the first element. In a `Map` of single values, the key may hold dots itself.",
+          ko: "점으로 이은 key로 중첩 객체나 `Map`, 리스트 안을 봅니다. `tags.0`은 리스트의 첫 요소입니다. 단일 값을 담는 `Map`이면 key에 점이 들어 있어도 됩니다.",
         }),
         example: sqlOf(`{ "profile.city": "Seoul" }`, `json_extract(_doc, '$.profile.city') = ?`),
       },
@@ -848,7 +849,9 @@ export class TaskService extends serve(db.task, () => ({})) {
     // → [{ key: { status: "done" }, count: 12, sum: { hours: 40 }, min: {}, max: { updatedAt: Dayjs } }, …]
   }
   async tallyByDay(projectId: string) {
-    return await this.Task.group(this.queryInProject(projectId), { day: { of: "createdAt", utcOffset: 540 } });
+    return await this.Task.group(this.queryInProject(projectId), {
+      day: { of: "createdAt", timeZone: "Europe/Paris" },
+    });
     // → [{ day: "2026-01-05", count: 3, … }, …]
   }
   async newestOfEach(projectIds: string[]) {
@@ -863,16 +866,41 @@ export class TaskService extends serve(db.task, () => ({})) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Groups are made by a text, number, boolean or relation.</strong> A date is grouped with{" "}
-                      <code>day</code>, whose <code>utcOffset</code> is in minutes: 540 cuts days at midnight in Seoul.
-                      Rows without a value form a group whose key is <code>null</code>.
+                      <strong>Groups are made by a text, number, boolean or relation.</strong> Rows without a value form
+                      a group whose key is <code>null</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 날짜는 <code>day</code>로 묶고,{" "}
-                      <code>utcOffset</code>은 분 단위입니다. 540이면 서울의 자정을 기준으로 날짜가 바뀝니다. 값이 없는
-                      행은 key가 <code>null</code>인 그룹이 됩니다.
+                      <strong>텍스트, 숫자, 불리언, 관계로 그룹을 만듭니다.</strong> 값이 없는 행은 key가{" "}
+                      <code>null</code>인 그룹이 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A date is grouped into days with</strong> <code>day</code>. A <code>timeZone</code> cuts
+                      them where its clocks say midnight, on the days they move too. <code>utcOffset</code>, in minutes,
+                      keeps one offset all year. With neither they are UTC days.{" "}
+                      <Link href="/references/akanjs/base#TimeZone" className="text-primary">
+                        TimeZone
+                      </Link>{" "}
+                      gives the bounds of a day, week, month or year there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>날짜는</strong> <code>day</code>로 하루씩 묶습니다. <code>timeZone</code>을 지정하면
+                      그곳의 시계가 자정일 때 날짜가 바뀌고, 서머타임으로 시계가 바뀌는 날도 맞게 나뉩니다.{" "}
+                      <code>utcOffset</code>은 일 년 내내 같은 시차를 분으로 지정합니다. 둘 다 없으면 UTC 날짜입니다. 그
+                      시간대의 하루, 한 주, 한 달, 한 해의 경계는{" "}
+                      <Link href="/references/akanjs/base#TimeZone" className="text-primary">
+                        TimeZone
+                      </Link>
+                      으로 구합니다.
                     </span>
                   ),
                 })}

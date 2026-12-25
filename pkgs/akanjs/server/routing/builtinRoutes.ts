@@ -1,5 +1,5 @@
 import { getEnv } from "akanjs/base";
-import type { Logger } from "akanjs/common";
+import { type Logger, parseAkanI18nEnv } from "akanjs/common";
 import { DictionaryLookup, DictionaryRegistry } from "akanjs/dictionary";
 import { addressOpenApiDocument, createOpenApiDocument } from "../../signal/openapi";
 import { FetchSerializer } from "../../signal/serializer";
@@ -150,13 +150,14 @@ export class BuiltinRoutes {
     };
   }
 
-  // A lib's dictionaries fix their own locales, so an app's extra locale silently falls back to the default one.
+  //? A locale that lacks API descriptions alone is not reported: few apps translate them, and each start would say so.
   #reportLocaleCoverage() {
-    for (const { locale, missing, total } of DictionaryRegistry.getLocaleGaps()) {
-      const listed = missing.slice(0, 10).join(", ");
-      const rest = missing.length > 10 ? `, and ${missing.length - 10} more` : "";
+    const { defaultLocale } = parseAkanI18nEnv();
+    for (const { locale, texts, api } of DictionaryRegistry.getLocaleCoverage()) {
+      if (texts.written === texts.total) continue;
+      const shown = locale === defaultLocale ? "a language that has them" : `"${defaultLocale}"`;
       this.#logger.warn(
-        `Locale "${locale}" is configured but ${missing.length}/${total} dictionaries do not declare it, so their keys fall back to the default locale: ${listed}${rest}`,
+        `Locale "${locale}" has ${texts.written} of ${texts.total} texts and ${api.written} of ${api.total} API descriptions; the others are shown in ${shown}. \`akan export-locale ${this.#owner.name} --lang ${locale}\` writes them out to be translated.`,
       );
     }
   }
@@ -165,27 +166,9 @@ export class BuiltinRoutes {
     if (this.#ops !== undefined) return this.#ops;
     this.#ops = OpsRoute.fromEnv({
       detail: () => AppInfo.detail({ serverMode: this.#owner.serverMode, solo: true, replicaIdx: 0 }),
-      sources: () => this.#sqliteSources(),
+      sources: () => SqliteFiles.ofServer((refName) => this.#di.getAdaptor(refName)),
     });
     return this.#ops;
-  }
-
-  //* The adaptors' own resolved paths, so a file an app placed through `env.server.ts` is the one copied.
-  #sqliteSources() {
-    const fromEnv = SqliteFiles.fromEnv();
-    const filePathOf = (refName: string) => {
-      try {
-        return (this.#di.getAdaptor(refName) as { config?: { filePath?: unknown } }).config?.filePath;
-      } catch {
-        return undefined;
-      }
-    };
-    const main = filePathOf("sqliteDatabase");
-    const solid = filePathOf("solidQueue") ?? filePathOf("solidCache");
-    return {
-      main: typeof main === "string" ? main : fromEnv.main,
-      solid: fromEnv.solid && typeof solid === "string" ? solid : fromEnv.solid,
-    };
   }
 
   #getOpenApiDocument(appName: string, req: Request) {

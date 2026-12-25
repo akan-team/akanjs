@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 241 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 243 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -855,7 +855,7 @@ An app is where a product becomes visible to users. A library is where reusable 
 
 Each folder has an admission test; the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file failing every test belongs in no app or library root.
 
-[Cut here. 26 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
+[Cut here. 27 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
 
 ## Multi Client
 
@@ -1005,15 +1005,15 @@ Heads merge from the root down: a deeper .head() replaces the <title>, a meta wi
 
 With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().
 
+A CSR app reads only the <title> of a .head(), once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.
+
+Give every page a <title> and one <h1>. After a move inside the app a screen reader says the title, and where the pressed link is gone the keyboard goes on from the <h1>, or from <main>. Going back returns the focus to that link. A field the page focuses itself, and an open dialog, keep it.
+
 Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.
 
-Stage
-
-- Every chain
-
-[Cut here. 63 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
+[Cut here. 65 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
 
 ## Akan Runtime
 
@@ -1288,6 +1288,8 @@ To create it yourself, run the workspace creator. It asks for a workspace name a
 
 Or use the globally installed akan command:
 
+A global akan runs the CLI of the workspace you are in, so one install serves workspaces of any release.
+
 Run the App
 
 Start the app with one command:
@@ -1320,9 +1322,7 @@ From Build To Image
 
 Build it for a real server, make the image and run it, with or without Docker.
 
-Sign-In, From An Empty App
-
-[Cut here. 1 more lines and 8 code samples at /llms/pages/docs/intro/quickstart.md]
+[Cut here. 2 more lines and 8 code samples at /llms/pages/docs/intro/quickstart.md]
 
 ## Upgrade to 4.0
 
@@ -1376,6 +1376,8 @@ Step
 
 - akan update: Moves the CLI, the Akan.js packages and `@types/bun` up.
 
+- akan update-library <lib>: Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.
+
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
 - bun install: Takes Biome out of `node_modules`.
@@ -1398,9 +1400,7 @@ File
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
-- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
-
-[Cut here. 100 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 104 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1419,6 +1419,7 @@ Headings:
 - ImageResult
 - Upload
 - dayjs / Dayjs
+- TimeZone
 - enumOf
 - getEnv
 - getApiPrefix / getWsPrefix
@@ -1445,6 +1446,8 @@ Export
 - Upload: A file in the body of the upload mutation.
 
 - dayjs, Dayjs: The date library and its type. Every `Date` field holds a `Dayjs`.
+
+- TimeZone: The days, weeks, months and years of a place, by its own clocks.
 
 - enumOf: Turns a fixed list of values into an enum class.
 
@@ -1482,9 +1485,7 @@ Signal return — query() mutation()
 
 - JavaScript globals, no import
 
-  - String: Plain text.
-
-[Cut here. 137 more lines and 15 code samples at /llms/pages/references/akanjs/base.md]
+[Cut here. 146 more lines and 16 code samples at /llms/pages/references/akanjs/base.md]
 
 ## akanjs/client
 
@@ -1571,7 +1572,7 @@ Method
 
 - backOrReplace(href): Leaves a page state a `push` opened in the query (a record in `?id=`): goes back when the entry under this one is `href`, else replaces this entry with `href`, keeping the scroll. Browser only.
 
-[Cut here. 304 more lines and 19 code samples at /llms/pages/references/akanjs/client.md]
+[Cut here. 305 more lines and 19 code samples at /llms/pages/references/akanjs/client.md]
 
 ## akanjs/common
 
@@ -1644,13 +1645,13 @@ More in akanjs/common
 
 - isThenable: Tells whether a value can be awaited.
 
-- interpolateTranslation: Fills `{name}` placeholders and leaves one whose value is missing as written. — Example: `interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"`
+- interpolateTranslation: Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is. — Example: `interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"`
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
 Logger
 
-[Cut here. 96 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
+[Cut here. 97 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
 
 ## akanjs/constant
 
@@ -1732,6 +1733,160 @@ Class
 
 [Cut here. 149 more lines and 8 code samples at /llms/pages/references/akanjs/constant.md]
 
+## akanjs/dictionary
+
+Source: /references/akanjs/dictionary
+Mirror: /llms/pages/references/akanjs/dictionary.md
+Priority: P0
+
+Headings:
+- akanjs/dictionary
+- Dictionary Builders
+- Err
+- msg
+- Reading Text In Code
+- Used By Generated Code
+
+akanjs/dictionary
+
+`akanjs/dictionary` gives every name a user reads its text in each language. A module writes one `*.dictionary.ts` with a builder from this entry; Akan merges them into the app's `lib/dict.ts`, whose helpers accept only keys that exist.
+
+What It Exports
+
+Export
+
+- modelDictionary, scalarDictionary, serviceDictionary: Start the dictionary of a model, a scalar or a service.
+
+- Err: An error whose message is a dictionary key.
+
+- msg: Shows a toast by key.
+
+- translate, DictionaryLookup, getDictionary, getAllDictionary: Read text outside a component, as in a mail or a push message.
+
+- makeDictionary, makeTrans, registerModelTrans: What the generated `lib/dict.ts` is made of.
+
+**Import `Err`, `msg` and `translate` from your app,** not from this entry, whose own know only the framework's keys: `../dict` in server files, `../useClient` in a store.
+
+- The Dictionary File — A complete file, the key each stage writes, and the rules for wording.
+
+- Service Dictionary — The dictionary of a module with no stored model.
+
+- Error Handling — Throwing `Err`, showing it, and telling failures apart.
+
+- usePage / msg / Err — Reading labels on screen with `l()`, and toasts in a store.
+
+Dictionary Builders
+
+Each takes the languages first, as in `modelDictionary(["en", "ko"])`, and `["en"]` when left out. To extend a library's model, pass its dictionary after them. The stages each builder has:
+
+Stage
+
+model
+
+scalar
+
+service
+
+- Labels, in this order
+
+  - .of((t) => …): The name of the module itself.
+
+  - .model<M>((t) => ({ … })): Every field.
+
+  - .insight<I>((t) => ({ … })): Every insight field.
+
+  - .query<F>((fn) => ({ … })): Every filter query, with its arguments.
+
+  - .sort<F>((t) => ({ … })): Every sort order.
+
+  - .enum<E>(name, (t) => ({ … })): Every value of one enum. Repeat it per enum.
+
+  - .slice<S>((fn) => ({ … })): Every named slice.
+
+  - .endpoint<E>((fn) => ({ … })): Every endpoint of your own.
+
+- Plain text
+
+[Cut here. 32 more lines and 1 code samples at /llms/pages/references/akanjs/dictionary.md]
+
+## akanjs/document
+
+Source: /references/akanjs/document
+Mirror: /llms/pages/references/akanjs/document.md
+Priority: P0
+
+Headings:
+- akanjs/document
+- by
+- from
+- into
+- Loaders And Cache
+- DocumentSchema
+- Helpers And Types
+- Errors
+
+akanjs/document
+
+`akanjs/document` is the database side of a module. Every `*.document.ts` declares three classes with it, always in this order: the document with `by`, the filter with `from`, and the model with `into`. It is server code; the browser reaches data through signals.
+
+What It Exports
+
+Export
+
+- by: Declares the class of one loaded record, where its state changes live.
+
+- from, filter: Declares a model's named queries and sorts. `filter()` starts one query.
+
+- into: Declares the model class: the table, its loaders, its cache and the generated methods.
+
+- DataLoader, CacheDatabase: What a declared loader and `this.<model>Cache` are.
+
+- DocumentSchema, SchemaOf: What `_onSchema(schema)` receives, for indexes and write hooks.
+
+- documentQueryHelper, createDocumentId: The `q` helpers outside a filter, and a new document id.
+
+- DatabaseRegistry: Finds a module's document, model and filter classes by refName at runtime.
+
+- NoDocumentError, FilterQueryError, DocumentQueryError, DocumentDeclarationError: The errors this entry throws.
+
+- The Document File — How the three classes are laid out, and the methods each query generates.
+
+- Querying — Filters, totals per group, raw SQL and reading in batches, by example.
+
+- Writing — Which write runs hooks, and which goes straight to the database.
+
+- Text Search — `q.search` from the field role to the tuned query.
+
+by
+
+`by(cnst.Ticket)` builds the document class from the full constant class. An app that extends a library's model passes the library's document after it, `by(cnst.User, ...user.docs)`, and keeps its methods. A scalar takes the same call with its one class.
+
+On Every Document
+
+- set(data) ((data: Partial<Doc>) => this): Changes several fields in memory. Nothing is written until `save()`.
+
+- save(options?) ((options?: DocumentSaveOptions) => Promise<this>): Validates, writes the changed fields and runs the `save` hooks. A new document is inserted.
+
+- refresh() (() => Promise<this>): Reads the stored values again into this document.
+
+- isModified(field?) ((field?: string) => boolean): Whether the field, or any field, changed. For hooks: a document from a plain read throws.
+
+- toObject() (() => DocumentModel<Doc>): A plain copy of the stored shape, with no methods on it. `toJSON()` is the same.
+
+save() Options
+
+- refuseOverwrite (boolean, default false): Throws `base.error.changedMeanwhile` (409) when a field being saved was changed by someone else.
+
+- touch (boolean, default true): `false` leaves `updatedAt` as stored, for bookkeeping that is no edit.
+
+from
+
+`from(cnst.Ticket, (filter) => ({ query, sort }))` declares the filter class. Each entry of `query` starts with `filter()` and ends with `.query()`. A library's filter class goes last, and its queries and sorts are added.
+
+- .arg(name, type, option?): Adds a required argument. `type` is a primitive, an enum, a scalar, or a list of one.
+
+[Cut here. 98 more lines and 1 code samples at /llms/pages/references/akanjs/document.md]
+
 ## Error Codes
 
 Source: /references/akanjs/errors
@@ -1805,7 +1960,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 160 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -1940,6 +2095,8 @@ Exports
 
 - migration: Declares a data migration in `script/migration/`, which `akan migrate` runs.
 
+- outsideCall: Runs a call to another service and shows its time in the trace and in the metrics.
+
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
 Where It Is Imported
@@ -1960,9 +2117,85 @@ AkanApp
 
 `AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
-A whole `main.ts`:
+[Cut here. 218 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
 
-[Cut here. 211 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
+## akanjs/service
+
+Source: /references/akanjs/service
+Mirror: /llms/pages/references/akanjs/service.md
+Priority: P0
+
+Headings:
+- akanjs/service
+- serve
+- adapt
+- Adaptor Roles
+- Adaptor Contracts
+- Server Helpers
+- Agent And Models
+- Errors
+
+akanjs/service
+
+`akanjs/service` is the server's business layer. `serve` declares the service of a module and `adapt` declares an adaptor it plugs in. The rest is the built-in infrastructure behind both: roles, their implementations and helpers. All of it is server code.
+
+What It Exports
+
+Export
+
+- serve: Declares a service: a module's business logic, with what it needs injected.
+
+- adapt: Declares an adaptor: one shared object around an outside API, a driver or a file store.
+
+- …AdaptorRole: The nine infrastructure roles an app may refill, such as `StorageAdaptorRole`.
+
+- StorageAdaptor, CacheAdaptor, LlmAdaptor: The contracts an implementation of a role has to meet.
+
+- RateLimit, EndpointCacheControl, InsightQuery, ServerHold, ServerWake: Helpers for server code.
+
+- AgentService, OpenaiLlm, AnthropicLlm: Model calls from the server, and the adaptors behind them.
+
+- DuplicateKeyError, DatabaseUnavailableError, DocumentStoreError: The errors this entry throws.
+
+- The Service File — Service shapes, generated methods, hooks and the flow of a business method.
+
+- Dependency Injection — Injecting services, writing an adaptor and swapping a built-in one.
+
+- AkanOption — `lib/option.ts`: where `use()` values and adaptor overrides are registered.
+
+- Server Agent Loop — `agentService.loop`, tools, approval, and writing an LLM adaptor.
+
+serve
+
+`serve` returns the class a service extends. Its arguments, in order:
+
+- db.<model> | "<name>" as const: A database module's model, or the name of a service that has none.
+
+- { enabled?, serverMode?, operationMode? }: Optional. Which processes load the module, endpoints included.
+
+- (builder) => ({ … }): What to inject. Each key becomes a property on `this`.
+
+- ...libServices: Service classes of a library this one extends, as in `...user.services`.
+
+Options
+
+- enabled (boolean | (() => boolean), default true): `false` leaves the module out. Wins over `serverMode`.
+
+- serverMode ("batch" | "federation"): Loads only in processes of that mode, and in one that runs as `all`.
+
+- operationMode (("local" | "edge" | "cloud" | …)[]): Loads only in those operation modes.
+
+On Every Service
+
+A database service adds `<model>Model`, the CRUD methods and the methods of each filter query to these:
+
+Member
+
+- logger: A `Logger` named after the class.
+
+- onInit(), onServe(), onDestroy(): At every boot, scripts included; before a serving process opens its port; at shutdown.
+
+[Cut here. 82 more lines and 1 code samples at /llms/pages/references/akanjs/service.md]
 
 ## akanjs/signal
 
@@ -1994,7 +2227,7 @@ Export
 
 - Public, None, guard: Guards. They run before the handler and decide whether the call may go on.
 
-- Req, Res, Ip, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
+- Req, Res, Ip, CallerApp, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
 
 - middleware, Logging, Timeout: Middleware wraps every endpoint call. The two built-ins are registered by default.
 
@@ -2038,7 +2271,85 @@ An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are decla
 
 - The Guards That Ship — `Every`, `Admin`, `Person` and the other guards `libs/shared` provides.
 
-[Cut here. 101 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
+[Cut here. 103 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
+
+## akanjs/store
+
+Source: /references/akanjs/store
+Mirror: /llms/pages/references/akanjs/store.md
+Priority: P0
+
+Headings:
+- akanjs/store
+- store
+- st
+- Input Controls
+- Agent Surface
+- PageLeave
+- StoreRegistry
+- Errors
+
+akanjs/store
+
+`akanjs/store` holds client state. A module declares its store with `store`; Akan merges them all into one `st`, which components read and call. It is client code: only a component marked `use client` may use it.
+
+What It Exports
+
+Export
+
+- store: Declares a module's client state and the actions that change it.
+
+- st: The merged store a component reads and calls. Import the app's own, from `@apps/<app>/client`.
+
+- useFieldTool, useFileFieldTool, formUploadOf, actionTagOf: For writing an input control of your own.
+
+- AgentConfirm, AgentNavigate, useAgentReference, ToolReturn, AgentProgress, AgentAbort: Settings and helpers for the tools a screen gives the in-page agent.
+
+- PageLeave: Runs a last write when the page is left or the app goes to the background.
+
+- StoreRegistry, RootStore: How the generated `lib/st.ts` merges every store into one.
+
+- StoreDeclarationError, StoreStateError, AgentToolError, AgentSurfaceError: The errors this entry throws.
+
+- The Store File — Every generated state key and action, by model and by slice.
+
+- The Declared Surface — What a screen publishes to the agent, and when a call asks first.
+
+- Forms — The `Field.*` controls, which publish their setters for you.
+
+- akanjs/fetch — What an action calls to reach the server.
+
+store
+
+`store` returns the class a module's store extends. Its arguments, in order:
+
+- sig.<model> | "<name>" as const: A model's signal, which brings its generated state and actions, or a service's name.
+
+- ({ persist, session }) => ({ … }): Writable state. A plain value stays in memory; the two builders keep it in browser storage.
+
+- ({ search, computed }) => ({ … }): Optional. Read-only state, from the URL or from writable keys.
+
+- ...libStores: Stores of a library this one extends, as in `...user.stores`.
+
+State Builders
+
+Builder
+
+Options
+
+What it declares
+
+- `persist(Type, option?)` — `default`, `nullable`, `key` — Kept in `localStorage`, for the next visit.
+
+- `session(Type, option?)` — `default`, `nullable`, `key` — Kept in `sessionStorage`, for this tab.
+
+- `search(paramKey, Type, option?)` — `default`, `nullable` — Parsed from a query parameter of the URL.
+
+- `computed(deps, selector, option?)` — `equals` — Worked out again when a writable key in `deps` changes.
+
+Inside The Class
+
+[Cut here. 65 more lines and 2 code samples at /llms/pages/references/akanjs/store.md]
 
 ## akanjs/webkit
 
@@ -2057,6 +2368,7 @@ Headings:
 - useGeoLocation
 - usePushNotification
 - usePurchase
+- useStoreReview
 - LoginForm
 
 akanjs/webkit
@@ -2082,6 +2394,8 @@ Export
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
+
+- useStoreReview: Asks for a review in the App Store's own sheet, and opens the app's store page.
 
 - LoginForm: The argument of the shared store's `login` action.
 
@@ -2117,9 +2431,7 @@ Other Exports
 
 **Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
 
-Writing Your Own Hook
-
-[Cut here. 135 more lines and 10 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 162 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -2249,6 +2561,8 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - secret-env: List the secret variables a built server reads, or write them for its deployment.
 
+  - locale-status, export-locale: Count the texts each language has, and write the ones it lacks to be translated.
+
 - Native
 
   - start-ios, start-android: Run the app on a simulator, an emulator or a connected device.
@@ -2261,9 +2575,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
 
-Command
-
-[Cut here. 360 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 368 more lines and 35 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -2334,7 +2646,7 @@ Does not connect
 
 **Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing.A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
 
-[Cut here. 88 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
+[Cut here. 89 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
 
 ## Code CLI
 
@@ -2400,7 +2712,7 @@ What you get
 
 **One run is the shape for scripts.** It exits `0` when the turn finished and `1` when the model call failed or the answer was cut off, with the reason on stderr. `--json` makes its output machine-readable.
 
-**`/undo` takes the files back to your last prompt.** `/rewind` picks an earlier one, and `/redo` returns until you send the next. Every change since then goes back, your own edits and another session's too, and the files are listed. Closing the full-screen session deletes its checkpoints.
+**`/undo` takes back what this session changed since your last prompt,** its commands included. Files you or another program changed are named and stay; `/undo all` takes them back too. `/rewind` picks an earlier prompt, and `/redo` returns until you send the next. Closing the full-screen session deletes its checkpoints.
 
 `akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]`
 
@@ -2479,7 +2791,7 @@ Prints the workspace structure in a form an agent can read. Use it when an exter
 
 - What it prints: Apps, libraries and packages, each module's files, generated-file patterns, validation commands.
 
-[Cut here. 92 more lines and 5 code samples at /llms/pages/references/cli/context.md]
+[Cut here. 93 more lines and 5 code samples at /llms/pages/references/cli/context.md]
 
 ## Guideline
 
@@ -2564,7 +2876,7 @@ Headings:
 
 Library CLI
 
-Five commands that create, install, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
+Six commands that create, install, update, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
 
 Words Used on This Page
 
@@ -2596,6 +2908,8 @@ Git history
 
   - sync-library: Refresh the generated files after you change the library.
 
+  - update-library: Merge a newer release in and keep your edits.
+
   - library-status: Check whether installed libraries changed after the install.
 
 - Remove
@@ -2608,21 +2922,19 @@ Untouched
 
 Common Rules
 
-**Name the library, or pick it from a list.** `remove-library` and `sync-library` list the libraries in `libs/` when the name is missing or unknown; `create-library` and `install-library` ask you to type one when it is left out.
+**Name the library, or pick it from a list.** `remove-library`, `sync-library` and `update-library` list the libraries in `libs/` when the name is missing or unknown; `create-library` and `install-library` ask you to type one when it is left out.
 
 **`akan sync <lib>` is the same step as `sync-library`.** `create-library` runs it for you, and `akan lint <lib>` runs it before linting.
 
 **Only an installed library has a stamp.** A library made with `create-library` shows as `unstamped` in `library-status`.
 
-**Commit your own work before these.** `install-library` stages the whole working tree with `git add .` and commits it, and `remove-library` deletes the folder without asking.
+**Commit the library before you remove it.** `remove-library` deletes the folder without asking, uncommitted edits included.
 
 Related Pages
 
 create-workspace
 
-`--libs true` installs `util` and `shared` while it creates the workspace.
-
-[Cut here. 44 more lines and 5 code samples at /llms/pages/references/cli/library.md]
+[Cut here. 59 more lines and 6 code samples at /llms/pages/references/cli/library.md]
 
 ## Module
 
@@ -2767,7 +3079,7 @@ Runs
 
 - akan sd — akan start-desktop
 
-[Cut here. 121 more lines at /llms/pages/references/cli/overview.md]
+[Cut here. 122 more lines at /llms/pages/references/cli/overview.md]
 
 ## Package
 
@@ -3103,7 +3415,7 @@ Scan every app and library for code quality warnings, or measure the server/clie
 
 - --force (Boolean, default false, -F): `baseline` only: rewrite an `akan.baseline.json` that already exists.
 
-- baseline: Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Lint compares it with its copy at its default branch's fork point, or with the breaches it already had where that commit has none, and fails in a clone without that history, so CI checks out with `fetch-depth: 0`.
+- baseline: Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Commit it: a checkout without it fails on every one. Lint compares it with its copy at the default branch's fork point, or with the breaches of that commit's code, so CI checks out with `fetch-depth: 0`.
 
 - where to run: The workspace root, the folder holding `package.json`, `tsconfig.json` and an `apps/`, `libs/` or `pkgs/` folder.
 
@@ -3415,7 +3727,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --dir (String, default .): Parent folder, or the workspace folder itself when the name is `.`. Relative to where you run it unless absolute. Defaults to `local` if `USE_AKANJS_PKGS=true`.
 
-[Cut here. 58 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
+[Cut here. 60 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
 
 ## Assets (public/ private/)
 
@@ -3784,7 +4096,7 @@ Model Dictionary Pattern
 
 A database module uses `modelDictionary`. The stage order is fixed, and a stage with nothing to label is still written, empty, so every dictionary reads the same way.
 
-[Cut here. 103 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
+[Cut here. 105 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
 
 ## model.document.ts
 
@@ -3828,7 +4140,7 @@ Term
 
 - query-level write: One UPDATE over every match. Fast, but no hook runs.
 
-[Cut here. 213 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
+[Cut here. 214 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
 
 ## Overview
 
@@ -4822,7 +5134,7 @@ Term
 
 - `akan/*` rule: A lint rule written for Akan, shipped in `@akanjs/devkit/lint`. There are 35.
 
-[Cut here. 153 more lines and 10 code samples at /llms/pages/conventions/workspace/lint.md]
+[Cut here. 154 more lines and 10 code samples at /llms/pages/conventions/workspace/lint.md]
 
 ## Structure
 
@@ -5250,7 +5562,7 @@ Term
 
 - init, view, edit: What `fetch.init*`, `fetch.view*` and `fetch.edit*` return: the data plus what the store needs.
 
-[Cut here. 144 more lines and 7 code samples at /llms/pages/references/ui/core.md]
+[Cut here. 145 more lines and 7 code samples at /llms/pages/references/ui/core.md]
 
 ## Customization
 
@@ -5303,6 +5615,7 @@ Headings:
 - Display UI
 - Data
 - RecentTime
+- Time
 - Loading
 - Badge
 - Empty
@@ -5319,6 +5632,8 @@ Component
 
 - RecentTime: A time shown as "3 minutes ago", with the exact date in a tooltip.
 
+- Time: A date in the visitor's time zone, or in the one you name.
+
 - Loading: Six waiting indicators: spinner, skeleton, progress bar and three placeholders.
 
 - Badge: A status pill: a `<span>` styled by `badgeRecipe`.
@@ -5331,9 +5646,7 @@ Component
 
 Words used on this page
 
-Term
-
-[Cut here. 200 more lines and 7 code samples at /llms/pages/references/ui/display.md]
+[Cut here. 211 more lines and 8 code samples at /llms/pages/references/ui/display.md]
 
 ## Forms
 
@@ -5368,7 +5681,7 @@ Work down the groups: `Field.*` for a model field, a bare control when there is 
 
 Component
 
-[Cut here. 125 more lines and 8 code samples at /llms/pages/references/ui/forms.md]
+[Cut here. 136 more lines and 9 code samples at /llms/pages/references/ui/forms.md]
 
 ## Overlays
 
@@ -5434,13 +5747,13 @@ Open the page for the layer you are working in. Each component there gets its ow
 
 - Core — Link, Image, Layout, Load, Model — The parts most pages are built from: routing, images, page shells, data loading, model CRUD.
 
-- Display — Data, RecentTime, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
+- Display — Data, RecentTime, Time, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
 
-- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button — Form controls and buttons for templates, filters and admin screens.
+- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Scanner, Button — Form controls and buttons for templates, filters and admin screens.
 
 - Overlays — Modal, Dialog, Popconfirm, Dropdown, BottomSheet, Tooltip, Menu, Portal, Copy — What opens over the page: modals, confirmations, sheets, menus, hints and copy buttons.
 
-[Cut here. 87 more lines at /llms/pages/references/ui/overview.md]
+[Cut here. 90 more lines at /llms/pages/references/ui/overview.md]
 
 ## System
 
@@ -5487,12 +5800,13 @@ Headings:
 - Back Up And Restore
 - Make A Key Once
 - Take A Backup
+- Every Night By Itself
 - Restore It
 - The Drill
 
 Back Up And Restore
 
-A backup of an app is two things taken together: a snapshot of the database and a copy of the uploads. Nothing makes them by itself. When they run, where they go and whether they work is yours to arrange, and this page is the shortest way to all three.
+A backup of an app is two things taken together: a snapshot of the database and a copy of the uploads. The server takes the first every night once you name a time and a place. The second, and whether both can be restored, is yours to see to.
 
 Data
 
@@ -5502,7 +5816,7 @@ How to save it
 
 - Database — sqlite/<app>-<env>.db — `bun main.js ops snapshot`, while the server runs.
 
-- Uploads — local/ — Copy the folder. A snapshot does not hold it. In object storage, use the bucket's own copies.
+- Uploads — local/ — Copy the folder. A snapshot only lists its files. In object storage, use the bucket's own copies.
 
 - Cache and queue — sqlite/<app>-<env>_solid.db — `--include-solid`, only when jobs still waiting in the queue have to survive.
 
@@ -5514,7 +5828,7 @@ Make A Key Once
 
 A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
-[Cut here. 53 more lines and 7 code samples at /llms/pages/cheatsheet/dev/backup.md]
+[Cut here. 71 more lines and 9 code samples at /llms/pages/cheatsheet/dev/backup.md]
 
 ## Console
 
@@ -5715,7 +6029,7 @@ Name
 
 What it does
 
-[Cut here. 125 more lines and 9 code samples at /llms/pages/cheatsheet/dev/k8s.md]
+[Cut here. 132 more lines and 11 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 
@@ -5731,11 +6045,14 @@ Headings:
 - Review, Apply, Roll Back
 - Large Tables
 - In A Container
+- In A Desktop App
 - Writing Rules
 
 Data Migrations
 
 A code change that renames, moves or splits a field leaves the documents already stored in the old shape. A migration is a file in `script/migration/` that reshapes them, and the same file runs on your machine and in a deployed container.
+
+You need not remember when one is due. Rename a stored field, change its type or add a required one, and `akan verify` names it until the same change carries a migration.
 
 **It plans before it writes.** `plan` changes none of your data and reports what would change, and `apply` can refuse when the data moved since that report.
 
@@ -5755,9 +6072,7 @@ This writes `apps/koyo/script/migration/202610211000_orderToppings.ts`. The file
 
 Action
 
-What it does
-
-[Cut here. 59 more lines and 9 code samples at /llms/pages/cheatsheet/dev/migration.md]
+[Cut here. 67 more lines and 10 code samples at /llms/pages/cheatsheet/dev/migration.md]
 
 ## Build Pipeline
 
@@ -5890,6 +6205,7 @@ Headings:
 - Spec File: Building Fixtures
 - Test File: Writing Assertions
 - Outside Services
+- Components And Stores
 - What To Test
 - Command
 - Tips
@@ -5918,7 +6234,7 @@ Reusable fixtures built on `sampleOf(cnst.XInput)`, each with a declared return 
 
 Assertions
 
-[Cut here. 90 more lines and 7 code samples at /llms/pages/cheatsheet/dev/test.md]
+[Cut here. 110 more lines and 9 code samples at /llms/pages/cheatsheet/dev/test.md]
 
 ## Authorization
 
@@ -6323,11 +6639,11 @@ Install The Libraries
 
 Both are copied into `libs/` as source you own. `util` goes first, because `shared` is built on it:
 
-Commit your own work first.
+The copy is yours to edit.
 
-`install-library` commits everything in the working tree along with the library.
+Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.
 
-[Cut here. 69 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
+[Cut here. 71 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
 
 ## Single Sign-On
 
@@ -6511,6 +6827,7 @@ Headings:
 - Put Rules In Service And Document
 - Call It From Store
 - Make One Util
+- Retire An Endpoint
 - Tips
 
 Endpoint Actions
@@ -6537,7 +6854,7 @@ Term
 
 - service: The server class in `<model>.service.ts` that loads, checks and saves.
 
-[Cut here. 84 more lines and 6 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
+[Cut here. 100 more lines and 8 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
 
 ## Form
 
@@ -6661,6 +6978,41 @@ Another provider, another format.
 
 [Cut here. 44 more lines and 6 code samples at /llms/pages/cheatsheet/interface/webhook.md]
 
+## Contacts
+
+Source: /cheatsheet/mobile/contacts
+Mirror: /llms/pages/cheatsheet/mobile/contacts.md
+Priority: P2
+
+Headings:
+- Pick A Contact
+
+Pick A Contact
+
+To invite, share with or pay someone, open the system's contact picker. The app asks for no permission and sees only the people the user picks. Name the plugin in native.plugins:
+
+Method
+
+iOS
+
+Android
+
+Browser
+
+Desktop
+
+- contact-picker
+
+  - pickContacts: The system's picker. Of browsers, Chrome on Android has one.
+
+  - addContact: A filled-in form on phones, a vCard file elsewhere.
+
+- contacts
+
+  - getContacts: The whole address book, after a permission.
+
+[Cut here. 9 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/contacts.md]
+
 ## Desktop Release
 
 Source: /cheatsheet/mobile/desktop-release
@@ -6671,6 +7023,7 @@ Headings:
 - Desktop Release
 - Signing
 - Installers And CPU
+- Microsoft Store
 - Native Addons
 - CI Recipe
 
@@ -6698,7 +7051,7 @@ With `--sign`, Authenticode signs every PE file of the app — the executable, i
 
 - AKAN_NATIVE_WINDOWS_THUMBPRINT: A certificate in the Windows store by its SHA-1 thumbprint: a USB token's or an HSM's.
 
-[Cut here. 14 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
+[Cut here. 27 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/desktop-release.md]
 
 ## Deep Links
 
@@ -6819,7 +7172,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 218 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
@@ -7025,7 +7378,7 @@ Term
 
 What a record carries
 
-[Cut here. 203 more lines and 10 code samples at /llms/pages/cheatsheet/observability/logging.md]
+[Cut here. 204 more lines and 10 code samples at /llms/pages/cheatsheet/observability/logging.md]
 
 ## Metrics
 
@@ -7068,7 +7421,7 @@ What it answers
 
 Words used on this page
 
-[Cut here. 142 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
+[Cut here. 144 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
 
 ## Caching
 
@@ -7108,7 +7461,7 @@ Four ways to cache
 
 - Local Memory — A plain field on this process only. Fastest, but not shared, and gone after a restart. — `memory(Int, { local: true, default: 0 })`
 
-[Cut here. 96 more lines and 4 code samples at /llms/pages/cheatsheet/performance/caching.md]
+[Cut here. 101 more lines and 6 code samples at /llms/pages/cheatsheet/performance/caching.md]
 
 ## Image Optimization
 
@@ -7271,7 +7624,7 @@ Basic Filter
 
 Start from the list your screen needs. A project page, for example, shows the tasks of one project that are not archived.
 
-[Cut here. 105 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
+[Cut here. 106 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
 
 ## Queueing
 
@@ -7383,6 +7736,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Form: /llms/pages/cheatsheet/interface/form.md
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
 - Webhook: /llms/pages/cheatsheet/interface/webhook.md
+- Contacts: /llms/pages/cheatsheet/mobile/contacts.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md

@@ -212,7 +212,7 @@ export default config;
 
 - basePath (string): The client the app opens, a basePath declared in `routes`. Leave it out when the app has none.
 
-- permissions (("camera" | "contacts" | "location" | "microphone" | "push" | "speech")[], default []): Native permissions. Each one turns on the matching plugin's native setup.
+- permissions (("barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech")[], default []): Native permissions. Each one turns on the matching plugin's native setup.
 
 - targets (Record<string, AkanNativeSettings>, default { default: {} }): One entry per native app, keyed by its name. Each takes the fields of `native` but `targets`.
 
@@ -395,7 +395,7 @@ export default config;
 
 **A bare path redirects.** A URL without a locale goes to the best match for the browser's `Accept-Language`, or to `defaultLocale`.
 
-**Only availability lives here.** Translated copy stays in the dictionary or page that owns the text.
+**Only availability lives here.** Translated copy stays in the dictionary or page that owns the text, or in `lib/__locale/<lang>.json`.
 
 **Dates follow the page's language.** `dayjs` from `akanjs/base` writes in it on the server and in the browser. For a language dayjs does not have, the build warns and the dates are in English.
 

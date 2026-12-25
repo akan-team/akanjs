@@ -79,6 +79,13 @@ export default page()
         }),
       },
       {
+        name: "akan update-library <lib>",
+        desc: l.trans({
+          en: "Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.",
+          ko: "`libs/util`과 `libs/shared`가 있으면 새 릴리스를 병합합니다. 알려 주는 충돌은 해결합니다.",
+        }),
+      },
+      {
         name: "akan repair lint",
         desc: l.trans({
           en: "Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.",
@@ -396,6 +403,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A sign-in address", ko: "로그인 주소" }),
+        desc: l.trans({
+          en: "New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.",
+          ko: "새 주소는 소문자로 저장하고, 예전 주소는 어떻게 쳐도 찾습니다. 직접 정확히 비교하는 코드에는 `spellAccountId`를 씁니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A query with retry", ko: "retry가 있는 query" }),
         desc: l.trans({
           en: "Each try gets 15 seconds. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one.",
@@ -651,6 +665,8 @@ export default page()
               language="bash"
               code={`bun upgrade
 akan update
+akan update-library util
+akan update-library shared
 akan repair lint
 git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
 
@@ -973,6 +989,27 @@ akan agent install`}
               descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
               items={defaultRows}
             />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Names marked @internal", ko: "@internal로 표시한 이름" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>akanjs</code> also exports names only the framework itself needs. Your editor now shows{" "}
+                    <code>@internal</code> when you point at one. They still work, but a patch may change one and a
+                    major may drop it. If your app needs one, open an issue, so that it gets a page instead.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>akanjs</code>는 프레임워크 자신만 쓰는 이름도 export합니다. 이제 에디터에서 그런 이름에
+                    마우스를 올리면 <code>@internal</code>이 보입니다. 지금도 동작하지만, 패치에서 바뀌거나 메이저에서
+                    없어질 수 있습니다. 앱에 꼭 필요하다면 이슈로 알려 주세요. 문서를 갖춘 이름으로 만들겠습니다.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

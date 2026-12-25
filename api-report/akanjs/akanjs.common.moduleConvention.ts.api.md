@@ -3,8 +3,10 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export type ModuleKind = (typeof moduleKinds)[number];
 
+/** @internal */
 export interface ModulePath {
     owner: string;
     kind: ModuleKind;
@@ -14,12 +16,16 @@ export interface ModulePath {
     file: null | string;
 }
 
+/** @internal */
 export type ModuleRole = (typeof moduleRoles)[number];
 
+/** @internal */
 export type ModuleUiRole = (typeof moduleUiRoles)[number];
 
+/** @internal */
 export declare const generatedFileGlobs: string[];
 
+/** @internal */
 export declare const generatedLibFacetFiles: readonly [
     "cnst.ts",
     "db.ts",
@@ -32,22 +38,29 @@ export declare const generatedLibFacetFiles: readonly [
     "useServer.ts"
 ];
 
+/** @internal */
 export declare const generatedModuleUiIndexPattern: RegExp;
 
+/** @internal */
 export declare const internalLibDirs: readonly [
     "__lib",
     "__scalar",
     "__client"
 ];
 
+/** @internal */
 export declare const isGeneratedFile: (relativePath: string) => boolean;
 
+/** @internal */
 export declare const isInternalLibDir: (dirname: string) => boolean;
 
+/** @internal */
 export declare const moduleAbstractFileOf: (name: string) => string;
 
+/** @internal */
 export declare const moduleFolderOf: (kind: ModuleKind, name: string) => string;
 
+/** @internal */
 export declare const moduleKindOfLibDir: (dirname: string) => Exclude<ModuleKind, "scalar"> | null;
 
 export declare const moduleKinds: readonly [
@@ -56,18 +69,23 @@ export declare const moduleKinds: readonly [
     "scalar"
 ];
 
+/** @internal */
 export declare const modulePathOf: (relativePath: string) => ModulePath | null;
 
+/** @internal */
 export declare const moduleRequiredRoleOf: {
     readonly database: "constant";
     readonly service: "service";
     readonly scalar: "constant";
 };
 
+/** @internal */
 export declare const moduleRoleFileOf: (name: string, role: ModuleRole) => string;
 
+/** @internal */
 export declare const moduleRoleOf: (fileName: string) => ModuleRole | null;
 
+/** @internal */
 export declare const moduleRoles: readonly [
     "constant",
     "dictionary",
@@ -77,6 +95,7 @@ export declare const moduleRoles: readonly [
     "store"
 ];
 
+/** @internal */
 export declare const moduleRolesOf: {
     readonly database: readonly [
         "constant",
@@ -99,12 +118,16 @@ export declare const moduleRolesOf: {
     ];
 };
 
+/** @internal */
 export declare const moduleUiFileOf: (name: string, role: ModuleUiRole) => string;
 
+/** @internal */
 export declare const moduleUiIndexOf: (kind: ModuleKind, name: string, fileNames: readonly string[]) => null | string;
 
+/** @internal */
 export declare const moduleUiRoleOf: (fileName: string) => ModuleUiRole | null;
 
+/** @internal */
 export declare const moduleUiRoles: readonly [
     "Template",
     "Unit",
@@ -113,6 +136,7 @@ export declare const moduleUiRoles: readonly [
     "Zone"
 ];
 
+/** @internal */
 export declare const moduleUiRolesOf: {
     readonly database: readonly [
         "Template",
@@ -131,7 +155,9 @@ export declare const moduleUiRolesOf: {
     ];
 };
 
+/** @internal */
 export declare const ownerOf: (relativePath: string) => null | string;
 
+/** @internal */
 export declare const scalarLibDir = "__scalar";
 ```

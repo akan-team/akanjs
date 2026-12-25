@@ -33,7 +33,7 @@ export const DefaultLauncher = ({ className, style, label, hotkey, unread, onOpe
     type="button"
   >
     {hotkey ? (
-      <kbd className="pointer-events-none absolute right-full mr-3 hidden rounded-field border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground/50 opacity-0 shadow-sm group-hover/agent:opacity-100 group-focus-visible/agent:opacity-100 md:block">
+      <kbd className="pointer-events-none absolute right-full mr-3 hidden rounded-field border border-border bg-background px-2 py-0.5 font-mono text-xs text-foreground/60 opacity-0 shadow-sm group-hover/agent:opacity-100 group-focus-visible/agent:opacity-100 md:block">
         {hotkey.label}
       </kbd>
     ) : null}

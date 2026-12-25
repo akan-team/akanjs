@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, unlink } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { TestFolders, writeText } from "../test/testHelpers";
+import { ChangedSources, type VerifiedApp } from "./changedSources";
+import { VerifyOldBuilds } from "./verifyOldBuilds";
+
+const roots: string[] = [];
+afterEach(async () => {
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
+});
+
+const signal = (model: string, endpoints: string) => `import { endpoint } from "akanjs/signal";
+
+export class ${model}Endpoint extends endpoint(srv.${model}, ({ mutation }) => ({
+  ${endpoints}
+})) {}
+`;
+const act = (name: string, chain = "") => `${name}: mutation(cnst.Bill)${chain}.exec(async function () {}),`;
+const invoice = "apps/shop/lib/invoice/invoice.signal.ts";
+const member = "libs/shared/lib/member/member.signal.ts";
+const shop = { name: "shop", libs: ["shared"] };
+const cafe = { name: "cafe", libs: ["shared"] };
+
+const repo = async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "akan-old-builds-"));
+  roots.push(root);
+  const git = (...args: string[]) => {
+    const identity = ["-c", "user.email=dev@example.com", "-c", "user.name=dev", "-c", "commit.gpgsign=false"];
+    expect(Bun.spawnSync(["git", ...identity, ...args], { cwd: root }).exitCode).toBe(0);
+  };
+  const write = async (file: string, text: string) => await writeText(path.join(root, file), text);
+  const commit = (message: string) => {
+    git("add", "-A");
+    git("commit", "-q", "--no-verify", "-m", message);
+  };
+  git("init", "-q", "-b", "main");
+  await write(invoice, signal("invoice", `${act("holdInvoice")} ${act("payInvoice")}`));
+  await write(member, signal("member", act("blockMember")));
+  commit("release");
+  git("switch", "-q", "-c", "work");
+  return { root, write, commit };
+};
+const lines = async (root: string, apps: VerifiedApp[] = [shop, cafe]) => {
+  const sources = await ChangedSources.since(root);
+  return sources
+    ? (await VerifyOldBuilds.found(sources, apps)).map(
+        ({ file, line, severity, message, fix }) => `${file}:${line} ${severity} ${message} | ${fix}`,
+      )
+    : null;
+};
+const beside = "keep it beside the new one, marked `@deprecated`, until the request log shows no call of it";
+const anew = "keep it as it was and give the new shape an endpoint of its own";
+
+describe("VerifyOldBuilds", () => {
+  test("names the endpoints a branch took from installed builds, committed or not", async () => {
+    const { root, write, commit } = await repo();
+    await write(invoice, signal("invoice", `${act("pauseInvoice")} ${act("payInvoice")}`));
+    commit("rename");
+    await write(invoice, signal("invoice", `${act("pauseInvoice")} ${act("payInvoice", '.body("memo", String)')}`));
+
+    expect(await lines(root)).toEqual([
+      `${invoice}:4 warning installed builds of shop may still call fetch.holdInvoice, which is gone | ${beside}`,
+      `${invoice}:4 warning installed builds of shop may still call fetch.payInvoice, which newly requires "memo" | ${anew}`,
+    ]);
+  });
+
+  test("says once what a file lost, and a library's endpoint once for every app that uses it", async () => {
+    const { root, write } = await repo();
+    await unlink(path.join(root, invoice));
+    await write(member, signal("member", act("banMember")));
+
+    expect(await lines(root, [shop, cafe, { name: "tool", libs: [] }])).toEqual([
+      `${member}:4 warning installed builds of shop, cafe may still call fetch.blockMember, which is gone | ${beside}`,
+      `${invoice}:0 warning installed builds of shop may still call fetch.holdInvoice, fetch.payInvoice, which are gone | ${beside}`,
+    ]);
+    expect(await lines(root, [])).toEqual([]);
+  });
+
+  test("has nothing to say of an endpoint the branch itself added, nor without a history to compare with", async () => {
+    const { root, write, commit } = await repo();
+    const both = `${act("holdInvoice")} ${act("payInvoice")}`;
+    await write(invoice, signal("invoice", `${both} ${act("pauseInvoice")}`));
+    commit("a new endpoint");
+    await write(invoice, signal("invoice", `${both} ${act("stopInvoice")}`));
+    expect(await lines(root)).toEqual([]);
+
+    const bare = await mkdtemp(path.join(os.tmpdir(), "akan-old-builds-"));
+    roots.push(bare);
+    await writeText(path.join(bare, invoice), signal("invoice", act("holdInvoice")));
+    expect(await lines(bare)).toBeNull();
+  });
+});

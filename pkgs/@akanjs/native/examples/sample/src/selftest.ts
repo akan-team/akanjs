@@ -21,6 +21,7 @@ import { biometric } from "@akanjs/native/plugins/biometric";
 import { browser } from "@akanjs/native/plugins/browser";
 import { camera } from "@akanjs/native/plugins/camera";
 import { clipboard } from "@akanjs/native/plugins/clipboard";
+import { contactPicker } from "@akanjs/native/plugins/contact-picker";
 import { contacts } from "@akanjs/native/plugins/contacts";
 import { device } from "@akanjs/native/plugins/device";
 import { dialog } from "@akanjs/native/plugins/dialog";
@@ -115,6 +116,13 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       const g = window.__AKAN_NATIVE__ as unknown as { origin?: string; engine?: string; engineVersion?: string };
       assert(g.origin === location.origin, `origin ${g.origin} vs ${location.origin}`);
       assert(typeof g.engine === "string" && g.engine !== "", "engine");
+      assert(/^\d+\./.test(g.engineVersion ?? ""), `engineVersion ${JSON.stringify(g.engineVersion)}`);
+      //? Anchor positioning came to WebKit with Safari 26: a version that names another engine than the page's shows.
+      if (g.engine === "wkwebview")
+        assert(
+          CSS.supports("anchor-name: --a") === parseFloat(g.engineVersion ?? "") >= 26,
+          `the page's WebKit is not ${g.engineVersion}`,
+        );
       return `${g.engine} ${g.engineVersion}`;
     });
   }
@@ -443,6 +451,18 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(state.channel === "production" && typeof state.trial === "boolean", JSON.stringify(state));
     return `${state.bundle ?? "embedded"} bundle, ${state.pending ?? "nothing"} pending`;
   });
+  await check("updates of a package (UP-1)", async () => {
+    const { packagedAs } = await appPlugin.getInfo();
+    if (!packagedAs) return "not from a package";
+    const { available } = await updates.check();
+    assert(!available, "a package's updates come from its package manager");
+    const refused = await updates.download().then(
+      () => null,
+      (error) => (isAkanNativeError(error) ? error.code : String(error)),
+    );
+    assert(refused === "NOT_ALLOWED", `download ${refused}`);
+    return packagedAs;
+  });
   await check("env", () => {
     assert(typeof env.PUBLIC_API_URL === "string", "PUBLIC_API_URL missing");
     assert(!("SAMPLE_SECRET" in env), "non-PUBLIC key leaked");
@@ -558,6 +578,8 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     // Linux has no camera permission for unsandboxed apps; on Windows WebView2 asks at getUserMedia.
     if (platform === "linux") assert(permission === "granted", `permission ${permission}`);
     if (platform === "windows") assert(permission !== "granted", `permission ${permission}`);
+    //? WebKitGTK before 2.46 has navigator.mediaDevices only where the shell turned it on.
+    if (platform !== "web") assert(!!navigator.mediaDevices?.getUserMedia, "no navigator.mediaDevices");
     return `${impl}, permission ${permission}`;
   });
   await check("public asset", async () => {
@@ -819,6 +841,11 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       assert(typeof i[k] === "string" && i[k] !== "", k);
     if (mobile) assert(i.isVirtual === true, "simulator/emulator must report isVirtual");
     if (desktop) assert(typeof i.webViewVersion === "string" && i.webViewVersion !== "", "webViewVersion");
+    if (platform === "macos" || platform === "ios")
+      assert(
+        CSS.supports("anchor-name: --a") === parseFloat(i.webViewVersion ?? "") >= 26,
+        `the page's WebKit is not ${i.webViewVersion}`,
+      );
     return `${i.osName} ${i.osVersion} ${i.model}, ${i.manufacturer}, WebView ${i.webViewVersion} (${device.implementation("getInfo")})`;
   });
   await check("device.getId is stable", async () => {
@@ -1168,7 +1195,24 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     );
     const { contacts: phonesOnly } = await contacts.getContacts({ projection: { name: false } });
     assert(phonesOnly.length === book.length && phonesOnly.every((c) => c.name === null), "name left out");
-    return `${book.length} contacts, ${book.reduce((n, c) => n + c.phones.length, 0)} phones`;
+    assert(
+      book.every((c) => c.emails === undefined),
+      "emails not asked for",
+    );
+    const { contacts: withEmails } = await contacts.getContacts({ projection: { emails: true } });
+    assert(
+      withEmails.every((c) => c.emails?.every((e) => !!e.address) === true),
+      "emails",
+    );
+    return `${book.length} contacts, ${book.reduce((n, c) => n + c.phones.length, 0)} phones, ${withEmails.reduce((n, c) => n + (c.emails?.length ?? 0), 0)} emails`;
+  });
+
+  await check("contact-picker (validation only, its screens need a user)", async () => {
+    assert(isAkanNativeError(await rejects(contactPicker.addContact({ name: " " })), "INVALID_ARGS"), "name");
+    const pick = await rejects(contactPicker.pickContacts({ fields: [] }));
+    const canPick = contactPicker.isSupported("pickContacts");
+    assert(isAkanNativeError(pick, canPick ? "INVALID_ARGS" : "UNSUPPORTED"), "fields");
+    return canPick ? "pickContacts, addContact" : "addContact";
   });
 
   await check("local-notifications", async () => {

@@ -474,7 +474,10 @@ An adaptor is a singleton `adapt()` class that turns an outside system into a se
 **apps/koyo/srvkit/paymentApi.ts**
 
 ```ts
+import { outsideCall } from "akanjs/server";
 import { adapt } from "akanjs/service";
+
+import { Err } from "../lib/dict";
 
 export interface PaymentApiOptions {
   endpoint: string;
@@ -490,9 +493,12 @@ export class PaymentApi extends adapt("paymentApi" as const, ({ env }) => ({
 
   async #api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
     const url = `${this.endpoint}${path}`;
-    const signal = AbortSignal.timeout(20_000);
-    const response = await fetch(url, { ...init, signal });
-    return (await response.json()) as T;
+    return await outsideCall("payment", async () => {
+      const signal = AbortSignal.timeout(20_000);
+      const response = await fetch(url, { ...init, signal });
+      if (!response.ok) throw new Err("koyo.error.paymentUnavailable");
+      return (await response.json()) as T;
+    });
   }
 }
 ```
@@ -534,7 +540,7 @@ Injector
 
 **Logger and lifecycle come built in.** Use `this.logger` instead of a new `Logger`, and put startup work in `override async onInit()`.
 
-**Route remote calls through one `#api()`** with `signal: AbortSignal.timeout(20_000)`, so no request hangs forever.
+**Route remote calls through one `#api()`** with `signal: AbortSignal.timeout(20_000)`, so no request hangs forever. `outsideCall(name, fn)` puts its time in traces and metrics. Throw inside it for an answer that is a failure, or name the outcome with `outcomeOfAnswer` and `outcomeOfError`.
 
 ### Practical Rules
 

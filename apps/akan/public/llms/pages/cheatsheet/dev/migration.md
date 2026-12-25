@@ -15,6 +15,7 @@
 - Review, Apply, Roll Back (#review)
 - Large Tables (#large)
 - In A Container (#container)
+- In A Desktop App (#desktop)
 - Writing Rules (#rules)
 
 ## Content
@@ -22,6 +23,8 @@
 ### Data Migrations
 
 A code change that renames, moves or splits a field leaves the documents already stored in the old shape. A migration is a file in `script/migration/` that reshapes them, and the same file runs on your machine and in a deployed container.
+
+You need not remember when one is due. Rename a stored field, change its type or add a required one, and `akan verify` names it until the same change carries a migration.
 
 **It plans before it writes.** `plan` changes none of your data and reports what would change, and `apply` can refuse when the data moved since that report.
 
@@ -66,6 +69,8 @@ What it does
 - verify <id> — Runs `verify` alone.
 
 - rollback <id> — Undoes the apply from its change log.
+
+- check — Counts, per model, the stored rows with no value in a field this release requires, removed rows too. Run the new release's `check` before the deploy. It reads every table once.
 
 - indexes — Lists the indexes an earlier release built that this one no longer declares. A boot keeps them for the instances still running that release, and a unique one keeps refusing duplicates.
 
@@ -250,6 +255,30 @@ kubectl exec -n myapp-main deploy/app-deployment -c app -- \
 
 **It boots a second server beside the one serving traffic,** with no port and no schedules, and stops when the action ends.
 
+### In A Desktop App
+
+A desktop app that carries its server keeps a database on each user's computer, where no command of yours runs. No migration runs there either, until the app asks for it:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  native: { desktop: { server: { migrate: true } } },
+};
+
+export default config;
+```
+
+**What is left is applied before the server answers,** oldest first, with each param at its default. A new installation starts with all of them applied.
+
+**An update that is rolled back takes the data back too.** The database is copied before the first migration, so the disk needs room for it twice. Rows saved during the trial stay beside it in `.rolled-back`. Publishing an earlier release again moves no data back.
+
+**A failure, or a problem its verify finds, stops the start.** The run's transaction is undone and an update is rolled back. So is one whose server is not up within two minutes.
+
+**For an app users already have, name the first one to run: `{ from: "<id>" }`.** The ones before it are recorded as applied and never run: they would rewrite rows that never had the older shape.
+
 ### Writing Rules
 
 A migration changes production data that a rollback may have to put back. Four habits keep that possible:
@@ -262,7 +291,7 @@ A migration changes production data that a rollback may have to put back. Four h
 
 **Throw a plain `Error`** with a message an operator can act on. The run's record keeps it.
 
-**Delete a migration once every environment has applied it.** Each database keeps its record, and the change log can still roll it back without the file, but only with the default undo, so keep a file whose `.rollback(fn)` you may still need.
+**Delete a migration once every environment has applied it,** and every computer with the desktop app. Each database keeps its record, and the change log can still roll it back without the file, but only with the default undo, so keep a file whose `.rollback(fn)` you may still need.
 
 ## Agent Notes
 

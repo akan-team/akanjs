@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import { ChildChannel } from "./childChannel";
+import { MacroStandIn } from "./macroStandIn";
 import { readModuleSource } from "./moduleSource";
 
 type ScopeDescriptors = Record<string, string>;
@@ -115,7 +116,8 @@ process.exit(0);
     };
   }
 
-  async inline(source: string, absPath: string): Promise<string | null> {
+  async inline(written: string, absPath: string): Promise<string | null> {
+    const source = MacroStandIn.undone(written, absPath);
     const macroImport = SignalDescriptors.pieceMacroImport;
     const calls = [...source.matchAll(SignalDescriptors.#macroCall)];
     const [call] = calls;
@@ -131,7 +133,8 @@ process.exit(0);
 
   //* A scope's `lib/useClient.ts` with the descriptors of these pieces left out and the pieces imported in their place.
   //* Null where a name cannot be accounted for, so the file keeps its macro and every descriptor.
-  async withoutPieces(source: string, absPath: string, pieces: readonly string[]): Promise<string | null> {
+  async withoutPieces(written: string, absPath: string, pieces: readonly string[]): Promise<string | null> {
+    const source = MacroStandIn.undone(written, absPath);
     const [macroImport, macroCall] = [SignalDescriptors.wholeMacroImport, SignalDescriptors.wholeMacroCall];
     if (source.split(macroImport).length !== 2 || source.split(macroCall).length !== 2) return null;
     const signals = await this.#descriptorsOf(path.resolve(path.dirname(absPath), "sig.ts"));

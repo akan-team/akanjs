@@ -2,7 +2,7 @@
 import { cn, type DataAction, type DataColumn } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { type ReactNode, useEffect } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
@@ -74,7 +74,7 @@ export default function CardList<
             .map((_, idx) => `skeleton-${idx}`)
             .map((key) =>
               renderLoading ? (
-                renderLoading()
+                <Fragment key={key}>{renderLoading()}</Fragment>
               ) : (
                 <Loading.Skeleton key={key} className="rounded-box border border-border bg-card p-4" active />
               ),

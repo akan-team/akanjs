@@ -212,6 +212,7 @@ export class CsrRouteTable {
         Error: layoutPage?.Error,
         resolveNotFound: layoutPage ? () => layoutPage.NotFound : undefined,
         resolveError: layoutPage ? () => layoutPage.Error : undefined,
+        resolveHead: page.generateHead ?? (() => page.head),
       };
       targetRouteMap.set(targetPath, {
         ...(targetRouteMap.get(targetPath) ?? { path: targetPath, children: new Map<string, Route>() }),

@@ -34,6 +34,12 @@ export type SsrRenderMode = "stream" | "block" | "static";
 export interface ResponsiveInset extends Partial<{ [name in TailwindBreakpoint]: number }> {
   base: number;
 }
+export interface PageCacheConfig {
+  /** Seconds the page is kept, in place of the server's own time (30 by default). */
+  ttl?: number;
+  /** Names `PageCacheControl.invalidate({ tags })` drops the page by, beside those its layouts give. */
+  tags?: readonly string[];
+}
 export interface PageConfig {
   transition?: TransitionType;
   safeArea?: PageSafeAreaConfig;
@@ -83,6 +89,11 @@ export interface PageConfig {
    * it with `.search()`. By default the key sorts the query and leaves out `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. */
   canonicalQuery?: boolean;
   /**
+   * How the server keeps the page, on a layout every page under it. It turns no cache on: a page that reads its
+   * visitor is never kept, nor one where the server's cache is off.
+   */
+  pageCache?: PageCacheConfig;
+  /**
    * The screen a native app's deep link lays under the page when it opens the app on it with nothing behind, so Back
    * and the edge swipe go where a person who walked there would: a route pattern whose params come from the link
    * (`"/org/:orgId"`), and its own `stackOn` chains on. On a layout it holds for every page below it, the route it
@@ -115,7 +126,9 @@ export interface CsrState {
   topSafeAreaColor?: string;
   bottomSafeAreaColor?: string;
 }
+/** @internal */
 export const DEFAULT_TOP_INSET = 48;
+/** @internal */
 export const DEFAULT_BOTTOM_INSET = 60;
 export interface PageProps {
   params: { [key: string]: string };
@@ -154,6 +167,7 @@ export interface ResolvedHead {
 }
 export type ResolveHeadResult = Head | ResolvedHead | null | undefined;
 export type ResolveHead = (props: PageProps) => PromiseOrObject<ResolveHeadResult>;
+/** @internal */
 export type HeadProps = PageProps;
 export type PageRender = (props: PageProps) => PromiseOrObject<ReactNode>;
 export type LayoutRender = (props: LayoutProps) => PromiseOrObject<ReactNode>;
@@ -339,6 +353,7 @@ export interface NavigationIntent {
   scrollToTop?: boolean;
   createdAt: number;
 }
+/** @internal */
 export interface LocationState {
   location: Location;
   prevLocation: Location | null;
@@ -363,6 +378,7 @@ export interface CsrStackAccount {
   server?: string | null; // the server they were drawn for, `null` for the home server
 }
 
+/** @internal */
 export interface RouterProps {
   push: (path: string) => void;
   replace: (path: string) => void;
@@ -413,6 +429,7 @@ export type UseCsrTransition = CsrTransitionStyles & {
 
 export type CsrContextType = RouteState & UseCsrTransition;
 // The web's SSR tree has no CSR shell, so no provider: its refs still exist, empty, as a mounted page's are before commit.
+/** @internal */
 export const csrContext = /* @__PURE__ */ sharedContext<CsrContextType>("csr", {
   history: { current: null },
   topSafeAreaRef: { current: null },
@@ -438,16 +455,19 @@ export interface PathContextType {
   setGestureEnabled: (enabled: boolean) => void;
   registerFrameSlot: (slot: FrameSlotRegistration) => () => void;
 }
+/** @internal */
 export const pathContext = /* @__PURE__ */ sharedContext<PathContextType>("path", {} as unknown as PathContextType);
 //? A layout that keeps (`pageConfig.keep`) is drawn around its pages and follows the one on screen, so its path value
 //? changes at every turn. React marks every reader of a context under a provider whose value changed, the ones under a
 //? nearer provider of the same context too, so given `pathContext` that layout redrew every reader in every page
 //? under it, hidden ones included, at each turn. It hands its value down in contexts of its own, and the scope, a
 //? value that never changes for a wrapper, names the pair a reader is under.
+/** @internal */
 export const keptPathContext = /* @__PURE__ */ sharedContext<PathContextType>(
   "keptPath",
   {} as unknown as PathContextType,
 );
+/** @internal */
 export const frameScopeContext = /* @__PURE__ */ sharedContext<"page" | "kept">("frameScope", "page");
 export const usePathCtx = () => {
   const contextValues = useContext(useContext(frameScopeContext) === "kept" ? keptPathContext : pathContext);
@@ -456,19 +476,22 @@ export const usePathCtx = () => {
 
 //? `prev` is shown under the current page for a swipe back; `hidden` is parked, its effects stopped.
 export type PageActivity = "current" | "prev" | "pending" | "hidden";
+/** @internal */
 export interface PageActivityState {
   activity: PageActivity;
   focused: boolean;
 }
+/** @internal */
 export const pageActivityContext = /* @__PURE__ */ sharedContext<PageActivityState>("pageActivity", {
   activity: "current",
   focused: true,
 });
+/** @internal */
 export const keptPageActivityContext = /* @__PURE__ */ sharedContext<PageActivityState>("keptPageActivity", {
   activity: "current",
   focused: true,
 });
-/** The activity of the frame wrapper a component is under: its page's, or that of the layout that keeps around it. */
+/** @internal The activity of the frame wrapper a component is under: its page's, or that of the layout that keeps around it. */
 export const usePageActivityState = () =>
   useContext(useContext(frameScopeContext) === "kept" ? keptPageActivityContext : pageActivityContext);
 
@@ -496,6 +519,7 @@ export interface PathRoute {
 export type FrameSlotScope = "page" | "layout";
 export type FrameSlotType = "topInset" | "bottomInset";
 export type FrameSlotBucket = "active" | "pending";
+/** @internal */
 export type FrameLayer = "page" | "topChrome" | "bottomChrome" | "keyboard" | "overlay";
 export type FrameSlotRole = "topChrome" | "bottomChrome" | "keyboardAccessory";
 export type FramePlatformProfile = "ios" | "android" | "web" | "mobileWeb";
@@ -530,6 +554,7 @@ export interface KeyboardAccessoryFrameState {
   visible: boolean;
   slotHeight: number;
 }
+/** @internal */
 export interface FrameSnapshot {
   location: Location;
   pageState: PageState;
@@ -537,13 +562,16 @@ export interface FrameSnapshot {
   frameSlots: FrameSlotRegistration[];
   measuredAt: number;
 }
+/** @internal */
 export interface TransitionActionContext {
   plan: TransitionPlan;
 }
+/** @internal */
 export interface TransitionAction {
   type: "page" | "topChrome" | "bottomChrome" | "keyboard" | "safeArea" | (string & {});
   run: (ctx: TransitionActionContext) => Promise<void> | void;
 }
+/** @internal */
 export interface TransitionPlan {
   id: number;
   intent: NavigationIntent;
@@ -584,6 +612,7 @@ export interface FrameSlotRegistration {
   cache?: boolean;
 }
 
+/** @internal */
 export interface LayoutFallbackRoute {
   path: string;
   pathSegments: string[];
@@ -591,6 +620,7 @@ export interface LayoutFallbackRoute {
   renderLayouts: RouteRender[];
 }
 
+/** @internal */
 export interface RouteGuide {
   pathSegment: string;
   pathRoute?: PathRoute;

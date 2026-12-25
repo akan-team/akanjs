@@ -18,6 +18,7 @@
 - useGeoLocation (#useGeoLocation)
 - usePushNotification (#usePushNotification)
 - usePurchase (#usePurchase)
+- useStoreReview (#useStoreReview)
 - LoginForm (#LoginForm)
 
 ## Content
@@ -45,6 +46,8 @@ Export
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
 - usePurchase: In-app purchase on the native iap plugin, verified by your server. Imported from `akanjs/webkit/usePurchase`.
+
+- useStoreReview: Asks for a review in the App Store's own sheet, and opens the app's store page.
 
 - LoginForm: The argument of the shared store's `login` action.
 
@@ -347,6 +350,8 @@ Returns
 
 - pickImage({ limit }): Picks several images from the library, each as `{ dataUrl }`.
 
+- restored: `{ call, photos }` of a call Android ended the app behind, else `null`.
+
 - permissions: `{ camera }`. Read on mount in the native app, `"prompt"` until then.
 
 - checkPermission(): Asks for the camera and returns the state.
@@ -354,6 +359,8 @@ Returns
 Option
 
 - promptLabels ({ header?, photo?, picture?, cancel? }, default {}): Text of the native picker sheet. A missing one comes from the `base` dictionary.
+
+- restoreKey (string | null, default the page): Names this camera's calls for `restored`. `null` keeps nothing.
 
 A button that takes a photo and previews it:
 
@@ -392,6 +399,10 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
 ```
 
 **Declare the permission.** `"camera"` in `native.permissions` adds the camera plugin and its usage texts. There is no package to install.
+
+**Android may end the app behind the camera.** It then opens again without the waiting call, and the photo arrives as `restored`: use it in an effect. `Upload.Image` does. It goes to the person who took it, on the page the app opens at, when that page has one camera. The files of `useFilePicker` come the same way.
+
+**Name each of two cameras, and one in a modal.** Give it a `restoreKey` that holds the id of what is edited, such as `cover:POST_ID`. Without a hook, `camera.takeRestored` hands out what `takePhoto` left under a name, and `filePicker.takeRestored` the files of `pickFiles` and `pickDirectory`.
 
 **The browser picks from files.** Outside the native app every source becomes the library, so the same call works on the web without a check of your own.
 
@@ -522,7 +533,7 @@ Options
 
 - isLoading: `true` until the products and the unfinished transactions are loaded.
 
-- purchaseProduct(product, offerToken?): Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.
+- purchaseProduct(product, { offerToken?, replaces? }): Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.
 
 - restorePurchases(): Returns what the person owns now, finishing an Android purchase still unacknowledged on the way.
 
@@ -569,6 +580,95 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
 **Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
 
 **Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
+
+Change a plan
+
+A subscriber who buys another plan names the subscription it replaces, here or in `iap.purchase`. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused with `INVALID_ARGS`.
+
+**apps/myapp/ui/ChangePlan.tsx**
+
+```tsx
+const { iap } = await import("akanjs/client/native/iap");
+const { transactions } = await iap.getEntitlements();
+const current = transactions.find(({ productId }) => productId === "pro_monthly");
+await purchaseProduct("pro_yearly", {
+  replaces: current && { transactionId: current.id, mode: "chargeDifference" },
+});
+```
+
+- "creditTime": Starts now. The money left on the old plan becomes time on the new one. The default.
+
+- "chargeDifference": Starts now and charges the difference until the same renewal date. Upgrades only.
+
+- "chargeFullPrice": Starts now and charges the whole price; what was left is added as time.
+
+- "chargeAtRenewal": Starts now; the new price is charged from the next renewal.
+
+- "startAtRenewal": Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.
+
+**The old purchase ends on your server.** Google's answer for the new token names the old one as `linkedPurchaseToken`: stop honouring it, or one person holds two plans.
+
+**An app from an older store build refuses.** The call throws `UNSUPPORTED` and sells nothing. Ask `iap.isSupported("changePlan")` first, and send those people to `iap.manageSubscriptions()`.
+
+### useStoreReview
+
+`useStoreReview` asks for a review without leaving the app, in the sheet iOS draws. Elsewhere `askForReview` answers `{ asked: false }` and does nothing, so a shared page may call it anywhere.
+
+Options
+
+- appStoreId (string): The number in the app's App Store address, for the store page on iOS and macOS.
+
+- ask (() => Promise<unknown>): Shows the sheet on Android, from a plugin of your own with Google's review library.
+
+- askForReview({ minDays? }): Asks once per app version and at most every 122 days, and answers `{ asked }`. `minDays: 0` always asks.
+
+- openStorePage(): Opens the App Store's page for writing a review, or the app's Google Play page. Answers `{ opened }`.
+
+- canOpenStorePage: `false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.
+
+A finished order asks for a review, and the settings page keeps a button to the store:
+
+**apps/myapp/ui/Review.tsx**
+
+```tsx
+"use client";
+import { buttonRecipe } from "akanjs/ui";
+import { useStoreReview } from "akanjs/webkit";
+import { useEffect } from "react";
+
+export const AskAfterOrder = () => {
+  const { askForReview } = useStoreReview();
+  useEffect(() => {
+    void askForReview();
+  }, []);
+  return null;
+};
+
+interface RateButtonProps {
+  className?: string;
+}
+export const RateButton = ({ className }: RateButtonProps) => {
+  const { canOpenStorePage, openStorePage } = useStoreReview({ appStoreId: "1234567890" });
+  if (!canOpenStorePage) return null;
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "secondary" }, className)}
+      onClick={() => void openStorePage()}
+    >
+      Rate us
+    </button>
+  );
+};
+```
+
+**Add the plugin to the native app.** Name it with `native: { plugins: ["store-review"] }` in `akan.config.ts`. The store page needs no plugin.
+
+**Never ask from a button.** Apple shows the sheet at most three times in 365 days, so a tap may do nothing. Ask when something went well, and give a button `openStorePage`.
+
+**`asked` is not a review.** No store tells whether the sheet was shown or what came of it. A development build always shows it, TestFlight never does.
+
+**No question before, no reward after.** Google forbids asking "Do you like the app?" first and drawing over its sheet, Apple forbids a review prompt of your own, and both forbid paying for reviews.
 
 ### LoginForm
 

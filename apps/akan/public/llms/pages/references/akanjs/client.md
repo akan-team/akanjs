@@ -264,7 +264,7 @@ rootLayout
 
   - .config(options): A `PageConfig`: transition, safe area, cache and SSR mode.
 
-  - .head(node | fn): The `<title>`, `<meta>` and `<link>` tags, written as JSX.
+  - .head(node | fn): The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.
 
   - .guard(fn): Runs before anything on the route renders, and refuses with a redirect or a not-found.
 
@@ -461,6 +461,8 @@ export default layout()
 - bottomSafeAreaColor (string, default background color): Color painted behind the bottom safe area.
 
 - prefetch (boolean, default true): `false` answers a Link's prefetch of the page without rendering it; the click renders it. On a layout, it covers every page below.
+
+- pageCache ({ ttl?, tags? }): Seconds the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.
 
 - canonicalQuery (boolean, default true): `false` keys the page in the RSC and HTML result caches on its query exactly as requested, instead of sorted and without the `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. On a layout, it covers every page below.
 
@@ -747,7 +749,7 @@ module.default; // the render every loader reads
 
 - subsets (string[], default ["latin"]): Character sets to keep, such as `latin` or `ks-x-1001` for Korean.
 
-- split ("auto"): Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.
+- split ("auto"): Cuts each file by letters: Latin and common Hangul, preloaded, and rarer ones, fetched when a page shows one.
 
 - subset (false): Skips subsetting. The file is only converted to woff2.
 
@@ -788,7 +790,7 @@ export default rootLayout()
 
 **A variable font is one path.** Write its range, as in `weight: "400 700"`, and the build cuts the font's weight axis to it, so weights you do not use are not downloaded.
 
-**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`, or files of them in `subsetFiles`: a page needing both files shows its first text sooner but downloads a little more in total.
+**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page first fetches Latin and the 1,200 most common Hangul letters, then a file of rarer ones only when it shows one. The files keep their names when your text changes. Letters in `subsetText`, or in the files of `subsetFiles`, join the first file.
 
 **createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
 

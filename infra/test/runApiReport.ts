@@ -1,11 +1,14 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { type ApiName, ApiNames } from "@akanjs/devkit/apiReport/apiNames";
+import { ApiNameUse } from "@akanjs/devkit/apiReport/apiNameUse";
 import { ApiReport } from "@akanjs/devkit/apiReport/apiReport";
 import { type ApiBreak, ApiReportDiff } from "@akanjs/devkit/apiReport/apiReportDiff";
 import { ApiReportPolicy } from "@akanjs/devkit/apiReport/apiReportPolicy";
 
 interface ApiReportArgs {
   check: boolean;
+  names: boolean;
   base: string | null;
 }
 
@@ -13,12 +16,17 @@ interface ApiReportArgs {
  * The public API of the akanjs package, one report per entry point under api-report/akanjs.
  *
  *   bun run api:report                  rewrite the reports from the source
- *   bun run api:report --check          exit 1 when the committed reports differ from what the source declares
+ *   bun run api:report --check          exit 1 when the committed reports differ from what the source declares, or
+ *                                       mark a name `@internal` that an app author can meet
+ *   bun run api:report --names          list the exports that no page or guide names, no app, library or scaffold
+ *                                       here writes, no public name states, and no `@internal` marks
  *   bun run api:report --base <ref>     exit 1 when an export was removed or changed since <ref> and neither a
  *                                       changeset added since then bumps akanjs by minor or major nor the branch
  *                                       releases such a version of it (also --base=<ref>). A change that removes no
  *                                       export passes under a patch whose changeset has an `API-compatible:` line,
- *                                       and any change under a patch whose changeset has an `API-breaking:` line
+ *                                       and any change under a patch whose changeset has an `API-breaking:` line.
+ *                                       A changed `@internal` name needs neither. A new name the list above would
+ *                                       hold exits 1 too
  */
 class ApiReportRun {
   static readonly #root = path.resolve(import.meta.dir, "../..");
@@ -34,10 +42,12 @@ class ApiReportRun {
   async run(args: string[]) {
     const options = ApiReportRun.#optionsOf(args);
     if (typeof options === "string") {
-      console.info(`[api-report] ${options} Run it with no flag, --check, or --base <ref>.`);
+      console.info(`[api-report] ${options} Run it with no flag, --check, --names, or --base <ref>.`);
       return 1;
     }
-    if (options.base !== null) return await this.#checkPolicy(options.base);
+    if (options.names) return await this.#listNames();
+    if (options.base !== null)
+      return Math.max(await this.#checkPolicy(options.base), await this.#checkNewNames(options.base));
     const startedAt = performance.now();
     const generated = await ApiReport.generate(path.join(ApiReportRun.#root, "pkgs", ApiReportRun.#packageName));
     const committed = await ApiReportRun.#policy.readReports();
@@ -47,7 +57,7 @@ class ApiReportRun {
     if (options.check) {
       if (!ApiReportDiff.hasDrift(drift)) {
         console.info(`[api-report] ${generated.size} reports match the source (${elapsed})`);
-        return 0;
+        return await this.#checkMarks(generated);
       }
       for (const file of [...drift.changed, ...drift.added, ...drift.removed])
         console.info(`[api-report] differs: ${reportDir}/${file}`);
@@ -66,17 +76,20 @@ class ApiReportRun {
 
   static #optionsOf(args: string[]): ApiReportArgs | string {
     let check = false;
+    let names = false;
     let base: string | null = null;
     for (let idx = 0; idx < args.length; idx++) {
       const arg = args[idx] ?? "";
       if (arg === "--check") check = true;
+      else if (arg === "--names") names = true;
       else if (arg === "--base" || arg.startsWith("--base=")) {
         base = arg === "--base" ? (args[++idx] ?? "") : arg.slice("--base=".length);
         if (!base || base.startsWith("-")) return "--base takes a git ref, such as origin/main.";
       } else return `Unknown argument: ${arg}.`;
     }
-    if (check && base !== null) return "--check and --base cannot be combined.";
-    return { check, base };
+    if ([check, names, base !== null].filter(Boolean).length > 1)
+      return "--check, --names and --base cannot be combined.";
+    return { check, names, base };
   }
 
   async #checkPolicy(base: string) {
@@ -99,6 +112,40 @@ class ApiReportRun {
             `This branch releases akanjs ${verdict.released}, and its changelog entry holds the upgrade notes.`;
     ApiReportRun.#printBreaks(verdict.breaks, allowed || ApiReportRun.#rule);
     return allowed ? 0 : 1;
+  }
+
+  async #listNames() {
+    const use = await ApiNameUse.read(ApiReportRun.#root, ApiReportRun.#packageName);
+    const names = new ApiNames(await ApiReportRun.#policy.readReports()).unexplained(use);
+    ApiReportRun.#printNames(names);
+    console.info(`[api-report] ${names.length} exports are neither marked @internal nor explained`);
+    return 0;
+  }
+
+  async #checkMarks(reports: ReadonlyMap<string, string>) {
+    const use = await ApiNameUse.read(ApiReportRun.#root, ApiReportRun.#packageName);
+    const conflicts = new ApiNames(reports).conflicts(use);
+    for (const { report, name, why } of conflicts)
+      console.info(`[api-report] marked @internal, but ${why}: ${name} (${report})`);
+    if (conflicts.length)
+      console.info("[api-report] Take the mark off, or keep the name out of there (pkgs/akanjs/CONTRIBUTING.md).");
+    return conflicts.length ? 1 : 0;
+  }
+
+  async #checkNewNames(base: string) {
+    const use = await ApiNameUse.read(ApiReportRun.#root, ApiReportRun.#packageName);
+    const names = await ApiReportRun.#policy.unexplainedSince(base, use);
+    if (!names?.length) return 0;
+    ApiReportRun.#printNames(names);
+    console.info(
+      "[api-report] New, and nothing says who they are for: name them on a docs page or mark the declaration `/** @internal */` (pkgs/akanjs/CONTRIBUTING.md).",
+    );
+    return 1;
+  }
+
+  static #printNames(names: ApiName[]) {
+    for (const [report, own] of Map.groupBy(names, (name) => name.report))
+      console.info(`[api-report] ${report}: ${own.map(({ name }) => name).join(", ")}`);
   }
 
   static #printBreaks(breaks: ApiBreak[], note: string) {

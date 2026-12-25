@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { isInternalLibDir } from "akanjs/common";
 import { GitRevision } from "./gitRevision";
@@ -10,6 +11,9 @@ export interface IgnoredPath {
   source: string;
 }
 
+//? A check compares with these, so they are committed; `akan.*.json`, a line of older templates, also matches them.
+const recordFiles = ["akan.baseline.json", "akan.budget.json"];
+
 export class IgnoredLayerPaths {
   static async of(workspaceRoot: string, sysRoot: string): Promise<IgnoredPath[]> {
     const sysPath = path.relative(workspaceRoot, sysRoot).split(path.sep).join("/");
@@ -17,16 +21,21 @@ export class IgnoredLayerPaths {
       ...barrelFacetDirs.map(async (facet) => await IgnoredLayerPaths.#sourcesIn(sysRoot, facet)),
       IgnoredLayerPaths.#modulesOf(sysRoot),
       IgnoredLayerPaths.#sourcesUnder(sysRoot, "page"),
+      recordFiles.filter((filename) => existsSync(path.join(sysRoot, filename))),
     ]);
     const paths = candidates.flat().map((candidate) => `${sysPath}/${candidate}`);
     if (!paths.length) return [];
-    const ignored = await IgnoredLayerPaths.#ignoredAmong(workspaceRoot, paths);
+    const ignored = await IgnoredLayerPaths.among(workspaceRoot, paths);
     return ignored.filter(({ path: file }) => !ignored.some(({ path: dir }) => file !== dir && file.startsWith(dir)));
   }
 
   static hintOf({ path: ignored, pattern, source }: IgnoredPath) {
     const literal = ignored.replace(/[\\[\]*?]/g, "\\$&");
-    return `${ignored} is ignored by git (the pattern ${pattern} in ${source}), so it is never committed and is missing from every other checkout; rename it, or add !/${literal} as a line of its own at the end of .gitignore`;
+    const record = recordFiles.find((filename) => path.posix.basename(ignored) === filename);
+    const remedy = record
+      ? `add !${record} as a line of its own at the end of .gitignore, and commit both`
+      : `rename it, or add !/${literal} as a line of its own at the end of .gitignore`;
+    return `${ignored} is ignored by git (the pattern ${pattern} in ${source}), so it is never committed and is missing from every other checkout; ${remedy}`;
   }
 
   static async #sourcesIn(sysRoot: string, folder: string) {
@@ -70,7 +79,7 @@ export class IgnoredLayerPaths {
 
   //? `git check-ignore` exits 1 when nothing is ignored and 128 outside a git repository: neither is a failure here.
   //? With `-v` it also lists a file that a `!` line brought back.
-  static async #ignoredAmong(workspaceRoot: string, candidates: string[]): Promise<IgnoredPath[]> {
+  static async among(workspaceRoot: string, candidates: string[]): Promise<IgnoredPath[]> {
     try {
       const proc = Bun.spawn(GitRevision.argv(["check-ignore", "-v", "-z", "--stdin"]), {
         cwd: workspaceRoot,

@@ -2,7 +2,7 @@
 import { type DataAction, type DataColumn, usePage } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { type ReactNode, useEffect } from "react";
+import { type MouseEvent, type ReactNode, useEffect } from "react";
 
 import { Loading } from "../Loading";
 import { Model } from "../Model";
@@ -13,6 +13,9 @@ import { Action, convToAntdColumn } from "./Item";
 import DataPagination from "./Pagination";
 import SliceEditModal from "./SliceEditModal";
 import { useSliceList } from "./useSliceList";
+
+// React hands a click in an action's confirmation, portalled out of the table, up to the row as well.
+const keepFromRow = (event: MouseEvent) => event.stopPropagation();
 
 interface TableListProps<
   _T extends string,
@@ -69,17 +72,20 @@ export default function TableList<
       render: (value, model: Light, idx: number) => (
         <div key={`${model.id}-${idx}`} className="flex items-center">
           <div className="mr-2">{firstCol.render ? firstCol.render(value, model) : value}</div>
-          {actions &&
-            (typeof actions === "function" ? actions(model, idx) : actions)
-              .filter((action) => typeof action === "string")
-              .map((action, idx) => (
-                <Action
-                  key={`${model.id}-${action as unknown as string}`}
-                  model={model}
-                  action={action}
-                  slice={slice}
-                />
-              ))}
+          {actions ? (
+            <div className="contents" onClick={keepFromRow}>
+              {(typeof actions === "function" ? actions(model, idx) : actions)
+                .filter((action) => typeof action === "string")
+                .map((action) => (
+                  <Action
+                    key={`${model.id}-${action as unknown as string}`}
+                    model={model}
+                    action={action}
+                    slice={slice}
+                  />
+                ))}
+            </div>
+          ) : null}
         </div>
       ),
     },
@@ -97,7 +103,7 @@ export default function TableList<
             dataIndex: "id",
             title: l("base.actions"),
             render: (_: any, model: Light, idx: number) => (
-              <div className="flex gap-1">
+              <div className="flex gap-1" onClick={keepFromRow}>
                 {(typeof actions === "function" ? actions(model, idx) : actions)
                   .filter((action) => typeof action !== "string")
                   .map((action, idx) => (

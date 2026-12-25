@@ -1,9 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { interpolateTranslation } from "./interpolateTranslation";
 
+const nbsp = "\u00a0";
+
 describe("interpolateTranslation", () => {
   test("returns the message untouched when no data is given", () => {
     expect(interpolateTranslation("Hello {name}", undefined)).toBe("Hello {name}");
+    expect(interpolateTranslation("{n, plural, one {# item} other {# items}}", undefined, "en")).toBe(
+      "{n, plural, one {# item} other {# items}}",
+    );
   });
 
   test("fills every placeholder the data names", () => {
@@ -25,5 +30,76 @@ describe("interpolateTranslation", () => {
   test("stays linear on a run of braces nothing closes", () => {
     const message = `}${"{".repeat(100_000)}`;
     expect(interpolateTranslation(message, { name: "Ada" })).toBe(message);
+    const unclosed = "{a, plural, other { {} ".repeat(10_000);
+    expect(interpolateTranslation(unclosed, { a: 1 })).toBe(unclosed);
+    const broken = `${"{a, plural, one {{} ".repeat(1_000)}${"} two}".repeat(1_000)}`;
+    expect(interpolateTranslation(broken, { a: 1 })).toBe(broken);
+  });
+
+  const items: { [lang: string]: string } = {
+    en: "{n, plural, =0 {no items} one {# item} other {# items}}",
+    ko: "{n, plural, =0 {항목 없음} other {#개}}",
+    ru: "{n, plural, one {# товар} few {# товара} many {# товаров} other {# товара}}",
+    pl: "{n, plural, one {# plik} few {# pliki} many {# plików} other {# pliku}}",
+    ar: "{n, plural, zero {لا شيء} one {واحد} two {اثنان} few {# قليل} many {# كثير} other {# آخر}}",
+    zhChs: "{n, plural, =0 {没有} other {# 项}}",
+  };
+  test.each([
+    ["en", ["no items", "1 item", "2 items", "5 items", "21 items", "1.5 items"]],
+    ["ko", ["항목 없음", "1개", "2개", "5개", "21개", "1.5개"]],
+    ["ru", ["0 товаров", "1 товар", "2 товара", "5 товаров", "21 товар", "1,5 товара"]],
+    ["pl", ["0 plików", "1 plik", "2 pliki", "5 plików", "21 plików", "1,5 pliku"]],
+    ["ar", ["لا شيء", "واحد", "اثنان", "5 قليل", "21 كثير", "1.5 آخر"]],
+    ["zhChs", ["没有", "1 项", "2 项", "5 项", "21 项", "1.5 项"]],
+  ])("counts by the rules of %s", (lang, shown) => {
+    expect([0, 1, 2, 5, 21, 1.5].map((n) => interpolateTranslation(items[lang] ?? "", { n }, lang))).toEqual(shown);
+  });
+
+  test("writes a number with the separators of the language, and an unknown language as English", () => {
+    const price = (lang?: string) => interpolateTranslation("{n, number}", { n: 1234567.891 }, lang);
+    expect([price(), price("en"), price("zhChs"), price("no locale!"), price("xx")]).toEqual(
+      Array(5).fill("1,234,567.891"),
+    );
+    expect([price("ru"), price("de")]).toEqual([`1${nbsp}234${nbsp}567,891`, "1.234.567,891"]);
+    expect(interpolateTranslation("{n}", { n: 1234567.891 }, "de")).toBe("1234567.891");
+  });
+
+  test("a form holds other placeholders and other counts, and `#` is the count around it", () => {
+    const text =
+      "{n, plural, one {{name} sent # of {max, number}} other {# from {name}: {m, plural, one {# file} other {# files}}, # in all}}";
+    expect(interpolateTranslation(text, { n: 1, name: "A#", max: 2000 })).toBe("A# sent 1 of 2,000");
+    expect(interpolateTranslation(text, { n: 1200, name: "Ada", m: 1 })).toBe("1,200 from Ada: 1 file, 1,200 in all");
+    expect(interpolateTranslation(text, { n: 2, name: "Ada" })).toBe(
+      "2 from Ada: {m, plural, one {# file} other {# files}}, 2 in all",
+    );
+    expect(interpolateTranslation("#{n} of {n, plural, other {#}}", { n: 3 })).toBe("#3 of 3");
+  });
+
+  test("a count given as text counts, and one that is no number takes `other`", () => {
+    const text = "{n, plural, =1 {one} one {# item} other {# items}}, {n, number}";
+    expect(interpolateTranslation(text, { n: "1" })).toBe("one, 1");
+    expect(interpolateTranslation(text, { n: "1.2k" })).toBe("1.2k items, 1.2k");
+    expect(interpolateTranslation(text, { n: "" })).toBe(" items, ");
+    expect(interpolateTranslation(text, { n: null })).toBe("null items, null");
+    expect(interpolateTranslation(text, { n: Number.NaN })).toBe("NaN items, NaN");
+  });
+
+  test.each([
+    "{n, plural, one {# item}}",
+    "{n, plural, one {# item} other {# items}",
+    "{n, plural, one {# item} other # items}",
+    "{n, plural, one {a} one {b} other {c}}",
+    "{n, plural, offset:1 one {a} other {b}}",
+    "{n, plural}",
+    "{n, number, percent}",
+    "{n, date, short}",
+    "{ id, name, args }",
+    "{{n, plural, other {x}}}",
+  ])("shows what it cannot read as written: %s", (text) => {
+    expect(interpolateTranslation(`a ${text} b {n}`, { n: 1, id: 1 })).toBe(`a ${text} b 1`);
+  });
+
+  test("an apostrophe is an apostrophe", () => {
+    expect(interpolateTranslation("It's '{n, plural, other {#'s}}'", { n: 2 })).toBe("It's '2's'");
   });
 });

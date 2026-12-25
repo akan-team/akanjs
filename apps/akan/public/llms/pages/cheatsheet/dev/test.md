@@ -12,6 +12,7 @@
 - Spec File: Building Fixtures (#helper)
 - Test File: Writing Assertions (#test-file)
 - Outside Services (#outside-services)
+- Components And Stores (#components)
 - What To Test (#targets)
 - Command (#command)
 - Tips (#tips)
@@ -246,6 +247,75 @@ it("refunds through the provider", async () => {
 - Localhost stays open. — So do this machine's own interface addresses and the hosts of `AKAN_TEST_REDIS_URL` and `AKAN_TEST_POSTGRES_URL`. A private key is swapped for a fresh key of its kind, so a client that parses it at boot still starts.
 
 - A test gives its own fixtures. — A password the test also types, kept in `env.server.testing.ts`, is swapped like any other, so signing in with it fails. Give it with `configureSignalTest({ env })`, as the shared library's root admin spec does.
+
+### Components And Stores
+
+Name a test `*.ui.test.tsx` to draw a component with your app's store and texts, and answer its endpoints yourself. No server starts and nothing reaches a network.
+
+What
+
+- Component: A `*.ui.test.tsx` beside it, with `mount` from `akanjs/test/ui`.
+
+- Store action: The same file and `mount(null, { answers })`, then `await st.do.startTask(id)` and `st.get()`.
+
+- Page: `akan preview <app> <path>`: a page needs its server, and only a browser knows its layout.
+
+The page is drawn on happy-dom. Install it once, in the workspace root:
+
+**Terminal**
+
+```bash
+bun add -d @happy-dom/global-registrator
+```
+
+**apps/myapp/lib/task/Task.Util.ui.test.tsx**
+
+```ts
+import { expect, test } from "bun:test";
+import { mount } from "akanjs/test/ui";
+import { Err } from "../dict";
+import * as Task from "./Task.Util";
+
+test("a task that cannot start says why", async () => {
+  const screen = await mount(<Task.Start taskId="t1" />, {
+    answers: {
+      startTask: () => {
+        throw new Err("task.error.cannotStartFromNonTodo");
+      },
+    },
+  });
+  await screen.press(screen.byRole("button", "Start"));
+
+  expect(screen.messages()).toEqual(["Task can only start from todo status"]);
+  expect(screen.calls("startTask")).toEqual([["t1"]]);
+});
+```
+
+What mount takes
+
+- answers ({ [endpoint]: value | (...args) => value }): What each endpoint answers; a function may throw an `Err`. A call you did not name fails the test by name.
+
+- state (object): Store state to start from, over the store's own start.
+
+- lang (string): Default: the app's `i18n.defaultLocale`.
+
+- path (string, default /): The address, without its locale, such as `/task?status=todo`.
+
+What the screen does
+
+Method
+
+- byRole, allByRole, byText: Find as a person does, by role and name. A miss lists what is on the screen.
+
+- press, type, key: Act, and wait until React and the answers have come to rest.
+
+- messages(), calls(name): The toasts shown now, and the arguments of each call an endpoint got.
+
+- waitFor(read), settle(): Wait for something on a timer, and draw what a fake clock or a held answer has changed.
+
+- rerender(node), unmount(): Draw again with other props, or take it away early. After each test that happens by itself.
+
+Each test starts with a clean page, store, session and storage; a value a module keeps in its own variable stays. An answer built with `sampleOf(cnst.Task)` is sent as the server would send it. Layout, colours, animation and scrolling are not computed here.
 
 ### What To Test
 

@@ -438,7 +438,7 @@ Method
 
 - init<Model><Suffix>(...args, initForm?): Loads the list for these query args. Skips the request if that query is loaded.
 
-- refresh<Model><Suffix>(initForm?): Refetches the current list from the server.
+- refresh<Model><Suffix>(initForm?): Refetches the current list and its insight. Without `.live()`, call it after a write that changes a counter other than `count`.
 
 - select<Model><Suffix>(light | light[], { refresh?, remove? }): Adds to the selection; `refresh` replaces it, `remove` takes rows out.
 

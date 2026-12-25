@@ -56,6 +56,8 @@ Run these in order from the workspace root. The two commits keep the repair's ed
 ```bash
 bun upgrade
 akan update
+akan update-library util
+akan update-library shared
 akan repair lint
 git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
 
@@ -70,6 +72,8 @@ akan agent install
 Step
 
 - akan update: Moves the CLI, the Akan.js packages and `@types/bun` up.
+
+- akan update-library <lib>: Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.
 
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
@@ -265,6 +269,8 @@ What changed
 
 - Uploaded pictures: Stored without the place they were taken. `upload: { keepPhotoPlace: true }` keeps it.
 
+- A sign-in address: New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.
+
 - A query with retry: Each try gets 15 seconds. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one.
 
 - <Image width>: Never offered wider than the screen. One that scrolls sideways names its size: `sizes="1600px"`.
@@ -272,6 +278,10 @@ What changed
 - The page cache: A visitor with only analytics cookies is served from it. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off` undoes that.
 
 - An outside service's refusal: Let past an endpoint, `RestClient`'s error answers 502, not its 401 or 404. What your code catches is the same.
+
+Names marked @internal
+
+`akanjs` also exports names only the framework itself needs. Your editor now shows `@internal` when you point at one. They still work, but a patch may change one and a major may drop it. If your app needs one, open an issue, so that it gets a page instead.
 
 ### Verify
 

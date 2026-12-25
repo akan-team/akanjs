@@ -23,9 +23,6 @@ const fcmMaxBytes = 4_096;
 
 const webTtlSec = 86_400;
 
-// FCM answers with one of these when the device has uninstalled the app or cleared its site data.
-const goneTokenCodes = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"];
-
 // FCM v1 sends this for a bad token and a bad payload alike: only a batch that also succeeded blames the token.
 const ambiguousTokenCode = "messaging/invalid-argument";
 
@@ -63,7 +60,8 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     responses.forEach(({ error }, idx) => {
       if (!error) return;
       const token = batch[idx];
-      const isGone = goneTokenCodes.includes(error.code) || (isPayloadAccepted && error.code === ambiguousTokenCode);
+      const isGone =
+        FcmClient.goneCodes.includes(error.code) || (isPayloadAccepted && error.code === ambiguousTokenCode);
       if (token && isGone) goneTokens.push(token);
       else failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
     });

@@ -73,12 +73,15 @@ export interface NativeEvent {
     [key: string]: unknown;
 }
 
+/** @internal */
 export declare function createPageVeto<D extends object = Record<never, never>>(ackTimeout?: number): PageVeto<D>;
 
 export declare function defineDesktopPlugin<Api, Events = Record<never, never>>(plugin: DesktopPlugin<Api, Events>): DesktopPlugin<Api, Events>;
 
+/** @internal */
 export declare function externalOpenAllowed(now?: number): boolean;
 
+/** @internal */
 export declare function mimeFor(name: string): string;
 ```
 
@@ -99,6 +102,7 @@ interface AppInfo {
     name: string;
     version: string;
     build?: number;
+    packagedAs?: "deb";
 }
 
 interface BridgeErrorBody {
@@ -133,6 +137,8 @@ interface DesktopServerStatus {
     readonly ready: Promise<boolean>;
     readonly state: DesktopServerState;
     onState(listener: (state: DesktopServerState) => void): () => void;
+    readonly session: string;
+    takeBack(session: string | undefined): Promise<boolean>;
 }
 
 interface DesktopSpawnOptions {

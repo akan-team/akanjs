@@ -463,6 +463,32 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.count({})).toBe(1);
     });
 
+    test("check counts the rows without a required field, with null in it, and removed ones", async () => {
+      const { driver } = await open();
+      const run = async () =>
+        await MigrationCommand.run(
+          new MigrationRunner([], { database: driver.database }),
+          MigrationCommand.parse(["check"]),
+        );
+      expect(await run()).toEqual({ ok: true, action: "check", fields: [] });
+
+      const rows = await createModelTable(driver, searchConfDatabase.refName);
+      await seed(rows, [["a1", { headline: "whole" }]]);
+      expect(await run()).toEqual({ ok: true, action: "check", fields: [] });
+
+      await seed(rows, [
+        ["a2", { title: "an earlier name" }],
+        ["a3", { headline: null }],
+        ["a4", {}, T0],
+      ]);
+      expect(await run()).toEqual({
+        ok: true,
+        action: "check",
+        fields: [{ table: "searchConf", field: "headline", missing: 3, rows: 4 }],
+      });
+      expect(driver.database.stores()).toEqual([]);
+    });
+
     test("indexes lists what the boot kept of an earlier release's indexes, and prune-indexes drops it", async () => {
       const { driver, runnerOf } = await open();
       const earlier = driver.database.getStore(

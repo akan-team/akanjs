@@ -81,6 +81,14 @@ export default page()
         }),
       },
       {
+        kind: "HTTPRoute",
+        name: "app-route",
+        desc: l.trans({
+          en: "Only with `httpRoute.parentRefs`: connects the same domains to a Gateway.",
+          ko: "`httpRoute.parentRefs`를 적었을 때만 만들며, 같은 도메인을 Gateway에 연결합니다.",
+        }),
+      },
+      {
         kind: "PersistentVolumeClaim",
         name: "sqlite-data",
         desc: l.trans({
@@ -225,6 +233,15 @@ export default page()
         }),
       },
       {
+        key: "ingress.enabled",
+        type: "boolean",
+        default: "true",
+        desc: l.trans({
+          en: "`false` renders no Ingress, once an HTTPRoute or a route of your own carries the traffic.",
+          ko: "`false`면 Ingress를 만들지 않습니다. HTTPRoute나 직접 만든 경로로 요청을 받을 때 씁니다.",
+        }),
+      },
+      {
         key: "ingress.className",
         type: "string",
         default: "nginx",
@@ -247,8 +264,8 @@ export default page()
         type: "string",
         default: "128m",
         desc: l.trans({
-          en: 'The largest request body the Ingress passes on, the server\'s own upload limit. Raise it together with `AKAN_MAX_UPLOAD_BODY`; `"0"` passes any size.',
-          ko: 'Ingress가 넘겨주는 가장 큰 요청 본문으로, 서버의 업로드 한도와 같습니다. `AKAN_MAX_UPLOAD_BODY`와 함께 올리며, `"0"`이면 크기를 따지지 않습니다.',
+          en: 'The largest request body ingress-nginx passes on, the server\'s own upload limit. Raise it together with `AKAN_MAX_UPLOAD_BODY`; `"0"` passes any size.',
+          ko: 'ingress-nginx가 넘겨주는 가장 큰 요청 본문으로, 서버의 업로드 한도와 같습니다. `AKAN_MAX_UPLOAD_BODY`와 함께 올리며, `"0"`이면 크기를 따지지 않습니다.',
         }),
       },
       {
@@ -258,6 +275,15 @@ export default page()
         desc: l.trans({
           en: "Off, the app answers CORS itself: its native shells and the origins in `option.setCrossSite({ allowedOrigins })`, and `Access-Control-Allow-Origin: *` on fonts only. `true` has ingress-nginx answer every preflight and add that header to every response.",
           ko: "끄면 앱이 직접 CORS에 답합니다. 네이티브 셸과 `option.setCrossSite({ allowedOrigins })`에 적은 origin이 대상이고, `Access-Control-Allow-Origin: *`는 폰트에만 붙습니다. `true`면 ingress-nginx가 모든 preflight에 답하고 모든 응답에 그 헤더를 붙입니다.",
+        }),
+      },
+      {
+        key: "httpRoute.parentRefs",
+        type: "{ name: string; namespace?: string; sectionName?: string }[]",
+        default: "[]",
+        desc: l.trans({
+          en: "The Gateways an HTTPRoute with every host of the app attaches to. Empty renders none.",
+          ko: "앱의 모든 호스트를 담은 HTTPRoute를 연결할 Gateway입니다. 비어 있으면 만들지 않습니다.",
         }),
       },
       {
@@ -598,15 +624,21 @@ mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app`}
               {l.trans({
                 en: (
                   <span>
-                    As it comes, the chart expects a default StorageClass, ingress-nginx, and cert-manager with a
-                    ClusterIssuer called <code>letsencrypt-prod</code>. Point{" "}
+                    As it comes, the chart expects a default StorageClass, ingress-nginx (or{" "}
+                    <Link href="#values" className="text-primary">
+                      another controller
+                    </Link>{" "}
+                    you name), and cert-manager with a ClusterIssuer called <code>letsencrypt-prod</code>. Point{" "}
                     <code>{"<appName>-<branch>.<serveDomain>"}</code> at the Ingress in your DNS.
                   </span>
                 ),
                 ko: (
                   <span>
-                    chart는 클러스터에 기본 StorageClass와 ingress-nginx, 그리고 <code>letsencrypt-prod</code>라는
-                    ClusterIssuer를 둔 cert-manager가 있다고 봅니다. DNS에서{" "}
+                    chart는 클러스터에 기본 StorageClass와 ingress-nginx(또는 직접 적은{" "}
+                    <Link href="#values" className="text-primary">
+                      다른 컨트롤러
+                    </Link>
+                    ), 그리고 <code>letsencrypt-prod</code>라는 ClusterIssuer를 둔 cert-manager가 있다고 봅니다. DNS에서{" "}
                     <code>{"<appName>-<branch>.<serveDomain>"}</code>이 Ingress를 가리키게 합니다.
                   </span>
                 ),
@@ -1242,6 +1274,78 @@ volumePermissions: { enabled: false }`}
                 ),
               })}
             </Docs.Alert>
+
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Another ingress controller", ko: "다른 ingress 컨트롤러" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    ingress-nginx was archived in March 2026 and gets no more security fixes. Give a new cluster a
+                    maintained controller, such as Traefik, and name its class. The body limit and the sticky cookie are
+                    ingress-nginx's own annotations: write that controller's in <code>ingress.annotations</code> if you
+                    need them.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    ingress-nginx는 2026년 3월에 보관 처리되어 보안 수정이 더 나오지 않습니다. 새 클러스터에는
+                    Traefik처럼 관리되는 컨트롤러를 두고 그 클래스를 적습니다. 본문 크기 제한과 sticky 쿠키는
+                    ingress-nginx의 annotation이므로, 필요하면 그 컨트롤러의 것을 <code>ingress.annotations</code>에
+                    적습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="infra/app/values/_common-values.yaml"
+              language="yaml"
+              code={`ingress:
+  className: traefik`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    With the Gateway API, name the Gateway instead. Its listener holds the TLS certificate and has to
+                    admit routes from the app's namespace.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    Gateway API를 쓴다면 대신 Gateway를 적습니다. TLS 인증서는 그 Gateway의 listener가 갖고, listener는
+                    앱의 네임스페이스에서 오는 route를 허용해야 합니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="infra/app/values/_common-values.yaml"
+              language="yaml"
+              code={`httpRoute:
+  parentRefs:
+    - name: public
+      namespace: gateway`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The HTTPRoute comes beside the Ingress, so a running app can move without an outage: deploy, point
+                    your DNS at the Gateway, then set <code>ingress.enabled: false</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    HTTPRoute는 Ingress 옆에 함께 생기므로 운영 중인 앱도 중단 없이 옮길 수 있습니다. 배포한 뒤 DNS를
+                    Gateway로 돌리고, 그다음 <code>ingress.enabled: false</code>로 둡니다.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

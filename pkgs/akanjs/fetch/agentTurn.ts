@@ -15,6 +15,7 @@ export class AgentTurn extends via((field) => ({
   }
 }
 
+/** @internal */
 export const agentTurnConstant = ConstantRegistry.buildScalar(
   "agentTurn" as const,
   AgentTurn,

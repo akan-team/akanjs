@@ -189,6 +189,8 @@ lib/
 ├── _payment/         # service module
 │   └── payment.abstract.md
 ├── _notification/    # service module
+├── __locale/
+│   └── ja.json       # the texts of one more language
 └── __scalar/
     ├── address/
     └── money/
@@ -200,6 +202,8 @@ Use this for nouns your business owns and saves. Keep model.abstract.md here for
 Use this for actions, workflows, or integrations. The folder keeps the underscore, but the abstract file drops it, such as lib/_payment/payment.abstract.md.
 
 Use this for reusable value shapes shared by models. Keep scalar.abstract.md here when validation meaning or reuse rules need explanation.
+
+Use this for a language the dictionaries do not write, or to reword a text of a library. An app has it; a library does not.
 
 A simple rule of thumb: if you can say 'this is a thing we store', use lib/<model>/. If you can say 'this is something we do', use lib/_<service>/.
 

@@ -164,6 +164,13 @@ export interface DesktopServerStatus {
   readonly state: DesktopServerState;
   /** Every later change of `state`. Returns an unsubscribe function. */
   onState(listener: (state: DesktopServerState) => void): () => void;
+  /** What a migration of its server is recorded under: this run of the app, or the run it was asked to take back. */
+  readonly session: string;
+  /**
+   * For an app whose server migrates (desktop.server.migrate): ends the server for good and puts back the database as
+   * it was before run `session` migrated it. False when that run migrated nothing, or the app's server never migrates.
+   */
+  takeBack(session: string | undefined): Promise<boolean>;
 }
 
 /** Which page load ended. `id` is "" for a page that sends no document id (v1 callers, tests). */
@@ -282,6 +289,7 @@ export function linkClaimed(url: string): boolean {
 let limitOpens = true;
 /** The shell's own counter (akan_native_external_open_allowed), which the page's links use too. */
 let shellLimiter: (() => boolean) | null = null;
+/** @internal */
 export function externalOpenAllowed(now = performance.now()): boolean {
   if (!limitOpens) return true;
   if (shellLimiter) return shellLimiter();

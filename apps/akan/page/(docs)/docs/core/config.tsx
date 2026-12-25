@@ -378,6 +378,13 @@ const nativeFields = [
     ko: "iOS·데스크톱처럼 소리 있는 미디어가 터치 없이 재생됩니다.",
   },
   {
+    key: "android.targetSdk",
+    type: "36 | 37",
+    default: "36",
+    en: "The Android version whose rules the app follows. Keep 36 if a page calls a server on the local network.",
+    ko: "앱이 따르는 Android 버전의 규칙입니다. 로컬 네트워크의 서버를 부르는 앱은 36으로 둡니다.",
+  },
+  {
     key: "android.manifest",
     type: "string[]",
     en: "XML added at the <manifest> level, with the applicationId placeholder filled in.",
@@ -403,7 +410,7 @@ const nativeFields = [
   },
   {
     key: "desktop.server",
-    type: "boolean | { omit?, profile?, modules?, env?, restart?, watchdog? }",
+    type: "boolean | { omit?, profile?, modules?, env?, restart?, watchdog?, migrate? }",
     default: "false",
     en: "Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.",
     ko: "앱의 서버를 loopback으로 싣고, 페이지는 그 서버만 부릅니다. 켜고 끄려면 다시 설치해야 합니다. 객체로 주면 아래 키대로 바꿔서 싣습니다.",
@@ -447,6 +454,13 @@ const nativeFields = [
     ko: "intervalMs(10000)마다 서버의 health route에 묻고, failures(3)번 답이 없으면 서버를 다시 띄웁니다.",
   },
   {
+    key: "desktop.server.migrate",
+    type: "boolean | { from: string }",
+    default: "false",
+    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.",
+    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다. 없으면 하나도 돌지 않습니다.",
+  },
+  {
     key: "desktop.recovery",
     type: '"errorPage" | "reload"',
     default: '"errorPage"',
@@ -477,8 +491,8 @@ const nativeFields = [
     key: "desktop.publisher",
     type: "string",
     default: "the app name",
-    en: "Windows: who publishes the app, as the installed app's Publisher and its executable's company name.",
-    ko: "Windows에서 앱을 배포하는 주체이며, 설치된 앱의 게시자와 실행 파일의 회사 이름으로 쓰입니다.",
+    en: "Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.",
+    ko: "앱을 배포하는 주체입니다. Windows에서는 설치된 앱의 게시자와 실행 파일의 회사 이름, .deb에서는 Maintainer입니다.",
   },
   {
     key: "desktop.externalView.allowOrigins",

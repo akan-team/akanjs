@@ -25,6 +25,7 @@ import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
 import { createSecretStore } from "./secretStore.ts";
 import { createDesktopServer, createServerStatus, readServerManifest, type ServerManifest } from "./server.ts";
+import { MIGRATE_ENV_KEY } from "./serverData.ts";
 
 declare const self: Worker;
 
@@ -179,7 +180,7 @@ function windowTracker() {
   return { windows, track, focusOrder: () => focusOrder.filter((w) => windows.has(w)) };
 }
 
-function readServer(resources: string) {
+function readServer(resources: string, dataDir: string) {
   // Read before the plugins' setup, which may ask whether the app carries a server (ctx.server).
   let manifest: ServerManifest | null = null;
   let manifestProblem: unknown;
@@ -188,8 +189,9 @@ function readServer(resources: string) {
   } catch (error) {
     manifestProblem = error;
   }
-  const serverStatus = manifest !== null || manifestProblem !== undefined ? createServerStatus() : null;
-  return { manifest, manifestProblem, serverStatus };
+  const migrates = manifest?.env[MIGRATE_ENV_KEY] ? dataDir : undefined;
+  const serverStatus = manifest !== null || manifestProblem !== undefined ? createServerStatus({ migrates }) : null;
+  return { manifest, manifestProblem, serverStatus, dataDir };
 }
 
 function hostBuiltins(host: {
@@ -487,13 +489,12 @@ function serverStarter(host: {
   lifecycle: Lifecycle;
 }): () => Promise<Record<string, string> | undefined> {
   const { boot, shell, serverAlert, lifecycle } = host;
-  const { manifest, manifestProblem, serverStatus } = host.server;
+  const { manifest, manifestProblem, serverStatus, dataDir } = host.server;
   //? A page of an app that carries a server always gets a loopback URL, even one nothing answers: without it the page
   //? would call the backend its bundle was built for, and a desktop app would read and write another copy's data.
   return async (): Promise<Record<string, string> | undefined> => {
     if (!serverStatus) return undefined;
     const dev = boot.dev === true;
-    const dataDir = serverDataDir(boot.app.id, dev);
     try {
       if (!manifest) throw manifestProblem;
       const server = createDesktopServer({
@@ -501,6 +502,7 @@ function serverStarter(host: {
         dataDir,
         manifest,
         binDir: host.binDir,
+        session: serverStatus.status.session,
         //? A store of its own, never the page's secure-storage one; a debug build's never touches the release app's.
         secrets: createSecretStore({
           service: `${boot.app.id}.akan-native.${dev ? "server-debug" : "server"}-secrets`,
@@ -511,7 +513,7 @@ function serverStarter(host: {
         onGiveUp: serverAlert,
         onState: serverStatus.setState,
       });
-      void server.ready.then(serverStatus.settle);
+      serverStatus.follow(server);
       lifecycle.onQuit(() => server.stop());
       const { url, ready } = await server.start();
       console.info(`[akan-native] server ${ready ? "ready" : "not ready"} on ${url}`);
@@ -588,7 +590,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     windows: async () => appWindows((await shell("window.list")) as { id: number; auxiliary?: boolean }[]),
   });
 
-  const server = readServer(paths.resources);
+  const server = readServer(paths.resources, serverDataDir(boot.app.id, boot.dev === true));
   const dispatcher = createDispatcher(
     plugins,
     {
@@ -661,6 +663,8 @@ export function startHost(plugins: DesktopPlugin[]): void {
       if (typeof launch.exit === "number") return;
       // A cold start by deep link (Windows, Linux); the app plugin keeps it for the page (C2).
       openLinks(process.argv.slice(2));
+      //? A package's own launcher entry names the schemes, and one in the user's folder would hide it.
+      if (boot.app.packagedAs) return;
       registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") }).catch((error) =>
         console.warn("[akan-native] cannot register the deep link schemes", error),
       );

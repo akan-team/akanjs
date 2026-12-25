@@ -1,7 +1,9 @@
 import { AkanError } from "../../base/akanError";
 
+/** @internal */
 export type SecretEnvKind = "string" | "json" | "multiline";
 
+/** @internal */
 export interface SecretEnvEntry {
   name: string;
   kind: SecretEnvKind;
@@ -14,6 +16,7 @@ interface SecretEnvLogger {
 }
 
 //* `akan build` writes these reads in place of the server env file's secret strings, and names them in AKAN_ENV_NAMES.
+/** @internal */
 export class SecretEnv {
   //? Not named for secrets: Docker's build check flags every ENV whose name says secret, and this one holds names only.
   static readonly listKey = "AKAN_ENV_NAMES";

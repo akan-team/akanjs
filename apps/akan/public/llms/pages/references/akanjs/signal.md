@@ -33,7 +33,7 @@ Export
 
 - Public, None, guard: Guards. They run before the handler and decide whether the call may go on.
 
-- Req, Res, Ip, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
+- Req, Res, Ip, CallerApp, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
 
 - middleware, Logging, Timeout: Middleware wraps every endpoint call. The two built-ins are registered by default.
 
@@ -241,6 +241,8 @@ WebSocket — pubsub · message
 
   - Ip: The caller's IP as the nearest proxy recorded it, or `null`.
 
+  - CallerApp: The installed app that calls, `{ platform, version, build }`, or `null` for a browser. It is the app's own word.
+
   - HostContext: What the server hosting this app named for the caller in `admit`, or `null`; a guard reads `HostContext.of(context)`.
 
 - The connection
@@ -312,6 +314,8 @@ An endpoint's `{ cache: <ms> }` is not a middleware. The stored answer is looked
 A write drops the answers it made stale before their TTL. Declare `endpointCache: plug(EndpointCacheControl)` in the service, then `await this.endpointCache.invalidate("bannerListInPublic")` for every answer of the endpoint, plus `bannerInsightInPublic` for a slice's count.
 
 `invalidate("bannerInPublic", [category])` drops the one call with those arguments: pass every declared argument, `null` for an omitted search argument; a slice list carries skip, limit and sort, so drop it with the endpoint-wide form. Every instance sees it at once.
+
+Drop the pages made from those answers after them, with `PageCacheControl` (Caching, Page Cache).
 
 Call Order
 

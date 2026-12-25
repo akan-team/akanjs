@@ -24,6 +24,7 @@ const PLUGINS = [
   "secure-storage",
   "biometric",
   "geolocation",
+  "contact-picker",
   "contacts",
   "local-notifications",
   "splash-screen",
@@ -86,6 +87,8 @@ export default defineConfig({
       ],
     },
   ],
+  // The nightly's `android-37-app` suite targets the next Android with it.
+  android: process.env.SAMPLE_ANDROID_TARGET === "37" ? { targetSdk: 37 } : {},
   deepLinks: {
     schemes: ["akansample"],
   },

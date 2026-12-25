@@ -618,7 +618,7 @@ override async _postRemove(file) {
 
 **Removal runs in a fixed order:** `_preRemove`, the soft remove, `_postRemove`, then cascades. When part of it fails after the soft remove, the rest is still removed and the first error is thrown.
 
-**Call it again to finish.** It removes what is left and throws `NoDocumentError`, as for any document already gone, so what you do after a removal happens once. For all or nothing, wrap the call in `this.transaction`.
+**Call it again to finish.** It removes what is left without running the document's own `_preRemove`, and throws `NoDocumentError`, as for any document already gone, so what you do after a removal happens once. For all or nothing, wrap the call in `this.transaction`.
 
 Here a backup refuses to start twice for the same branch, and a new backup queues its own archive job:
 

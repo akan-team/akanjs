@@ -202,6 +202,34 @@ describe("Compaction.digest", () => {
   test("clips one enormous message instead of letting it fill the digest", () => {
     const digest = Compaction.digest([user("x".repeat(5000))]);
     expect(digest.length).toBeLessThan(1400);
-    expect(digest.endsWith("...")).toBe(true);
+    expect(digest.endsWith("...(cut, 5000 characters in all)")).toBe(true);
+  });
+
+  test("shares a budget above the default over what the messages hold, and cuts nothing that fits", () => {
+    const results = [...Array.from({ length: 10 }, (_, at) => `${at}`.repeat(18_000)), "short"];
+    const messages: ChatMessage[] = results.flatMap((result, at) => [
+      { role: "assistant" as const, toolCalls: [{ id: `c${at}`, name: "read", args: { page: at } }] },
+      { role: "tool" as const, toolResults: [{ id: `c${at}`, name: "read", result }] },
+    ]);
+    const digest = Compaction.digest(messages, 60_000);
+    expect(digest.length).toBeLessThanOrEqual(60_000);
+    expect(digest.length).toBeGreaterThan(59_900);
+    expect(digest).not.toContain("messages omitted");
+    for (let at = 0; at < 10; at += 1) expect(digest).toContain(`${at}`.repeat(5_800));
+    expect(digest.match(/\(cut, 18002 characters in all\)/g)).toHaveLength(10);
+    expect(digest).toContain('[result read: "short"]');
+    const roomy = Compaction.digest(messages, 1_000_000);
+    expect(roomy).not.toContain("(cut, ");
+    expect(roomy.length).toBeLessThan(200_000);
+    expect(Compaction.digest(messages).length).toBeLessThan(6_000);
+  });
+
+  test("gives way in the middle under a larger budget too, once the least of each message no longer fits", () => {
+    const messages = Array.from({ length: 200 }, (_, at) => user(`m${at} ${"y".repeat(2_000)}`));
+    const digest = Compaction.digest(messages, 60_000);
+    expect(digest.length).toBeLessThan(60_100);
+    expect(digest).toContain("user: m0 ");
+    expect(digest).toContain("user: m199 ");
+    expect(digest).toContain("messages omitted");
   });
 });

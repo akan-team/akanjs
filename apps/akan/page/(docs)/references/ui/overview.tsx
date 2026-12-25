@@ -38,7 +38,7 @@ export default page()
       {
         href: "/references/ui/display",
         title: l.trans({ en: "Display", ko: "표시 (Display)" }),
-        components: "Data, RecentTime, Loading, Empty, Table, Pagination, Badge",
+        components: "Data, RecentTime, Time, Loading, Empty, Table, Pagination, Badge",
         desc: l.trans({
           en: "Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.",
           ko: "데이터와 피드백을 보여 줍니다. 관리자 목록, 상대 시각, 로딩·빈 상태, 배지, 표가 있습니다.",
@@ -47,7 +47,7 @@ export default page()
       {
         href: "/references/ui/forms",
         title: l.trans({ en: "Forms", ko: "폼 (Forms)" }),
-        components: "Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button",
+        components: "Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Scanner, Button",
         desc: l.trans({
           en: "Form controls and buttons for templates, filters and admin screens.",
           ko: "템플릿, 필터, 관리자 화면에서 쓰는 폼 컨트롤과 버튼입니다.",
@@ -541,6 +541,13 @@ export default page()
         ko: "스크롤되는 자식을 감싸 당겨서 새로고침을 붙입니다.",
       },
       {
+        name: "Scanner",
+        href: "/references/ui/forms#Scanner",
+        area: forms,
+        en: "The camera in the page, reading barcodes and QR codes. Imported from `akanjs/ui/Barcode`.",
+        ko: "페이지 안의 카메라로 바코드와 QR 코드를 읽습니다. `akanjs/ui/Barcode`에서 가져옵니다.",
+      },
+      {
         name: "ScreenNavigator",
         area: here,
         en: "A swipeable pager across `Screen`s, with `NavbarItem`; `namespace` publishes it to the agent.",
@@ -593,6 +600,13 @@ export default page()
         area: display,
         en: "Draws rows you already have, with columns and an optional pager.",
         ko: "이미 가진 행을 컬럼과 선택적인 페이지 버튼으로 그립니다.",
+      },
+      {
+        name: "Time",
+        href: "/references/ui/display#Time",
+        area: display,
+        en: "A date in the visitor's time zone, or in the one you name.",
+        ko: "날짜를 방문자의 시간대나 지정한 시간대로 보여 줍니다.",
       },
       {
         name: "Toast",
@@ -653,6 +667,13 @@ export default page()
         area: agent,
         en: "Returns a function that puts data a component shows into the draft as an `@` chip.",
         ko: "컴포넌트가 보여 주는 데이터를 `@` 칩으로 입력창에 넣는 함수를 돌려줍니다.",
+      },
+      {
+        name: "useBarcode",
+        href: "/references/ui/forms#Scanner",
+        area: forms,
+        en: "Scans over the whole page, or reads the codes in a picture. Imported from `akanjs/ui/Barcode`.",
+        ko: "전체 화면으로 스캔하거나 그림 속 코드를 읽습니다. `akanjs/ui/Barcode`에서 가져옵니다.",
       },
       {
         name: ["useUiOverride", "useUiRecipe"],

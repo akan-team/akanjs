@@ -1,0 +1,15 @@
+{
+  "id": "store-review",
+  "apiVersion": 1,
+  "methods": ["request"],
+  "events": [],
+  "codegen": true,
+  "web": null,
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "StoreReviewPlugin",
+    "frameworks": ["StoreKit"]
+  },
+  "android": null
+}

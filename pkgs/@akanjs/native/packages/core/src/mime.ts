@@ -3,7 +3,7 @@
 
 import { fileMime } from "./kernel.ts";
 
-/** MIME type from the file name's extension; application/octet-stream when unknown. */
+/** @internal MIME type from the file name's extension; application/octet-stream when unknown. */
 export function mimeFor(name: string): string {
   return fileMime(name);
 }

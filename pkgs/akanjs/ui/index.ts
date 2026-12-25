@@ -143,6 +143,7 @@ export { SelectLanguage } from "./System/SelectLanguage";
 export { DevModeToggle, ThemeToggle } from "./System/ThemeToggle";
 export { Tab } from "./Tab";
 export { Table } from "./Table";
+export { Time, type TimeProps } from "./Time";
 export {
   DefaultToast,
   DefaultToastItem,

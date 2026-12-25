@@ -85,6 +85,7 @@ export class SqlDocumentStore {
   readonly #writes: WriteListeners;
   readonly #lists: ListReader;
   readonly #members: MemberReads;
+  readonly #unique: UniqueKeys;
   #ensured: Promise<void> | null = null;
   static readonly #logger = new Logger("SqlDocumentStore");
 
@@ -133,7 +134,13 @@ export class SqlDocumentStore {
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
     const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
-    const unique = new UniqueKeys({ table: this.table, dialect, declared });
+    const unique = (this.#unique = new UniqueKeys({
+      table: this.table,
+      schema,
+      dialect,
+      declared,
+      compiler: this.compiler,
+    }));
     this.#writer = new DocumentWriter({
       owner,
       store: this,
@@ -256,11 +263,13 @@ export class SqlDocumentStore {
   /** Rows as another database stored them: a taken id is replaced, and no hook runs or field is derived. */
   async importRows(rows: TransferRow[]) {
     const write = async () =>
-      await RowImport.write(
-        this.owner.getConnection(),
-        { name: this.table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
-        rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), this.table) })),
-        { _doc: this.dialect.docValuePlaceholder() },
+      await this.#unique.guard(() =>
+        RowImport.write(
+          this.owner.getConnection(),
+          { name: this.table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
+          rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), this.table) })),
+          { _doc: this.dialect.docValuePlaceholder() },
+        ),
       );
     if (this.owner.transaction) await this.owner.transaction(write);
     else await write();

@@ -317,8 +317,8 @@ keys() · entries() · forEach(fn)`,
       {
         name: "…_TTL",
         desc: l.trans({
-          en: "Seconds an entry is kept: 30, or hours if pages change only on a deploy. `revalidate` can only shorten it.",
-          ko: "항목을 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. `revalidate`는 줄이기만 합니다.",
+          en: "Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` goes first.",
+          ko: "페이지를 보관하는 초이며 기본 30초입니다. 배포할 때만 바뀌는 사이트라면 몇 시간으로 늘립니다. 페이지의 `pageCache.ttl`이 먼저입니다.",
         }),
       },
       {
@@ -740,6 +740,58 @@ keys() · entries() · forEach(fn)`,
               })}
             </div>
             <Docs.Table columns={pageCacheEnvColumns} rows={pageCacheEnvRows} stacked />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Drop a page when its data changes", ko: "데이터가 바뀔 때 페이지 버리기" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in seconds; the tags of a page and its layouts add up.",
+                ko: "페이지에 보관 시간을 직접 적으면 한 시간씩 들고 있다가, 내용을 바꾸는 쓰기가 버리게 할 수 있습니다. `ttl`은 초이며 가장 가까운 값을 쓰고, tag는 페이지와 layout의 것을 모두 합칩니다.",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/page/blog/_index.tsx"
+              code={`export default page()
+  .config({ pageCache: { ttl: 3600, tags: ["blog"] } })
+  .render(async () => {
+    const articles = await fetch.latestArticles({ forwardVisitor: false });
+    return <Article.Zone.Cards articles={articles} />;
+  });`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="apps/blog/lib/article/article.service.ts"
+              code={`export class ArticleService extends serve(db.article, ({ plug }) => ({
+  endpointCache: plug(EndpointCacheControl),
+  pageCache: plug(PageCacheControl),
+})) {
+  async publishArticle(articleId: string) {
+    const article = await this.articleModel.publishArticle(articleId);
+    await this.endpointCache.invalidate("latestArticles");
+    await this.pageCache.invalidate({ tags: ["blog"], paths: [\`/blog/\${article.slug}\`] });
+    return article;
+  }
+}`}
+            />
+            <div>
+              {l.trans({
+                en: "`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` the pages wait for the commit, and stay if it rolls back. `EndpointCacheControl` does not wait: a request in between stores the old answer again, and the new page is made from it. Call both after the commit.",
+                ko: "`PageCacheControl.invalidate`는 모든 서버에서 페이지를 버립니다. 먼저 쓰고, endpoint의 답을 버린 다음, 페이지를 버립니다. `this.transaction()` 안에서 페이지는 커밋을 기다렸다가 버리고, 롤백되면 그대로 둡니다. `EndpointCacheControl`은 기다리지 않아서, 그사이에 온 요청이 옛 답을 다시 저장하고 새 페이지도 그 답으로 만들어집니다. 둘 다 커밋한 뒤에 부릅니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "A path is written without language or base path. It covers every language and everything under it, so `/` is every page.",
+                ko: "경로는 언어와 base path 없이 적습니다. 모든 언어와 그 아래 전부에 적용되므로 `/`는 모든 페이지입니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "It answers `false` when a server could not be told at once: Redis is away, or a script runs apart from the app without Redis. The message is sent when Redis is back, over the channel `<key prefix>ws:pages`, which a Redis ACL must allow. A CDN and the visitor's browser keep their own copies.",
+                ko: "Redis가 끊겼거나, Redis 없이 앱 밖에서 도는 스크립트처럼 바로 알리지 못한 서버가 있으면 `false`로 답합니다. Redis가 돌아오면 그때 `<key prefix>ws:pages` 채널로 보내므로, Redis ACL은 이 채널을 허용해야 합니다. CDN과 방문자의 브라우저는 사본을 따로 가집니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>{l.trans({ en: "What the key holds", ko: "key에 들어가는 것" })}</Docs.SubSubTitle>
             <div>
               {l.trans({

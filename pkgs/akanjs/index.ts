@@ -151,7 +151,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -247,6 +247,8 @@ export interface AkanNativeAndroidConfig {
   push?: NonNullable<AkanNativeConfig["push"]>["android"];
   /** Media plays with sound without a tap first, as it does on iOS and the desktop: a signage screen. */
   autoplay?: boolean;
+  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37 to try the next. */
+  targetSdk?: 36 | 37;
   /** XML at the `<manifest>` level; `${applicationId}` is replaced. */
   manifest?: string[];
   /** XML inside `<application>`. */
@@ -281,6 +283,12 @@ export interface AkanNativeDesktopServerConfig {
   restart?: "forever" | number;
   /** Asks the running server's health route every `intervalMs` (10 s) and restarts it after `failures` (3) missed. */
   watchdog?: boolean | { intervalMs?: number; failures?: number };
+  /**
+   * The server applies the migrations of `script/migration` this computer has not run, before it serves and after a
+   * copy of the database, which an update that is rolled back puts back. Without it none runs there. `true` takes every
+   * migration; `{ from }` records those before that id as applied, for an app that was installed before it had this.
+   */
+  migrate?: boolean | { from: string };
 }
 
 export interface AkanNativeDesktopConfig {
@@ -656,6 +664,7 @@ export interface WorkspaceConfig {
 
 export type AppConfig = AppConfigInput | ((app: AppConfigContext) => AppConfigInput);
 export type LibConfig = LibConfigInput | ((lib: LibConfigContext) => LibConfigInput);
+/** @internal */
 export type AkanConfigFile = object;
 
 export interface FileConventionScanResult {
@@ -684,6 +693,7 @@ export interface FileConventionScanSet {
 }
 export type FileConventionScanSets = { [key in keyof FileConventionScanResult]: FileConventionScanSet };
 
+/** @internal */
 export interface ScanResult {
   name: string;
   type: "app" | "lib";
@@ -696,21 +706,25 @@ export interface ScanResult {
   devDependencies: string[];
 }
 
+/** @internal */
 export interface AppScanResult extends ScanResult {
   akanConfig: AppConfigResult;
   routes: string[];
 }
 
+/** @internal */
 export interface LibScanResult extends ScanResult {
   akanConfig: LibConfigResult;
 }
 
+/** @internal */
 export interface PkgScanResult {
   name: string;
   pkgDeps: string[];
   dependencies: string[];
 }
 
+/** @internal */
 export interface WorkspaceScanResult {
   appNames: string[];
   libNames: string[];
@@ -729,6 +743,10 @@ export interface AppInfo {
   readonly file: FileConventionScanSets;
   /** `script/migration/*.ts` by id, each with its source's sha256. */
   readonly migrations: readonly { id: string; checksum: string }[];
+  /** The texts of `lib/__locale/<lang>.json`, by language and dotted key. */
+  readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** `i18n.defaultLocale` of the app's config. */
+  readonly defaultLocale: string;
   getLibs(): string[];
   getLibInfos(): Map<string, LibInfo>;
   getDatabaseModules(): string[];

@@ -206,7 +206,9 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
     // → [{ key: { status: "done" }, count: 12, sum: { hours: 40 }, min: {}, max: { updatedAt: Dayjs } }, …]
   }
   async tallyByDay(projectId: string) {
-    return await this.Task.group(this.queryInProject(projectId), { day: { of: "createdAt", utcOffset: 540 } });
+    return await this.Task.group(this.queryInProject(projectId), {
+      day: { of: "createdAt", timeZone: "Europe/Paris" },
+    });
     // → [{ day: "2026-01-05", count: 3, … }, …]
   }
   async newestOfEach(projectIds: string[]) {
@@ -216,7 +218,9 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
 }
 ```
 
-**Groups are made by a text, number, boolean or relation.** A date is grouped with `day`, whose `utcOffset` is in minutes: 540 cuts days at midnight in Seoul. Rows without a value form a group whose key is `null`.
+**Groups are made by a text, number, boolean or relation.** Rows without a value form a group whose key is `null`.
+
+**A date is grouped into days with** `day`. A `timeZone` cuts them where its clocks say midnight, on the days they move too. `utcOffset`, in minutes, keeps one offset all year. With neither they are UTC days. TimeZone gives the bounds of a day, week, month or year there.
 
 **Only groups that hold a row come back,** ordered by day and then by key. A status or day with nothing in it is absent, so a chart fills its own gaps.
 
@@ -468,7 +472,7 @@ q.when(false, { user })
 
 - Paths And Raw SQL
 
-  - nested path: A dotted key reaches into a nested object.
+  - nested path: A dotted key reaches into a nested object, a `Map` or a list, where `tags.0` is the first element. In a `Map` of single values, the key may hold dots itself.
 
 **nested path**
 

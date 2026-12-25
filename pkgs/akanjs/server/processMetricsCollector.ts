@@ -51,6 +51,7 @@ class EventLoopLagMonitor {
   }
 }
 
+/** @internal */
 export class ProcessMetricsCollector {
   static readonly #defaultMemoryLogIntervalMs = 60_000;
   static readonly #defaultLagWarnMs = 1_000;

@@ -1126,7 +1126,7 @@ describe("ApplicationRunner", () => {
 
     expect(spawn).not.toHaveBeenCalled();
     expect(printed).toHaveBeenCalledWith(
-      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts.",
+      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts, and one that draws a component beside that component, as <Component>.ui.test.tsx.",
     );
   });
 
