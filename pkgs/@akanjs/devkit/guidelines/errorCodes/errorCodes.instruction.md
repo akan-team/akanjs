@@ -99,6 +99,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `routeNotFound` | 404 | `RscRouteNotFound` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscFetchFailed` | 502 | `RscFetchFailed` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/browser/rscMoveErrors.ts` |
+| `rscWorkerFailed`, `rscWorkerStopped` | set when thrown | `AkanError` | no | yes | `base/akanError.ts` |
 | `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `ssrDevRegistryMissing`, `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
@@ -107,6 +108,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `unixSocketPathTooLong` | 500 | `UnixSocketPathTooLongError` | no | yes | `server/lifecycle/unixSocketPath.ts` |
 | `unstorableValue` | 400 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `unsupportedMediaType` | 415 | `Exception.UnsupportedMediaType` | yes | no | `signal/exception.ts` |
+| `valueTooLong` | 400 | `ValueTooLongError` | yes | yes | `service/valueTooLongError.ts` |
 | `workerNotConnected`, `workerNotDeclared` | 500 | `AppWorkerError` | no | yes | `server/appWorkerError.ts` |
 | set when thrown | set when thrown | `Err` | yes | yes | `common/err.ts` |
 | set when thrown | set when thrown | `Err.BadRequest` | yes | yes | `common/err.ts` |

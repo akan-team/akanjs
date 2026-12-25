@@ -26,8 +26,9 @@ In `libs/shared`:
   not send the person back to the page they left.
 - New options: `signup.oneAccountPerMailbox`, `signup.memberSso`, `signup.codeLimits.hourlyDomainSignups`,
   `nativeSso.primaryHostFor`, `oauth.extraResourcePaths`, `oauth.resolveIssuer` and `oauth.consentSpansTeams`.
-- `FileService.eraseUploadsOf` and `PrivFileService.eraseGroup` delete files with their stored objects, and
-  `readFileStream` reads one too large for memory. A private file keeps the purpose and group it was stored under, and
+- `FileService.eraseUploadsOf`, `PrivFileService.eraseGroup` and `PrivFileService.erasePrivFile` delete files with their
+  stored objects, and the last two the rows as well, so that none still says whose file it was. `readFileStream` reads
+  one too large for memory. A private file keeps the purpose and group it was stored under, and
   `eraseGroup` goes by these. An older file without them is erased only where the group is a document id.
 
 In `libs/util`:

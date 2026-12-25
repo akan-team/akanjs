@@ -4,14 +4,14 @@ interface Dict {
   repoName: string;
 }
 const withBun = (appName: string) => ({
-  quickStart: `Install dependencies, and the \`akan\` CLI at the version of \`akanjs\` this workspace depends on:
+  quickStart: `Install dependencies, and the \`akan\` CLI once per computer:
 
 \`\`\`bash
 bun install
-v="$(bun -e "const p=require('./package.json'),v=p.dependencies?.akanjs??p.devDependencies?.akanjs;if(!v){console.error('package.json lists no akanjs in dependencies or devDependencies');process.exit(1)}console.log(v)")" && bun install -g "@akanjs/cli@$v"
+bun install -g @akanjs/cli
 \`\`\`
 
-A CLI of another major or minor version refuses to write to the workspace; run \`akan update\` to move both.
+A global \`akan\` runs the CLI of the workspace you are in, so one install serves workspaces of any release.
 
 Start the app:
 
