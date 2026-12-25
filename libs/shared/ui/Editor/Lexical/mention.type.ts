@@ -55,4 +55,6 @@ export interface MentionSource {
    * entry opens this instead of scoping the `@` menu. `@` still searches inline.
    */
   Picker?: ComponentType<MentionPickerProps>;
+  /** `false` keeps the source out of the `/` menu, for an app whose records are reached through `@` alone. */
+  showInSlash?: boolean;
 }

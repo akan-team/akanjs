@@ -29,6 +29,14 @@ describe("BundledChunk", () => {
     expect(chunk.preloadTable).toBeNull();
   });
 
+  test("names the files of another bundle it loads with it, however they are imported, and none it opens later", () => {
+    const chunk = read(
+      'import{a}from"./x.js";import{store as A}from"pkg/store";import B,{c}from"react";import*as D from"pkg/view";import"pkg/effect";import{e}from"react";A(B,c,D,e,()=>import("pkg/later"),x.import("no"));',
+    );
+
+    expect(chunk.outside).toEqual(["pkg/effect", "pkg/store", "pkg/view", "react"]);
+  });
+
   test("names the chunk a Windows path loads with its backslashes as they are", () => {
     const chunk = BundledChunk.read(String.raw`import{a}from"akan-chunk:C:\\z\\chunks\\x.js";a();`, (specifier) =>
       specifier.startsWith("akan-chunk:") ? specifier.slice("akan-chunk:".length) : null,

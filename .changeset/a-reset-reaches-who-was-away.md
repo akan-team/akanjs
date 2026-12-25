@@ -11,7 +11,7 @@ Members:
   and none was sent.
 - The button in the password-reset mail opens the sign-in page: the app's host plus `oauth.signinPath`, `/signin` unless
   set. An app whose sign-in page is elsewhere sets that option. `EmailApi.sendPasswordResetMail` takes the address as a
-  fifth argument and draws no button without it.
+  fifth argument. Without it the button opens the host given as the third, and a name in its place draws no button.
 - The id fields ask a phone for the email keyboard and no capital first letter.
 - `updateUser` refuses a nickname of spaces alone, as `setNicknameOfSelf` does.
 - One restriction that cannot be lifted no longer keeps the later ones in place; it is logged and the rest go on.

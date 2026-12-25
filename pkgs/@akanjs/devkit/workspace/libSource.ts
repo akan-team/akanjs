@@ -9,7 +9,7 @@ export interface LibSourceStamp {
   origin: string;
   /** The origin's commit id, or the package version when the origin is a registry. */
   sha: string;
-  /** The akanjs release that commit is; absent for a default branch, and in a stamp written before 4.0.1. */
+  /** The akanjs release that commit is; absent for a default branch, and in a stamp written before 4.0.2. */
   version?: string;
   /** Content hash of the library as installed, so a later edit is detectable without the origin. */
   hash: string;
@@ -104,7 +104,7 @@ export class LibSource {
   async #isAsStamped(stamp: LibSourceStamp, hash: string) {
     if (stamp.hash === hash) return true;
     if (stamp.version) return false;
-    //? Before 4.0.1 a stamp was the hash of the files as they lay on disk, CRLF included, with a baseline git kept.
+    //? Before 4.0.2 a stamp was the hash of the files as they lay on disk, CRLF included, with a baseline git kept.
     const asTheyLay = (content: string) => content;
     const everyFile = () => true;
     const older = await Promise.all([
