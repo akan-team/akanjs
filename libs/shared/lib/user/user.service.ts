@@ -476,15 +476,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     this.leavePreparers ??= [];
     this.leavePreparers.push(prepare);
   }
+  private preparedLeaves?: Set<string>;
   private async prepareLeave(userId: string) {
+    if (this.preparedLeaves?.has(userId)) return;
     for (const prepare of this.leavePreparers ?? []) await prepare(userId);
   }
   //? The survey is written onto the removed row, so a removal a pre-remove hook refuses leaves no answer behind.
   async leave(userId: string, leaveInfo: db.LeaveInfo | null = null) {
     await this.prepareLeave(userId);
-    return await this.removeLeaving(userId, leaveInfo);
-  }
-  private async removeLeaving(userId: string, leaveInfo: db.LeaveInfo | null) {
     const user = await this.removeUser(userId);
     if (!leaveInfo) return user;
     try {
@@ -497,10 +496,16 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   // The device leaves before the row does: a removed row is out of reach of the write that drops it.
   async leaveAndSignout(userId: string, leaveInfo: db.LeaveInfo | null = null, pushDeviceId: string | null = null) {
     await this.prepareLeave(userId);
-    await this.transaction(async () => {
-      if (pushDeviceId) await this.userModel.subNotiDevice(userId, pushDeviceId);
-      await this.removeLeaving(userId, leaveInfo);
-    });
+    this.preparedLeaves ??= new Set();
+    this.preparedLeaves.add(userId);
+    try {
+      await this.transaction(async () => {
+        if (pushDeviceId) await this.userModel.subNotiDevice(userId, pushDeviceId);
+        await this.leave(userId, leaveInfo);
+      });
+    } finally {
+      this.preparedLeaves.delete(userId);
+    }
     return { jwt: "" };
   }
   async addUserRole(userId: string, role: cnst.UserRole["value"]) {

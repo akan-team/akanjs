@@ -14,6 +14,7 @@ import {
   saveRefreshToken,
   saveSignupToken,
   setAppBadge,
+  SignProblemNotes,
 } from "@libs/shared/webkit";
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { type Dayjs, dayjs } from "akanjs/base";
@@ -268,7 +269,10 @@ export class UserStore extends store(sig.user, () => ({
       await run();
       this.set({ signProblem: null });
     } catch (error) {
-      this.set({ signProblem: signProblemOf(step, error) });
+      const signProblem = signProblemOf(step, error);
+      this.set({ signProblem });
+      if (!SignProblemNotes.isShown(step))
+        msg.error(signProblem.key as "user.signFailed", { key: step, data: signProblem.data });
       throw error;
     } finally {
       if (this.get().signBusy === step) this.set({ signBusy: null });

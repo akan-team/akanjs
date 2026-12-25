@@ -794,6 +794,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     accountNotFoundError: ["No account exists.", "존재하지 않는 이메일입니다."],
     noAccountError: ["No account exists. Sign up is needed,", "가입되지 않은 이메일입니다. 회원가입을 먼저 해주세요."],
     wrongPasswordError: ["Wrong password. Please try again.", "비밀번호가 틀렸습니다. 다시 시도해주세요."],
+    accountIdAlreadyExistsError: ["Account ID already exists.", "이미 존재하는 아이디입니다."],
     changeAccountIdLoading: ["Changing Account ID...", "아이디 변경중..."],
     changeAccountIdSuccess: ["Account ID changed successfully.", "아이디가 변경되었습니다."],
     changePasswordLoading: ["Changing Password...", "비밀번호 변경중..."],

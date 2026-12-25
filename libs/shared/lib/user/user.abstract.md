@@ -139,7 +139,8 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   another lib's pre-remove hook refuses the removal, neither the survey nor a departure is kept. Writing the survey is best
   effort: a failure is logged and the departure still answers as done. `leaveAndSignoutSelf` takes the device's push token off
   before the removal (no write reaches a removed row) and answers with the session cookies cleared. What another lib must
-  finish first (`useLeavePreparer`) runs ahead of the removal, outside its transaction, so both endpoints get ten minutes.
+  finish first (`useLeavePreparer`) runs once ahead of the removal, outside its transaction, so both endpoints get ten
+  minutes. Both go through `leave`, so an app that overrides it is asked on every way out.
 - A removed user's row and pictures stay, unless the app sets `leave.purgeAfterDays`. Then an hourly cron (`purgeDepartures`)
   empties the row of whoever is removed, by themselves or by an administrator, before the option was set or after: the
   nickname, every secret field, an app's own too, and the pictures in `image` and `images`; the rows of the passkeys are
@@ -153,6 +154,8 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - Each step of that cron may be run again. A row whose picture the storage did not delete is not marked (`emptiedAt`), so the
   next run goes on with it, and it is not purged before: it is the only trace of the picture. One run takes 1,000 rows, the
   least recently tried first, so rows it can never finish hold back no other.
+- A sign-in step that failed (`SignStep`) is told by the `SignProblemNote` that stands for it, and in a toast on a screen
+  that has none.
 - A draft that takes a provider's identity (`setSsoInPrepareUser`) loses the password written on it before, whether its
   accountId changes or not, so whoever opened the draft holds no password to the account.
 - One JWT may carry `self` and `me` together, and each identity follows its own session id (`selfSid`/`meSid`). An access token

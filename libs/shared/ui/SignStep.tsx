@@ -1,7 +1,7 @@
 "use client";
 import { st, usePage } from "@libs/shared/client";
 import type { SignStep } from "@libs/shared/common";
-import { useBusyUntilMoved } from "@libs/shared/webkit";
+import { SignProblemNotes, useBusyUntilMoved } from "@libs/shared/webkit";
 import { buttonRecipe } from "@libs/util/ui";
 import { cn } from "akanjs/client";
 import { type MouseEvent, type ReactNode, useEffect } from "react";
@@ -20,6 +20,7 @@ export const SignProblemNote = ({ className, steps }: SignProblemNoteProps) => {
   useEffect(() => {
     st.do.setSignProblem(null);
   }, []);
+  useEffect(() => SignProblemNotes.show(steps), [steps.join()]);
   if (!problem || !steps.includes(problem.step)) return null;
   const said = problem.key.includes(".error.") ? l._(problem.key, problem.data) : problem.key;
   const isSaid = said !== problem.key && said !== l._(lostSentence);

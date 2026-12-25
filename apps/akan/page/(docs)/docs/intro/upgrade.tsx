@@ -508,6 +508,13 @@ export default page()
           ko: "엔드포인트가 그대로 던진 `RestClient` 에러는 401이나 404가 아니라 502로 답합니다. 직접 잡는 에러는 그대로입니다.",
         }),
       },
+      {
+        name: ["userService.restrictUser(id, reason)", "st.do.restrictUser(id, reason)"],
+        desc: l.trans({
+          en: "Lasts until an administrator lifts it, where it lasted a year. Pass an end to keep one.",
+          ko: "1년이 아니라 관리자가 풀 때까지 이어집니다. 끝이 있어야 하면 끝을 넘깁니다.",
+        }),
+      },
     ];
 
     const switchRows = [
@@ -819,6 +826,13 @@ export default page()
         desc: l.trans({
           en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.",
           ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 하나도 남지 않은 뒤에 실행합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A restriction without an end", ko: "끝이 없는 제한" }),
+        desc: l.trans({
+          en: "Set none until the last 4.0.0 server is gone: that server lifts it when the person signs in.",
+          ko: "마지막 4.0.0 서버가 사라질 때까지 걸지 않습니다. 그 서버는 그 사람이 로그인할 때 제한을 풉니다.",
         }),
       },
       {
