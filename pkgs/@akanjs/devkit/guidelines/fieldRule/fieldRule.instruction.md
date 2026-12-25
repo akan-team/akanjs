@@ -9,7 +9,7 @@ Use this whenever generating constants or scalar constants. It defines the curre
 - `field(Type).optional()` marks a nullable or optional business value when absence is valid.
 - `field.hidden(Type).optional()` is for internal state that should not be treated as a normal public field.
 - `field.secret(Type).optional()` is for sensitive values that should not be selected by default.
-- Neither survives an endpoint response: both are stripped on the way out and hydration writes `null` over the key, while the generated type still declares the field — so a client holds a deliberate `null` behind a type that promises a value, and only `??` / `== null` catch it. A field a browser has to read is neither.
+- Neither survives an endpoint response: a client reads `null` where the type still promises a value (below). A field a browser has to read is neither.
 - `field.visual(Type)` is a field the page renders and an agent never sees (below).
 - `field([Type])` defines arrays; provide empty array defaults when the app expects list operations.
 
@@ -63,6 +63,8 @@ Use this whenever generating constants or scalar constants. It defines the curre
   field; on a list field (`[String]`, `[LightOrder]`) they count the items of the list, each nested list too, and
   never the characters of an item. `min`/`max` and `type` still hold every item of a list.
 - A `null` on an optional field skips the limits, and an update is checked only on the fields it carries.
+- Give an indexed or sorted `String` a `maxlength` of 870 or less: in `cluster` mode Postgres refuses a longer one
+  (`valueTooLong`, 400), which SQLite saves.
 - `type: "password"` and `type: "url"` check nothing: they choose the sample `sampleOf()` makes. Use `validate` for
   a format of your own.
 - Every write refuses NaN, an infinity and an invalid date (400 `base.error.invalidField`), and `null` for a required

@@ -52,7 +52,7 @@ export class ServerListener {
   readonly #logger: Logger;
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
-  readonly #hosted: HostedApps | null;
+  readonly hosted: HostedApps | null;
   readonly #binaryPubsub = new BinaryPubsub();
   #server: AppServer | null = null;
   #wsServer: AppServer | null = null;
@@ -71,7 +71,7 @@ export class ServerListener {
     this.#logger = owner.logger;
     this.#di = di;
     this.#solo = solo;
-    this.#hosted = hosted;
+    this.hosted = hosted;
   }
 
   get port() {
@@ -216,6 +216,7 @@ export class ServerListener {
         hmrState: webRouter
           ? {
               state: webRouter.renderState,
+              replay: () => webRouter.hmrReplay,
               refresh: () => webRouter.refreshHmrState(),
               errors: () => webRouter.hmrBuildErrors(),
               hmrRuntime: webRouter.hmrRuntime,
@@ -244,7 +245,7 @@ export class ServerListener {
       builtinRoutes: prepared.builtinRoutes,
       routeOptions: prepared.routeOptions,
       renderEnvRoutes: prepared.renderEnvRoutes,
-      hostedRoutes: this.#hosted?.routes(
+      hostedRoutes: this.hosted?.routes(
         (req, data) => (kind === "main" ? this.#server : this.#wsServer)?.upgrade(req, { data }) ?? false,
       ),
       upgradeAppWs,

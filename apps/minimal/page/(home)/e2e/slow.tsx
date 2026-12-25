@@ -8,4 +8,8 @@ export default page()
     host.__e2eGuardRuns = (host.__e2eGuardRuns ?? 0) + 1;
     await new Promise((resolve) => setTimeout(resolve, 500));
   })
+  .head(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return <title>Slow</title>;
+  })
   .render(() => <StackProbe name="slow" itemId="slow" />);

@@ -257,6 +257,17 @@ const describeDriver = (kind: SqlDriverKind) => {
         await expect(second.set({ score: second.score + 1 }).save(save)).rejects.toMatchObject(refusal);
       });
 
+      test("a list two push to in place refuses the later, and one that changes nothing is saved", async () => {
+        const { id } = await store.create({ title: "Draft", tags: ["a"] });
+        const [first, second, third] = [await store.pickById(id), await other.pickById(id), await other.pickById(id)];
+        first.tags.push("b");
+        await first.save(save);
+        second.tags.push("c");
+        await expect(second.save(save)).rejects.toMatchObject({ ...refusal, data: { field: "tags" } });
+        await third.save(save);
+        expect((await storedOf(id)).tags).toEqual(["a", "b"]);
+      });
+
       test("a write to another field, before the save or while its hooks run, refuses nothing and stays", async () => {
         const { id } = await store.create({ title: "Draft", score: 1 });
         const doc = await store.pickById(id);
@@ -315,6 +326,21 @@ const describeDriver = (kind: SqlDriverKind) => {
         };
         await Promise.all(Array.from({ length: 12 }, async (_, idx) => await raise(idx % 2 ? other : store)));
         expect((await storedOf(id)).score).toBe(12);
+      });
+
+      test("two transactions that read one row before either saves it take from it once each, or roll back", async () => {
+        const { id } = await store.create({ title: "Wallet", score: 10 });
+        const spend = async (on: SqlDriver, rows: SqlDocumentStore, amount: number) =>
+          await on.database.transaction(async () => {
+            await rows.create({ title: "Spent", score: amount });
+            const doc = await rows.pickById(id);
+            await Bun.sleep(30);
+            await doc.set({ score: doc.score - amount }).save(save);
+          });
+        await Promise.allSettled([spend(driver, store, 3), spend(elsewhere, other, 4)]);
+        const spent = (await store.find({ title: "Spent" })).reduce((sum, { score }) => sum + score, 0);
+        expect(spent).toBeGreaterThan(0);
+        expect((await storedOf(id)).score).toBe(10 - spent);
       });
     });
 

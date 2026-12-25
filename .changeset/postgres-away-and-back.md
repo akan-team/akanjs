@@ -10,7 +10,8 @@ A server lives through its Postgres going away, and says so.
 - When a transaction's connection ended, what was left of its body went on outside the transaction and was stored on its
   own. Those statements are now refused, so a transaction is stored whole or not at all.
 - While Postgres refuses connections, a call that needs it answers 503 `databaseUnreachable` with `Retry-After: 1`, where
-  it answered 500. One statement every quarter of a second tries it again; the others are refused at once.
+  it answered 500. One statement every quarter of a second tries it again. Those that come while it runs hear its
+  outcome, within 250 ms, and the others are refused at once.
 - A write whose connection ended before the answer came is 503 `databaseUnanswered`, without `Retry-After`: it may be
   stored, so nothing sends it again by itself. The same holds for a mutation whose handler had begun when the database,
   the cache or the queue went away: what it wrote before that may be stored, so its 503 names no wait either.
