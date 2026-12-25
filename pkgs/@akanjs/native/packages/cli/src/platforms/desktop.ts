@@ -15,10 +15,10 @@
 // (and packages/desktop/src/ffi.ts resolvePaths, which must agree).
 
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { DesktopOs } from "../../../core/src/boot.ts";
+import type { AppInfo, DesktopOs } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
@@ -272,6 +272,12 @@ export function writeDesktopResources(
       ...shellExtra,
     }),
   );
+}
+
+/** Tells the app which package it is installed from; only the copy inside the package says so. */
+export function markPackaged(bootFile: string, packagedAs: NonNullable<AppInfo["packagedAs"]>): void {
+  const boot = JSON.parse(readFileSync(bootFile, "utf8")) as { app: AppInfo };
+  writeFileSync(bootFile, JSON.stringify({ ...boot, app: { ...boot.app, packagedAs } }));
 }
 
 /**

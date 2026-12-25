@@ -1,5 +1,6 @@
 // akan-native build macos: a .app with the Bun runtime, the TAO/WRY dylib and the web app
-// (docs/architecture.md §3.3, §8).
+// (docs/architecture.md §3.3, §8), with --installer a dmg of it (lib/dmg.ts), and with --package pkg a package for device
+// management (macos-pkg.ts).
 //
 //   <Name>.app/Contents/
 //     Info.plist
@@ -58,6 +59,7 @@ import {
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
+import { buildPkg } from "./macos-pkg.ts";
 import { launchThroughLaunchServices } from "./macosLaunch.ts";
 
 export const MACOS_MIN = "26.0";
@@ -118,14 +120,21 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
             appEntitlements(entries, (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>),
           )
         : undefined;
-      await codesign(identity, appPath, { hardened: team, ...(entitlements ? { entitlements } : {}) });
-      await execOrThrow(["/usr/bin/codesign", "--verify", "--deep", "--strict", appPath], { echo: false });
+      const signBundle = async (bundle: string) => {
+        await codesign(identity, bundle, { hardened: team, ...(entitlements ? { entitlements } : {}) });
+        await execOrThrow(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], { echo: false });
+      };
+      await signBundle(appPath);
       ctx.signedAs =
         identity.kind === "distribution" ? "distribution" : identity.kind === "development" ? "development" : "adhoc";
       if (identity.kind !== "distribution" && !ctx.dev)
         log.warn(
           "not signed with a Developer ID: Gatekeeper blocks this app once it is downloaded to another Mac (pass --sign with AKAN_NATIVE_MACOS_IDENTITY or AKAN_NATIVE_MACOS_CERTIFICATE set)",
         );
+
+      //? Before the app is stapled: the ticket is of this copy's signature, and the package's copy has another.
+      if (ctx.macos?.pkg)
+        ctx.artifacts.push({ kind: "installer", path: await buildPkg(ctx, appPath, MACOS_MIN, signBundle) });
 
       const notarization = ctx.macos?.notarize;
       if (notarization) {

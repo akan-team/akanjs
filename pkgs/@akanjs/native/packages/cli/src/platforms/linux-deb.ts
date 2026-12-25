@@ -15,14 +15,13 @@
 
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AppInfo } from "../../../core/src/boot.ts";
 import { desktopEntry } from "../../../desktop/src/deeplinks.ts";
 import { requiredGlibc } from "../lib/addons.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import type { DesktopArch } from "../lib/updates.ts";
-import { targetArch } from "./desktop.ts";
+import { markPackaged, targetArch } from "./desktop.ts";
 import { folderSize } from "./windows-installer.ts";
 
 const DEBIAN_ARCH: Record<DesktopArch, string> = { x64: "amd64", arm64: "arm64" };
@@ -113,7 +112,7 @@ export async function buildDeb(ctx: BuildContext, folder: string): Promise<strin
   mkdirSync(join(gen, "control"), { recursive: true });
   mkdirSync(join(shared, "applications"), { recursive: true });
   cpSync(folder, installed, { recursive: true, verbatimSymlinks: true });
-  markPackaged(join(installed, "resources", "boot.json"));
+  markPackaged(join(installed, "resources", "boot.json"), "deb");
 
   const icon = join(installed, "resources", "icon.png");
   writeFileSync(
@@ -163,12 +162,4 @@ export async function buildDeb(ctx: BuildContext, folder: string): Promise<strin
     `package ${outFile} (${Math.round(archive.length / 1024 / 1024)} MB${glibc ? `, glibc ${glibc} and later` : ""})`,
   );
   return outFile;
-}
-
-function markPackaged(bootFile: string): void {
-  const boot = JSON.parse(readFileSync(bootFile, "utf8")) as { app: AppInfo };
-  writeFileSync(
-    bootFile,
-    JSON.stringify({ ...boot, app: { ...boot.app, packagedAs: "deb" satisfies AppInfo["packagedAs"] } }),
-  );
 }

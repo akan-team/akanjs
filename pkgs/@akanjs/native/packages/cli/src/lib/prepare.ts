@@ -62,7 +62,7 @@ export interface BuildOptions {
   ios?: IosBuild;
   /** Windows: an NSIS setup program next to the app folder (platforms/windows-installer.ts). */
   windows?: WindowsBuild;
-  /** macOS: Developer ID signing, notarization and a dmg (lib/macossigning.ts). */
+  /** macOS: Developer ID signing, notarization, a dmg and a .pkg (lib/macossigning.ts). */
   macos?: MacosBuild;
   /** Linux: what is made beside the app folder. */
   linux?: LinuxBuild;
