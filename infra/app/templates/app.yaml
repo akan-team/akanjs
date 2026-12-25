@@ -30,6 +30,7 @@
 {{- $rewrites := eq ($ingress.className | default "nginx") "nginx" }}
 {{- $path := ternary "/()(.*)" "/" $rewrites }}
 {{- $pathType := ternary "ImplementationSpecific" "Prefix" $rewrites }}
+{{- $httpRoute := .Values.httpRoute | default dict }}
 {{- $volumePermissions := and (not $cluster) (dig "enabled" true (.Values.volumePermissions | default dict)) }}
 {{- $uid := dig "runAsUser" 1000 $podSecurityContext | int64 }}
 {{- $gid := dig "runAsGroup" 1000 $podSecurityContext | int64 }}
@@ -309,6 +310,7 @@ spec:
     - protocol: TCP
       port: 8282
       targetPort: 8282
+{{- if dig "enabled" true $ingress }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -375,6 +377,31 @@ spec:
                 port:
                   number: 8282    
 {{ end }}
+{{- end }}
+{{- with $httpRoute.parentRefs }}
+---
+# The Gateway's listener ends TLS for these hosts; an HTTPRoute names no certificate.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: app-route
+  namespace: {{ $namespace }}
+spec:
+  parentRefs:
+    {{- toYaml . | nindent 4 }}
+  hostnames:
+    - {{ $.Values.appName }}-{{ $branch }}.{{ $.Values.serveDomain }}
+    {{- range $.Values.subRoutes }}
+    - {{ . }}-{{ $branch }}.{{ $.Values.serveDomain }}
+    {{- end }}
+    {{- range $config.domains }}
+    - {{ . }}
+    {{- end }}
+  rules:
+    - backendRefs:
+        - name: app-svc
+          port: 8282
+{{- end }}
 
 {{- define "app.ingressAnnotations" }}
 ingress.kubernetes.io/ssl-redirect: "true"
