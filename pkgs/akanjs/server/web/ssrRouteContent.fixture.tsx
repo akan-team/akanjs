@@ -69,7 +69,7 @@ export const pages: PagesContext = {
     default: layout()
       .loading(() => <i>section loading</i>)
       .render(async ({ children }) => {
-        await Bun.sleep(20);
+        await Bun.sleep(300);
         return <section>section:{children}</section>;
       }),
   }),
