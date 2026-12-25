@@ -2,12 +2,28 @@ import { type ClientHttp2Session, type ClientHttp2Stream, connect, constants } f
 import { Err } from "../lib/dict";
 import { FcmClient } from "./fcmClient";
 import { GoogleAccessToken, type GoogleServiceAccount } from "./googleAccessToken.helper";
-import type { MessageOptions } from "./pushNotificationServer.type";
+
+interface FcmAndroidOptions {
+  ttl?: number;
+  notification: {
+    sound: string;
+    defaultVibrateTimings: boolean;
+    defaultSound: boolean;
+    defaultLightSettings: boolean;
+    imageUrl?: string;
+    tag?: string;
+  };
+}
 
 export interface FcmPayload {
   notification: { title: string; body: string; imageUrl?: string };
-  android?: MessageOptions["android"];
-  webpush?: { notification: Record<string, unknown>; headers: Record<string, string> };
+  android?: FcmAndroidOptions;
+  webpush?: {
+    notification: Record<string, unknown>;
+    headers: Record<string, string>;
+    /** Takes the place of the message's own `data` in a browser. */
+    data?: Record<string, string>;
+  };
   data?: Record<string, string>;
   fcmOptions?: { analyticsLabel?: string };
 }
@@ -125,7 +141,7 @@ export class FcmSender {
     };
   }
 
-  static #androidOf({ ttl, notification }: MessageOptions["android"]) {
+  static #androidOf({ ttl, notification }: FcmAndroidOptions) {
     const { imageUrl, defaultSound, defaultVibrateTimings, defaultLightSettings, ...rest } = notification;
     return {
       ttl: ttl === undefined ? undefined : `${(ttl / 1_000).toFixed(ttl % 1_000 ? 9 : 0)}s`,

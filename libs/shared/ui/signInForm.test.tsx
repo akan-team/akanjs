@@ -27,7 +27,8 @@ beforeAll(async () => {
   registerClientRuntime({ usePage, msg: {}, fetch: {} } as never);
   mock.module("@libs/shared/client", () => ({ usePage, cnst: {}, fetch: {}, msg: {}, st, Err }));
   mock.module("@libs/util/client", () => ({ usePage, cnst: {}, fetch: {}, msg: {}, st, Err }));
-  mock.module("@libs/shared/ui", () => ({ Auth: {}, SsoMainButton: none, SsoSubButton: none }));
+  const signStep = await import("./SignStep");
+  mock.module("@libs/shared/ui", () => ({ Auth: {}, SsoMainButton: none, SsoSubButton: none, ...signStep }));
   Sign = await import("../lib/_sign/Sign.Zone");
   ({ Auth } = await import("../lib/admin/Admin.Util"));
 });
@@ -51,7 +52,8 @@ test("a password manager finds one form with a user name and the current passwor
     [<Auth key="admin" password />, "username"],
   ] as const) {
     const { form, fields, submits } = formOf(node);
-    expect(form.method).toBe("post");
+    //? A form whose action is a function renders a `javascript:` address, which sends nothing before the page runs.
+    expect(form.method === "post" || form.action?.startsWith("javascript:")).toBe(true);
     expect(fields.map((field) => [field.name, field.autoComplete, field.type ?? "text"])).toEqual([
       ["username", autoComplete, "text"],
       ["password", "current-password", "password"],

@@ -96,7 +96,6 @@ libs/shared/ui/Editor/Lexical/nodes/mermaidNode.util.ts
 libs/shared/ui/Editor/Lexical/nodes/videoNode.util.ts
   cycles 1
 libs/shared/ui/Editor/Lexical/plugins/UploadPlugin.tsx
-  casts 1
 libs/shared/ui/Editor/Lexical/softGuard.ts
   casts 1
 libs/shared/ui/Editor/StaticContent.tsx
@@ -110,14 +109,12 @@ libs/shared/ui/field.util.ts
 libs/shared/webkit/addFileUntilActive.ts
   casts 1
 libs/shared/webkit/cookie.ts
-  casts 2
 libs/shared/webkit/refreshToken.ts
   suppressions 1
 libs/util/lib/_util/util.store.ts
   casts 2
 libs/util/srvkit/pushNotificationServer.ts
 libs/util/srvkit/secret.ts
-  casts 1
 libs/util/ui/DndKit/DraggableUnit.tsx
   casts 3
 libs/util/ui/DndKit/DroppableColumn.tsx

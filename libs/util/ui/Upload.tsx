@@ -86,7 +86,10 @@ export const File = ({ className, uploadClassName, file, render, onChange, onRem
         onClick={openPicker}
         {...dropProps}
         className={cn(
-          buttonRecipe({ variant: "default" }, "group relative flex size-full flex-col items-center border-2 py-5"),
+          buttonRecipe(
+            { variant: "default" },
+            "group relative flex size-full flex-col items-center border-2 border-border py-5",
+          ),
           uploadClassName,
           isDragging && !isUploading && "border-2 border-dashed border-success",
           isUploading && "hover:bg-muted",
@@ -268,7 +271,10 @@ export const FileList = ({
             aria-busy={isSending || undefined}
             onClick={openPicker}
             className={cn(
-              buttonRecipe({ variant: "default" }, "group flex size-full flex-col items-center border-2 py-5"),
+              buttonRecipe(
+                { variant: "default" },
+                "group flex size-full flex-col items-center border-2 border-border py-5",
+              ),
               uploadClassName,
               isDragging && "border-2 border-dashed border-success",
             )}

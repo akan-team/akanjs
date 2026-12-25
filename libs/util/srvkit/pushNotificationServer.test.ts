@@ -67,15 +67,52 @@ describe("PushNotificationServer.failuresOf", () => {
   });
 });
 
-describe("PushNotificationServer.fcmPayloadOf", () => {
+describe("PushNotificationServer.webUrlOf", () => {
+  test("puts an app path on the primary origin", () => {
+    expect(PushNotificationServer.webUrlOf("/org/a/chat/b?threadId=c", "https://koyo.example")).toBe(
+      "https://koyo.example/org/a/chat/b?threadId=c",
+    );
+  });
+
+  test("leaves a path relative without an origin, as on a developer's machine", () => {
+    expect(PushNotificationServer.webUrlOf("/home", null)).toBe("/home");
+  });
+
+  test("leaves an absolute or protocol-relative url and a missing one as they are", () => {
+    expect(PushNotificationServer.webUrlOf("https://example.com/x", "https://koyo.example")).toBe(
+      "https://example.com/x",
+    );
+    expect(PushNotificationServer.webUrlOf("//example.com/x", "https://koyo.example")).toBe("//example.com/x");
+    expect(PushNotificationServer.webUrlOf(undefined, "https://koyo.example")).toBeUndefined();
+  });
+});
+
+describe("PushNotificationServer.apnsOf", () => {
+  const apns = { teamId: "TEAM", keyId: "KEY", privateKey: "PEM", bundleId: "com.example.app" };
+
+  test("lets main try production first, as an unset environment does", () => {
+    expect(PushNotificationServer.apnsOf(apns, "main")).toEqual(apns);
+  });
+
+  test("keeps every other server in the sandbox unless its env names one", () => {
+    for (const environment of ["debug", "develop", "local", "testing"])
+      expect(PushNotificationServer.apnsOf(apns, environment).environment).toBe("sandbox");
+    expect(PushNotificationServer.apnsOf({ ...apns, environment: "production" }, "debug").environment).toBe(
+      "production",
+    );
+  });
+});
+
+describe("PushNotificationServer.buildFcmPayload", () => {
   const sender = { name: "Mina", avatarUrl: "https://example.com/mina.png" };
 
   test("puts who a message is from before its body, and the sender's picture in place of the app's icon", () => {
-    const payload = PushNotificationServer.fcmPayloadOf(
+    const payload = PushNotificationServer.buildFcmPayload(
       { title: "Design", body: "Looks good", url: "/chat/1", tag: "chat-1", sender },
       { webIcon: "/icon.png", webBadge: "/badge.png" },
     );
-    expect(payload.notification).toEqual({ title: "Design", body: "Mina: Looks good", imageUrl: undefined });
+    const imageUrl = "https://example.com/mina.png";
+    expect(payload.notification).toEqual({ title: "Design", body: "Mina: Looks good", imageUrl });
     expect(payload.webpush.notification).toMatchObject({
       body: "Mina: Looks good",
       icon: "https://example.com/mina.png",
@@ -84,13 +121,15 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
     expect(payload.data).toEqual({
       url: "/chat/1",
       tag: "chat-1",
+      subtitle: "Mina",
+      rawBody: "Looks good",
       senderName: "Mina",
       senderAvatarUrl: "https://example.com/mina.png",
     });
   });
 
   test("leaves a message of nobody's as it was: its body, the app's icon and no data", () => {
-    const payload = PushNotificationServer.fcmPayloadOf(
+    const payload = PushNotificationServer.buildFcmPayload(
       { title: "New sign-in", body: "Mac" },
       { webIcon: "/icon.png" },
     );
@@ -102,7 +141,7 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
   });
 
   test("lets Android and the web drop a push that is out of date", () => {
-    const payload = PushNotificationServer.fcmPayloadOf({
+    const payload = PushNotificationServer.buildFcmPayload({
       title: "Meeting",
       body: "Starts in ten minutes",
       expireAt: new Date(Date.now() + 600_000),
@@ -114,7 +153,7 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
   test("keeps a long text within the 4 KB Apple and Google take", () => {
     const message = PushNotificationServer.clipped({ title: "Notice", body: "가".repeat(5_000), url: "/notice/1" });
     expect(Buffer.byteLength(JSON.stringify(ApnsClient.payloadOf(message)))).toBeLessThan(4_096);
-    expect(Buffer.byteLength(JSON.stringify(PushNotificationServer.fcmPayloadOf(message)))).toBeLessThan(4_096);
+    expect(Buffer.byteLength(JSON.stringify(PushNotificationServer.buildFcmPayload(message)))).toBeLessThan(4_096);
     expect(message.body).toEndWith("가…");
     const wordy = PushNotificationServer.clipped({
       title: "제목".repeat(400),
@@ -127,10 +166,10 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
     expect([wordy.title, wordy.subtitle, wordy.sender?.name].map((text) => text?.length)).toEqual([100, 100, 100]);
     expect(wordy.title).toEndWith("제…");
     expect(Buffer.byteLength(JSON.stringify(ApnsClient.payloadOf(wordy)))).toBeLessThan(4_096);
-    const wordyForFcm = PushNotificationServer.fcmPayloadOf(wordy);
+    const wordyForFcm = PushNotificationServer.buildFcmPayload(wordy);
     expect(Buffer.byteLength(JSON.stringify(wordyForFcm))).toBeWithin(4_000, 4_097);
     expect(wordyForFcm.notification.body).toEndWith("가…");
-    const crowded = PushNotificationServer.fcmPayloadOf({
+    const crowded = PushNotificationServer.buildFcmPayload({
       title: "t",
       body: "b".repeat(500),
       data: { x: "y".repeat(5_000) },
@@ -138,5 +177,53 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
     expect<unknown>(crowded.data).toEqual({ x: "y".repeat(5_000) });
     const short = { title: "Notice", body: "🙂".repeat(500) };
     expect(PushNotificationServer.clipped(short)).toEqual(short);
+  });
+
+  test("maps sender avatar, subtitle, and conversationTitle into FCM data, Android imageUrl, and WebPush icon", () => {
+    const payload = PushNotificationServer.buildFcmPayload(
+      {
+        title: "마케팅",
+        subtitle: "ann",
+        body: "@도우미",
+        url: "/channel/c1",
+        tag: "channel:c1",
+        conversationTitle: "마케팅",
+        sender: {
+          id: "user:u1",
+          name: "ann",
+          avatarUrl: "/notice-avatar/initial/62.png?t=1",
+          kind: "user",
+        },
+      },
+      { origin: "https://koyo.example", webIcon: "/office-app-icon.png", webBadge: "/push-badge-96x96.png" },
+    );
+
+    expect(payload.notification).toEqual({
+      title: "마케팅",
+      body: "ann: @도우미",
+      imageUrl: "https://koyo.example/notice-avatar/initial/62.png?t=1",
+    });
+    expect(payload.webpush.notification.icon).toBe("https://koyo.example/notice-avatar/initial/62.png?t=1");
+    expect(payload.webpush.notification.body).toBe("ann: @도우미");
+    expect(payload.data).toMatchObject({
+      url: "/channel/c1",
+      tag: "channel:c1",
+      subtitle: "ann",
+      conversationTitle: "마케팅",
+      rawBody: "@도우미",
+      senderId: "user:u1",
+      senderName: "ann",
+      senderAvatarUrl: "https://koyo.example/notice-avatar/initial/62.png?t=1",
+      senderKind: "user",
+    });
+  });
+
+  test("sends a browser to the address the sender names, and the phone app to the path alone", () => {
+    const payload = PushNotificationServer.buildFcmPayload(
+      { title: "", body: "", url: "/channel/c1?org=a", webUrl: "https://a.koyo.example/channel/c1" },
+      { origin: "https://koyo.example" },
+    );
+    expect(payload.webpush.data?.url).toBe("https://a.koyo.example/channel/c1");
+    expect(payload.data?.url).toBe("/channel/c1?org=a");
   });
 });

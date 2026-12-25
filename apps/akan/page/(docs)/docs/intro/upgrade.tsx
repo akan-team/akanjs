@@ -373,6 +373,34 @@ export default page()
         }),
       },
       {
+        name: "st.do.verifyPhoneInPrepareUser(userId, options)",
+        desc: l.trans({
+          en: "`(userId, phone, options)`. `null` for the phone checks the number the draft already holds.",
+          ko: "`(userId, phone, options)`입니다. phone에 `null`을 주면 draft에 있는 번호를 확인합니다.",
+        }),
+      },
+      {
+        name: "RestrictInfo.until",
+        desc: l.trans({
+          en: "Empty for a restriction without an end. Ask `RestrictInfo.isOver(info)` instead of comparing the date.",
+          ko: "끝이 없는 제한이면 비어 있습니다. 날짜를 비교하지 말고 `RestrictInfo.isOver(info)`에 묻습니다.",
+        }),
+      },
+      {
+        name: ["PageSession.use(renew)", "userService.renewPageSession"],
+        desc: l.trans({
+          en: "`SessionRenewal.use(kind, renew)`, once for `user` and once for `admin`. The library calls it itself.",
+          ko: "`SessionRenewal.use(kind, renew)`를 `user`와 `admin`에 한 번씩 부릅니다. 라이브러리는 이미 부릅니다.",
+        }),
+      },
+      {
+        name: ["EmailApi.getHtmlContent", "EmailApi.getVerificationCodeHtml"],
+        desc: l.trans({
+          en: "`AccountMail.passwordReset` and `AccountMail.code`, which write the subject and a plain text as well.",
+          ko: "`AccountMail.passwordReset`과 `AccountMail.code`를 씁니다. 제목과 일반 텍스트도 함께 만듭니다.",
+        }),
+      },
+      {
         name: ["LexicalDemo", "/lexicalDemo"],
         desc: l.trans({
           en: "Nothing: a demo that every app served in development.",
@@ -1300,7 +1328,7 @@ await to.deposit(amount).save({ refuseOverwrite: true });`}
               items={switchRows}
             />
             <Docs.SubSubTitle>
-              {l.trans({ en: "In libs/shared and libs/util", ko: "libs/shared와 libs/util에서" })}
+              {l.trans({ en: "In libs/shared And libs/util", ko: "libs/shared와 libs/util에서" })}
             </Docs.SubSubTitle>
             <div>
               {l.trans({

@@ -16,6 +16,6 @@ url.
 - A picture somebody else uploaded, the server fetched, or from before uploaders were recorded stays as well. The log names every
   picture that stays. When the storage refuses a deletion, the next hour goes on with it, and the row waits for it.
 
-API-compatible: `user` has a new optional secret field `emptiedAt`, `FileService.eraseUpload(fileId, uploader)` and
-`FileService.fieldsNaming(fileIds)` are new, and so are `DepartedMembers`, `FileHolders`, `LeaveOptions` and `LeavePolicy` in
-`@libs/shared/srvkit`.
+API-compatible: `user` has a new optional secret field `emptiedAt`, `FileService.fieldsNaming(fileIds)` and
+`FileService.listIdsOfOthers(fileIds, uploader)` are new, and so are `DepartedMembers`, `FileHolders`, `LeaveOptions` and
+`LeavePolicy` in `@libs/shared/srvkit`.

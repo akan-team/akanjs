@@ -297,7 +297,7 @@ describe("FileService.addFileFromLocal content type", () => {
   });
 });
 
-describe("FileService.eraseUpload on object storage", () => {
+describe("FileService.eraseSomeUploadsOf on object storage", () => {
   const pathname = "/bucket/shop/backend/default/f1-내 사진.png";
   const url = `https://cdn.test/shop/backend/default/${encodeURIComponent("f1-내 사진.png")}`;
   const objects = new Set<string>();
@@ -336,27 +336,31 @@ describe("FileService.eraseUpload on object storage", () => {
     });
     const stored = new Map([["f1", docOf({ id: "f1", url, uploader: "leaver", removedAt: dayjs() })]]);
     const fileModel = {
-      findWithRemoved: async (fileId: string) => stored.get(fileId) ?? null,
-      purgeFile: async (fileId: string) => stored.delete(fileId),
+      listUploadsOf: async (uploader: string) => [...stored.values()].filter((file) => file.uploader === uploader),
     };
-    Object.defineProperties(service, { storageApi: { value: storageApi }, fileModel: { value: fileModel } });
+    const purgeByIds = async (ids: string[]) => ids.forEach((id) => stored.delete(id));
+    Object.defineProperties(service, {
+      storageApi: { value: storageApi },
+      fileModel: { value: fileModel },
+      purgeByIds: { value: purgeByIds },
+    });
     return { service, stored };
   };
 
   test("keeps the row while the bucket refuses, and finishes on a later call", async () => {
     const { service, stored } = serviceOnBucket();
     refuses = true;
-    await expect(service.eraseUpload("f1", "leaver")).rejects.toThrow(/fileNotErased/);
+    expect(await service.eraseSomeUploadsOf("leaver", ["f1"])).toBe(1);
     expect([objects.size, stored.has("f1")]).toEqual([1, true]);
 
     refuses = false;
-    expect(await service.eraseUpload("f1", "leaver")).toBe(true);
+    expect(await service.eraseSomeUploadsOf("leaver", ["f1"])).toBe(0);
     expect([objects.size, stored.has("f1")]).toEqual([0, false]);
   });
 
   test("leaves another member's upload where it is", async () => {
     const { service, stored } = serviceOnBucket();
-    expect(await service.eraseUpload("f1", "somebody-else")).toBe(false);
+    expect(await service.eraseSomeUploadsOf("somebody-else", ["f1"])).toBe(0);
     expect([objects.size, stored.has("f1")]).toEqual([1, true]);
   });
 });

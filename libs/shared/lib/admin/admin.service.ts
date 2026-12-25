@@ -1,17 +1,21 @@
 import type { Me, Self } from "@libs/shared/common";
 import {
+  AccountMiddleware,
   type AdminAccess,
   adminAccessHook,
   adminRolePolicy,
   adminSsoPolicy,
   type AuthTokenMeta,
+  browserRefreshGraceMs,
   isAdminSsoTypeAllowed,
   isAgentToken,
   isBcryptHash,
   isPasswordMatch,
   RevokedSessions,
   type RotateRefreshSessionOptions,
+  SessionRenewal,
   SignChallenge,
+  SigninClient,
   WebSession,
 } from "@libs/shared/srvkit";
 import { dayjs, getEnv } from "akanjs/base";
@@ -23,12 +27,32 @@ import { Err } from "../dict";
 import type * as option from "../option";
 import type * as srv from "../srv";
 
+type SelfReader = (userId: string) => Promise<Self | null>;
+
 export class AdminService extends serve(db.admin, ({ use, service, memory, signal, plug }) => ({
   rootAdminInfo: use<option.AccountInfo | undefined>(),
   resetRootAdmin: use<boolean>(),
+  jwtSecret: use<string>(),
   securityService: service<srv.util.SecurityService>(),
   database: plug(DatabaseAdaptorRole),
 })) {
+  //? Set by UserService at boot: it injects this service, so this one cannot inject it back.
+  private readSelf?: SelfReader;
+  override onInit() {
+    SessionRenewal.use(
+      "admin",
+      async (refreshToken, jwt, device, attemptId) =>
+        await this.refreshAdminToken(
+          refreshToken,
+          await AccountMiddleware.sessionAccountOf(this.jwtSecret, jwt),
+          this.readSelf,
+          { graceMs: browserRefreshGraceMs, attemptId, caller: device },
+        ),
+    );
+  }
+  useSelfReader(readSelf: SelfReader) {
+    this.readSelf = readSelf;
+  }
   override async _preCreate(data: db.AdminInput) {
     await this.adminModel.claimAccountId(data.accountId);
     return data;
@@ -84,7 +108,7 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
   // and a password change all end that session.
   private async _carryUserIdentity(
     account?: Account,
-    readSelf?: (userId: string) => Promise<Self | null>,
+    readSelf?: SelfReader,
   ): Promise<{ self?: Self; selfSid?: string }> {
     const { self, selfSid } = (account ?? {}) as { self?: Self; selfSid?: string };
     if (!self || !selfSid || isAgentToken(account) || (await RevokedSessions.has(selfSid))) return {};
@@ -110,15 +134,15 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
   async refreshAdminToken(
     refreshToken: string,
     account?: Account,
-    readSelf: (userId: string) => Promise<Self | null> = async () => null,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId"> = {},
+    readSelf: SelfReader = async () => null,
+    { caller, ...rotation }: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "caller"> = {},
   ) {
     const nextRefreshToken = this.securityService.createRefreshToken();
     const session = await this.adminModel.rotateRefreshSession(
       this.securityService.hashRefreshToken(refreshToken),
       nextRefreshToken.refreshTokenHash,
       nextRefreshToken.refreshTokenExpiresAt,
-      options,
+      { ...rotation, caller: SigninClient.merge(SigninClient.of(account), caller) },
     );
     const admin = await this.adminModel.getAdmin(session.subjectId);
     if (await this.isSigninClosed(admin.accountId)) {
@@ -141,8 +165,9 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
       if ((await canSignin(accountId, ssoType)) === true) return false;
     return true;
   }
-  //? Security: signed to the expiry the caller's token already had, so an admin session's end buys the user no time.
-  async dropAdminIdentity(account?: Account, readSelf?: (userId: string) => Promise<Self | null>) {
+  //? Security: signed to the expiry the caller's token already had, so an admin session's end buys the user no time, and
+  //? never for an agent, whose token would come back without the marks that keep it off what only a person may do.
+  async dropAdminIdentity(account?: Account, readSelf?: SelfReader) {
     const { exp } = (account ?? {}) as { exp?: number };
     const { self, selfSid } = await this._carryUserIdentity(account, readSelf);
     if (!self || !selfSid || !exp) return { jwt: "" };
@@ -150,6 +175,9 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
       { self, selfSid },
       { sid: selfSid, jti: crypto.randomUUID(), expiresAt: dayjs(exp * 1000) },
     );
+  }
+  async removedAtOf(accountId: string) {
+    return await this.adminModel.removedAtOf(accountId);
   }
   async isAdminSystemInitialized() {
     return await this.adminModel.hasAnotherAdmin(this.rootAdminInfo?.accountId ?? "");
@@ -242,19 +270,21 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     return await new InsightQuery(this.database).run(sql, { limit: limit ?? undefined });
   }
   async addRole(adminId: string, role: cnst.AdminRole["value"]) {
-    const admin = await this.adminModel.getAdmin(adminId);
-    return await admin.addRole(role).save();
+    return await this.adminModel.holdRoles(adminId, async () => {
+      return await (await this.adminModel.getAdmin(adminId)).addRole(role).save();
+    });
   }
   // A demotion ends the admin's sessions: a token minted before it would otherwise keep the old roles for days.
   async subRole(adminId: string, role: cnst.AdminRole["value"]) {
-    const admin = await this.adminModel.getAdmin(adminId);
-    const demoted = await admin.subRole(role).save();
+    const demoted = await this.adminModel.holdRoles(adminId, async () => {
+      return await (await this.adminModel.getAdmin(adminId)).subRole(role).save();
+    });
     await this.adminModel.revokeRefreshSessions(demoted.id);
     return demoted;
   }
   async setRoles(adminId: string, roles: cnst.AdminRole["value"][], me: Me) {
     const { onChange } = adminRolePolicy();
-    const { admin, isDemoted } = await this.transaction(async () => {
+    const change = async () => {
       const admin = await this.adminModel.getAdmin(adminId);
       const changes = [
         ...roles.filter((role) => !admin.roles.includes(role)).map((role) => ({ role, verb: "add" as const })),
@@ -265,7 +295,8 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
       const updated = await admin.setRoles(roles).save();
       for (const { role, verb } of changes) await onChange?.({ actor: me.accountId, adminId, role, verb });
       return { admin: updated, isDemoted: changes.some(({ verb }) => verb === "sub") };
-    });
+    };
+    const { admin, isDemoted } = await this.adminModel.holdRoles(adminId, () => this.transaction(change));
     // Not `afterCommit`: it only logs a failed callback, and a demotion whose sessions survived must not answer success.
     if (isDemoted) await this.adminModel.revokeRefreshSessions(admin.id);
     return admin;

@@ -22,6 +22,10 @@ export const dictionary = modelDictionary(["en", "ko"])
     agreePolicies: t(["Agree Policies", "동의 정책"]).desc(["Agreed policies of the user", "유저의 동의 정책"]),
     discord: t(["Discord", "디스코드"]).desc(["Discord information of the user", "유저의 디스코드 정보"]),
     accountId: t(["Account ID", "아이디"]).desc(["Account ID of the user", "유저의 아이디"]),
+    foldedAccountId: t(["Folded Account ID", "접은 아이디"]).desc([
+      "Account ID in lowercase without its +tag (and, for Gmail, its dots), shared by every spelling of one mailbox",
+      "소문자로 바꾸고 +태그(Gmail은 점도)를 뺀 아이디. 한 메일함의 모든 표기가 같은 값을 가진다",
+    ]),
     password: t(["Password", "비밀번호"]).desc(["Password of the user", "유저의 비밀번호"]),
     phone: t(["Phone", "휴대폰 번호"]).desc(["Phone number of the user", "유저의 휴대폰 번호"]),
     notiInfo: t(["Noti Info", "알림 정보"]).desc(["Notification information of the user", "유저의 알림 정보"]),
@@ -152,6 +156,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         pushDeviceId: t(["Push Device ID", "푸시 기기 ID"]).desc([
           "The installation whose push token leaves with the session",
           "세션과 함께 푸시 토큰을 지울 설치본",
+        ]),
+        refreshToken: t(["Refresh Token", "갱신 토큰"]).desc([
+          "The session to end when the access token has run out; empty where the cookie carries it",
+          "접근 토큰이 만료됐을 때 끝낼 세션. 쿠키가 싣는 곳에서는 비운다",
         ]),
       })),
     activateUser: fn(["Activate User", "유저 활성화"])
@@ -453,7 +461,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         userId: t(["User ID", "유저 ID"]).desc(["User ID", "유저 ID"]),
         reason: t(["Restriction Reason", "제한 사유"]).desc(["Restriction Reason", "제한 사유"]),
-        until: t(["Restriction Until", "제한 기간"]).desc(["Restriction Until", "제한 기간"]),
+        until: t(["Restriction Until", "제한 기간"]).desc([
+          "When the restriction ends; empty to last until an admin lifts it",
+          "제한이 끝나는 때, 비우면 운영자가 풀 때까지",
+        ]),
       })),
     releaseUser: fn(["Release User", "유저 해제"])
       .desc(["API to release a user from restriction", "유저의 제한을 해제하는 API"])
@@ -648,6 +659,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "인증번호를 너무 많이 틀렸습니다. 내일 다시 시도해 주세요.",
     ],
     userRestricted: ["This account is restricted until {until}", "{until}까지 이용이 제한된 계정입니다."],
+    userRestrictedIndefinitely: [
+      "This account is restricted until an administrator lifts it",
+      "운영자가 풀 때까지 이용이 제한된 계정입니다.",
+    ],
     userNotRestricted: ["This account is not restricted", "이용 제한 상태가 아닌 계정입니다."],
     resetMailFailed: [
       "The reset mail could not be sent. Try again later",
@@ -671,7 +686,11 @@ export const dictionary = modelDictionary(["en", "ko"])
     userNotActive: ["User is not in active status", "유저가 활성 상태가 아닙니다"],
     userNotPrepare: ["User is not in prepare status", "유저가 준비 상태가 아닙니다"],
     noAccountId: ["No account ID", "계정 아이디가 없습니다"],
-    accountIdAlreadyExists: ["AccountId already exists", "이미 존재하는 아이디입니다"],
+    accountIdAlreadyExists: ["This account ID already exists", "이미 존재하는 아이디입니다."],
+    accountIdInOtherSpelling: [
+      "This address is already in use in another spelling. Sign in with that account.",
+      "이 주소는 다른 표기로 이미 가입되어 있어요. 그 계정으로 로그인해 주세요.",
+    ],
     resignupNotAvailable: ["Retry after {days, plural, one {# day} other {# days}}", "{days}일 후에 다시 시도해주세요"],
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
@@ -704,6 +723,10 @@ export const dictionary = modelDictionary(["en", "ko"])
     tooManyEmailCodes: [
       "Too many codes were sent to this email. Try again in an hour.",
       "이 이메일로 인증번호를 너무 많이 요청했습니다. 1시간 뒤에 다시 시도해주세요.",
+    ],
+    tooManyDomainSignups: [
+      "Too many people signed up with this mail domain just now. Try again in an hour.",
+      "이 메일 도메인으로 가입하려는 요청이 너무 많습니다. 1시간 뒤에 다시 시도해주세요.",
     ],
     invalidEmailCode: ["Invalid or expired email code", "인증번호가 틀렸거나 만료되었습니다."],
     signupNotVerified: [
@@ -755,14 +778,20 @@ export const dictionary = modelDictionary(["en", "ko"])
     signWithNaver: ["Sign in with Naver", "네이버로 시작하기"],
     signWithKakao: ["Sign in with Kakao", "카카오로 시작하기"],
     signWithApple: ["Sign in with Apple", "Apple로 시작하기"],
+    signingIn: ["Signing in…", "로그인 중…"],
+    signChecking: ["Checking…", "확인 중…"],
+    signFailed: ["That didn't go through. Try again.", "처리하지 못했습니다. 다시 시도해 주세요."],
     accountIdPlaceholder: ["ID or E-mail", "아이디 (이메일)"],
     passwordPlaceholder: ["Password", "비밀번호"],
+    noEmail: ["Enter your email address.", "이메일 주소를 입력해 주세요."],
+    checkEmail: ["Check the email address.", "이메일 주소를 확인해 주세요."],
+    noPassword: ["Enter your password.", "비밀번호를 입력해 주세요."],
+    checkPassword: ["Check the password.", "비밀번호를 확인해 주세요."],
     phonePlaceholder: ["Please enter without '-'.", "'-' 없이 입력해주세요."],
     phoneCodePlaceholder: ["Phone Code", "인증번호"],
     accountNotFoundError: ["No account exists.", "존재하지 않는 이메일입니다."],
     noAccountError: ["No account exists. Sign up is needed,", "가입되지 않은 이메일입니다. 회원가입을 먼저 해주세요."],
     wrongPasswordError: ["Wrong password. Please try again.", "비밀번호가 틀렸습니다. 다시 시도해주세요."],
-    accountIdAlreadyExistsError: ["Account ID already exists.", "이미 존재하는 아이디입니다."],
     changeAccountIdLoading: ["Changing Account ID...", "아이디 변경중..."],
     changeAccountIdSuccess: ["Account ID changed successfully.", "아이디가 변경되었습니다."],
     changePasswordLoading: ["Changing Password...", "비밀번호 변경중..."],

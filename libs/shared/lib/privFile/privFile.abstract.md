@@ -10,6 +10,9 @@ Owns files that are reached by their private storage path alone and have no publ
   address expired unused.
 - Without a privatePath, nothing is read or saved.
 - Removing the document removes its data from private storage too, once the removal is committed.
+- `erasePrivFile` deletes the object first and the document only once it is gone, so a storage that fails leaves the document to
+  try again. `eraseGroup` deletes every file of one purpose and group, removed rows included, object and row, and answers how
+  many are left: one still uploading or one the storage did not delete is finished by calling it again.
 - An upload by stream settles privatePath like one from a local file, and records the size and active once it is done.
 - An upload target (`createUploadTarget`) sets privatePath first and gives a presigned address that can only PUT to it, so the
   uploader holds no storage credentials. The file becomes active only after `finishUploadTarget` has seen the object's size in

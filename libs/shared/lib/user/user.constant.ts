@@ -46,6 +46,7 @@ export class UserObject extends via(UserInput, (field) => ({
   discord: field.secret<{ nickname?: string; user?: { username: string } }>(Any, { default: {} }),
   //? 870 letters are the longest an index of Postgres takes.
   accountId: field.secret(String, { maxlength: 800 }).optional(),
+  foldedAccountId: field.secret(String).optional(), // `foldAccountId` of accountId, one per mailbox; older rows lack it
   password: field.secret(String).optional(),
   phone: field.secret(String, { maxlength: 800 }).optional(),
   notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),

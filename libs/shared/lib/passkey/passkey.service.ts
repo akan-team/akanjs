@@ -3,7 +3,7 @@ import {
   type AuthTokenMeta,
   emitSecuritySignal,
   PasskeyMail,
-  type PasskeyMailText,
+  type PasskeyNotice,
   PasskeyVerifier,
   type RefreshSession,
   SignChallenge,
@@ -43,7 +43,7 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       subjectId: passkey.user,
       passkeyId: passkey.id,
     });
-    await this.afterCommit(() => this.mailVerified(passkey.user, PasskeyMail.removed(passkey.name, this.host)));
+    await this.afterCommit(() => this.mailVerified(passkey.user, PasskeyMail.removed(passkey.name)));
     return passkey;
   }
   async isHeldBy(passkeyId: string, userId: string) {
@@ -81,7 +81,7 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     const name = PasskeyService.nameOf([browser, os].filter(Boolean).join(", ") || "Passkey");
     const passkey = await this.createPasskey({ ...credential, name, user: userId });
     emitSecuritySignal({ kind: "passkeyAdded", subject: "user", subjectId: userId, passkeyId: passkey.id });
-    await this.afterCommit(() => this.mailVerified(userId, PasskeyMail.added(passkey.name, this.host)));
+    await this.afterCommit(() => this.mailVerified(userId, PasskeyMail.added(passkey.name)));
     return passkey;
   }
   //? Security: a session left open could otherwise take every passkey away and lock its owner out of them.
@@ -134,7 +134,7 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       const names = (await this.listOfUser(userId)).map(({ name }) => name);
       if (!names.length) return null;
       const [verified = null] = await this.userService.listVerifiedEmails(userId);
-      return { ...PasskeyMail.keptAfterNewPassword(names, this.host), to: [usedAddress, verified] };
+      return { notice: PasskeyMail.keptAfterNewPassword(names), to: [usedAddress, verified] };
     });
   }
   //? Security: the account may be another person's from here on, and whoever held it before could still sign in.
@@ -151,7 +151,7 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       emitSecuritySignal({ kind: "passkeyRemoved", subject: "user", subjectId: userId, passkeyId: id });
     const names = passkeys.map(({ name }) => name);
     this.mail(userId, async () => ({
-      ...PasskeyMail.removedByMove(names, this.host, toAnotherPerson),
+      notice: PasskeyMail.removedByMove(names, toAnotherPerson),
       to: [verified],
     }));
   }
@@ -204,15 +204,16 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     await challenge.clearSigninFailures(signinTry);
     return null;
   }
-  private mailVerified(userId: string, mail: PasskeyMailText) {
-    this.mail(userId, async () => ({ ...mail, to: (await this.userService.listVerifiedEmails(userId)).slice(0, 1) }));
+  private mailVerified(userId: string, notice: PasskeyNotice) {
+    this.mail(userId, async () => ({ notice, to: (await this.userService.listVerifiedEmails(userId)).slice(0, 1) }));
   }
-  private mail(userId: string, write: () => Promise<(PasskeyMailText & { to: (string | null)[] }) | null>) {
+  private mail(userId: string, write: () => Promise<{ notice: PasskeyNotice; to: (string | null)[] } | null>) {
     if (!this.emailApi.configured) return;
     const send = async () => {
-      const { to: addresses = [], ...mail } = (await write()) ?? {};
-      for (const to of new Set(addresses))
-        if (to && !(await this.emailApi.sendMail({ to, ...mail })))
+      const mail = await write();
+      if (!mail) return;
+      for (const to of new Set(mail.to))
+        if (to && !(await this.emailApi.sendNotice(to, mail.notice, this.host)))
           this.logger.warn(`A passkey mail to user ${userId} was not confirmed by the mail server`);
     };
     void send().catch((error: unknown) =>
