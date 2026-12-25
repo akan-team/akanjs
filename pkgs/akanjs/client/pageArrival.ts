@@ -1,46 +1,27 @@
-const FIELDS = "input, textarea, select, [contenteditable]";
+import type { PageGuide } from "./pageGuide";
+
+export const FIELDS = "input, textarea, select, [contenteditable]";
 const CONTROLS = `a, button, [tabindex], ${FIELDS}`;
 const BARS = "#topInsetContainer, #bottomInsetContainer";
 //? Past the page's own effects, one of which may take the focus, and long enough for a reader to know a new region.
 const SETTLE_MS = 100;
 
-interface Place {
+export interface Place {
   element: WeakRef<Element>;
   href: string | undefined;
 }
 
-interface Departure {
+export interface Departure {
   title: string;
   left: Element | null;
   href: string | undefined;
   text: string | null | undefined;
   bar: Element | null;
-  isMoved: boolean;
 }
 
-const isLive = (element: Element | null | undefined): element is HTMLElement =>
-  !!element?.isConnected &&
-  !element.matches("html, body") &&
-  !element.closest("[inert], [hidden]") &&
-  (element.checkVisibility?.({ visibilityProperty: true }) ?? true);
-
-const firstLive = (selector: string) => [...document.querySelectorAll(selector)].find(isLive);
-
 //? A CSR link draws no `href`, and names its path as `data-href` instead.
-const hrefOf = (element: Element | null) =>
+export const hrefOf = (element: Element | null) =>
   element?.getAttribute("href") ?? element?.getAttribute("data-href") ?? undefined;
-
-const linkTo = (href: string | undefined, root: ParentNode = document) =>
-  href ? [...root.querySelectorAll("a")].find((a) => hrefOf(a) === href && isLive(a)) : undefined;
-
-//? The header of an article holds the article's own heading, one outside any holds the frame's, such as a logo.
-const isOfFrame = (heading: Element) =>
-  heading.closest("header, footer, nav")?.closest("main, article, section") === null;
-
-const headingOf = (selector: string) =>
-  [...document.querySelectorAll<HTMLElement>(selector)].find((heading) => isLive(heading) && !isOfFrame(heading));
-
-const pageHeading = () => headingOf("main h1") ?? headingOf("h1");
 
 /** Takes the keyboard and a screen reader along to a page that comes without a document load. */
 export class PageArrival {
@@ -49,7 +30,10 @@ export class PageArrival {
   static #path: string | undefined;
   static #last: Element | null = null;
   static #from: Departure | null = null;
-  static #region: { host: Element; text: Element } | null = null;
+  /** The move whose page is drawn, until the next one begins. */
+  static #arrived: Departure | null = null;
+  static #guide: typeof PageGuide | null = null;
+  static #guiding: Promise<typeof PageGuide | null> | null = null;
 
   /** `path` is that of the page the document came with; left out where the first one is still to be drawn. */
   static watch(path?: string) {
@@ -60,6 +44,7 @@ export class PageArrival {
     //? its press disables or takes away has lost the focus by then.
     const note = ({ target }: Event) => {
       if (target instanceof Element) PageArrival.#last = target.closest(CONTROLS) ?? target;
+      void PageArrival.#guided();
     };
     for (const type of ["focusin", "click"]) window.addEventListener(type, note, true);
   }
@@ -72,8 +57,10 @@ export class PageArrival {
     //? A field focused on the way back would raise a phone's keyboard.
     if (entry && left && !left.matches(FIELDS)) PageArrival.#places.set(entry, { element: new WeakRef(left), href });
     const [text, bar] = [left?.textContent, left?.closest(BARS) ?? null];
-    PageArrival.#from = { title: document.title, left, href, text, bar, isMoved: false };
-    PageArrival.#clearRegion();
+    PageArrival.#from = { title: document.title, left, href, text, bar };
+    PageArrival.#arrived = null;
+    if (PageArrival.#guide) PageArrival.#guide.hush();
+    else void PageArrival.#guided();
   }
 
   /** Told as the page of `path` is drawn in front, on the history entry `entry`. */
@@ -84,71 +71,45 @@ export class PageArrival {
     PageArrival.#path = path;
     PageArrival.#places.delete(entry);
     if (!from || !isMoved) return;
-    from.isMoved = true;
-    setTimeout(() => {
-      if (!PageArrival.#from || PageArrival.#from === from) PageArrival.#focus(from, place);
-    }, SETTLE_MS);
+    PageArrival.#arrived = from;
+    PageArrival.#settled(from, (guide) => {
+      if (guide.isStaying(from, place)) return;
+      PageArrival.#last = null;
+      guide.focusStart(from, place);
+    });
   }
 
   /** Told once the document has the title of the page drawn. */
   static say() {
     const from = PageArrival.#from;
     //? The page being left may have its own title only now, as its head waited for data.
-    if (!from?.isMoved) return;
+    if (!from || PageArrival.#arrived !== from) return;
     PageArrival.#from = null;
-    setTimeout(() => {
-      const { title, activeElement } = document;
-      if (PageArrival.#from || !PageArrival.#region) return;
-      const heading = pageHeading();
-      const words = (title === from.title && heading?.textContent) || title;
-      const isRead = !!heading && heading === activeElement && heading.textContent?.trim() === words.trim();
-      if (!isRead) PageArrival.#region.text.textContent = words;
+    PageArrival.#settled(from, (guide) => guide.say(from.title));
+  }
+
+  static #settled(from: Departure, act: (guide: typeof PageGuide) => void) {
+    setTimeout(async () => {
+      const guide = await PageArrival.#guided();
+      if (guide && PageArrival.#arrived === from) act(guide);
     }, SETTLE_MS);
   }
 
-  static #focus({ left, href, text, bar }: Departure, place: Place | undefined) {
-    if (!left && !place) return;
-    const at = document.activeElement;
-    //? React draws a link of the next page into the element of the one pressed, where both pages have one in that place.
-    //? A field's text is what is typed into it, by which it is no other element.
-    const isStillThere =
-      isLive(left) && (left.matches(FIELDS) || (!!href && hrefOf(left) === href) || left.textContent === text);
-    if (isStillThere || (at !== left && isLive(at)) || firstLive('[aria-modal="true"]')) return;
-    PageArrival.#last = null;
-    const kept = place?.element.deref();
-    const target =
-      (bar && linkTo(href, bar)) ?? (isLive(kept) ? kept : linkTo(place?.href)) ?? PageArrival.#startOfPage();
-    target?.focus({ preventScroll: true });
-    if (!target || document.activeElement === target) return;
-    const { outline } = target.style;
-    target.tabIndex = -1;
-    target.style.outline = "none";
-    const putBack = () => {
-      target.removeAttribute("tabindex");
-      target.style.outline = outline;
-    };
-    target.addEventListener("blur", putBack, { once: true });
-    target.focus({ preventScroll: true });
-  }
-
-  static #startOfPage() {
-    const start = pageHeading() ?? firstLive("main") ?? headingOf("h2, h3");
-    //? Above the view, where a scroll was put back, it would take a screen reader and the page with it to the top.
-    return start && start.getBoundingClientRect().top >= -1 ? start : undefined;
-  }
-
-  static #clearRegion() {
-    if (PageArrival.#region?.host.isConnected) {
-      PageArrival.#region.text.textContent = "";
-      return;
-    }
-    const host = document.createElement("div");
-    const text = document.createElement("div");
-    host.style.cssText = "position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)";
-    text.setAttribute("aria-live", "polite");
-    //? Closed, so an app's own test that looks for a text of its page does not find the title here as well.
-    host.attachShadow({ mode: "closed" }).append(text);
-    document.body.append(host);
-    PageArrival.#region = { host, text };
+  //? From the first press or focus on, not with the page: a keyboard is on a link a while before it opens it.
+  static #guided() {
+    PageArrival.#guiding ??= import("./pageGuide").then(
+      async ({ PageGuide }) => {
+        PageArrival.#guide = PageGuide;
+        if (!PageArrival.#from && !PageArrival.#arrived) return PageGuide;
+        PageGuide.hush();
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+        return PageGuide;
+      },
+      () => {
+        PageArrival.#guiding = null;
+        return null;
+      },
+    );
+    return PageArrival.#guiding;
   }
 }
