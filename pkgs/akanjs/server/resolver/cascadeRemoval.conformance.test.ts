@@ -81,6 +81,7 @@ class PartModel extends into(PartDoc, PartFilter, partConstant, () => ({})) {}
 class NoteInput extends via((f) => ({
   name: f(String),
   part: f(ID, { ref: "removalPart", cascade: "removeWith" }),
+  over: f(ID, { ref: "removalNote", cascade: "removeWith" }).optional(),
 })) {}
 class NoteObject extends via(NoteInput, () => ({})) {}
 class LightNote extends via(NoteObject, ["name"] as const, () => ({})) {}
@@ -143,6 +144,7 @@ interface StoredRow {
   name: string;
 }
 interface RemovalModel {
+  __model: { find(...args: unknown[]): unknown };
   onInit(): Promise<void>;
   __create(data: object): Promise<StoredRow>;
   __remove(id: string): Promise<StoredRow>;
@@ -315,6 +317,16 @@ const describeDriver = (kind: SqlDriverKind) => {
       ]);
     });
 
+    test("a repeat looks below all removed rows of a page at once, not below each on its own", async () => {
+      const { post, note, postId, live } = await setupOf(driver);
+      await post.__remove(postId);
+      const looked = spyOn(note.__databaseModel.__model, "find");
+      expect(await errorOf(post.__remove(postId))).toBeInstanceOf(NoDocumentError);
+      // The notes of all four parts, then the notes over those four.
+      expect(looked).toHaveBeenCalledTimes(2);
+      expect(await live()).toEqual(nothing);
+    });
+
     test("a repeat while the first call is at work leaves the work to it", async () => {
       const { post, postId, parts, failing, live, ranOf } = await setupOf(driver);
       const repeats: unknown[] = [];
@@ -352,10 +364,10 @@ const describeDriver = (kind: SqlDriverKind) => {
     });
 
     test("a document that never was, and one that owns nothing, answer as before", async () => {
-      const { post, note, ran } = await setupOf(driver);
-      const [{ id } = { id: "" }] = await note.__databaseModel.__list();
-      expect((await note.__remove(id)).id).toBe(id);
-      expect(await errorOf(note.__remove(id))).toBeInstanceOf(NoDocumentError);
+      const { post, cover, ran } = await setupOf(driver);
+      const [{ id } = { id: "" }] = await cover.__databaseModel.__list();
+      expect((await cover.__remove(id)).id).toBe(id);
+      expect(await errorOf(cover.__remove(id))).toBeInstanceOf(NoDocumentError);
       const before = ran.length;
       const missing = (await errorOf(post.__remove("0123456789abcdef01234567"))) as NoDocumentError;
       expect(missing.lookup).toEqual({ refName: "removalPost", id: "0123456789abcdef01234567" });
