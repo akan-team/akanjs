@@ -6,7 +6,7 @@ import path from "node:path";
 export const writeDocCorpus = async () => {
   const appDir = await mkdtemp(path.join(tmpdir(), "akan-doc-corpus-"));
   const script = path.join(import.meta.dir, "../script/generateLlms.ts");
-  const writing = Bun.spawn([process.execPath, script, "--out", path.join(appDir, "public")], {
+  const writing = Bun.spawn([process.execPath, script, path.join(appDir, "public")], {
     stdout: "ignore",
     stderr: "pipe",
   });
