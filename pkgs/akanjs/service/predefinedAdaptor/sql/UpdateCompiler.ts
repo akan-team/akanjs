@@ -106,6 +106,7 @@ export class UpdateCompiler {
     if (!this.fields[root]) throw new DocumentStoreError("invalidQuery", `Unknown document field path: ${path}`);
     const { at, problem } = ModelPath.read(this.fields, path);
     if (problem) throw new DocumentStoreError("invalidQuery", problem);
-    return at;
+    //? No write reaches an element by its place: SQLite takes the number for a name, which a list does not have.
+    return typeof at === "string" ? at : ModelPath.namesOf(at);
   }
 }

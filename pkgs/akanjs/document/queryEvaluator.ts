@@ -282,13 +282,15 @@ export class DocumentQueryEvaluator {
       return { present: value !== null, value, raw: value };
     }
     let current: unknown = row.doc;
-    for (const segment of ModelPath.namesOf(path)) {
-      // `json_extract(_doc, '$.list.0')` is an object-key lookup that finds nothing in an array — SQLite spells an
-      // index `[0]`, which no path built from a dotted field name ever produces. Deep array paths match nothing.
-      if (current === null || current === undefined || typeof current !== "object" || Array.isArray(current))
-        return { present: false, value: null, raw: undefined };
-      if (!Object.hasOwn(current, segment)) return { present: false, value: null, raw: undefined };
-      current = (current as Record<string, unknown>)[segment];
+    for (const step of ModelPath.stepsOf(path)) {
+      //? A name finds nothing in a list and a place nothing in an object, as in SQL.
+      const isHeld =
+        !!current &&
+        typeof current === "object" &&
+        Array.isArray(current) === (typeof step === "number") &&
+        Object.hasOwn(current, step);
+      if (!isHeld) return { present: false, value: null, raw: undefined };
+      current = (current as Record<string | number, unknown>)[step];
     }
     if (current === undefined) return { present: false, value: null, raw: undefined };
     return { present: true, value: DocumentQueryEvaluator.#extract(current), raw: current };

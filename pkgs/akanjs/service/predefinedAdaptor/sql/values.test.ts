@@ -27,6 +27,7 @@ describe("a path in SQLite's JSON functions", () => {
 
   test("a path written out may ask SQLite for an item of a list", () => {
     expect(jsonPath("place.tags[0]")).toBe("$.place.tags[0]");
+    expect(jsonPath(["place", "tags", 0, "a"])).toBe("$.place.tags[0].a");
   });
 });
 

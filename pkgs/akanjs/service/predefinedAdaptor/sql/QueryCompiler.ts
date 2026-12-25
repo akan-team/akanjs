@@ -80,7 +80,7 @@ export class QueryCompiler {
   }
 
   fieldExpr(path: string) {
-    const at = this.#placeOf(path);
+    const at = this.placeOf(path);
     return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.extract(at, this.pathKind(path));
   }
 
@@ -123,7 +123,7 @@ export class QueryCompiler {
   }
 
   projectExpr(path: string) {
-    const at = this.#placeOf(path);
+    const at = this.placeOf(path);
     return baseDocumentColumns.has(path) ? quoteIdent(path) : this.dialect.projectExpr(at);
   }
 
@@ -220,7 +220,7 @@ export class QueryCompiler {
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {
-    const at = this.#placeOf(path);
+    const at = this.placeOf(path);
     const field = this.fields[path]?.getProps();
     const leaf = this.#leaf(path);
     const kind = this.pathKind(path);
@@ -299,7 +299,7 @@ export class QueryCompiler {
     if (!at || value === null) return null;
     const isSingle = isDocumentQueryNode(value) ? value.kind === "op" && value.op === "oneOf" : !isJsonRecord(value);
     return isSingle && !Array.isArray(value)
-      ? `"${at}" is a list inside an object, which a single value never equals: use q.has()`
+      ? `"${at}" is a list inside ${/\.\d+$/.test(at) ? "another" : "an object"}, which a single value never equals: use q.has()`
       : null;
   }
 
@@ -365,7 +365,7 @@ export class QueryCompiler {
       single.filter(holdsObject),
       ...values.filter(Array.isArray).map((value) => [value]),
     ].flatMap((asked) => {
-      const together = asked.length > 1 ? this.dialect.arrayHasAny?.(this.#placeOf(path), asked) : null;
+      const together = asked.length > 1 ? this.dialect.arrayHasAny?.(this.placeOf(path), asked) : null;
       if (together && !ctx.memberTests.includes(path)) ctx.memberTests.push(path);
       return together ? [together] : asked.map(alone);
     });
@@ -377,14 +377,14 @@ export class QueryCompiler {
     const items = Array.isArray(value) ? value : [value];
     if (isUnstorable(value) || items.some(isNoValue)) return { sql: "0 = 1", params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
-    return leaf.arrayHas(this.#placeOf(path), value);
+    return leaf.arrayHas(this.placeOf(path), value);
   }
 
   /**
    * Refuses an unknown root and what no `Map` of objects declares; any other typo reaches only the escaped JSON-path
-   * literal and matches nothing, as checking indices and array leaves would refuse working queries.
+   * literal and matches nothing.
    */
-  #placeOf(path: string): ModelPathRef {
+  placeOf(path: string): ModelPathRef {
     const root = path.split(".")[0];
     if (baseDocumentColumns.has(root)) return path;
     if (!this.fields[root]) {

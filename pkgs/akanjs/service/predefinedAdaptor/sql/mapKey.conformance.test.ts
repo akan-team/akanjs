@@ -273,6 +273,11 @@ const describeDriver = (kind: SqlDriverKind) => {
       ]);
     });
 
+    test("a sum reads the key too", async () => {
+      for (const votes of [2, 3]) await make({ title: "summed", votes: new Map([["1.5 h", votes]]) });
+      expect(await store.sum("votes.1.5 h", { title: "summed" })).toBe(5);
+    });
+
     test("a Map of anything is read level by level, as nobody declares what lies in it", async () => {
       const id = await make({ extra: new Map([["a", { b: 1 }]]) });
       await store.updateOneByQuery({ id }, { "extra.a.b": u.inc(1), "extra.c.d": true });

@@ -180,9 +180,13 @@ export const inlineParams = (sql: string, params: unknown[]) => {
 export const jsonPath = (path: ModelPathRef) => {
   //? SQLite reads the first item at `list[0]`, which a path written out may ask for and a key of a `Map` never does.
   const misread = typeof path === "string" ? /"/ : /[."[]/;
-  return `$.${ModelPath.namesOf(path)
-    .map((name) => (!name || misread.test(name) ? JSON.stringify(name) : name))
-    .join(".")}`;
+  return ModelPath.stepsOf(path).reduce<string>(
+    (text, step) =>
+      typeof step === "number"
+        ? `${text}[${step}]`
+        : `${text}.${!step || misread.test(step) ? JSON.stringify(step) : step}`,
+    "$",
+  );
 };
 
 export const stableJson = (value: unknown): string => {
