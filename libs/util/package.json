@@ -10,7 +10,6 @@
     "chart.js": "^4.5.1",
     "chartjs-adapter-dayjs-4": "^1.0.4",
     "firebase": "^13.0.0",
-    "firebase-admin": "^13.10.0",
     "jose": "^6.2.3",
     "nodemailer": "^10.1.4",
     "pigeon-maps": "^0.22.1",

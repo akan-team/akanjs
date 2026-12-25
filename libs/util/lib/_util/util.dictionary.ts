@@ -157,6 +157,10 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "{adaptor} is not configured: set `{option}` in the server env",
       "{adaptor} 설정이 없습니다. 서버 env 에 `{option}` 을 지정해야 합니다",
     ],
+    serviceAccountKeyUnreadable: [
+      "The private key of the service account {account} cannot be read",
+      "서비스 계정 {account} 의 비공개 키를 읽을 수 없습니다",
+    ],
     invalidServiceType: ["Invalid service type", "잘못된 서비스 유형입니다"],
     slideProviderRequiresSlide: [
       "SlideProvider requires at least one Slide component",
