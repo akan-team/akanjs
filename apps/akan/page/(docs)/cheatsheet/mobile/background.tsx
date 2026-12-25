@@ -305,6 +305,23 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Send no key to a server that may redirect elsewhere.</strong> Android and a desktop refuse
+                      a redirect out of <code>native.csp</code>. iOS follows it first and refuses it after.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다른 곳으로 리다이렉트할 수 있는 서버에는 키를 보내지 않습니다.</strong> Android와
+                      데스크톱은 <code>native.csp</code> 밖으로 가는 리다이렉트를 거절합니다. iOS는 먼저 따라간 다음에
+                      거절합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Swiping the app away stops a transfer on iOS.</strong> It goes on when the app is opened
                       again. <code>list()</code>, <code>pause()</code>, <code>resume()</code> and <code>cancel()</code>{" "}
                       are there for a screen of your own.

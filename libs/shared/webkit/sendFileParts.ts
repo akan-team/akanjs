@@ -106,7 +106,7 @@ const sendFromPage = async (file: Blob, key: UploadKey): Promise<boolean> => {
       pause = firstPauseMs;
       continue;
     }
-    const isWorthMore = status === 0 || status === 408 || status === 429 || status >= 500;
+    const isWorthMore = status === 0 || [408, 425, 429].includes(status) || status >= 500;
     if (!isWorthMore || key.expiresAt.isBefore(dayjs())) {
       Logger.warn(`Sending a file stopped at ${status}`);
       return false;

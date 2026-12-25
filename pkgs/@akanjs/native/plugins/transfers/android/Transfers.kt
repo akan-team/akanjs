@@ -34,6 +34,8 @@ object Transfers {
     private const val START = 5_000L
     private const val FIRST_JOB = 0x7A110000
     private const val FIRST_WAIT = 10_000L // the system takes no less
+    /** Android lets an app have 100 jobs, 150 since version 12, and other plugins need some: so many for any network, and so many for Wi-Fi. */
+    private const val LINE = 40
     private val main = Handler(Looper.getMainLooper())
     private val records = ConcurrentHashMap<String, TransferRecord>()
     private val works = ConcurrentHashMap<String, TransferWork>()
@@ -59,7 +61,7 @@ object Transfers {
         val record = TransferRecord(folder(context), UUID.randomUUID().toString(), jobId, plan, options, scope)
         records[record.id] = record
         record.save()
-        schedule(context, record)
+        recover(context)
         return record.id
     }
 
@@ -79,10 +81,17 @@ object Transfers {
 
     fun underWay(id: String?) = id?.let(records::get)?.takeIf { it.end == null }
 
-    /** A job is gone after "Stop" in the task manager and after a restart of the phone: the next start brings it back. */
-    fun recover(context: Context) {
+    /**
+     * Gives a job to the oldest that have none, as far as there is room; called when one ends. A job is also gone after
+     * "Stop" in the task manager and after a restart of the phone. [resumed] may still be stopping.
+     */
+    @Synchronized
+    fun recover(context: Context, resumed: TransferRecord? = null) {
         val jobs = scheduler(context)?.allPendingJobs.orEmpty().mapTo(HashSet()) { it.id }
-        for (record in ordered()) if (record.end == null && record.state != TransfersTransferState.PAUSED && record.jobId !in jobs && !works.containsKey(record.id)) schedule(context, record)
+        for (line in ordered().filter { it.end == null && it.state != TransfersTransferState.PAUSED }.groupBy { it.plan.unmetered }.values) {
+            val (held, rest) = line.partition { it !== resumed && (it.jobId in jobs || works.containsKey(it.id)) }
+            for (record in rest.take(maxOf(0, LINE - held.size))) schedule(context, record)
+        }
     }
 
     fun pause(context: Context, record: TransferRecord) {
@@ -95,7 +104,7 @@ object Transfers {
         if (record.state != TransfersTransferState.PAUSED) return
         record.state = TransfersTransferState.WAITING
         record.save()
-        schedule(context, record)
+        recover(context, record)
     }
 
     fun cancel(context: Context, record: TransferRecord) {
@@ -106,6 +115,7 @@ object Transfers {
     private fun stop(context: Context, record: TransferRecord) {
         works[record.id]?.stop()
         scheduler(context)?.cancel(record.jobId)
+        recover(context)
     }
 
     private fun schedule(context: Context, record: TransferRecord) {
@@ -119,9 +129,13 @@ object Transfers {
                 .build()
         }
         val asked = record.plan.title != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        // Refused while the app is not on the screen: an ordinary job then, which the system runs when it sees fit.
-        if (asked && scheduler.schedule(job(true)) == JobScheduler.RESULT_SUCCESS) return
-        if (scheduler.schedule(job(false)) != JobScheduler.RESULT_SUCCESS) Log.w("akan-native", "transfers: no job for ${record.id}; the next start of the app tries again")
+        try {
+            // Refused while the app is not on the screen: an ordinary job then, which the system runs when it sees fit.
+            if (asked && scheduler.schedule(job(true)) == JobScheduler.RESULT_SUCCESS) return
+            check(scheduler.schedule(job(false)) == JobScheduler.RESULT_SUCCESS) { "the system took no job" }
+        } catch (e: RuntimeException) { // also thrown when the app's other jobs leave no room
+            Log.w("akan-native", "transfers: no job for ${record.id} yet; it gets one when another ends or the app starts", e)
+        }
     }
 
     fun began(work: TransferWork) { works[work.record.id] = work }
@@ -139,7 +153,7 @@ object Transfers {
             record.end = end
         }
         record.part.delete()
-        if (record.plan.forget) app?.let { record.plan.location(it).delete() }
+        if (record.plan.forget) app?.let { record.plan.location(it).takeIf(File::isFile)?.delete() }
         if (record.plan.forget && !record.lost) return forget(record)
         record.save()
         main.post { tell() }
