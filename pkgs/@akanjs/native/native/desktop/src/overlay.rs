@@ -26,7 +26,6 @@ pub fn set_level(window: &tao::window::Window, level: Level) {
   #[cfg(target_os = "macos")]
   {
     use objc2_app_kit::{NSFloatingWindowLevel, NSNormalWindowLevel, NSScreenSaverWindowLevel, NSStatusWindowLevel};
-    //? Set now: tao's set_always_on_top queues its level on the main queue, where it would land after this one.
     if let Some(ns_window) = mac::ns_window(window) {
       ns_window.setLevel(match level {
         Level::Normal => NSNormalWindowLevel,
@@ -41,32 +40,64 @@ pub fn set_level(window: &tao::window::Window, level: Level) {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{make_nonactivating, show_over_full_screen};
+pub use mac::{build_nonactivating, show_over_full_screen};
 
 #[cfg(target_os = "macos")]
 mod mac {
   use objc2::{
     msg_send,
     rc::Retained,
-    runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Imp, NSObjectProtocol, Sel},
+    runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Imp, Ivar, NSObjectProtocol, Sel},
     sel, ClassType,
   };
   use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowStyleMask};
-  use std::sync::OnceLock;
-  use tao::platform::macos::WindowExtMacOS;
+  use std::{
+    cell::Cell,
+    ffi::{c_void, CStr},
+    sync::OnceLock,
+  };
+  use tao::{
+    error::OsError,
+    event_loop::EventLoopWindowTarget,
+    platform::macos::WindowExtMacOS,
+    window::{Window, WindowBuilder},
+  };
 
-  pub fn ns_window(window: &tao::window::Window) -> Option<Retained<NSWindow>> {
+  const TAO_WINDOW: &CStr = c"TaoWindow";
+  /// tao's WindowState, two `Cell<bool>`, as objc2's define_class! registers it: one ivar of bytes named "ivars".
+  type TaoIvars = [u8; 2];
+  type AllocWithZone = extern "C-unwind" fn(&AnyClass, Sel, *mut c_void) -> *mut AnyObject;
+
+  static INHERITED_ALLOC: OnceLock<AllocWithZone> = OnceLock::new();
+
+  thread_local! {
+    /// The class of the window tao is about to make, when it is not tao's own.
+    static NEXT: Cell<Option<&'static AnyClass>> = const { Cell::new(None) };
+  }
+
+  pub fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
     // Safety: tao's ns_window is the NSWindow of this live window.
     unsafe { Retained::retain(window.ns_window() as *mut NSWindow) }
   }
 
-  /// A click reaches the page and leaves the app the user is in at the front. AppKit has that window only as an
-  /// NSPanel, so tao's window takes the class of an NSPanel with tao's own ivar and methods.
-  pub fn make_nonactivating(window: &tao::window::Window) -> Result<(), String> {
+  /// A window whose clicks reach the page and leave the app the user is in at the front. AppKit has that window only
+  /// as an NSPanel, so tao's window is made as an NSPanel with tao's own ivars and methods. The second value tells why
+  /// it is an ordinary window instead.
+  pub fn build_nonactivating<T: 'static>(builder: WindowBuilder, target: &EventLoopWindowTarget<T>) -> Result<(Window, Result<(), String>), OsError> {
+    let panel = panel_class(target);
+    NEXT.set(panel.as_ref().ok().copied());
+    let window = builder.build(target);
+    NEXT.set(None);
+    let window = window?;
+    let nonactivating = panel.and_then(|_| prevent_activation(&window));
+    Ok((window, nonactivating))
+  }
+
+  fn prevent_activation(window: &Window) -> Result<(), String> {
     let ns_window = ns_window(window).ok_or("the window has no NSWindow")?;
-    let panel = panel_class(ns_window.class())?;
-    // Safety: panel_class checked that the panel's instances have the window class's size and ivar offset.
-    unsafe { objc2::ffi::object_setClass(Retained::as_ptr(&ns_window) as *mut AnyObject, panel) };
+    if !ns_window.isKindOfClass(NSPanel::class()) {
+      return Err("tao did not make it as a panel".into());
+    }
     ns_window.setStyleMask(ns_window.styleMask());
     //? Set up as an NSWindow it keeps showing when the app deactivates; NSPanel's own default is to hide.
     ns_window.setHidesOnDeactivate(false);
@@ -82,27 +113,33 @@ mod mac {
     Ok(())
   }
 
-  pub fn show_over_full_screen(window: &tao::window::Window) {
+  pub fn show_over_full_screen(window: &Window) {
     if let Some(ns_window) = ns_window(window) {
       ns_window.setCollectionBehavior(ns_window.collectionBehavior() | NSWindowCollectionBehavior::FullScreenAuxiliary);
     }
   }
 
-  fn panel_class(window_class: &'static AnyClass) -> Result<&'static AnyClass, String> {
+  fn panel_class<T: 'static>(target: &EventLoopWindowTarget<T>) -> Result<&'static AnyClass, String> {
     static PANEL: OnceLock<Result<&'static AnyClass, String>> = OnceLock::new();
-    PANEL.get_or_init(|| build_panel_class(window_class)).clone()
+    if PANEL.get().is_none() && AnyClass::get(TAO_WINDOW).is_none() {
+      // tao registers its class with the first window it makes.
+      WindowBuilder::new().with_visible(false).build(target).map_err(|e| e.to_string())?;
+    }
+    PANEL.get_or_init(|| build_panel_class(AnyClass::get(TAO_WINDOW).ok_or("tao has no TaoWindow")?)).clone()
   }
 
   fn build_panel_class(window_class: &'static AnyClass) -> Result<&'static AnyClass, String> {
     let mut builder = ClassBuilder::new(c"AkanNativePanel", NSPanel::class()).ok_or("AkanNativePanel is already registered")?;
-    builder.add_ivar::<Bool>(c"focusable");
+    builder.add_ivar::<TaoIvars>(c"ivars");
     let panel = builder.register();
-    let offset = |class: &AnyClass| class.instance_variable(c"focusable").map(|ivar| ivar.offset());
-    if offset(window_class).is_none() || offset(panel) != offset(window_class) || panel.instance_size() != window_class.instance_size() {
-      return Err(format!("{} is no longer laid out as an NSPanel with tao's ivar", window_class.name().to_string_lossy()));
+    let layout = |ivar: &Ivar| (ivar.offset(), ivar.type_encoding().to_owned());
+    let tao = window_class.instance_variable(c"ivars").map(layout);
+    if tao.is_none() || panel.instance_variable(c"ivars").map(layout) != tao || panel.instance_size() != window_class.instance_size() {
+      return Err("TaoWindow is no longer laid out as an NSPanel with tao's ivars".into());
     }
-    for sel in [sel!(canBecomeKeyWindow), sel!(canBecomeMainWindow), sel!(sendEvent:)] {
-      let method = window_class.instance_method(sel).ok_or_else(|| format!("{} has no {}", window_class.name().to_string_lossy(), sel.name().to_string_lossy()))?;
+    // Not tao's sendEvent:, which passes the event on to NSWindow's by name and only adds a drag by the window's background.
+    for sel in [sel!(canBecomeKeyWindow), sel!(canBecomeMainWindow)] {
+      let method = window_class.instance_method(sel).ok_or_else(|| format!("TaoWindow has no {}", sel.name().to_string_lossy()))?;
       // Safety: the implementation and its type encoding come from the same method, on a class laid out as this one.
       unsafe { objc2::ffi::class_addMethod(panel as *const AnyClass as *mut AnyClass, sel, method.implementation(), objc2::ffi::method_getTypeEncoding(method)) };
     }
@@ -111,7 +148,35 @@ mod mac {
     unsafe {
       objc2::ffi::class_addMethod(panel as *const AnyClass as *mut AnyClass, sel!(setStyleMask:), std::mem::transmute::<_, Imp>(set_style_mask), c"v@:Q".as_ptr())
     };
+    make_panels_of(window_class)?;
     Ok(panel)
+  }
+
+  //? AppKit's observers of a window belong to the class it had when they were added, and removing one throws once that
+  //? class has changed: when the title bar goes, and when the window is freed. So a panel is one from its alloc on.
+  fn make_panels_of(window_class: &'static AnyClass) -> Result<(), String> {
+    let sel = sel!(allocWithZone:);
+    let inherited = window_class.metaclass().instance_method(sel).ok_or("TaoWindow has no allocWithZone:")?;
+    // Safety: allocWithZone: is a class method that takes a pointer to a zone and returns the instance.
+    let (alloc, choose) = unsafe {
+      let inherited = std::mem::transmute::<Imp, AllocWithZone>(inherited.implementation());
+      (inherited, std::mem::transmute::<AllocWithZone, Imp>(alloc_window))
+    };
+    INHERITED_ALLOC.set(alloc).map_err(|_| "TaoWindow already makes panels")?;
+    // Safety: the type encoding is the one of the method it stands in front of.
+    let added = unsafe {
+      let metaclass = window_class.metaclass() as *const AnyClass as *mut AnyClass;
+      objc2::ffi::class_addMethod(metaclass, sel, choose, objc2::ffi::method_getTypeEncoding(inherited))
+    };
+    if !added.as_bool() {
+      return Err("TaoWindow has an allocWithZone: of its own".into());
+    }
+    Ok(())
+  }
+
+  extern "C-unwind" fn alloc_window(class: &AnyClass, cmd: Sel, zone: *mut c_void) -> *mut AnyObject {
+    let alloc = INHERITED_ALLOC.get().expect("set before this method is added");
+    alloc(NEXT.take().unwrap_or(class), cmd, zone)
   }
 
   //? tao rebuilds the style mask on setDecorations and around full screen, which would drop the panel's bit.
