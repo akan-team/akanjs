@@ -26,19 +26,34 @@ interface WrittenImports {
 export class LateImports {
   static readonly #name = "__akanLate";
   static readonly #import =
-    /\(\s*([\w$]+)\(\s*"[^"\n]+"\s*\)\s*,\s*import\(\s*("\.[^"\n]+")\s*\)\s*\)|(?<![\w$.])import\(\s*("\.[^"\n]+")\s*\)/g;
+    /\(\s*([\w$]+)\(\s*"[^"\n]+"\s*\)\s*,\s*import\(\s*("\.[^"\n]+")\s*\)\s*\)|(?<![\w$]|(?<!\.\.)\.)import\(\s*("\.[^"\n]+")\s*\)/g;
+
+  //? `await(`, `if(`: a bracket after one of these is no call's. A word missing here only keeps Bun's helper.
+  static readonly #keywordBefore =
+    /(?:^|[^\w$.])(?:await|void|return|typeof|yield|case|in|instanceof|new|delete|throw|else|do|if|while|for|switch|with)$/;
+  static readonly #statementBefore = /(?:^|[^\w$.])(?:if|while|for|switch|with)$/;
 
   /** `isLate`: whether a file is one of the bundle's. */
   static write(code: string, isLate: (file: string) => boolean): WrittenImports {
     const helpers = new Set<string>();
     let hasLate = false;
-    const written = code.replace(LateImports.#import, (found, helper: string | undefined, beside, alone) => {
-      const file: string = beside ?? alone;
-      if (!isLate(JSON.parse(file) as string)) return found;
-      hasLate = true;
-      if (helper) helpers.add(helper);
-      return `${LateImports.#name}(${file},()=>import(${file}))`;
-    });
+    const written = code.replace(
+      LateImports.#import,
+      (found, helper: string | undefined, beside, alone, at: number) => {
+        const file: string = beside ?? alone;
+        if (!isLate(JSON.parse(file) as string)) return found;
+        hasLate = true;
+        const late = `${LateImports.#name}(${file},()=>import(${file}))`;
+        if (!helper) return late;
+        const before = code.slice(Math.max(0, at - 12), at).trimEnd();
+        //? The brackets of a call, whose first argument is the app's: only the `import()` in them is written anew.
+        if (/[\w$)\]}]$/.test(before) && !LateImports.#keywordBefore.test(before))
+          return found.replace(/import\([^)]*\)/, () => late);
+        helpers.add(helper);
+        const isGlued = /[\w$]/.test(code.charAt(at - 1));
+        return isGlued || LateImports.#statementBefore.test(before) ? `(${late})` : late;
+      },
+    );
     const isUsed = (name: string) => new RegExp(`(?<![\\w$])${name.replaceAll("$", "\\$")}(?![\\w$])`).test(written);
     return { code: written, hasLate, unused: new Set([...helpers].filter((name) => !isUsed(name))) };
   }
