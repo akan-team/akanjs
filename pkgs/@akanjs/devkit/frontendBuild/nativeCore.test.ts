@@ -62,9 +62,14 @@ const eagerInputsOf = async ({ workspaceRoot, paths, barrelImports, entries }: P
   //? A dynamically imported module gets an entry chunk of its own too: only the page's entries start the walk.
   for (const [outputPath, output] of Object.entries(outputs))
     if (output.entryPoint && entries.includes(path.resolve(output.entryPoint))) load(outputPath);
+  const inputs = result.metafile?.inputs ?? {};
   return {
     eager: [...eager].flatMap((outputPath) => Object.keys(outputs[outputPath]?.inputs ?? {})),
-    all: Object.keys(result.metafile?.inputs ?? {}),
+    all: Object.keys(inputs),
+    loadedLateBy: (file: string) =>
+      Object.entries(inputs).flatMap(([input, { imports }]) =>
+        input.endsWith(file) ? imports.filter(({ kind }) => kind === "dynamic-import").map((late) => late.path) : [],
+      ),
   };
 };
 
@@ -83,6 +88,9 @@ const eagerInputsOfAPage = async (store: string) => {
     entries: [...pageRuntime, path.join(akanjsRoot, "ui/Link/Anchor.tsx"), path.join(root, "apps/demo/lib/st.ts")],
   });
 };
+
+const repoPaths = async (): Promise<Record<string, string[]>> =>
+  (await Bun.file(path.join(repoRoot, "tsconfig.json")).json()).compilerOptions.paths;
 
 const isCore = (input: string) => /native\/packages\/core\//.test(input);
 
@@ -125,16 +133,15 @@ describe("@akanjs/native/core on a web page", () => {
 
   //? An upgrade of the app's package takes the files the page has not loaded yet, a chunk with the restart among them.
   test("an app's page holds what restarts an upgraded app from its start", async () => {
-    const { eager } = await eagerInputsOf({
+    const { eager, loadedLateBy } = await eagerInputsOf({
       workspaceRoot: repoRoot,
-      paths: {},
+      paths: await repoPaths(),
       barrelImports: frameworkBarrels,
       entries: [path.join(akanjsRoot, "webkit/bootCsr.tsx")],
     });
 
     expect(eager.some((input) => input.endsWith("webkit/AppRestart.ts"))).toBe(true);
-    expect(eager.some((input) => /native\/plugins\/app\//.test(input))).toBe(true);
-    expect(eager.some(isCore)).toBe(true);
+    expect(loadedLateBy("webkit/AppRestart.ts")).toEqual([]);
   }, 60_000);
 
   test.skipIf(!libsSynced && !process.env.REQUIRE_SYNCED_LIBS)(
@@ -142,7 +149,7 @@ describe("@akanjs/native/core on a web page", () => {
     async () => {
       const { eager, all } = await eagerInputsOf({
         workspaceRoot: repoRoot,
-        paths: (await Bun.file(path.join(repoRoot, "tsconfig.json")).json()).compilerOptions.paths,
+        paths: await repoPaths(),
         barrelImports: [
           ...frameworkBarrels,
           ...["shared", "util"].flatMap((lib) =>
