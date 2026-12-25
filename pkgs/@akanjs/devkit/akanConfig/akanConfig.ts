@@ -590,7 +590,7 @@ export class AkanAppConfig implements AppConfigResult {
     const rootVersion = this.rootPackageJson.dependencies?.[lib] ?? this.rootPackageJson.devDependencies?.[lib];
     if (rootVersion) return rootVersion;
     // The framework's own (peer)dependencies resolve plugin runtime packages without a hardcoded list.
-    const akanPackageJson = this.#installedAkanjs();
+    const akanPackageJson = getInstalledAkanjs(this.baseDevEnv);
     const version = akanPackageJson.dependencies?.[lib] ?? akanPackageJson.peerDependencies?.[lib];
     if (!version) throw new Error(`Dependency ${lib} not found in package.json`);
     return version;
@@ -632,11 +632,7 @@ export class AkanAppConfig implements AppConfigResult {
   }
   //? What a build bundles, where the static one below is the akanjs beside this CLI.
   get akanVersion() {
-    return this.#installedAkanjs().version;
-  }
-  #installedAkanjs(): PackageJson {
-    const file = akanjsFileOf(this.baseDevEnv.workspaceRoot ?? process.cwd(), "akanjs/package.json");
-    return file ? (JSON.parse(fs.readFileSync(file, "utf8")) as PackageJson) : getAkanPackageJson();
+    return getInstalledAkanjs(this.baseDevEnv).version;
   }
   static get akanVersion() {
     return getAkanPackageJson().version;
@@ -670,6 +666,11 @@ export class AkanAppConfig implements AppConfigResult {
 }
 
 let akanPackageJson: PackageJson | null = null;
+
+function getInstalledAkanjs({ workspaceRoot = process.cwd() }: BaseDevEnv): PackageJson {
+  const file = akanjsFileOf(workspaceRoot, "akanjs/package.json");
+  return file ? (JSON.parse(fs.readFileSync(file, "utf8")) as PackageJson) : getAkanPackageJson();
+}
 
 function getAkanPackageJson() {
   if (akanPackageJson) return akanPackageJson;
