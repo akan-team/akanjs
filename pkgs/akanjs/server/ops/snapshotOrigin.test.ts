@@ -85,7 +85,7 @@ const restore = async (
   const dir = path.dirname(live);
   mkdirSync(dir, { recursive: true });
   writeFileSync(live, "the database of today");
-  release.mockReturnValue({ buildId: "older", akanVersion: "4.0.1", builtAt: new Date(releasedAt).toISOString() });
+  release.mockReturnValue({ buildId: "older", akanVersion: "4.0.2", builtAt: new Date(releasedAt).toISOString() });
   const said: string[] = [];
   const hear = (chunk: unknown) => {
     said.push(String(chunk));
