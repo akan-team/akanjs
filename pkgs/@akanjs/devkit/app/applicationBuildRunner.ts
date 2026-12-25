@@ -7,6 +7,7 @@ import { SecretEnv } from "akanjs/server/lifecycle/secretEnv";
 import type { BunPlugin } from "bun";
 import { AkanBin } from "../akanConfig/akanBin";
 import { DOCKER_IGNORED, DOCKER_VARIANT_FILE_PREFIX, dockerProfilesOf } from "../akanConfig/dockerImage";
+import { ImageLibs } from "../akanConfig/imageLibs";
 import { ProductionLockfile } from "../akanConfig/productionLockfile";
 import type { App } from "../command";
 import { LibExecutor } from "../executors";
@@ -43,7 +44,6 @@ import {
   type ApplicationBuildResult,
 } from "./applicationBuildReporter";
 import { ClientServerBoundary } from "./clientServerBoundary";
-import { ImageLibs } from "./imageLibs";
 import { RouteFilesReport } from "./routeFilesReport";
 import { RouteJsBudget, type RouteJsBudgetMode, type RouteJsBudgetStatus, type RouteJsSize } from "./routeJsBudget";
 

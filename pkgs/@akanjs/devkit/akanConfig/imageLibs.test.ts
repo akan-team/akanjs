@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
-import { AkanAppConfig } from "../akanConfig";
-import type { DockerOption } from "../akanConfig/types";
+import { ApplicationBuildRunner } from "../app/applicationBuildRunner";
 import type { App } from "../command";
 import { Executor } from "../executors";
 import { tempDirs, writeText } from "../test/testHelpers";
-import { ApplicationBuildRunner } from "./applicationBuildRunner";
+import { AkanAppConfig } from "./akanConfig";
+import type { DockerOption } from "./types";
 
 const makeTempRoot = tempDirs("akan-image-libs-");
 

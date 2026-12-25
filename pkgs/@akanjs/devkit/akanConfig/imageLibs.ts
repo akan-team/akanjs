@@ -1,8 +1,8 @@
 import path from "node:path";
 import { AppWorkerPath } from "akanjs/server/appWorkerPath";
-import type { AkanAppConfig } from "../akanConfig/akanConfig";
-import type { ImageParts, LibImageParts } from "../akanConfig/imageParts";
 import type { App } from "../command";
+import type { AkanAppConfig } from "./akanConfig";
+import type { ImageParts, LibImageParts } from "./imageParts";
 
 interface SpareParts {
   lib: string;
