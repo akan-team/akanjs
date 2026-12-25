@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { copyFile, link, open, readFile, rename, rm } from "node:fs/promises";
+import { copyFile, link, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -107,6 +107,7 @@ export class SnapshotRestore {
         throw new SnapshotRestoreError("checksumMismatch", `${file.name} does not match its manifest checksum`);
     }
     const stagedPath = `${target}.restore-${stamp}.tmp`;
+    await mkdir(path.dirname(target), { recursive: true });
     const hash = createHash("sha256");
     const stages: NodeJS.ReadWriteStream[] = [];
     if (manifest.encryption && decryptor && !predecrypted) stages.push(decryptor.transform());

@@ -167,6 +167,13 @@ describe("SnapshotRestore", () => {
     },
   );
 
+  test("restores on a new machine, where the folder of the database is not there yet", async () => {
+    const live = path.join(liveDir(), "sqlite", "app.db");
+    const { restored } = await restore(live);
+    expect(restored).toEqual([{ role: "main", target: live, preservedAs: null, moved: [] }]);
+    expect(appReads(live)).toBe("200 new");
+  });
+
   test("a database too damaged to open is replaced all the same, and kept as it was", async () => {
     const live = crashed(liveDir());
     for (const file of [live, `${live}-wal`]) writeFileSync(file, "not a database".repeat(1000));
