@@ -880,7 +880,6 @@ pkgs/akanjs/ui/Agent/ChatCommands.test.ts
 pkgs/akanjs/ui/Agent/RichInput.tsx
   casts 1
 pkgs/akanjs/ui/BottomSheet.test.tsx
-  waits 1 -- held when the count came in
 pkgs/akanjs/ui/Button.tsx
   casts 1
 pkgs/akanjs/ui/Data/Item.tsx
