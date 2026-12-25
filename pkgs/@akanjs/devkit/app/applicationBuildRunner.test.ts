@@ -919,14 +919,10 @@ console.info(new SampleService().name);
     const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;
     const shellEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     await writeFile(path.join(root, "apps", "portal", "server.ts"), "");
+    const gateway = Bun.resolveSync("akanjs/server", import.meta.dir).replace(/index\.ts$/, "akanApp.ts");
     await writeFile(
       path.join(root, "apps", "portal", "main.ts"),
-      `if (process.argv[2] === "ops") {
-  const { OpsCommand } = await import("./ops/opsCommand");
-  process.exit(await OpsCommand.run(process.argv.slice(3)));
-}
-console.log("gateway");
-`,
+      `import { AkanApp } from ${JSON.stringify(gateway)};\nawait new AkanApp().start();\n`,
     );
     const app = AppExecutor.from(workspace, "portal");
     app.prepareCommand = async () => ({ env: {} });
@@ -939,17 +935,21 @@ console.log("gateway");
     );
     try {
       await new ApplicationBuildRunner(app, { verify: true }).build();
-      const run = (...argv: string[]) => {
-        const { exitCode, stdout, stderr } = Bun.spawnSync([process.execPath, "main.js", ...argv], {
+      const ops = () => {
+        const { exitCode, stderr } = Bun.spawnSync([process.execPath, "main.js", "ops"], {
           cwd: app.dist.cwdPath,
           stdout: "pipe",
           stderr: "pipe",
         });
-        return { exitCode, stdout: stdout.toString(), stderr: stderr.toString() };
+        return { exitCode, stderr: stderr.toString() };
       };
-      expect(run()).toEqual({ exitCode: 0, stdout: "gateway\n", stderr: "" });
-      expect(run("ops")).toMatchObject({ exitCode: 2, stderr: expect.stringContaining("bun main.js ops snapshot") });
+      expect(ops()).toEqual({ exitCode: 2, stderr: expect.stringContaining("bun main.js ops snapshot") });
       expect(await Bun.file(path.join(app.dist.cwdPath, "main.bundle.js")).text()).not.toContain("ops snapshot");
+      await rm(path.join(app.dist.cwdPath, "ops.bundle.js"));
+      expect(ops()).toEqual({
+        exitCode: 1,
+        stderr: "ops: ops.bundle.js is missing beside main.js; copy all of dist/apps/<app>, not single files of it.\n",
+      });
     } finally {
       bundle.mockRestore();
       for (const key of keys) {
