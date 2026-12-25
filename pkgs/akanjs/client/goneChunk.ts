@@ -1,3 +1,6 @@
+import { AkanError } from "akanjs/base";
+import { isAskedFor } from "./lateFiles";
+
 //? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
 //? names none, but words only a failed fetch this way: its syntax, link, MIME and evaluation errors read otherwise.
 const namedFetchFailure =
@@ -38,11 +41,18 @@ const noteFailedChunkFetches = (entries: PerformanceEntryList): void => {
   for (const url of failedChunkFetches.keys())
     if (failedChunkFetches.size > maxFallbackProbes) failedChunkFetches.delete(url);
 };
+//? WebKit's memory cache answers for a failed `modulepreload` with that failure, in the document a script loads next
+//? too, until the same address is asked for as something else, answered or not.
+const forgetFailedPreload = ({ target }: Event): void => {
+  if (target instanceof HTMLLinkElement && target.rel === "modulepreload" && !isAskedFor(target.href))
+    void fetch(target.href).catch(() => undefined);
+};
 let loadedPathname: string | null = null;
 let chunkFetchObserver: PerformanceObserver | null = null;
 /** Called once, as the page's first script loads: what later says whether a script of this document is gone. */
 export const watchChunkFetches = (): void => {
   loadedPathname = window.location.pathname;
+  window.addEventListener("error", forgetFailedPreload, true);
   try {
     chunkFetchObserver = new PerformanceObserver((list) => noteFailedChunkFetches(list.getEntries()));
     chunkFetchObserver.observe({ type: "resource", buffered: true });
@@ -127,9 +137,17 @@ const unloadEvents = ["beforeunload", "pagehide"] as const;
 export const namedChunkOf = (message: string): string | null =>
   namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 
+/** What an `import()` fails with, whether the browser says it or `lateFiles.ts`. */
+export const isImportError = (error: unknown): error is Error =>
+  error instanceof TypeError || AkanError.is(error, "scriptNotLoaded");
+
+/** Whether a failure reads as a script's failed fetch, wherever the script lies. */
+export const isFailedScript = (error: unknown): error is Error =>
+  isImportError(error) && (namedFetchFailure.test(error.message) || error.message === unnamedFetchFailure);
+
 /** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
-export const mayBeGoneChunk = (error: unknown): error is TypeError =>
-  error instanceof TypeError &&
+export const mayBeGoneChunk = (error: unknown): error is Error =>
+  isImportError(error) &&
   navigator.onLine &&
   (!!namedChunkOf(error.message) || error.message === unnamedFetchFailure) &&
   !onReloadedPath();

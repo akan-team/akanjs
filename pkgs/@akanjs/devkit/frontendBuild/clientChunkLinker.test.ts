@@ -301,22 +301,25 @@ describe("ClientChunkLinker", () => {
     });
 
     const text = await Bun.file(referenceOf("page.js#Page").chunk).text();
-    const table = text.match(/__akanChunks\(import\.meta\.url,(\[[^\]]*\]),(\[\[.*?\]\])\);/);
-    const ids = JSON.parse(table?.[1] ?? "[]") as string[];
-    const nodes = JSON.parse(table?.[2] ?? "[]") as [string, ...number[]][];
+    const rows = JSON.parse(text.match(/import\.meta,(\[\[.*?\]\]),f,l/)?.[1] ?? "[]") as [string, ...number[]][];
     const files = new Set([...linked.outputs.keys()].map((file) => path.basename(file)));
-    expect(ids).toHaveLength(3);
-    for (const [file] of nodes) expect(files.has(path.basename(file))).toBe(true);
-    expect(nodes.filter(([, ...needed]) => needed.length === 1)).toHaveLength(2);
-    for (const id of ids) expect(files.has(`${id}.js`)).toBe(true);
+    expect(rows).toHaveLength(3);
+    for (const [file] of rows) expect(files.has(path.basename(file))).toBe(true);
+    expect(rows.filter(([, ...needed]) => needed.length === 1)).toHaveLength(2);
 
+    const opened = "log.push((await Promise.all(m0())).map((held) => Object.keys(held).join()).join());";
+    expect(await run(["page.js#Page"], opened)).toEqual(["one,two"]);
     const asked = await run(
       ["page.js#Page"],
-      `globalThis.document = { head: { appendChild: ({ href }) => log.push(href.href) }, createElement: () => ({}), querySelector: () => null };
-      const loaded = await Promise.all(m0());
-      log.push(loaded.map((held) => Object.keys(held).join()).join());`,
+      `globalThis.__AKAN_LATE__ = async ({ url }, rows, file, load) => {
+        const [, ...needs] = rows.find(([late]) => late === file);
+        log.push(needs.map((index) => new URL(rows[index][0], url).href).join());
+        return await load();
+      };
+      ${opened}`,
     );
-    expect(asked).toEqual([Bun.pathToFileURL(sharedOf(linked.outputs)).href, "one,two"]);
+    const shared = Bun.pathToFileURL(sharedOf(linked.outputs)).href;
+    expect(asked).toEqual([shared, shared, "one,two"]);
   });
 
   test("a component's needs load first also where a lazy file takes from the chunk holding the component", async () => {

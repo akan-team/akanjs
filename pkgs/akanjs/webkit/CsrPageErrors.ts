@@ -1,5 +1,6 @@
 import { hasErrKey, isUnreachable } from "akanjs/common";
 import { watchChunkFetches } from "../client/goneChunk";
+import { serveLateFiles } from "../client/lateFiles";
 import { shellPlatform } from "../client/nativeShell";
 import { type PageErrorReport, pageErrorReporter } from "../client/pageErrorReporter";
 import { CsrGoneScript } from "./CsrGoneScript";
@@ -18,6 +19,7 @@ export class CsrPageErrors {
 
   static listen() {
     watchChunkFetches();
+    serveLateFiles();
     CsrPageErrors.#report = CsrPageErrors.#shellReport() ?? pageErrorReporter(() => CsrPageErrors.routeId);
     window.addEventListener("error", ({ error }) => CsrPageErrors.#loadAgain(error));
     window.addEventListener("unhandledrejection", ({ reason }) => CsrPageErrors.#loadAgain(reason));

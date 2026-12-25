@@ -2,6 +2,7 @@ import path from "node:path";
 import { BundledChunk, type ChunkBinding } from "./bundledChunk";
 import { ChunkNames } from "./chunkNames";
 import type { MetafileOutput } from "./clientBuildTypes";
+import { LateImports } from "./lateImports";
 
 export interface LinkedChunk {
   key: string;
@@ -22,19 +23,12 @@ export interface ChunkHome {
   names: Map<string, string>;
 }
 
-export interface ChunkExport {
-  chunk: string;
-  name: string;
-}
-
 export interface LinkedChunkWriterInput {
   outdir: string;
   linked: ReadonlyMap<string, LinkedChunk>;
   home: ReadonlyMap<string, ChunkHome>;
   /** Every file Bun wrote: none of them may be named by the code once it is written. */
   builtFiles: readonly string[];
-  /** The helper that registers what an `import()` needs, where the bundle has one. */
-  preload: ChunkExport | null;
 }
 
 export interface WrittenChunks {
@@ -91,19 +85,18 @@ export class LinkedChunkWriter {
     };
     const texts = chunks.map((chunk) => {
       const linkTo = (key: string) => BundledChunk.specifier(fileOf(chunk.key), fileOf(key));
+      const late = [...new Set(chunk.lazy.map((built) => this.#homeOf(built)))];
+      const { code, hasLate, unused } = this.#relink(chunk, linkTo);
       const imports = importsOf.get(chunk.key) ?? new Map<string, ChunkBinding[]>();
       const loaded = new Set<string>();
       const head: string[] = [];
-      for (const [key, bindings] of imports) {
+      for (const [key, named] of imports) {
+        const bindings = named.filter(({ local }) => !unused.has(local));
         if (bindings.length > 0 || !loaded.has(key)) head.push(BundledChunk.importOf(linkTo(key), bindings));
         for (const next of closureOf(key)) loaded.add(next);
       }
-      const table = this.#preloadTable(chunk, closureOf, linkTo, indexOf);
-      const code = this.#relink(chunk, linkTo, indexOf);
-      return [...head, ...(table ? [table.import] : []), code, ...(table ? [table.call] : [])]
-        .filter(Boolean)
-        .join("\n")
-        .concat("\n", BundledChunk.exportOf(chunk.exports), "\n");
+      if (hasLate) head.push(LateImports.head({ late, closureOf, loaded: closureOf(chunk.key), urlOf: linkTo }));
+      return [...head, code].filter(Boolean).join("\n").concat("\n", BundledChunk.exportOf(chunk.exports), "\n");
     });
     const names = ChunkNames.of(texts);
     const outputOf = (key: string) => path.join(outdir, ChunkNames.fill(fileOf(key), names));
@@ -130,56 +123,24 @@ export class LinkedChunkWriter {
     return { outputs, outputOf };
   }
 
-  /** The code with each lazy chunk it names, by URL or by the id Bun's preload helper takes, named as it is linked. */
-  #relink(chunk: LinkedChunk, linkTo: (key: string) => string, indexOf: ReadonlyMap<string, number>): string {
+  /** The code with each `import()` of a lazy chunk loading it from where it is linked. */
+  #relink(chunk: LinkedChunk, linkTo: (key: string) => string): ReturnType<typeof LateImports.write> {
     let code = chunk.code;
+    const links = new Set<string>();
     for (const lazy of chunk.lazy) {
-      const key = this.#homeOf(lazy);
+      const url = linkTo(this.#homeOf(lazy));
       const id = lazy.match(/([^/\\-]+)\.js$/)?.[1] ?? "";
-      const url = new RegExp(`\\bimport\\(\\s*"[^"\\n]*\\b${id}\\.js"\\s*\\)`, "g");
-      code = code
-        .replace(url, () => `import(${JSON.stringify(linkTo(key))})`)
-        .replaceAll(JSON.stringify(id), JSON.stringify(ChunkNames.link(indexOf.get(key) ?? -1)));
+      links.add(url);
+      const built = new RegExp(`\\bimport\\(\\s*"[^"\\n]*\\b${id}\\.js"\\s*\\)`, "g");
+      code = code.replace(built, () => `import(${JSON.stringify(url)})`);
     }
     const stale = [...code.matchAll(/\bimport\(\s*"(\.[^"\n]*\.js)"/g)].find(([, url = ""]) => this.#isBuilt(url));
     if (stale) throw new Error(`[ClientChunkLinker] ${chunk.key} still loads ${stale[1]}, which is not written`);
-    return code;
+    return LateImports.write(code, (file) => links.has(file));
   }
 
   #isBuilt(url: string): boolean {
     this.#builtNames ??= new Set(this.#input.builtFiles.map((file) => path.basename(file)));
     return this.#builtNames.has(path.basename(url));
-  }
-
-  //? Bun writes one table per entry, listing every file of it. No page loads those entries, so each chunk with an
-  //? `import()` registers its own, holding only what the page has not loaded with that chunk.
-  #preloadTable(
-    chunk: LinkedChunk,
-    closureOf: (key: string) => Set<string>,
-    linkTo: (key: string) => string,
-    indexOf: ReadonlyMap<string, number>,
-  ): { import: string; call: string } | null {
-    const { preload } = this.#input;
-    const home = preload ? this.#input.home.get(preload.chunk) : undefined;
-    if (!preload || !home) return null;
-    const loaded = closureOf(chunk.key);
-    if (!loaded.has(home.key)) return null;
-    const rows = new Map<string, string[]>();
-    for (const lazy of new Set(chunk.lazy.map((built) => this.#homeOf(built)))) {
-      const needed = [...closureOf(lazy)].filter((key) => key !== lazy && !loaded.has(key));
-      if (needed.length === 0) continue;
-      rows.set(lazy, needed);
-      for (const key of needed) if (!rows.has(key)) rows.set(key, []);
-    }
-    if (rows.size === 0) return null;
-    const order = [...rows.keys()];
-    const ids = order.map((key) => ChunkNames.link(indexOf.get(key) ?? -1));
-    const nodes = order.map((key) => [linkTo(key), ...(rows.get(key) ?? []).map((needed) => order.indexOf(needed))]);
-    const local = "__akanChunks";
-    const imported = home.names.get(preload.name) ?? preload.name;
-    return {
-      import: BundledChunk.importOf(linkTo(home.key), [{ imported, local }]),
-      call: `${local}(import.meta.url,${JSON.stringify(ids)},${JSON.stringify(nodes)});`,
-    };
   }
 }

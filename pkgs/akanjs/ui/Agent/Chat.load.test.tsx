@@ -394,22 +394,6 @@ describe("a chat whose code was lost", () => {
     });
   });
 
-  test("before WebKit gets a new document, what was asked for ahead is fetched once more", async () => {
-    const { code, lose } = line();
-    const link = Object.assign(document.createElement("link"), { rel: "modulepreload", href: chunk });
-    document.head.append(link);
-    await answering(200, async ({ reload }) => {
-      const asked = globalThis.fetch as unknown as ReturnType<typeof mock>;
-      reload.mockImplementation(() => expect(asked.mock.calls.map(([url]) => url)).toContain(chunk));
-      mount(<DefaultChat code={code} />);
-      press();
-      await lose("Importing a module script failed.");
-      await waitFor(() => reload.mock.calls.length === 1);
-      expect(reload).toHaveReturnedTimes(1);
-    });
-    link.remove();
-  });
-
   test("an app's own control that opens it gets a new document too, and in that one no second", async () => {
     const { code, lose } = line();
     let setOpen: (open: boolean) => void = () => undefined;
