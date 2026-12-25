@@ -138,7 +138,8 @@ export class SliceResolver {
   // dialect's own JSON rules. That only warns, since whether it matters is the author's call.
   static readonly #clientOrderableTypes = new Set<unknown>([Int, Float, String, ID, Boolean, Date]);
   static #assertLiveSort(refName: string, key: string, sliceInfo: SliceInfo) {
-    const lightFields = (sliceInfo.light as { [FIELD_META]?: Record<string, ConstantField> })[FIELD_META] ?? {};
+    const lightFields =
+      (sliceInfo.light as unknown as { [FIELD_META]?: Record<string, ConstantField> })[FIELD_META] ?? {};
     for (const sortKey of sliceInfo.liveOption?.sort ?? []) {
       const sort = getFilterSortByKey(sliceInfo.filter, sortKey);
       if (!sort)

@@ -51,7 +51,7 @@ export const createOverridableControl = <K extends keyof AkanUiOverrides>(
 ): AkanUiOverrides[K] => {
   const Overridable = createOverridable(slot, Default) as unknown as ComponentType<ControlNameProps>;
   const Named = (props: ControlNameProps) => createElement(Overridable, { ...props, ...useControlName(props) });
-  return Named as AkanUiOverrides[K];
+  return Named as unknown as AkanUiOverrides[K];
 };
 
 interface FieldPartProps {

@@ -87,7 +87,7 @@ export const runner = <RefName extends string>(refName: RefName) => {
     static readonly dependencyKey = createDependencyKey(refName, "runner");
   }
 
-  return RunnerBase as DependencyCls<InstanceType<typeof RunnerBase>, DependencyKey<RefName, "runner">>;
+  return RunnerBase as unknown as DependencyCls<InstanceType<typeof RunnerBase>, DependencyKey<RefName, "runner">>;
 };
 
 export const script = <RefName extends string, Deps extends readonly DependencyCls[]>(

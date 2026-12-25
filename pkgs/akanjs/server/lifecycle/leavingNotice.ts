@@ -38,7 +38,7 @@ export class LeavingNotice {
       this.#asked += 1;
       await this.#held;
       return LeavingNotice.#closing(await handle(...args));
-    }) as H;
+    }) as unknown as H;
   }
 
   routes<Table extends object>(table: Table): Table {

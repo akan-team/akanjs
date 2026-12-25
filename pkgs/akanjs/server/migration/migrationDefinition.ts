@@ -51,7 +51,7 @@ export class MigrationDefinition<Params = Record<never, never>, Plan extends Mig
     const Option extends MigrationParamOption<FieldToValue<Type>> = Record<never, never>,
   >(name: Name, type: Type, option?: Option) {
     this.params.declare({ ...option, name, type });
-    return this as MigrationDefinition<Params & { [K in Name]: MigrationParamValue<Type, Option> }, Plan>;
+    return this as unknown as MigrationDefinition<Params & { [K in Name]: MigrationParamValue<Type, Option> }, Plan>;
   }
 
   /** Reads only, and returns the report a person approves; `apply` recomputes it inside its own transaction. */

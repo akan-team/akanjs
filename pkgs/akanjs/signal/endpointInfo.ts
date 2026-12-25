@@ -311,7 +311,7 @@ export class EndpointInfo<
   ) {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
     this.internalArgs.push({ argRef, option });
-    return this as EndpointInfo<
+    return this as unknown as EndpointInfo<
       ReqType,
       Srvs,
       ArgNames,
@@ -430,7 +430,7 @@ export const buildEndpoint = {
     returnRef: Returns,
     signalOption?: SignalOption<Returns, Nullable>,
   ) => new EndpointInfo("message", returnRef, signalOption),
-} as BuildEndpoint<any>;
+} as unknown as BuildEndpoint<any>;
 
 export type EndpointBuilder<SrvModule extends ServiceModel = ServiceModel> = (builder: BuildEndpoint<SrvModule>) => {
   [key: string]: EndpointInfo;

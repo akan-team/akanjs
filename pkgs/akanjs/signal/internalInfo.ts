@@ -109,7 +109,16 @@ export class InternalInfo<
   >(execFn: (this: Srvs, ...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ExecReturn) {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
     this.execFn = execFn as unknown as (...args: [...Args, ...DefaultArgs, ...InternalArgs]) => ServerReturns;
-    return this as InternalInfo<ReqType, Srvs, Args, InternalArgs, DefaultArgs, Returns, ExecReturn, Nullable>;
+    return this as unknown as InternalInfo<
+      ReqType,
+      Srvs,
+      Args,
+      InternalArgs,
+      DefaultArgs,
+      Returns,
+      ExecReturn,
+      Nullable
+    >;
   }
 }
 

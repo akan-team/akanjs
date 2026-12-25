@@ -19,19 +19,19 @@ export class LayoutDefinition<Args extends RouteArgsShape = Record<never, never>
 
   param<Name extends string, Type extends RouteArgType>(name: Name, type: Type, option: RouteArgOption = {}) {
     this.declare({ kind: "param", name, type, list: false, desc: option.desc });
-    return this as LayoutDefinition<Args & { [Key in Name]: RouteArgValue<Type> }>;
+    return this as unknown as LayoutDefinition<Args & { [Key in Name]: RouteArgValue<Type> }>;
   }
 
   search<Name extends string, Type extends RouteSearchType>(name: Name, type: Type, option: RouteArgOption = {}) {
     const list = Array.isArray(type);
     this.declare({ kind: "search", name, type: list ? type[0] : type, list, desc: option.desc });
-    return this as LayoutDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }>;
+    return this as unknown as LayoutDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }>;
   }
 
   /** As a page's: `true` in the render argument `name` where Tailwind's `<name>:` variant applies. */
   breakpoint<Name extends TailwindBreakpoint>(name: Name) {
     this.declare({ kind: "breakpoint", name, type: Boolean, list: false });
-    return this as LayoutDefinition<Args & { [Key in Name]: boolean }>;
+    return this as unknown as LayoutDefinition<Args & { [Key in Name]: boolean }>;
   }
 
   notFound(render: LayoutNotFoundRender) {

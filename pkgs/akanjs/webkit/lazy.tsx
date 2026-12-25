@@ -31,7 +31,7 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
   const ssrFalse = option?.ssr === false;
   const renderFallback = (): ReactNode => (option?.loading ? option.loading() : null);
   const piece = <Piece extends object>(component: Piece, preload: () => Promise<void>) =>
-    Object.assign(component, { preload }) as LoadedOf<Loaded> & LazyPreload;
+    Object.assign(component, { preload }) as unknown as LoadedOf<Loaded> & LazyPreload;
   if (isServer && ssrFalse) {
     const Stub = forwardRef<unknown, LazyProps>(() => {
       needsBrowser();
