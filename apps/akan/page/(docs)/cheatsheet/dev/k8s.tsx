@@ -910,7 +910,8 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code> brings in the new build.
                       </strong>{" "}
                       The pipeline pushes each build as <code>{"<branch>-<build>"}</code> and keeps a branch's newest
-                      five, so <code>helm rollback app -n myapp-main</code> starts the one before.
+                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. A release without
+                      such a tag runs <code>{"<branch>-live"}</code>, which moves to a build once its pods are ready.
                     </span>
                   ),
                   ko: (
@@ -919,7 +920,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code>가 새 빌드를 반영합니다.
                       </strong>{" "}
                       파이프라인은 빌드마다 <code>{"<branch>-<build>"}</code>로 올리고 branch마다 최근 다섯 개를
-                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다.
+                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다. 이런
+                      태그가 없는 릴리스는 <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로
+                      옮겨 갑니다.
                     </span>
                   ),
                 })}
@@ -1391,8 +1394,8 @@ volumePermissions: { enabled: false }`}
                       <strong>
                         Name the tag in a manual <code>helm upgrade</code> too.
                       </strong>{" "}
-                      Without it the release goes to <code>{"<branch>-live"}</code>, the image pushed last. That tag
-                      keeps its name for every build, so a later upgrade changes nothing until{" "}
+                      Without it the release goes to <code>{"<branch>-live"}</code>, the last build that came up. That
+                      tag keeps its name for every build, so a later upgrade changes nothing until{" "}
                       <code>kubectl rollout restart</code>, which a changed Secret needs as well.
                     </span>
                   ),
@@ -1401,7 +1404,7 @@ volumePermissions: { enabled: false }`}
                       <strong>
                         <code>helm upgrade</code>를 직접 돌릴 때도 태그를 적습니다.
                       </strong>{" "}
-                      적지 않으면 마지막에 올린 이미지인 <code>{"<branch>-live"}</code>로 바뀝니다. 이 태그는 빌드가
+                      적지 않으면 마지막으로 뜬 빌드인 <code>{"<branch>-live"}</code>로 바뀝니다. 이 태그는 빌드가
                       바뀌어도 이름이 같아서 다음 upgrade부터는 <code>kubectl rollout restart</code> 전까지 바뀌는 것이
                       없습니다. Secret만 바꿨을 때도 이 재시작이 필요합니다.
                     </span>

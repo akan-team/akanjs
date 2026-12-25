@@ -97,7 +97,7 @@ The Jenkins deploy stage then runs these two commands from `infra/` for each app
 
 **`-n` picks the branch.** `myapp-main` selects the `main:` block.
 
-**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before.
+**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before. A release without such a tag runs `<branch>-live`, which moves to a build once its pods are ready.
 
 **`rollout status` waits for the new pods.** `helm upgrade` ends before they start. When they are not ready in time, the stage fails and prints their events and last log lines.
 
@@ -257,7 +257,7 @@ Tips
 
 **Write every host out.** Explicit `subRoutes` and `domains` keep the Ingress rules predictable; keep them in step with `routes` in `akan.config.ts`. The chart only opens a host, and the app decides which basePath answers it.
 
-**Name the tag in a manual `helm upgrade` too.** Without it the release goes to `<branch>-live`, the image pushed last. That tag keeps its name for every build, so a later upgrade changes nothing until `kubectl rollout restart`, which a changed Secret needs as well.
+**Name the tag in a manual `helm upgrade` too.** Without it the release goes to `<branch>-live`, the last build that came up. That tag keeps its name for every build, so a later upgrade changes nothing until `kubectl rollout restart`, which a changed Secret needs as well.
 
 Related pages
 

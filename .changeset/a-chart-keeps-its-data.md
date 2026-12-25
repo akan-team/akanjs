@@ -16,6 +16,10 @@ The Helm chart in `infra/app` keeps a branch's data, and the pipeline in the `Je
 - The pipeline deploys each build under its own tag, `<branch>-<build>`, and keeps a branch's newest five, so
   `helm rollback` brings the build before back. The deploy stage fails, with the pods' events and last log lines, when
   the new pods are not ready within 5 minutes.
+- `<branch>-live`, the one tag every earlier release names, moves to a build only once its pods are ready. A rollback
+  from a first build that does not boot therefore still finds the old one. Once a first build has come up, the release
+  before it names that same build. To have a way back from there too, push the running image under a tag of your own
+  before the first deploy: `helm upgrade --set image.tag=<that tag>` brings it back.
 - An app name may have hyphens. The branch is what follows `<appName>-` in the namespace, and one with no block in the
   values is refused.
 - `subRoutes` works: a chart with one did not render.
