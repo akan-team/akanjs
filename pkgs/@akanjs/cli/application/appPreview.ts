@@ -189,7 +189,7 @@ export class AppPreview {
     let depth = 0;
     let quote = "";
     for (let idx = 0; idx < pair.length; idx++) {
-      const char = pair[idx];
+      const char = pair[idx] as string;
       if (char === "\\") idx++;
       else if (quote) quote = char === quote ? "" : quote;
       else if (char === '"' || char === "'") quote = char;

@@ -1,7 +1,6 @@
 import { Logger } from "akanjs/common";
 import { type DraftFlushing, flushDraftsKey } from "./draftFlush";
 import { DraftStore } from "./draftStore";
-import { modelStateAt } from "./modelState";
 import type { DraftState } from "./state";
 import type { SetGet } from "./types";
 
@@ -27,23 +26,23 @@ export const makeFormDrafts = (refName: string, names: { modelDraft: string; mod
     };
   }
   async function applyDraft(this: SetGet, { auto }: { auto: boolean }) {
-    const draft = modelStateAt(this.get(), names, "modelDraft");
+    const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
     // While a form under this key saves, the record holds the form being saved.
     if (!draft || draftSaves.get(this)?.has(draft.key)) return;
     const record = await DraftStore.read(draft.key);
     if (!record) return;
     // The editor moved on while the read was in flight.
-    const current = modelStateAt(this.get(), names, "modelDraft");
+    const current = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
     if (current?.key !== draft.key) return;
     // Same content is not offered back: an autosaving form moves `updatedAt`, so its draft always reads as stale.
-    const openedForm = modelStateAt(this.get(), names, "modelForm");
+    const openedForm = (this.get() as { [key: string]: any })[names.modelForm] as object;
     if (DraftStore.contentHash(record.form) === DraftStore.contentHash(DraftStore.encodeForm(refName, openedForm))) {
       await DraftStore.remove(draft.key);
       return;
     }
     // Earlier releases could save another record's form under this key, which must never fill this one's.
     const draftedId = record.form.id;
-    if (typeof draftedId === "string" && draftedId && draftedId !== openedForm.id) {
+    if (typeof draftedId === "string" && draftedId && draftedId !== (openedForm as { id?: unknown }).id) {
       await DraftStore.remove(draft.key);
       return;
     }

@@ -173,8 +173,8 @@ export class DevBackend {
     this.#logger.verbose(`backend spawned pid=${backend.pid}`);
     if (this.#stdio === "pipe") {
       // Undrained pipes swallow runtime errors and leave the crash-loop stderr tail empty.
-      void this.#forwardStream(backend.stderr, "stderr");
-      void this.#forwardStream(backend.stdout, "stdout");
+      void this.#forwardStream(backend.stderr as unknown as ReadableStream<Uint8Array> | undefined, "stderr");
+      void this.#forwardStream(backend.stdout as unknown as ReadableStream<Uint8Array> | undefined, "stdout");
     }
   }
 
