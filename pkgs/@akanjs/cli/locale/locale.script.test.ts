@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { closeSync, openSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import path from "node:path";
 import { CommandContainer } from "@akanjs/devkit/command";
 import { demoFiles, writeWorkspace } from "@akanjs/devkit/executors/clientRuntime.fixture";
-import { writeText } from "@akanjs/devkit/test/testHelpers";
+import { TestFolders, writeText } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";
 import { LocaleScript } from "./locale.script";
 
@@ -42,7 +41,7 @@ describe("the languages of an app", () => {
 
   afterAll(async () => {
     CommandContainer.clear();
-    await rm(temp.root, { recursive: true, force: true });
+    await TestFolders.remove(temp.root);
   });
 
   test("a language is counted, exported, filled in and counted whole", async () => {
