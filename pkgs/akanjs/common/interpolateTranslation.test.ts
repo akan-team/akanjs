@@ -99,7 +99,28 @@ describe("interpolateTranslation", () => {
     expect(interpolateTranslation(`a ${text} b {n}`, { n: 1, id: 1 })).toBe(`a ${text} b 1`);
   });
 
-  test("an apostrophe is an apostrophe", () => {
-    expect(interpolateTranslation("It's '{n, plural, other {#'s}}'", { n: 2 })).toBe("It's '2's'");
+  test.each([
+    ["{n, plural, one {a dog's} other {don't #, it's #}}", "don't 2, it's 2"],
+    ["It isn't {n, number}, is it?", "It isn't 2, is it?"],
+    [
+      "{n, plural, other {<a href=\"'#'cart\" style=\"color:'#fff'\">#</a> &'#'8250;}}",
+      '<a href="#cart" style="color:#fff">2</a> &#8250;',
+    ],
+    ["{n, plural, other {'{'#'}' and '{#}'}}", "{2} and {#}"],
+    ["{n, plural, other {# users''}} of ''{name}''", "2 users' of 'Ada'"],
+    ["{n, plural, other {'#''s' #''s}}", "#'s 2's"],
+    ["'#1' of {n, plural, other {#}}", "'#1' of 2"],
+    ["{n, number} of '{name}", "2 of {name}"],
+  ])("a text that counts quotes with an apostrophe as ICU does: %s", (text, shown) => {
+    expect(interpolateTranslation(text, { n: 2, name: "Ada" })).toBe(shown);
+  });
+
+  test.each([
+    ["Can't find '{name}'", "Can't find 'Ada'"],
+    ["l'{name} n''est pas {là}", "l'Ada n''est pas {là}"],
+    ["It's '{n, plural, other {#'s}}'", "It's '{n, plural, other {#'s}}'"],
+    ["{n, plural, other {# users'}} of {name}", "{n, plural, other {# users'}} of Ada"],
+  ])("a text that does not count has its apostrophes as typed: %s", (text, shown) => {
+    expect(interpolateTranslation(text, { n: 2, name: "Ada" })).toBe(shown);
   });
 });

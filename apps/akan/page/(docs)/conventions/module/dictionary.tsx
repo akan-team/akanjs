@@ -1130,6 +1130,24 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Quotes:</strong> in a text with such a number, <code>{"'#'"}</code> and{" "}
+                      <code>{"'{'"}</code> are the characters themselves, and <code>{"''"}</code> is an apostrophe right
+                      before a brace. <code>{"don't"}</code> needs nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>따옴표:</strong> 이런 숫자가 있는 문구에서 <code>{"'#'"}</code>과 <code>{"'{'"}</code>는
+                      글자 그대로이고, 중괄호 바로 앞의 아포스트로피는 <code>{"''"}</code>로 씁니다.{" "}
+                      <code>{"don't"}</code>는 그대로 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>How labels are written:</strong> English in Title Case, Korean as the plain domain term,
                       and every Korean <code>.error()</code> sentence ends in <code>다.</code>
                     </span>

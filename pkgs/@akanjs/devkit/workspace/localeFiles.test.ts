@@ -99,7 +99,9 @@ describe("a language in one file, from sync to the texts of the app", () => {
     expect(await refusalOf({ "base.ok": "{n, plural, other {#}}" })).toBe(
       'Fix these texts:\n- lib/__locale/ja.json: "base.ok" writes {n}, and that text is given no value',
     );
-    expect(await refusalOf({ "base.error.tooManyRequests": "{seconds}秒後" })).toBeNull();
+    expect(
+      await refusalOf({ "base.error.tooManyRequests": "{seconds}秒後{br}もう一度", "base.ok": "了解{br}" }),
+    ).toBeNull();
   }, 60_000);
 
   test("a text of the framework, of a library and of the app come from the file, and the rest from the default", async () => {
