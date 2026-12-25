@@ -1,5 +1,5 @@
 import { type Cls, FIELD_META, PrimitiveRegistry } from "akanjs/base";
-import { capitalize, formSetterNames } from "akanjs/common";
+import { capitalize, formSetterNames, isRecord } from "akanjs/common";
 import { type ConstantField, ConstantRegistry, type ParamFieldType } from "akanjs/constant";
 import type { JsonSchema } from "use-agentic";
 import { AgentToolError } from "./agentToolError";
@@ -128,8 +128,7 @@ export class FormFields {
   }
 
   static #checkedMap(action: string, path: string, field: ConstantField, value: unknown) {
-    if (!FormFields.#isPlainObject(value))
-      throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
+    if (!isRecord(value)) throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
@@ -139,8 +138,7 @@ export class FormFields {
   }
 
   static #checkedObject(action: string, path: string, modelRef: Cls, value: unknown, depth: number) {
-    if (!FormFields.#isPlainObject(value))
-      throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
+    if (!isRecord(value)) throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
     const fields = (modelRef as unknown as { [key: symbol]: unknown })[FIELD_META] as {
       [key: string]: ConstantField;
     };
@@ -151,10 +149,6 @@ export class FormFields {
       return [key, FormFields.checked(action, `${path}.${key}`, inner, item, depth + 1)] as const;
     });
     return Object.fromEntries(entries);
-  }
-
-  static #isPlainObject(value: unknown): value is { [key: string]: unknown } {
-    return !!value && typeof value === "object" && !Array.isArray(value);
   }
 
   /** Shared by both picker hooks on purpose, so a model that learned it on one field spells it the same on the next. */

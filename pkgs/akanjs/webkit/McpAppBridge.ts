@@ -1,6 +1,6 @@
 "use client";
 import { getEnv } from "akanjs/base";
-import { AbortSignals } from "akanjs/common";
+import { AbortSignals, isRecord } from "akanjs/common";
 import { type FetchBridge, restoreRemoteError } from "akanjs/fetch";
 import {
   MCP_APP_META,
@@ -115,7 +115,7 @@ export class McpAppBridge {
     const result = await this.#toolResult;
     const start = (result.structuredContent ?? {}) as { href?: unknown; params?: unknown; searchParams?: unknown };
     const text = result.content?.find((block) => block.type === "text")?.text;
-    if (result.isError || typeof start.href !== "string" || !McpAppBridge.#isRecord(start.params))
+    if (result.isError || typeof start.href !== "string" || !isRecord(start.params))
       return this.#gaveUp(text ?? "This screen is not available here.");
     const snapshot = result._meta?.[MCP_APP_META.snapshot];
     const account = result._meta?.[MCP_APP_META.account];
@@ -124,9 +124,7 @@ export class McpAppBridge {
       href: start.href,
       route: {
         params: start.params as Record<string, string>,
-        searchParams: McpAppBridge.#isRecord(start.searchParams)
-          ? (start.searchParams as Record<string, string | string[]>)
-          : {},
+        searchParams: isRecord(start.searchParams) ? (start.searchParams as Record<string, string | string[]>) : {},
       },
       snapshot: Array.isArray(snapshot) ? (snapshot as McpAppSnapshotRecord[]) : [],
       account: account && typeof account === "object" ? (account as Record<string, unknown>) : null,
@@ -290,10 +288,6 @@ export class McpAppBridge {
       this.#toolCalls.delete(id);
     }
     if (!controller.signal.aborted) window.parent.postMessage({ jsonrpc: "2.0", id, ...reply }, "*");
-  }
-
-  static #isRecord(value: unknown): value is Record<string, unknown> {
-    return !!value && typeof value === "object" && !Array.isArray(value);
   }
 
   //? The key an HTTP call that runs out of time restores to, so the app's own `Err` toasts it in the user's language.

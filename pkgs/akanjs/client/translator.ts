@@ -1,4 +1,4 @@
-import { interpolateTranslation, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
+import { interpolateTranslation, isRecord, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 import { ClientRuntimeError } from "./clientRuntimeError";
 
 import { type AllDictionary, type Dictionary, TranslatorState } from "./translatorState";
@@ -80,13 +80,9 @@ export class Translator {
     for (const [key, value] of Object.entries(fallback)) {
       const ownValue = filled[key];
       if (ownValue === undefined) filled[key] = value;
-      else if (Translator.#isNode(ownValue) && Translator.#isNode(value))
-        filled[key] = Translator.#fillGaps(ownValue, value);
+      else if (isRecord(ownValue) && isRecord(value)) filled[key] = Translator.#fillGaps(ownValue, value);
     }
     return filled;
-  }
-  static #isNode(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
   // Merges without dropping existing keys; the same snapshot object is skipped.
   static seed(lang: string, dict: Dictionary | undefined) {
