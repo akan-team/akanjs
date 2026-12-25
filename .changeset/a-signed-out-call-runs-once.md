@@ -6,7 +6,7 @@
 A signed-out visitor's mutation that is sent again under the same `Idempotency-Key` runs once, when the key is a random UUID
 as `crypto.randomUUID()` makes it. The server remembers for 24 hours that the call was made, and never what it answered,
 so a repeat gets 409: `base.error.idempotencyInFlight` while the first still runs, and the new `base.error.alreadyDone`
-once it has ended. A checkout whose answer was lost can be told from one that failed:
+once it has ended. That says the first call is over, not how it went, so look the order up and do not place it again:
 
 ```ts
 const idempotencyKey = crypto.randomUUID(); // one for each checkout, the same for every try of it
@@ -14,7 +14,7 @@ try {
   await fetch.placeOrder(cart, { idempotencyKey });
 } catch (error) {
   if (!Err.is(error, "base.error.alreadyDone")) throw error;
-  // The order was placed; its answer was lost.
+  // An earlier try has ended and its answer was lost: look the order up by its cart or its phone number.
 }
 ```
 
