@@ -163,7 +163,11 @@ export class DesktopTransfers {
         this.#records.save(record);
         await new Promise<void>((resolve) => {
           const timer = setTimeout(resolve, pause);
-          signal.addEventListener("abort", () => (clearTimeout(timer), resolve()), { once: true });
+          const stop = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          signal.addEventListener("abort", stop, { once: true });
         });
         if (signal.aborted) return;
       }
