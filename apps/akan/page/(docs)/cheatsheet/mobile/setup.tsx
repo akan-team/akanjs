@@ -589,7 +589,7 @@ export default page()
         platform: "Android",
         file: "mapping.txt",
         use: l.trans({
-          en: "An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`; until then a frame may name one of Akan's classes for your own lambda.",
+          en: "An AAB brings it to Play Console. For an APK run `retrace mapping.txt`, or a lambda of yours may show as an Akan class.",
           ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다. 그 전에는 앱의 람다가 Akan의 클래스 이름으로 보일 수 있습니다.",
         }),
       },
