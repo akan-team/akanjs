@@ -10,14 +10,13 @@ votes: field(Map, { of: Int }),
 await this.pollModel.updateOne({ id }, ({ inc }) => ({ [`votes.${option}`]: inc(1) }));
 ```
 
-- An option called `a.b` was counted two levels deep, under `b` in `a`, where `poll.votes.get("a.b")` never found it. The
+- An option called `a.b` was counted two levels deep, under `b` in `a`, where the document's own `Map` never found it. The
   rest of a path below a `Map` of single values, ids or lists is the key now.
 - On SQLite a key that is empty was an error, and one with a `"` or a `[` landed under another name. On Postgres a key with
   a `?` was an error.
-- In a `Map` of objects a dot still leads on into the object: `prices.kr.amount`. A path that asks an object for a field it
-  does not declare, as `prices.a.b` with the key `a.b` does, is an `invalidQuery` error, in `unset` too. Change such an
-  entry on the document: `item.prices.set("a.b", price)`, then `await item.save()`.
-
+- In a `Map` of objects a dot still leads on into the object: `{ "prices.kr.amount": 3 }`. A path that asks an object for a
+  field it does not declare, as `{ "prices.a.b": price }` with the key `a.b` does, is an `invalidQuery` error, in `unset`
+  too. Change such an entry on the document, with `set("a.b", price)` on its `Map`, and then `save()` it.
 - A number below a list field is a place in the list for a filter, a sort or a sum, on SQLite and in a live list as on
   Postgres: `{ "tags.0": "news" }`, `{ "places.1.city": "Busan" }`. SQLite had no value there, so it found nothing for these
   and every row for `{ "tags.0": null }`. Below a `Map` a number is the key, or a part of it, also where the `Map` holds
