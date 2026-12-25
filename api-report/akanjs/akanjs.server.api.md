@@ -771,10 +771,9 @@ export interface MigrationChange {
 
 export declare class MigrationChangeLog {
     readonly runId: string;
-    constructor(runId: string, connection: () => AkanSqlClient, { keepBefore }?: {
-        keepBefore?: boolean;
-    });
+    constructor(runId: string, connection: () => AkanSqlClient, { keepBefore, transactionKey }?: MigrationChangeLogOption);
     append(change: Omit<MigrationChange, "runId" | "seq">): Promise<void>;
+    together<T>(fn: () => Promise<T>): Promise<T>;
     static count(connection: AkanSqlClient, runId: string): Promise<number>;
     static page(connection: AkanSqlClient, runId: string, below: null | number, limit: number): Promise<MigrationChange[]>;
 }
@@ -785,7 +784,7 @@ export declare class MigrationChanges implements AsyncIterable<MigrationChange> 
     static readonly pageSize = 500;
     readonly skipped: MigrationSkip[];
     reverted: number;
-    constructor(page: (below: null | number, limit: number) => Promise<MigrationChange[]>, table: (name: string) => MigrationTable, from?: null | number);
+    constructor(page: (below: null | number, limit: number) => Promise<MigrationChange[]>, table: (name: string) => MigrationTable, from?: null | number, undo?: MigrationPageUndo | null);
     [Symbol.asyncIterator](): AsyncGenerator<MigrationChange, void, unknown>;
     get reached(): null | number;
     revert(change: MigrationChange): Promise<MigrationRevertOutcome>;
@@ -2013,6 +2012,13 @@ interface McpShelfOption {
 }
 
 type McpStructuredContentMode = "always" | "declared";
+
+interface MigrationChangeLogOption {
+    keepBefore?: boolean;
+    transactionKey?: () => object | undefined;
+}
+
+type MigrationPageUndo = (changes: MigrationChange[]) => Promise<Map<number, MigrationRevertOutcome> | null>;
 
 type MigrationParamBase<Type, Option> = Option extends {
     enum: readonly (infer Value)[];
