@@ -74,6 +74,8 @@ export interface RouteClientBuildResult extends BuildRouteClientResult {
   lateChunkUrlsByModule?: ReadonlyMap<string, string[]>;
   /** The imports of every module the browser loads, or in registry mode of the SSR bundle standing in for it. */
   clientGraph?: ReadonlyMap<string, readonly ClientModuleImport[]>;
+  /** The files opened by `import()` that ask for texts of their own, by the id they ask by. */
+  lateTexts?: ReadonlyMap<string, string>;
   /** Chunks mode, where the build narrowed any route: what `RouteRuntimeReport.file` now holds. */
   runtimeReport?: RouteRuntimeBuildReport;
 }
@@ -219,6 +221,7 @@ export class RouteClientBuilder {
           }
         : {}),
       clientGraph: referenceBundle.graph.shownByModule ?? referenceBundle.graph.importsByModule,
+      ...(referenceBundle.graph.lateTexts?.size ? { lateTexts: referenceBundle.graph.lateTexts } : {}),
       ...(trusted?.report ? { runtimeReport: trusted.report } : {}),
     };
   }

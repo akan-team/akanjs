@@ -10,6 +10,7 @@ import type { BuildTarget } from "./buildTarget";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { CssCompiler } from "./cssCompiler";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
+import type { DictionaryLatePart } from "./dictionaryPageLists";
 import { FontOptimizer } from "./fontOptimizer";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
 import { RouteClientBuilder } from "./routeClientBuilder";
@@ -39,6 +40,7 @@ export class SsrBaseArtifactBuilder {
   #serverEnv: BunPlugin | undefined;
   #vendorExports: Partial<Record<VendorSpecifier, readonly string[]>>;
   #dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+  #dictionaryLate?: ReadonlyMap<string, DictionaryLatePart>;
   #vendorsByRoute: ReadonlyMap<string, readonly string[]>;
 
   /**
@@ -46,6 +48,7 @@ export class SsrBaseArtifactBuilder {
    * `vendorExports`: the only names a vendor entry exports, for a build whose every client module is already bundled.
    * `vendorsByRoute`: the vendors each route's code imports, for a build that joins the runtime files they share.
    * `dictionaryRoutes`: the dictionary groups each route can show, for a build that cuts the page dictionary by route.
+   * `dictionaryLate`: the files opened by `import()`, each of which asks for its texts itself.
    */
   constructor(
     app: App,
@@ -55,11 +58,13 @@ export class SsrBaseArtifactBuilder {
       vendorExports = {},
       vendorsByRoute = new Map(),
       dictionaryRoutes,
+      dictionaryLate,
     }: {
       serverEnv?: BunPlugin;
       vendorExports?: Partial<Record<VendorSpecifier, readonly string[]>>;
       vendorsByRoute?: ReadonlyMap<string, readonly string[]>;
       dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+      dictionaryLate?: ReadonlyMap<string, DictionaryLatePart>;
     } = {},
   ) {
     this.#app = app;
@@ -68,6 +73,7 @@ export class SsrBaseArtifactBuilder {
     this.#vendorExports = vendorExports;
     this.#vendorsByRoute = vendorsByRoute;
     this.#dictionaryRoutes = dictionaryRoutes;
+    this.#dictionaryLate = dictionaryLate;
     this.#artifactDir = target.artifactDir;
     this.#absArtifactDir = path.resolve(this.#artifactDir);
   }
@@ -170,6 +176,7 @@ export class SsrBaseArtifactBuilder {
     return await new DictionaryAssetBuilder(this.#app, this.#absArtifactDir).buildAll(akanConfig.i18n, {
       splitApi: true,
       routes: this.#dictionaryRoutes,
+      late: this.#dictionaryLate,
       everyGroupAlone: !this.#target.production,
     });
   }

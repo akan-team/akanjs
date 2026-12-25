@@ -29,6 +29,10 @@ export interface DictionaryRouteRead {
   whole: DictionaryRouteUnread | null;
   //? Every key that could not be read, not only the first: a route is cut once none is left.
   unread: DictionaryRouteUnread[];
+  //? The files it opens by `import()` whose texts come with them, read apart: `groups` holds none of theirs.
+  late?: string[];
+  //? Whether any of its files can put a text on the screen: `groups` holds too much where none can.
+  shows: boolean;
 }
 
 export interface DictionaryRouteInput {
@@ -46,6 +50,8 @@ interface RouteReading {
   isEveryModule: boolean;
   isAnyText: boolean;
   unread: DictionaryRouteUnread[];
+  late: Set<string>;
+  shows: boolean;
   passed: { file: string; fileName: string; pass: TranslatorPass }[];
   takers: Map<string, TranslatorTakers>;
 }
@@ -59,6 +65,8 @@ export interface DictionaryRoutesOptions {
   piecesOf?: DictionaryPiecesOf;
   //? The descriptions some code of the app passes along as a key instead of translating it: what data can name.
   descriptionsInData?: () => readonly string[];
+  //? The files whose `import()` waits for their own texts: where one is opened late, its texts are not the opener's.
+  lateTexts?: { has: (file: string) => boolean };
 }
 
 const scoped = /^(?:apps|libs)\/[^/]+\//;
@@ -191,6 +199,8 @@ export class DictionaryRoutes {
       isEveryModule: false,
       isAnyText: false,
       unread: [],
+      late: new Set(),
+      shows: serverModules.length > 0,
       passed: [],
       takers: new Map(),
     };
@@ -201,16 +211,22 @@ export class DictionaryRoutes {
       visited.add(file);
       const fileName = this.#fileNameOf(file);
       const pieceOf = fileName.match(piece);
-      if (pieceOf?.[2]) modules.add(pieceOf[2]);
+      if (pieceOf?.[2]) {
+        modules.add(pieceOf[2]);
+        route.shows = true;
+      }
       if (wholeRuntime.test(fileName)) {
         if (this.#options.piecesOf) continue;
         route.whole ??= { file: fileName, why: "loads every module's client runtime" };
         route.isEveryModule = true;
+        route.shows = true;
       }
       if (noTexts.test(fileName)) continue;
       if (scoped.test(fileName) && !pieceOf && !generated.test(fileName))
         this.#readClient(file, fileName, route, queue);
-      for (const imported of this.#options.importsByModule.get(file) ?? []) queue.push(imported.path);
+      for (const { path: imported, lazy } of this.#options.importsByModule.get(file) ?? [])
+        if (lazy && this.#options.lateTexts?.has(imported)) this.#leaveLate(imported, route);
+        else queue.push(imported);
     }
     this.#readPassed(route);
     for (const file of serverModules) {
@@ -224,7 +240,9 @@ export class DictionaryRoutes {
       if (!isAdapter) for (const kind of read?.propKinds ?? []) kinds.add(kind);
     }
     const { unread } = route;
-    if (route.isAnyText) return { groups: [], api: route.api, whole: route.whole, unread };
+    const { shows } = route;
+    const late = route.late.size ? { late: [...route.late].sort() } : {};
+    if (route.isAnyText) return { groups: [], api: route.api, whole: route.whole, unread, shows, ...late };
     const { constants } = this.#options;
     for (const module of modules) for (const group of constants.reachOf(module)) names.add(group);
     if (route.isEveryModule || unread.length > 0) names.add(everyModule);
@@ -235,7 +253,7 @@ export class DictionaryRoutes {
     const labels = [...names].filter(DictionaryTextKinds.isLabels);
     for (const kind of kinds) for (const name of labels) names.add(named(name, kind));
     if (route.api) names.add(DictionaryAssetBuilder.apiGroup);
-    return { groups: [...names].sort(), api: route.api, whole: route.whole, unread };
+    return { groups: [...names].sort(), api: route.api, whole: route.whole, unread, shows, ...late };
   }
 
   #readClient(file: string, fileName: string, route: RouteReading, queue: string[]) {
@@ -245,6 +263,7 @@ export class DictionaryRoutes {
     for (const unread of read.unread) DictionaryRoutes.#showsUnreadKey(route, { file: fileName, ...unread });
     for (const pass of read.passed) route.passed.push({ file, fileName, pass });
     route.takers.set(file, read.takers);
+    route.shows ||= read.shows;
     if (read.anyModule) DictionaryRoutes.#showsAnyText(route, fileName, read.anyModule);
     for (const name of read.names) route.names.add(name);
     for (const kind of read.anyKinds) route.kinds.add(kind);
@@ -265,10 +284,18 @@ export class DictionaryRoutes {
       const [, scope, module, role] = loaded.match(piece) ?? [];
       if (!scope || !module) continue;
       route.modules.add(module);
+      route.shows = true;
       if (role === "st")
         for (const dir of [module, `_${module}`])
           queue.push(path.join(this.#workspaceRoot, scope, "lib", dir, `${module}.store.ts`));
     }
+  }
+
+  //? The opener may hand it a translator: whether it takes one is told by its own exports.
+  #leaveLate(file: string, route: RouteReading) {
+    route.late.add(file);
+    const takers = this.#readOf(file, this.#fileNameOf(file))?.read.takers;
+    if (takers) route.takers.set(file, takers);
   }
 
   static #showsUnreadKey(route: RouteReading, unread: DictionaryRouteUnread) {

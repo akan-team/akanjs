@@ -13,6 +13,7 @@ import { BuildTarget } from "./buildTarget";
 import { CLIENT_BUNDLE_NAMING } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
+import { DictionaryRoutes } from "./dictionaryRoutes";
 import { RouteClientBuilder } from "./routeClientBuilder";
 import { RouteModulePreloads } from "./routeModulePreloads";
 
@@ -716,6 +717,48 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         expect(seenNow()).toEqual(["piece:draft"]);
         await ask();
         expect(seenNow()).toEqual(["piece:draft", "piece:tally"]);
+      }, 30_000);
+
+      test("a production build leaves the texts of a file a page opens with import() to that import(); under start the page brings them", async () => {
+        const { root, appDir, app, file } = await describedFixture();
+        await write(file("Shared"), namingDraft);
+        await write(
+          file("Later"),
+          'import { st } from "@apps/demo/client";\nexport const later = () => [st.use.tallyCount(), "later-marker"];\n',
+        );
+        await write(
+          file("Draft"),
+          '"use client";\nimport { shared } from "./Shared";\nexport const Draft = () => [shared, "draft-ui-marker"];\nexport const ask = () => import("./Later");\n',
+        );
+        const buildAs = async (command: "build" | "start") => {
+          const { clientGraph, lateTexts = new Map<string, string>() } = await new RouteClientBuilder({
+            app,
+            seeds: [],
+            entries: [file("Draft")],
+            artifact: {} as never,
+            browser: "chunks",
+            buildTarget: command === "build" ? BuildTarget.production(app) : BuildTarget.dev(app),
+            entriesByRoute: new Map([["/draft", [file("Draft")]]]),
+          }).build();
+          const importsByModule = new Map(clientGraph);
+          const reader = await DictionaryRoutes.forApp(root, "apps/demo", { importsByModule, lateTexts });
+          const outDir = command === "build" ? path.join(root, "dist/apps/demo") : appDir;
+          return {
+            id: lateTexts.get(file("Later")),
+            page: reader.read({ entries: [file("Draft")] }).groups,
+            later: reader.read({ entries: [file("Later")] }).groups,
+            browser: await bundledText(path.join(outDir, ".akan/artifact/client")),
+          };
+        };
+
+        const built = await buildAs("build");
+        expect(built.page).toContain("draft");
+        expect(built.page).not.toContain("tally");
+        expect(built.later).toContain("tally");
+        expect(built.browser).toContain(`globalThis.__AKAN_LATE_TEXTS__?.("${built.id}")`);
+        const started = await buildAs("start");
+        expect(started.page).toEqual(expect.arrayContaining(["draft", "tally"]));
+        expect(started.browser).not.toContain("__AKAN_LATE_TEXTS__");
       }, 30_000);
 
       test("a file asked for with import() on a whole page and on a page loading per module brings no second copy to the whole page", async () => {

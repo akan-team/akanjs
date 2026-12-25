@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } f
 import { act, Activity, Component, type ReactNode, type Ref, Suspense, useState } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
-import { watchChunkFetches } from "../client/goneChunk";
+import { goneChunkKeyOf, goneTextsError, watchChunkFetches } from "../client/goneChunk";
 import { StreamBoundary } from "../ui/Load/StreamBoundary";
 import { lazy } from "./lazy";
 import { LazyPart } from "./lazyPart";
@@ -262,6 +262,20 @@ describe("a lazy piece whose script was lost", () => {
     const before = asked;
     for (let i = 0; i < 3; i++) await lineIsBack();
     expect([box.textContent, file.tries, asked - before]).toEqual(["next", 2, 0]);
+  });
+
+  test("a part whose texts a deploy took keeps its place as one whose script is gone does, and opens if they come back", async () => {
+    answerWith(404);
+    const { file, Part } = lostPart({ loading: () => <i>loading</i> });
+    file.error = () => goneTextsError("/_akan/dict/en.json");
+    const box = await draw(<Part />);
+    expect([box.textContent, told.length]).toEqual(["loading", 1]);
+    expect(await goneChunkKeyOf(told[0])).toContain("/_akan/dict/en.json");
+
+    answerWith(200);
+    file.isBack = true;
+    await lineIsBack();
+    expect([box.textContent, told.length]).toEqual(["part", 1]);
   });
 
   test("a part that is drawn nowhere any more is not asked for, and is when it is drawn again", async () => {

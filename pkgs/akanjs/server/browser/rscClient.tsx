@@ -4,6 +4,7 @@ import { createFromReadableStream } from "react-server-dom-webpack/client.browse
 import { AkanError } from "../../base/akanError";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
 import { claimChunkReload } from "../../client/goneChunk";
+import * as LateTexts from "../../client/lateTexts";
 import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
@@ -213,7 +214,7 @@ async function fetchRsc(
   }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
-  const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
+  const dictionaryReady = LateTexts.loadPage(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
     (error: unknown) => {
       throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
     },
