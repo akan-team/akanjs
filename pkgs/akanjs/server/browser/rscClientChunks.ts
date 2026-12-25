@@ -8,6 +8,7 @@ import {
   unnamedFetchFailure,
   watchChunkFetches,
 } from "../../client/goneChunk";
+import { serveLateFiles } from "../../client/lateFiles";
 import type { PageErrorReport } from "../../client/pageErrorReporter";
 import { quietAnswered } from "../../common/answeredFailure";
 import type { FlightLineRowHandler } from "../shared/flightRowReader";
@@ -16,6 +17,7 @@ import { isDocumentCutShort } from "./rscInlineStream";
 //? As the page's first script loads, so it is added before any reporter of the app.
 quietAnswered();
 watchChunkFetches();
+serveLateFiles();
 
 export interface ChunkNavigation {
   navId: number;
