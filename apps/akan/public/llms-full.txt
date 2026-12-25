@@ -5291,9 +5291,9 @@ Headings:
 
 Backup
 
-Say `-pq=false`.
+Copy the whole public key.
 
-Newer versions of `age` make a post-quantum key by default, and a snapshot takes only the classic kind, about 60 characters long. An older `age` does not know the flag and needs none.
+Today's `age` makes one of about 2,000 characters, older versions one of about 60. A snapshot takes either and refuses one that is cut off.
 
 The server gets the public half only.
 
@@ -5311,7 +5311,7 @@ Database first, uploads second.
 
 A file that arrives in between is then one too many. The other way round, a row would name a file you do not have.
 
-Take it off the machine.
+No uploads yet?
 
 ## Console
 
