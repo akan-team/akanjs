@@ -15,14 +15,18 @@ const scope = globalThis as { __AKAN_MOUNT__?: string };
 const mounted = scope.__AKAN_MOUNT__;
 //? A page under a host's path: its files are read from under it.
 scope.__AKAN_MOUNT__ = root;
+//? The same files for a test that reads an address off the mount: on Windows a folder's path is none (`C:` is a scheme).
+const host = "/host";
 const page = { window: { location: new URL("https://example.test/memo") }, navigator: { onLine: true } };
 const before = Object.fromEntries(
   Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
 );
 for (const [name, value] of Object.entries(page))
   Object.defineProperty(globalThis, name, { configurable: true, value, writable: true });
-const served = async (file: string, _init?: RequestInit) =>
-  fs.existsSync(file) ? new Response(Bun.file(file)) : new Response("", { status: 404 });
+const served = async (url: string, _init?: RequestInit) => {
+  const file = url.startsWith(`${host}/`) ? path.join(root, url.slice(host.length)) : url;
+  return fs.existsSync(file) ? new Response(Bun.file(file)) : new Response("", { status: 404 });
+};
 const asked = spyOn(globalThis, "fetch").mockImplementation(served as unknown as typeof fetch) as unknown as Mock<
   typeof served
 >;
@@ -32,6 +36,7 @@ const turns = async () => {
 const onLoaded = jest.fn();
 LateTexts.install(onLoaded);
 afterEach(() => {
+  scope.__AKAN_MOUNT__ = root;
   delete TranslatorState.get().activeLocale;
   onLoaded.mockClear();
   asked.mockClear();
@@ -236,6 +241,7 @@ describe("LateTexts", () => {
     const { pageOf, writeCurrent } = writeBuild("lk", "1", { onceGonePart: ["missing"], gonePart2: ["missing"] });
     TranslatorState.get().activeLocale = "lk";
     await DictionaryAsset.load(pageOf("base"));
+    scope.__AKAN_MOUNT__ = host;
     let tries = 0;
     const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
       //? Past these the part waits in vain: a loop that never ends would not let the test's own limit run.
@@ -243,7 +249,7 @@ describe("LateTexts", () => {
       return 0;
     }) as unknown as typeof setTimeout);
     try {
-      const address = `https://example.test${root}${currentTextsUrlOf("lk")}`;
+      const address = `https://example.test${host}${currentTextsUrlOf("lk")}`;
       await expect(open("gonePart2")).rejects.toThrow(`Failed to fetch dynamically imported module: ${address}`);
       asked.mockClear();
       asked.mockImplementationOnce(() => Promise.resolve(new Response("", { status: 404 })));
@@ -274,7 +280,9 @@ describe("LateTexts", () => {
     });
     Object.assign(window, { addEventListener: () => undefined, removeEventListener: () => undefined });
     const reloadFor = async (build: string) => {
+      scope.__AKAN_MOUNT__ = root;
       await DictionaryAsset.load(writeBuild("l2", build, { [`tabPart${build}`]: ["missing"] }).pageOf("base"));
+      scope.__AKAN_MOUNT__ = host;
       const key = await goneChunkKeyOf(await open(`tabPart${build}`)?.catch((error: unknown) => error));
       return !!key && claimChunkReload(key);
     };
@@ -295,6 +303,7 @@ describe("LateTexts", () => {
   test("the same on a page that came from a reload, which asks the person instead of loading itself anew", async () => {
     TranslatorState.get().activeLocale = "lr";
     await DictionaryAsset.load(writeBuild("lr", "1", { reloadedPart: ["missing"] }).pageOf("base"));
+    scope.__AKAN_MOUNT__ = host;
     let tries = 0;
     const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
       if (ms !== LateTexts.waitMs && tries++ < 5) queueMicrotask(run);
