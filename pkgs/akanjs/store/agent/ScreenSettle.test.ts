@@ -1,10 +1,13 @@
 import "../../test/registerDom";
 import { describe, expect, test } from "bun:test";
+import { passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { ScreenSettle } from "./ScreenSettle";
+
+useFakeClock();
 
 const elapsed = async (run: () => Promise<void>) => {
   const started = performance.now();
-  await run();
+  await passUntil(run());
   return performance.now() - started;
 };
 
@@ -18,12 +21,11 @@ describe("ScreenSettle", () => {
       node.textContent = `tick ${ticks}`;
     }, 15);
     const took = await elapsed(async () => {
-      setTimeout(() => clearInterval(timer), 120);
+      setTimeout(() => clearInterval(timer), 125);
       await ScreenSettle.wait({ quietMs: 40, timeoutMs: 2000 });
     });
-    expect(took).toBeGreaterThanOrEqual(120);
-    expect(took).toBeLessThan(1000);
-    expect(ticks).toBeGreaterThan(2);
+    expect(ticks).toBe(8);
+    expect(took).toBe(ticks * 15 + 40);
     node.remove();
   });
 
@@ -36,10 +38,9 @@ describe("ScreenSettle", () => {
       }, 80);
       await ScreenSettle.wait({ quietMs: 30, appearMs: 400, timeoutMs: 2000 });
     });
-    expect(late).toBeGreaterThanOrEqual(80);
-    expect(late).toBeLessThan(400);
+    expect(late).toBe(80 + 30);
     const never = await elapsed(() => ScreenSettle.wait({ quietMs: 30, appearMs: 60, timeoutMs: 2000 }));
-    expect(never).toBeLessThan(400);
+    expect(never).toBe(60);
     node.remove();
   });
 
@@ -58,9 +59,8 @@ describe("ScreenSettle", () => {
       waited = await ScreenSettle.loaded({ timeoutMs: 2000 });
     });
     expect(waited).toBe(true);
-    expect(took).toBeGreaterThanOrEqual(120);
-    expect(took).toBeLessThan(1000);
-    expect(await ScreenSettle.loaded({ timeoutMs: 2000 })).toBe(false);
+    expect(took).toBe(120);
+    expect(await passUntil(ScreenSettle.loaded({ timeoutMs: 2000 }))).toBe(false);
     section.remove();
     parked.remove();
   });
@@ -74,8 +74,7 @@ describe("ScreenSettle", () => {
       section.innerHTML = "<p>board</p>";
     }, 80);
     const took = await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 2000 })));
-    expect(took).toBeGreaterThanOrEqual(80);
-    expect(took).toBeLessThan(1000);
+    expect(took).toBe(80);
     section.remove();
   });
 
@@ -84,8 +83,7 @@ describe("ScreenSettle", () => {
     section.innerHTML = "<template data-akan-loading></template>";
     document.body.appendChild(section);
     const took = await elapsed(async () => void (await ScreenSettle.loaded({ timeoutMs: 150 })));
-    expect(took).toBeGreaterThanOrEqual(150);
-    expect(took).toBeLessThan(600);
+    expect(took).toBe(150);
     section.remove();
   });
 
@@ -97,8 +95,7 @@ describe("ScreenSettle", () => {
     }, 5);
     const took = await elapsed(() => ScreenSettle.wait({ quietMs: 50, timeoutMs: 150 }));
     clearInterval(timer);
-    expect(took).toBeGreaterThanOrEqual(150);
-    expect(took).toBeLessThan(600);
+    expect(took).toBe(150);
     node.remove();
   });
 });

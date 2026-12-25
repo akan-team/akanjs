@@ -2,7 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pass, passUntil, useFakeClock } from "../../test/fakeClock.fixture";
 import { DevBaseArtifact } from "./devBaseArtifact";
+
+useFakeClock();
 
 const dirs: string[] = [];
 const artifactDir = async () => {
@@ -29,22 +32,23 @@ describe("DevBaseArtifact.arrived", () => {
       arrived = true;
       return waitedMs;
     });
-    await Bun.sleep(80);
+    await pass(80);
     expect(arrived).toBe(false);
 
     await writeFile(join(dir, "base-artifact.json.tmp"), "{}");
-    await Bun.sleep(60);
+    await pass(50);
     expect(arrived).toBe(false);
     await writeFile(join(dir, "base-artifact.json"), "{}");
 
-    expect(await waiting).toBeGreaterThanOrEqual(80);
+    expect(await passUntil(waiting)).toBe(140);
   });
 
   test("drops the key once the artifact is seen, so nothing spawned afterwards waits again, and keeps it while it is not", async () => {
     const dir = await artifactDir();
     const waited: Record<string, string> = beside();
     const stopAt = performance.now() + 40;
-    await DevBaseArtifact.arrived({ artifactDir: dir, env: waited, stopped: () => performance.now() >= stopAt });
+    const stopped = () => performance.now() >= stopAt;
+    await passUntil(DevBaseArtifact.arrived({ artifactDir: dir, env: waited, stopped }));
     expect(waited).toEqual(beside());
 
     await writeFile(join(dir, "base-artifact.json"), "{}");
@@ -64,11 +68,11 @@ describe("DevBaseArtifact.arrived", () => {
       warnAfterMs: 40,
       warn: (message) => void warnings.push(message),
     });
-    await Bun.sleep(30);
+    await pass(39);
     expect(warnings).toEqual([]);
-    await Bun.sleep(150);
+    await pass(150);
     stopped = true;
-    await waiting;
+    await passUntil(waiting);
 
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain(join(dir, "base-artifact.json"));
@@ -78,7 +82,7 @@ describe("DevBaseArtifact.arrived", () => {
     const dir = await artifactDir();
     await writeFile(join(dir, "base-artifact.json"), "{}");
 
-    expect(await DevBaseArtifact.arrived({ artifactDir: dir, env: beside() })).toBeLessThan(20);
+    expect(await DevBaseArtifact.arrived({ artifactDir: dir, env: beside() })).toBe(0);
   });
 
   test("gives the wait up once the server is stopped", async () => {
@@ -88,9 +92,9 @@ describe("DevBaseArtifact.arrived", () => {
       env: beside(),
       stopped: () => stopped,
     });
-    await Bun.sleep(40);
+    await pass(30);
     stopped = true;
 
-    expect(await waiting).toBeGreaterThan(0);
+    expect(await passUntil(waiting)).toBe(40);
   });
 });
