@@ -8,7 +8,7 @@ import { exec, execOrThrow } from "./exec.ts";
 import type { LockedPackage } from "./ios-lock.ts";
 import { IOS_MIN } from "./ios-min.ts";
 import { licenseIn } from "./license-file.ts";
-import { CliError } from "./log.ts";
+import { CliError, log } from "./log.ts";
 import {
   type LinkedProduct,
   SwiftGraph,
@@ -164,6 +164,7 @@ async function checkOut(needs: SwiftPackageNeed[], locked: Record<string, Locked
     const command = ["xcrun", "swift", "package", ...places, "--security-path", join(home, "security"), ...args];
     return (await execOrThrow(command, { echo: false, explain: resolveFailure })).stdout;
   };
+  log.info(`Xcode's package manager fetches ${needs.length} Swift packages, a new one with its whole repository`);
   await swift("resolve");
   const { pins } = JSON.parse(readFileSync(pinFile, "utf8")) as { pins: Pin[] };
   const tree = JSON.parse(await swift("show-dependencies", "--format", "json")) as Checkout;
