@@ -19,7 +19,7 @@ describe("PurpleApi", () => {
   let answer: () => Response = () => Response.json(taken);
   let isCutting = false;
   let provider: ReturnType<typeof Bun.serve>;
-  let cutter: ReturnType<typeof Bun.listen>;
+  let cutter: Bun.TCPSocketListener<undefined>;
 
   beforeAll(() => {
     provider = Bun.serve({

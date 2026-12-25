@@ -118,7 +118,7 @@ describe("PushNotificationServer.fcmPayloadOf", () => {
       body: "b".repeat(500),
       data: { x: "y".repeat(5_000) },
     });
-    expect(crowded.data).toEqual({ x: "y".repeat(5_000) });
+    expect<unknown>(crowded.data).toEqual({ x: "y".repeat(5_000) });
     const short = { title: "Notice", body: "🙂".repeat(500) };
     expect(PushNotificationServer.clipped(short)).toEqual(short);
   });
