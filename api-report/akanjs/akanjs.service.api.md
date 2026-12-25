@@ -1313,6 +1313,7 @@ export declare class LlmOverflow {
     static declined(host: string, category?: unknown, explanation?: unknown): Error;
     static filled(host: string, limit?: number): Error;
     static cut(host: string, reason: string): void;
+    static unknownEnd(host: string, reason: string): void;
     static failed(logger: Pick<Logger, "error" | "warn">, provider: string, error: unknown): void;
 }
 
