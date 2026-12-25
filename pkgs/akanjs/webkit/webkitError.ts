@@ -17,6 +17,8 @@ export type WebkitErrorCode =
   | "hostFailed"
   | "toolFailed"
   | "downloadUnsupported"
-  | "purchaseNotConfigured";
+  | "purchaseNotConfigured"
+  | "passkeyHeldHere"
+  | "passkeyFailed";
 
 export class WebkitError extends AkanError<WebkitErrorCode> {}

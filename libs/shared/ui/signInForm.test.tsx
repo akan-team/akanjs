@@ -46,11 +46,14 @@ const formOf = (node: ReactNode) => {
 };
 
 test("a password manager finds one form with a user name and the current password", () => {
-  for (const node of [<Sign.SignInPassword key="member" redirect="/" />, <Auth key="admin" password />]) {
+  for (const [node, autoComplete] of [
+    [<Sign.SignInPassword key="member" redirect="/" />, "username webauthn"],
+    [<Auth key="admin" password />, "username"],
+  ] as const) {
     const { form, fields, submits } = formOf(node);
     expect(form.method).toBe("post");
-    expect(fields.map(({ name, autoComplete, type }) => [name, autoComplete, type ?? "text"])).toEqual([
-      ["username", "username", "text"],
+    expect(fields.map((field) => [field.name, field.autoComplete, field.type ?? "text"])).toEqual([
+      ["username", autoComplete, "text"],
       ["password", "current-password", "password"],
     ]);
     expect(submits).toBe(1);

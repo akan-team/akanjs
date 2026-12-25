@@ -81,6 +81,27 @@ export interface McpHostContext {
     };
 }
 
+export interface PasskeyAnswer<Response> {
+    id: string;
+    rawId: string;
+    type: string;
+    clientExtensionResults: AuthenticationExtensionsClientOutputs;
+    response: Response;
+}
+
+export type PasskeyAssertion = PasskeyAnswer<{
+    clientDataJSON: string;
+    authenticatorData: string;
+    signature: string;
+    userHandle: null | string;
+}>;
+
+export type PasskeyCreation = PasskeyAnswer<{
+    clientDataJSON: string;
+    attestationObject: string;
+    transports: string[];
+}>;
+
 export interface ScreenScopeItem {
     id: string;
     label?: string;
@@ -202,6 +223,14 @@ export declare const usePageLocation: () => {
 };
 
 export declare const usePageTool: ({ name, model, page, lastPage, total, onSelect }: PageToolOptions) => (args_0: number) => Promise<void>;
+
+export declare const usePasskey: () => {
+    isSupported: boolean;
+    create: (options: PublicKeyCredentialCreationOptionsJSON) => Promise<import("./PasskeyCeremony").PasskeyCreation | null>;
+    get: (options: PublicKeyCredentialRequestOptionsJSON, { autofill }?: {
+        autofill?: boolean | undefined;
+    }) => Promise<import("./PasskeyCeremony").PasskeyAssertion | null>;
+};
 
 export declare const useScreenScope: ({ id, kind, label, items }: ScreenScopeOptions) => string;
 
