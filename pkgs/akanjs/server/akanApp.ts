@@ -49,7 +49,10 @@ interface SoloServer {
 interface SoloModule {
   server?: SoloServer;
   app?: SoloServer;
-  migrations?: { beforeServing?: (server: SoloServer) => Promise<void> };
+  migrations?: {
+    beforeServing?: (server: SoloServer) => Promise<void>;
+    tellPending?: (server: SoloServer) => Promise<void>;
+  };
 }
 
 //? A build has the commands in a file beside main.js, which a copy of single files may leave out.
@@ -187,6 +190,7 @@ export class AkanApp {
     if (!server?.start) throw new AkanError("invalidArtifact", "server.ts must export server or app with start()");
     await mod.migrations?.beforeServing?.(server);
     await server.start({ listen: true });
+    void mod.migrations?.tellPending?.(server);
   }
 
   async stop(signal = "SIGTERM") {

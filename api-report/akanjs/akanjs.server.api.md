@@ -1175,6 +1175,7 @@ export declare class Migrations {
     readonly entries: MigrationEntry[];
     constructor(entries: MigrationEntry[]);
     runner(server: AkanServer): MigrationRunner;
+    tellPending(server: AkanServer): Promise<void>;
     command(server: AkanServer, argv: string[], invokedAs?: string): Promise<0 | 1 | 2 | 3>;
     beforeServing(server: AkanServer): Promise<void>;
 }
