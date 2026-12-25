@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { AkanApp } from "../akanApp";
 import { LocalhostHolder } from "./localhostHolder";
 
@@ -75,7 +76,7 @@ describe("who answers localhost on the port of akan start", () => {
       error.mockRestore();
       await app.stop();
       await running;
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 });

@@ -3252,6 +3252,8 @@ Share an app running on this machine on a public URL. The connection runs inside
 
 - reconnect: A dropped link is reported and reconnected. The share stays open.
 
+- end of the share: When it expires, is stopped or another session takes it over, the command says so and exits with 1.
+
 - before the app: The share can open before the app listens. Requests are refused until the port opens.
 
 - account: A share belongs to the account `akan login` signed in to on that `--host`. `--list` shows them.
@@ -3264,9 +3266,7 @@ Share Or Tunnel
 
 Both open the same kind of share on the same Akan Cloud. What differs is which process holds it, and so when it ends.
 
-Aspect
-
-[Cut here. 12 more lines and 1 code samples at /llms/pages/references/cli/tunnel.md]
+[Cut here. 13 more lines and 1 code samples at /llms/pages/references/cli/tunnel.md]
 
 ## Workflow
 
@@ -7144,7 +7144,7 @@ What you do
 
 Words used on this page
 
-[Cut here. 117 more lines and 2 code samples at /llms/pages/cheatsheet/performance/image.md]
+[Cut here. 119 more lines and 2 code samples at /llms/pages/cheatsheet/performance/image.md]
 
 ## Lazy Loading
 
