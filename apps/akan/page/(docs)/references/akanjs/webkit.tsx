@@ -1844,8 +1844,8 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
             <Docs.SubSubTitle>{l.trans({ en: "Change a plan", ko: "요금제 바꾸기" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "A subscriber who buys another plan names the subscription it replaces. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused.",
-                ko: "구독자가 다른 요금제를 살 때는 대신할 구독을 `replaces`로 알려 줍니다. 없으면 Google Play는 둘 다 유지하고 둘 다 청구합니다. iOS는 구독 그룹이 알아서 바꾸므로 `mode`가 아무 일도 하지 않고, 다른 그룹의 요금제는 거절합니다.",
+                en: "A subscriber who buys another plan names the subscription it replaces, here or in `iap.purchase`. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused with `INVALID_ARGS`.",
+                ko: "구독자가 다른 요금제를 살 때는 여기서나 `iap.purchase`에서나 대신할 구독을 `replaces`로 알려 줍니다. 없으면 Google Play는 둘 다 유지하고 둘 다 청구합니다. iOS는 구독 그룹이 알아서 바꾸므로 `mode`가 아무 일도 하지 않고, 다른 그룹의 요금제는 `INVALID_ARGS`로 거절합니다.",
               })}
             </div>
           </Docs.Description>
