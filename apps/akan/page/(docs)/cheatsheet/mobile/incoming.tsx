@@ -101,14 +101,14 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    Name what your app takes, and it appears in the share sheet for it. What arrives is kept on the
-                    device, and the app opens on <code>page</code>.
+                    Name what your app takes in <code>native.incoming</code>, and it appears in the share sheet for it.
+                    What arrives is kept on the device, and the app opens on <code>page</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    앱이 받을 것을 적으면 그 공유 목록에 앱이 나타납니다. 받은 항목은 기기에 보관되고, 앱은{" "}
-                    <code>page</code>에서 열립니다.
+                    앱이 받을 것을 <code>native.incoming</code>에 적으면 그 공유 목록에 앱이 나타납니다. 받은 항목은
+                    기기에 보관되고, 앱은 <code>page</code>에서 열립니다.
                   </span>
                 ),
               })}
