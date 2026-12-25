@@ -30,9 +30,6 @@ import {
   TOOLCHAIN,
 } from "../lib/toolchains.ts";
 
-/** The license notices of an Android build with pinned Maven libraries, in the web root. */
-export const LICENSES_FILE = "akan-native-licenses.json";
-
 import { apiVersionsFor, checkApiLevels, formatApiProblems, loadApiVersions } from "../lib/apilevel.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";

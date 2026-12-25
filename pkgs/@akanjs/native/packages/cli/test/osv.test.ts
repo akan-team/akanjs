@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { knownProblems } from "../src/lib/osv.ts";
+import { knownProblems, type PublicLibrary } from "../src/lib/osv.ts";
 
 const NET = "org.example:net";
+const maven = (name: string, version: string): PublicLibrary => ({
+  library: `${name}:${version}`,
+  ecosystem: "Maven",
+  name,
+  version,
+});
 
 const answering = (advisories: Record<string, object>, listed: Record<string, string[]>) => {
   const asked: { name: string; version: string }[] = [];
@@ -28,7 +34,7 @@ describe("known vulnerabilities", () => {
       },
       { [NET]: ["GHSA-1", "GHSA-2"] },
     );
-    expect(await knownProblems([`${NET}:2.10.0`, "org.example:login:1.0"], fetcher)).toEqual([
+    expect(await knownProblems([maven(NET, "2.10.0"), maven("org.example:login", "1.0")], fetcher)).toEqual([
       { library: `${NET}:2.10.0`, id: "GHSA-1", summary: "Reads too much", fixedIn: "3.4.0" },
     ]);
     expect(asked).toEqual([
@@ -39,9 +45,9 @@ describe("known vulnerabilities", () => {
 
   test("an answer that does not come is told apart from an empty one, and nothing is asked about nothing", async () => {
     const silent = (() => Promise.reject(new Error("no network"))) as unknown as typeof fetch;
-    expect(await knownProblems([`${NET}:1.0`], silent)).toBeNull();
+    expect(await knownProblems([maven(NET, "1.0")], silent)).toBeNull();
     const refusing = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
-    expect(await knownProblems([`${NET}:1.0`], refusing)).toBeNull();
+    expect(await knownProblems([maven(NET, "1.0")], refusing)).toBeNull();
     expect(await knownProblems([], silent)).toEqual([]);
   });
 });

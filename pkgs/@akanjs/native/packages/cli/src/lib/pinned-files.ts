@@ -2,7 +2,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { fetchHttps } from "./https.ts";
 import { CliError } from "./log.ts";
 
@@ -14,8 +14,11 @@ export interface RemoteFile {
 
 export interface PinnedFile extends RemoteFile {
   sha256: string;
-  /** Where 4.0.0 kept the file, under the cache's `files`: a machine without network still builds after the upgrade. */
-  earlier: string;
+  /**
+   * Another place that may hold it, from the cache's `files`: where 4.0.0 kept a library, so that a machine without
+   * network still builds after the upgrade, or what Xcode's package manager downloaded.
+   */
+  earlier?: string;
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
@@ -36,8 +39,8 @@ export async function pinnedFile(file: PinnedFile, cache: string, fetcher: typeo
       `${file.label} changed in the cache since it was downloaded: ${path}\n  expected ${file.sha256}\n  got      ${found}\nDelete that file to download it again.`,
     );
   }
-  const earlier = join(cache, "files", file.earlier);
-  const kept = existsSync(earlier) ? new Uint8Array(readFileSync(earlier)) : null;
+  const earlier = file.earlier && resolve(cache, "files", file.earlier);
+  const kept = earlier && existsSync(earlier) ? new Uint8Array(readFileSync(earlier)) : null;
   const bytes = kept && sha256(kept) === file.sha256 ? kept : await download(file, fetcher);
   const found = sha256(bytes);
   if (found !== file.sha256)

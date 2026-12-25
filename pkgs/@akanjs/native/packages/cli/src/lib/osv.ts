@@ -1,8 +1,14 @@
 import { compareVersions } from "./maven-version.ts";
-import { keyOf, versionOf } from "./native-lock.ts";
+
+/** As osv.dev names it; `library` is how the lock does. */
+export interface PublicLibrary {
+  library: string;
+  ecosystem: "Maven" | "SwiftURL";
+  name: string;
+  version: string;
+}
 
 export interface KnownProblem {
-  /** "group:artifact:version", as the lock names it. */
   library: string;
   id: string;
   summary: string;
@@ -20,16 +26,13 @@ interface Advisory {
 const API = "https://api.osv.dev/v1";
 
 /** The vulnerabilities osv.dev lists for these libraries; null when it did not answer. Names and versions are sent. */
-export async function knownProblems(coordinates: string[], fetcher: typeof fetch): Promise<KnownProblem[] | null> {
+export async function knownProblems(libraries: PublicLibrary[], fetcher: typeof fetch): Promise<KnownProblem[] | null> {
   const ask = async <Answer>(resource: string, init: RequestInit = {}): Promise<Answer> => {
     const answer = await fetcher(`${API}/${resource}`, { ...init, signal: AbortSignal.timeout(20_000) });
     if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
     return (await answer.json()) as Answer;
   };
-  const queries = coordinates.map((library) => ({
-    package: { ecosystem: "Maven", name: keyOf(library) },
-    version: versionOf(library),
-  }));
+  const queries = libraries.map(({ ecosystem, name, version }) => ({ package: { ecosystem, name }, version }));
   try {
     const { results } = queries.length
       ? await ask<{ results: { vulns?: { id: string }[] }[] }>("querybatch", {
@@ -38,9 +41,7 @@ export async function knownProblems(coordinates: string[], fetcher: typeof fetch
           body: JSON.stringify({ queries }),
         })
       : { results: [] };
-    const found = results.flatMap(({ vulns = [] }, i) =>
-      vulns.map(({ id }) => ({ id, library: coordinates[i] ?? "" })),
-    );
+    const found = libraries.flatMap((library, i) => (results[i]?.vulns ?? []).map(({ id }) => ({ id, library })));
     const ids = [...new Set(found.map(({ id }) => id))];
     const advisories = new Map(
       await Promise.all(ids.map(async (id) => [id, await ask<Advisory>(`vulns/${encodeURIComponent(id)}`)] as const)),
@@ -49,7 +50,7 @@ export async function knownProblems(coordinates: string[], fetcher: typeof fetch
       const advisory = advisories.get(id);
       if (!advisory || advisory.withdrawn) return [];
       const fixedIn = firstFix(advisory, library);
-      return { library, id, summary: advisory.summary ?? "", ...(fixedIn ? { fixedIn } : {}) };
+      return { library: library.library, id, summary: advisory.summary ?? "", ...(fixedIn ? { fixedIn } : {}) };
     });
   } catch {
     //? A list that cannot be read must not keep an app from locking its libraries; the command says it was not asked.
@@ -57,9 +58,9 @@ export async function knownProblems(coordinates: string[], fetcher: typeof fetch
   }
 }
 
-function firstFix({ affected = [] }: Advisory, library: string): string | undefined {
+function firstFix({ affected = [] }: Advisory, { name, version }: PublicLibrary): string | undefined {
   const fixes = affected
-    .filter((entry) => entry.package?.name === keyOf(library))
+    .filter((entry) => entry.package?.name === name)
     .flatMap(({ ranges = [] }) => ranges.flatMap(({ events = [] }) => events.flatMap(({ fixed }) => fixed ?? [])));
-  return fixes.filter((fixed) => compareVersions(fixed, versionOf(library)) > 0).sort(compareVersions)[0];
+  return fixes.filter((fixed) => compareVersions(fixed, version) > 0).sort(compareVersions)[0];
 }

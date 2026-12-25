@@ -8,6 +8,7 @@ import {
   NativeBuildFolder,
   NativeLibraries,
   type NativeLibraryOptions,
+  type NativeLockOptions,
   type NativeLockReport,
   type NativePlatform,
   NativePublicEnv,
@@ -76,8 +77,8 @@ export class NativeRunner extends runner("native") {
       throw error;
     }
   }
-  async lockNative(app: App, check: boolean): Promise<NativeLockReport> {
-    return await NativeLibraries.lock(app, { check });
+  async lockNative(app: App, options: NativeLockOptions): Promise<NativeLockReport> {
+    return await NativeLibraries.lock(app, options);
   }
   async buildMobile(
     app: App,

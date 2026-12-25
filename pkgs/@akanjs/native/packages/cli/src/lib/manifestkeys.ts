@@ -27,6 +27,8 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "sources",
     "class",
     "frameworks",
+    "swiftPackages",
+    "xcframeworks",
     "infoPlist",
     "privacyApis",
     "entitlements",

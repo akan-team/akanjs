@@ -22,6 +22,7 @@ import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
 import { PACKAGE_ROOT } from "./root.ts";
+import { type SwiftNeeds, swiftProblems } from "./swift-needs.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
 import { widgetConfigProblems } from "./widgets.ts";
 
@@ -392,7 +393,7 @@ export interface PhoneSubset extends NativeSubset {
   unsupported?: string[];
 }
 
-export interface IosManifest extends PhoneSubset {
+export interface IosManifest extends PhoneSubset, SwiftNeeds {
   /** Swift files, relative to the plugin folder. Globs allowed. */
   sources: string[];
   /** Swift class conforming to AkanNativePlugin. */
@@ -635,6 +636,7 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const issues = [
       ...manifestPermissionProblems(manifest),
       ...(typeof manifest.android === "object" && manifest.android ? mavenProblems(manifest.android) : []),
+      ...(typeof manifest.ios === "object" && manifest.ios ? swiftProblems(manifest.ios) : []),
     ];
     if (issues.length) throw new CliError(`plugin ${spec}: ${issues.join("; ")}`);
     const other = seen.get(manifest.id);

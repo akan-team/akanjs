@@ -7,12 +7,13 @@ import { MIN_SDK } from "../platforms/android.ts";
 import { atMost } from "./at-most.ts";
 import { exposedBy, featuresNeededBy } from "./library-exposes.ts";
 import { abiProblem } from "./library-files.ts";
+import { type IosLockReport, iosReport, lockIos, publicPackages } from "./lock-ios.ts";
 import { CliError } from "./log.ts";
 import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
 import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
 import { compareVersions } from "./maven-version.ts";
-import { contentOf, libraryEntries, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
+import { contentOf, iosCache, libraryEntries, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
 import {
   keyOf,
   loadNativeLock,
@@ -27,6 +28,7 @@ import {
 import { type KnownProblem, knownProblems } from "./osv.ts";
 import { confirmedFile, pinFile, pinnedFile } from "./pinned-files.ts";
 import type { AndroidManifest, ResolvedPlugin } from "./project.ts";
+import { hasSwift } from "./swift-packages.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { attr, parseXml } from "./xml.ts";
 
@@ -54,6 +56,8 @@ export interface LockReport {
   unlicensed: string[];
   /** What osv.dev lists for the libraries from the public repositories; null when it was not asked or did not answer. */
   vulnerabilities: KnownProblem[] | null;
+  /** null: no plugin brings anything for iOS. The counts above are Android's. */
+  ios: IosLockReport | null;
 }
 
 export interface LockOptions {
@@ -63,7 +67,12 @@ export interface LockOptions {
   check?: boolean;
   framework?: MavenLock;
   cache?: string;
+  iosCache?: string;
   fetcher?: typeof fetch;
+  /** Takes an iOS binary that somebody else signed than the locked one of that name. */
+  acceptSigner?: boolean;
+  /** Whether this computer can resolve what iOS needs: a Mac with Xcode. */
+  canLockIos?: () => Promise<boolean>;
 }
 
 const androidOf = ({ manifest }: ResolvedPlugin): Partial<AndroidManifest> =>
@@ -158,6 +167,8 @@ function readAar(coordinate: string, archive: Uint8Array): AarNeeds {
   };
 }
 
+type AndroidLock = NonNullable<NativeLock["android"]>;
+
 const NOTHING = { name: "", attrs: [], children: [] };
 
 async function resolveTargets(
@@ -165,16 +176,16 @@ async function resolveTargets(
   framework: MavenLock,
   pins: LibraryPins,
   fetcher: typeof fetch,
-): Promise<NativeLock | null> {
+): Promise<NativeLock["android"]> {
   const shipped = new Set(framework.closures.map((closure) => rootKey(closure.roots)));
   const entries = targets.map((plugins) => plugins.map(androidOf));
   const sets = new Set(entries.map((target) => rootKey(target.flatMap((entry) => entry.maven ?? []))));
   const missing = [...sets].filter((set) => set && !shipped.has(set)).sort();
-  if (!missing.length) return null;
+  if (!missing.length) return undefined;
   const repositories = mergeRepositories(entries.flat().map((entry) => entry.mavenRepositories ?? []));
   const metadata = new MavenMetadata(repositories, fetcher);
   const artifacts = new Map<string, LockedArtifact>();
-  const closures: NativeLock["android"]["closures"] = [];
+  const closures: AndroidLock["closures"] = [];
   for (const set of missing) {
     const roots = set.split("\n");
     const { libraries } = await resolveMaven(roots, metadata, {
@@ -186,22 +197,22 @@ async function resolveTargets(
     closures.push({ roots, artifacts: libraries.map((library) => library.coordinate) });
   }
   const sorted = [...artifacts].sort(([a], [b]) => (a < b ? -1 : 1));
-  return { format: "akan-native-lock/1", android: { closures, artifacts: Object.fromEntries(sorted) } };
+  return { closures, artifacts: Object.fromEntries(sorted) };
 }
 
 const isPublic = ({ url }: LockedArtifact) => PUBLIC_REPOSITORIES.some((repository) => url.startsWith(repository.url));
 
 function reportOf(
-  lock: NativeLock | null,
-  previous: NativeLock | null,
+  lock: NativeLock["android"],
+  previous: NativeLock["android"],
   framework: MavenLock,
-): Omit<LockReport, "path" | "state" | "vulnerabilities"> {
-  const now = lock?.android.artifacts ?? {};
-  const old = previous?.android.artifacts ?? {};
+): Omit<LockReport, "path" | "state" | "vulnerabilities" | "ios"> {
+  const now = lock?.artifacts ?? {};
+  const old = previous?.artifacts ?? {};
   const all = Object.entries(now);
   const count = (names: string[]) =>
     [...Map.groupBy(names, (name) => name)].map(([name, { length }]) => ({ name, libraries: length }));
-  const closures = lock?.android.closures ?? [];
+  const closures = lock?.closures ?? [];
   const shipped = new Set(closures.flatMap(({ roots }) => pinnedByFramework(roots, framework).map(keyOf)));
   const before = [...Object.values(old), ...all.flatMap(([c, a]) => (shipped.has(keyOf(c)) ? a : []))];
   const news = (part: "permissions" | "exposes" | "features") => {
@@ -243,24 +254,43 @@ export async function lockNativeLibraries({
   check = false,
   framework = loadMavenLock(),
   cache = mavenCache(),
+  iosCache: iosFiles = iosCache(),
   fetcher = fetch,
+  acceptSigner = false,
+  canLockIos = hasSwift,
 }: LockOptions): Promise<LockReport> {
   const path = nativeLockPath(appDir);
   const before = loadNativeLock(appDir);
   const pins = new LibraryPins(
     (coordinate) => {
       const own = framework.artifacts[coordinate];
-      return own ? { ...own, pomSha256: own.pom?.sha256, shipped: true } : before?.android.artifacts[coordinate];
+      return own ? { ...own, pomSha256: own.pom?.sha256, shipped: true } : before?.android?.artifacts[coordinate];
     },
     cache,
     fetcher,
   );
-  const lock = await resolveTargets(targets, framework, pins, fetcher);
+  const android = await resolveTargets(targets, framework, pins, fetcher);
+  const options = { targets, before: before?.ios, cache: iosFiles, fetcher, acceptSigner, canLockIos };
+  const { lock: ios, open } = await lockIos(options);
+  const lock: NativeLock | null =
+    android || ios ? { format: "akan-native-lock/1", ...(android ? { android } : {}), ...(ios ? { ios } : {}) } : null;
   //? A name from a company's own repository may be private, so only what the public ones serve is asked about.
-  const asked = Object.entries(lock?.android.artifacts ?? {}).flatMap(([c, artifact]) => (isPublic(artifact) ? c : []));
-  const vulnerabilities = check ? null : await knownProblems(asked, fetcher);
-  const report = { path, ...reportOf(lock, before, framework), vulnerabilities };
-  if (JSON.stringify(lock) === JSON.stringify(before)) return { ...report, state: lock ? "current" : "unneeded" };
+  const maven = Object.entries(android?.artifacts ?? {}).flatMap(([library, artifact]) =>
+    isPublic(artifact)
+      ? { library, ecosystem: "Maven" as const, name: keyOf(library), version: versionOf(library) }
+      : [],
+  );
+  const vulnerabilities = check
+    ? null
+    : await knownProblems([...maven, ...(await publicPackages(ios, fetcher))], fetcher);
+  const report = {
+    path,
+    ...reportOf(android, before?.android, framework),
+    vulnerabilities,
+    ios: iosReport(ios, before?.ios, open),
+  };
+  if (JSON.stringify(lock) === JSON.stringify(before))
+    return { ...report, state: open.length ? "outdated" : lock ? "current" : "unneeded" };
   if (check) return { ...report, state: "outdated" };
   if (!lock) {
     if (existsSync(path)) unlinkSync(path);

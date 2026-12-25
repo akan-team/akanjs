@@ -37,6 +37,7 @@ describe("akan lock-native", () => {
       { library: "org.example:net:1.0", id: "GHSA-1", summary: "Reads too much", fixedIn: "1.1" },
       { library: "org.example:net:1.0", id: "GHSA-2", summary: "Writes too much" },
     ],
+    ios: null,
   };
 
   test("says what the app takes on", () => {
@@ -61,9 +62,41 @@ describe("akan lock-native", () => {
     expect(nativeLockLines({ ...report, state: "unneeded" }, "shop").summary).toContain("needs no lock");
   });
 
+  test("says what comes with an iOS app, and what only a Mac can lock", () => {
+    const url = "https://maps.example.com/Maps.zip";
+    const ios: NativeLockReport["ios"] = {
+      packages: [{ url: "https://github.com/example/maps", version: "3.1.0" }],
+      binaries: [
+        {
+          url,
+          size: 9_000_000,
+          frameworks: [
+            { name: "Maps", linkage: "dynamic", signedBy: "Example (ABCDE12345)" },
+            { name: "Ads", linkage: "static", simulator: false },
+          ],
+        },
+      ],
+      added: [url],
+      removed: [],
+      open: [],
+    };
+    const { summary, details } = nativeLockLines({ ...report, ios }, "shop");
+    expect(summary).toBe(
+      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com for Android; 1 Swift packages and 2 frameworks, 9.0 MB, for iOS",
+    );
+    expect(details).toContain(
+      "  iOS frameworks: Maps (dynamic, signed by Example (ABCDE12345)), Ads (static, not signed)",
+    );
+    expect(details).toContain("  left out in the simulator: Ads");
+    const open = { ...ios, open: ["https://github.com/example/login 1.0.0 Login"] };
+    expect(nativeLockLines({ ...report, ios: open }, "shop").details).toContain(
+      "  iOS not locked, which needs a Mac with Xcode: https://github.com/example/login 1.0.0 Login",
+    );
+  });
+
   test("--check on a lock that does not fit fails with the status of a check and names the command", async () => {
     const script = new NativeScript();
-    script.nativeRunner.lockNative = async (_app, check) => ({ ...report, state: check ? "outdated" : "current" });
+    script.nativeRunner.lockNative = async (_app, { check }) => ({ ...report, state: check ? "outdated" : "current" });
     const app = { name: "shop" } as never;
     const failure = await script.lockNative(app, { check: true }).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(CliError);
@@ -76,7 +109,11 @@ describe("akan add-native-library", () => {
   const library = "org.example:login:1.0";
   const declaredIn = (sys: string) => {
     const undone = mock(async () => {});
-    spyOn(NativeLibraries, "declare").mockResolvedValue({ folder: `${sys}/native/login`, created: true, undo: undone });
+    spyOn(NativeLibraries, "declare").mockResolvedValue({
+      folder: `${sys}/native/login`,
+      created: ["src/index.ts", "android"],
+      undo: undone,
+    });
     return undone;
   };
 
@@ -103,7 +140,7 @@ describe("akan add-native-library", () => {
     expect(locked.mock.calls).toEqual([[shop as App]]);
     expect(addedLibraryLines({ ...added, locks: [] }, library, "login")).toEqual([
       `libs/account/native/login/native-plugin.json names ${library}`,
-      '  new plugin "login": write its calls in libs/account/native/login/android and libs/account/native/login/src/index.ts',
+      '  new in the plugin "login": write its calls in libs/account/native/login/src/index.ts and libs/account/native/login/android',
       'board ships it once its native.plugins names "login"; then run `akan lock-native board`',
     ]);
   });

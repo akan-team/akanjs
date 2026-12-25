@@ -6,41 +6,37 @@ import { CliError } from "../util/cliError";
 import { getMobileTargets } from "./mobileTarget";
 import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
 import { NativeApp } from "./nativeApp";
+import { nativeLibraryNeed, type NativeLibraryOptions, type PlatformEntry } from "./nativeLibraryNeed";
 import { NativePluginFolders } from "./nativePluginFolders";
 
 export type NativeLockReport = Awaited<ReturnType<NativeBuildApiModule["lockLibraries"]>>;
 
-export interface NativeLibraryOptions {
-  /** `group:artifact:version`, one exact version. */
-  library: string;
-  /** The plugin that calls it, `native/<plugin>/`; made when it is not there. */
-  plugin: string;
-  /** Where the library's group comes from when neither Google's repository nor Maven Central has it. */
-  repository?: string;
-}
-
 interface PluginManifest {
   id: string;
   methods: string[];
-  android?: {
-    maven?: string[];
-    mavenRepositories?: { url: string; groups: string[] }[];
-    [key: string]: unknown;
-  } | null;
+  android?: PlatformEntry | "web" | null;
+  ios?: PlatformEntry | "web" | null;
   [key: string]: unknown;
+}
+
+export interface NativeLockOptions {
+  /** Writes nothing; the report says whether the lock is right. */
+  check?: boolean;
+  /** Takes an iOS framework that somebody else signed than the locked one. */
+  acceptSigner?: boolean;
 }
 
 export interface DeclaredNativeLibrary {
   /** From the workspace root. */
   folder: string;
-  created: boolean;
+  /** What of the plugin was made for it, in that folder; nothing when its code was there. */
+  created: string[];
   undo: () => Promise<void>;
 }
 
 /** The outside libraries of an app's native plugins, pinned for all its targets in `native/native.lock.json`. */
 export class NativeLibraries {
   static readonly lockFile = "native/native.lock.json";
-  static readonly #coordinate = /^([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+):[A-Za-z0-9_.+-]+$/;
   static readonly #pluginId = /^[a-z][a-z0-9-]{0,62}$/;
 
   static async #configs(app: App) {
@@ -53,9 +49,9 @@ export class NativeLibraries {
     return built.map(({ config }) => config);
   }
 
-  static async lock(app: App, { check = false }: { check?: boolean } = {}): Promise<NativeLockReport> {
+  static async lock(app: App, options: NativeLockOptions = {}): Promise<NativeLockReport> {
     const [api, configs] = await Promise.all([NativeApi.load(app.cwdPath), NativeLibraries.#configs(app)]);
-    return await api.lockLibraries({ appDir: app.cwdPath, configs, check });
+    return await api.lockLibraries({ appDir: app.cwdPath, configs, ...options });
   }
 
   /** Whether some plugin the app could ship names a library, or a lock is left from one. */
@@ -69,9 +65,17 @@ export class NativeLibraries {
     );
     const dirs = [...new Set([...folders.map(({ dir }) => dir), ...listed])];
     const named = await Promise.all(
-      dirs.map(async (dir) => (await NativeLibraries.#manifest(dir))?.android?.maven?.length ?? 0),
+      dirs.map(async (dir) => {
+        const { android, ios } = (await NativeLibraries.#manifest(dir)) ?? {};
+        return [android, ios].some(
+          (entry) =>
+            entry &&
+            entry !== "web" &&
+            (entry.maven?.length || entry.swiftPackages?.length || entry.xcframeworks?.length),
+        );
+      }),
     );
-    return named.some((count) => count > 0);
+    return named.includes(true);
   }
 
   /** Why a build would refuse the lock, without asking any server. */
@@ -85,59 +89,45 @@ export class NativeLibraries {
     return (await file.exists()) ? ((await file.json()) as PluginManifest) : null;
   }
 
-  /** `com.example:login-sdk:1.0` is called by the plugin `login-sdk` unless another is named. */
-  static pluginFor(library: string): string {
-    const artifact = NativeLibraries.#coordinate.exec(library)?.[2] ?? "";
-    return artifact
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^[^a-z]+|-+$/g, "");
-  }
-
-  static async declare(
-    sys: Sys,
-    { library, plugin, repository }: NativeLibraryOptions,
-  ): Promise<DeclaredNativeLibrary> {
-    const [, group, artifact] = NativeLibraries.#coordinate.exec(library) ?? [];
-    if (!group || !artifact)
-      throw new CliError(
-        "usage",
-        `"${library}" is not a Maven library with one exact version, such as com.example:login-sdk:1.2.0.`,
-      );
+  static async declare(sys: Sys, options: NativeLibraryOptions): Promise<DeclaredNativeLibrary> {
+    const { library, plugin } = options;
+    const { platform, into } = nativeLibraryNeed(options);
     if (!NativeLibraries.#pluginId.test(plugin))
       throw new CliError("usage", `"${plugin}" is not a plugin id: small letters, digits and "-", a letter first.`);
-    if (repository !== undefined && (!URL.canParse(repository) || new URL(repository).protocol !== "https:"))
-      throw new CliError("usage", `--repository takes an https address, not "${repository}".`);
     const folder = `native/${plugin}`;
     const file = `${folder}/native-plugin.json`;
+    const where = `${sys.type}s/${sys.name}/${folder}`;
     const before = (await sys.exists(file)) ? await sys.readFile(file) : null;
     if (before === null && (await sys.exists(folder)))
-      throw new CliError("failed", `${sys.type}s/${sys.name}/${folder} has no native-plugin.json.`);
+      throw new CliError("failed", `${where} has no native-plugin.json.`);
+    const manifest = (
+      before === null ? { id: plugin, apiVersion: 1, methods: ["start"] } : JSON.parse(before)
+    ) as PluginManifest;
     const names = NativeLibraries.#namesOf(sys, plugin);
-    const manifest = before === null ? NativeLibraries.#newManifest(names) : (JSON.parse(before) as PluginManifest);
-    if (!manifest.android || typeof manifest.android !== "object")
-      throw new CliError(
-        "failed",
-        `The plugin "${plugin}" has no Android code yet: give its "android" entry sources and a class first.`,
-      );
-    if (before === null) await sys._applyTemplate({ basePath: folder, template: "nativePlugin", dict: names });
-    const { maven = [], mavenRepositories = [], ...android } = manifest.android;
-    const kept = maven.filter((entry) => !entry.startsWith(`${group}:${artifact}:`));
-    const repositories = NativeLibraries.#withGroup(mavenRepositories, repository, group);
-    await sys.writeFile(file, {
-      ...manifest,
-      android: {
-        ...android,
-        maven: [...kept, library].sort(),
-        ...(repositories.length ? { mavenRepositories: repositories } : {}),
-      },
+    const code = `${folder}/${platform}`;
+    const own = manifest[platform];
+    const written = own && own !== "web" ? own : null;
+    if (!written && (await sys.exists(code)))
+      throw new CliError("failed", `${where}/${platform} has files that native-plugin.json does not name.`);
+    const entry = await into(written ?? NativeLibraries.#newEntry(platform, names), async (url) => {
+      const { binaryHash } = await NativeApi.load(sys.cwdPath);
+      return await binaryHash(url);
+    }).catch((error: unknown) => {
+      throw new CliError("failed", `${library}: ${error instanceof Error ? error.message : String(error)}`);
     });
+    if (before === null)
+      await sys._applyTemplate({ basePath: `${folder}/src`, template: "nativePlugin/src", dict: names });
+    if (!written) await sys._applyTemplate({ basePath: code, template: `nativePlugin/${platform}`, dict: names });
+    await sys.writeFile(file, { ...manifest, [platform]: entry });
     return {
-      folder: `${sys.type}s/${sys.name}/${folder}`,
-      created: before === null,
+      folder: where,
+      created: [...(before === null ? ["src/index.ts"] : []), ...(written ? [] : [platform])],
       undo: async () => {
         if (before === null) await sys.removeDir(folder);
-        else await sys.writeFile(file, before);
+        else {
+          await sys.writeFile(file, before);
+          if (!written) await sys.removeDir(code);
+        }
       },
     };
   }
@@ -148,24 +138,14 @@ export class NativeLibraries {
     return { id, Plugin, plugin: lowerlize(Plugin), package: `com.${segment(sys.name)}.${segment(id)}` };
   }
 
-  static #newManifest({
-    id,
-    Plugin,
-    package: packageName,
-  }: ReturnType<typeof NativeLibraries.#namesOf>): PluginManifest {
-    return {
-      id,
-      apiVersion: 1,
-      methods: ["start"],
-      android: { sources: ["android/*.kt"], class: `${packageName}.${Plugin}Plugin` },
-    };
-  }
-
-  static #withGroup(repositories: { url: string; groups: string[] }[], url: string | undefined, group: string) {
-    if (!url) return repositories;
-    const others = repositories.filter((repository) => repository.url !== url);
-    const groups = repositories.find((repository) => repository.url === url)?.groups ?? [];
-    return [...others, { url, groups: [...new Set([...groups, group])].sort() }];
+  static #newEntry(
+    platform: "android" | "ios",
+    { Plugin, package: packageName }: Record<"Plugin" | "package", string>,
+  ) {
+    const className = `${Plugin}Plugin`;
+    return platform === "android"
+      ? { sources: ["android/*.kt"], class: `${packageName}.${className}` }
+      : { sources: ["ios/*.swift"], class: className };
   }
 
   /** The apps of the workspace that use `lib`, and whether each names its plugin in a target. */

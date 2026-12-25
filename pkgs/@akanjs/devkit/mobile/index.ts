@@ -7,6 +7,7 @@ export * from "./nativeApp";
 export * from "./nativeBuildFolder";
 export * from "./nativeConfig";
 export * from "./nativeLibraries";
+export * from "./nativeLibraryNeed";
 export * from "./nativePluginFolders";
 export * from "./nativePublicEnv";
 export * from "./nativeServerUrl";

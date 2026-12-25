@@ -1,5 +1,10 @@
 import { type App, CliError, script, type Sys } from "@akanjs/devkit/command";
-import { DesktopServerStage, NativeLibraries } from "@akanjs/devkit/mobile";
+import {
+  DesktopServerStage,
+  nativeLibraryNeed,
+  type NativeLibraryOptions,
+  type NativeLockOptions,
+} from "@akanjs/devkit/mobile";
 import { Logger } from "akanjs/common";
 import { ApplicationRunner } from "../application/application.runner";
 import { ApplicationScript } from "../application/application.script";
@@ -19,23 +24,22 @@ import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } fro
 export class NativeScript extends script("native", [NativeRunner, ApplicationScript]) {
   /** A cold `akan start`: the base build, then the SSR registry's, before the first request is answered. */
   static devServerReadyTimeoutMs = DevSupervisor.bootTimeoutMs;
-  async lockNative(app: App, { check = false }: { check?: boolean } = {}) {
-    const report = await this.nativeRunner.lockNative(app, check);
+  async lockNative(app: App, options: NativeLockOptions = {}) {
+    const report = await this.nativeRunner.lockNative(app, options);
     const { summary, details } = nativeLockLines(report, app.name);
+    const command = `\`akan lock-native ${app.name}\``;
     if (report.state === "outdated")
-      throw new CliError("checkFailed", [summary, ...details, `Run \`akan lock-native ${app.name}\`.`].join("\n"));
+      throw new CliError(
+        "checkFailed",
+        [summary, ...details, report.ios?.open.length ? `Run ${command} on a Mac with Xcode.` : `Run ${command}.`].join(
+          "\n",
+        ),
+      );
     Logger.rawLog([summary, ...details].join("\n"));
   }
-  async addNativeLibrary(
-    sys: Sys,
-    library: string,
-    { plugin = NativeLibraries.pluginFor(library), repository }: { plugin?: string; repository?: string } = {},
-  ) {
-    const added = await this.nativeRunner.addNativeLibrary(sys, {
-      library,
-      plugin,
-      ...(repository ? { repository } : {}),
-    });
+  async addNativeLibrary(sys: Sys, library: string, options: Partial<Omit<NativeLibraryOptions, "library">> = {}) {
+    const plugin = options.plugin ?? nativeLibraryNeed({ library, ...options }).plugin;
+    const added = await this.nativeRunner.addNativeLibrary(sys, { ...options, library, plugin });
     Logger.rawLog(addedLibraryLines(added, library, plugin).join("\n"));
   }
   async buildIos(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {

@@ -15,6 +15,8 @@ interface Entry {
   crc: number;
   compressedSize: number;
   size: number;
+  /** The Unix kind and permissions of a file somebody else packed; 0 when it names none. */
+  mode: number;
   data: Uint8Array;
 }
 
@@ -71,6 +73,7 @@ export function readZip(buf: Uint8Array): Entry[] {
       crc: view.getUint32(p + 16, true),
       compressedSize,
       size: view.getUint32(p + 24, true),
+      mode: view.getUint16(p + 40, true),
       data: buf.subarray(dataStart, dataStart + compressedSize),
     });
     p += 46 + nameLength + extraLength + commentLength;
@@ -83,9 +86,9 @@ export function fileEntry(name: string, bytes: Uint8Array, store: boolean): Entr
   if (!store) {
     const deflated = deflateRawSync(bytes, { level: 9 });
     if (deflated.length < bytes.length)
-      return { name, method: 8, crc, compressedSize: deflated.length, size: bytes.length, data: deflated };
+      return { name, method: 8, crc, compressedSize: deflated.length, size: bytes.length, mode: 0, data: deflated };
   }
-  return { name, method: 0, crc, compressedSize: bytes.length, size: bytes.length, data: bytes };
+  return { name, method: 0, crc, compressedSize: bytes.length, size: bytes.length, mode: 0, data: bytes };
 }
 
 export function writeZip(entries: Entry[]): Uint8Array {

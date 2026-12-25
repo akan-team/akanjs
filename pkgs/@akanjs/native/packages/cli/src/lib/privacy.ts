@@ -16,6 +16,7 @@ export const PRIVACY_API_CATEGORIES = [
   "ActiveKeyboards",
   "UserDefaults",
 ] as const;
+type PlistRecord = Record<string, PlistValue | undefined>;
 const REASON = /^[0-9A-F]{4}\.\d$/;
 
 export interface PrivacySource {
@@ -65,5 +66,40 @@ export function privacyManifest(
         NSPrivacyAccessedAPIType: `NSPrivacyAccessedAPICategory${category}`,
         NSPrivacyAccessedAPITypeReasons: [...reasons].sort(),
       })),
+  };
+}
+
+const listOf = (manifest: PlistRecord, key: string) => (manifest[key] ?? []) as PlistRecord[];
+const texts = (value: PlistValue | undefined) => (value ?? []) as string[];
+
+/** One entry for each `key`, its lists joined and its flags on when they are on in any of the entries. */
+function joinedBy(entries: PlistRecord[], key: string): PlistRecord[] {
+  const joined = new Map<PlistValue | undefined, PlistRecord>();
+  for (const entry of entries) {
+    const before = joined.get(entry[key]);
+    const merged = Object.entries(entry).map(([name, value]): [string, PlistValue | undefined] => {
+      const old = before?.[name];
+      if (Array.isArray(value)) return [name, [...new Set([...texts(old), ...texts(value)])].sort()];
+      return [name, typeof value === "boolean" ? value || old === true : value];
+    });
+    joined.set(entry[key], { ...before, ...Object.fromEntries(merged) });
+  }
+  return [...joined.values()];
+}
+
+/** The app's manifest with those of the libraries linked into its program, which App Store Connect finds nowhere else. */
+export function withLibraryPrivacy(app: PlistRecord, libraries: PlistRecord[]): PlistRecord {
+  const all = [app, ...libraries];
+  return {
+    NSPrivacyTracking: all.some((manifest) => manifest.NSPrivacyTracking === true),
+    NSPrivacyTrackingDomains: [...new Set(all.flatMap((manifest) => texts(manifest.NSPrivacyTrackingDomains)))],
+    NSPrivacyCollectedDataTypes: joinedBy(
+      all.flatMap((manifest) => listOf(manifest, "NSPrivacyCollectedDataTypes")),
+      "NSPrivacyCollectedDataType",
+    ),
+    NSPrivacyAccessedAPITypes: joinedBy(
+      all.flatMap((manifest) => listOf(manifest, "NSPrivacyAccessedAPITypes")),
+      "NSPrivacyAccessedAPIType",
+    ),
   };
 }

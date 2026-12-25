@@ -1,0 +1,13 @@
+import UIKit
+
+final class <%= Plugin %>Plugin: AkanNativePlugin {
+    private let context: AkanNativePluginContext
+
+    init(context: AkanNativePluginContext) {
+        self.context = context
+    }
+
+    func handle(_ call: AkanNativeCall) {
+        call.reject(.unsupported, "<%= id %>.\(call.method) is not written yet")
+    }
+}

@@ -70,10 +70,10 @@ describe("akan lock-native", () => {
       unlicensed: ["org.example:net:1.0"],
     });
     const { android } = parseNativeLock(text(), "the lock");
-    expect(android.closures).toEqual([
+    expect(android?.closures).toEqual([
       { roots: ["org.example:login:1.0"], artifacts: ["org.example:login:1.0", "org.example:net:1.0"] },
     ]);
-    expect(android.artifacts["org.example:login:1.0"]).toMatchObject({
+    expect(android?.artifacts["org.example:login:1.0"]).toMatchObject({
       url: `${REPOSITORY}org/example/login/1.0/login-1.0.aar`,
       sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
       permissions: ["android.permission.INTERNET"],
@@ -184,7 +184,7 @@ describe("akan lock-native", () => {
     const { appDir, lock, text } = app();
     const other = [plugin("net", { maven: ["org.example:net:2.0"] })];
     await lock([LOGIN, other, LOGIN, []]);
-    const { closures, artifacts } = parseNativeLock(text(), "the lock").android;
+    const { closures, artifacts } = parseNativeLock(text(), "the lock").android ?? { closures: [], artifacts: {} };
     expect(closures.map((closure) => closure.roots)).toEqual([["org.example:login:1.0"], ["org.example:net:2.0"]]);
     expect(Object.keys(artifacts)).toHaveLength(3);
     expect(await lock([[]])).toMatchObject({ state: "removed", libraries: 0 });
@@ -274,7 +274,7 @@ describe("a build", () => {
     const read = (artifacts: object, format = "akan-native-lock/1") =>
       parseNativeLock(JSON.stringify({ format, android: { closures: [], artifacts } }), "native.lock.json");
     const good = { url: "https://a.example/x.aar", sha256: "a".repeat(64), size: 1, packaging: "aar" };
-    expect(read({ "a:b:1": good }).android.artifacts["a:b:1"]).toEqual(good as never);
+    expect(read({ "a:b:1": good }).android?.artifacts["a:b:1"]).toEqual(good as never);
     expect(() => read({ "a:b:1": { ...good, sha256: "../../x" } })).toThrow("a:b:1 has no SHA-256");
     expect(() => read({ "a:b:1": { ...good, url: "http://a.example/x.aar" } })).toThrow("no https address");
     expect(() => read({ "a:../b:1": good })).toThrow('is not "group:artifact:version"');
