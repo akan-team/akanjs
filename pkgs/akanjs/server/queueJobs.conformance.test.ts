@@ -11,7 +11,6 @@ import { AkanServer } from "./akanServer";
 import { metricRegistry } from "./metrics/metricRegistry";
 import { QueueGauges } from "./metrics/queueGauges";
 import { createCrossLib, CrossItemEndpoint, crossItemServiceModel, CrossItemSlice } from "./multiInstance.fixture";
-import { JobCommand } from "./ops/jobCommand";
 
 const seen = { now: 0, most: 0, runs: [] as number[], failed: [] as string[], isMended: false };
 
@@ -119,7 +118,7 @@ for (const mode of modes)
         return true;
       }) as typeof process.stdout.write);
       cleanups.push(() => written.mockRestore());
-      const command = async (...argv: string[]) => await JobCommand.run(async () => serverOf(), argv);
+      const command = async (...argv: string[]) => await serverOf().runJobCommand(argv);
       const { id } = await bill("May");
       await until(() => seen.failed.length === 1);
       expect(await command("list", "bill")).toBe(0);

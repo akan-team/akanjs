@@ -32,7 +32,6 @@ import { StartGuard } from "./lifecycle/startGuard";
 import { ServerLogging } from "./logging/serverLogging";
 import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
 import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
-import type { JobQueue } from "./metrics/queueGauges";
 import { statementMetrics } from "./metrics/statementMetrics";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
@@ -280,12 +279,6 @@ export class AkanServer {
     return this.#di.getAdaptor<T>(refName);
   }
 
-  /** The queue its jobs go to, with the name of each, whatever this process runs of them. */
-  jobQueue(): JobQueue {
-    assertCanGet(this.status);
-    return this.#di.jobQueue();
-  }
-
   inspectConsole(): AkanServerConsoleInfo {
     assertCanGet(this.status);
     const env = getEnv();
@@ -326,26 +319,22 @@ export class AkanServer {
    * no adaptor of the app starts, so `get` answers for the database. `models` opens each model's store as well.
    */
   async openDatabase(option: { models?: boolean } = {}) {
-    return await this.#openOnly(async () => await this.#di.initializeDatabase(option));
-  }
-
-  /** Opens the queue alone, as `openDatabase` does the database: its jobs can be read and put back, and none runs here. */
-  async openQueue() {
-    return await this.#openOnly(async () => await this.#di.initializeQueue());
-  }
-
-  async #openOnly(initialize: () => Promise<void>) {
-    assertStopped(this.status);
-    this.status = "initializing";
-    const open = async () => {
-      await initialize().catch((error: unknown) => {
-        this.status = "stopped";
-        throw error;
-      });
-      this.status = "initialized";
-    };
-    await this.#start.unwound(() => this.#start.stoppedDuring(open));
+    await openAlone(this, this.#start, async () => await this.#di.initializeDatabase(option));
     return this;
+  }
+
+  /**
+   * Answers `bun main.js ops jobs` and returns its exit code. It opens the queue alone, as `openDatabase` does the
+   * database: no service starts, and no job runs here.
+   */
+  async runJobCommand(argv: string[]): Promise<number> {
+    const { JobCommand } = await import("./ops/jobCommand");
+    const open = async () => {
+      await openAlone(this, this.#start, async () => await this.#di.initializeQueue());
+      assertCanGet(this.status);
+      return this.#di.jobQueue();
+    };
+    return await JobCommand.run({ open, stop: async () => await this.stop() }, argv);
   }
 
   async #initialize(option: { routes?: boolean; web?: AkanWebOption }, listensBeforeWeb: boolean) {
@@ -591,6 +580,19 @@ const assertStopped = (status: AkanServer["status"], what?: string) => {
     "alreadyInitialized",
     what ? `${what} must be set before app initialization.` : "AkanServer is not able to init. It is already running.",
   );
+};
+
+const openAlone = async (server: AkanServer, start: StartGuard, initialize: () => Promise<void>) => {
+  assertStopped(server.status);
+  server.status = "initializing";
+  const open = async () => {
+    await initialize().catch((error: unknown) => {
+      server.status = "stopped";
+      throw error;
+    });
+    server.status = "initialized";
+  };
+  await start.unwound(() => start.stoppedDuring(open));
 };
 
 const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName?: string) => {
