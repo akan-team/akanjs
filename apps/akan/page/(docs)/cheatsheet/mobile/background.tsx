@@ -192,13 +192,14 @@ export const useEpisode = () => ({
                 en: (
                   <span>
                     With <code>"transfers"</code> a download or an upload goes on behind another app, after a lost
-                    network and after a restart. It reaches the servers the page may fetch from (<code>csp</code>).
+                    network and after a restart. It reaches the servers the page may fetch from (<code>native.csp</code>
+                    ).
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>"transfers"</code>를 적으면 다른 앱 뒤에서도, 네트워크가 끊겼다 돌아와도, 앱을 다시 켜도
-                    내려받기와 올리기가 이어집니다. 페이지가 요청할 수 있는 서버(<code>csp</code>)에만 닿습니다.
+                    내려받기와 올리기가 이어집니다. 페이지가 요청할 수 있는 서버(<code>native.csp</code>)에만 닿습니다.
                   </span>
                 ),
               })}
@@ -272,7 +273,7 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                   en: (
                     <span>
                       <strong>
-                        <code>upload</code> sends a file of the app
+                        <code>transfers.upload</code> sends a file of the app
                       </strong>{" "}
                       as the body, or as a field of a form with <code>form</code>. A download goes on where it stopped,
                       an upload starts over.
@@ -281,7 +282,7 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                   ko: (
                     <span>
                       <strong>
-                        <code>upload</code>는 앱의 파일을 보냅니다.
+                        <code>transfers.upload</code>는 앱의 파일을 보냅니다.
                       </strong>{" "}
                       본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 내려받기는 멈춘 곳부터 이어지고
                       올리기는 처음부터 다시 합니다.
