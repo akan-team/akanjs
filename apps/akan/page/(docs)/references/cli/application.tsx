@@ -2079,8 +2079,8 @@ akan release-android myapp --assemble-type apk --target all --env main`,
         name: "lock-native",
         signature: "akan lock-native <app> [--check]",
         desc: l.trans({
-          en: "Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
-          ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한과 라이선스, 받아 오는 호스트를 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
+          en: "Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
+          ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한, 다른 앱이 부를 수 있는 컴포넌트, 필요한 기기 기능, 라이선스, 받아 오는 호스트를 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
         }),
         options: [
           {

@@ -367,7 +367,7 @@ function lockLibraries(o: { appDir: string; configs: AkanNativeConfig[]; check?:
 ```
 
 - `configs`는 앱의 타깃마다 하나다. 플러그인의 `android.maven`을 풀어 `<appDir>/native/native.lock.json`에 쓴다. `check: true`면 쓰지 않고 `state: "outdated"`로 알린다. 필요 없어진 파일은 지운다(`"removed"`).
-- `LockReport`는 라이브러리 수와 크기, Google·Central 밖의 호스트, 더하고 뺀 좌표, 새 권한, akanjs의 것보다 높아진 라이브러리(`raised`), 라이선스를 담는다.
+- `LockReport`는 라이브러리 수와 크기, Google·Central 밖의 호스트, 더하고 뺀 좌표, 새 권한, 다른 앱이 부를 수 있게 된 컴포넌트와 이름이 정해진 provider(`exposes`), 새로 필요해진 기기 기능(`features`), akanjs의 것보다 높아진 라이브러리(`raised`), 라이선스를 담는다.
 - 풀 수 없는 요구, 바뀐 파일, 앱보다 새 Android를 요구하는 라이브러리는 `CONFIG_INVALID`로 거절한다.
 - akanjs: `akan lock-native <app> [--check]`(devkit `NativeLibraries.lock`).
 

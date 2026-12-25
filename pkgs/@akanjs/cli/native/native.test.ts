@@ -28,6 +28,8 @@ describe("akan lock-native", () => {
     removed: [],
     changed: [],
     permissions: [{ name: "android.permission.INTERNET", libraries: ["org.example:login:1.0", "org.example:net:1.0"] }],
+    exposes: [{ name: "activity org.example.Link", libraries: ["org.example:login:1.0"] }],
+    features: [{ name: "android.hardware.nfc", libraries: ["org.example:net:1.0"] }],
     raised: [{ library: "androidx.core:core", from: "1.10.0", to: "1.15.0" }],
     licenses: [{ name: "Apache-2.0", libraries: 2 }],
     unlicensed: ["org.example:login:1.0"],
@@ -41,6 +43,8 @@ describe("akan lock-native", () => {
     expect(details).toEqual([
       "  added: org.example:login:1.0",
       "  new permissions: android.permission.INTERNET (org.example:login:1.0 and 1 more)",
+      "  other apps can now reach: activity org.example.Link (org.example:login:1.0)",
+      "  a phone must now have: android.hardware.nfc (org.example:net:1.0)",
       "  newer than akanjs's own: androidx.core:core 1.10.0 -> 1.15.0",
       "  licences: Apache-2.0 (2)",
       "  no licence named: org.example:login:1.0",
