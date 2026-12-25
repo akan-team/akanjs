@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
 import { createScanner, ts } from "../util/typescript";
+import { MacroStandIn } from "./macroStandIn";
 import { readModuleSource } from "./moduleSource";
 import { hasMacroImport, loaderFor } from "./moduleSyntax";
 import { SignalDescriptors } from "./signalDescriptors";
@@ -44,9 +45,13 @@ export class ServerFetchRewrites {
   }
 
   static transform(source: string, file: string): string {
-    if (path.basename(path.dirname(file)) === "__client") return ServerFetchRewrites.clientPiece(source, file);
-    if (path.basename(file).startsWith("usePage.")) return ServerFetchRewrites.usePage(source, file);
-    return ServerFetchRewrites.useClient(source, file);
+    const isPiece = path.basename(path.dirname(file)) === "__client";
+    if (!isPiece && path.basename(file).startsWith("usePage.")) return ServerFetchRewrites.usePage(source, file);
+    const undone = MacroStandIn.undone(source, file);
+    const rewritten = isPiece
+      ? ServerFetchRewrites.clientPiece(undone, file)
+      : ServerFetchRewrites.useClient(undone, file);
+    return rewritten === undone ? source : rewritten;
   }
 
   static useClient(source: string, file = "lib/useClient.ts"): string {

@@ -8,6 +8,10 @@ export const warnUploadRejected = () => {
   msg.warning("util.uploadTypeNotAllowed");
 };
 
+export const warnPhotoFailed = () => {
+  msg.warning("util.photoPickFailed");
+};
+
 /** Whether a pick is on its way: the file it becomes, with a progress of its own, is not there before the answer. */
 export const useSending = () => {
   const [sending, setSending] = useState(0);

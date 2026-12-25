@@ -11,10 +11,11 @@ import {
   type RouteRender,
   Translator,
 } from "akanjs/client";
-import { Logger } from "akanjs/common";
+import { Err, Logger } from "akanjs/common";
 import { act, Activity, type ReactNode, StrictMode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { sessionIdentity } from "../client/sessionIdentity";
+import { ServerOrigin } from "../base/serverOrigin";
+import * as identity from "../client/sessionIdentity";
 import { CsrGuards } from "./CsrGuards";
 import { CsrRefresh } from "./csrRefresh";
 import { RenderLayer } from "./RenderLayer";
@@ -781,7 +782,7 @@ describe("RenderLayer", () => {
       for (const { entryId, account, shown } of [
         { entryId: "never-asked", account: null, shown: "" },
         { entryId: "another-account", account: "someone", shown: "" },
-        { entryId: "same-account", account: sessionIdentity(), shown: "orders" },
+        { entryId: "same-account", account: identity.sessionIdentity(), shown: "orders" },
       ]) {
         if (account) CsrGuards.restoreAdmitted(locationAt(entryId), account);
         const { container, show } = stackOf([shell, orders], pathRoute);
@@ -1145,7 +1146,7 @@ describe("RenderLayer", () => {
     expect(container.textContent).toBe("");
   });
 
-  test("shows a refresh whose render fails as a failed render in place, with a retry", async () => {
+  test("shows what the app answers a refresh with in place of the page, with a retry", async () => {
     routerOf();
     let runs = 0;
     const feed: RouteRender = {
@@ -1153,7 +1154,7 @@ describe("RenderLayer", () => {
       isAsync: true,
       render: (async () => {
         runs += 1;
-        if (runs === 2) throw new Error("feed.error.closed");
+        if (runs === 2) throw new Err("feed.error.closed");
         return <p>feed {runs}</p>;
       }) as RouteRender["render"],
     };
@@ -1210,6 +1211,109 @@ describe("RenderLayer", () => {
     expect(input?.value).toBe("half a sentence");
     await lineReturns();
     expect(runs).toBe(4);
+  });
+
+  test("a refresh that breaks leaves the page and what was typed, and asks again, the server's fault or the page's", async () => {
+    routerOf();
+    const warned = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    const boxed: unknown[] = [];
+    globalThis.__AKAN_DEV_RENDER_ERROR__ = (error) => void boxed.push(error);
+    const broken = [
+      new Err("Internal Server Error", undefined, { statusCode: 500 }),
+      new TypeError("feed is undefined"),
+    ];
+    let runs = 0;
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => {
+        runs += 1;
+        const failure = broken[runs - 2];
+        if (failure) throw failure;
+        return (
+          <p>
+            feed {runs}
+            <input />
+          </p>
+        );
+      }) as RouteRender["render"],
+    };
+    const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: [], renderPage: feed };
+    const { container, show } = stackOf([feed], pathRoute);
+    try {
+      await show({});
+      const input = container.querySelector("input");
+      if (input) input.value = "half a sentence";
+      for (const run of [2, 3]) {
+        await (run === 2 ? refreshAt(pathRoute) : lineReturns());
+        expect(runs).toBe(run);
+        expect(container.textContent).toBe("feed 1");
+        expect(container.querySelector("[role=alert]")).toBeNull();
+      }
+      expect(warned).toHaveBeenCalledTimes(2);
+      expect(boxed).toEqual(broken);
+
+      await lineReturns();
+      expect(container.textContent).toBe("feed 4");
+      expect(container.querySelector("input")).toBe(input);
+      expect(input?.value).toBe("half a sentence");
+      expect(boxed.at(-1)).toBeNull();
+      await lineReturns();
+      await refreshAt(pathRoute);
+      expect([runs, boxed.length]).toEqual([5, 3]);
+    } finally {
+      globalThis.__AKAN_DEV_RENDER_ERROR__ = undefined;
+      warned.mockRestore();
+    }
+  });
+
+  test("a refresh that breaks takes the page away for another account or server, and where a guard broke", async () => {
+    routerOf();
+    const logged = spyOn(Logger, "error").mockImplementation(() => undefined);
+    const account = spyOn(identity, "sessionIdentity").mockReturnValue("ann");
+    let isBroken = false;
+    const breaks = () => {
+      if (isBroken) throw new TypeError("self is undefined");
+    };
+    const feed: RouteRender = {
+      kind: "page",
+      isAsync: true,
+      render: (async () => {
+        breaks();
+        return <p>ann's feed</p>;
+      }) as RouteRender["render"],
+    };
+    const inbox: RouteRender = { kind: "page", isAsync: false, render: (() => <p>inbox</p>) as RouteRender["render"] };
+    try {
+      for (const { renders, next, server } of [
+        { renders: [feed], next: "bob", server: null },
+        { renders: [feed], next: "ann", server: "https://other.example.com" },
+        { renders: [guardedLayoutOf(breaks), inbox], next: "ann", server: null },
+      ]) {
+        isBroken = false;
+        ServerOrigin.active = null;
+        account.mockReturnValue("ann");
+        const renderPage = renders.at(-1);
+        const pathRoute = { path: "/feed", renderRootLayouts: [], renderLayouts: renders.slice(0, -1), renderPage };
+        const { container, show } = stackOf(renders, pathRoute);
+        await show({});
+        expect(container.querySelector("[role=alert]")).toBeNull();
+        isBroken = true;
+        account.mockReturnValue(next);
+        ServerOrigin.active = server;
+        await refreshAt(pathRoute);
+        expect(container.querySelector("[role=alert]")).not.toBeNull();
+        expect(container.textContent).not.toMatch(/feed|inbox/);
+        const { root } = mounted as { root: Root };
+        await act(async () => root.unmount());
+        container.remove();
+        mounted = null;
+      }
+    } finally {
+      ServerOrigin.active = null;
+      account.mockRestore();
+      logged.mockRestore();
+    }
   });
 
   test("a sync layer whose guard the line fails on a refresh stays drawn, and is guarded again as the line returns", async () => {

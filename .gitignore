@@ -143,6 +143,12 @@ infra/master/jenkins/credentials.sh
 **/.akan
 **/tsconfig.tsbuildinfo
 
+# Written from the docs pages by `bun run docs:files`, which the deploy of the docs site runs before its build
+/apps/akan/public/docs-search-index.json
+/apps/akan/public/llms.txt
+/apps/akan/public/llms-full.txt
+/apps/akan/public/llms/
+
 # akan:secrets (managed by akan.config.ts — do not edit)
 apps/akan/secrets/**/*
 apps/minimal/secrets/**

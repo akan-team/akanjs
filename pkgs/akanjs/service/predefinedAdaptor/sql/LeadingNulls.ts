@@ -6,6 +6,7 @@ import {
   isDocumentQueryNode,
   operatorShorthandOf,
 } from "akanjs/document";
+import { IndexOrder } from "./IndexOrder";
 import type { QueryCompiler } from "./QueryCompiler";
 
 /** What an index does with a condition: holds its column at one value, at NULL, or reads a part of it. */
@@ -19,7 +20,7 @@ interface ValueList {
 
 /** One query for each value of a list, whose pages an index gives in order once the sort leads with `lead`. */
 export interface EachValueQueries {
-  lead: string[];
+  lead: Record<string, 1 | -1>;
   queries: DocumentQuery[];
 }
 
@@ -36,12 +37,13 @@ export class LeadingNulls {
   }
 
   /**
-   * The NULL columns a page of live rows has to be sorted by first for an index to give it in order, none if none does.
+   * The NULL columns a page of live rows has to be sorted by first for an index to give it in order, null if none does.
    * That index holds every condition: past one it does not hold, rows are read one by one until enough of them match.
    */
-  of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): string[] {
+  of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Record<string, 1 | -1> | null {
     const tests = this.#testsOf(query);
-    return (tests && this.#servedBy(tests, sort)) ?? [];
+    const lead = tests && this.#servedBy(tests, sort);
+    return lead && Object.keys(lead).length ? lead : null;
   }
 
   /**
@@ -63,14 +65,16 @@ export class LeadingNulls {
     return !query || this.#collect(query, tests) ? tests : null;
   }
 
-  #servedBy(tests: Map<string, IndexTest>, sort: Record<string, 1 | -1>): string[] | null {
-    const keys = Object.keys(sort);
-    if (keys.at(-1) === "id") keys.pop();
-    if (!keys.length || new Set(Object.values(sort)).size > 1) return null;
-    for (const { fields, where } of this.#schema.indexes) {
-      const isBuilt = !where && Object.values(fields).every((order) => order === 1 || order === -1);
-      const lead = isBuilt ? LeadingNulls.#leadOf(Object.keys(fields), keys, tests) : null;
-      if (lead) return lead;
+  #servedBy(tests: Map<string, IndexTest>, sort: Record<string, 1 | -1>): Record<string, 1 | -1> | null {
+    const terms = Object.entries(sort);
+    if (terms.at(-1)?.[0] === "id" && !IndexOrder.isMixed(terms.slice(-2))) terms.pop();
+    if (!terms.length) return null;
+    const keys = terms.map(([path]) => path);
+    for (const index of this.#schema.indexes) {
+      const isBuilt = !index.where && Object.values(index.fields).every((order) => order === 1 || order === -1);
+      const way = isBuilt && IndexOrder.wayOf(index, terms);
+      const lead = way && LeadingNulls.#leadOf(Object.keys(index.fields), keys, tests);
+      if (lead) return Object.fromEntries(IndexOrder.termsOf(index, lead, way));
     }
     return null;
   }

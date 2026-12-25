@@ -23,7 +23,7 @@ export const DefaultQueued = ({ className, message, onEdit, onCancel }: QueuedPr
       role="group"
     >
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-[10px] text-foreground/40">{l("base.agentQueued")}</span>
+        <span className="text-[10px] text-foreground/60">{l("base.agentQueued")}</span>
         {message.attachments.length ? <Chips attachments={message.attachments} /> : null}
         {message.references.length ? <ReferenceChips references={message.references} /> : null}
         {message.text ? (
@@ -32,7 +32,7 @@ export const DefaultQueued = ({ className, message, onEdit, onCancel }: QueuedPr
       </div>
       <button
         aria-label={l("base.agentQueueEdit")}
-        className="shrink-0 pt-0.5 text-foreground/50 hover:text-foreground"
+        className="shrink-0 pt-0.5 text-foreground/60 hover:text-foreground"
         onClick={onEdit}
         title={l("base.agentQueueEdit")}
         type="button"
@@ -41,7 +41,7 @@ export const DefaultQueued = ({ className, message, onEdit, onCancel }: QueuedPr
       </button>
       <button
         aria-label={l("base.agentQueueCancel")}
-        className="shrink-0 pt-0.5 text-foreground/50 hover:text-foreground"
+        className="shrink-0 pt-0.5 text-foreground/60 hover:text-foreground"
         onClick={onCancel}
         title={l("base.agentQueueCancel")}
         type="button"

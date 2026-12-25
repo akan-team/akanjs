@@ -2,7 +2,7 @@ import { FIELD_META } from "akanjs/base";
 import { type ConstantField, type ConstantModel, type FieldObject, textFieldRoles } from "akanjs/constant";
 import type { DatabaseModel } from "akanjs/document";
 import { quoteIdent } from "../values";
-import type { SearchColumns } from "./types";
+import { DOC_TABLE, type SearchColumns } from "./types";
 
 export interface MirrorSegment {
   name: string;
@@ -54,6 +54,14 @@ export class SearchMirror {
   static upsertTail(columns: SearchColumns) {
     const set = SearchMirror.#names(columns).map((name) => `${quoteIdent(name)} = excluded.${quoteIdent(name)}`);
     return `ON CONFLICT("ref", "refId") DO UPDATE SET ${set.join(", ")}`;
+  }
+
+  /** Whether the mirror's row reads other than the one an upsert brings; none of its columns is ever NULL. */
+  static outdated(columns: SearchColumns) {
+    const held = (name: string) => `${quoteIdent(DOC_TABLE)}.${quoteIdent(name)}`;
+    return SearchMirror.#names(columns)
+      .map((name) => `${held(name)} <> excluded.${quoteIdent(name)}`)
+      .join(" OR ");
   }
 
   static changed(next: SearchColumns, prev: SearchColumns) {
