@@ -6,7 +6,7 @@ On SQLite, the first start of this version on a database of 4.0.0 writes each se
 
 What you see at that start: the server waits three seconds for its indexes, then goes ready without the rest and logs "Search indexes are written on behind the start; until that is done a search finds less". When it logs "The search indexes written behind the start are whole", searches find everything again. That can take minutes where there is much text. Everything else works meanwhile, and what is written meanwhile is found at once. A server that is stopped before that ends after its step, and the next start goes on. A database that 4.0.1-rc.11 or a later release candidate has already been on is not written again.
 
-The same holds on both databases whenever an index has to be written again, after a text field changed for example. On Postgres a write to one of the rows waited for the whole statement, 29 seconds in our measurement, and now waits for one step, half a second at most.
+When an index is written again on either database, after a text field changed for example, it goes in the same short steps and the start does not wait for all of it. Its rows stay findable meanwhile: only a new or emptied index finds less. On Postgres a write to one of the rows waited for the whole statement, 29 seconds in our measurement, and now waits for one step, half a second at most.
 
 On SQLite, writing the index anew is faster for a model whose text lies in a list of objects: the time grew with the square of the entries. A row with 300 entries took 42 ms for each search role in the list, and takes 0.3 ms.
 
