@@ -214,7 +214,16 @@ export class LibraryRunner extends runner("library") {
     if (!version)
       throw new CliError("usage", "akanjs is not installed in this workspace: name the release with --to <version>.");
     const atRelease = async (release: string): Promise<LibraryUpdate> => ({
-      ...{ from: release, to: release, isMoved: false, changed: 0, removed: 0, conflicts: [], keptEnv: [] },
+      ...{
+        from: release,
+        to: release,
+        isMoved: false,
+        changed: 0,
+        removed: 0,
+        conflicts: [],
+        keptEnv: [],
+        dropped: [],
+      },
       manifest: await lib.getPackageJson(),
     });
     if (stamp?.version === version) return await atRelease(version);
@@ -234,7 +243,26 @@ export class LibraryRunner extends runner("library") {
     if (installed && compareSemver(version, installed) > 0)
       lib.logger.warn(`libs/${name} ${version} may expect a newer akanjs than the ${installed} installed here`);
     const result = await update.merge(releases, LibraryRunner.libraryRepository, start, target);
-    return { ...result, from: LibReleases.labelOf(start), to: version, isMoved: true };
+    const dropped = await this.#listedNowhere(lib, result.dropped);
+    return { ...result, dropped, from: LibReleases.labelOf(start), to: version, isMoved: true };
+  }
+
+  /** Those of the packages that the root still has and no other app or library lists. */
+  async #listedNowhere({ workspace, name }: Lib, packages: string[]) {
+    if (!packages.length) return [];
+    const [apps, libs, pkgs] = await workspace.getExecs();
+    const folders = [
+      ...apps.map((app) => `apps/${app}`),
+      ...libs.filter((lib) => lib !== name).map((lib) => `libs/${lib}`),
+      ...pkgs.map((pkg) => `pkgs/${pkg}`),
+    ];
+    const listing = async (file: string): Promise<PackageJson | null> =>
+      (await workspace.exists(file)) ? ((await workspace.readJson(file)) as PackageJson) : null;
+    const others = await Promise.all(folders.map((folder) => listing(`${folder}/package.json`)));
+    const root = await workspace.getPackageJson();
+    const isListed = (manifest: PackageJson | null, dep: string) =>
+      !!(manifest?.dependencies?.[dep] ?? manifest?.devDependencies?.[dep]);
+    return packages.filter((dep) => isListed(root, dep) && !others.some((manifest) => isListed(manifest, dep)));
   }
 
   async #releaseOf(releases: LibReleases, version: string) {
@@ -330,12 +358,22 @@ export class LibraryRunner extends runner("library") {
       ([dep, version]) => {
         const rootVersion = rootVersionOf(dep);
         return rootVersion && compareSemver(version, rootVersion) > 0
-          ? [`${dep} ${rootVersion} (lib: ${version})`]
+          ? [{ dep, version, shown: `${dep} ${rootVersion} (lib: ${version})` }]
           : [];
       },
     );
-    if (behind.length)
-      lib.logger.warn(`Kept the root versions of packages libs/${lib.name} lists newer: ${behind.join(", ")}`);
+    if (behind.length) {
+      const isDev = ({ dep }: { dep: string }) => !rootPackageJson.dependencies?.[dep];
+      const adds = [
+        { command: "bun add", packages: behind.filter((entry) => !isDev(entry)) },
+        { command: "bun add -d", packages: behind.filter(isDev) },
+      ]
+        .filter(({ packages }) => packages.length)
+        .map(({ command, packages }) => `${command} ${packages.map((one) => `"${one.dep}@${one.version}"`).join(" ")}`);
+      lib.logger.warn(
+        `Kept the root versions of packages libs/${lib.name} lists newer: ${behind.map(({ shown }) => shown).join(", ")}. To take the library's: ${adds.join(" && ")}`,
+      );
+    }
     if (dependencies.length || devDependencies.length) {
       await lib.workspace.setPackageJson({
         ...rootPackageJson,

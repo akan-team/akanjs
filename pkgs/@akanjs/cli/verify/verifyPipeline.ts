@@ -24,6 +24,7 @@ import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyLibraries } from "./verifyLibraries";
 import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
@@ -212,6 +213,9 @@ export class VerifyPipeline {
   ): Promise<StepOutcome> {
     Linter.assertConfigured(this.#root);
     FmtConfig.assertConfigured(this.#root);
+    //? Asked before the formatter writes. A warning in a library as its release left it is not this workspace's to mend,
+    //? and an edit made for it would be a conflict in the next update.
+    const isReleased = target.type === "lib" && (await VerifyLibraries.isAsReleased(this.#workspace, target.name));
     const files = target.files.length
       ? target.files.filter((file) => existsSync(path.join(this.#root, file)))
       : [target.dir];
@@ -222,15 +226,17 @@ export class VerifyPipeline {
     const formattedAfter = await this.#changedSince(rewritten);
     const exec = this.#execOf(target);
     const gates = await this.#workspaceRunner.lintGateFailures(exec, true);
-    if (full && target.files.length) this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    if (full && target.files.length && !isReleased)
+      this.#comments.push(...(await VerifyComments.found(this.#root, target.files)));
+    const diagnostics = [
+      ...formatted.diagnostics,
+      ...found,
+      ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
+      ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
+      ...(full ? await this.#unreadSignals(target) : []),
+    ];
     return {
-      diagnostics: [
-        ...formatted.diagnostics,
-        ...found,
-        ...gates.messages.map((message) => VerifyDiagnostics.fromMessage("lint", message, "akan.lint")),
-        ...VerifyDiagnostics.fromMaintainability(gates.maintainability),
-        ...(full ? await this.#unreadSignals(target) : []),
-      ],
+      diagnostics: isReleased ? diagnostics.filter(({ severity }) => severity === "error") : diagnostics,
       fixed: (formatted.fixed ?? 0) + rewritten.size - formattedAfter,
     };
   }
@@ -305,7 +311,13 @@ export class VerifyPipeline {
       }
       return { diagnostics: [] };
     } catch (error) {
-      if (error instanceof TypecheckFailure) return { diagnostics: VerifyDiagnostics.fromTypecheck(error.records) };
+      if (error instanceof TypecheckFailure)
+        return {
+          diagnostics: await VerifyLibraries.withUpdates(
+            this.#workspace,
+            VerifyDiagnostics.fromTypecheck(error.records),
+          ),
+        };
       throw error;
     }
   }

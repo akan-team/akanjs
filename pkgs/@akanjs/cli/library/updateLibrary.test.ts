@@ -40,7 +40,7 @@ const manifestOf = (dependencies: Record<string, string>) =>
 type Files = Record<string, string | null>;
 const releases: Record<string, Files> = {
   "1.0.0": {
-    "package.json": manifestOf({ swiper: "1.0.0" }),
+    "package.json": manifestOf({ swiper: "1.0.0", leaflet: "1.0.0", katex: "1.0.0" }),
     "akan.config.ts": "export default {};\n",
     "common/a.ts": lines("a"),
     "common/b.ts": lines("b"),
@@ -210,6 +210,17 @@ describe("update-library", () => {
     expect(process.exitCode).toBe(0);
     expect(printed.join("\n")).toContain("env/env.server.example.ts  (1.1.0 has another; env/ is left alone)");
     expect(await read("env/env.server.example.ts")).toBe("export default {};\n");
+  });
+
+  test("names the packages the release no longer lists, but for one another library does", async () => {
+    const { root, update, commit, printed } = await installed();
+    await writeJson(path.join(root, "libs/own/package.json"), { name: "@own", dependencies: { katex: "1.0.0" } });
+    await writeText(path.join(root, "libs/own/akan.config.ts"), "export default {};\n");
+    await commit();
+    await update();
+    expect(printed).toContain(
+      "libs/util no longer lists leaflet. If your own code imports none of that: bun remove leaflet",
+    );
   });
 
   test("an edit stays beside the release's changes, also in a file the release moved, and the copy reads drifted", async () => {

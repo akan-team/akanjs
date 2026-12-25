@@ -59,7 +59,7 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     const folder = `libs/${lib.name}`;
     const spinner = lib.spinning(`Updating ${lib.name} library`);
     const update = await this.libraryRunner.updateLibrary(lib, { to, from });
-    const { changed, removed, conflicts, keptEnv } = update;
+    const { changed, removed, conflicts, keptEnv, dropped } = update;
     const counts = [
       `${changed} file${changed === 1 ? "" : "s"} changed`,
       ...(removed ? [`${removed} removed`] : []),
@@ -72,6 +72,10 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     for (const file of keptEnv) Logger.rawLog(`  yours     ${file}  (${update.to} has another; env/ is left alone)`);
     await this.#mergeDependencies(lib, update.manifest);
     if (!update.isMoved) return;
+    if (dropped.length)
+      Logger.rawLog(
+        `${folder} no longer lists ${dropped.join(", ")}. If your own code imports none of that: bun remove ${dropped.join(" ")}`,
+      );
     if (conflicts.length) process.exitCode = 1;
     Logger.rawLog(
       `${conflicts.length ? "Resolve what is listed, run" : "Run"} \`akan verify ${lib.name}\`, then commit. \`${LibUpdate.undoCommand(lib.name)}\` takes the update back.`,
