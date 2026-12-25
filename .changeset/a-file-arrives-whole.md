@@ -12,6 +12,8 @@ An uploaded file is stored whole or not at all, and an argument that is no file 
 - **`getDataList(prefix)`** answers the full address of each file, so `deleteData` deletes the file that was listed. It
   answered `/…/getBlob/a.txt` for `reports/a.txt`. It lists files only: a folder below the prefix is no longer in it, so ask
   for that folder by its own prefix. A clean-up that ran over a prefix and deleted nothing until now will delete.
+  `ObjectStorageApi` of `libs/util` (S3, R2, MinIO) answers the same now. It answered the bare key of everything below the
+  prefix, which `deleteData` refuses: for all levels, or the paths alone, ask `listObjects(prefix)`.
 - **`deleteData`** of `BlobStorage` answers `false` when nothing was deleted. It always said `true`.
 - **An `Upload` argument** that is missing or holds text answers 400, as every other argument does. The handler used to get
   `undefined` or the text, and the caller a 500. A `[Upload]` argument is `[]` when the form names no file, which is how the
