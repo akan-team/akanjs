@@ -319,7 +319,7 @@ export class AkanServer {
    * no adaptor of the app starts, so `get` answers for the database. `models` opens each model's store as well.
    */
   async openDatabase(option: { models?: boolean } = {}) {
-    await openAlone(this, this.#start, async () => await this.#di.initializeDatabase(option));
+    await openAlone(this, this.#start, async () => await this.#di.initializeOnly("database", option));
     return this;
   }
 
@@ -330,7 +330,7 @@ export class AkanServer {
   async runJobCommand(argv: string[]): Promise<number> {
     const { JobCommand } = await import("./ops/jobCommand");
     const open = async () => {
-      await openAlone(this, this.#start, async () => await this.#di.initializeQueue());
+      await openAlone(this, this.#start, async () => await this.#di.initializeOnly("queue"));
       assertCanGet(this.status);
       return this.#di.jobQueue();
     };

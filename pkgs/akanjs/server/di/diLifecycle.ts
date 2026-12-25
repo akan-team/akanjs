@@ -248,23 +248,15 @@ export class DiLifecycle {
   }
 
   /**
-   * The database and the adaptors it is built on, and nothing else: no service, no signal and no other adaptor starts.
+   * One role's adaptor and those it is built on, and nothing else: no service, no signal and no other adaptor starts.
    * `models` opens each model's store beside it.
    */
-  async initializeDatabase({ models = false }: { models?: boolean } = {}) {
+  async initializeOnly(role: "database" | "queue", { models = false }: { models?: boolean } = {}) {
     await this.#unwound(async () => {
       this.initTimings.clear();
       await this.#initStage("uses", () => this.#initializeUses());
-      const wanted = [this.#predefinedAdaptor.database.refName, ...(models ? this.#modelStores : [])];
+      const wanted = [this.#predefinedAdaptor[role].refName, ...(models ? this.#modelStores : [])];
       await this.#initStage("adaptors", () => this.#initializeAdaptor(wanted));
-    });
-  }
-
-  async initializeQueue() {
-    await this.#unwound(async () => {
-      this.initTimings.clear();
-      await this.#initStage("uses", () => this.#initializeUses());
-      await this.#initStage("adaptors", () => this.#initializeAdaptor([this.#predefinedAdaptor.queue.refName]));
     });
   }
 
