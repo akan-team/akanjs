@@ -159,7 +159,7 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
   async endSale(store: string, key: string) {
     await this.Purchase.updateOne({ store, key }, { state: "ended" });
   }
-  async ownerOf({ store, originalKey, replacesKey }: StoreSale) {
+  async buyerOf({ store, originalKey, replacesKey }: StoreSale) {
     const earlier = q.oneOf([originalKey, replacesKey ?? originalKey]);
     return (await this.Purchase.findOne({ store, originalKey: earlier }))?.user ?? null;
   }
@@ -212,7 +212,7 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     const sale = await this.storePurchaseApi.verify({ platform, receipt });
     const { store, key, originalKey, replacesKey, productId, quantity, environment, state, purchasedAt, expiresAt } =
       sale;
-    const owner = sale.accountId ?? (await this.purchaseModel.ownerOf(sale));
+    const owner = sale.accountId ?? (await this.purchaseModel.buyerOf(sale));
     if (owner && owner !== userId) throw new Err("purchase.error.otherAccount");
     if (state !== "purchased") {
       await this.purchaseModel.writeSale(sale);
@@ -297,7 +297,7 @@ An old purchase still checks out. Write the keys you already gave coins for into
 
 A sale without an account is accepted once.
 
-A code redeemed in the App Store has `accountId: null` and goes to whoever sends it first. A later sale of the same subscription, or one that replaces it, stays with that account: `ownerOf` finds it.
+A code redeemed in the App Store has `accountId: null` and goes to whoever sends it first. A later sale of the same subscription, or one that replaces it, stays with that account: `buyerOf` finds it.
 
 An expired sale gives nothing.
 

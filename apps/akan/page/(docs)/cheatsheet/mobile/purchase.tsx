@@ -210,8 +210,8 @@ export default page()
           ko: "계정이 없는 구매는 한 번만 받습니다.",
         }),
         body: l.trans({
-          en: "A code redeemed in the App Store has `accountId: null` and goes to whoever sends it first. A later sale of the same subscription, or one that replaces it, stays with that account: `ownerOf` finds it.",
-          ko: "App Store에서 직접 쓴 코드는 `accountId`가 `null`이고, 먼저 보낸 사람이 받습니다. 같은 구독의 다음 판매나 그 구독을 이어받은 판매는 `ownerOf`가 찾은 그 계정의 것입니다.",
+          en: "A code redeemed in the App Store has `accountId: null` and goes to whoever sends it first. A later sale of the same subscription, or one that replaces it, stays with that account: `buyerOf` finds it.",
+          ko: "App Store에서 직접 쓴 코드는 `accountId`가 `null`이고, 먼저 보낸 사람이 받습니다. 같은 구독의 다음 판매나 그 구독을 이어받은 판매는 `buyerOf`가 찾은 그 계정의 것입니다.",
         }),
       },
       {
@@ -425,7 +425,7 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
   async endSale(store: string, key: string) {
     await this.Purchase.updateOne({ store, key }, { state: "ended" });
   }
-  async ownerOf({ store, originalKey, replacesKey }: StoreSale) {
+  async buyerOf({ store, originalKey, replacesKey }: StoreSale) {
     const earlier = q.oneOf([originalKey, replacesKey ?? originalKey]);
     return (await this.Purchase.findOne({ store, originalKey: earlier }))?.user ?? null;
   }
@@ -485,7 +485,7 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     const sale = await this.storePurchaseApi.verify({ platform, receipt });
     const { store, key, originalKey, replacesKey, productId, quantity, environment, state, purchasedAt, expiresAt } =
       sale;
-    const owner = sale.accountId ?? (await this.purchaseModel.ownerOf(sale));
+    const owner = sale.accountId ?? (await this.purchaseModel.buyerOf(sale));
     if (owner && owner !== userId) throw new Err("purchase.error.otherAccount");
     if (state !== "purchased") {
       await this.purchaseModel.writeSale(sale);
