@@ -9,7 +9,7 @@ import { $createMermaidNode, defaultMermaidCode, type MermaidPayload } from "./n
 import { $createVideoNode, type VideoPayload } from "./nodes/videoNode.util";
 import type { EditorUpload } from "./UploadContext";
 
-export { collectAttachmentIds, reconcileAttachments } from "./attachments";
+export { reconcileAttachments } from "./attachments";
 
 export type UploadKind = "image" | "video" | "file";
 
