@@ -1095,7 +1095,7 @@ In practice you move two of them together. Build a feature with ENV=local and OP
 
 Two more narrow who reaches the server, for one only its own computer calls, such as the server a desktop app carries:
 
-[Cut here. 149 more lines and 21 code samples at /llms/pages/docs/core/runtime.md]
+[Cut here. 152 more lines and 21 code samples at /llms/pages/docs/core/runtime.md]
 
 ## Fundamentals
 
@@ -1880,7 +1880,7 @@ Fields
 
 - `ViewHandle` — fetch.view<Model>(id, option?) — <model> · <model>View
 
-[Cut here. 112 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
+[Cut here. 113 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
 
 ## akanjs/server
 
@@ -2394,15 +2394,15 @@ What you get
 
 **Without a terminal, or with `--json`, a missing prompt is an error.** In a pipe or a CI step, always pass one: `akan code "add a comment module"`.
 
-**One run is the shape for scripts.** It exits when the prompt is done, and `--json` makes its output machine-readable.
+**One run is the shape for scripts.** It exits `0` when the turn finished and `1` when the model call failed or the answer was cut off, with the reason on stderr. `--json` makes its output machine-readable.
+
+**`/undo` takes the files back to your last prompt.** `/rewind` picks an earlier one, and `/redo` returns until you send the next. Every change since then goes back, your own edits and another session's too, and the files are listed. Closing the full-screen session deletes its checkpoints.
 
 `akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]`
 
 Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open the full-screen session.
 
-- prompt (String): What the agent should do. Left off on a terminal, the full-screen session opens.
-
-[Cut here. 56 more lines and 1 code samples at /llms/pages/references/cli/code.md]
+[Cut here. 58 more lines and 1 code samples at /llms/pages/references/cli/code.md]
 
 ## Context
 
@@ -3952,7 +3952,7 @@ Term
 
 - refName: The model's camelCase name, like `story`. Routes and fetch method names are built from it.
 
-[Cut here. 224 more lines and 12 code samples at /llms/pages/conventions/module/signal.md]
+[Cut here. 225 more lines and 12 code samples at /llms/pages/conventions/module/signal.md]
 
 ## model.store.ts
 
@@ -6407,7 +6407,7 @@ Term
 
 - reference: Data the user pointed at with `@`, carried inside their message.
 
-[Cut here. 199 more lines and 7 code samples at /llms/pages/cheatsheet/interface/agent-chat.md]
+[Cut here. 200 more lines and 7 code samples at /llms/pages/cheatsheet/interface/agent-chat.md]
 
 ## Server Agent Loop
 
@@ -6450,7 +6450,7 @@ What a remote lists and returns is another party's text, whatever `untrusted` sa
 
 No connection parks the run.
 
-[Cut here. 131 more lines and 5 code samples at /llms/pages/cheatsheet/interface/agent-loop.md]
+[Cut here. 143 more lines and 7 code samples at /llms/pages/cheatsheet/interface/agent-loop.md]
 
 ## CRUD
 
@@ -6616,6 +6616,45 @@ What you wrote
 tool
 
 [Cut here. 162 more lines and 11 code samples at /llms/pages/cheatsheet/interface/mcp.md]
+
+## Webhook
+
+Source: /cheatsheet/interface/webhook
+Mirror: /llms/pages/cheatsheet/interface/webhook.md
+Priority: P2
+
+Headings:
+- Receive A Webhook
+- Check The Signature
+- One Row Per Event
+- Answer, Then Work
+- Back From A Payment Page
+
+Webhook
+
+Another provider, another format.
+
+This is the Standard Webhooks format, which many share. For others change the header names, the signed text and the encoding, and keep the rest.
+
+Compare with `timingSafeEqual`.
+
+`===` answers sooner the earlier two texts differ, and that time tells a caller how close a guess was.
+
+Without a secret, every call is refused.
+
+Set `PAYMENT_WEBHOOK_SECRET` where the server runs. An empty key would be one that anyone can sign with.
+
+A form-encoded call works the same.
+
+Check the signature first, then read `new URLSearchParams(raw)` in place of `JSON.parse(raw)`.
+
+The event's id is the row's id.
+
+Two deliveries at once write the same row, so there is nothing to look up first and nothing to lock.
+
+`receive` is `false` once the work is done.
+
+[Cut here. 45 more lines and 6 code samples at /llms/pages/cheatsheet/interface/webhook.md]
 
 ## Desktop Release
 
@@ -7338,6 +7377,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Endpoint: /llms/pages/cheatsheet/interface/endpoint.md
 - Form: /llms/pages/cheatsheet/interface/form.md
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
+- Webhook: /llms/pages/cheatsheet/interface/webhook.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md
