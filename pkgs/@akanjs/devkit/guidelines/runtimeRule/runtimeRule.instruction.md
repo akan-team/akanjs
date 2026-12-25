@@ -608,6 +608,8 @@ const config: AppConfig = {
   to be running — except for a desktop app that carries its server, which starts it when none of this checkout
   answers. `--release true` runs a release build of the app's own bundle instead. On macOS it opens the app as the
   Finder does, so camera, microphone and notification prompts name the app, not the terminal.
+  macOS asks for notifications once per bundle id, dev or release: a prompt still open when the app quits is a
+  refusal, undone only in System Settings › Notifications. An app in `/tmp` or `$TMPDIR` cannot ask.
 - **A desktop app builds only for the computer that builds it** — a `.app` on macOS, and an unsigned folder on
   Windows and Linux. `build-desktop --installer true` adds what a person downloads: a per-user NSIS setup on Windows
   (`/S` installs silently), a dmg on macOS, and on Linux an AppImage (it needs `mksquashfs`, and cannot update
