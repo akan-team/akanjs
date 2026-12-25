@@ -63,7 +63,7 @@ export interface ClientRuntime {
 export declare class ClientRuntimeError extends AkanError<ClientRuntimeErrorCode> {
 }
 
-export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered";
+export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered" | "scriptNotLoaded";
 
 export interface ContainerTransition {
     containerStyle: TransitionStyle;

@@ -36,6 +36,14 @@ describe("BundledChunk", () => {
     expect(chunk.outside).toEqual(["pkg/effect", "pkg/store", "pkg/view", "react"]);
   });
 
+  test("names no package only a text of the chunk imports", () => {
+    const chunk = read(
+      'import{a}from"react";var b=`import { z } from "zod"`,c=\'import"pkg/effect"\';a(b,c);export{b as code};',
+    );
+
+    expect(chunk.outside).toEqual(["react"]);
+  });
+
   test("names the chunk a Windows path loads with its backslashes as they are", () => {
     const chunk = BundledChunk.read(String.raw`import{a}from"akan-chunk:C:\\z\\chunks\\x.js";a();`, (specifier) =>
       specifier.startsWith("akan-chunk:") ? specifier.slice("akan-chunk:".length) : null,
