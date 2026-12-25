@@ -47,7 +47,7 @@ describe("the `sideEffects` of package.json", () => {
           name: "one-mark-a-file",
           setup: (build) =>
             void build.onLoad({ filter: /\.(tsx?|m?jsx?|css)$/ }, ({ path: file }) =>
-              file === entry
+              path.basename(file) === path.basename(entry)
                 ? undefined
                 : {
                     loader: "js",
