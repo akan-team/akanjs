@@ -7,7 +7,7 @@ export class BuilderGap {
   readonly #graph: BackendImportGraph;
   readonly #backend: DevBackend;
   readonly #logger: Logger;
-  #stamp: Promise<SourceFingerprints | null> | null = null;
+  #stamp: SourceFingerprints | null = null;
 
   constructor({ graph, backend, logger }: { graph: BackendImportGraph; backend: DevBackend; logger: Logger }) {
     this.#graph = graph;
@@ -16,31 +16,21 @@ export class BuilderGap {
   }
 
   // Until a builder is back nothing watches (Bun's `fs.watch` drops events, a new builder primes from disk), so
-  // stamp the backend graph now. Earliest open wins: over-reporting costs a restart, under-reporting stale code.
+  // keep the stamps of the last scan: a fresh look would count a save as known whose batch died with the builder.
+  // Earliest open wins: over-reporting costs a restart, under-reporting stale code.
   open(reason: string): void {
     if (this.#stamp) return;
     if (!this.#graph.ready) {
       this.#logger.verbose(`[builder-gap] no backend graph yet; a save during this ${reason} goes unnoticed`);
       return;
     }
-    this.#stamp = this.#graph
-      .fingerprint()
-      .then((stamps) => {
-        this.#logger.verbose(`[builder-gap] stamped ${stamps.size} backend file(s) (${reason})`);
-        return stamps;
-      })
-      .catch((err) => {
-        this.#logger.warn(
-          `[builder-gap] could not stamp the backend files: ${err instanceof Error ? err.message : String(err)}`,
-        );
-        return null;
-      });
+    this.#stamp = this.#graph.scanned;
+    this.#logger.verbose(`[builder-gap] stamped ${this.#stamp.size} backend file(s) (${reason})`);
   }
 
   async take(): Promise<string[]> {
-    const stamping = this.#stamp;
+    const before = this.#stamp;
     this.#stamp = null;
-    const before = stamping ? await stamping : null;
     if (!before) return [];
     const moved = filesChangedSince(before, await this.#graph.fingerprint());
     if (moved.length === 0) {
