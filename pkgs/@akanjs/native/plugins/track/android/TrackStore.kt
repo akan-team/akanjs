@@ -13,15 +13,20 @@ internal class TrackStore(context: Context) {
     val since: Long? get() = state.getLong("since", 0).takeIf { it > 0 }
     var count = if (file.exists()) file.useLines { it.count() } else 0
         private set
-    /** How many the background page has had. */
+    /** How many the background page has had. A phone set up from another one has this number, and not the points. */
     var handed: Int
-        get() = state.getInt("handed", 0)
+        get() = minOf(state.getInt("handed", 0), count)
         set(value) = state.edit().putInt("handed", value).apply()
 
     fun begin(since: Long) {
+        clear()
+        state.edit().putLong("since", since).apply()
+    }
+
+    fun clear() {
         file.delete()
         count = 0
-        state.edit().putLong("since", since).putInt("handed", 0).apply()
+        state.edit().clear().apply()
     }
 
     fun add(location: Location): TrackPoint {

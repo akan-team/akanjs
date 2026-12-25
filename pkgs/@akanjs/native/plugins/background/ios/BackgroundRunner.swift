@@ -3,7 +3,7 @@ import UIKit
 /// Hands the background page one piece of work after the other. The page is made for the first and gone after the last, so
 /// an app at rest has no second page.
 @MainActor
-final class BackgroundRunner: AkanNativeBackgroundPage {
+final class BackgroundRunner: AkanNativeBackgroundPage, AccountKeeper {
     static let shared = BackgroundRunner()
     /// Left of the system's time for the answers, and for putting away what did not get its turn.
     private static let reserve: TimeInterval = 3
@@ -56,7 +56,7 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
 
     private func open(_ work: AkanNativeBackgroundWork) {
         if awake == .invalid, work.limit <= Self.ordinary {
-            awake = UIApplication.shared.beginBackgroundTask(withName: "akan.background") { MainActor.assumeIsolated { BackgroundRunner.shared.giveUp() } }
+            awake = UIApplication.shared.beginBackgroundTask(withName: "akan.background") { MainActor.assumeIsolated { BackgroundRunner.shared.rest() } }
         }
         loading = true
         allow(work.limit)
@@ -102,15 +102,26 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
             item.done(.failed)
         }
         guard let next = waiting.first, page == nil else { return }
-        if UIApplication.shared.backgroundTimeRemaining > 2 * Self.reserve { open(next.work) } else { giveUp() }
+        if UIApplication.shared.backgroundTimeRemaining > 2 * Self.reserve { open(next.work) } else { rest() }
     }
 
-    func giveUp() {
+    func giveUp(_ work: AkanNativeBackgroundWork) {
+        if running?.work.id == work.id { return broken("its task was stopped") }
+        guard let index = waiting.firstIndex(where: { $0.work.id == work.id }) else { return }
+        waiting.remove(at: index).done(.failed)
+    }
+
+    /// The system wants the app to rest now.
+    private func rest() {
         let left = [running].compactMap { $0 } + waiting
         running = nil
         waiting = []
-        for item in left { item.done(.failed) }
         leave()
+        // Before the callers hear of it: work they come with next asks the system for time of its own.
+        let id = awake
+        awake = .invalid
+        for item in left { item.done(.failed) }
+        if id != .invalid { UIApplication.shared.endBackgroundTask(id) }
     }
 
     /// After this turn of the loop: the page's last question is being answered.
@@ -130,9 +141,29 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
         }
     }
 
+    // MARK: the account
+
+    func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) {
+        answer(Dictionary(uniqueKeysWithValues: Self.keptKinds.map { ($0, UserDefaults.standard.stringArray(forKey: Self.key($0))?.count ?? 0) }))
+    }
+
+    /// The page is signed in as them, so it goes too. A schedule is the app's: its next turn comes by itself.
+    func forget() {
+        for kind in Self.keptKinds { UserDefaults.standard.removeObject(forKey: Self.key(kind)) }
+        let theirs = [running].compactMap { $0 } + waiting
+        running = nil
+        waiting = []
+        leave()
+        for item in theirs { item.done(item.work.kind == "schedule" ? .failed : .none) }
+    }
+
     // MARK: kept events
 
-    private static func key(_ kind: String) -> String { "akan-native.background.kept.\(kind)" }
+    private static let keptOf = "akan-native.background.kept."
+    private static func key(_ kind: String) -> String { keptOf + kind }
+    private static var keptKinds: [String] {
+        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(keptOf) }.map { String($0.dropFirst(keptOf.count)) }
+    }
 
     func keep(_ kind: String, _ data: [String: Any]) {
         guard let text = AkanNativeBridge.encode(data) else { return }

@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import com.akanjs.plugins.account.AccountKeeper
+import com.akanjs.plugins.account.AccountOwner
 import com.akanjs.plugins.geolocation.Locations
 import com.akanjs.runtime.AkanNativeBackground
 import com.akanjs.runtime.AkanNativeBackgroundOutcome
@@ -19,12 +21,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Writes the way down while TrackService runs, and hands it to the background page. Main thread. */
-internal class TrackRecorder private constructor(private val app: Context) {
+internal class TrackRecorder private constructor(private val app: Context) : AccountKeeper {
     val store = TrackStore(app)
     var onPoint: ((TrackPoint) -> Unit)? = null
     private var listener: LocationListener? = null
     private var handedAt = 0L
     private var handing = false
+    private var told = emptyList<() -> Unit>()
 
     val recording get() = listener != null
 
@@ -61,6 +64,14 @@ internal class TrackRecorder private constructor(private val app: Context) {
         handOver()
     }
 
+    override fun left(answer: (Map<String, Int>) -> Unit) = handOver { answer(mapOf(KIND to store.count - store.handed)) }
+
+    override fun forget() {
+        silence()
+        TrackService.shown.stop()
+        store.clear()
+    }
+
     private fun moved(location: Location) {
         val point = try {
             store.add(location)
@@ -72,35 +83,47 @@ internal class TrackRecorder private constructor(private val app: Context) {
         if (SystemClock.elapsedRealtime() - handedAt >= HAND_EVERY) handOver()
     }
 
-    /** What the page has not had yet. It stays in the file, so what fails goes with the next ones. */
-    fun handOver() {
-        val page = AkanNativeBackground.pageFor("positions") ?: return
+    /** What the page has not had yet. It stays in the file, so what fails goes with the next ones. [then]: all is taken, or one failed. */
+    fun handOver(then: (() -> Unit)? = null) {
+        if (then != null) told = told + then
+        if (handing) return
+        val page = AkanNativeBackground.pageFor(KIND) ?: return over()
         val from = store.handed
         val since = store.since
-        val points = if (handing) return else store.points(from, limit = AT_ONCE)
-        if (points.isEmpty()) return
+        val points = store.points(from, limit = AT_ONCE)
+        if (points.isEmpty()) return over()
         handing = true
         handedAt = SystemClock.elapsedRealtime()
         // The service keeps the process, not the processor.
         val awake = app.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "akan:track").apply { acquire(60_000) }
         val data = JSONObject().put("points", JSONArray(points.map { it.toAkanNative() }))
-        page.run(AkanNativeBackgroundWork("positions", data)) { outcome ->
+        page.run(AkanNativeBackgroundWork(KIND, data)) { outcome ->
             handing = false
             if (awake.isHeld) awake.release()
-            if (outcome == AkanNativeBackgroundOutcome.FAILED || store.since != since) return@run
+            if (outcome == AkanNativeBackgroundOutcome.FAILED || store.since != since) return@run over()
             store.handed = from + points.size
-            if (points.size == AT_ONCE || !recording) handOver()
+            if (points.size == AT_ONCE || !recording || told.isNotEmpty()) handOver()
         }
+    }
+
+    private fun over() {
+        val waiting = told
+        told = emptyList()
+        for (then in waiting) then()
     }
 
     companion object {
         const val DISTANCE = 10.0
+        private const val KIND = "positions"
         private const val HAND_EVERY = 60_000L
         private const val AT_ONCE = 500
 
         @SuppressLint("StaticFieldLeak") // the application's context
         private var one: TrackRecorder? = null
 
-        fun of(context: Context) = one ?: TrackRecorder(context.applicationContext).also { one = it }
+        fun of(context: Context) = one ?: TrackRecorder(context.applicationContext).also {
+            one = it
+            AccountOwner.keeps(it)
+        }
     }
 }

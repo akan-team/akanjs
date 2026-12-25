@@ -32,6 +32,7 @@ final class TransfersPlugin: TransfersPluginSpec {
         let record = TransferRecord(plan: plan, options: args.akanNativeJSON, scope: reply.call.scope, length: length)
         let (pieces, boundary) = (record.pieces, record.boundary)
         let awake = TransfersAwake()
+        let forgotten = TransferCenter.shared.forgotten
         Task { @MainActor in
             defer { awake.end() }
             do {
@@ -40,8 +41,13 @@ final class TransfersPlugin: TransfersPluginSpec {
                     for piece in pieces { try plan.writeForm(to: piece.body, boundary: boundary, index: piece.index, cut: piece.cut) }
                     if plan.forget, plan.isForm { try FileManager.default.removeItem(at: plan.location) }
                 }.value
+                guard forgotten == TransferCenter.shared.forgotten else { throw CancellationError() }
                 TransferCenter.shared.add(record)
                 reply.resolve(TransfersUploadResult(id: record.id))
+            } catch is CancellationError {
+                record.forget()
+                if plan.forget { try? FileManager.default.removeItem(at: plan.location) }
+                reply.reject(.cancelled, "who asked for it has signed out")
             } catch {
                 record.forget()
                 reply.reject(.internalError, "the form could not be written: \(error.localizedDescription)")

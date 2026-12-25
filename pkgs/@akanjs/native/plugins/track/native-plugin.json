@@ -5,13 +5,14 @@
   "events": ["point"],
   "windowless": true,
   "codegen": true,
-  "dependencies": ["geolocation"],
+  "dependencies": ["account", "geolocation"],
   "web": null,
   "desktop": null,
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "TrackPlugin",
     "frameworks": ["CoreLocation"],
+    "privacyApis": { "UserDefaults": ["CA92.1"] },
     "infoPlist": { "UIBackgroundModes": ["location"] }
   },
   "android": {

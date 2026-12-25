@@ -4,7 +4,7 @@ import UIKit
 /// process of its own. It lasts over a suspended or ended app; the app is started again, without a window, to hear how
 /// it went (AkanNativeAppServices.sessionHandlers).
 @MainActor
-final class TransferCenter: NSObject {
+final class TransferCenter: NSObject, AccountKeeper {
     static let shared = TransferCenter()
     private static let patience: TimeInterval = 7 * 24 * 3600
     private static let maxAnswer = 64 * 1024
@@ -45,6 +45,7 @@ final class TransferCenter: NSObject {
 
     /// At every start of the process, before the system hands over what ended without it.
     func launched() {
+        AccountOwner.keeps(self)
         for record in TransferRecord.all() { records[record.id] = record }
         _ = front
         TransferRecord.dropStrayForms(keeping: Set(records.keys))
@@ -141,6 +142,23 @@ final class TransferCenter: NSObject {
         }
     }
 
+    func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) { answer(["transfer": records.count]) }
+
+    /// Counts the times everything was forgotten: an upload whose form is still being written belongs to who asked for it.
+    private(set) var forgotten = 0
+
+    /// No page is told of it: whom an end was for has left.
+    func forget() {
+        forgotten += 1
+        for record in ordered() {
+            if record.end == nil {
+                stop(record)
+                close(record, record.ended(.cancelled))
+            }
+            forget(record)
+        }
+    }
+
     func cancel(_ record: TransferRecord) {
         finish(record, record.ended(.cancelled))
         stop(record)
@@ -191,16 +209,18 @@ final class TransferCenter: NSObject {
 
     private func finish(_ record: TransferRecord, _ end: TransfersTransferEnd) {
         guard record.end == nil else { return }
+        close(record, end)
+        if record.plan.forget, !record.lost { return forget(record) }
+        record.save()
+        tell()
+    }
+
+    private func close(_ record: TransferRecord, _ end: TransfersTransferEnd) {
         record.end = end
         record.dropBodies()
         misplaced[record.id] = nil
         for piece in record.pieces { drop(piece) }
-        if record.plan.forget {
-            if !record.plan.isFolder { try? FileManager.default.removeItem(at: record.plan.location) }
-            if !record.lost { return forget(record) }
-        }
-        record.save()
-        tell()
+        if record.plan.forget, !record.plan.isFolder { try? FileManager.default.removeItem(at: record.plan.location) }
     }
 
     private func drop(_ piece: TransferRecord.Piece) {
