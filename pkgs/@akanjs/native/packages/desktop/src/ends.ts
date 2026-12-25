@@ -98,12 +98,32 @@ export function readCrashReport(text: string, app: string, pid: number): Pick<Ru
   const frames = (report.threads?.[report.faultingThread ?? 0]?.frames ?? []).slice(0, FRAMES).map((frame) => {
     const image = report.usedImages?.[frame.imageIndex ?? -1];
     const symbol = frame.symbol ? `${frame.symbol} ` : "";
-    return `at ${symbol}${image?.name ?? "?"} + 0x${(frame.imageOffset ?? 0).toString(16)} (${image?.uuid ?? "?"})`;
+    //? Code made at run time is in no image and at another address in every run.
+    if (!image?.name) return `at ${symbol}?`;
+    return `at ${symbol}${image.name} + 0x${(frame.imageOffset ?? 0).toString(16)} (${image.uuid ?? "?"})`;
   });
   return {
     name: signal ? `${type} (${signal})` : type,
     stack: [...(namespace ? [`(Namespace ${namespace}, Code ${code ?? 0})`] : []), ...frames].join("\n"),
   };
+}
+
+const KINDS: Record<RunEnd["kind"], true> = {
+  crash: true,
+  hang: true,
+  memory: true,
+  start: true,
+  page: true,
+  unclean: true,
+};
+
+function isKeptEnd(end: unknown): end is KeptEnd {
+  const { kind, name, stack, version, build, bundle, at, count, sentAt } = (end ?? {}) as Record<string, unknown>;
+  return (
+    Object.hasOwn(KINDS, String(kind)) &&
+    [name, stack, version, build, bundle ?? ""].every((text) => typeof text === "string") &&
+    [at, count, sentAt ?? 0].every((number) => typeof number === "number")
+  );
 }
 
 export function createEnds(options: EndsOptions): DesktopEnds {
@@ -118,7 +138,7 @@ export function createEnds(options: EndsOptions): DesktopEnds {
   const load = (): KeptEnd[] => {
     try {
       const ends = JSON.parse(readFileSync(file, "utf8")) as unknown;
-      return Array.isArray(ends) ? (ends as KeptEnd[]) : [];
+      return Array.isArray(ends) ? ends.filter(isKeptEnd) : [];
     } catch {
       return [];
     }
@@ -137,11 +157,13 @@ export function createEnds(options: EndsOptions): DesktopEnds {
   /** null for one the process ended while writing: it says nothing, and goes. */
   const runOf = (path: string): Run | null => {
     try {
-      return JSON.parse(readFileSync(path, "utf8")) as Run;
+      const run = JSON.parse(readFileSync(path, "utf8")) as Run | null;
+      if (typeof run?.pid === "number") return run;
     } catch {
-      rmSync(path, { force: true });
-      return null;
+      // Not even JSON.
     }
+    rmSync(path, { force: true });
+    return null;
   };
 
   const reportOf = (run: Run) => {
@@ -178,7 +200,12 @@ export function createEnds(options: EndsOptions): DesktopEnds {
 
   const gone = quietly(() => {
     mkdirSync(dir, { recursive: true });
-    const runs = readdirSync(dir)
+    const files = readdirSync(dir);
+    //? The shell can still panic after its run had quit. A later run with that number is another one.
+    for (const name of files)
+      if (name.endsWith(".panic") && !files.includes(name.replace(/panic$/, "json")))
+        rmSync(join(dir, name), { force: true });
+    const runs = files
       .filter((name) => /^run-\d+\.json$/.test(name))
       .flatMap((name) => runOf(join(dir, name)) ?? [])
       .map((run) => ({ run, sameBoot: Math.abs(run.boot - boot) < BOOT_SLACK_S }))
@@ -195,7 +222,15 @@ export function createEnds(options: EndsOptions): DesktopEnds {
   return {
     quit: () => void quietly(() => rmSync(marker(pid), { force: true })),
     pageEnded: (reason) =>
-      void quietly(() => note("page", { name: "PageProcessEnded", stack: `(${reason})` }, now, Date.now())),
+      void quietly(() => {
+        //? Windows: every window's page had the one browser process, and the app ends with it.
+        if (reason === "browserExited") {
+          if (!existsSync(marker(pid))) return;
+          rmSync(marker(pid));
+        }
+        const name = reason === "unresponsive" ? "PageNotResponding" : "PageProcessEnded";
+        note("page", { name, stack: `(${reason})` }, now, Date.now());
+      }),
     async read() {
       await explained;
       const ends = endsToSend(load(), Date.now()).filter(({ at }) => !told.has(at));
