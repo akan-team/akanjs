@@ -654,6 +654,13 @@ akan workflow report apply-20260921103000-a1b2c3`,
             }),
           },
           {
+            name: l.trans({ en: "lint, on any workspace", ko: "lint, 모든 워크스페이스" }),
+            desc: l.trans({
+              en: "Also mends the commit hook, and a devcontainer whose extensions and settings no editor reads.",
+              ko: "커밋 훅과, 에디터가 읽지 못하는 자리에 확장과 설정을 둔 devcontainer도 고칩니다.",
+            }),
+          },
+          {
             name: "dictionary",
             desc: l.trans({
               en: "Report only: finds missing dictionary labels and points at `akan add-field`.",

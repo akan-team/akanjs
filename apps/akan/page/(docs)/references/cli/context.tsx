@@ -400,6 +400,13 @@ akan mcp --mode apply`,
           }),
         },
         {
+          name: l.trans({ en: "which CLI", ko: "실행하는 CLI" }),
+          desc: l.trans({
+            en: "The workspace's own, from `node_modules/.bin`; one on `PATH` only when the workspace has none.",
+            ko: "`node_modules/.bin`에 있는 워크스페이스의 CLI이며, 거기에 없을 때만 `PATH`의 것을 씁니다.",
+          }),
+        },
+        {
           name: l.trans({ en: "New workspaces", ko: "새 워크스페이스" }),
           desc: l.trans({
             en: "`akan create-workspace` runs this for all three with `--force`, so it starts in `apply` mode.",

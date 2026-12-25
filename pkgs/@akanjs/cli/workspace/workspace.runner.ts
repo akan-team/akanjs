@@ -111,6 +111,7 @@ export class WorkspaceRunner extends runner("workspace") {
       basePath: ".",
       template: "workspaceRoot",
       dict: { repoName, appName, serveDomain: "localhost", owner },
+      options: { bunFromNpm: !!bunDependency },
     };
 
     const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot, repoName });

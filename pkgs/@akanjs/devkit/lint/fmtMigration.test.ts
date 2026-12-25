@@ -126,6 +126,7 @@ describe("FmtMigration", () => {
       "modify .husky/pre-commit",
       "modify .vscode/settings.json",
       "modify .devcontainer/devcontainer.json",
+      "modify .devcontainer/devcontainer.json",
       "modify apps/demo/common/table.ts",
     ]);
     expect(await read(root, "bunfig.toml")).toBe(FmtConfig.block());
@@ -140,8 +141,10 @@ describe("FmtMigration", () => {
     expect(JSON.parse(await read(root, ".devcontainer/devcontainer.json"))).toEqual({
       name: "demo",
       customizations: {
-        extensions: ["oven.bun-vscode", "akanjs.akan"],
-        settings: JSON.parse(await read(templateDir, ".vscode/settings.json.template")),
+        vscode: {
+          extensions: ["oven.bun-vscode", "akanjs.akan"],
+          settings: JSON.parse(await read(templateDir, ".vscode/settings.json.template")),
+        },
       },
     });
     expect(await read(root, "apps/demo/common/table.ts")).toBe(
@@ -307,7 +310,75 @@ describe("FmtMigration", () => {
     );
   }, 60_000);
 
+  test("has the hook look among the workspace's dependencies for a Bun that is listed there", async () => {
+    const root = await workspaceAfterLintMove();
+    await LintMigration.run(root);
+    const oldHook = FmtMigration.hook.replace(/# A host with only Node.*\nPATH=.*\n/, "");
+    expect(oldHook).not.toContain("node_modules/.bin");
+    await writeText(path.join(root, ".husky/pre-commit"), oldHook);
+
+    expect((await LintMigration.run(root)).changes).toEqual([]);
+    expect(await read(root, ".husky/pre-commit")).toBe(oldHook);
+
+    await writeText(path.join(root, "package.json"), '{ "name": "demo", "dependencies": { "bun": "1.5.0" } }\n');
+    expect((await LintMigration.run(root)).changes).toEqual([
+      {
+        path: ".husky/pre-commit",
+        action: "modify",
+        reason: "the hook finds the Bun that package.json lists, on a host with none of its own",
+      },
+    ]);
+    expect(await read(root, ".husky/pre-commit")).toBe(FmtMigration.hook);
+    expect((await LintMigration.run(root)).changes).toEqual([]);
+  }, 60_000);
+
+  test("moves the devcontainer's extensions and settings to where the editor reads them, and keeps the rest", async () => {
+    const root = await workspaceAfterLintMove();
+    await LintMigration.run(root);
+    const file = path.join(root, ".devcontainer/devcontainer.json");
+    const settings = { "editor.formatOnSave": true, "editor.tabSize": 2 };
+    const written = (customizations: object) => writeText(file, JSON.stringify({ name: "demo", customizations }));
+    const customizations = async () =>
+      (JSON.parse(await readFile(file, "utf-8")) as { customizations: object }).customizations;
+
+    await written({ extensions: ["akanjs.akan"], settings, jetbrains: { backend: "IntelliJ" } });
+    expect((await LintMigration.run(root)).changes.map((change) => change.path)).toEqual([
+      ".devcontainer/devcontainer.json",
+    ]);
+    expect(await customizations()).toEqual({
+      jetbrains: { backend: "IntelliJ" },
+      vscode: { extensions: ["akanjs.akan"], settings },
+    });
+    expect((await LintMigration.run(root)).changes).toEqual([]);
+
+    await written({
+      extensions: ["akanjs.akan"],
+      settings,
+      vscode: { extensions: ["my.own", "akanjs.akan"], settings: { "editor.tabSize": 4 } },
+    });
+    await LintMigration.run(root);
+    expect(await customizations()).toEqual({
+      vscode: {
+        extensions: ["my.own", "akanjs.akan"],
+        settings: { "editor.formatOnSave": true, "editor.tabSize": 4 },
+      },
+    });
+
+    await writeText(file, '{ // mine\n "customizations": { "extensions": ["a.b"] } }\n');
+    const { changes, manual } = await LintMigration.run(root);
+    expect(changes).toEqual([]);
+    expect(manual).toEqual([expect.stringContaining('put "extensions" and "settings" under "customizations.vscode"')]);
+  }, 60_000);
+
   test("writes the hook and the editor settings a new workspace is created with", async () => {
+    const devcontainer = JSON.parse(await read(templateDir, ".devcontainer/devcontainer.json.template")) as {
+      customizations: { vscode: { extensions: string[]; settings: object } };
+    };
+    expect(Object.keys(devcontainer.customizations)).toEqual(["vscode"]);
+    expect(devcontainer.customizations.vscode.extensions).toEqual(["oven.bun-vscode", FmtMigration.extension]);
+    expect(devcontainer.customizations.vscode.settings).toEqual(
+      JSON.parse(await read(templateDir, ".vscode/settings.json.template")),
+    );
     expect(await read(templateDir, ".husky/pre-commit.template")).toBe(FmtMigration.hook);
     expect(await read(templateDir, ".vscode/settings.json.template")).toContain(
       `"editor.defaultFormatter": "${FmtMigration.extension}"`,

@@ -178,8 +178,9 @@ export const akanMcpInstallConfigPaths: Record<AkanMcpInstallTarget, string> = {
 const cursorWorkspaceFolder = "$" + "{workspaceFolder}";
 const claudeProjectDir = "$CLAUDE_PROJECT_DIR";
 
+//? The workspace's own CLI comes first: a host with only Node has no other, and any other may be of another release.
 const akanMcpCommand = (mode: AkanMcpMode, { cd }: { cd?: string } = {}) =>
-  cd ? `cd "${cd}" && akan mcp --mode ${mode}` : `akan mcp --mode ${mode}`;
+  `${cd ? `cd "${cd}" && ` : ""}export PATH="$PWD/node_modules/.bin:$PATH" && akan mcp --mode ${mode}`;
 
 const bashMcpServer = (mode: AkanMcpMode, cd: string) => ({
   type: "stdio",
@@ -199,7 +200,7 @@ export const akanCursorMcpServer = createAkanCursorMcpServer();
 // No TOML serializer is bundled, so the `[mcp_servers.akan]` table is written as text.
 export const codexMcpServerTableHeader = "[mcp_servers.akan]";
 export const createAkanCodexMcpServerBlock = (mode: AkanMcpMode = "readonly") =>
-  `${codexMcpServerTableHeader}\ncommand = "bash"\nargs = ["-lc", "${akanMcpCommand(mode)}"]\n`;
+  `${codexMcpServerTableHeader}\ncommand = "bash"\nargs = ["-lc", ${JSON.stringify(akanMcpCommand(mode))}]\n`;
 
 // A TOML table runs from its header until the next top-level `[header]` or EOF.
 const codexAkanTablePattern = /^\[mcp_servers\.akan\][^\n]*\n(?:(?!\[)[^\n]*(?:\n|$))*/m;
