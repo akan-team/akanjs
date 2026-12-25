@@ -44,7 +44,7 @@ export class AggregateQuery {
   count(query: DocumentQuery | undefined, options: AggregateOptions): AggregateSql {
     const counted = options.found?.counted;
     if (counted) return { sql: `SELECT count(*) as count ${counted.sql}`, params: counted.params, isSteady: true };
-    const rows = this.#rows(query, "count", options);
+    const rows = this.#counted(query, options);
     return { ...rows, sql: `SELECT count(*) as count ${rows.sql}` };
   }
 
@@ -89,7 +89,8 @@ export class AggregateQuery {
     const aggregate = field.sum === undefined ? "count(*)" : this.sumOf(field.sum);
     const operation = field.sum === undefined ? "count" : "sum";
     if (!field.condition) {
-      const rows = this.#rows(query, operation, options);
+      const isCount = field.sum === undefined && !readsDocuments;
+      const rows = isCount ? this.#counted(query, options) : this.#rows(query, operation, options);
       return { sql: aggregate, params: [], isSteady: rows.isSteady, rows };
     }
     const rows = this.#rows(documentQueryHelper.all(query ?? {}, field.condition), operation, options);
@@ -99,8 +100,20 @@ export class AggregateQuery {
     return { ...rows, sql: `(SELECT ${aggregate} ${rows.sql})` };
   }
 
-  #rows(query: DocumentQuery | undefined, operation: "count" | "sum", options: AggregateOptions = {}): AggregateSql {
+  /** The rows of a count, which reads no row at all where the search is the whole filter. */
+  #counted(query: DocumentQuery | undefined, options: AggregateOptions): AggregateSql {
+    return this.#rows(query, "count", options, QueryScope.isSearch(query));
+  }
+
+  #rows(
+    query: DocumentQuery | undefined,
+    operation: "count" | "sum",
+    options: AggregateOptions = {},
+    isSearch = false,
+  ): AggregateSql {
     const { where, params, joins, raws } = this.#scope.safeQuery(query, operation, { ...options, isWhole: true });
+    const live = isSearch ? joins[0]?.hits?.live : undefined;
+    if (live) return { ...live, isSteady: true };
     return {
       sql: `FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where}`,
       params: [...this.#scope.joinParams(joins), ...params],
