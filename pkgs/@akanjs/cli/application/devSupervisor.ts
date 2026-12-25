@@ -45,6 +45,7 @@ interface DevChild {
   booted: Promise<void>;
   markBooted: () => void;
   opened: boolean;
+  restarting: boolean;
 }
 
 // One `akan start <app>` child process per app, not several `AkanAppHost`s in one: `prepareCommand` publishes
@@ -154,6 +155,7 @@ export class DevSupervisor {
       booted,
       markBooted,
       opened: false,
+      restarting: false,
     };
   }
 
@@ -167,7 +169,8 @@ export class DevSupervisor {
     for (let idx = 0; idx < queue.length; idx += concurrency) waves.push(queue.slice(idx, idx + concurrency));
     for (const wave of waves) {
       if (this.#stopping) return;
-      for (const child of wave) this.#spawnChild(child);
+      //? A restart may have started it already, ahead of its turn.
+      for (const child of wave) if (!child.proc) this.#spawnChild(child);
       this.#publishStatus();
       await Promise.all(wave.map(async (child) => await this.#waitForBoot(child)));
     }
@@ -228,7 +231,9 @@ export class DevSupervisor {
         else if (typeof message.state === "string") this.#applyChildEvent(child, message);
       },
       serialization: "advanced",
-      onExit: (_proc, exitCode, signalCode) => {
+      onExit: (exited, exitCode, signalCode) => {
+        //? Bun resolves `exited` first, so a restart has already put the next process here.
+        if (child.proc !== exited) return;
         child.proc = null;
         child.status.exitCode = exitCode;
         if (this.#stopping) return;
@@ -305,33 +310,39 @@ export class DevSupervisor {
   // For what the dev host cannot recover itself: a change it did not classify, or a wedged process.
   async restart(name: string) {
     const child = this.#children.get(name);
-    if (!child || this.#stopping) return;
-    const running = child.proc;
-    if (running) {
-      running.kill("SIGTERM");
-      await running.exited;
+    if (!child || this.#stopping || child.restarting) return;
+    child.restarting = true;
+    try {
+      child.status.state = "starting";
+      child.status.detail = "restarting";
+      this.#publishStatus();
+      if (child.proc) await this.#end([{ name, proc: child.proc }]);
+      if (this.#stopping) return;
+      child.status.exitCode = null;
+      this.#spawnChild(child);
+      this.#publishStatus();
+    } finally {
+      child.restarting = false;
     }
-    child.status.state = "starting";
-    child.status.detail = "restarting";
-    child.status.exitCode = null;
-    this.#publishStatus();
-    this.#spawnChild(child);
-    this.#publishStatus();
   }
 
   async stop() {
     if (this.#stopping) return;
     this.#stopping = true;
-    const running = [...this.#children.values()].filter((child): child is DevChild & { proc: Bun.Subprocess } =>
-      Boolean(child.proc),
+    await this.#end(
+      [...this.#children.values()].flatMap(({ status, proc }) => (proc ? [{ name: status.name, proc }] : [])),
     );
-    for (const child of running) child.proc.kill("SIGTERM");
-    const exited = Promise.all(running.map(async (child) => await child.proc.exited));
+  }
+
+  async #end(running: { name: string; proc: Bun.Subprocess }[]) {
+    for (const { proc } of running) proc.kill("SIGTERM");
+    const exited = Promise.all(running.map(async ({ proc }) => await proc.exited));
     if (!(await DevSupervisor.timesOut(exited, DevSupervisor.shutdownGraceMs))) return;
-    for (const child of running) {
-      if (child.proc.killed) continue;
-      this.#note(`${child.status.name} did not exit in time; killing it`, "warn");
-      child.proc.kill("SIGKILL");
+    for (const { name, proc } of running) {
+      if (proc.killed) continue;
+      this.#note(`${name} did not exit in time; killing it`, "warn");
+      proc.kill("SIGKILL");
     }
+    await exited;
   }
 }
