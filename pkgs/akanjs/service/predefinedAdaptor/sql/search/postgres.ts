@@ -269,9 +269,29 @@ $akan$`,
     ];
   }
 
-  // `CREATE OR REPLACE TRIGGER` waits for every write in flight on its table, so an intact set is left alone.
-  async createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean) {
-    if (!replace && (await this.#hasTriggers(ref, triggers))) return;
+  //? Postgres keeps a function's body as it was sent, but prints a trigger in its own words: of those the names must do.
+  async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
+    const [[upsert, definition], ...rest] = triggers;
+    const conn = this.#owner.getConnection();
+    const held = await conn
+      .prepare(
+        `SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])) AS "count", to_regprocedure(?) IS NOT NULL AS "upsert", has_column_privilege('pg_catalog.pg_proc', 'prosrc', 'SELECT') AS "isReadable"`,
+      )
+      .get<{ count: number; upsert: boolean; isReadable: boolean }>(
+        `${this.#schemaIdent}.${quoteIdent(ref)}`,
+        rest.map(([name]) => name),
+        `${upsert}()`,
+      );
+    if (!held?.upsert || held.count !== rest.length) return false;
+    //? An operator may keep `prosrc` from the app's role, and Postgres refuses any statement that names it then.
+    if (!held.isReadable) return true;
+    const row = await conn
+      .prepare(`SELECT prosrc AS "body" FROM pg_catalog.pg_proc WHERE oid = to_regprocedure(?)`)
+      .get<{ body: string }>(`${upsert}()`);
+    return row?.body === definition.split("$akan$")[1];
+  }
+
+  async createModelTriggers(_: string, triggers: ModelTriggers) {
     await this.#owner.lockSchema(async () => {
       for (const [, sql] of triggers) await this.#owner.getConnection().execute(sql);
     });
@@ -441,21 +461,6 @@ $akan$`;
     for (const role of missing)
       await conn.execute(`ALTER TABLE ${this.#doc} ADD COLUMN ${quoteIdent(role)} TEXT NOT NULL DEFAULT ''`);
     return missing;
-  }
-
-  async #hasTriggers(ref: string, triggers: ModelTriggers) {
-    const [[upsert], ...rest] = triggers;
-    const row = await this.#owner
-      .getConnection()
-      .prepare(
-        `SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])) AS "count", to_regprocedure(?) IS NOT NULL AS "upsert"`,
-      )
-      .get<{ count: number; upsert: boolean }>(
-        `${this.#schemaIdent}.${quoteIdent(ref)}`,
-        rest.map(([name]) => name),
-        `${upsert}()`,
-      );
-    return !!row?.upsert && row.count === rest.length;
   }
 
   #roleExpression(segments: MirrorSegment[], path: string, role: string, alias: "NEW" | "OLD") {

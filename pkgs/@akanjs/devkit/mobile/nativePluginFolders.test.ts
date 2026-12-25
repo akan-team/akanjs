@@ -69,7 +69,9 @@ describe("NativePluginFolders", () => {
 
   test("says which libraries an app would take on, and how", () => {
     const login = { id: "login", dir: "/w/libs/account/native/login", owner: "libs/account" };
-    expect(NativePluginFolders.leftOut({ ...login, libraries: ["org.example:login:1.0"] })).toBe(
+    const libraries = ["org.example:login:1.0"];
+    expect(NativePluginFolders.leftOut({ ...login, platform: "ios", libraries })).toContain("left out of the iOS app");
+    expect(NativePluginFolders.leftOut({ ...login, platform: "android", libraries })).toBe(
       'The plugin "login" of libs/account is left out of the Android app: it brings org.example:login:1.0. Name it in native.plugins to ship it.',
     );
   });

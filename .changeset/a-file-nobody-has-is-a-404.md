@@ -12,4 +12,4 @@ An address no file and no page has is a 404, whatever its name:
   served by `localePrefix`, and a host bound to a base path serves it. Both were a 404.
 - An address that does not decode (`/en/user/%E0%A4%A`) is a 404. It was a 500 with an error in the log.
 
-API-compatible: only names marked `@internal` changed.
+API-compatible: the optional `decode` of `matchParts` may also answer `null`, for a segment that does not decode.

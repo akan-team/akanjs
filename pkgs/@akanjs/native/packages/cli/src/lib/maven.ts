@@ -71,9 +71,10 @@ export function closureFor(lock: MavenLock, roots: string[]): { name: string; ar
   };
 }
 
-export function mavenCache(env: Record<string, string | undefined> = process.env): string {
-  return join(env.AKAN_NATIVE_HOME || join(homedir(), ".akan", "native"), "maven");
-}
+const cacheOf = (kind: string, env: Record<string, string | undefined>) =>
+  join(env.AKAN_NATIVE_HOME || join(homedir(), ".akan", "native"), kind);
+export const mavenCache = (env: Record<string, string | undefined> = process.env) => cacheOf("maven", env);
+export const iosCache = (env: Record<string, string | undefined> = process.env) => cacheOf("ios", env);
 
 export const pinned = (a: Pick<MavenArtifact, "coordinate" | "url" | "sha256" | "packaging">): PinnedFile => {
   const [group = "", name = "", version = ""] = a.coordinate.split(":");

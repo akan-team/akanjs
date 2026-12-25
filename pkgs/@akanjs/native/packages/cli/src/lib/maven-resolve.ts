@@ -2,8 +2,15 @@
 // again from the top until nothing changes. Two resolved sets merged by "the highest wins" are wrong in half of the
 // cases (kotlinx-coroutines-android stays behind coroutines-core), so an app is always resolved as a whole.
 
+import { hasLogin, loginAdvice } from "./https.ts";
 import { CliError } from "./log.ts";
-import { KOTLIN_STDLIB, type MavenEdge, type MavenMetadata, type MavenModule } from "./maven-metadata.ts";
+import {
+  KOTLIN_STDLIB,
+  type MavenEdge,
+  type MavenMetadata,
+  type MavenModule,
+  PUBLIC_REPOSITORIES,
+} from "./maven-metadata.ts";
 import { highest, isRejected, isWithin } from "./maven-version.ts";
 
 const MAX_ROUNDS = 60;
@@ -103,8 +110,14 @@ const leavesOut = (without: Step["without"], key: string) => {
 const asAar = (file: NonNullable<MavenModule["file"]>) =>
   ({ ...file, url: file.url.replace(/\.jar$/, ".aar"), packaging: "aar" }) as const;
 
-const notFound = (metadata: MavenMetadata, coordinate: string, by: string) =>
-  new CliError(`${coordinate}, which ${by} asks for, is not in ${metadata.repositoriesFor(coordinate).join(" or ")}`);
+function notFound(metadata: MavenMetadata, coordinate: string, by: string): CliError {
+  const repositories = metadata.repositoriesFor(coordinate);
+  const isOwn = (url: string) => !PUBLIC_REPOSITORIES.some((repository) => repository.url === url);
+  //? Many a server says "not found" to whoever has not signed in, so as not to tell that the file is there.
+  const closed = repositories.filter((url) => isOwn(url) && !hasLogin(url)).map(loginAdvice);
+  const advice = closed.length ? `\nIf it is shown only after a login, ${closed.join(", or ")}.` : "";
+  return new CliError(`${coordinate}, which ${by} asks for, is not in ${repositories.join(" or ")}${advice}`);
+}
 
 function assertFits(asks: Ask[], chosen: ReadonlyMap<string, string>, roots: MavenEdge[]): void {
   const problems = new Set<string>();

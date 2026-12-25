@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
 import type { AppInfo } from "../../core/src/boot.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
+import { keepCrashesHere } from "./crashUpload.ts";
 import { packageEntry } from "./deeplinks.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
 import { panicFile } from "./ends.ts";
@@ -106,6 +107,7 @@ function fail(message: string, error?: unknown): never {
 }
 
 export async function startMain(workerUrl: string): Promise<never> {
+  keepCrashesHere();
   await afterPredecessor();
   const paths = resolvePaths();
   let shell: ShellConfig;

@@ -6,11 +6,13 @@ import { AppExecutor, LibExecutor, WorkspaceExecutor } from "../executors";
 import { tempDirs, writeJson, writeText } from "../test/testHelpers";
 import { getMobileTargets } from "./mobileTarget";
 import { NativeApp } from "./nativeApp";
+import { nativeLibraryNeed } from "./nativeLibraryNeed";
 import { NativeLibraryPlan } from "./nativeLibraryPlan";
 
 const makeTempRoot = tempDirs("akan-native-library-plan-");
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
 const LIBRARY = "org.example:login-sdk:1.0";
+const SWIFT = "https://github.com/example/login-ios@2.0.0";
 const SCANNER = "com.google.android.gms:play-services-mlkit-document-scanner:16.0.0";
 
 //? The repository's node_modules holds akanjs, whose build API knows the sets of libraries akanjs pins.
@@ -50,10 +52,11 @@ describe("NativeLibraryPlan", () => {
     const { shop, read } = await shopIn();
     const plan = await NativeLibraryPlan.of(shop, {
       library: LIBRARY,
-      plugin: NativeLibraryPlan.pluginFor(LIBRARY),
+      plugin: nativeLibraryNeed({ library: LIBRARY }).plugin,
       repository: "https://maven.example.com/",
     });
-    expect({ folder: plan.folder, isNew: plan.isNew }).toEqual({ folder: "apps/shop/native/login-sdk", isNew: true });
+    const { folder, created } = plan;
+    expect({ folder, created }).toEqual({ folder: "apps/shop/native/login-sdk", created: ["src", "android"] });
     expect(plan.apps.map(({ name }) => name)).toEqual(["shop"]);
     expect(await shop.exists("native")).toBe(false);
     await plan.write();
@@ -80,9 +83,46 @@ describe("NativeLibraryPlan", () => {
     const { shop, read } = await shopIn();
     await (await NativeLibraryPlan.of(shop, { library: LIBRARY, plugin: "login" })).write();
     const plan = await NativeLibraryPlan.of(shop, { library: "org.example:login-sdk:2.0", plugin: "login" });
-    expect(plan.isNew).toBe(false);
+    expect(plan.created).toEqual([]);
     await plan.write();
     expect(JSON.parse(await read("login/native-plugin.json")).android.maven).toEqual(["org.example:login-sdk:2.0"]);
+  });
+
+  test("a Swift package joins the plugin its Android library is in, whose iOS code is made", async () => {
+    const { shop, read } = await shopIn();
+    await (await NativeLibraryPlan.of(shop, { library: LIBRARY, plugin: "login" })).write();
+    const add = async (library: string, product: string) => {
+      const plan = await NativeLibraryPlan.of(shop, { library, plugin: "login", product });
+      await plan.write();
+      return { created: plan.created, paths: plan.paths.map((file) => path.relative(shop.cwdPath, file)) };
+    };
+    expect(await add("https://github.com/example/login-ios.git@2.0.0", "Login")).toEqual({
+      created: ["ios"],
+      paths: ["native/login/native-plugin.json", "native/login/ios", "native/native.lock.json"].map(path.normalize),
+    });
+    expect(await read("login/ios/LoginPlugin.swift")).toContain(
+      'final class LoginPlugin: AkanNativePlugin {\n    static let id = "login"',
+    );
+    expect((await add("https://github.com/example/login-ios@2.1.0", "LoginButton")).created).toEqual([]);
+    const { ios, android } = JSON.parse(await read("login/native-plugin.json"));
+    expect(android.maven).toEqual([LIBRARY]);
+    expect(ios).toEqual({
+      sources: ["ios/*.swift"],
+      class: "LoginPlugin",
+      swiftPackages: [
+        { url: "https://github.com/example/login-ios", version: "2.1.0", products: ["Login", "LoginButton"] },
+      ],
+    });
+  });
+
+  test("a framework's ZIP is named by the hash its server gives now", async () => {
+    const url = "https://sdk.example.com/Maps.xcframework.zip";
+    const need = nativeLibraryNeed({ library: url });
+    expect(need).toMatchObject({ platform: "ios", plugin: "maps" });
+    const other = { url: "https://sdk.example.com/Ads.zip", sha256: "b" };
+    expect(await need.into({ xcframeworks: [{ url, sha256: "old" }, other] }, async () => "a")).toEqual({
+      xcframeworks: [other, { url, sha256: "a" }],
+    });
   });
 
   test("refuses what no lock takes, before anything is written, in a lib too", async () => {
@@ -95,14 +135,22 @@ describe("NativeLibraryPlan", () => {
       expect(await refused(account, { library: `org.example:login:${version}`, plugin: "login" })).toContain(
         "one released version",
       );
+    const login = "https://github.com/example/login-ios";
+    expect(await refused(shop, { library: login, plugin: "login" })).toContain("one exact version");
+    expect(await refused(shop, { library: `${login}@2.0.0`, plugin: "login" })).toContain("--product");
+    expect(await refused(shop, { library: LIBRARY, plugin: "login", product: "Login" })).toContain(
+      "is for a Swift package",
+    );
     expect(await refused(shop, { library: LIBRARY, plugin: "../login" })).toContain("is not a plugin id");
     expect(
       await refused(shop, { library: LIBRARY, plugin: "login", repository: "http://maven.example.com" }),
     ).toContain("https address");
     const dir = path.join(shop.cwdPath, "native/kiosk");
-    await mkdir(dir, { recursive: true });
+    await mkdir(path.join(dir, "android"), { recursive: true });
     await writeFile(path.join(dir, "native-plugin.json"), JSON.stringify({ id: "kiosk", apiVersion: 1, methods: [] }));
-    expect(await refused(shop, { library: LIBRARY, plugin: "kiosk" })).toContain("has no Android code yet");
+    expect(await refused(shop, { library: LIBRARY, plugin: "kiosk" })).toContain(
+      "has files that native-plugin.json does not name",
+    );
   });
 
   test("in a lib it knows beforehand which apps would ship the plugin, by the rule of the build", async () => {
@@ -123,10 +171,13 @@ describe("NativeLibraryPlan", () => {
     };
     expect(await appsFor(LIBRARY)).toEqual({ ships: ["byfolder", "byid"], waits: ["plain", "pushing"], locks: 2 });
     expect(await appsFor(SCANNER)).toEqual({ ships: ["byfolder", "byid", "pushing"], waits: ["plain"], locks: 3 });
+    const swift = await NativeLibraryPlan.of(account, { library: SWIFT, plugin: "login", product: "Login" });
+    expect(swift.apps.map(({ name }) => name).sort()).toEqual(["byfolder", "byid"]);
+    expect(swift.waiting.map(({ name }) => name).sort()).toEqual(["plain", "pushing"]);
     expect(await account.exists("native")).toBe(false);
   });
 
-  test("an app that has not named a lib's plugin leaves it out of Android only, and says so", async () => {
+  test("an app that has not named a lib's plugin leaves it out where it brings a library, and says so", async () => {
     const { workspace, account } = await workspaceWith({ plain: "native: {}", byid: 'native: { plugins: ["login"] }' });
     await (await NativeLibraryPlan.of(account, { library: LIBRARY, plugin: "login" })).write();
     const shipped = async (name: string, platform: "android" | "ios") => {
@@ -140,5 +191,11 @@ describe("NativeLibraryPlan", () => {
     expect(await shipped("plain", "android")).toEqual({ ships: false, unnamed: [[LIBRARY]] });
     expect(await shipped("plain", "ios")).toEqual({ ships: true, unnamed: [] });
     expect(await shipped("byid", "android")).toEqual({ ships: true, unnamed: [] });
+    await (await NativeLibraryPlan.of(account, { library: SWIFT, plugin: "login", product: "Login" })).write();
+    expect(await shipped("plain", "ios")).toEqual({
+      ships: false,
+      unnamed: [["https://github.com/example/login-ios"]],
+    });
+    expect(await shipped("byid", "ios")).toEqual({ ships: true, unnamed: [] });
   });
 });

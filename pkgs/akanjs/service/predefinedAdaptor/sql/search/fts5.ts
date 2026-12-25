@@ -142,8 +142,18 @@ export class Fts5SearchEngine implements SearchEngine {
     return triggers;
   }
 
-  async createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean) {
-    if (replace) await this.dropModelTriggers(ref);
+  async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
+    const rows = await this.#owner
+      .getConnection()
+      .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = ?`)
+      .all<{ sql: string }>(ref);
+    const held = new Set(rows.map(({ sql }) => sql));
+    //? SQLite keeps the text as it was sent, without `IF NOT EXISTS`.
+    return triggers.every(([name, sql]) => held.has(`CREATE TRIGGER ${quoteIdent(name)} ${sql}`));
+  }
+
+  async createModelTriggers(ref: string, triggers: ModelTriggers) {
+    await this.dropModelTriggers(ref);
     await this.#createTriggers(triggers);
   }
 
@@ -180,8 +190,6 @@ export class Fts5SearchEngine implements SearchEngine {
     );
     const match = this.#indexesScope ? [...scoped, words].join(" AND ") : words;
     const matching = `FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`;
-    //* Every row of a model without a scope field has the same token, and no row of another model has it.
-    const isOneModel = this.#indexesScope && scopes.some(([value, ...others]) => value === "" && !others.length);
     const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?`;
     const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
@@ -195,7 +203,8 @@ export class Fts5SearchEngine implements SearchEngine {
         count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },
         holds: { sql: `${fid} IN (SELECT rowid ${matching})`, params: [ref, match] },
         ...(isWhole && {
-          live: isOneModel ? { sql: matching, params: [match] } : { sql: ofModel, params: [match, ref] },
+          //? By `ref` and not by the model's token alone: another model's scope value may hold that word.
+          live: { sql: ofModel, params: [match, ref] },
         }),
       },
     };

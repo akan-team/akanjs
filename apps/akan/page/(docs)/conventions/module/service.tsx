@@ -1703,8 +1703,8 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
         this.walletModel.getWallet(fromId),
         this.walletModel.getWallet(toId),
       ]);
-      await from.withdraw(amount).save();
-      await to.deposit(amount).save();
+      await from.withdraw(amount).save({ refuseOverwrite: true });
+      await to.deposit(amount).save({ refuseOverwrite: true });
       await this.afterCommit(() => this.notiService.sendTransfer(fromId, toId, amount));
       return from;
     });
@@ -1750,6 +1750,26 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
                       있습니다. 다른 요청의 쓰기는 transaction이 끝날 때까지 기다리고, 다른 요청의 읽기는 기다리지 않고
                       마지막 commit을 봅니다. 그러니 짧게 끝내고, 안에서 네트워크를 기다리지 말고, 밖에서 시작한 쓰기를
                       안에서 await하지 마세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A row you only read can still change.</strong> On Postgres another request may write it
+                      before you save, and your save, made from the old value, undoes that.{" "}
+                      <code className="wrap-anywhere">refuseOverwrite</code> throws instead, and the transaction rolls
+                      back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>읽기만 한 행은 아직 바뀔 수 있습니다.</strong> Postgres에서는 저장하기 전에 다른 요청이 그
+                      행을 쓸 수 있고, 옛 값으로 만든 저장이 그 쓰기를 되돌립니다.{" "}
+                      <code className="wrap-anywhere">refuseOverwrite</code>를 주면 덮어쓰는 대신 에러를 던지고
+                      transaction이 rollback됩니다.
                     </span>
                   ),
                 })}

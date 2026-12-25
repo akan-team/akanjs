@@ -67,14 +67,14 @@ const describeDriver = (kind: SqlDriverKind) => {
       await driver.close();
     });
 
-    const serverOf = async ({ constant, database }: typeof byHeadline) => {
-      const server = await driver.sibling();
+    const serverOf = async ({ constant, database }: typeof byHeadline, url?: string) => {
+      const server = url ? await driver.through(url) : await driver.sibling();
       servers.push(server);
       const store = new SqlDocumentStore(server.database, constant, database, new DocumentSchema(), server.dialect);
       return { server, store };
     };
-    const start = async (release: typeof byHeadline) => {
-      const { server, store } = await serverOf(release);
+    const start = async (release: typeof byHeadline, url?: string) => {
+      const { server, store } = await serverOf(release, url);
       await store.ensure();
       const make = async (headline: string, summary: string) =>
         ((await store.create({ headline, summary })) as { id: string }).id;
@@ -126,6 +126,72 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await back.found("quarterly")).toEqual([before, after].sort());
       expect(await back.found("again")).toEqual([after]);
       expect(await back.found("hidden")).toEqual([]);
+    });
+
+    describe("and leaves its hash as it was, as 4.0.0 does,", () => {
+      const markOf = async () => (await driver.database.getMeta("search:ref:releaseConf")) ?? "";
+      const leaveMark = async (mark: string) => {
+        expect(mark).not.toBe("");
+        await driver.database.setMeta("search:ref:releaseConf", mark);
+        await driver.database.setMeta("search:lock:releaseConf", "0");
+      };
+
+      test("a killed start of another release is seen by its triggers", async () => {
+        const first = await start(byHeadline);
+        const before = await first.make("Quarterly", "hidden");
+        const mark = await markOf();
+        await killedStart(bySummary);
+        await driver.database.getConnection().execute(`DELETE FROM "search_doc" WHERE "ref" = 'releaseConf'`);
+        await leaveMark(mark);
+
+        const back = await start(byHeadline);
+        const after = await back.make("Quarterly again", "hidden");
+        expect(await back.found("quarterly")).toEqual([before, after].sort());
+        expect(await back.found("hidden")).toEqual([]);
+      });
+
+      test("a release that searched no field is seen by the triggers that are gone", async () => {
+        await start(byHeadline);
+        const mark = await markOf();
+        const between = await start(unsearched);
+        const made = await between.make("Newcomer", "three");
+        await leaveMark(mark);
+
+        const back = await start(byHeadline);
+        expect(await back.found("newcomer")).toEqual([made]);
+      });
+    });
+
+    test.if(kind === "postgres")("is trusted by a role that may not read the body of a function", async () => {
+      const name = ConformanceEnv.uniqueName("unread");
+      const role = await ConformanceEnv.createPostgresLoginRole(name);
+      const connection = driver.database.getConnection();
+      //? The rights on `pg_proc` are those of one database, so taking them away here is felt by no other test.
+      await connection.execute(`CREATE DATABASE "${name}" OWNER "${name}"`);
+      const inside = (from: string) => Object.assign(new URL(from), { pathname: `/${name}`, search: "" }).toString();
+      const { default: postgres } = await import("postgres");
+      const admin = postgres(inside(ConformanceEnv.url("postgres") as string), { max: 1 });
+      try {
+        const first = await start(byHeadline, inside(role.url));
+        const before = await first.make("Quarterly", "hidden");
+        const [{ others }] = await admin.unsafe<[{ others: string }]>(
+          `SELECT string_agg(quote_ident(attname), ', ') AS "others" FROM pg_attribute WHERE attrelid = 'pg_proc'::regclass AND attnum > 0 AND attname <> 'prosrc'`,
+        );
+        await admin.unsafe(`REVOKE SELECT ON pg_proc FROM PUBLIC; GRANT SELECT (${others}) ON pg_proc TO PUBLIC`);
+        const markOf = async () =>
+          await admin.unsafe(`SELECT * FROM "_akan_meta" WHERE "key" = 'search:ref:releaseConf'`);
+        const mark = [...(await markOf())];
+
+        const next = await start(byHeadline, inside(role.url));
+        const after = await next.make("Quarterly again", "hidden");
+        expect(await next.found("quarterly")).toEqual([before, after].sort());
+        expect([...(await markOf())]).toEqual(mark);
+      } finally {
+        await admin.end();
+        for (const server of servers) await server.close();
+        await connection.execute(`DROP DATABASE "${name}" WITH (FORCE)`);
+        await role.drop();
+      }
     });
 
     test("holds what was written while a release searched no field of the model", async () => {

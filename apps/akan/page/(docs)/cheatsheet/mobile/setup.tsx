@@ -747,24 +747,24 @@ export default page()
         platform: "iOS",
         file: "<name>.app.dSYM, Widgets.appex.dSYM",
         use: l.trans({
-          en: "Xcode's Organizer finds a dSYM on the Mac by itself; `atos -o` reads one address.",
-          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. 주소 하나는 `atos -o`로 읽습니다.",
+          en: "Xcode's Organizer finds a dSYM on the Mac by itself. For a frame `Shop + 0x460`, run `atos -o <dSYM> -offset 0x460`.",
+          ko: "Mac에 있는 dSYM은 Xcode Organizer가 스스로 찾습니다. `Shop + 0x460` 같은 프레임은 `atos -o <dSYM> -offset 0x460`으로 읽습니다.",
         }),
       },
       {
         platform: "Android",
         file: "mapping.txt",
         use: l.trans({
-          en: "An AAB carries it, so Play Console shows names by itself. For an APK, run the SDK's `retrace mapping.txt`.",
-          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다.",
+          en: "An AAB brings it to Play Console. For an APK run `retrace mapping.txt`, or a lambda of yours may show as an Akan class.",
+          ko: "AAB에 들어 있어 Play Console이 이름을 스스로 보여 줍니다. APK는 SDK의 `retrace mapping.txt`로 읽습니다. 그 전에는 앱의 람다가 Akan의 클래스 이름으로 보일 수 있습니다.",
         }),
       },
       {
         platform: l.trans({ en: "macOS, Windows, Linux", ko: "macOS, Windows, Linux" }),
         file: ".dylib.dSYM, .pdb, .so.debug",
         use: l.trans({
-          en: "`atos` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
-          ko: "macOS는 `atos`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
+          en: "`atos -o <dSYM> -offset 0x460` on macOS, WinDbg on Windows, `addr2line` or `gdb` on Linux.",
+          ko: "macOS는 `atos -o <dSYM> -offset 0x460`, Windows는 WinDbg, Linux는 `addr2line`이나 `gdb`로 읽습니다.",
         }),
       },
     ];
@@ -1767,8 +1767,8 @@ export const usePrintReceipt = () => ({
                   <span>
                     A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
                     <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside
-                    library, an Android app only when <code>native.plugins</code> names it.
+                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
+                    one brings an outside library, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
@@ -1776,8 +1776,8 @@ export const usePrintReceipt = () => ({
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
                     manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
-                    아래의 외부 라이브러리를 가져오는 플러그인은 Android에서 <code>native.plugins</code>에 적은 앱에만
-                    들어갑니다.
+                    아래의 외부 라이브러리를 Android나 iOS로 가져오는 플러그인은, 그 플랫폼에서는{" "}
+                    <code>native.plugins</code>에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -1867,6 +1867,14 @@ android/KioskPlugin.kt`}
             <div>
               <Docs.CodeText>
                 {l.trans({
+                  en: "If that repository asks for a login, set it in your shell and in CI as `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`, with `<user>:<password>` in it. The name is the host's, with `_` for a dot and `__` for a dash. It is sent to that host alone and written nowhere, and it works for an XCFramework's address too.",
+                  ko: "그 저장소에 로그인이 필요하면 셸과 CI에 `AKAN_NATIVE_LOGIN_MAVEN_EXAMPLE_COM`을 두고 `<사용자>:<비밀번호>`를 넣습니다. 이름은 호스트에서 오며 점은 `_`, 하이픈은 `__`로 바꿉니다. 이 호스트에만 보내고 어디에도 적지 않습니다. XCFramework 주소에도 쓸 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
                   en: "A key the vendor gave your app goes into `native.values`. The build puts it into the plugin's `infoPlist`, `entitlements`, `applicationXml` and `manifestXml`, and into the library's own manifest, and stops when one is missing. Anyone who has the app can read it, so a secret stays on the server.",
                   ko: "회사가 앱에 발급한 키는 `native.values`에 적습니다. 빌드가 플러그인의 `infoPlist`, `entitlements`, `applicationXml`, `manifestXml`과 라이브러리의 manifest에 채워 넣고, 빠진 값이 있으면 멈춥니다. 앱을 가진 누구나 읽을 수 있으므로 비밀 값은 서버에 둡니다.",
                 })}
@@ -1907,10 +1915,49 @@ native: { values: { loginKey: "a1b2c3" } },
   },
 }`}
             />
+            <Docs.SubSubTitle>{l.trans({ en: "iOS libraries", ko: "iOS 라이브러리" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. It can bring finished frameworks or source.",
+                  ko: "같은 명령에 Swift 패키지나 XCFramework의 `.zip` 주소를 줍니다. 패키지에는 플러그인이 링크할 것을 `--product`로 적습니다. 회사가 패키지를 내놓았다면 패키지를 쓰세요. 라이브러리에 필요한 다른 프레임워크까지 적혀 있습니다. 완성된 프레임워크로 된 패키지도, 소스로 된 패키지도 됩니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              language="bash"
+              code={`akan add-native-library https://github.com/example/maps-ios@3.2.0 myapp --plugin maps --product Maps
+akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin login`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.",
+                  ko: "iOS 라이브러리를 고정하려면 Xcode가 있는 Mac이 필요합니다. 다른 컴퓨터에서는 iOS 부분이 그대로 남고, 빠진 것을 명령이 알려 줍니다. Apple silicon용 시뮬레이터 부분이 없는 프레임워크는 시뮬레이터 앱에서 빠지고, 그 플러그인의 메서드는 `UNSUPPORTED`로 답합니다. iPhone에는 들어갑니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A package of source is built by Xcode at the first build that needs it, which takes about as long as a small app. The result is kept and used again until the lock or Xcode changes. A package that runs a program of its own while it is built, such as a macro or a build plugin, is refused.",
+                  ko: "소스로 된 패키지는 처음 필요한 빌드에서 Xcode가 빌드하고, 작은 앱 하나만큼 걸립니다. 결과는 남겨 두고, 고정 파일이나 Xcode가 바뀔 때까지 다시 씁니다. 매크로나 빌드 플러그인처럼 빌드 중에 자기 프로그램을 실행하는 패키지는 거절합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The lock also holds who signed each framework. If a newer version is signed by another company, or by nobody, the command stops. Check it with the vendor, then run `akan lock-native myapp --accept-signer`.",
+                  ko: "각 프레임워크에 누가 서명했는지도 함께 고정합니다. 새 버전에 다른 회사의 서명이 있거나 서명이 없어지면 명령이 멈춥니다. 회사에 확인한 뒤 `akan lock-native myapp --accept-signer`를 실행합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
             <div>
               {l.trans({
-                en: "Some libraries want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
-                ko: "다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
+                en: "Some libraries, on either system, want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
+                ko: "두 시스템 모두, 다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
               })}
             </div>
             <ul className={bulletList}>
@@ -2644,6 +2691,26 @@ export const useAppUpdates = () => {
               rows={symbolRows}
               stacked
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The Bun runtime in a desktop app sends a crash report of its own to Bun's service. Akan turns that
+                    off on macOS and for the carried server; on Windows the app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started. Set{" "}
+                    <code>1</code> to turn it on again.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱에 든 Bun 런타임은 크래시가 나면 Bun의 서비스로 따로 리포트를 보냅니다. Akan은 macOS 앱과
+                    함께 싣는 서버에서 이것을 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다. 다시 켜려면 <code>1</code>로 두세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

@@ -4,7 +4,7 @@
 /**
  * How a run, or the page of one, ended: the app's native code crashed; it stopped answering and the system ended it
  * (`hang`); the system took it away for its memory while it was in front (`memory`); it never came up (`start`); the
- * page's own process ended (`page`); or it was gone without having quit and nothing says why (`unclean`).
+ * page's own process ended or stopped answering (`page`); or it was gone without having quit and nothing says why (`unclean`).
  */
 export type EndKind = "crash" | "hang" | "memory" | "start" | "page" | "unclean";
 

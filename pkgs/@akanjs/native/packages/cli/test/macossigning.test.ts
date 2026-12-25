@@ -1,13 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
   appEntitlements,
+  certificateIdentity,
   codesignArgs,
+  gatekeeperArgs,
   identityKind,
+  installerIdentity,
   macosDistributionFromEnv,
   notaryLogIssues,
   notarytoolAuth,
   parseSubmission,
-  pickInstallerIdentity,
   RUNTIME_ENTITLEMENTS,
 } from "../src/lib/macossigning.ts";
 import { SigningError } from "../src/lib/prepare.ts";
@@ -80,12 +82,51 @@ describe("macOS distribution signing", () => {
     const installer = { hash: "C".repeat(40), name: "Developer ID Installer: Example Co (ABCDE12345)" };
     const own = { hash: "D".repeat(40), name: "Test installer" };
     const certificate = { path: "/both.p12", password: "" };
-    expect(pickInstallerIdentity({ certificate }, [developerId], [own, installer])).toBe(installer);
-    expect(pickInstallerIdentity({ certificate }, [], [own])).toBe(own);
-    expect(pickInstallerIdentity({ identity: installer.name }, [developerId], [own, installer])).toBe(installer);
-    expect(() => pickInstallerIdentity({ certificate }, [developerId], [])).toThrow("/both.p12 holds no certificate");
+    //? `security` lists the app's certificates again among all valid ones.
+    const valid = [developerId, own, installer];
+    const signsAsApple = { sign: installer.hash, name: installer.name, kind: "distribution" as const };
+    expect(installerIdentity({ certificate }, [developerId], valid, "/k")).toEqual({ ...signsAsApple, keychain: "/k" });
+    expect(installerIdentity({ identity: installer.name }, [developerId], valid)).toEqual(signsAsApple);
+    expect(installerIdentity({ certificate }, [], [own], "/k")).toEqual({
+      sign: own.hash,
+      name: own.name,
+      kind: "identity",
+      keychain: "/k",
+    });
+    expect(() => installerIdentity({ certificate }, [developerId], [developerId], "/k")).toThrow(
+      "/both.p12 holds no certificate",
+    );
     for (const identity of [developerId.name, developerId.hash.toLowerCase()])
-      expect(() => pickInstallerIdentity({ identity }, [developerId], [installer])).toThrow("signs apps");
+      expect(() => installerIdentity({ identity }, [developerId], valid)).toThrow("signs apps");
+  });
+
+  test("an app takes the Developer ID of a certificate file, or the one it is told, and never signs with none", () => {
+    const certificate = { path: "/app.p12", password: "" };
+    const both = [development, developerId];
+    expect(certificateIdentity({ certificate }, both, "/k")).toEqual({
+      sign: developerId.hash,
+      name: developerId.name,
+      kind: "distribution",
+      teamId: "ABCDE12345",
+      keychain: "/k",
+    });
+    expect(certificateIdentity({ certificate, identity: development.name }, both, "/k")).toMatchObject({
+      sign: development.hash,
+      kind: "development",
+    });
+    expect(certificateIdentity({ certificate }, [development], "/k").sign).toBe(development.hash);
+    expect(() => certificateIdentity({ certificate }, [], "/k")).toThrow(
+      "/app.p12 holds no valid code-signing identity",
+    );
+    expect(() => certificateIdentity({ certificate, identity: "Somebody else" }, both, "/k")).toThrow("Somebody else");
+  });
+
+  test("Gatekeeper judges a disk image by its own signature, and an app and a package by what they are for", () => {
+    expect(gatekeeperArgs("/a.dmg", "open").join(" ")).toBe(
+      "spctl --assess --type open --context context:primary-signature -vv /a.dmg",
+    );
+    expect(gatekeeperArgs("/A.app", "execute").join(" ")).toBe("spctl --assess --type execute -vv /A.app");
+    expect(gatekeeperArgs("/a.pkg", "install").join(" ")).toBe("spctl --assess --type install -vv /a.pkg");
   });
 
   test("notarytool authenticates with an API key or a keychain profile, and refuses neither", () => {

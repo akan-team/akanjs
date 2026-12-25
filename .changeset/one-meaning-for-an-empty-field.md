@@ -27,4 +27,4 @@ A filter finds the same rows on SQLite, on Postgres and in a live list, also whe
 
 An index whose `where` holds a list with a `null` in it is built again at the next start.
 
-API-compatible: `SqlDialect.arrayHasAny` is new and optional.
+API-compatible: `isNoValue` and `operandProblem` are added to `akanjs/document`, and `SqlDialect.arrayHasAny` is optional.

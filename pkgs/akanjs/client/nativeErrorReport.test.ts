@@ -18,6 +18,7 @@ const savedEnv = Object.fromEntries(
   ["AKAN_PUBLIC_APP_NAME", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"].map((key) => [key, process.env[key]]),
 );
 let answer = () => new Response(requestId, { status: 200 });
+let taken = () => new Response(null, { status: 204 });
 
 let host: MockHost | null = null;
 let shellCalls: Record<string, MockMethod> = {};
@@ -42,6 +43,7 @@ beforeEach(() => {
   });
   resetEnvCache();
   answer = () => new Response(requestId, { status: 200 });
+  taken = () => new Response(null, { status: 204 });
   const add = window.addEventListener.bind(window);
   spies.push(
     spyOn(window, "addEventListener").mockImplementation(((type: string, listener: EventListener) => {
@@ -50,7 +52,7 @@ beforeEach(() => {
     }) as typeof window.addEventListener),
     spyOn(globalThis, "fetch").mockImplementation((async (url: string, init: RequestInit = {}) => {
       if (url.startsWith(server)) calls.push({ url, init });
-      return init.method === "POST" ? new Response(null, { status: 204 }) : answer();
+      return init.method === "POST" ? taken() : answer();
     }) as unknown as typeof fetch),
   );
 });
@@ -119,6 +121,41 @@ describe("NativeErrorReport", () => {
     openShell("android");
     await until(() => refused.length > 0);
     expect([posts(), offline, refused]).toEqual([[], [], [[crash.at]]]);
+  });
+
+  test("keeps a crash the server turned away, at the ask for an id or at the report", async () => {
+    const turnedAway: [() => void, () => unknown[]][] = [
+      [() => void (answer = () => new Response("busy", { status: 503 })), asks],
+      [() => void (taken = () => new Response(null, { status: 429 })), posts],
+      [() => void (taken = () => new Response(requestId, { status: 200 })), posts],
+    ];
+    for (const [turnAway, reached] of turnedAway) {
+      NativeErrorReport.reset();
+      calls.length = 0;
+      answer = () => new Response(requestId, { status: 200 });
+      turnAway();
+      const sent = withEnds(crash);
+      openShell("android");
+      await until(() => reached().length > 0);
+      await sleep(30);
+      expect(sent).toEqual([]);
+    }
+  });
+
+  test("tells at one start of three crashes of one class at different places", async () => {
+    const places = ["at pay(Pay.kt:1)", "at refund(Refund.kt:9)", "at login(Login.kt:4)"];
+    const sent = withEnds(...places.map((stack, at) => ({ ...crash, stack, at, count: 1 })));
+    openShell("android");
+    await until(() => sent.length >= 3);
+    expect(bodies().map(({ stack }) => String(stack).split("\n")[1])).toEqual(places);
+    expect(sent).toEqual([[0], [1], [2]]);
+  });
+
+  test("tells of a crash whose kept time is none, and of the ones after it", async () => {
+    const sent = withEnds({ ...crash, at: 9e18, count: 1 }, { ...crash, at: 5, name: "SIGABRT" });
+    openShell("ios");
+    await until(() => sent.length >= 2);
+    expect(String(bodies()[0]?.stack).split("\n")[0]).toBe("last at an unknown time");
   });
 
   test("tells the server of its own errors alone when no run ended badly, or the shell has no such call", async () => {
@@ -192,7 +229,7 @@ describe("NativeErrorReport", () => {
   });
 
   test("sends nothing when the server gives no id, and asks again only once that answer has aged", async () => {
-    answer = () => new Response(null, { status: 404 });
+    answer = () => new Response(null, { status: 204 });
     openShell("macos");
     const now = Date.now();
     const clock = spyOn(Date, "now").mockReturnValue(now);

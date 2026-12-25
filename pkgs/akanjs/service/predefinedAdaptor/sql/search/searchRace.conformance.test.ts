@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -16,37 +16,41 @@ import { queryPlanOf, sentQueries } from "../sentStatements.fixture";
 import { SqlDocumentStore } from "../SqlDocumentStore";
 import type { FindManyOptions } from "../types";
 
-class FoundInput extends via((f) => ({
-  headline: f(String, { text: "title" }),
-  org: f(ID),
-  phase: f(String),
-  place: f(Int),
-})) {}
-class FoundObject extends via(FoundInput, () => ({})) {}
-class FoundLight extends via(FoundObject, ["headline"] as const, () => ({})) {}
-class FoundFull extends via(FoundObject, FoundLight, () => ({})) {}
-class FoundInsight extends via(FoundFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
-const constant = ConstantRegistry.buildModel(
-  "foundConf",
-  FoundInput,
-  FoundObject,
-  FoundFull,
-  FoundLight,
-  FoundInsight,
-  { FoundInput, FoundObject, FoundFull, FoundLight, FoundInsight },
-);
-class FoundFilter extends from(FoundFull, () => ({ query: {}, sort: {} })) {}
-class FoundDoc extends by(FoundFull) {}
-class FoundModel extends into(FoundDoc, FoundFilter, constant, () => ({})) {}
-const database = DatabaseRegistry.buildModel(
-  "foundConf",
-  FoundInput as unknown as DatabaseCls<InstanceType<typeof FoundInput>>,
-  FoundDoc,
-  FoundModel,
-  FoundObject,
-  FoundInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
-  FoundFilter,
-);
+const modelOf = (refName: string) => {
+  class FoundInput extends via((f) => ({
+    headline: f(String, { text: "title" }),
+    org: f(ID),
+    phase: f(String),
+    place: f(Int),
+  })) {}
+  class FoundObject extends via(FoundInput, () => ({})) {}
+  class FoundLight extends via(FoundObject, ["headline"] as const, () => ({})) {}
+  class FoundFull extends via(FoundObject, FoundLight, () => ({})) {}
+  class FoundInsight extends via(FoundFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
+  const constant = ConstantRegistry.buildModel(refName, FoundInput, FoundObject, FoundFull, FoundLight, FoundInsight, {
+    FoundInput,
+    FoundObject,
+    FoundFull,
+    FoundLight,
+    FoundInsight,
+  });
+  class FoundFilter extends from(FoundFull, () => ({ query: {}, sort: {} })) {}
+  class FoundDoc extends by(FoundFull) {}
+  class FoundModel extends into(FoundDoc, FoundFilter, constant, () => ({})) {}
+  const database = DatabaseRegistry.buildModel(
+    refName,
+    FoundInput as unknown as DatabaseCls<InstanceType<typeof FoundInput>>,
+    FoundDoc,
+    FoundModel,
+    FoundObject,
+    FoundInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+    FoundFilter,
+  );
+  return { constant, database };
+};
+const { constant, database } = modelOf("foundConf");
+//* Its rows are told apart by the token "box", a word that another model may hold in a field it is searched by.
+const short = modelOf("bo");
 const schema = new DocumentSchema()
   .index({ removedAt: 1, createdAt: -1 })
   .index({ removedAt: 1, org: 1, createdAt: -1 })
@@ -228,5 +232,65 @@ const describeDriver = (kind: SqlDriverKind, tokenizer?: string) => {
   });
 };
 
-for (const kind of ConformanceEnv.sqlDrivers("sorted searches")) describeDriver(kind);
+const describeCounts = (kind: SqlDriverKind) => {
+  describe(`a count of matches (${kind})`, () => {
+    let driver: SqlDriver;
+    let other: SqlDriver;
+    beforeAll(async () => {
+      driver = await ConformanceEnv.openSqlDriver(kind);
+      other = await driver.sibling();
+    });
+    afterAll(async () => {
+      await other?.close();
+      await driver?.close();
+    });
+    const storeOn = async (server: SqlDriver, model = { constant, database }, indexes = schema) => {
+      const store = new SqlDocumentStore(server.database, model.constant, model.database, indexes, server.dialect);
+      await store.ensure();
+      return store;
+    };
+    const row = { headline: "gold", org: "o1", phase: "open", place: 1 };
+
+    test("holds no row of another model, whatever words that one is searched by", async () => {
+      const shorts = await storeOn(driver, short, new DocumentSchema());
+      const store = await storeOn(driver);
+      await shorts.create(row);
+      for (const phase of ["box", "a red box", "Box office"]) await store.create({ ...row, phase });
+      expect(await shorts.findIds(q.search("gold"))).toHaveLength(1);
+      expect(await shorts.count(q.search("gold"))).toBe(1);
+      expect(await shorts.insight(q.search("gold"))).toEqual({ count: 1 });
+      expect(await store.count(q.search("gold"))).toBe(3);
+    });
+
+    test("holds no removed row on another server while the index is written anew after a pause", async () => {
+      const store = await storeOn(driver);
+      const elsewhere = await storeOn(other);
+      const ids: string[] = [];
+      for (let idx = 0; idx < 3; idx++)
+        ids.push(((await store.create({ ...row, headline: "silver" })) as { id: string }).id);
+      expect(await elsewhere.count(q.search("silver"))).toBe(3);
+
+      const index = driver.database.getSearchIndex();
+      if (!index) throw new Error(`${kind} keeps no search index`);
+      await index.suspend(database);
+      await store.removeOneByQuery({ id: ids[0] });
+      const rebuild = spyOn(index, "reconcileRef").mockResolvedValue(false);
+      try {
+        expect(await index.resume(constant, database)).toBe(false);
+      } finally {
+        rebuild.mockRestore();
+      }
+      expect(await elsewhere.findIds(q.search("silver"))).toHaveLength(2);
+      expect(await elsewhere.count(q.search("silver"))).toBe(2);
+
+      expect(await index.resume(constant, database)).toBe(true);
+      expect(await elsewhere.count(q.search("silver"))).toBe(2);
+    });
+  });
+};
+
+for (const kind of ConformanceEnv.sqlDrivers("sorted searches")) {
+  describeDriver(kind);
+  describeCounts(kind);
+}
 describeDriver("sqlite", "trigram");

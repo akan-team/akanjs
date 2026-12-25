@@ -7,9 +7,6 @@ import com.akanjs.runtime.AkanNativePluginContext
 
 class <%= Plugin %>Plugin(private val context: AkanNativePluginContext) : AkanNativePlugin {
     override fun handle(call: AkanNativeCall) {
-        when (call.method) {
-            "start" -> call.reject(AkanNativeErrorCode.UNSUPPORTED, "<%= id %>.start is not written yet")
-            else -> call.reject(AkanNativeErrorCode.NOT_FOUND, "unknown method ${call.method}")
-        }
+        call.reject(AkanNativeErrorCode.UNSUPPORTED, "<%= id %>.${call.method} is not written yet")
     }
 }
