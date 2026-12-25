@@ -45,6 +45,8 @@ import { AkanLib } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { DiLifecycle } from "../di/diLifecycle";
 import { metricRegistry } from "../metrics/metricRegistry";
+import { RemoteFetch } from "../remote/RemoteFetch";
+import { RemoteMcp } from "../remote/RemoteMcp";
 import {
   serverResolverTestConstant,
   serverResolverTestDatabase,
@@ -689,6 +691,30 @@ describe("MCP over a booted container", () => {
     const { json } = await post(rpc("tools/list"));
     // No outputSchema either: a declared one obliges every result to match.
     expect(json.result.tools.find((tool: { name: string }) => tool.name === "maybeItem").outputSchema).toBeUndefined();
+  });
+
+  test("answers this framework's own client over `2026-07-28` where the handshake is refused", async () => {
+    const route = mcpRoutes()["/mcp"]?.POST;
+    const asked: string[] = [];
+    const fetchImpl = async (_input: URL, init: RequestInit) => {
+      const { method } = JSON.parse(String(init.body)) as { method: string };
+      asked.push(`${method} ${new Headers(init.headers).get("mcp-protocol-version")}`);
+      if (method === "initialize" || !route) return new Response(null, { status: 400 });
+      return await route(new Request("http://127.0.0.1:8080/mcp", init));
+    };
+    const remote = new RemoteMcp(new RemoteFetch({ allowPrivate: true, fetchImpl }), "http://127.0.0.1:8080/mcp", null);
+    expect((await remote.listTools()).map(({ name }) => name)).toContain("echoTitle");
+    const called = await remote.callTool("echoTitle", { id: "507f1f77bcf86cd799439011", suffix: "tail" });
+    expect(called).toMatchObject({ isError: false, content: [{ text: "507f1f77bcf86cd799439011:tail" }] });
+    const [read] = await remote.readResource("akan://serverResolverTestItem/list?limit=5");
+    expect(read?.text).toBe('{"items":[]}');
+    expect(asked).toEqual([
+      "initialize 2025-06-18",
+      "server/discover 2026-07-28",
+      "tools/list 2026-07-28",
+      "tools/call 2026-07-28",
+      "resources/read 2026-07-28",
+    ]);
   });
 
   test("reports arguments that are not an object as the caller's own mistake", async () => {
