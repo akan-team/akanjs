@@ -6,7 +6,6 @@ import {
   type AgentWireAttachment,
   type AgentWireMessage,
   type AgentWireReference,
-  type AgentWireToolResult,
   type LlmAccepts,
   type LlmAdaptor,
   type LlmTurnRequest,
@@ -17,6 +16,7 @@ import { LlmSpend } from "./predefinedAdaptor/llmSpend";
 import { AgentToolsRole, LlmAdaptorRole } from "./predefinedAdaptor/role.adaptor";
 import { serve } from "./serve";
 import { ToolNames } from "./toolNames";
+import { UnreadFiles } from "./unreadFiles";
 
 export interface AgentTurnOptions {
   onDelta?: (delta: string) => void;
@@ -198,42 +198,9 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
 
   /** Swaps an attachment the provider cannot read for a note; dropped silently, it is guessed at from its name. */
   static readable(request: LlmTurnRequest, accepts: LlmAccepts | undefined): LlmTurnRequest {
-    if (!request.messages.some(AgentService.carriesFiles)) return request;
-    const messages = request.messages.map((message) => AgentService.readableMessage(message, accepts ?? {}));
-    return { ...request, messages };
-  }
-
-  private static carriesFiles(message: AgentWireMessage): boolean {
-    return !!message.attachments?.length || !!message.toolResults?.some((result) => result.attachments?.length);
-  }
-
-  private static readableMessage(message: AgentWireMessage, accepts: LlmAccepts): AgentWireMessage {
-    if (message.role === "tool")
-      return {
-        ...message,
-        toolResults: (message.toolResults ?? []).map((result) => AgentService.readableResult(result, accepts)),
-      };
-    const { attachments = [], ...rest } = message;
-    if (!attachments.length) return message;
-    const kept = attachments.filter((attachment) => AgentService.isReadable(attachment, accepts));
-    if (kept.length === attachments.length) return message;
-    const notes = attachments.filter((attachment) => !kept.includes(attachment)).map(AgentService.note);
-    return {
-      ...rest,
-      ...(kept.length ? { attachments: kept } : {}),
-      text: [message.text, ...notes].filter(Boolean).join("\n\n"),
-    };
-  }
-
-  //* A tool message has no text a provider mapping reads, so the note stands where the file stood, as a `text` one.
-  private static readableResult(result: AgentWireToolResult, accepts: LlmAccepts): AgentWireToolResult {
-    if (!result.attachments?.length) return result;
-    const attachments = result.attachments.map((attachment) =>
-      AgentService.isReadable(attachment, accepts)
-        ? attachment
-        : { name: attachment.name, mimeType: attachment.mimeType, text: AgentService.note(attachment) },
+    return UnreadFiles.noted(request, (attachment) =>
+      AgentService.isReadable(attachment, accepts ?? {}) ? attachment : AgentService.whyUnread(attachment),
     );
-    return { ...result, attachments };
   }
 
   private static isReadable(attachment: AgentWireAttachment, accepts: LlmAccepts): boolean {
@@ -244,13 +211,11 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
     return attachment.mimeType.startsWith("image/") ? !!accepts.image : !!accepts.document;
   }
 
-  private static note(attachment: AgentWireAttachment): string {
-    const why =
-      !attachment.data && !attachment.url
-        ? "its content is no longer available, as a reloaded conversation keeps the name and not the bytes"
-        : typeof attachment.mimeType === "string"
-          ? "this model cannot read that type"
-          : "it names no type it could be read as";
-    return `[Attachment not read: ${attachment.name} (${attachment.mimeType}) — ${why}. Tell the user it was not read instead of guessing what it holds, and ask for the text if the answer needs it.]`;
+  private static whyUnread(attachment: AgentWireAttachment): string {
+    if (!attachment.data && !attachment.url)
+      return "its content is no longer available, as a reloaded conversation keeps the name and not the bytes";
+    return typeof attachment.mimeType === "string"
+      ? "this model cannot read that type"
+      : "it names no type it could be read as";
   }
 }

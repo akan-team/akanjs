@@ -12,6 +12,7 @@ import {
   type LlmAccepts,
   type LlmAdaptor,
   llmCallSignal,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   type LlmTurnAnswer,
@@ -156,6 +157,10 @@ export class AnthropicLlm
 
   get accepts(): LlmAccepts {
     return this.llmOption.accepts ?? { image: true, document: true };
+  }
+
+  get fileSource(): LlmFileSource {
+    return { host: this.#host, origins: this.llmOption.fileOrigins };
   }
 
   async chat(

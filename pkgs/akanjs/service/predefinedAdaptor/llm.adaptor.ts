@@ -117,6 +117,16 @@ export interface LlmAdaptor {
   readonly accepts?: LlmAccepts;
   /** Omitted means nothing is known. */
   readonly limits?: LlmLimits;
+  /** Omitted means a model outside this server's network that no address is listed for. */
+  readonly fileSource?: LlmFileSource;
+}
+
+/** Whose server requests a file sent by its address, and so which addresses a relayed turn may hand it. */
+export interface LlmFileSource {
+  /** Where `chat` sends a turn. */
+  host: string;
+  /** `LlmOption.fileOrigins`. */
+  origins?: readonly string[];
 }
 
 /**
@@ -146,6 +156,13 @@ export interface LlmOption {
   maxTokens?: number;
   /** In tokens. Left out, the chat learns it from the first refusal that names it. */
   contextWindow?: number;
+  /**
+   * Addresses a file in a chat may be sent by, `https://cdn.example.com` or one with a path, besides this app's own
+   * and its storage's; `"*"` is every public one. A model outside this server's network takes every public address
+   * unasked. One inside it, whose `host` resolves to a private address, takes only these: any other file is sent as
+   * its bytes, or named to the model as not read.
+   */
+  fileOrigins?: string[];
 }
 
 //? A model turn regularly outlives the usual 20s adapter budget; long tool turns finish well within this.

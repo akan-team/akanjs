@@ -3,6 +3,7 @@ import {
   type LlmAccepts,
   type LlmAdaptor,
   llmCallSignal,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   llmProviderOf,
@@ -36,6 +37,10 @@ export class OpenaiLlm
 
   get accepts(): LlmAccepts | undefined {
     return OpenaiLlm.acceptsOf(this.llmOption);
+  }
+
+  get fileSource(): LlmFileSource {
+    return { host: this.#host, origins: this.llmOption.fileOrigins };
   }
 
   /**

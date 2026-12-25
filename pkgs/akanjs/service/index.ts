@@ -3,6 +3,7 @@ export * from "./agent.service";
 export * from "./agentAccounts";
 export * from "./agentLoop/agentLoopTypes";
 export * from "./agentMeter";
+export * from "./agentRelayFiles";
 export * from "./agentRelayPolicy";
 export * from "./base.service";
 export * from "./databaseUnavailableError";
@@ -66,6 +67,7 @@ export {
   type LlmAdaptor,
   LlmAdaptorRole,
   LlmContext,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
   LlmOverflow,

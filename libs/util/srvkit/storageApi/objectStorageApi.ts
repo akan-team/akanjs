@@ -63,12 +63,12 @@ export class ObjectStorageApi implements StorageBackend {
       ...(endpoint ? { endpoint } : {}),
     });
     this.distributionId = options.distributionId;
-    const protocol = options.protocol ?? (this.host === "localhost" ? "http" : "https");
-    this.urlPrefix = this.host
-      ? this.service === "minio"
-        ? `${protocol}://${this.host}/${this.bucket}`
-        : `${protocol}://${this.host}`
-      : `${protocol}://${this.bucket}.s3.${this.region}.amazonaws.com`;
+    this.urlPrefix = ObjectStorageApi.urlPrefixOf(options);
+  }
+  static urlPrefixOf({ service, host, bucket, region, protocol }: ObjectStorageOptions) {
+    const scheme = protocol ?? (host === "localhost" ? "http" : "https");
+    if (!host) return `${scheme}://${bucket}.s3.${region}.amazonaws.com`;
+    return service === "minio" ? `${scheme}://${host}/${bucket}` : `${scheme}://${host}`;
   }
   async readData(path: string) {
     const Key = `${this.root}/${path}`;

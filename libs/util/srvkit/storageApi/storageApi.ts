@@ -1,5 +1,5 @@
 import { getEnv } from "akanjs/base";
-import { adapt, BlobStorage } from "akanjs/service";
+import { adapt, AgentRelayFiles, BlobStorage } from "akanjs/service";
 import { Err } from "../../lib/dict";
 import type { ModulesOptions } from "../../lib/option";
 import { SignalTestHarness } from "../signalTestHarness";
@@ -33,7 +33,9 @@ export class StorageApi
   #privateStorage: StorageBackend | null = null;
 
   override onInit() {
-    if (!this.objectStorageOptions) BlobStorage.assertShared("Without `objectStorage`, libs/util storage");
+    if (this.objectStorageOptions)
+      AgentRelayFiles.declareStorage(ObjectStorageApi.urlPrefixOf(this.objectStorageOptions));
+    else BlobStorage.assertShared("Without `objectStorage`, libs/util storage");
   }
 
   get #backend(): StorageBackend {

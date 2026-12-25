@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { getEnv } from "akanjs/base";
+import { AgentRelayFiles } from "akanjs/service";
 import { BlobStorageApi } from "./blobStorageApi";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 import { StorageApi } from "./storageApi";
@@ -415,5 +416,36 @@ describe("StorageApi.listObjects", () => {
     } finally {
       server.stop(true);
     }
+  });
+});
+
+describe("StorageApi's public address", () => {
+  const options = (name: string, over: Partial<ObjectStorageOptions> = {}): ObjectStorageOptions => ({
+    ...r2(name),
+    service: "s3",
+    region: "ap-northeast-2",
+    ...over,
+  });
+  const sentAs = async (url: string) => {
+    const messages = [{ role: "user" as const, attachments: [{ name: "a.png", mimeType: "image/png", url }] }];
+    const llm = { accepts: { image: true }, fileSource: { host: "http://10.0.0.5:8000/v1" } };
+    const [message] = (await AgentRelayFiles.checked({ messages, tools: [], context: [] }, llm)).messages;
+    return message?.attachments?.[0]?.url;
+  };
+
+  test("is one a chat's file may be sent by, for a bucket, a CDN in front of it and MinIO alike", async () => {
+    const storages = [
+      options("s3-files"),
+      options("cdn-files", { host: "cdn.example.com" }),
+      options("minio-files", { service: "minio", host: "10.0.0.7:9000", protocol: "http" }),
+    ];
+    for (const objectStorageOptions of storages) {
+      const storage = Object.assign(new StorageApi(), { objectStorageOptions });
+      const url = `${storage.urlPrefix}/util/backend/a.png`;
+      expect(await sentAs(url)).toBeUndefined();
+      storage.onInit();
+      expect(await sentAs(url)).toBe(url);
+    }
+    expect(await sentAs("http://10.0.0.7:9000/other-bucket/a.png")).toBeUndefined();
   });
 });

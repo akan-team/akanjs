@@ -2,6 +2,7 @@ import { renameSync } from "node:fs";
 import { isAbsolute, parse, relative, resolve, sep } from "node:path";
 import { AkanError, getApiPrefix, getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
+import { AgentRelayFiles } from "../agentRelayFiles";
 import { DirectoryNotWritableError } from "./directoryNotWritableError";
 
 export interface DownloadRequest {
@@ -95,6 +96,7 @@ export class BlobStorage
   override onInit() {
     DirectoryNotWritableError.assert(this.root);
     DirectoryNotWritableError.assert(this.privateRoot);
+    AgentRelayFiles.declareStorage(this.urlPrefix);
   }
   #localPathToUrl(path: string) {
     return `${this.urlPrefix}/${path}`;
