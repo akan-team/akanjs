@@ -58,6 +58,30 @@ A good pull request should include:
 Reviewers should be able to understand the change from the pull request description and the diff without
 reverse-engineering unrelated context.
 
+## Health Numbers
+
+`infra/test/health/record.txt` records, per file, four things that no other check holds: unchecked casts
+(`as unknown as`, `as any`, `as never` and the non-null `!`, tests aside), comments that suppress the linter or the
+type checker, tests that never run (`.skip`, `.todo`, `.failing`), and value imports that lead back to their own file.
+A package may hold as many as its files are recorded for, and no more.
+
+`bun run health` prints them per package and lowers the record to what the source holds now. Run it when you removed
+one of them or moved one to another file, and commit the record with the change. CI runs the same check in the Lint job.
+
+When it is red:
+
+- **A number rose.** The output lists the lines and how to do without them. When there is no better way, run
+  `bun run health --raise "<why>"`: the reason lands beside the count, where the reviewer reads it.
+- **A file is recorded with another count than it holds.** Your branch changed the count: run `bun run health` and
+  commit the record. A branch that did not touch the file is never asked to.
+- **The record conflicts in a merge**, as when two branches changed the count of one file: keep the higher count of
+  the two, then run `bun run health`.
+
+A path with nothing under it is a file that holds none any more. It stays so that two branches can change the lines
+above and below it, and `bun run health --tidy` drops such paths at a moment with few branches open.
+
+How large a file, a function and a class may be is held by `akan lint` and each package's `akan.baseline.json`.
+
 ## Public API
 
 `api-report/akanjs/` at the repository root records the public API of `akanjs`, one report per entry point, as its

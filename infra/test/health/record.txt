@@ -1,0 +1,854 @@
+# Written by `bun run health`, which lowers a count and raises one only when told why (pkgs/akanjs/CONTRIBUTING.md).
+# A path with nothing under it holds none any more: it stays so that two branches can edit its neighbours.
+apps/akan/page/(docs)/conventions/workspace/lint.tsx
+  suppressions 1
+apps/akan/ui/BrowserMockup.tsx
+  suppressions 3
+apps/akan/ui/Code/Shiki_Client.tsx
+  suppressions 2
+apps/minimal/lib/memo/memo.service.ts
+  casts 1
+apps/minimal/ui/RegistryProbe.tsx
+  casts 2
+apps/minimal/ui/StackProbe.tsx
+  casts 1
+libs/shared/common/queryMeta.ts
+  casts 3
+libs/shared/lib/_shared/shared.store.ts
+  casts 4
+libs/shared/lib/_sign/sign.signal.ts
+  casts 3
+libs/shared/lib/_sign/sign.store.ts
+  casts 1
+libs/shared/lib/admin/admin.signal.ts
+  casts 4
+libs/shared/lib/admin/admin.store.ts
+  casts 1
+libs/shared/lib/file/file.service.ts
+  casts 2
+libs/shared/lib/user/user.document.ts
+  casts 3
+libs/shared/lib/user/user.signal.ts
+  casts 9
+libs/shared/lib/user/user.store.ts
+  casts 1
+libs/shared/srvkit/accountMiddleware.ts
+  casts 1
+libs/shared/ui/Editor/Lexical/nodes/CalloutNode.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/CollapsibleContainerNode.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/CollapsibleContentNode.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/CollapsibleTitleNode.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/EmbedComponent.tsx
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/EmbedNode.tsx
+  cycles 2
+libs/shared/ui/Editor/Lexical/nodes/ExcalidrawComponent.tsx
+  casts 4
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/ExcalidrawNode.tsx
+  cycles 2
+libs/shared/ui/Editor/Lexical/nodes/FileComponent.tsx
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/FileNode.tsx
+  cycles 2
+libs/shared/ui/Editor/Lexical/nodes/ImageComponent.tsx
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/ImageNode.tsx
+  cycles 2
+libs/shared/ui/Editor/Lexical/nodes/MentionNode.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/MermaidComponent.tsx
+  suppressions 2
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/MermaidNode.tsx
+  cycles 2
+libs/shared/ui/Editor/Lexical/nodes/VideoComponent.tsx
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/VideoNode.tsx
+  cycles 2
+libs/shared/ui/Editor/Lexical/nodes/calloutNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/collapsible.util.ts
+  cycles 3
+libs/shared/ui/Editor/Lexical/nodes/embedNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/excalidrawNode.util.ts
+  casts 2
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/fileNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/imageNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/mentionNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/mermaidNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/nodes/videoNode.util.ts
+  cycles 1
+libs/shared/ui/Editor/Lexical/plugins/UploadPlugin.tsx
+  casts 1
+libs/shared/ui/Editor/Lexical/softGuard.ts
+  casts 1
+libs/shared/ui/Editor/StaticContent.tsx
+  suppressions 1
+libs/shared/ui/Only/User.tsx
+  casts 1
+libs/shared/ui/UploadField.tsx
+  casts 5
+libs/shared/ui/field.util.ts
+  casts 1
+libs/shared/webkit/addFileUntilActive.ts
+  casts 1
+libs/shared/webkit/cookie.ts
+  casts 2
+libs/shared/webkit/refreshToken.ts
+  suppressions 1
+libs/util/lib/_util/util.store.ts
+  casts 2
+libs/util/srvkit/pushNotificationServer.ts
+  casts 1
+libs/util/srvkit/secret.ts
+  casts 1
+libs/util/ui/DndKit/DraggableUnit.tsx
+  casts 3
+libs/util/ui/DndKit/DroppableColumn.tsx
+  casts 1
+libs/util/ui/Grid/context.ts
+  casts 1
+libs/util/ui/GtagConfig.tsx
+  casts 1
+  suppressions 1
+libs/util/ui/HtmlContent.tsx
+  suppressions 1
+libs/util/ui/MapView/context.ts
+  casts 1
+libs/util/ui/Print/context.ts
+  casts 1
+libs/util/ui/Upload.tsx
+  casts 1
+libs/util/ui/UploadImage.tsx
+  casts 1
+libs/util/webkit/usePushNotification.tsx
+  casts 1
+libs/util/webkit/useSpeech.tsx
+  casts 1
+pkgs/@akanjs/cli/tunnel/TunnelGate.ts
+  casts 1
+pkgs/@akanjs/code/agent/AkanCodeServices.ts
+  casts 1
+pkgs/@akanjs/code/agent/AkanCodeSummary.ts
+  casts 1
+pkgs/@akanjs/code/agent/AkanDynamicRules.ts
+  casts 1
+pkgs/@akanjs/code/agent/CodeAgent.ts
+  casts 1
+pkgs/@akanjs/code/agent/CodeAgentProxy.ts
+  casts 1
+pkgs/@akanjs/code/agent/CodeAgentUi.ts
+  casts 1
+pkgs/@akanjs/code/agent/codeAgentCommandLine.test.ts
+  suppressions 1
+pkgs/@akanjs/code/agent/consoleToStderr.ts
+  casts 1
+pkgs/@akanjs/code/tui/CodeTuiCommandRunner.ts
+  cycles 1
+pkgs/@akanjs/code/tui/CodeTuiCommands.ts
+  cycles 1
+pkgs/@akanjs/devkit/akanApp/devBackend.ts
+  casts 2
+pkgs/@akanjs/devkit/cloud/cloudApi.ts
+  casts 1
+pkgs/@akanjs/devkit/cloud/constants.ts
+  cycles 1
+pkgs/@akanjs/devkit/cloud/globalConfig.ts
+  cycles 1
+pkgs/@akanjs/devkit/command/commandBuilder.ts
+  casts 2
+pkgs/@akanjs/devkit/command/dependencyBuilder.ts
+  casts 3
+pkgs/@akanjs/devkit/csrE2e/badLine.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrDocumentLang.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrEmptyStack.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrFastRefresh.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrPageStack.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrRootLayout.e2e.test.ts
+  suppressions 2
+pkgs/@akanjs/devkit/csrE2e/csrSignedOut.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrTabTurn.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/registryVendor.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/csrE2e/ssrRegistry.e2e.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/executors/sysExecutor.ts
+  casts 4
+pkgs/@akanjs/devkit/frontendBuild/bundledChunk.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/frontendBuild/csrBundle.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/frontendBuild/csrDevModuleCompiler.ts
+  casts 1
+pkgs/@akanjs/devkit/frontendBuild/csrDevResolver.ts
+  casts 2
+pkgs/@akanjs/devkit/frontendBuild/csrRouteDeclaration.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/incrementalBuilder/incrementalBuilder.host.ts
+  casts 2
+pkgs/@akanjs/devkit/integration/devStability.integration.test.ts
+  skips 2
+pkgs/@akanjs/devkit/lint/plugin/ruleKit.ts
+  casts 1
+pkgs/@akanjs/devkit/lint/plugin/rules/noInterpolatedArbitraryClass.ts
+  suppressions 1
+pkgs/@akanjs/devkit/mobile/nativePublicEnv.ts
+  suppressions 1
+pkgs/@akanjs/devkit/preview/PreviewView.ts
+  casts 3
+pkgs/@akanjs/devkit/routeAnalysis/routeSourceValidator.ts
+  casts 1
+pkgs/@akanjs/devkit/routeAnalysis/runtimeModuleFacts.ts
+  casts 1
+pkgs/@akanjs/devkit/transforms/browserDirnamePlugin.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/transforms/objectModule.test.ts
+  suppressions 1
+pkgs/@akanjs/devkit/transforms/routeRuntime.ts
+  casts 1
+pkgs/@akanjs/devkit/workspace/gitHooks.test.ts
+  skips 1
+pkgs/@akanjs/native/packages/cli/src/api-dev.ts
+  casts 2
+pkgs/@akanjs/native/packages/cli/src/api.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
+  casts 2
+pkgs/@akanjs/native/packages/cli/src/commands/test.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/acl.ts
+  casts 10
+pkgs/@akanjs/native/packages/cli/src/lib/apilevel.ts
+  casts 12
+pkgs/@akanjs/native/packages/cli/src/lib/apk.ts
+  casts 2
+pkgs/@akanjs/native/packages/cli/src/lib/args.ts
+  casts 3
+pkgs/@akanjs/native/packages/cli/src/lib/codegen-kotlin.ts
+  casts 3
+pkgs/@akanjs/native/packages/cli/src/lib/codegen-model.ts
+  casts 4
+pkgs/@akanjs/native/packages/cli/src/lib/codegen-names.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/codegen-swift.ts
+  casts 2
+pkgs/@akanjs/native/packages/cli/src/lib/configkeys.ts
+  casts 5
+pkgs/@akanjs/native/packages/cli/src/lib/csp.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/env.ts
+  casts 4
+pkgs/@akanjs/native/packages/cli/src/lib/googleservices.ts
+  casts 4
+pkgs/@akanjs/native/packages/cli/src/lib/hmr.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/icons.ts
+  casts 2
+pkgs/@akanjs/native/packages/cli/src/lib/image.ts
+  casts 33
+pkgs/@akanjs/native/packages/cli/src/lib/iossigning.ts
+  casts 3
+pkgs/@akanjs/native/packages/cli/src/lib/manifestkeys.ts
+  casts 2
+pkgs/@akanjs/native/packages/cli/src/lib/manifestmerge.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/maven.ts
+  casts 7
+pkgs/@akanjs/native/packages/cli/src/lib/names.ts
+  casts 13
+pkgs/@akanjs/native/packages/cli/src/lib/plist.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/png.ts
+  casts 33
+pkgs/@akanjs/native/packages/cli/src/lib/project.ts
+  casts 4
+pkgs/@akanjs/native/packages/cli/src/lib/spec.ts
+  casts 11
+pkgs/@akanjs/native/packages/cli/src/lib/toolchains.ts
+  casts 3
+pkgs/@akanjs/native/packages/cli/src/lib/vectors.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/lib/xml.ts
+  casts 5
+pkgs/@akanjs/native/packages/cli/src/platforms/android-build.ts
+  casts 3
+pkgs/@akanjs/native/packages/cli/src/platforms/android-devices.ts
+  casts 4
+pkgs/@akanjs/native/packages/cli/src/platforms/android.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/platforms/desktop.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/platforms/ios.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/platforms/macos.ts
+  casts 1
+pkgs/@akanjs/native/packages/cli/src/platforms/windows-installer.ts
+  cycles 1
+pkgs/@akanjs/native/packages/cli/src/platforms/windows.ts
+  cycles 1
+pkgs/@akanjs/native/packages/cli/test/windows-installer.test.ts
+  suppressions 1
+pkgs/@akanjs/native/packages/core/src/acl.ts
+  casts 4
+pkgs/@akanjs/native/packages/core/src/args.ts
+  cycles 1
+pkgs/@akanjs/native/packages/core/src/errors.ts
+  cycles 1
+pkgs/@akanjs/native/packages/core/src/files.ts
+  casts 2
+pkgs/@akanjs/native/packages/core/src/kernel.ts
+  casts 12
+  cycles 1
+pkgs/@akanjs/native/packages/core/src/plugin.ts
+  casts 4
+pkgs/@akanjs/native/packages/core/src/protocol.ts
+  cycles 1
+pkgs/@akanjs/native/packages/core/src/runtime.ts
+  casts 8
+pkgs/@akanjs/native/packages/core/src/state.ts
+  suppressions 1
+pkgs/@akanjs/native/packages/core/src/veto.ts
+  casts 1
+pkgs/@akanjs/native/packages/desktop/src/deeplinks.ts
+  casts 3
+pkgs/@akanjs/native/packages/desktop/src/delta.ts
+  casts 2
+pkgs/@akanjs/native/packages/desktop/src/documents.ts
+  casts 7
+pkgs/@akanjs/native/packages/desktop/src/host.ts
+  casts 2
+pkgs/@akanjs/native/packages/desktop/src/page-veto.ts
+  casts 1
+pkgs/@akanjs/native/plugins/accessibility/src/announce.ts
+  casts 1
+pkgs/@akanjs/native/plugins/auth-session/src/desktop.ts
+  casts 2
+pkgs/@akanjs/native/plugins/autostart/src/desktop.ts
+  casts 1
+pkgs/@akanjs/native/plugins/camera/src/web.ts
+  casts 3
+pkgs/@akanjs/native/plugins/device/src/desktop.ts
+  casts 4
+pkgs/@akanjs/native/plugins/device/src/web.ts
+  casts 7
+pkgs/@akanjs/native/plugins/dialog/src/desktop.ts
+  casts 5
+pkgs/@akanjs/native/plugins/file-picker/src/index.ts
+  casts 1
+pkgs/@akanjs/native/plugins/file-picker/test/file-picker.test.ts
+  skips 1
+pkgs/@akanjs/native/plugins/filesystem/src/common.ts
+  casts 1
+pkgs/@akanjs/native/plugins/filesystem/src/desktop.ts
+  casts 1
+pkgs/@akanjs/native/plugins/filesystem/src/index.ts
+  casts 1
+pkgs/@akanjs/native/plugins/filesystem/src/web.ts
+  casts 2
+pkgs/@akanjs/native/plugins/http/src/common.ts
+  casts 4
+pkgs/@akanjs/native/plugins/http/src/index.ts
+  casts 1
+pkgs/@akanjs/native/plugins/live-activity/src/index.ts
+  casts 1
+pkgs/@akanjs/native/plugins/preferences/src/desktop.ts
+  casts 1
+pkgs/@akanjs/native/plugins/screen/src/web.ts
+  casts 1
+pkgs/@akanjs/native/plugins/share/src/web.ts
+  casts 1
+pkgs/@akanjs/native/plugins/single-instance/src/index.ts
+  suppressions 1
+pkgs/@akanjs/native/plugins/sqlite/src/common.ts
+  casts 4
+pkgs/@akanjs/native/plugins/sqlite/src/index.ts
+  casts 1
+pkgs/@akanjs/native/plugins/toast/src/web.ts
+  casts 1
+pkgs/@akanjs/native/plugins/widget/src/index.ts
+  casts 1
+pkgs/@akanjs/native/scripts/contract.ts
+  casts 1
+pkgs/@akanjs/native/scripts/declarations.ts
+  casts 1
+pkgs/@akanjs/native/scripts/maven-licenses.ts
+  casts 4
+pkgs/@akanjs/native/scripts/third-party-notices.ts
+  casts 3
+pkgs/@akanjs/native/scripts/vm/update-check.ts
+  casts 4
+pkgs/@akanjs/vscode/verifyCommand.ts
+  casts 1
+pkgs/@akanjs/vscode/workflowCommand.ts
+  casts 2
+pkgs/akanjs/base/base.ts
+  casts 1
+pkgs/akanjs/base/baseEnv.ts
+  casts 1
+pkgs/akanjs/base/symbols.ts
+  casts 3
+pkgs/akanjs/base/utils.ts
+  casts 1
+pkgs/akanjs/client/clientRuntime.ts
+  casts 1
+pkgs/akanjs/client/cookie.ts
+  suppressions 3
+pkgs/akanjs/client/csrTypes.ts
+  casts 3
+pkgs/akanjs/client/decorators.ts
+  casts 3
+pkgs/akanjs/client/device.ts
+  suppressions 1
+pkgs/akanjs/client/href.ts
+  suppressions 1
+pkgs/akanjs/client/keptLang.ts
+  suppressions 1
+pkgs/akanjs/client/makePageProto.tsx
+  casts 2
+  suppressions 1
+pkgs/akanjs/client/route/LayoutDefinition.ts
+  casts 3
+pkgs/akanjs/client/route/PageDefinition.ts
+  casts 6
+pkgs/akanjs/client/route/RouteDefinition.ts
+  casts 8
+pkgs/akanjs/client/router.ts
+  casts 14
+  suppressions 1
+pkgs/akanjs/common/Logger.ts
+  casts 1
+pkgs/akanjs/common/TraceContext.ts
+  casts 1
+pkgs/akanjs/common/isThenable.test.ts
+  suppressions 2
+pkgs/akanjs/common/localeConfig.ts
+  casts 2
+pkgs/akanjs/common/logConsole.ts
+  casts 2
+pkgs/akanjs/common/logContext.ts
+  casts 1
+pkgs/akanjs/common/loggedFailure.ts
+  casts 1
+pkgs/akanjs/common/markdownSpans.ts
+  suppressions 1
+pkgs/akanjs/common/objectPath.ts
+  casts 1
+pkgs/akanjs/common/objectify.ts
+  casts 1
+pkgs/akanjs/constant/cascadePaths.ts
+  casts 2
+pkgs/akanjs/constant/constantReferenceIndex.ts
+  cycles 1
+pkgs/akanjs/constant/constantRegistry.ts
+  casts 6
+  cycles 2
+pkgs/akanjs/constant/crystalize.ts
+  casts 7
+  cycles 1
+pkgs/akanjs/constant/fieldInfo.ts
+  casts 2
+  suppressions 2
+pkgs/akanjs/constant/fieldPlan.ts
+  casts 2
+pkgs/akanjs/constant/getDefault.ts
+  casts 1
+pkgs/akanjs/constant/inputParser.ts
+  casts 2
+pkgs/akanjs/constant/mask.ts
+  casts 1
+pkgs/akanjs/constant/purify.ts
+  casts 5
+pkgs/akanjs/constant/refNameClaims.ts
+  casts 1
+pkgs/akanjs/constant/requestValue.ts
+  casts 1
+pkgs/akanjs/constant/serialize.ts
+  casts 18
+  cycles 2
+pkgs/akanjs/constant/textFieldPaths.ts
+  casts 2
+pkgs/akanjs/constant/via.ts
+  casts 2
+pkgs/akanjs/dictionary/dictInfo.ts
+  casts 24
+  suppressions 1
+pkgs/akanjs/dictionary/locale.ts
+  casts 3
+pkgs/akanjs/dictionary/trans.ts
+  casts 3
+pkgs/akanjs/document/by.ts
+  casts 1
+pkgs/akanjs/document/dataLoader.ts
+  casts 5
+pkgs/akanjs/document/databaseRegistry.ts
+  casts 2
+pkgs/akanjs/document/documentQuery.ts
+  casts 1
+pkgs/akanjs/document/filterMeta.ts
+  casts 4
+pkgs/akanjs/document/into.ts
+  casts 1
+pkgs/akanjs/document/queryEvaluator.ts
+  casts 1
+pkgs/akanjs/fetch/client/fetchClient.ts
+  casts 5
+pkgs/akanjs/fetch/client/fetchHandle.ts
+  suppressions 1
+pkgs/akanjs/fetch/client/wsClient.ts
+  casts 5
+pkgs/akanjs/server/adversarialInput.test.ts
+  skips 2
+pkgs/akanjs/server/browser/rscClient.test.tsx
+  suppressions 1
+pkgs/akanjs/server/clientReport.ts
+  suppressions 1
+pkgs/akanjs/server/devtools/constantSerializer.ts
+  casts 1
+pkgs/akanjs/server/devtools/studio/studioDocument.tsx
+  suppressions 1
+pkgs/akanjs/server/di/utils.ts
+  casts 1
+pkgs/akanjs/server/gateway/gatewayWebSocketRelay.ts
+  casts 1
+pkgs/akanjs/server/hmr/browser/csrDevRuntimeEntry.ts
+  casts 1
+pkgs/akanjs/server/hmr/browser/hmrClient.ts
+  suppressions 1
+pkgs/akanjs/server/hmr/browser/hmrHost.ts
+  casts 1
+pkgs/akanjs/server/hmr/browser/ssrDevShimEntry.ts
+  casts 1
+pkgs/akanjs/server/hosted/hostedAppSocket.ts
+  casts 1
+pkgs/akanjs/server/htmlResponseHeaders.fixture.tsx
+  suppressions 2
+pkgs/akanjs/server/lifecycle/leavingNotice.ts
+  casts 1
+pkgs/akanjs/server/mcp/McpExecutionContext.ts
+  casts 2
+pkgs/akanjs/server/mcp/mcpAppViewRuntime.ts
+  casts 1
+pkgs/akanjs/server/metrics/metricRegistry.ts
+  casts 1
+pkgs/akanjs/server/metrics/statementMetrics.ts
+  casts 1
+pkgs/akanjs/server/migration/migrationDefinition.ts
+  casts 2
+pkgs/akanjs/server/migration/migrationParams.ts
+  casts 1
+pkgs/akanjs/server/otlp/otlpExporter.ts
+  casts 1
+pkgs/akanjs/server/resolver/CascadeRunner.ts
+  casts 2
+pkgs/akanjs/server/resolver/databaseModelInstance.ts
+  casts 2
+pkgs/akanjs/server/resolver/listRows.ts
+  casts 2
+pkgs/akanjs/server/resolver/modelFacade.ts
+  casts 1
+  suppressions 2
+pkgs/akanjs/server/resolver/modelSchema.ts
+  casts 2
+pkgs/akanjs/server/resolver/roomAdmission.ts
+  casts 1
+pkgs/akanjs/server/resolver/sliceCrud.ts
+  casts 2
+pkgs/akanjs/server/resolver/sliceResolver.ts
+  casts 6
+pkgs/akanjs/server/routing/apiRouter.ts
+  casts 2
+pkgs/akanjs/server/routing/wsPipe.ts
+  casts 2
+pkgs/akanjs/server/selfExec.ts
+  casts 2
+pkgs/akanjs/server/shared/rscPagePrompts.ts
+  casts 1
+pkgs/akanjs/server/shared/systemPageDocument.tsx
+  suppressions 1
+pkgs/akanjs/server/tunnel/TunnelAgent.ts
+  casts 2
+pkgs/akanjs/server/tunnel/TunnelDataSocket.ts
+  casts 1
+pkgs/akanjs/server/tunnel/TunnelWebsocketStream.ts
+  casts 2
+pkgs/akanjs/server/tunnel/tunnelStream.ts
+  casts 1
+pkgs/akanjs/server/vendor/react-dom-client.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/react-dom.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/react-jsx-dev-runtime.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/react-jsx-runtime.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/react-refresh-runtime.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/react-server-dom-webpack-client-browser.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/react.ts
+  suppressions 1
+pkgs/akanjs/server/vendor/scheduler.ts
+  suppressions 1
+pkgs/akanjs/server/web/ssrFromRscRenderer.tsx
+  casts 3
+pkgs/akanjs/server/web/ssrStaticApp.tsx
+  casts 1
+pkgs/akanjs/server/worker/routeElementComposer.tsx
+  casts 2
+pkgs/akanjs/server/worker/routeLevelRuns.ts
+  casts 1
+pkgs/akanjs/server/worker/routeTreeBuilder.ts
+  casts 5
+pkgs/akanjs/server/worker/rscSegmentOutletReference.ts
+  casts 2
+pkgs/akanjs/server/worker/rscStaticApp.fixture.tsx
+  suppressions 1
+pkgs/akanjs/service/adapt.ts
+  suppressions 3
+pkgs/akanjs/service/injectInfo.ts
+  casts 5
+pkgs/akanjs/service/loopTurn.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/compress.adaptor.ts
+  casts 13
+pkgs/akanjs/service/predefinedAdaptor/queue.adaptor.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/GroupedQuery.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/PostgresInsightSession.ts
+  casts 3
+pkgs/akanjs/service/predefinedAdaptor/sql/SqlTableSchema.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/WireField.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresReach.ts
+  casts 3
+pkgs/akanjs/service/predefinedAdaptor/sql/fieldValues.ts
+  casts 2
+pkgs/akanjs/service/predefinedAdaptor/sql/search/mirror.ts
+  casts 2
+pkgs/akanjs/service/predefinedAdaptor/sql/search/scope.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/statementProbe.ts
+  casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/values.ts
+  casts 1
+pkgs/akanjs/service/serve.ts
+  suppressions 4
+pkgs/akanjs/service/serviceModule.ts
+  casts 4
+pkgs/akanjs/signal/TaggedJson.ts
+  casts 1
+pkgs/akanjs/signal/agent.signal.ts
+  casts 5
+pkgs/akanjs/signal/byteStreamAnswer.ts
+  casts 1
+pkgs/akanjs/signal/contentDisposition.ts
+  suppressions 1
+pkgs/akanjs/signal/endpoint.ts
+  casts 2
+pkgs/akanjs/signal/endpointCache.ts
+  casts 1
+pkgs/akanjs/signal/endpointErrorContract.ts
+  casts 1
+pkgs/akanjs/signal/endpointIdempotency.ts
+  casts 1
+pkgs/akanjs/signal/endpointInfo.ts
+  casts 10
+pkgs/akanjs/signal/endpointRateLimit.ts
+  casts 1
+pkgs/akanjs/signal/internal.ts
+  casts 2
+pkgs/akanjs/signal/internalInfo.ts
+  casts 4
+pkgs/akanjs/signal/requestTrace.ts
+  casts 1
+pkgs/akanjs/signal/returnResolver.ts
+  casts 3
+pkgs/akanjs/signal/serverSignal.ts
+  casts 4
+pkgs/akanjs/signal/slice.ts
+  casts 1
+pkgs/akanjs/signal/sliceInfo.ts
+  casts 4
+pkgs/akanjs/signal/spanExport.ts
+  casts 1
+pkgs/akanjs/signal/trace.ts
+  casts 1
+pkgs/akanjs/signal/webSocketExecutionContext.ts
+  casts 1
+pkgs/akanjs/store/actionTag.ts
+  casts 1
+pkgs/akanjs/store/agent/ScreenReader.ts
+  casts 2
+pkgs/akanjs/store/agentic/AgentValue.ts
+  casts 1
+  suppressions 1
+pkgs/akanjs/store/agentic/StStateBuilder.ts
+  casts 1
+pkgs/akanjs/store/agentic/StToolBuilder.ts
+  casts 2
+pkgs/akanjs/store/agentic/formFields.ts
+  casts 11
+pkgs/akanjs/store/formFieldSetters.ts
+  casts 4
+pkgs/akanjs/store/modelActionContext.ts
+  casts 1
+pkgs/akanjs/store/modelListPatch.ts
+  casts 3
+pkgs/akanjs/store/modelOpenActions.ts
+  casts 3
+pkgs/akanjs/store/modelWriteActions.ts
+  casts 1
+pkgs/akanjs/store/openSeq.ts
+  casts 1
+pkgs/akanjs/store/shellMirror.ts
+  casts 2
+pkgs/akanjs/store/sliceListActions.ts
+  casts 5
+pkgs/akanjs/store/sliceLiveActions.ts
+  casts 6
+pkgs/akanjs/store/stateBuilder.ts
+  casts 4
+pkgs/akanjs/store/store.ts
+  casts 1
+pkgs/akanjs/store/storeInstance.ts
+  casts 2
+pkgs/akanjs/store/storeRegistry.ts
+  casts 2
+pkgs/akanjs/ui/Agent/RichInput.tsx
+  casts 1
+pkgs/akanjs/ui/Button.tsx
+  casts 1
+pkgs/akanjs/ui/Data/Item.tsx
+  casts 4
+pkgs/akanjs/ui/Data/ListContainer.tsx
+  casts 4
+pkgs/akanjs/ui/Data/Pagination.tsx
+  casts 1
+pkgs/akanjs/ui/Data/QueryMaker.tsx
+  casts 1
+  cycles 1
+pkgs/akanjs/ui/Data/RefPicker.tsx
+  cycles 1
+pkgs/akanjs/ui/Data/TableList.tsx
+  casts 1
+pkgs/akanjs/ui/Data/ViewActions.tsx
+  casts 1
+pkgs/akanjs/ui/Data/dataExport.ts
+  casts 1
+pkgs/akanjs/ui/Data/useSliceList.ts
+  casts 1
+pkgs/akanjs/ui/Data/useViewModal.ts
+  casts 2
+pkgs/akanjs/ui/DraggableList.tsx
+  casts 2
+pkgs/akanjs/ui/Field/Choice.tsx
+  casts 2
+pkgs/akanjs/ui/Field/lightRefCache.ts
+  casts 1
+pkgs/akanjs/ui/Field/useRelationOptions.ts
+  casts 2
+pkgs/akanjs/ui/Field/useRelationWindow.ts
+  casts 1
+pkgs/akanjs/ui/Link/index.tsx
+  casts 1
+pkgs/akanjs/ui/Load/Edit.tsx
+  casts 1
+pkgs/akanjs/ui/Load/Pagination.tsx
+  casts 1
+pkgs/akanjs/ui/Load/Units.tsx
+  casts 1
+pkgs/akanjs/ui/Load/View.tsx
+  casts 3
+pkgs/akanjs/ui/Load/sliceClaim.ts
+  casts 2
+pkgs/akanjs/ui/Load/useSlicePaging.ts
+  casts 2
+pkgs/akanjs/ui/Load/useUnitsSlice.ts
+  casts 4
+pkgs/akanjs/ui/Model/DraftBar.tsx
+  casts 1
+pkgs/akanjs/ui/Model/EditModal.tsx
+  casts 3
+pkgs/akanjs/ui/Model/EditWrapper.tsx
+  casts 1
+pkgs/akanjs/ui/Model/NewWrapper_Client.tsx
+  casts 3
+pkgs/akanjs/ui/Model/Remove.tsx
+  casts 1
+pkgs/akanjs/ui/Model/RemoveWrapper.tsx
+  casts 1
+pkgs/akanjs/ui/Model/ViewEditModal.tsx
+  casts 3
+pkgs/akanjs/ui/Model/ViewModal.tsx
+  casts 2
+pkgs/akanjs/ui/Model/ViewWrapper.tsx
+  casts 1
+pkgs/akanjs/ui/Model/useEditSeed.ts
+  casts 4
+pkgs/akanjs/ui/Model/useModalReset.ts
+  casts 2
+pkgs/akanjs/ui/Model/useSubmitButton.tsx
+  casts 1
+pkgs/akanjs/ui/ScreenNavigator.tsx
+  casts 2
+pkgs/akanjs/ui/Select.tsx
+  casts 1
+pkgs/akanjs/ui/Signal/RestApi.tsx
+  casts 1
+pkgs/akanjs/ui/Signal/WebSocket.tsx
+  casts 3
+pkgs/akanjs/ui/Signal/endpointEntries.ts
+  casts 1
+pkgs/akanjs/ui/System/CSR.tsx
+  casts 2
+pkgs/akanjs/ui/System/Reconnect.tsx
+  casts 1
+pkgs/akanjs/ui/System/SSR.tsx
+  suppressions 1
+pkgs/akanjs/ui/System/ThemeToggle.test.tsx
+  suppressions 2
+pkgs/akanjs/ui/Tab/Provider.tsx
+  casts 1
+pkgs/akanjs/ui/ToggleSelect.tsx
+  casts 1
+pkgs/akanjs/ui/UiOverride/UiOverride.tsx
+  casts 3
+pkgs/akanjs/ui/controlName.tsx
+  casts 2
+pkgs/akanjs/ui/recipe/factory.ts
+  casts 1
+pkgs/akanjs/webkit/CsrLazyRoute.tsx
+  casts 4
+pkgs/akanjs/webkit/CsrRouteTable.ts
+  casts 3
+pkgs/akanjs/webkit/McpAppApprovals.ts
+  casts 1
+pkgs/akanjs/webkit/RenderLayer.tsx
+  casts 6
+pkgs/akanjs/webkit/lazy.tsx
+  casts 4
+pkgs/akanjs/webkit/lazyCode.ts
+  casts 1
+  suppressions 1
+pkgs/use-agentic/wire/Compaction.ts
+  suppressions 1
