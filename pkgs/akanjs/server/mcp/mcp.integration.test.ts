@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -40,6 +40,7 @@ import type { SignalContext } from "../../signal/signalContext";
 import { SignalRegistry } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
 import { ServedMcpCatalogue } from "../../test/ServedMcpCatalogue";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { DiLifecycle } from "../di/diLifecycle";
@@ -413,7 +414,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await di?.destroyAll();
-  if (tmp) await rm(tmp, { recursive: true, force: true });
+  if (tmp) await TestFolders.remove(tmp);
 });
 
 const rpc = (method: string, params?: object) => ({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) });

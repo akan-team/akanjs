@@ -15,6 +15,7 @@ import type {
 import { AppExecutor, WorkspaceExecutor } from "../executors";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import { NativeConfig } from "../mobile/nativeConfig";
+import { TestFolders } from "../test/testHelpers";
 import type { PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
 import { AkanAppConfig, AkanLibConfig, deriveDefaultAppId } from "./akanConfig";
@@ -83,7 +84,7 @@ const loadExtAppConfig = async (tmpPrefix: string, appConfig: string, libConfig:
     const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: root, repoName: "extrepo" });
     return await AppExecutor.from(workspace, "extapp").getConfig();
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    TestFolders.removeNow(root);
   }
 };
 
@@ -1479,7 +1480,7 @@ describe("AkanAppConfig.importConfigModule", () => {
       });
       expect(busted.basePaths).toEqual(["second"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      TestFolders.removeNow(root);
     }
   });
 });
@@ -1508,7 +1509,7 @@ describe("AkanAppConfig.from", () => {
       fs.writeFileSync(libConfigPath, "export default { externalLibs: ['second'] };\n");
       expect((await AkanAppConfig.from(app, { bustImportCache: true })).externalLibs).toEqual(["second"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      TestFolders.removeNow(root);
     }
   });
 });
@@ -1543,7 +1544,7 @@ describe("pipeline and workspace keys in app and lib configs", () => {
       fs.writeFileSync(path.join(root, "akan.config.ts"), "export default { subspace: { subspaces: [] } };\n");
       await expect(AkanLibConfig.from(lib, { bustImportCache: true })).rejects.toThrow("a workspace setting");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      TestFolders.removeNow(root);
     }
   });
 

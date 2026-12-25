@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseMode } from "akanjs";
@@ -14,6 +14,7 @@ import { internal } from "../../signal/internal";
 import { serverSignal } from "../../signal/serverSignal";
 import { DatabaseSignal, ServiceSignal } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib, type AkanLibProps, type DatabaseModule, type ServiceModule } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { modelSchemaOf } from "../resolver/modelSchema";
@@ -22,7 +23,7 @@ import { makeSqliteEnv } from "../resolver/resolver.contract.fixture";
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const load = async () => {

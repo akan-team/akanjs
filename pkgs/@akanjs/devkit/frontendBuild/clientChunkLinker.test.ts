@@ -1,14 +1,15 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import type { MetafileOutput } from "./clientBuildTypes";
 import { ClientChunkLinker } from "./clientChunkLinker";
 import { ClientRouteRoots } from "./clientRouteRoots";
 
 const roots: string[] = [];
 afterAll(async () => {
-  await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.map((root) => TestFolders.remove(root)));
 });
 
 interface LinkFixture {

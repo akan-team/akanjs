@@ -4,11 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { SignalFailure } from "akanjs/signal";
+import { TestFolders } from "../../test/testFolders";
 import { ServerLimits } from "./serverLimits";
 
 const roots: string[] = [];
 afterAll(() => {
-  for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of roots) TestFolders.removeNow(root);
 });
 
 const post = (headers: Record<string, string>, body: BodyInit | null = "{}") =>

@@ -3,6 +3,7 @@ import { chmod, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/pr
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
+import { TestFolders } from "../test/testHelpers";
 import { type ChangeBatch, HmrWatcher } from "./hmrWatcher";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
@@ -52,7 +53,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   for (const watcher of started) watcher.stop();
-  await rm(parent, { recursive: true, force: true });
+  await TestFolders.remove(parent);
 });
 
 describe("HmrWatcher", () => {

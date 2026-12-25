@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type LogRecord, logSeverity } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { LogControlError } from "./logControlError";
 import { LogControlSocket } from "./logControlSocket";
 import { LogHub, type LogHubEntry } from "./logHub";
@@ -35,7 +36,7 @@ describe("LogTailClient", () => {
   afterAll(async () => {
     await control.stop();
     hub.close();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
   });
 
   test("names the socket the server binds", () => {

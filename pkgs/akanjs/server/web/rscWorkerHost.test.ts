@@ -5,6 +5,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RouteHead } from "../../client/route/RouteHead";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { LruTtlCache } from "../shared/cachePolicy";
 import {
@@ -865,7 +866,7 @@ describe("RscWorker route head", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   };
 
@@ -1171,7 +1172,7 @@ export const pages = {
       else process.env.AKAN_RSC_WORKER_MAX_RELOADS = saved.maxReloads;
       if (saved.minRecycleInterval === undefined) delete process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS;
       else process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS = saved.minRecycleInterval;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   };
 
@@ -1442,7 +1443,7 @@ export const pages = {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 
@@ -1461,7 +1462,7 @@ export const pages = {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 
@@ -1591,7 +1592,7 @@ process.send?.({ type: "hello" });
       else process.env.AKAN_RSC_WORKER_PATH = saved.workerPath;
       if (saved.spawns === undefined) delete process.env.AKAN_TEST_RSC_SPAWNS;
       else process.env.AKAN_TEST_RSC_SPAWNS = saved.spawns;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 });

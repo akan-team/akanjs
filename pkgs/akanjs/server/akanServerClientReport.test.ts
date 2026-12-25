@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
+import { TestFolders } from "../test/testFolders";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { AkanServer } from "./akanServer";
@@ -65,7 +66,7 @@ const serve = async (option: AkanOption) => {
     for (const event of processEvents)
       for (const listener of process.listeners(event))
         if (!listeners.get(event)?.includes(listener)) process.removeListener(event, listener as never);
-    rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   await server.start({ listen: true, schedules: false });
   const origin = `http://127.0.0.1:${port}`;

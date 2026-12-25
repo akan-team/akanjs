@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { RotatingLogWriter } from "./rotatingLogWriter";
 
 const akanApp = { appName: "akan", environment: "local", operationMode: "local" };
@@ -11,7 +12,7 @@ describe("RotatingLogWriter", () => {
   beforeEach(async () => {
     tmp = await mkdtemp(join(tmpdir(), "akan-logs-"));
   });
-  afterEach(() => rm(tmp, { recursive: true, force: true }));
+  afterEach(() => TestFolders.remove(tmp));
 
   test("AKAN_LOG_TO_FILE turns file logging off with 0 or false", () => {
     const previous = process.env.AKAN_LOG_TO_FILE;

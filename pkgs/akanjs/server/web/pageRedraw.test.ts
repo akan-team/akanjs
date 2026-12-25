@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { RouteClientCache } from "../artifact";
 import { outletClientManifest, outletSsrModuleMap } from "../browser/rscOutletManifest.fixture";
 import type { BaseBuildArtifact } from "../buildArtifact";
@@ -101,7 +102,7 @@ describe("a page whose worker ends while it draws", () => {
 
   afterAll(() => {
     rsc.kill();
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
     for (const [key, value] of Object.entries(savedEnv)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

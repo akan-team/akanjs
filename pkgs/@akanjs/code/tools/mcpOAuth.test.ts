@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ConfigLock } from "@akanjs/devkit/cloud/configLock";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgentMcpServerRef } from "../wire";
 import { McpClient } from "./McpClient";
 import { McpOAuth } from "./McpOAuth";
@@ -181,7 +182,7 @@ beforeAll(() => {
 afterAll(() => {
   if (realHome === undefined) delete process.env.AKAN_CODE_HOME;
   else process.env.AKAN_CODE_HOME = realHome;
-  rmSync(home, { recursive: true, force: true });
+  TestFolders.removeNow(home);
 });
 
 beforeEach(() => {

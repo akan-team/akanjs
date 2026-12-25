@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { csi, esc, FakeStdout, makeStdin } from "@akanjs/devkit/test/fakeTerminal";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { McpServerConfig } from "../tools/McpServerConfig";
 import type {
@@ -197,18 +197,6 @@ beforeAll(() => {
   expect(akanCodePaths.globalMcpFile().startsWith(home)).toBe(true);
 });
 
-//? The session's `git ls-files` runs in the repo root, and Windows refuses to delete a folder a live process is in.
-const removeOnceReleased = async (root: string) => {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await rm(root, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
-      await Bun.sleep(100);
-    }
-  }
-};
-
 const running: { tui: CodeTui; done: Promise<CodeTuiExit | undefined> }[] = [];
 
 const mount = (root = "/repo") => {
@@ -347,7 +335,7 @@ describe("CodeTui", () => {
     };
     expect(file.mcpServers.github).toEqual({ command: "npx", args: ["-y", "server-github"] });
     rmSync(akanCodePaths.globalMcpFile(), { force: true });
-    await removeOnceReleased(root);
+    await TestFolders.remove(root);
   });
 
   test("/mcp add --local writes the workspace file instead", async () => {
@@ -363,7 +351,7 @@ describe("CodeTui", () => {
     };
     expect(file.mcpServers.repobot).toEqual({ command: "bun", args: ["run", "bot.ts"] });
     expect(existsSync(akanCodePaths.globalMcpFile())).toBe(false);
-    await removeOnceReleased(root);
+    await TestFolders.remove(root);
   });
 
   test("/mcp remove says when the home file still declares the name it took from this repo", async () => {
@@ -380,7 +368,7 @@ describe("CodeTui", () => {
     expect(exit?.notice).toContain("the global file still declares it, so it still applies");
     expect(McpServerConfig.declared(root).map((entry) => entry.scope)).toEqual(["global"]);
     rmSync(akanCodePaths.globalMcpFile(), { force: true });
-    await removeOnceReleased(root);
+    await TestFolders.remove(root);
   });
 
   test("/mcp remove --local leaves a name only the home file declares where it is", async () => {
@@ -394,7 +382,7 @@ describe("CodeTui", () => {
     await harness.drawn(`"office" is not declared in this repo's file`);
     expect(McpServerConfig.declared(root).map((entry) => entry.scope)).toEqual(["global"]);
     rmSync(akanCodePaths.globalMcpFile(), { force: true });
-    await removeOnceReleased(root);
+    await TestFolders.remove(root);
   });
 
   test("a session with nothing on disk is told a reload has nothing to reopen", async () => {
@@ -1034,7 +1022,7 @@ describe("CodeTui", () => {
       await harness.drawn("@pkgs/cli/code/CodeTuiFiles.ts", 5_000);
       await harness.press("\t");
       await harness.drawn("› read @pkgs/cli/code/CodeTuiFiles.ts");
-      await removeOnceReleased(root);
+      await TestFolders.remove(root);
     },
     { timeout: 10_000, retry: 1 },
   );

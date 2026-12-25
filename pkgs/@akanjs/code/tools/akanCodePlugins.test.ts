@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { makeCliTempWorkspace, tempRoots, TestFolders, writeText } from "@akanjs/devkit/test/testHelpers";
 import { akanCodeModel } from "../agent/akanCodeModel";
 import { CodeAgent, type CodeAgentOptions } from "../agent/CodeAgent";
 import { SubagentPool } from "../agent/SubagentPool";
@@ -35,7 +35,7 @@ beforeAll(() => {
 afterAll(() => {
   if (realCodeHome === undefined) delete process.env.AKAN_CODE_HOME;
   else process.env.AKAN_CODE_HOME = realCodeHome;
-  rmSync(codeHome, { recursive: true, force: true });
+  TestFolders.removeNow(codeHome);
 });
 
 const approved = (root: string) => {

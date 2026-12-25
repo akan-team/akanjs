@@ -1,13 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { MigrateJobs, type MigrateProcessOutput } from "./migrateJobs";
 import { OpsJobs } from "./opsJobs";
 import { OpsRoute } from "./opsRoute";
 
 const root = mkdtempSync(path.join(tmpdir(), "akan-migrate-jobs-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => TestFolders.removeNow(root));
 
 const planHash = "a".repeat(64);
 const answered = (stdout: string, code = 0, stderr = ""): MigrateProcessOutput => ({ code, stdout, stderr });

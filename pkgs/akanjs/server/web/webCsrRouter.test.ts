@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { HttpPeer } from "../../signal/httpPeer";
+import { TestFolders } from "../../test/testFolders";
 import { ROUTE_SEED_INDEX_JSON } from "../artifact";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { defaultAkanImageConfig } from "../imageConfig";
@@ -74,7 +75,7 @@ describe("WebCsrRouter", () => {
 
   afterAll(async () => {
     await server?.stop(true);
-    await rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
   });
 
   test("answers every page path with the built document, under a nonce of the response", async () => {

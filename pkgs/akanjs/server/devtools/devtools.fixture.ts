@@ -1,7 +1,8 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BackendEnv } from "akanjs/base";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import type { DiLifecycle } from "../di/diLifecycle";
@@ -74,7 +75,7 @@ export class DevtoolsFixture {
 
   async destroy() {
     await this.lifecycle.destroyAll();
-    await rm(this.#workspaceRoot, { recursive: true, force: true });
+    await TestFolders.remove(this.#workspaceRoot);
   }
 }
 

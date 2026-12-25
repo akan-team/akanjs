@@ -1,16 +1,17 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable, type Transform } from "node:stream";
 import { buffer } from "node:stream/consumers";
+import { TestFolders } from "../../test/testFolders";
 import { AgeEncryption } from "./ageEncryption";
 import { AgeEncryptionError } from "./ageEncryptionError";
 
 const ageBin = process.env.AKAN_TEST_AGE_BIN;
 const root = mkdtempSync(path.join(tmpdir(), "akan-age-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => TestFolders.removeNow(root));
 
 const run = async (transform: Transform, input: Buffer, pieceSize = 7_777) => {
   const pieces: Buffer[] = [];

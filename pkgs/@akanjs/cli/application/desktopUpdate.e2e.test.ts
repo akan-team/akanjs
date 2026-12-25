@@ -3,6 +3,7 @@ import { createPublicKey, generateKeyPairSync } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 
 //? Builds an app of its own with updates on and seven releases of it, then runs each release on trial in this OS's
 //? desktop shell: AKAN_DESKTOP_E2E=1 turns it on, and AKAN_DESKTOP_E2E_BUILD=0 reuses the last builds.
@@ -116,7 +117,7 @@ class TrialSource {
   }
 
   static remove() {
-    rmSync(appDir, { recursive: true, force: true });
+    TestFolders.removeNow(appDir);
   }
 
   async write() {
@@ -288,7 +289,7 @@ class TrialApp {
 
   //? A download's sync(1) on Linux waits for every dirty page on the machine: drained here, the builds' are not in it.
   static async installFirst() {
-    rmSync(TrialApp.#data, { recursive: true, force: true });
+    TestFolders.removeNow(TrialApp.#data);
     rmSync(path.dirname(TrialApp.#installed), { recursive: true, force: true });
     cpSync(TrialApp.#first, TrialApp.#installed, { recursive: true });
     if (platform === "linux") await Bun.spawn(["sync"]).exited;
@@ -331,7 +332,7 @@ describe.skipIf(!enabled)("a desktop release on trial (build-desktop, publish-up
       feed = new UpdateFeed(TrialApp.feedPort());
       return;
     }
-    rmSync(distDir, { recursive: true, force: true });
+    TestFolders.removeNow(distDir);
     mkdirSync(keptDir, { recursive: true });
     feed = new UpdateFeed(0);
     const source = new TrialSource(feed.url);

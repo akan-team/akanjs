@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { AKAN_RSC_PREFETCH_HEADER } from "../shared/routeState";
 import { createRscNavigationStreamResponse } from "../web/rscResponse";
@@ -54,7 +55,7 @@ const withPrefetchWorker = async (run: (worker: PrefetchWorker) => Promise<void>
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   }
 };
 

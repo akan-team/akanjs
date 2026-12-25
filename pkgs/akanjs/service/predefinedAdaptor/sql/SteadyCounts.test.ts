@@ -1,8 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../../test/testFolders";
 import { SteadyCounts } from "./SteadyCounts";
 
 const countSql = `SELECT count(*) AS "count" FROM "probe" WHERE "n" >= ?`;
@@ -40,7 +41,7 @@ describe("SteadyCounts", () => {
   afterEach(async () => {
     db.close();
     other.close();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
   });
 
   test("answers from the last count while nothing is written, and each set of params from its own", async () => {

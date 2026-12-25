@@ -3,7 +3,7 @@ import { cp, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Executor, WorkspaceExecutor } from "../executors";
-import { isolateEnv, tempDirs, writeText as write } from "../test/testHelpers";
+import { isolateEnv, tempDirs, TestFolders, writeText as write } from "../test/testHelpers";
 import { FileSys } from "../util/fileSys";
 import { Subspace } from "./subspace";
 import { SubspaceClone } from "./subspaceClone";
@@ -79,7 +79,7 @@ const seedBare = async () => {
 };
 let pushedRoot = "";
 afterAll(async () => {
-  for (const dir of [seedDir, pushedRoot]) if (dir) await rm(dir, { recursive: true, force: true });
+  for (const dir of [seedDir, pushedRoot]) if (dir) await TestFolders.remove(dir);
 });
 
 const makeMirror = async (servedApp: string, privateApp: string, libName: string, inRoot?: string) => {

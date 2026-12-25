@@ -2,6 +2,7 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testFolders";
 
 const actualFs = { ...fsPromises };
 let holdNextSocketRemoval: PromiseWithResolvers<void> | null = null;
@@ -25,7 +26,7 @@ const roots: string[] = [];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => actualFs.rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 test("a stop that lands while a crashed replica's socket is removed leaves the replica down", async () => {

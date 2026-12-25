@@ -5,6 +5,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { Logger, type LogRecord } from "akanjs/common";
 import { type ErrorReportContext, ErrorReporting } from "../../signal/errorReporting";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { ForwardedError } from "../shared/forwardedError";
 import { RscWorker } from "./rscWorkerHost";
@@ -132,7 +133,7 @@ const startWorker = async (overrides: Partial<Record<EnvKey, string>> = {}) => {
   cleanups.push(async () => {
     rsc.kill();
     const exited = () => fs.readdirSync(path.join(dir, "spawned")).every((pid) => !isRunning(Number(pid)));
-    await until(exited, "the stub workers' exit").finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+    await until(exited, "the stub workers' exit").finally(() => TestFolders.removeNow(dir));
   });
   await rsc.ready;
   const echoed = () =>

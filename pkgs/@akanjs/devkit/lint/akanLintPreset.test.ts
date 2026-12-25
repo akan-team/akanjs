@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { TestFolders } from "../test/testHelpers";
 import { akan } from "./index";
 import { akanLintPlugin } from "./plugin";
 import { akanRuleScopes } from "./preset/akanRuleScopes";
@@ -504,7 +505,7 @@ export const check = async (value: number) => {
 const tempRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), "akan-lint-preset-")));
 
 afterAll(async () => {
-  await rm(tempRoot, { recursive: true, force: true });
+  await TestFolders.remove(tempRoot);
 });
 
 const presetImport = `import { akan } from "@akanjs/devkit/lint";`;

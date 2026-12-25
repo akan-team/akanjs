@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BackendEnv, dayjs, getEnv, ID, ImageResult } from "akanjs/base";
@@ -31,6 +31,7 @@ import { serverSignal } from "../../signal/serverSignal";
 import type { SignalContext } from "../../signal/signalContext";
 import { ServiceSignal, SignalRegistry } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { DiLifecycle } from "../di/diLifecycle";
@@ -269,7 +270,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await di?.destroyAll();
-  if (tmp) await rm(tmp, { recursive: true, force: true });
+  if (tmp) await TestFolders.remove(tmp);
 });
 
 const mcp = () =>
