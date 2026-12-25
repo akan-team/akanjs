@@ -248,14 +248,14 @@ export default rootLayout()
               {l.trans({
                 en: (
                   <span>
-                    With <code>documents</code>, people open files with your app: from <em>Open with</em>, by a double
-                    click, or from another app. A file opens the same <code>page</code>.
+                    With <code>native.incoming.documents</code>, people open files with your app: from{" "}
+                    <em>Open with</em>, by a double click, or from another app. A file opens the same <code>page</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>documents</code>에 적은 파일은 <em>다음으로 열기</em>, 더블 클릭, 다른 앱에서 이 앱으로 열 수
-                    있습니다. 파일을 열면 같은 <code>page</code>가 열립니다.
+                    <code>native.incoming.documents</code>에 적은 파일은 <em>다음으로 열기</em>, 더블 클릭, 다른 앱에서
+                    이 앱으로 열 수 있습니다. 파일을 열면 같은 <code>page</code>가 열립니다.
                   </span>
                 ),
               })}

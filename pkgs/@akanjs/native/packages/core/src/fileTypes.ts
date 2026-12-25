@@ -2,7 +2,7 @@
 
 import { MIME } from "./contract.ts";
 
-/** @internal */
+/** A file type of `native.incoming.documents` as the running app reads it. */
 export interface FileType {
   /** What the system calls such a file. */
   name: string;

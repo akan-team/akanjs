@@ -273,6 +273,7 @@ export interface AppFeatures {
     widgets: boolean;
     liveActivities: boolean;
     incoming?: boolean;
+    documents?: boolean;
 }
 
 /** @internal */
@@ -342,6 +343,15 @@ export interface DmgConfig {
 
 export interface IncomingConfig {
     share?: IncomingShareConfig;
+    documents?: IncomingDocumentConfig[];
+}
+
+export interface IncomingDocumentConfig {
+    name: string;
+    mime: string;
+    extensions?: string[];
+    role?: "owner" | "viewer";
+    uti?: string;
 }
 
 export interface IncomingShareConfig {

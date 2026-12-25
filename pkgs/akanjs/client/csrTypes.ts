@@ -242,7 +242,7 @@ export interface WebAppManifestFileHandler {
   /** The page that opens; `useIncoming()` lists the files there. */
   action: string;
   /** The endings, with their dot, by MIME type. */
-  accept: { [mime: string]: string[] };
+  accept: { [mime: string]: string | string[] };
   [key: string]: unknown;
 }
 export interface WebAppManifest {
