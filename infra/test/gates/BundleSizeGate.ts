@@ -4,7 +4,7 @@ import type { Gate, GateRow, Measurements } from "./gate";
 
 /**
  * The bytes a built app ships, per entry and per group of files whose names carry a hash, and what one page loads
- * first. A rise past the larger of 1% and 4KB fails, or past one file more a page; the slack absorbs a version string
+ * first and opens by itself after. A rise past the larger of 1% and 4KB fails, or past one file more a page; the slack absorbs a version string
  * or a renamed chunk, not a dependency pulled into the image.
  */
 export class BundleSizeGate implements Gate {
@@ -84,14 +84,17 @@ export class BundleSizeGate implements Gate {
   }
 
   async #pageLoads(): Promise<Measurements> {
-    const { files, routes } = (await Bun.file(this.#routeFiles).json()) as {
+    const { files, routes, opened } = (await Bun.file(this.#routeFiles).json()) as {
       files: { servedBytes: number }[];
       routes: Record<string, number[]>;
+      opened: Record<string, number[]>;
     };
     const pages = Object.values(routes);
     const inOrder = (values: number[]) => values.toSorted((a, b) => a - b);
+    const bytesOf = (held: number[]) => held.reduce((sum, file) => sum + (files[file]?.servedBytes ?? 0), 0);
     const counts = inOrder(pages.map((held) => held.length));
-    const bytes = inOrder(pages.map((held) => held.reduce((sum, file) => sum + (files[file]?.servedBytes ?? 0), 0)));
+    const bytes = inOrder(pages.map(bytesOf));
+    const openedBytes = inOrder(Object.keys(routes).map((route) => bytesOf(opened[route] ?? [])));
     const middle = Math.floor(pages.length / 2);
     const { median, most } = BundleSizeGate.#fileCounts;
     return {
@@ -99,6 +102,8 @@ export class BundleSizeGate implements Gate {
       [most]: counts.at(-1) ?? 0,
       "page JS (median)": bytes[middle] ?? 0,
       "page JS (most)": bytes.at(-1) ?? 0,
+      "page opens (median)": openedBytes[middle] ?? 0,
+      "page opens (most)": openedBytes.at(-1) ?? 0,
     };
   }
 

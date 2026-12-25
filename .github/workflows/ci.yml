@@ -85,7 +85,7 @@ jobs:
         run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor ./infra/test/builtApp && bun run audit:deps
       - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
@@ -424,8 +424,14 @@ jobs:
       - name: Start the build and ask it for two pages
         if: ${{ !cancelled() }}
         run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
+      - name: The scripts a browser fetches on minimal are the ones the build lists
+        if: ${{ !cancelled() }}
+        run: bun infra/test/runPageScripts.ts minimal /en/explore
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: The same for two pages of akan
+        if: ${{ !cancelled() }}
+        run: bun infra/test/runPageScripts.ts akan /en/docs/arch/overview /en/references/ui/core
       - name: Browser floor
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor
