@@ -86,6 +86,14 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     return proc;
   };
   const ended = { said: ["run 1", "tidied", "exit 0"], job: { status: "pending", attempts: 0 } };
+  //? Windows ends what Bun started as soon as the process that started it is gone (a job object), so nobody is left to
+  //? put the job back: it runs again, or fails as stalled, once its lease is over.
+  const parentKilled = async ({ said, job }: Pick<Awaited<ReturnType<typeof place>>, "said" | "job">) => {
+    if (hasPosixSignals()) await until(async () => (await said()).includes("exit 0"), 4_000);
+    else await Bun.sleep(1_000);
+    const lost = { said: ["run 1"], job: { status: "running", attempts: 1 } };
+    expect({ said: await said(), job: job() }).toEqual(hasPosixSignals() ? ended : lost);
+  };
   //? On Windows a signal runs no handler, so there a gateway stops at the loss of its host, and a host when told to.
   const parent = hasPosixSignals() ? undefined : () => undefined;
   const gatewayOver = async ({ env, said }: Awaited<ReturnType<typeof place>>, ms: { own: string; wait: string }) => {
@@ -124,20 +132,20 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
     expect({ said: await server.said(), job: server.job() }).toEqual(ended);
   }, 60_000);
 
-  test("behind a gateway that ends at once, as it does at any signal on Windows", async () => {
+  test("behind a gateway that is killed, except on Windows", async () => {
     const server = await place();
     const gateway = await gatewayOver(server, { own: "1600", wait: "1500" });
     gateway.kill("SIGKILL");
-    await until(async () => (await server.said()).includes("exit 0"), 4_000);
-    expect({ said: await server.said(), job: server.job() }).toEqual(ended);
+    await gateway.exited;
+    await parentKilled(server);
   }, 60_000);
 
-  test("in a host that ends at once, as it does at any signal on Windows", async () => {
+  test("in a host that is killed, except on Windows", async () => {
     const app = await place();
     const { host } = await hostOver(app, { AKAN_SHUTDOWN_TIMEOUT_MS: "1600" });
     host.kill("SIGKILL");
-    await until(async () => (await app.said()).includes("exit 0"), 4_000);
-    expect({ said: await app.said(), job: app.job() }).toEqual(ended);
+    await host.exited;
+    await parentKilled(app);
   }, 60_000);
 
   test.each([["answers nobody any more"], ["still answers a caller when its time for that is up"]])(
