@@ -194,7 +194,8 @@ export class AdminNoti extends adapt("adminNoti" as const, ({ use, env, plug, me
 
 Conventions that hold for both adapter shapes (A and D):
 
-- Route every remote call through one private `#api<T>(path, init?)` with `signal: AbortSignal.timeout(20_000)`.
+- Route every remote call through one private `#api<T>(path, init?)` with `signal: AbortSignal.timeout(20_000)`, inside
+  `outsideCall("<service>", …)` of `akanjs/server`, which traces and counts it; throw in there for a non-2xx.
 - Paginate with `for (let page = 1; ; page += 1)` broken by `if (pageItems.length < 100) break;`.
 - Resolve secrets as `process.env.X ?? options.x ?? deterministicGenerator(...)` **inside a function**, never at
   module scope.

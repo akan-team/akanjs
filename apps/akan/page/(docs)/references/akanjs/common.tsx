@@ -328,6 +328,14 @@ export default page()
           ko: "이보다 오래 걸리는 요청을 중단하며, 없으면 제한이 없고 호출에서 준 `timeout`이 우선합니다.",
         }),
       },
+      {
+        key: "name",
+        type: "string",
+        desc: l.trans({
+          en: "A fixed word for the service. On the server its calls then show in traces and metrics.",
+          ko: "서비스를 부르는 고정된 단어입니다. 서버에서 한 호출이 trace와 metrics에 나타납니다.",
+        }),
+      },
     ];
 
     const restMethodRows = [
@@ -972,6 +980,7 @@ const api = new RestClient({
   baseUrl: "https://api.example.com",
   headers: { "X-Client": "myapp" },
   timeout: 20_000,
+  name: "example",
 });
 
 const user = await api.get<{ id: string; name: string }>("/users/1");

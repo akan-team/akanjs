@@ -1442,6 +1442,13 @@ export interface OAuthTokenSuccess {
 
 export type OAuthTokenTypeHint = "access_token" | "refresh_token";
 
+export interface OutsideCallOptions<T> {
+    outcomeOfAnswer?: (answer: T) => OutsideOutcome;
+    outcomeOfError?: (error: unknown) => OutsideOutcome | undefined;
+}
+
+export type OutsideOutcome = "canceled" | "failed" | "ok" | "timeout";
+
 export interface PagesBundlePayload {
     bundlePath: string;
     buildId: number;
@@ -1929,6 +1936,8 @@ export declare const migrationActions: readonly [
     "indexes",
     "prune-indexes"
 ];
+
+export declare const outsideCall: <T>(service: string, call: () => Promise<T>, { outcomeOfAnswer, outcomeOfError }?: OutsideCallOptions<T>) => Promise<T>;
 
 export declare const resolveWebConfig: (web: Partial<AkanWebConfig> | undefined) => AkanWebConfig;
 

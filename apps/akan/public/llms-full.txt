@@ -1651,7 +1651,7 @@ The same import also carries route-convention helpers and wire contracts that th
 
 Logger
 
-[Cut here. 96 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
+[Cut here. 97 more lines and 8 code samples at /llms/pages/references/akanjs/common.md]
 
 ## akanjs/constant
 
@@ -1941,6 +1941,8 @@ Exports
 
 - migration: Declares a data migration in `script/migration/`, which `akan migrate` runs.
 
+- outsideCall: Runs a call to another service and shows its time in the trace and in the metrics.
+
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
 Where It Is Imported
@@ -1961,9 +1963,7 @@ AkanApp
 
 `AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
-A whole `main.ts`:
-
-[Cut here. 211 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
+[Cut here. 212 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
 
 ## akanjs/signal
 
@@ -7071,7 +7071,7 @@ What it answers
 
 Words used on this page
 
-[Cut here. 142 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
+[Cut here. 143 more lines and 12 code samples at /llms/pages/cheatsheet/observability/metrics.md]
 
 ## Caching
 

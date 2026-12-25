@@ -57,6 +57,8 @@ Exports
 
 - migration: Declares a data migration in `script/migration/`, which `akan migrate` runs.
 
+- outsideCall: Runs a call to another service and shows its time in the trace and in the metrics.
+
 - Everything else: Build-artifact types and console, OAuth, sitemap and metrics helpers the framework and CLI use.
 
 Where It Is Imported

@@ -3,6 +3,7 @@ import type { AkanIpcMessage, AkanMetricFamily, AkanMetricsReport, AkanStatement
 import type { AkanServer } from "./akanServer";
 import { MetricMerge } from "./metrics/metricMerge";
 import { metricRegistry } from "./metrics/metricRegistry";
+import "./metrics/outsideCall";
 import { setPubsubGauges } from "./metrics/pubsubGauges";
 import { RuntimeFamilies } from "./metrics/runtimeFamilies";
 import { statementMetrics } from "./metrics/statementMetrics";
