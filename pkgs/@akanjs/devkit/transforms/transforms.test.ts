@@ -78,6 +78,24 @@ describe("transformUseClient", () => {
   });
 });
 
+describe('a "use client" module that does not parse', () => {
+  test("is named in the error by its own path, with one mistake or several", () => {
+    const failureOf = (source: string) => {
+      try {
+        scanUseClientExports(source, "/repo/apps/demo/ui/Counter.tsx", "/repo");
+      } catch (error) {
+        return ApplicationBuildReporter.formatError(error, "/repo");
+      }
+      return null;
+    };
+    const one = '"use client";\nexport const Counter = () => {\n  return ((<b>1</b>);\n};\n';
+    expect(failureOf(one)).toBe('Expected ")" but found ";" (apps/demo/ui/Counter.tsx:3:21)');
+    const several = failureOf(`${one}const a = b c;\nconst d == 1;\n`);
+    expect(several).toContain("(apps/demo/ui/Counter.tsx:5:13)");
+    expect(several).not.toContain("input.tsx");
+  });
+});
+
 describe('export * in a "use client" module', () => {
   test("is refused with the file, the specifier and the fix, since the server would see none of its names", () => {
     const source = [
