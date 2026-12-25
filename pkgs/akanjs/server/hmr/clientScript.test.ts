@@ -642,6 +642,28 @@ describe("HMR_CLIENT_SCRIPT", () => {
     expect(hmr.label()).toBe("Build failed: css");
   });
 
+  test("a render error of another page is not shown, and one of this page goes with its build's recovery or the page", () => {
+    const hmr = createHmrHarness();
+    hmr.ws.sendMessage({ type: "error", message: "elsewhere", path: "/en/other" });
+    expect(hmr.overlay()).toBeNull();
+
+    for (const phase of ["pages", "ssr", "route"]) {
+      hmr.ws.sendMessage({ type: "error", message: "render broke", path: "/" });
+      expect(hmr.label()).toBe("Build failed: build");
+      hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 4, phase: "css" });
+      expect(hmr.status()).toBe("error");
+      hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 4, phase });
+      expect(hmr.label()).toBe("Build recovered");
+    }
+
+    hmr.ws.sendMessage({ type: "error", message: "render broke", path: "/" });
+    const navigate = hmr.self.__AKAN_DEV_SYNC_NAVIGATION__ as (href: string, kind?: string) => void;
+    navigate("/?page=2");
+    expect(hmr.overlay()?.getAttribute("data-show")).toBe("true");
+    navigate("/en/other");
+    expect(hmr.overlay()?.getAttribute("data-show")).toBe("false");
+  });
+
   test("a page an error emptied reloads onto the next save, a client patch or a refresh alike", async () => {
     const saves = [
       { type: "ssr-update", generation: 3, url: "/_akan/ssr-dev/patch-3.js" },

@@ -213,7 +213,7 @@ export class WebRouteContext {
     const message = err instanceof Error ? err.message : String(err);
     this.logger.error(`[SSR] render failed scope=${scope}: ${message}`);
     PageFailure.answered(err, route);
-    this.#hub()?.broadcast({ type: "error", message });
+    this.#hub()?.broadcast({ type: "error", message, path: new URL(req.url).pathname });
     return createSystemPageResponse({
       kind: "error",
       method: req.method,
@@ -228,12 +228,13 @@ export class WebRouteContext {
   }
 
   //? Without a `route` nothing was thrown here: the worker's render answered 5xx and sent the reporter its error.
-  rscErrorResponse(scope: string, err: unknown, route?: string): Response {
+  rscErrorResponse(req: Request, scope: string, err: unknown, route?: string): Response {
     if (WebRouteContext.#isExpectedRequestAbort(err)) return WebRouteContext.#clientClosedResponse();
     const message = err instanceof Error ? err.message : String(err);
     this.logger.error(`[SSR] render failed scope=${scope}: ${message}`);
     if (route !== undefined) PageFailure.answered(err, route);
-    this.#hub()?.broadcast({ type: "error", message });
+    const asked = new URL(req.url).searchParams.get("url");
+    this.#hub()?.broadcast({ type: "error", message, path: URL.parse(asked ?? "", "http://localhost")?.pathname });
     return new Response("Internal Server Error", {
       status: 500,
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },

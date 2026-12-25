@@ -63,7 +63,8 @@ export type HmrMessage =
       message?: string;
       files?: number;
     }
-  | { type: "error"; message: string };
+  /** A page that failed to render, at `path` as the browser asked for it. */
+  | { type: "error"; message: string; path?: string };
 
 export interface HmrClientReport {
   type: "client-report";

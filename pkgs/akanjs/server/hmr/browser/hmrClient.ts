@@ -21,6 +21,8 @@ interface TracedMessage {
 //* A classic inline script that runs before any module script. swapCss must drop both the SSR <link> and the CSR
 //* artifact's inline <style data-akan-css="active">, or every CSS save leaves two sheets.
 export class HmrClient {
+  //? A render error names no phase: the build of any part of the page going green again may be its fix.
+  static readonly #pagePhases = new Set<string>(["pages", "ssr", "route"]);
   readonly #syncNavigation: boolean;
   readonly #syncNavigationClientId = Math.random().toString(36).slice(2) + Date.now().toString(36);
   readonly #client: HmrClientKind;
@@ -58,7 +60,10 @@ export class HmrClient {
   }
 
   #start() {
-    hmrHost().__AKAN_DEV_SYNC_NAVIGATION__ = (href, kind) => this.#sendSyncNavigation(href, kind);
+    hmrHost().__AKAN_DEV_SYNC_NAVIGATION__ = (href, kind) => {
+      if (new URL(href, location.origin).pathname !== location.pathname) this.#overlay.forgetRenderError();
+      this.#sendSyncNavigation(href, kind);
+    };
     hmrHost().__AKAN_DEV_RELOAD__ = () => void reloadOnceServed();
     if (!this.#systemPage) this.#reports.listen();
     this.#refresh.installStubs();
@@ -138,10 +143,14 @@ export class HmrClient {
         generation: typeof msg.generation === "number" ? msg.generation : Number.MAX_SAFE_INTEGER,
         files: 0,
       });
-    else if (msg.type === "error") {
-      console.error("[akan-hmr]", msg.message);
-      this.#overlay.showBuildError({ phase: "build", generation: 0, message: msg.message, files: 0 });
-    }
+    else if (msg.type === "error") this.#onRenderError(msg);
+  }
+
+  //? Told to every tab: the failure of another page says nothing about the one this tab shows.
+  #onRenderError(msg: HmrMessageOf<"error">) {
+    if (msg.path !== undefined && msg.path !== location.pathname) return;
+    console.error("[akan-hmr]", msg.message);
+    this.#overlay.showBuildError({ phase: "build", generation: 0, message: msg.message, files: 0 });
   }
 
   #onHello(msg: HmrMessageOf<"hello">) {
@@ -242,7 +251,9 @@ export class HmrClient {
       this.#reloadForUpdate("the build that failed to render this page recovered");
       return;
     }
-    if (msg.status === "ok") this.#overlay.clearBuildError(msg);
+    if (msg.status !== "ok") return;
+    this.#overlay.clearBuildError(msg);
+    if (HmrClient.#pagePhases.has(msg.phase)) this.#overlay.clearRenderError();
   }
 
   #reloadForUpdate(reason: string) {
