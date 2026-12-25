@@ -1981,7 +1981,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     dropFailed(name: string, id: string): Promise<boolean>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
-    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
+    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }
 
@@ -3096,8 +3096,6 @@ declare class RedisLink {
 }
 
 type ReportedJob = AkanJob & {
-    timestamp: number;
-    processedOn?: null | number;
     finishedOn?: null | number;
     stalledCounter?: number;
     stacktrace?: null | string[];
@@ -3315,6 +3313,7 @@ interface WireMessage {
 
 type WorkerLike = AkanWorker & BullEmitter & {
     readonly client: Promise<Redis>;
+    on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 
