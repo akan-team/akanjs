@@ -1,4 +1,5 @@
 import type { Options, PostgresType, Sql } from "postgres";
+import { CallEnd } from "../../../callEnd";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { PostgresFailure } from "./postgresFailure";
 import { PostgresGate } from "./postgresGate";
@@ -114,7 +115,7 @@ export class PostgresPool {
     const { alone = false, writes = alone } = asks;
     for (;;) {
       if (writes && this.#stall) throw PostgresFailure.unwritable(this.#stall);
-      const entering = this.#gate.enter();
+      const entering = this.#gate.enter(CallEnd.signal);
       if (entering) await entering;
       const { promise: failed, reject: fail } = Promise.withResolvers<never>();
       const slot = this.#take(alone, fail) ?? (await this.#queue({ alone, writes, fail }));
