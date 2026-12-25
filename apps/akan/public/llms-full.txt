@@ -1805,7 +1805,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 156 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -3828,7 +3828,7 @@ Term
 
 - query-level write: One UPDATE over every match. Fast, but no hook runs.
 
-[Cut here. 213 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
+[Cut here. 214 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
 
 ## Overview
 
@@ -3912,7 +3912,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 184 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 
@@ -4822,7 +4822,7 @@ Term
 
 - `akan/*` rule: A lint rule written for Akan, shipped in `@akanjs/devkit/lint`. There are 35.
 
-[Cut here. 153 more lines and 10 code samples at /llms/pages/conventions/workspace/lint.md]
+[Cut here. 154 more lines and 10 code samples at /llms/pages/conventions/workspace/lint.md]
 
 ## Structure
 

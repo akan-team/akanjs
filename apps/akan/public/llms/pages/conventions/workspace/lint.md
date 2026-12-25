@@ -396,6 +396,8 @@ Write instead
 
 - `akan.server.start` — A server that would not start: two indexes of one name, a cycle of services, a module no one mounts. — The change its message asks for, in the file it names.
 
+- `akan.server.long-index` — A warning, in an app with `cluster` mode: an indexed `String` that nothing keeps short enough for Postgres. — The `maxlength` its message names.
+
 ### Suppressing A Rule
 
 Sometimes a fixed colour is right: an OS-chrome mockup, a data-visualization scale, a vendor's brand. Suppress that one spot, and always write the reason.

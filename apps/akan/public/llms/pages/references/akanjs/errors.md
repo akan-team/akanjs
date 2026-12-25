@@ -97,6 +97,8 @@ What the caller does
 
 - duplicateKey: A write repeats a value a `unique` index allows once. `data.field` names the field. — Ask for another value. Its `error` is `base.error.duplicate`, which already names the field.
 
+- valueTooLong: An indexed text is longer than Postgres takes, about 870 letters. `data.field` names the field. — Ask for a shorter text, and give the field a `maxlength`. SQLite never refuses one.
+
 - invalidFilter: A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter. — Send the arguments the filter declares.
 
 - unstorableValue: A value to store holds a string with U+0000 (NUL), which no database mode stores. — Remove the NUL character from the text before sending it.
@@ -180,6 +182,8 @@ by status
 - base.error.invalidField: {field} has an invalid value.
 
 - base.error.duplicate: {field} is already in use.
+
+- base.error.tooLong: {field} is too long.
 
 - base.error.documentNotFound: The requested item does not exist.
 
