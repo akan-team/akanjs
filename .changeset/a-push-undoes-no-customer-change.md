@@ -17,7 +17,8 @@ lacks it is refused and told how to get it: `git fetch --unshallow`, or `fetch-d
 applies the rest when some files conflict; it exits 1 while there is a conflict to settle, and names the files it leaves
 alone. `akan subspace diff` shows the content of such files as well.
 
-On Windows, a push keeps file names outside ASCII, which arrived garbled, and the line ends of a file stored with CRLF.
+A push no longer uses the system's `tar`. On Windows it keeps file names outside ASCII, which arrived garbled, the line
+ends of a file stored with CRLF, and the executable bit. A file with git's `export-subst` attribute ships as it is stored.
 
 In the full-screen view of `akan start`, `r` no longer makes the session lose the app, and "errors only" shows the errors
 the app itself logs. An interrupted `akan preview` stops the dev server it started. `akan start` says when another server

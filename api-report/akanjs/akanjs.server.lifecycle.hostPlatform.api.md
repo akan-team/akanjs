@@ -4,9 +4,6 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 
 ```ts
 /** @internal */
-export declare const gitTarOptions: (platform?: NodeJS.Platform) => string[];
-
-/** @internal */
 export declare const hasPosixSignals: (platform?: NodeJS.Platform) => boolean;
 
 /** @internal */
