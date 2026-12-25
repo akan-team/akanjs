@@ -211,7 +211,7 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
     });
 
     test("an update of the newest match reaches that row alone", async () => {
-      for (const query of [{ nextAt: q.lte(30) }, { nextAt: q.gte(0) }]) {
+      for (const query of [{ nextAt: q.lte(30) }, { nextAt: q.gte(0) }, { owner: "u7" }, { note: q.ne("n2") }]) {
         const newest = await store.exists(query);
         await store.updateOneByQuery(query, { note: "claimed" });
         expect(await store.findIds({ note: "claimed" })).toEqual([newest ?? ""]);
@@ -219,13 +219,23 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
       }
     });
 
+    test("an update of the newest match reads the index that holds its filter in order", async () => {
+      const sent = await sentQueries(driver, async () => await store.updateOneByQuery({ owner: "u7" }, { dueAt: 1 }));
+      expect(sent).toHaveLength(1);
+      expect(sent[0].sql.includes(`ORDER BY "removedAt"`)).toBe(kind === "postgres");
+    });
+
     test("a filter one index is known to serve best is read by its one statement", async () => {
       const id = idOf(1);
       const single: [DocumentQuery | undefined, FindManyOptions?][] = [
         [undefined, { limit: 20 }],
         [{ owner: "u7" }, { sort: latest, limit: 20 }],
-        [{ note: "n1" }, { sort: latest, limit: 20 }],
-        [{ note: q.contains("1") }, { sort: latest, limit: 20 }],
+        [{ note: "n1" }, { sort: { note: 1 }, limit: 20 }],
+        [
+          { note: "n1", owner: "u7" },
+          { sort: latest, limit: 20 },
+        ],
+        [{ note: q.contains("1") }, { sort: latest }],
         [{ id: q.oneOf([id, idOf(2)]), nextAt: q.gte(0) }, { sort: latest }],
         [
           { code: "c7", nextAt: q.gte(0) },
@@ -246,6 +256,27 @@ const describeDriver = (kind: SqlDriverKind, storage: string, options: SqlDriver
         const sent = await sentQueries(driver, async () => await store.find(query, page));
         expect([query, page, sent.length]).toEqual([query, page, 1]);
       }
+    });
+
+    const unserved: [name: string, query: DocumentQuery, isSoon: boolean][] = [
+      ["a condition many rows meet", { note: "n1" }, true],
+      ["a part of a text", { note: q.contains("1") }, true],
+      ["a value few rows leave out", { note: q.ne("n2") }, true],
+      ["either of two, one of them without an index", q.any({ owner: "u7" }, { note: "n1" }), true],
+      ["a condition only older rows meet", { note: q.contains("n"), code: q.contains("c1") }, false],
+      ["a condition no row meets", { note: "none" }, false],
+    ];
+    test.each(unserved)("%s, answered by no index, is looked for along the sort", async (_, query, isSoon) => {
+      const page = { sort: latest, limit: 20 };
+      const sent = await sentQueries(driver, async () => await store.find(query, page));
+      if (kind === "sqlite") return expect(sent).toHaveLength(1);
+      expect(sent).toHaveLength(2);
+      //? Led by `removedAt` the planner may walk the index of the sort, and does on a table that is not this small.
+      expect(sent[1].sql.includes(`ORDER BY "removedAt"`)).toBe(isSoon);
+      for (const skip of [0, 20, 120, 400])
+        expect(await store.findIds(query, { ...page, skip })).toEqual(
+          await unraced(async () => await store.findIds(query, { ...page, skip })),
+        );
     });
 
     if (kind === "postgres") {
