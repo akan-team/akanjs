@@ -31,7 +31,7 @@ const sources: Record<BackgroundKind, string> = { push: "push", transfer: "trans
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;
 
-export const background = Object.assign(define, {
+export const background = /* @__PURE__ */ Object.assign(define, {
   /** Whether this app can be woken for `kind` on this device. A browser never is. */
   isSupported: (kind: BackgroundKind) => {
     const { background: page, [sources[kind]]: source } = shellBoot()?.plugins ?? {};
