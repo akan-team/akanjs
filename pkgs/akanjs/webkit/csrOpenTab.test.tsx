@@ -23,6 +23,7 @@ let navigation: { type: string; serverTiming: { name: string; description: strin
 let client: typeof import("akanjs/client");
 let CSR: typeof import("../ui/System/CSR").CSR;
 let bootCsr: typeof import("./bootCsr").bootCsr;
+let CsrPageErrors: typeof import("./CsrPageErrors").CsrPageErrors;
 
 class ResourceObserver {
   observe() {}
@@ -54,6 +55,7 @@ beforeAll(async () => {
   } as never);
   ({ CSR } = await import("../ui/System/CSR"));
   ({ bootCsr } = await import("./bootCsr"));
+  ({ CsrPageErrors } = await import("./CsrPageErrors"));
 });
 
 beforeEach(() => {
@@ -290,8 +292,12 @@ describe("an app whose package was upgraded while it runs", () => {
 
   test("keeps the plain notice while the app's own files are the ones it started with", async () => {
     const relaunched = install();
+    const told = spyOn(CsrPageErrors, "shown");
+    restorers.push(() => told.mockRestore());
     await openTab({ "./board.tsx": missing("board-old", [], webkitGone) }, "/en/board");
     await shows(notice);
+    //? React runs this effect after the notice is on screen: left out, the next test's page reports it as its own.
+    await until(() => told.mock.calls.length > 0, 3_000, 10);
     expect(restart()?.textContent).toBe("base.retry");
     expect([relaunched, loadedAgainAt]).toEqual([[], []]);
   });

@@ -50,5 +50,5 @@ export const useShownFailure = (failure: LayerFailure | null | undefined, activi
   useEffect(() => {
     if (shown && isInFront) CsrPageErrors.shown(shown.error);
   }, [shown, isInFront]);
-  return shown ? { error: shown.error, needsRestart: isTold && !!told?.needsRestart } : null;
+  return shown ? { error: shown.error, onRestart: isTold && told?.needsRestart ? AppRestart.now : undefined } : null;
 };
