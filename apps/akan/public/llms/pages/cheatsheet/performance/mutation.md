@@ -131,7 +131,7 @@ Part of the call
 
 In the new row
 
-- { key: "daily-visits" } — Plain values in the filter are copied in. Conditions such as `q.oneOf()` are not.
+- { key: "daily-visits" } — Values the filter compares with are copied in, also by `q.eq()`. Conditions such as `q.oneOf()` are not.
 
 - total: inc(1) — Operators apply to an empty value, so `total` starts at 1.
 

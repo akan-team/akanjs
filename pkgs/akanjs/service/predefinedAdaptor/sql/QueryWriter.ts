@@ -13,8 +13,10 @@ import {
   isDocumentQueryNode,
   isDocumentUpdateNode,
   resolveDocumentUpdate,
+  sanitizeJson,
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { FilterParts } from "./FilterParts";
 import type { ListReferee } from "./ListRace";
 import type { MemberReads } from "./members/MemberReads";
 import type { QueryScope } from "./QueryScope";
@@ -88,7 +90,7 @@ export class QueryWriter {
         await this.#lockUpsert(query);
         if (await isUpdated()) return updated;
       }
-      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#extractInsertBase(query), resolved), {
+      const inserted = await this.#store.create(this.#applyInsertUpdate(this.#insertBaseOf(query), resolved), {
         runSaveHooks: false,
       });
       return { acknowledged: true, matchedCount: 0, modifiedCount: 1, upsertedId: inserted.id };
@@ -98,7 +100,9 @@ export class QueryWriter {
 
   /** Of two upserts by one filter that both found nothing, the second waits here and then finds the first's row. */
   async #lockUpsert(query: DocumentQuery) {
-    const lock = this.#dialect.lockInTransaction?.(`akan:upsert:${this.#store.table}:${stableJson(query)}`);
+    const lock = this.#dialect.lockInTransaction?.(
+      `akan:upsert:${this.#store.table}:${stableJson(sanitizeJson(query))}`,
+    );
     if (lock)
       await this.#owner
         .getConnection()
@@ -207,31 +211,44 @@ export class QueryWriter {
       throw new DocumentStoreError("invalidDocument", `Field is not nullable: ${path}`);
   }
 
-  #extractInsertBase(query: DocumentQuery): Record<string, unknown> {
-    if (!query || typeof query !== "object" || Array.isArray(query) || isDocumentQueryNode(query)) return {};
-    return Object.fromEntries(
-      Object.entries(query).flatMap(([key, value]) => {
-        if (["all", "any"].includes(key) || key.startsWith("$")) return [];
-        if (value === null || ["string", "number", "boolean"].includes(typeof value)) return [[key, value]];
-        return [];
-      }),
-    );
+  #insertBaseOf(query: DocumentQuery): DocumentRecord {
+    const base: MutableDocumentRecord = {};
+    for (const part of FilterParts.of(query)) {
+      if (!("path" in part) || part.node.op !== "eq" || part.node.value === undefined) continue;
+      const { path, node, query: written } = part;
+      const { isList } = this.#store.updateCompiler.placeOf(path);
+      if (!isList || Array.isArray(node.value) || node.value === null) QueryWriter.#setPath(base, path, node.value);
+      //? A plain value asks a list for an element, which `q.eq()` does not.
+      else if ((written as DocumentRecord)[path] === node.value) QueryWriter.#setPath(base, path, [node.value]);
+    }
+    return base;
+  }
+
+  //? What it goes through is copied: the filter an upsert was given is the caller's.
+  static #setPath(doc: MutableDocumentRecord, path: string, value: unknown) {
+    const parts = path.split(".");
+    const last = parts.pop() as string;
+    let target = doc;
+    for (const part of parts) {
+      const held = target[part];
+      const copy = held instanceof Map ? Object.fromEntries(held) : typeof held === "object" ? { ...held } : {};
+      target[part] = copy;
+      target = copy as MutableDocumentRecord;
+    }
+    target[last] = value;
   }
 
   // An upsert's insert applies the update nodes in JS, having no row to mutate; `setOnInsert` applies only here.
   #applyInsertUpdate(base: DocumentRecord, update: DocumentUpdate) {
     const doc: MutableDocumentRecord = { ...base };
-    const setPath = (path: string, value: unknown) => {
-      const parts = path.split(".");
-      let target: MutableDocumentRecord = doc;
-      for (const part of parts.slice(0, -1)) {
-        target[part] ??= {};
-        target = target[part] as MutableDocumentRecord;
-      }
-      target[parts.at(-1) as string] = value;
-    };
+    const setPath = (path: string, value: unknown) => QueryWriter.#setPath(doc, path, value);
     const getPath = (path: string) =>
-      path.split(".").reduce<unknown>((obj, key) => (obj as DocumentRecord | undefined)?.[key], doc);
+      path
+        .split(".")
+        .reduce<unknown>(
+          (obj, key) => (obj instanceof Map ? obj.get(key) : (obj as DocumentRecord | undefined | null)?.[key]),
+          doc,
+        );
     for (const [path, raw] of Object.entries(update)) {
       if (raw === undefined) continue;
       const node: DocumentUpdateNode = isDocumentUpdateNode(raw) ? raw : { kind: "update", op: "set", value: raw };
@@ -241,16 +258,9 @@ export class QueryWriter {
         case "setOnInsert":
           setPath(path, node.value);
           break;
-        case "unset": {
-          const parts = path.split(".");
-          let target: MutableDocumentRecord | undefined = doc;
-          for (const part of parts.slice(0, -1)) {
-            target = target?.[part] as MutableDocumentRecord | undefined;
-            if (!target || typeof target !== "object") break;
-          }
-          if (target) delete target[parts.at(-1) as string];
+        case "unset":
+          if (current !== undefined) setPath(path, undefined);
           break;
-        }
         case "inc":
           setPath(path, Number(current ?? 0) + Number(node.value));
           break;
@@ -258,10 +268,10 @@ export class QueryWriter {
           setPath(path, Number(current ?? 0) * Number(node.value));
           break;
         case "min":
-          setPath(path, current === undefined ? node.value : Math.min(Number(current), Number(node.value)));
+          setPath(path, current == null ? node.value : Math.min(Number(current), Number(node.value)));
           break;
         case "max":
-          setPath(path, current === undefined ? node.value : Math.max(Number(current), Number(node.value)));
+          setPath(path, current == null ? node.value : Math.max(Number(current), Number(node.value)));
           break;
         case "push":
           setPath(path, [...(Array.isArray(current) ? current : []), node.value]);
