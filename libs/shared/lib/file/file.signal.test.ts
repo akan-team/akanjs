@@ -5,7 +5,7 @@ import { photoTakenAt } from "@libs/util/srvkit/photoPlace.spec";
 import { dayjs } from "akanjs/base";
 import { DictionaryLookup } from "akanjs/dictionary";
 import { McpDocument, type SerializedSignal } from "akanjs/signal";
-import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
+import { configureSignalTest, getLiveService, getOrSetupSignalTestFetch, until } from "akanjs/test";
 
 import type * as cnst from "../cnst";
 import type * as db from "../db";
@@ -139,6 +139,104 @@ describe("File Signal", () => {
       const fetch = await getOrSetupSignalTestFetch<SharedFetch>();
       const [fileList] = fileSpec.getFileInputSamples(1);
       await expect(fetch.addFilesByTicket(fileList, "not-a-ticket")).rejects.toThrow();
+    });
+  });
+
+  describe("A file sent in parts", () => {
+    const film = new File([new Uint8Array(20_000_000).map((_, i) => (i * 31) % 251)], "film.mp4", {
+      type: "video/mp4",
+    });
+    const startOf = async (agent: AdminAgent | UserAgent, file = film) =>
+      await agent.fetch.startFileUpload(file.name, file.type, file.size, dayjs(), "film", null);
+    const storedOf = async (fileId: string) => {
+      const file = await fileSpec.waitUploadedFile(fileId, adminAgent.fetch);
+      return { file, bytes: await getLiveService<FileService>("file").readFileBuffer(file as unknown as db.File) };
+    };
+    const partsLeft = async () =>
+      (await getLiveService<FileService>("file").storageApi.listObjects("fileParts/")).map(({ path }) => path);
+
+    it("is one file again, whatever the order of its parts, and a part may come twice", async () => {
+      const key = await startOf(adminAgent);
+      expect(await adminAgent.fetch.lightFile(key.fileId)).toMatchObject({ status: "uploading", size: film.size });
+      const parts = fileSpec.partsOf(film, key);
+      expect(parts.map(({ size }) => size)).toEqual([key.partSize, key.partSize, film.size - 2 * key.partSize]);
+      for (const index of [2, 0, 0, 1])
+        expect((await fileSpec.postFilePart(key, parts[index] as Blob, index)).status).toBe(200);
+      const { file, bytes } = await storedOf(key.fileId);
+      expect(file).toMatchObject({ status: "active", filename: "film.mp4" });
+      expect(file.url).toMatch(/\/film\/default\/.*\.mp4$/);
+      expect(Bun.hash(bytes)).toBe(Bun.hash(await film.arrayBuffer()));
+      expect((await fileSpec.postFilePart(key, parts[1] as Blob, 1)).status).toBe(200);
+      await until(async () => !(await partsLeft()).length);
+    });
+
+    it("loses the place a picture was taken, as any upload does", async () => {
+      const photo = photoTakenAt({ order: "II", latitude: [37, 30, 44], longitude: [127, 2, 5] });
+      const upload = new File([photo.bytes], "beach.jpg", { type: "image/jpeg" });
+      const key = await startOf(adminAgent, upload);
+      await fileSpec.postFilePart(key, upload, 0);
+      expect(photo.placeIn((await storedOf(key.fileId)).bytes)).toEqual([]);
+    });
+
+    it("takes no part of another size, no index past the end and no foreign key", async () => {
+      const key = await startOf(adminAgent);
+      const [part, , last] = fileSpec.partsOf(film, key) as [Blob, Blob, Blob];
+      expect((await fileSpec.postFilePart(key, last, 0)).status).toBe(400);
+      for (const index of [3, -1, 1.5]) expect((await fileSpec.postFilePart(key, part, index)).status).toBe(400);
+      const other = await startOf(adminAgent);
+      expect((await fileSpec.postFilePart({ ...key, key: other.key }, part, 0)).status).toBe(401);
+      expect(await partsLeft()).toEqual([]);
+    });
+
+    it("is refused before a row is made when it is empty or too large, and without a session", async () => {
+      const fetch = await getOrSetupSignalTestFetch<SharedFetch>();
+      const start = async (size: number, type: string) =>
+        await adminAgent.fetch.startFileUpload("a", type, size, null, "film", null);
+      await expect(start(0, "video/mp4")).rejects.toThrow(/fileEmpty/);
+      await expect(start(2 * 1024 ** 3 + 1, "video/mp4")).rejects.toThrow(/fileTooLarge/);
+      await expect(start(200 * 1024 ** 2, "image/png")).rejects.toThrow(/fileTooLarge/);
+      await expect(fetch.startFileUpload("a", "video/mp4", 1, null, "film", null)).rejects.toThrow();
+    });
+
+    it("ends with the session that asked for it", async () => {
+      const agent = await userSpec.getUserAgentWithPassword();
+      const key = await startOf(agent);
+      const [first, second] = fileSpec.partsOf(film, key) as [Blob, Blob];
+      expect((await fileSpec.postFilePart(key, first, 0)).status).toBe(200);
+      await agent.fetch.signoutUser(null);
+      expect((await fileSpec.postFilePart(key, second, 1)).status).toBe(401);
+      expect((await adminAgent.fetch.lightFile(key.fileId)).status).toBe("failed");
+      expect(await partsLeft()).toEqual([]);
+    });
+
+    it("waits for its sender past the fifteen minutes of other uploads, and fails when its key has ended", async () => {
+      const service = getLiveService<FileService>("file");
+      const key = await startOf(adminAgent);
+      await fileSpec.postFilePart(key, fileSpec.partsOf(film, key)[0] as Blob, 0);
+      const { File } = service.fileModel;
+      await File.updateOne({ id: key.fileId }, { updatedAt: dayjs().subtract(1, "hour") });
+      await service.failStaleUploads();
+      expect((await adminAgent.fetch.lightFile(key.fileId)).status).toBe("uploading");
+      await File.updateOne({ id: key.fileId }, { partsUntil: dayjs().subtract(1, "second") });
+      expect((await fileSpec.postFilePart(key, fileSpec.partsOf(film, key)[1] as Blob, 1)).status).toBe(401);
+      await service.failStaleUploads();
+      expect((await adminAgent.fetch.lightFile(key.fileId)).status).toBe("failed");
+      expect(await partsLeft()).toEqual([]);
+    });
+
+    it("is put together by another instance when the one at it is gone", async () => {
+      const service = getLiveService<FileService>("file");
+      const { storageApi } = service;
+      const key = await startOf(adminAgent);
+      const parts = fileSpec.partsOf(film, key);
+      Object.defineProperty(storageApi, "uploadDataFromStream", { configurable: true, value: async () => undefined });
+      for (const [index, part] of parts.entries()) await fileSpec.postFilePart(key, part, index);
+      Reflect.deleteProperty(storageApi, "uploadDataFromStream");
+      await service.failStaleUploads();
+      expect((await adminAgent.fetch.lightFile(key.fileId)).status).toBe("uploading");
+      await service.fileModel.File.updateOne({ id: key.fileId }, { joiningUntil: dayjs().subtract(1, "second") });
+      await service.failStaleUploads();
+      expect(Bun.hash((await storedOf(key.fileId)).bytes)).toBe(Bun.hash(await film.arrayBuffer()));
     });
   });
 

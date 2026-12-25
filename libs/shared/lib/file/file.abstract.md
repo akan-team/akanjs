@@ -3,7 +3,8 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 
 ## Rules
 - A file starts as uploading and becomes active once storage has it. An upload without progress for 15 minutes becomes failed:
-  the instance that received it is gone, and no other can take over.
+  the instance that received it is gone, and no other can take over. A file sent in parts is spared that: it waits for its
+  sender until its key ends.
 - An uploaded picture is stored without the place it was taken (GPS in EXIF and XMP), because anybody with a public file's
   address can open it. Pixels, size and orientation stay. Only an app with `upload.keepPhotoPlace: true` keeps the place.
   Videos and files the server fetched by URI are left as they are.
@@ -13,7 +14,9 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - A file of the same origin is not made twice: the active one is used again.
 - Removing a file removes its public data from storage too, once the removal is committed.
 - `eraseUpload` deletes an upload for good, bytes and row, once its `uploader` is the one named; anybody else's stays. When the
-  storage does not delete the bytes, the removed row stays and the same call finishes it later.
+  storage does not delete the bytes, the removed row stays and the same call finishes it later. It does not ask who still shows
+  the file: `fieldsNaming` does, over the live rows of every model with a `File` field, one inside an embedded value included. A
+  model of a module this server does not run cannot be asked and counts as one that names the file, unless its table is empty.
 - Only a signed-in account (`Every`) may upload (`addFiles`).
 - An upload by a user's session (`addFiles`, and `addFilesByTicket` with a ticket of theirs) records who made it in `uploader`,
   which no answer shows. It is empty for an administrator, a copy the server made and a file from before this rule. When a user
@@ -29,6 +32,14 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - An upload without a session (an agent working in a shell) needs a ticket a signed-in account got from `requestFileUpload`
   (`addFilesByTicket`). It expires after 10 minutes and is spent by the first upload. The server remembers only its hash and the
   directory set when it was issued, so the ticket decides where a file goes, not the upload.
+- A file sent in parts (`startFileUpload`, then `addFilePart`) has its row, `uploading`, before the first byte. The key it
+  gets is good for the parts of this one file, may come from anywhere without a session, and ends after `upload.keyHours`
+  (24, at most 168) or when the session that asked for it is signed out. The row keeps only its hash.
+- A part may come twice and in any order, and is taken only in the exact size its place asks for. Parts lie in storage
+  under `fileParts/`, by the secret name of the file they make. The part that completes the file starts the join, which
+  one instance holds for ten minutes at a time (`joiningUntil`); `failStaleUploads` lets another one take over, fails a file
+  whose key has ended, and deletes its parts.
+- A file in parts takes up to `upload.maxFileBytes` (2 GB), a picture the 100 MB of any upload: it is cleaned in memory.
 - A file's size is read from the stream received. The size and mimetype a client names are not believed.
 - An upload (`addFiles`, `addFilesByTicket`) takes up to `FileService.maxUploadBytes` (100 MB) per file. One file over it refuses
   the whole batch with `file.error.fileTooLarge` (413) before any row is made. Bun's `maxRequestBodySize` bounds the request

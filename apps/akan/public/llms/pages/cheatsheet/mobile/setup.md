@@ -273,7 +273,9 @@ Only the element reaches the paper, in the page's own style. `@media print` rule
 
 `paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.
 
-An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close the dialog. `send` works.
+The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.
+
+On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.
 
 Your Own Plugins
 
@@ -288,7 +290,7 @@ src/desktop.ts       export default defineDesktopPlugin<KioskApi>({ id: "kiosk",
 android/KioskPlugin.kt
 ```
 
-`definePlugin` comes from `akanjs/client/native` and `defineDesktopPlugin` from `akanjs/native/desktop`; the runtime's own package is not installed in an app's workspace. A `webkit/` hook imports the plugin's API from `../native/kiosk/src`, and pages call the hook.
+`definePlugin` comes from `akanjs/client/native` and `defineDesktopPlugin` from `akanjs/native/desktop`; the runtime's own package is not installed in an app's workspace. A `webkit/` hook imports the plugin's API from `../native/kiosk/src`, and pages call the hook. A desktop method hands a page a file with `ctx.registerFile(path, mime)`; with `{ temporary: true }`, `releaseFile` deletes it.
 
 Android libraries
 

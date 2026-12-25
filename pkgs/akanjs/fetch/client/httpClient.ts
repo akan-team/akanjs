@@ -84,6 +84,14 @@ const defaultAttempts = 4;
 const reachTimeoutMs = 5_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
 const bodySilenceMs = DEFAULT_TRY_TIMEOUT_MS;
+const isSentTo = (server: string, { baseUrl }: FetchOptions): boolean => {
+  if (!baseUrl) return true;
+  try {
+    return new URL(baseUrl).origin === new URL(server).origin;
+  } catch {
+    return true;
+  }
+};
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
   readonly baseUrl: string;
@@ -102,15 +110,7 @@ export class HttpClient {
   }
   //? A call aimed at another server by name has nothing to do with the one the app leaves: a sign-in there goes on.
   #leftSignal(options: FetchOptions): AbortSignal | null {
-    return this.#isOwnServer(options) ? this.#sent.signal : null;
-  }
-  #isOwnServer({ baseUrl }: FetchOptions): boolean {
-    if (!baseUrl) return true;
-    try {
-      return new URL(baseUrl).origin === new URL(this.baseUrl).origin;
-    } catch {
-      return true;
-    }
+    return isSentTo(this.baseUrl, options) ? this.#sent.signal : null;
   }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
   setTimeout(timeout?: number | false) {
@@ -149,7 +149,7 @@ export class HttpClient {
   // Without `Accept: application/json` a proxy takes this call for a navigation and answers with its own HTML page.
   #makeHeaders(headers: Record<string, string>, options: FetchOptions) {
     const named = { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
-    const app = this.#isOwnServer(options) ? shellAppBuild() : null;
+    const app = isSentTo(this.baseUrl, options) ? shellAppBuild() : null;
     return app ? { ...named, Accept: appBuildContract.acceptOf(named.Accept, app) } : named;
   }
   async get<Returns = unknown>(url: string, options: FetchOptions = {}): Promise<Returns> {

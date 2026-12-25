@@ -8,7 +8,7 @@ the screen through the desktop's own dialog, and read the location when the app 
 the `geolocation` plugin. An app with `desktop.recovery: "reload"` still shares no screen there.
 
 `geolocation` and `useGeoLocation` now work on Windows and Linux, where every call was `UNSUPPORTED`. macOS stays without
-them.
+them. On Windows a call whose question nobody answers fails with `NOT_FOUND` after 30 seconds.
 
 A plugin's manifest can give each desktop system its own entry: `"desktop": { "windows": "web", "linux": "web" }`. A
 system left out has none.

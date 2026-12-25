@@ -10,7 +10,8 @@ build it is. An app from a store keeps calling the endpoints of its own build af
 
 - `akan verify` warns, for an app that declares `native`, of every endpoint and named slice the branch removes, renames
   or changes so that an older build can no longer call it: another kind, address or type, a new required argument, a
-  path part more or less. The warning is `akan.endpoint.old-build`. An endpoint marked `@deprecated` in an earlier
+  path part more or less. An endpoint moved to another model's module has another address too, unless its `prefix`
+  option keeps the old one. The warning is `akan.endpoint.old-build`. An endpoint marked `@deprecated` in an earlier
   change may go without one.
 - Every call of an app built from now on names its platform, version and build number, and nothing else: `ios-1.4.2+57`.
   The request line of `AKAN_LOG_CANONICAL=1` ends with it as `appBuild=…`, so the log shows which builds still call an

@@ -22,6 +22,7 @@ export class UnlistedModules {
   };
   static readonly #moduleFile =
     /^((?:apps|libs)\/([^/]+))\/lib\/((?:__scalar\/|_)?([^/_][^/]*)\/([^/.]+)\.(constant|dictionary|document|service|signal|store))\.ts$/;
+  static readonly #moduleFiles = new Bun.Glob(`**/*.{${Object.keys(UnlistedModules.#lists).join(",")}}.ts`);
   readonly #workspaceRoot: string;
   readonly #logger: Pick<Logger, "warn">;
   readonly #settleMs: number;
@@ -42,6 +43,15 @@ export class UnlistedModules {
     if (this.#timer) clearTimeout(this.#timer);
     const failed = (error: unknown) => this.#logger.warn(`unlisted modules not checked: ${String(error)}`);
     this.#timer = setTimeout(() => void this.#tell().catch(failed), this.#settleMs);
+  }
+
+  /** What each scope holds already: a builder that starts after a pause or a changed config saw none of it come. */
+  async noteAll(scopes: string[]) {
+    for (const scope of scopes) {
+      const libDir = path.join(scope, "lib");
+      if (!fs.existsSync(libDir)) continue;
+      this.note(await Array.fromAsync(UnlistedModules.#moduleFiles.scan({ cwd: libDir, absolute: true })));
+    }
   }
 
   stop() {

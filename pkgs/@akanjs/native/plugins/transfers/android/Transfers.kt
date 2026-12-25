@@ -122,16 +122,17 @@ object Transfers {
             record.end = end
         }
         record.part.delete()
+        if (record.plan.forget) app?.let { record.plan.location(it).delete() }
         record.save()
         main.post { tell() }
     }
 
-    /** Hands every kept end to a page that can be seen and listens. Main thread. */
+    /** Hands every kept end to a page that can be seen and listens; one to forget goes either way. Main thread. */
     fun tell() {
-        val page = page?.takeIf { it.visible } ?: return
+        val page = page?.takeIf { it.visible }
         for (record in ordered()) {
             val end = record.end ?: continue
-            if (!page.end(end)) return
+            if (page?.end(end) != true && !record.plan.forget) continue
             records.remove(record.id)
             record.forget()
         }

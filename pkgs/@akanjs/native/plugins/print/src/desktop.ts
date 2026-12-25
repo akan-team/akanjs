@@ -41,7 +41,7 @@ export function createDesktopPrint() {
         const [title, paper] = [checkTitle(o.title), checkPaper(o.paper)];
         const path = join(makePrivateDir(pdfDir(ctx)), `${process.pid}-${++pdfs}.pdf`);
         await ctx.shell("print.pdf", { path, title, paper });
-        return { file: ctx.registerFile(path, "application/pdf") };
+        return { file: ctx.registerFile(path, "application/pdf", { temporary: true }) };
       },
     },
   });

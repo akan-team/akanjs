@@ -42,6 +42,14 @@ export interface TransferForm {
   fields?: Record<string, string>;
 }
 
+/** Cuts the file: each part is a form of its own, and a lost line repeats one part and not the file. */
+export interface TransferParts {
+  /** Bytes of every part but the last; at most 1,000 parts. */
+  size: number;
+  /** The form field that says which part it is, from 0. */
+  field: string;
+}
+
 export interface UploadOptions {
   url: string;
   /** Default POST. */
@@ -50,6 +58,13 @@ export interface UploadOptions {
   /** Has to stay as it is until the transfer ends. */
   from: TransferFile;
   form?: TransferForm;
+  /**
+   * Needs `form`. The server has to take a part twice, and parts in any order: iOS sends several at once. A part
+   * answered with 408, 429 or 500 and above is sent again; any other refusal ends the upload.
+   */
+  parts?: TransferParts;
+  /** For a server that knows how it went: `from` is deleted once it is sent, and an `end` no page hears is not kept. */
+  forget?: boolean;
   /** Default any. */
   network?: TransferNetwork;
   /** See `DownloadOptions.title`. */
@@ -92,7 +107,7 @@ export interface TransferEnd {
  * background, Android jobs, desktop Bun while the app runs). A browser has no way to do it: UNSUPPORTED.
  *
  * - A lost network is waited for, up to seven days. A download goes on where it stopped if the server knows ranges; an
- *   upload starts over.
+ *   upload starts over, one in `parts` with the part it was at.
  * - iOS ends a transfer when the user swipes the app away; it goes on at the next start.
  * - The headers are kept on the device until the transfer ends: no key in them that outlives it by much.
  * - Redirects: a download follows them, and each has to be inside the app's scope. iOS follows on its own, so there a

@@ -1,11 +1,13 @@
 import { CalledEndpoints } from "./calledEndpoints";
 import type { ChangedSources, VerifiedApp } from "./changedSources";
+import { RenamedClasses } from "./renamedClasses";
 import type { VerifyDiagnostic } from "./verifyDiagnostics";
 
 interface BrokenCall {
   /** One endpoint, or all a file lost at once. */
   names: string[];
   problem: string | null;
+  isMoved: boolean;
   file: string;
   line: number;
   apps: Set<string>;
@@ -19,13 +21,15 @@ export class VerifyOldBuilds {
   static async found(sources: ChangedSources, apps: VerifiedApp[]): Promise<VerifyDiagnostic[]> {
     const sides = await sources.sidesOf("signal", apps);
     if (!sides) return [];
+    const named = await sources.sidesOf("constant", apps);
+    const renamed = named ? new RenamedClasses(named.base, named.working) : undefined;
     const before = new CalledEndpoints(sides.base);
     const after = new CalledEndpoints(sides.working, before);
     const broken = new Map<string, BrokenCall>();
     for (const app of sides.apps)
-      for (const { name, problem, file, line } of CalledEndpoints.changesBetween(before, after, app.owners)) {
-        const key = [file, problem === null ? "" : name].join("\n");
-        const entry = broken.get(key) ?? { names: [], problem, file, line, apps: new Set() };
+      for (const { name, ...change } of CalledEndpoints.changesBetween(before, after, app.owners, renamed)) {
+        const key = [change.file, change.problem === null ? "" : name].join("\n");
+        const entry = broken.get(key) ?? { names: [], ...change, apps: new Set() };
         if (!entry.names.includes(name)) entry.names.push(name);
         entry.apps.add(app.name);
         broken.set(key, entry);
@@ -33,7 +37,7 @@ export class VerifyOldBuilds {
     return [...broken.values()].map(VerifyOldBuilds.#diagnosticOf);
   }
 
-  static #diagnosticOf({ names, problem, file, line, apps }: BrokenCall): VerifyDiagnostic {
+  static #diagnosticOf({ names, problem, isMoved, file, line, apps }: BrokenCall): VerifyDiagnostic {
     const calls = names.map((name) => `fetch.${name}`);
     const listed = calls.length > 4 ? `${calls.slice(0, 3).join(", ")} and ${calls.length - 3} more` : calls.join(", ");
     return {
@@ -47,7 +51,9 @@ export class VerifyOldBuilds {
       fix:
         problem === null
           ? "keep it beside the new one, marked `@deprecated`, until the request log shows no call of it"
-          : "keep it as it was and give the new shape an endpoint of its own",
+          : isMoved
+            ? "keep the old address with the options `name`, `path`, `prefix` or `method`"
+            : "keep it as it was and give the new shape an endpoint of its own",
     };
   }
 }

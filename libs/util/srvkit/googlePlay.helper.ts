@@ -12,6 +12,7 @@ export interface GooglePlayPurchase {
   productIds: (string | undefined)[];
   quantity: number;
   accountId: string | null;
+  replacesKey: string | null;
   state: "purchased" | "expired" | "revoked";
   /** Missing until somebody has paid. */
   purchasedAt?: string;
@@ -25,7 +26,7 @@ export interface GooglePlayPurchase {
 interface ProductDto {
   productLineItem?: {
     productId?: string;
-    productOfferDetails?: { quantity?: number; consumptionState?: string };
+    productOfferDetails?: { quantity?: number; refundableQuantity?: number; consumptionState?: string };
   }[];
   purchaseStateContext?: { purchaseState?: string };
   purchaseCompletionTime?: string;
@@ -38,6 +39,7 @@ interface SubscriptionDto {
   lineItems?: { productId?: string; expiryTime?: string }[];
   subscriptionState?: string;
   startTime?: string;
+  linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
   acknowledgementState?: string;
   testPurchase?: object;
@@ -91,12 +93,15 @@ export class GooglePlay {
 
   static #ofProduct(product: ProductDto): GooglePlayPurchase {
     const items = product.productLineItem ?? [];
-    const { quantity = 1, consumptionState } = items[0]?.productOfferDetails ?? {};
+    const { quantity = 1, refundableQuantity, consumptionState } = items[0]?.productOfferDetails ?? {};
+    //? A refund that leaves the goods with the buyer keeps the purchase as it was, with nothing left to pay back.
+    const isPaid = product.purchaseStateContext?.purchaseState === "PURCHASED" && refundableQuantity !== 0;
     return {
       productIds: items.map(({ productId }) => productId),
       quantity,
       accountId: product.obfuscatedExternalAccountId ?? null,
-      state: product.purchaseStateContext?.purchaseState === "PURCHASED" ? "purchased" : "revoked",
+      replacesKey: null,
+      state: isPaid ? "purchased" : "revoked",
       purchasedAt: product.purchaseCompletionTime,
       isTest: !!product.testPurchaseContext,
       isAcknowledged: product.acknowledgementState === GooglePlay.#acknowledged,
@@ -116,6 +121,7 @@ export class GooglePlay {
       productIds: items.map(({ productId }) => productId),
       quantity: 1,
       accountId: subscription.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+      replacesKey: subscription.linkedPurchaseToken ?? null,
       state: isOpen ? "purchased" : "expired",
       purchasedAt: startTime,
       expiresAt,

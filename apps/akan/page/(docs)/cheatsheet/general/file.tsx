@@ -1340,6 +1340,100 @@ export class UserInput extends via((field) => ({
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="large-files" title={l.trans({ en: "Large Files", ko: "큰 파일" })}>
+          <Docs.Title>{l.trans({ en: "Large Files", ko: "큰 파일" })}</Docs.Title>
+          <Docs.Description>
+            {l.trans({
+              en: (
+                <>
+                  <code>libs/shared</code> sends a video in parts of 8 MB. A line that breaks repeats one part and not
+                  the file, and a phone app may be closed meanwhile.
+                </>
+              ),
+              ko: (
+                <>
+                  <code>libs/shared</code>는 영상을 8MB 조각으로 나누어 보냅니다. 연결이 끊기면 파일이 아니라 조각
+                  하나만 다시 보내고, 폰 앱은 그동안 닫혀 있어도 됩니다.
+                </>
+              ),
+            })}
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/post/Post.Util.tsx"
+            code={`const attachVideo = (video: File) =>
+  st.do.sendFileInParts(video, "post", {
+    title: "Holiday film",
+    network: "unmetered",
+    onFile: (file) => st.do.setVideoOnPost(file),
+  });`}
+          />
+          <ul className={bulletList}>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>
+                      <code>onFile</code> brings the row, still <code>uploading</code>.
+                    </strong>{" "}
+                    Save it on the post right away. It turns <code>active</code>, with its url, once the last part is
+                    there.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>
+                      <code>onFile</code>로 <code>uploading</code> 상태의 레코드가 옵니다.
+                    </strong>{" "}
+                    바로 글에 저장하세요. 마지막 조각이 도착하면 url과 함께 <code>active</code>가 됩니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>
+                      <code>{'native: { background: ["transfers"] }'}</code> hands it to the phone.
+                    </strong>{" "}
+                    <code>network</code> and <code>title</code> count there. Elsewhere the page sends the parts itself,
+                    and closing it ends the upload.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>
+                      <code>{'native: { background: ["transfers"] }'}</code>면 폰이 맡아 보냅니다.
+                    </strong>{" "}
+                    <code>network</code>와 <code>title</code>은 이때 쓰입니다. 그 밖에는 페이지가 직접 보내므로, 닫으면
+                    업로드도 끝납니다.
+                  </>
+                ),
+              })}
+            </li>
+            <li>
+              {l.trans({
+                en: (
+                  <>
+                    <strong>2 GB and 24 hours.</strong> The option <code>{"upload: { maxFileBytes, keyHours }"}</code>{" "}
+                    changes both, up to 168 hours. What has not arrived by then, or by a sign-out, turns{" "}
+                    <code>failed</code>.
+                  </>
+                ),
+                ko: (
+                  <>
+                    <strong>2GB, 24시간까지입니다.</strong> 옵션 <code>{"upload: { maxFileBytes, keyHours }"}</code>로
+                    바꾸며 시간은 168까지입니다. 그때까지, 또는 로그아웃할 때까지 다 오지 않으면 <code>failed</code>가
+                    됩니다.
+                  </>
+                ),
+              })}
+            </li>
+          </ul>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="grow-later" title={l.trans({ en: "Grow Later", ko: "나중에 확장하기" })}>
           <Docs.Title>{l.trans({ en: "Grow Later", ko: "나중에 확장하기" })}</Docs.Title>
           <Docs.Description>

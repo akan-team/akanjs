@@ -38,6 +38,7 @@ const repo = async () => {
   git("init", "-q", "-b", "main");
   await write(invoice, signal("invoice", `${act("holdInvoice")} ${act("payInvoice")}`));
   await write(member, signal("member", act("blockMember")));
+  await write("apps/shop/lib/bill/bill.constant.ts", "export class Bill extends via((field) => ({})) {}\n");
   commit("release");
   git("switch", "-q", "-c", "work");
   return { root, write, commit };
@@ -52,6 +53,7 @@ const lines = async (root: string, apps: VerifiedApp[] = [shop, cafe]) => {
 };
 const beside = "keep it beside the new one, marked `@deprecated`, until the request log shows no call of it";
 const anew = "keep it as it was and give the new shape an endpoint of its own";
+const stay = "keep the old address with the options `name`, `path`, `prefix` or `method`";
 
 describe("VerifyOldBuilds", () => {
   test("names the endpoints a branch took from installed builds, committed or not", async () => {
@@ -76,6 +78,23 @@ describe("VerifyOldBuilds", () => {
       `${invoice}:0 warning installed builds of shop may still call fetch.holdInvoice, fetch.payInvoice, which are gone | ${beside}`,
     ]);
     expect(await lines(root, [])).toEqual([]);
+  });
+
+  test("a move to another model's module is told with both addresses, and a class of another name is not", async () => {
+    const { root, write } = await repo();
+    const [bill, note] = ["apps/shop/lib/bill/bill.signal.ts", "apps/shop/lib/bill/bill.constant.ts"];
+    await write(invoice, signal("invoice", act("payInvoice")));
+    await write(bill, signal("bill", act("holdInvoice")));
+    expect(await lines(root)).toEqual([
+      `${bill}:4 warning installed builds of shop may still call fetch.holdInvoice, which was at POST /invoice/holdInvoice and is at POST /bill/holdInvoice | ${stay}`,
+    ]);
+
+    await write(bill, signal("bill", ""));
+    const both = signal("invoice", `${act("holdInvoice")} ${act("payInvoice")}`);
+    await write(invoice, both.replaceAll("cnst.Bill", "cnst.Note"));
+    expect(await lines(root)).toHaveLength(2);
+    await write(note, "export class Note extends via((field) => ({})) {}\n");
+    expect(await lines(root)).toEqual([]);
   });
 
   test("has nothing to say of an endpoint the branch itself added, nor without a history to compare with", async () => {

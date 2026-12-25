@@ -45,7 +45,7 @@ class TransfersPlugin(context: AkanNativePluginContext) : TransfersPluginSpec, T
     }
 
     override fun upload(args: TransfersUploadOptions, reply: AkanNativeReply<TransfersUploadResult>) {
-        val plan = checked(reply.call, "upload to") { TransferPlan(args) } ?: return
+        val plan = checked(reply.call, "upload to") { TransferPlan(args).apply { checkParts(location(activity).length()) } } ?: return
         if (!plan.location(activity).isFile) return reply.reject(AkanNativeErrorCode.NOT_FOUND, "${plan.file.path} is no file in ${plan.file.base.json}")
         reply.resolve(TransfersUploadResult(start(plan, args.toAkanNative(), reply.call)))
     }

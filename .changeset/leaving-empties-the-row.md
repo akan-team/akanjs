@@ -11,8 +11,11 @@ url.
   deleted, the given number of days after the removal. What is kept for good is the keyed record the re-signup limit reads.
 - It covers whoever is removed, by themselves or by an administrator, and also everybody who left before the option was set.
   None of it can be undone.
-- A picture somebody else uploaded, or from before uploaders were recorded, stays, and the log names it. When the storage
-  refuses a deletion, the next hour goes on with it, and the row waits for it.
+- A picture another record still names in a `File` field stays: a banner, say, or a notification. **One your app points at by an
+  `ID` field, or by its address in a text, is not seen and is deleted**, so look for those before you set the option.
+- A picture somebody else uploaded, the server fetched, or from before uploaders were recorded stays as well. The log names every
+  picture that stays. When the storage refuses a deletion, the next hour goes on with it, and the row waits for it.
 
-API-compatible: `user` has a new optional secret field `emptiedAt`, `FileService.eraseUpload(fileId, uploader)` is new, and so
-are `DepartedMembers`, `LeaveOptions` and `LeavePolicy` in `@libs/shared/srvkit`.
+API-compatible: `user` has a new optional secret field `emptiedAt`, `FileService.eraseUpload(fileId, uploader)` and
+`FileService.fieldsNaming(fileIds)` are new, and so are `DepartedMembers`, `FileHolders`, `LeaveOptions` and `LeavePolicy` in
+`@libs/shared/srvkit`.

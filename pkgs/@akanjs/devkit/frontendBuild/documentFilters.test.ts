@@ -46,6 +46,13 @@ describe("DocumentFilters", () => {
     const saves: [string, string, boolean][] = [
       ["this.name = name;", "this.name = name.trim();", false],
       ["() => ({})) {}\n", "() => ({})) {\n  async count() {\n    return 1;\n  }\n}\n", false],
+      [
+        "    return this;\n  }\n",
+        "    return this;\n  }\n  async ping() {}\n  drop() {\n    try {\n    } catch {}\n  }\n",
+        false,
+      ],
+      ["  drop() {\n", "  drop() {\n    this.name = null;\n", false],
+      ["    return 1;\n", "    return 2;\n", false],
       ["byName: { name: 1 }", "byName: { name: 1 }, byAge: { age: 1 }", true],
       ['named: filter().arg("name", String)', 'titled: filter().arg("title", String)', true],
     ];

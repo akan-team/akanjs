@@ -1,6 +1,6 @@
 import { hasErrKey, isUnreachable } from "akanjs/common";
 import { watchChunkFetches } from "../client/goneChunk";
-import { isNativeShell } from "../client/nativeShell";
+import { shellPlatform } from "../client/nativeShell";
 import { type PageErrorReport, pageErrorReporter } from "../client/pageErrorReporter";
 import { CsrGoneScript } from "./CsrGoneScript";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
@@ -18,8 +18,7 @@ export class CsrPageErrors {
 
   static listen() {
     watchChunkFetches();
-    //? A shell sends its page's errors itself, to the server it shipped with (`NativeErrorReport`).
-    CsrPageErrors.#report = isNativeShell() ? null : pageErrorReporter(() => CsrPageErrors.routeId);
+    CsrPageErrors.#report = CsrPageErrors.#shellReport() ?? pageErrorReporter(() => CsrPageErrors.routeId);
     window.addEventListener("error", ({ error }) => CsrPageErrors.#loadAgain(error));
     window.addEventListener("unhandledrejection", ({ reason }) => CsrPageErrors.#loadAgain(reason));
   }
@@ -45,6 +44,17 @@ export class CsrPageErrors {
 
   static renewed() {
     if (process.env.NODE_ENV !== "production") globalThis.__AKAN_DEV_RENDER_ERROR__?.(null);
+  }
+
+  //? What nothing caught, `NativeErrorReport` hears of itself: both send to the server the shell shipped with.
+  static #shellReport(): PageErrorReport | null {
+    const shell = shellPlatform();
+    if (!shell) return null;
+    return (error, kind) =>
+      void import("../client/nativeErrorReport").then(
+        ({ NativeErrorReport }) => NativeErrorReport.report(error, kind, shell),
+        () => null,
+      );
   }
 
   //? A page on its way in is not in the address yet, and what loads again is the address.

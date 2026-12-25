@@ -13,5 +13,9 @@ The failure still takes the page's place where it says something about the page 
 4xx status (a record that is gone, a refusal), a guard that broke, another account or another server than the page was
 drawn for. A page that was never drawn shows its error too.
 
+With `option.setClientReport` on, a phone or desktop app now also sends `setErrorReporter` the errors its page caught: the
+`render` of a page that threw, whether the page stayed or its failure is shown, and what a component threw. It sent only
+those nothing had caught.
+
 Under `akan start`, saving server code now also reaches a page opened as CSR: it asks for its data again once the server
 is back, and keeps its state. When the saved code throws, the page stays, and the red box says why until a save mends it.

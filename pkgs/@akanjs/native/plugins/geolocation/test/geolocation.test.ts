@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { type AkanNativeError, isAkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import manifest from "../native-plugin.json";
 import { geolocation, type GeolocationError, type Position, watchPosition } from "../src/index.ts";
-import { positionOptions, toError, toPosition } from "../src/web.ts";
+import { positionOptions, toError, toPosition, web } from "../src/web.ts";
 
 let host: MockHost | null = null;
 const stubs: string[] = [];
@@ -146,6 +146,33 @@ describe("web implementation", () => {
     state = "denied";
     expect(await geolocation.requestPermission()).toEqual({ location: "denied", precise: null });
     expect(fake.calls.length).toBe(1);
+  });
+
+  test("a question of WebView2 that nobody answers ends the call after 30 seconds; an answered one is left to the web", async () => {
+    host = installMockHost({ platform: "windows" });
+    const fake = fakeGeolocation();
+    fake.answerWith(() => {});
+    let state: PermissionState = "prompt";
+    stubNavigator("permissions", { query: async () => ({ state }) });
+    const ask = () => rejection(Promise.resolve(web.methods.getCurrentPosition?.(undefined)));
+    jest.useFakeTimers();
+    try {
+      const alone = ask();
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      expect(fake.calls).toHaveLength(1);
+      jest.advanceTimersByTime(30_000);
+      expect(isAkanNativeError(await alone, "NOT_FOUND")).toBe(true);
+
+      let ended = false;
+      void ask().then(() => (ended = true));
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+      state = "granted";
+      jest.advanceTimersByTime(30_000);
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+      expect([fake.calls.length, ended]).toEqual([2, false]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("events: one browser watch per accuracy, errors go to the error event, stopped with the last listener", async () => {

@@ -632,8 +632,12 @@ export default page()
         ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
       }),
       l.trans({
-        en: 'An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close the dialog. `send` works.',
-        ko: '`desktop.recovery: "reload"`인 앱은 대화상자를 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 됩니다.',
+        en: "The PDF of `toPdf` stays on the disk until the app starts again. `releaseFile(file)` from `akanjs/client/native` deletes it at once.",
+        ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
+      }),
+      l.trans({
+        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` works in both.',
+        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 두 경우 모두 됩니다.',
       }),
     ];
 
@@ -1726,7 +1730,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code> comes from <code>akanjs/client/native</code> and{" "}
                     <code>defineDesktopPlugin</code> from <code>akanjs/native/desktop</code>; the runtime's own package
                     is not installed in an app's workspace. A <code>webkit/</code> hook imports the plugin's API from{" "}
-                    <code>../native/kiosk/src</code>, and pages call the hook.
+                    <code>../native/kiosk/src</code>, and pages call the hook. A desktop method hands a page a file with{" "}
+                    <code>ctx.registerFile(path, mime)</code>; with <code>{"{ temporary: true }"}</code>,{" "}
+                    <code>releaseFile</code> deletes it.
                   </span>
                 ),
                 ko: (
@@ -1734,7 +1740,9 @@ android/KioskPlugin.kt`}
                     <code>definePlugin</code>은 <code>akanjs/client/native</code>에서, <code>defineDesktopPlugin</code>
                     은 <code>akanjs/native/desktop</code>에서 가져옵니다. 런타임 패키지 자체는 앱의 작업 공간에 설치되지
                     않습니다. 플러그인 API는 <code>webkit/</code> 훅이 <code>../native/kiosk/src</code>에서 가져오고,
-                    페이지는 그 훅을 부릅니다.
+                    페이지는 그 훅을 부릅니다. 데스크톱 메서드는 <code>ctx.registerFile(path, mime)</code>로 페이지에
+                    파일을 건네고, <code>{"{ temporary: true }"}</code>를 주면 <code>releaseFile</code>이 그 파일을
+                    지웁니다.
                   </span>
                 ),
               })}

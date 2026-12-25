@@ -13,8 +13,8 @@ export interface ArgFact {
 
 /** The options that give a call its address. */
 export interface RouteFact {
-  options: Readonly<Record<string, string>>;
-  /** Some options cannot be read here: a spread, or an object kept elsewhere. */
+  options: Readonly<Record<string, string | false>>;
+  /** Some options cannot be read here: a spread, a constant, or an object kept elsewhere. */
   partial: boolean;
 }
 
@@ -64,18 +64,19 @@ export const createCallShapeReader = (ts: Ts, ast: AkanAst, { unwrap }: ShapeRea
     return [{ kind, name: name.text, type: typeOf(type), optional: kind === "search" || isNullable(option) }];
   };
 
-  const routeOf = (source: TS.SourceFile, root: TS.CallExpression | null): RouteFact => {
-    const options: Record<string, string> = {};
+  const routeOf = (root: TS.CallExpression | null): RouteFact => {
+    const options: Record<string, string | false> = {};
+    const [first, second] = (root?.arguments ?? []).map(unwrap);
+    const object = [first, second].find((arg) => arg && ts.isObjectLiteralExpression(arg)) ?? second;
+    if (!object || !ts.isObjectLiteralExpression(object)) return { options, partial: !!object };
     let partial = false;
-    for (const property of (root?.arguments ?? []).flatMap((arg) =>
-      ts.isObjectLiteralExpression(arg) ? [...arg.properties] : [],
-    )) {
+    for (const property of object.properties) {
       const name = ast.propertyName(property);
-      if (!name) partial = true;
-      else if (routeOptions.has(name) && ts.isPropertyAssignment(property)) {
-        const value = unwrap(property.initializer);
-        options[name] = ts.isStringLiteralLike(value) ? value.text.replace(/^\//, "") : value.getText(source);
-      } else if (routeOptions.has(name)) partial = true;
+      if (name && !routeOptions.has(name)) continue;
+      const value = ts.isPropertyAssignment(property) ? unwrap(property.initializer) : null;
+      if (name && value && ts.isStringLiteralLike(value)) options[name] = value.text;
+      else if (name && value?.kind === ts.SyntaxKind.FalseKeyword) options[name] = false;
+      else partial = true;
     }
     return { options, partial };
   };
@@ -90,7 +91,7 @@ export const createCallShapeReader = (ts: Ts, ast: AkanAst, { unwrap }: ShapeRea
     return {
       args,
       returns: typeOf(root?.arguments[0]),
-      route: routeOf(source, root),
+      route: routeOf(root),
       deprecated: source.text.slice(property.getFullStart(), property.getStart(source)).includes("@deprecated"),
     };
   };
