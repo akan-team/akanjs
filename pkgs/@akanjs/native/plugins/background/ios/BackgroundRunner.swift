@@ -54,7 +54,7 @@ final class BackgroundRunner: AkanNativeBackgroundPage {
         }
         loading = true
         allow(work.limit)
-        page = BackgroundPage(bundle: bundle) { [weak self] in self?.broken("its page ended") }
+        page = BackgroundPage(bundle: bundle) { [weak self] why in self?.broken(why) }
     }
 
     private func allow(_ limit: TimeInterval) {

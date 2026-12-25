@@ -6,9 +6,9 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
     private static let path = "/_akan/background.html"
     private let bridge = AkanNativeBridge()
     private let webView: WKWebView
-    private var ended: (() -> Void)?
+    private var ended: ((String) -> Void)?
 
-    init(bundle: URL?, ended: @escaping () -> Void) {
+    init(bundle: URL?, ended: @escaping (String) -> Void) {
         self.ended = ended
         let config = AkanNativeShellConfig.load()
         let configuration = WKWebViewConfiguration()
@@ -38,10 +38,10 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         webView.configuration.userContentController.removeAllScriptMessageHandlers()
     }
 
-    private func end() {
+    private func end(_ why: String) {
         let ended = ended
         self.ended = nil
-        ended?()
+        ended?(why)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
@@ -49,12 +49,13 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-        let found = (response.response as? HTTPURLResponse)?.statusCode == 200
+        // An answer of a custom scheme arrives as a plain URLResponse, without its status: a missing file is told by its type.
+        let found = response.response.mimeType == "text/html"
         decisionHandler(found ? .allow : .cancel)
-        if !found { end() }
+        if !found { end("its page is missing") }
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { end() }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { end() }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { end() }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { end("its page did not load: \(error.localizedDescription)") }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { end("its page did not load: \(error.localizedDescription)") }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { end("the system ended its page") }
 }
