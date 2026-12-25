@@ -6,12 +6,14 @@ import { RestartSchedule } from "../../common/restartSchedule";
 import { MetricRegistry } from "../metrics/metricRegistry";
 import { ChildSupervisor } from "./childSupervisor";
 import type { DevHostChannel } from "./devHostChannel";
+import { GatewayAnswers } from "./gatewayAnswers";
 import { type ChildState, GatewayChildren } from "./gatewayChildren";
 import { GatewayConfig } from "./gatewayConfig";
 import type { GatewayLogging } from "./gatewayLogging";
 import type { GatewayRooms } from "./gatewayRooms";
 import { GatewayStatus } from "./gatewayStatus";
 import { GatewayWebSocketRelay, type GatewayWsData } from "./gatewayWebSocketRelay";
+import { OpenRequests } from "./openRequests";
 
 const logger = { warn: () => undefined, error: () => undefined, verbose: () => undefined } as unknown as Logger;
 
@@ -29,6 +31,9 @@ const gatewayOf = (replicas: number) => {
       restart: new RestartSchedule(config.childRestartPolicy),
       restartCount: 0,
       restartPending: false,
+      unansweredPings: 0,
+      startedAtMono: performance.now(),
+      slowStartWarnings: 0,
     });
   const rooms = {
     removeChildRooms: () => undefined,
@@ -45,7 +50,9 @@ const gatewayOf = (replicas: number) => {
     logger,
     onMessage: () => undefined,
   });
-  const status = new GatewayStatus(config, children, rooms, logger);
+  const answers = new GatewayAnswers(logger);
+  const open = new OpenRequests({ limit: 10, perAddress: null });
+  const status = new GatewayStatus({ config, children, rooms, open, answers, logger });
   const ready = (idx: number, rscWorker?: AkanRscWorkerStatus) =>
     supervisor.markReady(idx, {
       type: "ready",
@@ -116,7 +123,7 @@ describe("GatewayStatus readiness", () => {
     ready(0, "ready");
     ready(1, "ready");
     pong(1, "restarting");
-    const relay = new GatewayWebSocketRelay(config, children);
+    const relay = new GatewayWebSocketRelay(config, children, new GatewayAnswers(logger));
     const upstreams: WebSocket[] = [];
     const server = {
       requestIP: () => null,

@@ -7,11 +7,13 @@ import { RestartSchedule } from "../../common/restartSchedule";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
+import { GatewayAnswers } from "./gatewayAnswers";
 import { type ChildState, GatewayChildren } from "./gatewayChildren";
 import { GatewayConfig } from "./gatewayConfig";
 import { GatewayHttpProxy } from "./gatewayHttpProxy";
 import type { GatewayStatus } from "./gatewayStatus";
 import type { GatewayWsData } from "./gatewayWebSocketRelay";
+import { OpenRequests } from "./openRequests";
 
 const roots: string[] = [];
 const upstreams: { stop: (closeActive?: boolean) => void }[] = [];
@@ -23,16 +25,17 @@ afterEach(async () => {
 
 const server = { requestIP: () => null } as unknown as Bun.Server<GatewayWsData>;
 
+type Places = ConstructorParameters<typeof OpenRequests>[0];
 type Listen = (socketPath: string) => { stop: (closeActive?: boolean) => void };
 
 const proxyToReplica = async (listen: Listen, realLogger?: Logger) => await proxyToReplicas([listen], realLogger);
 
 /** A replica given as `null` died without the gateway knowing: its socket file is gone. */
-const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) => {
+const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger, places: Partial<Places> = {}) => {
   const root = await mkdtemp(path.join(tmpdir(), "akan-proxy-"));
   roots.push(root);
   const warnings: string[] = [];
-  const restarts: string[] = [];
+  const dials: string[] = [];
   const logger =
     realLogger ?? ({ warn: (message: string) => warnings.push(message), error: () => undefined } as unknown as Logger);
   const config = new GatewayConfig(path.join(root, "server.ts"), { replica: 1, runtimeDir: root, port: 0 });
@@ -51,25 +54,33 @@ const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) 
       restart: new RestartSchedule(config.childRestartPolicy),
       restartCount: 0,
       restartPending: false,
+      unansweredPings: 0,
+      startedAtMono: 0,
+      slowStartWarnings: 0,
     });
   }
   const supervisor = {
-    scheduleRestart: (child: ChildState, _proc: unknown, reason: string) => {
-      restarts.push(reason);
+    dialRefused: (child: ChildState, _proc: unknown, { isGone }: { isGone: boolean }) => {
+      dials.push(isGone ? "gone" : "refused");
+      if (!isGone) return;
       child.ready = false;
       child.upstream = undefined;
       children.invalidateFederation();
     },
+    dialAnswered: () => undefined,
     crashLoopDetail: () => null,
   } as unknown as ChildSupervisor;
   const status = { recordProxyHop: () => undefined } as unknown as GatewayStatus;
-  const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits: new ServerLimits(), logger });
-  return { proxy, warnings, restarts };
+  const open = new OpenRequests({ limit: 100, perAddress: "share", ...places });
+  const answers = new GatewayAnswers(logger);
+  const limits = new ServerLimits();
+  const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits, open, answers, logger });
+  return { proxy, warnings, dials, open, answers };
 };
 
 describe("GatewayHttpProxy", () => {
   test("answers a replica that closes the connection mid-request with a 502, and restarts nothing", async () => {
-    const { proxy, warnings, restarts } = await proxyToReplica((socketPath) =>
+    const { proxy, warnings, dials } = await proxyToReplica((socketPath) =>
       Bun.listen({ unix: socketPath, socket: { data: (socket) => void socket.end() } }),
     );
 
@@ -83,7 +94,7 @@ describe("GatewayHttpProxy", () => {
     expect(await page.text()).toContain("Backend dropped the connection");
     expect(api.status).toBe(502);
     expect(await api.text()).toBe("The replica closed the connection before it finished answering.");
-    expect(restarts).toEqual([]);
+    expect(dials).toEqual([]);
     expect(warnings).toEqual([
       "Child 0/all closed the connection mid-request (GET /orders)",
       "Child 0/all closed the connection mid-request (GET /api/orders)",
@@ -132,7 +143,7 @@ describe("GatewayHttpProxy", () => {
 
       expect([readAnswer.status, await readAnswer.text()]).toEqual([200, "GET "]);
       expect([writeAnswer.status, await writeAnswer.text()]).toEqual([200, "POST one order"]);
-      expect([...read.restarts, ...write.restarts]).toEqual(["upstream-open-failed", "upstream-open-failed"]);
+      expect([...read.dials, ...write.dials]).toEqual(["gone", "gone"]);
     });
 
     test("asks it again for a read whose replica hung up, and never for a write", async () => {

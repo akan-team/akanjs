@@ -14,11 +14,13 @@ import { endpoint } from "../../signal/endpoint";
 import { None, Public } from "../../signal/guards";
 import { HttpPeer } from "../../signal/httpPeer";
 import type { ChildSupervisor } from "../gateway/childSupervisor";
+import { GatewayAnswers } from "../gateway/gatewayAnswers";
 import { type ChildState, GatewayChildren } from "../gateway/gatewayChildren";
 import { GatewayConfig } from "../gateway/gatewayConfig";
 import { GatewayHttpProxy } from "../gateway/gatewayHttpProxy";
 import type { GatewayStatus } from "../gateway/gatewayStatus";
 import type { GatewayWsData } from "../gateway/gatewayWebSocketRelay";
+import { OpenRequests } from "../gateway/openRequests";
 import { ServerLimits } from "../routing/serverLimits";
 import { SignalResolver } from "./signal.resolver";
 
@@ -175,10 +177,16 @@ beforeAll(async () => {
     restart: new RestartSchedule(config.childRestartPolicy),
     restartCount: 0,
     restartPending: false,
+    unansweredPings: 0,
+    startedAtMono: 0,
+    slowStartWarnings: 0,
   });
-  const supervisor = { scheduleRestart: () => undefined, crashLoopDetail: () => null } as unknown as ChildSupervisor;
+  const supervisor = { crashLoopDetail: () => null, dialAnswered: () => undefined } as unknown as ChildSupervisor;
   const status = { recordProxyHop: () => undefined } as unknown as GatewayStatus;
-  const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits: new ServerLimits(), logger });
+  const open = new OpenRequests({ limit: 100, perAddress: null });
+  const answers = new GatewayAnswers(logger);
+  const limits = new ServerLimits();
+  const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits, open, answers, logger });
   const gateway = Bun.serve<GatewayWsData>({
     port: 0,
     development: false,

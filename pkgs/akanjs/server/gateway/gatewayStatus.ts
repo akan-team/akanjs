@@ -3,24 +3,39 @@ import type { AkanMetricsReport } from "akanjs/service";
 import { RuntimeFamilies } from "../metrics/runtimeFamilies";
 import { StatementReport } from "../metrics/statementReport";
 import { ProcessMetricsCollector } from "../processMetricsCollector";
+import type { GatewayAnswers } from "./gatewayAnswers";
 import type { GatewayChildren } from "./gatewayChildren";
 import type { GatewayConfig } from "./gatewayConfig";
 import type { GatewayRooms } from "./gatewayRooms";
+import type { OpenRequests } from "./openRequests";
+
+interface GatewayStatusParts {
+  config: GatewayConfig;
+  children: GatewayChildren;
+  rooms: GatewayRooms;
+  open: OpenRequests;
+  answers: GatewayAnswers;
+  logger: Logger;
+}
 
 export class GatewayStatus {
   readonly #config: GatewayConfig;
   readonly #children: GatewayChildren;
   readonly #rooms: GatewayRooms;
+  readonly #open: OpenRequests;
+  readonly #answers: GatewayAnswers;
   readonly #logger: Logger;
   #gatewayMetrics: AkanMetricsReport = {};
   #proxyHopCount = 0;
   #proxyHopSumMs = 0;
   #proxyHopMaxMs = 0;
 
-  constructor(config: GatewayConfig, children: GatewayChildren, rooms: GatewayRooms, logger: Logger) {
+  constructor({ config, children, rooms, open, answers, logger }: GatewayStatusParts) {
     this.#config = config;
     this.#children = children;
     this.#rooms = rooms;
+    this.#open = open;
+    this.#answers = answers;
     this.#logger = logger;
   }
 
@@ -100,6 +115,12 @@ export class GatewayStatus {
             .filter((child) => child.role !== "batch")
             .map((child) => (child.ready ? child.rscWorker : (child.rscWorker ?? "starting"))),
         ),
+        ...RuntimeFamilies.replicas(
+          this.#config.replica.total,
+          [...this.#children.values()].filter((child) => child.ready && !this.#children.isUnavailable(child)).length,
+        ),
+        ...RuntimeFamilies.openRequests(this.#open.count, this.#open.limit),
+        this.#answers.family(),
       ],
     };
   }
