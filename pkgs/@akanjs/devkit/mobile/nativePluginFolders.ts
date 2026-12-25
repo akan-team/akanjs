@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { PluginLibraries } from "akanjs/native/api";
 import type { App } from "../command";
+import type { NativePlatform } from "./mobileTarget";
 import { NativeApi } from "./nativeApi";
 
 export interface NativePluginFolder {
@@ -78,11 +79,12 @@ export class NativePluginFolders {
   }
 
   /**
-   * What the Android app of a target with these `native.plugins` ships. `pluginsWith` is every plugin of its config when
-   * the given folders are shipped.
+   * What the app of a target with these `native.plugins` ships: all of the folders, but on Android a lib's with outside
+   * libraries only when it is named. `pluginsWith` is every plugin of its config when the given folders are shipped.
    */
-  static async forAndroid(
+  static async forPlatform(
     app: App,
+    platform: NativePlatform,
     folders: NativePluginFolder[],
     named: string[],
     pluginsWith: (shipped: NativePluginFolder[]) => string[],
@@ -95,7 +97,7 @@ export class NativePluginFolders {
         (plugin.android?.maven?.length || plugin.android?.mavenRepositories?.length) &&
         !isNamed(plugin),
     );
-    if (!asking.length) return { shipped: folders, unnamed: [] };
+    if (platform !== "android" || !asking.length) return { shipped: folders, unnamed: [] };
     const sure = folders.filter((plugin) => !asking.includes(plugin));
     const dirs = new Set(sure.map(({ dir }) => dir));
     const { outsideLibraries } = await NativeApi.load(app.cwdPath);
