@@ -287,9 +287,9 @@ akan script myapp seed.ts
 
 `akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]`
 
-Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.
+Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `check`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.
 
-- action (String, default list, list | plan | apply | verify | rollback | indexes | prune-indexes): What to do; `plan`, `apply`, `verify` and `rollback` take a target. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.
+- action (String, default list, list | plan | apply | verify | rollback | check | indexes | prune-indexes): What to do; `plan`, `apply`, `verify` and `rollback` take a target. `check` counts the rows with no value in a required field. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.
 
 - target (String): A migration id such as `202610211000_orderToppings`; `rollback` also takes an apply's run id.
 
@@ -320,6 +320,7 @@ akan migrate myapp
 akan migrate myapp plan 202610211000_orderToppings
 akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
 akan migrate myapp rollback 202610211000_orderToppings
+akan migrate myapp check
 akan migrate myapp indexes
 akan migrate myapp prune-indexes
 kubectl exec -n myapp-main deploy/app-deployment -c app -- \

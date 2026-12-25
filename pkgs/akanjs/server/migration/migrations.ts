@@ -45,7 +45,7 @@ export class Migrations {
 
   //* An action that runs no script needs no service, and it runs beside the server that serves the app.
   static async #open(server: AkanServer, action: MigrationAction) {
-    if (action === "list") return await server.openDatabase();
+    if (action === "list" || action === "check") return await server.openDatabase();
     if (action === "indexes" || action === "prune-indexes") return await server.openDatabase({ models: true });
     return await server.start({ listen: false, web: false, schedules: false });
   }

@@ -9,10 +9,10 @@ paths:
 
 # Data Migrations
 
-A change that reshapes stored documents ships a migration: `akan create-migration <name> <app>` writes
-`script/migration/<yyyyMMddHHmm>_<name>.ts`, a default-exported `migration(title)` from `akanjs/server`, which
-`akan migrate <app>` runs locally and `bun main.js ops migrate` in a built container (the `cheatsheet/dev/migration`
-docs page).
+A change that reshapes stored documents ships a migration (`akan verify` warns without one):
+`akan create-migration <name> <app>` writes `script/migration/<yyyyMMddHHmm>_<name>.ts`, a default-exported
+`migration(title)` from `akanjs/server`. `akan migrate <app>` runs it locally, `bun main.js ops migrate` in an
+image; `check` counts rows without a required field.
 
 - The new code reads both shapes until every environment has applied it — a deploy serves traffic first.
 - Write only through `table(refName)`, never a service, a document or raw `sql` — a service write runs the model's
@@ -27,6 +27,5 @@ docs page).
   leaves `updatedAt` alone.
 - A migration erasing a value (a leaked secret) declares `.irreversible("<reason>")`, or its change log keeps the old
   value and a rollback writes it back.
-- Throw a plain `Error` an operator can act on. Never edit a migration an environment has applied — write another;
-  delete it once every environment has, unless its `.rollback(fn)` may still be needed: without the file a rollback
-  runs the default undo.
+- Throw a plain `Error` an operator can act on. Never edit an applied migration — write another; delete it once every
+  environment has, unless its `.rollback(fn)` may still be needed: a rollback without the file runs the default undo.

@@ -14,5 +14,5 @@ is not named, nor is a field that is only removed. A warning does not fail `akan
 `akan migrate <app> check`, or `bun main.js ops migrate check` in a built image, counts the stored rows with no value in
 a field the release requires. Run the new release's before the deploy.
 
-API-compatible: `migrationActions` gains `check`, and `MigrationRunner.missingFields()`, `RawDocumentTable.countMissing()`
-and the type `MigrationMissingField` are new. Nothing is removed or changed.
+API-compatible: `migrationActions` gains `check`, and `MigrationRunner.missingFields()`, `RawDocumentTable.countMissing()`,
+`DatabaseRegistry.getDatabases()` and the type `MigrationMissingField` are new. Nothing is removed or changed.
