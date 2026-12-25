@@ -26,10 +26,10 @@ let compileWrittenOut: (compiler: QueryCompiler, where: DocumentQuery) => Compil
 export class QueryCompiler {
   readonly #lists: BoundList;
 
-  //? SQLite: a `+` hides a column from its index and takes its affinity as well, and "createdAt" = '5' then holds no row.
+  //? SQLite: a `+` hides a column from its index and takes its affinity as well, so that no "createdAt" equals '5'. A
+  //? CAST turns the ISO text of an old row into its year. The subquery changes neither the value nor the affinity.
   static #unindexed(path: string, expr: string) {
-    if (!baseDocumentColumns.has(path)) return `+${expr}`;
-    return `CAST(${expr} AS ${path === "id" ? "TEXT" : "INTEGER"})`;
+    return baseDocumentColumns.has(path) ? `(SELECT ${expr})` : `+${expr}`;
   }
 
   static {

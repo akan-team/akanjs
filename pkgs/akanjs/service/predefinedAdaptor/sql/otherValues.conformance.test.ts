@@ -79,6 +79,10 @@ const docOf = (idx: number) => ({
   tags: idx % 5 ? [`t${idx % 5}`] : [],
 });
 
+//? SQLite keeps a text in a date column as text, and rows of an earlier version have their dates as ISO texts.
+const dateOf = (kind: SqlDriverKind, idx: number, at: number) =>
+  kind === "sqlite" && idx % 23 === 4 ? new Date(Date.UTC(1990 + (idx % 40), 0, 1)).toISOString() : at;
+
 const fill = async ({ database, kind }: SqlDriver) => {
   const batch = 500;
   const row = kind === "postgres" ? "(?, ?, ?, ?, ?::text::jsonb)" : "(?, ?, ?, ?, ?)";
@@ -92,8 +96,8 @@ const fill = async ({ database, kind }: SqlDriver) => {
       await insert.run(
         ...Array.from({ length: batch }, (_, offset) => at + offset).flatMap((idx) => [
           idOf(idx),
-          Math.floor(idx / 4),
-          idx,
+          dateOf(kind, idx, Math.floor(idx / 4)),
+          dateOf(kind, idx + 1, idx),
           idx % 9 ? null : idx,
           JSON.stringify(docOf(idx)),
         ]),
@@ -150,6 +154,8 @@ const besideOf = (chance: Chance): DocumentQuery =>
     () => ({ org: q.ne("o0") }),
     () => ({ rank: q.gte(chance.below(1400)) }),
     () => ({ rank: q.lt(chance.below(200)) }),
+    () => ({ updatedAt: q.lt(chance.below(rowCount)) }),
+    () => ({ createdAt: q.gte(chance.below(rowCount / 4)) }),
     () => ({ note: `n${chance.below(12)}` }),
     () => ({ note: q.contains(String(chance.below(10))) }),
     () => ({ tags: chance.of(["t1", "t9"]) }),
