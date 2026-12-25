@@ -507,7 +507,7 @@ Path
 
 - tags.0: The first element of a list, for a filter, a sort or a sum. A write is refused with `invalidQuery`.
 
-- items.kind: Below a list, an id or a single value a filter finds no value. A write and an upsert's filter are refused with `invalidQuery`.
+- items.kind: Below a list, an id or a single value a filter finds nothing. A write or an upsert's filter is `invalidQuery`.
 
 - votes.a.b: In a `Map` of single values, all after `votes` is one key, dots included.
 

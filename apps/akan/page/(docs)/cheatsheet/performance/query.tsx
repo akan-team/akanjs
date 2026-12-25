@@ -352,7 +352,7 @@ export default page()
       {
         name: "items.kind",
         desc: l.trans({
-          en: "Below a list, an id or a single value a filter finds no value. A write and an upsert's filter are refused with `invalidQuery`.",
+          en: "Below a list, an id or a single value a filter finds nothing. A write or an upsert's filter is `invalidQuery`.",
           ko: "리스트나 id, 단일 값의 아래에서 필터는 값을 찾지 못합니다. 쓰기와 upsert의 필터는 `invalidQuery`로 거부됩니다.",
         }),
       },
