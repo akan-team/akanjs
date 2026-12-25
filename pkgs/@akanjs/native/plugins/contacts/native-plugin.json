@@ -11,7 +11,7 @@
     "class": "ContactsPlugin",
     "frameworks": ["Contacts"],
     "infoPlist": {
-      "NSContactsUsageDescription": "Read your contacts."
+      "NSContactsUsageDescription": "Use your contacts."
     }
   },
   "android": {

@@ -181,8 +181,9 @@ export const useContactPicker = () => ({
                       <strong>
                         Say "added" only for <code>saved</code>.
                       </strong>{" "}
-                      The other results of <code>addContact</code> are <code>cancelled</code>, which only iOS tells, and{" "}
-                      <code>unknown</code>, which is all a browser or a desktop answers.
+                      Of the other results of <code>addContact</code>, only iOS tells <code>cancelled</code>. A browser
+                      and a desktop always answer <code>unknown</code>, and Android often does, even when the user
+                      saved.
                     </span>
                   ),
                   ko: (
@@ -190,8 +191,9 @@ export const useContactPicker = () => ({
                       <strong>
                         <code>saved</code>일 때만 "추가했습니다"라고 알리세요.
                       </strong>{" "}
-                      <code>addContact</code>의 다른 결과는 iOS만 알려 주는 <code>cancelled</code>와, 브라우저와
-                      데스크톱이 늘 답하는 <code>unknown</code>입니다.
+                      <code>addContact</code>의 다른 결과 중 <code>cancelled</code>는 iOS만 알려 줍니다. 브라우저와
+                      데스크톱은 늘 <code>unknown</code>이고, Android도 사용자가 저장했을 때조차 <code>unknown</code>일
+                      때가 많습니다.
                     </span>
                   ),
                 })}

@@ -82,6 +82,8 @@ class ContactPickerPlugin(private val context: AkanNativePluginContext) : Contac
         return Intent("android.provider.action.PICK_CONTACTS")
             .putStringArrayListExtra("android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS", ArrayList(kinds))
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
+            // Android 17.0 answers an app that targets 36 or less with "No apps can perform this action" without it.
+            .putExtra("android.intent.extra.USE_SYSTEM_CONTACTS_PICKER", true)
     }
 
     private fun rowPicker(fields: List<ContactPickerContactField>): Intent = Intent(Intent.ACTION_PICK).setType(
