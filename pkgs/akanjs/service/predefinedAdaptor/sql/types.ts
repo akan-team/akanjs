@@ -295,6 +295,8 @@ export interface DocumentDatabaseOwner {
   buildIndexConcurrently?(build: ConcurrentIndexBuild): Promise<void>;
   /** Drops an index without blocking its table's reads and writes; never inside a transaction. `declared`: its table's. */
   dropIndexConcurrently?(name: string, table?: string, declared?: string[]): Promise<void>;
+  /** Drops what a start that ended early left beside a declared index, unless a server works on the table's indexes. */
+  dropIndexLeftAside?(name: string, table: string, declared: string[]): Promise<void>;
 }
 
 /** A page far down a list, read from the time its first row was written instead of past every row above it. */
