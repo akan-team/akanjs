@@ -1,7 +1,7 @@
 import { background as shell, type BackgroundOutcome, type BackgroundTask } from "@akanjs/native/plugins/background";
 import { isOwnAuthToken } from "akanjs/common";
 import type { BackgroundHandlers, BackgroundRun } from "../client/background";
-import { fetch, withClientRuntime } from "../client/clientRuntime";
+import { signInClientRuntime } from "../client/clientRuntime";
 import { getStoredAuthToken } from "../client/cookie";
 
 const abortAheadMs = 5000;
@@ -28,7 +28,7 @@ export const bootBackground = async (handlers: BackgroundHandlers) => {
   const jwt = await getStoredAuthToken().catch((error: unknown) => reportError(error));
   //? Not `initAuth`, which stores the token again: that would undo a sign-out in the app meanwhile. Handlers that use
   //? plugins alone bring no client to sign in.
-  if (jwt && isOwnAuthToken(jwt)) withClientRuntime(() => fetch.setJwt(jwt));
+  if (jwt && isOwnAuthToken(jwt)) signInClientRuntime(jwt);
   for (let { task } = await shell.task(); task; { task } = await shell.task())
     await shell.done({ id: task.id, outcome: await run(handlers, task) });
 };
