@@ -188,6 +188,17 @@ describe("frameConfig", () => {
     expect(mergePageConfigs([{ devOnly: true }, { cache: true }])).toEqual({ cache: true });
   });
 
+  test("accepts pageConfig.pageCache but never merges it into page state", () => {
+    const pageCache = { ttl: 3600, tags: ["blog"] };
+    for (const accepted of [pageCache, { ttl: 0.5 }, { tags: [] }, {}])
+      expect(() => validatePageConfig("blog.tsx", { pageCache: accepted })).not.toThrow();
+    for (const refused of [3600, { ttl: 0 }, { ttl: Infinity }, { tags: "blog" }, { tags: [""] }, { tag: ["blog"] }])
+      expect(() => validatePageConfig("bad.tsx", { pageCache: refused as never })).toThrow(
+        "pageConfig.pageCache in bad.tsx must be { ttl?, tags? }",
+      );
+    expect(mergePageConfigs([{ pageCache }])).not.toHaveProperty("pageCache");
+  });
+
   test("takes pageConfig.prefetch as a boolean that a layout hands down and its page may override", () => {
     expect(() => validatePageConfig("bad.tsx", { prefetch: "no" as never })).toThrow(
       "pageConfig.prefetch in bad.tsx must be a boolean.",
