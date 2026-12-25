@@ -690,7 +690,6 @@ pkgs/akanjs/server/resolver/sliceCrud.ts
 pkgs/akanjs/server/resolver/sliceResolver.ts
   casts 6
 pkgs/akanjs/server/roomArguments.test.ts
-  waits 1 -- held when the count came in
 pkgs/akanjs/server/routing/apiRouter.ts
 pkgs/akanjs/server/routing/wsPipe.test.ts
   waits 2 -- held when the count came in
