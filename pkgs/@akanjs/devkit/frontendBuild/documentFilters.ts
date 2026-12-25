@@ -6,7 +6,7 @@ import path from "node:path";
 export class DocumentFilters {
   static readonly #documents = new Bun.Glob("**/*.document.ts");
   //? Cut from the source instead of picking the filter: a constant beside it may hold its sorts.
-  static readonly #serverClass = /^(?:export )?class \w+ extends (?:by|into)\([\s\S]*?(?:^\}|\{\})$/gm;
+  static readonly #serverClass = /^(?:export )?class \w+ extends (?:by|into)\((?:.*\{\}$|[\s\S]*?^(?:\}|\S.*\{\})$)/gm;
   static readonly #read = new Map<string, { stamp: string; hash: string }>();
   readonly #known = new Map<string, string | null>();
 
