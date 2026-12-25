@@ -2,7 +2,7 @@ import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { AkanNativeTarget } from "akanjs";
 import { trimSlashes } from "akanjs/common";
-import { BackgroundPageBuilder } from "../frontendBuild/backgroundPageBuilder";
+import { BackgroundPage } from "../frontendBuild/backgroundPage";
 import { CsrChunks } from "../frontendBuild/csrChunks";
 import type { WebOnlyFiles } from "./webOnlyFiles";
 
@@ -33,7 +33,7 @@ export class NativeWebDir {
     return {
       fontsDir: path.join(artifact, "fonts"),
       stylesDir: path.join(artifact, "styles"),
-      backgroundDir: BackgroundPageBuilder.outputDirOf(dist),
+      backgroundDir: BackgroundPage.outputDirOf(dist),
     };
   }
 
@@ -96,7 +96,7 @@ export class NativeWebDir {
     for (const chunk of await CsrChunks.reachedFrom(path.dirname(html), document))
       await cp(path.join(path.dirname(html), chunk), path.join(this.dir, chunk));
     if (backgroundDir && (await NativeWebDir.#isDir(backgroundDir))) {
-      const { page, handlers } = BackgroundPageBuilder;
+      const { page, handlers } = BackgroundPage;
       const background = await Bun.file(path.join(backgroundDir, page)).text();
       await Bun.write(
         path.join(this.dir, "_akan", page),

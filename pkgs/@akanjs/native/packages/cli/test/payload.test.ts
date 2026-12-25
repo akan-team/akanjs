@@ -54,7 +54,7 @@ describe("app payload", () => {
     const config: AkanNativeConfig = {
       app: { id: "com.akanjs.payloadtest", name: "Payload Test", version: "1.0.0" },
       web: { dir: "web" },
-      plugins: ["app-state", "badge", "background"],
+      plugins: ["app-state", "badge", "account", "background"],
       capabilities: [{ identifier: "app", permissions: ["app-state:default", "badge:default", "background:default"] }],
       security: { csp: "strict" },
     };
