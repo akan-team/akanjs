@@ -31,6 +31,11 @@ export interface StoreSale {
   /** The `key` of an older subscription this one took over on Google Play: end what that one opened. Else `null`. */
   replacesKey: string | null;
   productId: string;
+  /**
+   * The plan that takes over from `productId` at `expiresAt`, when the buyer moved to it on Google Play: open nothing of it
+   * before. `null` for any other sale, and always for the App Store, whose receipt does not tell.
+   */
+  nextProductId: string | null;
   /** How many are paid for: what Google Play paid back of several is taken off. */
   quantity: number;
   /** What `usePurchase` got as `accountId`; `null` when the purchase was made without one. */
@@ -100,6 +105,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       originalKey,
       replacesKey: null,
       productId,
+      nextProductId: null,
       quantity,
       accountId: transaction.appAccountToken ? StoreAccountId.fromUuid(transaction.appAccountToken) : null,
       state: isPaidBack ? "revoked" : expiresDate && expiresDate <= Date.now() ? "expired" : "purchased",
@@ -119,16 +125,21 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       throw error;
     });
     if (!body) return refuse(refusal);
-    const { productIds, quantity, accountId, replacesKey, state, purchasedAt, expiresAt, isTest } = body;
+    const { productIds, nextProductId, quantity, accountId, replacesKey, state, purchasedAt, expiresAt, isTest } = body;
     const [productId] = productIds;
-    if (!productId || productIds.length > 1) return refuse(`it holds ${productIds.length} products`);
+    if (!productId) return refuse("it names no product");
     if (!purchasedAt) return refuse("nobody has paid for it");
+    if (productIds.length > 1) {
+      this.logger.warn(`A Google Play purchase was refused: it holds ${productIds.join(", ")} at once`);
+      throw new Err("util.error.receiptHoldsSeveral");
+    }
     return {
       store: "google",
       key: receipt,
       originalKey: receipt,
       replacesKey,
       productId,
+      nextProductId,
       quantity,
       accountId,
       state,

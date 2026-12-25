@@ -249,6 +249,13 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "A plan can start later.", ko: "나중에 시작되는 요금제도 있습니다." }),
+        body: l.trans({
+          en: "On Google Play a change that waits for the renewal keeps the old `productId` and names the new plan as `nextProductId`: open the old one, and call `verify` again once `expiresAt` has passed. In the App Store the new plan comes as a sale of its own, up to a day early: leave the older one open until its `expiresAt`.",
+          ko: "Google Play에서 갱신일에 바뀌는 요금제는 그때까지 이전 `productId`로 오고, 새 요금제는 `nextProductId`에 담깁니다. 이전 것을 열어 두고, `expiresAt`이 지나면 `verify`를 다시 부르세요. App Store에서는 새 요금제가 길게는 하루 먼저 별개의 판매로 옵니다. 이전 판매는 그 `expiresAt`까지 열어 두세요.",
+        }),
+      },
+      {
         lead: l.trans({ en: "A renewal does not come by itself.", ko: "구독 갱신은 저절로 오지 않습니다." }),
         body: l.trans({
           en: "On iOS it is a sale of its own, sent when the app next opens. On Google Play call `verify` with the same `key` once `expiresAt` has passed. While that answers `expired`, ask again for 60 days: a payment that failed can still go through. Leave a day or two to spare.",
@@ -312,8 +319,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`:",
-                  ko: "`@libs/util/srvkit`의 `StorePurchaseApi`가 영수증을 확인하고 판매 내용을 돌려줍니다. 맞지 않으면 `util.error.receiptInvalid`를 던집니다:",
+                  en: "`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`, and one of several products at once `util.error.receiptHoldsSeveral`:",
+                  ko: "`@libs/util/srvkit`의 `StorePurchaseApi`가 영수증을 확인하고 판매 내용을 돌려줍니다. 맞지 않으면 `util.error.receiptInvalid`를, 여러 상품을 한 번에 산 구매면 `util.error.receiptHoldsSeveral`을 던집니다:",
                 })}
               </Docs.CodeText>
             </div>

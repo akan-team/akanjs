@@ -41,7 +41,7 @@ export const env = {
 };
 ```
 
-`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`:
+`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`, and one of several products at once `util.error.receiptHoldsSeveral`:
 
 Field
 
@@ -346,6 +346,10 @@ On Google Play the `key` stays when a month is renewed. Somebody who cancels and
 The newest sale counts.
 
 In the App Store that is the latest `purchasedAt` of one `originalKey`: after an upgrade Apple pays back the rest of the older one. On Google Play the new sale names the older one's `key` as `replacesKey`. End the older one in both.
+
+A plan can start later.
+
+On Google Play a change that waits for the renewal keeps the old `productId` and names the new plan as `nextProductId`: open the old one, and call `verify` again once `expiresAt` has passed. In the App Store the new plan comes as a sale of its own, up to a day early: leave the older one open until its `expiresAt`.
 
 A renewal does not come by itself.
 

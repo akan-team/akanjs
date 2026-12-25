@@ -79,15 +79,17 @@ export class StandInGooglePlay {
   #settle(body: Record<string, unknown>, productId: string, act: string) {
     const items = (body.productLineItem ?? body.lineItems) as {
       productId: string;
+      expiryTime?: string;
       productOfferDetails?: { consumptionState: string };
     }[];
-    const details = items[0]?.productOfferDetails;
+    const held = items.find(({ expiryTime }) => Date.parse(expiryTime ?? "") > Date.now()) ?? items[0];
+    const details = held?.productOfferDetails;
     const done = "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
     const isDone =
       act === "consume"
         ? details?.consumptionState === "CONSUMPTION_STATE_CONSUMED"
         : body.acknowledgementState === done;
-    if (items[0]?.productId !== productId || isDone) return this.#error(400, "invalidPurchaseState");
+    if (held?.productId !== productId || isDone) return this.#error(400, "invalidPurchaseState");
     if (act === "consume" && details) details.consumptionState = "CONSUMPTION_STATE_CONSUMED";
     body.acknowledgementState = done;
     return new Response(null, { status: 204 });

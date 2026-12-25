@@ -6759,7 +6759,7 @@ What The Store Says
 
 Name your app as each store knows it in `env.server.*`, and leave out a store you do not sell in. A purchase made in another app is refused:
 
-`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`:
+`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`, and one of several products at once `util.error.receiptHoldsSeveral`:
 
 Field
 
@@ -6773,7 +6773,7 @@ Field
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-[Cut here. 52 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 54 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 
