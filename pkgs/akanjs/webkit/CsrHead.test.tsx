@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, type Mock, spyOn, tes
 import { type Device, type Head, layout, page, RouteHead } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { act } from "react";
+import { Backoff } from "../common/backoff";
+import { InflightQueries } from "../fetch/client/inflightQueries";
 import { RouteTreeBuilder } from "../server/worker/routeTreeBuilder";
 import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
 import { CsrHead } from "./CsrHead";
@@ -172,6 +174,140 @@ describe("the title of a CSR page", () => {
     await back();
     expect(document.title).toBe("Report");
     warned.mockRestore();
+  });
+
+  describe("beside a page that reads the same record", () => {
+    const recordOf = () => {
+      const inflight = new InflightQueries((value) => structuredClone(value));
+      const answer = { title: "Dune", isDown: false };
+      const sent: string[] = [];
+      const send = async (from: string) => {
+        sent.push(from);
+        await wait(50);
+        if (answer.isDown) throw Object.assign(new Error("offline"), { error: "base.error.serverUnreachable" });
+        return { title: answer.title };
+      };
+      const read = async (from: string) =>
+        (await inflight.claimQuery("book:1", () => send(from)).value) as { title: string };
+      const book: Screen = {
+        segment: "book",
+        draw: async () => <h1>{(await read("page")).title}</h1>,
+        head: async () => <title>{(await read("head")).title}</title>,
+      };
+      return { answer, sent, book };
+    };
+
+    test("asks for it once, at a visit and at a refresh", async () => {
+      const { answer, sent, book } = recordOf();
+      const frame = await open("/en/home", [{ segment: "home", head: <title>Home</title> }, book]);
+      await push("/book");
+      expect([frame.text(), document.title]).toEqual(["Dune", "Dune"]);
+      expect(sent).toEqual(["page"]);
+
+      answer.title = "Emma";
+      act(() => void client.router.refresh());
+      await drawnWithin(200);
+      expect([frame.text(), document.title]).toEqual(["Emma", "Emma"]);
+      expect(sent).toEqual(["page", "page"]);
+    });
+
+    test("is titled once the line that failed both is back", async () => {
+      const [warned, logged] = [spyOn(Logger, "warn"), spyOn(Logger, "error")];
+      for (const log of [warned, logged]) log.mockImplementation(() => undefined);
+      const retried = spyOn(Backoff, "delay").mockReturnValue(60_000);
+      const { answer, sent, book } = recordOf();
+      answer.isDown = true;
+      const frame = await open("/en/home", [{ segment: "home", head: <title>Home</title> }, book]);
+      await push("/book");
+      expect([frame.isErrorShown(), document.title, sent]).toEqual([true, appName, ["page"]]);
+      expect(warned).toHaveBeenCalledTimes(1);
+
+      answer.isDown = false;
+      act(() => void window.dispatchEvent(new Event("online")));
+      await drawnWithin(600);
+      expect([frame.text(), document.title, sent]).toEqual(["Dune", "Dune", ["page", "page"]]);
+      for (const spy of [warned, logged, retried]) spy.mockRestore();
+    });
+
+    test("is not asked where the page sends the visitor on as it starts", async () => {
+      const asked: string[] = [];
+      const head = () => {
+        asked.push("head");
+        return <title>Old</title>;
+      };
+      const old: Screen = {
+        segment: "old",
+        head,
+        draw: async () => {
+          client.router.redirect("/cart");
+          return null;
+        },
+      };
+      await open("/en/home", [{ segment: "home" }, old, { segment: "cart", head: <title>Cart</title> }]);
+      await push("/old");
+      expect(document.title).toBe("Cart");
+      expect(asked).toEqual([]);
+    });
+  });
+
+  describe("beside a page that redirects after a request", () => {
+    test("leaves it the way back to the page that sent the visitor there", async () => {
+      let isChosen = true;
+      let answer: Promise<void> | null = null;
+      let asked = 0;
+      const read = () => (answer ??= wait(1));
+      const feed: Screen = {
+        segment: "feed",
+        head: <title>Feed</title>,
+        draw: async () => {
+          if (isChosen) return <main>feed</main>;
+          client.router.redirect("/choose");
+          return null;
+        },
+      };
+      const choose: Screen = {
+        segment: "choose",
+        head: () => read().then(() => <title>Choose</title>),
+        draw: async () => {
+          asked += 1;
+          await read();
+          isChosen = true;
+          client.router.redirect("/feed");
+          return null;
+        },
+      };
+      const frame = await open("/en/feed", [feed, choose]);
+      isChosen = false;
+      act(() => void client.router.refresh());
+      await drawnWithin(900);
+      expect([frame.text(), document.title, asked]).toEqual(["feed", "Feed", 1]);
+    });
+
+    test("keeps the next page from no redirect of its own while it still waits", async () => {
+      const old: Screen = {
+        segment: "old",
+        head: () => wait(900).then(() => <title>Old</title>),
+        draw: async () => {
+          await wait(20);
+          client.router.redirect("/signin");
+          return null;
+        },
+      };
+      let guarded = 0;
+      const signin: Screen = {
+        segment: "signin",
+        guard: async () => {
+          guarded += 1;
+          await wait(100);
+          client.router.redirect("/news");
+          await wait(200);
+        },
+      };
+      const news = { segment: "news", head: <title>News</title> };
+      const frame = await open("/en/home", [{ segment: "home" }, old, signin, news]);
+      await push("/old", 1500);
+      expect([frame.text(), document.title, guarded]).toEqual(["news", "News", 1]);
+    });
   });
 
   test("is asked again by a refresh of the page", async () => {
