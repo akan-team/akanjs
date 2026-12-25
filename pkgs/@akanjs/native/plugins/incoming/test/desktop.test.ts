@@ -164,6 +164,20 @@ describe("files a desktop app is opened with", () => {
       { files: [{ name: "real.board", size: 6 }], skipped: [{ name: "id_key", reason: "type" }] },
     ]);
     expect([...served.values()].map((path) => readFileSync(path, "utf8"))).toEqual(["a plan"]);
+    rmSync(real);
+    link("real.board", join(root, "id_key"));
+    expect((await list())[0]?.files).toEqual([]);
+  });
+
+  test("one on a disk that has to wake is still taken in", async () => {
+    let wakes: Promise<unknown> | null = null;
+    const find = async (path: string) => {
+      await (wakes ??= Bun.sleep(30));
+      return { path, size: 1, changedAt: 1 };
+    };
+    const { open, list } = await start(mkdtempSync(join(root, "data-")), { find, withinMs: 10 });
+    await open(file("asleep.board"));
+    expect(await list()).toMatchObject([{ files: [{ name: "asleep.board" }], skipped: [] }]);
   });
 
   test("one on a drive that is gone is unreadable for now, and holds nothing else up", async () => {
