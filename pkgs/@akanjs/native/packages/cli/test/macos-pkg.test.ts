@@ -45,7 +45,10 @@ describe("a macOS package", () => {
         join(app, "Contents", "Info.plist"),
         toPlist({ CFBundleExecutable: "board", CFBundleIdentifier: board.id, CFBundlePackageType: "APPL" }),
       );
-      writeFileSync(join(app, "Contents", "Resources", "boot.json"), JSON.stringify({ app: { id: board.id }, plugins: {} }));
+      writeFileSync(
+        join(app, "Contents", "Resources", "boot.json"),
+        JSON.stringify({ app: { id: board.id }, plugins: {} }),
+      );
       writeFileSync(join(app, "Contents", "MacOS", "board"), readFileSync("/usr/bin/true"));
       chmodSync(join(app, "Contents", "MacOS", "board"), 0o700);
       const adHoc = { sign: "-", name: "ad-hoc", kind: "adhoc" as const };

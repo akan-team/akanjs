@@ -113,7 +113,9 @@ class MacPackageRun {
     const before = await rights("/Applications");
     console.info(await sh("sudo", "installer", "-verboseR", "-pkg", pkg, "-target", "/"));
     if (!existsSync(installed)) throw new Error(`the installer put no app at ${installed}`);
-    await this.#step("the installed app's signature", () => sh("codesign", "--verify", "--deep", "--strict", installed));
+    await this.#step("the installed app's signature", () =>
+      sh("codesign", "--verify", "--deep", "--strict", installed),
+    );
     const [after, app, foreign, unreadable] = [
       await rights("/Applications"),
       await rights(installed),
