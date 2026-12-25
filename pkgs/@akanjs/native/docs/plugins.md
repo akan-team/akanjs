@@ -421,7 +421,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – | ✓ | ✓ |
+| `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
 | `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason })` | – | – | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |

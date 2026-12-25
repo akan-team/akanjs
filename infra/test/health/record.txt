@@ -276,7 +276,7 @@ pkgs/@akanjs/native/packages/cli/src/lib/plist.ts
 pkgs/@akanjs/native/packages/cli/src/lib/png.ts
   casts 33
 pkgs/@akanjs/native/packages/cli/src/lib/project.ts
-  casts 4
+  casts 3
 pkgs/@akanjs/native/packages/cli/src/lib/spec.ts
   casts 11
 pkgs/@akanjs/native/packages/cli/src/lib/toolchains.ts

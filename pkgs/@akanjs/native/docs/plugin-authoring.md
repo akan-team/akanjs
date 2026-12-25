@@ -28,14 +28,14 @@ plugins/<id>/
   "events": [],
   "codegen": true,                         // (선택) 스펙에서 Swift·Kotlin 타입과 프로토콜 생성 (§5)
   "web": "./src/web.ts",                   // 없으면 null
-  "desktop": "web",                        // "web" | "./src/desktop.ts" | null
+  "desktop": "web",                        // "web" | "./src/desktop.ts" | null | OS별 { "windows": "web", "linux": "web" }
   "macos": { "infoPlist": {} },            // (선택) desktop "web" 구현이 필요로 하는 Info.plist 문구
   "ios": { "sources": ["ios/*.swift"], "class": "ClipboardPlugin", "frameworks": ["UIKit"], "infoPlist": {} },   // 또는 "web" | null
   "android": { "sources": ["android/*.kt"], "class": "com.akanjs.plugins.clipboard.ClipboardPlugin", "permissions": [], "applicationXml": "" }  // 또는 "web" | null
 }
 ```
 - 플랫폼 값이 `null`이거나 없으면 그 플랫폼에서 `UNSUPPORTED`다. `"web"`이면 WebView 안에서 web 구현을 쓴다.
-- 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
+- 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. OS마다 구현이 다르면 `desktop`에 OS별 항목을 적고, 적지 않은 OS는 미지원이다(`plugins/geolocation`: Windows·Linux는 web, macOS는 없음). 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
 - 이미 스토어에 나간 플러그인에 메서드를 더하면 `"optional": ["changePlan"]`에도 적는다. 지문에서 빠지므로 전 바이너리가 새 웹 번들을 계속 받고, 그 메서드가 없는 바이너리에서는 `isSupported()`가 false이고 호출은 `UNSUPPORTED`다. 페이지는 부르기 전에 `isSupported()`로 묻는다. 인자만 더하면 전 바이너리가 조용히 무시하므로, 무시되면 안 되는 인자는 새 메서드로 보낸다(iap의 `replaces`).
 - 일부만 네이티브이고 나머지는 web 구현으로 충분하면 `"web": true`를 더한다. 예: macOS camera는 `"desktop": { "module": "./src/desktop.ts", "methods": ["checkPermission", "requestPermission"], "events": [], "web": true }` — 권한 상태는 셸(AVFoundation), 촬영은 getUserMedia. manifest에 `web` 항목이 있어야 한다.
 - macOS에서 셸이 실행 직후 `UNUserNotificationCenter`의 delegate가 되어야 하는 플러그인(알림 클릭으로 앱이 켜져도 받으려면)은 `"macos": { "infoPlist": { "AkanNativeUserNotifications": true } }`를 둔다(`plugins/local-notifications`).
