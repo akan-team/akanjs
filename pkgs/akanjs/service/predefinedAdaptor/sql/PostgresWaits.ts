@@ -154,8 +154,16 @@ export class PostgresWaits {
 
   /** Whether one that the work waits for waits, in the end, for that work to be over. */
   get isCircle() {
-    const own = [this.first, this.#bound];
-    return this.isWanted || [...this.#seen.values()].some(({ by }) => by.some((pid) => own.includes(pid)));
+    return this.isWanted || this.isOwnLock || this.#isWaitedFor(this.first);
+  }
+
+  /** Whether what the work waits for ends with the transaction of its own lock, which ends with the work. */
+  get isOwnLock() {
+    return this.#isWaitedFor(this.#bound);
+  }
+
+  #isWaitedFor(process: number | null) {
+    return [...this.#seen.values()].some(({ by }) => by.some((pid) => pid === process));
   }
 
   /** Whether another waits for the lock that the work, in the end, waits for. */

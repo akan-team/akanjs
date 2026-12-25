@@ -346,6 +346,27 @@ for (const way of ["postgres", "pooler"] as const)
         }, 30_000);
       });
 
+      test("gives way to another build of its table that waits for it, and goes on as before", async () => {
+        PostgresIndexLock.times.look = 100;
+        const name = `${table}_met`;
+        const { built, build } = building(name);
+        const warned: string[] = [];
+        const warning = spyOn(first.logger, "warn").mockImplementation((text: string) => void warned.push(text));
+        const ends: Promise<unknown>[] = [];
+        await holdingBack(async () => {
+          ends.push(build(first));
+          await Bun.sleep(400);
+          ends.push(outside.unsafe(`CREATE INDEX CONCURRENTLY "${table}_other" ON "${table}" ("title")`));
+          await Bun.sleep(200);
+        });
+        await Promise.all(ends);
+        warning.mockRestore();
+        expect(built).toEqual([name, name]);
+        expect(warned).toEqual([expect.stringContaining(`Index ${name} gives way to a server that waits for it`)]);
+        expect(await first.hasValidIndex(name)).toBe(true);
+        expect(await first.hasValidIndex(`${table}_other`)).toBe(true);
+      }, 20_000);
+
       test("does not wait for its own lock, however often it is looked after", async () => {
         PostgresIndexLock.times.look = 0;
         const warned: string[] = [];
