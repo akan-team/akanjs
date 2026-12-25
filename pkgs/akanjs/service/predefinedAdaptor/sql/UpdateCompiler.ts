@@ -70,7 +70,7 @@ export class UpdateCompiler {
   }
 
   /** The paths above `path`, outermost first, and whether a list is declared at `path`. No write gets below one. */
-  placeOf(path: string) {
+  placeOf(path: string, act = "write") {
     const segments = path.split(".");
     const parents: string[] = [];
     let fields: FieldObject | undefined = this.fields;
@@ -81,7 +81,7 @@ export class UpdateCompiler {
       if (holds)
         throw new DocumentStoreError(
           "invalidQuery",
-          `Cannot write "${path}": "${parent}" holds ${holds}, not an object`,
+          `Cannot ${act} "${path}": "${parent}" holds ${holds}, not an object`,
         );
       parents.push(parent);
       fields = props?.isClass && !props.isMap ? props.modelRef[FIELD_META] : undefined;
