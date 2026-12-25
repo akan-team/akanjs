@@ -32,6 +32,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
     uploadStatusActive: ["Uploaded", "업로드 완료"],
     uploadStatusUploading: ["Uploading", "업로드 중"],
     uploadStatusFailed: ["Failed", "실패"],
+    uploadFailed: ["Upload failed. Choose it again.", "업로드하지 못했습니다. 다시 선택해 주세요."],
     downloadCroppedImage: ["Download Cropped Image", "자른 이미지 다운로드"],
     signature: ["Signature", "서명"],
     signatureDraw: ["Draw", "그리기"],
