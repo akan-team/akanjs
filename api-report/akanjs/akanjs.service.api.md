@@ -3077,7 +3077,8 @@ interface SearchEngine {
     ensureSchema(current: boolean): Promise<string[]>;
     columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[]): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
-    createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
+    holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
+    createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
     readonly backfillLock: string;
     readonly merges: boolean;
