@@ -1,7 +1,7 @@
 // A namespace import: under React Server Components (react-server) react has no hooks, and named
 // imports of them would fail when this module is linked (docs/api.md, O2-3).
 import * as React from "react";
-import { bytesToBase64, protectLeadingBom } from "../../../packages/core/src/args.ts";
+import { bytesToBase64, isOneOf, protectLeadingBom } from "../../../packages/core/src/args.ts";
 import { DESKTOP_OSES } from "../../../packages/core/src/boot.ts";
 import {
   AkanNativeError,
@@ -137,7 +137,7 @@ export type FilePicker = Plugin<FilePickerApi>;
 
 /** A grant is for the server a desktop app carries; no other platform has one. */
 function refuseForServer(options: { forServer?: boolean } | undefined): Promise<never> | null {
-  if (options?.forServer !== true || (DESKTOP_OSES as readonly string[]).includes(platform)) return null;
+  if (options?.forServer !== true || isOneOf(DESKTOP_OSES, platform)) return null;
   return Promise.reject(new AkanNativeError("UNSUPPORTED", "forServer needs a desktop app"));
 }
 

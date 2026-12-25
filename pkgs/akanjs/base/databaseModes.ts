@@ -1,5 +1,6 @@
 import type { DatabaseMode } from "./baseEnv";
 import { ConfigValueError } from "./configValueError";
+import { isOneOf } from "./isOneOf";
 
 export interface DatabaseModeRequest {
   /** `AKAN_DATABASE_MODE`: the mode a deployment names. */
@@ -31,7 +32,7 @@ export class DatabaseModes {
 
   static parse(value: string, source: string): DatabaseMode {
     const mode = value.trim();
-    if ((DatabaseModes.all as readonly string[]).includes(mode)) return mode as DatabaseMode;
+    if (isOneOf(DatabaseModes.all, mode)) return mode;
     throw new ConfigValueError(
       "invalidDatabaseMode",
       `${source} must be one of ${DatabaseModes.all.join(", ")}, not "${value}"`,

@@ -5,6 +5,7 @@
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isOneOf } from "../../../core/src/args.ts";
 import { type Platform, PLATFORMS } from "../../../core/src/boot.ts";
 import { CliError } from "./log.ts";
 
@@ -96,7 +97,7 @@ function envLayers(
   config: EnvConfig,
   options: EnvLoadOptions = {},
 ): { source: string; values: Record<string, string> }[] {
-  if ((PLATFORMS as readonly string[]).includes(mode))
+  if (isOneOf(PLATFORMS, mode))
     throw new CliError(`--mode ${mode} is a platform name, which .env.${mode} already means`);
   const file = (name: string) => {
     const path = join(appDir, name);
@@ -173,9 +174,9 @@ export function validateEnvConfig(raw: unknown, problems: string[]): EnvConfig {
       problems.push("env.platforms must be an object like { android: { ... } }");
     else {
       for (const [platform, value] of Object.entries(platforms)) {
-        if (!(PLATFORMS as readonly string[]).includes(platform))
+        if (!isOneOf(PLATFORMS, platform))
           problems.push(`env.platforms.${platform}: unknown platform (use ${PLATFORMS.join(", ")})`);
-        else config.platforms[platform as Platform] = values(`env.platforms.${platform}`, value);
+        else config.platforms[platform] = values(`env.platforms.${platform}`, value);
       }
     }
   }
@@ -190,12 +191,7 @@ function envModes(appDir: string): string[] {
   for (const name of readdirSync(appDir)) {
     const [, first, second] = /^\.env\.([^.]+)(?:\.([^.]+))?$/.exec(name) ?? [];
     if (!first) continue;
-    if (
-      second === undefined
-        ? !(PLATFORMS as readonly string[]).includes(first)
-        : (PLATFORMS as readonly string[]).includes(second)
-    )
-      modes.add(first);
+    if (second === undefined ? !isOneOf(PLATFORMS, first) : isOneOf(PLATFORMS, second)) modes.add(first);
   }
   return [...modes].sort();
 }

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isOneOf } from "../util/isOneOf";
 import {
   type AkanBinConfig,
   type AkanBinPathSource,
@@ -37,9 +38,9 @@ export class AkanBin {
       throw new Error(`${owner}: bin.${name} maps platforms (${binPlatforms.join(", ")}) to where the file comes from`);
     const resolved: { [platform in BinPlatform]?: AkanBinSource } = {};
     for (const [platform, source] of Object.entries(platforms)) {
-      if (!(binPlatforms as readonly string[]).includes(platform))
+      if (!isOneOf(binPlatforms, platform))
         throw new Error(`${owner}: bin.${name}.${platform} is not one of ${binPlatforms.join(", ")}`);
-      resolved[platform as BinPlatform] = AkanBin.#source(`${owner}: bin.${name}.${platform}`, source, baseDir);
+      resolved[platform] = AkanBin.#source(`${owner}: bin.${name}.${platform}`, source, baseDir);
     }
     return resolved;
   }

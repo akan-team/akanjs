@@ -1,3 +1,4 @@
+import { isOneOf } from "../util/isOneOf";
 import { JsonFormatter } from "../util/jsonFormatter";
 import type { DebtRuleId, MaintainabilityViolation } from "./maintainabilityContract";
 
@@ -66,7 +67,7 @@ export class MaintainabilityBaseline {
   }
 
   static isDebtRule(name: string): name is DebtRuleId {
-    return (MaintainabilityBaseline.debtRules as readonly string[]).includes(name);
+    return isOneOf(MaintainabilityBaseline.debtRules, name);
   }
 
   //? `lenient` reads another commit's copy, whose sections an older or newer CLI may have named differently.

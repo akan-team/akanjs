@@ -1,6 +1,7 @@
+import { isOneOf } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import type { OrientationState, ScreenOrientationApi, ScreenOrientationEvents } from "./index.ts";
-import { checkLock, ORIENTATION_TYPES, type OrientationType } from "./types.ts";
+import { checkLock, ORIENTATION_TYPES } from "./types.ts";
 
 // Web: the Screen Orientation API (screen.orientation). lock() exists only in some browsers and
 // works only in fullscreen or installed web apps; TypeScript's DOM types dropped it
@@ -22,7 +23,7 @@ function orientation(): Orientation | undefined {
 
 export function readWebOrientation(): OrientationState {
   const type = orientation()?.type;
-  if (type && (ORIENTATION_TYPES as readonly string[]).includes(type)) return { type: type as OrientationType };
+  if (isOneOf(ORIENTATION_TYPES, type)) return { type };
   const portrait = typeof matchMedia === "function" ? matchMedia("(orientation: portrait)").matches : true;
   return { type: portrait ? "portrait-primary" : "landscape-primary" };
 }

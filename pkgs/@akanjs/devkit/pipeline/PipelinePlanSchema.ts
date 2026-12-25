@@ -1,3 +1,4 @@
+import { isOneOf } from "../util/isOneOf";
 import { PipelineNames } from "./PipelineNames";
 import { PipelinePattern } from "./PipelinePattern";
 import {
@@ -233,7 +234,7 @@ export class PipelinePlanSchema {
     );
     const order = this.#read.oneOf(phase.order, `${path}.order`, ["parallel", "sequential"] as const);
     if (action && slot !== action) this.#fail(`${path}.slot`, `a ${action} phase sits in the "${action}" slot`);
-    if (!action && (pipelineActionNames as readonly string[]).includes(slot))
+    if (!action && isOneOf(pipelineActionNames, slot))
       this.#fail(`${path}.slot`, `the "${slot}" slot holds the ${slot} action phase only`);
     if (action === "deploy" && order !== "sequential")
       this.#fail(`${path}.order`, "a deploy phase runs its apps one at a time");

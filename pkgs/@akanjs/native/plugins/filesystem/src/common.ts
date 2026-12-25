@@ -1,16 +1,16 @@
 // Argument checks and helpers shared by the web and desktop implementations. The Swift and Kotlin
 // implementations mirror these rules (ios/FilesystemPlugin.swift, android/FilesystemPlugin.kt).
-import { checkBase64, invalidArgs } from "../../../packages/core/src/args.ts";
+import { checkBase64, invalidArgs, isOneOf } from "../../../packages/core/src/args.ts";
 import { AkanNativeError, type CallScope, scopePermits } from "../../../packages/core/src/index.ts";
 import type { BaseDirectory, Encoding, EntryType } from "./index.ts";
 
 export const BASES: readonly BaseDirectory[] = ["data", "cache", "documents", "temp"];
 
 export function checkBase(base: unknown, key = "base"): BaseDirectory {
-  if (typeof base !== "string" || !BASES.includes(base as BaseDirectory)) {
+  if (!isOneOf(BASES, base)) {
     throw invalidArgs(`${key} must be one of ${BASES.join(", ")}`);
   }
-  return base as BaseDirectory;
+  return base;
 }
 
 /**

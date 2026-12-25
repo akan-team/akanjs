@@ -3,6 +3,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isOneOf } from "../../../core/src/args.ts";
 import { DESKTOP_OSES, type DesktopOs, type Platform } from "../../../core/src/boot.ts";
 import { appManifestUrl, isUpdateKeyId, MAX_REVOKE_KEYS, updateDecision } from "../../../core/src/kernel.ts";
 import { assertSameServer, PACK_TEMPLATE, publishAppUpdate, publishedApp } from "../platforms/desktop-update.ts";
@@ -569,7 +570,7 @@ export function readAppPack(pack: string): AppPack {
   const { archive, files = [], patches = [] } = template;
   const shaped =
     template.kind === "app" &&
-    (DESKTOP_OSES as readonly unknown[]).includes(template.platform) &&
+    isOneOf(DESKTOP_OSES, template.platform) &&
     (template.arch === "arm64" || template.arch === "x64") &&
     typeof template.app === "string" &&
     typeof template.version === "string" &&

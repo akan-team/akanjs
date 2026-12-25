@@ -4,6 +4,7 @@
 // bridge may request (S6 only asks for permissions the manifest declares). Same idea as dioxus
 // `[permissions]` (dioxus/packages/cli/src/config/manifest_mapper.rs:125-195), fewer kinds.
 
+import { isOneOf } from "../../../core/src/args.ts";
 import type { NativeValue } from "../config.ts";
 import { CliError } from "./log.ts";
 
@@ -192,7 +193,7 @@ export function validatePermissions(raw: unknown): PermissionsConfig {
     throw new CliError(`permissions must be an object like { camera: "Scan documents." }`);
   const out: PermissionsConfig = {};
   for (const [name, value] of Object.entries(raw)) {
-    if (!(PERMISSION_NAMES as readonly string[]).includes(name)) {
+    if (!isOneOf(PERMISSION_NAMES, name)) {
       throw new CliError(
         `permissions.${name} is not supported (use ${PERMISSION_NAMES.join(", ")}; plugins declare their own)`,
       );
@@ -200,7 +201,7 @@ export function validatePermissions(raw: unknown): PermissionsConfig {
     if (value !== true && (typeof value !== "string" || value.trim() === "")) {
       throw new CliError(`permissions.${name} must be true or the usage text shown to the user`);
     }
-    out[name as PermissionName] = value;
+    out[name] = value;
   }
   return out;
 }

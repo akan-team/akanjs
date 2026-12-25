@@ -1,3 +1,4 @@
+import { isOneOf } from "../../base/isOneOf";
 import { type MigrationAction, migrationActions, type MigrationCommandResult } from "../migration/migrationCommand";
 import { OpsCommandError } from "./opsCommandError";
 import { OpsJobs } from "./opsJobs";
@@ -49,8 +50,7 @@ export class MigrateJobs {
     if (unknown.length) return `unknown fields: ${unknown.join(", ")}`;
     const { id, action, target, params = {}, expect, items } = fields;
     if (typeof id !== "string" || !OpsJobs.idPattern.test(id)) return `id must match ${OpsJobs.idPattern.source}`;
-    if (typeof action !== "string" || !migrationActions.includes(action as MigrationAction))
-      return `action must be one of ${migrationActions.join(", ")}`;
+    if (!isOneOf(migrationActions, action)) return `action must be one of ${migrationActions.join(", ")}`;
     if ((action === "apply" || action === "rollback" || action === "prune-indexes") && !actor)
       return `${action} needs the token's sub, the person it runs for`;
     if (target !== undefined && (typeof target !== "string" || !MigrateJobs.targetPattern.test(target)))
@@ -72,7 +72,7 @@ export class MigrateJobs {
       ...(actor && action !== "list" && action !== "indexes" ? [`--actor=${actor}`] : []),
       "--json",
     ];
-    return { id, action: action as MigrationAction, argv };
+    return { id, action, argv };
   }
 
   get(id: string) {

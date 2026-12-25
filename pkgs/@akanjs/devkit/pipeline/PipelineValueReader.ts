@@ -1,3 +1,5 @@
+import { isOneOf } from "../util/isOneOf";
+
 type JsonObject = Record<string, unknown>;
 
 export type PipelineValueProblem =
@@ -62,7 +64,7 @@ export class PipelineValueReader<Miss extends null> {
   }
 
   oneOf<T extends string>(value: unknown, path: string, options: readonly T[]): T | Miss {
-    if (typeof value === "string" && (options as readonly string[]).includes(value)) return value as T;
+    if (isOneOf(options, value)) return value;
     return this.#miss(path, { kind: "oneOf", value, options });
   }
 

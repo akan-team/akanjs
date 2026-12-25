@@ -2,6 +2,7 @@
 // through the view's Chrome DevTools Protocol on WebView2, which the shell reaches as `externalView.cdp`.
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { isOneOf } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -50,7 +51,7 @@ function bounds(value: unknown): ExternalViewBounds | undefined {
 export function consoleLevel(value: unknown): ExternalViewConsoleLevel | null {
   if (value === undefined || value === false) return null;
   if (value === true) return "warn";
-  if (typeof value === "string" && (LEVELS as string[]).includes(value)) return value as ExternalViewConsoleLevel;
+  if (isOneOf(LEVELS, value)) return value;
   throw new AkanNativeError("INVALID_ARGS", `console must be a boolean or one of ${LEVELS.join(", ")}`);
 }
 
