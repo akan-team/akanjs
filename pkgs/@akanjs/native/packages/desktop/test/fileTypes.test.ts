@@ -91,6 +91,7 @@ describe("file types on Windows", () => {
   const registry = (start: Record<string, string> = {}) => {
     const values = new Map(Object.entries(start));
     const added: string[] = [];
+    const asked: string[] = [];
     const run = async (argv: string[]) => {
       const [, verb, key = ""] = argv;
       const name = argv.includes("/v") ? argv[argv.indexOf("/v") + 1] : "";
@@ -100,12 +101,13 @@ describe("file types on Windows", () => {
         return { code: 0, stdout: "" };
       }
       const at = `${key}|${name}`;
+      asked.push(at);
       const value = values.get(at) ?? values.get(at.replace("HKEY_CLASSES_ROOT", "HKCU\\Software\\Classes"));
       return value === undefined
         ? { code: 1, stdout: "" }
         : { code: 0, stdout: `\r\n${key}\r\n    ${name || "(Default)"}    REG_SZ    ${value}\r\n\r\n` };
     };
-    return { values, added, run };
+    return { values, added, asked, run };
   };
   const register = (run: ReturnType<typeof registry>["run"]) =>
     registerDeepLinks(app, [], { platform: "win32", exe, run, types: [board, pdf] });
@@ -132,15 +134,17 @@ describe("file types on Windows", () => {
     expect(values.get(`${classes}\\.pdf\\OpenWithProgids|${progId(app.id, pdf)}`)).toBe("");
     expect(values.get(`${classes}\\.board|`)).toBe(id);
     expect(values.has(`${classes}\\.pdf|`)).toBe(false);
-    expect(added).toHaveLength(9);
+    expect(added).toHaveLength(11);
   });
 
   test("a second start writes nothing, and an own type another app opens stays with it", async () => {
-    const { values, added, run } = registry({ "HKCU\\Software\\Classes\\.board|": "Other.board" });
+    const { values, added, asked, run } = registry({ "HKCU\\Software\\Classes\\.board|": "Other.board" });
     await register(run);
     const first = added.length;
+    asked.length = 0;
     await register(run);
     expect(added).toHaveLength(first);
+    expect(asked).toHaveLength(2);
     expect(values.get("HKCU\\Software\\Classes\\.board|")).toBe("Other.board");
   });
 });

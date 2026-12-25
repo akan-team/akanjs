@@ -65,22 +65,23 @@ export const progId = (appId: string, { extensions, mime }: Pick<FileType, "exte
 const CLASSES = "HKCU\\Software\\Classes";
 export const typeKey = (extension: string) => `${CLASSES}\\.${extension}`;
 
-/** The registry's values for the types: key, value name (null: the default value) and data. */
-export function typeValues(appId: string, exe: string, types: readonly FileType[]): [string, string | null, string][] {
-  return types.flatMap((type) => {
-    const id = progId(appId, type);
-    return [
-      [`${CLASSES}\\${id}`, null, type.name],
-      [`${CLASSES}\\${id}\\DefaultIcon`, null, `${exe},0`],
-      [`${CLASSES}\\${id}\\shell\\open\\command`, null, `"${exe}" "%1"`],
-      ...type.extensions.map((extension): [string, string, string] => [
-        `${typeKey(extension)}\\OpenWithProgids`,
-        id,
-        "",
-      ]),
-    ];
-  });
+/** The registry's values for a type: key, value name (null: the default value) and data. */
+export function typeValues(appId: string, exe: string, type: FileType): [string, string | null, string][] {
+  const id = progId(appId, type);
+  return [
+    [`${CLASSES}\\${id}`, null, type.name],
+    [`${CLASSES}\\${id}\\DefaultIcon`, null, `${exe},0`],
+    [`${CLASSES}\\${id}\\shell\\open\\command`, null, `"${exe}" "%1"`],
+    ...type.extensions.map((extension): [string, string, string] => [`${typeKey(extension)}\\OpenWithProgids`, id, ""]),
+  ];
 }
+
+/** Written last: a start that finds it reads nothing more, where a family of types has a dozen endings. */
+export const typeMark = (appId: string, exe: string, type: FileType): [string, string, string] => [
+  `${CLASSES}\\${progId(appId, type)}`,
+  "AkanNative",
+  [exe, type.name, ...type.extensions].join("|"),
+];
 
 /** Explorer reads new types at the next sign-in otherwise. */
 export async function tellExplorer(): Promise<void> {

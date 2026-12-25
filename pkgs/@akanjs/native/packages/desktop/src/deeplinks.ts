@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { FileType } from "../../core/src/fileTypes.ts";
-import { entryMimeTypes, mimePackage, progId, tellExplorer, typeKey, typeValues } from "./fileTypes.ts";
+import { entryMimeTypes, mimePackage, progId, tellExplorer, typeKey, typeMark, typeValues } from "./fileTypes.ts";
 import { appLauncher } from "./relaunch.ts";
 
 type Env = Record<string, string | undefined>;
@@ -275,20 +275,21 @@ async function addValues(runner: Runner, values: readonly [string, string | null
     ]);
 }
 
-/** Leaves a registry that already says it alone: each start asks. */
 async function registerWindowsTypes(appId: string, exe: string, types: readonly FileType[], runner: Runner) {
-  const missing: [string, string | null, string][] = [];
-  for (const value of typeValues(appId, exe, types))
-    if ((await regValue(runner, value[0], value[1])) !== value[2]) missing.push(value);
-  for (const type of types.filter(({ own }) => own))
-    for (const extension of type.extensions) {
+  let told = true;
+  for (const type of types) {
+    const mark = typeMark(appId, exe, type);
+    if ((await regValue(runner, mark[0], mark[1])) === mark[2]) continue;
+    told = false;
+    await addValues(runner, typeValues(appId, exe, type));
+    for (const extension of type.own ? type.extensions : []) {
       const opener = await regValue(runner, `HKEY_CLASSES_ROOT\\.${extension}`, null);
       //? reg.exe answers a missing default value with "(value not set)" in the system's language.
-      if (!opener || opener.startsWith("(")) missing.push([typeKey(extension), null, progId(appId, type)]);
+      if (!opener || opener.startsWith("(")) await addValues(runner, [[typeKey(extension), null, progId(appId, type)]]);
     }
-  if (!missing.length) return;
-  await addValues(runner, missing);
-  if (process.platform === "win32") await tellExplorer();
+    await addValues(runner, [mark]);
+  }
+  if (!told && process.platform === "win32") await tellExplorer();
 }
 
 /**
