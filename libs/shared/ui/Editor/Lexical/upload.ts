@@ -9,7 +9,13 @@ export interface UploadPolicy {
 }
 
 export const defaultUploadPolicy: Required<UploadPolicy> = {
-  accept: "image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip",
+  //? HTML is safe to take: the file service stores it as application/octet-stream, so it downloads and never runs.
+  accept: [
+    "image/*,video/*,audio/*,.pdf",
+    ".doc,.docx,.xls,.xlsx,.ppt,.pptx,.hwp,.hwpx,.odt,.ods,.odp,.rtf,.key,.pages,.numbers",
+    ".txt,.md,.csv,.tsv,.json,.xml,.yaml,.yml,.log,.html,.htm",
+    ".zip,.7z,.tar,.gz",
+  ].join(","),
   maxFileSize: 1024 * 1024 * 100,
   maxFiles: 30,
   allowedEmbedProviders: ["youtube", "vimeo"],

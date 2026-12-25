@@ -1,3 +1,4 @@
+import type { Me, Self } from "@libs/shared/common";
 import type { Environment } from "akanjs/base";
 
 /**
@@ -26,3 +27,8 @@ export type AuthTokenMeta = {
   meSid?: string;
   tokenType?: string;
 };
+
+export interface SignoutClaims extends AuthTokenMeta {
+  self?: Pick<Self, "id">;
+  me?: Pick<Me, "id">;
+}

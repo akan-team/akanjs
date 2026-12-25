@@ -18,4 +18,11 @@ describe("readsNotificationUrl", () => {
       readsNotificationUrl("/ko/office/org/o1/project/p1/ticket", "/org/o1/project/p1/ticket?ticketId=k1", origin),
     ).toBe(false);
   });
+
+  test("an old url wrapped in /signin?redirect= is read on the screen it redirects to", () => {
+    const wrapped = `/signin?${new URLSearchParams({ redirect: "/org/o1/meet/e1?at=2027-03-03T05:00:00.000Z" })}`;
+    expect(readsNotificationUrl("/ko/office/org/o1/meet/e1?at=2027-03-03T05:00:00.000Z", wrapped, origin)).toBe(true);
+    expect(readsNotificationUrl("/ko/office/org/o1/meet/e1", wrapped, origin)).toBe(false);
+    expect(readsNotificationUrl(`/ko/office${wrapped}`, wrapped, origin)).toBe(false);
+  });
 });

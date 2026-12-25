@@ -16,7 +16,7 @@ A web page that stays open keeps reporting its errors, and a web app served as C
 - With `AKAN_SSR=false AKAN_CSR=true` no page reported anything. A web page booted as CSR now sends what its window
   hears, what an error boundary caught, and what a page or a layout threw while it was drawn, each with its route. A
   failure the server answered with (an `Err`) is not sent: the page words it.
-- A CSR tab that was open over a deploy showed "could not load" for each page it had not visited yet, and Retry asked
-  for the same missing file. When the server says a page's script is gone, the tab now loads that address as a document,
-  once per script and tab. A line that is down keeps the notice and its Retry, and a phone or desktop app, whose scripts
-  are its own, never does it.
+- A CSR tab that was open over a deploy showed "could not load" for each page it had not visited yet, and "Try again"
+  asked for the same missing file. When the server says a page's script is gone, the tab now loads that address as a
+  document, once per script and tab. A line that is down keeps the notice and its "Try again", and a phone or desktop
+  app, whose scripts are its own, never does it.

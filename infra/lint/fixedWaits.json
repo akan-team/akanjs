@@ -1,11 +1,9 @@
 {
-  "libs/shared/lib/notification/Notification.Zone.test.tsx": 1,
   "libs/util/srvkit/apnsClient.test.ts": 1,
   "libs/util/srvkit/purpleApi.test.ts": 1,
   "libs/util/srvkit/storageApi/ensureReadableStreamReady.test.ts": 1,
   "pkgs/@akanjs/devkit/akanApp/akanApp.host.test.ts": 2,
   "pkgs/@akanjs/devkit/akanApp/devIdleSuspend.test.ts": 5,
-  "pkgs/@akanjs/devkit/akanApp/devIdleSuspend.watcher.test.ts": 1,
   "pkgs/@akanjs/devkit/pipeline/PipelineCompiler.test.ts": 1,
   "pkgs/@akanjs/native/packages/cli/test/macosLaunch.test.ts": 1,
   "pkgs/@akanjs/native/packages/core/test/bridge.test.ts": 5,
