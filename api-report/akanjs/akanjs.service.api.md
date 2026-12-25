@@ -1662,7 +1662,6 @@ export type RateVerdict = {
     ok: true;
 };
 
-/** @internal */
 export declare class RawDocumentTable {
     readonly name: string;
     constructor(name: string, connection: () => AkanSqlClient, dialect: SqlDialect);

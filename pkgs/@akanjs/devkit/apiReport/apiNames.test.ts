@@ -128,6 +128,13 @@ describe("ApiNames", () => {
   });
 });
 
+test("reads a package's guides, and not the records of how it was made", async () => {
+  const use = await ApiNameUse.read(path.resolve(import.meta.dir, "../../../.."), "akanjs");
+  const guided = ["createPageVeto", "externalOpenAllowed", "mimeFor"];
+  expect(guided.map((name) => use.of(name))).toEqual(guided.map(() => "page"));
+  expect(["ScreenReader", "RscRenderer", "packUpdate"].map((name) => use.of(name))).toEqual([null, null, null]);
+});
+
 test("the marks in the committed reports contradict no page, app, library or scaffold", async () => {
   const root = path.resolve(import.meta.dir, "../../../..");
   const reports = new Map<string, string>();

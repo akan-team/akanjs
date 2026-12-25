@@ -37,7 +37,6 @@ interface Pending {
   resolve(allow: boolean): void;
 }
 
-/** @internal */
 export function createPageVeto<D extends object = Record<never, never>>(ackTimeout = PAGE_ACK_TIMEOUT): PageVeto<D> {
   let emit: ((data: D & { id: number }, target?: EmitTarget) => number[] | unknown) | null = null;
   let seq = 0;
