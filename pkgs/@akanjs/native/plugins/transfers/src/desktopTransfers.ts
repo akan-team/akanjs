@@ -119,7 +119,9 @@ export class DesktopTransfers {
   #ended() {
     return this.#records.all().flatMap((record) => {
       const { id, kind, url, file, end } = record;
-      return end && !isLost(record) && !this.#handed.has(id) ? [[record, { id, kind, url, file, ...end }] as const] : [];
+      return end && !isLost(record) && !this.#handed.has(id)
+        ? [[record, { id, kind, url, file, ...end }] as const]
+        : [];
     });
   }
 
