@@ -197,7 +197,7 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `hello` | `RscRenderer` | `RscWorker` |
+| `hello` | `RscRenderer`, `processExit.instance` | `RscWorker` |
 | `ready` | `RscRenderer` | `RscWorker` |
 | `alive` | `RscRenderer` | `RscWorker` |
 | `reloaded` | `RscRenderer` | `RscWorker` |
