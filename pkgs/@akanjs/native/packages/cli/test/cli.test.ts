@@ -313,6 +313,17 @@ describe("native plugin inputs", async () => {
     expect(np.kotlinRegistry(np.androidPlugins([sqlite]), 35, 36)).toContain(
       '"sqlite" to { ctx -> com.akanjs.plugins.sqlite.SqlitePlugin(ctx) },',
     );
+    expect(kotlin).not.toContain(".launched(app)");
+    const early = {
+      ...sqlite,
+      manifest: { ...sqlite.manifest, android: { ...sqlite.manifest.android, launched: true } },
+    };
+    expect(np.kotlinRegistry(np.androidPlugins([early]), 35, 36)).toContain(
+      '"sqlite" to { app -> com.akanjs.plugins.sqlite.SqlitePlugin.launched(app) },',
+    );
+    expect(np.kotlinRegistry(np.androidPlugins([early]), 29, 36)).toContain(
+      '"sqlite" to { app -> if (android.os.Build.VERSION.SDK_INT >= 35) com.akanjs.plugins.sqlite.SqlitePlugin.launched(app) },',
+    );
     const tooNew = { ...sqlite, manifest: { ...sqlite.manifest, android: { ...sqlite.manifest.android, minSdk: 40 } } };
     expect(() => np.kotlinRegistry(np.androidPlugins([tooNew]), 29, 36)).toThrow(
       /minSdk must be an API level up to 36/,

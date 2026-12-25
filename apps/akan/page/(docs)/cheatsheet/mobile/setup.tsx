@@ -473,6 +473,21 @@ export default page()
       },
     ];
 
+    const libraryCalls = [
+      l.trans({
+        en: '`launched` runs when the app\'s process starts: before the page, and without one when a notification starts it. In Swift it is `static func launched()`; in Kotlin `fun launched(app: Application)` in the companion object, with `"launched": true` under `android` in the manifest.',
+        ko: '`launched`는 앱의 프로세스가 시작될 때, 페이지보다 먼저 실행됩니다. 알림이 앱을 깨우면 페이지 없이도 실행됩니다. Swift에서는 `static func launched()`, Kotlin에서는 companion object의 `fun launched(app: Application)`이며 manifest의 `android`에 `"launched": true`를 적습니다.',
+      }),
+      l.trans({
+        en: "`claimsLink` gets every link the app is opened with. Return `true` for the answer of the library's own sign-in, and no page receives it as a deep link.",
+        ko: "`claimsLink`는 앱을 연 링크를 모두 받습니다. 라이브러리의 로그인 응답이면 `true`를 돌려주며, 그 링크는 페이지에 딥링크로 가지 않습니다.",
+      }),
+      l.trans({
+        en: "`onActivityResult`, on Android, gets the result of a screen the library opened by itself.",
+        ko: "`onActivityResult`는 Android에서 라이브러리가 직접 연 화면의 결과를 받습니다.",
+      }),
+    ];
+
     const pluginNotes = [
       l.trans({
         en: (
@@ -1653,6 +1668,19 @@ native: { values: { loginKey: "a1b2c3" } },
   },
 }`}
             />
+            <div>
+              {l.trans({
+                en: "Some libraries want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
+                ko: "다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
+              })}
+            </div>
+            <ul className={bulletList}>
+              {libraryCalls.map((call, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{call}</Docs.CodeText>
+                </li>
+              ))}
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

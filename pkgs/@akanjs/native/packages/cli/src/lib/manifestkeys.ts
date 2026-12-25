@@ -45,6 +45,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "maven",
     "mavenRepositories",
     "minSdk",
+    "launched",
     "res",
   ],
   desktop: ["methods", "events", "web", "module", "unsupported"],

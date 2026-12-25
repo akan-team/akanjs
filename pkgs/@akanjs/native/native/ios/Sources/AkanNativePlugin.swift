@@ -24,6 +24,9 @@ enum AkanNativeErrorCode: String, Sendable {
 protocol AkanNativePlugin: AnyObject {
     static var id: String { get }
     init(context: AkanNativePluginContext)
+    /// The process started, maybe in the background and without a window: what the system hands over at
+    /// launch (a finished background URLSession) is taken here. Before didFinishLaunching returns.
+    static func launched()
     func handle(_ call: AkanNativeCall)
     /// First page listener for `event` subscribed ($listen).
     func startListening(_ event: String)
@@ -32,12 +35,18 @@ protocol AkanNativePlugin: AnyObject {
     /// The page's document (one page load) ended, after its calls, listeners and owned resources
     /// (AkanNativeDocument.own) were closed: for per-page state kept by document id.
     func documentEnded(_ document: String)
+    /// Hands a link the app was opened with to the plugin's library (GIDSignIn's handle, Kakao's handleOpenUrl).
+    /// True: it was this plugin's answer, and app.urlOpen and getLaunchUrl do not get it. Every link of the
+    /// app comes here, so take only your own; an answer after the process ended has no call waiting any more.
+    func claimsLink(_ url: URL) -> Bool
 }
 
 extension AkanNativePlugin {
+    static func launched() {}
     func startListening(_ event: String) {}
     func stopListening(_ event: String) {}
     func documentEnded(_ document: String) {}
+    func claimsLink(_ url: URL) -> Bool { false }
 }
 
 /// One bridge call. Resolve or reject exactly once, from any thread: WebKit aborts the app if a

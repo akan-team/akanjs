@@ -309,6 +309,14 @@ native: {
 }
 ```
 
+Some libraries want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:
+
+`launched` runs when the app's process starts: before the page, and without one when a notification starts it. In Swift it is `static func launched()`; in Kotlin `fun launched(app: Application)` in the companion object, with `"launched": true` under `android` in the manifest.
+
+`claimsLink` gets every link the app is opened with. Return `true` for the answer of the library's own sign-in, and no page receives it as a deep link.
+
+`onActivityResult`, on Android, gets the result of a screen the library opened by itself.
+
 ### Android Setup
 
 This gets the Android app running on an emulator or a phone. Keep one value consistent: `native.appId` becomes the Android `applicationId`.
