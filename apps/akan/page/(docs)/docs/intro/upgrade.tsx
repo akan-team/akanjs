@@ -380,6 +380,13 @@ export default page()
         }),
       },
       {
+        name: ["fetch.signoutUser(pushDeviceId)", "fetch.signoutAdmin()"],
+        desc: l.trans({
+          en: "Each signs out member and administrator. If you send refresh tokens, pass `pushDeviceId`, its own, the other's.",
+          ko: "둘 다 회원과 관리자 로그인을 함께 끝냅니다. refresh token을 직접 보내는 앱은 `pushDeviceId`, 자기 token, 상대 token 순으로 넘깁니다.",
+        }),
+      },
+      {
         name: ["SsoMainButton", "SsoSubButton"],
         desc: l.trans({
           en: '`type="submit"` now. Give each a `<form>` of its own, or a press submits the form around it.',
@@ -805,6 +812,13 @@ export default page()
         desc: l.trans({
           en: "Set none until the last 4.0.0 server is gone: that server lifts it when the person signs in.",
           ko: "마지막 4.0.0 서버가 사라질 때까지 걸지 않습니다. 그 서버는 그 사람이 로그인할 때 제한을 풉니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A sign-out on 4.0.0", ko: "4.0.0에서 한 로그아웃" }),
+        desc: l.trans({
+          en: "May have left a member's or an administrator's sign-in for up to 30 days. Who uses both signs in and out once.",
+          ko: "회원이나 관리자 로그인 한쪽이 최대 30일 남아 있을 수 있습니다. 둘 다 쓰는 사람은 배포 뒤 한 번 로그인하고 로그아웃합니다.",
         }),
       },
       {
