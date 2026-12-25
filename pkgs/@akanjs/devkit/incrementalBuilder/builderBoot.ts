@@ -12,6 +12,7 @@ import type { BootRouteBuild } from "./bootRouteBuild";
 import type { OptimizedFonts } from "./buildBatchProtocol";
 import type { BuildBatchRunner } from "./buildBatchRunner";
 import { BuilderChannel } from "./builderChannel";
+import type { UnlistedModules } from "./unlistedModules";
 
 export interface IncrementalBuilderOptions {
   app: App;
@@ -19,6 +20,7 @@ export interface IncrementalBuilderOptions {
   watch: boolean;
   optimizedFonts: OptimizedFonts;
   discovery: ClientEntryDiscovery;
+  unlisted: UnlistedModules;
   initialGeneration?: number;
   baseline?: SourceMtimeIndex;
   bootRoutes?: BootRouteBuild | null;
@@ -74,7 +76,11 @@ export class BuilderBoot {
     bootError: unknown,
     logger: Logger,
     runner: BuildBatchRunner,
-    { initialGeneration, baseline }: Pick<IncrementalBuilderOptions, "baseline"> & { initialGeneration: number },
+    {
+      initialGeneration,
+      baseline,
+      unlisted,
+    }: Pick<IncrementalBuilderOptions, "baseline" | "unlisted"> & { initialGeneration: number },
     create: (options: IncrementalBuilderOptions) => Builder,
   ): Promise<{ builder: Builder; changedFiles: string[] }> {
     const firstMessage = bootError instanceof Error ? bootError.message : String(bootError);
@@ -99,13 +105,14 @@ export class BuilderBoot {
           baseline,
           onBatch: async (batch) => {
             generation += 1;
+            unlisted.note(batch.files);
             const files = [...batch.files].sort();
             try {
               // A broken akan.config.ts caches its import failure; re-import it before rebuilding.
               if (new Set(batch.kinds).has("config")) await app.getConfig({ refresh: true });
               const deps = await BuilderBoot.buildBootDeps(app, runner);
               BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
-              const builder = create({ app, watch: true, initialGeneration: generation, baseline, ...deps });
+              const builder = create({ app, watch: true, initialGeneration: generation, baseline, unlisted, ...deps });
               watcher.stop();
               logger.info(`boot build recovered generation=${generation}`);
               resolve({ builder, changedFiles: files });

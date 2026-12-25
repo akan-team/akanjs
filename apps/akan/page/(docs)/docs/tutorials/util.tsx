@@ -289,19 +289,19 @@ import * as db from "../db";
 export class IcecreamOrderService extends serve(db.icecreamOrder, ({ use, service }) => ({})) {
   async processIcecreamOrder(icecreamOrderId: string) { // [!code ++:16]
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.process().save();
+    return await icecreamOrder.process().save({ refuseOverwrite: true });
   }
   async serveIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.serve().save();
+    return await icecreamOrder.serve().save({ refuseOverwrite: true });
   }
   async finishIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.finish().save();
+    return await icecreamOrder.finish().save({ refuseOverwrite: true });
   }
   async cancelIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.cancel().save();
+    return await icecreamOrder.cancel().save({ refuseOverwrite: true });
   }
 }`}
             />
@@ -329,8 +329,8 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ use, servic
               <li>
                 <strong>{l.trans({ en: "Save", ko: "저장" })}</strong>:{" "}
                 {l.trans({
-                  en: "Persist the changes to database with save()",
-                  ko: "save()로 변경사항을 데이터베이스에 저장합니다",
+                  en: "Persist the changes with save(), unless another request changed the order meanwhile (refuseOverwrite)",
+                  ko: "save()로 변경사항을 저장하고, 그 사이 다른 요청이 주문을 바꿨으면 거절합니다 (refuseOverwrite)",
                 })}
               </li>
             </ul>

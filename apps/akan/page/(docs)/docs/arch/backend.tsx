@@ -440,7 +440,7 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ service }) 
   }
   async processIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    return await icecreamOrder.process().save();
+    return await icecreamOrder.process().save({ refuseOverwrite: true });
   }
 }`}
             />
@@ -466,13 +466,13 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ service }) 
                   en: (
                     <span>
                       <code>processIcecreamOrder</code> loads the order, calls the chain method <code>process()</code>,
-                      then saves.
+                      then saves unless another request changed the status first.
                     </span>
                   ),
                   ko: (
                     <span>
                       <code>processIcecreamOrder</code>는 주문을 불러오고, chain method <code>process()</code>를 부른 뒤
-                      저장합니다.
+                      저장합니다. 다른 요청이 상태를 먼저 바꿨으면 거절합니다.
                     </span>
                   ),
                 })}
@@ -983,7 +983,7 @@ export class IcecreamOrderService extends serve(db.icecreamOrder, ({ service, si
 })) {
   async processIcecreamOrder(icecreamOrderId: string) {
     const icecreamOrder = await this.getIcecreamOrder(icecreamOrderId);
-    const processed = await icecreamOrder.process().save(); // [!code ++:3]
+    const processed = await icecreamOrder.process().save({ refuseOverwrite: true }); // [!code ++:3]
     await this.icecreamOrderSignal.icecreamOrderEntered(processed.status, processed);
     return processed;
   }

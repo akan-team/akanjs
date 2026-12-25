@@ -1,4 +1,5 @@
 import { type DocumentSaveOptions, sanitizeJson } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -21,6 +22,7 @@ export class DocumentHydrator {
     const isNew = !originalData.id;
     const hydratedData = isNew ? this.#codec.prepareDocument(data) : data;
     const doc = Object.assign(Object.create(this.#documentPrototype()), hydratedData);
+    if (!isNew) UnsetFields.hold(doc, UnsetFields.standInsOf(data));
     if (!track) return doc;
     Object.defineProperty(doc, MODIFICATION_STATE, {
       value: {

@@ -18,4 +18,4 @@ said.
 - A text over 500 characters is cut to that. Apple and Google refuse a notification over 4 KB, so nobody got a long one.
 
 API-compatible: `PushPayload` and `PushNotificationMessage` gain optional fields, `PushNotificationServer` gains
-`sendBadge`, `fcmPayloadOf` and `clipped`, and `FcmClient` is new.
+`sendBadge`, `buildFcmPayload` and `clipped`, and `FcmClient` is new.
