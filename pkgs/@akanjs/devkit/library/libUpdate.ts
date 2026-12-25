@@ -23,6 +23,8 @@ export interface LibUpdateResult {
   conflicts: LibUpdateConflict[];
   /** Files of `env/` the release has another version of: a new key may be in one. */
   keptEnv: string[];
+  /** Packages the older release listed and the new one does not. */
+  dropped: string[];
   /** The library's manifest as merged; the file itself may hold conflict markers. */
   manifest: PackageJson;
 }
@@ -45,6 +47,8 @@ interface IgnoredFile {
 const manifestFile = "package.json";
 const shownOf = (files: string[]) =>
   files.length > 5 ? `${files.slice(0, 5).join(", ")} and ${files.length - 5} more` : files.join(", ");
+const packagesOf = ({ dependencies, devDependencies }: PackageJson) =>
+  Object.keys({ ...dependencies, ...devDependencies });
 const blobOf = (entry: string) => entry.split(" ")[1] ?? "";
 const textOf = (bytes: Uint8Array) => LibSource.asCommitted(new TextDecoder().decode(bytes));
 const isSameFile = (a: Uint8Array | null, b: Uint8Array | null) =>
@@ -146,7 +150,7 @@ export class LibUpdate {
       const sides: Sides = { ours, base: await this.#treeOf(before), theirs: await this.#treeOf(after) };
       const ignored = await this.#takeIgnored(sides);
       const stamp = LibSource.stampOf({ origin, ...to }, await this.#hashOf(after, sides.theirs));
-      const { manifest, isStampAlone } = await this.#mergeManifest(sides, stamp);
+      const { manifest, dropped, isStampAlone } = await this.#mergeManifest(sides, stamp);
       const keptEnv = [...sides.theirs].flatMap(([file, entry]) =>
         LibSource.isKept(file) && entry !== sides.base.get(file) && entry !== ours.get(file) ? [file] : [],
       );
@@ -161,7 +165,7 @@ export class LibUpdate {
       const theirs = await this.#write(now, ours, sides.theirs, scratch);
       await this.#pick(await this.#commit(theirs, `Update libs/${this.#lib.name} from ${was} to ${is}`, base));
       const conflicts = [...(await this.#conflicts(`${is}`)), ...(await this.#writeIgnored(ignored, `${is}`))];
-      return { ...(await this.#countSince(now, isStampAlone)), conflicts, keptEnv, manifest };
+      return { ...(await this.#countSince(now, isStampAlone)), conflicts, keptEnv, dropped, manifest };
     } finally {
       await rm(scratch, { recursive: true, force: true }).catch(() => undefined);
     }
@@ -250,7 +254,9 @@ export class LibUpdate {
     const [mine, next] = [manifests.ours, merged.merged].map((manifest) =>
       JSON.stringify(LibManifestMerge.withoutStamp(manifest)),
     );
-    return { manifest: merged.merged, isStampAlone: mine === next };
+    const listed = new Set(packagesOf(merged.merged));
+    const dropped = packagesOf(manifests.base).filter((dep) => !listed.has(dep));
+    return { manifest: merged.merged, dropped, isStampAlone: mine === next };
   }
 
   //* Git takes an ignored file for one it may overwrite, and an ignored folder for one it may remove.
