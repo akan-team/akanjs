@@ -8,8 +8,9 @@ export class LocaleCommand extends command("locale", [LocaleScript], ({ public: 
       await this.localeScript.localeStatus(app);
     }),
   exportLocale: target({
-    desc: "Print the texts a language of an app lacks as JSON, in the words shown instead, for lib/__locale/<lang>.json",
+    desc: "Print the texts a language of an app lacks as JSON, to translate and merge into lib/__locale/<lang>.json",
     stdio: true,
+    protocol: true,
   })
     .with(App)
     .option("lang", String, { desc: "the language, as i18n.locales names it" })

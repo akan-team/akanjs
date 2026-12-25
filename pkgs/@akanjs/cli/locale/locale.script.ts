@@ -16,6 +16,11 @@ export class LocaleScript extends script("locale", [LocaleRunner]) {
     const restoreLogs = logToStderr();
     try {
       const missing = await this.localeRunner.missing(app, lang, { screens });
+      const emptied = this.localeRunner.emptiedFile(app, lang);
+      if (emptied)
+        app.logger.warn(
+          `${emptied} was emptied to take this output. If it held texts, restore it and export to a file beside it.`,
+        );
       await Bun.write(Bun.stdout, `${JSON.stringify(missing, null, 2)}\n`);
     } finally {
       restoreLogs();

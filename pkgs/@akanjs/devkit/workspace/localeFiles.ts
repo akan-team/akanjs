@@ -29,7 +29,9 @@ export class LocaleFiles {
           ]),
     ]);
     LocaleFiles.refuse(problems);
-    return Object.fromEntries(read.flatMap(([lang, texts]) => (typeof texts === "string" ? [] : [[lang, texts]])));
+    return Object.fromEntries(
+      read.flatMap(([lang, texts]) => (texts && typeof texts !== "string" ? [[lang, texts]] : [])),
+    );
   }
 
   static refuse(problems: readonly string[]) {
@@ -37,8 +39,10 @@ export class LocaleFiles {
     throw new CliError("checkFailed", ["Fix these texts:", ...problems.map((problem) => `- ${problem}`)].join("\n"));
   }
 
-  static async #textsOf(appRoot: string, lang: string): Promise<LocaleTexts | string> {
+  //? A blank file is none: a shell empties the one it sends an export to, and `lib/dict.ts` cannot import it as JSON.
+  static async #textsOf(appRoot: string, lang: string): Promise<LocaleTexts | string | null> {
     const source = await Bun.file(path.join(appRoot, LocaleFiles.pathOf(lang))).text();
+    if (!source.trim()) return null;
     try {
       const texts: unknown = JSON.parse(source);
       if (!isRecord(texts)) return "it holds no object of texts by key";

@@ -30,6 +30,12 @@ describe("LocaleFiles", () => {
     });
   });
 
+  test("takes a blank file as none, and an empty object as a language with no text yet", async () => {
+    expect(await LocaleFiles.read(await appWith({ "en.json": "{}", "ja.json": "\n" }), ["en", "ja"])).toEqual({
+      en: {},
+    });
+  });
+
   test("names every file it cannot take, and why", async () => {
     expect(await refusalOf({ "ja.json": '{ "task": { "title": "題名" } }', "fr.json": "{}" })).toEqual([
       "Fix these texts:",
@@ -93,7 +99,9 @@ describe("a language in one file, from sync to the texts of the app", () => {
     expect(await refusalOf({ "base.ok": "{n, plural, other {#}}" })).toBe(
       'Fix these texts:\n- lib/__locale/ja.json: "base.ok" writes {n}, and that text is given no value',
     );
-    expect(await refusalOf({ "base.error.tooManyRequests": "{seconds}秒後" })).toBeNull();
+    expect(
+      await refusalOf({ "base.error.tooManyRequests": "{seconds}秒後{br}もう一度", "base.ok": "了解{br}" }),
+    ).toBeNull();
   }, 60_000);
 
   test("a text of the framework, of a library and of the app come from the file, and the rest from the default", async () => {
@@ -148,3 +156,15 @@ describe("a language in one file, from sync to the texts of the app", () => {
     await expect(app.scan({ refresh: true })).rejects.toThrow(/lib\/dict\.ts could not be loaded[^]*half written/);
   }, 60_000);
 });
+
+test("an app in a language no dictionary has shows another language's texts, not their keys, without a file", async () => {
+  const i18n = 'export default { i18n: { defaultLocale: "ja", locales: ["ja", "en"] } };\n';
+  const { root } = await writeWorkspace({ appFiles: { ...demoFiles, "akan.config.ts": i18n } });
+  expect(await Bun.file(path.join(root, "apps/demo/lib/dict.ts")).text()).toEndWith(
+    '__Error_Key__ } = makeTrans(dictionary, { defaultLocale: "ja" });\n',
+  );
+  const read = `const { getAllDictionary } = await import("./apps/demo/lib/dict.ts");
+    const { ja, en } = getAllDictionary();
+    console.log(JSON.stringify({ ja: [ja?.base?.optional?.t, ja?.item?.modelName?.t], en: en.base.optional.t }));`;
+  expect(await evaluate(root, read)).toEqual({ ja: ["(optional)", "Item"], en: "(optional)" });
+}, 60_000);
