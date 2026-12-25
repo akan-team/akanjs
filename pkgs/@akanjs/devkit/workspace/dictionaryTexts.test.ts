@@ -21,6 +21,7 @@ describe("DictionaryTexts", () => {
       left: ["{n, plural, one {# task of {name}} other {# tasks of {name}}}", "{name}의 작업 {n}개"],
       shown: ["Pass { duringRender: true } or { id, name }", "{ duringRender: true }나 { id, name }"],
       price: ["{ price } won", "{price, number}원"],
+      broken: ["{name} left{br}{n} stay", "{name} 퇴장, {n}명 남음"],
     });
     expect(texts.warning()).toBeNull();
   });
@@ -39,6 +40,37 @@ describe("DictionaryTexts", () => {
       '  task.due (en): "{at, date, short}" cannot be read, so it is shown as written',
       '  task.nested (en): "{m, plural, one {#}" cannot be read, so it is shown as written',
     ]);
+  });
+
+  test("names a mistyped plural, and an apostrophe that quotes the end of a form", () => {
+    const texts = textsOf({
+      cased: ["{n, Plural, one {#} other {#}}", "{n}"],
+      named: ["{n, plurals, other {# files}}", "{n}"],
+      comma: ["{n, plural one {#} other {#}}", "{n}"],
+      owned: ["{n, plural, one {# user's} other {# users'}}", "{n}"],
+    });
+    const quoting = "; write '' for an apostrophe before a brace";
+    expect(texts.warning()?.split("\n").slice(1)).toEqual([
+      '  task.cased (en): "{n, Plural, one {#}" cannot be read, so it is shown as written',
+      '  task.named (en): "{n, plurals, other {# files}" cannot be read, so it is shown as written',
+      '  task.comma (en): "{n, plural one {#}" cannot be read, so it is shown as written',
+      `  task.owned (en): "{n, plural, one {# user's}" cannot be read, so it is shown as written${quoting}`,
+    ]);
+  });
+
+  test("names the forms a language counts with and a text leaves out", () => {
+    const inLanguages = (texts: { [lang: string]: string }) =>
+      new DictionaryTexts(
+        Object.fromEntries(Object.entries(texts).map(([lang, t]) => [lang, { task: { files: { t } } }])),
+      );
+    const both = "{n, plural, one {# plik} other {# pliki}}";
+    expect(inLanguages({ en: both, pl: both, ru: "{n, plural, =0 {нет} other {#}}", ko: both }).warning()).toBe(
+      "Check these dictionary texts:\n  task.files (pl): no form for `few`, `many`, which its language counts with",
+    );
+    expect(
+      inLanguages({ en: "{n, plural, =1 {one} few {#} other {#}}", fr: both, "no locale!": both }).warning(),
+    ).toBeNull();
+    expect(inLanguages({ en: "{a, plural, other {{n, plural, two {#} other {#}}}}" }).warning()).toContain("for `one`");
   });
 
   test("lists ten and counts the rest", () => {

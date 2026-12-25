@@ -1,7 +1,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { AllDictionary } from "akanjs/client";
-import { isRecord } from "akanjs/common";
+import { interpolateTranslation, isRecord } from "akanjs/common";
 import { type TextPart, textPartsOf } from "akanjs/common/textParts";
 
 /** The texts under one key, by language. */
@@ -10,16 +10,23 @@ export type KeyTexts = ReadonlyMap<string, string>;
 interface TextNames {
   names: Set<string>;
   unread: string[];
+  /** The selectors of each `plural` of the text. */
+  plurals: string[][];
 }
 
 //* The texts an app or a library shows, by key, as its generated `lib/dict.ts` puts them together.
 export class DictionaryTexts {
   static readonly #timeoutMs = 10_000;
   static readonly #listed = 10;
-  //? What ICU MessageFormat knows; `{ id, name }` in a sentence about code is no try at one.
+  //? What ICU MessageFormat knows, or anything with a form; `{ id, name }` in a sentence about code is no try at one.
   static readonly #formatted =
-    /^\s*[^\s{},]+\s*,\s*(?:number|plural|select|selectordinal|date|time|ordinal|spellout|duration)\s*(?:,|$)/;
+    /^\s*[^\s{},]+\s*,(?:\s*(?:number|plural|select|selectordinal|date|time|ordinal|spellout|duration)\s*(?:,|$)|[^{}:]*\{)/i;
+  static readonly #ownForms = ["zero", "one", "two", "few", "many"];
+  static readonly #everyForm = `{n, plural, ${[...DictionaryTexts.#ownForms, "other"].map((form) => `${form} {${form}}`).join(" ")}}`;
+  static readonly #formsByLang = new Map<string, ReadonlyMap<number, string>>();
   static readonly #name = /^\s*([\p{L}_$][\p{L}\p{N}_$.]*)\s*$/u;
+  //? `l.rich` gives every text its line break, so a language may write one where another needs none.
+  static readonly #given = "br";
   readonly #byKey: ReadonlyMap<string, KeyTexts>;
 
   constructor(dictionary: AllDictionary) {
@@ -63,26 +70,57 @@ await Bun.write(Bun.stdout, "\\n" + JSON.stringify(getAllDictionary()));`;
   static #problemsOf(key: string, texts: KeyTexts): string[] {
     const read = [...texts].map(([lang, text]) => [lang, DictionaryTexts.#namesIn(textPartsOf(text))] as const);
     const every = new Set(read.flatMap(([, { names }]) => [...names]));
-    return read.flatMap(([lang, { names, unread }]) => {
+    return read.flatMap(([lang, { names, unread, plurals }]) => {
+      const quoting = /'[{}]/.test(texts.get(lang) ?? "") ? "; write '' for an apostrophe before a brace" : "";
+      const formless = [...new Set(plurals.flatMap((selectors) => DictionaryTexts.#formsLeftOut(selectors, lang)))];
       const lacking = [...every].filter((name) => !names.has(name)).map((name) => `{${name}}`);
       return [
-        ...unread.map((written) => `${key} (${lang}): "${written}" cannot be read, so it is shown as written`),
+        ...unread.map(
+          (written) => `${key} (${lang}): "${written}" cannot be read, so it is shown as written${quoting}`,
+        ),
+        ...(formless.length
+          ? [`${key} (${lang}): no form for ${formless.join(", ")}, which its language counts with`]
+          : []),
         ...(lacking.length ? [`${key} (${lang}): no ${lacking.join(", ")}, which another language of it has`] : []),
       ];
     });
   }
 
+  //? By the numbers up to 200: French has a form of its own for a million, which few translators write.
+  static #formsOf(lang: string): ReadonlyMap<number, string> {
+    const known = DictionaryTexts.#formsByLang.get(lang);
+    if (known) return known;
+    const forms = new Map(
+      Array.from({ length: 201 }, (_, n) => [n, interpolateTranslation(DictionaryTexts.#everyForm, { n }, lang)]),
+    );
+    DictionaryTexts.#formsByLang.set(lang, forms);
+    return forms;
+  }
+
+  //? A text of `=0` and `other` alone tells no forms apart, and means to.
+  static #formsLeftOut(selectors: string[], lang: string): string[] {
+    if (!selectors.some((selector) => selector !== "other" && !selector.startsWith("="))) return [];
+    const used = new Set(
+      [...DictionaryTexts.#formsOf(lang)].flatMap(([n, form]) => (selectors.includes(`=${n}`) ? [] : [form])),
+    );
+    return DictionaryTexts.#ownForms
+      .filter((form) => used.has(form) && !selectors.includes(form))
+      .map((form) => `\`${form}\``);
+  }
+
   static #namesIn(parts: readonly TextPart[]): TextNames {
-    const found: TextNames = { names: new Set(), unread: [] };
+    const found: TextNames = { names: new Set(), unread: [], plurals: [] };
     for (const part of parts) {
       if (typeof part === "string") continue;
       const isUnread = !part.kind && DictionaryTexts.#formatted.test(part.name);
       if (isUnread) found.unread.push(part.written);
       const name = DictionaryTexts.#name.exec(isUnread ? part.name.replace(/,.*/s, "") : part.name)?.[1];
-      if (name) found.names.add(name);
+      if (name && name !== DictionaryTexts.#given) found.names.add(name);
+      if (part.forms) found.plurals.push(Object.keys(part.forms));
       for (const inner of Object.values(part.forms ?? {}).map(DictionaryTexts.#namesIn)) {
         for (const innerName of inner.names) found.names.add(innerName);
         found.unread.push(...inner.unread);
+        found.plurals.push(...inner.plurals);
       }
     }
     return found;
