@@ -594,7 +594,6 @@ pkgs/akanjs/server/akanServer.test.ts
   clocks 1 -- held when the count came in
 pkgs/akanjs/server/browser/rscClient.test.tsx
   suppressions 1
-  waits 1 -- held when the count came in
 pkgs/akanjs/server/browser/rscClientBlankPage.test.tsx
   waits 1 -- held when the count came in
 pkgs/akanjs/server/browser/rscClientFailedRender.test.tsx
