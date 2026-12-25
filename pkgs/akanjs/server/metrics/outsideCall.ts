@@ -1,4 +1,3 @@
-import { AbortSignals } from "../../common/abortSignals";
 import { hasErrKey } from "../../common/hasErrKey";
 import { Logger } from "../../common/Logger";
 import { OutsideCalls } from "../../common/OutsideCalls";
@@ -36,7 +35,7 @@ const isTimeout = (error: unknown) => {
 
 const outcomeOf = (error: unknown): OutsideOutcome => {
   if (isTimeout(error) || isTimeout((error as { cause?: unknown } | null | undefined)?.cause)) return "timeout";
-  return AbortSignals.isAbort(error) ? "cancelled" : "failed";
+  return (error as { name?: unknown } | null | undefined)?.name === "AbortError" ? "cancelled" : "failed";
 };
 
 //? The call has ended by now, so a mistake in the caller's own function must not take its answer or its error away.
