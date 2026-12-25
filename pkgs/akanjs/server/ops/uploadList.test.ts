@@ -95,11 +95,12 @@ describe("a restore", () => {
     rmSync(path.join(scene.uploads.private, "private/contract.pdf"));
     scene.upload("public", "images/c.jpg", "picture c, cut o");
     const { code, out } = await restore(manifestPath);
-    const [restored, ...lines] = out
+    const [from, restored, ...lines] = out
       .trim()
       .split("\n")
       .filter((line) => !line.startsWith("moved "));
     expect(code).toBe(0);
+    expect(from).toStartWith("from shop, main, ");
     expect(restored).toStartWith(`restored main → ${scene.main}`);
     expect(lines).toEqual([
       "uploads: 1 of 3 are here, 1 missing, 1 of other size",

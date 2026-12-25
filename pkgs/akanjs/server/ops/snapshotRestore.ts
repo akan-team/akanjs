@@ -26,6 +26,8 @@ export interface SnapshotRestoreOptions {
   now?: Date;
   /** Hears of what earlier restores left, before anything is unpacked beside it. */
   print?: (line: string) => void;
+  /** Asked before anything is replaced; `main` is the unpacked database. A throw leaves the app the data it has. */
+  approve?: (manifest: SnapshotManifest, main: string | null) => Promise<void>;
 }
 
 export interface RestoredFile {
@@ -51,6 +53,7 @@ export class SnapshotRestore {
     allowPlaintext = false,
     now = new Date(),
     print = () => undefined,
+    approve,
   }: SnapshotRestoreOptions) {
     const manifest = await SnapshotRestore.manifestAt(manifestPath);
     //? A manifest is as easy to forge as the files beside it: an identity is the operator expecting ciphertext.
@@ -76,6 +79,7 @@ export class SnapshotRestore {
         staged.push({ file, target, staged: stagedPath });
         await SnapshotRestore.#stage(file, dir, stagedPath, manifest, decryptor);
       }
+      await approve?.(manifest, staged.find(({ file }) => file.role === "main")?.staged ?? null);
     } catch (error) {
       await Promise.all(staged.map(({ staged: file }) => rm(file, { force: true })));
       throw error;

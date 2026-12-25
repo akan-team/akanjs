@@ -153,6 +153,6 @@ describe("what a restore leaves", () => {
     writeFileSync(`${live}.pre-restore-${stamp}`, "x".repeat(1_000_000));
     writeFileSync(`${live}.pre-restore-${stamp}-wal`, "x".repeat(1_000_000));
     const text = await command(manifestPath, "--db", live);
-    expect(text).toMatch(/\n3 earlier databases are kept beside it, \d+\.\d MB: .*app\.db\.pre-restore-<time>\n$/);
+    expect(text).toMatch(/\n3 earlier databases are kept beside it, \d+\.\d MB: .*app\.db\.pre-restore-<time>\n/);
   });
 });

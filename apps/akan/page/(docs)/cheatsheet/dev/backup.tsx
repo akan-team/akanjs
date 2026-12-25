@@ -241,6 +241,16 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "A backup of a newer release is refused.",
+          ko: "더 새로운 릴리스의 백업은 거절합니다.",
+        }),
+        body: l.trans({
+          en: "Its migrations ran after your release was built, so your pages would show those rows as empty. Restore with the build named in the `from …` line. `--allow-newer` restores it all the same: undo the migrations afterwards with `ops migrate rollback <id>`, newest first.",
+          ko: "내 릴리스를 빌드한 뒤에 마이그레이션이 적용된 백업이라, 페이지에서 그 행이 비어 보이게 됩니다. `from …` 줄에 나온 빌드로 복원하세요. `--allow-newer`를 주면 그대로 복원하니, 그 뒤 `ops migrate rollback <id>`로 최신 것부터 되돌립니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "The old database is kept.", ko: "이전 데이터베이스는 남습니다." }),
         body: l.trans({
           en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command says how many such copies there are and how large they are. Delete them once you are sure. A restore that was cut short can simply be run again, which also removes the unfinished file it left.",
