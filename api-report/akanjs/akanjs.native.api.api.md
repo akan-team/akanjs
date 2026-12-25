@@ -519,6 +519,7 @@ export type SignedPackResult = Omit<PublishResult, "build"> & {
     arch: DesktopArch;
 };
 
+/** @internal */
 export interface SwiftNeeds {
     swiftPackages?: SwiftPackageNeed[];
     xcframeworks?: XcframeworkNeed[];
@@ -835,6 +836,7 @@ export declare function signAppUpdate(options: Pick<TaskOptions, "appDir" | "con
     resetSequence?: boolean;
 }): Promise<SignedPackResult>;
 
+/** @internal */
 export declare function swiftProblems(entry: {
     swiftPackages?: unknown;
     xcframeworks?: unknown;
