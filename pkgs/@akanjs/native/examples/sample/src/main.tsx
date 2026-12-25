@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { reportViewport, runSelftestAndReport, VIEWPORT_WINDOW } from "./selftest.ts";
 import { startUpdates } from "./updates.ts";
+import { restartOnceReplaced } from "./upgrade.ts";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
@@ -16,5 +17,6 @@ createRoot(document.getElementById("root")!).render(
 if (env.PUBLIC_SELFTEST === "1" && (windowId ?? 1) === 1) void runSelftestAndReport();
 else if (env.PUBLIC_SELFTEST === "1" && new URLSearchParams(location.search).get("window") === VIEWPORT_WINDOW)
   reportViewport();
+if (env.PUBLIC_UPGRADE_CHECK === "1") void restartOnceReplaced();
 // UP-2: keep a newly downloaded web bundle once the app has rendered.
 requestAnimationFrame(() => void startUpdates().catch((error) => console.error("[sample] updates", error)));
