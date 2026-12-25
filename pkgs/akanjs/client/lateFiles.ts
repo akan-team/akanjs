@@ -1,3 +1,4 @@
+import { ClientRuntimeError } from "./clientRuntimeError";
 import { isNativeShell } from "./nativeShell";
 
 /** A file a chunk opens late, or one it needs, by its importmap name where it has one, and the rows of what it needs. */
@@ -10,16 +11,33 @@ declare global {
 
 const asked = new Map<string, Promise<void>>();
 
+export const isAskedFor = (href: string): boolean => asked.has(href);
+
+//? A link can fail where the file is there: Firefox answers each later link of an address with the first one's failure,
+//? and a policy that lists scripts by nonce alone refuses links but no `import()`. Read to its end, as Chromium has the
+//? next request of an address wait for a body nobody reads.
+const isServed = async (href: string): Promise<boolean> => {
+  try {
+    const answer = await fetch(href);
+    if (!answer.ok || !answer.headers.get("content-type")?.includes("javascript")) return false;
+    await answer.blob();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const ask = (href: string): Promise<void> => {
   const known = asked.get(href);
   if (known) return known;
   const link = document.createElement("link");
   const answer = new Promise<void>((resolve, reject) => {
     link.onload = () => resolve();
-    link.onerror = () => {
-      asked.delete(href);
+    link.onerror = async () => {
       link.remove();
-      reject(new TypeError(`Failed to fetch dynamically imported module: ${href}`));
+      if (await isServed(href)) return resolve();
+      asked.delete(href);
+      reject(new ClientRuntimeError("scriptNotLoaded", `Failed to fetch dynamically imported module: ${href}`));
     };
   });
   asked.set(href, answer);
@@ -34,13 +52,19 @@ const ask = (href: string): Promise<void> => {
 
 type ChunkMeta = Pick<ImportMeta, "url"> & Partial<Pick<ImportMeta, "resolve">>;
 
-//? Chromium before 105 resolves no name here; the `import()` then fetches such a file on its own.
-const hrefOf = (file: string, chunk: ChunkMeta): string | undefined =>
-  file.startsWith(".") ? new URL(file, chunk.url).href : chunk.resolve?.(file);
+//? Chromium before 105 resolves no name here, and none resolves one the importmap lacks: the `import()` has its own word
+//? on such a file.
+const hrefOf = (file: string, chunk: ChunkMeta): string | undefined => {
+  if (file.startsWith(".")) return new URL(file, chunk.url).href;
+  try {
+    return chunk.resolve?.(file);
+  } catch {
+    return undefined;
+  }
+};
 
-//? WebKit and Firefox keep a module an `import()` failed to fetch, or one it imports, as failed until the document ends,
-//? as the HTML standard has it. A link that failed can be asked for again, so `import()` waits until every file is there.
-//? A shell's files lie beside its page.
+//? WebKit, and Firefox in 128, keep a module an `import()` failed to fetch, or one it imports, as failed until the
+//? document ends, so the `import()` waits until every file is there. A shell's files lie beside its page.
 const importLate = async <Module>(
   chunk: ChunkMeta,
   rows: readonly LateFileRow[],

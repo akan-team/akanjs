@@ -2,6 +2,7 @@ import {
   claimChunkReload,
   fallbackChunksFor,
   goneChunkKeyOf,
+  isImportError,
   namedChunkOf,
   ownScriptUrlOf,
   statusOf,
@@ -80,7 +81,7 @@ const servedAgainWaitMs = { first: 1_000, longest: 15_000 };
 const isAnswer = (status: number | null) => status !== null && (status < 400 || status === 404);
 /** The chunk whose failed fetch `error` is, once the server answers for it again; null for any other error. */
 export const chunkServedAgain = async (error: unknown): Promise<string | null> => {
-  if (!(error instanceof TypeError)) return null;
+  if (!isImportError(error)) return null;
   const named = namedChunkOf(error.message);
   if (!named && error.message !== unnamedFetchFailure) return null;
   for (let wait = servedAgainWaitMs.first; ; wait = Math.min(wait * 2, servedAgainWaitMs.longest)) {

@@ -321,6 +321,7 @@ export const errorCodes: ErrorCodeData = {
         "offsiteRefused",
         "routerNotInitialized",
         "runtimeNotRegistered",
+        "scriptNotLoaded",
       ],
       byStatus: false,
       statusCode: 500,
