@@ -12,7 +12,7 @@ import { badge } from "akanjs/client/native/badge";
 export default background({
   push: async ({ data }) => {
     if (data.kind !== "chat") return false;
-    await badge.set({ count: await fetch.countUnreadChats() });
+    if (badge.isSupported("set")) await badge.set({ count: await fetch.countUnreadChats() });
   },
 });
 ```

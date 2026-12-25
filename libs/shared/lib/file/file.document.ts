@@ -1,4 +1,5 @@
 import { type Dayjs, ID } from "akanjs/base";
+import { plainFieldsOf } from "akanjs/common";
 import { by, documentQueryHelper as q, from, into, type SchemaOf } from "akanjs/document";
 import * as cnst from "../cnst";
 import type * as db from "../db";
@@ -68,7 +69,7 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   async holdJoin(id: string, parts: db.FileParts, until: Dayjs) {
     const { modifiedCount } = await this.File.updateOne(
       { id, status: "uploading", joiningUntil: q.lte(new Date()) },
-      { joiningUntil: until, parts },
+      { joiningUntil: until, parts: plainFieldsOf(parts) },
     );
     return !!modifiedCount;
   }
