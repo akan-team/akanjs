@@ -77,6 +77,21 @@ function phoneSizesOf(width: number, height: number): string {
   return `(min-resolution: 2.5dppx) ${least(0.75)}, ${least(1)}`;
 }
 
+/** The narrowest width the optimizer makes that is not under `needed`, or the widest one. */
+export const imageWidthFor = (needed: number): number => pickNearestWidth(DEFAULT_IMAGE_WIDTHS, needed);
+
+export const optimizedImageUrl = ({
+  src,
+  server,
+  width,
+  quality,
+}: {
+  src: string;
+  server: string;
+  width: number;
+  quality?: number;
+}): string => imageUrlsOf(server, src, getImageQuality(quality))(imageWidthFor(width));
+
 type WidthUrl = (width: number) => string;
 
 function widthCandidates(urlOf: WidthUrl, widths: number[]): string {

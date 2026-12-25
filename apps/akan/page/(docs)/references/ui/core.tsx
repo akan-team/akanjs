@@ -958,16 +958,16 @@ export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
                   en: (
                     <span>
                       <strong>In a native app</strong> an uploaded file, and one on a host in{" "}
-                      <code>images.remotePatterns</code>, come from the app&apos;s server in the same sizes. A file of
-                      the bundle, an address with a query, such as a signed one, and one the server does not shrink are
-                      drawn as they are.
+                      <code>images.remotePatterns</code>, come from the app&apos;s server with the pixels the screen
+                      shows. A file of the bundle, an address with a query, such as a signed one, and one the server
+                      does not shrink are drawn as they are.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>네이티브 앱에서는</strong> 업로드한 파일과 <code>images.remotePatterns</code>에 있는
-                      호스트의 파일을 앱의 서버가 같은 크기로 줄여 줍니다. 번들에 든 파일, 서명된 주소처럼 query가 붙은
-                      주소, 서버가 줄이지 않는 파일은 그대로 그립니다.
+                      호스트의 파일을 앱의 서버가 화면에 보이는 픽셀만큼 줄여 줍니다. 번들에 든 파일, 서명된 주소처럼
+                      query가 붙은 주소, 서버가 줄이지 않는 파일은 그대로 그립니다.
                     </span>
                   ),
                 })}
