@@ -2220,7 +2220,7 @@ akan add-native-library com.example:login:2.1.0 myapp --plugin login --repositor
           {
             name: l.trans({ en: "sent to osv.dev", ko: "osv.dev에 보내는 것" }),
             desc: l.trans({
-              en: "The names and versions of those libraries, never the ones from a vendor's own repository. Nothing with `--check` or `--no-audit`.",
+              en: "Names and versions of those, none from a vendor's own repository. Nothing with `--check` or `--no-audit`.",
               ko: "그 라이브러리의 이름과 버전만 보내고, 회사 저장소의 것은 보내지 않습니다. `--check`나 `--no-audit`이면 아무것도 보내지 않습니다.",
             }),
           },
