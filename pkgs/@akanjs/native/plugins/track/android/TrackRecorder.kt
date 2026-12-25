@@ -22,25 +22,18 @@ import org.json.JSONObject
 internal class TrackRecorder private constructor(private val app: Context) {
     val store = TrackStore(app)
     var onPoint: ((TrackPoint) -> Unit)? = null
-    var title = ""
-        private set
-    private var meters = 0f
     private var listener: LocationListener? = null
     private var handedAt = 0L
     private var handing = false
 
     val recording get() = listener != null
 
-    fun begin(options: TrackStartArgs) {
-        title = options.title
-        meters = (options.distance ?: DISTANCE).toFloat()
-        if (options.append != true || store.since == null) store.begin()
-        handedAt = SystemClock.elapsedRealtime()
-    }
-
-    /** Throws SecurityException without the permission, IllegalStateException without a provider. */
+    /**
+     * [since] is the last track's when it goes on. Throws SecurityException without the permission, IllegalStateException
+     * without a provider.
+     */
     @SuppressLint("MissingPermission")
-    fun listen() {
+    fun begin(meters: Double, since: Long) {
         silence()
         val lm = app.getSystemService(LocationManager::class.java) ?: error("no location service")
         val fine = app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -52,7 +45,9 @@ internal class TrackRecorder private constructor(private val app: Context) {
             @Deprecated("abstract before API 30, never called from 29 on")
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
         }
-        Locations.request(app, lm, provider, fine, meters, next)
+        if (since != store.since) store.begin(since)
+        handedAt = SystemClock.elapsedRealtime()
+        Locations.request(app, lm, provider, fine, meters.toFloat(), next)
         listener = next
     }
 
