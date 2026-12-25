@@ -70,6 +70,20 @@ describe("a page that comes without a document load", () => {
     expect(said()).toBe("More");
   });
 
+  //? React writes the value of a controlled textarea into its text.
+  for (const field of ['<textarea id="box">He</textarea>', '<div id="box" contenteditable="true">He</div>'])
+    test(`leaves the focus in a layout's box typed into during the move: ${field}`, async () => {
+      find("nav").innerHTML = field;
+      press("#box");
+      PageArrival.leave();
+      find("#box").textContent = "Hel";
+      pageOf('<h1 id="heading">Chat</h1>');
+      PageArrival.arrive("/chat/2");
+      find("#box").textContent = "Hello";
+      await settle();
+      expect(focused()).toBe("box");
+    });
+
   test("leaves a field the page focused, and an open dialog, alone", async () => {
     press("#one");
     PageArrival.leave();
