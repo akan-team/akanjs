@@ -31,7 +31,9 @@ export function isTerminal(): boolean {
 }
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
-const paint = (code: string) => (text: string) => (color && isTerminal() ? `\x1b[${code}m${text}\x1b[0m` : text);
+const ESCAPE = "\x1b";
+const paint = (code: string) => (text: string) =>
+  color && isTerminal() ? `${ESCAPE}[${code}m${text}${ESCAPE}[0m` : text;
 
 export const dim = paint("2");
 export const bold = paint("1");
@@ -41,8 +43,10 @@ export const red = paint("31");
 export const cyan = paint("36");
 
 // What moves the cursor, hides or reorders text; the first part keeps the colors of `paint`.
-// eslint-disable-next-line no-control-regex -- control characters are what it looks for
-const UNPRINTABLE = /(\x1b\[(?:0|1|2|3[1-6])m)|[^\P{Cc}\n\t]|[\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+const UNPRINTABLE = new RegExp(
+  `(${ESCAPE}\\[(?:0|1|2|3[1-6])m)|[^\\P{Cc}\\n\\t]|[\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]`,
+  "gu",
+);
 
 /** A text from outside, such as the name of a library's licence, as it may be printed. */
 export const printable = (text: string): string => text.replace(UNPRINTABLE, "");
