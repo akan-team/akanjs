@@ -846,6 +846,22 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>The log says why.</strong> One warning counts the failures of a batch by code, each with its first
+            reason. <code>app/unsent</code> means Google never had the push: no connection, or a line that answered
+            nobody for 15 seconds. <code>app/invalid-credential</code> means Google refused your service account.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>이유는 로그에 남습니다.</strong> 경고 한 줄이 묶음의 실패를 code별로 세고 code마다 첫 이유를
+            적습니다. <code>app/unsent</code>는 연결이 없었거나 15초 동안 아무에게도 답이 없어 Google에 닿지 않은
+            푸시입니다. <code>app/invalid-credential</code>은 Google이 서비스 계정을 거절했다는 뜻입니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>A megaphone takes the same gate.</strong> An admin notification of <code>type: "all"</code> goes to
             every active user, 500 at a time, through <code>accepts</code> like any other push.
           </>
