@@ -5,6 +5,7 @@ import * as fsPromises from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resetEnvCache } from "../../base/baseEnv";
+import { TestFolders } from "../../test/testFolders";
 
 const actualFs = { ...fsPromises };
 let liveFile = "";
@@ -132,7 +133,7 @@ beforeEach(() => {
 });
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  TestFolders.removeNow(root);
   delete process.env.AKAN_DATABASE_MODE;
   resetEnvCache();
 });

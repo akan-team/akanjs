@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TestFolders } from "../../test/testFolders";
 
 //? A container whose PID 1 reaps no orphans keeps an ended one as a zombie, which still answers signal 0.
 const zombie = (pid: number) => {
@@ -37,7 +38,7 @@ describe.skipIf(process.platform === "win32")("OrphanGroup", () => {
       try {
         process.kill(pid, "SIGKILL");
       } catch {}
-    if (dir) rmSync(dir, { recursive: true, force: true });
+    if (dir) TestFolders.removeNow(dir);
     dir = "";
   });
 

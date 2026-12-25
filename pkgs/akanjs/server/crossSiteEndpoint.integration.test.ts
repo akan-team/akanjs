@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Any } from "akanjs/base";
@@ -15,6 +15,7 @@ import { serverSignal } from "../signal/serverSignal";
 import type { SignalContext } from "../signal/signalContext";
 import { ServiceSignal } from "../signal/signalRegistry";
 import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { makeSqliteEnv } from "./resolver/resolver.contract.fixture";
@@ -89,7 +90,7 @@ beforeAll(async () => {
 afterAll(async () => {
   warn.mockRestore();
   await server.stop();
-  await rm(dir, { recursive: true, force: true });
+  await TestFolders.remove(dir);
 });
 
 const post = async (key: string, headers: Record<string, string>, body = "orderId=7&signature=abc") => {

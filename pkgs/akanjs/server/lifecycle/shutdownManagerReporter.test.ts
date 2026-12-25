@@ -1,8 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ErrorReporting } from "../../signal/errorReporting";
+import { TestFolders } from "../../test/testFolders";
 
 type ReporterKind = "detached" | "throws" | "rejects" | "ownEndpoint";
 
@@ -12,7 +13,7 @@ afterEach(async () => {
   for (const child of children) child.kill("SIGKILL");
   //? Windows keeps a process's folder from being removed until the process has ended.
   await Promise.all(children.splice(0).map((child) => child.exited));
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) TestFolders.removeNow(dir);
 });
 
 const source = (file: string) => JSON.stringify(join(import.meta.dir, file));

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackendEnv } from "akanjs/base";
@@ -7,6 +7,7 @@ import { AppHosts, TrustedProxy } from "akanjs/common";
 import { HttpPeer } from "../signal/httpPeer";
 import type { OpenApiDocument } from "../signal/openapi";
 import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
 import { ForwardedPrefix } from "./forwardedPrefix";
 import { OpenApiClient } from "./openApiClient.fixture";
 
@@ -49,7 +50,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await server.stop();
-  await rm(dir, { recursive: true, force: true });
+  await TestFolders.remove(dir);
 });
 
 const createShop = async () => {

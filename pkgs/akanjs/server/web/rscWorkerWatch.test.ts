@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { Logger, type LogRecord } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { RscWorker } from "./rscWorkerHost";
 
@@ -48,7 +49,7 @@ const start = async (hungSeconds: string) => {
   cleanups.push(() => {
     process.kill(pid(), "SIGKILL");
     rsc.kill();
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   await rsc.ready;
   const render = (pathname: string, signal?: AbortSignal) =>

@@ -89,7 +89,7 @@ describe("LogTailClient", () => {
     afterAll(async () => {
       await ownControl.stop();
       ownHub.close();
-      await rm(ownDir, { recursive: true, force: true });
+      await TestFolders.remove(ownDir);
     });
 
     test("history answers with every record whole", async () => {

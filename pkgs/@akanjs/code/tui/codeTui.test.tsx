@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { csi, esc, FakeStdout, makeStdin } from "@akanjs/devkit/test/fakeTerminal";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { McpServerConfig } from "../tools/McpServerConfig";
 import type {
@@ -210,7 +210,7 @@ beforeAll(() => {
 const removeOnceReleased = async (root: string) => {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await rm(root, { recursive: true, force: true });
+      return await TestFolders.remove(root);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
       await Bun.sleep(100);
@@ -1189,7 +1189,7 @@ describe("the checkpoints of a session", () => {
         harness.tui.close();
         await harness.done;
         await removeOnceReleased(root);
-        rmSync(bin, { recursive: true, force: true });
+        TestFolders.removeNow(bin);
       }
     },
     60_000,

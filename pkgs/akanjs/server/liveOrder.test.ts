@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, jest, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type BackendEnv, Int } from "akanjs/base";
@@ -15,6 +15,7 @@ import { DatabaseSignal } from "../signal/signalRegistry";
 import { slice } from "../signal/slice";
 import { WsCleanups } from "../signal/wsCleanups";
 import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 
@@ -165,7 +166,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await server.stop();
-  await rm(dir, { recursive: true, force: true });
+  await TestFolders.remove(dir);
 });
 beforeEach(() => {
   resolving = async () => undefined;

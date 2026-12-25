@@ -564,9 +564,9 @@ describe("FontOptimizer weight range", () => {
     const open = FontSubsetter.open;
     const opened = spyOn(FontSubsetter, "open").mockImplementation(
       async (source, weight) =>
-        await open(source, weight, (font, text, options) =>
-          subsetFont(font, text, { ...options, targetFormat: "sfnt" }),
-        ),
+        await open(source, weight, {
+          subsetFont: (font, text, options) => subsetFont(font, text, { ...options, targetFormat: "sfnt" }),
+        }),
     );
     const { files } = await optimize(app).finally(() => opened.mockRestore());
 

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgentEvent } from "../wire";
 
 type Sse = [string, unknown][];
@@ -53,7 +54,7 @@ beforeAll(() => {
 
 afterAll(() => {
   void server.stop(true);
-  rmSync(base, { recursive: true, force: true });
+  TestFolders.removeNow(base);
 });
 
 const run = async (prompt: string, ...flags: string[]) => {

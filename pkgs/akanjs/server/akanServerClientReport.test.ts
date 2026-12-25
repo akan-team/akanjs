@@ -1,11 +1,12 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { ClientErrorSession } from "../client/clientErrorSession";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
+import { TestFolders } from "../test/testFolders";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { AkanServer } from "./akanServer";
@@ -72,7 +73,7 @@ const serve = async (option: AkanOption, extra: Record<string, string> = {}) => 
     for (const event of processEvents)
       for (const listener of process.listeners(event))
         if (!listeners.get(event)?.includes(listener)) process.removeListener(event, listener as never);
-    rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   await server.start({ listen: true, schedules: false });
   const origin = `http://127.0.0.1:${port}`;
@@ -173,7 +174,7 @@ test("a web page served as CSR reports for as long as its tab is open, five erro
   const cwd = process.cwd();
   cleanups.push(() => {
     process.chdir(cwd);
-    rmSync(site, { recursive: true, force: true });
+    TestFolders.removeNow(site);
   });
   csrSiteIn(site);
   process.chdir(site);

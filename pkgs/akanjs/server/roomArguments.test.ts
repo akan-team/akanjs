@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { type BackendEnv, dayjs } from "akanjs/base";
 import type { DatabaseService } from "akanjs/service";
 import type { WsClient } from "../fetch/client/wsClient";
 import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
 
 setTestEnv("roomArguments");
 const { FetchClient } = await import("akanjs/fetch");
@@ -98,7 +99,7 @@ describe("a room's arguments, over a real socket", () => {
   });
   afterAll(async () => {
     await server.stop();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
   });
   beforeEach(() => {
     page = openPage(Number(process.env.PORT));

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AkanError, Int } from "akanjs/base";
@@ -11,6 +11,7 @@ import { SolidQueue } from "../../service/predefinedAdaptor/solidQueue.adaptor";
 import { getSolidConfig } from "../../service/predefinedAdaptor/solidSqlite";
 import { type ErrorReportContext, ErrorReporting } from "../../signal/errorReporting";
 import type { Internal, InternalCls } from "../../signal/internal";
+import { TestFolders } from "../../test/testFolders";
 import { until } from "../../test/until";
 import { SignalResolver } from "./signal.resolver";
 
@@ -61,7 +62,7 @@ const start = async (ShopInternal: InternalCls) => {
   closing.push(async () => {
     await schedule.onDestroy();
     await queue.onDestroy();
-    rmSync(folder, { recursive: true, force: true });
+    TestFolders.removeNow(folder);
   });
   const instance = Object.assign(new (ShopInternal as unknown as new () => Internal)(), { schedule, queue });
   SignalResolver.resolveSchedule(ShopInternal, instance as unknown as Internal, "all");
