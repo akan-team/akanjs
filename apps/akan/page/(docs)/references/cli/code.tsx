@@ -806,21 +806,23 @@ akan code --rpc true`,
                   en: (
                     <>
                       <strong>
-                        <code>/undo</code> takes the files back to your last prompt.
+                        <code>/undo</code> takes back what this session changed since your last prompt,
                       </strong>{" "}
-                      <code>/rewind</code> picks an earlier one, and <code>/redo</code> returns until you send the next.
-                      Every change since then goes back, your own edits and another session's too, and the files are
-                      listed. Closing the full-screen session deletes its checkpoints.
+                      its commands included. Files you or another program changed are named and stay;{" "}
+                      <code>/undo all</code> takes them back too. <code>/rewind</code> picks an earlier prompt, and{" "}
+                      <code>/redo</code> returns until you send the next. Closing the full-screen session deletes its
+                      checkpoints.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>
-                        <code>/undo</code>는 파일을 마지막 프롬프트 때로 되돌립니다.
+                        <code>/undo</code>는 마지막 프롬프트 뒤에 이 세션이 바꾼 것을 되돌립니다.
                       </strong>{" "}
-                      <code>/rewind</code>는 더 앞을 고르고, <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린
-                      것을 취소합니다. 내가 고친 것과 다른 세션이 고친 것까지 그 뒤의 변경이 모두 돌아가며, 그 파일들을
-                      보여 줍니다. 전체 화면 세션을 닫으면 체크포인트도 지워집니다.
+                      세션이 실행한 명령이 바꾼 것도 돌아갑니다. 내가 고쳤거나 다른 프로그램이 고친 파일은 이름만 보여
+                      주고 그대로 두며, <code>/undo all</code>은 그것까지 되돌립니다. <code>/rewind</code>는 더 앞의
+                      프롬프트를 고르고, <code>/redo</code>는 다음 프롬프트를 보내기 전까지 되돌린 것을 취소합니다. 전체
+                      화면 세션을 닫으면 체크포인트도 지워집니다.
                     </>
                   ),
                 })}

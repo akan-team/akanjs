@@ -1,3 +1,4 @@
+import type { CodeAgentChanges } from "../agent/CodeAgentChanges";
 import type { OsSandboxOptions } from "../agent/OsSandbox";
 import type { AkanEditScopeResult } from "../tools/AkanEditScope";
 import { AkanVerifier } from "../tools/AkanVerifier";
@@ -8,6 +9,7 @@ export interface VerifyFeedbackOptions {
   /** A read-only profile reports what is stale instead of running a chain that would write generated files. */
   readOnly?: boolean;
   sandbox?: OsSandboxOptions;
+  changes?: CodeAgentChanges;
 }
 
 // A hook, not a reliance on the akan_verify tool: the observed failure is a model finishing without calling it.
@@ -26,7 +28,8 @@ export class VerifyFeedback implements TurnFeedbackSource {
   async observe(scope: AkanEditScopeResult) {
     if (!scope.apps.length && !scope.libs.length && !scope.pkgs.length) return undefined;
     if (this.#options.readOnly) return VerifyFeedback.#readOnlyNotice(scope.needsSync, [...scope.apps, ...scope.libs]);
-    const report = await this.#verifier.verify(scope.paths);
+    const verify = async () => await this.#verifier.verify(scope.paths);
+    const report = await (this.#options.changes?.during(verify) ?? verify());
     return report.ok ? undefined : report.text;
   }
 

@@ -52,7 +52,6 @@ export class CodeAgentGate {
   readonly #nameRules: NameRule[];
   readonly #readOnly: string[] = [];
   readonly #policy: CodePolicyEngine | undefined;
-  #held: Promise<unknown> | undefined;
 
   constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
     this.#profile = profile;
@@ -89,17 +88,6 @@ export class CodeAgentGate {
   /** A folder of the agent's own record, such as its compaction transcripts: readable wherever it is, never written. */
   allowReading(dir: string) {
     this.#readOnly.push(path.resolve(dir));
-  }
-
-  hold(ready: Promise<unknown>) {
-    this.#held = ready.catch(() => undefined);
-  }
-
-  async opened(signal: AbortSignal | undefined) {
-    if (!this.#held || signal?.aborted) return;
-    const stopped = Promise.withResolvers<void>();
-    signal?.addEventListener("abort", () => stopped.resolve(), { once: true });
-    await Promise.race([this.#held, stopped.promise]);
   }
 
   verdict(toolName: string, args: unknown): GateVerdict {
