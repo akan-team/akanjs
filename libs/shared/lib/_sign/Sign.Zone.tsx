@@ -157,7 +157,11 @@ export const ForgotPassword = () => {
           placeholder={l("user.accountIdPlaceholder")}
           aria-label={l("user.accountIdPlaceholder")}
           name="username"
+          inputMode="email"
           autoComplete="username"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={accountId}
           onChange={(accountId) => {
             setAccountId(accountId);

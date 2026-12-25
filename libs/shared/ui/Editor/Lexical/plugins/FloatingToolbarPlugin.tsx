@@ -22,7 +22,7 @@ import type { EditorSelectionAction } from "../plugin";
 import { useSelectionAnchor } from "../selectionAnchor";
 import { formatFeatures, type GuardedFormat } from "../textFormat";
 import type { ToolbarState } from "./floatingToolbarPlugin.type";
-import { toolbarGap, toolbarTopOf } from "./floatingToolbarPlugin.util";
+import { isLinkKey, toolbarGap, toolbarTopOf } from "./floatingToolbarPlugin.util";
 
 const marks = [
   { format: "bold", label: "B", title: "shared.editor-bold" },
@@ -86,7 +86,7 @@ export const FloatingToolbarPlugin = ({ features, actions }: FloatingToolbarPlug
       editor.registerCommand(
         KEY_MODIFIER_COMMAND,
         (event: KeyboardEvent) => {
-          if (!canLink || event.code !== "KeyK" || !(event.metaKey || event.ctrlKey)) return false;
+          if (!canLink || !isLinkKey(event)) return false;
           const selection = $getSelection();
           if (!$isRangeSelection(selection) || selection.isCollapsed()) return false;
           event.preventDefault();

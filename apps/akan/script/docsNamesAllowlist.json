@@ -204,5 +204,8 @@
   "useShareSheet": "hook of libs/util, whose source the workspace holds",
   "useNewWindow": "hook of libs/util, whose source the workspace holds",
   "user.foldedAccountId": "field of a model of libs/shared, whose source the workspace holds",
+  "eraseGroup": "service method of libs/shared, whose source the workspace holds",
+  "privFile.purpose": "field of a model of libs/shared, whose source the workspace holds",
+  "privFile.group": "field of a model of libs/shared, whose source the workspace holds",
   "restrictInfo.until": "field of libs/shared; the upgrade page names it as `RestrictInfo.until`"
 }

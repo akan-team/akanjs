@@ -7,7 +7,9 @@
 In `libs/shared`:
 
 - The editor takes files and Notion pages by drag and paste, shows a bar for formats and one for tables and callouts, and
-  counts the uploads under way. An agent can propose an edit, which the person accepts or refuses.
+  counts the uploads under way. An agent can propose an edit, which the person accepts or refuses. An edit made for a
+  block that was changed since is refused, and its words stay to read.
+- A press on a mention with the command or control key opens a new tab in read-only content.
 - Sign-in says what went wrong beside the button that was pressed, instead of in a toast that is gone. `SignStep`,
   `SignProblemNote` and `SignButton` do the same in screens of your own.
 - `pushLog` keeps a row for each push a person was sent, for 30 days, so somebody who muted pushes can read them. A push
@@ -23,7 +25,8 @@ In `libs/shared`:
 - New options: `signup.oneAccountPerMailbox`, `signup.memberSso`, `signup.codeLimits.hourlyDomainSignups`,
   `nativeSso.primaryHostFor`, `oauth.extraResourcePaths`, `oauth.resolveIssuer` and `oauth.consentSpansTeams`.
 - `FileService.eraseUploadsOf` and `PrivFileService.eraseGroup` delete files with their stored objects, and
-  `readFileStream` reads one too large for memory.
+  `readFileStream` reads one too large for memory. A private file keeps the purpose and group it was stored under, and
+  `eraseGroup` goes by these. An older file without them is erased only where the group is a document id.
 
 In `libs/util`:
 
@@ -39,6 +42,10 @@ What to change in an app that uses these names:
 - `UserService.renewPageSession` is gone; `SessionRenewal` asks the service itself.
 - The built-in mails are written by `AccountMail`, so `EmailApi.getHtmlContent` and its three neighbours are gone.
 - `RestrictInfo.until` may be empty. Ask `RestrictInfo.isOver` instead of comparing the date.
+- `User.Util.VerifyPhoneInPrepareUser` takes the prop `phone`, and `refreshBeforeMs` comes from `@libs/shared/common`.
+- `useYjsRelay().providerFactory` is `null` until the document is joined.
+- `SsoMainButton` and `SsoSubButton` submit the form they stand in, so give each a form of its own.
 
 An app that keeps its own copy of the libraries gets `user.foldedAccountId`, the model `pushLog`, the optional
-`restrictInfo.until` and an index on who uploaded a file with them. No stored row has to be rewritten.
+`restrictInfo.until`, the optional `privFile.purpose` and `privFile.group`, and an index on who uploaded a file with
+them. No stored row has to be rewritten.

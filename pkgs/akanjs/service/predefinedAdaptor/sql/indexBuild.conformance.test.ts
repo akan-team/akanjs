@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import postgres, { type Sql } from "postgres";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import type { PostgresDatabase } from "../database.adaptor";
@@ -60,6 +60,13 @@ for (const way of ["postgres", "pooler"] as const)
           });
         return { built, build };
       };
+
+      const locksLeft = async (name: string) =>
+        (
+          await outside.unsafe(
+            `SELECT 1 FROM pg_locks WHERE "locktype" = 'advisory' AND "objid" = (${lockOf(name)}::bigint & 4294967295)::oid`,
+          )
+        ).length;
 
       /** Holds back a build of an index on the table for as long as `during` runs. */
       const holdingBack = async (during: () => Promise<void>) => {
@@ -195,17 +202,187 @@ for (const way of ["postgres", "pooler"] as const)
         warn.mockRestore();
       }, 20_000);
 
+      describe.if(way === "pooler")("on the connections others leave", () => {
+        const poolerTimeoutMs = 1_500;
+        const longerThanThat = 5_000;
+        let tight: SqlDriver[] = [];
+        let warned: string[] = [];
+
+        beforeEach(async () => {
+          PostgresIndexLock.times.starved = 300;
+          tight = [
+            await direct.through(through, { poolerTimeoutMs }),
+            await direct.through(through, { poolerTimeoutMs }),
+          ];
+          warned = [];
+          for (const { database } of tight)
+            (database as PostgresDatabase).logger.warn = (text) => void warned.push(String(text));
+        });
+
+        afterEach(async () => {
+          for (const { close } of tight) await close();
+        });
+
+        /** Runs `during` while others keep `count` of the pooler's three connections. */
+        const keeping = async (count: number, during: () => Promise<void>) => {
+          const others = postgres(through, { max: count, prepare: false });
+          const { promise: over, resolve: end } = Promise.withResolvers<void>();
+          const kept = Array.from({ length: count }, async () => {
+            await others.begin(async (transaction) => {
+              await transaction.unsafe("SELECT 1");
+              await over;
+            });
+          });
+          await Bun.sleep(300);
+          await during().finally(end);
+          await Promise.all(kept);
+          await others.end();
+        };
+
+        for (const [count, left] of [
+          [1, "two"],
+          [2, "one"],
+        ] as const)
+          test(`is built over ${left}, however long that takes, and nothing else is refused for it`, async () => {
+            const name = `${table}_${left}`;
+            const { built, build } = building(name);
+            const database = tight[0]?.database as PostgresDatabase;
+            await keeping(count, async () => {
+              let ended: Promise<void> | undefined;
+              let read: Promise<unknown> | undefined;
+              await holdingBack(async () => {
+                ended = build(database);
+                while (!built.length) await Bun.sleep(20);
+                read = database.getConnection().prepare("SELECT 1 AS n").get();
+                await Bun.sleep(longerThanThat);
+              });
+              await ended;
+              expect(await read).toEqual({ n: 1 });
+            });
+            expect(built).toEqual([name]);
+            expect(await first.hasValidIndex(name)).toBe(true);
+            expect(await locksLeft(name)).toBe(0);
+            expect(warned).toHaveLength(count === 2 ? 1 : 0);
+          }, 30_000);
+
+        test("is built by one of two that share the only one, or put in place by both in turn", async () => {
+          await keeping(2, async () => {
+            for (const replace of [false, true]) {
+              const name = `${table}_shared_${replace}`;
+              if (replace) await outside.unsafe(`CREATE INDEX "${name}" ON "${table}" ("id")`);
+              const { built, build } = building(name, { replace });
+              await Promise.all(tight.map(async ({ database }) => await build(database as PostgresDatabase)));
+              expect(built).toEqual(replace ? [`${name}_next`, `${name}_next`] : [name]);
+              expect(await first.hasValidIndex(name)).toBe(true);
+              expect(await first.hasValidIndex(`${name}_next`)).toBe(false);
+              expect(await locksLeft(name)).toBe(0);
+            }
+          });
+        }, 30_000);
+
+        test("lets go when a server of 4.0.0 waits for its lock on the connection it needs next", async () => {
+          const name = `${table}_taken`;
+          const database = tight[0]?.database as PostgresDatabase;
+          const earlier = postgres(through, { max: 1, prepare: false });
+          await earlier.unsafe("SELECT 1");
+          let waited: Promise<unknown> | undefined;
+          await keeping(1, async () => {
+            await database.buildIndexConcurrently({
+              name,
+              next: `${name}_next`,
+              create: (index) => {
+                waited ??= earlier.begin(async (session) => {
+                  await session.unsafe(`SELECT pg_advisory_lock(${lockOf(name)})`);
+                  await session.unsafe(`SELECT pg_advisory_unlock(${lockOf(name)})`);
+                });
+                return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title")`;
+              },
+              replace: true,
+            });
+            await waited;
+          });
+          await earlier.end();
+          expect(await first.hasValidIndex(name)).toBe(true);
+          expect(await locksLeft(name)).toBe(0);
+        }, 30_000);
+
+        test("does not give way to what somebody else does over the connection that has its lock", async () => {
+          const database = tight[0]?.database as PostgresDatabase;
+          await keeping(2, async () => await building(`${table}_narrow`).build(database));
+          const name = `${table}_lent`;
+          const reader = postgres(through, { max: 1, prepare: false });
+          await reader.unsafe("SELECT 1");
+          const built: string[] = [];
+          let read: Promise<unknown> | undefined;
+          await database.buildIndexConcurrently({
+            name,
+            next: `${name}_next`,
+            create: (index) => {
+              built.push(index);
+              read ??= reader.unsafe(`SELECT count(*), pg_sleep(3) FROM "${table}"`).execute();
+              return `CREATE INDEX CONCURRENTLY "${index}" ON "${table}" ("title")`;
+            },
+            replace: false,
+          });
+          await read;
+          await reader.end();
+          expect(built).toEqual([name]);
+          expect(warned).toHaveLength(1);
+          expect(await locksLeft(name)).toBe(0);
+        }, 30_000);
+
+        test("is built though the only one keeps a lock that a killed server left there", async () => {
+          Object.assign(PostgresIndexLock.times, { look: 50, abandoned: 400 });
+          const name = `${table}_killed`;
+          const { built, build } = building(name);
+          await keeping(2, async () => {
+            const killed = postgres(through, { max: 1, prepare: false });
+            await killed.unsafe(`SELECT pg_advisory_lock(${lockOf(name)})`);
+            await killed.end();
+            await build(tight[0]?.database as PostgresDatabase);
+          });
+          expect(built).toEqual([name]);
+          expect(await locksLeft(name)).toBe(0);
+        }, 30_000);
+      });
+
+      test("does not wait for its own lock, however often it is looked after", async () => {
+        PostgresIndexLock.times.look = 0;
+        const warned: string[] = [];
+        const warning = spyOn(first.logger, "warn").mockImplementation((text: string) => void warned.push(text));
+        for (let n = 0; n < 20; n++) {
+          const { built, build } = building(`${table}_own_${n}`);
+          await build(first);
+          expect(built).toHaveLength(1);
+        }
+        warning.mockRestore();
+        expect(warned).toEqual([]);
+      }, 30_000);
+
       test("is one of more than the pooler has connections for", async () => {
         PostgresIndexLock.times.starved = 300;
         const tables = Array.from({ length: 8 }, (_, n) => `${table}_${n}`);
         for (const one of tables)
           await outside.unsafe(`CREATE TABLE "${one}" ("id" SERIAL PRIMARY KEY, "title" TEXT NOT NULL)`);
         const all = tables.map((on) => ({ name: `${on}_idx`, ...building(`${on}_idx`, { on }) }));
+        const warned: string[] = [];
+        const warnings = [first, second].map(({ logger }) =>
+          spyOn(logger, "warn").mockImplementation((text: string) => void warned.push(text)),
+        );
         await Promise.all([first, second].flatMap((database) => all.map(async ({ build }) => await build(database))));
+        for (const warning of warnings) warning.mockRestore();
+        //? Not that each was asked for once: a statement the pooler found no connection for is sent again over one.
         for (const { name, built } of all) {
-          expect(built).toEqual([name]);
+          expect(new Set(built)).toEqual(new Set([name]));
           expect(await first.hasValidIndex(name)).toBe(true);
+          expect(await locksLeft(name)).toBe(0);
         }
+        const standing = await outside.unsafe(
+          `SELECT count(*)::int AS "count" FROM pg_index WHERE NOT indisprimary AND indrelid = ANY($1::text[]::regclass[])`,
+          [tables.map((one) => `"${one}"`)],
+        );
+        expect(standing[0]?.count).toBe(tables.length);
+        expect(warned.filter((text) => text.includes("gives way"))).toEqual([]);
         for (const one of tables) await outside.unsafe(`DROP TABLE "${one}"`);
       }, 30_000);
     },

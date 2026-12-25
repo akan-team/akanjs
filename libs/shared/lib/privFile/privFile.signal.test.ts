@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import { dayjs } from "akanjs/base";
+import { createDocumentId } from "akanjs/document";
 import { AkanServer } from "akanjs/server";
 
 import "../cnst";
@@ -209,6 +210,8 @@ describe("PrivFile Upload Failures", () => {
         mimetype: "image/png",
         encoding: "7bit",
         privatePath: "private/proof/x/uploading.png",
+        purpose: "proof",
+        group: "x",
         status: "uploading",
       });
       const original = storage.deleteDataByPath.bind(storage);
@@ -226,6 +229,85 @@ describe("PrivFile Upload Failures", () => {
       expect(await privFileService.eraseGroup("proof", "x")).toBe(0);
       expect(await idsLeft()).toEqual([other.id]);
       expect(await storage.getDataSize(other.privatePath ?? "")).toBe(5);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("erases a group by its name, not by the folder its name shares with others", async () => {
+    const { server, cleanup } = await makeTestServer();
+    try {
+      const privFileService = server.getService<srv.PrivFileService>("privFile");
+      const { PrivFile } = privFileService.privFileModel;
+      const add = async (purpose: string, group?: string) =>
+        await privFileService.addPrivFileFromStream(
+          new Response("proof").body as ReadableStream<Uint8Array>,
+          backup,
+          purpose,
+          group,
+        );
+      const [contract, sales, ungrouped] = [
+        await add("proof", "계약팀"),
+        await add("proof", "영업팀"),
+        await add("proof"),
+      ];
+      const [dotted, plain, otherPurpose] = [
+        await add("proof", "a.b"),
+        await add("proof", "ab"),
+        await add("pro.of", "ab"),
+      ];
+      expect(dotted.privatePath?.split("/").slice(0, 3)).toEqual(plain.privatePath?.split("/").slice(0, 3));
+      const idsLeft = async () => (await PrivFile.find({}, null, { withRemoved: true })).map(({ id }) => id).sort();
+
+      for (const [purpose, group] of [
+        ["proof", ""],
+        ["", "ab"],
+      ] as const)
+        await expect(privFileService.eraseGroup(purpose, group)).rejects.toThrow("privFile.error.groupUnnamed");
+      expect(await idsLeft()).toHaveLength(6);
+
+      expect(await privFileService.eraseGroup("proof", "계약팀")).toBe(0);
+      expect(await privFileService.eraseGroup("proof", "ab")).toBe(0);
+      expect(await idsLeft()).toEqual([sales.id, ungrouped.id, dotted.id, otherPurpose.id].sort());
+      for (const kept of [sales, ungrouped, dotted, otherPurpose])
+        expect(await privFileService.readText(kept.id)).toBe("proof");
+      expect(await privFileService.privStorageApi.getDataSize(contract.privatePath ?? "")).toBeNull();
+      expect(await privFileService.eraseGroup("proof", "default")).toBe(0);
+      expect(await idsLeft()).toEqual([sales.id, dotted.id, otherPurpose.id].sort());
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("erases a file from before rows named their group only where no other name leaves its folder", async () => {
+    const { server, cleanup } = await makeTestServer();
+    try {
+      const privFileService = server.getService<srv.PrivFileService>("privFile");
+      const { PrivFile } = privFileService.privFileModel;
+      const addOld = async (group: string) => {
+        const body = new Response("proof").body as ReadableStream<Uint8Array>;
+        const { id } = await privFileService.addPrivFileFromStream(body, backup, "proof", group);
+        await PrivFile.updateOne({ id }, ({ unset }) => ({ purpose: unset(), group: unset() }));
+        return id;
+      };
+      const userId = createDocumentId();
+      const [ofUser, typed] = [await addOld(userId), await addOld("a.b")];
+      const recent = await privFileService.addPrivFileFromStream(
+        new Response("proof").body as ReadableStream<Uint8Array>,
+        backup,
+        "proof",
+        "ab",
+      );
+
+      expect(await privFileService.eraseGroup("proof", userId)).toBe(0);
+      expect(await PrivFile.find({ id: ofUser }, null, { withRemoved: true })).toHaveLength(0);
+      const warned = spyOn(privFileService.logger, "warn").mockImplementation(() => undefined);
+      expect(await privFileService.eraseGroup("proof", "ab")).toBe(1);
+      expect(warned).toHaveBeenCalledTimes(1);
+      warned.mockRestore();
+      expect((await PrivFile.find({}, null, { withRemoved: true })).map(({ id }) => id)).toEqual([typed]);
+      expect(await privFileService.readText(typed)).toBe("proof");
+      expect(await privFileService.privFileModel.loadPrivFile(recent.id)).toBeNull();
     } finally {
       await cleanup();
     }
