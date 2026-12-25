@@ -2,9 +2,9 @@
 "akanjs": patch
 ---
 
-A query whose answer stops on the way is asked again. `retry.tryTimeout` ended with the answer's head, so a body that
-stalled after it held the call until its whole `timeout` was gone. A retried query now gives up a body that brings no
-byte for `tryTimeout`, fifteen seconds at the most, and sends the next try. A slow body is not cut as long as it moves.
+A query whose answer stops on the way is asked again. A body that stalled held the call until its whole `timeout` was
+gone. A retried query now gives up a body that brings no byte for `tryTimeout`, fifteen seconds at the most, and sends
+the next try. A slow body is not cut as long as it moves.
 
 A query's answer that breaks off is `base.error.serverUnreachable`, which `retry` tries again; it was
 `base.error.unexpectedResponse`, which it does not. A mutation is never sent again for either: its handler has run, and
