@@ -63,7 +63,7 @@ Without a key the command refuses.
 
 ### Take A Backup
 
-The server may go on running. The snapshot comes first, then the uploads beside it:
+The server may go on running. Start in the folder that holds `myapp`; the backup lands beside it. The snapshot comes first, then the uploads:
 
 **Terminal**
 
@@ -83,6 +83,8 @@ The same from a container called myapp:
 **Terminal**
 
 ```bash
+id=$(date +%Y-%m-%d)
+
 docker exec -e AKAN_BACKUP_RECIPIENT=age1… myapp bun main.js ops snapshot --id "$id"
 mkdir -p backup
 docker cp "myapp:/workspace/sqlite/snapshots/$id" backup/
@@ -99,7 +101,7 @@ A file that arrives in between is then one too many. The other way round, a row 
 
 No uploads yet?
 
-Then there is no `local/` folder, and `cp` says so. The snapshot is whole without it.
+Then there is no `local/` folder, and `cp` says so. The snapshot is whole without it; leave the `cp` out of the restore too.
 
 Take it off the machine.
 
@@ -107,34 +109,33 @@ A snapshot starts out on the disk of the database it copies. Old ones stay there
 
 Nothing runs this for you.
 
-Put the lines in a script and let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.
+Put the lines in a script that opens with `set -e`, let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.
 
 Snapshots are for SQLite.
 
-They work in the `single` and `multiple` modes. With `multiple`, take one from any container, and stop them all before a restore. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.
+They work in the `single` and `multiple` modes. With `multiple`, put the name `docker ps` shows for any one container in place of `myapp`, and stop them all before a restore. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.
 
 ### Restore It
 
-On the same machine or a new one, in a folder that holds the build:
+Bring the key back beside `backup/`. On the same machine or a new one, `myapp` is the folder that holds the build:
 
 **Terminal**
 
 ```bash
 cd myapp
 
-PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
-cp -R ../backup/2026-12-25/local .
+PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
+  cp -R ../backup/2026-12-25/local .
 ```
 
-With Docker, stop `myapp` and do the same in a passing container on the same two volumes. The mounted files have to be readable by uid 1000:
+With Docker, stop `myapp` and do the same in a passing container. `--volumes-from myapp` gives it the app's own volumes, whatever Compose or you named them. On a new machine there is no `myapp` yet, so start it once first:
 
 **Terminal**
 
 ```bash
 docker stop myapp
 
-docker run --rm \
-  -v myapp-sqlite:/workspace/sqlite -v myapp-local:/workspace/local \
+docker run --rm --volumes-from myapp \
   -v "$PWD/backup:/backup:ro" -v "$PWD/backup-key.txt:/backup-key.txt:ro" \
   registry.mydomain.com/myorg/myapp:latest \
   sh -c 'bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt &&
@@ -142,6 +143,10 @@ docker run --rm \
 
 docker start myapp
 ```
+
+Read the line it prints.
+
+`restored main → …/myapp-main.db (previous kept at …)` says the app's own database was replaced. Without the bracket there was none at that path. That is right in a new folder. Anywhere else the app still has its old data: look for another folder, volume, `AKAN_PUBLIC_ENV` or `AKAN_SQLITE_DIR`.
 
 Stop the server first.
 
@@ -155,13 +160,13 @@ The queue stays as it is.
 
 Without `--include-solid` a restore leaves today's jobs waiting, and one may name a row that is gone.
 
-A damaged copy changes nothing.
+`ops restore: …` is a refusal.
 
-Every file is checked against the manifest before the database is replaced.
+Every file is checked before the database is replaced, so the app keeps what it had. `EACCES` from the container means uid 1000 may not read the backup or the key: `sudo chown -R 1000 backup backup-key.txt`.
 
 ### The Drill
 
-A backup nobody has restored is a guess. Once after you set it up, and now and then after that, bring it to life beside the real server: a copy of the build in a folder of its own, on another port. The real one never notices.
+A backup nobody has restored is a guess. Once after you set it up, and now and then after that, bring it to life beside the real server, which never notices. In the folder that holds `myapp`, copy the build into a folder of its own and start it on another port:
 
 **Terminal**
 
@@ -170,9 +175,22 @@ mkdir drill && cd drill
 tar -C ../myapp --exclude ./sqlite --exclude ./local --exclude ./runtime -cf - . | tar -xf -
 
 export PORT=8383 AKAN_PREVIEW=1 AKAN_REPLICA=1,0,0 JWT_SECRET=drill
-bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
-cp -R ../backup/2026-12-25/local .
-bun main.js
+bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt &&
+  cp -R ../backup/2026-12-25/local . &&
+  bun main.js
+```
+
+With Docker, a container without volumes does it, and its copy is gone once you press Ctrl+C. Either way the restore names no previous database here; one that does has reached the real one.
+
+**Terminal**
+
+```bash
+docker run --rm -it -p 8383:8282 \
+  -e AKAN_PREVIEW=1 -e AKAN_REPLICA=1,0,0 -e JWT_SECRET=drill \
+  -v "$PWD/backup:/backup:ro" -v "$PWD/backup-key.txt:/backup-key.txt:ro" \
+  registry.mydomain.com/myorg/myapp:latest \
+  sh -c 'bun main.js ops restore /backup/2026-12-25/manifest.json --identity /backup-key.txt &&
+    cp -R /backup/2026-12-25/local /workspace/ && bun main.js'
 ```
 
 Look at something real.
@@ -186,6 +204,10 @@ A copy does what the original does.
 Every secret needs a value.
 
 The server names any that is missing, and a made-up one will do here.
+
+Delete the `drill` folder afterwards.
+
+Its database is not encrypted, and the next drill starts from an empty folder. Close the terminal too, since the `export` line holds for whatever starts there next.
 
 Related pages
 

@@ -515,6 +515,22 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>SQLite is the phone&apos;s own.</strong> SQL its version lacks is refused with{" "}
+            <code>INVALID_ARGS</code>, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an
+            older store build has no SQLite there at all, which <code>sqlite.isSupported()</code> tells.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>SQLite는 폰에 있는 것을 씁니다.</strong> 그 버전에 없는 SQL은 <code>INVALID_ARGS</code>로 거절하고,
+            Android 10~14에서는 64MB가 넘는 결과도 거절합니다. 이전 스토어 빌드의 앱은 그 버전들에서 SQLite를 쓸 수
+            없으며, <code>sqlite.isSupported()</code>로 알 수 있습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>Rerun after a change.</strong> After changing permissions or <code>native</code>, run{" "}
             <code>start-ios</code>, <code>start-android</code> or a build command again; the app is generated anew each
             time.

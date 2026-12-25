@@ -5514,7 +5514,7 @@ Make A Key Once
 
 A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
-[Cut here. 48 more lines and 6 code samples at /llms/pages/cheatsheet/dev/backup.md]
+[Cut here. 53 more lines and 7 code samples at /llms/pages/cheatsheet/dev/backup.md]
 
 ## Console
 
@@ -5636,7 +5636,7 @@ What it means for you
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
 
-[Cut here. 156 more lines and 8 code samples at /llms/pages/cheatsheet/dev/docker.md]
+[Cut here. 157 more lines and 9 code samples at /llms/pages/cheatsheet/dev/docker.md]
 
 ## Documentation
 
@@ -5715,7 +5715,7 @@ Name
 
 What it does
 
-[Cut here. 121 more lines and 7 code samples at /llms/pages/cheatsheet/dev/k8s.md]
+[Cut here. 125 more lines and 9 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 
@@ -6819,7 +6819,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 206 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

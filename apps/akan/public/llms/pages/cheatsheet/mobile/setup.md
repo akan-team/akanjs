@@ -214,6 +214,8 @@ By name — native.plugins
 
   - appearance: Light or dark for the whole app, and status bar icons that follow the page's theme color.
 
+  - sqlite: A database on the device, in the SQL of the OS's SQLite: 3.22 on Android 10, 3.32 on 12 and 13, 3.44 on 15.
+
   - share · biometric · …: The runtime's other plugins, by id, or a plugin folder by its absolute path.
 
 Yes
@@ -234,6 +236,8 @@ native: {
 **Nothing goes in package.json.** The plugins ship inside akanjs, so the app installs no native package and pins no version of its own.
 
 **A lib can claim a permission.** A `<name>.plugin.ts` with a `native` block names the permission, its plugins, usage texts and Android permissions; every app that mounts the lib gets them, and it replaces the builtin entry for that permission.
+
+**SQLite is the phone's own.** SQL its version lacks is refused with `INVALID_ARGS`, and so is a query of more than 64 MB of rows on Android 10 to 14. An app from an older store build has no SQLite there at all, which `sqlite.isSupported()` tells.
 
 **Rerun after a change.** After changing permissions or `native`, run `start-ios`, `start-android` or a build command again; the app is generated anew each time.
 
