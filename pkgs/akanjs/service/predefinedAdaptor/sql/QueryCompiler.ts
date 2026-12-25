@@ -16,7 +16,16 @@ import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
 import { listCondition } from "./listCondition";
 import { nestedListOf } from "./nestedList";
-import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
+import type {
+  CompileContext,
+  CompiledQuery,
+  PathKind,
+  QueryLeafOps,
+  SearchFound,
+  SearchJoin,
+  SqlDialect,
+  SqlFrag,
+} from "./types";
 import { BASE_COLUMN_LEAF, halvedSql, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
@@ -183,7 +192,7 @@ export class QueryCompiler {
     };
   }
 
-  #searchRows(node: Extract<DocumentQueryNode, { kind: "search" }>, within: DocumentQuery): SqlFrag | null {
+  #searchRows(node: Extract<DocumentQueryNode, { kind: "search" }>, within: DocumentQuery): SearchFound | null {
     const search = this.searchIndex();
     if (!search)
       throw new DocumentStoreError(
@@ -213,9 +222,9 @@ export class QueryCompiler {
 
   // Only `rid`/`score` are exposed: `search_doc`'s own `title` would be ambiguous against a model's, and `rid` keeps
   // the outer `"id"` unambiguous so the base table stays un-aliased.
-  #searchJoin({ sql, params }: SqlFrag): SearchJoin {
+  #searchJoin({ sql, params, hits }: SearchFound): SearchJoin {
     const alias = "__s0";
-    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params };
+    return { alias, sql: `JOIN ${sql} ${alias} ON ${alias}."rid" = ${quoteIdent(this.ref)}."id"`, params, hits };
   }
 
   private compileField(path: string, value: unknown, ctx: CompileContext): { sql: string; params: unknown[] } {

@@ -1,6 +1,6 @@
 import type { ConstantModel, textFieldRoles } from "akanjs/constant";
 import type { DatabaseModel, SearchColumn } from "akanjs/document";
-import type { AkanSqlClient, SqlFrag } from "../types";
+import type { AkanSqlClient, SearchFound } from "../types";
 
 export const DOC_TABLE = "search_doc";
 export const FTS_TABLE = "search_fts";
@@ -60,6 +60,6 @@ export interface SearchEngine {
   merge(): Promise<void>;
   /** Counts the index again after many rows were written; absent where a plan does not rest on the counts. */
   analyze?(): Promise<void>;
-  /** A subquery exposing `rid` and a `score` that sorts best-first ascending; null matches nothing. */
-  join(query: SearchQuery): SqlFrag | null;
+  /** Null matches nothing. */
+  join(query: SearchQuery): SearchFound | null;
 }

@@ -9,10 +9,11 @@ import { DocumentStoreError } from "../../documentStoreError";
 import { PLANNED_PER_RUN } from "./driver/postgres";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import type { ListRoutes } from "./ListRoutes";
+import type { ListRoutes, Routes } from "./ListRoutes";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
 import type { QueryCompiler } from "./QueryCompiler";
+import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 import type { WholeRead } from "./WholeRead";
@@ -92,9 +93,9 @@ export class QueryScope {
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
-    const isPlain = !joins.length && !raws.length;
+    const raceOf = () => (joins.length ? this.#searchRaceOf(query, options, joins) : this.raceOf(query, options));
     return {
-      race: isPlain ? this.raceOf(query, options) : null,
+      race: raws.length ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
       star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
@@ -172,7 +173,7 @@ export class QueryScope {
         through: () => readBy(filter),
       });
     }
-    const contested = new Set([...routes.walks, ...routes.narrow].flatMap(({ paths }) => [...paths]));
+    const contested = QueryScope.#pathsOf(routes);
     return new ListRace({
       ...race,
       filter: this.#filterOf(query),
@@ -192,6 +193,44 @@ export class QueryScope {
         });
       },
     });
+  }
+
+  /** How to read a page of a text search in the order of a sort that an index gives; null for any other. */
+  #searchRaceOf(
+    query: DocumentQuery | undefined,
+    { limit, skip, sort, sample, withRemoved }: FindManyOptions,
+    [{ hits }]: SearchJoin[],
+  ): SearchRace | null {
+    const [size, from] = [Number(limit ?? 0), Number(skip ?? 0)];
+    if (!hits || !size || sample || withRemoved || !Number.isSafeInteger(size + from)) return null;
+    if (!Object.keys(sort ?? {}).length) return null;
+    const keys = QueryScope.#keysOf(sort);
+    const routes = this.#listRoutes?.besides(query ?? {}, new Set(), keys);
+    const [route] = routes?.walks ?? [];
+    if (!routes || !route) return null;
+    const { sql, params } = this.#filterOf(query, { unindexed: QueryScope.#pathsOf(routes).difference(route.paths) });
+    const filter = {
+      sql: `${route.known ? `${route.known} AND ` : ""}${sql} AND ${hits.holds.sql}`,
+      params: [...params, ...hits.holds.params],
+    };
+    const order = this.#compiler.orderBy(keys);
+    const page = this.#page(size, from);
+    return new SearchRace({
+      table: this.#table,
+      hits,
+      route,
+      filter,
+      order,
+      rows: size + from,
+      walk: () => ({
+        tail: `FROM ${quoteIdent(this.#table)} WHERE ${filter.sql} ORDER BY ${order}${page.sql}`,
+        args: [...filter.params, ...page.params],
+      }),
+    });
+  }
+
+  static #pathsOf({ walks, narrow }: Routes) {
+    return new Set([...walks, ...narrow].flatMap(({ paths }) => [...paths]));
   }
 
   #filterOf(
