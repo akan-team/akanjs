@@ -1351,8 +1351,8 @@ await to.deposit(amount).save({ refuseOverwrite: true });`}
             />
             <div>
               {l.trans({
-                en: "Search on Postgres, in one case only: while the app was still on 4.0.0, one version of it took away a model's only text fields and a later one gave it the same fields back. Run this once, then start a server again. Rows stay findable meanwhile.",
-                ko: "Postgres의 검색은 한 경우에만 손을 봅니다. 앱이 아직 4.0.0일 때 한 버전이 모델의 텍스트 필드를 모두 없앴고, 그 뒤 버전이 같은 필드를 되돌린 경우입니다. 아래를 한 번 실행하고 서버를 다시 시작합니다. 그동안에도 검색은 됩니다.",
+                en: "Search on Postgres, in one case only: under 4.0.0, one version of the app took away a model's only text fields and a later one gave them back. Run this once in the app's schema, and in each one if several apps share the database. Then start a server again. Rows stay findable meanwhile.",
+                ko: "Postgres의 검색은 한 경우에만 손을 봅니다. 앱이 아직 4.0.0일 때 한 버전이 모델의 텍스트 필드를 모두 없앴고, 그 뒤 버전이 같은 필드를 되돌린 경우입니다. 아래를 앱의 스키마에서 한 번 실행합니다. 여러 앱이 데이터베이스 하나를 함께 쓰면 스키마마다 실행합니다. 그다음 서버를 다시 시작합니다. 그동안에도 검색은 됩니다.",
               })}
             </div>
             <Code.Snippet
