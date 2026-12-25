@@ -1246,6 +1246,24 @@ export class UserInput extends via((field) => ({
               {l.trans({
                 en: (
                   <span>
+                    Where the File model is the one of <code>libs/shared</code>, take it from the library:{" "}
+                    <code>{'import { cnst as shared } from "@libs/shared"'}</code>, then <code>field(shared.File)</code>
+                    .
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    File 모델이 <code>libs/shared</code>의 것이면 라이브러리에서 가져옵니다.{" "}
+                    <code>{'import { cnst as shared } from "@libs/shared"'}</code>로 받아{" "}
+                    <code>field(shared.File)</code>로 씁니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
                     The cascade calls the File service, not the File model, so <code>FileService._postRemove</code>{" "}
                     runs. Put the storage delete there and there is nothing else to wire:
                   </span>

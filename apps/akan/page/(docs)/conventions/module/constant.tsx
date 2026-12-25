@@ -2094,13 +2094,18 @@ export class UserInsight extends via(
                   en: (
                     <>
                       <strong>Import other constants by file path.</strong> <code>../file/file.constant</code>, not a
-                      barrel; it is the sanctioned exception to the deep-import rule.
+                      barrel; it is the sanctioned exception to the deep-import rule. A library's model comes from the
+                      library: <code>{'import { cnst as shared } from "@libs/shared"'}</code>, then{" "}
+                      <code>field(shared.File)</code>.
                     </>
                   ),
                   ko: (
                     <>
                       <strong>다른 constant는 파일 경로로 import합니다.</strong> barrel이 아니라{" "}
                       <code>../file/file.constant</code>처럼 씁니다. deep import 금지 규칙의 공식 예외입니다.
+                      라이브러리의 모델은 라이브러리에서 가져옵니다.{" "}
+                      <code>{'import { cnst as shared } from "@libs/shared"'}</code>로 받아{" "}
+                      <code>field(shared.File)</code>로 씁니다.
                     </>
                   ),
                 })}
