@@ -77,12 +77,13 @@ const seedBare = async () => {
   await git(seedRoot, ["push", "--quiet", "origin", "develop"]);
   return bareRoot;
 };
+let pushedRoot = "";
 afterAll(async () => {
-  if (seedDir) await rm(seedDir, { recursive: true, force: true });
+  for (const dir of [seedDir, pushedRoot]) if (dir) await rm(dir, { recursive: true, force: true });
 });
 
-const makeMirror = async (servedApp: string, privateApp: string, libName: string) => {
-  const workRoot = await makeTempRoot();
+const makeMirror = async (servedApp: string, privateApp: string, libName: string, inRoot?: string) => {
+  const workRoot = inRoot ?? (await makeTempRoot());
   const wsRoot = path.join(workRoot, "workspace");
   const bareRoot = path.join(workRoot, "subspace.git");
   await mkdir(wsRoot, { recursive: true });
@@ -155,14 +156,21 @@ const cloneSubspace = async (workRoot: string, bareRoot: string, name: string) =
   return root;
 };
 
-describe("Subspace push", () => {
+let pushedMirror: ReturnType<typeof pushMirror> | null = null;
+/** A mirror after its first push, and a customer's clone of what arrived. */
+const pushMirror = async () => {
+  pushedRoot = await mkdtemp(path.join(tmpdir(), "akan-subspace-pushed-"));
+  const mirror = await makeMirror("served", "private", "kit", pushedRoot);
+  const result = await mirror.subspace.push("develop", { verify: false });
+  return { ...mirror, result, subspaceRoot: await cloneSubspace(pushedRoot, mirror.bareRoot, "check") };
+};
+/** Made once, for the cases that change nothing of it. */
+const pushed = async () => await (pushedMirror ??= pushMirror());
+
+describe("Subspace after a first push", () => {
   test("ships the slice, holds back everything workspace-only, and preserves the subspace's env", async () => {
-    const { wsRoot, bareRoot, workRoot, subspace, clonePath } = await makeMirror("served", "private", "kit");
-
-    const result = await subspace.push("develop", { verify: false });
+    const { result, subspaceRoot } = await pushed();
     expect(result.outcome).toBe("pushed");
-
-    const subspaceRoot = await cloneSubspace(workRoot, bareRoot, "check");
     const entries = await readdir(subspaceRoot);
 
     expect(await FileSys.fileExists(path.join(subspaceRoot, "apps/served/lib/task/task.constant.ts"))).toBe(true);
@@ -175,44 +183,103 @@ describe("Subspace push", () => {
     expect(await FileSys.fileExists(path.join(subspaceRoot, "apps/served/env/env.server.local.ts"))).toBe(false);
     expect(await FileSys.fileExists(path.join(subspaceRoot, "apps/served/env/env.server.ts"))).toBe(true);
     expect(await FileSys.fileExists(path.join(subspaceRoot, "README.md"))).toBe(true);
-    void wsRoot;
-    void clonePath;
   });
 
   test("filters the leaky generated blocks down to this subspace", async () => {
-    const { bareRoot, workRoot, subspace } = await makeMirror("leak-served", "leak-private", "leak-kit");
-    await subspace.push("develop", { verify: false });
-    const subspaceRoot = await cloneSubspace(workRoot, bareRoot, "check");
+    const { subspaceRoot } = await pushed();
 
     const gitignore = await FileSys.readText(path.join(subspaceRoot, ".gitignore"));
+    expect(gitignore).toContain("apps/served/secrets");
     expect(gitignore).not.toContain("apps/private/secrets");
     expect(gitignore).not.toContain("**/bun.lock");
 
     const agents = await FileSys.readText(path.join(subspaceRoot, "AGENTS.md"));
-    expect(agents).toContain("- Apps: leak-served");
-    expect(agents).toContain("- Libraries: leak-kit");
-    expect(agents).not.toContain("leak-private");
+    expect(agents).toContain("- Apps: served");
+    expect(agents).toContain("- Libraries: kit");
+    expect(agents).not.toContain("private");
   });
 
   test("writes the anchor file and stamps the library it shipped", async () => {
-    const { bareRoot, workRoot, subspace } = await makeMirror("stamp-served", "stamp-private", "stamp-kit");
-    await subspace.push("develop", { verify: false });
-    const subspaceRoot = await cloneSubspace(workRoot, bareRoot, "check");
+    const { subspaceRoot } = await pushed();
 
     const anchor = (await FileSys.readJson(path.join(subspaceRoot, SubspaceClone.anchorFile))) as {
       branch: string;
       apps: string[];
     };
     expect(anchor.branch).toBe("develop");
-    expect(anchor.apps).toEqual(["stamp-served"]);
+    expect(anchor.apps).toEqual(["served"]);
 
-    const manifest = (await FileSys.readJson(path.join(subspaceRoot, "libs/stamp-kit/package.json"))) as {
+    const manifest = (await FileSys.readJson(path.join(subspaceRoot, "libs/kit/package.json"))) as {
       akan: { source: { origin: string; hash: string } };
     };
     expect(manifest.akan.source.origin).toContain("#develop");
     expect(manifest.akan.source.hash).toMatch(/^[0-9a-f]{32}$/);
   });
 
+  test("skips a second push with no workspace change", async () => {
+    const { subspace } = await pushed();
+    expect((await subspace.push("develop", { verify: false })).outcome).toBe("skipped");
+  });
+
+  //? The fixture workspace deliberately does not gitignore `.env`, so this also proves the clone-local exclude.
+  test("leaves the clone a runnable workspace root without shipping the file that makes it one", async () => {
+    const { subspaceRoot, clonePath } = await pushed();
+
+    const localEnv = await FileSys.readText(path.join(clonePath, ".env"));
+    expect(localEnv).toContain("AKAN_PUBLIC_REPO_NAME=acme");
+    expect(localEnv).toContain("AKAN_PUBLIC_SERVE_DOMAIN=example.com");
+    expect(localEnv).not.toContain("AKAN_PUBLIC_REPO_NAME=workspace");
+    expect(await FileSys.readText(path.join(clonePath, ".git/info/exclude"))).toContain("/.env");
+
+    expect(await FileSys.fileExists(path.join(subspaceRoot, ".env"))).toBe(false);
+  });
+
+  test("rebuilds the root manifest from this subspace's own slices", async () => {
+    const { result, subspaceRoot } = await pushed();
+
+    const manifest = (await FileSys.readJson(path.join(subspaceRoot, "package.json"))) as {
+      name: string;
+      dependencies: Record<string, string>;
+      devDependencies: Record<string, string>;
+    };
+    expect(manifest.dependencies).toEqual({ lodash: "4.0.0", ioredis: "5.0.0" });
+    expect(manifest.devDependencies).toEqual({ typescript: "6.0.0" });
+    expect(manifest.name).toBe("acme");
+    expect(result.prunedDependencies).toEqual(["another-app-dep"]);
+  });
+
+  test("reads clean in the status, despite the stamp only the subspace carries", async () => {
+    const { subspace } = await pushed();
+
+    const status = await subspace.status("develop");
+
+    expect(status.hasBranch).toBe(true);
+    expect(status.behindPaths).toEqual([]);
+    expect(status.driftedLibs).toEqual([]);
+    expect(status.anchor.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(status.anchor.incoming).toEqual([]);
+    expect(SubspaceReport.statuses([status])).toContain("up to date, no customer commits");
+  });
+
+  test("has an empty diff", async () => {
+    const { subspace } = await pushed();
+
+    const result = await subspace.diff("develop");
+    expect(result.app.files).toEqual([]);
+    expect(result.libs.files).toEqual([]);
+    expect(SubspaceReport.diff(result)).toContain("identical to the workspace");
+  });
+
+  test("makes a pull of no commits of the subspace's own a no-op", async () => {
+    const { subspace } = await pushed();
+
+    const result = await subspace.pull("develop");
+    expect(result.incoming).toEqual([]);
+    expect(result.applied).toEqual([]);
+  });
+});
+
+describe("Subspace push", () => {
   test("ships a library file the workspace deleted, instead of reading it off the clone's stale index", async () => {
     const { wsRoot, bareRoot, workRoot, subspace } = await makeMirror("moved-served", "moved-private", "moved-kit");
     expect((await subspace.push("develop", { verify: false })).outcome).toBe("pushed");
@@ -241,12 +308,6 @@ describe("Subspace push", () => {
     } finally {
       spawn.mockRestore();
     }
-  });
-
-  test("is idempotent — a second push with no workspace change is skipped", async () => {
-    const { subspace } = await makeMirror("idem-served", "idem-private", "idem-kit");
-    expect((await subspace.push("develop", { verify: false })).outcome).toBe("pushed");
-    expect((await subspace.push("develop", { verify: false })).outcome).toBe("skipped");
   });
 
   test("skips a push after an unrelated workspace commit, and re-stamps a library only when its content moves", async () => {
@@ -347,37 +408,6 @@ describe("Subspace push", () => {
     expect((missing as Error).message).toContain("not pushable");
   });
 
-  //? The fixture workspace deliberately does not gitignore `.env`, so this also proves the clone-local exclude.
-  test("leaves the clone a runnable workspace root without shipping the file that makes it one", async () => {
-    const { bareRoot, workRoot, subspace, clonePath } = await makeMirror("env-served", "env-private", "env-kit");
-    await subspace.push("develop", { verify: false });
-
-    const localEnv = await FileSys.readText(path.join(clonePath, ".env"));
-    expect(localEnv).toContain("AKAN_PUBLIC_REPO_NAME=acme");
-    expect(localEnv).toContain("AKAN_PUBLIC_SERVE_DOMAIN=example.com");
-    expect(localEnv).not.toContain("AKAN_PUBLIC_REPO_NAME=workspace");
-    expect(await FileSys.readText(path.join(clonePath, ".git/info/exclude"))).toContain("/.env");
-
-    const subspaceRoot = await cloneSubspace(workRoot, bareRoot, "env-check");
-    expect(await FileSys.fileExists(path.join(subspaceRoot, ".env"))).toBe(false);
-  });
-
-  test("rebuilds the root manifest from this subspace's own slices", async () => {
-    const { bareRoot, workRoot, subspace } = await makeMirror("dep-served", "dep-private", "dep-kit");
-    const result = await subspace.push("develop", { verify: false });
-    const subspaceRoot = await cloneSubspace(workRoot, bareRoot, "dep-check");
-
-    const manifest = (await FileSys.readJson(path.join(subspaceRoot, "package.json"))) as {
-      name: string;
-      dependencies: Record<string, string>;
-      devDependencies: Record<string, string>;
-    };
-    expect(manifest.dependencies).toEqual({ lodash: "4.0.0", ioredis: "5.0.0" });
-    expect(manifest.devDependencies).toEqual({ typescript: "6.0.0" });
-    expect(manifest.name).toBe("acme");
-    expect(result.prunedDependencies).toEqual(["another-app-dep"]);
-  });
-
   test("reports a refusal's whole reason, indented, instead of one truncated line", () => {
     const report = SubspaceReport.pushResults([
       { name: "acme", outcome: "refused", reason: "verification failed\nexit code: 1", changedFiles: 12 },
@@ -390,20 +420,6 @@ describe("Subspace push", () => {
 });
 
 describe("Subspace status", () => {
-  test("reads clean right after a push, despite the stamp only the subspace carries", async () => {
-    const { subspace } = await makeMirror("status-served", "status-private", "status-kit");
-    await subspace.push("develop", { verify: false });
-
-    const status = await subspace.status("develop");
-
-    expect(status.hasBranch).toBe(true);
-    expect(status.behindPaths).toEqual([]);
-    expect(status.driftedLibs).toEqual([]);
-    expect(status.anchor.commit).toMatch(/^[0-9a-f]{40}$/);
-    expect(status.anchor.incoming).toEqual([]);
-    expect(SubspaceReport.statuses([status])).toContain("up to date, no customer commits");
-  });
-
   test("names the drifted library and counts the customer commits", async () => {
     const { bareRoot, workRoot, subspace } = await makeMirror("sdrift-served", "sdrift-private", "sdrift-kit");
     await subspace.push("develop", { verify: false });
@@ -451,16 +467,6 @@ describe("Subspace diff", () => {
     expect(result.libs.patch).toContain("+export const helper = 1;");
     expect(SubspaceReport.diff(result)).toContain("LIBRARY changes (1)");
   });
-
-  test("is empty right after a push", async () => {
-    const { subspace } = await makeMirror("quietdiff-served", "quietdiff-private", "quietdiff-kit");
-    await subspace.push("develop", { verify: false });
-
-    const result = await subspace.diff("develop");
-    expect(result.app.files).toEqual([]);
-    expect(result.libs.files).toEqual([]);
-    expect(SubspaceReport.diff(result)).toContain("identical to the workspace");
-  });
 });
 
 describe("Subspace pull", () => {
@@ -502,15 +508,6 @@ describe("Subspace pull", () => {
     expect(result.applied).toEqual(["libs/adopt-kit/common/helper.ts"]);
     expect(result.libPatch).toBeNull();
     expect(await FileSys.readText(path.join(wsRoot, "libs/adopt-kit/common/helper.ts"))).toContain("helper = 99;");
-  });
-
-  test("is a no-op when the subspace has no commits of its own", async () => {
-    const { subspace } = await makeMirror("quiet-served", "quiet-private", "quiet-kit");
-    await subspace.push("develop", { verify: false });
-
-    const result = await subspace.pull("develop");
-    expect(result.incoming).toEqual([]);
-    expect(result.applied).toEqual([]);
   });
 });
 
