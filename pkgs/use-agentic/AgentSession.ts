@@ -18,7 +18,6 @@ import type {
   TurnLimits,
   TurnOverflow,
   TurnStop,
-  TurnUsage,
 } from "./types";
 import { askUserTool } from "./wire/askUser";
 import { Compaction, type CompactOptions } from "./wire/Compaction";
@@ -769,7 +768,7 @@ export class AgentSession {
     let text = "";
     const toolCalls: ToolCallRequest[] = [];
     let stop: TurnStop = "end";
-    let usage: TurnUsage | undefined;
+    let given: Pick<ChatMessage, "usage" | "kept"> = {};
     for await (const event of this.#runner.run(request)) {
       if (signal.aborted) break;
       if (event.type === "text") {
@@ -778,12 +777,12 @@ export class AgentSession {
       } else if (event.type === "toolCall") toolCalls.push(ToolRunner.requested(event));
       else if (event.type === "done") {
         stop = toolCalls.some((call) => call.argsError) ? "toolUse" : event.stop;
-        usage = event.usage;
+        given = { ...(event.usage ? { usage: event.usage } : {}), ...(event.kept ? { kept: event.kept } : {}) };
         if (event.limits) this.#limits = { ...this.#limits, ...event.limits };
       } else return { toolCalls: [], stop: "end", failure: event };
     }
-    if (toolCalls.length || usage)
-      this.#patchLast({ ...(toolCalls.length ? { toolCalls } : {}), ...(usage ? { usage } : {}) });
+    if (toolCalls.length || given.usage || given.kept)
+      this.#patchLast({ ...(toolCalls.length ? { toolCalls } : {}), ...given });
     return { toolCalls, stop };
   }
 

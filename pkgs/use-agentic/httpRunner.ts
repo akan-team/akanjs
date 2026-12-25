@@ -14,6 +14,7 @@ interface TurnAnswer {
   stop?: "end" | "toolUse" | "length";
   usage?: TurnUsage;
   limits?: TurnLimits;
+  kept?: string;
 }
 
 const eventTypes = new Set(["text", "toolCall", "done", "error"]);
@@ -156,6 +157,7 @@ export const httpRunner = ({ url, headers, fetcher }: HttpRunnerOptions): AgentR
       stop: turn.stop ?? (turn.toolCalls?.length ? "toolUse" : "end"),
       ...(turn.usage ? { usage: turn.usage } : {}),
       ...(turn.limits ? { limits: turn.limits } : {}),
+      ...(turn.kept ? { kept: turn.kept } : {}),
     };
   },
 });

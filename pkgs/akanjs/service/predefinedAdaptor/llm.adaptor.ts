@@ -52,12 +52,19 @@ export interface AgentWireMessage extends WireMessage {
 }
 
 /**
- * Anthropic's thinking blocks, signatures included, in answer order: replayed verbatim, the model keeps its reasoning
- * across tool rounds; edited, the API refuses the turn. Store it with the message as it came.
+ * What a model thought beside its answer, which its provider wants back: Anthropic's thinking blocks with their
+ * signatures, or the `reasoning_content` and call signatures of a chat-completions host, whose name `dialect` carries.
+ * Replayed verbatim, the model keeps its reasoning across tool rounds; edited or left out, the provider may refuse
+ * the turn. Store it with the message as it came.
  */
 export interface AgentWireProviderContent {
   dialect: string;
   content: unknown[];
+  /**
+   * The provider takes it back even where the history before it changed, as the page's context does every round, so
+   * the page's chat keeps it too. Left out, only a server run does: Claude's thinking is bound to all that came before.
+   */
+  unbound?: true;
 }
 
 export interface AgentWireTool extends Omit<PublishedTool, "needsConfirm"> {

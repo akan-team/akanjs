@@ -156,6 +156,11 @@ export interface WireMessage {
    * a host renders it as one.
    */
   summary?: boolean;
+  /**
+   * On an assistant message: what the backend gave with it, sent back unchanged with every later turn. It is the
+   * backend's own and nothing to show or read; a host that stores messages keeps it, or the model may lose its thinking.
+   */
+  kept?: string;
 }
 
 export interface ChatMessage extends WireMessage {
@@ -196,7 +201,7 @@ export interface ContextBlock {
 export type RunnerEvent =
   | { type: "text"; delta: string }
   | ({ type: "toolCall" } & ToolCallRequest)
-  | { type: "done"; stop: TurnStop; usage?: TurnUsage; limits?: TurnLimits }
+  | { type: "done"; stop: TurnStop; usage?: TurnUsage; limits?: TurnLimits; kept?: string }
   /**
    * `data` accompanies a message that is a code rather than a sentence — the values whoever resolves the code
    * interpolates into its text. A host that does not know the code shows the message as it stands.

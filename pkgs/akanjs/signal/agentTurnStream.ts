@@ -1,5 +1,11 @@
 import { EventStream, Logger } from "akanjs/common";
-import type { AgentWireToolCall, LlmLimits, LlmUsage } from "akanjs/service";
+import {
+  AgentKept,
+  type AgentWireProviderContent,
+  type AgentWireToolCall,
+  type LlmLimits,
+  type LlmUsage,
+} from "akanjs/service";
 import { isExceptionLike } from "./exception";
 import { SignalFailure } from "./SignalFailure";
 
@@ -9,6 +15,7 @@ interface StreamedTurn {
   stop?: "end" | "toolUse" | "length";
   usage?: LlmUsage;
   limits?: LlmLimits;
+  providerContent?: AgentWireProviderContent;
 }
 
 type RunTurn = (onDelta: (delta: string) => void, signal: AbortSignal) => Promise<StreamedTurn>;
@@ -85,7 +92,14 @@ export class AgentTurnStream {
       const stop = turn.stop === "length" ? "length" : turn.stop === "toolUse" || toolCalls.length ? "toolUse" : "end";
       const usage = turn.usage ? { input: turn.usage.inputTokens, output: turn.usage.outputTokens } : null;
       const limits = turn.limits && (turn.limits.window || turn.limits.output) ? turn.limits : null;
-      stream.write({ type: "done", stop, ...(usage ? { usage } : {}), ...(limits ? { limits } : {}) });
+      const kept = AgentKept.seal(turn.providerContent);
+      stream.write({
+        type: "done",
+        stop,
+        ...(usage ? { usage } : {}),
+        ...(limits ? { limits } : {}),
+        ...(kept ? { kept } : {}),
+      });
     } catch (error) {
       if (signal.aborted) return;
       if (!isExceptionLike(error))
