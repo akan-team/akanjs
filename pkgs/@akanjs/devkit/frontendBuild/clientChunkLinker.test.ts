@@ -441,6 +441,32 @@ describe("ClientChunkLinker", () => {
     expect(after[2]).toBe(before[2] ?? "");
   });
 
+  test("a file Bun leaves nothing in, as it only re-exports, is joined to none and loaded by no page", async () => {
+    const { linked, filesOf } = await link({
+      files: {
+        "button.js": "export const Button = () => 'button';\n",
+        "boot.js": says("boot"),
+        "kit.js": 'import "./boot.js";\nexport { Button } from "./button.js";\n',
+        "other.js":
+          'import "./boot.js";\nimport { Button } from "./button.js";\nexport const Other = () => Button();\n',
+        "extra.js": "export const Extra = 1;\n",
+      },
+      routes: {
+        "/kit": ["kit.js#Button"],
+        "/kits": ["kit.js#Button", "extra.js#Extra"],
+        "/other": ["other.js#Other"],
+      },
+    });
+    const isEmpty = async (file: string) => (await Bun.file(file).text()).trim() === "";
+    const written = [...linked.outputs.keys()];
+    const emptiness = await Promise.all(written.map(isEmpty));
+    const empty = written.filter((_file, index) => emptiness[index]);
+    const loaded = ["kit.js#Button", "extra.js#Extra", "other.js#Other"].flatMap((reference) => filesOf([reference]));
+
+    expect(empty).toHaveLength(1);
+    expect(loaded).not.toContain(empty[0] ?? "");
+  });
+
   test("a component no route loads first is in no file a route loads", async () => {
     const { run, filesOf } = await link({
       files: {
