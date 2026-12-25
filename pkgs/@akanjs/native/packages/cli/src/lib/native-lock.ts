@@ -14,6 +14,10 @@ export interface LockedArtifact extends Omit<MavenArtifact, "coordinate" | "pom"
   pomSha256?: string;
   /** What the library's own manifest asks for. */
   permissions?: string[];
+  /** Its components that other apps can call, and its providers with a name of their own. */
+  exposes?: string[];
+  /** Without these, Google Play does not offer the app to a phone. */
+  features?: string[];
   /** The ABIs it ships .so files for. */
   abis?: string[];
 }

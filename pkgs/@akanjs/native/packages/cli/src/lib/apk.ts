@@ -7,6 +7,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { deflateRawSync } from "node:zlib";
+import { CliError } from "./log.ts";
 
 interface Entry {
   name: string;
@@ -36,7 +37,11 @@ const STORE_EXT = new Set([
   "zip",
   "gz",
   "br",
+  "tflite",
 ]);
+//? AssetManager.openFd fails on a compressed asset. Gradle leaves these endings alone, so libraries count on it.
+const OPENED_IN_PLACE =
+  /\.(3g2|3gpp?|3gpp2|aac|amr|awb|gif|imy|jet|jpe?g|m4[av]|midi?|mk[av]|mp[234]|mpe?g|ogg|opus|png|rtttl|smf|tflite|wav|web[mp]|wm[av]|xmf)$/i;
 const DOS_DATE = (0 << 9) | (1 << 5) | 1; // 1980-01-01, fixed so builds are reproducible
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -165,23 +170,36 @@ export interface ApkInput {
   /** Folder whose content goes under assets/. */
   assetsDir: string;
   /**
-   * More files by their path in the APK (O8): lib/<abi>/*.so of pinned libraries (compressed: the
-   * installer extracts them, extractNativeLibs is not set) and META-INF/services/* for ServiceLoader.
+   * More files by their path in the APK (O8), of pinned libraries: lib/<abi>/*.so (compressed: the
+   * installer extracts them, extractNativeLibs is not set), META-INF/services/* for ServiceLoader,
+   * Java resources, and assets/.
    */
   extra?: { name: string; bytes: Uint8Array }[];
+}
+
+export const isOpenedInPlace = (name: string) => name.startsWith("assets/") && OPENED_IN_PLACE.test(name);
+
+/** The entries; a name that comes twice is refused, since readers of a zip do not agree on which one counts. */
+function onlyOnce(entries: Entry[]): Entry[] {
+  const names = new Set<string>();
+  for (const { name } of entries) {
+    if (names.has(name)) throw new CliError(`the app package would hold ${name} twice`);
+    names.add(name);
+  }
+  return entries;
 }
 
 export function assembleApk({ base, dex, assetsDir, extra = [] }: ApkInput): Uint8Array {
   const entries = readZip(base);
   for (const [i, bytes] of dex.entries())
     entries.push(fileEntry(i === 0 ? "classes.dex" : `classes${i + 1}.dex`, bytes, true));
-  for (const e of extra) entries.push(fileEntry(e.name, e.bytes, false));
+  for (const e of extra) entries.push(fileEntry(e.name, e.bytes, isOpenedInPlace(e.name)));
   for (const file of walk(assetsDir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     const rel = relative(assetsDir, file).split("\\").join("/");
     const ext = rel.split(".").pop()!.toLowerCase();
     entries.push(fileEntry(`assets/${rel}`, new Uint8Array(readFileSync(file)), STORE_EXT.has(ext)));
   }
-  return writeZip(entries);
+  return writeZip(onlyOnce(entries));
 }
 
 /**
@@ -196,12 +214,13 @@ export function assembleBundleModule({ base, dex, assetsDir, extra = [] }: ApkIn
   );
   for (const [i, bytes] of dex.entries())
     entries.push(fileEntry(`dex/${i === 0 ? "classes.dex" : `classes${i + 1}.dex`}`, bytes, false));
-  // Native libraries keep their lib/<abi>/ path; other files of the APK root go under root/.
-  for (const e of extra) entries.push(fileEntry(e.name.startsWith("lib/") ? e.name : `root/${e.name}`, e.bytes, false));
+  // Native libraries keep their lib/<abi>/ path and assets theirs; other files of the APK root go under root/.
+  for (const e of extra)
+    entries.push(fileEntry(/^(lib|assets)\//.test(e.name) ? e.name : `root/${e.name}`, e.bytes, false));
   for (const file of walk(assetsDir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     const rel = relative(assetsDir, file).split("\\").join("/");
     const ext = rel.split(".").pop()!.toLowerCase();
     entries.push(fileEntry(`assets/${rel}`, new Uint8Array(readFileSync(file)), STORE_EXT.has(ext)));
   }
-  return writeZip(entries);
+  return writeZip(onlyOnce(entries));
 }

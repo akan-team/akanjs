@@ -881,7 +881,7 @@ akan release-android myapp --assemble-type apk --target all --env main
 
 `akan lock-native <app> [--check]`
 
-Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.
+Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.
 
 - --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
 

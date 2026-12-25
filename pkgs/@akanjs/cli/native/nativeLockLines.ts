@@ -3,11 +3,17 @@ import type { NativeLockReport } from "@akanjs/devkit/mobile";
 const counted = (entries: { name: string; libraries: number }[]) =>
   entries.map(({ name, libraries }) => `${name} (${libraries})`).join(", ");
 
-const askedBy = ([first = "", ...others]: string[]) => (others.length ? `${first} and ${others.length} more` : first);
+const brought = (entries: { name: string; libraries: string[] }[]) =>
+  entries
+    .map(
+      ({ name, libraries: [first = "", ...more] }) =>
+        `${name} (${first}${more.length ? ` and ${more.length} more` : ""})`,
+    )
+    .join(", ");
 
 /** What `akan lock-native` says: one line on the lock, then what the app takes on. */
 export const nativeLockLines = (report: NativeLockReport, appName: string) => {
-  const { state, libraries, bytes, hosts, added, removed, changed, permissions, raised, licenses, unlicensed } = report;
+  const { state, libraries, bytes, hosts, added, removed, changed, raised, licenses, unlicensed } = report;
   const file = `apps/${appName}/native/native.lock.json`;
   if (state === "unneeded")
     return { summary: `${appName} needs no lock: its plugins bring no libraries beyond akanjs's own`, details: [] };
@@ -23,7 +29,9 @@ export const nativeLockLines = (report: NativeLockReport, appName: string) => {
     ["added", state === "current" || added.length === libraries ? "" : added.join(", ")],
     ["removed", removed.join(", ")],
     ["changed", changed.join(", ")],
-    ["new permissions", permissions.map(({ name, libraries: by }) => `${name} (${askedBy(by)})`).join(", ")],
+    ["new permissions", brought(report.permissions)],
+    ["other apps can now reach", brought(report.exposes)],
+    ["a phone must now have", brought(report.features)],
     ["newer than akanjs's own", raised.map(({ library, from: old, to }) => `${library} ${old} -> ${to}`).join(", ")],
     ["licences", counted(licenses)],
     ["no licence named", unlicensed.join(", ")],

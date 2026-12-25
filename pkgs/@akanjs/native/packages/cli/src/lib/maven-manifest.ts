@@ -3,6 +3,8 @@ import { parseVersion } from "./maven-version.ts";
 
 export const COORDINATE = /^[\w-][\w.-]*:[\w-][\w.-]*:[\w][\w.+-]*$/;
 const GROUP = /^[A-Za-z][\w-]*(\.[\w-]+)*$/;
+//? One plugin's claim counts for every library of the app, so AndroidX and Kotlin would come from there too.
+const PUBLIC_GROUP = /^([a-z]{2,3}|(androidx?|kotlinx?|com\.(android|google)|org\.jetbrains)(\..+)?)$/;
 
 function repositoryProblem(repository: unknown): string | null {
   const { url, groups, ...rest } = (repository ?? {}) as Record<string, unknown>;
@@ -11,6 +13,9 @@ function repositoryProblem(repository: unknown): string | null {
     return `${JSON.stringify(url)} must be an https address without a user name, a query or a hash`;
   if (!Array.isArray(groups) || !groups.length || !groups.every((g) => typeof g === "string" && GROUP.test(g)))
     return `${url} needs "groups", the group ids it is asked for and no other repository is`;
+  const taken = groups.filter((group) => PUBLIC_GROUP.test(group));
+  if (taken.length)
+    return `${url} cannot take ${taken.join(", ")}, which holds libraries of Google's repository and Maven Central`;
   if (Object.keys(rest).length) return `${url} has unknown keys: ${Object.keys(rest).join(", ")}`;
   return null;
 }

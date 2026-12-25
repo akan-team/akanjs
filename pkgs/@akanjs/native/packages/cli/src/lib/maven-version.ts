@@ -33,6 +33,10 @@ export interface VersionAsk {
   version?: string;
   /** "[1.2]" or "[1.0,2.0)": the version used has to be inside. */
   within?: string;
+  /** Taken when nobody asks for a version. */
+  prefers?: string;
+  /** Versions, ranges or "1.+" that the version used must not be. */
+  rejects?: string[];
 }
 
 const RANGE = /^([[\](])([^,[\]()]*)(?:(,)([^,[\]()]*))?([\])[])$/;
@@ -54,3 +58,11 @@ export function isWithin(version: string, range: string): boolean {
   const toHigh = high ? compareVersions(version, high) : -1;
   return (open === "[" ? fromLow >= 0 : fromLow > 0) && (close === "]" ? toHigh <= 0 : toHigh < 0);
 }
+
+/** Lottie rejects "_", which is no version of anything: an entry counts only for the version it means. */
+export const isRejected = (version: string, { rejects = [] }: VersionAsk) =>
+  rejects.some((rejected) => {
+    if (RANGE.test(rejected)) return isWithin(version, rejected);
+    if (rejected.endsWith("+")) return version.startsWith(rejected.slice(0, -1));
+    return compareVersions(version, rejected) === 0;
+  });
