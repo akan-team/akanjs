@@ -51,6 +51,8 @@ interface SubscriptionDto {
   startTime?: string;
   linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+  /** Only for one that was taken up again in the Play Store, until it is acknowledged. */
+  outOfAppPurchaseContext?: { expiredExternalAccountIdentifiers?: { obfuscatedExternalAccountId?: string } };
   acknowledgementState?: string;
   testPurchase?: object;
 }
@@ -98,12 +100,12 @@ export class GooglePlay {
     //? The phone may have been quicker, and what is done already cannot be done again.
     const { body: purchase } = await this.read(sale.key);
     if (act === "consume" ? purchase?.isConsumed : purchase?.isAcknowledged) return;
-    //? Paid back already, so there is nothing left that Google would have to hear.
-    if (purchase?.state === "revoked") return;
     //? A sale may be handed over without its end, or name a plan that another one took over at the renewal since.
     const [productId = sale.productId] = purchase?.productIds ?? [];
     if (purchase?.expiresAt && (!sale.expiresAt || productId !== sale.productId))
       return await this.finish({ ...sale, productId, expiresAt: purchase.expiresAt }, false);
+    //? Paid back or over, so there is nothing left that Google would have to hear.
+    if (purchase && purchase.state !== "purchased") return;
     throw GooglePlay.#unreachable(refusal);
   }
 
@@ -139,11 +141,15 @@ export class GooglePlay {
     //? Google's pages disagree on whether a change that waits for the renewal has a `startTime`, and it is paid either way.
     const purchasedAt = startTime ?? (isOpen ? new Date().toISOString() : undefined);
     const next = isRenewing ? deferredItemReplacement?.productId : undefined;
+    const { externalAccountIdentifiers: buyer, outOfAppPurchaseContext: again } = subscription;
     return {
       productIds: items.map((item) => item.productId),
       nextProductId: next && next !== productId ? next : null,
       quantity: 1,
-      accountId: subscription.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+      accountId:
+        buyer?.obfuscatedExternalAccountId ??
+        again?.expiredExternalAccountIdentifiers?.obfuscatedExternalAccountId ??
+        null,
       replacesKey: subscription.linkedPurchaseToken ?? null,
       state: isOpen ? "purchased" : "expired",
       purchasedAt,

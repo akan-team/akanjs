@@ -218,6 +218,15 @@ describe("a Google Play purchase that lists several items", () => {
     expect(isAcknowledged("topped-up")).toBe(true);
   });
 
+  test("names the account of a subscription that was taken up again in the Play Store", async () => {
+    const outOfAppPurchaseContext = {
+      expiredPurchaseToken: "old",
+      expiredExternalAccountIdentifiers: { obfuscatedExternalAccountId: accountId },
+    };
+    play.subscribe("again", { outOfAppPurchaseContext });
+    expect(await verify("again")).toMatchObject({ accountId, replacesKey: null });
+  });
+
   test("refuses by name what holds several products at once, until one of them is left", async () => {
     const addOn = { productId: "extra", expiryTime: later };
     play.subscribe("add-ons", { lineItems: [{ productId: "monthly", expiryTime: ahead }, addOn] });
@@ -277,6 +286,17 @@ describe("telling Google Play that a sale was given out", () => {
     expect(lines).toEqual([]);
     play.sell("coins");
     expect(await api.finish(sale, { consume: true })).toBe(false);
+  });
+
+  test("has nothing left to tell of a subscription that is over, and tries on while it runs", async () => {
+    play.subscribe("monthly");
+    const sale = await verify("monthly");
+    play.answerInstead = ({ method }) => (method === "POST" ? Response.json({}, { status: 400 }) : undefined);
+    expect(await api.finish(sale)).toBe(false);
+    lines = [];
+    play.subscribe("monthly", { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" }, "2026-10-01T00:00:00Z");
+    expect(await api.finish(sale)).toBe(true);
+    expect(lines).toEqual([]);
   });
 
   test("is done as well when the phone was quicker", async () => {

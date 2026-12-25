@@ -52,8 +52,8 @@ export default page()
       {
         name: "originalKey",
         desc: l.trans({
-          en: "One id for a whole App Store subscription, whose newest sale counts. For the rest it equals `key`.",
-          ko: "App Store 구독 하나에 하나인 id이고, 그중 가장 새 판매만 유효합니다. 나머지는 `key`와 같습니다.",
+          en: "One id for a whole App Store subscription, of whose sales one counts: see below. For the rest it equals `key`.",
+          ko: "App Store 구독 하나에 하나인 id이고, 그중 하나만 유효합니다. 아래를 보세요. 나머지는 `key`와 같습니다.",
         }),
       },
       {
@@ -61,6 +61,13 @@ export default page()
         desc: l.trans({
           en: "On Google Play, the `key` of the subscription this one took over, or `null`. End what that one opened.",
           ko: "Google Play에서 이 구독이 이어받은 구독의 `key`이고, 없으면 `null`입니다. 그 구독으로 열어 준 것은 닫으세요.",
+        }),
+      },
+      {
+        name: "nextProductId",
+        desc: l.trans({
+          en: "On Google Play, the plan that takes over at `expiresAt`, or `null`. Open nothing of it before.",
+          ko: "Google Play에서 `expiresAt`에 바뀔 요금제이고, 없으면 `null`입니다. 그 전에는 열어 주지 마세요.",
         }),
       },
       {
@@ -73,8 +80,8 @@ export default page()
       {
         name: "accountId",
         desc: l.trans({
-          en: "The `accountId` the app gave `usePurchase`, or `null` when it gave none.",
-          ko: "앱이 `usePurchase`에 준 `accountId`입니다. 주지 않았으면 `null`입니다.",
+          en: "The `accountId` the app gave `usePurchase`, or `null` when the store knows none.",
+          ko: "앱이 `usePurchase`에 준 `accountId`입니다. 스토어가 모르면 `null`입니다.",
         }),
       },
       {
@@ -87,8 +94,8 @@ export default page()
       {
         name: "purchasedAt, expiresAt",
         desc: l.trans({
-          en: "When it was bought, and when a subscription ends. `expiresAt` is `null` for the rest.",
-          ko: "산 시각과 구독이 끝나는 시각입니다. 구독이 아니면 `expiresAt`은 `null`입니다.",
+          en: "From when it holds, and when a subscription ends. `expiresAt` is `null` for the rest.",
+          ko: "효력이 시작되는 시각과 구독이 끝나는 시각입니다. 구독이 아니면 `expiresAt`은 `null`입니다.",
         }),
       },
       {
@@ -126,13 +133,20 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "Sell one product at a time.", ko: "한 번에 한 상품만 파세요." }),
+        body: l.trans({
+          en: "A Google Play purchase of several is refused with `util.error.receiptHoldsSeveral`. Google pays it back after three days, and a plan it took over ends with it. The error's text tells the buyer about the refund, so show it.",
+          ko: "Google Play에서 여러 상품을 한 번에 산 구매는 `util.error.receiptHoldsSeveral`로 거절합니다. 사흘 뒤 Google이 환불하고, 그 구매가 이어받은 요금제도 함께 끝납니다. 에러 문구가 환불된다고 알려 주니 구매자에게 그대로 보여 주세요.",
+        }),
+      },
+      {
         lead: l.trans({
           en: "Testers get real goods for nothing.",
           ko: "테스터는 돈을 내지 않고 실제 상품을 받습니다.",
         }),
         body: l.trans({
-          en: 'Whoever has your TestFlight build, or is a licence tester you named on Google Play, buys free of charge on your real server. Their sale has `environment: "sandbox"`, so leave it out of your revenue. The module below gives each account ten of them in 30 days. Do not refuse them all, because Apple\'s reviewers buy the same way.',
-          ko: 'TestFlight 빌드를 받은 사람과 Google Play에 지정한 라이선스 테스터는 실제 서버에서 돈을 내지 않고 삽니다. 이런 판매는 `environment`가 `"sandbox"`이니 매출에서 빼세요. 아래 모듈은 계정마다 30일에 열 번까지 지급합니다. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다.',
+          en: 'Whoever has your TestFlight build, or is a licence tester you named on Google Play, buys free of charge on your real server. Their sale has `environment: "sandbox"`, so leave it out of your revenue. The module below gives each account ten packs that way in 30 days. Do not refuse them all, because Apple\'s reviewers buy the same way.',
+          ko: 'TestFlight 빌드를 받은 사람과 Google Play에 지정한 라이선스 테스터는 실제 서버에서 돈을 내지 않고 삽니다. 이런 판매는 `environment`가 `"sandbox"`이니 매출에서 빼세요. 아래 모듈은 이런 코인을 계정마다 30일에 열 번까지 지급합니다. Apple 심사자도 이렇게 사므로 모두 거절하면 안 됩니다.',
         }),
       },
       {
@@ -162,15 +176,15 @@ export default page()
       {
         lead: l.trans({ en: "A second try is a yes.", ko: "두 번째 요청에도 성공으로 답합니다." }),
         body: l.trans({
-          en: "The phone may lose the first answer. The unique index refuses the second row, and the buyer still hears that all is well.",
-          ko: "휴대폰이 첫 응답을 못 받을 수 있습니다. 유니크 인덱스가 두 번째 행을 막고, 구매자에게는 성공으로 답합니다.",
+          en: "The phone may lose the first answer. The unique index refuses the second row, `writeSale` writes what the store says now into the first, and the buyer hears that all is well.",
+          ko: "휴대폰이 첫 응답을 못 받을 수 있습니다. 유니크 인덱스가 두 번째 행을 막고, `writeSale`이 스토어가 지금 답한 내용을 첫 행에 쓰고, 구매자에게는 성공으로 답합니다.",
         }),
       },
       {
         lead: l.trans({ en: "Google Play is told last.", ko: "Google Play에는 마지막에 알립니다." }),
         body: l.trans({
-          en: "`finish` says that the coins were given, and `consume` lets the pack be bought again: leave it out for what the buyer keeps. Google pays back what nobody told it about within three days, so `tellStores` tries again every ten minutes while a sale is untold. The phone tells Google too.",
-          ko: "`finish`는 코인을 지급했다고 알리고, `consume`은 같은 상품을 다시 살 수 있게 합니다. 한 번 사서 계속 쓰는 상품에는 빼세요. 사흘 안에 아무도 알리지 않은 구매는 Google이 환불하므로, 알리지 못한 판매는 `tellStores`가 10분마다 다시 알립니다. 휴대폰도 함께 알립니다.",
+          en: "`finish` says that it was given out, and `consume` lets a pack be bought again: leave it out for what the buyer keeps. `tellStores` tries every ten minutes while a sale is untold, and so does the phone. After three days Google has paid it back and the goods stay, so watch the log for `Google Play was not told`.",
+          ko: "`finish`는 지급했다고 알리고, `consume`은 코인을 다시 살 수 있게 합니다. 한 번 사서 계속 쓰는 상품에는 빼세요. 알리지 못한 판매는 `tellStores`가 10분마다 다시 알리고, 휴대폰도 함께 알립니다. 사흘이 지나면 Google은 환불하고 지급한 것은 남으니, 로그에서 `Google Play was not told`를 살피세요.",
         }),
       },
       {
@@ -196,8 +210,8 @@ export default page()
           ko: "계정이 없는 구매는 한 번만 받습니다.",
         }),
         body: l.trans({
-          en: "A code redeemed in the App Store has `accountId: null`. It goes to whoever sends it first.",
-          ko: "App Store에서 직접 쓴 코드는 `accountId`가 `null`입니다. 먼저 보낸 사람이 받습니다.",
+          en: "A code redeemed in the App Store has `accountId: null` and goes to whoever sends it first. A later sale of the same subscription, or one that replaces it, stays with that account: `ownerOf` finds it.",
+          ko: "App Store에서 직접 쓴 코드는 `accountId`가 `null`이고, 먼저 보낸 사람이 받습니다. 같은 구독의 다음 판매나 그 구독을 이어받은 판매는 `ownerOf`가 찾은 그 계정의 것입니다.",
         }),
       },
       {
@@ -237,29 +251,35 @@ export default page()
       {
         lead: l.trans({ en: "A new `key` is not a new payment.", ko: "새 `key`가 새 결제는 아닙니다." }),
         body: l.trans({
-          en: "On Google Play the `key` stays when a month is renewed. Somebody who cancels and signs up again within a paid month gets a new one at no charge. So a sale opens something until `expiresAt`, and never gives coins.",
-          ko: "Google Play에서는 구독이 갱신되어도 `key`가 그대로입니다. 결제한 기간 안에 해지했다가 다시 구독하면 돈을 내지 않고 새 `key`를 받습니다. 그러니 구독 판매로는 `expiresAt`까지 열어 주기만 하고 코인은 지급하지 마세요.",
+          en: "On Google Play the `key` stays when a month is renewed. Somebody who cancels and signs up again within a paid month gets a new one at no charge. So a plan opens something until `expiresAt`, and never gives coins.",
+          ko: "Google Play에서는 구독이 갱신되어도 `key`가 그대로입니다. 결제한 기간 안에 해지했다가 다시 구독하면 돈을 내지 않고 새 `key`를 받습니다. 그러니 구독으로는 `expiresAt`까지 열어 주기만 하고 코인은 지급하지 마세요.",
         }),
       },
       {
-        lead: l.trans({ en: "The newest sale counts.", ko: "가장 새 판매만 유효합니다." }),
-        body: l.trans({
-          en: "In the App Store that is the latest `purchasedAt` of one `originalKey`: after an upgrade Apple pays back the rest of the older one. On Google Play the new sale names the older one's `key` as `replacesKey`. End the older one in both.",
-          ko: "App Store에서는 `originalKey`가 같은 판매 중 `purchasedAt`이 가장 늦은 것입니다. 더 비싼 구독으로 바꾸면 Apple이 이전 구독의 남은 기간을 환불하기 때문입니다. Google Play에서는 새 판매의 `replacesKey`가 이전 `key`입니다. 두 경우 모두 이전 판매를 끝내세요.",
+        lead: l.trans({
+          en: "The latest one that has begun counts.",
+          ko: "이미 시작된 것 중 가장 늦은 판매만 유효합니다.",
         }),
-      },
-      {
-        lead: l.trans({ en: "A plan can start later.", ko: "나중에 시작되는 요금제도 있습니다." }),
         body: l.trans({
-          en: "On Google Play a change that waits for the renewal keeps the old `productId` and names the new plan as `nextProductId`: open the old one, and call `verify` again once `expiresAt` has passed. In the App Store the new plan comes as a sale of its own, up to a day early: leave the older one open until its `expiresAt`.",
-          ko: "Google Play에서 갱신일에 바뀌는 요금제는 그때까지 이전 `productId`로 오고, 새 요금제는 `nextProductId`에 담깁니다. 이전 것을 열어 두고, `expiresAt`이 지나면 `verify`를 다시 부르세요. App Store에서는 새 요금제가 길게는 하루 먼저 별개의 판매로 옵니다. 이전 판매는 그 `expiresAt`까지 열어 두세요.",
+          en: "Of all sales with one `originalKey`, take the latest `purchasedAt` that has come: an App Store plan that waits for the renewal may be sent a day early. On Google Play one sale names both plans, `productId` until `expiresAt` and then `nextProductId`. A sale with `replacesKey` ends the older one.",
+          ko: "`originalKey`가 같은 판매 중에서 이미 지난 `purchasedAt`이 가장 늦은 것을 쓰세요. 갱신일에 바뀌는 App Store 요금제는 하루 먼저 올 수 있습니다. Google Play에서는 판매 하나에 두 요금제가 있습니다. `expiresAt`까지는 `productId`, 그 뒤는 `nextProductId`입니다. `replacesKey`가 있으면 이전 판매는 끝납니다.",
         }),
       },
       {
         lead: l.trans({ en: "A renewal does not come by itself.", ko: "구독 갱신은 저절로 오지 않습니다." }),
         body: l.trans({
-          en: "On iOS it is a sale of its own, sent when the app next opens. On Google Play call `verify` with the same `key` once `expiresAt` has passed. While that answers `expired`, ask again for 60 days: a payment that failed can still go through. Leave a day or two to spare.",
-          ko: "iOS에서는 별개의 판매이고, 앱을 다시 열 때 옵니다. Google Play에서는 `expiresAt`이 지나면 같은 `key`로 `verify`를 다시 부르세요. `expired`라고 답해도 60일 동안은 다시 물어보세요. 실패한 결제가 뒤늦게 될 수 있습니다. 하루이틀 여유를 두고 열어 두세요.",
+          en: "On iOS it is a sale of its own, sent when the app next opens. Until then `spareDays` keeps the plan open: set at least your Billing Grace Period. Google Play has to be asked. From `expiresAt` on `askStores` does so daily, until `verify` throws `receiptInvalid`, as a paused plan can come back after months.",
+          ko: "iOS에서는 별개의 판매이고, 앱을 다시 열 때 옵니다. 그때까지 `spareDays` 동안 열어 두니, App Store Connect에서 정한 결제 유예 기간 이상으로 두세요. Google Play에는 물어야 합니다. `expiresAt`부터 `askStores`가 날마다 묻고, `verify`가 `receiptInvalid`를 던지면 멈춥니다. 일시중지한 구독은 몇 달 뒤에도 돌아옵니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "`usePurchase` cannot change a plan on Google Play.",
+          ko: "Google Play에서는 `usePurchase`로 요금제를 바꿀 수 없습니다.",
+        }),
+        body: l.trans({
+          en: "Buying another one there starts a second subscription beside the first, and both are charged. Sell a plan only to somebody `planOf` answers `null` for. For the rest open the store's own page with `iap.manageSubscriptions({})` from `akanjs/client/native/iap`, to cancel the first plan there.",
+          ko: "다른 요금제를 사면 이전 구독 옆에 하나가 더 생겨 둘 다 결제됩니다. `planOf`가 `null`인 사람에게만 파세요. 나머지는 `akanjs/client/native/iap`의 `iap.manageSubscriptions({})`로 스토어의 구독 화면을 열어, 거기서 먼저 해지하게 하세요.",
         }),
       },
     ];
@@ -280,8 +300,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The example sells coins on iOS and Android. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.",
-                  ko: "예제는 iOS와 Android에서 코인을 팝니다. service에 `addCoins(userId, count)`가 있고, `inc`로 한 번에 더하는 `wallet` 모듈이 있다고 가정합니다.",
+                  en: "The example sells coins and a monthly plan on iOS and Android. It assumes a `wallet` module whose service has `addCoins(userId, count)`, which adds them with `inc` in one write.",
+                  ko: "예제는 iOS와 Android에서 코인과 월간 요금제를 팝니다. service에 `addCoins(userId, count)`가 있고, `inc`로 한 번에 더하는 `wallet` 모듈이 있다고 가정합니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -319,8 +339,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`, and one of several products at once `util.error.receiptHoldsSeveral`:",
-                  ko: "`@libs/util/srvkit`의 `StorePurchaseApi`가 영수증을 확인하고 판매 내용을 돌려줍니다. 맞지 않으면 `util.error.receiptInvalid`를, 여러 상품을 한 번에 산 구매면 `util.error.receiptHoldsSeveral`을 던집니다:",
+                  en: "`StorePurchaseApi` from `@libs/util/srvkit` checks the receipt and answers the sale. One that does not check out throws `util.error.receiptInvalid`:",
+                  ko: "`@libs/util/srvkit`의 `StorePurchaseApi`가 영수증을 확인하고 판매 내용을 돌려줍니다. 맞지 않으면 `util.error.receiptInvalid`를 던집니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -352,9 +372,13 @@ export class PurchaseInput extends via((field) => ({
   user: field(ID, { ref: "user" }),
   store: field(String, { maxlength: 20 }),
   key: field(String, { maxlength: 800 }), // the store's own id of the sale
+  originalKey: field(String, { maxlength: 800 }), // shared by all sales of one subscription
   productId: field(String),
   quantity: field(Int),
   environment: field(String), // "sandbox" when nobody paid
+  state: field(String), // what the store said last, or "ended" once it needs no more asking
+  purchasedAt: field(Date),
+  expiresAt: field(Date).optional(), // only a subscription ends
 })) {}
 
 export class PurchaseObject extends via(PurchaseInput, (field) => ({
@@ -370,7 +394,8 @@ export class PurchaseInsight extends via(Purchase, (field) => ({})) {}`}
           <Code.Snippet
             className="w-full"
             title="apps/myapp/lib/purchase/purchase.document.ts"
-            code={`import { dayjs } from "akanjs/base";
+            code={`import type { StoreSale } from "@libs/util/srvkit";
+import { dayjs } from "akanjs/base";
 import { by, documentQueryHelper as q, from, into, type SchemaOf } from "akanjs/document";
 
 import * as cnst from "../cnst";
@@ -385,15 +410,37 @@ export class Purchase extends by(cnst.Purchase) {}
 export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase, () => ({})) {
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
-    schema.index({ user: 1, environment: 1 });
+    schema.index({ store: 1, originalKey: 1 });
+    schema.index({ user: 1, purchasedAt: -1 });
     schema.index({ isTold: 1, createdAt: 1 });
+    schema.index({ store: 1, expiresAt: 1 });
   }
-  async findSale({ store, key }: { store: string; key: string }) {
+  async writeSale({ store, key, productId, state, expiresAt }: StoreSale) {
+    await this.Purchase.updateOne(
+      { store, key, state: q.ne("revoked") },
+      { productId, state, ...(expiresAt && { expiresAt }) },
+    );
     return await this.Purchase.findOne({ store, key });
+  }
+  async endSale(store: string, key: string) {
+    await this.Purchase.updateOne({ store, key }, { state: "ended" });
+  }
+  async ownerOf({ store, originalKey, replacesKey }: StoreSale) {
+    const earlier = q.oneOf([originalKey, replacesKey ?? originalKey]);
+    return (await this.Purchase.findOne({ store, originalKey: earlier }))?.user ?? null;
+  }
+  async listPlans(userId: string) {
+    const begun = { user: userId, purchasedAt: q.lte(new Date()), ...q.exists("expiresAt") };
+    return await this.Purchase.find(begun).sort({ purchasedAt: -1 }).limit(100);
   }
   async countTests(userId: string) {
     const createdAt = q.gte(dayjs().subtract(30, "day").toDate());
-    return await this.Purchase.count({ user: userId, environment: "sandbox", createdAt });
+    return await this.Purchase.count({ user: userId, environment: "sandbox", createdAt, ...q.missing("expiresAt") });
+  }
+  async listEnded() {
+    const [expiresAt, updatedAt] = [q.lte(new Date()), q.lte(dayjs().subtract(1, "day").toDate())];
+    const ended = { store: "google", state: q.ne("ended"), expiresAt, updatedAt };
+    return await this.Purchase.find(ended).sort({ updatedAt: 1 }).limit(100);
   }
   async listUntold() {
     const createdAt = q.gte(dayjs().subtract(3, "day").toDate());
@@ -418,7 +465,7 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
             className="w-full"
             title="apps/myapp/lib/purchase/purchase.service.ts"
             code={`import { StorePurchaseApi } from "@libs/util/srvkit";
-import { AkanError } from "akanjs/base";
+import { AkanError, dayjs } from "akanjs/base";
 import { serve } from "akanjs/service";
 
 import * as db from "../db";
@@ -426,7 +473,9 @@ import { Err } from "../dict";
 import type * as srv from "../srv";
 
 const coinsOf: { [productId: string]: number | undefined } = { coins_100: 100, coins_500: 500 };
+const plans = ["pro_monthly"];
 const testsPerMonth = 10;
+const spareDays = 2;
 
 export class PurchaseService extends serve(db.purchase, ({ service, plug }) => ({
   walletService: service<srv.WalletService>(),
@@ -434,23 +483,31 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
 })) {
   async redeem(userId: string, platform: string, receipt: string) {
     const sale = await this.storePurchaseApi.verify({ platform, receipt });
-    const { store, key, productId, quantity, environment, accountId, state } = sale;
-    if (accountId && accountId !== userId) throw new Err("purchase.error.otherAccount");
-    if (state !== "purchased") return false;
-    const coins = coinsOf[productId];
-    if (!coins) throw new Err("purchase.error.unknownProduct");
+    const { store, key, originalKey, replacesKey, productId, quantity, environment, state, purchasedAt, expiresAt } =
+      sale;
+    const owner = sale.accountId ?? (await this.purchaseModel.ownerOf(sale));
+    if (owner && owner !== userId) throw new Err("purchase.error.otherAccount");
+    if (state !== "purchased") {
+      await this.purchaseModel.writeSale(sale);
+      return false;
+    }
+    const coins = coinsOf[productId] ?? 0;
+    if (!coins && !plans.includes(productId)) throw new Err("purchase.error.unknownProduct");
     let purchase: db.Purchase;
     try {
       purchase = await this.transaction(async () => {
-        const row = await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
-        await this.walletService.addCoins(userId, coins * quantity);
+        const ids = { user: userId, store, key, originalKey, productId };
+        const period = { purchasedAt, expiresAt: expiresAt ?? undefined };
+        const row = await this.createPurchase({ ...ids, ...period, quantity, environment, state });
+        if (replacesKey) await this.purchaseModel.endSale(store, replacesKey);
+        if (coins) await this.walletService.addCoins(userId, coins * quantity);
         // Counted last: the wallet is locked by now, so purchases made at the same time count each other.
-        if (environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
+        if (coins && environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
           throw new Err("purchase.error.tooManyTests");
         return row;
       });
     } catch (error) {
-      const known = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.findSale(sale) : null;
+      const known = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.writeSale(sale) : null; // [!code highlight]
       if (!known) throw error;
       if (known.user !== userId) throw new Err("purchase.error.otherAccount");
       purchase = known;
@@ -458,12 +515,35 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     if (!purchase.isTold) await this.tellStore(purchase); // [!code highlight]
     return true;
   }
+  async planOf(userId: string) {
+    const sales = await this.purchaseModel.listPlans(userId);
+    const counting = sales.filter(
+      ({ originalKey }, idx) => sales.findIndex((sale) => sale.originalKey === originalKey) === idx,
+    );
+    const openUntil = dayjs().subtract(spareDays, "day");
+    const plan = counting.find(({ state, expiresAt }) => state === "purchased" && expiresAt?.isAfter(openUntil));
+    return plan?.productId ?? null;
+  }
+  async askStores() {
+    await Promise.all(
+      (await this.purchaseModel.listEnded()).map(async ({ store, key }) => {
+        try {
+          await this.purchaseModel.writeSale(await this.storePurchaseApi.verify({ platform: store, receipt: key }));
+        } catch (error) {
+          if (Err.is(error, "util.error.storeUnreachable")) return;
+          if (!Err.is(error, "util.error.receiptInvalid")) throw error;
+          await this.purchaseModel.endSale(store, key);
+        }
+      }),
+    );
+  }
   async tellStores() {
     await Promise.all((await this.purchaseModel.listUntold()).map(async (purchase) => await this.tellStore(purchase)));
   }
-  private async tellStore({ id, store, key, productId }: db.Purchase) {
-    const sale = { store, key, productId, expiresAt: null };
-    if (await this.storePurchaseApi.finish(sale, { consume: true })) await this.purchaseModel.markTold(id);
+  private async tellStore({ id, store, key, productId, expiresAt }: db.Purchase) {
+    const sale = { store, key, productId, expiresAt: expiresAt ?? null };
+    const isTold = await this.storePurchaseApi.finish(sale, { consume: !!coinsOf[productId] });
+    if (isTold) await this.purchaseModel.markTold(id);
   }
 }`}
           />
@@ -479,6 +559,9 @@ import * as srv from "../srv";
 export class PurchaseInternal extends internal(srv.purchase, ({ cron }) => ({
   tellStores: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.purchaseService.tellStores();
+  }),
+  askStores: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
+    await this.purchaseService.askStores();
   }),
 })) {}
 
@@ -533,16 +616,17 @@ import { st } from "@apps/myapp/client";
 import { buttonRecipe } from "akanjs/ui";
 import { usePurchase } from "akanjs/webkit/usePurchase";
 
-interface BuyCoinsProps {
+interface ShopProps {
   className?: string;
   userId: string;
 }
-export const BuyCoins = ({ className, userId }: BuyCoinsProps) => {
+export const Shop = ({ className, userId }: ShopProps) => {
   const { products, purchaseProduct } = usePurchase({
     platform: "all",
     productInfo: [
       { id: "coins_100", type: "consumable" },
       { id: "coins_500", type: "consumable" },
+      { id: "pro_monthly", type: "subscription" },
     ],
     accountId: userId, // [!code highlight]
     verify: async ({ platform, receipt }) => {
@@ -572,8 +656,8 @@ export const BuyCoins = ({ className, userId }: BuyCoinsProps) => {
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The module above gives coins for each sale. A subscription opens something until `expiresAt` instead, so keep `originalKey`, `purchasedAt` and `expiresAt` with its sales.",
-                  ko: "위 모듈은 판매마다 코인을 지급합니다. 구독은 그 대신 `expiresAt`까지 무언가를 열어 주므로, 판매에 `originalKey`, `purchasedAt`, `expiresAt`도 함께 저장하세요.",
+                  en: "`planOf` in the module above answers the plan a member may use now. It reads the rows, so whatever the store says has to be written there each time: `redeem` and `askStores` do.",
+                  ko: "위 모듈의 `planOf`는 회원이 지금 쓸 수 있는 요금제를 답합니다. 저장된 행을 읽으므로, 스토어가 답할 때마다 그 내용을 행에 써야 합니다. `redeem`과 `askStores`가 그렇게 합니다.",
                 })}
               </Docs.CodeText>
             </div>

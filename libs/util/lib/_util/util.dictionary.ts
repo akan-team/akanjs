@@ -64,8 +64,8 @@ export const dictionary = serviceDictionary(["en", "ko"])
     ],
     receiptInvalid: ["The store does not confirm this purchase", "스토어에서 확인되지 않는 구매입니다."],
     receiptHoldsSeveral: [
-      "This purchase holds several products at once, and only one at a time can be opened here",
-      "여러 상품을 한 번에 산 구매입니다. 여기서는 한 번에 하나씩만 열 수 있습니다.",
+      "This purchase holds several products at once and cannot be opened here. Google Play pays it back after three days",
+      "여러 상품을 한 번에 산 구매라 여기서는 열 수 없습니다. 사흘 뒤 Google Play가 환불합니다.",
     ],
     storeUnreachable: [
       "The store does not answer right now. The purchase is not lost and is checked again when the app next opens",

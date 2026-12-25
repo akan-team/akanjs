@@ -37,7 +37,7 @@ export interface StoreSale {
   nextProductId: string | null;
   /** How many are paid for: what Google Play paid back of several is taken off. */
   quantity: number;
-  /** What `usePurchase` got as `accountId`; `null` when the purchase was made without one. */
+  /** What `usePurchase` got as `accountId`; `null` when the store knows none, as for a code redeemed in the store. */
   accountId: string | null;
   /**
    * `revoked` is what was paid back: a refund, or a subscription left early for a dearer one. An App Store receipt says
@@ -67,8 +67,8 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
   /**
    * Tells the store that a sale was given out: call it once the sale is stored, with `consume` for what can be bought
    * again. Google Play pays back what nobody told it about within three days. `false` when it could not be told, so keep
-   * the answer with the sale and call it again. A sale paid back meanwhile needs no telling and answers `true`. Apple is
-   * told by the phone alone.
+   * the answer with the sale and call it again. A sale that is paid back or over meanwhile needs no telling and answers
+   * `true`. Apple is told by the phone alone.
    */
   async finish(
     sale: Pick<StoreSale, "key" | "productId" | "expiresAt"> & { store: string },
