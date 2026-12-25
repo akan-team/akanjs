@@ -406,7 +406,7 @@ Method
 
 - setSessionRefresh(fn): Runs before a page or RSC navigation renders and returns `Set-Cookie` values, such as a renewed session. The render reads those cookies and the response carries them.
 
-- setCsrHead(fn): With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.
+- setCsrHead(fn): With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. That title stands while the address is open; any other page has its `.head()`'s. A `Response` answers instead, such as a 404.
 
 - hostApps(option): Serves other built apps under `path`: each starts on its first request as its own process, gets `<path>/<name>/…` with that prefix removed, and stops once idle. `admit` runs before every request and socket.
 

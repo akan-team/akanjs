@@ -1,0 +1,314 @@
+import "../test/registerDom";
+import { afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { type Device, type Head, layout, page, RouteHead } from "akanjs/client";
+import { Logger } from "akanjs/common";
+import { act } from "react";
+import { RouteTreeBuilder } from "../server/worker/routeTreeBuilder";
+import { type CsrFrame, csrFrameOf, type Screen } from "./csrFrame.fixture";
+import { CsrHead } from "./CsrHead";
+import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
+
+let { client, mountFrame, elapse, drawnWithin } = {} as CsrFrame;
+beforeAll(
+  csrFrameOf((frame) => {
+    ({ client, mountFrame, elapse, drawnWithin } = frame);
+  }),
+);
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const jwtOf = (sub: string) => `h.${btoa(JSON.stringify({ sub }))}.s`;
+const appName = "csrvaluestest";
+const open = async (path: string, screens: Screen[], title = appName) => {
+  document.title = title;
+  window.history.replaceState(null, "", path);
+  CsrHead.begin();
+  const frame = mountFrame(path, screens);
+  await elapse(0);
+  return frame;
+};
+const push = async (href: string, ms = 600) => {
+  act(() => void client.router.push(href));
+  await drawnWithin(ms);
+};
+const back = async () => {
+  await act(async () => void client.router.back());
+  await drawnWithin(600);
+};
+
+afterEach(() => {
+  document.head.innerHTML = "";
+});
+
+describe("the title of a CSR page", () => {
+  test("is the one its head names, at the start, after a push and after a back", async () => {
+    await open("/en/home", [
+      { segment: "home", head: <title>Home</title> },
+      { segment: "cart", transition: "stack", head: <title>Cart</title> },
+      { segment: "plain", head: undefined },
+    ]);
+    expect(document.title).toBe("Home");
+
+    await push("/cart");
+    expect(document.title).toBe("Cart");
+    await push("/plain");
+    expect(document.title).toBe(appName);
+    await back();
+    expect(document.title).toBe("Cart");
+    await back();
+    expect(document.title).toBe("Home");
+  });
+
+  test("reads the arguments the page declares, and is asked again only as one of them moves", async () => {
+    const asked: string[] = [];
+    const head = ({ tab }: { tab?: string }) => {
+      asked.push(`${tab}`);
+      return (
+        <>
+          <meta name="description" content="orders" />
+          <title>
+            {tab} | {"Orders"}
+          </title>
+          <script>{"void 0"}</script>
+        </>
+      );
+    };
+    await open("/en/home", [{ segment: "home" }, { segment: "orders", search: "tab", head }]);
+
+    await push("/orders?tab=open");
+    expect(document.title).toBe("open | Orders");
+    await push("/orders?tab=closed");
+    expect(document.title).toBe("closed | Orders");
+    await push("/orders?tab=closed&page=2");
+    await push("/home");
+    await back();
+    expect(document.title).toBe("closed | Orders");
+    expect(asked).toEqual(["open", "closed"]);
+  });
+
+  test("stays the last page's while a head waits for its data, whose answer is kept for the page alone", async () => {
+    let asked = 0;
+    const order = async (): Promise<Head> => {
+      asked += 1;
+      await wait(500);
+      return <title>Order 42</title>;
+    };
+    await open("/en/home", [
+      { segment: "home", head: <title>Home</title> },
+      { segment: "order", head: order },
+      { segment: "cart", head: <title>Cart</title> },
+    ]);
+
+    await push("/order", 200);
+    expect(document.title).toBe("Home");
+    await drawnWithin(600);
+    expect(document.title).toBe("Order 42");
+
+    await push("/cart");
+    await back();
+    expect(document.title).toBe("Order 42");
+    expect(asked).toBe(1);
+
+    await push("/order?again=1", 100);
+    await push("/cart", 900);
+    expect(document.title).toBe("Cart");
+  });
+
+  test("turns with the tab, each tab's head asked once", async () => {
+    const asked: string[] = [];
+    const tab = (name: string): Screen => ({
+      segment: name,
+      cache: true,
+      head: () => {
+        asked.push(name);
+        return <title>{name}</title>;
+      },
+    });
+    await open("/en/feed", [tab("feed"), tab("inbox")]);
+    for (const name of ["inbox", "feed", "inbox"]) {
+      act(() => void client.router.replace(`/${name}`));
+      await drawnWithin(200);
+      expect(document.title).toBe(name);
+    }
+    expect(asked).toEqual(["feed", "inbox"]);
+  });
+
+  test("never asks the head of a page its guard refuses", async () => {
+    let asked = 0;
+    const member: Screen = {
+      segment: "member",
+      guard: () => client.router.redirect("/signin"),
+      head: () => {
+        asked += 1;
+        return <title>Members only</title>;
+      },
+    };
+    await open("/en/home", [
+      { segment: "home", head: <title>Home</title> },
+      member,
+      { segment: "signin", head: <title>Sign in</title> },
+    ]);
+    await push("/member");
+    expect(document.title).toBe("Sign in");
+    expect(asked).toBe(0);
+  });
+
+  test("is that of the level above when a head fails, which is asked again at the next visit", async () => {
+    const warned = spyOn(Logger, "warn").mockImplementation(() => undefined);
+    let isDown = true;
+    const report = () => {
+      if (isDown) throw new Error("down");
+      return <title>Report</title>;
+    };
+    await open("/en/home", [
+      { segment: "home", head: <title>Home</title> },
+      { segment: "report", head: report },
+    ]);
+    await push("/report");
+    expect(document.title).toBe(appName);
+    expect(warned.mock.calls.map(([message]) => String(message))).toEqual([expect.stringContaining("/:lang/report")]);
+    isDown = false;
+    await push("/home?from=report");
+    await back();
+    expect(document.title).toBe("Report");
+    warned.mockRestore();
+  });
+
+  test("is asked again by a refresh of the page", async () => {
+    let name = "Draft";
+    await open("/en/note", [{ segment: "note", head: () => <title>{name}</title> }]);
+    expect(document.title).toBe("Draft");
+    name = "Final";
+    act(() => void client.router.refresh());
+    await drawnWithin(100);
+    expect(document.title).toBe("Final");
+  });
+
+  test("is asked again for another account, whatever the entry was called for the last", async () => {
+    let owner = "Ann";
+    const head = () => <title>{`${owner}'s order`}</title>;
+    await open("/en/home", [{ segment: "home" }, { segment: "order", head }, { segment: "cart" }]);
+    await push("/order");
+    expect(document.title).toBe("Ann's order");
+    await push("/cart");
+    owner = "Bob";
+    act(() => client.setAuth({ jwt: jwtOf("bob") }));
+    await back();
+    expect(document.title).toBe("Bob's order");
+    act(() => client.resetAuth());
+  });
+
+  test("a head that redirects once its page was left moves nobody", async () => {
+    const late = async (): Promise<Head> => {
+      await wait(500);
+      client.router.redirect("/elsewhere");
+      return null;
+    };
+    const frame = await open("/en/home", [
+      { segment: "home" },
+      { segment: "old", head: late },
+      { segment: "elsewhere" },
+      { segment: "cart", head: <title>Cart</title> },
+    ]);
+    await push("/old", 100);
+    await push("/cart", 900);
+    expect(frame.text()).toBe("cart");
+    expect(document.title).toBe("Cart");
+  });
+
+  test("a title the server wrote for the address asked stands there, and is no other page's", async () => {
+    await open(
+      "/en/order?id=42",
+      [
+        { segment: "order", head: <title>Order</title> },
+        { segment: "plain", head: undefined },
+      ],
+      "Order 42",
+    );
+    expect(document.title).toBe("Order 42");
+    await push("/plain");
+    expect(document.title).toBe(appName);
+    await back();
+    expect(document.title).toBe("Order 42");
+    await push("/order?id=43");
+    expect(document.title).toBe("Order");
+  });
+
+  test("a title the app writes itself stands until the app takes it away", async () => {
+    await open("/en/home", [
+      { segment: "home", head: <title>Home</title> },
+      { segment: "cart", head: <title>Cart</title> },
+    ]);
+    document.title = "(3) Home";
+    await push("/cart");
+    expect(document.title).toBe("(3) Home");
+    document.title = "Home";
+    await back();
+    expect(document.title).toBe("Home");
+    await push("/cart");
+    expect(document.title).toBe("Cart");
+  });
+});
+
+describe("the title of a route", () => {
+  const titled = (title: string) => async () => ({
+    default: layout()
+      .head(<title>{title}</title>)
+      .render(({ children }) => children),
+  });
+  const modules = {
+    "./__root_layout.tsx": async () => ({ default: () => null, generateHead: async () => <title>App</title> }),
+    "./_index.tsx": async () => ({ default: page().render(() => "index") }),
+    "./shop/_layout.tsx": titled("Shop"),
+    "./shop/_index.tsx": async () => ({ default: page().render(() => "shop") }),
+    "./shop/[itemId].tsx": async () => ({
+      default: page()
+        .param("itemId", String)
+        .head(async ({ itemId }) => <title>{`Item ${itemId}`}</title>)
+        .render(() => "item"),
+    }),
+    "./notes.tsx": async () => ({ default: page().render(() => "notes") }),
+    "./notes/_layout.tsx": titled("Notes"),
+    "./notes/one.tsx": async () => ({ default: page().render(() => "one") }),
+  };
+  const props = { params: { lang: "en", itemId: "7" }, searchParams: {} };
+  const device = { info: { platform: "web" }, topSafeArea: 0, bottomSafeArea: 0 } as unknown as Device;
+
+  const csrTitles = async (context: CsrRouteContext) => {
+    const { pathRoutes } = (await CsrRouteTable.boot(context, { device, basePaths: null })).snapshot();
+    const titles: Record<string, string> = {};
+    for (const pathRoute of pathRoutes) {
+      document.title = appName;
+      CsrHead.begin();
+      const { path } = pathRoute;
+      CsrHead.follow({ ...props, href: path, pathname: path, search: "", hash: "", pathRoute }, undefined);
+      await elapse(0);
+      titles[pathRoute.path] = document.title;
+    }
+    return titles;
+  };
+
+  test("is what a server render writes, whether its module came with the bundle or with the visit", async () => {
+    const served: Record<string, string> = {};
+    for (const { path, resolveHead } of new RouteTreeBuilder(modules as never).build()) {
+      const nodes = RouteHead.snapshotOf(await resolveHead?.(props))?.nodes;
+      served[path] = nodes?.find(({ tag }) => tag === "title")?.text ?? "";
+    }
+    const { "./__root_layout.tsx": root, ...declared } = modules;
+    const byVisit = Object.fromEntries(
+      Object.entries(declared).map(([key, loader]) => {
+        const args = key.includes("itemId") ? [{ kind: "param", name: "itemId" }] : [];
+        return [key, { loader, isAsyncDefault: true, declaration: { args } }];
+      }),
+    );
+    expect(served).toEqual({
+      "/:lang": "App",
+      "/:lang/shop": "Shop",
+      "/:lang/shop/:itemId": "Item 7",
+      "/:lang/notes": "App",
+      "/:lang/notes/one": "Notes",
+    });
+    expect(await csrTitles(modules as never)).toEqual(served);
+    expect(await csrTitles({ "./__root_layout.tsx": root, ...byVisit } as never)).toEqual(served);
+  });
+});

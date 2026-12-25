@@ -264,7 +264,7 @@ rootLayout
 
   - .config(options): A `PageConfig`: transition, safe area, cache and SSR mode.
 
-  - .head(node | fn): The `<title>`, `<meta>` and `<link>` tags, written as JSX.
+  - .head(node | fn): The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.
 
   - .guard(fn): Runs before anything on the route renders, and refuses with a redirect or a not-found.
 

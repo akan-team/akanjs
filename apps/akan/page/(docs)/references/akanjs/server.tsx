@@ -857,8 +857,8 @@ export default page()
       {
         name: "setCsrHead(fn)",
         desc: l.trans({
-          en: "With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. A `Response` answers instead, such as a 404.",
-          ko: "`AKAN_SSR=false AKAN_CSR=true`에서 페이지 요청에 답하는 CSR 문서의 `title`, `meta` 태그, `canonical` 링크를 정합니다. 링크 미리보기나 크롤러가 렌더 없이 읽습니다. `Response`를 돌려주면 404처럼 그 응답이 대신 나갑니다.",
+          en: "With `AKAN_SSR=false AKAN_CSR=true`, names the `title`, `meta` tags and `canonical` link of the CSR document for a page request, so a link preview or crawler reads them without a render. That title stands while the address is open; any other page has its `.head()`'s. A `Response` answers instead, such as a 404.",
+          ko: "`AKAN_SSR=false AKAN_CSR=true`에서 페이지 요청에 답하는 CSR 문서의 `title`, `meta` 태그, `canonical` 링크를 정합니다. 링크 미리보기나 크롤러가 렌더 없이 읽습니다. 이 제목은 그 주소에 있는 동안 쓰이고, 다른 페이지는 자기 `.head()`의 제목을 씁니다. `Response`를 돌려주면 404처럼 그 응답이 대신 나갑니다.",
         }),
       },
       {
