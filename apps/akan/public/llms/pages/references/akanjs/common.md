@@ -223,7 +223,7 @@ Result
 
 **A dash can be deleted.** A number left with one dash, as `010-12345678`, comes back unchanged, so a person can delete past it.
 
-**Seoul's `02` numbers keep the dashes they are typed with.** Without any, `formatPhone("0212345678")` gives `021-234-5678`.
+**Seoul's `02` and the relay numbers of `050x` are the exception.** They split after the area code: `formatPhone("0212345678")` gives `02-1234-5678`, and `0507` numbers end as `0507-1234-5678`.
 
 In a form, bind `Field.Phone`. It formats while the user types and shows an error for an invalid number:
 
