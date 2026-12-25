@@ -73,13 +73,14 @@ export const barrelImportsPlugins = async (
   ): Promise<PartSource> => {
     let source = routed;
     if (!macroHost) {
-      const rewritten =
-        barrels.length > 0
-          ? await rewriteBarrelImports(source, barrels, analyzer, { perModule, reexports: route })
-          : null;
-      if (rewritten !== null) source = rewritten;
+      const throughBarrels = async (text: string) =>
+        (barrels.length > 0
+          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, reexports: route })
+          : null) ?? text;
+      source = await throughBarrels(source);
       const narrowed = await objects?.rewrite(source, realPath);
-      if (narrowed?.contents) source = narrowed.contents;
+      //? An object takes a member from a barrel too, and the import written for it then names that whole barrel.
+      if (narrowed?.contents) source = await throughBarrels(narrowed.contents);
     }
 
     if (pipeAfter) {

@@ -551,6 +551,45 @@ describe("ObjectMemberImports on an object that copies an imported one in", () =
       "wrap/Label.tsx",
     ]);
   });
+
+  test("a member an object takes from a barrel brings its own file, not the barrel", async () => {
+    const root = await realpath(await makeTempRoot());
+    const compilerOptions = { paths: { "@demo/kit": ["./kit/index.ts"], "@demo/kit/*": ["./kit/*"] } };
+    await write(path.join(root, "tsconfig.json"), JSON.stringify({ compilerOptions }));
+    await write(path.join(root, "kit/Line.ts"), 'export const Line = "line";\n');
+    await write(path.join(root, "kit/Player.ts"), 'export const Player = "player";\n');
+    await write(
+      path.join(root, "kit/index.ts"),
+      'export { Line } from "./Line";\nexport { Player } from "./Player";\n',
+    );
+    await write(path.join(root, "ui/Own.ts"), 'export const Own = "own";\n');
+    await write(
+      path.join(root, "ui/Console.ts"),
+      'import { Line } from "@demo/kit";\nimport { Own } from "./Own";\nexport const Console = { Line, Own };\n',
+    );
+    await write(
+      path.join(root, "page/_index.ts"),
+      'import { Console } from "../ui/Console";\nconsole.info(Console.Line);\n',
+    );
+    const app = {
+      name: "demo",
+      cwdPath: root,
+      workspace: { workspaceRoot: root },
+      getConfig: async () => ({ barrelImports: ["@demo/kit"] }),
+      getTsConfig: async () => ({ compilerOptions }),
+    };
+
+    const built = await Bun.build({
+      entrypoints: [path.join(root, "page/_index.ts")],
+      target: "browser",
+      metafile: true,
+      throw: true,
+      plugins: [await createBarrelImportsPlugin(app as never)],
+    });
+
+    const inputs = Object.keys(built.metafile?.inputs ?? {}).map((input) => nameIn(root, path.resolve(input)));
+    expect(inputs.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["kit/Line.ts", "page/_index.ts"]);
+  });
 });
 
 describe("ObjectMemberImports on a server-rendered page", () => {
