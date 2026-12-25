@@ -55,8 +55,8 @@ export interface UseCameraOptions {
   promptLabels?: CameraPromptLabels;
   /**
    * Names this camera's calls, so that a photo Android ended the app for finds its way back (`restored`), whichever page
-   * asks. Without one a photo comes back only to the page the app opens at again, when it has one camera. `null` keeps
-   * nothing.
+   * asks: put the id of what is edited in it (`cover:${id}`). Without one a photo comes back only to the page the app
+   * opens at again, when it has one camera. `null` keeps nothing.
    */
   restoreKey?: string | null;
 }

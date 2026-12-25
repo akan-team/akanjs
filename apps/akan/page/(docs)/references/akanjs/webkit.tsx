@@ -1382,7 +1382,8 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                       <strong>Android may end the app behind the camera.</strong> The app then opens again without the
                       call that was waiting, and its photo arrives as <code>restored</code>: use it in an effect.{" "}
                       <code>Upload.Image</code> does. It goes to the person who took it, on the page the app opens at,
-                      when that page has one camera. With two, or in a modal, give each a <code>restoreKey</code>.
+                      when that page has one camera. With two, or in a modal, give each a <code>restoreKey</code> that
+                      holds the id of what is edited, such as <code>cover:POST_ID</code>.
                     </span>
                   ),
                   ko: (
@@ -1390,7 +1391,8 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                       <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 다시 열린 앱에는 기다리던
                       호출이 없으므로 사진은 <code>restored</code>로 옵니다. effect에서 쓰면 됩니다.{" "}
                       <code>Upload.Image</code>는 이미 그렇게 합니다. 사진은 찍은 사람에게만, 앱이 다시 열린 페이지에
-                      카메라가 하나일 때 갑니다. 둘 이상이거나 모달 안이면 각각 <code>restoreKey</code>를 줍니다.
+                      카메라가 하나일 때 갑니다. 둘 이상이거나 모달 안이면 각각 <code>cover:POST_ID</code>처럼 편집하는
+                      대상의 id가 든 <code>restoreKey</code>를 줍니다.
                     </span>
                   ),
                 })}

@@ -10,7 +10,8 @@ A photo or a file chosen while Android had ended the app reaches the page.
 - `useCamera()` has it as `restored`, and `Upload.Image` puts it in its field without a change. `useCamera` and
   `useFilePicker` of `akanjs/client/native` have it as `photo` and `restored`.
 - With more than one camera on a page, or one in a modal, name each: `useCamera({ restoreKey: "cover" })`,
-  `<Upload.Image restoreKey="cover">`, or the same prop on `Field.Img` and `Field.Imgs`. A named photo is kept for an hour.
+  `<Upload.Image restoreKey="cover">`, or the same prop on `Field.Img` and `Field.Imgs`. A named photo is kept for an hour
+  and goes to the first page that asks for the name, so put the id of what is edited in it: `cover:${post.id}`.
 - Without the hooks: `camera.takePhoto({ restoreKey })`, then `camera.takeRestored({ restoreKey })` on the page that would
   show it. `filePicker.takeRestored` does the same for `pickFiles` and `pickDirectory`.
 - iOS and desktop end the dialog with the app, so there is nothing to keep: `isSupported("takeRestored")` is false.
