@@ -882,7 +882,7 @@ Pin the Android libraries your native plugins bring. It finds what each library 
 
 - vulnerabilities: Read from osv.dev, for libraries from Google's repository and Maven Central. A notice: it stops nothing.
 
-- sent to osv.dev: The names and versions of those libraries, never the ones from a vendor's own repository. Nothing with `--check` or `--no-audit`.
+- sent to osv.dev: Names and versions of those, none from a vendor's own repository. Nothing with `--check` or `--no-audit`.
 
 **lock-native**
 
