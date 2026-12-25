@@ -102,9 +102,21 @@ describe("EmailApi over SES", () => {
     );
   });
 
+  it("takes a sender written with its name, and puts another name before its address alone", async () => {
+    const requests = sesOf();
+    const from = "코요 <no-reply@verified.test>";
+    await apiWith({ from }).sendMail(mail);
+    await apiWith({ from, fromName: "Koyo" }).sendMail(mail);
+    await apiWith({ from }).sendMailOnBehalf(mail, { name: "Vendor", address: "sales@vendor.test" });
+    expect(requests.map(({ body }) => body.FromEmailAddress)).toEqual(
+      ["코요", "Koyo", "Vendor"].map((name) => `${encoded(name)} <no-reply@verified.test>`),
+    );
+  });
+
   it("reports keys that are not all there as no mailer, and calls nothing", async () => {
     const requests = sesOf();
-    for (const api of [new EmailApi(), apiWith({ accessKeyId: "" }), apiWith({ secretAccessKey: "" })]) {
+    const halves = [{ accessKeyId: "" }, { secretAccessKey: "" }, { region: "" }];
+    for (const api of [new EmailApi(), ...halves.map((half) => apiWith(half))]) {
       expect(api.configured).toBe(false);
       expect(await api.sendMail(mail)).toBe(false);
     }

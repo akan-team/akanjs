@@ -387,6 +387,13 @@ export default page()
         }),
       },
       {
+        name: "EmailApiOptions",
+        desc: l.trans({
+          en: "`SmtpMailerOptions` where code reads `auth` or `address`: `mailer` may hold Amazon SES keys instead.",
+          ko: "`auth`나 `address`를 읽는 코드에서는 `SmtpMailerOptions`를 씁니다. `mailer`에 Amazon SES 키가 올 수도 있습니다.",
+        }),
+      },
+      {
         name: ["LexicalDemo", "/lexicalDemo"],
         desc: l.trans({
           en: "Nothing: a demo that every app served in development.",
