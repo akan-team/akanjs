@@ -8,6 +8,8 @@ interface RouteRunOption {
   entryId: string | undefined;
   /** Whether the visitor is on that entry or on the way to it: a page they have left sends them nowhere. */
   isInFront: () => boolean;
+  /** The heads of a page, asked beside its render: a move that may be the render's own is not laid at their door. */
+  isAside?: boolean;
 }
 
 //? A guard that goes on after its redirect is taken for the caller of the next one nobody can be named for this long.
@@ -50,14 +52,16 @@ export class RouteRun {
   readonly sentOn: Promise<void>;
   readonly entryId: string | undefined;
   readonly #isInFront: () => boolean;
+  readonly #isAside: boolean;
   #noteSentOn: () => void = () => undefined;
   #hasSentOn = false;
   #redirectedAt: number | null = null;
   #isCounted = false;
 
-  constructor({ entryId, isInFront }: RouteRunOption) {
+  constructor({ entryId, isInFront, isAside = false }: RouteRunOption) {
     this.entryId = entryId;
     this.#isInFront = isInFront;
+    this.#isAside = isAside;
     this.sentOn = new Promise((resolve) => (this.#noteSentOn = resolve));
   }
 
@@ -161,9 +165,10 @@ export class RouteRun {
     RouteRun.#undecided.add(move);
     setTimeout(() => {
       RouteRun.#undecided.delete(move);
+      const main = ended.filter((run) => !run.#isAside);
       decide(
-        ended,
-        [...running].filter((run) => RouteRun.#running.has(run)),
+        main.length ? main : ended,
+        [...running].filter((run) => !run.#isAside && RouteRun.#running.has(run)),
       );
       settle();
     }, 0);

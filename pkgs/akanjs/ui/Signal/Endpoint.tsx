@@ -68,7 +68,7 @@ export const EndpointCollapse = ({
               {extraBadge}
             </span>
           </div>
-          {label ? <div className="text-sm text-foreground/55">{label}</div> : null}
+          {label ? <div className="text-sm text-foreground/60">{label}</div> : null}
         </div>
       }
     >

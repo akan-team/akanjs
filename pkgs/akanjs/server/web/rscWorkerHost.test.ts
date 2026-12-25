@@ -1025,6 +1025,20 @@ describe("RscWorker route head", () => {
     });
   }, 20_000);
 
+  test("renders whole when a group's layout directly under page/ declares the query value that moved", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+      const opened = await render("http://localhost/en/desk?window=files", stateOf("desk", "http://localhost/en/desk"));
+      expect(opened.trace).toMatchObject({ partial: "full", partialReason: "search-changed" });
+      expect(opened.body).toContain('"data-window":"files"');
+
+      const paged = await render(
+        "http://localhost/en/desk?window=files&page=2",
+        stateOf("desk", "http://localhost/en/desk?window=files"),
+      );
+      expect(paged.trace).toMatchObject({ partial: "patch" });
+    });
+  }, 20_000);
+
   test("names the layouts head in the router state of a page that shows a route head, a patch onto it and a replay", async () => {
     await withHeadWorker(
       { AKAN_RSC_RESULT_CACHE: "1", AKAN_RSC_RESULT_CACHE_PATHS: "/en/cached" },

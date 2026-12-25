@@ -1,5 +1,5 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
@@ -446,7 +446,7 @@ describe("SearchIndex reconcile", () => {
     expect(mirror("a1")?.thumb).toBe("111111111111111111111111");
   });
 
-  test("renews the claim between backfill chunks", async () => {
+  test("renews the claim after every step of a backfill", async () => {
     const index = await build();
     await index.suspend(searchTestDatabase as never);
     for (let idx = 0; idx < 5001; idx += 1) insert(`b${String(idx).padStart(5, "0")}`, { headline: "bulk row" });
@@ -461,7 +461,7 @@ describe("SearchIndex reconcile", () => {
       },
     );
 
-    expect(renewals).toBe(1);
+    expect(renewals).toBeGreaterThan(1);
     expect(completed).toBe(true);
     expect((db.query(`SELECT count(*) AS n FROM "search_doc"`).get() as { n: number }).n).toBe(5001);
   });
@@ -513,6 +513,317 @@ describe("SearchIndex reconcile", () => {
       "Imported",
     ]);
     expect(matchIds('"changed"')).toEqual(["a2"]);
+  });
+
+  test("reads a list of objects as the triggers do, whatever is in it, and once per row", async () => {
+    await build();
+    const lists: unknown[] = [
+      [{ action: "one", labels: ["a", "b"] }, { labels: [] }, { labels: null }, { labels: "bare" }],
+      [{ labels: [["in"], "out"], deep: { labels: ["deeper"], action: "below" } }],
+      [{ labels: { key: "under", more: { key: "far" } }, "x.labels": ["no"], 'y."labels': ["no"], "z labels": ["no"] }],
+      ["bare", ["nested"]],
+      { labels: ["of no list"] },
+      null,
+      Array.from({ length: 3000 }, (_, idx) => ({ action: `a${idx}`, labels: [`l${idx}`] })),
+    ];
+    lists.forEach((histories, idx) => {
+      insert(`a${idx}`, { headline: "Kenny", histories: histories as DocInput["histories"] });
+    });
+    const tags = () => lists.map((_, idx) => mirror(`a${idx}`)?.tag);
+    const byTriggers = tags();
+    expect(byTriggers.slice(0, 3)).toEqual(["one a b bare", "below out deeper", "under"]);
+    db.run(`DELETE FROM "search_doc"`);
+    await owner.deleteMeta(`search:ref:${TABLE}`);
+
+    const from = performance.now();
+    await build();
+
+    expect(performance.now() - from).toBeLessThan(1500);
+    expect(tags()).toEqual(byTriggers);
+  });
+
+  test("writes long texts a few rows at a time", async () => {
+    const index = await build();
+    await index.suspend(searchTestDatabase as never);
+    for (let idx = 0; idx < 60; idx += 1)
+      insert(`c${String(idx).padStart(2, "0")}`, { headline: `row ${idx}`, summary: `long${idx} `.repeat(12_000) });
+    const written: number[] = [];
+    db.run(`CREATE TABLE "written" ("refId" TEXT)`);
+    db.run(`CREATE TRIGGER "seen" AFTER INSERT ON "search_doc" BEGIN INSERT INTO "written" VALUES (NEW."refId"); END`);
+    const client = owner.getConnection();
+    const execute = client.execute.bind(client);
+    client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+      const result = await execute(sql, params);
+      const rows = (db.query(`SELECT count(*) AS "n" FROM "written"`).get() as { n: number }).n;
+      if (sql.startsWith('INSERT INTO "search_doc"')) written.push(rows);
+      return result;
+    };
+
+    expect(await index.resume(searchTestConstant as never, searchTestDatabase as never)).toBe(true);
+
+    expect(written.at(-1)).toBe(60);
+    expect(written[0]).toBeLessThanOrEqual(3);
+    expect(Math.max(...written.map((rows, idx) => rows - (written[idx - 1] ?? 0)))).toBeLessThan(50);
+    expect(matchIds('"long7"')).toEqual(["c07"]);
+  });
+
+  describe("on the file of an earlier release, whose index lacks a column,", () => {
+    const ids = ["a1", "a2", "a3", "a4"];
+    const sent = () => {
+      const client = owner.getConnection();
+      const execute = client.execute.bind(client);
+      const statements: string[] = [];
+      client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+        statements.push(sql);
+        return await execute(sql, params);
+      };
+      return statements;
+    };
+
+    beforeEach(async () => {
+      db.run(
+        `CREATE TABLE "search_doc" ("fid" INTEGER PRIMARY KEY AUTOINCREMENT, "ref" TEXT NOT NULL,
+          "refId" TEXT NOT NULL, "title" TEXT NOT NULL DEFAULT '', "desc" TEXT NOT NULL DEFAULT '',
+          "tag" TEXT NOT NULL DEFAULT '', "thumb" TEXT NOT NULL DEFAULT '', "filter" TEXT NOT NULL DEFAULT '', UNIQUE("ref", "refId"))`,
+      );
+      db.run(
+        `CREATE VIRTUAL TABLE "search_fts" USING fts5("title", "desc", "tag", "filter",
+          content='search_doc', content_rowid='fid', tokenize='${DEFAULT_TOKENIZER}')`,
+      );
+      for (const id of ids) {
+        insert(id, { headline: `Kenny ${id}` });
+        db.query(`INSERT INTO "search_doc"("ref", "refId", "title") VALUES (?, ?, ?)`).run(TABLE, id, `Kenny ${id}`);
+      }
+      db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+      await owner.setMeta("search:schema", "hash-from-an-older-build");
+      await owner.setMeta(`search:ref:${TABLE}`, "hash-from-an-older-build");
+    });
+    const checked = () => {
+      db.run(`INSERT INTO "search_fts"("search_fts", rank) VALUES('integrity-check', 1)`);
+      return matchIds('"kenny"').sort();
+    };
+
+    test("fills the new index with its rows and never in one statement", async () => {
+      const statements = sent();
+      await build();
+
+      expect(statements.filter((sql) => sql.includes("'rebuild'"))).toEqual([]);
+      expect(checked()).toEqual(ids);
+      insert("a5", { headline: "Kenny a5" });
+      db.query(`UPDATE "${TABLE}" SET "_doc" = json_set("_doc", '$.headline', 'Changed') WHERE "id" = 'a1'`).run();
+      db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a2'`);
+      expect(checked()).toEqual(["a3", "a4", "a5"]);
+      expect(matchIds('"changed"')).toEqual(["a1"]);
+    });
+
+    test("takes what is written before a row is in the new index", async () => {
+      const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+      await index.ensureSchema();
+      expect(matchIds('"kenny"')).toEqual([]);
+
+      db.run(`UPDATE "search_doc" SET "title" = 'Kenny again' WHERE "refId" = 'a1'`);
+      db.run(`DELETE FROM "search_doc" WHERE "refId" = 'a2'`);
+      expect(matchIds('"again"')).toEqual(["a1"]);
+
+      await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+      expect(checked()).toEqual(ids);
+      expect(matchIds('"again"')).toEqual([]);
+    });
+
+    test("holds a row that reads as before, and is taken for whole by the next start", async () => {
+      const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+      await index.ensureSchema();
+      db.run(`UPDATE "search_doc" SET "scope" = '${TABLE}x' WHERE "refId" IN ('a1', 'a3')`);
+      await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+      expect(checked()).toEqual(ids);
+
+      const statements = sent();
+      await build();
+      expect(statements.filter((sql) => /rebuild|^INSERT INTO "search_|^DROP/.test(sql))).toEqual([]);
+      expect(checked()).toEqual(ids);
+    });
+  });
+
+  describe("on a table whose index leads with `removedAt`, which most rows have,", () => {
+    const rows = 3000;
+    beforeEach(async () => {
+      db.run(`CREATE INDEX "${TABLE}_status" ON "${TABLE}" ("removedAt", "createdAt")`);
+      const add = db.query(
+        `INSERT INTO "${TABLE}" ("id","createdAt","updatedAt","removedAt","_doc") VALUES (?, 1, 1, ?, '{"headline":"Kenny"}')`,
+      );
+      db.transaction(() => {
+        for (let idx = 0; idx < rows; idx += 1) add.run(`r${String(idx).padStart(6, "0")}`, idx % 5 ? idx : null);
+      })();
+      db.run("ANALYZE");
+      db.run(`UPDATE "sqlite_stat1" SET "stat" = '3000 2 1' WHERE "idx" = '${TABLE}_status'`);
+      db.run("ANALYZE sqlite_schema");
+    });
+
+    test("reads the live rows by their ids, a stretch at a time", async () => {
+      const plans: string[] = [];
+      const plan = (sql: string, params: unknown[]) => {
+        const steps = db.query(`EXPLAIN QUERY PLAN ${sql}`).all(...(params as string[])) as { detail: string }[];
+        plans.push(steps.map(({ detail }) => detail).join("\n"));
+      };
+      const client = owner.getConnection();
+      const [execute, prepare] = [client.execute.bind(client), client.prepare.bind(client)];
+      client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+        if (Array.isArray(params) && sql.includes("SELECT")) plan(sql, params);
+        return await execute(sql, params);
+      };
+      client.prepare = (sql: string) => {
+        if (sql.startsWith('SELECT "id",')) plan(sql, [""]);
+        return prepare(sql);
+      };
+
+      await build();
+
+      const byId = `sqlite_autoindex_${TABLE}_1`;
+      expect(plans.filter((steps) => steps.includes(`${byId} (id>?)`)).length).toBeGreaterThan(1);
+      expect(plans.filter((steps) => steps.includes(`${byId} (id>? AND id<?)`)).length).toBeGreaterThan(1);
+      expect(plans.filter((steps) => /_status|TEMP B-TREE/.test(steps))).toEqual([]);
+      expect(matchIds('"kenny"').length).toBe(rows / 5);
+    });
+  });
+
+  describe("behind a start that has no more time for it", () => {
+    const fill = (rows: number) => {
+      const summary = Array.from({ length: 20_000 }, (_, idx) => `word${idx}`).join(" ");
+      for (let idx = 0; idx < rows; idx += 1)
+        insert(`d${String(idx).padStart(3, "0")}`, { headline: "Kenny", summary });
+    };
+    const starting = async () => {
+      const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER, startWaitMs: 1 });
+      await index.ensureSchema();
+      return index;
+    };
+    const isScoped = (index: SearchIndex) => {
+      const query = { ref: TABLE, text: "kenny", prefix: false, columns: undefined, weights: DEFAULT_SEARCH_WEIGHTS };
+      return !!index.join(query)?.params.some((param) => String(param).includes("scope :"));
+    };
+    const isHeld = () => owner.getMeta(`search:lock:${TABLE}`) !== undefined;
+    const isWhole = () => !!owner.getMeta(`search:ref:${TABLE}`);
+
+    test("goes on, and is read by scope only once it is whole", async () => {
+      fill(40);
+      const index = await starting();
+
+      expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(false);
+      expect([isWhole(), isScoped(index)]).toEqual([false, false]);
+      expect(matchIds('"kenny"').length).toBeLessThan(40);
+
+      while (isHeld()) await Bun.sleep(5);
+      expect([isWhole(), isScoped(index)]).toEqual([true, true]);
+      expect(matchIds('"kenny"').length).toBe(40);
+      expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(true);
+    });
+
+    test("ends with the server after its step, and the next start goes on with it", async () => {
+      fill(40);
+      const index = await starting();
+      expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(false);
+
+      await index.close();
+      const written = matchIds('"kenny"').length;
+      expect(written).toBeGreaterThan(0);
+      expect(written).toBeLessThan(40);
+      expect([isWhole(), isHeld(), isScoped(index)]).toEqual([false, false, false]);
+
+      const next = await build();
+      expect([isWhole(), isScoped(next)]).toEqual([true, true]);
+      expect(matchIds('"kenny"').length).toBe(40);
+    });
+
+    /** Every write is refused while `isLocked`, as when another process holds the file for longer than one waits. */
+    const lockable = () => {
+      const client = owner.getConnection();
+      const [execute, prepare] = [client.execute.bind(client), client.prepare.bind(client)];
+      const lock = { isLocked: false, refused: 0 };
+      const checked = (sql: string) => {
+        if (!lock.isLocked || /^\s*(SELECT|PRAGMA)/.test(sql)) return;
+        lock.refused += 1;
+        throw new Error("database is locked");
+      };
+      client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+        checked(sql);
+        return await execute(sql, params);
+      };
+      client.prepare = (sql: string) => {
+        checked(sql);
+        return prepare(sql);
+      };
+      return lock;
+    };
+
+    test("goes on with its own claim after a lock at which it could not give that back", async () => {
+      fill(40);
+      const index = await starting();
+      const lock = lockable();
+      expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(false);
+      lock.isLocked = true;
+      while (lock.refused < 2) await Bun.sleep(5);
+      await Bun.sleep(20);
+      lock.isLocked = false;
+      expect([isWhole(), isHeld()]).toEqual([false, true]);
+
+      expect(await index.retryPending()).toBe(0);
+      expect([isWhole(), isHeld(), isScoped(index)]).toEqual([true, false, true]);
+      expect(matchIds('"kenny"').length).toBe(40);
+      await index.close();
+    });
+
+    describe("and beside a server of 4.0.0 that starts and puts its own index there", () => {
+      const earlierIndex = () => {
+        for (const name of ["search_doc_ai", "search_doc_ad", "search_doc_au"]) db.run(`DROP TRIGGER "${name}"`);
+        db.run(`DROP TABLE "search_fts"`);
+        db.run(
+          `CREATE VIRTUAL TABLE "search_fts" USING fts5("title", "desc", "tag", "filter",
+            content='search_doc', content_rowid='fid', tokenize='${DEFAULT_TOKENIZER}')`,
+        );
+        const put = `INSERT INTO "search_fts"(rowid, "title", "desc", "tag", "filter") VALUES(new."fid", new."title", new."desc", new."tag", new."filter")`;
+        const take = `INSERT INTO "search_fts"("search_fts", rowid, "title", "desc", "tag", "filter") VALUES('delete', old."fid", old."title", old."desc", old."tag", old."filter")`;
+        db.run(`CREATE TRIGGER "search_doc_ai" AFTER INSERT ON "search_doc" BEGIN ${put}; END`);
+        db.run(`CREATE TRIGGER "search_doc_ad" AFTER DELETE ON "search_doc" BEGIN ${take}; END`);
+        db.run(`CREATE TRIGGER "search_doc_au" AFTER UPDATE ON "search_doc" BEGIN ${take}; ${put}; END`);
+        db.run(`INSERT INTO "search_fts"("search_fts") VALUES('rebuild')`);
+        db.run(`UPDATE "_akan_meta" SET "value" = 'hash of 4.0.0' WHERE "key" = 'search:schema'`);
+      };
+      const checked = () => {
+        db.run(`INSERT INTO "search_fts"("search_fts", rank) VALUES('integrity-check', 1)`);
+        return matchIds('"kenny"').length;
+      };
+
+      test("leaves that one to its triggers, and has the next start put its own back", async () => {
+        fill(40);
+        const index = await starting();
+        expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(false);
+        earlierIndex();
+        while (isHeld()) await Bun.sleep(5);
+        expect([checked(), isScoped(index)]).toEqual([40, false]);
+        await index.close();
+
+        const next = await build();
+        expect([checked(), isScoped(next)]).toEqual([40, true]);
+      });
+
+      test("does not fail the start", async () => {
+        fill(3);
+        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+        await index.ensureSchema();
+        const client = owner.getConnection();
+        const execute = client.execute.bind(client);
+        client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+          if (sql.startsWith('INSERT INTO "search_doc"')) {
+            client.execute = execute;
+            earlierIndex();
+          }
+          return await execute(sql, params);
+        };
+
+        expect(await index.ensureRef(searchTestConstant as never, searchTestDatabase as never)).toBe(true);
+        expect([checked(), isScoped(index)]).toEqual([3, false]);
+      });
+    });
   });
 
   test("stops the backfill when the claim is taken over mid-flight", async () => {
@@ -620,6 +931,75 @@ describe("SearchIndex reconcile", () => {
     // Nothing else would ever come back to this ref: the boot moved on and the hash still says stale.
     expect(await index.retryPending()).toBe(0);
     expect(mirror("bulk1")?.title).toBe("Imported While Suspended");
+  });
+
+  describe("beside a claim another process left or holds", () => {
+    let index: SearchIndex | null = null;
+    const starting = async () => {
+      index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+      await index.ensureSchema();
+      return await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+    };
+    const claimed = async (agoMs: number) => {
+      await owner.setMeta(`search:lock:${TABLE}`, String(Date.now() - agoMs));
+    };
+    afterEach(async () => {
+      await index?.close();
+    });
+
+    test("takes the one of a process that died half a minute ago", async () => {
+      insert("a1", { headline: "Kenny" });
+      await claimed(31_000);
+
+      expect(await starting()).toBe(true);
+      expect(matchIds('"kenny"')).toEqual(["a1"]);
+      expect(owner.getMeta(`search:lock:${TABLE}`)).toBeUndefined();
+    });
+
+    test("leaves a fresh one, and takes it seconds after its process ceased to renew it", async () => {
+      insert("a1", { headline: "Kenny" });
+      await claimed(29_000);
+
+      expect(await starting()).toBe(false);
+      expect(matchIds('"kenny"')).toEqual([]);
+
+      const from = performance.now();
+      while (!matchIds('"kenny"').length && performance.now() - from < 4500) await Bun.sleep(20);
+      expect(matchIds('"kenny"')).toEqual(["a1"]);
+      expect(owner.getMeta(`search:ref:${TABLE}`)).toBeTruthy();
+    });
+
+    test("does not take one that goes on being renewed, and is no longer waiting once it is closed", async () => {
+      insert("a1", { headline: "Kenny" });
+      await claimed(29_500);
+      expect(await starting()).toBe(false);
+      await claimed(0);
+
+      await Bun.sleep(3200);
+      expect(matchIds('"kenny"')).toEqual([]);
+      const from = performance.now();
+      await index?.close();
+      expect(performance.now() - from).toBeLessThan(500);
+    });
+
+    test("an earlier release that comes back from a long statement finds its claim gone and stops", async () => {
+      for (let idx = 0; idx < 30; idx += 1) insert(`a${String(idx).padStart(2, "0")}`, { headline: "Kenny" });
+      await claimed(31_000);
+      const token = owner.getMeta(`search:lock:${TABLE}`) as string;
+      const earlier = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+      await earlier.ensureSchema();
+      db.run(
+        `INSERT INTO "search_doc"("ref", "refId", "title") SELECT '${TABLE}', "id", 'Kenny' FROM "${TABLE}" LIMIT 10`,
+      );
+
+      expect(await starting()).toBe(true);
+
+      const renewed = db
+        .query(`UPDATE "_akan_meta" SET "value" = '1' WHERE "key" = ? AND "value" = ? RETURNING "value"`)
+        .all(`search:lock:${TABLE}`, token);
+      expect(renewed).toEqual([]);
+      expect(matchIds('"kenny"').length).toBe(30);
+    });
   });
 
   test("keeps a suspended import recoverable after a crash", async () => {

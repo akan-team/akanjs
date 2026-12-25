@@ -10,6 +10,28 @@ import type { MentionToken } from "./richEditor";
 export class MentionGrammar {
   static readonly pattern = /@\[((?:[^\]\\]|\\.)+)\]\(mention:([^()\s/]+)\/([^()\s]+)\)/;
 
+  static readonly #label = /(?:\\.|[^\]\\])*/y;
+
+  /*
+   * Every mention in the text, as `matchAll` with this pattern finds them. Security: `matchAll` reads the text once
+   * per `@[`; every `@[` before the `]` that ends a label shares it, so what follows that `]` refuses all of them.
+   */
+  static matchesIn(text: string) {
+    const pattern = new RegExp(MentionGrammar.pattern, "y");
+    const matches: RegExpExecArray[] = [];
+    for (let at = text.indexOf("@["); at >= 0;) {
+      pattern.lastIndex = at;
+      const match = pattern.exec(text);
+      if (match) matches.push(match);
+      else {
+        MentionGrammar.#label.lastIndex = at + "@[".length;
+        MentionGrammar.#label.exec(text);
+      }
+      at = text.indexOf("@[", match ? pattern.lastIndex : MentionGrammar.#label.lastIndex);
+    }
+    return matches;
+  }
+
   static token({ label, refName, refId }: MentionToken) {
     return `@[${MentionGrammar.escape(label)}](mention:${refName}/${refId})`;
   }
