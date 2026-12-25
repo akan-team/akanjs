@@ -109,6 +109,16 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   another lib's pre-remove hook refuses the removal, neither the survey nor a departure is kept. Writing the survey is best
   effort: a failure is logged and the departure still answers as done. `leaveAndSignoutSelf` takes the device's push token off
   before the removal (no write reaches a removed row) and answers with the session cookies cleared.
+- A removed user's row and pictures stay, unless the app sets `leave.purgeAfterDays`. Then an hourly cron (`purgeDepartures`)
+  empties the row of whoever is removed, by themselves or by an administrator, before the option was set or after: the
+  nickname, every secret field, an app's own too, and the pictures in `image` and `images`. The survey, the restriction, the
+  agreed policies and an Apple token Apple did not revoke (it is asked once more) stay until the row is purged, which happens
+  the given number of days after the removal. What stays for good is the keyed departure record.
+- Only a picture the member uploaded (`file.uploader`) is deleted. One an administrator set, or from before uploaders were
+  recorded, may be shown elsewhere: it stays, and the log names it.
+- Each step of that cron may be run again. A row whose picture the storage did not delete is not marked (`emptiedAt`), so the
+  next run goes on with it, and it is not purged before: it is the only trace of the picture. One run takes 1,000 rows, the
+  least recently tried first, so rows it can never finish hold back no other.
 - One JWT may carry `self` and `me` together, and each identity follows its own session id (`selfSid`/`meSid`). An access token
   of a revoked session is refused for the 7 days the refusal is kept (`RevokedSessions.deniedSeconds`, longer than a token's
   hour), and a refresh carries the other identity along only while that one is still valid. A user's sign-in does not carry an

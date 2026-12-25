@@ -2,8 +2,10 @@ import type { Me, Self } from "@libs/shared/common";
 import {
   type AuthTokenMeta,
   browserRefreshGraceMs,
+  DepartedMembers,
   emitSecuritySignal,
   isAgentToken,
+  type LeavePolicy,
   MemberPolicy,
   PageSession,
   type RefreshSession,
@@ -51,6 +53,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   summaryService: service<srv.SummaryService>(),
   jwtSecret: use<string>(),
   signupPolicy: use<option.SignupPolicy>(),
+  leavePolicy: use<LeavePolicy>(),
 })) {
   override onInit() {
     SelfSeen.use(async (userId) => await this.userModel.markSeen(userId));
@@ -243,6 +246,28 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     if (!purgedNum) return;
     await this.summaryService.decValue("prepareUser", purgedNum);
     this.logger.info(`Purged ${purgedNum} sign-ups opened and left empty`);
+  }
+  // Does nothing unless the app set `leave.purgeAfterDays`.
+  async purgeDepartures() {
+    const { purgeAfterDays } = this.leavePolicy;
+    if (purgeAfterDays === null) return;
+    const departed = new DepartedMembers(this.userModel.User);
+    const { emptiedNum, failures, keptPictures } = await departed.empty({
+      erasePicture: async (fileId, userId) => await this.fileService.eraseUpload(fileId, userId),
+      revokeApple: async (userId, appleRefreshToken) => await this.revokeAppleSignin(userId, appleRefreshToken),
+    });
+    const purgedNum = await departed.purgeRemovedBefore(dayjs().subtract(purgeAfterDays, "day"));
+    if (emptiedNum || purgedNum)
+      this.logger.info(`Emptied ${emptiedNum} rows of members who left, and purged ${purgedNum}`);
+    if (keptPictures.length)
+      this.logger.warn(
+        `Pictures of members who left stay, as no record says they uploaded them: ${keptPictures.join(", ")}`,
+      );
+    const [first] = failures;
+    if (first)
+      this.logger.error(
+        `${failures.length} members who left still have a picture, and the next run tries again; ${first.userId}: ${String(first.error)}`,
+      );
   }
   async getAccountId<Throw extends boolean = true>(
     userId: string,

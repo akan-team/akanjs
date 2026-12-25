@@ -24,6 +24,12 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
   async countUploadedBy(ids: string[], uploader: string) {
     return await this.File.count({ id: q.oneOf(ids), uploader });
   }
+  async findWithRemoved(id: string) {
+    return await this.File.findById(id, null, { withRemoved: true });
+  }
+  async purgeFile(id: string) {
+    await this.File.purgeMany({ id });
+  }
   async progressUpload(id: string, loadSize: number | undefined, totalSize: number) {
     const progress = Math.floor(((loadSize ?? 0) / (totalSize || 1)) * 100);
     await this.File.updateOne({ id, status: "uploading" }, { progress });

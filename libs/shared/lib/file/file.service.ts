@@ -39,6 +39,26 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
     return file;
   }
+  /**
+   * Deletes an upload of `uploader` for good, bytes and row, and answers false for anybody else's file. Where the storage
+   * refuses, it throws with the row still there, so the same call finishes it later.
+   */
+  async eraseUpload(fileId: string, uploader: string) {
+    const file = await this.fileModel.findWithRemoved(fileId);
+    if (!file) return true;
+    if (file.uploader !== uploader) return false;
+    if (!file.removedAt) await this.removeFile(fileId);
+    if (file.url && !(await this.isErased(file.url))) throw new Err("file.error.fileNotErased", { fileId });
+    await this.fileModel.purgeFile(fileId);
+    return true;
+  }
+  //? A disk refuses to delete what is gone, so it is asked for the file first; a bucket agrees, and may not let itself be listed.
+  private async isErased(url: string) {
+    const { prefix } = StoredFileUrl;
+    const path = this.storageApi.urlPrefix === prefix ? StoredFileUrl.pathOf(url) : null;
+    const isGone = path !== null && (await this.storageApi.getDataSize(path.slice(prefix.length + 1))) === null;
+    return isGone || (await this.storageApi.deleteData(url));
+  }
   async failStaleUploads() {
     return await this.fileModel.failStaleUploads(dayjs().subtract(15, "minute"));
   }
