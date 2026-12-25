@@ -4,6 +4,7 @@ import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../command";
 import { Executor } from "../executors";
+import { type AndroidSigning, AndroidUploadKey } from "./androidUploadKey";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";
 import type { DesktopServerBundle } from "./desktopServerStage";
@@ -20,6 +21,7 @@ import { NativeConfig } from "./nativeConfig";
 import { NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
+import { NativeStartPath } from "./nativeStartPath";
 import { NativeWebDir } from "./nativeWebDir";
 import { ServerBundleSecrets } from "./serverBundleSecrets";
 import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
@@ -27,8 +29,6 @@ import { WebOnlyFiles } from "./webOnlyFiles";
 
 type TaskOptions = Parameters<NativeBuildApiModule["build"]>[0];
 type DeviceSelector = NonNullable<Parameters<NativeBuildApiModule["run"]>[0]["device"]>;
-type ReleaseOptions = Parameters<NativeBuildApiModule["release"]>[0];
-type AndroidSigning = Extract<ReleaseOptions, { platform: "android" }>["signing"];
 type ReleaseRevocation = Pick<Parameters<NativeBuildApiModule["checkPublishUpdate"]>[0], "revoke" | "resetSequence">;
 
 export interface NativeRunOptions {
@@ -748,43 +748,12 @@ export class NativeApp {
     return { ...api.iosSigningFromEnv(), ...(teamId ? { teamId } : {}) };
   }
 
-  //* The names the Gradle build read, so a CI that already holds these secrets keeps working.
   static androidSigning(env: Record<string, string | undefined> = process.env): AndroidSigning {
-    const keystore = env.MYAPP_RELEASE_STORE_FILE;
-    const storePassword = env.MYAPP_RELEASE_STORE_PASSWORD;
-    const alias = env.MYAPP_RELEASE_KEY_ALIAS;
-    const keyPassword = env.MYAPP_RELEASE_KEY_PASSWORD;
-    if (!keystore || !storePassword || !alias) {
-      const missing = Object.entries({
-        MYAPP_RELEASE_STORE_FILE: keystore,
-        MYAPP_RELEASE_STORE_PASSWORD: storePassword,
-        MYAPP_RELEASE_KEY_ALIAS: alias,
-      }).flatMap(([key, value]) => (value ? [] : [key]));
-      throw new Error(
-        `An Android release is signed with the upload key; set ${missing.join(", ")} in the environment.`,
-      );
-    }
-    return { keystore, storePassword, alias, ...(keyPassword ? { keyPassword } : {}) };
+    return AndroidUploadKey.of(env);
   }
 
-  /** The first page of a dev build, the target's home as a release bundle opens it; the dev server answers the CSR
-   * shell only for `?csr=true`, under a locale, and `akanMobileLang=device` has the page swap `lang` for the device's. */
   startPath(lang: string, platform: NativePlatform) {
-    const basePath = this.target.config.basePath?.replace(/^\/+|\/+$/g, "");
-    const indexPath = this.indexPath(platform);
-    const [indexHref = "", hash = ""] = (indexPath ?? "").split("#");
-    const [indexPathname = "", query = ""] = indexHref.split("?");
-    const params = new URLSearchParams(query);
-    params.set("csr", "true");
-    params.set("akanMobileTarget", this.target.name);
-    params.set("akanMobileLang", "device");
-    if (basePath) params.set("akanMobileBasePath", basePath);
-    if (indexPath) params.set("akanMobileIndexPath", indexPath);
-    if (this.target.config.incoming) params.set("akanMobileIncomingPage", this.target.config.incoming.page);
-    const home = [lang, basePath, indexPathname]
-      .flatMap((part) => (part ?? "").split("/"))
-      .filter((segment) => segment.length > 0);
-    return `/${home.join("/")}?${params}${hash ? `#${hash}` : ""}`;
+    return NativeStartPath.of(this.target, lang, this.indexPath(platform));
   }
 
   //* `installer` is what a person downloads: a setup program on Windows, a disk image on macOS, and on Linux an
