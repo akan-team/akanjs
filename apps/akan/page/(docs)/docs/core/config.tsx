@@ -477,7 +477,7 @@ const nativeFields = [
     key: "desktop.publisher",
     type: "string",
     default: "the app name",
-    en: "Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.",
+    en: "Who publishes the app: the Publisher and the executable's company name on Windows, the Maintainer in a .deb.",
     ko: "앱을 배포하는 주체입니다. Windows에서는 설치된 앱의 게시자와 실행 파일의 회사 이름, .deb에서는 Maintainer입니다.",
   },
   {
