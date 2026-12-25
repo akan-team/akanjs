@@ -152,7 +152,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
 export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
-export type NativeBackground = "audio" | "location" | "schedule" | "transfers";
+export type NativeBackground = "audio" | "location" | "places" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -413,6 +413,8 @@ export interface AkanNativeSettings {
    * `"transfers"`: downloads and uploads of files with `transfers` (`akanjs/client/native/transfers`), from and to the
    * servers the page itself may reach (`csp`). `"schedule"`: the `schedule` handlers of `background.ts`.
    * `"location"`: `track` (`akanjs/client/native/track`) records the way behind other apps; `permissions` names it too.
+   * `"places"`: `places` (`akanjs/client/native/places`) wakes the app where it was told to. It needs `permissions:
+   * ["location"]` and the app's own `ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`.
    */
   background?: NativeBackground[];
   /** Native runtime plugins beyond the ones the permissions bring: a builtin id (`"iap"`) or a folder, from the app's. */

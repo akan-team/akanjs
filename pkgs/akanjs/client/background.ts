@@ -1,3 +1,4 @@
+import type { PlaceEvent } from "@akanjs/native/plugins/places";
 import type { PushMessage } from "@akanjs/native/plugins/push";
 import type { TrackPoint } from "@akanjs/native/plugins/track";
 import type { TransferEnd } from "@akanjs/native/plugins/transfers";
@@ -28,6 +29,8 @@ export interface BackgroundHandlers {
   push?: (message: Omit<PushMessage, "late">, run: BackgroundRun) => BackgroundResult;
   /** A transfer that ended with no page in front to hear its `end`. */
   transfer?: (end: TransferEnd, run: BackgroundRun) => BackgroundResult;
+  /** The phone came to one of the `places` or left it, with no page in front to hear it. */
+  place?: (event: Omit<PlaceEvent, "late">, run: BackgroundRun) => BackgroundResult;
   /** New points of a `track`, about once a minute while it moves and once at its end. What fails comes again with the next. */
   positions?: (event: { points: TrackPoint[] }, run: BackgroundRun) => BackgroundResult;
   /** By a name of your own. A phone's system starts the app for them, a desktop runs them while the app does. */
@@ -41,7 +44,7 @@ export type BackgroundEvent<Kind extends BackgroundKind> =
   NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
 /** The plugin that tells of each kind, which the app's `akan.config.ts` brings. */
-const sources: Record<BackgroundKind, string> = { push: "push", transfer: "transfers", positions: "track", schedule: "schedule" };
+const sources: Record<BackgroundKind, string> = { push: "push", transfer: "transfers", positions: "track", place: "places", schedule: "schedule" };
 
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;

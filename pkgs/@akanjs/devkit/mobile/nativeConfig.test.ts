@@ -176,7 +176,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, location, schedule, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, location, places, schedule, transfers.`,
     );
   });
 
@@ -262,6 +262,23 @@ describe("NativeConfig.build", () => {
       });
     expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "track"]);
     expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "places" wants the app\'s own words for "always"', () => {
+    const NSLocationAlwaysAndWhenInUseUsageDescription = "Tells you about your order at the shop.";
+    const build = (infoPlist: Record<string, string>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: ["location"], deepLinks: undefined, background: ["places"], ios: { infoPlist } },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    expect(() => build({})).toThrow("native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription");
+    const { config } = build({ NSLocationAlwaysAndWhenInUseUsageDescription });
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "background", "places"]);
+    expect(config.native?.ios?.infoPlist).toMatchObject({ NSLocationAlwaysAndWhenInUseUsageDescription });
   });
 
   test("a release names what the stores ask of its background work, on the phones alone", () => {

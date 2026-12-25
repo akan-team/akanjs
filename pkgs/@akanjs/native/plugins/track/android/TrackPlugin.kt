@@ -15,7 +15,7 @@ class TrackPlugin(private val context: AkanNativePluginContext) : TrackPluginSpe
     private val recorder = TrackRecorder.of(app)
     private val hear: (TrackPoint) -> Unit = { events.point(it) }
 
-    override fun start(args: TrackStartArgs, reply: AkanNativeVoidReply) {
+    override fun start(args: TrackOptions, reply: AkanNativeVoidReply) {
         if (!context.hasWindow) return reply.reject(AkanNativeErrorCode.UNSUPPORTED, "a track starts on the screen")
         val distance = args.distance ?: TrackRecorder.DISTANCE
         if (!(distance >= 0 && distance <= 100_000)) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, "distance must be meters from 0 to 100000")

@@ -31,7 +31,7 @@ internal class TrackRecorder private constructor(private val app: Context) {
 
     val recording get() = listener != null
 
-    fun begin(options: TrackStartArgs) {
+    fun begin(options: TrackOptions) {
         title = options.title
         meters = (options.distance ?: DISTANCE).toFloat()
         if (options.append != true || store.since == null) store.begin()

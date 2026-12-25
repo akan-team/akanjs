@@ -12,7 +12,7 @@ final class TrackPlugin: TrackPluginSpec {
         events = TrackEvents(context)
     }
 
-    func start(_ args: TrackStartArgs, _ reply: AkanNativeReply<Void>) {
+    func start(_ args: TrackOptions, _ reply: AkanNativeReply<Void>) {
         guard context.hasWindow else { return reply.reject(.unsupported, "a track starts on the screen") }
         let distance = args.distance ?? TrackRecorder.distance
         guard distance >= 0, distance <= 100_000 else { return reply.reject(.invalidArgs, "distance must be meters from 0 to 100000") }
