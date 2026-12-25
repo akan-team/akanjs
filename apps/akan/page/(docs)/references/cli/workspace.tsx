@@ -461,7 +461,7 @@ akan create-workspace acme --app shop --libs true`,
             name: "targets",
             type: "String",
             desc: l.trans({
-              en: "Apps, libraries or packages, space- or comma-separated, checked whole. Left out, what git reports as changed; needed where there is no git.",
+              en: "Apps, libraries or packages to check whole. The default is what git reports as changed, so it is needed without git.",
               ko: "통째로 검사할 앱, 라이브러리, 패키지를 공백이나 쉼표로 나열합니다. 생략하면 git이 바뀌었다고 하는 것을 검사하고, git이 없는 곳에서는 꼭 적습니다.",
             }),
           },
