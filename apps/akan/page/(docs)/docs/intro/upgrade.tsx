@@ -389,6 +389,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A sign-in address", ko: "로그인 주소" }),
+        desc: l.trans({
+          en: "New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.",
+          ko: "새 주소는 소문자로 저장하고, 예전 주소는 어떻게 쳐도 찾습니다. 직접 정확히 비교하는 코드에는 `spellAccountId`를 씁니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "A query with retry", ko: "retry가 있는 query" }),
         desc: l.trans({
           en: "Each try gets 15 seconds. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one.",

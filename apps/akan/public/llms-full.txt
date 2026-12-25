@@ -1400,7 +1400,7 @@ File
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
-[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 100 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -6327,7 +6327,7 @@ Commit your own work first.
 
 `install-library` commits everything in the working tree along with the library.
 
-[Cut here. 69 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
+[Cut here. 71 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
 
 ## Single Sign-On
 
