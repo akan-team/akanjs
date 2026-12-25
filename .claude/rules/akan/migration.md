@@ -17,8 +17,8 @@ image; `check` counts rows without a required field.
 - The new code reads both shapes until every environment has applied it — a deploy serves traffic first.
 - Write only through `table(refName)`, never a service (it runs the model's hooks), a document or raw `sql`: none
   reaches the change log a rollback reverts. Call nothing outside the database.
-- `plan` reads only and must hash the same on unchanged data: a timestamp, `createId()` or random value in it makes
-  every `apply --expect <planHash>` refuse as `planChanged`.
+- `plan` reads only and must hash the same on unchanged data: a timestamp or `createId()` in it makes every
+  `apply --expect` refuse.
 - Past about five seconds on SQLite, an apply's one transaction makes the live server's writes fail. Take
   `.config({ transaction: false })`, which commits each `rewrite` batch and resumes a `partial` run from the top of
   `apply` — so a second run must change nothing (a `where` the new shape no longer matches). On Postgres a batch is
