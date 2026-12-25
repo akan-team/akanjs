@@ -81,7 +81,7 @@ export class ModuleRecord {
   }
 
   get statements(): readonly ModuleStatement[] {
-    this.#parts.statements ??= statementsIn(this.#parsed(importsHead(this.#source)));
+    this.#parts.statements ??= detached(statementsIn(this.#parsed(importsHead(this.#source))));
     return this.#parts.statements;
   }
 
@@ -93,7 +93,9 @@ export class ModuleRecord {
 
   /** Every `import("x")` of a written specifier, wherever it stands. */
   get dynamicImports(): readonly DynamicImport[] {
-    this.#parts.dynamicImports ??= importCall.test(this.#source) ? dynamicImportsIn(this.#parsed(this.#source)) : [];
+    this.#parts.dynamicImports ??= importCall.test(this.#source)
+      ? detached(dynamicImportsIn(this.#parsed(this.#source)))
+      : [];
     return this.#parts.dynamicImports;
   }
 
@@ -120,6 +122,9 @@ export class ModuleRecord {
     return parseSourceWithoutParents(this.#file, text, scriptKinds[loaderFor(this.#file)]);
   }
 }
+
+//? JavaScriptCore keeps a whole text alive behind any part cut from it, so a kept name would keep its file.
+const detached = <Parts extends object[]>(parts: Parts) => JSON.parse(JSON.stringify(parts)) as Parts;
 
 const lineOf = (sourceFile: ts.SourceFile, at: number) => sourceFile.getLineAndCharacterOfPosition(at).line + 1;
 
