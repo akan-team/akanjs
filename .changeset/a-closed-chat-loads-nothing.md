@@ -17,3 +17,4 @@ them.
   deploy or in Safari, the page loads again and the chat opens there.
 - `Agent.useScreenActions()` lists the screen's own tools only. `goBack` and `readScreen`, which the runtime adds for the
   agent, were in the list on a page with a chat and not on another.
+- An app without a chat still builds without one: its CSR and native pages hold nothing of it.
