@@ -52,6 +52,11 @@ export type TransferMethod = "POST" | "PUT";
 
 export type TransferNetwork = "any" | "unmetered";
 
+export interface TransferParts {
+    size: number;
+    field: string;
+}
+
 export interface TransferProgress {
     id: string;
     bytes: number;
@@ -96,6 +101,8 @@ export interface UploadOptions {
     headers?: Record<string, string>;
     from: TransferFile;
     form?: TransferForm;
+    parts?: TransferParts;
+    forget?: boolean;
     network?: TransferNetwork;
     title?: string;
 }

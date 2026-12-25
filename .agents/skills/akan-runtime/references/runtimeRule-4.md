@@ -151,7 +151,7 @@ Team ID signature, any program of the same user can read the store's key through
 each name, so name what the app is for. `"audio"`: a sound the user started plays on, with `navigator.mediaSession`
 (title, picture, handlers) on the lock screen; Android's web view has none without it. `"transfers"`: files move with
 `transfers.download` / `upload` (`akanjs/client/native/transfers`) behind another app and over a restart; the page hears
-the kept `end` event when it is open again.
+the kept `end` event when it is open again (a `File` of the app: `st.do.sendFileInParts`).
 
 **`apps/<app>/background.ts` runs without a window**: `export default background({ push, transfer })` (`akanjs/client`),
 the names written out, for a silent push (`pushNotificationServer.sendSilent(targets, { data })`) and a transfer's end no

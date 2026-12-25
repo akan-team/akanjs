@@ -8,6 +8,7 @@ import type {
   TransferKind,
   TransferMethod,
   TransferNetwork,
+  TransferParts,
 } from "./index.ts";
 
 const BASES: readonly TransferBase[] = ["data", "cache"];
@@ -15,6 +16,7 @@ const BASES: readonly TransferBase[] = ["data", "cache"];
 /** How long a transfer waits for a network before it fails. iOS ends one of its own after the same seven days. */
 export const PATIENCE = 7 * 24 * 3600_000;
 export const MAX_ANSWER = 64 * 1024;
+export const MAX_PARTS = 1000;
 
 export interface TransferPlan {
   kind: TransferKind;
@@ -23,6 +25,8 @@ export interface TransferPlan {
   headers: [string, string][];
   file: TransferFile;
   form: Required<TransferForm> | null;
+  parts: TransferParts | null;
+  forget: boolean;
   network: TransferNetwork;
   title: string | null;
 }
@@ -60,6 +64,14 @@ function checkForm(value: unknown, file: TransferFile): Required<TransferForm> |
   };
 }
 
+function checkParts(value: unknown, form: TransferForm | null): TransferParts | null {
+  if (value === undefined || value === null) return null;
+  const { size, field } = checkObject(value, "parts");
+  if (!form) throw invalidArgs("parts need a form");
+  if (!Number.isSafeInteger(size) || (size as number) < 1) throw invalidArgs("parts.size must be a number of bytes");
+  return { size: size as number, field: text(field, "parts.field") };
+}
+
 export function checkPlan(kind: TransferKind, args: unknown): TransferPlan {
   const options = checkObject(args);
   const download = kind === "download";
@@ -78,21 +90,26 @@ export function checkPlan(kind: TransferKind, args: unknown): TransferPlan {
     headers,
     file,
     form,
+    parts: download ? null : checkParts(options.parts, form),
+    forget: !download && options.forget === true,
     network: choice(options.network, ["any", "unmetered"] as const, "any", "network"),
     title: options.title === undefined || options.title === null ? null : text(options.title, "title"),
   };
 }
 
 /** What stands before and after the file in a form, as a browser writes it. */
-export function formEnds(form: Required<TransferForm>, boundary: string): { head: string; tail: string; type: string } {
+export function formEnds(
+  form: Required<TransferForm>,
+  boundary: string,
+  more: Record<string, string> = {},
+): { head: string; tail: string } {
   const name = (value: string) => value.replace(/\n/g, "%0A").replace(/\r/g, "%0D").replace(/"/g, "%22");
-  const fields = Object.entries(form.fields).map(
+  const fields = Object.entries({ ...form.fields, ...more }).map(
     ([key, value]) => `--${boundary}\r\nContent-Disposition: form-data; name="${name(key)}"\r\n\r\n${value}\r\n`,
   );
   const type = form.type.replace(/[\r\n]/g, "");
   return {
     head: `${fields.join("")}--${boundary}\r\nContent-Disposition: form-data; name="${name(form.field)}"; filename="${name(form.fileName)}"\r\nContent-Type: ${type}\r\n\r\n`,
     tail: `\r\n--${boundary}--\r\n`,
-    type: `multipart/form-data; boundary=${boundary}`,
   };
 }

@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -277,8 +278,12 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                       <strong>
                         <code>transfers.upload</code> sends a file of the app
                       </strong>{" "}
-                      as the body, or as a field of a form with <code>form</code>. A download goes on where it stopped,
-                      an upload starts over.
+                      as the body, or as a field of a form with <code>form</code>. It starts over when the line breaks;
+                      a video goes in parts, see{" "}
+                      <Link href="/cheatsheet/general/file#large-files" className="text-primary">
+                        Large Files
+                      </Link>
+                      .
                     </span>
                   ),
                   ko: (
@@ -286,8 +291,12 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                       <strong>
                         <code>transfers.upload</code>는 앱의 파일을 보냅니다.
                       </strong>{" "}
-                      본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 내려받기는 멈춘 곳부터 이어지고
-                      올리기는 처음부터 다시 합니다.
+                      본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 연결이 끊기면 처음부터 다시 하므로,
+                      영상은{" "}
+                      <Link href="/cheatsheet/general/file#large-files" className="text-primary">
+                        큰 파일
+                      </Link>
+                      처럼 조각으로 보냅니다.
                     </span>
                   ),
                 })}

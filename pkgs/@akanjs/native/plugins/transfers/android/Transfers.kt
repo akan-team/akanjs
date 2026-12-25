@@ -63,14 +63,26 @@ object Transfers {
         return record.id
     }
 
-    fun list() = ordered().filter { it.end == null }
+    fun list() = ordered().filter { it.end == null || it.lost }
+
+    /** Whether it was one that is kept only to be told. */
+    fun forgetLost(id: String): Boolean {
+        val record = records[id]?.takeIf { it.lost } ?: return false
+        forget(record)
+        return true
+    }
+
+    private fun forget(record: TransferRecord) {
+        records.remove(record.id)
+        record.forget()
+    }
 
     fun underWay(id: String?) = id?.let(records::get)?.takeIf { it.end == null }
 
     /** A job is gone after "Stop" in the task manager and after a restart of the phone: the next start brings it back. */
     fun recover(context: Context) {
         val jobs = scheduler(context)?.allPendingJobs.orEmpty().mapTo(HashSet()) { it.id }
-        for (record in list()) if (record.state != TransfersTransferState.PAUSED && record.jobId !in jobs && !works.containsKey(record.id)) schedule(context, record)
+        for (record in ordered()) if (record.end == null && record.state != TransfersTransferState.PAUSED && record.jobId !in jobs && !works.containsKey(record.id)) schedule(context, record)
     }
 
     fun pause(context: Context, record: TransferRecord) {
@@ -127,6 +139,8 @@ object Transfers {
             record.end = end
         }
         record.part.delete()
+        if (record.plan.forget) app?.let { record.plan.location(it).delete() }
+        if (record.plan.forget && !record.lost) return forget(record)
         record.save()
         main.post { tell() }
     }
@@ -140,12 +154,7 @@ object Transfers {
         }
     }
 
-    private fun ended() = ordered().filter { it.end != null && it.id !in handed }
-
-    private fun forget(record: TransferRecord) {
-        records.remove(record.id)
-        record.forget()
-    }
+    private fun ended() = ordered().filter { it.end != null && !it.lost && it.id !in handed }
 
     /** Ends the background page is working on. */
     private val handed = HashSet<String>()
@@ -164,7 +173,7 @@ object Transfers {
     private fun tellAway(record: TransferRecord, then: () -> Unit) {
         val end = record.end
         val background = AkanNativeBackground.pageFor(KIND)
-        if (end == null || background == null || !records.containsKey(record.id) || !handed.add(record.id)) return then()
+        if (end == null || record.lost || background == null || !records.containsKey(record.id) || !handed.add(record.id)) return then()
         background.run(AkanNativeBackgroundWork(KIND, end.toAkanNative())) { outcome ->
             handed.remove(record.id)
             if (outcome != AkanNativeBackgroundOutcome.FAILED) forget(record)
