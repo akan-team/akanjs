@@ -1,5 +1,4 @@
 {
-  "libs/shared/lib/notification/Notification.Zone.test.tsx": 1,
   "libs/util/srvkit/apnsClient.test.ts": 1,
   "libs/util/srvkit/purpleApi.test.ts": 1,
   "libs/util/srvkit/storageApi/ensureReadableStreamReady.test.ts": 1,
