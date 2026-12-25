@@ -1,6 +1,7 @@
 import { type ClientHttp2Session, type ClientHttp2Stream, connect, constants } from "node:http2";
 import { Err } from "../lib/dict";
-import { GoogleAccessToken, type GoogleServiceAccount } from "./googleAccessToken";
+import { FcmClient } from "./fcmClient";
+import { GoogleAccessToken, type GoogleServiceAccount } from "./googleAccessToken.helper";
 import type { MessageOptions } from "./pushNotificationServer.type";
 
 export interface FcmPayload {
@@ -45,11 +46,6 @@ export class FcmSender {
   static readonly requestTimeoutMs = 15_000;
   // Google takes this many at once on one connection.
   static readonly streamMaxNum = 100;
-  //? FCM has not taken the push: no connection was made, or it was closed before this push had its turn.
-  static readonly unsentCode = "app/unsent";
-  //? The push had left when the line broke or fell silent, so FCM may have taken it.
-  static readonly cutCode = "app/network-error";
-  static readonly slowCode = "app/network-timeout";
   static readonly refusedKeyCode = "app/invalid-credential";
   //? https://firebase.google.com/docs/reference/fcm/rest/v1/ErrorCode, by the names firebase-admin gives them.
   //? NOT_FOUND alone is not among them: it may as well mean the project, and a token named gone is deleted.
@@ -103,7 +99,7 @@ export class FcmSender {
       return failAll({ code: "messaging/invalid-payload", message: "imageUrl is not a web address" });
     const access = await this.#accessToken.get();
     if (!("token" in access)) {
-      const code = access.isRefused ? FcmSender.refusedKeyCode : FcmSender.unsentCode;
+      const code = access.isRefused ? FcmSender.refusedKeyCode : FcmClient.unsentCode;
       return failAll({ code, message: `Google gave no access token: ${access.reason}` });
     }
     const message = FcmSender.messageOf(payload);
@@ -156,7 +152,7 @@ export class FcmSender {
   async #ask(link: FcmLink, accessToken: string, body: string): Promise<FcmSendResponse> {
     const { promise, resolve } = Promise.withResolvers<FcmSendResponse>();
     const lose = (code: string, message: string) => resolve({ success: false, error: { code, message } });
-    if (link.isSilent) return { success: false, error: { code: FcmSender.unsentCode, message: "FCM fell silent" } };
+    if (link.isSilent) return { success: false, error: { code: FcmClient.unsentCode, message: "FCM fell silent" } };
     const askedAt = performance.now();
     let request: ClientHttp2Stream;
     try {
@@ -167,12 +163,12 @@ export class FcmSender {
         "content-type": "application/json;charset=utf-8",
       });
     } catch (error) {
-      return { success: false, error: { code: FcmSender.unsentCode, message: String(error) } };
+      return { success: false, error: { code: FcmClient.unsentCode, message: String(error) } };
     }
     const timer = setTimeout(() => {
       if (link.answeredAt < askedAt) link.isSilent = true;
       lose(
-        link.isOpened ? FcmSender.slowCode : FcmSender.unsentCode,
+        link.isOpened ? FcmClient.slowCode : FcmClient.unsentCode,
         `FCM said nothing for ${this.#requestTimeoutMs} ms`,
       );
       request.close(constants.NGHTTP2_CANCEL);
@@ -192,11 +188,11 @@ export class FcmSender {
     });
     request.on("error", (error: NodeJS.ErrnoException) => {
       const isUnsent = !link.isOpened || FcmSender.#isRefused(request.rstCode, error);
-      lose(isUnsent ? FcmSender.unsentCode : FcmSender.cutCode, error.message);
+      lose(isUnsent ? FcmClient.unsentCode : FcmClient.cutCode, error.message);
     });
     request.on("close", () => {
       const isUnsent = !link.isOpened || request.rstCode === constants.NGHTTP2_REFUSED_STREAM;
-      lose(isUnsent ? FcmSender.unsentCode : FcmSender.cutCode, "the connection was closed");
+      lose(isUnsent ? FcmClient.unsentCode : FcmClient.cutCode, "the connection was closed");
     });
     request.end(body);
     return await promise.finally(() => clearTimeout(timer));

@@ -3,7 +3,7 @@ import { adapt } from "akanjs/service";
 import type { ModulesOptions } from "../lib/option";
 import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
 import { FcmClient } from "./fcmClient";
-import { FcmSender, type FcmSendResponse } from "./fcmSender";
+import type { FcmSender, FcmSendResponse } from "./fcmSender.helper";
 import { PreviewMode } from "./previewMode";
 import type {
   MessageOptions,
@@ -100,7 +100,9 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   override async onInit() {
     if (SignalTestHarness.isRunning()) return;
     if (this.apns) this.#apnsClient = new ApnsClient(this.apns);
-    if (this.firebase) this.#fcmSender = new FcmSender(this.firebase);
+    if (!this.firebase) return;
+    const { FcmSender } = await import("./fcmSender.helper");
+    this.#fcmSender = new FcmSender(this.firebase);
   }
 
   override async onDestroy() {

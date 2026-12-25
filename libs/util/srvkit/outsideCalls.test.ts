@@ -5,7 +5,7 @@ import { createServer as createHttp2Server, type ServerHttp2Stream } from "node:
 import { ApnsClient } from "./apnsClient";
 import { DiscordApi } from "./discordApi";
 import { FcmClient } from "./fcmClient";
-import type { FcmSendResponse } from "./fcmSender";
+import type { FcmSendResponse } from "./fcmSender.helper";
 import { GithubApp } from "./githubApp";
 import { PurpleApi } from "./purpleApi";
 import { ObjectStorageApi } from "./storageApi";
