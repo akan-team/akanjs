@@ -311,6 +311,48 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test.each([
+    ["warns of an endpoint a branch took from the installed builds of a native app", "{ native: {} }", 1],
+    ["says nothing of the endpoints of an app that declares no native", "{}", 0],
+  ])(
+    "%s",
+    async (_, config, count) => {
+      const { root, workspace } = await createTempApp("demo");
+      serverStarts();
+      await linted(root);
+      const changed = "apps/demo/lib/_pay/pay.signal.ts";
+      const signalOf = (name: string) => `import { endpoint, Public } from "akanjs/signal";
+
+export class PayEndpoint extends endpoint(srv.pay, ({ mutation }) => ({
+  ${name}: mutation(Boolean, { guards: [Public] }).exec(() => true),
+})) {}
+`;
+      await writeText(path.join(root, "apps/demo/akan.config.ts"), `export default ${config};\n`);
+      await writeText(path.join(root, changed), signalOf("holdInvoice"));
+      const git = (...args: string[]) =>
+        Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+      git("init", "-q", "-b", "main");
+      git("add", "apps");
+      expect(git("-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "release").exitCode).toBe(0);
+      await writeText(path.join(root, changed), signalOf("pauseInvoice"));
+      const runner = { typecheck: async () => undefined, build: async () => ({ artifactDir: root }) };
+      const scope = VerifyScope.resolve([{ code: " M", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+      const linesOf = async (lintOnly: boolean) => {
+        const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), runner as unknown as ApplicationRunner);
+        const text = VerifyReport.text(await pipeline.run(scope, { lintOnly }));
+        return text.split("\n").filter((line) => line.includes("old-build"));
+      };
+
+      expect(await linesOf(false)).toEqual(
+        [
+          `${changed}:4 warning akan.endpoint.old-build installed builds of demo may still call fetch.holdInvoice, which is gone fix: keep it beside the new one, marked \`@deprecated\`, until the request log shows no call of it`,
+        ].slice(0, count),
+      );
+      expect(await linesOf(true)).toEqual([]);
+    },
+    60_000,
+  );
+
   test("names a changed signal file no build can read the names of once, whether or not a build says it too", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
