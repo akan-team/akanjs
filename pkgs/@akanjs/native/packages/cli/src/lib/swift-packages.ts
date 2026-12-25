@@ -164,7 +164,8 @@ async function checkOut(needs: SwiftPackageNeed[], locked: Record<string, Locked
     const command = ["xcrun", "swift", "package", ...places, "--security-path", join(home, "security"), ...args];
     return (await execOrThrow(command, { echo: false, explain: resolveFailure })).stdout;
   };
-  log.info(`Xcode's package manager fetches ${needs.length} Swift packages, a new one with its whole repository`);
+  const wanted = needs.map(({ url, version }) => `${packageAddress(url)} ${version}`).join(", ");
+  log.info(`Xcode's package manager reads ${wanted}; a new package comes with its whole repository`);
   await swift("resolve");
   const { pins } = JSON.parse(readFileSync(pinFile, "utf8")) as { pins: Pin[] };
   const tree = JSON.parse(await swift("show-dependencies", "--format", "json")) as Checkout;
