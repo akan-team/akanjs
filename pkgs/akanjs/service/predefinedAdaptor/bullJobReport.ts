@@ -1,8 +1,18 @@
 import type { Redis } from "ioredis";
 import type { AkanJob } from "../ipcTypes";
-import type { QueueStats } from "./queue.adaptor";
+import type { FailedJob, QueueStats } from "./queue.adaptor";
 
-export type ReportedJob = AkanJob & { timestamp: number; processedOn?: number | null };
+export type ReportedJob = AkanJob & {
+  timestamp: number;
+  processedOn?: number | null;
+  finishedOn?: number | null;
+  stalledCounter?: number;
+  stacktrace?: string[] | null;
+  failedReason?: string;
+  isFailed(): Promise<boolean>;
+  retry(state: "failed", options: { resetAttemptsMade: boolean; resetAttemptsStarted: boolean }): Promise<void>;
+  remove(): Promise<void>;
+};
 
 export interface ReportedQueue {
   readonly client: Promise<Redis>;
@@ -12,10 +22,17 @@ export interface ReportedQueue {
   getJob(id: string): Promise<ReportedJob | undefined>;
 }
 
-/** What an operator asks of one bullmq queue: how long its line is. */
+/** What an operator asks of one bullmq queue: how long its line is, and what failed in it. */
 export class BullJobReport {
   //? bullmq scores a job with a priority as `priority * 2^32 + count`.
   static readonly #priorityStep = 2 ** 32;
+  //? In one script, as the job must still be there. `retry` keeps how often it stalled, which counts against its
+  //? attempts, and when it was first queued, which would read as a wait of days.
+  static readonly #freshen = `
+    if not redis.call("ZSCORE", KEYS[1], ARGV[1]) then return 0 end
+    redis.call("HDEL", KEYS[2], "stc")
+    redis.call("HSET", KEYS[2], "timestamp", ARGV[2])
+    return 1`;
   readonly #queue: ReportedQueue;
   readonly #backoffOf: (job: ReportedJob) => number;
 
@@ -40,6 +57,36 @@ export class BullJobReport {
       failed: of("failed"),
       oldestWaitingMs: Math.max(0, ...firsts.map((job) => (job ? now - this.#dueAt(job) : 0))),
     };
+  }
+
+  async failed(name: string, limit: number): Promise<FailedJob[]> {
+    const jobs = await this.#queue.getJobs(["failed"], 0, limit - 1, false);
+    return jobs.flatMap((job) => {
+      if (!job) return [];
+      const error = job.stacktrace?.at(-1) ?? job.failedReason ?? "";
+      //? The pickup that only ends a killed job raises `attemptsMade` as well, and ran nothing.
+      const ended = job.attemptsMade + (job.stalledCounter ?? 0);
+      const attempts = Math.min(ended, Math.max(1, Number(job.opts?.attempts ?? 1)));
+      return [
+        { id: job.id, name, failedAt: new Date(job.finishedOn ?? 0), attempts, error, args: job.data as unknown[] },
+      ];
+    });
+  }
+
+  async rerun(id: string) {
+    const client = await this.#queue.client;
+    const keys = [this.#queue.toKey("failed"), this.#queue.toKey(id)];
+    if (!(await client.eval(BullJobReport.#freshen, keys.length, ...keys, id, Date.now()))) return false;
+    const job = await this.#queue.getJob(id);
+    await job?.retry("failed", { resetAttemptsMade: true, resetAttemptsStarted: true });
+    return !!job;
+  }
+
+  async drop(id: string) {
+    const job = await this.#queue.getJob(id);
+    if (!job || !(await job.isFailed())) return false;
+    await job.remove();
+    return true;
   }
 
   //? The first of the lowest priority too: it is the one that waits on while others pass it.

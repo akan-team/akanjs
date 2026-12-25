@@ -205,7 +205,7 @@ by status
 
 - WebkitError (500, answers code and status, webkit/webkitError.ts): appNotStarted, downloadUnsupported, guardNotBuilt, hostDeclined, hostFailed, hostTimeout, invalidAppModule, invalidPath, invalidRouteModule, invalidToolCall, noRootElement, noRootLayout, noRootRoute, purchaseNotConfigured, redirectCircle, routeNotFound, toolFailed
 
-- OpsCommandError (500, answers code and status, server/ops/opsCommandError.ts): appRunning, manifestRequired, noIdentity, noMigrateResult, noMigrations, notInMainJs, plaintextRefused, serverNotExported
+- OpsCommandError (500, answers code and status, server/ops/opsCommandError.ts): appRunning, jobsUnsupported, manifestRequired, noIdentity, noMigrateResult, noMigrations, notInMainJs, plaintextRefused, serverNotExported, unknownJob, usage
 
 - McpAuthRequiredError (401, answers code and status, server/mcp/McpDispatcher.ts): authRequired
 

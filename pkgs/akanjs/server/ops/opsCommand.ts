@@ -6,6 +6,7 @@ import type { AkanServer } from "../akanServer";
 import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
 import { isEnvEnabled } from "../serverEnv";
+import { JobCommand } from "./jobCommand";
 import { OpsCommandError } from "./opsCommandError";
 import { SnapshotRestore } from "./snapshotRestore";
 import type { SnapshotSources } from "./snapshotTypes";
@@ -24,6 +25,7 @@ export class OpsCommand {
     "  bun main.js ops snapshot [--id <id>] [--out <dir>] [--include-solid] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--json]",
     "  bun main.js ops restore <manifest.json> [--identity <file>] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--force]",
     "  bun main.js ops migrate [list|plan|apply|verify|rollback|indexes|prune-indexes] [<id>] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <id>] [--json]",
+    JobCommand.usage,
   ].join("\n");
 
   static async run(argv: string[], host?: OpsHost): Promise<number> {
@@ -32,6 +34,8 @@ export class OpsCommand {
       if (command === "snapshot") return await OpsCommand.#snapshot(rest);
       if (command === "restore") return await OpsCommand.#restore(rest);
       if (command === "migrate") return await OpsCommand.#migrate(rest, host);
+      if (command === "jobs")
+        return await JobCommand.run(async () => (await OpsCommand.#app(command, host)).server, rest);
       process.stderr.write(`${OpsCommand.usage}\n`);
       return 2;
     } catch (error) {
@@ -111,14 +115,20 @@ export class OpsCommand {
   }
 
   static async #migratingApp(host?: OpsHost) {
-    if (!host) throw new OpsCommandError("notInMainJs", "migrate boots the app's server, so it runs through main.js");
-    const { server, migrations } = await host.importServer();
-    if (!server?.start) throw new OpsCommandError("serverNotExported", "server.js must export server");
+    const { server, migrations } = await OpsCommand.#app("migrate", host);
     if (!migrations)
       throw new OpsCommandError(
         "noMigrations",
         "this build lists no migrations; build it with an akan that writes the manifest",
       );
+    return { server, migrations };
+  }
+
+  static async #app(command: string, host?: OpsHost) {
+    if (!host)
+      throw new OpsCommandError("notInMainJs", `${command} boots the app's server, so it runs through main.js`);
+    const { server, migrations } = await host.importServer();
+    if (!server?.start) throw new OpsCommandError("serverNotExported", "server.js must export server");
     return { server, migrations };
   }
 

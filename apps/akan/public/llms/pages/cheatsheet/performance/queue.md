@@ -12,6 +12,7 @@
 - Queue From Endpoint (#endpoint)
 - Run In Process (#process)
 - Replica Roles (#replica)
+- Failed Jobs (#failed)
 - Tips (#tips)
 
 ## Content
@@ -210,6 +211,25 @@ Run Heavy Work
 Update Job Status
 
 User Sees Progress
+
+### Failed Jobs
+
+A job that used up its attempts stays for a week. Look at it in the server's container, and run it again once the cause is mended:
+
+**Terminal**
+
+```bash
+bun main.js ops jobs list
+bun main.js ops jobs list generateReport
+bun main.js ops jobs rerun generateReport <id>
+bun main.js ops jobs drop generateReport <id>
+```
+
+**Without a name** `list` counts the jobs of every process. With one it shows the 50 that failed last: id, time, runs and error.
+
+**Arguments stay hidden,** as they may be personal. `--args` shows them, `--limit` takes more jobs, and `--json` prints one line for a script.
+
+**`rerun` starts the attempts from zero,** and both it and `drop` take several ids.
 
 ### Tips
 

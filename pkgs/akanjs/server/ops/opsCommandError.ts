@@ -8,6 +8,9 @@ export type OpsCommandErrorCode =
   | "noMigrations"
   | "plaintextRefused"
   | "noIdentity"
-  | "noMigrateResult";
+  | "noMigrateResult"
+  | "usage"
+  | "unknownJob"
+  | "jobsUnsupported";
 
 export class OpsCommandError extends AkanError<OpsCommandErrorCode> {}

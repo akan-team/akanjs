@@ -260,6 +260,14 @@ export class DiLifecycle {
     });
   }
 
+  async initializeQueue() {
+    await this.#unwound(async () => {
+      this.initTimings.clear();
+      await this.#initStage("uses", () => this.#initializeUses());
+      await this.#initStage("adaptors", () => this.#initializeAdaptor([this.#predefinedAdaptor.queue.refName]));
+    });
+  }
+
   // Unwinds on failure: stage siblings that succeeded are live, and a retrying caller would accumulate them.
   async #unwound<T>(run: () => Promise<T>): Promise<T> {
     try {
