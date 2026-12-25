@@ -2,6 +2,7 @@
 import {
   BreakpointWatch,
   debugFrame,
+  type Location,
   RouteDefinition,
   router,
   type RouteRender,
@@ -204,7 +205,8 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
   useEffect(() => (isDrawnInFront ? RedirectCircle.drawn() : undefined), [isDrawnInFront, locationId]);
   useEffect(
     () => (isDrawnInFront && location ? CsrHead.follow(location, renderPath) : undefined),
-    [isDrawnInFront, locationId, refresh.epoch, location?.pathRoute.renderPage],
+    //? An async page is run again by a refresh, and its heads are asked with it, once its guards have let it in.
+    [isDrawnInFront, locationId, isAsyncRender ? 0 : refresh.epoch, location?.pathRoute.renderPage],
   );
   if (!routeRender) return null;
   if (isUndrawn) return Translator.renderAt(renderPath, () => composeLoadingFallback(renders.slice(index), params));
@@ -292,7 +294,7 @@ interface LayerRunInput {
   path: string;
   refreshEpoch: number;
   /** The stack entry the layer draws; the root layouts, drawn outside any, have none. */
-  location: { entryId?: string } | null;
+  location: Location | null;
   /** Whether the layer still shows the location this run asked for, on screen or drawn ahead. */
   isShown: () => boolean;
   isOnScreen: () => boolean;
@@ -334,11 +336,12 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
       input.renderPath,
       () => routeRender.render({ children: layerOutlet, params, searchParams } as never) ?? null,
     );
-  const drawInStack = ({ entryId }: { entryId?: string }) => {
+  const drawInStack = (location: Location) => {
     if (RedirectCircle.ends()) return Promise.reject(CsrGuards.circleAt(input.path));
     const layout = routeRender.kind === "page" ? undefined : routeRender.render;
     const departure = new CsrDeparture({ entryId, layout, isOnScreen: input.isOnScreen });
     const drawn = departure.call(drawAsync);
+    if (!layout && !departure.hasSentOn) CsrHead.ask(location, input.renderPath);
     if (!isThenable(drawn)) return drawn;
     //? A page that may have sent the visitor on and answered with nothing has nothing to draw where they stay: it is
     //? asked again.

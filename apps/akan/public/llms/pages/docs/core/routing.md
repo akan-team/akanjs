@@ -137,7 +137,7 @@ Heads merge from the root down: a deeper .head() replaces the <title>, a meta wi
 
 With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().
 
-A CSR app reads only the <title> of a .head(), once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.
+A CSR app takes only the <title> of a .head(). It writes it once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.
 
 ### Chain Stages
 

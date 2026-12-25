@@ -20,6 +20,9 @@ interface AskedTitle {
   title: Promise<string | undefined>;
   epoch: number;
   renderPage: RouteRender;
+  /** Whether a page in front has had this answer. */
+  isShown: boolean;
+  hasFailed: boolean;
 }
 
 /** Titles the document as the page in front names itself: by the deepest `.head()` of its layouts and its own. */
@@ -28,6 +31,7 @@ export class CsrHead {
   static readonly #asked = new Map<string, AskedTitle>();
   static #written: string | null = null;
   static #standing = "";
+  static #front: { id: string } | null = null;
   static #named: { address: string; title: string } | null = null;
 
   /** Takes the document as it came, before the first page draws; one never handed over here keeps its title. */
@@ -40,16 +44,35 @@ export class CsrHead {
     CsrHead.#named = title === CsrHead.#standing ? null : { address: CsrHead.#addressOf(csrLocation.href), title };
   }
 
+  /** Asks the heads of a page as its render starts: the client sends a query once that both read while it is out. */
+  static ask(location: Location, renderPath: string | undefined) {
+    if (CsrHead.#written === null) return;
+    const id = CsrRefresh.idOf(location);
+    const title = CsrHead.#titleOf(location, renderPath, false);
+    if (CsrHead.#front?.id === id) CsrHead.#show(id, title);
+  }
+
   /** Titles the document for the page drawn in front once its heads have answered; the call it returns gives that up. */
   static follow(location: Location, renderPath: string | undefined): () => void {
-    let isInFront = CsrHead.#written !== null;
-    if (isInFront) void CsrHead.#titleOf(location, renderPath).then((title) => isInFront && CsrHead.#write(title));
+    if (CsrHead.#written === null) return () => undefined;
+    const id = CsrRefresh.idOf(location);
+    CsrHead.#show(id, CsrHead.#titleOf(location, renderPath, true));
     return () => {
-      isInFront = false;
+      if (CsrHead.#front?.id === id) CsrHead.#front = null;
     };
   }
 
-  static async #titleOf(location: Location, renderPath: string | undefined): Promise<string | undefined> {
+  static #show(id: string, title: Promise<string | undefined>) {
+    const front = { id };
+    CsrHead.#front = front;
+    void title.then((text) => CsrHead.#front === front && CsrHead.#write(text));
+  }
+
+  static async #titleOf(
+    location: Location,
+    renderPath: string | undefined,
+    isShown: boolean,
+  ): Promise<string | undefined> {
     const { entryId, href, pathname, params, searchParams } = location;
     const { renderPage } = location.pathRoute;
     if (CsrHead.#named?.address === CsrHead.#addressOf(href)) return CsrHead.#named.title;
@@ -59,15 +82,23 @@ export class CsrHead {
     const kept = CsrHead.#asked.get(key);
     const { epoch, locationId } = CsrRefresh.current();
     const isRefreshed = locationId === CsrRefresh.idOf(location) && kept?.epoch !== epoch;
-    if (kept && kept.renderPage === renderPage && !isRefreshed) return await kept.title;
-    const title = CsrHead.#resolve(location, renderPath, () => CsrHead.#asked.delete(key));
+    //? What failed beside the render is the page's answer for this visit; the next visit or run asks again.
+    const isSpent = kept?.hasFailed && (kept.isShown || !isShown);
+    if (kept && kept.renderPage === renderPage && !isRefreshed && !isSpent) {
+      kept.isShown ||= isShown;
+      return await kept.title;
+    }
+    const asked: AskedTitle = { title: Promise.resolve(""), epoch, renderPage, isShown, hasFailed: false };
+    asked.title = CsrHead.#resolve(location, renderPath, () => {
+      asked.hasFailed = true;
+    });
     CsrHead.#asked.delete(key);
-    CsrHead.#asked.set(key, { title, epoch, renderPage });
+    CsrHead.#asked.set(key, asked);
     for (const oldest of CsrHead.#asked.keys()) {
       if (CsrHead.#asked.size <= CsrHead.#keptTitles) break;
       CsrHead.#asked.delete(oldest);
     }
-    return await title;
+    return await asked.title;
   }
 
   static async #resolve(
@@ -85,7 +116,7 @@ export class CsrHead {
         return undefined;
       }
     };
-    const heads = await CsrDeparture.runOf(entryId).call(() =>
+    const heads = await CsrDeparture.runOf(entryId, true).call(() =>
       Translator.renderAt(renderPath, () =>
         Promise.all([...renderRootLayouts, ...renderLayouts, renderPage].map(headOf)),
       ),

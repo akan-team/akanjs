@@ -474,7 +474,7 @@ export default page()
           </Docs.Alert>
           <Docs.Alert type="info">
             {l.trans({
-              en: "A CSR app reads only the <title> of a .head(), once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.",
+              en: "A CSR app takes only the <title> of a .head(). It writes it once the page is drawn, and keeps the last page's until a .head() that waits for data answers. A title the app writes to document.title itself stands over it.",
               ko: "CSR 앱은 .head()에서 <title>만 읽습니다. 페이지가 그려진 뒤에 바꾸며, 데이터를 기다리는 .head()가 답할 때까지는 앞 페이지의 제목을 둡니다. 앱이 document.title에 직접 적은 제목이 있으면 그 제목을 그대로 둡니다.",
             })}
           </Docs.Alert>
