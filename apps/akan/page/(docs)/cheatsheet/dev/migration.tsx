@@ -833,17 +833,18 @@ export default migration("Move each order's topping into its toppings list")
               {l.trans({
                 en: (
                   <span>
-                    The built image carries every migration, so nothing is copied into a container. There,{" "}
-                    <code>bun main.js ops migrate</code> takes the same actions and options as <code>akan migrate</code>
-                    , without the app name. <code>list</code> opens the database alone, and no action runs a
-                    service&apos;s <code>onServe</code>:
+                    The built image carries every migration, and its server names those not applied yet in its log when
+                    it starts. There, <code>bun main.js ops migrate</code> takes the same actions and options as{" "}
+                    <code>akan migrate</code>, without the app name. <code>list</code> opens the database alone, and no
+                    action runs a service&apos;s <code>onServe</code>:
                   </span>
                 ),
                 ko: (
                   <span>
-                    빌드된 이미지에 모든 마이그레이션이 들어 있으므로 컨테이너에 따로 복사할 것이 없습니다. 컨테이너
-                    안에서는 <code>bun main.js ops migrate</code>가 앱 이름 없이 <code>akan migrate</code>와 같은 동작과
-                    옵션을 받습니다. <code>list</code>는 데이터베이스만 열고, 어느 동작도 service의 <code>onServe</code>
+                    빌드된 이미지에 모든 마이그레이션이 들어 있고, 서버는 시작할 때 아직 적용되지 않은 것을 로그에 알려
+                    줍니다. 컨테이너 안에서는 <code>bun main.js ops migrate</code>가 앱 이름 없이{" "}
+                    <code>akan migrate</code>와 같은 동작과 옵션을 받습니다. <code>list</code>는 데이터베이스만 열고,
+                    어느 동작도 service의 <code>onServe</code>
                     를 실행하지 않습니다:
                   </span>
                 ),

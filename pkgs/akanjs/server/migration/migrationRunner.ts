@@ -150,6 +150,19 @@ export class MigrationRunner {
     );
   }
 
+  /** What is left to apply, oldest first. One without `.apply()` only reports, so it never is. */
+  async pending(): Promise<string[]> {
+    const runs = await this.#ledger.runsOf();
+    const pending: string[] = [];
+    for (const entry of this.#entries) {
+      const { applied } = await this.#ledger.state(runs.filter((run) => run.migrationId === entry.id));
+      if (applied) continue;
+      const definition = await MigrationRunner.#definition(entry).catch(() => null);
+      if (!definition || definition.applyStage) pending.push(entry.id);
+    }
+    return pending;
+  }
+
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
     const indexes: UndeclaredIndex[] = [];
     for (const store of this.#stores()) indexes.push(...(await store.undeclaredIndexes()));

@@ -77,6 +77,18 @@ export class RawDocumentTable {
     this.#lists = new BoundList(dialect);
   }
 
+  /** Every table of the database that holds documents, one no model owns any more too. */
+  static async namesIn(connection: AkanSqlClient, dialect: SqlDialect) {
+    const rows = await connection
+      .prepare(
+        dialect.name === "postgres"
+          ? `SELECT table_name AS "name" FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = '_doc'`
+          : `SELECT "name" FROM "sqlite_master" WHERE "type" = 'table' AND instr("sql", '"_doc"') > 0`,
+      )
+      .all<{ name: string }>();
+    return rows.map(({ name }) => name).filter((name) => REF_NAME_RE.test(name) && !RESERVED_RE.test(name));
+  }
+
   async exists() {
     if (this.#exists) return true;
     const isPostgres = this.#dialect.name === "postgres";
