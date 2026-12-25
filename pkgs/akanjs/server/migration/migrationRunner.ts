@@ -178,9 +178,11 @@ export class MigrationRunner {
   /** What is left to apply, oldest first, from migration `from` on. One without `.apply()` only reports, so it never is. */
   async pending(from: string | null = null): Promise<string[]> {
     const pending: string[] = [];
-    for (const entry of await this.#unapplied())
-      if ((from === null || entry.id >= from) && (await MigrationRunner.#definition(entry)).applyStage)
-        pending.push(entry.id);
+    for (const entry of await this.#unapplied()) {
+      if (from !== null && entry.id < from) continue;
+      const definition = await MigrationRunner.#definition(entry).catch(() => null);
+      if (!definition || definition.applyStage) pending.push(entry.id);
+    }
     return pending;
   }
 

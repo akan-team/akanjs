@@ -697,7 +697,38 @@ describe("makeAkanChildProxyHeaders", () => {
   });
 });
 
+//* A stand-in for the generated `migrations`, which notes the replica it was asked in and whether it got the server.
+const writeMigrationsOf = async (serverPath: string, toldPath: string) =>
+  await Bun.write(
+    serverPath,
+    `${await Bun.file(serverPath).text()}
+      import { appendFileSync } from "node:fs";
+      export const migrations = {
+        async tellPending(of) {
+          appendFileSync(${JSON.stringify(toldPath)}, \`\${process.env.AKAN_REPLICA_IDX} \${of === server}\\n\`);
+        },
+      };
+    `,
+  );
+
+const toldBy = (toldPath: string, num: number) =>
+  waitFor(async () => {
+    const file = Bun.file(toldPath);
+    const lines = (await file.exists()) ? (await file.text()).trim().split("\n") : [];
+    return lines.length >= num ? lines.sort() : null;
+  });
+
 describe("AkanApp", () => {
+  test("every replica that has started is asked which migrations it lacks", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("akan-app-told-");
+    const toldPath = path.join(root, "told.txt");
+    await writeOkChild(serverPath, "ok");
+    await writeMigrationsOf(serverPath, toldPath);
+    await withApp(serverPath, { replica: 2, runtimeDir }, async () => {
+      expect(await toldBy(toldPath, 2)).toEqual(["0 true", "1 true"]);
+    });
+  });
+
   test("restarts only the crashed replica", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-restart-");
     const counterPath = path.join(root, "counter.txt");
@@ -2690,6 +2721,17 @@ describe("AkanApp solo", () => {
       expect(report.listen).toBe(true);
       expect(report.childSocket).toBeNull();
       expect(await readdir(runtimeDir).catch(() => [])).toEqual([]);
+    });
+  }, 10_000);
+
+  test("a server that has started is asked which migrations it lacks", async () => {
+    const { root, serverPath, reportPath, runtimeDir } = await makeSoloRoot("akan-app-solo-told-");
+    const toldPath = path.join(root, "told.txt");
+    await writeMigrationsOf(serverPath, toldPath);
+    await withSoloEnv({ AKAN_SOLO: undefined, AKAN_REPLICA: undefined }, async () => {
+      await new AkanApp(serverPath, { runtimeDir, port: 0 }).start();
+      expect(await toldBy(toldPath, 1)).toEqual(["0 true"]);
+      expect(await Bun.file(reportPath).exists()).toBe(true);
     });
   }, 10_000);
 

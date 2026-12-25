@@ -1705,6 +1705,7 @@ export type RateVerdict = {
 export declare class RawDocumentTable {
     readonly name: string;
     constructor(name: string, connection: () => AkanSqlClient, dialect: SqlDialect);
+    static namesIn(connection: AkanSqlClient, dialect: SqlDialect): Promise<string[]>;
     exists(): Promise<boolean>;
     find(filter?: RawFilter, options?: RawFindOptions): Promise<TransferRow[]>;
     count(filter?: RawFilter, options?: Omit<RawFindOptions, "limit">): Promise<number>;

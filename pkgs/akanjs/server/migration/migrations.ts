@@ -1,8 +1,10 @@
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { type DatabaseAdaptor, DatabaseAdaptorRole } from "akanjs/service";
+import { replicaIdxOf } from "../../common/replicaIdx";
 import type { AkanServer } from "../akanServer";
 import { AppInfo } from "../ops/appInfo";
+import { isDevHosted } from "../routing/devBuild";
 import { SelfExec } from "../selfExec";
 import type { DatabaseCopy } from "./databaseCopy";
 import {
@@ -14,6 +16,7 @@ import {
 import { MigrationError } from "./migrationError";
 import { MigrationLock } from "./migrationLock";
 import { type MigrationEntry, MigrationRunner } from "./migrationRunner";
+import { PendingNotice } from "./pendingNotice";
 
 /** The migrations one build carries, as the generated `server.ts` lists them. */
 export class Migrations {
@@ -32,6 +35,20 @@ export class Migrations {
       get: server.get.bind(server),
       buildId: AppInfo.build().buildId,
     });
+  }
+
+  /** One line in the log of a built server that has started. Never throws, and one replica says it for all of them. */
+  async tellPending(server: AkanServer) {
+    const speaks = (replicaIdxOf(process.env.AKAN_REPLICA_IDX) ?? 0) === 0;
+    //? A desktop app's user has no command line inside it to run the command on.
+    if (!this.entries.length || !speaks || isDevHosted() || SelfExec.carried) return;
+    const logger = new Logger("Migrations");
+    try {
+      const notice = await PendingNotice.of(this.runner(server), server.get(DatabaseAdaptorRole));
+      if (notice) logger.warn(notice);
+    } catch (error) {
+      logger.verbose(`Which migrations are applied could not be read: ${MigrationError.messageOf(error)}`);
+    }
   }
 
   /** Runs one action on `server`, which it opens and stops itself, and prints its result last. Returns the exit code. */
