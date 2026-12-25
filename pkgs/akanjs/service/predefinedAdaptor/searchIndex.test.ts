@@ -492,6 +492,29 @@ describe("SearchIndex reconcile", () => {
     db.run(`INSERT INTO "search_fts"("search_fts", rank) VALUES('integrity-check', 1)`);
   });
 
+  test("writes no row again that reads as before", async () => {
+    const index = await build();
+    for (const id of ["a1", "a2", "a3"]) insert(id, { headline: `Kenny ${id}` });
+    await index.suspend(searchTestDatabase as never);
+    insert("a4", { headline: "Imported" });
+    db.query(`UPDATE "${TABLE}" SET "_doc" = json_set("_doc", '$.headline', 'Changed') WHERE "id" = 'a2'`).run();
+    db.run(`CREATE TABLE "written" ("refId" TEXT)`);
+    for (const event of ["INSERT", "UPDATE"])
+      db.run(
+        `CREATE TRIGGER "seen_${event}" AFTER ${event} ON "search_doc" BEGIN INSERT INTO "written" VALUES (NEW."refId"); END`,
+      );
+
+    await index.resume(searchTestConstant as never, searchTestDatabase as never);
+
+    expect(db.query(`SELECT "refId" FROM "written" ORDER BY "refId"`).values().flat()).toEqual(["a2", "a4"]);
+    expect([mirror("a1")?.title, mirror("a2")?.title, mirror("a4")?.title]).toEqual([
+      "Kenny a1",
+      "Changed",
+      "Imported",
+    ]);
+    expect(matchIds('"changed"')).toEqual(["a2"]);
+  });
+
   test("stops the backfill when the claim is taken over mid-flight", async () => {
     const index = await build();
     await index.suspend(searchTestDatabase as never);

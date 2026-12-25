@@ -186,8 +186,8 @@ export class SearchIndex {
 
   /**
    * Writes every live row over what the mirror holds and takes out what no longer belongs, a stretch of ids at a time,
-   * so a search finds the rows all the while. `onChunk` reports whether this process still holds the claim; returns
-   * whether the whole table was covered.
+   * so a search finds the rows all the while. A row that reads as before is left alone. `onChunk` reports whether this
+   * process still holds the claim; returns whether the whole table was covered.
    */
   async reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>) {
     const conn = this.#owner.getConnection();
@@ -212,7 +212,7 @@ export class SearchIndex {
          SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
          FROM ${quoteIdent(ref)} AS NEW
          WHERE NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
-         ${SearchMirror.upsertTail(columns)}`,
+         ${SearchMirror.upsertTail(columns)} WHERE ${SearchMirror.outdated(columns)}`,
         bounds,
       );
       if (last === null) break;
