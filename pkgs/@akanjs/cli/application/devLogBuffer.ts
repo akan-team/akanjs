@@ -6,6 +6,7 @@ export interface DevLogLine {
   /** Which process inside the app wrote it: `host`, or `#<idx> <role>` for a forwarded replica. */
   source: string;
   kind: "stdout" | "stderr";
+  isError: boolean;
   text: string;
 }
 
@@ -30,6 +31,8 @@ export const plainTextOf = (lines: DevLogLine[], { withApp = false }: { withApp?
 // anything else is the host process's own stdio (dev host, gateway, RSC worker).
 export const HOST_SOURCE = "host";
 const childPrefix = /^\[child:(\d+) ([a-z-]+)\] \[(?:stdout|stderr)\] /;
+//? `[Name] #0 4242 - 12/25/2026, 10:11:12 AM   ERROR `, as `Logger.render` writes the first line of a record.
+const levelled = /^\[[^\]]*\] (?:#\d+ )?\d+ - \S+ \S+ [AP]M +([A-Z]+) /;
 export const sourceOf = (text: string): string => {
   const match = childPrefix.exec(text);
   return match ? `#${match[1]} ${match[2]}` : HOST_SOURCE;
@@ -44,6 +47,8 @@ export class DevLogBuffer {
   readonly #partial = new Map<string, string>();
   /** Insertion-ordered per app, so the rail lists replicas in the order they first spoke. */
   readonly #sources = new Map<string, Set<string>>();
+  /** Whether the record a source is in the middle of is an error: a stack's lines carry no level of their own. */
+  readonly #inError = new Map<string, boolean>();
   #seq = 0;
 
   constructor({ limit = DevLogBuffer.defaultLimit }: { limit?: number } = {}) {
@@ -84,7 +89,7 @@ export class DevLogBuffer {
     return this.#lines.filter((line) => {
       if (app !== null && line.app !== app) return false;
       if (source !== null && line.source !== source) return false;
-      if (errorsOnly && line.kind !== "stderr") return false;
+      if (errorsOnly && !line.isError) return false;
       if (needle && !stripAnsi(line.text).toLowerCase().includes(needle)) return false;
       return true;
     });
@@ -102,10 +107,25 @@ export class DevLogBuffer {
     const added = texts.map((text) => {
       const source = sourceOf(text);
       known.add(source);
-      return { seq: ++this.#seq, app, source, kind, text };
+      return {
+        seq: ++this.#seq,
+        app,
+        source,
+        kind,
+        isError: this.#isError(`${app}:${kind}:${source}`, kind, text),
+        text,
+      };
     });
     this.#lines.push(...added);
     if (this.#lines.length > this.#limit) this.#lines.splice(0, this.#lines.length - this.#limit);
     return added;
+  }
+
+  //? A replica writes its errors to stdout, so the stream alone tells only about a line that names no level.
+  #isError(key: string, kind: "stdout" | "stderr", text: string) {
+    const level = levelled.exec(stripAnsi(text).replace(childPrefix, ""))?.[1];
+    const isError = level ? level === "ERROR" : kind === "stderr" || (this.#inError.get(key) ?? false);
+    this.#inError.set(key, isError);
+    return isError;
   }
 }
