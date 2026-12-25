@@ -2186,7 +2186,7 @@ Hooks
 
   - hooks: Claude Code hooks that check every edit, merged into `.claude/settings.json`.
 
-[Cut here. 59 more lines and 1 code samples at /llms/pages/references/cli/agent.md]
+[Cut here. 58 more lines and 1 code samples at /llms/pages/references/cli/agent.md]
 
 ## Application
 
@@ -2259,7 +2259,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - release-ios, release-android: Build the app for an App Store or Play Store release.
 
-[Cut here. 357 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 358 more lines and 33 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -2330,7 +2330,7 @@ Does not connect
 
 **Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing.A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
 
-[Cut here. 86 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
+[Cut here. 88 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
 
 ## Code CLI
 
