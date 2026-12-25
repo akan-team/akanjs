@@ -1027,8 +1027,8 @@ void run();`}
               <li>
                 <Docs.CodeText>
                   {l.trans({
-                    en: "The server it names is `./api`, relative to where the document was read, so it holds behind any domain or path. A generator that does not resolve it needs its base URL set: `https://myapp.com/api`.",
-                    ko: "문서가 적는 서버 주소는 `./api`입니다. 문서를 읽은 위치를 기준으로 하므로 어떤 도메인이나 경로 뒤에서도 맞습니다. 이를 풀지 못하는 생성기에는 base URL을 `https://myapp.com/api`처럼 직접 넣으세요.",
+                    en: "It names the address you read it at, such as `https://myapp.com/api`, so a client made from it needs no base URL. Where a proxy does not pass on the host and the scheme, or the app does not declare the domain, it says `./api`, and some generators then need the address by hand.",
+                    ko: "문서에는 읽은 주소가 `https://myapp.com/api`처럼 그대로 적히므로, 만든 클라이언트에 base URL을 넣을 필요가 없습니다. 프록시가 host와 scheme을 전달하지 않거나 앱에 선언하지 않은 도메인이면 `./api`로 적히고, 생성기에 따라 주소를 직접 넣어야 합니다.",
                   })}
                 </Docs.CodeText>
               </li>

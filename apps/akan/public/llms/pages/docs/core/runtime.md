@@ -225,7 +225,7 @@ Akan can expose the HTTP query and mutation surface declared in signal files as 
 
 The document is at the root of the app, beside the API prefix: localhost:8282/openapi.json in local mode.
 
-The server it names is `./api`, relative to where the document was read, so it holds behind any domain or path. A generator that does not resolve it needs its base URL set: `https://myapp.com/api`.
+It names the address you read it at, such as `https://myapp.com/api`, so a client made from it needs no base URL. Where a proxy does not pass on the host and the scheme, or the app does not declare the domain, it says `./api`, and some generators then need the address by hand.
 
 A query argument declared `Any`, such as the `args` of a root list, is one string of JSON text: `JSON.stringify(value)`.
 
