@@ -17,17 +17,20 @@ export interface StorePurchaseOptions {
 export interface StoreSale {
   store: "apple" | "google";
   /**
-   * The store's own id of this purchase: under a unique index it is given out once. Google Play's is the purchase token,
-   * which a subscription keeps when it renews.
+   * One sale: under a unique index it is given out once. A restored purchase has the same one. A renewal has another in
+   * the App Store, and the same on Google Play, where it is the purchase token.
    */
   key: string;
-  /** The `key` of a subscription's first sale, which all its renewals repeat; its own `key` for any other sale. */
+  /** What all sales of one subscription share; the same as `key` for any other sale. */
   originalKey: string;
   productId: string;
   quantity: number;
   /** What `usePurchase` got as `accountId`; `null` when the purchase was made without one. */
   accountId: string | null;
-  /** `revoked` is what was paid back: a refund, or a subscription left early for a dearer one. */
+  /**
+   * `revoked` is what was paid back: a refund, or a subscription left early for a dearer one. An App Store receipt says
+   * what held when it was signed.
+   */
   state: "purchased" | "expired" | "revoked";
   purchasedAt: Dayjs;
   expiresAt: Dayjs | null;
@@ -78,11 +81,13 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
     const transaction = await AppleReceipt.read(receipt).catch((error: unknown) => refuse(String(error)));
     if (transaction.bundleId !== bundleId) return refuse(`it was bought in ${transaction.bundleId}`);
     const { transactionId, productId, quantity = 1, purchaseDate, expiresDate } = transaction;
+    //? Apple gives a restored purchase another `transactionId`; these two stay as they were when it was sold.
+    const originalKey = transaction.originalTransactionId ?? transactionId;
     const isPaidBack = !!transaction.revocationDate || !!transaction.isUpgraded;
     return {
       store: "apple",
-      key: transactionId,
-      originalKey: transaction.originalTransactionId ?? transactionId,
+      key: expiresDate ? `${originalKey}:${transaction.webOrderLineItemId ?? expiresDate}` : originalKey,
+      originalKey,
       productId,
       quantity,
       accountId: transaction.appAccountToken ? StoreAccountId.fromUuid(transaction.appAccountToken) : null,

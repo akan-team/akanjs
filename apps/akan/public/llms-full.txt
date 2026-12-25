@@ -6762,9 +6762,9 @@ Name your app as each store knows it in `env.server.*`, and leave out a store yo
 
 Field
 
-- key: The store's own id of this sale. Keep it once, and nothing is given out twice.
+- key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
 
-- originalKey: The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.
+- originalKey: One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.
 
 - productId, quantity: What was sold, and how many.
 
