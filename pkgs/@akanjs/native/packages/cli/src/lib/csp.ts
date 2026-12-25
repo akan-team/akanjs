@@ -125,7 +125,7 @@ export function appCsp(asked: CspDirectives = {}, plainOrigins: readonly string[
   return policy;
 }
 
-/** The http(s) servers a page under this policy may fetch from, as the URL patterns of a plugin's scope. */
+/** @internal The http(s) servers a page under this policy may fetch from, as the URL patterns of a plugin's scope. */
 export function connectUrls(config: CspConfig | undefined): string[] {
   if (config === undefined) return ["https://*:*", "http://*:*"];
   const policy = toMap(config);

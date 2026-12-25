@@ -1,3 +1,4 @@
+/** @internal */
 export interface SharedText {
   text?: string;
   url?: string;
@@ -10,6 +11,8 @@ const ENDS_A_SENTENCE = /[.,;:!"'>]$/;
 /**
  * Apps share a page as its address, alone or after a title, in one text. Only a link nothing follows is told apart, so
  * a text about several links stays as it was written. test/vectors/shared-text.json holds the cases.
+ *
+ * @internal
  */
 export const splitSharedText = (shared: string): SharedText => {
   const text = shared.trim();
