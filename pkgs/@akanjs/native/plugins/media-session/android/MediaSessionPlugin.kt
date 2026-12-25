@@ -46,7 +46,7 @@ class MediaSessionPlugin(private val context: AkanNativePluginContext) : MediaSe
         if (!args.playing && session == null) return reply.resolve()
         state = args
         val shown = session ?: open()
-        artwork.load(args.artwork) { state?.let { now -> session?.let { show(it, now) } } }
+        artwork.load(args.artwork) { state?.let { now -> session?.let { runCatching { show(it, now) }.onFailure { end() } } } }
         main.removeCallbacks(idle)
         if (args.playing) watchHeadphones() else {
             forgetHeadphones()
