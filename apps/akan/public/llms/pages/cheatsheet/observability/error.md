@@ -376,7 +376,7 @@ A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https:/
 
 That page also reports, once, an earlier run that ended badly: a native crash, an Android app that stopped answering, or a page process that ended in front. It names the version that ended and its frames, never the exception's message. The release's `symbols` folder turns them into files and lines. Declare crash data in the store forms and `native.ios.privacy`.
 
-Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun, whatever `setClientReport` says. Akan turns it off on macOS; on Windows it goes out unless `DO_NOT_TRACK=1` was set before the app started.
+Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun, whatever `setClientReport` says. Akan turns it off on macOS and for the server an app carries; a Windows app still sends it unless `BUN_ENABLE_CRASH_REPORTING=0` was set before it started.
 
 - sampleRate (number, default 1): The share of page views, from 0 to 1, that send their errors, drawn from each page view's request id.
 

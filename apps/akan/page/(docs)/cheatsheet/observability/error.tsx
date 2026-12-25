@@ -2,7 +2,6 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
-import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -301,8 +300,6 @@ export default page()
         }),
       },
     ];
-
-    const bunSwitch = "https://bun.com/docs/runtime/environment-variables#configuring-bun";
 
     const clientSettingItems = [
       {
@@ -1269,23 +1266,18 @@ export const option = new AkanOption<ModulesOptions>()
                 en: (
                   <span>
                     Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun,
-                    whatever <code>setClientReport</code> says. Akan turns it off on macOS; on Windows it goes out
-                    unless{" "}
-                    <Link href={bunSwitch} target="_blank" className="underline">
-                      <code>DO_NOT_TRACK=1</code>
-                    </Link>{" "}
-                    was set before the app started.
+                    whatever <code>setClientReport</code> says. Akan turns it off on macOS and for the server an app
+                    carries; a Windows app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started.
                   </span>
                 ),
                 ko: (
                   <span>
                     데스크톱 앱을 실행하는 Bun에는 자체 크래시 리포트가 따로 있습니다. <code>setClientReport</code>와
-                    상관없이 Bun 개발팀에 Bun에 대해 알리는 보고입니다. Akan은 macOS에서 이를 끕니다. Windows에서는 앱을
-                    시작하기 전에{" "}
-                    <Link href={bunSwitch} target="_blank" className="underline">
-                      <code>DO_NOT_TRACK=1</code>
-                    </Link>
-                    을 설정해 두지 않으면 전송됩니다.
+                    상관없이 Bun 개발팀에 Bun에 대해 알리는 보고입니다. Akan은 macOS에서, 그리고 앱에 함께 싣는 서버에서
+                    이를 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다.
                   </span>
                 ),
               })}
