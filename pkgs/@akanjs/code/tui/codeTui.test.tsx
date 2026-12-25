@@ -1148,6 +1148,7 @@ describe("the checkpoints of a session", () => {
     const root = mkdtempSync(path.join(tmpdir(), "akan-tui-undo-"));
     writeFileSync(path.join(root, "agent.ts"), "1\n");
     writeFileSync(path.join(root, "mine.ts"), "1\n");
+    writeFileSync(path.join(root, "both.ts"), "1\n");
     return root;
   };
 
@@ -1159,6 +1160,8 @@ describe("the checkpoints of a session", () => {
       await harness.ready();
       const edited = Promise.withResolvers<void>();
       harness.agent.tool = () => {
+        writeFileSync(path.join(root, "both.ts"), "2\n");
+        harness.agent.write(path.join(root, "both.ts"), "3\n");
         harness.agent.write(path.join(root, "agent.ts"), "2\n");
         edited.resolve();
       };
@@ -1172,10 +1175,11 @@ describe("the checkpoints of a session", () => {
       await harness.press("\r");
       await harness.drawn("restored: agent.ts", 10_000);
       await harness.drawn("left alone, changed by you or another program: mine.ts, mine_new.ts");
-      expect(["agent.ts", "mine.ts", "mine_new.ts"].map(read)).toEqual(["1\n", "2\n", "2\n"]);
+      await harness.drawn("put back as you or another program left it: both.ts");
+      expect(["agent.ts", "mine.ts", "mine_new.ts", "both.ts"].map(read)).toEqual(["1\n", "2\n", "2\n", "2\n"]);
       await harness.press("/undo all");
       await harness.press("\r");
-      await harness.drawn("restored: mine.ts", 10_000);
+      await harness.drawn("restored: both.ts, mine.ts", 10_000);
       await harness.drawn("removed: mine_new.ts");
       expect(read("mine.ts")).toBe("1\n");
       harness.tui.close();
@@ -1216,7 +1220,7 @@ describe("the checkpoints of a session", () => {
       await refused("/rewind snap-1", "a background task still runs");
       harness.agent.tasks.length = 0;
       const checked = Promise.withResolvers<void>();
-      const check = harness.agent.changes.during(() => checked.promise);
+      const check = harness.agent.changes.duringCheck(() => checked.promise);
       await refused("/undo", "the check after the turn still runs");
       expect(readFileSync(path.join(root, "agent.ts"), "utf8")).toBe("2\n");
       checked.resolve();

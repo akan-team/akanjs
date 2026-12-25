@@ -6,7 +6,7 @@ export interface CodeSnapshotGitRun {
   workspace?: boolean;
   /** The workspace's object folder, for a command that reads: one that writes would touch the files in it. */
   objects?: string;
-  stdin?: string;
+  stdin?: string | Uint8Array<ArrayBuffer>;
 }
 
 export type CodeSnapshotGit = (args: string[], run?: CodeSnapshotGitRun) => Promise<{ ok: boolean; stdout: string }>;
