@@ -29,11 +29,17 @@
             },
             { "pc": 7680, "file": "/data/app/~~x==/com.example.shop-1/base.apk!libscan.so" },
             { "pc": 7680, "file": "<anonymous:7b3c2d1000>" },
-            { "pc": 3735928559, "file": "<unknown>" }
+            { "pc": 3735928559, "file": "<unknown>" },
+            {
+              "pc": 33578572,
+              "function": "com.example.shop.Scan.run",
+              "offset": 340,
+              "file": "/memfd:jit-cache (deleted)"
+            }
           ]
         }
       ],
-      "frames": "at libscan.so 0x66668 (decode_frame+24) (BuildId: 9f3c)\nat base.apk!libscan.so 0x1e00\nat ?\nat ?"
+      "frames": "at libscan.so 0x66668 (decode_frame+24) (BuildId: 9f3c)\nat base.apk!libscan.so 0x1e00\nat ?\nat ?\nat ? (com.example.shop.Scan.run+340)"
     },
     { "tid": 1, "signal": "SIGABRT", "threads": [], "frames": "" }
   ],
