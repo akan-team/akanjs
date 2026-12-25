@@ -23,6 +23,7 @@ mod navigation;
 mod overlay;
 mod page_menu;
 mod placement;
+mod print_args;
 mod routes;
 #[cfg(test)]
 mod vectors;
@@ -41,6 +42,8 @@ mod kiosk;
 mod page_cursor;
 #[cfg(target_os = "macos")]
 mod panels;
+#[cfg(target_os = "macos")]
+mod print;
 mod dialog_args;
 mod accelerator;
 // Menu trees, roles and dock arguments of the Windows and Linux shells (unit tested everywhere).
@@ -2408,10 +2411,10 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.* and autostart.* answer later, from completion
-        // handlers or a thread (notify.rs, camera.rs, panels.rs, autostart.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.* and autostart.* answer later, from completion
+        // handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || keychain::shell_op(id, &json) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || keychain::shell_op(id, &json) {
           return;
         }
         #[cfg(target_os = "windows")]

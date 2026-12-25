@@ -59,6 +59,7 @@ import {
   type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
+import { checkPrint } from "./selftest-print.ts";
 
 interface Result {
   name: string;
@@ -1529,6 +1530,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(Number.isFinite(c.x) && Number.isFinite(c.y), "cursor");
     return `${ds.length} display(s), cursor on ${displayAt(c, ds)?.name}`;
   });
+  await check("print", checkPrint);
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
       assert(isAkanNativeError(await rejects(volume.getVolume()), "UNSUPPORTED"), "expected UNSUPPORTED");

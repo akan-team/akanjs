@@ -70,6 +70,7 @@
     "./client/native/network": "./client/native/network.ts",
     "./client/native/opener": "./client/native/opener.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
+    "./client/native/print": "./client/native/print.ts",
     "./client/native/push": "./client/native/push.ts",
     "./client/native/screen": "./client/native/screen.ts",
     "./client/native/screen-orientation": "./client/native/screen-orientation.ts",
