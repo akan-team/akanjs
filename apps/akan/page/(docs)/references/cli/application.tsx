@@ -390,6 +390,14 @@ export default page()
               ko: "빌드된 서버가 읽는 비밀 환경변수를 나열하거나, 배포에 넣을 파일로 씁니다.",
             }),
           },
+          {
+            name: ["locale-status", "export-locale"],
+            href: ["#locale-status", "#export-locale"],
+            desc: l.trans({
+              en: "Count the texts each language has, and write the ones it lacks to be translated.",
+              ko: "언어마다 문구가 몇 개 있는지 세고, 없는 문구를 번역하도록 써 줍니다.",
+            }),
+          },
         ],
       },
       {
@@ -1831,6 +1839,44 @@ akan build myapp --raise-budget`,
         examples: `akan secret-env myapp --env main
 akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
 akan secret-env myapp --env main --format dotenv --out local/myapp-main.env`,
+      },
+      {
+        name: "locale-status",
+        signature: "akan locale-status <app>",
+        desc: l.trans({
+          en: "Print, for each language of `i18n.locales`, how many of the app's texts it has, and how many of the descriptions of its API. The framework's and the libraries' texts count with the app's.",
+          ko: "`i18n.locales`의 언어마다 앱의 문구가 몇 개 있는지, API 설명은 몇 개 있는지 출력합니다. 프레임워크와 라이브러리의 문구도 함께 셉니다.",
+        }),
+        examples: "akan locale-status myapp",
+      },
+      {
+        name: "export-locale",
+        signature: "akan export-locale <app> --lang <lang> [--screens <boolean>]",
+        desc: l.trans({
+          en: "Print the texts a language lacks as JSON, each in the words shown in its place. Translate the values and merge them into `lib/__locale/<lang>.json`.",
+          ko: "한 언어에 없는 문구를 JSON으로 출력하며, 값은 그 자리에 지금 보이는 문구입니다. 값을 번역해 `lib/__locale/<lang>.json`에 합칩니다.",
+        }),
+        options: [
+          {
+            name: "--lang",
+            type: "String",
+            desc: l.trans({
+              en: "The language, one of `i18n.locales`.",
+              ko: "언어입니다. `i18n.locales` 중 하나여야 합니다.",
+            }),
+          },
+          {
+            name: "--screens",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Leave out the descriptions of the API, which an MCP client and the API explorer read.",
+              ko: "MCP 클라이언트와 API 탐색기가 읽는 API 설명은 뺍니다.",
+            }),
+          },
+        ],
+        examples: `akan export-locale myapp --lang ja > ja.json
+akan export-locale myapp --lang ja --screens`,
       },
       {
         name: "start-ios",

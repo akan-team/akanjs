@@ -207,6 +207,17 @@ describe("DictionaryAssetBuilder", () => {
     expect(ko.default).toEqual(allDictionary.ko);
   });
 
+  test("a text the default locale borrowed keeps the language it counts in", async () => {
+    const lent = { t: "{n, plural, one {# item} other {# items}}", "@lang": "en" };
+    const { app, artifactDir } = await makeApp(dictSourceOf({ ja: { app: { lent } }, ko: {} }));
+    const assets = await new DictionaryAssetBuilder(app, artifactDir).build({
+      defaultLocale: "ja",
+      locales: ["ja", "ko"],
+    });
+    const ko = (await import(path.join(artifactDir, assets.ko.relPath))) as { default: object };
+    expect(ko.default).toEqual({ app: { lent } });
+  });
+
   test("names a module by its content, so a rebuild of the same dictionary keeps the URL", async () => {
     const { app, artifactDir } = await makeApp(dictSourceOf(allDictionary));
     const i18n = { defaultLocale: "en", locales: ["en", "ko"] };

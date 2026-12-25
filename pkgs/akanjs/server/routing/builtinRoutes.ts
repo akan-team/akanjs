@@ -1,6 +1,5 @@
 import { getEnv } from "akanjs/base";
-import type { Logger } from "akanjs/common";
-import { DictionaryLookup, DictionaryRegistry } from "akanjs/dictionary";
+import { DictionaryLookup } from "akanjs/dictionary";
 import { addressOpenApiDocument, createOpenApiDocument } from "../../signal/openapi";
 import { FetchSerializer } from "../../signal/serializer";
 import type { AkanServer } from "../akanServer";
@@ -48,7 +47,6 @@ interface BuiltinRoutesProps {
 
 export class BuiltinRoutes {
   readonly #owner: BuiltinRoutesOwner;
-  readonly #logger: Logger;
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
   readonly #listener: ServerListener;
@@ -60,7 +58,6 @@ export class BuiltinRoutes {
 
   constructor({ owner, di, solo, listener, metrics, logging }: BuiltinRoutesProps) {
     this.#owner = owner;
-    this.#logger = owner.logger;
     this.#di = di;
     this.#solo = solo;
     this.#listener = listener;
@@ -126,7 +123,6 @@ export class BuiltinRoutes {
       : {};
     // Built at boot, not on the first agent request, so what MCP published or refused is in this process's boot log.
     mcpRouter?.report();
-    this.#reportLocaleCoverage();
     // Registered only when the gate passes, so outside `local` the paths 404 via the SSR catch-all, not "forbidden".
     const devtoolsRoutes = new DevtoolsRouter({
       di: this.#di,
@@ -148,17 +144,6 @@ export class BuiltinRoutes {
       ...ScriptPolicyReport.routes((pathname) => webRouter?.routeIdOf(pathname)),
       ...McpAppFrame.routes(),
     };
-  }
-
-  // A lib's dictionaries fix their own locales, so an app's extra locale silently falls back to the default one.
-  #reportLocaleCoverage() {
-    for (const { locale, missing, total } of DictionaryRegistry.getLocaleGaps()) {
-      const listed = missing.slice(0, 10).join(", ");
-      const rest = missing.length > 10 ? `, and ${missing.length - 10} more` : "";
-      this.#logger.warn(
-        `Locale "${locale}" is configured but ${missing.length}/${total} dictionaries do not declare it, so their keys fall back to the default locale: ${listed}${rest}`,
-      );
-    }
   }
 
   //* Loaded only when the key is set, as the gateway does, so a server without an ops channel holds no snapshot code.
