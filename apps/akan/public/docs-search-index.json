@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T08:25:54.408Z",
+  "generatedAt": "2026-12-25T09:13:38.109Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -7548,11 +7548,18 @@
             "en": "Work Without a Window",
             "ko": "창 없이 하는 일"
           }
+        },
+        {
+          "id": "background-schedule",
+          "title": {
+            "en": "On a Schedule",
+            "ko": "정해진 간격으로"
+          }
         }
       ],
       "body": {
-        "en": "Background Native Sound Files Work Without a Window",
-        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일"
+        "en": "Background Native Sound Files Work Without a Window On a Schedule",
+        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일 정해진 간격으로"
       }
     },
     {

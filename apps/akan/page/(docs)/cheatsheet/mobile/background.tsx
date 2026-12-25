@@ -549,15 +549,20 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong><code>every</code> is the least time between two runs.</strong> The phone picks the moment. iOS goes by how often the app
-                      is used, and an app nobody opens may wait for days. For an exact time, use a local notification or a
-                      push.
+                      <strong>
+                        <code>every</code> is the least time between two runs.
+                      </strong>{" "}
+                      The phone picks the moment. iOS goes by how often the app is used, and an app nobody opens may
+                      wait for days. For an exact time, use a local notification or a push.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong><code>every</code>는 두 실행 사이의 최소 간격입니다.</strong> 실행할 순간은 휴대폰이 고릅니다. iOS는 앱을 얼마나 자주 쓰는지를 보며, 열지 않는
-                      앱은 며칠을 기다릴 수도 있습니다. 정확한 시각이 필요하면 로컬 알림이나 푸시를 씁니다.
+                      <strong>
+                        <code>every</code>는 두 실행 사이의 최소 간격입니다.
+                      </strong>{" "}
+                      실행할 순간은 휴대폰이 고릅니다. iOS는 앱을 얼마나 자주 쓰는지를 보며, 열지 않는 앱은 며칠을
+                      기다릴 수도 있습니다. 정확한 시각이 필요하면 로컬 알림이나 푸시를 씁니다.
                     </span>
                   ),
                 })}
@@ -566,14 +571,20 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong><code>charging: true</code> waits for a charger</strong> on a phone, usually at night, and gets five minutes instead of
-                      25 seconds. A network is there on Android, and on iOS for these.
+                      <strong>
+                        <code>charging: true</code> waits for a charger
+                      </strong>{" "}
+                      on a phone, usually at night, and gets five minutes instead of 25 seconds. A network is there on
+                      Android, and on iOS for these.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong><code>charging: true</code>는 휴대폰이 충전 중일 때</strong> 실행됩니다. 대개 밤이며, 25초 대신 5분을 씁니다. Android에서는 네트워크가 있을 때 실행되고, iOS에서는
-                      이 핸들러만 그렇습니다.
+                      <strong>
+                        <code>charging: true</code>는 휴대폰이 충전 중일 때
+                      </strong>{" "}
+                      실행됩니다. 대개 밤이며, 25초 대신 5분을 씁니다. Android에서는 네트워크가 있을 때 실행되고,
+                      iOS에서는 이 핸들러만 그렇습니다.
                     </span>
                   ),
                 })}
@@ -582,16 +593,16 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A desktop app keeps time while it runs.</strong> What it missed runs once after the next start. With{" "}
-                      <code>desktop: {"{ quitOnLastWindowClosed: false }"}</code> it goes on after its window is closed;
-                      give Windows and Linux a tray icon to bring it back with.
+                      <strong>A desktop app keeps time while it runs.</strong> What it missed runs once after the next
+                      start. With <code>desktop: {"{ quitOnLastWindowClosed: false }"}</code> it goes on after its
+                      window is closed; give Windows and Linux a tray icon to bring it back with.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>데스크톱 앱은 켜져 있는 동안 시간을 지킵니다.</strong> 놓친 것은 다음에 켤 때 한 번 실행합니다.{" "}
-                      <code>desktop: {"{ quitOnLastWindowClosed: false }"}</code>이면 창을 닫아도 계속 돌며, Windows와
-                      Linux에는 다시 여는 트레이 아이콘을 둡니다.
+                      <strong>데스크톱 앱은 켜져 있는 동안 시간을 지킵니다.</strong> 놓친 것은 다음에 켤 때 한 번
+                      실행합니다. <code>desktop: {"{ quitOnLastWindowClosed: false }"}</code>이면 창을 닫아도 계속 돌며,
+                      Windows와 Linux에는 다시 여는 트레이 아이콘을 둡니다.
                     </span>
                   ),
                 })}
@@ -600,13 +611,15 @@ export default background({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The build reads the names and times as they are written,</strong> so write them out. An update over the air may
-                      change them. <code>background.run("schedule", "readAhead")</code> tries one in a debug build.
+                      <strong>The build reads the names and times as they are written,</strong> so write them out. An
+                      update over the air may change them. <code>background.run("schedule", "readAhead")</code> tries
+                      one in a debug build.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>빌드가 이름과 간격을 적힌 그대로 읽습니다.</strong> 변수로 넘기지 말고 직접 적습니다. OTA 업데이트로 바꿀 수 있습니다. 디버그 빌드에서는{" "}
+                      <strong>빌드가 이름과 간격을 적힌 그대로 읽습니다.</strong> 변수로 넘기지 말고 직접 적습니다. OTA
+                      업데이트로 바꿀 수 있습니다. 디버그 빌드에서는{" "}
                       <code>background.run("schedule", "readAhead")</code>로 시험합니다.
                     </span>
                   ),
