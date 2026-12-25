@@ -39,7 +39,10 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "Excalidraw image upload is not configured.",
       "Excalidraw 이미지 업로드가 설정되지 않았습니다.",
     ],
-    tooManyFiles: ["You can attach up to {maxFiles} files.", "최대 {maxFiles}개의 파일을 첨부할 수 있습니다."],
+    tooManyFiles: [
+      "You can attach up to {maxFiles, plural, one {# file} other {# files}}.",
+      "최대 {maxFiles}개의 파일을 첨부할 수 있습니다.",
+    ],
     fileTooLarge: [
       "File is too large. Maximum size is {maxSize}MB.",
       "파일이 너무 큽니다. 최대 크기는 {maxSize}MB입니다.",

@@ -1645,7 +1645,7 @@ More in akanjs/common
 
 - isThenable: Tells whether a value can be awaited.
 
-- interpolateTranslation: Fills `{name}` placeholders and leaves one whose value is missing as written. — Example: `interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"`
+- interpolateTranslation: Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is. — Example: `interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"`
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
@@ -3786,7 +3786,7 @@ Model Dictionary Pattern
 
 A database module uses `modelDictionary`. The stage order is fixed, and a stage with nothing to label is still written, empty, so every dictionary reads the same way.
 
-[Cut here. 103 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
+[Cut here. 104 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
 
 ## model.document.ts
 

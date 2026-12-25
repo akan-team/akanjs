@@ -1,0 +1,71 @@
+import { describe, expect, test } from "bun:test";
+import path from "node:path";
+import { tempDirs, writeText } from "../test/testHelpers";
+import { DictionaryTexts } from "./dictionaryTexts";
+
+const tempRoot = tempDirs("akan-dictionary-texts-");
+
+const textsOf = (texts: { [key: string]: [en: string, ko: string] }) =>
+  new DictionaryTexts(
+    Object.fromEntries(
+      ["en", "ko"].map((lang, idx) => [
+        lang,
+        { task: Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, { t: text[idx] }])) },
+      ]),
+    ),
+  );
+
+describe("DictionaryTexts", () => {
+  test("has nothing to say of texts that fit together", () => {
+    const texts = textsOf({
+      left: ["{n, plural, one {# task of {name}} other {# tasks of {name}}}", "{name}의 작업 {n}개"],
+      shown: ["Pass { duringRender: true } or { id, name }", "{ duringRender: true }나 { id, name }"],
+      price: ["{ price } won", "{price, number}원"],
+    });
+    expect(texts.warning()).toBeNull();
+  });
+
+  test("names a placeholder one language lacks and one that cannot be read", () => {
+    const texts = textsOf({
+      left: ["{n, plural, one {# task}}", "작업 {count}개"],
+      due: ["Due {at, date, short}", "마감 {at}"],
+      nested: ["{n, plural, other {{m, plural, one {#}} of #}}", "{m}/{n}"],
+    });
+    expect(texts.warning()?.split("\n")).toEqual([
+      "Check these dictionary texts:",
+      '  task.left (en): "{n, plural, one {# task}" cannot be read, so it is shown as written',
+      "  task.left (en): no {count}, which another language of it has",
+      "  task.left (ko): no {n}, which another language of it has",
+      '  task.due (en): "{at, date, short}" cannot be read, so it is shown as written',
+      '  task.nested (en): "{m, plural, one {#}" cannot be read, so it is shown as written',
+    ]);
+  });
+
+  test("lists ten and counts the rest", () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 13 }, (_, idx) => [`t${idx}`, ["{n}", ""] as [string, string]]),
+    );
+    const lines = textsOf(many).warning()?.split("\n") ?? [];
+    expect(lines).toHaveLength(12);
+    expect(lines.at(-1)).toBe("  … and 3 more");
+  });
+
+  test("reads the generated dictionary, whatever its modules print, and nothing where it does not load", async () => {
+    const root = await tempRoot();
+    const app = path.join(root, "apps/demo");
+    expect(await DictionaryTexts.read(app, root)).toBeNull();
+    const dictionary = {
+      en: { task: { left: { t: "{n} left", desc: { t: "{x}" } } } },
+      ko: { task: { left: { t: "남음", desc: { t: "y" } } } },
+    };
+    await writeText(
+      path.join(app, "lib/dict.ts"),
+      `console.log("loading");\nexport const getAllDictionary = () => (${JSON.stringify(dictionary)});\n`,
+    );
+    expect((await DictionaryTexts.read(app, root))?.warning()).toBe(
+      "Check these dictionary texts:\n  task.left (ko): no {n}, which another language of it has",
+    );
+    await writeText(path.join(app, "lib/dict.ts"), 'throw new Error("half written");\n');
+    expect(await DictionaryTexts.read(app, root)).toBeNull();
+  });
+});

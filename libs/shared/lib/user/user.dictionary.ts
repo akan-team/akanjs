@@ -652,7 +652,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     userNotPrepare: ["User is not in prepare status", "유저가 준비 상태가 아닙니다"],
     noAccountId: ["No account ID", "계정 아이디가 없습니다"],
     accountIdAlreadyExists: ["AccountId already exists", "이미 존재하는 아이디입니다"],
-    resignupNotAvailable: ["Retry after {days} days", "{days}일 후에 다시 시도해주세요"],
+    resignupNotAvailable: ["Retry after {days, plural, one {# day} other {# days}}", "{days}일 후에 다시 시도해주세요"],
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
     signupAccountIdNotEmail: ["Sign up with an email address", "이메일 주소로 가입해야 합니다."],
