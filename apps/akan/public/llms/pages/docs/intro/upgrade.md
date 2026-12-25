@@ -203,6 +203,8 @@ Instead
 
 - SQLITE_BUSY, CONNECTION_CLOSED, ECONNREFUSED: `DatabaseUnavailableError.is(error, "databaseLocked" | "databaseUnreachable")`. The error of the driver is its `cause`.
 
+- SQLITE_CONSTRAINT_UNIQUE, 23505: `AkanError.is(error, "duplicateKey")`. A `DuplicateKeyError` names its `index` and `fields`, never the value.
+
 - PostgresDatabase.getConnection().client: The connection's `execute` and `prepare`. The server keeps one postgres.js instance per connection.
 
 - SolidQueue.claimJob, SqliteDatabase.vacuum: Both answer a promise now: `await` them.
