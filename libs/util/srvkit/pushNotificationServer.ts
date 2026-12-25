@@ -260,11 +260,9 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
   async sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
     const message = PushNotificationServer.clipped(fullMessage);
     const { webIcon, webBadge } = this;
-    const origin = this.#webOrigin();
-    const apnsMessage = PushNotificationServer.resolveMessage(message, origin);
     return await this.#sendAll(targets, {
-      fcm: () => PushNotificationServer.buildFcmPayload(message, { origin, webIcon, webBadge }),
-      apns: (client, token) => client.send(token, apnsMessage),
+      fcm: () => PushNotificationServer.buildFcmPayload(message, { origin: this.#webOrigin(), webIcon, webBadge }),
+      apns: (client, token) => client.send(token, PushNotificationServer.resolveMessage(message, this.#webOrigin())),
       tag: message.tag,
     });
   }

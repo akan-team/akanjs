@@ -23,7 +23,8 @@ import org.json.JSONObject
 
 /**
  * The places the app watches, as proximity alerts of the system: no Google library, and an alert for each. They are gone
- * after a restart of the phone or an update of the app, and are set anew then. Main thread.
+ * after a restart of the phone or an update of the app, and do not come along to a new phone: they are set anew then.
+ * Main thread.
  */
 object PlaceCenter : AccountKeeper {
     private const val KIND = "place"
@@ -36,12 +37,13 @@ object PlaceCenter : AccountKeeper {
     fun launched(context: Context) {
         app = context
         AccountOwner.keeps(this)
-        Handler(Looper.getMainLooper()).post {
-            if (!PlacePermission.isAlways(app)) return@post
-            val lost = watched().filter { !isSet(it.place.id) }
-            for (one in lost) watch(one.place)
-            if (lost.any { it.inside }) lookAround()
-        }
+        Handler(Looper.getMainLooper()).post { if (PlacePermission.isAlways(app)) watchLost() }
+    }
+
+    private fun watchLost() {
+        val lost = watched().filter { !isSet(it.place.id) }
+        for (one in lost) watch(one.place)
+        if (lost.any { it.inside }) lookAround()
     }
 
     private val store get() = app.getSharedPreferences("akan-native.places", Context.MODE_PRIVATE)
@@ -63,12 +65,12 @@ object PlaceCenter : AccountKeeper {
             manager?.removeProximityAlert(alert(gone))
         }
         for (place in places) {
-            val same = old[place.id]?.place == place
             // A new alert does not know that the phone is inside, and would not tell that it leaves.
-            if (same && isSet(place.id)) continue
-            if (!same) save(place, inside = false)
+            if (old[place.id]?.place == place) continue
+            save(place, inside = false)
             watch(place)
         }
+        watchLost()
     }
 
     /** Nothing: what no handler took of them waits with the hidden page. */
@@ -80,7 +82,7 @@ object PlaceCenter : AccountKeeper {
 
     private fun isSet(id: String) = PendingIntent.getBroadcast(app, 0, intent(id), flags or PendingIntent.FLAG_NO_CREATE) != null
 
-    /** Tells of the places the phone left while no alert was set: it was off. */
+    /** Tells of the places the phone left while no alert was set: it was off, or is another phone now. */
     @SuppressLint("MissingPermission") // the caller looked
     private fun lookAround() {
         if (Build.VERSION.SDK_INT < 30) return

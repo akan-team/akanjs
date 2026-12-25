@@ -1077,6 +1077,26 @@ await st.do.signoutUser();`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>The token says who somebody is:</strong> its claims with an <code>id</code>,{" "}
+                      <code>sub</code> and <code>userId</code>, or <code>self</code> alone. Another plan is the same
+                      person. Another workspace <code>id</code> is not, and neither is another account on a server the
+                      app moves to: what waited goes.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>누구인지는 토큰으로 압니다.</strong> <code>id</code>가 있는 클레임과 <code>sub</code>,{" "}
+                      <code>userId</code>를 보고, <code>self</code>가 있으면 그것만 봅니다. 요금제가 바뀌어도 같은
+                      사람입니다. 워크스페이스 <code>id</code>가 바뀌거나 다른 서버로 옮겨 계정이 달라지면 다른 사람으로
+                      보고, 기다리던 것을 지웁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>What came while nobody was signed in</strong> goes to whoever signs in next.
                     </span>
                   ),
