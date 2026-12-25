@@ -47,7 +47,10 @@ export interface PositionOptions {
    * it only gets a fix another request produced recently, or times out.
    */
   enableHighAccuracy?: boolean;
-  /** Give up after this many ms with NOT_FOUND, counted after the permission prompt. Default 30000; Android ends a single request after 30 s. */
+  /**
+   * Give up after this many ms with NOT_FOUND, counted after the permission prompt. Default 30000; Android ends a single
+   * request after 30 s. On Windows the prompt has 30 s of its own, whatever is given here.
+   */
   timeout?: number;
   /** Accept a cached fix up to this many ms old. Default 0 (always a new fix). */
   maximumAge?: number;
