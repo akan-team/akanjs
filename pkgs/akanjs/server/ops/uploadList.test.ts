@@ -144,7 +144,8 @@ describe("ops uploads", () => {
     });
   });
 
-  test("prints no escape sequence out of a file's name", async () => {
+  //? Windows takes no control character in a file's name.
+  test.skipIf(process.platform === "win32")("prints no escape sequence out of a file's name", async () => {
     const file = scene.upload("public", "red\u001b[31m.jpg", "x");
     const { manifestPath } = await snapshot("s1", "--uploads");
     rmSync(file);
