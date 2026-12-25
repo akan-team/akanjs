@@ -15,7 +15,7 @@
     "/:lang/lab/overlays": 243,
     "/:lang/lab/skin": 232,
     "/:lang/lab/status": 244,
-    "/:lang/lab/surfaces": 220,
+    "/:lang/lab/surfaces": 221,
     "/:lang/lab/tokens": 220,
     "/:lang/memo": 235,
     "/:lang/memo/:memoId": 218,
