@@ -102,6 +102,7 @@ export {
   type DocPathErrorCode,
   type DocSlot,
   type MigrationAction,
+  type MigrationAddedRows,
   type MigrationApplyResult,
   type MigrationArgs,
   type MigrationChange,

@@ -675,17 +675,17 @@ akan migrate koyo rollback 202610211000_orderToppings`}
                   en: (
                     <span>
                       <strong>Going back to an older release takes the data back too.</strong> That release reads
-                      migrated rows as empty. Its <code>list</code> names what it does not carry, also when that was
-                      applied only in part, and <code>rollback</code> works there without the file. Rows the newer
-                      release added keep the new shape.
+                      migrated rows as empty. Its <code>list</code> names what it does not carry, also when applied only
+                      in part, and <code>rollback</code> works there without the file. Rows the newer release added keep
+                      the new shape; the rollback counts them and names the <code>createdAt</code> they begin at.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>이전 릴리스로 돌아가면 데이터도 되돌립니다.</strong> 이전 릴리스는 마이그레이션된 행을 빈
                       값으로 읽습니다. 그 릴리스의 <code>list</code>가 자기에게 없는 마이그레이션을 일부만 적용된 것까지
-                      알려 주고, <code>rollback</code>은 파일 없이도 됩니다. 새 릴리스가 추가한 행은 새 모양으로
-                      남습니다.
+                      알려 주고, <code>rollback</code>은 파일 없이도 됩니다. 새 릴리스가 추가한 행은 새 모양으로 남으며,
+                      되돌리기가 그 수와 어느 <code>createdAt</code>부터인지 알려 줍니다.
                     </span>
                   ),
                 })}

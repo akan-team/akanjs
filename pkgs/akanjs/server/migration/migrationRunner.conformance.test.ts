@@ -495,6 +495,66 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.count({ title: { $ne: null } })).toBe(25);
     });
 
+    test("a rollback counts the rows the app added since the migration began, which keep their shape", async () => {
+      const { driver, table, runnerOf } = await open();
+      const removals = await createModelTable(driver, "removedConf");
+      await seed(table, [
+        ["a1", { title: "One" }],
+        ["a2", { heading: "Already new" }],
+      ]);
+      await seed(removals, [["b1", { title: "Gone" }]]);
+      let isCut = true;
+      const store = async (to: RawDocumentTable, id: string, _doc: Record<string, unknown>) =>
+        await to.insert({ id, createdAt: Date.now(), updatedAt: Date.now(), removedAt: null, _doc });
+      const renamed = migration("title becomes heading")
+        .config({ transaction: false })
+        .apply(async ({ table: tableOf }) => {
+          const cards = tableOf(tableName);
+          await tableOf("removedConf").remove("b1");
+          await cards.rewrite(({ _doc }) => ({ heading: _doc.title, title: undefined }), {
+            where: { title: { $ne: null } },
+          });
+          if (isCut) throw new Error("cut off");
+          await cards.insert({ heading: "Of the migration" });
+        });
+      const runner = runnerOf([entryOf("m1", renamed)]);
+      const startedAt = Date.now();
+      expect(await codeOf(runner.apply("m1"))).toBe("failed");
+      isCut = false;
+      await store(table, "a3", { title: "Between, by the older release" });
+      await runner.apply("m1");
+      await store(table, "a4", { heading: "By the newer release" });
+      await store(table, "a5", { heading: "By the newer release" });
+      await store(removals, "b2", { title: "Added, but nothing here was reshaped" });
+
+      const { runs, added } = await runnerOf([]).rollback("m1");
+      expect(runs).toMatchObject([
+        { reverted: 2, skipped: [] },
+        { reverted: 2, skipped: [] },
+      ]);
+      expect(added).toEqual([{ table: tableName, rows: 2, since: expect.any(Number) }]);
+      const since = added[0]?.since ?? 0;
+      expect(since).toBeGreaterThanOrEqual(startedAt);
+      const found = await table.find({ createdAt: { $gte: since }, heading: { $ne: null } });
+      expect(found.map(({ id }) => id)).toEqual(["a4", "a5"]);
+      expect(await table.count({ title: { $ne: null } })).toBe(2);
+    });
+
+    test("a rollback finds no row added when there is none, and a date kept as text is none", async () => {
+      const { driver, table, runnerOf } = await open();
+      await seed(table, [
+        ["a1", { name: "Kenny", org: "o1" }],
+        ["a2", { name: "Jane" }],
+      ]);
+      if (kind === "sqlite")
+        await driver.database
+          .getConnection()
+          .execute(`UPDATE "${tableName}" SET "createdAt" = '2020-01-01T00:00:00.000Z' WHERE "id" = 'a1'`);
+      const runner = runnerOf([entryOf("m1", assignOrg)]);
+      await runner.apply("m1", { fallbackOrg: "o9" });
+      expect(await runner.rollback("m1")).toMatchObject({ runs: [{ reverted: 1 }], added: [] });
+    });
+
     test("outside one transaction each batch commits with its checkpoint, and the next apply resumes after it", async () => {
       const { table, ledger, runnerOf } = await open();
       const ids = idsOf(25);

@@ -135,6 +135,31 @@ describe("MigrationCommand", () => {
     );
   });
 
+  test("a rollback says under its result which rows were added since, and in the one line with --json", () => {
+    const result = {
+      ok: true,
+      action: "rollback" as const,
+      id: "m",
+      runs: [{ runId: "r2", target: "r1", reverted: 3, skipped: [] }],
+      added: [
+        { table: "ticket", rows: 2, since: 1_600_000_000_000 },
+        { table: "user", rows: 1, since: 1_600_000_000_000 },
+      ],
+    };
+    expect(MigrationCommand.render(result, true)).toBe(JSON.stringify(result));
+    expect(MigrationCommand.render(result, false)).toBe(
+      [
+        JSON.stringify(result, null, 2),
+        "Added since the migration began, and left in the shape they were stored in:",
+        "  ticket  2 rows, with a createdAt from 2020-09-13T12:26:40.000Z on",
+        "  user  1 row, with a createdAt from 2020-09-13T12:26:40.000Z on",
+        "A release from before the migration may read their new fields as empty.",
+      ].join("\n"),
+    );
+    const none = { ...result, added: [] };
+    expect(MigrationCommand.render(none, false)).toBe(JSON.stringify(none, null, 2));
+  });
+
   test("prints one JSON line with --json, and a list a person reads without it", () => {
     const result = {
       ok: true,
