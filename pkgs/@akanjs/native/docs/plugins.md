@@ -267,7 +267,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
 | `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
 | `secure-storage`† | P2 ✓ | `get`, `set`, `remove` | – | ✓ | ✓ | ✓ |
-| `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (SQLiteRawStatement) |
+| `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
 
 - **clipboard**
@@ -301,6 +301,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 근거: Expo `expo-secure-store`†, Tauri stronghold
 - **sqlite**
   - 세 플랫폼 모두 OS에 SQLite가 있어서 의존성이 늘지 않는다: iOS `libsqlite3`, Android `android.database.sqlite`, 데스크톱 `bun:sqlite`.
+  - Android는 두 경로다. 15부터는 `SQLiteRawStatement`(`SqlRawEngineApi35.kt`), 10~14는 `SQLiteCursor`와 64MB `CursorWindow`(`SqlCursorEngine.kt`)이고, 문장 수·값 해석·트랜잭션·오류 코드는 `SqlConnection.kt` 하나를 함께 쓴다. 커서 경로는 문장을 한 번만 실행한다(커서가 창을 다시 채우면 `INSERT … RETURNING`이 두 번 실행된다).
+  - 다를 수밖에 없는 것: SQLite 버전(Android 10 3.22, 11 3.28, 12·13 3.32, 14 3.39 또는 3.42, 15 3.44, 16 3.50)과, 10~14에서 질의 하나가 돌려주는 양(64MB, 넘으면 INVALID_ARGS). 새 파일에서 앱의 첫 INSERT 전 `lastInsertId`는 Android만 1이다(`android_metadata` 행).
+  - Android 15의 `SQLiteRawStatement.getColumnName`은 행이 있을 때만 답한다(16에서 고쳐졌다). 행이 없는 결과의 열 이름은 실행하지 않은 커서에서 읽는다.
+  - 같은 벡터 `plugins/sqlite/test/vectors/statements.json`을 데스크톱은 `bun test`로, Android는 연결된 기기나 에뮬레이터에서 `bun scripts/sqlite-vectors.ts`로 돌린다. 15 이상에서는 두 경로를 모두 돌린다.
   - 근거: Tauri sql
 
 ### 4.4 카메라·미디어
@@ -839,7 +843,7 @@ study-84의 아키텍처 검토 결정(메모: CI 보류, 나머지는 추천대
 | O6-1 keyboard | 구현 | `setResizeMode`(resize·none), `willShow`·`didShow`·`willHide`·`didHide`. Android에서 두 모드와 이벤트 확인, iOS는 수동 확인 필요 |
 | O1-2·O1-3 iPhone 빌드·서명·IPA | 구현, 서명 미확인 | iphoneos 빌드와 빌드 환경 키, 키체인 식별자(폐기된 것 제외, SHA-1로 서명), Xcode 프로파일 선택, 프로파일과 entitlements 대조, `embedded.mobileprovision`, codesign, devicectl 설치·실행, release의 .ipa(ditto). 컴파일과 단위 테스트까지 확인했고, 이 Mac에 프로파일이 없어 실제 서명·설치는 확인하지 못했다 |
 | O8 고정 AAR 장치 | 구현 | 잠금(FCM·Billing·둘 다, 69개), SHA-256 캐시, 자체 manifest 병합, 리소스 overlay와 R 클래스, 라이브러리 dex 캐시, R8 consumer 규칙과 aapt2 keep 규칙, 서비스 파일, `.so`. 시험 플러그인으로 debug·release·AAB를 에뮬레이터에서 실행 |
-| 남긴 것 | 이후 | sqlite의 Cursor 경로(사용자 결정으로 하지 않음), Play 업로드(O1-6), TestFlight 업로드. 순수 Kotlin Ed25519는 939ab15에서 구현. 사용자 확인: iOS 16 셀프 테스트, iPhone 서명·설치, iOS 키보드 모드는 끝(2026-09-27). API 29 셀프 테스트는 Google Play 이미지 대기 |
+| 남긴 것 | 이후 | sqlite의 Cursor 경로(2026-12-25 결정으로 구현, 4.3), Play 업로드(O1-6), TestFlight 업로드. 순수 Kotlin Ed25519는 939ab15에서 구현. 사용자 확인: iOS 16 셀프 테스트, iPhone 서명·설치, iOS 키보드 모드는 끝(2026-09-27). API 29 셀프 테스트는 Google Play 이미지 대기 |
 
 확인(2026-09-26): `bun test` 통과, 타입 검사, Kotlin(API 검사 0건)·Swift(iOS 16) 컴파일. 자가 테스트(현재 OS) **macOS 68/68 · Linux 68/68 · Windows 67/67 · Android 67/67 · iOS 66/66**.
 

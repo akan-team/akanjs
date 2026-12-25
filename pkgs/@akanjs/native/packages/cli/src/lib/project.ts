@@ -427,9 +427,9 @@ export interface AndroidManifest extends PhoneSubset {
    */
   maven?: string[];
   /**
-   * The lowest Android API the plugin runs on, when it is above the app's (e.g. 35 for sqlite, built on
-   * SQLiteRawStatement). Below it the plugin is not created and every call is UNSUPPORTED; its package
-   * may use APIs up to this level without version checks (apilevel.ts).
+   * The lowest Android API the plugin runs on, when it is above the app's (e.g. 35 for one built on
+   * SQLiteRawStatement alone). Below it the plugin is not created and every call is UNSUPPORTED; its
+   * package may use APIs up to this level without version checks (apilevel.ts).
    */
   minSdk?: number;
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */

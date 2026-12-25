@@ -67,6 +67,7 @@ bun install
 bun test                                     # TypeScript tests
 bun run typecheck
 bun scripts/native-vectors.ts                # shared vectors against the Swift and Kotlin kernels
+bun scripts/sqlite-vectors.ts                # the sqlite vectors on a connected Android device or emulator
 CARGO_TARGET_DIR=~/.akan/native/cache/desktop-target/dev cargo test --manifest-path native/desktop/Cargo.toml
 
 bun run akan-native doctor                   # toolchains, pinned versions against what is found
