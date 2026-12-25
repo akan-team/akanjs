@@ -5,10 +5,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSyn
 import { dirname, join, sep } from "node:path";
 import { CliError } from "./log.ts";
 
-export interface PinnedFile {
+export interface RemoteFile {
   label: string;
   fileName: string;
   url: string;
+}
+
+export interface PinnedFile extends RemoteFile {
   sha256: string;
   /** Where 4.0.0 kept the file, under the cache's `files`: a machine without network still builds after the upgrade. */
   earlier: string;
@@ -16,7 +19,8 @@ export interface PinnedFile {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-export const pinnedPath = (file: PinnedFile, cache: string) => join(cache, "files", file.sha256, file.fileName);
+export const pinnedPath = (file: Pick<PinnedFile, "sha256" | "fileName">, cache: string) =>
+  join(cache, "files", file.sha256, file.fileName);
 
 export async function pinnedFile(file: PinnedFile, cache: string, fetcher: typeof fetch = fetch): Promise<string> {
   const path = pinnedPath(file, cache);
@@ -39,7 +43,20 @@ export async function pinnedFile(file: PinnedFile, cache: string, fetcher: typeo
   return path;
 }
 
-async function download(file: PinnedFile, fetcher: typeof fetch): Promise<Uint8Array> {
+/** For a file no lock names yet: what the server gives now is what gets pinned. */
+export async function pinFile(
+  file: RemoteFile,
+  cache: string,
+  fetcher: typeof fetch = fetch,
+): Promise<{ path: string; sha256: string }> {
+  const bytes = await download(file, fetcher);
+  const pinned = { ...file, sha256: sha256(bytes) };
+  const path = pinnedPath(pinned, cache);
+  replaceFile(path, bytes, cache);
+  return { path, sha256: pinned.sha256 };
+}
+
+async function download(file: RemoteFile, fetcher: typeof fetch): Promise<Uint8Array> {
   const failed = (reason: string) =>
     new CliError(`${file.label} is not in the cache and could not be downloaded from ${file.url}: ${reason}`);
   try {

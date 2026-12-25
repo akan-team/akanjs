@@ -16,6 +16,8 @@ import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
+import { mavenProblems } from "./maven-manifest.ts";
+import type { MavenRepository } from "./maven-metadata.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
@@ -427,11 +429,13 @@ export interface AndroidManifest extends PhoneSubset {
   /** Extra R8 rules for release builds. Components named in applicationXml are kept automatically. */
   proguard?: string[];
   /**
-   * Pinned Maven libraries the plugin needs (akanjs readiness O8), as root coordinates, e.g.
-   * "com.android.billingclient:billing:9.1.0". Their closure comes from native/android/maven.lock.json
-   * and goes only into apps that use the plugin.
+   * Maven libraries the plugin needs, each with one exact version, e.g. "com.android.billingclient:billing:9.1.0".
+   * What they bring in turn is pinned in the app's native/native.lock.json (`akan lock-native`) or, for the sets
+   * akanjs ships, in its own native/android/maven.lock.json, and goes only into apps that use the plugin.
    */
   maven?: string[];
+  /** Where groups come from that neither Google's repository nor Maven Central has; they are asked for only there. */
+  mavenRepositories?: MavenRepository[];
   /**
    * The lowest Android API the plugin runs on, when it is above the app's (e.g. 35 for one built on
    * SQLiteRawStatement alone). Below it the plugin is not created and every call is UNSUPPORTED; its
@@ -628,8 +632,11 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     }
     if (manifest.codegen !== undefined && typeof manifest.codegen !== "boolean")
       throw new CliError(`plugin ${spec}: codegen must be true or false`);
-    const permissionIssues = manifestPermissionProblems(manifest);
-    if (permissionIssues.length) throw new CliError(`plugin ${spec}: ${permissionIssues.join("; ")}`);
+    const issues = [
+      ...manifestPermissionProblems(manifest),
+      ...(typeof manifest.android === "object" && manifest.android ? mavenProblems(manifest.android) : []),
+    ];
+    if (issues.length) throw new CliError(`plugin ${spec}: ${issues.join("; ")}`);
     const other = seen.get(manifest.id);
     if (other) throw new CliError(`plugin id "${manifest.id}" is provided by both ${other} and ${spec}`);
     seen.set(manifest.id, spec);

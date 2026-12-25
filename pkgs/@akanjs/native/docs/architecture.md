@@ -1033,6 +1033,12 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 ### 고정 Maven 라이브러리 (akanjs 준비 O8)
 - 옵트인 Android 모듈(push의 FCM, iap의 Play Billing)과 앱 플러그인의 ML Kit 문서 스캐너만 Maven AAR을 쓴다. 플러그인 manifest의 `android.maven`에 루트 좌표를 적고, 그 플러그인을 쓰는 앱에만 들어간다. 사용자 결정으로 이들의 전이 의존성(kotlinx-coroutines, Okio, DataStore와 그 `.so`, datatransport, 스캐너의 appcompat·ML Kit common)은 그대로 허용한다.
 - 잠금 `native/android/maven.lock.json`: 루트 조합(FCM, Billing, 둘 다, FCM과 문서 스캐너)마다 폐포 하나와 파일마다 URL·SHA-256·크기. 빌드 때 해석기는 없다. 폐포는 Android 앱의 Gradle 빌드처럼 푼다(Gradle로 풀면 `java-base`를 켜야 kotlinx-coroutines-bom 같은 플랫폼 BOM이 적용된다). Kotlin 표준 라이브러리 계열은 빼고 akan-native의 2.4.20을 쓴다(Billing만의 폐포는 1.8.22와 1.6.21 jdk7·jdk8이 겹쳐 d8이 거절한다). 조사: research/android-aar-closure.md.
+- 앱의 잠금 `<앱>/native/native.lock.json`(#1542): 위 조합에 없는 라이브러리를 앱의 플러그인이 적으면 `akan lock-native`(API `lockLibraries`, `lib/lock-libraries.ts`)가 쓴다. 타깃마다 다른 루트 조합에 폐포 하나씩이고, 앱 전체를 한 번에 푼다(따로 푼 두 폐포를 높은 버전으로 합치면 절반쯤 틀린다).
+  - 해석기(`lib/maven-metadata.ts`, `lib/maven-resolve.ts`)는 POM과 Gradle `.module`을 Gradle과 같은 규칙으로 읽는다. 위 잠금의 폐포 넷과 회사 SDK 셋을 녹화한 응답(`scripts/record-maven.ts`)으로 늘 검사한다. 버전 범위는 풀지 않고 멈춘다. 한 버전만 받는 요구가 더 높은 버전과 부딪히면 양쪽 이름을 대고 멈추며, 플러그인이 그 라이브러리를 직접 적으면 그 버전을 쓴다.
+  - akanjs의 잠금이 바닥이다. 앱은 그보다 높일 수 있고 낮출 수 없다. Kotlin 표준 라이브러리는 akan-native의 것보다 새 버전이 필요하면 거절한다.
+  - `groups`에 적은 그룹은 그 저장소에서만 찾는다. 같은 이름을 Central에 올려도 받지 않는다. https만 쓴다.
+  - 이미 고정된 해시는 다시 고정하지 않는다. 서버가 같은 버전에 다른 파일이나 POM을 주면 멈춘다.
+  - 빌드(`lib/native-lock.ts`)는 네트워크로 풀지 않는다. 루트 조합이 잠금에 없거나 akanjs의 잠금보다 낮으면 명령을 알리고 멈춘다.
 - 빌드(`lib/maven.ts`, `lib/manifestmerge.ts`, android.ts)
   - 받은 파일은 SHA-256 이름으로 `~/.akan/native/maven`에 두고(`lib/pinned-files.ts`), 쓸 때마다 다시 확인한다. 달라진 파일은 그 이름을 대며 빌드를 멈춘다. AAR을 풀어 둔 것도 매번 원본과 맞춘다(classes.jar와 `libs/*.jar`, manifest, res, R.txt, proguard.txt, jni, jar의 `META-INF/services`).
   - manifest: 자체 병합기. `${applicationId}`(debug 접미사 포함) 치환, `tools:` 제거, 권한과 `<queries>`는 한 번씩, 같은 이름의 컴포넌트는 하나로(meta-data는 이름마다 한 번, intent-filter는 하나씩). Firebase의 `ComponentDiscoveryService`처럼 여러 AAR이 나눠 선언한 것을 합친다. `<application>` 속성은 `appComponentFactory`만 가져온다(Gradle과 같게).

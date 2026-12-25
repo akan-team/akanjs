@@ -444,6 +444,14 @@ export default page()
             }),
           },
           {
+            name: "lock-native <app>",
+            href: "/references/cli/application#lock-native",
+            desc: l.trans({
+              en: "Pins the Android libraries your native plugins bring.",
+              ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다.",
+            }),
+          },
+          {
             name: ["update-keygen <app>", "publish-update <app>", "pack-update <app>"],
             href: [
               "/references/cli/application#update-keygen",

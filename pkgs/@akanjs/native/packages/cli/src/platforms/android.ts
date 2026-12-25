@@ -17,7 +17,8 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileEntry, writeZip } from "../lib/apk.ts";
-import { closureFor, type Library, loadMavenLock, mavenCache, prepareLibraries } from "../lib/maven.ts";
+import { type Library, mavenCache, prepareLibraries } from "../lib/maven.ts";
+import { lockedLibraries } from "../lib/native-lock.ts";
 import {
   androidSdkRoot,
   javaEnv,
@@ -296,13 +297,11 @@ export const MAVEN_PROGUARD = `# Pinned Maven libraries (native/android/maven.lo
 -dontwarn com.google.j2objc.annotations.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**`;
 
-/** The closure the plugins' android.maven roots name, downloaded and unpacked; none without roots. */
-export async function mavenLibraries(plugins: NativePlugin<AndroidManifest>[]): Promise<Library[]> {
+/** The locked libraries the plugins' android.maven roots bring, downloaded and unpacked; none without roots. */
+export async function mavenLibraries(plugins: NativePlugin<AndroidManifest>[], appDir: string): Promise<Library[]> {
   const roots = plugins.flatMap(({ native }) => native.maven ?? []);
-  if (!roots.length) return [];
-  const closure = closureFor(loadMavenLock(), roots)!;
-  const libraries = await prepareLibraries(closure.artifacts);
-  log.info(dim(`maven: ${closure.name} closure, ${libraries.length} pinned libraries`));
+  const libraries = await prepareLibraries(lockedLibraries(appDir, roots));
+  if (libraries.length) log.info(dim(`maven: ${libraries.length} pinned libraries`));
   return libraries;
 }
 
@@ -563,7 +562,7 @@ export async function compileAndroidPlugins(
       ...bindings,
     ];
     const jar = join(dir, "classes.jar");
-    const libraries = await mavenLibraries(plugins);
+    const libraries = await mavenLibraries(plugins, appDir);
     const classpath = [tools.androidJar, java.kotlin.stdlib, ...libraries.flatMap((l) => l.jars)].join(":");
     const result = await exec(
       [

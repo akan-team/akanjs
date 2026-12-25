@@ -1,0 +1,242 @@
+// `akan lock-native`: resolves what the app's plugins declare, pins every file by its SHA-256 and says what the app
+// takes on. A hash that is pinned already, here or by akanjs, stays: a server that now gives another file stops it.
+
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { MIN_SDK } from "../platforms/android.ts";
+import { readZip } from "./apk.ts";
+import { atMost } from "./at-most.ts";
+import { CliError } from "./log.ts";
+import { mergeRepositories } from "./maven-manifest.ts";
+import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
+import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
+import { compareVersions } from "./maven-version.ts";
+import { contentOf, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
+import {
+  keyOf,
+  loadNativeLock,
+  type LockedArtifact,
+  type NativeLock,
+  nativeLockPath,
+  nativeLockText,
+  pinnedByFramework,
+  rootKey,
+  versionOf,
+} from "./native-lock.ts";
+import { pinFile, pinnedFile } from "./pinned-files.ts";
+import type { AndroidManifest, ResolvedPlugin } from "./project.ts";
+import { TOOLCHAIN } from "./toolchains.ts";
+import { attr, parseXml } from "./xml.ts";
+
+export interface LockReport {
+  path: string;
+  /** "outdated" only when asked to check: the file does not say what the plugins need. */
+  state: "unneeded" | "current" | "written" | "removed" | "outdated";
+  libraries: number;
+  bytes: number;
+  /** Where files come from besides Google's repository and Maven Central. */
+  hosts: { host: string; libraries: number }[];
+  /** Coordinates, against the lock there was. */
+  added: string[];
+  removed: string[];
+  changed: string[];
+  /** Permissions that neither the lock there was nor akanjs's own libraries asked for. */
+  permissions: { name: string; libraries: string[] }[];
+  /** Libraries akanjs pins for its own plugins, which the app now uses in a newer version. */
+  raised: { library: string; from: string; to: string }[];
+  licenses: { name: string; libraries: number }[];
+  unlicensed: string[];
+}
+
+export interface LockOptions {
+  appDir: string;
+  /** The plugins of each target of the app. */
+  targets: ResolvedPlugin[][];
+  check?: boolean;
+  framework?: MavenLock;
+  cache?: string;
+  fetcher?: typeof fetch;
+}
+
+const androidOf = ({ manifest }: ResolvedPlugin): Partial<AndroidManifest> =>
+  manifest.android && typeof manifest.android === "object" ? manifest.android : {};
+
+interface KnownPin {
+  sha256: string;
+  pomSha256?: string;
+}
+
+class LibraryPins {
+  readonly #pins = new Map<string, Promise<LockedArtifact>>();
+  readonly #inTurn = atMost(8);
+
+  constructor(
+    readonly known: (coordinate: string) => KnownPin | undefined,
+    readonly cache: string,
+    readonly fetcher: typeof fetch,
+  ) {}
+
+  of(library: ResolvedLibrary): Promise<LockedArtifact> {
+    const pin = this.#pins.get(library.coordinate) ?? this.#inTurn(() => this.#pin(library));
+    this.#pins.set(library.coordinate, pin);
+    return pin;
+  }
+
+  async #pin({ coordinate, file, pom, licenses, licensesFrom }: ResolvedLibrary): Promise<LockedArtifact> {
+    const known = this.known(coordinate);
+    if (known?.pomSha256 && known.pomSha256 !== pom.sha256)
+      throw new CliError(
+        `${pom.url} is not the file that was locked for ${coordinate}\n  locked ${known.pomSha256}\n  now    ${pom.sha256}`,
+      );
+    const wanted = pinned({ ...file, coordinate, sha256: known?.sha256 ?? file.sha256 ?? "" });
+    const { path, sha256 } = wanted.sha256
+      ? { path: await pinnedFile(wanted, this.cache, this.fetcher), sha256: wanted.sha256 }
+      : await pinFile(wanted, this.cache, this.fetcher);
+    return {
+      url: file.url,
+      sha256,
+      size: statSync(path).size,
+      packaging: file.packaging,
+      pomSha256: pom.sha256,
+      licenses,
+      ...(licensesFrom ? { licensesFrom } : {}),
+      ...(file.packaging === "aar" ? readAar(coordinate, new Uint8Array(readFileSync(path))) : {}),
+    };
+  }
+}
+
+/** What an AAR asks of the app, and whether akanjs can build with it. */
+function readAar(coordinate: string, archive: Uint8Array): Pick<LockedArtifact, "permissions" | "abis"> {
+  const entries = readZip(archive);
+  const text = (name: string) => {
+    const entry = entries.find((e) => e.name === name);
+    return entry ? new TextDecoder().decode(contentOf(entry)) : "";
+  };
+  const manifest = text("AndroidManifest.xml");
+  const elements = manifest ? parseXml(manifest).children : [];
+  const minSdk = Number(attr(elements.find((e) => e.name === "uses-sdk") ?? NOTHING, "android:minSdkVersion") ?? 1);
+  const compileSdk = Number(
+    /^minCompileSdk=(\d+)/m.exec(text("META-INF/com/android/build/gradle/aar-metadata.properties"))?.[1] ?? 1,
+  );
+  if (minSdk > MIN_SDK)
+    throw new CliError(`${coordinate} needs Android API ${minSdk}, and an akanjs app runs from API ${MIN_SDK}`);
+  if (compileSdk > TOOLCHAIN.android.compileSdk)
+    throw new CliError(
+      `${coordinate} is built for apps compiled with Android API ${compileSdk}, and akanjs compiles with ${TOOLCHAIN.android.compileSdk}; use an older version of it or a newer akanjs`,
+    );
+  const permissions = elements
+    .filter((e) => e.name === "uses-permission" || e.name === "uses-permission-sdk-23")
+    .flatMap((e) => attr(e, "android:name") ?? [])
+    .filter((name) => !/^\$\{applicationId\}/.test(name));
+  const abis = entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []);
+  return {
+    ...(permissions.length ? { permissions: [...new Set(permissions)].sort() } : {}),
+    ...(abis.length ? { abis: [...new Set(abis)].sort() } : {}),
+  };
+}
+
+const NOTHING = { name: "", attrs: [], children: [] };
+
+async function resolveTargets(
+  targets: ResolvedPlugin[][],
+  framework: MavenLock,
+  pins: LibraryPins,
+  fetcher: typeof fetch,
+): Promise<NativeLock | null> {
+  const shipped = new Set(framework.closures.map((closure) => rootKey(closure.roots)));
+  const entries = targets.map((plugins) => plugins.map(androidOf));
+  const sets = new Set(entries.map((target) => rootKey(target.flatMap((entry) => entry.maven ?? []))));
+  const missing = [...sets].filter((set) => set && !shipped.has(set)).sort();
+  if (!missing.length) return null;
+  const repositories = mergeRepositories(entries.flat().map((entry) => entry.mavenRepositories ?? []));
+  const metadata = new MavenMetadata(repositories, fetcher);
+  const artifacts = new Map<string, LockedArtifact>();
+  const closures: NativeLock["android"]["closures"] = [];
+  for (const set of missing) {
+    const roots = set.split("\n");
+    const { libraries } = await resolveMaven(roots, metadata, {
+      floor: pinnedByFramework(roots, framework),
+      kotlin: TOOLCHAIN.kotlin.version,
+    });
+    const locked = await Promise.all(libraries.map((library) => pins.of(library)));
+    for (const [i, artifact] of locked.entries()) artifacts.set(libraries[i]?.coordinate ?? "", artifact);
+    closures.push({ roots, artifacts: libraries.map((library) => library.coordinate) });
+  }
+  const sorted = [...artifacts].sort(([a], [b]) => (a < b ? -1 : 1));
+  return { format: "akan-native-lock/1", android: { closures, artifacts: Object.fromEntries(sorted) } };
+}
+
+function reportOf(
+  lock: NativeLock | null,
+  previous: NativeLock | null,
+  framework: MavenLock,
+): Omit<LockReport, "path" | "state"> {
+  const now = lock?.android.artifacts ?? {};
+  const old = previous?.android.artifacts ?? {};
+  const all = Object.entries(now);
+  const count = (names: string[]) =>
+    [...Map.groupBy(names, (name) => name)].map(([name, { length }]) => ({ name, libraries: length }));
+  const closures = lock?.android.closures ?? [];
+  const shipped = new Set(closures.flatMap(({ roots }) => pinnedByFramework(roots, framework).map(keyOf)));
+  const before = [...Object.values(old), ...all.flatMap(([c, a]) => (shipped.has(keyOf(c)) ? a : []))];
+  const known = new Set(before.flatMap((a) => a.permissions ?? []));
+  const asked = Map.groupBy(
+    all.flatMap(([coordinate, a]) => (a.permissions ?? []).map((name) => ({ name, coordinate }))),
+    ({ name }) => name,
+  );
+  const raised = closures.flatMap(({ roots, artifacts }) => {
+    const versions = new Map(artifacts.map((coordinate) => [keyOf(coordinate), versionOf(coordinate)]));
+    return pinnedByFramework(roots, framework).flatMap((coordinate) => {
+      const [library, from] = [keyOf(coordinate), versionOf(coordinate)];
+      const to = versions.get(library);
+      return to && compareVersions(to, from) > 0 ? [{ library, from, to }] : [];
+    });
+  });
+  return {
+    libraries: all.length,
+    bytes: all.reduce((sum, [, a]) => sum + a.size, 0),
+    hosts: count(
+      all.flatMap(([, { url }]) => (PUBLIC_REPOSITORIES.some((r) => url.startsWith(r.url)) ? [] : new URL(url).host)),
+    ).map(({ name, libraries }) => ({ host: name, libraries })),
+    added: Object.keys(now).filter((coordinate) => !old[coordinate]),
+    removed: Object.keys(old).filter((coordinate) => !now[coordinate]),
+    changed: Object.keys(now).filter((c) => old[c] && JSON.stringify(old[c]) !== JSON.stringify(now[c])),
+    permissions: [...asked]
+      .filter(([name]) => !known.has(name))
+      .map(([name, by]) => ({ name, libraries: by.map((b) => b.coordinate) })),
+    raised: [...new Map(raised.map((r) => [`${r.library} ${r.from} ${r.to}`, r])).values()],
+    licenses: count(all.flatMap(([, a]) => (a.licenses ?? []).map((l) => l.name))),
+    unlicensed: all.filter(([, a]) => !a.licenses?.length).map(([coordinate]) => coordinate),
+  };
+}
+
+export async function lockNativeLibraries({
+  appDir,
+  targets,
+  check = false,
+  framework = loadMavenLock(),
+  cache = mavenCache(),
+  fetcher = fetch,
+}: LockOptions): Promise<LockReport> {
+  const path = nativeLockPath(appDir);
+  const before = loadNativeLock(appDir);
+  const pins = new LibraryPins(
+    (coordinate) => {
+      const own = framework.artifacts[coordinate];
+      return own ? { ...own, pomSha256: own.pom?.sha256 } : before?.android.artifacts[coordinate];
+    },
+    cache,
+    fetcher,
+  );
+  const lock = await resolveTargets(targets, framework, pins, fetcher);
+  const report = { path, ...reportOf(lock, before, framework) };
+  if (JSON.stringify(lock) === JSON.stringify(before)) return { ...report, state: lock ? "current" : "unneeded" };
+  if (check) return { ...report, state: "outdated" };
+  if (!lock) {
+    if (existsSync(path)) unlinkSync(path);
+    return { ...report, state: "removed" };
+  }
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, nativeLockText(lock));
+  return { ...report, state: "written" };
+}

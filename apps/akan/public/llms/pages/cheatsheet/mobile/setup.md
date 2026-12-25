@@ -290,9 +290,9 @@ android/KioskPlugin.kt
 
 `definePlugin` comes from `akanjs/client/native` and `defineDesktopPlugin` from `akanjs/native/desktop`; the runtime's own package is not installed in an app's workspace. A `webkit/` hook imports the plugin's API from `../native/kiosk/src`, and pages call the hook.
 
-Android libraries: the ML Kit document scanner
+Android libraries
 
-A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.
+A plugin names its Android libraries under `android.maven`, each with one exact version. This one brings Google's document scanner; the Kotlin class that opens it is yours to write. Size, terms and privacy answers of such a library are your app's own responsibility.
 
 **apps/myapp/native/scanner/native-plugin.json**
 
@@ -309,7 +309,9 @@ A plugin names its Android libraries under `android.maven`, and a build takes on
 }
 ```
 
-Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.
+`akan lock-native myapp` then finds what the libraries need in turn and writes every file with its hash into `apps/myapp/native/native.lock.json`. Commit that file. A build takes only what it names, and stops when it no longer fits the plugins, for example after an update of Akan. The sets of `push` and `iap` need no lock.
+
+A library that neither Google's repository nor Maven Central has needs the vendor's own, beside `maven`: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. Those groups are looked for only there.
 
 ### Android Setup
 

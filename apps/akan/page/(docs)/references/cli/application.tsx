@@ -2132,6 +2132,33 @@ akan release-ios myapp --env main --public-env store.env.json`,
 akan release-android myapp --assemble-type apk --target all --env main`,
       },
       {
+        name: "lock-native",
+        signature: "akan lock-native <app> [--check]",
+        desc: l.trans({
+          en: "Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, licences and hosts. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
+          ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한과 라이선스, 받아 오는 호스트를 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
+        }),
+        options: [
+          {
+            name: "--check",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.",
+              ko: "아무것도 바꾸지 않고, 파일이 맞지 않으면 3으로 끝냅니다. CI용이며 네트워크가 필요합니다.",
+            }),
+          },
+        ],
+        notes: [
+          l.trans({
+            en: "Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.",
+            ko: "`native-plugin.json`의 `maven`을 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다. 고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
+          }),
+        ],
+        examples: `akan lock-native myapp
+akan lock-native myapp --check`,
+      },
+      {
         name: "update-keygen",
         signature: "akan update-keygen <app> [--platform <platform>] [--target <target>]",
         desc: (

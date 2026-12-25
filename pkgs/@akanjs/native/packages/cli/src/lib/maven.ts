@@ -3,15 +3,16 @@
 // resolved once and written to native/android/maven.lock.json (docs/research/android-aar-closure.md);
 // a build downloads what its closure lists, checks every file's SHA-256 at each use (pinned-files.ts),
 // and unpacks the AARs into a cache the Android builder links from (android.ts).
-// A plugin asks for a library with android.maven (root coordinates); the lock holds one closure per
-// root set an app can have (FCM, Billing, both, FCM with an app plugin's ML Kit document scanner), so
-// versions never depend on the order of plugins.
+// A plugin asks for a library with android.maven (root coordinates); this lock holds one closure per
+// root set of akanjs's own (FCM, Billing, both, FCM with an app plugin's ML Kit document scanner), so
+// versions never depend on the order of plugins. Any other set is in the app's own lock (native-lock.ts).
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 import { readZip } from "./apk.ts";
+import { atMost } from "./at-most.ts";
 import { CliError, dim, log } from "./log.ts";
 import { type PinnedFile, pinnedFile, pinnedPath, syncUnpacked } from "./pinned-files.ts";
 import { PACKAGE_ROOT } from "./root.ts";
@@ -73,7 +74,7 @@ export function mavenCache(env: Record<string, string | undefined> = process.env
   return join(env.AKAN_NATIVE_HOME || join(homedir(), ".akan", "native"), "maven");
 }
 
-const pinned = (a: MavenArtifact): PinnedFile => {
+export const pinned = (a: Pick<MavenArtifact, "coordinate" | "url" | "sha256" | "packaging">): PinnedFile => {
   const [group = "", name = "", version = ""] = a.coordinate.split(":");
   const fileName = `${name}-${version}.${a.packaging}`;
   const earlier = join(...group.split("."), name, version, fileName);
@@ -112,7 +113,7 @@ export interface Library {
 
 const AAR_PARTS = /^(classes\.jar|AndroidManifest\.xml|R\.txt|proguard\.txt|(res|jni)\/.+|libs\/[^/]+\.jar)$/;
 
-const contentOf = (e: ReturnType<typeof readZip>[number]) =>
+export const contentOf = (e: ReturnType<typeof readZip>[number]) =>
   e.method === 8 ? new Uint8Array(inflateRawSync(e.data)) : e.data;
 
 /** Unpacks an AAR (or indexes a jar) into the cache; returns where its parts are. What is there already must match `file`. */
@@ -203,15 +204,15 @@ export function licenseNotices(libraries: Library[]): LicenseNotices {
 }
 
 /** Downloads (once) and unpacks a closure; logs what it fetched. */
-export async function prepareLibraries(artifacts: MavenArtifact[], cache = mavenCache()): Promise<Library[]> {
-  let fetched = 0;
-  const libraries: Library[] = [];
-  for (const a of artifacts) {
-    const cached = existsSync(pinnedPath(pinned(a), cache));
-    const file = await fetchArtifact(a, cache);
-    if (!cached) fetched++;
-    libraries.push(unpackLibrary(a, file, cache));
-  }
+export async function prepareLibraries(
+  artifacts: MavenArtifact[],
+  cache = mavenCache(),
+  fetcher: typeof fetch = fetch,
+): Promise<Library[]> {
+  const fetched = artifacts.filter((a) => !existsSync(pinnedPath(pinned(a), cache))).length;
+  const inTurn = atMost(8);
+  const files = await Promise.all(artifacts.map((a) => inTurn(() => fetchArtifact(a, cache, fetcher))));
+  const libraries = artifacts.map((a, i) => unpackLibrary(a, files[i] ?? "", cache));
   if (fetched)
     log.info(dim(`maven: ${fetched} of ${artifacts.length} pinned libraries are new in the cache (SHA-256 checked)`));
   return libraries;

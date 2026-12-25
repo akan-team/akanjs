@@ -179,6 +179,8 @@ Internal and development-only commands are left out on purpose.
 
   - release-ios <app>, release-android <app>: Builds and packages a release for the App Store or the Play Store.
 
+  - lock-native <app>: Pins the Android libraries your native plugins bring.
+
   - update-keygen <app>, publish-update <app>, pack-update <app>: Makes the update key, signs and publishes releases installed apps update to, or packs a phone update unsigned.
 
 - Library — Create, install, remove and sync the shared libraries that apps use.

@@ -294,7 +294,6 @@ pkgs/@akanjs/native/packages/cli/src/platforms/android-build.ts
 pkgs/@akanjs/native/packages/cli/src/platforms/android-devices.ts
   casts 4
 pkgs/@akanjs/native/packages/cli/src/platforms/android.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/desktop.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/ios.ts
@@ -390,6 +389,8 @@ pkgs/@akanjs/native/scripts/declarations.ts
   casts 1
 pkgs/@akanjs/native/scripts/maven-licenses.ts
   casts 4
+pkgs/@akanjs/native/scripts/record-maven.ts
+  casts 1
 pkgs/@akanjs/native/scripts/third-party-notices.ts
   casts 3
 pkgs/@akanjs/native/scripts/vm/update-check.ts
