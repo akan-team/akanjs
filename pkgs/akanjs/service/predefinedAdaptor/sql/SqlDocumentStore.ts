@@ -170,6 +170,8 @@ export class SqlDocumentStore {
       members: membersBy(writeReferee),
       unique,
       written: () => this.#writes.tell(),
+      indexes: listRoutes,
+      sides: memberRoutes,
     });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({

@@ -131,9 +131,9 @@ export interface DocumentPurgeOptions {
 
 export interface DocumentBatchOptions {
   /**
-   * Writes 1,000 rows at a time and lets other requests in between, where one statement for very many rows would hold
-   * them all up. Each batch is stored by itself, so what stops the write midway leaves the rows before it written: run
-   * it again for those that still match. Refused inside a transaction.
+   * Writes at most 1,000 rows at a time and lets other requests in between, where one statement for very many rows
+   * would hold them all up. Each batch is stored by itself, so an error midway leaves the rows before it written and
+   * tells their number as `writtenRows`: run it again for those that still match. Refused inside a transaction.
    */
   batches?: boolean;
 }

@@ -138,8 +138,8 @@ export default page()
           {
             name: "purge<Filter> · purgeMany",
             desc: l.trans({
-              en: "Delete every match for good, removed rows too, 1,000 rows a statement.",
-              ko: "맞는 행을 삭제된 행까지 영구히 지웁니다. 한 문장에 1,000행씩 지웁니다.",
+              en: "Delete every match for good, removed rows too, up to 1,000 rows a statement.",
+              ko: "맞는 행을 삭제된 행까지 영구히 지웁니다. 한 문장에 1,000행까지 지웁니다.",
             }),
             marks: { schema: false, service: false, cascade: false },
           },
@@ -398,14 +398,14 @@ export default page()
           <>
             <strong>Each batch is stored by itself.</strong> When a crash or a failed batch stops the write, run it
             again: it goes on with the rows that still match. A write whose rows stay in the filter, such as an{" "}
-            <code>inc</code>, starts over.
+            <code>inc</code>, starts over. The error&apos;s <code>writtenRows</code> tells how many were stored.
           </>
         ),
         ko: (
           <>
             <strong>묶음마다 따로 저장됩니다.</strong> 서버가 죽거나 한 묶음이 실패해 멈췄다면 다시 실행하세요. 아직
             조건에 맞는 행부터 이어서 처리합니다. <code>inc</code>처럼 고친 뒤에도 조건에 맞는 쓰기는 처음부터 다시
-            합니다.
+            합니다. 에러의 <code>writtenRows</code>는 이미 저장된 행 수입니다.
           </>
         ),
       }),
@@ -966,8 +966,8 @@ export default page()
           <Docs.Description>
             <div>
               {l.trans({
-                en: "On SQLite a statement runs on the server's only thread, so changing a hundred thousand rows at once keeps every request waiting for seconds. With `{ batches: true }` the write goes 1,000 rows at a time and lets other requests in between:",
-                ko: "SQLite의 SQL 문은 서버의 하나뿐인 스레드에서 실행됩니다. 십만 행을 한 번에 고치면 모든 요청이 몇 초씩 기다립니다. `{ batches: true }`를 넘기면 1,000행씩 나눠 쓰고, 그 사이에 다른 요청을 처리합니다:",
+                en: "On SQLite a statement runs on the server's only thread, so changing a hundred thousand rows at once keeps every request waiting for seconds. With `{ batches: true }` the write goes up to 1,000 rows at a time and lets other requests in between:",
+                ko: "SQLite의 SQL 문은 서버의 하나뿐인 스레드에서 실행됩니다. 십만 행을 한 번에 고치면 모든 요청이 몇 초씩 기다립니다. `{ batches: true }`를 넘기면 1,000행 이하로 나눠 쓰고, 그 사이에 다른 요청을 처리합니다:",
               })}
             </div>
           </Docs.Description>

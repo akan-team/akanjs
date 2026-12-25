@@ -24,6 +24,7 @@ import { serve } from "../serve";
 import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
 import { PreparedStatements } from "./sql/PreparedStatements";
+import { evenPace } from "./sql/rowPace.fixture";
 import { queryPlanOf, sentQueries } from "./sql/sentStatements.fixture";
 import type { AkanSqlClient } from "./sql/types";
 import { descriptorHash } from "./sql/values";
@@ -2327,6 +2328,7 @@ const describeDriver = (kind: SqlDriverKind) => {
 
   describe(`sql purge (${kind})`, () => {
     let driver: SqlDriver;
+    let endEvenPace: () => void;
     let store: SqlDocumentStore;
     const sorted = (titles: string[]) => titles.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     const oldRows = (length: number) =>
@@ -2341,8 +2343,10 @@ const describeDriver = (kind: SqlDriverKind) => {
     beforeAll(async () => {
       driver = await ConformanceEnv.openSqlDriver(kind);
       store = await storeOf(driver, confConstant, confDatabase);
+      endEvenPace = evenPace();
     });
     afterAll(async () => {
+      endEvenPace?.();
       await driver?.close();
     });
     beforeEach(async () => {

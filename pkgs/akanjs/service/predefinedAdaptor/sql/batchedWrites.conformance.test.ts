@@ -12,8 +12,10 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { evenPace } from "./rowPace.fixture";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import type { SqliteDatabase } from "./SqliteDatabase";
 import type { AkanSqlClient } from "./types";
 
 const q = createDocumentQueryHelper();
@@ -135,11 +137,14 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
     };
 
+    let endEvenPace: () => void;
     beforeAll(async () => {
       driver = await ConformanceEnv.openSqlDriver(kind);
       store = await storeOf(driver);
+      endEvenPace = evenPace();
     });
     afterAll(async () => {
+      endEvenPace?.();
       await driver?.close();
     });
     beforeEach(async () => {
@@ -158,9 +163,10 @@ const describeDriver = (kind: SqlDriverKind) => {
           written = await write();
         });
         expect(written).toEqual({ acknowledged: true, matchedCount: 2_500, modifiedCount: 2_500 });
-        expect(sent.map(({ sql }) => sql.split(" ")[0])).toEqual(["SELECT", "UPDATE", "UPDATE", "UPDATE"]);
+        const turn = kind === "sqlite" ? ["SELECT", "UPDATE"] : ["UPDATE"];
+        expect(sent.map(({ sql }) => sql.split(" ")[0])).toEqual(["SELECT", ...turn, ...turn, ...turn]);
         if (kind === "sqlite")
-          expect(await queryPlanOf(driver, sent[1])).toStartWith("SEARCH batchConf USING INDEX sqlite_auto");
+          expect(await queryPlanOf(driver, sent[2])).toStartWith("SEARCH batchConf USING INDEX sqlite_auto");
         expect(await store.count({})).toBe(left);
       }
       expect(await store.count({}, { withRemoved: true })).toBe(2_503);
@@ -217,7 +223,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         const sent = await sentQueries(driver, async () => {
           modified = (await store.updateManyByQuery(query, write, inBatches)).modifiedCount;
         });
-        return { modified, looks: sent.filter(({ sql }) => sql.startsWith(`SELECT "id" FROM "batchConf"`)).length };
+        return { modified, looks: sent.filter(({ sql }) => sql.startsWith("SELECT")).length };
       };
       const isWalk = kind === "sqlite";
       expect(await looks({ rank: 7 }, { title: "seven" })).toEqual({ modified: 5, looks: isWalk ? 6 : 1 });
@@ -226,6 +232,112 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await looks({ status: "waiting", rank: 7 }, { status: "paid" })).toMatchObject({ modified: 5 });
       expect([await store.count({ title: "common" }), await store.count({ status: "paid" })]).toEqual([10_000, 5]);
     }, 30_000);
+
+    test.if(kind === "sqlite")(
+      "passes no more rows in one look than it may find",
+      async () => {
+        await fill(30_000);
+        await fill(5, { rank: 7, tags: ["late"] }, 30_001);
+        await fill(4, { status: "done", rank: 7 }, 40_001);
+        const counted = driver.database
+          .getConnection()
+          .prepare(`SELECT count(*) AS "rows" FROM "batchConf" WHERE "id" > ? AND "id" <= ?`);
+        const lookedFor = async (query: object, modified: number) => {
+          const sent = await sentQueries(driver, async () => {
+            expect((await store.updateManyByQuery(query, { title: "seven" }, inBatches)).modifiedCount).toBe(modified);
+          });
+          const looks = sent.filter(({ sql }) => sql.startsWith("SELECT"));
+          const ways = { indexes: 0, pieces: 0, edges: 0, windows: 0 };
+          for (const { sql, params } of looks) {
+            if (/ LIMIT 10001$/.test(sql) && !sql.includes("rank")) ways.indexes++;
+            else if (/WHERE "id" > \? ORDER BY "id" LIMIT 1 OFFSET \?$/.test(sql)) ways.edges++;
+            else if (sql.includes("json_each(?)")) {
+              expect(JSON.parse(String(params[0])).length).toBeLessThanOrEqual(1_000);
+              ways.pieces++;
+            } else {
+              const [from, until] = [params[0], sql.includes(`"id" <= ?`) ? params[1] : "g"];
+              expect(Number((await counted.get<{ rows: number }>(from, until))?.rows)).toBeLessThanOrEqual(10_000);
+              ways.windows++;
+            }
+          }
+          return ways;
+        };
+        const walk = { edges: 4, windows: 4, pieces: 0 };
+        expect(await lookedFor({ status: "waiting", rank: 7 }, 5)).toEqual({ ...walk, indexes: 1 });
+        expect(await lookedFor({ rank: 7 }, 9)).toEqual({ ...walk, indexes: 0 });
+        const isShort = { edges: 0, windows: 0, indexes: 1 };
+        expect(await lookedFor({ status: "waiting", createdAt: q.gt(1) }, 0)).toEqual({ ...isShort, pieces: 0 });
+        expect(await lookedFor({ status: "done", rank: 7 }, 4)).toEqual({ ...isShort, pieces: 1 });
+        expect(await lookedFor({ status: q.oneOf(["done", "none"]) }, 4)).toEqual({ ...isShort, pieces: 1 });
+        expect(await lookedFor({ status: "waiting", rank: 7, tags: "late" }, 5)).toEqual({ ...isShort, pieces: 0 });
+        const twice = q.all({ createdAt: q.gte(0) }, { createdAt: q.gt(0) }, { status: "done", rank: 7 });
+        expect(await lookedFor(twice, 4)).toEqual({ ...walk, indexes: 0 });
+      },
+      30_000,
+    );
+
+    test.if(kind === "sqlite")("misses no row where the database is vacuumed between two batches", async () => {
+      await fill(1_500, { status: "done" });
+      await fill(2_500, {}, 1_501);
+      await store.purgeManyByQuery({ status: "done" });
+      const { modifiedCount } = await besides(
+        async (batch) => {
+          if (batch === 1) await (driver.database as SqliteDatabase).vacuum();
+        },
+        async () => await store.updateManyByQuery(waiting, { rank: u.inc(1) }, inBatches),
+      );
+      expect([modifiedCount, await store.count({ rank: 1 })]).toEqual([2_500, 2_500]);
+    });
+
+    test("looks for nothing where the filter lists the ids, and tests the rest of it", async () => {
+      await fill(2_500);
+      await store.update(idOf(1_200), { status: "paid" });
+      await store.removeManyByQuery({ id: idOf(7) });
+      const listed = Array.from({ length: 2_200 }, (_, idx) => idOf(idx + 1));
+      const query = { id: q.oneOf([...listed, listed[0], "no such id"]), status: "waiting" };
+      const sent = await sentQueries(driver, async () => {
+        const written = await store.updateManyByQuery(query, { rank: u.inc(1) }, inBatches);
+        expect(written.modifiedCount).toBe(2_198);
+      });
+      expect(sent.map(({ sql }) => sql.split(" ")[0])).toEqual(["UPDATE", "UPDATE", "UPDATE"]);
+      expect([await store.count({ rank: 1 }), await store.count({ rank: 0 })]).toEqual([2_198, 301]);
+      const revive = { ...inBatches, withRemoved: true };
+      expect((await store.updateManyByQuery({ id: idOf(7) }, { removedAt: null }, revive)).modifiedCount).toBe(1);
+      expect((await store.removeManyByQuery({ id: q.oneOf([]) }, inBatches)).modifiedCount).toBe(0);
+      expect((await store.removeManyByQuery({ id: q.oneOf(listed) }, inBatches)).modifiedCount).toBe(2_200);
+    });
+
+    test("begins with few rows on SQLite, and takes more after a quick batch and fewer after a long one", async () => {
+      await fill(2_500);
+      const written: number[] = [];
+      let at = 0;
+      endEvenPace();
+      const clock = spyOn(performance, "now").mockImplementation(() => at);
+      try {
+        await besides(
+          async (batch) => {
+            written.push(await store.count({ rank: 1 }));
+            if (batch === 3 || batch === 4) at += 1_000;
+          },
+          async () => await store.updateManyByQuery(waiting, { rank: 1 }, inBatches),
+        );
+      } finally {
+        clock.mockRestore();
+        endEvenPace = evenPace();
+      }
+      expect(written).toEqual(kind === "sqlite" ? [0, 100, 300, 700, 1_500, 1_900, 2_100] : [0, 1_000, 2_000]);
+      expect(await store.count({ rank: 1 })).toBe(2_500);
+    });
+
+    test("writes a row once that two elements of its list find in different batches", async () => {
+      await fill(150, { tags: ["red", "blue"] });
+      endEvenPace();
+      const either = { tags: q.oneOf(["red", "blue"]) };
+      const { modifiedCount } = await store
+        .updateManyByQuery(either, { rank: u.inc(1) }, inBatches)
+        .finally(() => (endEvenPace = evenPace()));
+      expect([modifiedCount, await store.count({ rank: 1 })]).toEqual([150, 150]);
+    });
 
     test("writes a row that still matches afterwards once, also where another such write runs beside it", async () => {
       await fill(10_500);
@@ -257,7 +369,10 @@ const describeDriver = (kind: SqlDriverKind) => {
             },
             async () => await write(store),
           );
-          await expect(stopped).rejects.toThrow("stopped-probe");
+          expect(await stopped.catch((error: unknown) => error)).toMatchObject({
+            message: "stopped-probe",
+            writtenRows: 2_000,
+          });
           stop();
           expect(heard).toEqual([undefined, undefined]);
           expect((await write(elsewhere)).modifiedCount).toBe(1_500);
@@ -367,10 +482,27 @@ const describeDriver = (kind: SqlDriverKind) => {
         .updateManyByQuery(waiting, { code: "same" }, inBatches)
         .catch((error: unknown) => error);
       expect(taken).toMatchObject({ statusCode: 409 });
+      expect(taken).not.toHaveProperty("writtenRows");
       expect(await store.count(q.all(waiting, q.exists("code")))).toBe(0);
       await expect(store.updateManyByQuery(q.search("order"), { rank: 1 }, inBatches)).rejects.toThrow(
         "q.search() cannot be used in updateManyByQuery",
       );
+    });
+
+    test("refuses an update one statement refuses, also where no row matches", async () => {
+      for (const update of [{ title: null }, { rank: u.inc(Number.NaN) }, { nosuch: 1 }]) {
+        const [once, batched] = await Promise.all(
+          [{}, inBatches].map(
+            async (options) =>
+              await store.updateManyByQuery(waiting, update, options).then(
+                () => null,
+                ({ code, message }: AkanError) => ({ code, message }),
+              ),
+          ),
+        );
+        expect(once).not.toBeNull();
+        expect(batched).toEqual(once);
+      }
     });
   });
 };

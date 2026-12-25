@@ -132,7 +132,7 @@ this is the full contract behind them.
   start, in the find's order and as they are when read; one removed since is left out. The whole read takes about twice
   as long: a total wants an aggregate, and a list of a few hundred rows a plain `find`.
 - **A write of tens of thousands takes a last `{ batches: true }`** in `updateMany`, `removeMany`, `remove<Filter>` or
-  `.set()`: 1,000 rows a statement, others in between, each batch stored alone. Run it again after a stop, so its
+  `.set()`: up to 1,000 rows a statement, others in between, each batch stored alone. Run it again after a stop, so its
   rows must leave the filter. Never in a transaction.
 - The facade spells `Many`/`One` out on its writes (`updateOne` / `updateMany` / `removeOne` / `removeMany`); only
   the count was shortened to `count(query)`.

@@ -2102,7 +2102,7 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     preparing<T>(run: () => Promise<T>): Promise<T>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
-    narrowsByIndex(sql: string): Promise<boolean>;
+    narrowsByIndex(sql: string, terms?: number): Promise<boolean>;
     afterCommit(fn: () => PromiseOrObject<void>, options?: AfterCommitOptions): Promise<void>;
     transactionKey(): object | undefined;
     checkpoint(mode?: "FULL" | "PASSIVE" | "RESTART" | "TRUNCATE"): void;
@@ -2740,7 +2740,7 @@ interface DocumentDatabaseOwner {
     hasTable?(table: string): Promise<boolean>;
     schemaName?(): string;
     readsIndexOnly?(sql: string): Promise<boolean>;
-    narrowsByIndex?(sql: string): Promise<boolean>;
+    narrowsByIndex?(sql: string, terms?: number): Promise<boolean>;
     hasValidIndex?(name: string): Promise<boolean>;
     indexDefinitions?(table: string, indexes: Omit<CreateIndexProps, "name">[]): Promise<(string | undefined)[]>;
     grantInsight?(table: string): Promise<void>;

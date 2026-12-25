@@ -22,7 +22,9 @@ import { DocumentStoreError } from "../../documentStoreError";
 import { FilterParts } from "./FilterParts";
 import { IdLooks } from "./IdLooks";
 import type { ListReferee } from "./ListRace";
+import type { ListRoutes } from "./ListRoutes";
 import type { MemberReads } from "./members/MemberReads";
+import type { MemberRoutes } from "./members/MemberRoutes";
 import type { QueryScope } from "./QueryScope";
 import { RowBatches } from "./RowBatches";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -44,6 +46,8 @@ export interface QueryWriterOptions {
   members: MemberReads;
   unique: UniqueKeys;
   written: () => Promise<void>;
+  indexes: ListRoutes;
+  sides: MemberRoutes;
 }
 
 export class QueryWriter {
@@ -60,7 +64,7 @@ export class QueryWriter {
   readonly #written: () => Promise<void>;
   readonly #looks: IdLooks;
 
-  constructor({ owner, store, dialect, scope, referee, members, unique, written }: QueryWriterOptions) {
+  constructor({ owner, store, dialect, scope, referee, members, unique, written, indexes, sides }: QueryWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
@@ -69,7 +73,7 @@ export class QueryWriter {
     this.#members = members;
     this.#unique = unique;
     this.#written = written;
-    this.#looks = new IdLooks({ owner, table: store.table, dialect });
+    this.#looks = new IdLooks({ owner, table: store.table, indexes, sides });
   }
 
   async updateOne(
@@ -176,30 +180,41 @@ export class QueryWriter {
         "invalidQuery",
         `${operation} on "${table}" takes no { batches: true } inside a transaction, which others would write into between two batches`,
       );
-    const found = await this.#members.matches(query, { withRemoved: options.withRemoved });
-    const { where, params } = this.#scope.writeQuery(query, operation, { ...options, isWhole: true, found });
-    const tested = this.#testedAgain(this.#scope.writeQuery(query, operation, options));
+    //? What one statement refuses is refused here as well where nothing matches, and before a row is written.
+    compile();
+    const whole = this.#scope.writeQuery(query, operation, options);
+    const listed = IdLooks.listedIn(query);
+    const tested = this.#testedAgain(listed ? this.#scope.writeQuery(listed.rest, operation, options) : whole);
     const batches = this.#batchesBy(async (ids) => {
       const update = compile();
-      const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
+      const batch = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
       const statement = this.#owner
         .getConnection()
         .prepare(
-          `UPDATE ${quoteIdent(table)} SET ${update.assignments.join(", ")} WHERE ${listed.where} AND ${tested.sql}`,
+          `UPDATE ${quoteIdent(table)} SET ${update.assignments.join(", ")} WHERE ${batch.where} AND ${tested.sql}`,
         );
       const written = await this.#unique.guard(() =>
-        statement.run(...update.params, ...listed.params, ...tested.params),
+        statement.run(...update.params, ...batch.params, ...tested.params),
       );
       return this.#dialect.affectedRows(written);
     });
-    for await (const ids of this.#looks.through({ look: { sql: where, params }, tested, isNarrow: !!found }))
-      await batches.add(ids);
-    await batches.finish();
+    await batches.during(async () => {
+      const looks = listed ? [listed.ids] : await this.#looksFor(query, tested, options, operation);
+      for await (const ids of looks) await batches.add(ids);
+      await batches.finish();
+    });
     return { acknowledged: true, matchedCount: batches.written, modifiedCount: batches.written };
   }
 
+  async #looksFor(query: DocumentQuery, tested: SqlFrag, options: DocumentScopeOptions, operation: string) {
+    if (this.#dialect.name === "sqlite") return this.#looks.inTurns(query, tested, !options.withRemoved);
+    const found = await this.#members.matches(query, { withRemoved: options.withRemoved });
+    const { where: sql, params } = this.#scope.writeQuery(query, operation, { ...options, isWhole: true, found });
+    return this.#looks.inOrder({ sql, params });
+  }
+
   #batchesBy(write: (ids: string[]) => Promise<number>) {
-    return new RowBatches({ write, stored: this.#written });
+    return new RowBatches({ write, stored: this.#written, holdsLoop: this.#dialect.name === "sqlite" });
   }
 
   /** The condition of a look, for the write of what it found: another write may have changed a row meanwhile. */
