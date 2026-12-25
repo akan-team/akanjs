@@ -199,7 +199,6 @@ describe("SignalFailure", () => {
           invalidDocument: 500,
           unstorableValue: 400,
           tableMissing: 500,
-          purgeBlocked: 500,
           searchUnavailable: 500,
           searchMisconfigured: 500,
         },

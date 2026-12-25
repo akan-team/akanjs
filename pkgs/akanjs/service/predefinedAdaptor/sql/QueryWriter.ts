@@ -1,4 +1,5 @@
 import { FIELD_META } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { defaultPlanOf, FieldPlan, missingFieldValue } from "akanjs/constant";
 import {
   baseDocumentColumns,
@@ -37,6 +38,7 @@ export interface QueryWriterOptions {
 }
 
 export class QueryWriter {
+  static readonly #logger = new Logger("QueryWriter");
   static readonly #purgeBatchRows = 1000;
   //? Without an index each look passes the whole table, so one look serves many batches.
   static readonly #purgeFoundRows = 10_000;
@@ -181,20 +183,22 @@ export class QueryWriter {
         purged += this.#dialect.affectedRows(written);
       }
       misses = purged === before ? misses + 1 : 0;
-      if (misses === QueryWriter.#purgeMisses) throw await this.#purgeBlocked(purged, where, params);
+      if (misses === QueryWriter.#purgeMisses) {
+        await this.#warnOfLeft(purged, where, params);
+        return purged;
+      }
       if (!misses && matching.length < wanted) return purged;
     }
     return purged;
   }
 
-  async #purgeBlocked(purged: number, where: string, params: unknown[]) {
+  async #warnOfLeft(purged: number, where: string, params: unknown[]) {
     const row = await this.#owner
       .getConnection()
       .prepare(`SELECT count(*) AS "count" FROM ${quoteIdent(this.#store.table)} WHERE ${where}`)
       .get<{ count: number | string }>(...params);
-    return new DocumentStoreError(
-      "purgeBlocked",
-      `purgeManyByQuery on "${this.#store.table}" deleted ${purged} rows and then none in ${QueryWriter.#purgeMisses} tries: ${Number(row?.count)} rows still match, and either other writes are faster each time or the database keeps the rows`,
+    QueryWriter.#logger.warn(
+      `purgeManyByQuery on "${this.#store.table}" deleted ${purged} rows and then none in ${QueryWriter.#purgeMisses} looks: ${Number(row?.count)} rows still match. Either the database keeps them, as a trigger can, or other writes take them first each time.`,
     );
   }
 

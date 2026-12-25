@@ -2504,23 +2504,29 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.count({ status: "old" })).toBe(40);
     });
 
-    test("a purge that cannot delete what it finds says how many rows are left", async () => {
+    test("a purge whose rows the database keeps deletes the others and warns how many are left", async () => {
       const connection = driver.database.getConnection();
-      await store.importRows(oldRows(3));
+      const rows = oldRows(5);
+      await store.importRows(rows);
+      const kept = `WHEN (OLD."id" IN (${rows.slice(0, 3).map(({ id }) => `'${id}'`)}))`;
       if (onPostgres)
         await connection.execute(
           `CREATE FUNCTION "keep_row"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
         );
       await connection.execute(
         onPostgres
-          ? `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" FOR EACH ROW EXECUTE FUNCTION "keep_row"()`
-          : `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" BEGIN SELECT RAISE(IGNORE); END`,
+          ? `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" FOR EACH ROW ${kept} EXECUTE FUNCTION "keep_row"()`
+          : `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" ${kept} BEGIN SELECT RAISE(IGNORE); END`,
       );
+      const warnings: string[] = [];
+      const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "warn" });
       try {
-        const purge = store.purgeManyByQuery({ status: "old" });
-        await expect(purge).rejects.toMatchObject({ code: "purgeBlocked" });
-        await expect(purge).rejects.toThrow("3 rows still match");
+        expect(await store.purgeManyByQuery({ status: "old" }, { limit: 5 })).toBe(2);
+        expect(
+          warnings.filter((text) => text.includes("deleted 2 rows") && text.includes("3 rows still")),
+        ).toHaveLength(1);
       } finally {
+        removeSink();
         await connection.execute(`DROP TRIGGER "keep"${onPostgres ? ` ON "dialectConf"` : ""}`);
       }
       expect(await store.purgeManyByQuery({ status: "old" })).toBe(3);
