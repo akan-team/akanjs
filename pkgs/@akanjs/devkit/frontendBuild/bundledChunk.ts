@@ -17,22 +17,20 @@ export class BundledChunk {
   static readonly #importOutside = /\bimport\b[\w$*\s,]*(?:\{[^{}]*\}\s*)?from\s*"[^"\n]+"/g;
   static readonly #outsideName = /(?<![\w$.])import\b(?:[\w$*\s,]*(?:\{[^{}]*\}\s*)?from)?\s*"([^".\/\n][^"\n]*)"/g;
   static readonly #exportStatement = /\bexport\s*\{([^{}]*)\}\s*;?\s*$/;
-  //? Bun registers here, for `import()`, the files each lazy chunk imports, so they are asked for together.
+  //? Bun registers here, for `import()`, the files each lazy chunk imports; `LateImports` writes a chunk's own.
   static readonly #preloadTable =
-    /(?<![\w$.])([\w$]+)\(import\.meta\.url,\s*\["[^\]]*\]\s*,\s*\[(?:\[[^\][]*\][\s,]*)*\]\s*,\s*\d+\s*\);?/;
+    /(?<![\w$.])[\w$]+\(import\.meta\.url,\s*\["[^\]]*\]\s*,\s*\[(?:\[[^\][]*\][\s,]*)*\]\s*,\s*\d+\s*\);?/;
 
   readonly imports: ChunkImport[];
   readonly code: string;
   readonly exports: ChunkBinding[];
-  readonly preloadTable: string | null;
   #ownCode?: string;
   #outside?: string[];
 
-  private constructor(imports: ChunkImport[], code: string, exports: ChunkBinding[], preloadTable: string | null) {
+  private constructor(imports: ChunkImport[], code: string, exports: ChunkBinding[]) {
     this.imports = imports;
     this.code = code;
     this.exports = exports;
-    this.preloadTable = preloadTable;
   }
 
   /** `chunkOf` names the chunk a specifier loads, or null for a specifier the bundle left as it was. */
@@ -46,14 +44,15 @@ export class BundledChunk {
     });
     const exported = code.match(BundledChunk.#exportStatement);
     if (exported) code = code.slice(0, exported.index);
-    const table = code.match(BundledChunk.#preloadTable);
-    if (table) code = code.replace(table[0], "");
     return new BundledChunk(
       imports,
-      code.trim(),
+      BundledChunk.withoutPreloadTable(code).trim(),
       BundledChunk.#bindings(exported?.[1] ?? "", "export"),
-      table?.[1] ?? null,
     );
+  }
+
+  static withoutPreloadTable(code: string): string {
+    return code.replace(BundledChunk.#preloadTable, "");
   }
 
   /** The names it imports that the bundle left as they were: files of another bundle. */
