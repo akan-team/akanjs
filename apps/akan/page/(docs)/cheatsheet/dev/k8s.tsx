@@ -479,6 +479,24 @@ mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app`}
               ]}
               rows={resourceRows}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    As it comes, the chart expects a default StorageClass, ingress-nginx, and cert-manager with a
+                    ClusterIssuer called <code>letsencrypt-prod</code>. Point{" "}
+                    <code>{"<appName>-<branch>.<serveDomain>"}</code> at the Ingress in your DNS.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    chart는 클러스터에 기본 StorageClass와 ingress-nginx, 그리고 <code>letsencrypt-prod</code>라는
+                    ClusterIssuer를 둔 cert-manager가 있다고 봅니다. DNS에서{" "}
+                    <code>{"<appName>-<branch>.<serveDomain>"}</code>이 Ingress를 가리키게 합니다.
+                  </span>
+                ),
+              })}
+            </div>
 
             <Docs.SubSubTitle>
               {l.trans({ en: "The namespace picks the branch", ko: "브랜치는 네임스페이스가 정합니다" })}
@@ -684,68 +702,133 @@ mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app`}
               {l.trans({
                 en: (
                   <span>
-                    Both <code>*-secret.yaml</code> files stay out of git. <code>bun run downloadSecret</code> fetches
-                    every file listed in <code>infra/master/jenkins/getSecrets.sh</code>, so add a new app's file there.
+                    The copied chart holds only the first. Write the other three, and leave the last one empty if you
+                    have nothing for it: helm stops at a file that is missing. A workspace's <code>.gitignore</code>{" "}
+                    already keeps both <code>*-secret.yaml</code> files out of git.
                   </span>
                 ),
                 ko: (
                   <span>
-                    두 <code>*-secret.yaml</code> 파일은 git에 올리지 않습니다. <code>bun run downloadSecret</code>은{" "}
-                    <code>infra/master/jenkins/getSecrets.sh</code>에 적힌 파일을 받아 오므로, 새 앱의 파일도 거기에
-                    추가합니다.
+                    복사한 chart에는 첫 번째 파일만 있습니다. 나머지 셋은 직접 만들고, 마지막 파일은 적을 것이 없으면
+                    비워 둡니다. 파일이 없으면 helm이 멈춥니다. 두 <code>*-secret.yaml</code> 파일은 workspace의{" "}
+                    <code>.gitignore</code>가 이미 git에서 빼 둡니다.
                   </span>
                 ),
               })}
             </div>
+            <Code.Snippet
+              className="w-full"
+              title="infra/app/values/_common-secret.yaml"
+              language="yaml"
+              code={`repoName: myorg
+serveDomain: example.com
+image:
+  registry: registry.mydomain.com`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="infra/app/values/myapp-values.yaml"
+              language="yaml"
+              code={`appName: myapp
+
+main:
+  app:
+    secretName: app-env`}
+            />
+
+            <Docs.SubSubTitle>{l.trans({ en: "Before the first deploy", ko: "첫 배포 전에 한 번" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The namespace has to exist before anything goes into it. The chart pulls the image with a Secret
+                    called <code>regcred</code>, your sign-in to the registry; a public one needs none. The password
+                    comes from a file you write, so your shell's history does not keep it.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    네임스페이스가 있어야 그 안에 무엇이든 넣을 수 있습니다. chart는 레지스트리 로그인 정보를 담은{" "}
+                    <code>regcred</code> Secret으로 이미지를 받아 옵니다. 공개 레지스트리라면 없어도 됩니다. 비밀번호는
+                    직접 만든 파일에서 읽어 셸 기록에 남지 않게 합니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              showLineNumbers={false}
+              code={`kubectl create namespace myapp-main
+
+kubectl create secret docker-registry regcred -n myapp-main \\
+  --docker-server=registry.mydomain.com \\
+  --docker-username=myname --docker-password="$(cat ~/registry-password)"`}
+            />
 
             <Docs.SubSubTitle>{l.trans({ en: "Server env secrets", ko: "서버 env의 비밀 값" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    The image holds the names of the server env's secrets, not their values. Name a Secret in the
-                    branch's <code>app.secretName</code> and the chart reads it through <code>envFrom</code>; the
-                    Jenkins deploy stage writes and applies it from the branch's env file before each release.
+                    The image holds the names of the server env's secrets, not their values. The chart reads those from
+                    the Secret that <code>app.secretName</code> names. Write it from the branch's env file, where{" "}
+                    <code>security.jwtSecret</code> becomes <code>JWT_SECRET</code>, and again before the deploy that
+                    changes a value:
                   </span>
                 ),
                 ko: (
                   <span>
-                    이미지에는 서버 env의 비밀 값이 아니라 그 이름만 들어 있습니다. branch의 <code>app.secretName</code>
-                    에 Secret 이름을 적으면 차트가 <code>envFrom</code>으로 읽고, Jenkins 배포 단계가 릴리스마다
-                    branch의 env 파일에서 그 Secret을 써서 apply합니다.
+                    이미지에는 서버 env의 비밀 값이 아니라 그 이름만 들어 있습니다. chart는 <code>app.secretName</code>
+                    에 적은 Secret에서 값을 읽습니다. branch의 env 파일에서 이 Secret을 만들고, 값을 바꾸는 배포 전에도
+                    다시 만듭니다. <code>security.jwtSecret</code>은 <code>JWT_SECRET</code>이 됩니다:
                   </span>
                 ),
               })}
             </div>
-            <Code.Snippet
-              className="w-full"
-              title="infra/app/values/myapp-values.yaml"
-              language="yaml"
-              code={`main:
-  app:
-    secretName: app-env`}
-            />
             <Code.Snippet
               className="w-full"
               title="Terminal"
               language="bash"
               showLineNumbers={false}
               code={`akan secret-env myapp --env main --format k8s --name app-env --out local/myapp-secret-env.yaml
-kubectl apply -f local/myapp-secret-env.yaml -n myapp-main
-rm local/myapp-secret-env.yaml`}
+kubectl apply -f local/myapp-secret-env.yaml -n myapp-main && rm local/myapp-secret-env.yaml`}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>secret/app-env created</code>, or <code>configured</code> the next time, says the cluster has
+                    the values. Without that line the file is still there: it holds them in plain sight, so apply it
+                    again or delete it.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>secret/app-env created</code>, 다음부터는 <code>configured</code>가 나오면 클러스터에 값이
+                    들어간 것입니다. 이 줄이 없으면 파일이 그대로 남아 있습니다. 비밀 값이 그대로 보이는 파일이니 다시
+                    apply하거나 지우세요.
+                  </span>
+                ),
+              })}
+            </div>
 
             <Docs.SubSubTitle>{l.trans({ en: "Deploy command", ko: "배포 명령" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    The Jenkins deploy stage then runs these two commands from <code>infra/</code> for each app:
+                    Give the image you built on the Docker page a tag of its own for every build, and push it to{" "}
+                    <code>{"<registry>/<repoName>/<appName>"}</code>, where the chart looks. Then deploy that tag from{" "}
+                    <code>infra/</code>, the first time and every time after:
                   </span>
                 ),
                 ko: (
                   <span>
-                    이어서 Jenkins 배포 단계는 앱마다 <code>infra/</code>에서 아래 두 명령을 실행합니다.
+                    Docker 페이지에서 만든 이미지에 빌드마다 다른 태그를 붙여, chart가 찾는{" "}
+                    <code>{"<registry>/<repoName>/<appName>"}</code>에 올립니다. 그다음 <code>infra/</code>에서 그
+                    태그를 배포하며, 처음에도 그 뒤에도 명령은 같습니다:
                   </span>
                 ),
               })}
@@ -755,12 +838,17 @@ rm local/myapp-secret-env.yaml`}
               title="Terminal"
               language="bash"
               showLineNumbers={false}
-              code={`helm upgrade app ./app/ -i --create-namespace -n myapp-main \\
+              code={`docker tag registry.mydomain.com/myorg/myapp:latest registry.mydomain.com/myorg/myapp:main-42
+docker push registry.mydomain.com/myorg/myapp:main-42
+
+cd infra
+helm upgrade app ./app/ -i --create-namespace -n myapp-main \\
   -f app/values/_common-values.yaml \\
   -f app/values/_common-secret.yaml \\
   -f app/values/myapp-values.yaml \\
-  -f app/values/myapp-secret.yaml
-kubectl rollout restart deployments/app-deployment -n myapp-main`}
+  -f app/values/myapp-secret.yaml \\
+  --set image.tag=main-42
+kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
@@ -808,17 +896,44 @@ kubectl rollout restart deployments/app-deployment -n myapp-main`}
                   en: (
                     <span>
                       <strong>
-                        <code>rollout restart</code> brings in the new build.
+                        <code>image.tag</code> brings in the new build.
                       </strong>{" "}
-                      The restarted pod pulls the image again, so it runs the build just pushed.
+                      With a tag for every build, <code>helm rollback app -n myapp-main</code> starts the one before.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>rollout restart</code>가 새 빌드를 반영합니다.
+                        <code>image.tag</code>가 새 빌드를 반영합니다.
                       </strong>{" "}
-                      재시작한 pod가 이미지를 다시 받아 오므로, 방금 올린 빌드로 뜹니다.
+                      빌드마다 태그가 다르면 <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수
+                      있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>rollout status</code> ends with <code>successfully rolled out</code>.
+                      </strong>{" "}
+                      While it waits, <code>kubectl get pods -n myapp-main</code> says why:{" "}
+                      <code>ImagePullBackOff</code> is the tag or <code>regcred</code>,{" "}
+                      <code>CreateContainerConfigError</code> a missing <code>app-env</code>, <code>Pending</code> no
+                      room or no storage.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>rollout status</code>는 <code>successfully rolled out</code>으로 끝납니다.
+                      </strong>{" "}
+                      계속 기다린다면 <code>kubectl get pods -n myapp-main</code>이 이유를 알려 줍니다.{" "}
+                      <code>ImagePullBackOff</code>는 태그나 <code>regcred</code>,{" "}
+                      <code>CreateContainerConfigError</code>는 빠진 <code>app-env</code>, <code>Pending</code>은
+                      자원이나 스토리지 부족입니다.
                     </span>
                   ),
                 })}
@@ -828,8 +943,8 @@ kubectl rollout restart deployments/app-deployment -n myapp-main`}
             <Docs.SubSubTitle>{l.trans({ en: "An app's values file", ko: "앱 values 파일" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "A production app that needs more capacity than the defaults writes something like this:",
-                ko: "기본값보다 용량이 더 필요한 운영 앱이라면 파일이 이 정도가 됩니다.",
+                en: "A production app that needs more capacity than the defaults grows its file to something like this:",
+                ko: "기본값보다 용량이 더 필요한 운영 앱이라면 파일이 이 정도로 늘어납니다.",
               })}
             </div>
             <Code.Snippet
@@ -843,6 +958,7 @@ main:
   domains:
     - myapp.example.com
   app:
+    secretName: app-env
     replica: "2,1,0"
     resources:
       requests:
@@ -1280,19 +1396,21 @@ volumePermissions: { enabled: false }`}
                   en: (
                     <span>
                       <strong>
-                        After a manual <code>helm upgrade</code>, restart the rollout.
+                        Name the tag in a manual <code>helm upgrade</code> too.
                       </strong>{" "}
-                      The default tag <code>{"<branch>-live"}</code> keeps its name for every build, so the Deployment
-                      does not change and the pod keeps the old build until <code>kubectl rollout restart</code>.
+                      Without it the release goes to <code>{"<branch>-live"}</code>, the last build that came up. That
+                      tag keeps its name for every build, so a later upgrade changes nothing until{" "}
+                      <code>kubectl rollout restart</code>, which a changed Secret needs as well.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>
-                        <code>helm upgrade</code>를 직접 돌렸다면 rollout을 재시작합니다.
+                        <code>helm upgrade</code>를 직접 돌릴 때도 태그를 적습니다.
                       </strong>{" "}
-                      기본 태그 <code>{"<branch>-live"}</code>는 빌드가 바뀌어도 이름이 같아서 Deployment가 바뀌지
-                      않습니다. <code>kubectl rollout restart</code> 전까지 pod는 이전 빌드로 돕니다.
+                      적지 않으면 마지막으로 뜬 빌드인 <code>{"<branch>-live"}</code>로 바뀝니다. 이 태그는 빌드가
+                      바뀌어도 이름이 같아서 다음 upgrade부터는 <code>kubectl rollout restart</code> 전까지 바뀌는 것이
+                      없습니다. Secret만 바꿨을 때도 이 재시작이 필요합니다.
                     </span>
                   ),
                 })}
