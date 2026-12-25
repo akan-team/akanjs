@@ -20,8 +20,6 @@ export class EntryModuleGraph {
     "subset-font",
     "fontaine",
     "@inquirer/prompts",
-    "@kubernetes/client-node",
-    "puppeteer",
   ];
 
   static async create(cliDir: string): Promise<EntryModuleGraph> {

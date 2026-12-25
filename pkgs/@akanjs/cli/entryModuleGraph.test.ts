@@ -35,15 +35,7 @@ describe("dev entry module graphs", () => {
   });
 
   test("no entry reaches the mobile or cloud stacks", () => {
-    const neverEager = [
-      "ink",
-      "ssh2",
-      "@kubernetes/client-node",
-      "puppeteer",
-      "fonteditor-core",
-      "subset-font",
-      "fontaine",
-    ];
+    const neverEager = ["ink", "ssh2", "fonteditor-core", "subset-font", "fontaine"];
     for (const entry of ["index.js", "incrementalBuilder.proc.js", "buildBatch.proc.js", "typecheck.proc.js"]) {
       const eager = graph.eagerHeavyDependencies(entry).filter((dep) => neverEager.includes(dep));
       expect([entry, eager]).toEqual([entry, []]);
