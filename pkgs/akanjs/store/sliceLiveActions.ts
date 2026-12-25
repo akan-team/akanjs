@@ -6,12 +6,15 @@ import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
 import { liveCatchUp } from "./liveCatchUp";
 import {
+  isLiveOrderKnown,
   liveLiftIndex,
   liveMoveOf,
   livePlacementIndex,
   type LivePlacementProps,
   type LiveSortableRow,
+  mayLiveRowMove,
 } from "./liveInsert";
+import { LiveReread } from "./liveReread";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
@@ -36,12 +39,15 @@ const liveWindowsOf =
   });
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
-  const { fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
+  const { fetch, cnst, keys, slice, requests, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
+  let reread: LiveReread | null = null;
   let liveWatchers = 0;
   let liveClosed: { signature: string; at: Date } | null = null;
   let catchUp: ReturnType<typeof liveCatchUp> | null = null;
   const closeLiveWatch = () => {
     catchUp?.stop();
+    reread?.stop();
+    reread = null;
     if (!room.signature) return;
     liveClosed = { signature: room.signature, at: new Date() };
     room.close();
@@ -50,14 +56,18 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
     .map((name) => slice.args.findIndex((arg) => arg.name === name))
     .filter((idx) => idx >= 0);
   return {
-    // Membership was decided server-side; a row is placed only where its position is knowable, else stamped stale.
-    [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload) {
+    // Membership was decided server-side; a row is placed only where its position is knowable, else the list is read again.
+    [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
       const currentState = this.get() as { [key: string]: any };
       const modelList = currentState[namesOfSlice.modelList] as DataList<Light>;
       const staleAt = { [namesOfSlice.modelStaleAt]: new Date() };
+      const readAgain = () => {
+        this.set(staleAt);
+        reread?.ask({ viewers: event.viewers, isOwn });
+      };
       // The refetch in flight may have read before this event, so it cannot be patched in, only remembered.
       if (event.op === "invalidate" || (currentState[namesOfSlice.modelListLoading] as boolean)) {
-        this.set(staleAt);
+        readAgain();
         return;
       }
       const modelInsight = currentState[namesOfSlice.modelInsight] as Insight & BaseInsight;
@@ -86,18 +96,25 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       };
       const windowFor = liveWindowsOf(currentState, list);
       if (event.op === "update") {
-        if (!light) return;
         const held = modelList.get(event.id);
+        if (!light) {
+          if (held) readAgain();
+          return;
+        }
         if (!held) {
           const lifted = liveLiftIndex(windowFor(light));
           // Not in this window: another page reads the new value when it is fetched.
-          if (lifted === null) return;
+          if (lifted === null) {
+            if (mayLiveRowMove(windowFor(light))) readAgain();
+            return;
+          }
           this.set({ ...listWith(light, lifted), ...staleAt });
           return;
         }
         const move = liveMoveOf(windowFor(light), held as unknown as LiveSortableRow);
         if (!move) {
           this.set({ [namesOfSlice.modelList]: new DataList(modelList).set(light).save() });
+          if (mayLiveRowMove(windowFor(light), held as unknown as LiveSortableRow)) readAgain();
           return;
         }
         this.set({
@@ -107,9 +124,13 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         return;
       }
       // A row already in the window is an echo of an applied insert, so the count must not rise twice.
-      const placement = light && !modelList.has(event.id) ? livePlacementIndex(windowFor(light)) : null;
+      const isNew = !modelList.has(event.id);
+      if (reread && isNew && !(light && isLiveOrderKnown(windowFor(light)))) {
+        readAgain();
+        return;
+      }
+      const placement = light && isNew ? livePlacementIndex(windowFor(light)) : null;
       if (!light || placement === null) {
-        const isNew = !modelList.has(event.id);
         this.set({
           ...(isNew ? countedTo(modelInsight.count + 1) : {}),
           ...moreIf(isNew && !!limit && modelList.length >= limit),
@@ -147,15 +168,22 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
       if (!subscribe) return;
+      const again = new LiveReread({
+        read: () => missed.run(),
+        readAt: () =>
+          Math.max(requests.readAt, (this.get() as { [key: string]: Date })[namesOfSlice.modelInitAt].getTime()),
+        isLoading: () => requests.isOpen,
+      });
       const missed = liveCatchUp(
         namesOfSlice.modelList,
-        () => refresh({ invalidate: true, untilAnswered: true }),
+        () => refresh({ invalidate: true, untilAnswered: true, signal: again.signal }),
         () => {
           const now = this.get() as { [key: string]: Date };
           return now[namesOfSlice.modelInitAt] < now[namesOfSlice.modelStaleAt];
         },
       );
       catchUp = missed;
+      reread = again;
       const policy: LiveSubscribePolicy = {
         crystalize: false,
         // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server

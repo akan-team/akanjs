@@ -73,6 +73,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         // Arguments seeded meanwhile, as by a `Load.Units` of another page, own the slice now.
         if (!requests.isCurrent(ticket) || queryArgsIn(self) !== queryArgs) return;
         self.set(commit(loaded, requestedAt));
+        requests.landed(requestedAt);
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
           const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));

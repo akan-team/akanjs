@@ -4,6 +4,8 @@ import { HttpClient } from "akanjs/fetch";
 /** Which of a slice's list requests is current: claiming a new one aborts the older, whose answer would be dropped. */
 export class SliceRequest {
   #latest = 0;
+  #open = 0;
+  #readAt = 0;
   #controller: AbortController | null = null;
   readonly #httpOf: () => HttpClient | undefined;
 
@@ -15,15 +17,33 @@ export class SliceRequest {
     this.#controller?.abort();
     this.#controller = new AbortController();
     this.#latest += 1;
+    const ticket = this.#latest;
+    this.#open = ticket;
     const ownSignal = this.#controller.signal;
     const joined = AbortSignals.join([ownSignal, callerSignal]);
     return {
-      ticket: this.#latest,
+      ticket,
       signal: joined.signal ?? ownSignal,
-      dispose: joined.dispose,
+      dispose: () => {
+        joined.dispose();
+        if (this.#open === ticket) this.#open = 0;
+      },
       //? A caller's timeout fails its load as a query's own deadline does; any other abort ends it with no write.
       endsQuietly: () => ownSignal.aborted || (!!callerSignal?.aborted && !AbortSignals.isTimeout(callerSignal)),
     };
+  }
+
+  get isOpen() {
+    return this.#open !== 0;
+  }
+
+  /** When the newest load whose rows reached the list began, in ms. */
+  get readAt() {
+    return this.#readAt;
+  }
+
+  landed(requestedAt: Date) {
+    this.#readAt = requestedAt.getTime();
   }
 
   isCurrent(ticket: number): boolean {

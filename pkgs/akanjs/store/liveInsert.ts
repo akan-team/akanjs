@@ -51,6 +51,29 @@ export const livePlacementIndex = ({
   return list.length < limit ? list.length : null;
 };
 
+/** Whether the client knows the order the list is in: a sort `.live()` names, over fields the row carries. */
+export const isLiveOrderKnown = ({ row, sortKey, allowedSorts, sorts }: LivePlacementProps) => {
+  const paths = Object.keys(sorts?.[sortKey] ?? {});
+  return (
+    allowedSorts.includes(sortKey) && !!paths.length && paths.every((path) => comparableOf(row[path]) !== undefined)
+  );
+};
+
+/** Whether an updated row may stand elsewhere now, in an order only the server knows; `held` is the row it replaces. */
+export const mayLiveRowMove = (props: LivePlacementProps, held?: LiveSortableRow): boolean => {
+  const { list, row, page } = props;
+  const paths = movingPathsOf(props);
+  if (!paths || isLiveOrderKnown(props)) return false;
+  if (!held) return page === 1 && list.some((item) => (compareRows(row, item, paths) ?? -1) < 0);
+  if (
+    paths.some(
+      ([path]) => comparableOf(row[path]) === undefined || comparableOf(row[path]) !== comparableOf(held[path]),
+    )
+  )
+    return true;
+  return !isBetweenNeighbours(list, held, row, paths);
+};
+
 export interface LiveMove {
   index: number;
   /** The row may belong past the rows in hand, where only a refetch can tell. */
@@ -63,12 +86,8 @@ export const liveMoveOf = (props: LivePlacementProps, held: LiveSortableRow): Li
   const paths = movingPathsOf(props);
   if (!paths || page !== 1 || !allowedSorts.includes(sortKey)) return null;
   if (paths.some(([path]) => comparableOf(row[path]) === undefined)) return null;
-  //? The person's own change is in the list, at its old place, before its event comes: the neighbours tell, not the values.
-  const at = list.indexOf(held);
-  const isBetween = [list[at - 1], row, list[at + 1]]
-    .filter((item) => item !== undefined)
-    .every((item, idx, near) => !idx || (compareRows(near[idx - 1], item, paths) ?? 1) < 0);
-  const isLast = at === list.length - 1;
+  const isBetween = isBetweenNeighbours(list, held, row, paths);
+  const isLast = list.at(-1) === held;
   const isSame = paths.every(([path]) => comparableOf(row[path]) === comparableOf(held[path]));
   if (isBetween && (isSame || !isLast)) return null;
   const rest = list.filter((item) => item !== held);
@@ -81,6 +100,19 @@ export const liveLiftIndex = (props: LivePlacementProps): number | null => {
   if (!movingPathsOf(props)) return null;
   const index = livePlacementIndex(props);
   return index === null || index === props.list.length ? null : index;
+};
+
+//? The person's own change is in the list, at its old place, before its event comes: the neighbours tell, not the values.
+const isBetweenNeighbours = (
+  list: LiveSortableRow[],
+  held: LiveSortableRow,
+  row: LiveSortableRow,
+  paths: [string, 1 | -1][],
+) => {
+  const at = list.indexOf(held);
+  return [list[at - 1], row, list[at + 1]]
+    .filter((item) => item !== undefined)
+    .every((item, idx, near) => !idx || (compareRows(near[idx - 1], item, paths) ?? 1) < 0);
 };
 
 //? A creation time never changes, so no row of a list sorted by it alone has a new place to go to.
