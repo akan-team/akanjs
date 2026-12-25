@@ -60,7 +60,7 @@ const withPrestartWorker = async (nodeEnv: string, run: (harness: Harness) => Pr
   }
 };
 
-//? What a layout raises before the first byte leaves is the answer's own status or type, and after it a late word.
+//? What a layout raises before Flight's first row is read is the answer's own status or type, and after it a late word.
 const answerOf = ({ outcome, status, lateControl }: Rendered) =>
   lateControl?.type ?? (status === 404 ? "not-found" : outcome);
 
