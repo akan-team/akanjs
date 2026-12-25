@@ -1029,6 +1029,28 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        Watch a provider by <code>outcome=~"failed|timeout"</code>, as a share of its calls.
+                      </strong>{" "}
+                      A single <code>failed</code> is often a person's: a provider also refuses a wrong phone number or
+                      a sign-in code used twice.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        제공자 상태는 전체 호출 중 <code>outcome=~"failed|timeout"</code>의 비율로 보세요.
+                      </strong>{" "}
+                      <code>failed</code> 한 건은 사용자 실수일 때가 많습니다. 잘못된 전화번호나 두 번 쓴 로그인 code도
+                      제공자가 거절합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>Behind a gateway, one scrape covers every replica.</strong> The gateway adds the replicas'
                       counters and buckets, so take a percentile with <code>histogram_quantile</code> over the sum.
                       Replicas report every <code>AKAN_MEMORY_LOG_INTERVAL_MS</code>; set it to your scrape interval.
