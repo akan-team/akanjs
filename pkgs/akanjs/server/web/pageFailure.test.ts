@@ -89,7 +89,7 @@ describe("a page that answers 5xx", () => {
       await RequestTrace.run(document, () =>
         context.errorPageResponse(req, "/en/orders/7", failures[0], "/:lang/orders/:orderId"),
       ),
-      RequestTrace.run(payload, () => context.rscErrorResponse("__rsc", failures[1], "unmatched")),
+      RequestTrace.run(payload, () => context.rscErrorResponse(req, "__rsc", failures[1], "unmatched")),
     ];
     await ErrorReporting.flush();
 
@@ -115,7 +115,7 @@ describe("a page that answers 5xx", () => {
         new AkanError("rscWorkerFailed", "row 42 had no price"),
         "/",
       );
-      context.rscErrorResponse("__rsc", "Internal Server Error");
+      context.rscErrorResponse(req, "__rsc", "Internal Server Error");
     });
     const closed = Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
     await RequestTrace.run(RequestTrace.fresh(), () => context.errorPageResponse(req, "/en/orders/7", closed, "/"));

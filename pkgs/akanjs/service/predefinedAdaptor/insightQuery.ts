@@ -6,7 +6,7 @@ import { PostgresAkanClient } from "./sql/driver/postgres";
 export interface InsightQueryOptions {
   /** Clamped to `InsightQuery.maxRows`, which no caller can raise. */
   limit?: number;
-  /** In ms. Only Postgres stops the query (`statement_timeout`); a synchronous `bun:sqlite` read runs to the end. */
+  /** In ms. Both databases stop the query. */
   timeoutMs?: number;
 }
 

@@ -9,7 +9,7 @@ Owns files that are reached by their private storage path alone and have no publ
 - A row that is still uploading after a day is deleted by an hourly job: the instance that received it is gone, or its presigned
   address expired unused.
 - Without a privatePath, nothing is read or saved.
-- Removing the document removes its data from private storage too.
+- Removing the document removes its data from private storage too, once the removal is committed.
 - An upload by stream settles privatePath like one from a local file, and records the size and active once it is done.
 - An upload target (`createUploadTarget`) sets privatePath first and gives a presigned address that can only PUT to it, so the
   uploader holds no storage credentials. The file becomes active only after `finishUploadTarget` has seen the object's size in
