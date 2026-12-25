@@ -975,7 +975,7 @@ describe("Removing a Verified Email", () => {
     const address = userSpec.testEmail();
     const spelled = address.replace(/[a-z]/, (letter) => letter.toUpperCase());
     await proveEmail(agent, address);
-    await adminAgent.fetch.setAccountIdByAdmin(agent.user.id, spelled);
+    await userService.userModel.User.updateById(agent.user.id, { accountId: spelled });
     await proveEmail(agent, spelled);
     expect((await adminAgent.fetch.user(agent.user.id)).verifies).toContain("email");
     expect(await userService.listVerifiedEmails(agent.user.id)).toEqual([spelled, address]);
@@ -1030,6 +1030,62 @@ describe("Two at the same moment", () => {
       const [late] = await draftsWith(keys);
       await expect(adminAgent.fetch.activateUserByAdmin(late?.userId ?? "")).rejects.toThrow(refusal);
     }
+  });
+
+  it("activates one of two drafts that hold one mailbox in two spellings, as a server of the version before stores it", async () => {
+    const accountId = userSpec.testEmail();
+    const drafts = await Promise.all(
+      [accountId, accountId.toUpperCase()].map(async (spelled) => {
+        const person = fetch.clone() as typeof sharedFetch;
+        const { userId, signupToken } = await person.generatePrepareUser(null);
+        await userModel.User.updateById(userId, { accountId: spelled, verifies: ["email"] });
+        return async () => await person.activateUser(userId, signupToken);
+      }),
+    );
+    const answers = await Promise.allSettled(drafts.map(async (activate) => await activate()));
+    expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+
+  it("lets an administrator respell an account's own id, and moves no account onto another's mailbox", async () => {
+    const [first, second] = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
+    const accountId = userSpec.testEmail();
+    await userModel.User.updateOne({ id: first.user.id }, { accountId: accountId.toUpperCase() });
+    await expect(adminAgent.fetch.setAccountIdByAdmin(second.user.id, accountId)).rejects.toThrow(
+      /accountIdAlreadyExists/,
+    );
+    await adminAgent.fetch.setAccountIdByAdmin(first.user.id, accountId);
+    expect(await userModel.getAccountId(first.user.id)).toBe(accountId);
+    await expect(adminAgent.fetch.setAccountIdByAdmin(first.user.id, accountId)).rejects.toThrow(
+      /accountIdAlreadyExists/,
+    );
+  });
+
+  it("keeps what a member proved when an administrator only respells the id, and not when the address changes", async () => {
+    const { user } = await userSpec.getUserAgentWithPassword();
+    const [accountId, otherId] = [userSpec.testEmail(), userSpec.testEmail()];
+    const verifiesOf = async () => (await userModel.User.pickById(user.id, { verifies: true })).verifies;
+    await userModel.User.updateOne(
+      { id: user.id },
+      { accountId: accountId.toUpperCase(), verifies: ["google", "email", "phone"] },
+    );
+    await adminAgent.fetch.setAccountIdByAdmin(user.id, accountId);
+    expect(await verifiesOf()).toEqual(["google", "email", "phone"]);
+    await adminAgent.fetch.setAccountIdByAdmin(user.id, otherId);
+    expect(await verifiesOf()).toEqual(["phone"]);
+  });
+
+  it("finds an account for the console by its address in any capitals", async () => {
+    const agents = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
+    const accountId = userSpec.testEmail();
+    const typed = `${accountId.charAt(0).toUpperCase()}${accountId.slice(1)}`;
+    const [newId = "", oldId = ""] = agents.map(({ user }) => user.id);
+    await userModel.User.updateOne({ id: newId }, { accountId });
+    await userModel.User.updateOne({ id: oldId }, { accountId: accountId.toUpperCase() });
+    for (const asked of [accountId, typed, accountId.toUpperCase()])
+      expect((await userModel.listByMailbox(asked)).map(({ id }) => id).sort()).toEqual([newId, oldId].sort());
+    expect(await userModel.listByMailbox(typed, ["restricted"])).toEqual([]);
+    await userModel.User.updateOne({ id: oldId }, { accountId: `google:${oldId}Ab` });
+    expect(await userModel.listByMailbox(`google:${oldId}ab`)).toEqual([]);
   });
 
   it("moves one of two accounts onto an id or a number both ask for at the same moment", async () => {

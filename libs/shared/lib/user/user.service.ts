@@ -269,6 +269,9 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
         `${failures.length} members who left still have a picture, and the next run tries again; ${first.userId}: ${String(first.error)}`,
       );
   }
+  async isAccountIdTaken(accountId: string) {
+    return await this.userModel.accountIdHolders.exists(accountId);
+  }
   async getAccountId<Throw extends boolean = true>(
     userId: string,
     throwError: Throw = true as Throw,
