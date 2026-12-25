@@ -37,7 +37,8 @@ export class DictionaryFileSource {
         marked[key] = DictionaryFileSource.#marked(value, ownNode, lang);
       }
     }
-    const counts = own.t === undefined && typeof filled.t === "string" && textPartsOf(filled.t).some(isCounted);
+    if (own.t !== undefined || typeof filled.t !== "string" || marked["@lang"]) return marked;
+    const counts = textPartsOf(filled.t).some(isCounted);
     return counts ? { ...marked, "@lang": lang } : marked;
   }
 

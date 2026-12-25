@@ -2,6 +2,7 @@ import type { GetStateObject, ObjectAssign, Prettify } from "akanjs/base";
 import { Err, type ErrConstructor, interpolateTranslation, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 
 import { DictionaryRegistry } from "./dictionaryRegistry";
+import { DictionaryTree, type LocaleTexts } from "./dictionaryTree";
 import type { DictModule } from "./locale";
 
 export type { ErrConstructor, ErrPayload, ErrRestoreOption } from "akanjs/common";
@@ -71,7 +72,10 @@ export const makeTrans = <
   _ErrorKey extends string = GlobalTransMap[keyof GlobalTransMap]["__Error_Key__"],
 >(
   transMap: GlobalTransMap,
-  { build = false }: { build?: boolean } = {},
+  {
+    texts,
+    defaultLocale,
+  }: { build?: boolean; texts?: Readonly<Record<string, LocaleTexts>>; defaultLocale?: string } = {},
 ): {
   Err: ErrConstructor<_ErrorKey>;
   translate: (lang: Language, key: _DictKey, data?: TranslationData) => string;
@@ -83,23 +87,32 @@ export const makeTrans = <
 } => {
   const rootDictionary = {} as RootDictionary;
   for (const [refName, trans] of Object.entries(transMap)) trans.dict._registerToRoot(refName, rootDictionary);
+  if (texts) {
+    DictionaryTree.write(rootDictionary, texts);
+    DictionaryRegistry.setAppTexts(texts);
+  }
   DictionaryRegistry.register(rootDictionary, transMap);
   const DictionaryErr: ErrConstructor<_ErrorKey> = Err;
   const lookup = (lang: string, modelName: string, msgKey: string) => {
+    const appText = DictionaryRegistry.getAppText(lang, `${modelName}.${msgKey}`);
+    if (appText) return { t: appText, lang };
     const model = rootDictionary[lang]?.[modelName];
     if (!model) return undefined;
     const node = pathGetLoose(msgKey, model, ".") as { t?: unknown } | null;
     return typeof node?.t === "string" ? { t: node.t, lang } : undefined;
   };
-  // A lib's dictionary has no node for a locale only the app configures, so try the default locale before the bare key.
-  const lookupDefault = (lang: string, modelName: string, msgKey: string) => {
-    const { defaultLocale } = parseAkanI18nEnv();
-    return defaultLocale === lang ? undefined : lookup(defaultLocale, modelName, msgKey);
+  //? A lib's dictionary has no node for a locale only the app configures, the default one included: any text beats the key.
+  const lookupElsewhere = (lang: string, modelName: string, msgKey: string) => {
+    for (const locale of new Set([parseAkanI18nEnv().defaultLocale, ...Object.keys(rootDictionary)])) {
+      const found = locale === lang ? undefined : lookup(locale, modelName, msgKey);
+      if (found) return found;
+    }
+    return undefined;
   };
   const translate = (lang: Language, key: _DictKey, data?: TranslationData) => {
     const [modelName = "", ...msgKeys] = key.split(".");
     const msgKey = msgKeys.join(".");
-    const found = lookup(lang, modelName, msgKey) ?? lookupDefault(lang, modelName, msgKey);
+    const found = lookup(lang, modelName, msgKey) ?? lookupElsewhere(lang, modelName, msgKey);
     return interpolateTranslation(found?.t ?? key, data, found?.lang);
   };
   return {
@@ -109,7 +122,8 @@ export const makeTrans = <
     getDictionary: (lang: Language) => rootDictionary[lang],
     //? A macro inlines this into the client bundle, and a lib's dictionary is shared with every app that mounts it, so
     //? its key order follows whichever module filled it first in the build process: sorted, a build is its bytes.
-    getAllDictionary: () => sortedKeys(rootDictionary),
+    getAllDictionary: () =>
+      sortedKeys(defaultLocale ? DictionaryTree.lent(rootDictionary, defaultLocale) : rootDictionary),
     __Dict_Key__: null as unknown as _DictKey,
     __Error_Key__: null as unknown as _ErrorKey,
   };

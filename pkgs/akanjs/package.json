@@ -97,6 +97,7 @@
     "./service": "./service/index.ts",
     "./constant": "./constant/index.ts",
     "./dictionary": "./dictionary/index.ts",
+    "./dictionary/dictionaryTree": "./dictionary/dictionaryTree.ts",
     "./test": "./test/index.ts",
     "./ui/styles.css": "./ui/styles.css",
     "./server/rsc-worker": {

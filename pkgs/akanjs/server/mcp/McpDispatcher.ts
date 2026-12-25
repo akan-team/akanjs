@@ -221,10 +221,9 @@ export class McpDispatcher {
       const raw = error instanceof Error ? error.message : String(error);
       // A domain `Err` carries its dictionary key as the message; anything else is already prose.
       this.#lookup ??= new DictionaryLookup(this.#props.language);
-      const text = this.#lookup.text(raw);
-      if (text)
-        return interpolateTranslation(text, (error as { data?: Record<string, unknown> }).data, this.#lookup.language);
-      return raw;
+      const found = this.#lookup.find(raw);
+      if (!found) return raw;
+      return interpolateTranslation(found.text, (error as { data?: Record<string, unknown> }).data, found.language);
     }
     // Security: logged in full, answered flat — what an agent quotes back is what an attacker would read.
     if (!SignalContext.wasReported(error))

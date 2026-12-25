@@ -729,6 +729,10 @@ export interface AppInfo {
   readonly file: FileConventionScanSets;
   /** `script/migration/*.ts` by id, each with its source's sha256. */
   readonly migrations: readonly { id: string; checksum: string }[];
+  /** The texts of `lib/__locale/<lang>.json`, by language and dotted key. */
+  readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** `i18n.defaultLocale` of the app's config. */
+  readonly defaultLocale: string;
   getLibs(): string[];
   getLibInfos(): Map<string, LibInfo>;
   getDatabaseModules(): string[];

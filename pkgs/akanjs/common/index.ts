@@ -149,6 +149,8 @@ export {
   internalLibDirs,
   isGeneratedFile,
   isInternalLibDir,
+  localeLibDir,
+  localeOfFile,
   type ModuleKind,
   type ModulePath,
   type ModuleRole,
