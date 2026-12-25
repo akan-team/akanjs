@@ -861,7 +861,9 @@ Give one of your native plugins an outside library: `group:artifact:version` on 
 
 - --audit (Boolean, default true): Ask osv.dev about known vulnerabilities. `--no-audit` leaves it out once, `native.audit: false` always.
 
-In a lib it first says which apps ship the plugin, and locks those. The others get the library once their `native.plugins` names the plugin. Stopped halfway, or when one app cannot be locked, it leaves every file as it was.
+- in a lib: It first says which apps ship the plugin, and locks those. Others get it once their `native.plugins` names it.
+
+- when it stops: Stopped halfway, or when one app cannot be locked, it leaves every file as it was.
 
 **add-native-library**
 
