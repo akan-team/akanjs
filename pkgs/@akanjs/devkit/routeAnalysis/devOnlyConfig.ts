@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 
 interface DevOnlyReading {
   /** Absent when the config does not name the key. */

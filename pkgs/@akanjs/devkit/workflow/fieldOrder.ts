@@ -1,4 +1,3 @@
-import ts from "typescript";
 import {
   appendToList,
   type BracketedList,
@@ -7,6 +6,7 @@ import {
   spliceText,
   startsItsLine,
 } from "../transforms/sourceText";
+import { ts } from "../util/typescript";
 import { propertyName } from "./sourceAst";
 
 export const fieldOrderingPriority = [

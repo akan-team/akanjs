@@ -1,7 +1,7 @@
 import path from "node:path";
-import ts from "typescript";
 import { importsHead } from "../transforms/moduleSyntax";
 import { CliError } from "../util/cliError";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface ServerImport {
   file: string;
@@ -51,7 +51,7 @@ export class ClientServerBoundary {
       ClientServerBoundary.#ruleOf(specifier),
     );
     const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = ts.createSourceFile(file, whole ? text : importsHead(text), ts.ScriptTarget.Latest, false, kind);
+    const source = parseSourceWithoutParents(file, whole ? text : importsHead(text), kind);
     const imports = source.statements.flatMap((statement) => {
       const specifier = ClientServerBoundary.#loadedBy(statement);
       const comments = specifier === null ? [] : (ts.getLeadingCommentRanges(text, statement.pos) ?? []);
@@ -96,7 +96,7 @@ export class ClientServerBoundary {
         const lineAbove = text.slice(text.lastIndexOf("\n", lineStart - 1) + 1, Math.max(lineStart, 0));
         if (!ClientServerBoundary.#silencedImport.test(lineAbove)) found.push({ specifier: specifier.text, pos });
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(source);
     return found;

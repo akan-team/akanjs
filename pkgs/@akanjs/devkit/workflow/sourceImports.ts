@@ -1,6 +1,6 @@
-import ts from "typescript";
 import { compareImportNames, compareImportPaths } from "../templates/importOrder";
 import { lineEndAt, lineStartAt, spliceText } from "../transforms/sourceText";
+import { ts } from "../util/typescript";
 import { sourceFileFor } from "./sourceAst";
 
 export const ensureNamedImport = (content: string, moduleSpecifier: string, name: string) => {

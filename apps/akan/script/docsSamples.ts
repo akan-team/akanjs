@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 
 export { ts };
 
@@ -55,7 +55,7 @@ export class DocsSamples {
   }
 
   static inPage(file: string, text: string): DocsSample[] {
-    const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(file, text, ts.ScriptKind.TSX);
     const consts = new Map<string, ts.Expression>();
     const collect = (node: ts.Node) => {
       if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer)

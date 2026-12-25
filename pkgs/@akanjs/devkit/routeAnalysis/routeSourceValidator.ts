@@ -1,5 +1,5 @@
 import { GENERATED_ROOT_LAYOUT_EXPORTS, getRouteExports } from "akanjs/common";
-import ts from "typescript";
+import { getModifiers, parseSource, ts } from "../util/typescript";
 import { DevOnlyConfig } from "./devOnlyConfig";
 
 /** What the build needs out of a route module without evaluating it. */
@@ -39,7 +39,7 @@ export class RouteSourceValidator {
     kind: "page" | "layout",
     options: { rootLayout?: boolean; pattern?: string } = {},
   ): RouteSourceInfo {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     const allowed = getRouteExports(kind, { rootLayout: options.rootLayout });
     const exported = new Set<string>();
     const assertExport = (name: string) => {
@@ -67,7 +67,7 @@ export class RouteSourceValidator {
         }
         continue;
       }
-      const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+      const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
       const isExported = modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) ?? false;
       if (!isExported) continue;
       const isDefault = modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword) ?? false;
@@ -249,7 +249,7 @@ export class RouteSourceValidator {
 
   // A logic-free manifest: imports plus one `export default override({ ... })`; `override` types the slots.
   static validateOverridesSourceExports(source: string, filePath: string) {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     const fail = (message: string): never => {
       throw new Error(`[route-convention] ${message}: ${filePath}`);
     };

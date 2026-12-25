@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
 import { readModuleSource } from "./moduleSource";
 import type { NamedItem } from "./moduleSyntax";
@@ -239,7 +239,7 @@ export class BarrelAnalyzer {
 }
 
 const reexportsOf = (absFile: string, source: string): Reexport[] =>
-  ts.createSourceFile(absFile, source, ts.ScriptTarget.Latest, false).statements.flatMap((statement): Reexport[] => {
+  parseSourceWithoutParents(absFile, source).statements.flatMap((statement): Reexport[] => {
     if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier) return [];
     if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
     const spec = statement.moduleSpecifier.text;

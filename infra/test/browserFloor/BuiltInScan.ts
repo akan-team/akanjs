@@ -1,6 +1,12 @@
 import path from "node:path";
 import type { BrowserVersions } from "@akanjs/devkit/frontendBuild/browserFloor";
-import ts from "typescript";
+import {
+  createCompilerHost,
+  createProgram,
+  forEachChild,
+  parseSource,
+  ts,
+} from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { type BuiltIn, iteratorHelpers, newerBuiltIns, newerSyntax } from "./newerBuiltIns";
 import { TestedNames } from "./TestedNames";
 
@@ -71,7 +77,7 @@ export class BuiltInScan {
       module: ts.ModuleKind.ESNext,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
     };
-    const disk = ts.createCompilerHost(options, true);
+    const disk = createCompilerHost(options);
     const host: ts.CompilerHost = {
       ...disk,
       fileExists: (file) => texts.has(file) || disk.fileExists(file),
@@ -79,17 +85,17 @@ export class BuiltInScan {
       getSourceFile: (file, target) => {
         const text = texts.get(file);
         if (text === undefined) return disk.getSourceFile(file, target);
-        return ts.createSourceFile(file, text, target, true, ts.ScriptKind.JS);
+        return parseSource(file, text, ts.ScriptKind.JS);
       },
     };
-    return ts.createProgram([...texts.keys()], options, host);
+    return createProgram([...texts.keys()], options, { host });
   }
 
   #visit(node: ts.Node) {
     if (ts.isPropertyAccessExpression(node)) this.#member(node);
     else if (ts.isIdentifier(node)) this.#global(node);
     else this.#syntaxOf(node);
-    ts.forEachChild(node, (child) => this.#visit(child));
+    forEachChild(node, (child) => this.#visit(child));
   }
 
   #member(node: ts.PropertyAccessExpression) {

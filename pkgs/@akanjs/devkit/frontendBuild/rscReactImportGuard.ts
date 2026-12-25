@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import { readModuleSource } from "../transforms/moduleSource";
 import { importsHead, loaderFor } from "../transforms/moduleSyntax";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { type RscChainLink, RscImportGraph } from "./rscImportGraph";
 
 interface ReactImport {
@@ -109,7 +109,7 @@ export class RscReactImportGuard {
   }
 
   #unlinkedImports(file: string, statements: string, text: string): ReactImport[] {
-    const source = ts.createSourceFile(file, statements, ts.ScriptTarget.Latest, false, scriptKinds[loaderFor(file)]);
+    const source = parseSourceWithoutParents(file, statements, scriptKinds[loaderFor(file)]);
     return source.statements.flatMap((statement) => {
       const reexport = ts.isExportDeclaration(statement);
       if (!reexport && !ts.isImportDeclaration(statement)) return [];

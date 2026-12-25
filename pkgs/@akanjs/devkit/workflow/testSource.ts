@@ -1,5 +1,5 @@
-import ts from "typescript";
 import { lineIndentAt, lineStartAt, spliceText } from "../transforms/sourceText";
+import { ts } from "../util/typescript";
 import { expressionName, factoryArrowOf, sourceFileFor } from "./sourceAst";
 import { ensureNamedImport, findNamedImport } from "./sourceImports";
 

@@ -39,6 +39,8 @@ export const readConfigFile = (configPath: string) => ts.readConfigFile(configPa
 export const parseConfig = (json: unknown, basePath: string, overrides?: ts.CompilerOptions, configPath?: string) =>
   ts.parseJsonConfigFileContent(json, ts.sys, basePath, overrides, configPath);
 
+export const createCompilerHost = (options: ts.CompilerOptions) => ts.createCompilerHost(options, true);
+
 export const createProgram = (
   rootNames: readonly string[],
   options: ts.CompilerOptions,

@@ -2,10 +2,10 @@ import { builtinModules } from "node:module";
 import * as path from "node:path";
 import { Logger } from "akanjs/common";
 import ignore from "ignore";
-import ts from "typescript";
 import type { App, Lib, Pkg } from "../command";
 import { importsHead } from "../transforms/moduleSyntax";
 import { FileSys } from "../util/fileSys";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 import type { PackageJson, TsConfigJson } from "./types";
 
 const testFileRegex = /\.(?:test|spec|fixture)\.[cm]?[tj]sx?$/;
@@ -55,9 +55,9 @@ const importsIn = (sourceFile: ts.SourceFile) => {
         add(node.arguments[0], false);
     }
     if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) values.push("react");
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(sourceFile, visit);
+  forEachChild(sourceFile, visit);
   return { values, types };
 };
 
@@ -260,7 +260,7 @@ export class TypeScriptDependencyScanner {
     const scanned = this.#scanImports(scanSource, filePath);
     const isWhole = !scanned || importCall.test(scanSource);
     const text = isWhole ? scanSource : importsHead(scanSource);
-    const { values, types } = importsIn(ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest));
+    const { values, types } = importsIn(parseSourceWithoutParents(filePath, text));
     const imports = new Set(scanned ?? values);
     return { imports: [...imports], typeImports: [...new Set(types)].filter((importPath) => !imports.has(importPath)) };
   }

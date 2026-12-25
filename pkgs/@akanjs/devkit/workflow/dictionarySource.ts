@@ -1,6 +1,6 @@
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
-import ts from "typescript";
 import { lineStartAt, spliceText } from "../transforms/sourceText";
+import { forEachChild, ts } from "../util/typescript";
 import { bilingualDescriptionForField, bilingualLabelForField, textsIn, titleize } from "./fieldLabel";
 import { insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
@@ -72,12 +72,12 @@ const findDictionaryStageObject = (
   const visit = (node: ts.Node) => {
     if (locator) return;
     if (!ts.isCallExpression(node) || callExpressionName(node) !== stage) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const typeArgument = node.typeArguments?.[0];
     if (!typeArgument || typeArgument.getText(source) !== typeName) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const callback = node.arguments.find((arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg));
@@ -89,7 +89,7 @@ const findDictionaryStageObject = (
       };
     }
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return locator;
 };
 
@@ -114,7 +114,7 @@ export const dictionaryLanguagesOf = (content: string): string[] => {
       if (languages && ts.isArrayLiteralExpression(languages) && languages.elements.length)
         return languages.elements.map((element) => (ts.isStringLiteralLike(element) ? element.text : ""));
     }
-    return ts.forEachChild(node, languagesIn);
+    return forEachChild(node, languagesIn);
   };
   return languagesIn(sourceFileFor("dictionary.ts", content)) ?? DEFAULT_AKAN_I18N.locales;
 };
@@ -174,7 +174,7 @@ const dictionaryChainOf = (node: ts.Node): ts.CallExpression | undefined => {
     protectedDictionaryChainOrder.some((method) => chainMethodsForCall(node).includes(method))
   )
     return node;
-  return ts.forEachChild(node, dictionaryChainOf);
+  return forEachChild(node, dictionaryChainOf);
 };
 
 const chainMethodNames = (call: ts.Expression): ts.Identifier[] => {

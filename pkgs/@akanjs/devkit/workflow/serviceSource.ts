@@ -1,5 +1,5 @@
-import ts from "typescript";
 import { spliceText } from "../transforms/sourceText";
+import { ts } from "../util/typescript";
 import { findClassDeclaration, nodeName, sourceFileFor } from "./sourceAst";
 
 export const hasClassMethod = (content: string, className: string, methodName: string) => {

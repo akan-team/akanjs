@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface WrittenClass {
   name: string;
@@ -19,7 +19,7 @@ export class WrittenClasses {
   }
 
   private constructor(file: string, text: string) {
-    this.#source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX);
+    this.#source = parseSourceWithoutParents(file, text, ts.ScriptKind.TSX);
   }
 
   #read(): WrittenClass[] {
@@ -27,7 +27,7 @@ export class WrittenClasses {
       if (ts.isJsxAttribute(node) && ts.isIdentifier(node.name) && classAttribute.test(node.name.text)) {
         if (node.initializer) this.#take(node.initializer);
       } else if (WrittenClasses.#isHelperCall(node)) this.#take(node);
-      else ts.forEachChild(node, visit);
+      else forEachChild(node, visit);
     };
     visit(this.#source);
     return this.#found;
