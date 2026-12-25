@@ -18,10 +18,10 @@ internal class TrackStore(context: Context) {
         get() = state.getInt("handed", 0)
         set(value) = state.edit().putInt("handed", value).apply()
 
-    fun begin() {
+    fun begin(since: Long) {
         file.delete()
         count = 0
-        state.edit().putLong("since", System.currentTimeMillis()).putInt("handed", 0).apply()
+        state.edit().putLong("since", since).putInt("handed", 0).apply()
     }
 
     fun add(location: Location): TrackPoint {

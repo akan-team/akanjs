@@ -27,9 +27,12 @@ class TrackPlugin(private val context: AkanNativePluginContext) : TrackPluginSpe
             // Without it the track runs all the same, with no notification in the drawer.
             val notices = if (Build.VERSION.SDK_INT >= 33) arrayOf("android.permission.POST_NOTIFICATIONS") else emptyArray()
             context.requestPermissions(notices) {
-                recorder.begin(args)
-                TrackService.start(app) { failure ->
-                    if (failure == null) reply.resolve() else reply.reject(AkanNativeErrorCode.INTERNAL, "the track did not start: ${failure.message}")
+                val since = recorder.store.since.takeIf { args.append == true } ?: System.currentTimeMillis()
+                TrackService.shown.start(app, args.title, since) { refused ->
+                    val failure = refused ?: runCatching { recorder.begin(distance, since) }.exceptionOrNull()
+                    if (failure == null) return@start reply.resolve()
+                    TrackService.shown.stop()
+                    reply.reject(AkanNativeErrorCode.INTERNAL, "the track did not start: ${failure.message}")
                 }
             }
         }
@@ -37,7 +40,7 @@ class TrackPlugin(private val context: AkanNativePluginContext) : TrackPluginSpe
 
     override fun stop(reply: AkanNativeVoidReply) {
         recorder.end()
-        TrackService.stop(app)
+        TrackService.shown.stop()
         reply.resolve()
     }
 
