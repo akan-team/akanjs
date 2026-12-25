@@ -70,11 +70,9 @@ export class VerifyPipeline {
     const systems = scope.targets.filter((target) => target.type !== "pkg");
     const edited = scope.targets.filter((target) => !target.dependent);
     if (!lintOnly)
-      await this.#each("sync", systems, async (target) => {
-        const outcome = await this.#sync(target);
-        await recordGeneratedSync(this.#workspace, target);
-        return outcome;
-      });
+      await this.#each("sync", systems, (target) =>
+        recordGeneratedSync(this.#workspace, target, () => this.#sync(target)),
+      );
     const synced = !this.#failed("sync");
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();

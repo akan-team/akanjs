@@ -383,6 +383,28 @@ describe("ApplicationScript", () => {
     });
   });
 
+  test("sync that fails leaves a record too, so doctor names it until the next one passes", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const script = CommandContainer.get(ApplicationScript);
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
+
+    const scan = spyOn(app, "scanSync").mockRejectedValue(new Error("lib/post has two constants"));
+    await expect(script.sync(app)).rejects.toThrow("lib/post has two constants");
+    expect(await freshness()).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for demo at "),
+      refreshCommand: "akan sync demo",
+      verifyingCommands: ["akan verify demo"],
+      targets: [{ target: "demo", status: "stale", reason: "The last akan sync demo failed." }],
+    });
+
+    scan.mockRestore();
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
+  });
+
   test("studio prints the URL of the view asked for on the app's running dev server", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const { app } = track(await createTempApp("demo"));

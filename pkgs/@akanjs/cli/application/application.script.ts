@@ -79,9 +79,10 @@ export class ApplicationScript extends script("application", [ApplicationRunner,
     Logger.rawLog(format === "json" ? JSON.stringify(plan, null, 2) : formatSlicePlan(plan));
   }
   async sync(sys: Sys) {
-    if (sys.type === "app") await (sys as App).scanSync();
-    else await this.libraryScript.syncLibrary(sys as Lib);
-    await recordGeneratedSync(sys.workspace, sys);
+    await recordGeneratedSync(sys.workspace, sys, async () => {
+      if (sys.type === "app") await (sys as App).scanSync();
+      else await this.libraryScript.syncLibrary(sys as Lib);
+    });
   }
 
   async script(app: App, filename: string | null) {

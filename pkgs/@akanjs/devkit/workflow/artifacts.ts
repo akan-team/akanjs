@@ -235,16 +235,28 @@ export const writeGeneratedSyncState = async (workspace: Workspace, state: Gener
   return statePath;
 };
 
-/** `akan doctor` tells from it when the generated files of an app or a library were last written. */
-export const recordGeneratedSync = async (workspace: Workspace, { type, name }: { type: string; name: string }) =>
-  await writeGeneratedSyncState(workspace, {
-    schemaVersion: 1,
-    target: name,
-    status: "passed",
-    syncedAt: new Date().toISOString(),
-    command: `akan sync ${name}`,
-    generatedFiles: generatedFilePathsForTarget(`${type}s/${name}`),
+/** `akan doctor` tells from it whether the last sync of an app or a library passed, and when it was. */
+export const recordGeneratedSync = async <T>(
+  workspace: Workspace,
+  { type, name }: { type: string; name: string },
+  sync: () => Promise<T>,
+) => {
+  const record = async (status: GeneratedSyncState["status"], reason?: string) =>
+    await writeGeneratedSyncState(workspace, {
+      schemaVersion: 1,
+      target: name,
+      status,
+      syncedAt: new Date().toISOString(),
+      command: `akan sync ${name}`,
+      generatedFiles: generatedFilePathsForTarget(`${type}s/${name}`, reason),
+    });
+  const synced = await sync().catch(async (error: unknown) => {
+    await record("failed", "The sync that writes it failed.").catch(() => undefined);
+    throw error;
   });
+  await record("passed");
+  return synced;
+};
 
 export const readWorkflowRunArtifact = async (workspace: Workspace, runId: string) => {
   const artifactPath = workflowRunArtifactPath(runId);
