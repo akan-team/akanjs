@@ -183,6 +183,25 @@ describe("Passkey Signal", () => {
       mail.mockRestore();
     });
 
+    const waysOut = {
+      "by themselves": async ({ fetch: own }) => await own.leaveAndSignoutSelf(null, null),
+      "by an administrator": async ({ id }) => await adminAgent.fetch.removeUser(id),
+    } satisfies Record<string, (owner: passkeySpec.Member) => Promise<unknown>>;
+    for (const [byWhom, remove] of Object.entries(waysOut))
+      it(`closes with the password at the moment a member is removed ${byWhom}`, async () => {
+        const owner = await getMember();
+        const { soft, passkey } = await addPasskey(owner);
+        const { fetch: signedIn } = await signinWith(soft);
+        const begun = await startSignin();
+        await remove(owner);
+        await expect(signinMember(owner.accountId)).rejects.toThrow("user.error.invalidCredentials");
+        await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+        await expect(fetch.signinWithPasskey(begun.ticket, soft.get(begun))).rejects.toThrow(notAccepted);
+        expect(await signedIn.getSelf()).toBeNull();
+        const { Passkey } = service().passkeyModel;
+        expect((await Passkey.findById(passkey.id, { user: true }, { withRemoved: true }))?.removedAt).toBeTruthy();
+      });
+
     it("answers for a member an older server removed as for any other passkey it does not take", async () => {
       const owner = await getMember();
       const { soft } = await addPasskey(owner);
