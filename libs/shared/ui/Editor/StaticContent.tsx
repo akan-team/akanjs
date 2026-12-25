@@ -28,7 +28,8 @@ interface StaticContentProps {
 export const StaticContent = ({ className, content, disableHref, standIns, blocks = {} }: StaticContentProps) => {
   const state = toSerializedEditorState(content);
   const children: unknown[] = state?.root.children ?? [];
-  const blockOf = (node: unknown) => (RichNode.isNode(node) && node.type ? blocks[node.type] : undefined);
+  const blockOf = (node: unknown) =>
+    RichNode.isNode(node) && node.type && Object.hasOwn(blocks, node.type) ? blocks[node.type] : undefined;
   if (!state || !children.some(blockOf))
     return <Run className={className} content={state} disableHref={disableHref} standIns={standIns} />;
   const parts: ReactNode[] = [];

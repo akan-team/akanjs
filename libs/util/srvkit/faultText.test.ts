@@ -67,6 +67,14 @@ describe("FaultText", () => {
     expect(FaultText.functionOf("server.js:10:20")).toBe("");
   });
 
+  test("a line longer than any frame is passed over, and the frames below it are kept", () => {
+    const long = `a${"@".repeat(4_000)}${"a".repeat(3_000)}`;
+    const startedAt = performance.now();
+    expect(FaultText.framesOf(`${long}\nrender@https://koyo.example/a.js:1:2`)).toEqual(["render a.js:1:2"]);
+    expect(FaultText.framesOf(`a${"@".repeat(149)}${"a".repeat(149)}\n`.repeat(26))).toEqual([]);
+    expect(performance.now() - startedAt).toBeLessThan(250);
+  });
+
   test("a place that is not a route is dropped, whatever a sender puts there", () => {
     expect(FaultText.placeOf("/channel/:channelId?side=memo")).toBe("/channel/:channelId?side=memo");
     expect(FaultText.placeOf("<img src=x>")).toBe("");
