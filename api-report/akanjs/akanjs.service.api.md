@@ -1349,6 +1349,7 @@ export interface LlmOption {
     maxTokens?: number;
     contextWindow?: number;
     timeoutMs?: number;
+    retries?: number;
 }
 
 export declare class LlmOverflow {
