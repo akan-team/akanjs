@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T05:04:25.718Z",
+  "generatedAt": "2026-12-25T05:24:10.210Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -4562,10 +4562,342 @@
       }
     },
     {
-      "href": "/references/akanjs/fetch",
+      "href": "/references/akanjs/dictionary",
       "section": "references",
       "category": "AkanJS Reference",
       "order": 82,
+      "title": {
+        "en": "akanjs/dictionary",
+        "ko": "akanjs/dictionary"
+      },
+      "headings": [
+        {
+          "id": "akanjs-dictionary",
+          "title": {
+            "en": "akanjs/dictionary",
+            "ko": "akanjs/dictionary"
+          }
+        },
+        {
+          "id": "builders",
+          "title": {
+            "en": "Dictionary Builders",
+            "ko": "사전 빌더"
+          }
+        },
+        {
+          "id": "Err",
+          "title": {
+            "en": "Err",
+            "ko": "Err"
+          }
+        },
+        {
+          "id": "msg",
+          "title": {
+            "en": "msg",
+            "ko": "msg"
+          }
+        },
+        {
+          "id": "lookup",
+          "title": {
+            "en": "Reading Text In Code",
+            "ko": "코드에서 텍스트 읽기"
+          }
+        },
+        {
+          "id": "generated",
+          "title": {
+            "en": "Used By Generated Code",
+            "ko": "자동 생성 코드가 쓰는 것"
+          }
+        }
+      ],
+      "body": {
+        "en": "akanjs/dictionary AkanJS Reference Export Start the dictionary of a model, a scalar or a service. An error whose message is a dictionary key. Shows a toast by key. Read text outside a component, as in a mail or a push message. What the generated `lib/dict.ts` is made of. The Dictionary File A complete file, the key each stage writes, and the rules for wording. Service Dictionary The dictionary of a module with no stored model. Error Handling Throwing `Err`, showing it, and telling failures apart. Reading labels on screen with `l()`, and toasts in a store. Labels, in this order The name of the module itself. Every field. Every insight field. Every filter query, with its arguments. Every sort order. Every value of one enum. Repeat it per enum. Every named slice. Every endpoint of your own. Plain text Messages of the module's `Err` keys. Any other phrase of the module. One label, with a text per language in the builder's order. A longer explanation, read by form tooltips and the agent. A label for something called with arguments, each labelled in `arg`. Status 400. `data` fills the `{name}` placeholders of the message. The same with status 400, 401, 403, 404 or 409. Whether an error carries one of these keys. Use it, not `instanceof`, on what `fetch` threw. Rebuilds an error from its response body. On the error itself: the key, the HTTP status and the values passed in. The text of a key. Falls back to the default language, then to the key itself. Reads one language of the whole app, for code in a library that knows no app keys. Its text, `undefined` when there is none, and the language it settled on. The whole tree of one language, or of all. Tie one dictionary to its module's name and types. Merges the app's dictionaries with those of its libraries. Makes `Err`, `msg`, `translate` and the rest, typed with every key. The framework's own texts: `base`, `agent` and `agentTurn`. akanjs/dictionary `akanjs/dictionary` gives every name a user reads its text in each language. A module writes one `*.dictionary.ts` with a builder from this entry; Akan merges them into the app's `lib/dict.ts`, whose helpers accept only keys that exist. What It Exports Dictionary Builders Each takes the languages first, as in `modelDictionary([\"en\", \"ko\"])`, and `[\"en\"]` when left out. To extend a library's model, pass its dictionary after them. The stages each builder has: Stage available not available Writing A Label Call `.error()` and `.translate()` take plain language tuples, without `t`. Err `Err` carries a key across the wire, and the reader's side translates it. Its keys are those of every `.error()` stage. Member msg `msg.info`, `success`, `error`, `warning` and `loading` show a toast in the browser: `msg.success(key, { key, duration, data })`. `duration` is in seconds, `data` fills the placeholders, and a toast replaces an earlier one with the same `key`. A call made while the page is still rendering shows nothing and logs a warning, so call it from an action or an event handler. Reading Text In Code A component reads text with `l()` from `usePage()`. Elsewhere, where the language comes from a stored user or a request: Used By Generated Code `lib/dict.ts` calls these; an app does not. They are listed so that the file can be read.",
+        "ko": "akanjs/dictionary AkanJS 레퍼런스 export 모델, 스칼라, 서비스의 사전을 시작합니다. 메시지가 사전 key인 에러입니다. key로 toast를 띄웁니다. 메일이나 푸시 메시지처럼 컴포넌트 밖에서 텍스트를 읽습니다. 자동 생성되는 `lib/dict.ts`를 이루는 함수입니다. dictionary 파일 완성된 파일, 단계마다 생기는 key, 문구 규칙입니다. 서비스 사전 저장하는 모델이 없는 모듈의 사전입니다. 에러 처리 `Err`를 던지고, 보여 주고, 실패를 구분하는 방법입니다. 화면에서 `l()`로 라벨을 읽고, store에서 toast를 띄웁니다. 라벨, 이 순서대로 모듈 자체의 이름입니다. 모든 필드입니다. 모든 insight 필드입니다. 모든 필터 쿼리와 그 인자입니다. 모든 정렬 순서입니다. enum 하나의 모든 값입니다. enum마다 씁니다. 이름 있는 모든 slice입니다. 직접 만든 모든 엔드포인트입니다. 일반 텍스트 모듈의 `Err` key가 보여 줄 메시지입니다. 모듈의 나머지 문구입니다. 라벨 하나입니다. 빌더에 적은 언어 순서대로 텍스트를 적습니다. 더 긴 설명입니다. 폼의 툴팁과 agent가 읽습니다. 인자를 받아 호출하는 것의 라벨입니다. 인자는 `arg`에서 하나씩 적습니다. 상태 코드는 400입니다. `data`는 메시지의 `{name}` 자리를 채웁니다. 같은 에러를 상태 코드 400, 401, 403, 404, 409로 만듭니다. 에러의 key가 이 중 하나인지 확인합니다. `fetch`가 던진 에러에는 `instanceof` 대신 쓰세요. 응답 본문에서 에러를 다시 만듭니다. 에러에 들어 있는 key, HTTP 상태 코드, 넘긴 값입니다. key의 텍스트입니다. 없으면 기본 언어, 그래도 없으면 key를 그대로 돌려줍니다. 앱 전체 사전에서 언어 하나를 읽습니다. 앱의 key를 모르는 라이브러리 코드에 씁니다. 텍스트와, 실제로 고른 언어입니다. 텍스트가 없으면 `undefined`입니다. 언어 하나, 또는 모든 언어의 사전 전체입니다. 사전 하나를 모듈의 이름과 타입에 묶습니다. 앱의 사전과 라이브러리의 사전을 합칩니다. 모든 key로 타입을 갖춘 `Err`, `msg`, `translate` 등을 만듭니다. 프레임워크가 가진 문구입니다: `base`, `agent`, `agentTurn`. akanjs/dictionary `akanjs/dictionary`는 사용자가 읽는 모든 이름에 언어별 텍스트를 붙입니다. 모듈마다 이 엔트리의 빌더로 `*.dictionary.ts`를 하나 쓰면, Akan이 앱의 `lib/dict.ts`로 합칩니다. 거기서 나오는 헬퍼는 존재하는 key만 받습니다. 내보내는 것 사전 빌더 모두 `modelDictionary([\"en\", \"ko\"])`처럼 언어를 먼저 받고, 생략하면 `[\"en\"]`입니다. 라이브러리의 모델을 확장할 때는 그 사전을 이어서 넘깁니다. 빌더마다 있는 단계는 다음과 같습니다: 단계 있음 없음 라벨 쓰기 호출 `.error()`와 `.translate()`는 `t` 없이 언어별 텍스트를 그대로 적습니다. Err `Err`는 key를 담아 전송되고, 읽는 쪽에서 번역합니다. key는 모든 `.error()` 단계에서 옵니다. 멤버 msg `msg.info`, `success`, `error`, `warning`, `loading`은 브라우저에서 toast를 띄웁니다: `msg.success(key, { key, duration, data })`. `duration`은 초 단위이고, `data`는 자리표시를 채우며, `key`가 같은 앞선 toast는 새 것으로 바뀝니다. 페이지를 아직 렌더하는 중에 부르면 아무것도 뜨지 않고 경고만 남으니, 액션이나 이벤트 핸들러에서 부르세요. 코드에서 텍스트 읽기 컴포넌트는 `usePage()`의 `l()`로 텍스트를 읽습니다. 저장된 사용자나 요청에서 언어를 알아내는 그 밖의 코드에서는 다음을 씁니다: 자동 생성 코드가 쓰는 것 `lib/dict.ts`가 부르며, 앱이 직접 부를 일은 없습니다. 그 파일을 읽을 때 참고하세요."
+      }
+    },
+    {
+      "href": "/references/akanjs/document",
+      "section": "references",
+      "category": "AkanJS Reference",
+      "order": 83,
+      "title": {
+        "en": "akanjs/document",
+        "ko": "akanjs/document"
+      },
+      "headings": [
+        {
+          "id": "akanjs-document",
+          "title": {
+            "en": "akanjs/document",
+            "ko": "akanjs/document"
+          }
+        },
+        {
+          "id": "by",
+          "title": {
+            "en": "by",
+            "ko": "by"
+          }
+        },
+        {
+          "id": "from",
+          "title": {
+            "en": "from",
+            "ko": "from"
+          }
+        },
+        {
+          "id": "into",
+          "title": {
+            "en": "into",
+            "ko": "into"
+          }
+        },
+        {
+          "id": "loaders-and-cache",
+          "title": {
+            "en": "Loaders And Cache",
+            "ko": "로더와 캐시"
+          }
+        },
+        {
+          "id": "DocumentSchema",
+          "title": {
+            "en": "DocumentSchema",
+            "ko": "DocumentSchema"
+          }
+        },
+        {
+          "id": "helpers",
+          "title": {
+            "en": "Helpers And Types",
+            "ko": "헬퍼와 타입"
+          }
+        },
+        {
+          "id": "errors",
+          "title": {
+            "en": "Errors",
+            "ko": "에러"
+          }
+        }
+      ],
+      "body": {
+        "en": "akanjs/document AkanJS Reference Method Declares the class of one loaded record, where its state changes live. Declares a model's named queries and sorts. `filter()` starts one query. Declares the model class: the table, its loaders, its cache and the generated methods. What a declared loader and `this.<model>Cache` are. What `_onSchema(schema)` receives, for indexes and write hooks. The `q` helpers outside a filter, and a new document id. Finds a module's document, model and filter classes by refName at runtime. The errors this entry throws. The Document File How the three classes are laid out, and the methods each query generates. Querying Filters, totals per group, raw SQL and reading in batches, by example. Writing Which write runs hooks, and which goes straight to the database. Text Search `q.search` from the field role to the tuned query. Changes several fields in memory. Nothing is written until `save()`. Validates, writes the changed fields and runs the `save` hooks. A new document is inserted. Reads the stored values again into this document. Whether the field, or any field, changed. For hooks: a document from a plain read throws. A plain copy of the stored shape, with no methods on it. `toJSON()` is the same. Throws `base.error.changedMeanwhile` (409) when a field being saved was changed by someone else. `false` leaves `updatedAt` as stored, for bookkeeping that is no edit. Adds a required argument. `type` is a primitive, an enum, a scalar, or a list of one. Adds an optional argument. Only another optional argument may follow it. Ends the chain with the condition. An omitted optional argument is `undefined` or `null` here. The refName an `ID` argument points at, so the admin panel shows a picker. Shown by the dev tools. It does not fill an argument the caller leaves out. The most items a request may send in a list argument. Option What it does A sort key of the filter. An undeclared one is refused. How many matches to pass over first. The most rows to read. Random matches instead of a sort: that many, or one. Reads only the named fields; the only way to a `field.secret`. The document class from `by`. The filter class from `from`. The module's registered constant model, in camelCase, not the class. The loaders. Write `() => ({})` when there are none. Model classes of a library this one extends: their methods, loaders and indexes come along. One document, or `NoDocumentError`. The same, answering `null` or `[]`. `find` and `findOne` chain `.sort()`, `.skip()`, `.select()`. An async generator over every match, 500 at a time by default. Other requests run in between. How many match, or the id of one that does (`null` when none). One `{ key, day, count, sum, min, max }` per group, in one statement. The newest match for each value of a field. `at` defaults to `createdAt`. Random matches. An unsaved document; its `save()` inserts it. Hooks run. Loads, sets and saves one document. Hooks run. One UPDATE statement, answering an `UpdateResult`. No hook. Stamps `removedAt`. No hook, no cascade. Deletes matches for good, removed rows too, and answers how many. An empty query is refused. Writes a whole row under its own id, for a sync or a backfill. `UpdateResult` with `where`. Several updates in one call. Adds a write hook from outside the schema. The answer removes it. `false` leaves `updatedAt` alone. Reaches removed rows too. No request can set it. Inserts a row when none matches. Not together with `withRemoved`. Writes a value, or clears the field. Numbers: add (1 by default), multiply, or keep the smaller or larger. Lists: append, take out, or append only when absent. Written only when `upsert` inserts the row. One document or `null`. The calls of one tick share a query. One answer per key, in the keys' order. A failed key is an `Error` in the list. Drop a kept key, drop them all, or put one in. Only for a loader with `cache`. One value under a topic and a key. Atomic steps: take once, first writer wins, count. The same on one entry of a map: `(topic, key, subKey, …)`. The whole map: its keys, its entries, or empty it. Declares an index. `fields` maps each path to `1` or `-1`. The same as a chain: `.path(field, order?)`, `.unique()`, `.where(query)`, `.done()`. `\"save\"`, `\"create\"`, `\"update\"` or `\"remove\"`. `fn(next, type, previous)` has the document as `this`. Takes that hook back out. The object a filter receives as `q`, for a query written in a model method. A new 24-character id that sorts by time, for a record whose id you need before it is saved. A module's `doc`, `model` and `filter` classes. Throws unless `{ allowEmpty: true }`. What `create<Model>` and `_preCreate` take. A loaded document of model `T`, and the table facade. The read options above. What `update<Filter>(…)` returns: call `.set(patch, { touch? })` on it. The types of a filter class, its declaration, its queries and its sort keys. Error Status Thrown when A `get` or `pick` found nothing. After a by-id read, `error.lookup` holds the refName and id. A caller named a query the filter does not declare, or gave an argument it cannot take. A query node is malformed, or cannot be checked in memory for a live slice. at boot A filter, model or registry entry is declared wrong. The message names it. akanjs/document `akanjs/document` is the database side of a module. Every `*.document.ts` declares three classes with it, always in this order: the document with `by`, the filter with `from`, and the model with `into`. It is server code; the browser reaches data through signals. What It Exports Export by `by(cnst.Ticket)` builds the document class from the full constant class. An app that extends a library's model passes the library's document after it, `by(cnst.User, ...user.docs)`, and keeps its methods. A scalar takes the same call with its one class. On Every Document save() Options from `from(cnst.Ticket, (filter) => ({ query, sort }))` declares the filter class. Each entry of `query` starts with `filter()` and ends with `.query()`. A library's filter class goes last, and its queries and sorts are added. Read Options The methods a query generates take these as the last argument: into `into` ties the two classes to the table. Its arguments, in order: Inside the class, `this.Ticket` is the table, `this.ticketLoader` the id loader and `this.ticketCache` a cache of the module's own. A query argument is a plain object or what `query<Filter>` returns. Reading The Table Writing The Table Options The tags name the methods that take each one: Update Helpers An update is a plain patch, or a function that receives these helpers: Helper Loaders And Cache Each builder takes the field, a default query and `{ cache }`: `byField(field, query?, option?)`. The result is a `DataLoader`, which groups lookups into one query for every 500 keys: `cache` is `false` by default, a number of milliseconds, or `true` for as long as the process runs. Every instance keeps its own keys, so leave it off for a lookup that decides access. `this.<model>Cache` keeps values in the app's cache adaptor, shared by every instance and apart from other modules: DocumentSchema `static override _onSchema(schema: SchemaOf<TicketModel, Ticket>)` receives it once, when the model is set up: `pre` hooks may still change the document. `post` hooks run after the write commits. `previous` is the document before the write, and is absent on a create. Helpers And Types Types Type Errors Each is an `AkanError` with a `code`. Tell them apart by code, as in `AkanError.is(error, \"documentNotFound\")`, not by message. Error Codes Every code, with the text its key shows a user.",
+        "ko": "akanjs/document AkanJS 레퍼런스 메서드 불러온 record 하나의 class를 선언합니다. 상태 변경 메서드를 여기에 둡니다. 모델의 이름 있는 쿼리와 정렬을 선언합니다. `filter()`가 쿼리 하나를 시작합니다. 모델 class를 선언합니다. 테이블, 로더, 캐시, 자동 생성 메서드가 들어 있습니다. 선언한 로더와 `this.<model>Cache`의 타입입니다. `_onSchema(schema)`가 받는 값입니다. 인덱스와 쓰기 훅을 선언합니다. 필터 밖에서 쓰는 `q` 헬퍼와, 새 도큐먼트 id를 만드는 함수입니다. 런타임에 refName으로 모듈의 도큐먼트, 모델, 필터 class를 찾습니다. 이 엔트리가 던지는 에러입니다. document 파일 세 class를 배치하는 방법과, 쿼리마다 생기는 메서드입니다. 쿼리하기 필터, 그룹별 합계, raw SQL, 나눠 읽기를 예제로 설명합니다. 쓰기 훅을 실행하는 쓰기와 데이터베이스로 바로 가는 쓰기를 구분합니다. 텍스트 검색 필드 역할 선언부터 쿼리 조정까지 `q.search`를 다룹니다. 여러 필드를 메모리에서 바꿉니다. `save()` 전까지는 저장되지 않습니다. 값을 검증하고, 바뀐 필드를 쓰고, `save` 훅을 실행합니다. 새 도큐먼트는 삽입합니다. 저장된 값을 이 도큐먼트에 다시 읽어 옵니다. 필드가 바뀌었는지 알려 줍니다. 훅 안에서 쓰며, 읽기로 얻은 도큐먼트에서는 에러를 던집니다. 메서드가 없는, 저장된 모양 그대로의 사본입니다. `toJSON()`도 같습니다. 저장하려는 필드를 그사이 다른 쪽이 바꿨으면 `base.error.changedMeanwhile`(409)을 던집니다. `false`면 `updatedAt`을 그대로 둡니다. 수정이라고 볼 수 없는 기록용 쓰기에 씁니다. 필수 인자를 추가합니다. `type`은 원시 타입, enum, 스칼라, 또는 그 목록입니다. 선택 인자를 추가합니다. 그 뒤에는 선택 인자만 올 수 있습니다. 조건을 돌려주는 함수로 체인을 마칩니다. 생략한 선택 인자는 `undefined`나 `null`로 들어옵니다. `ID` 인자가 가리키는 refName입니다. 관리자 화면이 선택 도구를 보여 줍니다. 개발 도구가 보여 주는 값입니다. 호출자가 생략한 인자를 채우지는 않습니다. 요청이 목록 인자에 담을 수 있는 최대 개수입니다. 옵션 하는 일 필터의 정렬 key입니다. 선언하지 않은 key는 거절됩니다. 앞에서 건너뛸 개수입니다. 읽을 최대 행 수입니다. 정렬 대신 무작위로 고릅니다. 목록은 그 개수만큼, 하나는 한 건입니다. 적은 필드만 읽습니다. `field.secret`을 읽는 유일한 방법입니다. `by`로 만든 도큐먼트 class입니다. `from`으로 만든 필터 class입니다. class가 아니라 camelCase로 등록된 모듈의 constant 모델입니다. 로더입니다. 없으면 `() => ({})`로 적습니다. 확장할 라이브러리 모델 class입니다. 메서드, 로더, 인덱스를 함께 물려받습니다. 한 건을 읽고, 없으면 `NoDocumentError`입니다. 던지지 않고 `null`이나 `[]`를 줍니다. `find`와 `findOne`에는 `.sort()`, `.skip()`, `.select()`를 이어 씁니다. 일치하는 모든 행을 기본 500개씩 주는 async generator입니다. 사이사이 다른 요청에 응답합니다. 일치하는 개수, 또는 일치하는 한 건의 id입니다. 없으면 `null`입니다. 그룹마다 `{ key, day, count, sum, min, max }`를 쿼리 하나로 구합니다. 필드 값마다 가장 최신인 한 건씩 읽습니다. `at`의 기본값은 `createdAt`입니다. 무작위로 고른 결과입니다. 저장 전 도큐먼트입니다. `save()`가 삽입하며 훅이 실행됩니다. 한 건을 읽어 바꾸고 저장합니다. 훅이 실행됩니다. UPDATE 한 문장으로 쓰고 `UpdateResult`를 줍니다. 훅은 없습니다. `removedAt`을 찍습니다. 훅도 cascade도 없습니다. 제거된 행까지 완전히 지우고 개수를 줍니다. 빈 쿼리는 거절됩니다. 행 전체를 자기 id로 씁니다. 동기화나 백필에 쓰며, `where`가 있으면 `UpdateResult`를 줍니다. 여러 업데이트를 한 번에 보냅니다. 스키마 밖에서 쓰기 훅을 더합니다. 돌려받은 함수로 제거합니다. `false`면 `updatedAt`을 그대로 둡니다. 제거된 행까지 봅니다. 요청으로는 설정할 수 없습니다. 일치하는 행이 없으면 삽입합니다. `withRemoved`와 함께 쓸 수 없습니다. 값을 쓰거나 필드를 비웁니다. 숫자를 더하거나(기본 1), 곱하거나, 더 작은 값이나 큰 값을 남깁니다. 목록에 추가하거나, 빼거나, 없을 때만 추가합니다. `upsert`가 행을 삽입할 때만 씁니다. 도큐먼트 하나 또는 `null`입니다. 같은 틱의 호출은 쿼리 하나를 나눠 씁니다. key 순서대로 하나씩 돌려줍니다. 실패한 key 자리에는 `Error`가 들어갑니다. 저장된 key 하나를 버리거나, 모두 버리거나, 직접 넣습니다. `cache`를 켠 로더에만 의미가 있습니다. topic과 key 아래의 값 하나를 다룹니다. 원자적 연산입니다. 한 번만 꺼내기, 먼저 쓴 쪽이 이기기, 세기입니다. 맵의 항목 하나에 같은 일을 합니다. `(topic, key, subKey, …)`로 부릅니다. 맵 전체의 key, 항목, 비우기입니다. 인덱스를 선언합니다. `fields`는 경로마다 `1`이나 `-1`을 적습니다. 같은 일을 체인으로 합니다. `.path(field, order?)`, `.unique()`, `.where(query)`, `.done()`입니다. `\"save\"`, `\"create\"`, `\"update\"`, `\"remove\"` 중 하나입니다. `fn(next, type, previous)`의 `this`가 도큐먼트입니다. 그 훅을 다시 뺍니다. 필터가 `q`로 받는 객체입니다. 모델 메서드 안에서 쿼리를 쓸 때 사용합니다. 시간순으로 정렬되는 24자 id입니다. 저장하기 전에 id가 필요할 때 씁니다. 모듈의 `doc`, `model`, `filter` class입니다. `{ allowEmpty: true }`가 없으면 못 찾을 때 던집니다. `create<Model>`과 `_preCreate`가 받는 데이터입니다. 모델 `T`를 불러온 도큐먼트와, 테이블 객체입니다. 위의 읽기 옵션입니다. `update<Filter>(…)`의 결과입니다. `.set(patch, { touch? })`를 이어 부릅니다. 필터 class, 선언, 쿼리, 정렬 key의 타입입니다. 에러 상태 발생 조건 `get`이나 `pick`이 아무것도 찾지 못했을 때입니다. id로 읽었다면 `error.lookup`에 refName과 id가 있습니다. 호출자가 선언되지 않은 쿼리를 지정했거나, 받을 수 없는 인자를 넘겼을 때입니다. 쿼리 노드가 잘못됐거나, live slice가 메모리에서 판정할 수 없는 쿼리일 때입니다. 부팅 시 필터, 모델, 등록 항목의 선언이 잘못됐을 때입니다. 메시지에 이름이 나옵니다. akanjs/document `akanjs/document`는 모듈의 데이터베이스 쪽입니다. 모든 `*.document.ts`는 `by`로 도큐먼트, `from`으로 필터, `into`로 모델을 이 순서대로 선언합니다. 서버 코드이며, 브라우저는 signal을 통해 데이터에 접근합니다. 내보내는 것 export by `by(cnst.Ticket)`은 full constant class로 도큐먼트 class를 만듭니다. 라이브러리 모델을 확장하는 앱은 `by(cnst.User, ...user.docs)`처럼 라이브러리 도큐먼트를 뒤에 넘겨 메서드를 이어받습니다. 스칼라도 자기 class 하나로 똑같이 선언합니다. 모든 도큐먼트에 있는 메서드 save() 옵션 from `from(cnst.Ticket, (filter) => ({ query, sort }))`는 필터 class를 선언합니다. `query`의 항목은 `filter()`로 시작해 `.query()`로 끝납니다. 라이브러리의 필터 class를 마지막에 넘기면 그 쿼리와 정렬이 더해집니다. 읽기 옵션 쿼리가 만들어 내는 메서드는 마지막 인자로 다음 옵션을 받습니다: into `into`는 두 class를 테이블에 묶습니다. 인자는 순서대로 다음과 같습니다: class 안에서 `this.Ticket`은 테이블, `this.ticketLoader`는 id 로더, `this.ticketCache`는 모듈 전용 캐시입니다. query 인자에는 일반 객체나 `query<Filter>`의 결과를 넘깁니다. 테이블 읽기 테이블 쓰기 태그는 그 옵션을 받는 메서드입니다: 업데이트 헬퍼 업데이트에는 일반 patch를 넘기거나, 다음 헬퍼를 받는 함수를 넘깁니다: 헬퍼 로더와 캐시 빌더는 필드, 기본 쿼리, `{ cache }`를 받습니다. `byField(field, query?, option?)`처럼 씁니다. 결과는 `DataLoader`이며, key 500개마다 쿼리 하나로 묶어 조회합니다: `cache`의 기본값은 `false`이고, 밀리초나 프로세스가 끝날 때까지를 뜻하는 `true`를 줄 수 있습니다. 인스턴스마다 key를 따로 저장하므로, 접근을 판정하는 조회에는 켜지 마세요. `this.<model>Cache`는 앱의 캐시 adaptor에 값을 저장합니다. 모든 인스턴스가 함께 쓰고, 다른 모듈과는 섞이지 않습니다: DocumentSchema `static override _onSchema(schema: SchemaOf<TicketModel, Ticket>)`가 모델을 준비할 때 한 번 받습니다: `pre` 훅은 도큐먼트를 바꿀 수 있습니다. `post` 훅은 쓰기가 커밋된 뒤 실행됩니다. `previous`는 쓰기 전의 도큐먼트이며, 생성할 때는 없습니다. 헬퍼와 타입 타입 모두 `code`를 가진 `AkanError`입니다. 메시지가 아니라 `AkanError.is(error, \"documentNotFound\")`처럼 code로 구분하세요. 에러 코드 모든 code와, 사용자에게 보이는 key의 문구입니다."
+      }
+    },
+    {
+      "href": "/references/akanjs/service",
+      "section": "references",
+      "category": "AkanJS Reference",
+      "order": 84,
+      "title": {
+        "en": "akanjs/service",
+        "ko": "akanjs/service"
+      },
+      "headings": [
+        {
+          "id": "akanjs-service",
+          "title": {
+            "en": "akanjs/service",
+            "ko": "akanjs/service"
+          }
+        },
+        {
+          "id": "serve",
+          "title": {
+            "en": "serve",
+            "ko": "serve"
+          }
+        },
+        {
+          "id": "adapt",
+          "title": {
+            "en": "adapt",
+            "ko": "adapt"
+          }
+        },
+        {
+          "id": "roles",
+          "title": {
+            "en": "Adaptor Roles",
+            "ko": "adaptor 역할"
+          }
+        },
+        {
+          "id": "contracts",
+          "title": {
+            "en": "Adaptor Contracts",
+            "ko": "adaptor 계약"
+          }
+        },
+        {
+          "id": "helpers",
+          "title": {
+            "en": "Server Helpers",
+            "ko": "서버 헬퍼"
+          }
+        },
+        {
+          "id": "agent",
+          "title": {
+            "en": "Agent And Models",
+            "ko": "agent와 모델"
+          }
+        },
+        {
+          "id": "errors",
+          "title": {
+            "en": "Errors",
+            "ko": "에러"
+          }
+        }
+      ],
+      "body": {
+        "en": "akanjs/service AkanJS Reference Method Export Declares a service: a module's business logic, with what it needs injected. Declares an adaptor: one shared object around an outside API, a driver or a file store. The nine infrastructure roles an app may refill, such as `StorageAdaptorRole`. The contracts an implementation of a role has to meet. Helpers for server code. Model calls from the server, and the adaptors behind them. The errors this entry throws. The Service File Service shapes, generated methods, hooks and the flow of a business method. Dependency Injection Injecting services, writing an adaptor and swapping a built-in one. `lib/option.ts`: where `use()` values and adaptor overrides are registered. Server Agent Loop `agentService.loop`, tools, approval, and writing an LLM adaptor. A database module's model, or the name of a service that has none. Optional. Which processes load the module, endpoints included. What to inject. Each key becomes a property on `this`. Service classes of a library this one extends, as in `...user.services`. `false` leaves the module out. Wins over `serverMode`. Loads only in processes of that mode, and in one that runs as `all`. Loads only in those operation modes. A `Logger` named after the class. At every boot, scripts included; before a serving process opens its port; at shutdown. Runs every write of `fn` as one transaction, and rolls all back when it throws. Runs `fn` once the open transaction commits, or at once when there is none. Database services only: hears the model's writes. The answer stops listening. From other modules Another service. The key ends in `Service`. A server signal, to publish or enqueue. The key ends in `Signal`. This module's own model. A database service already has it. From the server An adaptor, or whatever fills that role. `pick` takes one part of it. A value registered with `option.use()` under the same key. A value computed once from the server env. State that outlives one call. Read, write and clear it. Atomic steps: take it once, first writer wins, count. Maps only: reads an entry, filling it when absent. Maps only: the whole map. Role Contract Stores a file from disk and answers its address, or a stream that reports through callbacks. A stream, parsed JSON, or a copy on the local disk. The addresses directly under a prefix, and a copy inside the store. `false` when nothing was deleted. Only where files are on this disk. `null` refuses the key: reject the request. One value under `(topic, key)`. `set`, `setIfAbsent` and `incr` take `{ expireAt }`. The same on a map of entries. A lock with an owner and a lifetime, for work only one instance may do. One model turn. `null` only when no key or model is configured. `{ image?, document? }`: what the model reads besides text. Omitted means text only. What is known of the context window and the answer ceiling. Counts a key of your own across instances. Answers `{ ok: true }` or `{ ok: false, retryAfterMs }`. Drops an endpoint's `{ cache }` answers before their TTL. Runs one read-only SQL statement: 1,000 rows at most, 10 seconds by default. Keeps the server up, and a shutdown waiting, for work no request shows. Tells a host that stopped this server idle when to start it again. `loop(request)` runs a whole agent turn with tools; `runTurn(request)` is one model call. The two adaptors that ship. `OpenaiLlm` also serves hosts that speak the same wire. Parts for writing an adaptor of your own. Behind the quota, usage and request-policy settings of `AkanOption`. The app's MCP tools as an account sees them: `listAs(account)` and `callAs(account, call)`. Error Status Thrown when A write would repeat a unique value. `model` and `fields` name it; the value is never carried. The database is locked, unreachable or cannot write just now. Try again later. A query, schema or stored row is wrong. 400 for a value that cannot be stored. at boot An injection names something not registered, not ready, or under a wrong key. `InsightQuery` refused the statement, ran out of time, or has no read-only connection. A socket, a caller or a model holds as many live lists as it may. akanjs/service `akanjs/service` is the server's business layer. `serve` declares the service of a module and `adapt` declares an adaptor it plugs in. The rest is the built-in infrastructure behind both: roles, their implementations and helpers. All of it is server code. What It Exports serve `serve` returns the class a service extends. Its arguments, in order: Options On Every Service A database service adds `<model>Model`, the CRUD methods and the methods of each filter query to these: Member The Injection Builder `serve` offers all seven helpers and `adapt` the four that need no module: Helper available not available Its options are `default`, `of` (the value type of a `Map`), `ttl` in milliseconds, a `get` and `set` pair that converts the stored value, and `local`. With `{ local: true }` the property is a plain value on this instance. Otherwise it lives in the cache adaptor and answers these methods; a `Map` memory takes the entry's key first: adapt `adapt(name, builder?)` returns the class an adaptor extends, with `logger`, `onInit()` and `onDestroy()`. One instance serves the whole process. Write the name `as const`, and use one no other adaptor has. A service takes it with `weatherApi: plug(WeatherApi)`. Adaptor Roles Plug a role, not an implementation, and the app's database mode picks what fills it: To fill one yourself, write a class that implements the contract and name it in `lib/option.ts`: `option.applyAdaptor(StorageAdaptorRole, R2Storage)`. The last override of a role wins. Adaptor Contracts These are the three an app most often implements or calls. The other contracts in the table above are interfaces of the same entry. Server Helpers `RateLimit` and `EndpointCacheControl` are adaptors: take them with `plug()`. The others are called as they are. Agent And Models Errors Each is an `AkanError`. Tell them apart by code, as in `AkanError.is(error, \"duplicateKey\")`; a rule of your own throws the module's `Err` instead.",
+        "ko": "akanjs/service AkanJS 레퍼런스 메서드 export 서비스를 선언합니다. 모듈의 비즈니스 로직을 담고, 필요한 것을 주입받습니다. adaptor를 선언합니다. 외부 API, 드라이버, 파일 저장소를 감싼 공유 객체 하나입니다. `StorageAdaptorRole`처럼 앱이 바꿔 끼울 수 있는 인프라 역할 아홉 개입니다. 역할을 구현하는 class가 지켜야 하는 계약입니다. 서버 코드에서 쓰는 헬퍼입니다. 서버에서 하는 모델 호출과, 그 뒤의 adaptor입니다. 이 엔트리가 던지는 에러입니다. service 파일 서비스의 형태, 자동 생성 메서드, 훅, 비즈니스 메서드의 흐름입니다. 의존성 주입 서비스를 주입하고, adaptor를 만들고, 기본 adaptor를 바꾸는 방법입니다. `lib/option.ts`입니다. `use()` 값과 adaptor 교체를 여기에 등록합니다. 서버 agent loop `agentService.loop`, 도구, 승인, LLM adaptor 작성입니다. 데이터베이스 모듈의 모델, 또는 모델이 없는 서비스의 이름입니다. 선택입니다. 엔드포인트까지 포함해 모듈을 불러올 프로세스를 정합니다. 주입할 것입니다. key가 `this`의 속성이 됩니다. `...user.services`처럼 확장할 라이브러리의 서비스 class입니다. `false`면 모듈을 뺍니다. `serverMode`보다 우선합니다. 그 모드의 프로세스와 `all`로 도는 프로세스에서만 불러옵니다. 적어 둔 실행 환경(operation mode)에서만 불러옵니다. class 이름을 단 `Logger`입니다. 스크립트를 포함한 모든 부팅 때, 서비스하는 프로세스가 포트를 열기 전에, 종료할 때 실행됩니다. `fn`의 모든 쓰기를 트랜잭션 하나로 묶고, 에러가 나면 모두 되돌립니다. 열린 트랜잭션이 커밋되면 `fn`을 실행합니다. 트랜잭션이 없으면 바로 실행합니다. 데이터베이스 서비스 전용입니다. 모델의 쓰기를 듣고, 돌려받은 함수로 그만둡니다. 다른 모듈에서 다른 서비스입니다. key는 `Service`로 끝납니다. 발행하거나 큐에 넣는 server signal입니다. key는 `Signal`로 끝납니다. 이 모듈의 모델입니다. 데이터베이스 서비스에는 이미 있습니다. 서버에서 adaptor, 또는 그 역할을 맡은 것입니다. `pick`으로 일부만 가져옵니다. `option.use()`로 같은 key에 등록한 값입니다. 서버 env로 한 번 계산한 값입니다. 호출이 끝나도 남는 상태입니다. 읽고, 쓰고, 비웁니다. 원자적 연산입니다. 한 번만 꺼내기, 먼저 쓴 쪽이 이기기, 세기입니다. 맵 전용입니다. 항목을 읽고, 없으면 채웁니다. 맵 전용입니다. 맵 전체를 다룹니다. 역할 계약 디스크의 파일을 저장하고 주소를 돌려주거나, 스트림을 저장하며 callback으로 알립니다. 스트림, 파싱한 JSON, 로컬 디스크 사본으로 읽습니다. prefix 바로 아래의 주소 목록과, 저장소 안에서의 복사입니다. 지운 것이 없으면 `false`입니다. 이 서버의 디스크에 파일을 두는 구현에만 있습니다. `null`은 거절이므로 요청도 거절하세요. `(topic, key)`의 값 하나를 다룹니다. `set`, `setIfAbsent`, `incr`은 `{ expireAt }`을 받습니다. 항목이 여럿인 맵에 같은 일을 합니다. 소유자와 수명이 있는 잠금입니다. 인스턴스 하나만 해야 하는 일에 씁니다. 모델 호출 한 번입니다. key나 모델이 설정되지 않았을 때만 `null`입니다. `{ image?, document? }`입니다. 텍스트 말고 모델이 읽는 것이며, 없으면 텍스트만입니다. 컨텍스트 창과 답변 상한에 대해 알려진 값입니다. 내가 정한 key를 모든 인스턴스에서 셉니다. `{ ok: true }`나 `{ ok: false, retryAfterMs }`로 답합니다. 엔드포인트의 `{ cache }` 응답을 TTL 전에 버립니다. 읽기 전용 SQL 한 문장을 실행합니다. 최대 1,000행이고 기본 10초입니다. 요청으로 드러나지 않는 작업이 끝날 때까지 서버를 유지하고 종료를 기다리게 합니다. 유휴 상태로 멈춘 이 서버를 언제 다시 켤지 호스트에 알립니다. `loop(request)`는 도구까지 쓰는 agent 실행 전체, `runTurn(request)`는 모델 호출 한 번입니다. 기본 제공 adaptor 두 개입니다. `OpenaiLlm`은 같은 형식을 쓰는 다른 호스트에도 씁니다. adaptor를 직접 만들 때 쓰는 부품입니다. `AkanOption`의 할당량, 사용량, 요청 정책 설정이 쓰는 class입니다. 계정이 보는 그대로의 앱 MCP 도구입니다. `listAs(account)`와 `callAs(account, call)`가 있습니다. 에러 상태 발생 조건 쓰기가 unique 값을 중복시킬 때입니다. `model`과 `fields`로 알려 주며, 값 자체는 담지 않습니다. 데이터베이스가 잠겼거나, 닿지 않거나, 지금 쓸 수 없을 때입니다. 나중에 다시 시도합니다. 쿼리, 스키마, 저장된 행이 잘못됐을 때입니다. 저장할 수 없는 값이면 400입니다. 부팅 시 주입 대상이 등록되지 않았거나, 준비되지 않았거나, key 이름이 틀렸을 때입니다. `InsightQuery`가 문장을 거절했거나, 시간이 다 됐거나, 읽기 전용 연결이 없을 때입니다. 소켓, 호출자, 모델이 열 수 있는 live 목록 수를 넘었을 때입니다. akanjs/service `akanjs/service`는 서버의 비즈니스 계층입니다. `serve`는 모듈의 서비스를, `adapt`는 거기에 꽂는 adaptor를 선언합니다. 나머지는 그 뒤에 있는 기본 인프라로, 역할과 구현, 헬퍼입니다. 모두 서버 코드입니다. 내보내는 것 serve `serve`는 서비스가 상속할 class를 돌려줍니다. 인자는 순서대로 다음과 같습니다: 옵션 모든 서비스에 있는 것 데이터베이스 서비스에는 여기에 `<model>Model`, CRUD 메서드, 필터 쿼리마다 생기는 메서드가 더해집니다: 멤버 주입 빌더 `serve`는 헬퍼 일곱 개를 모두 주고, `adapt`는 모듈이 필요 없는 네 개를 줍니다: 헬퍼 사용 가능 사용 불가 옵션은 `default`, `of`(`Map`의 값 타입), 밀리초 단위의 `ttl`, 저장 값을 변환하는 `get`과 `set`, `local`입니다. `{ local: true }`면 이 인스턴스에 있는 일반 값입니다. 아니면 캐시 adaptor에 저장되고 다음 메서드로 다룹니다. `Map` 메모리는 항목의 key를 먼저 받습니다: adapt `adapt(name, builder?)`는 adaptor가 상속할 class를 돌려줍니다. `logger`, `onInit()`, `onDestroy()`가 들어 있습니다. 인스턴스 하나를 프로세스 전체가 함께 씁니다. 이름은 `as const`로 적고, 다른 adaptor와 겹치지 않게 하세요. 서비스는 `weatherApi: plug(WeatherApi)`로 가져다 씁니다. adaptor 역할 구현이 아니라 역할을 꽂으세요. 앱의 데이터베이스 모드가 그 자리를 채울 구현을 고릅니다: 직접 채우려면 계약을 구현한 class를 만들어 `lib/option.ts`에 `option.applyAdaptor(StorageAdaptorRole, R2Storage)`로 적습니다. 같은 역할이면 마지막에 적은 것이 이깁니다. adaptor 계약 앱이 가장 자주 구현하거나 부르는 세 가지입니다. 위 표의 나머지 계약도 같은 엔트리의 interface입니다. 서버 헬퍼 `RateLimit`과 `EndpointCacheControl`은 adaptor이므로 `plug()`로 가져옵니다. 나머지는 그대로 부릅니다. agent와 모델 모두 `AkanError`입니다. `AkanError.is(error, \"duplicateKey\")`처럼 code로 구분하세요. 앱의 규칙을 어긴 경우에는 모듈의 `Err`를 던집니다."
+      }
+    },
+    {
+      "href": "/references/akanjs/signal",
+      "section": "references",
+      "category": "AkanJS Reference",
+      "order": 85,
+      "title": {
+        "en": "akanjs/signal",
+        "ko": "akanjs/signal"
+      },
+      "headings": [
+        {
+          "id": "akanjs-signal",
+          "title": {
+            "en": "akanjs/signal",
+            "ko": "akanjs/signal"
+          }
+        },
+        {
+          "id": "Public-None-guard",
+          "title": {
+            "en": "Public / None / guard",
+            "ko": "Public / None / guard"
+          }
+        },
+        {
+          "id": "McpProgress",
+          "title": {
+            "en": "McpProgress",
+            "ko": "McpProgress"
+          }
+        },
+        {
+          "id": "Req-Res-Ws",
+          "title": {
+            "en": "Req / Res / Ip / Ws",
+            "ko": "Req / Res / Ip / Ws"
+          }
+        },
+        {
+          "id": "middleware-Middleware",
+          "title": {
+            "en": "middleware / Middleware",
+            "ko": "middleware / Middleware"
+          }
+        },
+        {
+          "id": "SignalRegistry",
+          "title": {
+            "en": "SignalRegistry",
+            "ko": "SignalRegistry"
+          }
+        }
+      ],
+      "body": {
+        "en": "akanjs/signal AkanJS Reference Export Declares the calls a module exposes: queries, mutations and WebSocket endpoints. Declares work the server starts itself: schedules, lifecycle hooks, queue jobs, resolved fields. Declares the list queries a client store loads, and guards the generated CRUD endpoints. Guards. They run before the handler and decide whether the call may go on. Internal arguments: handler arguments the server fills in, such as the request. Middleware wraps every endpoint call. The two built-ins are registered by default. Reports progress from inside a long MCP tool call. Look up registered signals, and publish or enqueue from a service. The per-call context guards and middleware receive: transport, arguments and caller. Request and response Reads, over `GET`. The only kind that may declare `cache`. Writes, over `POST`. The `method` option moves it to `PATCH`, `PUT` or `DELETE`. Realtime The client subscribes to a room, and the server publishes into it. The client sends one message and gets one answer back. The Signal File How `Internal`, `Slice` and `Endpoint` are laid out in one `*.signal.ts`. MCP Prompts Declared on a page with `page().prompt(name, description)`. The Guards That Ship `Every`, `Admin`, `Person` and the other guards `libs/shared` provides. Report MCP Progress The progress stream step by step, from the client's side too. Always passes. Use it on slice reads such as `get:`, never as a mutation's only guard. Always refuses the call. A base class with `static name` filled in and `scope` preset to `\"account\"`. The interface: `canPass(context)` returns a boolean, or a promise of one. `\"account\"` or `\"resource\"`: what the guard needs to reach a verdict. Reads arguments Checked for MCP listing Reads only the caller, through `context.get(\"account\")`. Reads the call's arguments via `context.getArg(name)`, so it is judged only at call time. Sends one progress notification for the call running on this stack. Optional. The denominator the client renders; omit it when the amount of work is unknown. Optional. One short line on the current step; the user reads it, so write prose. `true` only while a client is streaming, so a costly message can be skipped. The request The current Bun request, `Bun.BunRequest`. The `Response` class, for building a reply such as `res.json(value)`. The caller The caller's IP as the nearest proxy recorded it, or `null`. What the server hosting this app named for the caller in `admit`, or `null`; a guard reads `HostContext.of(context)`. The connection `ws`, `socketId`, `subscribe`, and the `on` / `off` cleanup hooks. Middleware Acts when What it does Always. Writes debug lines around the call, and an error line when it fails. The endpoint declares `timeout` in ms. Rejects with `base.error.gatewayTimeout` (504) once the time is spent. Every endpoint the server runs, after the two defaults. The endpoint option. Applies to that endpoint only, inside every global middleware. A database module's `internal`, `endpoint`, `slice`, `server` and `serializedSignal`. A service module's `internal`, `endpoint`, `server` and `serializedSignal`. One per `pubsub` endpoint. Publishes `data` to the room the arguments name. One per `process` internal. Enqueues a job and returns its `AkanJob`. akanjs/signal `akanjs/signal` declares the API boundary around a service: what may be called, by whom, over which transport. You import it in `*.signal.ts` files and in the `srvkit/` files that hold guards and middleware. What It Exports Four Endpoint Kinds The `endpoint` builder hands you four kinds, and each kind fixes its transport: Kind travels over it does not An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are declared on a page, with `page().prompt(name, description)` and `page().app(name, description, load)`. Public / None / guard A guard decides whether a call may run, before its handler does. Every custom endpoint names its own `guards` array, and every guard in it must pass. Account Or Resource Every guard carries a `static scope`, which says whether the verdict needs the call's arguments: yes no Writing A Guard Guards live in `srvkit/guards.ts`, one class each: Then name them on each endpoint. A `pubsub` room is not covered by slice guards, so it declares its own: McpProgress `McpProgress` reports how far a long MCP tool call has got, so the agent's client can show it. Call it wherever the work happens; nothing has to be passed down. A service that imports rows reports after each one: Req / Res / Ip / Ws Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments. A `pubsub` handler gets `Ws` last without declaring it. Argument available not available Libraries add their own, such as `Self`, `Me` and `Account` from `@libs/shared/srvkit`. Take the caller from those, never from an id the client sends. A mutation that reads the raw request body and the caller's IP, and a message handler that cleans up when the socket closes: middleware / Middleware Middleware wraps every endpoint call, before and after the handler. Two are registered by default; write your own with `middleware(refName)`. An endpoint's `{ cache: <ms> }` is not a middleware. The stored answer is looked up inside the call, after the guards, so a hit reaches only a caller they admitted. A `{ cache }` TTL is capped at one day, the life of the endpoint's cache generation, so a longer value keeps an answer for a day at most. A write drops the answers it made stale before their TTL. Declare `endpointCache: plug(EndpointCacheControl)` in the service, then `await this.endpointCache.invalidate(\"bannerListInPublic\")` for every answer of the endpoint, plus `bannerInsightInPublic` for a slice's count. `invalidate(\"bannerInPublic\", [category])` drops the one call with those arguments: pass every declared argument, `null` for an omitted search argument; a slice list carries skip, limit and sort, so drop it with the endpoint-wide form. Every instance sees it at once. Call Order From the outside in: The two defaults: `Logging` → `Timeout`. Middleware a `lib/option.ts` adds with `applyMiddleware(...)`, such as `AccountMiddleware` from `libs/shared`. The endpoint's own `middlewares` option. Guards, then internal arguments, then the `cache` lookup if the endpoint declares one, then the handler. Writing One A middleware that warns about slow calls: Register it in one of two places: Where SignalRegistry `SignalRegistry` finds a module's registered signals by refName at runtime. A refName nothing registered returns `undefined`. Method Look one up by refName: Publishing From A Service Each module also has a server signal, which a service injects with `signal<sig.X>()`. It turns endpoints and internals into methods: The notice service saves a notice, then publishes it to the `noticeAdded` room from the guard example:",
+        "ko": "akanjs/signal AkanJS 레퍼런스 export 모듈이 공개하는 호출을 선언합니다. 조회, 변경, WebSocket 엔드포인트가 여기에 들어갑니다. 서버가 스스로 시작하는 작업을 선언합니다. 스케줄, 라이프사이클 훅, 큐 작업, resolve 필드가 여기에 들어갑니다. 클라이언트 store가 불러올 목록 쿼리를 선언하고, 자동 생성되는 CRUD 엔드포인트의 가드를 정합니다. 가드입니다. 핸들러보다 먼저 실행되어 호출을 계속할지 정합니다. 내부 인자(internal argument)입니다. 요청 객체처럼 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다. 미들웨어는 모든 엔드포인트 호출을 감쌉니다. 기본 제공 두 개는 처음부터 등록되어 있습니다. 오래 걸리는 MCP 툴 호출 안에서 진행률을 보고합니다. 등록된 signal을 찾고, 서비스에서 발행하거나 큐에 작업을 넣습니다. 가드와 미들웨어가 받는 호출 단위 context입니다. 전송 방식, 인자, 호출자를 담습니다. 요청과 응답 `GET`으로 읽습니다. `cache`를 선언할 수 있는 유일한 종류입니다. `POST`로 씁니다. `method` 옵션으로 `PATCH`, `PUT`, `DELETE`로 바꿀 수 있습니다. 실시간 클라이언트가 room을 구독하고, 서버가 그 room에 발행합니다. 클라이언트가 메시지 하나를 보내고 응답 하나를 받습니다. signal 파일 `*.signal.ts` 하나에 `Internal`, `Slice`, `Endpoint`를 배치하는 방법입니다. MCP 프롬프트 페이지에서 `page().prompt(name, description)`로 선언합니다. 기본 제공 가드 `libs/shared`가 제공하는 `Every`, `Admin`, `Person` 같은 가드입니다. MCP 진행률 보고하기 진행률 스트림을 클라이언트 쪽까지 단계별로 설명합니다. 항상 통과합니다. slice의 `get:` 같은 읽기에 쓰고, mutation의 유일한 가드로는 쓰지 않습니다. 호출을 항상 거절합니다. `static name`이 채워져 있고 `scope`가 `\"account\"`로 미리 정해진 기반 클래스입니다. 인터페이스입니다. `canPass(context)`가 boolean이나 boolean의 Promise를 반환합니다. `\"account\"` 또는 `\"resource\"`입니다. 가드가 판정하는 데 무엇이 필요한지 나타냅니다. 인자 읽음 MCP 목록에서 평가 호출자만 읽습니다. `context.get(\"account\")`를 씁니다. `context.getArg(name)`로 호출 인자를 읽으므로, 호출할 때에만 판정합니다. 지금 실행 중인 호출의 진행률 알림을 하나 보냅니다. 선택입니다. 클라이언트가 표시할 분모이며, 전체 작업량을 모르면 생략합니다. 선택입니다. 현재 단계를 설명하는 짧은 한 줄이며, 사용자가 읽으므로 문장으로 씁니다. 클라이언트가 스트리밍 중일 때만 `true`입니다. 만들기 비싼 메시지를 건너뛸 때 씁니다. 요청 현재 Bun 요청(`Bun.BunRequest`)입니다. 응답을 만드는 `Response` 클래스입니다. `res.json(value)`처럼 씁니다. 호출자 가장 가까운 프록시가 기록한 호출자 IP입니다. 알 수 없으면 `null`입니다. 이 앱을 호스팅하는 서버가 `admit`에서 호출자에 대해 알려준 값입니다. 없으면 `null`이고, 가드는 `HostContext.of(context)`로 읽습니다. 연결 `ws`, `socketId`, `subscribe`, 그리고 정리용 `on` / `off` 훅입니다. 미들웨어 동작 조건 하는 일 항상 동작합니다. 호출 앞뒤로 debug 로그를 남기고, 실패하면 error 로그를 남깁니다. 엔드포인트가 `timeout`(ms)을 선언했을 때. 시간이 다 되면 `base.error.gatewayTimeout`(504)으로 거절합니다. 서버가 실행하는 모든 엔드포인트에 적용되며, 기본 두 개 다음에 실행됩니다. 엔드포인트 옵션입니다. 그 엔드포인트에만 적용되며, 전역 미들웨어보다 안쪽에서 실행됩니다. 데이터베이스 모듈의 `internal`, `endpoint`, `slice`, `server`, `serializedSignal`을 돌려줍니다. 서비스 모듈의 `internal`, `endpoint`, `server`, `serializedSignal`을 돌려줍니다. `pubsub` 엔드포인트마다 하나씩 생깁니다. 인자가 가리키는 room에 `data`를 발행합니다. `process` internal마다 하나씩 생깁니다. 큐에 작업을 넣고 `AkanJob`을 반환합니다. akanjs/signal `akanjs/signal`은 서비스를 둘러싼 API 경계를 선언합니다. 무엇을, 누가, 어떤 전송 방식으로 호출할 수 있는지 정합니다. `*.signal.ts` 파일과, 가드·미들웨어를 두는 `srvkit/` 파일에서 import합니다. 주요 export 엔드포인트 네 종류 `endpoint` 빌더는 네 종류를 제공하며, 종류마다 전송 방식이 정해져 있습니다: 종류 이 방식으로 전송 해당 없음 MCP 프롬프트는 엔드포인트 종류가 아니고, MCP App도 마찬가지입니다. 둘 다 페이지에서 각각 `page().prompt(name, description)`, `page().app(name, description, load)`로 선언합니다. Public / None / guard 가드는 핸들러보다 먼저 실행되어 호출을 통과시킬지 정합니다. 직접 만든 엔드포인트는 모두 자기 `guards` 배열을 선언하고, 그 안의 가드를 전부 통과해야 합니다. account와 resource 모든 가드에는 `static scope`가 있으며, 판정에 호출 인자가 필요한지를 나타냅니다: 예 아니요 가드 작성하기 가드는 `srvkit/guards.ts`에 가드마다 클래스 하나로 둡니다: 그다음 엔드포인트마다 가드를 적습니다. `pubsub` room은 slice 가드가 덮지 않으므로 직접 선언합니다: McpProgress `McpProgress`는 오래 걸리는 MCP 툴 호출이 어디까지 진행됐는지 보고해서, 에이전트 쪽 클라이언트가 보여 줄 수 있게 합니다. 실제 작업이 일어나는 곳에서 바로 호출하면 되고, 인자로 넘겨줄 것은 없습니다. 행을 가져오는 서비스가 한 행마다 진행률을 보고합니다: Req / Res / Ip / Ws 내부 인자(internal argument)는 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다. `.with(X)`로 선언하면 핸들러는 선언된 인자 다음 순서로 이 값을 받습니다. `pubsub` 핸들러는 선언하지 않아도 `Ws`를 마지막 인자로 받습니다. 인자 사용 가능 사용 불가 라이브러리도 자기 인자를 제공합니다. 예를 들어 `@libs/shared/srvkit`에는 `Self`, `Me`, `Account`가 있습니다. 호출자는 이 인자로 받고, 클라이언트가 보낸 id는 믿지 마세요. 원본 요청 본문과 호출자 IP를 읽는 mutation, 그리고 소켓이 닫힐 때 정리하는 메시지 핸들러입니다: middleware / Middleware 미들웨어는 모든 엔드포인트 호출을 핸들러 앞뒤로 감쌉니다. 기본으로 두 개가 등록되어 있고, 직접 만들 때는 `middleware(refName)`을 씁니다. 엔드포인트의 `{ cache: <ms> }`는 미들웨어가 아닙니다. 저장된 응답은 호출 안에서 가드 다음에 찾으므로, 캐시 적중도 가드가 통과시킨 호출자에게만 돌아갑니다. `{ cache }` TTL은 엔드포인트 캐시 세대의 수명인 하루로 제한되므로, 더 긴 값을 줘도 응답은 길어야 하루 저장됩니다. 쓰기는 자신이 낡게 만든 응답을 TTL이 지나기 전에 버릴 수 있습니다. 서비스에 `endpointCache: plug(EndpointCacheControl)`를 선언하고, 엔드포인트의 모든 응답은 `await this.endpointCache.invalidate(\"bannerListInPublic\")`로 버리며 슬라이스의 개수는 `bannerInsightInPublic`도 함께 버립니다. 특정 인자로 한 호출의 응답은 `invalidate(\"bannerInPublic\", [category])`로 버리는데, 선언한 인자를 모두 넘기고 생략한 search 인자는 `null`로 넘깁니다. 슬라이스 목록은 skip, limit, sort를 함께 받으므로 엔드포인트 전체 형태로 버립니다. 모든 인스턴스에 곧바로 반영됩니다. 실행 순서 바깥쪽부터 차례로 실행됩니다: 기본 미들웨어 두 개: `Logging` → `Timeout`. `lib/option.ts`가 `applyMiddleware(...)`로 추가한 미들웨어. 예를 들어 `libs/shared`의 `AccountMiddleware`가 있습니다. 엔드포인트 옵션의 `middlewares`. 가드, 내부 인자, 엔드포인트가 `cache`를 선언했다면 캐시 조회, 그리고 핸들러. 직접 만들기 느린 호출을 경고하는 미들웨어입니다: 등록하는 곳은 두 군데입니다: 등록 위치 SignalRegistry `SignalRegistry`는 런타임에 refName으로 모듈의 등록된 signal을 찾습니다. 등록되지 않은 refName이면 `undefined`를 반환합니다. 메서드 refName으로 찾습니다: 서비스에서 발행하기 모듈마다 server signal도 있으며, 서비스가 `signal<sig.X>()`로 주입받습니다. 엔드포인트와 internal이 메서드가 됩니다: 공지 서비스가 공지를 저장한 뒤, 가드 예제의 `noticeAdded` room에 발행합니다:"
+      }
+    },
+    {
+      "href": "/references/akanjs/store",
+      "section": "references",
+      "category": "AkanJS Reference",
+      "order": 86,
+      "title": {
+        "en": "akanjs/store",
+        "ko": "akanjs/store"
+      },
+      "headings": [
+        {
+          "id": "akanjs-store",
+          "title": {
+            "en": "akanjs/store",
+            "ko": "akanjs/store"
+          }
+        },
+        {
+          "id": "store",
+          "title": {
+            "en": "store",
+            "ko": "store"
+          }
+        },
+        {
+          "id": "st",
+          "title": {
+            "en": "st",
+            "ko": "st"
+          }
+        },
+        {
+          "id": "controls",
+          "title": {
+            "en": "Input Controls",
+            "ko": "입력 컨트롤"
+          }
+        },
+        {
+          "id": "agent",
+          "title": {
+            "en": "Agent Surface",
+            "ko": "agent 표면"
+          }
+        },
+        {
+          "id": "PageLeave",
+          "title": {
+            "en": "PageLeave",
+            "ko": "PageLeave"
+          }
+        },
+        {
+          "id": "registry",
+          "title": {
+            "en": "StoreRegistry",
+            "ko": "StoreRegistry"
+          }
+        },
+        {
+          "id": "errors",
+          "title": {
+            "en": "Errors",
+            "ko": "에러"
+          }
+        }
+      ],
+      "body": {
+        "en": "akanjs/store AkanJS Reference Export Member Declares a module's client state and the actions that change it. The merged store a component reads and calls. Import the app's own, from `@apps/<app>/client`. For writing an input control of your own. Settings and helpers for the tools a screen gives the in-page agent. Runs a last write when the page is left or the app goes to the background. How the generated `lib/st.ts` merges every store into one. The errors this entry throws. The Store File Every generated state key and action, by model and by slice. The Declared Surface What a screen publishes to the agent, and when a call asks first. Forms The `Field.*` controls, which publish their setters for you. What an action calls to reach the server. A model's signal, which brings its generated state and actions, or a service's name. Writable state. A plain value stays in memory; the two builders keep it in browser storage. Optional. Read-only state, from the URL or from writable keys. Stores of a library this one extends, as in `...user.stores`. Builder Options What it declares Kept in `localStorage`, for the next visit. Kept in `sessionStorage`, for this tab. Parsed from a query parameter of the URL. Worked out again when a writable key in `deps` changes. The whole current state. Only these keys, typed as present. Throws when one is still empty. Merges an object, or lets a function change a draft in place. A method of this name runs after every write of that form field. Names actions whose failure shows no toast. Hook. Reads one key and renders again when it changes. `{ agent: false }` hides the read from the agent. Hook. Reads anything worked out from the state; `equals` decides whether it changed. Hook. The same in a ref that stays current without rendering. Calls an action. Await it to wait for its end; the result is in the state. Writes one plain state key. Reads and writes outside rendering, as in an event handler. Calls `listener` on every change. The answer stops it. One slice's `use`, `do` and `get`, for a component that takes any slice of a model. What this screen offers the agent. The current path without and with the locale. The route's parameters and the query string's. The window's size, and the breakpoint it falls in. The chosen theme, and the height the on-screen keyboard covers. Hook. Publishes the control's setter as an agent tool. `option` is `{ transform, disabled, sortable }`. Hook. Offers the files `source.read()` lists, and sets the field by file id. The `upload` and `refresh` pair of a generated `File` setter, or `null` for any other function. Which action a function is, and the state path it writes: `{ action, state? }`. A tool: `.desc()`, `.arg()` or `.opt()`, then `.exec(fn)`, or `.card(render)` for a form. A value the agent may read: `.desc()`, then `.value(current)`. Local state the agent may read, and write with `set: true`: `.desc()`, then `.init(value)`. Focuses the field marked `data-akan-focus`, or a form setter's field, inside a tap. Which tools ask before they run, unless a tool says so itself. What the model reads about `navigate`, and how a navigation is waited for. Hook. Answers a function that puts a value on screen into the chat's draft as a reference. Returned by a tool to show the model files beside its answer. Draws a line of progress for the running tool. Does nothing outside a call. The running call's `AbortSignal`, aborted by Stop; `null` outside a call. Adds a store and answers it. One root class out of several stores. The app's `st` object. A registered store class, and all of them. What `create`, `update` and `submit` take: `onSuccess`, `onError`, `modal`, `sliceName`, `path`, `refuseOverwrite`. The uploads in flight per `File` field, and the unsaved draft of an open form. A type the agent can read: a primitive, an enum, a model, or a list of one. Error Thrown when A store is declared wrong: a repeated key, a `computed` over a key that is not writable. `pick` met an empty key, or something wrote a `search` or `computed` one. The agent called a tool with a missing or wrong argument. The model reads it and tries again. The agent asked for something the screen does not show, such as an unread key or a missing picture. akanjs/store `akanjs/store` holds client state. A module declares its store with `store`; Akan merges them all into one `st`, which components read and call. It is client code: only a component marked `use client` may use it. What It Exports store `store` returns the class a module's store extends. Its arguments, in order: State Builders Inside The Class st Keys Every App Has Next to the modules' state, `st.use` has the page's own: Types Type Input Controls The `Field.*` controls do all of this. Call these in a control of your own that takes a generated setter by reference, as in `onChange={st.do.setTitleOnTicket}`: Agent Surface The first three are hooks that publish while the component is mounted. A `null` name keeps the hook and publishes nothing: Settings And Helpers PageLeave `PageLeave.on(write)` calls `write` when the page is hidden or left, and when a native app goes to the background. The answer takes it back out. Nothing waits for `write`, so it may neither await nor set a timer. `persist` and `session` state and form drafts are already written this way. StoreRegistry The generated `lib/st.ts` calls these; an app does not. A store that needs another store's action types itself as that file's `RootStore`: `(this as unknown as RootStore).refreshInventory()`. Errors An action that calls the server fails with the module's `Err` instead, which `st.do` shows as a toast.",
+        "ko": "akanjs/store AkanJS 레퍼런스 export 멤버 모듈의 클라이언트 상태와, 그 상태를 바꾸는 액션을 선언합니다. 컴포넌트가 읽고 부르는 통합 store입니다. `@apps/<app>/client`에서 앱의 것을 가져오세요. 입력 컨트롤을 직접 만들 때 씁니다. 화면이 페이지 agent에게 주는 도구의 설정과 헬퍼입니다. 페이지를 떠나거나 앱이 백그라운드로 갈 때 마지막 쓰기를 실행합니다. 자동 생성되는 `lib/st.ts`가 모든 store를 하나로 합치는 방법입니다. 이 엔트리가 던지는 에러입니다. store 파일 모델과 slice마다 생기는 상태와 액션 전체입니다. 선언한 표면 화면이 agent에게 공개하는 것과, 호출 전에 묻는 조건입니다. 폼 setter를 알아서 공개하는 `Field.*` 컨트롤입니다. 액션이 서버를 부를 때 쓰는 엔트리입니다. 모델의 signal이면 상태와 액션이 자동으로 생깁니다. 서비스라면 이름을 적습니다. 쓸 수 있는 상태입니다. 일반 값은 메모리에, 두 빌더의 값은 브라우저 저장소에 남습니다. 선택입니다. URL이나 쓸 수 있는 상태에서 나오는 읽기 전용 상태입니다. `...user.stores`처럼 확장할 라이브러리의 store입니다. 빌더 옵션 선언하는 것 `localStorage`에 남아 다음 방문에도 있습니다. `sessionStorage`에 남아 이 탭에서만 유지됩니다. URL의 쿼리 파라미터를 파싱한 값입니다. `deps`에 적은 쓸 수 있는 key가 바뀌면 다시 계산합니다. 현재 상태 전체입니다. 적은 key만 읽고, 값이 있는 타입으로 돌려줍니다. 비어 있으면 던집니다. 객체를 병합하거나, 함수가 초안을 직접 바꾸게 합니다. 이 이름의 메서드는 해당 폼 필드가 쓰일 때마다 뒤이어 실행됩니다. 실패해도 toast를 띄우지 않을 액션의 이름을 적습니다. 훅입니다. key 하나를 읽고, 바뀌면 다시 렌더합니다. `{ agent: false }`면 agent에게 보이지 않습니다. 훅입니다. 상태에서 계산한 값을 읽습니다. 바뀌었는지는 `equals`가 정합니다. 훅입니다. 같은 값을 ref로 받아, 렌더 없이 최신 값을 유지합니다. 액션을 부릅니다. 끝을 기다리려면 await하고, 결과는 상태에서 읽습니다. 일반 상태 key 하나를 씁니다. 이벤트 핸들러처럼 렌더 밖에서 읽고 씁니다. 바뀔 때마다 `listener`를 부릅니다. 돌려받은 함수로 멈춥니다. slice 하나의 `use`, `do`, `get`입니다. 모델의 어떤 slice든 받는 컴포넌트에 씁니다. 이 화면이 agent에게 주는 것입니다. locale을 뺀 현재 경로와, 포함한 경로입니다. 라우트 파라미터와 쿼리 문자열의 파라미터입니다. 창 크기와, 그에 해당하는 breakpoint입니다. 선택한 테마와, 화면 키보드가 가린 높이입니다. 훅입니다. 컨트롤의 setter를 agent 도구로 공개합니다. `option`은 `{ transform, disabled, sortable }`입니다. 훅입니다. `source.read()`가 준 파일 목록에서 id로 골라 필드에 넣게 합니다. 자동 생성된 `File` setter의 `upload`와 `refresh`입니다. 다른 함수면 `null`입니다. 함수가 어떤 액션이고 어느 상태를 쓰는지 알려 줍니다. `{ action, state? }`입니다. 도구입니다. `.desc()`, `.arg()`나 `.opt()` 다음에 `.exec(fn)`으로, 폼이면 `.card(render)`로 끝냅니다. agent가 읽을 수 있는 값입니다. `.desc()` 다음에 `.value(current)`를 씁니다. agent가 읽는 로컬 상태입니다. `set: true`면 쓸 수도 있습니다. `.desc()` 다음에 `.init(value)`를 씁니다. 탭 핸들러 안에서 `data-akan-focus`로 표시한 필드나 폼 setter의 필드에 포커스를 줍니다. 실행 전에 물어볼 도구를 정합니다. 도구에 직접 적은 설정이 우선합니다. 모델이 읽는 `navigate` 설명과, 이동을 기다리는 방법입니다. 훅입니다. 화면의 값을 채팅 초안에 참조로 넣는 함수를 돌려줍니다. 도구가 답과 함께 파일을 모델에게 보여 줄 때 돌려주는 값입니다. 실행 중인 도구의 진행 상황을 한 줄로 보여 줍니다. 호출 밖에서는 아무 일도 하지 않습니다. 실행 중인 호출의 `AbortSignal`입니다. 중지하면 abort되고, 호출 밖에서는 `null`입니다. store를 등록하고 그대로 돌려줍니다. 여러 store를 root class 하나로 합칩니다. 앱의 `st` 객체를 만듭니다. 등록된 store class 하나와 전체입니다. `create`, `update`, `submit`이 받는 옵션입니다: `onSuccess`, `onError`, `modal`, `sliceName`, `path`, `refuseOverwrite`. `File` 필드마다 진행 중인 업로드와, 열린 폼의 저장하지 않은 초안입니다. agent가 읽을 수 있는 타입입니다. 원시 타입, enum, 모델, 또는 그 목록입니다. 에러 발생 조건 store 선언이 잘못됐을 때입니다. 겹치는 key나, 쓸 수 없는 key를 읽는 `computed` 등입니다. `pick`한 key가 비어 있거나, `search`나 `computed` key에 썼을 때입니다. agent가 인자를 빠뜨리거나 잘못 넘겼을 때입니다. 모델이 읽고 다시 시도합니다. agent가 화면에 없는 것을 요청했을 때입니다. 화면이 읽지 않는 key나 없는 그림 등입니다. akanjs/store `akanjs/store`는 클라이언트 상태를 담습니다. 모듈은 `store`로 store를 선언하고, Akan이 이를 모두 `st` 하나로 합쳐 컴포넌트가 읽고 부릅니다. 클라이언트 코드이므로 `use client`가 붙은 컴포넌트에서만 씁니다. 내보내는 것 store `store`는 모듈의 store가 상속할 class를 돌려줍니다. 인자는 순서대로 다음과 같습니다: 상태 빌더 class 안에서 st 모든 앱에 있는 key `st.use`에는 모듈의 상태 말고도 페이지 자체의 상태가 있습니다: 타입 입력 컨트롤 `Field.*` 컨트롤에는 모두 들어 있습니다. `onChange={st.do.setTitleOnTicket}`처럼 자동 생성된 setter를 그대로 받는 컨트롤을 직접 만들 때 부르세요: agent 표면 앞의 세 가지는 컴포넌트가 마운트된 동안 공개하는 훅입니다. 이름에 `null`을 넘기면 훅은 그대로 두고 공개만 하지 않습니다: 설정과 헬퍼 PageLeave `PageLeave.on(write)`는 페이지가 가려지거나 떠날 때, 네이티브 앱이 백그라운드로 갈 때 `write`를 부릅니다. 돌려받은 함수로 해제합니다. `write`를 기다려 주는 것이 없으므로, await도 타이머도 쓸 수 없습니다. `persist`와 `session` 상태, 폼 초안은 이미 이렇게 저장됩니다. StoreRegistry 자동 생성되는 `lib/st.ts`가 부르며, 앱이 직접 부를 일은 없습니다. 다른 store의 액션이 필요하면 그 파일의 `RootStore`로 타입을 바꿔 `(this as unknown as RootStore).refreshInventory()`처럼 부릅니다. 서버를 부른 액션은 모듈의 `Err`로 실패하고, `st.do`가 이를 toast로 보여 줍니다."
+      }
+    },
+    {
+      "href": "/references/akanjs/fetch",
+      "section": "references",
+      "category": "AkanJS Reference",
+      "order": 87,
       "title": {
         "en": "akanjs/fetch",
         "ko": "akanjs/fetch"
@@ -4641,68 +4973,10 @@
       }
     },
     {
-      "href": "/references/akanjs/signal",
-      "section": "references",
-      "category": "AkanJS Reference",
-      "order": 83,
-      "title": {
-        "en": "akanjs/signal",
-        "ko": "akanjs/signal"
-      },
-      "headings": [
-        {
-          "id": "akanjs-signal",
-          "title": {
-            "en": "akanjs/signal",
-            "ko": "akanjs/signal"
-          }
-        },
-        {
-          "id": "Public-None-guard",
-          "title": {
-            "en": "Public / None / guard",
-            "ko": "Public / None / guard"
-          }
-        },
-        {
-          "id": "McpProgress",
-          "title": {
-            "en": "McpProgress",
-            "ko": "McpProgress"
-          }
-        },
-        {
-          "id": "Req-Res-Ws",
-          "title": {
-            "en": "Req / Res / Ip / Ws",
-            "ko": "Req / Res / Ip / Ws"
-          }
-        },
-        {
-          "id": "middleware-Middleware",
-          "title": {
-            "en": "middleware / Middleware",
-            "ko": "middleware / Middleware"
-          }
-        },
-        {
-          "id": "SignalRegistry",
-          "title": {
-            "en": "SignalRegistry",
-            "ko": "SignalRegistry"
-          }
-        }
-      ],
-      "body": {
-        "en": "akanjs/signal AkanJS Reference Export Declares the calls a module exposes: queries, mutations and WebSocket endpoints. Declares work the server starts itself: schedules, lifecycle hooks, queue jobs, resolved fields. Declares the list queries a client store loads, and guards the generated CRUD endpoints. Guards. They run before the handler and decide whether the call may go on. Internal arguments: handler arguments the server fills in, such as the request. Middleware wraps every endpoint call. The two built-ins are registered by default. Reports progress from inside a long MCP tool call. Look up registered signals, and publish or enqueue from a service. The per-call context guards and middleware receive: transport, arguments and caller. Request and response Reads, over `GET`. The only kind that may declare `cache`. Writes, over `POST`. The `method` option moves it to `PATCH`, `PUT` or `DELETE`. Realtime The client subscribes to a room, and the server publishes into it. The client sends one message and gets one answer back. The Signal File How `Internal`, `Slice` and `Endpoint` are laid out in one `*.signal.ts`. MCP Prompts Declared on a page with `page().prompt(name, description)`. The Guards That Ship `Every`, `Admin`, `Person` and the other guards `libs/shared` provides. Report MCP Progress The progress stream step by step, from the client's side too. Always passes. Use it on slice reads such as `get:`, never as a mutation's only guard. Always refuses the call. A base class with `static name` filled in and `scope` preset to `\"account\"`. The interface: `canPass(context)` returns a boolean, or a promise of one. `\"account\"` or `\"resource\"`: what the guard needs to reach a verdict. Reads arguments Checked for MCP listing Reads only the caller, through `context.get(\"account\")`. Reads the call's arguments via `context.getArg(name)`, so it is judged only at call time. Sends one progress notification for the call running on this stack. Optional. The denominator the client renders; omit it when the amount of work is unknown. Optional. One short line on the current step; the user reads it, so write prose. `true` only while a client is streaming, so a costly message can be skipped. The request The current Bun request, `Bun.BunRequest`. The `Response` class, for building a reply such as `res.json(value)`. The caller The caller's IP as the nearest proxy recorded it, or `null`. What the server hosting this app named for the caller in `admit`, or `null`; a guard reads `HostContext.of(context)`. The connection `ws`, `socketId`, `subscribe`, and the `on` / `off` cleanup hooks. Middleware Acts when What it does Always. Writes debug lines around the call, and an error line when it fails. The endpoint declares `timeout` in ms. Rejects with `base.error.gatewayTimeout` (504) once the time is spent. Every endpoint the server runs, after the two defaults. The endpoint option. Applies to that endpoint only, inside every global middleware. A database module's `internal`, `endpoint`, `slice`, `server` and `serializedSignal`. A service module's `internal`, `endpoint`, `server` and `serializedSignal`. One per `pubsub` endpoint. Publishes `data` to the room the arguments name. One per `process` internal. Enqueues a job and returns its `AkanJob`. akanjs/signal `akanjs/signal` declares the API boundary around a service: what may be called, by whom, over which transport. You import it in `*.signal.ts` files and in the `srvkit/` files that hold guards and middleware. What It Exports Four Endpoint Kinds The `endpoint` builder hands you four kinds, and each kind fixes its transport: Kind travels over it does not An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are declared on a page, with `page().prompt(name, description)` and `page().app(name, description, load)`. Public / None / guard A guard decides whether a call may run, before its handler does. Every custom endpoint names its own `guards` array, and every guard in it must pass. Account Or Resource Every guard carries a `static scope`, which says whether the verdict needs the call's arguments: yes no Writing A Guard Guards live in `srvkit/guards.ts`, one class each: Then name them on each endpoint. A `pubsub` room is not covered by slice guards, so it declares its own: McpProgress `McpProgress` reports how far a long MCP tool call has got, so the agent's client can show it. Call it wherever the work happens; nothing has to be passed down. A service that imports rows reports after each one: Req / Res / Ip / Ws Internal arguments are handler arguments the server fills in, not the caller. Declare one with `.with(X)`, and the handler receives it after the declared arguments. A `pubsub` handler gets `Ws` last without declaring it. Argument available not available Libraries add their own, such as `Self`, `Me` and `Account` from `@libs/shared/srvkit`. Take the caller from those, never from an id the client sends. A mutation that reads the raw request body and the caller's IP, and a message handler that cleans up when the socket closes: middleware / Middleware Middleware wraps every endpoint call, before and after the handler. Two are registered by default; write your own with `middleware(refName)`. An endpoint's `{ cache: <ms> }` is not a middleware. The stored answer is looked up inside the call, after the guards, so a hit reaches only a caller they admitted. A `{ cache }` TTL is capped at one day, the life of the endpoint's cache generation, so a longer value keeps an answer for a day at most. A write drops the answers it made stale before their TTL. Declare `endpointCache: plug(EndpointCacheControl)` in the service, then `await this.endpointCache.invalidate(\"bannerListInPublic\")` for every answer of the endpoint, plus `bannerInsightInPublic` for a slice's count. `invalidate(\"bannerInPublic\", [category])` drops the one call with those arguments: pass every declared argument, `null` for an omitted search argument; a slice list carries skip, limit and sort, so drop it with the endpoint-wide form. Every instance sees it at once. Call Order From the outside in: The two defaults: `Logging` → `Timeout`. Middleware a `lib/option.ts` adds with `applyMiddleware(...)`, such as `AccountMiddleware` from `libs/shared`. The endpoint's own `middlewares` option. Guards, then internal arguments, then the `cache` lookup if the endpoint declares one, then the handler. Writing One A middleware that warns about slow calls: Register it in one of two places: Where SignalRegistry `SignalRegistry` finds a module's registered signals by refName at runtime. A refName nothing registered returns `undefined`. Method Look one up by refName: Publishing From A Service Each module also has a server signal, which a service injects with `signal<sig.X>()`. It turns endpoints and internals into methods: The notice service saves a notice, then publishes it to the `noticeAdded` room from the guard example:",
-        "ko": "akanjs/signal AkanJS 레퍼런스 export 모듈이 공개하는 호출을 선언합니다. 조회, 변경, WebSocket 엔드포인트가 여기에 들어갑니다. 서버가 스스로 시작하는 작업을 선언합니다. 스케줄, 라이프사이클 훅, 큐 작업, resolve 필드가 여기에 들어갑니다. 클라이언트 store가 불러올 목록 쿼리를 선언하고, 자동 생성되는 CRUD 엔드포인트의 가드를 정합니다. 가드입니다. 핸들러보다 먼저 실행되어 호출을 계속할지 정합니다. 내부 인자(internal argument)입니다. 요청 객체처럼 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다. 미들웨어는 모든 엔드포인트 호출을 감쌉니다. 기본 제공 두 개는 처음부터 등록되어 있습니다. 오래 걸리는 MCP 툴 호출 안에서 진행률을 보고합니다. 등록된 signal을 찾고, 서비스에서 발행하거나 큐에 작업을 넣습니다. 가드와 미들웨어가 받는 호출 단위 context입니다. 전송 방식, 인자, 호출자를 담습니다. 요청과 응답 `GET`으로 읽습니다. `cache`를 선언할 수 있는 유일한 종류입니다. `POST`로 씁니다. `method` 옵션으로 `PATCH`, `PUT`, `DELETE`로 바꿀 수 있습니다. 실시간 클라이언트가 room을 구독하고, 서버가 그 room에 발행합니다. 클라이언트가 메시지 하나를 보내고 응답 하나를 받습니다. signal 파일 `*.signal.ts` 하나에 `Internal`, `Slice`, `Endpoint`를 배치하는 방법입니다. MCP 프롬프트 페이지에서 `page().prompt(name, description)`로 선언합니다. 기본 제공 가드 `libs/shared`가 제공하는 `Every`, `Admin`, `Person` 같은 가드입니다. MCP 진행률 보고하기 진행률 스트림을 클라이언트 쪽까지 단계별로 설명합니다. 항상 통과합니다. slice의 `get:` 같은 읽기에 쓰고, mutation의 유일한 가드로는 쓰지 않습니다. 호출을 항상 거절합니다. `static name`이 채워져 있고 `scope`가 `\"account\"`로 미리 정해진 기반 클래스입니다. 인터페이스입니다. `canPass(context)`가 boolean이나 boolean의 Promise를 반환합니다. `\"account\"` 또는 `\"resource\"`입니다. 가드가 판정하는 데 무엇이 필요한지 나타냅니다. 인자 읽음 MCP 목록에서 평가 호출자만 읽습니다. `context.get(\"account\")`를 씁니다. `context.getArg(name)`로 호출 인자를 읽으므로, 호출할 때에만 판정합니다. 지금 실행 중인 호출의 진행률 알림을 하나 보냅니다. 선택입니다. 클라이언트가 표시할 분모이며, 전체 작업량을 모르면 생략합니다. 선택입니다. 현재 단계를 설명하는 짧은 한 줄이며, 사용자가 읽으므로 문장으로 씁니다. 클라이언트가 스트리밍 중일 때만 `true`입니다. 만들기 비싼 메시지를 건너뛸 때 씁니다. 요청 현재 Bun 요청(`Bun.BunRequest`)입니다. 응답을 만드는 `Response` 클래스입니다. `res.json(value)`처럼 씁니다. 호출자 가장 가까운 프록시가 기록한 호출자 IP입니다. 알 수 없으면 `null`입니다. 이 앱을 호스팅하는 서버가 `admit`에서 호출자에 대해 알려준 값입니다. 없으면 `null`이고, 가드는 `HostContext.of(context)`로 읽습니다. 연결 `ws`, `socketId`, `subscribe`, 그리고 정리용 `on` / `off` 훅입니다. 미들웨어 동작 조건 하는 일 항상 동작합니다. 호출 앞뒤로 debug 로그를 남기고, 실패하면 error 로그를 남깁니다. 엔드포인트가 `timeout`(ms)을 선언했을 때. 시간이 다 되면 `base.error.gatewayTimeout`(504)으로 거절합니다. 서버가 실행하는 모든 엔드포인트에 적용되며, 기본 두 개 다음에 실행됩니다. 엔드포인트 옵션입니다. 그 엔드포인트에만 적용되며, 전역 미들웨어보다 안쪽에서 실행됩니다. 데이터베이스 모듈의 `internal`, `endpoint`, `slice`, `server`, `serializedSignal`을 돌려줍니다. 서비스 모듈의 `internal`, `endpoint`, `server`, `serializedSignal`을 돌려줍니다. `pubsub` 엔드포인트마다 하나씩 생깁니다. 인자가 가리키는 room에 `data`를 발행합니다. `process` internal마다 하나씩 생깁니다. 큐에 작업을 넣고 `AkanJob`을 반환합니다. akanjs/signal `akanjs/signal`은 서비스를 둘러싼 API 경계를 선언합니다. 무엇을, 누가, 어떤 전송 방식으로 호출할 수 있는지 정합니다. `*.signal.ts` 파일과, 가드·미들웨어를 두는 `srvkit/` 파일에서 import합니다. 주요 export 엔드포인트 네 종류 `endpoint` 빌더는 네 종류를 제공하며, 종류마다 전송 방식이 정해져 있습니다: 종류 이 방식으로 전송 해당 없음 MCP 프롬프트는 엔드포인트 종류가 아니고, MCP App도 마찬가지입니다. 둘 다 페이지에서 각각 `page().prompt(name, description)`, `page().app(name, description, load)`로 선언합니다. Public / None / guard 가드는 핸들러보다 먼저 실행되어 호출을 통과시킬지 정합니다. 직접 만든 엔드포인트는 모두 자기 `guards` 배열을 선언하고, 그 안의 가드를 전부 통과해야 합니다. account와 resource 모든 가드에는 `static scope`가 있으며, 판정에 호출 인자가 필요한지를 나타냅니다: 예 아니요 가드 작성하기 가드는 `srvkit/guards.ts`에 가드마다 클래스 하나로 둡니다: 그다음 엔드포인트마다 가드를 적습니다. `pubsub` room은 slice 가드가 덮지 않으므로 직접 선언합니다: McpProgress `McpProgress`는 오래 걸리는 MCP 툴 호출이 어디까지 진행됐는지 보고해서, 에이전트 쪽 클라이언트가 보여 줄 수 있게 합니다. 실제 작업이 일어나는 곳에서 바로 호출하면 되고, 인자로 넘겨줄 것은 없습니다. 행을 가져오는 서비스가 한 행마다 진행률을 보고합니다: Req / Res / Ip / Ws 내부 인자(internal argument)는 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다. `.with(X)`로 선언하면 핸들러는 선언된 인자 다음 순서로 이 값을 받습니다. `pubsub` 핸들러는 선언하지 않아도 `Ws`를 마지막 인자로 받습니다. 인자 사용 가능 사용 불가 라이브러리도 자기 인자를 제공합니다. 예를 들어 `@libs/shared/srvkit`에는 `Self`, `Me`, `Account`가 있습니다. 호출자는 이 인자로 받고, 클라이언트가 보낸 id는 믿지 마세요. 원본 요청 본문과 호출자 IP를 읽는 mutation, 그리고 소켓이 닫힐 때 정리하는 메시지 핸들러입니다: middleware / Middleware 미들웨어는 모든 엔드포인트 호출을 핸들러 앞뒤로 감쌉니다. 기본으로 두 개가 등록되어 있고, 직접 만들 때는 `middleware(refName)`을 씁니다. 엔드포인트의 `{ cache: <ms> }`는 미들웨어가 아닙니다. 저장된 응답은 호출 안에서 가드 다음에 찾으므로, 캐시 적중도 가드가 통과시킨 호출자에게만 돌아갑니다. `{ cache }` TTL은 엔드포인트 캐시 세대의 수명인 하루로 제한되므로, 더 긴 값을 줘도 응답은 길어야 하루 저장됩니다. 쓰기는 자신이 낡게 만든 응답을 TTL이 지나기 전에 버릴 수 있습니다. 서비스에 `endpointCache: plug(EndpointCacheControl)`를 선언하고, 엔드포인트의 모든 응답은 `await this.endpointCache.invalidate(\"bannerListInPublic\")`로 버리며 슬라이스의 개수는 `bannerInsightInPublic`도 함께 버립니다. 특정 인자로 한 호출의 응답은 `invalidate(\"bannerInPublic\", [category])`로 버리는데, 선언한 인자를 모두 넘기고 생략한 search 인자는 `null`로 넘깁니다. 슬라이스 목록은 skip, limit, sort를 함께 받으므로 엔드포인트 전체 형태로 버립니다. 모든 인스턴스에 곧바로 반영됩니다. 실행 순서 바깥쪽부터 차례로 실행됩니다: 기본 미들웨어 두 개: `Logging` → `Timeout`. `lib/option.ts`가 `applyMiddleware(...)`로 추가한 미들웨어. 예를 들어 `libs/shared`의 `AccountMiddleware`가 있습니다. 엔드포인트 옵션의 `middlewares`. 가드, 내부 인자, 엔드포인트가 `cache`를 선언했다면 캐시 조회, 그리고 핸들러. 직접 만들기 느린 호출을 경고하는 미들웨어입니다: 등록하는 곳은 두 군데입니다: 등록 위치 SignalRegistry `SignalRegistry`는 런타임에 refName으로 모듈의 등록된 signal을 찾습니다. 등록되지 않은 refName이면 `undefined`를 반환합니다. 메서드 refName으로 찾습니다: 서비스에서 발행하기 모듈마다 server signal도 있으며, 서비스가 `signal<sig.X>()`로 주입받습니다. 엔드포인트와 internal이 메서드가 됩니다: 공지 서비스가 공지를 저장한 뒤, 가드 예제의 `noticeAdded` room에 발행합니다:"
-      }
-    },
-    {
       "href": "/references/akanjs/server",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 84,
+      "order": 88,
       "title": {
         "en": "akanjs/server",
         "ko": "akanjs/server"
@@ -4760,7 +5034,7 @@
       "href": "/references/akanjs/client",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 85,
+      "order": 89,
       "title": {
         "en": "akanjs/client",
         "ko": "akanjs/client"
@@ -4895,7 +5169,7 @@
       "href": "/references/akanjs/webkit",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 86,
+      "order": 90,
       "title": {
         "en": "akanjs/webkit",
         "ko": "akanjs/webkit"
@@ -4988,7 +5262,7 @@
       "href": "/references/akanjs/errors",
       "section": "references",
       "category": "AkanJS Reference",
-      "order": 87,
+      "order": 91,
       "title": {
         "en": "Error Codes",
         "ko": "에러 코드"
@@ -5039,7 +5313,7 @@
       "href": "/references/ui/overview",
       "section": "references",
       "category": "UI Reference",
-      "order": 88,
+      "order": 92,
       "title": {
         "en": "Overview",
         "ko": "Overview"
@@ -5076,7 +5350,7 @@
       "href": "/references/ui/core",
       "section": "references",
       "category": "UI Reference",
-      "order": 89,
+      "order": 93,
       "title": {
         "en": "Core",
         "ko": "Core"
@@ -5134,7 +5408,7 @@
       "href": "/references/ui/display",
       "section": "references",
       "category": "UI Reference",
-      "order": 90,
+      "order": 94,
       "title": {
         "en": "Display",
         "ko": "Display"
@@ -5206,7 +5480,7 @@
       "href": "/references/ui/forms",
       "section": "references",
       "category": "UI Reference",
-      "order": 91,
+      "order": 95,
       "title": {
         "en": "Forms",
         "ko": "Forms"
@@ -5229,7 +5503,7 @@
       "href": "/references/ui/overlays",
       "section": "references",
       "category": "UI Reference",
-      "order": 92,
+      "order": 96,
       "title": {
         "en": "Overlays",
         "ko": "Overlays"
@@ -5252,7 +5526,7 @@
       "href": "/references/ui/system",
       "section": "references",
       "category": "UI Reference",
-      "order": 93,
+      "order": 97,
       "title": {
         "en": "System",
         "ko": "System"
@@ -5275,7 +5549,7 @@
       "href": "/references/ui/agent",
       "section": "references",
       "category": "UI Reference",
-      "order": 94,
+      "order": 98,
       "title": {
         "en": "Agent",
         "ko": "Agent"
@@ -5312,7 +5586,7 @@
       "href": "/references/ui/customize",
       "section": "references",
       "category": "UI Reference",
-      "order": 95,
+      "order": 99,
       "title": {
         "en": "Customization",
         "ko": "커스터마이즈"
@@ -5377,7 +5651,7 @@
       "href": "/cheatsheet/general/auth",
       "section": "cheatsheet",
       "category": "General",
-      "order": 96,
+      "order": 100,
       "title": {
         "en": "Authorization",
         "ko": "인증과 권한"
@@ -5435,7 +5709,7 @@
       "href": "/cheatsheet/general/signin",
       "section": "cheatsheet",
       "category": "General",
-      "order": 97,
+      "order": 101,
       "title": {
         "en": "Sign-In",
         "ko": "로그인 붙이기"
@@ -5500,7 +5774,7 @@
       "href": "/cheatsheet/general/session",
       "section": "cheatsheet",
       "category": "General",
-      "order": 98,
+      "order": 102,
       "title": {
         "en": "Sessions",
         "ko": "세션"
@@ -5565,7 +5839,7 @@
       "href": "/cheatsheet/general/mcp-auth",
       "section": "cheatsheet",
       "category": "General",
-      "order": 99,
+      "order": 103,
       "title": {
         "en": "OAuth For Agents",
         "ko": "에이전트를 위한 OAuth"
@@ -5630,7 +5904,7 @@
       "href": "/cheatsheet/general/schema",
       "section": "cheatsheet",
       "category": "General",
-      "order": 100,
+      "order": 104,
       "title": {
         "en": "Schema Design",
         "ko": "스키마 설계"
@@ -5688,7 +5962,7 @@
       "href": "/cheatsheet/general/search",
       "section": "cheatsheet",
       "category": "General",
-      "order": 101,
+      "order": 105,
       "title": {
         "en": "Text Search",
         "ko": "텍스트 검색"
@@ -5753,7 +6027,7 @@
       "href": "/cheatsheet/general/edge",
       "section": "cheatsheet",
       "category": "General",
-      "order": 102,
+      "order": 106,
       "title": {
         "en": "Edge Computing",
         "ko": "엣지 컴퓨팅"
@@ -5832,7 +6106,7 @@
       "href": "/cheatsheet/general/script-policy",
       "section": "cheatsheet",
       "category": "General",
-      "order": 103,
+      "order": 107,
       "title": {
         "en": "Script Policy",
         "ko": "스크립트 정책"
@@ -5890,7 +6164,7 @@
       "href": "/cheatsheet/general/file",
       "section": "cheatsheet",
       "category": "General",
-      "order": 104,
+      "order": 108,
       "title": {
         "en": "File Management",
         "ko": "파일 관리"
@@ -5969,7 +6243,7 @@
       "href": "/cheatsheet/general/sso",
       "section": "cheatsheet",
       "category": "General",
-      "order": 105,
+      "order": 109,
       "title": {
         "en": "Single Sign-On",
         "ko": "Single Sign-On"
@@ -6048,7 +6322,7 @@
       "href": "/cheatsheet/general/datalist",
       "section": "cheatsheet",
       "category": "General",
-      "order": 106,
+      "order": 110,
       "title": {
         "en": "DataList & Enum",
         "ko": "DataList & Enum"
@@ -6099,7 +6373,7 @@
       "href": "/cheatsheet/interface/crud",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 107,
+      "order": 111,
       "title": {
         "en": "CRUD",
         "ko": "CRUD"
@@ -6171,7 +6445,7 @@
       "href": "/cheatsheet/interface/endpoint",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 108,
+      "order": 112,
       "title": {
         "en": "Endpoint",
         "ko": "Endpoint"
@@ -6236,7 +6510,7 @@
       "href": "/cheatsheet/interface/webhook",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 109,
+      "order": 113,
       "title": {
         "en": "Webhook",
         "ko": "Webhook"
@@ -6287,7 +6561,7 @@
       "href": "/cheatsheet/interface/mcp",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 110,
+      "order": 114,
       "title": {
         "en": "MCP Server",
         "ko": "MCP 서버"
@@ -6366,7 +6640,7 @@
       "href": "/cheatsheet/interface/agent-loop",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 111,
+      "order": 115,
       "title": {
         "en": "Server Agent Loop",
         "ko": "서버 에이전트 루프"
@@ -6445,7 +6719,7 @@
       "href": "/cheatsheet/interface/agent-chat",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 112,
+      "order": 116,
       "title": {
         "en": "Agent Chat",
         "ko": "에이전트 채팅"
@@ -6510,7 +6784,7 @@
       "href": "/cheatsheet/interface/form",
       "section": "cheatsheet",
       "category": "Interface",
-      "order": 113,
+      "order": 117,
       "title": {
         "en": "Form",
         "ko": "Form"
@@ -6568,7 +6842,7 @@
       "href": "/cheatsheet/observability/logging",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 114,
+      "order": 118,
       "title": {
         "en": "Logging",
         "ko": "로깅"
@@ -6661,7 +6935,7 @@
       "href": "/cheatsheet/observability/di",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 115,
+      "order": 119,
       "title": {
         "en": "Dependency Injection",
         "ko": "의존성 주입"
@@ -6712,7 +6986,7 @@
       "href": "/cheatsheet/observability/error",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 116,
+      "order": 120,
       "title": {
         "en": "Error Handling",
         "ko": "에러 처리"
@@ -6791,7 +7065,7 @@
       "href": "/cheatsheet/observability/metrics",
       "section": "cheatsheet",
       "category": "Observability",
-      "order": 117,
+      "order": 121,
       "title": {
         "en": "Metrics",
         "ko": "메트릭"
@@ -6870,7 +7144,7 @@
       "href": "/cheatsheet/performance/caching",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 118,
+      "order": 122,
       "title": {
         "en": "Caching",
         "ko": "캐싱"
@@ -6928,7 +7202,7 @@
       "href": "/cheatsheet/performance/image",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 119,
+      "order": 123,
       "title": {
         "en": "Image Optimization",
         "ko": "이미지 최적화"
@@ -6993,7 +7267,7 @@
       "href": "/cheatsheet/performance/lazy",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 120,
+      "order": 124,
       "title": {
         "en": "Lazy Loading",
         "ko": "지연 로딩"
@@ -7051,7 +7325,7 @@
       "href": "/cheatsheet/performance/query",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 121,
+      "order": 125,
       "title": {
         "en": "Querying",
         "ko": "쿼리"
@@ -7123,7 +7397,7 @@
       "href": "/cheatsheet/performance/mutation",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 122,
+      "order": 126,
       "title": {
         "en": "Mutating",
         "ko": "변경"
@@ -7181,7 +7455,7 @@
       "href": "/cheatsheet/performance/queue",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 123,
+      "order": 127,
       "title": {
         "en": "Queueing",
         "ko": "큐"
@@ -7232,7 +7506,7 @@
       "href": "/cheatsheet/performance/realtime",
       "section": "cheatsheet",
       "category": "Performance",
-      "order": 124,
+      "order": 128,
       "title": {
         "en": "Realtime",
         "ko": "실시간"
@@ -7290,7 +7564,7 @@
       "href": "/cheatsheet/mobile/setup",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 125,
+      "order": 129,
       "title": {
         "en": "Setup",
         "ko": "설정"
@@ -7362,7 +7636,7 @@
       "href": "/cheatsheet/mobile/push",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 126,
+      "order": 130,
       "title": {
         "en": "Push Notifications",
         "ko": "Push Notifications"
@@ -7441,7 +7715,7 @@
       "href": "/cheatsheet/mobile/links",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 127,
+      "order": 131,
       "title": {
         "en": "Deep Links",
         "ko": "Deep Links"
@@ -7471,7 +7745,7 @@
       "href": "/cheatsheet/mobile/widgets",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 128,
+      "order": 132,
       "title": {
         "en": "Widgets",
         "ko": "위젯"
@@ -7515,7 +7789,7 @@
       "href": "/cheatsheet/mobile/ui",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 129,
+      "order": 133,
       "title": {
         "en": "UI & Keyboard",
         "ko": "UI & Keyboard"
@@ -7580,7 +7854,7 @@
       "href": "/cheatsheet/mobile/desktop-release",
       "section": "cheatsheet",
       "category": "Native",
-      "order": 130,
+      "order": 134,
       "title": {
         "en": "Desktop Release",
         "ko": "데스크톱 배포"
@@ -7631,7 +7905,7 @@
       "href": "/cheatsheet/dev/docs",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 131,
+      "order": 135,
       "title": {
         "en": "Documentation",
         "ko": "문서화"
@@ -7682,7 +7956,7 @@
       "href": "/cheatsheet/dev/constants",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 132,
+      "order": 136,
       "title": {
         "en": "Schema Docs",
         "ko": "스키마 문서"
@@ -7719,7 +7993,7 @@
       "href": "/cheatsheet/dev/script",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 133,
+      "order": 137,
       "title": {
         "en": "Script",
         "ko": "스크립트"
@@ -7777,7 +8051,7 @@
       "href": "/cheatsheet/dev/migration",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 134,
+      "order": 138,
       "title": {
         "en": "Migration",
         "ko": "마이그레이션"
@@ -7849,7 +8123,7 @@
       "href": "/cheatsheet/dev/console",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 135,
+      "order": 139,
       "title": {
         "en": "Console",
         "ko": "콘솔"
@@ -7914,7 +8188,7 @@
       "href": "/cheatsheet/dev/docker",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 136,
+      "order": 140,
       "title": {
         "en": "Docker",
         "ko": "도커"
@@ -8000,7 +8274,7 @@
       "href": "/cheatsheet/dev/k8s",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 137,
+      "order": 141,
       "title": {
         "en": "Kubernetes",
         "ko": "쿠버네티스"
@@ -8058,7 +8332,7 @@
       "href": "/cheatsheet/dev/backup",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 138,
+      "order": 142,
       "title": {
         "en": "Backup",
         "ko": "백업"
@@ -8109,7 +8383,7 @@
       "href": "/cheatsheet/dev/pipeline",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 139,
+      "order": 143,
       "title": {
         "en": "Build Pipeline",
         "ko": "빌드 파이프라인"
@@ -8167,7 +8441,7 @@
       "href": "/cheatsheet/dev/pwa",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 140,
+      "order": 144,
       "title": {
         "en": "PWA",
         "ko": "PWA"
@@ -8225,7 +8499,7 @@
       "href": "/cheatsheet/dev/test",
       "section": "cheatsheet",
       "category": "Development",
-      "order": 141,
+      "order": 145,
       "title": {
         "en": "Testing",
         "ko": "테스트"
