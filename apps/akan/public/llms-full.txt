@@ -2575,7 +2575,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
 
-[Cut here. 372 more lines and 36 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 373 more lines and 36 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -7188,17 +7188,17 @@ Name your app as each store knows it in `env.server.*`, and leave out a store yo
 
 Field
 
-- key: The store's own id of this sale. Keep it once, and nothing is given out twice.
+- key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
 
-- originalKey: The `key` of a subscription's first sale. Every renewal repeats it, so it tells whose a renewal is.
+- originalKey: One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.
+
+- replacesKey: On Google Play, the `key` of the subscription this one took over, or `null`. End what that one opened.
 
 - productId, quantity: What was sold, and how many.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
-
-[Cut here. 43 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 46 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 
@@ -7283,7 +7283,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 226 more lines and 22 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 227 more lines and 22 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

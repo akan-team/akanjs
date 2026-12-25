@@ -2153,8 +2153,15 @@ akan release-android myapp --assemble-type apk --target all --env main`,
           {
             name: l.trans({ en: "when", ko: "실행할 때" }),
             desc: l.trans({
-              en: "Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.",
-              ko: "`native-plugin.json`의 `maven`을 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다. 고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
+              en: "Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update.",
+              ko: "`native-plugin.json`의 `maven`을 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "hashes", ko: "해시" }),
+            desc: l.trans({
+              en: "A locked version keeps its hash: if the server now gives another file, the command stops and names it.",
+              ko: "고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
             }),
           },
         ],
