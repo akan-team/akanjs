@@ -440,37 +440,37 @@ const upgradeCommands = `akan update
 akan install-library util
 akan install-library shared
 akan agent install
-akan verify`;
+akan verify <app>`;
 
 const afterUpdate: UpgradeStep[] = [
   {
     title: { en: "Bring your library edits back", ko: "라이브러리 수정을 되살리세요" },
     desc: {
-      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. It removes the files 4.0.1 no longer has and names the ones it kept because you edited them: delete those you do not need. Many corrections around uploads, mail and push are only in these two.",
-      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 4.0.1에 없는 옛 파일은 지우고, 직접 고쳐서 남긴 것은 이름을 알려 주니 필요 없으면 지웁니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
+      en: "akan install-library replaces the copy and commits it, so your own edits are in the commit before. It removes the files 4.0.1 no longer has and names the ones it kept because you edited them: delete those you do not need. Commit package.json and bun.lock yourself, and raise a package there that the install says it kept older. Many corrections around uploads, mail and push are only in these two.",
+      ko: "akan install-library는 사본을 바꾸고 커밋합니다. 직접 고친 내용은 그 앞 커밋에 있습니다. 4.0.1에 없는 옛 파일은 지우고, 직접 고쳐서 남긴 것은 이름을 알려 주니 필요 없으면 지웁니다. package.json과 bun.lock은 직접 커밋하고, 설치가 옛 버전을 남겼다고 알린 패키지는 거기서 올립니다. 업로드, 메일, 푸시의 수정 중 여럿은 이 두 라이브러리에만 있습니다.",
     },
     href: "/references/cli/library",
   },
   {
     title: { en: "Work through akan verify", ko: "akan verify를 끝까지 통과시키세요" },
     desc: {
-      en: "It names each removed name, and it refuses some apps it used to pass. Run it until it prints verify ok.",
-      ko: "사라진 이름을 하나씩 알려 주고, 전에는 통과시키던 앱도 거절합니다. verify ok가 나올 때까지 돌리세요.",
+      en: "Name each app: without a name it checks only what is not committed yet. It reports each removed name, and it refuses some apps it used to pass.",
+      ko: "앱 이름을 적어 하나씩 돌리세요. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다. 사라진 이름을 하나씩 알려 주고, 전에는 통과시키던 앱도 거절합니다.",
     },
   },
   {
     title: { en: "On SQLite, let the search indexes finish", ko: "SQLite라면 검색 인덱스가 다 쓰일 때까지 두세요" },
     desc: {
-      en: "The first start writes them anew behind the server. Until the log says that they are whole, a search finds only part of the rows, also on a 4.0.0 server that still runs beside it. Nothing else waits. If you take the update back before that, restart the 4.0.0 server, or its searches miss rows.",
-      ko: "첫 시작 때 서버 뒤에서 검색 인덱스를 새로 씁니다. 로그에 다 썼다고 나올 때까지 검색은 행의 일부만 찾고, 옆에서 아직 돌고 있는 4.0.0 서버도 같습니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 4.0.0 서버를 다시 시작하세요. 그러지 않으면 그 서버의 검색에서 행이 빠집니다.",
+      en: "The first start writes them anew behind the server. If the log says so, wait until it says that they are whole: until then a search finds only part of the rows, also on a 4.0.0 server that still runs beside it. Nothing else waits. If you take the update back before that, restart the 4.0.0 server, or its searches miss rows.",
+      ko: "첫 시작 때 서버 뒤에서 검색 인덱스를 새로 씁니다. 로그에 그렇다고 나오면 다 썼다고 나올 때까지 기다리세요. 그때까지 검색은 행의 일부만 찾고, 옆에서 아직 돌고 있는 4.0.0 서버도 같습니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 4.0.0 서버를 다시 시작하세요. 그러지 않으면 그 서버의 검색에서 행이 빠집니다.",
     },
     href: upgradeHref,
   },
   {
     title: { en: "Finish on the database, once", ko: "데이터베이스를 한 번 정리하세요" },
     desc: {
-      en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one SQL statement for its search: once in the app's schema, and in each one if several apps share the database.",
-      ko: "4.0.0 서버가 하나도 남지 않으면 akan migrate <app> prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델이 있으면 검색을 위해 SQL 한 줄을 앱의 스키마에서 한 번 실행합니다. 여러 앱이 데이터베이스 하나를 함께 쓰면 스키마마다 실행합니다.",
+      en: "When no server of 4.0.0 is left, run bun main.js ops migrate prune-indexes on the deployed server. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one SQL statement for its search: once in the app's schema, and in each one if several apps share the database.",
+      ko: "4.0.0 서버가 하나도 남지 않으면 배포한 서버에서 bun main.js ops migrate prune-indexes를 실행하세요. Postgres에서 4.0.0을 쓰는 동안 텍스트 필드를 모두 없앴다가 되돌린 모델이 있으면 검색을 위해 SQL 한 줄을 앱의 스키마에서 한 번 실행합니다. 여러 앱이 데이터베이스 하나를 함께 쓰면 스키마마다 실행합니다.",
     },
     href: upgradeHref,
   },

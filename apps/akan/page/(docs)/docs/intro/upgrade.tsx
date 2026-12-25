@@ -803,8 +803,8 @@ export default page()
       {
         name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
         desc: l.trans({
-          en: "A search finds less until the log says `The search indexes written behind the start are whole`. Much text takes minutes.",
-          ko: "로그에 `The search indexes written behind the start are whole`가 나올 때까지 검색 결과가 덜 나옵니다. 글이 많으면 몇 분 걸립니다.",
+          en: "If the log says `Search indexes are written on behind the start`, a search finds less until it says they `are whole`. Much text takes minutes; with little text neither line appears.",
+          ko: "로그에 `Search indexes are written on behind the start`가 나오면 `are whole`이 나올 때까지 검색 결과가 덜 나옵니다. 글이 많으면 몇 분 걸리고, 적으면 두 줄 모두 나오지 않습니다.",
         }),
       },
       {
@@ -817,8 +817,8 @@ export default page()
       {
         name: "akan migrate <app> prune-indexes",
         desc: l.trans({
-          en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.",
-          ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 하나도 남지 않은 뒤에 실행합니다.",
+          en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left; on a deployed server it is `bun main.js ops migrate prune-indexes`.",
+          ko: "4.0.0만 쓰던 인덱스를 지웁니다. 4.0.0 서버가 하나도 남지 않은 뒤에 실행합니다. 배포한 서버에서는 `bun main.js ops migrate prune-indexes`입니다.",
         }),
       },
       {
@@ -1322,7 +1322,7 @@ akan agent install`}
               language="bash"
               code={`akan update
 akan agent install
-akan verify`}
+akan verify <app>`}
             />
             <div>
               {l.trans({
@@ -1333,7 +1333,8 @@ akan verify`}
                     <Link href="/references/cli/library" className="text-primary">
                       library commands
                     </Link>
-                    . A copy of 4.0.0 fails the typecheck at <code>Try</code>.
+                    . A copy of 4.0.0 fails the typecheck at <code>Try</code>. Name each app in <code>akan verify</code>
+                    : without a name it checks only what is not committed yet.
                   </span>
                 ),
                 ko: (
@@ -1343,7 +1344,8 @@ akan verify`}
                     <Link href="/references/cli/library" className="text-primary">
                       라이브러리 명령
                     </Link>
-                    으로 사본도 4.0.1로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다.
+                    으로 사본도 4.0.1로 올립니다. 4.0.0 사본은 typecheck가 <code>Try</code>에서 실패합니다.{" "}
+                    <code>akan verify</code>에는 앱 이름을 적습니다. 이름이 없으면 아직 커밋하지 않은 것만 검사합니다.
                   </span>
                 ),
               })}
@@ -1353,8 +1355,8 @@ akan verify`}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Look for a save made from a value that was read before it: points, stock, a counter. On Postgres (`cluster` mode) two requests at once can both read 100, and the later save undoes the earlier one, also inside `this.transaction()`. Code that `add-mutation` made before, and our own earlier samples, save like that. Save with `refuseOverwrite`:",
-                ko: "먼저 읽은 값으로 계산해 저장하는 코드를 찾으세요. 포인트, 재고, 카운터가 그렇습니다. Postgres(`cluster` 모드)에서는 동시에 온 두 요청이 모두 100을 읽고, 나중 저장이 앞의 저장을 되돌릴 수 있습니다. `this.transaction()` 안에서도 그렇습니다. 전에 `add-mutation`으로 만든 코드와 예전 문서의 예제도 그렇게 저장합니다. `refuseOverwrite`로 저장합니다.",
+                en: "Look for a save made from a value that was read before it: points, stock, a counter. On Postgres (`cluster` mode) two requests at once can both read 100, and the later save undoes the earlier one, also inside `this.transaction()`. Code that `add-mutation` made before, and our own earlier samples, save like that. Save with `refuseOverwrite`, which protects once no 4.0.0 server writes any more:",
+                ko: "먼저 읽은 값으로 계산해 저장하는 코드를 찾으세요. 포인트, 재고, 카운터가 그렇습니다. Postgres(`cluster` 모드)에서는 동시에 온 두 요청이 모두 100을 읽고, 나중 저장이 앞의 저장을 되돌릴 수 있습니다. `this.transaction()` 안에서도 그렇습니다. 전에 `add-mutation`으로 만든 코드와 예전 문서의 예제도 그렇게 저장합니다. `refuseOverwrite`로 저장합니다. 4.0.0 서버가 더는 쓰지 않을 때부터 지켜집니다.",
               })}
             </div>
             <Code.Snippet
