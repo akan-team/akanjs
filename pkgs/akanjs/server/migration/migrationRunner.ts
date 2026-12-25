@@ -23,6 +23,7 @@ import type { MigrationParamSpec } from "./migrationParams";
 import { MigrationPulse } from "./migrationPulse";
 import { MigrationScope } from "./migrationScope";
 import { MigrationScriptError } from "./migrationScriptError";
+import { UncarriedRuns } from "./uncarriedRuns";
 
 export interface MigrationEntry {
   id: string;
@@ -210,17 +211,10 @@ export class MigrationRunner {
   /** What an older build cannot tell from its own files, newest first; `rollback` undoes one without its script. */
   async uncarried(): Promise<UncarriedMigration[]> {
     const carried = new Set(this.#entries.map(({ id }) => id));
-    const isHeld = (await this.#lock().heldFor()) > 0;
-    const runs = (await this.#ledger.runsOf()).filter(({ migrationId }) => !carried.has(migrationId));
-    const uncarried: UncarriedMigration[] = [];
-    for (const [id, own] of Map.groupBy(runs, ({ migrationId }) => migrationId)) {
-      const { applied, partial } = await this.#ledger.state(own, { isHeld });
-      const run = applied ?? partial[0];
-      if (!run) continue;
-      const { id: runId, startedAt, buildId } = run;
-      uncarried.push({ id, status: applied ? "applied" : "partial", runId, startedAt, buildId });
-    }
-    return uncarried.sort((a, b) => (a.id < b.id ? 1 : -1));
+    return await UncarriedRuns.of(await this.#ledger.runsOf(), carried, {
+      isHeld: (await this.#lock().heldFor()) > 0,
+      changesOf: async (runId) => await MigrationChangeLog.count(this.#database.getConnection(), runId),
+    });
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {

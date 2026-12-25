@@ -1,5 +1,6 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { BackupScene } from "./backupScene.fixture";
@@ -42,6 +43,22 @@ describe("the hashes of the uploads", () => {
 
   test("survive a store that is damaged, as it only saves reading", async () => {
     writeFileSync(`${scene.main}${UploadHashes.suffix}`, "no database at all, but a file of some length ".repeat(100));
+    expect((await list()).hashed).toBe(2);
+  });
+
+  test("cost no upload when their store takes no more, and are looked up there all the same", async () => {
+    await list();
+    const store = new Database(`${scene.main}${UploadHashes.suffix}`);
+    store.run("CREATE TRIGGER full BEFORE INSERT ON upload BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END");
+    store.close();
+    expect((await list(0)).hashes).toEqual([sha256("picture a"), sha256("a contract")]);
+    for (let n = 0; n < 1_100; n++) scene.upload("public", `many/${n}.txt`, `upload ${n}`);
+    const { hashes, hashed, count } = await list();
+    expect([hashed, count, hashes.filter((hash) => hash === null).length]).toEqual([1_102, 1_102, 0]);
+  });
+
+  test("are made without a store where none can be opened", async () => {
+    mkdirSync(`${scene.main}${UploadHashes.suffix}`);
     expect((await list()).hashed).toBe(2);
   });
 

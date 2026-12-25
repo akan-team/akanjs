@@ -15,8 +15,8 @@ A change that reshapes stored documents ships a migration (`akan verify` warns w
 image; `check` counts rows without a required field.
 
 - The new code reads both shapes until every environment has applied it — a deploy serves traffic first.
-- Write only through `table(refName)`, never a service, a document or raw `sql` — a service write runs the model's
-  hooks, and none of them reaches the change log a rollback reverts. Call nothing outside the database.
+- Write only through `table(refName)`, never a service (it runs the model's hooks), a document or raw `sql`: none
+  reaches the change log a rollback reverts. Call nothing outside the database.
 - `plan` reads only and must hash the same on unchanged data: a timestamp, `createId()` or random value in it makes
   every `apply --expect <planHash>` refuse as `planChanged`.
 - Past about five seconds on SQLite, an apply's one transaction makes the live server's writes fail. Take
@@ -25,7 +25,7 @@ image; `check` counts rows without a required field.
 - `$ne` leaves out rows whose path is missing or `null` (match them with `{ path: null }`; `$exists: false` misses a
   stored `null`); `find`, `count` and `rewrite` include removed rows unless `{ withRemoved: false }`; a `table()` write
   leaves `updatedAt` alone.
-- A migration erasing a value (a leaked secret) declares `.irreversible("<reason>")`, or its change log keeps the old
-  value and a rollback writes it back.
-- Throw a plain `Error` an operator can act on. Never edit an applied migration — write another; delete it once every
-  environment has, unless its `.rollback(fn)` may still be needed: a rollback without the file runs the default undo.
+- Erasing a value (a leaked secret) takes `.irreversible("<reason>")`: the change log keeps the old value otherwise.
+- A desktop app's server runs none until `native.desktop.server.migrate`: its start then applies what is left.
+- Throw a plain `Error` an operator can act on. Never edit a migration an environment has applied — write another;
+  delete it once each has, desktop computers too, and no rollback needs its `.rollback(fn)`.
