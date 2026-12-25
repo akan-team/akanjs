@@ -280,14 +280,16 @@ describe("npm-publish workflow", () => {
 describe("nightly-e2e workflow", () => {
   const naming = nightlyJobs["named-suites"]?.steps?.[0];
   const suites = Object.keys(nightlyJobs).filter((job) => job !== "named-suites" && job !== "report");
+  //? It passes or fails nothing, so there is nothing of it to report on.
+  const measurement = "speed";
+  const named = (suite: string) => `contains(format(' {0} ', inputs.suites), ' ${suite} ')`;
 
-  test("every suite runs on schedule, can be named by hand, and is reported on", () => {
+  test("every suite can be named by hand, and all but the measurement run on schedule and are reported on", () => {
     expect(naming?.env?.SUITES?.split(" ")).toEqual(suites);
-    expect(nightlyJobs.report?.needs).toEqual(suites);
-    for (const suite of suites)
-      expect(nightlyJobs[suite]?.if).toBe(
-        expression(`!inputs.suites || contains(format(' {0} ', inputs.suites), ' ${suite} ')`),
-      );
+    expect(nightlyJobs[measurement]?.if).toBe(expression(named(measurement)));
+    const nightly = suites.filter((suite) => suite !== measurement);
+    expect(nightlyJobs.report?.needs).toEqual(nightly);
+    for (const suite of nightly) expect(nightlyJobs[suite]?.if).toBe(expression(`!inputs.suites || ${named(suite)}`));
   });
 
   test("only a scheduled run on main can open or close the failure issue", () => {
