@@ -116,15 +116,22 @@ export async function withMacosIdentity<T>(
     const picked = pickIdentity(await validIdentities(), { wanted: signing.identity });
     return fn({ sign: picked.hash, name: picked.name, ...identityKind(picked.name) });
   }
-  const { identity, certificate } = signing;
-  return withCertificate(certificate, async (keychain) => {
-    const identities = await validIdentities(keychain);
-    const picked = identity
-      ? pickIdentity(identities, { wanted: identity })
-      : (identities.find((i) => identityKind(i.name).kind === "distribution") ?? identities[0]);
-    if (!picked) throw new SigningError(`${certificate.path} holds no valid code-signing identity`);
-    return fn({ sign: picked.hash, name: picked.name, keychain, ...identityKind(picked.name) });
-  });
+  return withCertificate(signing.certificate, async (keychain) =>
+    fn(certificateIdentity(signing, await validIdentities(keychain), keychain)),
+  );
+}
+
+/** Who signs the app from the certificate file in `keychain`: the identity `signing` names, else a Developer ID in it. */
+export function certificateIdentity(
+  { identity, certificate }: MacosSigning,
+  identities: SigningIdentity[],
+  keychain: string,
+): ResolvedMacosIdentity {
+  const picked = identity
+    ? pickIdentity(identities, { wanted: identity })
+    : (identities.find((i) => identityKind(i.name).kind === "distribution") ?? identities[0]);
+  if (!picked) throw new SigningError(`${certificate?.path ?? "the keychain"} holds no valid code-signing identity`);
+  return { sign: picked.hash, name: picked.name, keychain, ...identityKind(picked.name) };
 }
 
 /** Runs `fn` with the identity `signing` names for a .pkg. codesign refuses such a certificate, and productbuild an app's. */
@@ -132,36 +139,34 @@ export async function withInstallerIdentity<T>(
   signing: MacosSigning,
   fn: (identity: ResolvedMacosIdentity) => Promise<T>,
 ): Promise<T> {
-  const resolve = async (keychain?: string): Promise<ResolvedMacosIdentity> => {
-    const apps = await validIdentities(keychain);
-    const installers = (await validIdentities(keychain, "basic")).filter(
-      (i) => !apps.some((app) => app.hash === i.hash),
-    );
-    const picked = pickInstallerIdentity(signing, apps, installers);
-    const kind = isInstallerId(picked.name) ? "distribution" : "identity";
-    return { sign: picked.hash, name: picked.name, kind, ...(keychain ? { keychain } : {}) };
-  };
+  const resolve = async (keychain?: string) =>
+    installerIdentity(signing, await validIdentities(keychain), await validIdentities(keychain, "basic"), keychain);
   if (!signing.certificate) return fn(await resolve());
   return withCertificate(signing.certificate, async (keychain) => fn(await resolve(keychain)));
 }
 
 const isInstallerId = (name: string) => name.startsWith("Developer ID Installer:");
 
-export function pickInstallerIdentity(
+/** `apps`: the certificates that sign apps. `valid`: every valid one, as `security` has no policy for an installer's. */
+export function installerIdentity(
   { identity, certificate }: MacosSigning,
   apps: SigningIdentity[],
-  installers: SigningIdentity[],
-): SigningIdentity {
+  valid: SigningIdentity[],
+  keychain?: string,
+): ResolvedMacosIdentity {
   const wrong = apps.find((app) => identity && (app.name === identity || app.hash === identity.toUpperCase()));
   if (wrong)
     throw new SigningError(`"${wrong.name}" signs apps; a .pkg is signed with a Developer ID Installer certificate`);
-  if (identity) return pickIdentity(installers, { wanted: identity });
-  const picked = installers.find((i) => isInstallerId(i.name)) ?? installers[0];
+  const installers = valid.filter((i) => !apps.some((app) => app.hash === i.hash));
+  const picked = identity
+    ? pickIdentity(installers, { wanted: identity })
+    : (installers.find((i) => isInstallerId(i.name)) ?? installers[0]);
   if (!picked)
     throw new SigningError(
       `${certificate?.path ?? "the keychain"} holds no certificate that signs a .pkg (Developer ID Installer)`,
     );
-  return picked;
+  const kind = isInstallerId(picked.name) ? "distribution" : "identity";
+  return { sign: picked.hash, name: picked.name, kind, ...(keychain ? { keychain } : {}) };
 }
 
 /** Runs `fn` with a keychain that holds only `certificate`. */
@@ -329,14 +334,17 @@ export async function zipForNotary(appPath: string, zip: string): Promise<void> 
   await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", appPath, zip], { echo: false });
 }
 
-/** A compressed disk image of the app beside a link to /Applications, the window people drag it into. */
+type GatekeeperType = "execute" | "open" | "install";
+
+export const gatekeeperArgs = (file: string, type: GatekeeperType): string[] => [
+  ...["spctl", "--assess", "--type", type],
+  ...(type === "open" ? ["--context", "context:primary-signature"] : []),
+  ...["-vv", file],
+];
+
 /** What Gatekeeper says of a notarized app, disk image or package, as a downloaded copy would be judged. */
-export async function assessGatekeeper(file: string, type: "execute" | "open" | "install"): Promise<void> {
-  const args =
-    type === "open"
-      ? ["spctl", "--assess", "--type", "open", "--context", "context:primary-signature", "-vv", file]
-      : ["spctl", "--assess", "--type", type, "-vv", file];
-  const result = await exec(args, { echo: false });
+export async function assessGatekeeper(file: string, type: GatekeeperType): Promise<void> {
+  const result = await exec(gatekeeperArgs(file, type), { echo: false });
   if (result.code !== 0)
     throw new CliError(`Gatekeeper refuses ${basename(file)}: ${(result.stderr || result.stdout).trim()}`);
 }
