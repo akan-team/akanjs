@@ -138,7 +138,8 @@ at every event.
 ## Calling Another Server — `remotes`
 
 The other direction: an agent running here calls another server's `/mcp` as the signed-in user. Any akan app is such a
-server already, and so is any MCP server that speaks OAuth 2.1 with dynamic registration.
+server already, and so is any MCP server of a revision from `2025-06-18` to `2026-07-28` that speaks OAuth 2.1 with
+dynamic registration.
 
 ```ts
 // lib/option.ts — off by default, since it lets a signed-in user make this server call an address they name
