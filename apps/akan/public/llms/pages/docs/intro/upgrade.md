@@ -247,6 +247,8 @@ New defaults
 
 - The page cache: A visitor with only analytics cookies is served from it. `AKAN_ROUTE_CACHE_TRACKING_COOKIES=off` undoes that.
 
+- An outside service's refusal: Let past an endpoint, `RestClient`'s error answers 502, not its 401 or 404. What your code catches is the same.
+
 Verify
 
 The upgrade is done when these four pass for every app and library.

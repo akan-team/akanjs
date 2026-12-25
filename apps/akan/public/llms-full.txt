@@ -1388,7 +1388,7 @@ File
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
-[Cut here. 95 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 96 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
