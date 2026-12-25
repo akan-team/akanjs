@@ -102,6 +102,18 @@ describe("a retried call whose first answer was lost", () => {
     }
   });
 
+  test("is sent once through a clone for another server, which never sees the session of the page", async () => {
+    const page = globalThis as { document?: { cookie: string } };
+    const before = page.document;
+    page.document = { cookie: `${SessionCookie.claimsKey()}=e30.e30` };
+    try {
+      await expect(over().checkout?.(3, { retry })).rejects.toMatchObject({ error: "base.error.serverUnreachable" });
+      expect(runs).toBe(1);
+    } finally {
+      page.document = before;
+    }
+  });
+
   test("is sent again when it only reads", async () => {
     expect(await over().price?.({ retry })).toBe(5);
     expect(runs).toBe(2);
