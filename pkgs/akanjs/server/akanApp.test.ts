@@ -739,6 +739,48 @@ describe("AkanApp", () => {
     });
   });
 
+  test("a replica that crashes after a dev pages build comes back waiting for its replay", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("akan-app-replay-");
+    const bootsPath = path.join(root, "boots.txt");
+    await Bun.write(
+      serverPath,
+      `
+        import { appendFileSync } from "node:fs";
+        export const server = {
+          async start() {
+            appendFileSync(${JSON.stringify(bootsPath)}, (process.env.AKAN_DEV_AWAIT_REPLAY ?? "none") + ",");
+            const http = Bun.serve({
+              unix: process.env.AKAN_CHILD_SOCKET,
+              fetch() { return new Response("ok"); },
+            });
+            process.on("message", (message) => {
+              if (!message || typeof message !== "object") return;
+              ${answerHealthPing}
+              if (message.type === "pages-updated") process.exit(1);
+              if (message.type === "shutdown") {
+                http.stop(true);
+                process.exit(0);
+              }
+            });
+            ${sendReady()}
+          },
+        };
+      `,
+    );
+
+    try {
+      await withApp(serverPath, { replica: 1, runtimeDir }, async (port) => {
+        await waitForReady(port);
+        process.emit("message", { type: "pages-updated", data: { bundlePath: "/pages-2.js", buildId: 2 } } as never);
+        await waitForRestart(port);
+
+        expect(await Bun.file(bootsPath).text()).toBe("none,1,");
+      });
+    } finally {
+      delete process.env.AKAN_DEV_AWAIT_REPLAY;
+    }
+  });
+
   test("restarts a replica that stops answering health pings, and leaves one that answers", async () => {
     const { root, serverPath, runtimeDir } = await makeRoot("akan-app-health-");
     const counterPath = path.join(root, "counter.txt");
