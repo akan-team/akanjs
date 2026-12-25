@@ -14,7 +14,7 @@ export class NativeErrorReport {
     hang: "The app stopped answering and the system ended it",
     memory: "The system ended the app in front for its memory",
     start: "The app did not start",
-    page: "The page's own process ended",
+    page: "The page's own process ended or stopped answering",
     unclean: "The app ended without quitting",
   };
   static #session: Promise<ClientErrorSession> | null = null;
@@ -48,7 +48,8 @@ export class NativeErrorReport {
 
   static #fieldsOf({ kind, name, stack, version, build, bundle, at, count }: KeptEnd) {
     const ran = `${version} (${build})${bundle ? `, web bundle ${bundle}` : ""}`;
-    const last = `last at ${new Date(at).toISOString()}`;
+    const time = new Date(at);
+    const last = `last at ${Number.isNaN(time.getTime()) ? "an unknown time" : time.toISOString()}`;
     return {
       name,
       message: `${NativeErrorReport.#ended[kind]} in ${ran}`,
