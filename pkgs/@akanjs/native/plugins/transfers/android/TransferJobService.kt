@@ -34,8 +34,9 @@ class TransferJobService : JobService() {
         Thread({
             val again = work.run()
             Transfers.stopped(work)
-            jobFinished(params, again)
-            if (!again) Transfers.recover(applicationContext)
+            if (again) return@Thread jobFinished(params, true)
+            Transfers.recover(applicationContext)
+            Transfers.jobOver(record) { jobFinished(params, false) }
         }, "akan-native-transfer").start()
         return true
     }

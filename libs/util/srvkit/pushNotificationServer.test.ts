@@ -68,6 +68,17 @@ describe("PushNotificationServer.failuresOf", () => {
   });
 });
 
+describe("PushNotificationServer.silentFcmPayloadOf", () => {
+  test("carries data and no notice, at the priority Android gives a message its user does not see", () => {
+    expect(PushNotificationServer.silentFcmPayloadOf({ data: { kind: "sync" } })).toEqual({
+      data: { kind: "sync" },
+      android: { priority: "normal" },
+    });
+    const { android } = PushNotificationServer.silentFcmPayloadOf({ data: {}, tag: "sync", expireAt: new Date(0) });
+    expect(android).toEqual({ priority: "normal", ttl: 1_000, collapseKey: "sync" });
+  });
+});
+
 describe("PushNotificationServer.webUrlOf", () => {
   test("puts an app path on the primary origin", () => {
     expect(PushNotificationServer.webUrlOf("/avatar/a.png?t=1", "https://koyo.example")).toBe(

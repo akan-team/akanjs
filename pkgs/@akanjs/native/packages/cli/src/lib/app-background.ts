@@ -7,7 +7,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "transfers";
+export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 /** @internal */
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
@@ -21,9 +21,38 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
         "Play Console > App content > Foreground service permissions asks for the media playback service: what it plays, and a video of a user who starts it.",
     },
   },
+  location: {
+    plugins: ["account", "geolocation", "track"],
+    backgroundModes: [],
+    duties: {
+      ios: "App Review (2.5.4) asks why the app needs the location background mode: say in the review notes what its user starts, and where.",
+      android:
+        "Play Console > App content > Foreground service permissions asks for the location service: what the user starts, and a video of it.",
+    },
+  },
+  places: {
+    plugins: ["account", "background", "places"],
+    backgroundModes: [],
+    duties: {
+      ios: "App Review asks why the app needs the location at all times: say in the review notes what happens at a place, and show it.",
+      android:
+        "Play Console > App content > Location permissions asks for the background location: a form, a video, a notice in the app before the question, and a privacy policy that names it. Google refuses it where the app works without.",
+    },
+  },
+  // The page's own getUserMedia records. WebKit keeps a page with a live track running, if the app has the audio mode.
+  recording: {
+    plugins: ["recording"],
+    backgroundModes: ["audio"],
+    duties: {
+      ios: "App Review (2.5.4) asks why the app needs the audio background mode: say in the review notes what its user records, and where.",
+      android:
+        "Play Console > App content > Foreground service permissions asks for the microphone service: what the user records, and a video of it.",
+    },
+  },
+  schedule: { plugins: ["account", "background", "schedule"], backgroundModes: [], duties: {} },
   // http: the URL and header rules its native code shares with transfers. filesystem: the page's way to the files.
   transfers: {
-    plugins: ["http", "filesystem", "transfers"],
+    plugins: ["http", "filesystem", "account", "transfers"],
     backgroundModes: [],
     duties: {
       android:

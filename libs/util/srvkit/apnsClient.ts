@@ -4,7 +4,7 @@ import { type ClientHttp2Session, connect, constants } from "node:http2";
 import { outsideCall } from "akanjs/server";
 
 import { hashToken } from "./authToken";
-import type { PushNotificationMessage } from "./pushNotificationServer.type";
+import type { PushNotificationMessage, SilentPush } from "./pushNotificationServer.type";
 
 export interface ApnsCredentials {
   teamId: string;
@@ -205,6 +205,17 @@ export class ApnsClient {
   //? Badge-only still goes as an alert push; priority 5 lets the device take it at its next wake-up.
   async sendBadge(deviceToken: string, badge: number): Promise<ApnsResult> {
     return await this.#deliver(deviceToken, { aps: { badge } }, { "apns-priority": "5" }, "badge");
+  }
+
+  //? Apple refuses a background push of any other priority. The data sits beside `aps`, as in `payloadOf`.
+  async sendSilent(deviceToken: string, { data, tag, expireAt }: SilentPush): Promise<ApnsResult> {
+    const headers = {
+      "apns-push-type": "background",
+      "apns-priority": "5",
+      ...(tag ? { "apns-collapse-id": ApnsClient.#collapseIdOf(tag) } : {}),
+      ...(expireAt ? { "apns-expiration": String(Math.floor(expireAt.getTime() / 1000)) } : {}),
+    };
+    return await this.#deliver(deviceToken, { aps: { "content-available": 1 }, ...data }, headers, tag ?? null);
   }
 
   async sendLiveActivity(token: string, push: LiveActivityPush): Promise<ApnsResult> {

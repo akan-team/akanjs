@@ -3,6 +3,7 @@ import path from "node:path";
 import type { BaseBuildArtifact } from "akanjs/server/buildContract";
 import { type PageEntry, resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import type { App } from "../command";
+import { BackgroundPageBuilder } from "./backgroundPageBuilder";
 import { BuildTarget } from "./buildTarget";
 import { CsrBootReadsScript } from "./csrBootReadsScript";
 import { CsrBundle } from "./csrBundle";
@@ -89,7 +90,10 @@ export class CsrArtifactBuilder {
     await dictionaries?.write(this.#outputDir);
     await this.#bootReads?.write(this.#outputDir);
     await this.#buildMcpAppViews(pageEntries, { basePaths, cssAssets, options });
-    if (this.#target.production) await CsrArtifactBuilder.writePublicEnv(this.#app, options.define);
+    if (this.#target.production) {
+      await new BackgroundPageBuilder(this.#app, this.#target).build(options);
+      await CsrArtifactBuilder.writePublicEnv(this.#app, options.define);
+    }
     this.#app.verbose(`[csr-build] output -> ${this.#outputDir}`);
     return { outputDir: this.#outputDir };
   }

@@ -257,7 +257,7 @@ export interface AppBackground {
 }
 
 /** @internal */
-export type AppBackgroundName = "audio" | "transfers";
+export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 /** @internal */
 export interface AppBackgroundSettings {

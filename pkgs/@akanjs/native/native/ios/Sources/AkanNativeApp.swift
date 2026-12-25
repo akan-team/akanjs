@@ -29,8 +29,11 @@ final class AkanNativeAppDelegate: UIResponder, UIApplicationDelegate {
     /// A push with content-available (a silent push, or one the app handles in the background).
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
-        let handled = AkanNativeRemoteNotifications.shared.received(userInfo)
-        completionHandler(handled ? .newData : .noData)
+        let remote = AkanNativeRemoteNotifications.shared
+        let inFront = application.applicationState != .background
+        if inFront, remote.received(userInfo) { return completionHandler(.newData) }
+        if remote.away?(userInfo, completionHandler) == true { return }
+        completionHandler(!inFront && remote.received(userInfo) ? .newData : .noData)
     }
 
     /// The system finished transfers of a background URLSession while the app was not running or suspended.
@@ -208,6 +211,8 @@ final class AkanNativeRemoteNotifications {
     private var onRegistration: [ObjectIdentifier: (Result<Data, any Error>) -> Void] = [:]
     /// The window whose plugin takes background deliveries (the latest); returns whether it took one.
     private var receiver: (owner: ObjectIdentifier, take: ([AnyHashable: Any]) -> Bool)?
+    /// Set at launch by the push plugin, for a push no page in front takes: false when the app has no background page.
+    var away: (([AnyHashable: Any], @escaping (UIBackgroundFetchResult) -> Void) -> Bool)?
 
     func registered(_ result: Result<Data, any Error>) {
         lastRegistration = result

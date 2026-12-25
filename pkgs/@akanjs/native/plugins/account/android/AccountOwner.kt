@@ -1,0 +1,46 @@
+package com.akanjs.plugins.account
+
+import android.content.Context
+
+/** A plugin that keeps something on the phone for the person signed in. Main thread. */
+interface AccountKeeper {
+    /** How much, by the kind of its handler. */
+    fun left(answer: (Map<String, Int>) -> Unit)
+
+    /** They signed out, or somebody else signed in: delete it. */
+    fun forget()
+}
+
+/** Whose the kept things are: the last person who signed in, also after their session ended by itself. */
+object AccountOwner {
+    private const val OWNER = "owner"
+    private val keepers = ArrayList<AccountKeeper>()
+
+    /** [last]: the hidden page, which ends what the others gave it. Deleted by then, they come with no more of it. */
+    fun keeps(keeper: AccountKeeper, last: Boolean = false) {
+        if (keeper !in keepers) keepers.add(if (last) keepers.size else 0, keeper)
+    }
+
+    fun of(context: Context): String? = store(context).getString(OWNER, null)
+
+    fun set(context: Context, account: String?, signedOut: Boolean) {
+        val owner = of(context)
+        val left = owner != null && (signedOut || account != null && account != owner)
+        if (account != null) store(context).edit().putString(OWNER, account).apply()
+        else if (left) store(context).edit().remove(OWNER).apply()
+        if (left) for (keeper in keepers) keeper.forget()
+    }
+
+    fun left(answer: (Map<String, Int>) -> Unit) {
+        val all = HashMap<String, Int>()
+        var open = keepers.size
+        if (open == 0) return answer(all)
+        for (keeper in keepers.toList()) keeper.left { some ->
+            for ((kind, count) in some) if (count > 0) all[kind] = count
+            open -= 1
+            if (open == 0) answer(all)
+        }
+    }
+
+    private fun store(context: Context) = context.getSharedPreferences("akan-native.account", Context.MODE_PRIVATE)
+}

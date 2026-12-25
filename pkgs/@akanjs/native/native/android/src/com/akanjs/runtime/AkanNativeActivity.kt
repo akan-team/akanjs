@@ -44,7 +44,6 @@ import android.window.BackEvent
 import android.window.OnBackAnimationCallback
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
-import com.akanjs.generated.AkanNativeGeneratedPlugins
 import java.io.File
 import org.json.JSONObject
 
@@ -111,14 +110,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         if (debuggable || shell.optBoolean("devtools")) WebView.setWebContentsDebuggingEnabled(true) // WV-2
         webView = WebView(this)
         applyBackground()
+        AkanNativePages.settings(webView)
         webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            allowFileAccess = false
-            allowContentAccess = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            setSupportMultipleWindows(false)
-            javaScriptCanOpenWindowsAutomatically = false
             setSupportZoom(false)
             // android.autoplay: media plays without a tap first, as it does on iOS and the desktop.
             mediaPlaybackRequiresUserGesture = !shell.optBoolean("autoplay")
@@ -127,25 +120,14 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         if (Build.VERSION.SDK_INT >= 33) Api33.noAlgorithmicDarkening(webView.settings)
         else @Suppress("DEPRECATION") { webView.settings.forceDark = WebSettings.FORCE_DARK_OFF }
 
-        bridge = AkanNativeBridge(webView)
-        bridge.acl = AkanNativeAcl.load(bootJson)
-        bridge.declarations = (runCatching { AkanNativeAcl.plain(org.json.JSONObject(bootJson)) }.getOrNull() as? Map<*, *>)?.get("plugins") as? Map<*, *> ?: emptyMap<String, Any?>()
-        bridge.dev = debuggable
+        bridge = AkanNativePages.bridge(webView, bootJson, debuggable)
         server = AkanNativeAssetServer(assets, bridge, ::initScript)
         server.root = AkanNativeApp.bundleRoot() // UP-2: a downloaded bundle, or null for assets/app; once per process
         AkanNativeApp.windows++
         // akan-native dev --hmr: debuggable builds only; the CLI never writes it into a release build either.
         if (debuggable) server.devServer = AkanNativeAssetServer.devServerOrNull(shell.optString("devServer").ifEmpty { null })
         server.devServer?.let { Log.i(TAG, "pages from $it (akan-native dev --hmr)") }
-        for ((id, create) in AkanNativeGeneratedPlugins.all) {
-            try {
-                bridge.register(id, create(AkanNativePluginContext(id, this, webView, this)))
-            } catch (e: Exception) {
-                Log.e(TAG, "plugin $id failed to start", e)
-            } catch (e: LinkageError) { // an API this Android lacks, reached without a version check
-                Log.e(TAG, "plugin $id needs an API this Android version does not have", e)
-            }
-        }
+        AkanNativePages.register(bridge) { AkanNativePluginContext(it, applicationContext, this, webView, this) }
         // A recreated activity (configuration, process restore) brings no new link.
         AkanNativeLinks.connected(if (savedInstanceState == null) AkanNativeLinks.urlOf(this, intent)?.takeUnless { claimed(intent) } else null)
 
@@ -344,41 +326,19 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private val bootJson by lazy { readAsset("akan-native/boot.json").trim() }
 
-    /** boot.json for the page: without the plugins that need a newer Android, so `isSupported()` is false for them. */
-    private val pageBoot by lazy {
-        val missing = AkanNativeGeneratedPlugins.all.map { it.first }.filter { bridge.plugin(it) is AkanNativeUnsupportedPlugin }
-        if (missing.isEmpty()) bootJson
-        else JSONObject(bootJson).apply { for (id in missing) optJSONObject("plugins")?.remove(id) }.toString()
-    }
+    private val pageBoot by lazy { AkanNativePages.boot(bootJson, bridge) }
 
-    /** INIT_PREFIX + boot.json + "," + env + ");" (architecture §3.1). Dev builds accept env overrides. */
     private fun initScript(): String {
-        // A downloaded bundle brings the env it was published with (UP-2).
-        var env = (if (AkanNativeFeatures.UPDATES) AkanNativeUpdates.active?.let { File(AkanNativeUpdates.bundleDirectory(it.bundle), "env.runtime.json").takeIf(File::isFile)?.readText()?.trim() } else null)
-            ?: readAsset("akan-native/env.runtime.json").trim()
-        val overrides = if (debuggable) intent?.getStringExtra(EXTRA_ENV) else null
-        if (overrides != null) {
-            try {
-                val merged = JSONObject(env)
-                val extra = JSONObject(overrides)
-                for (key in extra.keys()) if (key.startsWith("PUBLIC_")) merged.put(key, extra.getString(key))
-                env = merged.toString()
-            } catch (e: Exception) {
-                Log.w(TAG, "ignoring bad $EXTRA_ENV extra", e)
-            }
-        }
-        // The shell's origin and engine: one value every origin comparison uses (`__AKAN_NATIVE__.origin`).
-        val version = JSONObject.quote(WebView.getCurrentWebViewPackage()?.versionName ?: "")
-        val engine = "window.__AKAN_NATIVE__.origin=\"${AkanNativeAssetServer.ORIGIN}\";window.__AKAN_NATIVE__.engine=\"android-webview\";window.__AKAN_NATIVE__.engineVersion=$version;\n"
+        val shared = AkanNativePages.initScript(this, pageBoot, AkanNativeApp.bundleRoot(), if (debuggable) intent?.getStringExtra(EXTRA_ENV) else null)
         val keyboard = if (imeResize) "" else "window.__AKAN_NATIVE__.keyboardAvoidance=\"page\";\n"
         // A new document starts with the current safe area (N14); later changes are pushed.
-        return INIT_PREFIX + AkanNativeBridge.jsSafe(pageBoot) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets) + pageScripts
+        return shared + keyboard + cssInsets(currentInsets) + pageScripts
     }
 
     /** The plugins' `android.pageScript`s, bundled by the build; no plugin has one: no file. */
     private val pageScripts by lazy { runCatching { readAsset("akan-native/page.js") }.getOrDefault("") }
 
-    private fun readAsset(path: String): String = assets.open(path).bufferedReader().use { it.readText() }
+    private fun readAsset(path: String): String = AkanNativePages.asset(this, path)
 
     private fun readAssetJson(path: String): JSONObject = runCatching { JSONObject(readAsset(path)) }.getOrDefault(JSONObject())
 
@@ -1093,8 +1053,5 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         private const val SPLASH_FADE_MS = 200L
         /** How long a page on trial has to answer before its renderer counts as stuck. */
         private const val RENDERER_PROBE_MS = 2_000L
-        // Must match @akanjs/native/core protocol.ts INIT_PREFIX / INIT_SUFFIX.
-        private const val INIT_PREFIX = "window.__AKAN_NATIVE__=(function(o,b,e){for(var k in b)o[k]=b[k];o.env=e;return o})(window.__AKAN_NATIVE__||{},"
-        private const val INIT_SUFFIX = ");\n"
     }
 }
