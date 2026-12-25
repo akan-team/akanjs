@@ -322,16 +322,16 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Swiping the app away stops a transfer on iOS.</strong> It goes on when the app is opened
-                      again. <code>list()</code>, <code>pause()</code>, <code>resume()</code> and <code>cancel()</code>{" "}
-                      are there for a screen of your own.
+                      <strong>Swiping the app away stops a transfer on iOS</strong>, and the battery saver one on
+                      Android. It goes on when the app is opened again. <code>list()</code>, <code>pause()</code>,{" "}
+                      <code>resume()</code> and <code>cancel()</code> are there for a screen of your own.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>iOS에서 앱을 밀어서 끄면 전송이 멈춥니다.</strong> 앱을 다시 열면 이어집니다. 전송 화면은{" "}
-                      <code>list()</code>, <code>pause()</code>, <code>resume()</code>, <code>cancel()</code>로
-                      만듭니다.
+                      <strong>iOS에서 앱을 밀어서 끄면 전송이 멈추고</strong>, Android에서는 배터리 절약 모드가
+                      멈춥니다. 앱을 다시 열면 이어집니다. 전송 화면은 <code>list()</code>, <code>pause()</code>,{" "}
+                      <code>resume()</code>, <code>cancel()</code>로 만듭니다.
                     </span>
                   ),
                 })}
@@ -816,15 +816,15 @@ if (permission.always === "granted")
                   en: (
                     <span>
                       <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the
-                      last list. An iPhone notices within minutes. Android looks every half hour, so a short visit may
-                      pass unseen there.
+                      last list. An iPhone notices within minutes. Android looks every half hour, and never with the
+                      battery saver on, so a short visit may pass unseen there.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을
-                      대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다 확인하므로 잠깐 들른 것은 놓칠 수
-                      있습니다.
+                      대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다 확인하고 배터리 절약 모드에서는
+                      확인하지 않으므로 잠깐 들른 것은 놓칠 수 있습니다.
                     </span>
                   ),
                 })}
