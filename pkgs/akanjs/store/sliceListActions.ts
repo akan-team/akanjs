@@ -67,6 +67,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
       for (let round = 0; round < 2; round += 1) {
         // Taken before the request: a write stamped while it runs may be missing from the rows it returns.
         const requestedAt = new Date();
+        const read = requests.begin();
         const { covering } = room;
         const queryArgs = queryArgsIn(self);
         const loaded = await load(signal);
@@ -75,7 +76,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         self.set(commit(loaded, requestedAt));
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
-          requests.landed(requestedAt);
+          requests.landed(read);
           const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
           room.loaded(loaded, { covering, signature, seed: state[namesOfSlice.modelInitList] as object });
         }
