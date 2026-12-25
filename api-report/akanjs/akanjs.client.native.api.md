@@ -27,6 +27,7 @@ export interface Contact {
     id: string;
     name: null | string;
     phones: ContactPhone[];
+    emails?: ContactEmail[];
 }
 
 export interface DeviceInfo {
