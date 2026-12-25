@@ -1920,8 +1920,9 @@ export interface StartProblem {
 
 export interface UncarriedMigration {
     id: string;
-    appliedRunId: string;
-    appliedAt: null | number;
+    status: "applied" | "partial";
+    runId: string;
+    startedAt: number;
     buildId: null | string;
 }
 
