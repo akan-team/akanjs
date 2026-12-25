@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import path from "node:path";
 import { Logger, TrustedProxy } from "akanjs/common";
+import { imageTypeOf } from "../../common/imageTypeOf";
 import { assetHeaders } from "../assetHeaders";
 import { matchesIfNoneMatch } from "../contentEncoding";
 import {
@@ -19,7 +20,6 @@ import { resolveStaticPath } from "../staticPath";
 import { isAnimatedImage } from "./animatedImage";
 import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
-import { imageTypeOf } from "./imageTypeOf";
 
 export interface ImageOptimizerOptions {
   publicDir: string;

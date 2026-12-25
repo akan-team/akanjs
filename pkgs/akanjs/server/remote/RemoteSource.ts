@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { ImageResult, type ImageResultValue } from "akanjs/base";
 import type { AgentLoopRemote, AgentLoopRemoteResult, AgentTool } from "akanjs/service";
+import { imageTypeOf } from "../../common/imageTypeOf";
 import { MCP_APP_META, MCP_STATIC_APP_META, MCP_STRUCTURED_NOTE, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
-import { imageTypeOf } from "../web/imageTypeOf";
 import { RemoteError } from "./remoteError";
 import type { RemoteFetch } from "./RemoteFetch";
 import { RemoteMcp, type RemoteMcpCallResult, type RemoteMcpContent, type RemoteMcpTool } from "./RemoteMcp";
