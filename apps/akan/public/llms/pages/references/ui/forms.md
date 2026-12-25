@@ -479,7 +479,7 @@ export const Actions = ({ onClose, onSave }: ActionsProps) => {
 
   - onClick ((event, { onError }) => Promise<Result> | Result): Optional. A returned promise turns on the async states; anything else keeps it plain.
 
-  - onSuccess ((result) => void): Called with the result after a 0.7 s success check, unless the person has moved to another page.
+  - onSuccess ((result) => void): Called with the result after a 0.7 s success check, unless the page has changed by then, by the click itself too.
 
   - loadingMode ("hold" | "replace", default "hold"): The box never resizes: `hold` overlays a spinner, `replace` cross-fades to a labelled one.
 

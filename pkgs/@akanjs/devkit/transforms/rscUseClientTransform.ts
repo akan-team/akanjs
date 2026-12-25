@@ -29,6 +29,15 @@ const starReexportSpecifiers = (source: string, filePath: string) =>
     )
     .map((statement) => statement.moduleSpecifier.text);
 
+//? The transpiler takes a text without its path, and says `input.tsx` of any it cannot parse.
+const inFile = (error: unknown, filePath: string) => {
+  for (const message of error instanceof AggregateError ? error.errors : [error]) {
+    const { position } = message as { position?: { file: string } | null };
+    if (position) position.file = filePath;
+  }
+  return error;
+};
+
 // `Bun.Transpiler.scan` reports no name through `export *`, so the server could register none of a star's names as
 // client references; they would be undefined in a server component. Refused as Next.js refuses it.
 export const scanUseClientExports = (source: string, filePath: string, workspaceRoot?: string): string[] => {
@@ -43,7 +52,11 @@ export const scanUseClientExports = (source: string, filePath: string, workspace
         `declares, and a star re-export declares none. Re-export them by name — \`export { … } from ${JSON.stringify(stars[0])}\`.`,
     );
   }
-  return new Bun.Transpiler({ loader: loaderFor(filePath) }).scan(source).exports;
+  try {
+    return new Bun.Transpiler({ loader: loaderFor(filePath) }).scan(source).exports;
+  } catch (error) {
+    throw inFile(error, filePath);
+  }
 };
 
 /** `null` unless `source` is a `"use client"` module; the stub source is valid under loader `"ts"`. */
