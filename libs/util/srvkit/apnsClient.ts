@@ -12,6 +12,7 @@ export interface ApnsCredentials {
   // The app's bundle id, sent as `apns-topic`.
   bundleId: string;
   // Unset: production first, and the sandbox for a token production calls bad (a development build's token).
+  // On a server that holds a copy of production's data, name "sandbox", or its pushes reach real phones.
   environment?: "production" | "sandbox";
 }
 
@@ -252,8 +253,9 @@ export class ApnsClient {
   }
 
   // The token will never be delivered to again, so its owner should stop storing it.
-  static isGone({ status, reason }: { status: number; reason: string }) {
-    return status === 410 || reason === "BadDeviceToken";
+  //? One environment alone calls the token of a build for the other one bad as well, so there only a 410 tells.
+  static isGone({ status, reason }: { status: number; reason: string }, asked?: ApnsEnvironment) {
+    return status === 410 || (!asked && reason === "BadDeviceToken");
   }
 
   close() {
