@@ -48,6 +48,13 @@ describe("FontLetters split", () => {
     }
   });
 
+  test("the words of menus, dates, shops and settings need no second file", async () => {
+    const words =
+      "캘린더 챗봇 챌린지 숏폼 갤러리 펀드 뱃지 스팸함 켬 끔 꺼짐 켜짐 옅게 얇게 굵게 글꼴 낱개 빼기 볶음밥 햄버거 쌀국수 샵 팟캐스트 " +
+      "뒤로 앞으로 저장했습니다 지웠습니다 찾을 수 없습니다 꺾은선 붙여넣기 되돌리기 새로고침 넥타이 립밤 콜센터 즐겨찾기";
+    expect([...new Set(words.replaceAll(" ", ""))].filter((letter) => !COMMON_HANGUL.includes(letter))).toEqual([]);
+  });
+
   test("the rest is cut by script, Han letters five hundred at a time", async () => {
     const [, frequent, hangul, symbols, kana, ...han] = await lettersOf(fontOf());
     expect(new Set(frequent)).toEqual(new Set(FREQUENT_HANGUL));
