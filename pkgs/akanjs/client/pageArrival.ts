@@ -26,7 +26,7 @@ const isLive = (element: Element | null | undefined): element is HTMLElement =>
 
 const firstLive = (selector: string) => [...document.querySelectorAll(selector)].find(isLive);
 
-//? A CSR link draws no `href`, and names its path as `data-href` instead.
+//? A CSR link in a shell draws no `href`, and names its path as `data-href` instead.
 const hrefOf = (element: Element | null) =>
   element?.getAttribute("href") ?? element?.getAttribute("data-href") ?? undefined;
 
