@@ -10,8 +10,7 @@ brings a new nickname, picture or role: a claim that carries an `id` counts by t
 gives up this tab's own socket when the server held the session in an HttpOnly cookie; call it after the server's
 sign-out answered, as before.
 
-`persist(...)` state follows what another tab saved. Each tab used to keep the copy it read at its start and write it
-back whole, so a list or an object changed in two tabs lost one of the changes. A value that must differ per tab belongs
-in `session(...)`.
+`persist(...)` state follows what another tab saved: it is one value for every open tab now, where each tab had its own.
+A value that must differ per tab belongs in `session(...)`.
 
 API-compatible: no declaration changes; a tab now hears of what another one did.

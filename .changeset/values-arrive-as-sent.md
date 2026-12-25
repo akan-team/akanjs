@@ -16,8 +16,8 @@ What a page or a server sends arrives as it was sent, and a call that failed is 
   `items[0]` takes `items`. A list of lists and an embedded scalar, which were always refused, can be sent. A call
   written by hand gives such a list as one JSON array (`?items=[1,2]`) or one JSON value a time (`?items=1&items=2`).
   A path value of `.` or `..`, which called another address, is refused before the call with `base.error.invalidArgument`.
-- **A server that gets an odd answer from the server it calls** (a page instead of an answer, 204, half of a body) answers
-  502 to its own caller. It answered the 200 it had got, and the page took the error for the record. In code that catches
+- **A server that gets an odd answer from the server it calls** (a page instead of an answer, a 204) answers 502 to its
+  own caller. It answered the 200 it had got, and the page took the error for the record. In code that catches
   `base.error.unexpectedResponse`, `error.statusCode` is 502 where it was the odd answer's 2xx or 3xx; that one is in
   `error.data.status`, as before. Any other error thrown with a status outside 400 to 599 answers 500.
 - **`RestClient`: an outside service that refuses the app**, when nothing caught it, is this server's 502 and reaches
