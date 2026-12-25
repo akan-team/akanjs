@@ -18,6 +18,8 @@ import type {
 } from "../artifact/ipcTypes";
 
 export interface BuilderRpcEventHandlers {
+  /** A builder watches the sources: the first, or one in the place of a builder that went away. */
+  onBuilderReady?: () => void;
   /** A watcher batch changed files: clear the route cache and broadcast a dev reload. */
   onInvalidate?: (event: { kinds: ("code" | "css" | "config")[]; files: string[]; generation?: number }) => void;
   onCssUpdated?: (css: CssPayload) => void;
@@ -64,6 +66,7 @@ export class BuilderRpc {
       switch (ev.type) {
         case "builder-ready":
           this.#logger.verbose("[builder] builder ready");
+          handlers.onBuilderReady?.();
           return;
         case "invalidate":
           handlers.onInvalidate?.({ kinds: ev.kinds, files: ev.files, generation: ev.generation });

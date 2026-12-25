@@ -47,7 +47,7 @@ interface IncrementalBuilderStartOptions {
   onRestartReady?: () => void;
   /** The builder is gone and a replacement is coming (unwatched until then); `onExit` means it gave up. */
   onAway?: () => void;
-  /** Re-announce the boot artifact, for when a previous builder's artifact may still be live in the backend. */
+  /** Announce the boot artifact: the backend may hold an earlier builder's. A builder restarted here always does. */
   announceBootState?: boolean;
 }
 
@@ -69,7 +69,7 @@ export class IncrementalBuilderHost {
   readonly #restart = new RestartSchedule({ min: 1_000, max: 30_000 });
   #recycleTimer: ReturnType<typeof setTimeout> | null = null;
   #recycleRequested: boolean = false;
-  #spawnAfterRecycle: boolean = false;
+  #replacesRecycled: boolean = false;
   #patcherOff: boolean = false;
   #manualStop = false;
   // Nothing else answers a request whose builder exits holding it: a crash or kill sends nothing, and a drain races
@@ -107,23 +107,24 @@ export class IncrementalBuilderHost {
     if (this.#proc) this.stop();
     this.#manualStop = false;
     this.#startOptions = options;
-    this.#spawnAfterRecycle = options.announceBootState ?? false;
+    this.#replacesRecycled = false;
     this.#spawn(false);
     return this;
   }
   #spawn(isRestart: boolean) {
     this.#status = isRestart ? "restarting" : "starting";
     this.ready = false;
-    const afterRecycle = this.#spawnAfterRecycle;
-    this.#spawnAfterRecycle = false;
-    this.#checkPatchingMarker(isRestart && !afterRecycle);
+    const afterCrash = isRestart && !this.#replacesRecycled;
+    this.#replacesRecycled = false;
+    this.#checkPatchingMarker(afterCrash);
+    const announcesBoot = isRestart || this.#startOptions.announceBootState;
     let proc!: Bun.Subprocess<"ignore", "inherit" | "pipe", "inherit" | "pipe">;
     proc = Bun.spawn(["bun", this.entry], {
       cwd: this.app.cwdPath,
       env: {
         ...this.env,
         AKAN_WATCH: "1",
-        ...(afterRecycle ? { AKAN_BUILDER_ANNOUNCE_BOOT: "1" } : {}),
+        ...(announcesBoot ? { AKAN_BUILDER_ANNOUNCE_BOOT: "1" } : {}),
         ...(this.#patcherOff ? { AKAN_DEV_CSR_PATCHER: "off" } : {}),
       },
       stdio: ["ignore", this.#stdio, this.#stdio],
@@ -169,7 +170,7 @@ export class IncrementalBuilderHost {
         // A planned exit: no failed attempt, no crash backoff.
         if (wasRecycle) {
           this.logger.verbose("builder exited for a recycle; spawning its replacement now");
-          this.#spawnAfterRecycle = true;
+          this.#replacesRecycled = true;
           this.#spawn(true);
           return;
         }

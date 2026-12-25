@@ -42,6 +42,7 @@ const { AkanAppHost } = await import("./akanApp.host");
 type Boot = "ready" | "exit" | "hold" | "starting";
 
 interface BuilderStartOptions {
+  announceBootState?: boolean;
   onExit?: () => void;
   onReady?: () => void;
   onBaseBuilt?: (phaseMs: Record<string, number>) => void;
@@ -51,6 +52,7 @@ interface BuilderStartOptions {
 
 interface FakeBuilder {
   status: string;
+  announcesBoot: boolean;
   sent: BuilderMessage[];
   recycled: string[];
   stopped: number;
@@ -101,6 +103,7 @@ const fakeBuilder = (toHost: (message: BuilderMessage) => void, boot: Boot) => {
   let options: BuilderStartOptions = {};
   const builder: FakeBuilder = {
     status: "stopped",
+    announcesBoot: false,
     sent: [],
     recycled: [],
     stopped: 0,
@@ -131,6 +134,7 @@ const fakeBuilder = (toHost: (message: BuilderMessage) => void, boot: Boot) => {
     },
     start: (startOptions: BuilderStartOptions) => {
       options = startOptions;
+      builder.announcesBoot = !!startOptions.announceBootState;
       if (boot === "exit") {
         builder.status = "stopped";
         options.onExit?.();
@@ -564,6 +568,16 @@ describe("AkanAppHost through a builder's own restart", () => {
     ).toBe(true);
   });
 
+  test("restarts the backend for a backend file whose batch died with the builder", async () => {
+    const dev = await startedHost();
+
+    await writeText(dev.mainPath, "export const version = 22;\n");
+    dev.builder().away();
+    dev.builder().restartReady();
+
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+  });
+
   test("drops the requests a restarted backend's predecessor left held for the builder", async () => {
     const dev = await startedHost();
     dev.builder().away();
@@ -667,6 +681,7 @@ describe("AkanAppHost through an idle suspend", () => {
     ]);
 
     expect(await until(() => dev.builders.length === 5)).toBe(true);
+    expect(dev.builders.map((builder) => builder.announcesBoot)).toEqual([false, true, true, true, true]);
     backend.say({ type: "build-graph", id: 8 });
     expect(dev.builder().sent).toEqual([]);
     dev.builder().ready();
