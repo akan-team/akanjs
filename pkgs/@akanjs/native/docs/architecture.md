@@ -208,8 +208,9 @@ Akan Native Sample.app/Contents/
   - 확인(릴리스 빌드): Windows VM과 Linux 컨테이너에서 빈 곳을 오른쪽 클릭하면 메뉴가 없고, 선택한 글자 위에서는 "Copy"만 나왔다(화면 캡처, Linux는 xdotool). macOS는 사용자가 릴리스 빌드에서 직접 오른쪽 클릭해 확인했다(2026-09-26, 문제 없음).
   - WebView2의 브라우저 단축키는 모든 빌드에서 끈다(`with_browser_accelerator_keys(false)`). F12도 꺼지므로 dev 빌드의 DevTools는 메뉴의 "검사"로 연다.
 - 창 아이콘: CLI가 `resources/icon.rgba`([u32 w][u32 h][RGBA])를 쓰고, 셸이 `tao::window::Icon`으로 읽는다. 셸에 이미지 디코더를 넣지 않기 위해서다.
-- 카메라·마이크 권한 요청: WebView2는 자기 확인 창을 띄우고 답을 오리진별로 기억한다(Default). WebKitGTK는 답하지 않은 요청을 거부하고 Linux에는 OS 권한 창이 없어서, 셸이 허용한다.
-- 화면 공유(`getDisplayMedia`): WebView2는 Chromium의 선택 창을 띄운다. `desktop.screenCapture: "auto"`(2026-09-30, 전광판 원격 지원)는 브라우저 인자 `--use-fake-ui-for-media-stream`을 더해 선택 창과 사용자 동작 없이 첫 화면으로 답한다.
+- 카메라·마이크 권한 요청: WebView2는 자기 확인 창을 띄우고 답을 오리진별로 기억한다(Default). WebKitGTK는 답하지 않은 요청을 거부하고 Linux에는 OS 권한 창이 없어서, 셸이 허용한다. `navigator.mediaDevices`는 WebKitGTK 2.46 전에는 기본으로 꺼져 있어 셸이 켠다. WebRTC는 엔진에 들어 있을 때만 켜지며, Ubuntu·Debian·Fedora의 엔진에는 없다.
+- 위치 요청: WebView2는 카메라처럼 스스로 묻는다. Linux에서는 앱이 `permissions.location`이나 geolocation 플러그인을 적었을 때만 셸이 앱 페이지에 허용하고, 위치는 GeoClue가 준다.
+- 화면 공유(`getDisplayMedia`): WebKitGTK는 ScreenCast 포털의 대화상자로 묻고, 지키는 사람이 없는 앱(`recovery: "reload"`)에서는 셸이 거부한다. WebView2는 Chromium의 선택 창을 띄운다. `desktop.screenCapture: "auto"`(2026-09-30, 전광판 원격 지원)는 브라우저 인자 `--use-fake-ui-for-media-stream`을 더해 선택 창과 사용자 동작 없이 첫 화면으로 답한다.
   - VM에서 확인: `displaySurface: "monitor"` 트랙이 바로 오고, `--lang=ko`에서도 같다.
   - `--auto-select-desktop-capture-source=<제목>`은 쓰지 않는다. 선택 창의 "Entire screen" 같은 제목이 UI 언어를 따라, `--lang=ko`에서는 맞지 않아 실패했다(확인).
   - 이 스위치는 Chromium이 미디어 요청 전체에 쓰는 자동화 테스트용이다. 카메라·마이크 요청에서의 동작은 확인하지 않았으므로, 그런 요청을 하는 앱에는 켜지 않는다.
@@ -957,7 +958,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - Android: API N이 필요한 코드는 이름이 `ApiN`으로 끝나는 클래스나 중첩 object에 두고 `Build.VERSION.SDK_INT >= N`에서만 부른다(AndroidX `Api33Impl` 방식). ART가 부르는 쪽 클래스를 검증하다 실패하는 일도 막는다.
   - 빌드 검사 `packages/cli/src/lib/apilevel.ts`: kotlinc 결과의 상수 풀을 읽고 SDK의 `data/api-versions.xml`(lint가 쓰는 파일)과 비교한다. 참조하는 클래스·멤버(앱의 상위 타입을 거쳐 찾는다), 상위 타입, invokedynamic이 만드는 람다 인터페이스를 본다. 허용 수준보다 높으면 빌드가 실패하고 클래스·API·고칠 방법을 적는다. 약 40ms.
   - 보지 못하는 것: 인라인 상수(`Build.VERSION_CODES`, `RECEIVER_*`, 권한 이름), 나중에 붙은 인터페이스(`TypedArray`의 `AutoCloseable`은 31), 문자열로 고르는 기능(`"Ed25519"`, 인텐트 액션), SDK 확장(R-ext). 소스 검토와 API 29 에뮬레이터 셀프 테스트로 막는다.
-  - 플러그인 `android.minSdk`: 앱보다 높은 수준이 필요한 플러그인은 그 수준부터만 만들고, 아래에서는 모든 호출이 `UNSUPPORTED`다(`AkanNativeUnsupportedPlugin`). 그 패키지는 그 수준까지 검사에서 허용된다. sqlite 35(`SQLiteRawStatement`). updates는 전에 33(플랫폼 Ed25519)이었는데, 2026-09-27부터 33 미만에서 순수 Kotlin Ed25519(`AkanNativeEd25519.kt`, RFC 8032 §5.1.7)를 써서 29부터 동작한다. 공통 벡터 ed25519.json(RFC 8032 TEST 1과 node:crypto로 만든 유효·무효 23건)을 Bun crypto·CryptoKit·AkanNativeEd25519가 모두 통과한다.
+  - 플러그인 `android.minSdk`: 앱보다 높은 수준이 필요한 플러그인은 그 수준부터만 만들고, 아래에서는 모든 호출이 `UNSUPPORTED`다(`AkanNativeUnsupportedPlugin`). 그 패키지는 그 수준까지 검사에서 허용된다. 지금 이것을 쓰는 내장 플러그인은 없다. sqlite는 전에 35(`SQLiteRawStatement`)였는데, 15 미만에서 `SQLiteCursor`를 써서 29부터 동작한다(plugins.md 4.3). updates는 전에 33(플랫폼 Ed25519)이었는데, 2026-09-27부터 33 미만에서 순수 Kotlin Ed25519(`AkanNativeEd25519.kt`, RFC 8032 §5.1.7)를 써서 29부터 동작한다. 공통 벡터 ed25519.json(RFC 8032 TEST 1과 node:crypto로 만든 유효·무효 23건)을 Bun crypto·CryptoKit·AkanNativeEd25519가 모두 통과한다.
   - 플러그인 생성·호출·알림에서 `LinkageError`도 잡는다. 놓친 분기가 앱 종료 대신 거절된 호출이 된다.
   - 공용 분기 `AkanNativeCompat`: 디스플레이(30), 형식 있는 Parcelable(34, 13의 버그 때문), 야간 모드 덮어쓰기(31 미만).
   - 셸: 29~34는 edge-to-edge가 자동이 아니라 셸이 켠다(29는 `SYSTEM_UI_FLAG_LAYOUT_*`, 30+ `setDecorFitsSystemWindows(false)`, 투명 바, cutout `shortEdges`/`always`). 29의 inset은 `systemWindowInsets`·`stableInsets`·`displayCutout`에서 계산하고, 키보드는 `systemWindow.bottom > stable.bottom`일 때다(androidx 규칙). 바 아이콘 색은 30 이하에서 옛 플래그, 전체 화면은 30 미만에서 immersive 플래그(포커스를 되찾으면 다시 건다), 뒤로 가기는 33 미만에서 `onBackPressed`(루트에서 29·30은 `moveTaskToBack`, 페이지 유지), 다크닝 끄기는 33 미만에서 `forceDark`, 스플래시는 31 미만에서 테마 창 배경(layer-list: 스플래시 색 + 가운데 이미지).
@@ -1018,7 +1019,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 옵트인 Android 모듈(push의 FCM, iap의 Play Billing)과 앱 플러그인의 ML Kit 문서 스캐너만 Maven AAR을 쓴다. 플러그인 manifest의 `android.maven`에 루트 좌표를 적고, 그 플러그인을 쓰는 앱에만 들어간다. 사용자 결정으로 이들의 전이 의존성(kotlinx-coroutines, Okio, DataStore와 그 `.so`, datatransport, 스캐너의 appcompat·ML Kit common)은 그대로 허용한다.
 - 잠금 `native/android/maven.lock.json`: 루트 조합(FCM, Billing, 둘 다, FCM과 문서 스캐너)마다 폐포 하나와 파일마다 URL·SHA-256·크기. 빌드 때 해석기는 없다. 폐포는 Android 앱의 Gradle 빌드처럼 푼다(Gradle로 풀면 `java-base`를 켜야 kotlinx-coroutines-bom 같은 플랫폼 BOM이 적용된다). Kotlin 표준 라이브러리 계열은 빼고 akan-native의 2.4.20을 쓴다(Billing만의 폐포는 1.8.22와 1.6.21 jdk7·jdk8이 겹쳐 d8이 거절한다). 조사: research/android-aar-closure.md.
 - 빌드(`lib/maven.ts`, `lib/manifestmerge.ts`, android.ts)
-  - 받은 파일은 SHA-256을 확인하고 `~/.akan/native/maven`에 두며, AAR은 한 번 풀어 둔다(classes.jar와 `libs/*.jar`, manifest, res, R.txt, proguard.txt, jni, jar의 `META-INF/services`).
+  - 받은 파일은 SHA-256 이름으로 `~/.akan/native/maven`에 두고(`lib/pinned-files.ts`), 쓸 때마다 다시 확인한다. 달라진 파일은 그 이름을 대며 빌드를 멈춘다. AAR을 풀어 둔 것도 매번 원본과 맞춘다(classes.jar와 `libs/*.jar`, manifest, res, R.txt, proguard.txt, jni, jar의 `META-INF/services`).
   - manifest: 자체 병합기. `${applicationId}`(debug 접미사 포함) 치환, `tools:` 제거, 권한과 `<queries>`는 한 번씩, 같은 이름의 컴포넌트는 하나로(meta-data는 이름마다 한 번, intent-filter는 하나씩). Firebase의 `ComponentDiscoveryService`처럼 여러 AAR이 나눠 선언한 것을 합친다. `<application>` 속성은 `appComponentFactory`만 가져온다(Gradle과 같게).
   - 리소스: 각 AAR의 res를 aapt2로 한 번 컴파일해 두고 앱 패키지에 overlay로 링크한다(`-R`, `--auto-add-overlay`). R.txt가 있는 라이브러리 패키지마다 R 클래스를 만들고(`--java --extra-packages`) JDK javac로 컴파일한다. 그래서 링크를 Kotlin·dex보다 먼저 한다.
   - dex: kotlinc·d8의 classpath에 라이브러리 jar. debug는 라이브러리 dex를 폐포마다 한 번 만들어 캐시하고 R 클래스만 매번 dex한다. release R8은 라이브러리 jar, R 클래스, 각 AAR의 `proguard.txt`, aapt2 `--proguard`가 만든 manifest keep 규칙(컴포넌트와 `appComponentFactory`)을 받는다. dex가 여러 개면 모두 담는다.
@@ -1096,8 +1097,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 브리지 프로토콜 버전
   - `@akanjs/native/core` 버전의 caret 범위. 0.x는 minor(`0.1`), 1.0부터는 major
   - 플랫폼
-  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전
-  - 해석된 capabilities
+  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전. manifest `optional`에 적은, 나중에 더한 메서드는 뺀다
+  - 해석된 capabilities(`optional` 메서드는 뺀다)
   - 앱 권한(C8), 딥링크 스킴
 
   모두 바이너리에 구워지는 것(boot.json, Info.plist, AndroidManifest)이라, 하나라도 바뀌면 스토어에 새 바이너리를 내야 한다. 웹 코드와 env만 바뀌면 지문은 그대로다.
@@ -1186,7 +1187,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 앱(UP-1, macOS·Windows·Linux): 데스크톱 플러그인(Bun Worker)이 앱 전체를 바꾼다. macOS는 `.app`, Windows·Linux는 앱 폴더다.
   - 상태(`state.json`)와 다음 delta의 기준 tar는 `<app local data>/akan-native-updates`에 둔다(`ctx.appLocalDataDir`, Windows `%LOCALAPPDATA%\<id>`). 기준 tar는 앱 전체이고 trial은 이 PC의 설치에 속하므로, 사용자를 따라 옮겨 다니는 Roaming에 두지 않는다(2026-09-30 08 리뷰, 배포한 적 없는 위치라 옮기지 않았다). debug 빌드(`--debug`, dev 빌드 포함. boot.json `dev`)는 배포본과 같은 id라 `akan-native-updates-debug`를 따로 쓴다. 서버 데이터의 `server-debug`와 같은 규칙이다. 예전에는 같은 폴더를 써서, 새로 빌드한 debug 앱이 배포본이 받아 둔 릴리스를 자기보다 오래된 것으로 보고 지웠다(2026-09-30 10 리뷰).
   - `state.json`은 임시 파일에 쓰고 fsync한 뒤, 이전 파일을 `state.json.bak`으로 옮기고 rename한다(macOS·Linux는 폴더도 fsync). 읽지 못하면 `.bak`을 읽는다. 정전 뒤 trial·`failed`를 잃으면 망가진 릴리스가 되돌려지지 않거나 되돌린 릴리스를 다시 받는다(2026-09-30 10 리뷰).
-  - 릴리스는 tar다. macOS는 `/usr/bin/tar --no-mac-metadata`, Windows는 Windows 10부터 들어 있는 bsdtar(`tar.exe`)로 만든다. 받은 뒤의 tar sha256이 매니페스트와 맞아야 한다.
+  - 릴리스는 tar다. CLI가 만들고 앱이 푸는 일 모두 `packages/desktop/src/tar.ts`가 프로세스 안에서 한다(4.0.2부터, 그 전에는 시스템의 tar). 시스템 tar는 이름을 바꾼다. Windows의 `tar.exe`는 이름을 PC의 코드 페이지로 읽고 거기에 없는 글자가 있으면 그 파일을 건너뛴 뒤 실패로 끝나고, macOS의 tar는 "한"·"é"를 자모로 풀어 코드 서명이 맞지 않게 된다. 받은 뒤의 tar sha256이 매니페스트와 맞아야 한다.
   - macOS: `download()`가 도는 동안 셸 op `activity.begin`·`activity.end`(`native/desktop/src/activity.rs`, NSProcessInfo 활동: 사용자가 시작한 일, 유휴 잠자기는 허용)로 App Nap을 막는다. 숨거나 가려진 앱은 30~50초 뒤 App Nap에 들어가 스레드 우선순위가 4(darwinbg)로 내려가고 I/O가 제한된다. 모든 코어가 바쁜 Mac에서 80 MB 릴리스를 받고 풀고 검사하는 데 106초가 걸렸고, 활동을 잡으면 3.4초였다(2026-11-01 측정). 활동을 잡지 못해도 느릴 뿐 그대로 받는다.
   - 자기 릴리스의 tar를 가진 앱(업데이트로 설치된 앱)은 delta만 받는다(`packages/desktop/src/delta.ts`). 처음 설치된 앱은 전체를 받는다. 직전 릴리스로부터의 패치만 게시하는 방식은 Electrobun과 같다(`electrobun-v1/package/src/cli/index.ts:3788-3927`).
   - delta 방식: bsdiff 대신 rsync식 블록 매칭(8 KiB 블록, 롤링 체크섬 + 강한 해시)을 쓴다.
@@ -1212,7 +1213,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
       - 도우미와 새 앱의 작업 폴더는 임시 폴더다(`cmd.exe`의 `cwd`, `Start-Process -WorkingDirectory`). Windows는 어떤 프로세스의 작업 폴더인 폴더의 이름을 바꾸지 못한다. 설치 폴더에서 뜬 앱(설치 프로그램, 시작 메뉴, 탐색기)의 도우미가 그 폴더를 물려받으면 교체가 10초 재시도 끝에 실패한다(2026-09-30 리뷰 50번. 그때는 옛 앱이 받은 릴리스를 버리고 다음에 또 받았고, 지금은 그 릴리스를 `failed`에 넣는다). 셸도 창을 만들기 전에 작업 폴더를 `%LOCALAPPDATA%\<id>`로 옮긴다.
       - 설치 프로그램으로 설치한 앱(폴더 옆에 `<폴더>.uninstall.exe`가 있음)은 확정할 때 제거 항목의 `DisplayVersion`을 새 버전으로 고친다. `reg.exe` 출력은 OEM 코드 페이지라 경로를 비교하지 않고 종료 코드만 본다.
       - 도우미는 옮기기 직전에 `HKCU\…\RunOnce`에 복구 명령을 걸고, 옮기기(또는 되돌리기)를 마치면 지운다. 옮기는 도중 정전이나 종료로 도우미가 끊기면 다음 로그온에 복구 스크립트(`akan-native-updates\recover.ps1`)가 돈다. 앱 실행 파일이 없을 때만, 옮긴 것을 거꾸로 되돌리고 앱을 띄운다. 스크립트는 `-File`이 아니라 텍스트로 읽어 실행하므로 .ps1을 막는 실행 정책에 걸리지 않는다. RunOnce 명령은 260자까지라 경로가 더 길면 걸지 않는다(2026-09-30 10 리뷰).
-    - 적용 도구: 앱은 tar를 macOS·Linux는 `/usr/bin/tar`(없으면 `/bin/tar`), Windows는 `%SystemRoot%\System32\tar.exe`(bsdtar)로 푼다. PATH의 `tar.exe`는 쓰지 않는다. Git for Windows의 GNU tar가 앞에 있으면 `C:`를 원격 호스트로 읽는다.
+    - 4.0.2 이전에 설치된 앱은 새 릴리스도 자기 시스템의 tar로 푼다(PATH의 것이 아니라 `/usr/bin/tar`, `%SystemRoot%\System32\tar.exe`). 그래서 macOS 릴리스의 pax 헤더에는 `hdrcharset=BINARY`를 넣어 이름을 그대로 풀게 하고, Windows 릴리스의 최상위 폴더는 `app.name`이 아니라 ASCII인 `app.fileName`이다. Windows에서 파일 이름에 그 PC의 코드 페이지에 없는 글자가 있으면 옛 앱은 이 릴리스를 풀지 못한다: 설치 프로그램으로 한 번 올리거나, ASCII 이름만 있는 릴리스를 먼저 낸다.
   - 자동 업데이트(기본값, `updates.automatic`): 데스크톱 앱이 시작 30초 뒤, 그 뒤로는 1시간마다 스스로 확인하고 받는다(`AUTO_CHECK_DELAY`, `AUTO_CHECK_INTERVAL`). 받아 둔 릴리스는 앱이 종료할 때(`onQuit`) trial로 기록하고 제자리로 옮기되, 재실행하지 않는다. 다음 실행이 그 릴리스를 시험한다. 폰이 받은 번들을 다음 콜드 스타트부터 쓰는 것과 같고, electron-updater의 기본값(`autoDownload`, `autoInstallOnAppQuit`)과도 같다.
     - trial 중에는 확인하지 않는다(그 첫 실행이 릴리스의 성패를 정한다). 종료해도 설치하지 않는다(`.previous`가 trial이 돌아갈 앱이다). 롤백 중과 debug 빌드도 하지 않는다.
     - Windows는 도우미가 옮기기만 하고 실행하지 않는다(`relaunchAfterExit`의 `start: false`, 복구 스크립트도 띄우지 않는다). `app.relaunch()`가 이미 도우미를 띄웠으면 그 도우미는 이 이동을 하지 않으므로, 이동을 거부하고 pending을 되돌린다.

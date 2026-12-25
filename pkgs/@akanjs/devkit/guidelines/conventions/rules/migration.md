@@ -6,10 +6,10 @@ paths:
 
 # Data Migrations
 
-A change that reshapes stored documents ships a migration: `akan create-migration <name> <app>` writes
-`script/migration/<yyyyMMddHHmm>_<name>.ts`, a default-exported `migration(title)` from `akanjs/server`, which
-`akan migrate <app>` runs locally and `bun main.js ops migrate` in a built container (the `cheatsheet/dev/migration`
-docs page).
+A change that reshapes stored documents ships a migration (`akan verify` warns without one):
+`akan create-migration <name> <app>` writes `script/migration/<yyyyMMddHHmm>_<name>.ts`, a default-exported
+`migration(title)` from `akanjs/server`. `akan migrate <app>` runs it locally, `bun main.js ops migrate` in an
+image; `check` counts rows without a required field.
 
 - The new code reads both shapes until every environment has applied it — a deploy serves traffic first.
 - Write only through `table(refName)`, never a service (it runs the model's hooks), a document or raw `sql`: none

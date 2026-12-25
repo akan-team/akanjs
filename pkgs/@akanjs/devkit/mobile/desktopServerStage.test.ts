@@ -157,6 +157,7 @@ describe("DesktopServerStage", () => {
     const carried = [
       "main.js",
       "server.js",
+      "ops.bundle.js",
       "chunk-5eap2n9b.js",
       "akan.build.json",
       "better-sqlite3-a1b2c3d4.node",

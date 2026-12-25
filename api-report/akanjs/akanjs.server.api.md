@@ -896,7 +896,9 @@ export declare class MigrationLedger {
     get(id: string): Promise<MigrationRun | null>;
     runsOf(migrationId?: string): Promise<MigrationRun[]>;
     interruptRunning(): Promise<void>;
-    state(runs: MigrationRun[]): Promise<MigrationState>;
+    state(runs: MigrationRun[], { isHeld }?: {
+        isHeld?: boolean;
+    }): Promise<MigrationState>;
 }
 
 export interface MigrationListItem {
@@ -920,10 +922,18 @@ export declare class MigrationLock {
         inBand?: boolean;
     });
     acquire(): Promise<boolean>;
+    heldFor(): Promise<number>;
     heartbeat({ force }?: {
         force?: boolean;
     }): Promise<void>;
     release(): Promise<void>;
+}
+
+export interface MigrationMissingField {
+    table: string;
+    field: string;
+    missing: number;
+    rows: number;
 }
 
 export interface MigrationParamInfo extends MigrationParamOption {
@@ -1046,10 +1056,12 @@ export declare class MigrationRunner {
         actor?: null | string;
         before?: null | string;
     }): Promise<void>;
+    uncarried(): Promise<UncarriedMigration[]>;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneIndexes({ actor }?: {
         actor?: null | string;
     }): Promise<MigrationPruneResult>;
+    missingFields(): Promise<MigrationMissingField[]>;
     plan(id: string, raw?: Record<string, string>, { actor, items }?: {
         actor?: null | string;
         items?: number;
@@ -1821,6 +1833,15 @@ export interface StartProblem {
         refName: string;
         layer: "constant" | "document" | "service" | "signal";
     };
+    isWarning?: boolean;
+}
+
+export interface UncarriedMigration {
+    id: string;
+    status: "applied" | "partial";
+    runId: string;
+    startedAt: number;
+    buildId: null | string;
 }
 
 export interface WebProxy {
@@ -1933,6 +1954,7 @@ export declare const migrationActions: readonly [
     "apply",
     "verify",
     "rollback",
+    "check",
     "indexes",
     "prune-indexes"
 ];

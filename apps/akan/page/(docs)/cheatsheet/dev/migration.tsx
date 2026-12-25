@@ -81,6 +81,13 @@ export default page()
         }),
       },
       {
+        action: "check",
+        desc: l.trans({
+          en: "Counts, per model, stored rows without a field this release requires. Run the new release's `check` before the deploy.",
+          ko: "이번 릴리스가 필수로 읽는 필드에 값이 없는 저장된 행을 모델별로 셉니다. 배포하기 전에 새 릴리스의 `check`를 실행합니다.",
+        }),
+      },
+      {
         action: "indexes",
         desc: l.trans({
           en: "Lists the indexes an earlier release built that this one no longer declares. A boot keeps them for the instances still running that release, and a unique one keeps refusing duplicates.",
@@ -176,6 +183,12 @@ export default page()
               {l.trans({
                 en: "A code change that renames, moves or splits a field leaves the documents already stored in the old shape. A migration is a file in `script/migration/` that reshapes them, and the same file runs on your machine and in a deployed container.",
                 ko: "필드 이름을 바꾸거나, 옮기거나, 나누는 코드 변경은 이미 저장된 문서를 옛 모양으로 남겨 둡니다. 마이그레이션은 그 문서를 새 모양으로 고치는 `script/migration/` 속 파일이고, 같은 파일이 내 컴퓨터에서도 배포된 컨테이너에서도 실행됩니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "You need not remember when one is due. Rename a stored field, change its type or add a required one, and `akan verify` names it until the same change carries a migration.",
+                ko: "언제 필요한지 외울 필요는 없습니다. 저장된 필드의 이름이나 타입을 바꾸거나 필수 필드를 더하면, 같은 변경에 마이그레이션이 들어올 때까지 `akan verify`가 그 필드를 알려 줍니다.",
               })}
             </div>
             <ul className="my-4 list-disc space-y-2 pl-5">
@@ -674,6 +687,26 @@ akan migrate koyo rollback 202610211000_orderToppings`}
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Going back to an older release takes the data back too.</strong> That release reads
+                      migrated rows as empty. Its <code>list</code> names what it does not carry, also when that was
+                      applied only in part, and <code>rollback</code> works there without the file. Rows the newer
+                      release added keep the new shape.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 릴리스로 돌아가면 데이터도 되돌립니다.</strong> 이전 릴리스는 마이그레이션된 행을 빈
+                      값으로 읽습니다. 그 릴리스의 <code>list</code>가 자기에게 없는 마이그레이션을 일부만 적용된 것까지
+                      알려 주고, <code>rollback</code>은 파일 없이도 됩니다. 새 릴리스가 추가한 행은 새 모양으로
+                      남습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         <code>.rollback(fn)</code> replaces the default
                       </strong>{" "}
@@ -721,13 +754,15 @@ akan migrate koyo rollback 202610211000_orderToppings`}
                   en: (
                     <span>
                       <strong>One run at a time.</strong> While one runs, a second from another terminal or replica is
-                      refused.
+                      refused. A run that was killed keeps the next one out for up to a minute. A rollback that was
+                      killed still shows <code>applied</code>: run it again.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>한 번에 하나만 실행됩니다.</strong> 실행 중에는 다른 터미널이나 레플리카의 실행이
-                      거부됩니다.
+                      거부됩니다. 강제로 종료된 실행은 다음 실행을 최대 1분 동안 막습니다. 강제로 종료된 되돌리기는
+                      여전히 <code>applied</code>로 보이니 다시 실행하세요.
                     </span>
                   ),
                 })}
@@ -1062,13 +1097,15 @@ export default config;`}
                   en: (
                     <span>
                       <strong>New code meets old data first.</strong> A deploy serves traffic before anyone applies the
-                      migration, so the new code must read both shapes until it is applied.
+                      migration, so the new code must read both shapes until it is applied. Apply it once no older
+                      instance runs: a row one writes later keeps the old shape.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>새 코드가 옛 데이터를 먼저 만납니다.</strong> 배포된 코드는 누군가 마이그레이션을 적용하기
-                      전부터 요청을 받으므로, 적용될 때까지 두 모양을 모두 읽을 수 있어야 합니다.
+                      전부터 요청을 받으므로, 적용될 때까지 두 모양을 모두 읽을 수 있어야 합니다. 적용은 옛 인스턴스가
+                      모두 내려간 뒤에 합니다. 그 뒤에 옛 인스턴스가 쓴 행은 옛 모양으로 남습니다.
                     </span>
                   ),
                 })}

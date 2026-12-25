@@ -1,7 +1,6 @@
 "use client";
 import { st } from "@libs/shared/client";
 import { Field } from "@libs/shared/ui";
-import { untilAnswered } from "@libs/util/common";
 import { dayjs } from "akanjs/base";
 import { capitalize } from "akanjs/common";
 import { useInterval } from "akanjs/webkit";
@@ -9,7 +8,7 @@ import { useEffect } from "react";
 
 export const Poll = () => {
   useInterval(() => {
-    if (document.visibilityState === "visible") return st.do.getActiveSummary(untilAnswered);
+    if (document.visibilityState === "visible") return st.do.followActiveSummary();
   }, 60_000);
   return null;
 };
