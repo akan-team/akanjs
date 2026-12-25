@@ -394,6 +394,22 @@ describe("a chat whose code was lost", () => {
     });
   });
 
+  test("with something typed on the page the person is asked, and the chat stays closed until they press", async () => {
+    const { code, lose } = line();
+    const asked: (() => void)[] = [];
+    globalThis.__AKAN_ASK_RELOAD__ = (reload) => !!reload && !!asked.push(reload);
+    await answering(404, async ({ reload, told }) => {
+      mount(<DefaultChat code={code} />);
+      press();
+      await lose(inChromium);
+      await waitFor(() => asked.length === 1);
+      expect([reload.mock.calls.length, told, window.sessionStorage.length]).toEqual([0, [], 0]);
+
+      asked[0]?.();
+      expect([reload.mock.calls.length, window.sessionStorage.length]).toEqual([1, 1]);
+    }).finally(() => void (globalThis.__AKAN_ASK_RELOAD__ = undefined));
+  });
+
   test("an app's own control that opens it gets a new document too, and in that one no second", async () => {
     const { code, lose } = line();
     let setOpen: (open: boolean) => void = () => undefined;

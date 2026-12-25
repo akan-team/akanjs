@@ -217,5 +217,7 @@
     "/:lang/v1/docs/tutorials/view": 255,
     "/:lang/websites": 200
   },
-  "routeOpenedJsBrotliKB": {}
+  "routeOpenedJsBrotliKB": {
+    "/:lang/websites": 5
+  }
 }

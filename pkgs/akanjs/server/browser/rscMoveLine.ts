@@ -41,6 +41,11 @@ export class RscMoveLine {
     awaited.line.drawn();
   }
 
+  /** Whether the page a move handed to React waits to be drawn, with the one before it still on screen. */
+  static isUndrawn(): boolean {
+    return !!RscMoveLine.#undrawn;
+  }
+
   /** A refresh laid `page` over the one a move laid and React has not drawn: the move ends with this one. */
   static laidOver(page: object) {
     if (RscMoveLine.#undrawn) RscMoveLine.#awaited = { line: RscMoveLine.#undrawn, page };

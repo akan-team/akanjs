@@ -2,7 +2,7 @@ import { getMountPath } from "akanjs/base";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { DictionaryAsset, keptDictionaryModule } from "./dictionaryAsset";
 import { currentTextsUrlOf, lateTextsGlobal } from "./dictionaryTextGroup";
-import { goneTextsError, mayBeGoneChunk } from "./goneChunk";
+import { goneTextsError, isOwnFetchFailure } from "./goneChunk";
 import { type Dictionary, TranslatorState } from "./translatorState";
 
 //? A request that never ends counts as one that failed.
@@ -43,7 +43,7 @@ const bring = async (part: string): Promise<void> => {
     const failure = (await Promise.all(shownLangs().map(failureToFill))).find(Boolean);
     if (!failure) return;
     //? A build from before that address, twice in a row: a rolling deploy may answer from it once.
-    if (mayBeGoneChunk(failure) && mayBeGoneChunk(known)) throw failure;
+    if (isOwnFetchFailure(failure) && isOwnFetchFailure(known)) throw failure;
     known = failure;
     await new Promise((resolve) => setTimeout(resolve, wait));
   }

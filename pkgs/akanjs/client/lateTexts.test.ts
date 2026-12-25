@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { DictionaryAsset } from "./dictionaryAsset";
 import { currentTextsUrlOf, lateTextsGlobal } from "./dictionaryTextGroup";
+import { watchChunkFetches } from "./goneChunk";
 import * as LateTexts from "./lateTexts";
 import { Translator } from "./translator";
 import { TranslatorState } from "./translatorState";
@@ -254,6 +255,27 @@ describe("LateTexts", () => {
 
     expect(asked).toHaveBeenCalledTimes(2);
     expect(shown("lk", "memo.title")).toBe("memo lk 1");
+  });
+
+  test("the same on a page that came from a reload, which asks the person instead of loading itself anew", async () => {
+    TranslatorState.get().activeLocale = "lr";
+    await DictionaryAsset.load(writeBuild("lr", "1", { reloadedPart: ["missing"] }).pageOf("base"));
+    let tries = 0;
+    const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
+      if (ms !== LateTexts.waitMs && tries++ < 5) queueMicrotask(run);
+      return 0;
+    }) as unknown as typeof setTimeout);
+    Object.assign(window, { addEventListener: () => undefined });
+    watchChunkFetches();
+    const entries = spyOn(performance, "getEntriesByType").mockImplementation((() => [
+      { type: "reload" },
+    ]) as unknown as typeof performance.getEntriesByType);
+    try {
+      await expect(open("reloadedPart")).rejects.toThrow("Failed to fetch dynamically imported module");
+    } finally {
+      later.mockRestore();
+      entries.mockRestore();
+    }
   });
 
   test("a part whose texts failed on the way to a page is let through there, and the next page asks again", async () => {

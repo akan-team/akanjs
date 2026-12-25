@@ -613,6 +613,7 @@ export type StoreDeclarationErrorCode = "derivedKeyConflict" | "duplicateStateKe
 export declare class StoreInstance {
     get: () => StoreStateRecord;
     set: (stateOrUpdater: ((state: StoreStateRecord) => void) | StoreStateRecord) => void;
+    hasChangedForm: () => boolean;
     subscribe: (listener: () => void) => () => void;
     sub: {
         (listener: (state: StoreStateRecord, prev: StoreStateRecord) => void): () => void;
