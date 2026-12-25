@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import { isOneOf } from "../util/isOneOf";
 
 type JsonObject = Record<string, unknown>;
@@ -23,11 +24,9 @@ export class PipelineValueReader<Miss extends null> {
   }
 
   object(value: unknown, path: string, keys?: readonly string[]): JsonObject | Miss {
-    if (typeof value !== "object" || value === null || Array.isArray(value))
-      return this.#miss(path, { kind: "object" });
-    const raw = value as JsonObject;
-    const problems = keys ? this.#keyProblems(raw, keys) : [];
-    return problems.length ? this.#miss(path, ...problems) : raw;
+    if (!isRecord(value)) return this.#miss(path, { kind: "object" });
+    const problems = keys ? this.#keyProblems(value, keys) : [];
+    return problems.length ? this.#miss(path, ...problems) : value;
   }
 
   keys(raw: JsonObject, path: string, keys: readonly string[]): boolean {

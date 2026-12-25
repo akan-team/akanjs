@@ -1,4 +1,5 @@
 import { FIELD_META } from "akanjs/base";
+import { isRecord } from "akanjs/common";
 import { ConstantRegistry } from "./constantRegistry";
 
 /** The query a field's value counts, declared with `.meta(...)`; read structurally, so any builder can produce it. */
@@ -11,8 +12,8 @@ export interface FieldQueryMeta {
 }
 
 const isFieldQueryMeta = (meta: unknown): meta is FieldQueryMeta => {
-  if (!meta || typeof meta !== "object") return false;
-  const { refName, queryKey, queryArgs } = meta as Record<string, unknown>;
+  if (!isRecord(meta)) return false;
+  const { refName, queryKey, queryArgs } = meta;
   if (typeof refName !== "string" || !refName) return false;
   if (queryKey !== null && typeof queryKey !== "string") return false;
   return queryArgs === undefined || Array.isArray(queryArgs) || typeof queryArgs === "function";

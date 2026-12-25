@@ -1,4 +1,5 @@
 import path from "node:path";
+import { isRecord } from "akanjs/common";
 import { isOneOf } from "../util/isOneOf";
 import {
   type AkanBinConfig,
@@ -46,9 +47,8 @@ export class AkanBin {
   }
 
   static #source(at: string, source: unknown, baseDir: string): AkanBinSource {
-    if (!source || typeof source !== "object" || Array.isArray(source))
-      throw new Error(`${at} must be { url, sha256 } or { path }`);
-    const { url, sha256, path: localPath, file, ...rest } = source as Record<string, unknown>;
+    if (!isRecord(source)) throw new Error(`${at} must be { url, sha256 } or { path }`);
+    const { url, sha256, path: localPath, file, ...rest } = source;
     const extra = Object.keys(rest);
     if (extra.length) throw new Error(`${at}: unknown key ${extra.join(", ")}`);
     if ((url === undefined) === (localPath === undefined))

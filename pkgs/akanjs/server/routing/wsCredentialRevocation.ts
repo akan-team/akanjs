@@ -1,4 +1,4 @@
-import { decodeJwtPayload, Logger, websocketAuthContract, websocketCredentialContract } from "akanjs/common";
+import { decodeJwtPayload, isRecord, Logger, websocketAuthContract, websocketCredentialContract } from "akanjs/common";
 import type { WebsocketAdaptor, WsCredentialClaims } from "akanjs/service";
 import { AppWsData } from "./appWsData";
 
@@ -99,7 +99,7 @@ export class WsCredentialRevocation {
   static #payloadOf(token: string): Record<string, unknown> | null {
     try {
       const payload = decodeJwtPayload<unknown>(token);
-      return payload && typeof payload === "object" ? (payload as Record<string, unknown>) : null;
+      return isRecord(payload) ? payload : null;
     } catch {
       return null;
     }

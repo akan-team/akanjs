@@ -5,6 +5,7 @@ import type {
   ToolCallEvent,
   TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
+import { isRecord } from "akanjs/common";
 import { codeAgentTextOf, codeAgentToolCalls } from "./codeAgentRepair";
 import { FILE_WRITE_TOOLS } from "./CodeToolKind";
 
@@ -16,9 +17,9 @@ export interface AkanLoopDetectorOptions {
 }
 
 const stableJson = (value: unknown): string => {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
-  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+  if (!isRecord(value)) return JSON.stringify(value);
+  const entries = Object.entries(value).sort(([a], [b]) => a.localeCompare(b));
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
 };
 

@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import { MCP_APP_FRAME, type McpJsonRpcMessage, type McpToolResult } from "../signal/mcp/mcpProtocol";
 import type { McpHostContext } from "./McpAppBridge";
 
@@ -88,8 +89,7 @@ export class McpAppHost {
     const controller = new AbortController();
     this.#calls.set(id, controller);
     try {
-      const callArgs =
-        args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
+      const callArgs = isRecord(args) ? args : {};
       const result = await this.#props.callTool(name, callArgs, controller.signal);
       if (!controller.signal.aborted) this.#post({ id, result });
     } catch (error) {
@@ -127,8 +127,8 @@ export class McpAppHost {
   }
 
   static #isMessage(data: unknown): data is McpJsonRpcMessage {
-    if (!data || typeof data !== "object") return false;
-    const { jsonrpc, id, method, params } = data as Record<string, unknown>;
+    if (!isRecord(data)) return false;
+    const { jsonrpc, id, method, params } = data;
     return (
       jsonrpc === "2.0" &&
       (id === undefined || id === null || typeof id === "number" || typeof id === "string") &&
