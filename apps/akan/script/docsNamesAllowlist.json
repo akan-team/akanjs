@@ -193,6 +193,7 @@
   "oauth.consentSpansTeams": "option of libs/shared, told in its README",
   "FileService.eraseUploadsOf": "service method of libs/shared, whose source the workspace holds",
   "PrivFileService.eraseGroup": "service method of libs/shared, whose source the workspace holds",
+  "PrivFileService.erasePrivFile": "service method of libs/shared, whose source the workspace holds",
   "readFileStream": "service method of libs/shared, whose source the workspace holds",
   "UserService.renewPageSession": "service method of libs/shared, whose source the workspace holds",
   "calendarLanes": "helper of libs/util, whose source the workspace holds",
@@ -207,5 +208,6 @@
   "eraseGroup": "service method of libs/shared, whose source the workspace holds",
   "privFile.purpose": "field of a model of libs/shared, whose source the workspace holds",
   "privFile.group": "field of a model of libs/shared, whose source the workspace holds",
-  "restrictInfo.until": "field of libs/shared; the upgrade page names it as `RestrictInfo.until`"
+  "restrictInfo.until": "field of libs/shared; the upgrade page names it as `RestrictInfo.until`",
+  "mock.module": "bun:test API, not an Akan name"
 }

@@ -44,10 +44,11 @@ export class UserObject extends via(UserInput, (field) => ({
   name: field.secret(String).optional(),
   agreePolicies: field.secret([String]),
   discord: field.secret<{ nickname?: string; user?: { username: string } }>(Any, { default: {} }),
-  accountId: field.secret(String).optional(),
+  //? 870 letters are the longest an index of Postgres takes.
+  accountId: field.secret(String, { maxlength: 800 }).optional(),
   foldedAccountId: field.secret(String).optional(), // `foldAccountId` of accountId, one per mailbox; older rows lack it
   password: field.secret(String).optional(),
-  phone: field.secret(String).optional(),
+  phone: field.secret(String, { maxlength: 800 }).optional(),
   notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
   imageNum: field.secret(Int, { default: 0 }),
   encourageInfo: field.secret(EncourageInfo, { default: () => new EncourageInfo() }),

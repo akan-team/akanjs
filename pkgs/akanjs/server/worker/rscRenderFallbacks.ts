@@ -6,6 +6,7 @@ import { OutsideRefusal } from "../../common/outsideRefusal";
 import type { ClientManifest } from "../artifact";
 import { isDevBuild } from "../routing/devBuild";
 import type { RscTraceMetadata } from "../shared/ssrTypes";
+import { type Unready, UnreadyAnswer } from "../shared/unready";
 import { RouteElementComposer } from "./routeElementComposer";
 import { RouteShellGate } from "./routeShellGate";
 import type { RscFlightRenderer } from "./rscFlightRenderer";
@@ -175,6 +176,7 @@ export class RscRenderFallbacks {
       type: "error",
       requestId,
       message: OutsideRefusal.messageOf(error),
+      unready: UnreadyAnswer.of(error),
     });
   }
 
@@ -215,13 +217,15 @@ export class RscRenderFallbacks {
         gate,
       });
       if (!element) return false;
+      const unready = kind === "error" ? UnreadyAnswer.of(error) : null;
       return await this.#trySendFlight(
         requestId,
         element,
         clientManifest,
-        kind === "not-found" ? 404 : 500,
+        kind === "not-found" ? 404 : unready ? UnreadyAnswer.status : 500,
         trace,
         gate,
+        unready,
       );
     } catch (fallbackError) {
       this.#logger.error(
@@ -270,8 +274,15 @@ export class RscRenderFallbacks {
     status: number,
     trace?: RscTraceMetadata,
     gate?: RouteShellGate,
+    unready: Unready | null = null,
   ): Promise<boolean> {
-    const result = await this.#flights.renderFlightElement(element, clientManifest, { requestId, status, trace, gate });
+    const result = await this.#flights.renderFlightElement(element, clientManifest, {
+      requestId,
+      status,
+      unready,
+      trace,
+      gate,
+    });
     if (result.cancelled) return true;
     if (result.control) return false;
     this.#stats.recordFlight(result);
@@ -293,7 +304,7 @@ export class RscRenderFallbacks {
     if (control.type === "error") {
       const message = OutsideRefusal.messageOf(control.error);
       this.#logger.verbose(`render[${requestId}] error`);
-      this.#send({ type: "error", requestId, message });
+      this.#send({ type: "error", requestId, message, unready: UnreadyAnswer.of(control.error) });
       return;
     }
     this.#logger.verbose(`render[${requestId}] not-found`);

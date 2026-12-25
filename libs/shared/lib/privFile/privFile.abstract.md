@@ -10,8 +10,8 @@ Owns files that are reached by their private storage path alone and have no publ
   address expired unused.
 - Without a privatePath, nothing is read or saved.
 - Removing the document removes its data from private storage too, once the removal is committed.
-- `erasePrivFile` deletes the object first and the document only once it is gone, so a storage that fails leaves the document to
-  try again. `eraseGroup` deletes every file of one purpose and group, removed rows included, object and row, and answers how
+- `erasePrivFile` deletes the object first and the row for good once it is gone, a removed row included, so nothing still says
+  whose file it was; a storage that fails leaves the row to try again. `eraseGroup` deletes every file of one purpose and group, removed rows included, object and row, and answers how
   many are left: one still uploading or one the storage did not delete is finished by calling it again.
 - A row keeps the purpose and group as its uploader named them, and these decide what `eraseGroup` deletes: a folder drops
   letters, so "a.b" and "ab", or two names in Korean, share one. A row from before these were kept is deleted only under a group

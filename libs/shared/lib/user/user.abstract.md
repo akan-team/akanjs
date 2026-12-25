@@ -6,12 +6,20 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - A phone number is one number however it is typed. Storage, send limits and departure records use the `spellPhone`
   spelling (010-1234-5678, or +country for a foreign one), and a lookup also finds a row stored as typed before this rule
   (`phoneSpellingsOf`). A text nobody can dial is refused.
+- An address is one mailbox however its capitals were typed. A new accountId is stored trimmed and in lower case
+  (`spellAccountId`), the part before the `@` too: the mail standard lets a host tell capitals apart there, and none in wide
+  use does. Only A to Z are folded. Sign-in, reset, SSO, the lock after misses and the check that an id is free also find a
+  row stored as typed before this rule (`accountIdHolders`), and so does the console's `byMailbox`; the generated `byAccountId`
+  finders compare exactly. An administrator who only respells an id leaves the proofs earned under it.
+- Two accounts made in two spellings before that both keep signing in, each by its own; any other spelling reaches the
+  lower-case one. Which of them stays is the app's decision, for which `mailboxReport` lists them. A reset is mailed to the
+  address as the account holds it, never as the caller typed it.
 - One accountId and one phone belong to one live account. An activation (an administrator's too) and a change on an active
   account look the value up again while holding it by `CacheLock`, and the later one is refused with `accountIdAlreadyExists`
   or `phoneAlreadyExists`.
-- `foldedAccountId` is the accountId folded to its mailbox (`foldAccountId`: lowercase, no `+tag`, for Gmail no dots). Every
-  write of the accountId writes it too. A row from before this field has none until its owner comes back in an app that turned
-  `signup.oneAccountPerMailbox` on. No sign-in reads it.
+- A `+tag` or a dot makes a different accountId. `foldedAccountId` is the accountId without them (`foldAccountId`: lowercase,
+  no `+tag`, for Gmail no dots). Every write of the accountId writes it too. A row from before this field has none until its
+  owner comes back in an app that turned `signup.oneAccountPerMailbox` on. No sign-in reads it.
 - With `signup.oneAccountPerMailbox` on, an email sign-up whose address folds to a live account's under another spelling is
   refused with `accountIdInOtherSpelling`, where the address is typed and again at the activation. An SSO sign-up, an
   administrator's change of accountId and an administrator's activation are not refused. Off by default.
