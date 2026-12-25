@@ -1,11 +1,12 @@
 "use client";
 import { fetch, usePage } from "akanjs/client";
-import { type DynamicRecord, endpointNames } from "akanjs/common";
+import { endpointNames } from "akanjs/common";
 import type { FetchProxy } from "akanjs/fetch";
 import type { SerializedEndpoint } from "akanjs/signal";
 import { st } from "akanjs/store";
 import { useEffect, useMemo, useState } from "react";
 import { AiOutlineDisconnect, AiOutlineSend, AiOutlineSwap } from "react-icons/ai";
+import { servedEndpointOf } from "../../store/servedEndpointOf";
 import { buttonRecipe } from "../Button";
 import { docUi } from "../Reference";
 import Arg from "./Arg";
@@ -18,10 +19,17 @@ import {
   type WsEndpointProps,
 } from "./Endpoint";
 import { endpointEntriesOf, isWsEndpoint, matchesGuards, matchesSearch, runtimeFetch } from "./endpointEntries";
-import { ListenerResult } from "./Listener";
+import { ListenerResult, type ListenerResultProps } from "./Listener";
 import { makeRequestExample } from "./makeExample";
 import { noSearchMatchText, noSignalText, signalText } from "./signalText";
 import "../modelRuntime";
+
+type Subscribe = (...args: [...args: unknown[], onData: (data: unknown) => void]) => () => void;
+
+const requestArgsOf = (endpoint: SerializedEndpoint, request: string) => {
+  const values = JSON.parse(request) as { [name: string]: unknown };
+  return endpoint.args.map(({ name }) => values[name]);
+};
 
 export interface WebSocketEndpointsProps {
   refName: string;
@@ -107,36 +115,23 @@ export const MessageTry = ({ endpointKey, endpoint }: MessageTryProps) => {
   const [gqlRequest, setGqlRequest] = useState<string>(requestExample);
   const [stopListen, setStopListen] = useState<(() => void) | null>(null);
   const [messages, setMessages] = useState<Messages>("");
-  const [response, setResponse] = useState<{
-    status: "ready" | "error" | "listening" | "loading";
-    data: Messages;
-  }>({ status: "ready", data: "" });
+  const [status, setStatus] = useState<ListenerResultProps["status"]>("ready");
 
-  const onSend = async () => {
-    const request = JSON.parse(gqlRequest) as { [key: string]: string | number | boolean | null };
-    const argData = endpoint.args.map((arg) => request[arg.refName]);
-    const fetchFn = ((fetch as unknown as DynamicRecord)[endpointKey] as (...args: any[]) => Promise<any>).bind(
-      fetch,
-    ) as (...args: any[]) => Promise<any>;
-    await fetchFn(...argData);
+  const onSend = () => {
+    servedEndpointOf<(...args: unknown[]) => void>(fetch, endpointKey)?.(...requestArgsOf(endpoint, gqlRequest));
   };
   const onListen = () => {
-    setResponse({ status: "loading", data: null });
-    const fetchFn = (
-      (fetch as unknown as DynamicRecord)[endpointNames(endpointKey).listen] as (...args: any[]) => Promise<any>
-    ).bind(fetch) as (data: (data: any) => void) => Promise<() => void>;
-    setResponse({ status: "loading", data: messages });
-    const stopListen = fetchFn((data: any) => {
-      setMessages((prev) => appendMessage(prev, data));
-    });
-    setResponse({ status: "listening", data: messages });
+    const listen = servedEndpointOf<Subscribe>(fetch, endpointNames(endpointKey).listen);
+    if (!listen) return;
+    const stopListen = listen((data) => setMessages((prev) => appendMessage(prev, data)));
+    setStatus("listening");
     setStopListen(() => stopListen);
   };
   const onStopListen = () => {
     if (!stopListen) return;
     stopListen();
     setStopListen(null);
-    setResponse({ status: "ready", data: null });
+    setStatus("ready");
     setMessages("");
   };
 
@@ -171,7 +166,7 @@ export const MessageTry = ({ endpointKey, endpoint }: MessageTryProps) => {
         <button
           disabled={!stopListen}
           className={buttonRecipe({ variant: "secondary" }, "w-full")}
-          onClick={() => void onSend()}
+          onClick={onSend}
           type="button"
         >
           <AiOutlineSend /> {l.trans(signalText.send)}
@@ -187,7 +182,7 @@ export const MessageTry = ({ endpointKey, endpoint }: MessageTryProps) => {
           <AiOutlineDisconnect /> {l.trans(signalText.stop)}
         </button>
       </div>
-      <ListenerResult status={response.status} data={messages} />
+      <ListenerResult status={status} data={messages} />
     </div>
   );
 };
@@ -221,32 +216,21 @@ export const PubSubTry = ({ endpointKey, endpoint }: WsInterfaceProps) => {
   const [gqlRequest, setGqlRequest] = useState<string>(requestExample);
   const [unsubscribe, setUnsubscribe] = useState<(() => void) | null>(null);
   const [messages, setMessages] = useState<Messages>("");
-  const [response, setResponse] = useState<{
-    status: "ready" | "error" | "listening" | "loading";
-    data: Messages;
-  }>({ status: "ready", data: "" });
+  const [status, setStatus] = useState<ListenerResultProps["status"]>("ready");
   const onSubscribe = () => {
-    setResponse({ status: "loading", data: "" });
-    const request = JSON.parse(gqlRequest) as { [key: string]: string | number | boolean | null };
-    const argData = endpoint.args.map((arg) => request[arg.name]);
-
-    const fetchFn = ((fetch as unknown as DynamicRecord)[endpointKey] as (...args: any[]) => Promise<any>).bind(
-      fetch,
-    ) as (
-      ...args: [...args: (string | number | boolean | null)[], data: (data: unknown) => void]
-    ) => Promise<() => void>;
-    setResponse({ status: "loading", data: messages });
-    const unsubscribe = fetchFn(...argData, (data: any) => {
-      setMessages((prev) => appendMessage(prev, data));
-    });
-    setResponse({ status: "listening", data: messages });
+    const subscribe = servedEndpointOf<Subscribe>(fetch, endpointKey);
+    if (!subscribe) return;
+    const unsubscribe = subscribe(...requestArgsOf(endpoint, gqlRequest), (data) =>
+      setMessages((prev) => appendMessage(prev, data)),
+    );
+    setStatus("listening");
     setUnsubscribe(() => unsubscribe);
   };
   const onUnsubscribe = () => {
     if (!unsubscribe) return;
     unsubscribe();
     setUnsubscribe(null);
-    setResponse({ status: "ready", data: null });
+    setStatus("ready");
     setMessages("");
   };
 
@@ -289,7 +273,7 @@ export const PubSubTry = ({ endpointKey, endpoint }: WsInterfaceProps) => {
           <AiOutlineDisconnect /> {l.trans(signalText.unsubscribe)}
         </button>
       </div>
-      <ListenerResult status={response.status} data={messages} />
+      <ListenerResult status={status} data={messages} />
     </div>
   );
 };
