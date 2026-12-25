@@ -22,13 +22,17 @@ export class SnapshotPack {
     return { stream, bytes: () => bytes, sha256: () => hash.digest("hex") };
   }
 
+  static nameOf(baseName: string, encryptor: SnapshotEncryptor | null) {
+    return `${baseName}.gz${encryptor?.extension ?? ""}`;
+  }
+
   static async write(
     source: Readable,
     dir: string,
     baseName: string,
     { encryptor, fileMode }: { encryptor: SnapshotEncryptor | null; fileMode: number },
   ): Promise<PackedFile> {
-    const name = `${baseName}.gz${encryptor?.extension ?? ""}`;
+    const name = SnapshotPack.nameOf(baseName, encryptor);
     const plain = SnapshotPack.meter();
     const packed = SnapshotPack.meter();
     const stages: NodeJS.ReadWriteStream[] = [plain.stream, createGzip()];
