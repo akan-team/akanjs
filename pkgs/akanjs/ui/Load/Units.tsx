@@ -5,7 +5,7 @@ import { lowerlize } from "akanjs/common";
 import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { ClientInit, ServerInit } from "akanjs/fetch";
 import { usePageTool, useScreenScope } from "akanjs/webkit";
-import { type ReactNode, type RefObject, useMemo } from "react";
+import { memo, type ReactNode, type RefObject, useMemo, useState } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { More } from "../More";
@@ -42,6 +42,20 @@ interface DefaultProps<L extends { id: string }> {
 
 const keepAll = () => true;
 const keepOrder = () => 0;
+
+/**
+ * Counts the lists that hold the very rows of the one before. A store that changes a row in place and commits the list
+ * says so by nothing else, and then every row is drawn anew.
+ */
+const useCommittedInPlace = <L extends { id: string }>(list: DataList<L>): number => {
+  //? A copy: `set` and `delete` change the list a store commits next, which is the one held here.
+  const [seen, setSeen] = useState(() => ({ list, rows: [...list], count: 0 }));
+  if (seen.list === list) return seen.count;
+  const isSame = list.length === seen.rows.length && list.every((row, idx) => row === seen.rows[idx]);
+  const count = seen.count + (isSame ? 1 : 0);
+  setSeen({ list, rows: [...list], count });
+  return count;
+};
 
 interface UnitsProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
   init: ClientInit<RefName, Light>;
@@ -122,6 +136,7 @@ function Render<RefName extends string, Light extends { id: string }>({
   });
 
   const shownList = loaded ? modelList : modelInitList;
+  const committed = useCommittedInPlace(shownList);
   const modelDataList = useMemo(() => shownList.filter(filter).sort(sort), [shownList, filter, sort]);
   const orderedList = useMemo(() => (reverse ? [...modelDataList].reverse() : modelDataList), [modelDataList, reverse]);
   const scopePath = useScreenScope({
@@ -172,7 +187,13 @@ function Render<RefName extends string, Light extends { id: string }>({
           ? orderedList
               .slice(from ?? 0, to ?? modelDataList.length + 1)
               .map((model: Light, idx: number) => (
-                <RenderItem key={model.id} renderItem={renderItem} model={model} idx={idx} />
+                <RenderItem
+                  key={model.id}
+                  renderItem={renderItem as (item: { id: string }, idx: number) => ReactNode}
+                  model={model}
+                  idx={idx}
+                  committed={committed}
+                />
               ))
           : empty !== undefined
             ? empty
@@ -228,12 +249,21 @@ export default function Units<RefName extends string, Light extends { id: string
   );
 }
 
-interface RenderItemProps<Light> {
-  renderItem: (item: Light, idx: number) => ReactNode;
-  model: Light;
+interface RenderItemProps {
+  renderItem: (item: { id: string }, idx: number) => ReactNode;
+  model: { id: string };
   idx: number;
+  committed: number;
 }
-const RenderItem = <Light,>({ renderItem, model, idx }: RenderItemProps<Light>) => renderItem(model, idx);
+const RenderItem = memo(
+  ({ renderItem, model, idx }: RenderItemProps) => renderItem(model, idx),
+  (drawn, next) =>
+    drawn.renderItem === next.renderItem &&
+    drawn.model === next.model &&
+    drawn.committed === next.committed &&
+    //? Rows loaded above a `reverse` list move every index, which a `renderItem` of one parameter does not read.
+    (drawn.idx === next.idx || next.renderItem.length === 1),
+);
 
 interface MoreProps {
   total: number;
