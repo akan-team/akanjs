@@ -117,6 +117,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "파일 스트림과 파일 메타의 수가 일치하지 않습니다",
     ],
     fileReadFailed: ["Failed to read the file data of {filename}", "{filename} 파일 데이터를 읽지 못했습니다"],
+    fileNotErased: ["The storage did not delete file {fileId}", "저장소가 파일 {fileId}을(를) 지우지 못했습니다"],
     fileTooLarge: [
       "{filename} is larger than the {maxSize}MB upload limit.",
       "{filename} 파일이 업로드 상한 {maxSize}MB를 넘습니다.",

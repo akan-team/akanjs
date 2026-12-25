@@ -12,6 +12,8 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
   one row fails, no stream starts.
 - A file of the same origin is not made twice: the active one is used again.
 - Removing a file removes its public data from storage too, once the removal is committed.
+- `eraseUpload` deletes an upload for good, bytes and row, once its `uploader` is the one named; anybody else's stays. When the
+  storage does not delete the bytes, the removed row stays and the same call finishes it later.
 - Only a signed-in account (`Every`) may upload (`addFiles`).
 - An upload by a user's session (`addFiles`, and `addFilesByTicket` with a ticket of theirs) records who made it in `uploader`,
   which no answer shows. It is empty for an administrator, a copy the server made and a file from before this rule. When a user
