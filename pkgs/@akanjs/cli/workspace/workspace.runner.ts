@@ -27,6 +27,7 @@ import { Ed25519Key } from "akanjs/server/ed25519Key";
 import { getLatestPackageVersion, getNpmRegistryUrl } from "../npmRegistry";
 import { MaintainabilityPaths } from "../workflows/maintainabilityPaths";
 import { WorkspaceDraft } from "./workspaceDraft";
+import { WorkspaceInstall } from "./workspaceInstall";
 
 //? No `tailwindcss`: the CLI compiles with its own copy, and an app's `@import "tailwindcss"` resolves to it.
 const defaultWorkspacePeerDependencies = new Set([
@@ -173,7 +174,7 @@ export class WorkspaceRunner extends runner("workspace") {
     if (init) {
       const installSpinner = workspace.spinning("Installing dependencies with bun...");
       try {
-        await workspace.spawn("bun", ["install"]);
+        await new WorkspaceInstall(workspace).create();
       } catch (error) {
         installSpinner.fail(
           `Dependencies were not installed from ${normalizedRegistryUrl ?? getNpmRegistryUrl()}. Run the same command again to go on from here`,

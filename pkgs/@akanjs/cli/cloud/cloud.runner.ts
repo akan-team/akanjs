@@ -37,6 +37,7 @@ import {
   npmRegistryArgs,
   npmRegistryEnv,
 } from "../npmRegistry";
+import { WorkspaceInstall } from "../workspace/workspaceInstall";
 import { releaseTagOf } from "./cloudOptions";
 import { EnvArchive } from "./envArchive";
 import { RemoteLogin } from "./remoteLogin";
@@ -212,7 +213,7 @@ export class CloudRunner extends runner("cloud") {
     await this.#pinAkanPkgs(workspace, to, peers);
     //? One after the other: a global CLI that moved beside a workspace that did not refuses to write to it.
     try {
-      await workspace.spawn("bun", ["install", ...npmRegistryArgs(registry)], { env });
+      await new WorkspaceInstall(workspace, npmRegistryArgs(registry), { env }).update();
     } catch (cause) {
       const install = `\`${["bun", "install", ...npmRegistryArgs(registry)].join(" ")}\``;
       throw new CliError(
