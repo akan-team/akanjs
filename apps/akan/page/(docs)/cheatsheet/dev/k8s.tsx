@@ -9,8 +9,8 @@ export default page()
     const title = lang === "ko" ? "Development: 쿠버네티스 | Akan.js" : "Development: Kubernetes | Akan.js";
     const description =
       lang === "ko"
-        ? "함께 제공되는 Helm 차트로 이미지를 배포하고, 값을 정하고, 확장합니다."
-        : "Deploy the image with the shipped Helm chart, set its values and scale it.";
+        ? "프레임워크의 Helm 차트를 복사해 이미지를 배포하고, 값을 정하고, 확장합니다."
+        : "Copy the framework's Helm chart, deploy the image with it, set its values and scale it.";
     return (
       <>
         <title>{title}</title>
@@ -22,6 +22,37 @@ export default page()
   })
   .render(() => {
     const { l } = usePage();
+
+    const originRows = [
+      {
+        path: "infra/app",
+        use: l.trans({
+          en: "The chart. Copy it, and write a values file of your own in `values/`.",
+          ko: "chart입니다. 복사한 뒤 `values/`에 자기 앱의 values 파일을 만듭니다.",
+        }),
+      },
+      {
+        path: "infra/app/values/akan-values.yaml",
+        use: l.trans({
+          en: "This site's own values. Read it as an example, then delete it.",
+          ko: "이 사이트의 values입니다. 예시로 읽고 지웁니다.",
+        }),
+      },
+      {
+        path: "infra/monitoring",
+        use: l.trans({
+          en: "Prometheus rules and a Grafana dashboard. Copy them if you run those.",
+          ko: "Prometheus 규칙과 Grafana 대시보드입니다. 둘을 쓴다면 복사합니다.",
+        }),
+      },
+      {
+        path: "Jenkinsfile · infra/master",
+        use: l.trans({
+          en: "The maintainers' build server, `bun run downloadSecret` included. Use your own pipeline instead.",
+          ko: "`bun run downloadSecret`을 포함한 관리자들의 빌드 서버입니다. 대신 자기 파이프라인을 씁니다.",
+        }),
+      },
+    ];
 
     const resourceRows = [
       {
@@ -396,14 +427,46 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    Every Akan app deploys with the same Helm chart, <code>infra/app</code>. It creates four resources
-                    in the namespace <code>{"<appName>-<branch>"}</code>:
+                    The chart on this page is the one that deploys this site: <code>infra/app</code> in the framework's
+                    own repository. A workspace of yours has no <code>infra/</code>, so copy the chart in once, from the
+                    release your app runs on. From then on it is your file to change:
                   </span>
                 ),
                 ko: (
                   <span>
-                    Akan 앱은 모두 같은 Helm chart인 <code>infra/app</code>으로 배포합니다. chart는{" "}
-                    <code>{"<appName>-<branch>"}</code> 네임스페이스에 리소스 네 개를 만듭니다.
+                    이 페이지의 chart는 이 사이트를 배포하는 것으로, 프레임워크 저장소의 <code>infra/app</code>입니다.
+                    여러분의 workspace에는 <code>infra/</code>가 없으니, 앱이 쓰는 릴리스에서 chart를 한 번 복사해
+                    옵니다. 그 뒤로는 직접 고쳐 쓰는 파일입니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              showLineNumbers={false}
+              code={`version=$(bun -p 'require("akanjs/package.json").version')
+git clone --depth 1 --branch "v$version" https://github.com/akan-team/akanjs.git /tmp/akanjs
+mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app`}
+            />
+            <Docs.Table
+              columns={[
+                { key: "path", label: l.trans({ en: "In the repository", ko: "저장소의 파일" }), code: true },
+                { key: "use", label: l.trans({ en: "For your app", ko: "내 앱에서는" }) },
+              ]}
+              rows={originRows}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The chart creates four resources in the namespace <code>{"<appName>-<branch>"}</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    chart는 <code>{"<appName>-<branch>"}</code> 네임스페이스에 리소스 네 개를 만듭니다:
                   </span>
                 ),
               })}

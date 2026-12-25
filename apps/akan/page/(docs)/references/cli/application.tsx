@@ -9,6 +9,7 @@ import {
 } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 import { Fragment } from "react";
 
 export default page()
@@ -1576,8 +1577,8 @@ akan test util --coverage`,
             type: "String",
             enumOrFlag: "local | debug | develop | main",
             desc: l.trans({
-              en: "The environment the server runs in. Without it, the build takes `AKAN_PUBLIC_ENV` from the shell, or from the workspace `.env` when the shell does not set it.",
-              ko: "서버가 실행될 환경입니다. 주지 않으면 셸의 `AKAN_PUBLIC_ENV`를 따르고, 셸에 없으면 워크스페이스 `.env`의 값을 따릅니다.",
+              en: "The environment the server runs in; without it, `AKAN_PUBLIC_ENV` of the shell or the `.env`. Any but `local` needs `AKAN_PUBLIC_REPO_NAME` and `AKAN_PUBLIC_SERVE_DOMAIN` set.",
+              ko: "서버가 실행될 환경입니다. 주지 않으면 셸이나 `.env`의 `AKAN_PUBLIC_ENV`를 따릅니다. `local`이 아니면 `AKAN_PUBLIC_REPO_NAME`과 `AKAN_PUBLIC_SERVE_DOMAIN`이 있어야 합니다.",
             }),
           },
           {
@@ -1610,6 +1611,20 @@ akan test util --coverage`,
         ],
         notes: [
           aliasNote("b"),
+          {
+            name: l.trans({ en: "what to do with it", ko: "빌드한 다음" }),
+            desc: (
+              <>
+                {l.trans({
+                  en: "The folder holds a `Dockerfile` for `docker build`, and also runs with `bun main.js`.",
+                  ko: "폴더에 `docker build`용 `Dockerfile`이 들어 있고, `bun main.js`로도 실행됩니다.",
+                })}{" "}
+                <Link href="/cheatsheet/dev/docker#image" className="font-semibold text-primary hover:underline">
+                  {l.trans({ en: "From build to image", ko: "빌드에서 이미지까지" })}
+                </Link>
+              </>
+            ),
+          },
           {
             name: l.trans({ en: "server env secrets", ko: "서버 env의 비밀 값" }),
             desc: (
@@ -1683,6 +1698,7 @@ akan test util --coverage`,
           },
         ],
         examples: `akan build myapp
+akan build myapp --env main
 akan build myapp --write true --fast false --quiet false
 akan build myapp --profile edge
 akan build myapp --check-budget

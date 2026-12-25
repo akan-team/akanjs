@@ -110,6 +110,8 @@ Every builder except `resolveField` takes these in its last argument:
 
 - enabled (boolean | () => boolean, default true): `false` turns the job off and keeps its code; a function is asked when a server registers its jobs.
 
+A `cron` reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes, until `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` names another.
+
 **`lock` does not coordinate servers.** It only skips an overlapping run inside one process. Every server whose role matches runs its own copy, so give a job that must run once `serverMode: "batch"` and run only one server that takes batch work.
 
 Defining APIs With endpoint()

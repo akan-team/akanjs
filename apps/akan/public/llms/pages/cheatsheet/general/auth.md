@@ -29,6 +29,8 @@ Authorization answers two questions in front of every endpoint: who is calling, 
 
 **Internal arguments hand the handler its values.** `.with(Self)` and its kind fill in values the server resolved, never ones the client typed.
 
+**No accounts in your app yet?** The callers judged here come from `libs/shared`, which a new workspace does not have. Start with Sign-In, From An Empty App.
+
 Words used on this page
 
 Term
@@ -280,6 +282,10 @@ Left out
 **Never make a refusal more helpful.** A refused endpoint answers the same unknown-tool error as one that does not exist, and a guard's 401 or 403 reaches the agent as one generic sentence. The gap between “no such tool” and “you may not call it” is exactly what enumerates your private surface.
 
 Related pages
+
+Sign-In, From An Empty App
+
+The accounts these guards judge: install, sign-up, sign-in and the first administrator.
 
 Sessions
 

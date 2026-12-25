@@ -1057,6 +1057,14 @@ export class ReceiptEndpoint extends endpoint(srv.receipt, ({ mutation }) => ({
               })}
             </div>
             <Docs.OptionTable items={scheduleOptions} />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A `cron` reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes, until `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` names another.',
+                  ko: '`cron`은 컴퓨터의 시계를 읽습니다. `akan start`에서는 내 컴퓨터의 시간대를, `akan build`가 만드는 이미지에서는 한국 시간(`Asia/Seoul`)을 따르며, `akan.config.ts`의 `docker: { env: { TZ: "UTC" } }`로 바꿉니다.',
+                })}
+              </Docs.CodeText>
+            </div>
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
                 {l.trans({

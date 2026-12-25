@@ -1278,6 +1278,14 @@ Build the app for production:
 
 The result is generated in the dist/apps/myapp directory.
 
+From Build To Image
+
+Build it for a real server, make the image and run it, with or without Docker.
+
+Sign-In, From An Empty App
+
+Accounts, sign-up and an administrator for the app you just made.
+
 ## Upgrade to 4.0
 
 Source: /docs/intro/upgrade
@@ -5268,6 +5276,43 @@ Component
 
 Auto
 
+## Backup
+
+Source: /cheatsheet/dev/backup
+Mirror: /llms/pages/cheatsheet/dev/backup.md
+Priority: P2
+
+Headings:
+- Back Up And Restore
+- Make A Key Once
+- Take A Backup
+- Restore It
+- The Drill
+
+Backup
+
+Say `-pq=false`.
+
+Newer versions of `age` make a post-quantum key by default, and a snapshot takes only the classic kind, about 60 characters long. An older `age` does not know the flag and needs none.
+
+The server gets the public half only.
+
+Whoever takes the machine cannot read its backups. Lose `backup-key.txt` and neither can you.
+
+Without a key the command refuses.
+
+`--allow-plaintext` writes an unencrypted copy instead, for a disk that is encrypted itself.
+
+Never copy the `.db` file of a running server.
+
+Its newest rows are still in the `-wal` file beside it. A snapshot is one consistent moment, and says `integrity: ok` when it is sound.
+
+Database first, uploads second.
+
+A file that arrives in between is then one too many. The other way round, a row would name a file you do not have.
+
+Take it off the machine.
+
 ## Console
 
 Source: /cheatsheet/dev/console
@@ -5350,6 +5395,7 @@ Priority: P2
 
 Headings:
 - Docker
+- From Build To Image
 - Minimal Compose
 - Container Env
 - Scale With AKAN_REPLICA
@@ -5371,7 +5417,9 @@ What it means for you
 
 - PORT=8282: The app listens on 8282, so publish `8282:8282`.
 
-- /workspace/sqlite: The sqlite files land here, so mount a volume on it to survive restarts.
+- /workspace/sqlite, /workspace/local: The SQLite files and the uploads land here. Without a volume on each, both go with the container.
+
+- Asia/Seoul: Every `cron` and local date runs on Korean time, unless `docker: { env: { TZ: "UTC" } }` names another zone.
 
 - AKAN_LOG_TO_FILE=0: File logging is off, so collect stdout or set it to 1 and mount a log volume.
 
@@ -5380,8 +5428,6 @@ What it means for you
 - console.js: It ships next to `main.js`, so you open an operator console with `docker exec`.
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
-
-Minimal Compose
 
 ## Documentation
 
@@ -5436,27 +5482,27 @@ Headings:
 
 Kubernetes
 
-Every Akan app deploys with the same Helm chart, `infra/app`. It creates four resources in the namespace `<appName>-<branch>`:
+The chart on this page is the one that deploys this site: `infra/app` in the framework's own repository. A workspace of yours has no `infra/`, so copy the chart in once, from the release your app runs on. From then on it is your file to change:
+
+In the repository
+
+For your app
+
+- infra/app — The chart. Copy it, and write a values file of your own in `values/`.
+
+- infra/app/values/akan-values.yaml — This site's own values. Read it as an example, then delete it.
+
+- infra/monitoring — Prometheus rules and a Grafana dashboard. Copy them if you run those.
+
+- Jenkinsfile · infra/master — The maintainers' build server, `bun run downloadSecret` included. Use your own pipeline instead.
+
+The chart creates four resources in the namespace `<appName>-<branch>`:
 
 Resource
 
 Name
 
 What it does
-
-- app-deployment: Runs the app image in exactly one pod. — Deployment
-
-- app-svc: Exposes the app on port 8282 inside the cluster. — Service
-
-- app-ingress: Connects your domains to the Service and gets their TLS certificate. — Ingress
-
-- sqlite-data: Keeps the sqlite data in `/workspace/sqlite` across pod restarts. — PersistentVolumeClaim
-
-The namespace picks the branch
-
-You never write the branch as a value. The chart reads it from the release namespace:
-
-You deploy into `<appName>-<branch>`, for example `myapp-main`.
 
 ## Migration
 
@@ -5677,6 +5723,8 @@ Authorization answers two questions in front of every endpoint: who is calling, 
 
 **Internal arguments hand the handler its values.** `.with(Self)` and its kind fill in values the server resolved, never ones the client typed.
 
+**No accounts in your app yet?** The callers judged here come from `libs/shared`, which a new workspace does not have. Start with Sign-In, From An Empty App.
+
 Words used on this page
 
 Term
@@ -5686,8 +5734,6 @@ Term
 - self, me: The two identities an account can carry: `self` is the user, `me` is the admin.
 
 - scope: What a guard needs to answer: the caller alone (`account`) or the call's arguments (`resource`).
-
-- agent: An AI model calling through the MCP endpoint or on an OAuth token, instead of a person.
 
 ## DataList & Enum
 
@@ -6000,6 +6046,45 @@ Hand the answer to `setAuth`.
 The empty `jwt` tells it the server holds the session. Read the caller with `getAccount()`, never out of the answer.
 
 Your own sign-in endpoint passes the request.
+
+## Sign-In
+
+Source: /cheatsheet/general/signin
+Mirror: /llms/pages/cheatsheet/general/signin.md
+Priority: P2
+
+Headings:
+- Sign-In, From An Empty App
+- Install The Libraries
+- Fill In The Env
+- The Sign-In Page
+- The Sign-Up Steps
+- The First Administrator
+- Test It
+
+Sign-In
+
+Commit your own work first.
+
+`install-library` commits everything in the working tree along with the library.
+
+A workspace you are about to create needs none of this.
+
+`akan create-workspace --libs true` installs both and writes the layout below.
+
+The `userId` in the address opens nothing by itself.
+
+Every step also needs the sign-up token, an HttpOnly cookie that lives 24 hours. So a sign-up is finished in the browser that began it.
+
+The password step needs the address typed in the first one.
+
+It is kept in the page's memory. After a reload the button stays off, and the person starts again at `/signup`.
+
+An email address has to be proven before the account opens.
+
+`signup: { requireVerifiedEmail: false }` in the server env accepts another proof, such as a phone. A password alone is never one.
+
+Not everybody may sign up?
 
 ## Single Sign-On
 
@@ -6935,6 +7020,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 
 ## Additional P2 Mirrors
 
+- Backup: /llms/pages/cheatsheet/dev/backup.md
 - Console: /llms/pages/cheatsheet/dev/console.md
 - Schema Docs: /llms/pages/cheatsheet/dev/constants.md
 - Docker: /llms/pages/cheatsheet/dev/docker.md
@@ -6954,6 +7040,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Script Policy: /llms/pages/cheatsheet/general/script-policy.md
 - Text Search: /llms/pages/cheatsheet/general/search.md
 - Sessions: /llms/pages/cheatsheet/general/session.md
+- Sign-In: /llms/pages/cheatsheet/general/signin.md
 - Single Sign-On: /llms/pages/cheatsheet/general/sso.md
 - Agent Chat: /llms/pages/cheatsheet/interface/agent-chat.md
 - Server Agent Loop: /llms/pages/cheatsheet/interface/agent-loop.md

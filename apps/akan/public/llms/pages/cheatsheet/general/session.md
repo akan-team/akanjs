@@ -138,7 +138,7 @@ Outside local operation the cookies carry the `__Host-` prefix, so a sibling sub
 
 Keeping A Session Alive
 
-An hour is short, so something has to renew the token while a tab stays open. Mount `Auth.User` and `Auth.Admin` in the root layout: each renews its own identity, the user's `self` or the admin's `me`. A new app's layout already has both.
+An hour is short, so something has to renew the token while a tab stays open. Mount `Auth.User` and `Auth.Admin` in the root layout: each renews its own identity, the user's `self` or the admin's `me`. An app created with `--libs true` has both already.
 
 Cookie-Only Sessions
 
