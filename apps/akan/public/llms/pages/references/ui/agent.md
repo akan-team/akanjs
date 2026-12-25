@@ -164,7 +164,7 @@ Composer Input
 
 **Server settings live in `lib/option.ts`.** `option.setLlm({ apiKey, model, host })` and `option.setAgentAccess(SignedIn)` configure it, never environment variables.
 
-**Answer `data` when the provider cannot reach a `url`.** The provider fetches an `attach` result's `url` itself. Answering both sends the bytes to the model and keeps the address for the thumbnail. A model hosted on your own network gets only your app's and storage's addresses, and those in `option.setLlm({ fileOrigins })`.
+**Answer `data` when the provider cannot reach a `url`.** The provider fetches an `attach` result's `url` itself. Answering both sends the bytes to the model and keeps the address for the thumbnail. A model hosted on your own network gets only the addresses of files your app or its storage keeps, and those in `option.setLlm({ fileOrigins })`.
 
 A layout mounts it once, with a translated title and a transcript that survives reloads:
 

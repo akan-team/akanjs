@@ -900,6 +900,15 @@ export const errorCodes: ErrorCodeData = {
       file: "server/logging/logControlError.ts",
     },
     {
+      codes: ["requestFailed"],
+      byStatus: false,
+      statusCode: 500,
+      error: "RestRequestError",
+      forwarded: false,
+      wire: true,
+      file: "common/restRequestError.ts",
+    },
+    {
       codes: ["requiredArgument", "streamNotReplayable"],
       byStatus: false,
       statusCode: 400,

@@ -322,6 +322,8 @@ Codes
 
 - LogControlError (500, answers code and status, server/logging/logControlError.ts): requestFailed, socketClosed, socketInUse, unexpectedReply
 
+- RestRequestError (500, answers code and status, common/restRequestError.ts): requestFailed
+
 - FetchClientError (400, answers code and status, fetch/client/fetchClientError.ts): requiredArgument, streamNotReplayable
 
 - RouteArgError (500, answers code and status, client/route/routeArgs.ts): routeArgInvalid
