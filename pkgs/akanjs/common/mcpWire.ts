@@ -2,6 +2,7 @@ import { FailureCode } from "./failureCode";
 import { isRecord } from "./isRecord";
 import { MCP_LEGACY_PRIOR_VERSION } from "./mcpVersions";
 
+/** @internal */
 export interface McpWireRequest {
   jsonrpc: "2.0";
   id?: number;
@@ -9,17 +10,20 @@ export interface McpWireRequest {
   params?: unknown;
 }
 
+/** @internal */
 export interface McpWireAnswer {
   result?: Record<string, unknown>;
   error?: { code?: number; message?: string; data?: unknown };
 }
 
+/** @internal */
 export interface McpWireHeaders {
   token?: string | null;
   sessionId?: string;
   extra?: Record<string, string>;
 }
 
+/** @internal */
 export class McpWire {
   static readonly protocolVersion = MCP_LEGACY_PRIOR_VERSION;
 

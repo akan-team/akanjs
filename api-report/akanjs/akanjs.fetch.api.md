@@ -45,6 +45,7 @@ export interface AkanRequestStore {
 
 export type AkanTheme = "css" | "system" | (string & {});
 
+/** @internal */
 export declare class AppScope {
     static run<T>(app: string, load: () => T): T;
     static current(): string | undefined;
@@ -120,6 +121,7 @@ export interface FetchClaim {
     by: string;
 }
 
+/** @internal */
 export declare class FetchClaims {
     static of(refName: string, signal: SerializedSignal): {
         handlers: FetchClaim[];
@@ -256,6 +258,7 @@ export type FetchTypeOfSignal<Signal extends FetchSignalInput> = Signal extends 
     endpoint: infer EndpCls extends EndpointCls;
 } ? GetFetchTypeFromEndpoint<EndpCls> : unknown;
 
+/** @internal */
 export declare class GeneratedEndpoints {
     static mountedGuards(signal: SerializedSignal, verb: CrudVerb): string[] | undefined;
     static paginationArgs(sortKeys?: string[]): SerializedArg[];
@@ -363,6 +366,7 @@ export interface RestoredError extends Error {
     toJSON?: () => ErrorResponsePayload;
 }
 
+/** @internal */
 export declare const SCRIPT_NONCE_HEADER = "x-akan-script-nonce";
 
 export type ServerEdit<RefName extends string, Model> = {
@@ -404,6 +408,7 @@ export type StreamFetchPolicy = Omit<FetchPolicy, "crystalize" | "idempotencyKey
     idempotencyKey?: never;
 };
 
+/** @internal */
 export declare class StreamedRead {
     static mark(reason: unknown): void;
     static is(reason: unknown): boolean;
@@ -469,8 +474,10 @@ export interface WsClientReconnectOptions extends BackoffPolicy {
 
 export type WsClientState = "closed" | "connecting" | "gaveUp" | "open";
 
+/** @internal */
 export declare function addRequestScriptHashes(hashes: string[]): void;
 
+/** @internal */
 export declare const agentTurnConstant: import("akanjs/constant").ScalarConstantModel<"agentTurn", AgentTurn, import("akanjs/constant").DefaultOf<AgentTurn>, {
     text: string;
     stop: NonNullable<"end" | "length" | "toolUse">;
@@ -484,6 +491,7 @@ export declare const agentTurnConstant: import("akanjs/constant").ScalarConstant
 /** @internal */
 export declare function cacheTag(...tags: string[]): AkanRequestPolicy | undefined;
 
+/** @internal */
 export declare function claimRequestQuery<T>(key: string, factory: () => Promise<T>): {
     value: Promise<T>;
     owned: boolean;
@@ -505,16 +513,22 @@ export declare function getRequest(options?: {
     trackDynamic?: boolean;
 }): Request | undefined;
 
+/** @internal */
 export declare function getRequestDynamicUsage(): AkanDynamicUsage | undefined;
 
+/** @internal */
 export declare function getRequestFrameState<FrameState = unknown>(): FrameState | undefined;
 
+/** @internal */
 export declare function getRequestPolicy(): AkanRequestPolicy | undefined;
 
+/** @internal */
 export declare function getRequestRenderSearch(): string | undefined;
 
+/** @internal */
 export declare function getRequestScriptHashes(): string[] | undefined;
 
+/** @internal */
 export declare function getRequestSplitFontSrcs(): Record<string, string>;
 
 export declare function getRequestStore(): AkanRequestStore | undefined;
@@ -525,32 +539,44 @@ export declare function headers(options?: {
     trackDynamic?: boolean;
 }): Map<string, string>;
 
+/** @internal */
 export declare function memoizeRequestQuery<T>(key: string, factory: () => Promise<T>): Promise<T>;
 
+/** @internal */
 export declare function recordRequestQuery(record: RequestQueryRecord): void;
 
 export declare const requestStorage: RequestStorage | null;
 
+/** @internal */
 export declare const restoreRemoteError: (body: unknown, fallbackStatusCode: number, ErrorCls?: ErrorConstructor) => RestoredError;
 
 export declare function scriptNonce(): string | undefined;
 
+/** @internal */
 export declare function setRequestFrameState(frameState: unknown): void;
 
+/** @internal */
 export declare function setRequestRenderSearch(search: string): void;
 
+/** @internal */
 export declare function setRequestSplitFontSrcs(splitFontSrcs: Record<string, string>): void;
 
+/** @internal */
 export declare function setRequestTheme(theme: AkanTheme | undefined): void;
 
+/** @internal */
 export declare function untrackedCookieJar(): CookieJar;
 
+/** @internal */
 export declare function untrackedCookies(): Map<string, CookieEntry>;
 
+/** @internal */
 export declare function untrackedHeaders(): Map<string, string>;
 
+/** @internal */
 export declare function untrackedRequest(): Request | undefined;
 
+/** @internal */
 export declare function updateRequestPolicy(patch: Partial<Omit<AkanRequestPolicy, "tags">> & {
     tags?: Iterable<string>;
 }): AkanRequestPolicy | undefined;

@@ -4,11 +4,14 @@ import { isOneOf } from "../../base/isOneOf";
 import { MigrationError, type MigrationErrorCode } from "./migrationError";
 import type { MigrationListItem, MigrationRunner } from "./migrationRunner";
 
+/** @internal */
 export const migrationActions = ["list", "plan", "apply", "verify", "rollback", "indexes", "prune-indexes"] as const;
+/** @internal */
 export type MigrationAction = (typeof migrationActions)[number];
 const migrationOptions = ["param", "expect", "actor", "items"] as const;
 type MigrationOption = (typeof migrationOptions)[number];
 
+/** @internal */
 export interface MigrationArgs {
   action: MigrationAction;
   target: string;
@@ -19,7 +22,7 @@ export interface MigrationArgs {
   json: boolean;
 }
 
-/** The last line `ops migrate --json` prints: what Akan Cloud records, keyed by `ok` and `code`. */
+/** @internal The last line `ops migrate --json` prints: what Akan Cloud records, keyed by `ok` and `code`. */
 export interface MigrationCommandResult {
   ok: boolean;
   action: MigrationAction | null;
@@ -29,6 +32,7 @@ export interface MigrationCommandResult {
   [key: string]: unknown;
 }
 
+/** @internal */
 export class MigrationCommand {
   static readonly #usageCodes = new Set<MigrationErrorCode>(["usage", "invalidParam", "notFound"]);
   static readonly #optionsOf: { [action in MigrationAction]: readonly MigrationOption[] } = {

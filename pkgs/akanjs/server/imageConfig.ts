@@ -32,8 +32,10 @@ export interface AkanImageConfig {
   dangerouslyAllowLocalIP?: boolean;
 }
 
+/** @internal */
 export type ResolvedAkanImageConfig = Required<AkanImageConfig>;
 
+/** @internal */
 export const defaultAkanImageConfig: ResolvedAkanImageConfig = {
   deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
   imageSizes: [32, 48, 64, 96, 128, 256, 384],
@@ -53,6 +55,7 @@ export const defaultAkanImageConfig: ResolvedAkanImageConfig = {
   dangerouslyAllowLocalIP: false,
 };
 
+/** @internal */
 export function mergeAkanImageConfig(config: Partial<AkanImageConfig> = {}): ResolvedAkanImageConfig {
   return {
     ...defaultAkanImageConfig,
@@ -70,6 +73,7 @@ export function mergeAkanImageConfig(config: Partial<AkanImageConfig> = {}): Res
   };
 }
 
+/** @internal */
 export function getAkanImageWidths(config: Pick<AkanImageConfig, "deviceSizes" | "imageSizes">) {
   return [...new Set([...config.deviceSizes, ...config.imageSizes])].sort((a, b) => a - b);
 }

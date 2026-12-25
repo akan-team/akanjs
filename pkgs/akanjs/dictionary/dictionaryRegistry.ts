@@ -4,13 +4,16 @@ import { ModelDictInfo, ScalarDictInfo } from "./dictInfo";
 import type { DictModule } from "./locale";
 import type { DictionaryNode, RootDictionary } from "./trans";
 
+/** @internal */
 export type DictionaryModuleKind = "model" | "scalar" | "service";
 
+/** @internal */
 export interface DictionaryModuleInfo {
   kind: DictionaryModuleKind;
   languages: string[];
 }
 
+/** @internal */
 export interface LocaleGap {
   locale: string;
   total: number;
@@ -19,6 +22,7 @@ export interface LocaleGap {
 
 // The only path from `AkanServer` to the i18n tree: `makeTrans` keeps its root in a closure and `AkanLib` carries no
 // dictionary. Registration runs when the server imports the generated `server.ts`, which re-exports `lib/dict.ts`.
+/** @internal */
 export class DictionaryRegistry {
   static readonly #roots: RootDictionary[] = [];
   static readonly #modules = new Map<string, DictionaryModuleInfo>();

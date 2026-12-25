@@ -13,6 +13,7 @@ import type { SerializedArg, SerializedReturns } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
 
+/** @internal */
 export interface JsonSchemaBuilderOptions {
   /** Default `#/components/schemas/` (OpenAPI); MCP embeds each tool's models in a per-schema `$defs`. */
   refPrefix?: string;
@@ -22,10 +23,13 @@ export interface JsonSchemaBuilderOptions {
   face?: JsonSchemaFace;
 }
 
+/** @internal */
 export type JsonSchemaFace = "wire" | "agent";
 
+/** @internal */
 export type JsonSchemaRelations = "inline" | "id" | "named";
 
+/** @internal */
 export interface JsonSchemaModelOptions {
   /**
    * Response schemas only: drops `hidden`/`secret` (stripped from every response, and on `user` the names alone
@@ -47,6 +51,7 @@ export interface JsonSchemaModelOptions {
   constraints?: boolean;
 }
 
+/** @internal */
 export class JsonSchemaBuilder {
   readonly #refPrefix: string;
   readonly #nullableForm: "anyOf" | "type";

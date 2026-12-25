@@ -6,8 +6,10 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 export declare class Agent extends Agent_base {
 }
 
+/** @internal */
 export type AgentBaseVerb = NonNullable<ReturnType<typeof mcpBaseVerbOf>>;
 
+/** @internal */
 export interface AgentCandidate {
     refName: string;
     key: string;
@@ -18,6 +20,7 @@ export interface AgentCandidate {
     baseVerb?: AgentBaseVerb;
 }
 
+/** @internal */
 export declare class AgentCatalogue {
     static candidates(serializedSignal: Record<string, SerializedSignal>, { excludeSignals }?: {
         excludeSignals?: string[];
@@ -37,6 +40,7 @@ export declare class AgentCatalogue {
     };
 }
 
+/** @internal */
 export interface AgentCatalogueOptions {
     resolveDescription?: (key: string) => string | undefined;
     excludeSignals?: string[];
@@ -69,6 +73,7 @@ export interface AgentMeterScope {
     signal?: AbortSignal;
 }
 
+/** @internal */
 export type AgentOrigin = "base" | "endpoint" | "slice";
 
 export interface AgentQuotaCheck {
@@ -130,11 +135,13 @@ export interface AgentTurnContext {
     meta?: Record<string, string>;
 }
 
+/** @internal */
 export declare class AgentTurnDocument extends AgentTurnDocument_base {
 }
 
 export type AgentTurnOutcome = "aborted" | "failed" | "ok";
 
+/** @internal */
 export declare class AgentTurnStream {
     static wants(request: Bun.BunRequest): boolean;
     static failure(error: unknown): {
@@ -263,10 +270,12 @@ export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvM
     ], Returns, never, Nullable>;
 };
 
+/** @internal */
 export declare class CallerAccount implements InternalArg<unknown> {
     getArg(context: SignalContext): unknown;
 }
 
+/** @internal */
 export type CanonicalLineMode = "all" | "off" | "slow";
 
 export type CnstCapitalizedRefName<S extends ServiceModel> = CnstOf<S>["_CapitalizedRefName"];
@@ -275,6 +284,7 @@ export type CnstDefault<S extends ServiceModel> = CnstOf<S>["_Default"];
 
 export type CnstDefaultInput<S extends ServiceModel> = CnstOf<S>["_DefaultInput"];
 
+/** @internal */
 export type CnstDefaultState<S extends ServiceModel> = CnstOf<S>["_DefaultState"];
 
 export type CnstFull<S extends ServiceModel> = CnstOf<S>["_Full"];
@@ -291,8 +301,10 @@ export type CnstPurifiedInput<S extends ServiceModel> = CnstOf<S>["_PurifiedInpu
 
 export type CnstRefName<S extends ServiceModel> = CnstOf<S>["refName"];
 
+/** @internal */
 export type CnstStateInsight<S extends ServiceModel> = CnstOf<S>["_StateInsight"];
 
+/** @internal */
 export type CnstStateLight<S extends ServiceModel> = CnstOf<S>["_StateLight"];
 
 export declare class CrossSiteGuard {
@@ -333,6 +345,7 @@ export type DbFilter<S extends ServiceModel> = DbOf<S>["_Filter"];
 
 export type DbOf<S extends ServiceModel> = NonNullable<S["db"]>;
 
+/** @internal */
 export type DbQuery<S extends ServiceModel> = DbOf<S>["_Query"];
 
 export type DbSort<S extends ServiceModel> = DbOf<S>["_Sort"];
@@ -343,6 +356,7 @@ export type EndpInfoArgs<E> = EndpointInfoParts<E>["args"];
 
 export type EndpInfoClientReturns<E> = EndpointInfoParts<E>["clientReturns"];
 
+/** @internal */
 export type EndpInfoInternalArgs<E> = EndpointInfoParts<E>["internalArgs"];
 
 export type EndpInfoNullable<E> = EndpointInfoParts<E>["nullable"];
@@ -353,8 +367,10 @@ export type EndpInfoReturnRef<E> = EndpointInfoParts<E>["returnRef"];
 
 export type EndpInfoServerArgs<E> = EndpointInfoParts<E>["serverArgs"];
 
+/** @internal */
 export type EndpInfoServerReturns<E> = EndpointInfoParts<E>["serverReturns"];
 
+/** @internal */
 export type EndpInfoSrvs<E> = EndpointInfoParts<E>["srvs"];
 
 export interface Endpoint<DictShape extends EndpointDictArgShape = Record<never, never>> extends Adaptor {
@@ -392,6 +408,7 @@ export type EndpointDictShape<EndpointInfoObj extends {
     [K in keyof EndpointInfoObj]: EndpInfoArgNames<EndpointInfoObj[K]>;
 };
 
+/** @internal */
 export declare class EndpointErrorContract {
     static assertDeclared(errors: EndpointErrors | undefined): void;
     static keysOf(errors: EndpointErrors | undefined): string[];
@@ -522,6 +539,7 @@ export type EndpointInfoParts<E> = E extends EndpointInfo<infer ReqType, infer S
     nullable: Nullable;
 } : EndpointInfoEmptyParts;
 
+/** @internal */
 export declare class EndpointRateLimit {
     static readonly defaultSubscribePerSocket: WindowBudget;
     static readonly defaultSubscribePerCaller: WindowBudget;
@@ -568,6 +586,7 @@ export declare class Exception extends AkanError {
     static Error: StatusException;
 }
 
+/** @internal */
 export interface ExceptionLike {
     statusCode: number;
     toJSON: () => object;
@@ -648,6 +667,7 @@ export type HttpPeerResolver = (req: Request) => null | undefined | {
     port: number;
 };
 
+/** @internal */
 export type InterceptorCls<Methods = Record<never, never>, InjectMap extends {
     [key: string]: InjectInfo;
 } = Record<never, never>> = Cls<Methods & ExtractInjectInfoObject<InjectMap> & {
@@ -750,10 +770,13 @@ export declare class InternalInfo<ReqType extends InternalType = InternalType, S
     ]) => ExecReturn): InternalInfo<ReqType, Srvs, Args, InternalArgs, DefaultArgs, Returns, ExecReturn, Nullable>;
 }
 
+/** @internal */
 export type InternalInfoDefaultArgs<I> = InternalInfoParts<I>["defaultArgs"];
 
+/** @internal */
 export type InternalInfoInternalArgs<I> = InternalInfoParts<I>["internalArgs"];
 
+/** @internal */
 export type InternalInfoNullable<I> = InternalInfoParts<I>["nullable"];
 
 export type InternalInfoParts<I> = I extends InternalInfo<infer ReqType, infer Srvs, infer Args, infer InternalArgs, infer DefaultArgs, infer Returns, infer ServerReturns, infer Nullable> ? {
@@ -769,12 +792,15 @@ export type InternalInfoParts<I> = I extends InternalInfo<infer ReqType, infer S
 
 export type InternalInfoReqType<I> = InternalInfoParts<I>["reqType"];
 
+/** @internal */
 export type InternalInfoReturns<I> = InternalInfoParts<I>["returns"];
 
 export type InternalInfoServerArgs<I> = InternalInfoParts<I>["args"];
 
+/** @internal */
 export type InternalInfoServerReturns<I> = InternalInfoParts<I>["serverReturns"];
 
+/** @internal */
 export type InternalInfoSrvs<I> = InternalInfoParts<I>["srvs"];
 
 export declare class Ip implements InternalArg<null | string> {
@@ -783,6 +809,7 @@ export declare class Ip implements InternalArg<null | string> {
 
 export type JsonSchema = Record<string, unknown>;
 
+/** @internal */
 export declare class JsonSchemaBuilder {
     constructor({ refPrefix, nullable, face, }?: JsonSchemaBuilderOptions);
     arg(arg: SerializedArg): JsonSchema;
@@ -799,14 +826,17 @@ export declare class JsonSchemaBuilder {
     }): JsonSchema;
 }
 
+/** @internal */
 export interface JsonSchemaBuilderOptions {
     refPrefix?: string;
     nullable?: "anyOf" | "type";
     face?: JsonSchemaFace;
 }
 
+/** @internal */
 export type JsonSchemaFace = "agent" | "wire";
 
+/** @internal */
 export interface JsonSchemaModelOptions {
     readable?: "http" | boolean;
     writable?: boolean;
@@ -815,6 +845,7 @@ export interface JsonSchemaModelOptions {
     constraints?: boolean;
 }
 
+/** @internal */
 export type JsonSchemaRelations = "id" | "inline" | "named";
 
 export interface LiveEndpointOption {
@@ -826,6 +857,7 @@ export interface LiveEndpointOption {
     pauseOn: string[];
 }
 
+/** @internal */
 export interface LiveEventPayload {
     op: "enter" | "invalidate" | "leave" | "update";
     id: string;
@@ -845,6 +877,7 @@ export declare class Logging extends Logging_base {
     use(): Promise<(context: SignalContext, next: () => Promise<unknown>) => Promise<unknown>>;
 }
 
+/** @internal */
 export declare const MCP_APP_META: {
     readonly snapshot: "akanjs/snapshot";
     readonly account: "akanjs/account";
@@ -854,22 +887,31 @@ export declare const MCP_APP_META: {
     readonly error: "akanjs/error";
 };
 
+/** @internal */
 export declare const MCP_LEGACY_PRIOR_VERSION = "2025-06-18";
 
+/** @internal */
 export declare const MCP_LEGACY_VERSION = "2025-11-25";
 
+/** @internal */
 export declare const MCP_META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities";
 
+/** @internal */
 export declare const MCP_META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo";
 
+/** @internal */
 export declare const MCP_META_PREFIX = "io.modelcontextprotocol/";
 
+/** @internal */
 export declare const MCP_META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion";
 
+/** @internal */
 export declare const MCP_META_SERVER_INFO = "io.modelcontextprotocol/serverInfo";
 
+/** @internal */
 export declare const MCP_MODERN_VERSION = "2026-07-28";
 
+/** @internal */
 export declare const MCP_SCREEN_REFUSAL: {
     readonly gated: "This screen is not available to the signed-in account.";
     readonly notFound: "No screen exists for these arguments.";
@@ -881,16 +923,19 @@ export declare const MCP_STATIC_APP_META: {
     readonly render: "akanjs/render";
 };
 
+/** @internal */
 export declare const MCP_SUPPORTED_VERSIONS: readonly [
     "2026-07-28",
     "2025-11-25",
     "2025-06-18"
 ];
 
+/** @internal */
 export declare const MCP_UI_EXTENSION = "io.modelcontextprotocol/ui";
 
 export declare const MCP_UI_LEGACY_RESOURCE_URI = "ui/resourceUri";
 
+/** @internal */
 export declare const MCP_UI_MIME_TYPE = "text/html;profile=mcp-app";
 
 export declare class Machine implements InternalArg<MachineIdentity | null> {
@@ -903,6 +948,7 @@ export interface MachineIdentity {
     version: number;
 }
 
+/** @internal */
 export interface McpAppSnapshotRecord {
     key: string;
     args: Record<string, unknown>;
@@ -946,8 +992,10 @@ export interface McpDocumentOptions {
     agent?: boolean;
 }
 
+/** @internal */
 export type McpEra = "legacy" | "modern";
 
+/** @internal */
 export declare const McpErrorCode: {
     readonly parse: -32700;
     readonly invalidRequest: -32600;
@@ -959,6 +1007,7 @@ export declare const McpErrorCode: {
     readonly unsupportedProtocolVersion: -32022;
 };
 
+/** @internal */
 export type McpErrorCodeValue = (typeof McpErrorCode)[keyof typeof McpErrorCode];
 
 export interface McpExposedEndpoint {
@@ -1034,6 +1083,7 @@ export interface McpPromptArgument {
     required?: boolean;
 }
 
+/** @internal */
 export type McpProtocolVersion = (typeof MCP_SUPPORTED_VERSIONS)[number];
 
 export type McpRefusal = AgentRefusal;
@@ -1047,6 +1097,7 @@ export interface McpResource {
     _meta?: Record<string, unknown>;
 }
 
+/** @internal */
 export interface McpResourceContents {
     uri: string;
     mimeType: string;
@@ -1054,6 +1105,7 @@ export interface McpResourceContents {
     _meta?: Record<string, unknown>;
 }
 
+/** @internal */
 export interface McpResourceTarget {
     endpointKey: string;
     args: Record<string, string | string[]>;
@@ -1115,6 +1167,7 @@ export type McpUiVisibility = "app" | "model";
 
 export type McpUndescribed = AgentUndescribed;
 
+/** @internal */
 export declare class McpUriTemplate {
     static readonly scheme = "akan";
     static model(refName: string): string;
@@ -1153,6 +1206,7 @@ export declare class None implements Guard {
     canPass(context: SignalContext): boolean;
 }
 
+/** @internal */
 export interface OpenApiDocument {
     openapi: "3.1.0";
     info: {
@@ -1171,6 +1225,7 @@ export interface OpenApiDocument {
     };
 }
 
+/** @internal */
 export interface OpenApiDocumentOptions {
     title?: string;
     version?: string;
@@ -1316,6 +1371,7 @@ export interface PromptResourceLinkContent {
     annotations?: PromptAnnotations;
 }
 
+/** @internal */
 export type PromptResult = PromptMessage[] | string;
 
 export type PromptRole = "assistant" | "user";
@@ -1370,6 +1426,7 @@ export declare class Res implements InternalArg {
     };
 }
 
+/** @internal */
 export declare class ResolveFieldContext {
     signalContext: SignalContext | null;
     internalInfo: InternalInfo<"resolveField">;
@@ -1594,6 +1651,7 @@ export declare class SignalDeclarationError extends AkanError<SignalDeclarationE
 
 export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
 
+/** @internal */
 export declare class SignalFailure {
     static readonly message = "Internal Server Error";
     static get detailed(): boolean;
@@ -1719,6 +1777,7 @@ export type SlceCnstDefault<S extends SliceCls> = CnstDefault<SlceSrv<S>>;
 
 export type SlceCnstDefaultInput<S extends SliceCls> = CnstDefaultInput<SlceSrv<S>>;
 
+/** @internal */
 export type SlceCnstDefaultState<S extends SliceCls> = CnstDefaultState<SlceSrv<S>>;
 
 export type SlceCnstFull<S extends SliceCls> = CnstFull<SlceSrv<S>>;
@@ -1733,12 +1792,15 @@ export type SlceCnstPurifiedInput<S extends SliceCls> = CnstPurifiedInput<SlceSr
 
 export type SlceCnstRefName<S extends SliceCls> = CnstRefName<SlceSrv<S>>;
 
+/** @internal */
 export type SlceCnstStateInsight<S extends SliceCls> = CnstStateInsight<SlceSrv<S>>;
 
+/** @internal */
 export type SlceCnstStateLight<S extends SliceCls> = CnstStateLight<SlceSrv<S>>;
 
 export type SlceDbFilter<S extends SliceCls> = DbFilter<SlceSrv<S>>;
 
+/** @internal */
 export type SlceDbQuery<S extends SliceCls> = DbQuery<SlceSrv<S>>;
 
 export type SlceDbSort<S extends SliceCls> = DbSort<SlceSrv<S>>;
@@ -1841,16 +1903,21 @@ export type SliceInfoArgNames<S> = SliceInfoParts<S>["argNames"];
 
 export type SliceInfoArgs<S> = SliceInfoParts<S>["args"];
 
+/** @internal */
 export type SliceInfoFilter<S> = SliceInfoParts<S>["filter"];
 
+/** @internal */
 export type SliceInfoFull<S> = SliceInfoParts<S>["full"];
 
+/** @internal */
 export type SliceInfoInput<S> = SliceInfoParts<S>["input"];
 
+/** @internal */
 export type SliceInfoInsight<S> = SliceInfoParts<S>["insight"];
 
 export type SliceInfoInternalArgs<S> = SliceInfoParts<S>["internalArgs"];
 
+/** @internal */
 export type SliceInfoLight<S> = SliceInfoParts<S>["light"];
 
 export type SliceInfoParts<S> = S extends SliceInfo<infer RefName, infer Input, infer Full, infer Light, infer Insight, infer Filter, infer Srvs, infer ArgNames, infer Args, infer InternalArgs, infer ServerArgs> ? {
@@ -1909,6 +1976,7 @@ export type TraceOrigin = "http" | "internal" | "mcp" | "page" | "websocket";
 
 export type TraceOutcome = "error" | "ok";
 
+/** @internal */
 export type TypedServerSignalCls<EnpCls, IntCls> = AdaptorCls<ServerSignalMethods<EnpCls, IntCls> & ServerSignal> & ServerSignalClsStatics;
 
 export type WebSocketEventType = "close" | "message" | "open" | "subscribe" | "unsubscribe";
@@ -1931,17 +1999,20 @@ export declare class WebSocketExecutionContext<Appended = unknown> {
     succeed(before: WebSocketExecutionContext): void;
 }
 
+/** @internal */
 export type WebsocketAuthAck = {
     type: "auth";
     revokedRooms: string[];
 };
 
+/** @internal */
 export type WebsocketMessageData = {
     type: "msg";
     key: string;
     data: object | object[];
 };
 
+/** @internal */
 export type WebsocketPublishData = {
     type: "pub";
     roomId: string;
@@ -1949,6 +2020,7 @@ export type WebsocketPublishData = {
     seq?: number;
 };
 
+/** @internal */
 export type WebsocketReqData = {
     key: string;
     data: unknown[];
@@ -1959,19 +2031,23 @@ export type WebsocketReqData = {
     rejoin?: boolean;
 };
 
+/** @internal */
 export type WebsocketResData = WebsocketAuthAck | WebsocketMessageData | WebsocketPublishData | WebsocketResyncData | WebsocketSubscribeAck;
 
+/** @internal */
 export type WebsocketResyncData = {
     type: "resync";
     roomId: string;
     seq?: number;
 };
 
+/** @internal */
 export type WebsocketRoomCursor = {
     epoch: string;
     seq: number;
 };
 
+/** @internal */
 export type WebsocketSubscribeAck = {
     type: "sub";
     roomId: string;
@@ -1997,6 +2073,7 @@ export declare class Ws implements InternalArg {
 
 export declare const agent: import("./signalRegistry").ServiceSignal<typeof AgentInternal, typeof AgentEndpoint, typeof Agent>;
 
+/** @internal */
 export declare const agentTurnConstant: import("akanjs/constant").ScalarConstantModel<"agentTurn", AgentTurn, import("akanjs/constant").DefaultOf<AgentTurn>, {
     text: string;
     stop: NonNullable<"end" | "length" | "toolUse">;
@@ -2007,6 +2084,7 @@ export declare const agentTurnConstant: import("akanjs/constant").ScalarConstant
     toolCalls: unknown[];
 } & {}>;
 
+/** @internal */
 export declare const agentTurnDocument: import("akanjs/document").DatabaseCls<AgentTurnDocument>;
 
 export declare const argTypes: readonly [
@@ -2020,16 +2098,20 @@ export declare const argTypes: readonly [
 
 export declare const base: import("./signalRegistry").ServiceSignal<typeof BaseInternal, typeof BaseEndpoint, typeof Base>;
 
+/** @internal */
 export declare const buildEndpoint: BuildEndpoint<any>;
 
+/** @internal */
 export declare const buildInternal: BuildInternal<any, any>;
 
+/** @internal */
 export declare const buildSlice: <T extends string, Input extends Cls<any>, Full extends BaseObject, Light extends BaseObject, Insight extends BaseInsight, Filter extends FilterInstance, SrvModule extends ServiceModel>(refName: T, input: Cls<Input>, full: Cls<Full>, light: Cls<Light>, insight: Cls<Insight>, filter: FilterCls<Filter>) => (signalOption?: SignalOption) => SliceInfo<T, Input, Full, Light, Insight, Filter, SrvMap<SrvModule>, [
 ], [
 ], [
 ], [
 ]>;
 
+/** @internal */
 export declare const createOpenApiDocument: (serializedSignal: Record<string, SerializedSignal>, options?: OpenApiDocumentOptions) => OpenApiDocument;
 
 export declare function endpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>, LibEndpoints extends readonly EndpointCls[]>(srv: SrvModule, builder: Builder & RequireExec<Builder>, ...libEndpoints: LibEndpoints): EndpointCls<SrvModule, LibEndpoints extends readonly [
@@ -2040,16 +2122,20 @@ export declare const fetch: import("akanjs/fetch").FetchClientType<[
     import("./signalRegistry").ServiceSignal<typeof import("./agent.signal").AgentInternal, typeof import("./agent.signal").AgentEndpoint, typeof import("./agent.signal").Agent>
 ]>;
 
+/** @internal */
 export declare const getCanonicalLineMode: () => CanonicalLineMode;
 
+/** @internal */
 export declare const getCurrentTrace: () => SignalTrace | undefined;
 
+/** @internal */
 export declare const getFlightThresholdMs: () => number;
 
 export declare const getSerializedSignal: () => {
     [key: string]: import("./types").SerializedSignal;
 };
 
+/** @internal */
 export declare const getTraceSnapshot: () => {
     enabled: boolean;
     endpoints: {
@@ -2073,24 +2159,32 @@ export declare const getTraceSnapshot: () => {
 
 export declare const guard: <T extends string>(name: T) => GuardCls<T>;
 
+/** @internal */
 export declare const guardOf: (GuardCls: GuardCls) => Guard;
 
+/** @internal */
 export declare function intercept<Name extends string>(name: Name): InterceptorCls;
+/** @internal */
 export declare function intercept<Name extends string, Injection extends InjectBuilder<"env" | "memory" | "use">>(refName: Name, injectBuilder: Injection): InterceptorCls<Record<never, never>, ReturnType<Injection>>;
 
 export declare function internal<SrvModule extends ServiceModel, InternalInfoMap extends ReturnType<InternalBuilder<SrvModule>>, LibInternals extends InternalCls[]>(srv: SrvModule, internalBuilder: (builder: BuildInternal<SrvModule>) => InternalInfoMap, ...libInternals: LibInternals): InternalCls<SrvModule, MergeAllKeyOfObjects<LibInternals, typeof INTERNAL_META> & InternalInfoMap>;
 
+/** @internal */
 export declare const isExceptionLike: (error: unknown) => error is ExceptionLike;
 
+/** @internal */
 export declare const isFlightRecorderEnabled: () => boolean;
 
+/** @internal */
 export declare const isLocalDevRuntime: ({ environment, operationMode, }?: {
     environment?: string;
     operationMode?: string;
 }) => boolean;
 
+/** @internal */
 export declare const isLogContextEnabled: () => boolean;
 
+/** @internal */
 export declare const isTraceEnabled: () => boolean;
 
 export declare const middleware: (refName: string) => {
@@ -2100,31 +2194,42 @@ export declare const middleware: (refName: string) => {
     refName: string;
 };
 
+/** @internal */
 export declare const refusesAgents: (guards: readonly GuardCls[] | undefined) => boolean;
 
+/** @internal */
 export declare const runTraced: <T>(trace: SignalTrace | null, fn: () => Promise<T>) => Promise<T>;
 
 export declare const serverSignal: <EnpCls, IntCls>(endpointRef: EnpCls, internalRef: IntCls) => ServerSignalCls<EnpCls, IntCls>;
 
+/** @internal */
 export declare const setCanonicalLineMode: (mode: CanonicalLineMode) => void;
 
+/** @internal */
 export declare const setFlightRecorderEnabled: (enabled: boolean) => void;
 
+/** @internal */
 export declare const setFlightThresholdMs: (ms: number) => void;
 
+/** @internal */
 export declare const setLogContextEnabled: (enabled: boolean) => void;
 
+/** @internal */
 export declare const setTraceEnabled: (enabled: boolean) => void;
 
 export declare function slice<SrvModule extends ServiceModel, BuildSlice extends SliceBuilder<SrvModule>, LibSlices extends SliceCls[], _Input = CnstInput<SrvModule>, _Full = CnstFull<SrvModule>, _Light = CnstLight<SrvModule>, _Insight = CnstInsight<SrvModule>, _Filter extends FilterInstance = DbFilter<SrvModule>, _QueryKey extends string = RootSliceQueryKey<_Filter>>(srv: SrvModule, option: RootSliceOption, sliceBuilder: BuildSlice, ...libSlices: LibSlices): SliceCls<SrvModule, LibSlices extends [
 ] ? Assign<ReturnType<BuildSlice>, RootSliceInfoObj<SrvModule, _Input, _Full, _Light, _Insight, _Filter, _QueryKey>> : Assign<ExtendSliceInfoObj<SrvModule, LibSlices>, Assign<ReturnType<BuildSlice>, RootSliceInfoObj<SrvModule, _Input, _Full, _Light, _Insight, _Filter, _QueryKey>>>>;
 
+/** @internal */
 export declare function sliceEndpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>>(srv: SrvModule, builder: Builder): EndpointCls<SrvModule, ReturnType<Builder>>;
 
+/** @internal */
 export declare const traceAggregator: TraceAggregator;
 
+/** @internal */
 export declare const traceCache: (hit: boolean) => void;
 
+/** @internal */
 export declare const traceDataLoaderBatch: (keyCount: number) => void;
 
 export declare const traceSpan: <T>(name: string, fn: () => Promise<T>) => Promise<T>;

@@ -282,6 +282,7 @@ export function linkClaimed(url: string): boolean {
 let limitOpens = true;
 /** The shell's own counter (akan_native_external_open_allowed), which the page's links use too. */
 let shellLimiter: (() => boolean) | null = null;
+/** @internal */
 export function externalOpenAllowed(now = performance.now()): boolean {
   if (!limitOpens) return true;
   if (shellLimiter) return shellLimiter();

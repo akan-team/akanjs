@@ -13,8 +13,10 @@ import type {
 import { transitionTypes } from "./transitionTypes";
 
 export type DevicePlatform = "ios" | "android" | "web" | (string & {});
+/** @internal */
 export type SafeAreaInsets = { top: number; bottom: number };
 
+/** @internal */
 export interface ResolvePageStateOptions {
   configChain?: PageConfig[];
   path: string;
@@ -39,9 +41,11 @@ export type InsetBreakpoint = "base" | TailwindBreakpoint;
 
 const breakpointRem = Object.fromEntries(insetBreakpoints) as { [name in TailwindBreakpoint]: number };
 
+/** @internal */
 export const breakpointAt = (widthPx: number): InsetBreakpoint =>
   insetBreakpoints.reduce<InsetBreakpoint>((current, [name, rem]) => (widthPx >= rem * 16 ? name : current), "base");
 
+/** @internal */
 export type AkanFrameCssVarName =
   | "--akan-top-safe-area"
   | "--akan-bottom-safe-area"
@@ -56,6 +60,7 @@ export type AkanFrameCssVarName =
   | `--akan-${"top" | "bottom"}-inset-${InsetBreakpoint}`
   | `--akan-${"top" | "bottom"}-inset-visibility-${InsetBreakpoint}`;
 
+/** @internal */
 export type AkanFrameCssVars = CSSProperties & { [name in AkanFrameCssVarName]?: string };
 
 /** The media query Tailwind's `<name>:` variant matches, or with `below` its `max-<name>:` one. */
@@ -92,6 +97,7 @@ const DEFAULT_BOOLEAN_INSET = 48;
 
 const hasOwn = <Key extends PropertyKey>(value: object, key: Key) => Object.hasOwn(value, key);
 
+/** @internal */
 export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
   if (config === undefined) return;
   if (!isRecord(config))
@@ -181,7 +187,7 @@ const isValidInsetValue = (value: unknown): value is NonNullable<PageConfig["top
 
 const isResponsiveInset = (inset: PageConfig["topInset"]): inset is ResponsiveInset => isRecord(inset);
 
-/** The inset at each breakpoint, each one the nearest declared value at or below it. */
+/** @internal The inset at each breakpoint, each one the nearest declared value at or below it. */
 export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in InsetBreakpoint]: number } => {
   const base = isResponsiveInset(inset) ? inset.base : resolveInset(inset);
   const values = { base } as { [bp in InsetBreakpoint]: number };
@@ -193,7 +199,7 @@ export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in Inse
   return values;
 };
 
-/** The inset in force at `width` px, assuming a 16px rem. */
+/** @internal The inset in force at `width` px, assuming a 16px rem. */
 export const insetAt = (inset: PageConfig["topInset"], width?: number): number => {
   if (!isResponsiveInset(inset)) return resolveInset(inset);
   if (width === undefined) return inset.base;
@@ -235,6 +241,7 @@ const validateSafeAreaConfig = (routeKey: string, safeArea?: PageSafeAreaConfig)
   }
 };
 
+/** @internal */
 export const mergePageConfigs = (configChain: PageConfig[] = []): PageConfig => {
   const merged: PageConfig = {};
   for (const config of configChain) {
@@ -251,6 +258,7 @@ export const mergePageConfigs = (configChain: PageConfig[] = []): PageConfig => 
   return merged;
 };
 
+/** @internal */
 export const getExplicitPageConfigKeys = (
   configChain: PageConfig[] = [],
 ): Partial<Record<keyof PageConfig, boolean>> => {
@@ -265,6 +273,7 @@ export const getExplicitPageConfigKeys = (
 
 //? Not in `csrTypes.ts`: under `react-server`, `react` exports no `createContext` or hooks, so the RSC worker (via
 //? `routeTreeBuilder.ts`) needs this react-free half of the page frame contract.
+/** @internal */
 export const defaultPageState: PageState = {
   transition: "none",
   topSafeArea: 0,
@@ -278,6 +287,7 @@ export const defaultPageState: PageState = {
   bottomSafeAreaColor: "var(--color-background, Canvas)",
 };
 
+/** @internal */
 export const resolvePageState = ({
   configChain = [],
   path,
@@ -421,6 +431,7 @@ const maxInsets = (a: SafeAreaInsets, b?: SafeAreaInsets): SafeAreaInsets => ({
   bottom: Math.max(a.bottom, b?.bottom ?? 0),
 });
 
+/** @internal */
 export const readCssSafeAreaInsets = (): SafeAreaInsets => {
   if (typeof window === "undefined") return { top: 0, bottom: 0 };
   const style = window.getComputedStyle?.(document.documentElement);

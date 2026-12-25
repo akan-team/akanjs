@@ -22,6 +22,7 @@ type RunTurn = (onDelta: (delta: string) => void, signal: AbortSignal) => Promis
 
 // use-agentic WIRE.md: one RunnerEvent JSON per SSE `data:` line, ending with `done`. The signal layer passes a raw
 // `Response` through untouched, which is what lets one mutation serve both shapes.
+/** @internal */
 export class AgentTurnStream {
   static #logger = new Logger("AgentTurnStream");
 

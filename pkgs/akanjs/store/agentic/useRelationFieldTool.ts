@@ -6,6 +6,7 @@ import { actionTagOf } from "../actionTag";
 import { useEffect, useRef } from "../hooks";
 import { mountFieldTools } from "./fieldTools";
 
+/** @internal */
 export interface RelationFieldSource<T extends { id: string }> {
   /** Read live from the store rather than closed over: `load` below changes the list mid-call. */
   read: () => DataList<T>;
@@ -14,7 +15,7 @@ export interface RelationFieldSource<T extends { id: string }> {
   disabled?: boolean;
 }
 
-/** A relation picker's two tools: list the pickable documents (loading them first), then set by id. */
+/** @internal A relation picker's two tools: list the pickable documents (loading them first), then set by id. */
 export const useRelationFieldTool = <T extends { id: string }>(
   onChange: unknown,
   { read, load, label, disabled }: RelationFieldSource<T>,

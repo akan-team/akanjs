@@ -10,6 +10,7 @@ type RedrawScope = NonNullable<RefreshOptions["scope"]>;
 //* where a variant would only hide one. A browser asks its own media queries. A server render cannot: it reads the
 //* name the browser left in a cookie when a route drawn by width was last on screen, and before any was, takes a
 //* phone for a mobile user agent and a laptop for any other. `BreakpointWatch` has a wrong guess drawn again.
+/** @internal */
 export class ScreenBreakpoint {
   static readonly cookie = "akan-breakpoint";
   static readonly names: readonly InsetBreakpoint[] = ["base", ...insetBreakpoints.map(([name]) => name)];

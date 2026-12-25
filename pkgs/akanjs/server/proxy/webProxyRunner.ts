@@ -13,6 +13,7 @@ import {
   type WebProxyRunResult,
 } from "./types";
 
+/** @internal */
 export const copyBunRequestFields = (target: Request, source: Request): Request => {
   SignalContext.carryClientIp(target, source);
   HttpPeer.carry(target, source);
@@ -28,6 +29,7 @@ export const copyBunRequestFields = (target: Request, source: Request): Request 
   return target;
 };
 
+/** @internal */
 export class WebProxyRunner {
   readonly #proxies: Array<{ proxy: WebProxy; matcher?: WebProxyMatcher }>;
 

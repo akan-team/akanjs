@@ -973,6 +973,27 @@ akan agent install`}
               descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
               items={defaultRows}
             />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Names marked @internal", ko: "@internal로 표시한 이름" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>akanjs</code> also exports names only the framework itself needs. Your editor now shows{" "}
+                    <code>@internal</code> when you point at one. They still work, but a patch may change one and a
+                    major may drop it. If your app needs one, open an issue, so that it gets a page instead.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>akanjs</code>는 프레임워크 자신만 쓰는 이름도 export합니다. 이제 에디터에서 그런 이름에
+                    마우스를 올리면 <code>@internal</code>이 보입니다. 지금도 동작하지만, 패치에서 바뀌거나 메이저에서
+                    없어질 수 있습니다. 앱에 꼭 필요하다면 이슈로 알려 주세요. 문서를 갖춘 이름으로 만들겠습니다.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

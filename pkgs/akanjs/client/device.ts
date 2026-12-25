@@ -22,12 +22,14 @@ type DebugPayload = Record<string, unknown>;
 
 const globalWithProcess = globalThis as typeof globalThis & { process?: ProcessEnvLike };
 
-/** Whether the shell left the keyboard to the page; an older shell still pans to the field, so the page must not. */
+/** @internal Whether the shell left the keyboard to the page; an older shell still pans to the field, so the page must not. */
 export const isPageKeyboardAvoidance = () => shellBoot()?.keyboardAvoidance === "page";
 
 //? UIKit moves the keyboard on its private curve 7; this is the cubic-bezier it is usually fitted with.
+/** @internal */
 export const IOS_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.38, 0.7, 0.125, 1)";
 //? Android's InsetsController moves the IME on PathInterpolator(0.2, 0, 0, 1) once the app watches the animation.
+/** @internal */
 export const ANDROID_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 export const nativeKeyboardEasing = () =>
   shellBoot()?.platform === "android" ? ANDROID_KEYBOARD_ANIMATION_EASING : IOS_KEYBOARD_ANIMATION_EASING;
@@ -61,6 +63,7 @@ const frameDebugMode = (): "console" | "memory" | null => {
   return flag === "1" ? "console" : flag === "memory" ? "memory" : null;
 };
 
+/** @internal */
 export function debugFrame(event: string, payload: DebugPayload = {}) {
   const mode = frameDebugMode();
   if (!mode) return;
@@ -103,6 +106,7 @@ const getRenderMode = () => globalWithProcess.process?.env?.AKAN_PUBLIC_RENDER_E
 
 const getBrowserLanguage = () => globalThis.navigator?.language?.split("-")[0] ?? "en";
 
+/** @internal */
 export const isNativeTarget = () => {
   if (typeof window === "undefined") return false;
   return Boolean(window.__AKAN_MOBILE_TARGET__);

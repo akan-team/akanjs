@@ -6,6 +6,7 @@ import { SignalDeclarationError } from "./signalDeclarationError";
 import type { EndpointErrors } from "./types";
 
 // What an endpoint's `errors` declaration promises, checked where it is declared and where it is broken.
+/** @internal */
 export class EndpointErrorContract {
   static readonly #warned = new Set<string>();
 

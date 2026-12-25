@@ -25,7 +25,7 @@ export type RouteArgsShape = Record<string, unknown>;
 export type RouteKind = "page" | "layout" | "rootLayout";
 /** Interned: a definition built inside the pages bundle must be recognised by a loader bundled apart from it. */
 export const routeDefinitionMarker = Symbol.for("akan.routeDefinition");
-/** Interned like the marker: the delay of `.loading(…, { atPress })` rides on the module's `Loading`. */
+/** @internal Interned like the marker: the delay of `.loading(…, { atPress })` rides on the module's `Loading`. */
 export const routeLoadingAtPressMarker = Symbol.for("akan.routeLoadingAtPress");
 
 export interface RouteLoadingOption {

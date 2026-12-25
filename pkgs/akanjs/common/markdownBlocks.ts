@@ -1,5 +1,6 @@
 import { MarkdownTable, type TableBlock } from "./markdownTable";
 
+/** @internal */
 export interface MarkdownItem {
   depth: number;
   ordered: boolean;
@@ -7,6 +8,7 @@ export interface MarkdownItem {
   text: string;
 }
 
+/** @internal */
 export type MarkdownBlock =
   | { kind: "code"; lang?: string; text: string }
   | { kind: "heading"; level: number; text: string }
@@ -24,6 +26,7 @@ const bullet = /^(\s*)[-*+]\s+(.*)$/;
 const ordered = /^(\s*)(\d{1,9})[.)]\s+(.*)$/;
 const lazyLine = /^\s+\S/;
 
+/** @internal */
 export class MarkdownBlocks {
   static of(source: string): MarkdownBlock[] {
     return new MarkdownBlocks(source).#run();

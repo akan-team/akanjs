@@ -3,6 +3,7 @@ import { plainFieldsOf } from "akanjs/common";
 import type { CacheAdaptor } from "./predefinedAdaptor/cache.adaptor";
 
 // A random per-endpoint token, replaced on invalidation and never reused, so a lost generation revives no entries.
+/** @internal */
 export class EndpointCacheKeys {
   static readonly topic = "cache";
   static readonly generationTtlMs = 86_400_000;

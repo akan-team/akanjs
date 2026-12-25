@@ -5,6 +5,7 @@ import { MigrationError } from "./migrationError";
  * One run at a time across every replica and channel: a lease in `_akan_meta` holding its holder's token, `updatedAt`
  * the epoch ms it was last renewed at. A holder that dies is replaced once the lease is `ttlMs` old; a live one renews
  * well inside that, and every renewal names its token, so a holder that was replaced finds out on its next one.
+ * @internal
  */
 export class MigrationLock {
   static readonly key = "migration:lock";
