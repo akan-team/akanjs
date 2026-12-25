@@ -8,6 +8,8 @@ export type SnapshotRestoreErrorCode =
   | "fileMissing"
   | "checksumMismatch"
   | "integrityFailed"
+  | "wrongKey"
+  | "noRoom"
   | "newerRelease";
 
 export class SnapshotRestoreError extends AkanError<SnapshotRestoreErrorCode> {}

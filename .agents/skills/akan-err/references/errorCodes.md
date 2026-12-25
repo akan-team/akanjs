@@ -33,7 +33,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `browserScriptBuildFailed` | 500 | `BrowserScriptError` | no | yes | `server/hmr/browserScriptError.ts` |
 | `builderUnavailable`, `fileGrantUnavailable`, `postgresLost`, `postgresSilent`, `postgresStalled`, `secretStoreUnavailable` | 503 | `AkanError` | no | yes | `base/akanError.ts` |
 | `bytesThroughAny`, `invalidStream`, `noHandler`, `notRegistered`, `undefinedReturn`, `wrongTransport` | 500 | `SignalContractError` | no | yes | `signal/signalContractError.ts` |
-| `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `newerRelease`, `noRestoreTarget`, `plaintextManifest` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
+| `checksumMismatch`, `encryptedFile`, `fileMissing`, `integrityFailed`, `invalidManifest`, `newerRelease`, `noRestoreTarget`, `noRoom`, `plaintextManifest`, `wrongKey` | 500 | `SnapshotRestoreError` | no | yes | `server/ops/snapshotRestoreError.ts` |
 | `clientOnly`, `deviceNotLoaded`, `dictionaryLate`, `dictionaryNotFound`, `nonErrorRefusal`, `offsiteRefused`, `routerNotInitialized`, `runtimeNotRegistered` | 500 | `ClientRuntimeError` | no | yes | `client/clientRuntimeError.ts` |
 | `conflict` | 409 | `Exception.Conflict` | yes | no | `signal/exception.ts` |
 | `databaseDamaged`, `invalidConfig`, `noSpace`, `notProven`, `runFailed`, `targetFailed`, `targetRefused`, `unsupportedDatabaseMode` | 500 | `BackupError` | no | yes | `server/ops/backupError.ts` |
