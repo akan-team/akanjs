@@ -55,6 +55,11 @@ export class SqlitePlans implements StatementPlanner {
     return this.#models.has(table);
   }
 
+  holdsFields(table: string, paths: readonly string[]) {
+    const indexes = this.#models.get(table)?.schema?.indexes ?? [];
+    return indexes.some(({ fields, where }) => !where && paths.every((path) => path in fields));
+  }
+
   async readsIndexOnly(sql: string): Promise<boolean> {
     return await this.#judge("reads", sql, (step) => step.includes("USING COVERING INDEX"));
   }

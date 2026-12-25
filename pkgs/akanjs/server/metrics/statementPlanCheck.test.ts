@@ -264,6 +264,39 @@ describe("dev query-plan check", () => {
       }
     });
 
+  test("names the index that would hold a slow sum, until it is declared", async () => {
+    const line = "schema.index({ removedAt: 1, ownerId: 1, title: 1, score: 1 });";
+    const heldBy = async (schema: DocumentSchema, thresholdMs: number) => {
+      const { driver, store } = await openStatementModel("sqlite", StatementPlanCheck.minRows + 200, schema);
+      try {
+        records.length = 0;
+        statementMetrics.reset();
+        statementMetrics.slowLog.thresholdMs = thresholdMs;
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoScores", async () => {
+          for (let idx = 0; idx < 2; idx++)
+            await store.sum("score", { title: q.ne("memo 3"), ownerId: `u${idx}`, createdAt: q.gte(0) });
+          await store.sum("score", { title: q.ne("memo 3"), ownerId: "u1" });
+          await store.sum("score", { tags: "t1", ownerId: "u1" });
+        });
+        return records.map(({ message }) => message);
+      } finally {
+        statementMetrics.slowLog.thresholdMs = Number.POSITIVE_INFINITY;
+        await driver.close();
+      }
+    };
+    const byOwner = () => sorted().index({ removedAt: 1, ownerId: 1 });
+    const slow = await heldBy(byOwner(), 0);
+    expect(slow.map((message) => /schema\.index\([^;]+;/.exec(message)?.[0])).toEqual([
+      "schema.index({ removedAt: 1, ownerId: 1, title: 1, createdAt: 1, score: 1 });",
+      line,
+    ]);
+    expect(slow[1]).toContain('opens the documents of "statMemo" to add up score:');
+    expect(await heldBy(byOwner(), Number.POSITIVE_INFINITY)).toEqual([]);
+    const held = byOwner().index({ removedAt: 1, ownerId: 1, title: 1, createdAt: 1, score: 1 });
+    expect(await heldBy(held, 0)).toEqual([]);
+  });
+
   for (const kind of ConformanceEnv.sqlDrivers("partial index plans"))
     test(`names the ${kind} indexes that hold only some rows`, async () => {
       const unowned = q.empty("ownerId");

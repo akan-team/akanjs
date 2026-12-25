@@ -1324,16 +1324,16 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
               {l.trans({
                 en: (
                   <span>
-                    A missing filter index is reported at any table size; a full scan or sort only from 1,000 rows.
-                    Inserts, a <code>count</code> with no filter and migrations are skipped. List a deliberate one in{" "}
-                    <code>AKAN_QUERY_PLAN_IGNORE</code>.
+                    A missing filter index is reported at any table size, a full scan or sort only from 1,000 rows, and
+                    on SQLite the index that would hold a sum once that sum is slow. Inserts, a <code>count</code> with
+                    no filter and migrations are skipped. List a deliberate one in <code>AKAN_QUERY_PLAN_IGNORE</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    필터 인덱스 누락은 테이블 크기와 상관없이, 전체 스캔과 정렬은 1,000행부터 알립니다. insert, 필터
-                    없는 <code>count</code>, migration은 건너뜁니다. 의도한 문은 <code>AKAN_QUERY_PLAN_IGNORE</code>에
-                    적습니다.
+                    필터 인덱스 누락은 테이블 크기와 상관없이, 전체 스캔과 정렬은 1,000행부터 알립니다. SQLite에서는
+                    합계가 느릴 때 그 합계에 필요한 인덱스도 알립니다. insert, 필터 없는 <code>count</code>, migration은
+                    건너뜁니다. 의도한 문은 <code>AKAN_QUERY_PLAN_IGNORE</code>에 적습니다.
                   </span>
                 ),
               })}

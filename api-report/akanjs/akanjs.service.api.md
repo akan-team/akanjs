@@ -3179,7 +3179,6 @@ declare class QueryCompiler {
         unindexed?: ReadonlySet<string>;
     }): CompiledQuery;
     orderBy(sort?: Record<string, -1 | 1>): string;
-    indexOrder(paths: string[]): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
     propsOf(path: string): FieldProps | undefined;
