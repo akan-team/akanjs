@@ -381,7 +381,7 @@ const nativeFields = [
     key: "android.targetSdk",
     type: "36 | 37",
     default: "36",
-    en: "The Android version whose rules the app follows. Keep 36 if a page calls a server on the local network, or if the app reads all contacts.",
+    en: "The Android version whose rules the app follows. Keep 36 to call a server on the local network or read all contacts.",
     ko: "앱이 따르는 Android 버전의 규칙입니다. 로컬 네트워크의 서버를 부르거나 연락처 전체를 읽는 앱은 36으로 둡니다.",
   },
   {
