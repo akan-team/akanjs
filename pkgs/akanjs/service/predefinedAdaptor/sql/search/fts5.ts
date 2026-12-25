@@ -29,7 +29,11 @@ const MAX_SCOPE_TESTS = 8;
 /** The SQLite index: an fts5 table with `search_doc` as its external content. */
 export class Fts5SearchEngine implements SearchEngine {
   readonly backfillLock = "";
-  readonly rowSize = `length("_doc")`;
+  readonly unindexed = "+";
+  //? `length` loads each text to count it: 200 long ones take 70 ms. `octet_length` reads the head of the row alone, but
+  //? came with SQLite 3.43, and on macOS Bun takes the SQLite of the system.
+  rowSize = `length("_doc")`;
+  sizesAtOnce = 200;
   //? A process that waits in SQLite's own `busy_timeout`, as one of 4.0.0 does, looks every 100 ms.
   readonly backfillRestMs = 100;
   readonly merges = true;
@@ -78,6 +82,10 @@ export class Fts5SearchEngine implements SearchEngine {
         UNIQUE("ref", "refId")
       )`,
     );
+    if (await this.#hasFunction("octet_length")) {
+      this.rowSize = `octet_length("_doc")`;
+      this.sizesAtOnce = 5000;
+    }
     // A matching hash is no proof the table exists: a boot that failed on the create keeps the previous hash.
     if (current && (await this.#ftsExists())) {
       await this.#ensureMirrorTriggers();
@@ -113,11 +121,20 @@ export class Fts5SearchEngine implements SearchEngine {
 
   async indexRows(ref: string, after: string, upTo: string | null) {
     const cols = FTS_COLUMNS.map(quoteIdent).join(", ");
-    await this.#owner.getConnection().execute(
-      `INSERT INTO ${quoteIdent(FTS_TABLE)}(rowid, ${cols}) SELECT "fid", ${cols} FROM ${quoteIdent(DOC_TABLE)}
-       WHERE "ref" = ? AND "refId" > ? ${upTo === null ? "" : `AND "refId" <= ?`} AND NOT ${Fts5SearchEngine.#isIndexed(quoteIdent(DOC_TABLE))}`,
-      upTo === null ? [ref, after] : [ref, after, upTo],
-    );
+    try {
+      await this.#owner.getConnection().execute(
+        `INSERT INTO ${quoteIdent(FTS_TABLE)}(rowid, ${cols}) SELECT "fid", ${cols} FROM ${quoteIdent(DOC_TABLE)}
+         WHERE "ref" = ? AND "refId" > ? ${upTo === null ? "" : `AND "refId" <= ?`} AND NOT ${Fts5SearchEngine.#isIndexed(quoteIdent(DOC_TABLE))}`,
+        upTo === null ? [ref, after] : [ref, after, upTo],
+      );
+    } catch (error) {
+      //? An earlier release that starts meanwhile puts its own index there, whole and with triggers that keep it so.
+      if (await this.holdsScope()) throw error;
+    }
+  }
+
+  async holdsScope() {
+    return !(await this.#missingFtsColumns()).length;
   }
 
   columns(
@@ -307,6 +324,13 @@ export class Fts5SearchEngine implements SearchEngine {
   async #dropMirrorTriggers() {
     const conn = this.#owner.getConnection();
     for (const [name] of this.#mirrorTriggers()) await conn.execute(`DROP TRIGGER IF EXISTS ${quoteIdent(name)}`);
+  }
+
+  async #hasFunction(name: string) {
+    return !!(await this.#owner
+      .getConnection()
+      .prepare(`SELECT 1 FROM pragma_function_list WHERE "name" = ?`)
+      .get(name));
   }
 
   async #ftsExists() {

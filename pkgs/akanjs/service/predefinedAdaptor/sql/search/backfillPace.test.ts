@@ -43,8 +43,8 @@ test("rests once the steps since the last rest took long enough to be waited for
 test("reads the sizes of not many more rows than it takes", () => {
   const pace = new BackfillPace(100);
   expect(pace.page).toBe(4);
-  stepsOf(pace, Array<number>(5000).fill(100), 0.05);
-  expect(pace.page).toBe(200);
+  const steps = stepsOf(pace, Array<number>(5000).fill(100), 0.05);
+  expect(pace.page).toBe(2 * (steps.at(-1)?.rows ?? 0));
   pace.took(60, [9 * mb]);
   expect(pace.page).toBe(4);
 });

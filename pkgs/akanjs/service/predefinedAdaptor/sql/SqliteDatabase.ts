@@ -9,7 +9,7 @@ import { adapt } from "../../adapt";
 import { LoopTurn } from "../../loopTurn";
 import { DirectoryNotWritableError } from "../directoryNotWritableError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
-import { OPTIMIZE_CRON, OPTIMIZE_CRON_KEY, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchIndex } from "../searchIndex";
+import { OPTIMIZE_CRON, OPTIMIZE_CRON_KEY, SearchIndex } from "../searchIndex";
 import { defaultSqliteFile } from "../sqlitePath";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentStores } from "./DocumentStores";
@@ -119,8 +119,7 @@ export class SqliteDatabase
       },
       { wake: false },
     );
-    this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
-      await this.#searchIndex.retryPending();
+    this.scheduler.registerInterval(SqliteStatistics.intervalKey, SqliteStatistics.intervalMs, async () => {
       await this.#gather(await this.#readInTurn((db) => this.#statistics.filledOf(db)));
     });
   }
@@ -158,7 +157,7 @@ export class SqliteDatabase
 
   override async onDestroy() {
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
-    this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
+    this.scheduler.unregisterInterval(SqliteStatistics.intervalKey);
     await this.#insights.stop();
     await this.#searchIndex?.close();
     await this.#stores.settle();

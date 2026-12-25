@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { Logger } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
@@ -27,17 +28,18 @@ const SCHEMA_META_KEY = "search:schema";
 const DISABLED_META_KEY = "search:disabled";
 const REF_META_PREFIX = "search:ref:";
 const LOCK_META_PREFIX = "search:lock:";
-// A crashed process's claim is reclaimed after this; a live backfill renews its own.
-const LOCK_TTL_MS = 10 * 60 * 1000;
+// The claim of a process that died counts for this long; a live backfill renews its own after every step.
+const CLAIM_TTL_MS = 30_000;
+const LOOK_MS = 3000;
+const RETRY_MS = 60_000;
+// One long statement, in which nothing is renewed.
+const OPTIMIZE_TTL_MS = 10 * 60_000;
 const ANALYZED_ROWS = 5000;
 const START_WAIT_MS = 3000;
 const OPTIMIZE_LOCK_REF = "__optimize";
 export const OPTIMIZE_CRON_KEY = "searchIndexOptimize";
 // Off-peak and not on the hour, so it does not pile onto every other cron in the fleet.
 export const OPTIMIZE_CRON = "17 4 * * *";
-export const RETRY_INTERVAL_KEY = "searchIndexRetry";
-// Inside `LOCK_TTL_MS`, so a ref another process rebuilt returns within minutes, not at the next boot.
-export const RETRY_INTERVAL_MS = 60_000;
 // Positional over `searchColumns`; `filter` weighs 0 — matchable, but never outranking a real title hit.
 export const DEFAULT_SEARCH_WEIGHTS = [10, 1, 3, 0];
 // Each term is bound once per searched column (twice under a Postgres trigram), so the typed text sizes the statement.
@@ -52,6 +54,8 @@ export interface SearchIndexOptions {
   /** What the backfills of one database may keep a start waiting, together. */
   startWaitMs?: number;
 }
+
+type SearchedModel = [ConstantModel, DatabaseModel];
 
 interface RefPlan {
   ref: string;
@@ -82,8 +86,10 @@ export class SearchIndex {
   readonly #maxLength: number;
   readonly #logger = new Logger("SearchIndex");
   readonly #claims = new Map<string, string>();
-  // Refs another process held at boot: not waited on, but retried, since nothing else would return to them.
-  readonly #pending = new Map<string, [ConstantModel, DatabaseModel]>();
+  // Refs another process holds, or whose backfill failed: nothing else would return to them.
+  readonly #pending = new Map<string, { model: SearchedModel; notBefore: number }>();
+  readonly #outsideTransactions = AsyncLocalStorage.snapshot();
+  #watch: Promise<void> | null = null;
   readonly #scopePaths = new Map<string, readonly string[]>();
   // Only a mirror this process saw whole may be read by scope: a row not yet rewritten names none.
   readonly #scoped = new Map<string, string | undefined>();
@@ -157,38 +163,37 @@ export class SearchIndex {
   async ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]) {
     if (scopePaths) this.#scopePaths.set(database.refName, scopePaths);
     const plan = await this.#planOf(constant, database);
-    if (!plan || (await this.#isWritten(plan))) return this.#note(database.refName, true);
-    const written = this.#write(plan, constant, database);
+    if (!plan || (await this.#isWritten(plan))) return await this.#note(database.refName, true);
+    const written = this.#write(plan, [constant, database]);
     //? In a transaction the caller's own table may not be there for anyone else yet, and nothing outlasts it.
     if (this.#owner.transactionKey?.()) return await written;
     const inTime = await Promise.race([written, this.#startWaited.promise]);
-    return inTime ?? this.#goOnWithout(plan.ref, written, () => this.#pending.set(plan.ref, [constant, database]));
+    return inTime ?? this.#goOnWithout([constant, database], written);
   }
 
   /** `ensureRef` for a caller that waits for all of it. */
   async #ensureWhole(constant: ConstantModel, database: DatabaseModel) {
     const plan = await this.#planOf(constant, database);
-    if (!plan || (await this.#isWritten(plan))) return this.#note(database.refName, true);
-    return await this.#write(plan, constant, database);
+    if (!plan || (await this.#isWritten(plan))) return await this.#note(database.refName, true);
+    return await this.#write(plan, [constant, database]);
   }
 
-  #note(ref: string, current: boolean) {
-    if (current) this.#scoped.set(ref, this.#owner.searchLayout?.(ref));
+  async #note(ref: string, current: boolean) {
+    const layout = this.#owner.searchLayout?.(ref);
+    if (current && (await this.#engine.holdsScope())) this.#scoped.set(ref, layout);
     else this.#scoped.delete(ref);
-    if (current) this.#pending.delete(ref);
+    if (current && this.#pending.delete(ref)) this.#logger.info(`Search index for ${ref} is current again`);
     return current;
   }
 
-  #goOnWithout(ref: string, written: Promise<boolean>, retryLater: () => void) {
+  #goOnWithout(model: SearchedModel, written: Promise<boolean>) {
+    const ref = model[1].refName;
     if (!this.#behindStart.size)
       this.#logger.info("Search indexes are written on behind the start; until that is done a search finds less");
     this.#behindStart.add(ref);
     void written
       .catch((error: unknown) => {
-        retryLater();
-        this.#logger.warn(
-          `Writing the search index of ${ref} stopped and is tried again: ${error instanceof Error ? error.message : error}`,
-        );
+        this.#failed(model, error);
       })
       .then(() => {
         this.#behindStart.delete(ref);
@@ -220,16 +225,17 @@ export class SearchIndex {
     return isWritten && (await this.#engine.holdsModelTriggers(ref, triggers));
   }
 
-  async #write(plan: RefPlan, constant: ConstantModel, database: DatabaseModel) {
+  async #write(plan: RefPlan, model: SearchedModel) {
     return await this.#inTurn(async () => {
-      if (await this.#isWritten(plan)) return this.#note(plan.ref, true);
+      if (await this.#isWritten(plan)) return await this.#note(plan.ref, true);
       if (this.#isClosed) return false;
       const { ref, columns, triggers, hash } = plan;
-      this.#note(ref, false);
-      if (!(await this.#claimLock(ref))) {
-        // The claim holder rebuilds the whole table, so the triggers stay; `retryPending` returns once it clears.
-        this.#pending.set(ref, [constant, database]);
+      await this.#note(ref, false);
+      //? A backfill that stopped at a locked database could not give its claim back either.
+      if (!(await this.#renewLock(ref)) && !(await this.#claimLock(ref))) {
+        // The claim holder rebuilds the whole table, so the triggers stay.
         this.#logger.warn(`Search index for ${ref} is held by another process; will retry`);
+        this.#putOff(model);
         return false;
       }
       try {
@@ -241,8 +247,8 @@ export class SearchIndex {
         );
         // Only a completed pass writes the hash, or a half-written mirror stays wrong until the descriptor changes.
         if (reconciled) await this.#owner.setMeta(`${REF_META_PREFIX}${ref}`, hash);
-        else this.#pending.set(ref, [constant, database]);
-        return this.#note(ref, reconciled);
+        else this.#putOff(model);
+        return await this.#note(ref, reconciled);
       } finally {
         await this.#releaseLock(ref);
       }
@@ -256,7 +262,7 @@ export class SearchIndex {
       const from = performance.now();
       const timer = setTimeout(() => this.#startWaited.resolve(null), Math.max(0, this.#startWaitMs));
       try {
-        return await write();
+        return await this.#patiently(write);
       } finally {
         clearTimeout(timer);
         this.#startWaitMs -= performance.now() - from;
@@ -266,35 +272,76 @@ export class SearchIndex {
     return await turn;
   }
 
+  /** Outwaits what another process writes as a start does, until this server is closed. */
+  async #patiently(write: () => Promise<boolean>) {
+    const written = Promise.withResolvers<boolean>();
+    const run = async () => {
+      write().then(written.resolve, written.reject);
+      await Promise.race([written.promise.catch(() => false), this.#closed.promise]);
+    };
+    await (this.#owner.preparing?.(run) ?? run());
+    return await written.promise;
+  }
+
   /** Stops a backfill after its step; the next start goes on with it. Call before closing the database. */
   async close() {
     this.#isClosed = true;
     this.#closed.resolve();
     await this.#lane;
+    await this.#watch;
   }
 
-  /** Returns how many held refs are still outstanding. */
+  /** Returns how many refs are still outstanding. */
   async retryPending() {
-    for (const [ref, [constant, database]] of [...this.#pending]) {
-      if (await this.#ensureWhole(constant, database)) this.#logger.info(`Search index for ${ref} is current again`);
-    }
+    for (const { model } of [...this.#pending.values()]) await this.#ensureWhole(...model);
     return this.#pending.size;
+  }
+
+  /** Has a ref written later: once the claim another process holds on it ends, or a while after a failure. */
+  #putOff(model: SearchedModel, waitMs = 0) {
+    this.#pending.set(model[1].refName, { model, notBefore: performance.now() + waitMs });
+    if (!this.#isClosed) this.#watch ??= this.#outsideTransactions(() => this.#watchPending());
+  }
+
+  //? Not by the scheduler: of the processes that share a cache it gives an interval to one, and each has refs of its own.
+  async #watchPending() {
+    while (this.#pending.size && !this.#isClosed) {
+      await Promise.race([Bun.sleep(LOOK_MS), this.#closed.promise]);
+      for (const [ref, { model, notBefore }] of [...this.#pending]) {
+        if (this.#isClosed) break;
+        if (performance.now() < notBefore) continue;
+        try {
+          if (!(await this.#isClaimedElsewhere(ref))) await this.#ensureWhole(...model);
+        } catch (error) {
+          this.#failed(model, error);
+        }
+      }
+    }
+    this.#watch = null;
+  }
+
+  #failed(model: SearchedModel, error: unknown) {
+    this.#putOff(model, RETRY_MS);
+    this.#logger.warn(
+      `Writing the search index of ${model[1].refName} stopped and is tried again: ${error instanceof Error ? error.message : error}`,
+    );
   }
 
   /**
    * Writes every live row over what the mirror holds and takes out what no longer belongs, a stretch of ids at a time,
    * so a search finds the rows all the while and no write waits for more than a stretch. A row that reads as before is
-   * left alone. `onChunk` reports whether this process still holds the claim; returns whether the whole table was
+   * left alone. `onStep` reports whether this process still holds the claim; returns whether the whole table was
    * covered.
    */
-  async reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>) {
+  async reconcileRef(ref: string, columns: SearchColumns, onStep?: () => Promise<boolean>) {
     const conn = this.#owner.getConnection();
+    const { unindexed } = this.#engine;
     let cursor = "";
     for (let seen = 0; ;) {
-      const { page } = this.#pace;
+      const page = Math.min(this.#pace.page, this.#engine.sizesAtOnce);
       const rows = await conn
         .prepare(
-          `SELECT "id", ${this.#engine.rowSize} AS "size" FROM ${quoteIdent(ref)} WHERE "removedAt" IS NULL AND "id" > ? ORDER BY "id" LIMIT ${page}`,
+          `SELECT "id", ${this.#engine.rowSize} AS "size" FROM ${quoteIdent(ref)} WHERE ${unindexed}"removedAt" IS NULL AND "id" > ? ORDER BY "id" LIMIT ${page}`,
         )
         .all<{ id: string; size: number }>(cursor);
       const sizes = rows.map(({ size }) => Number(size));
@@ -308,35 +355,37 @@ export class SearchIndex {
         await this.#rest(this.#pace.took(performance.now() - from, sizes.slice(at, next)));
         cursor = upTo ?? cursor;
         at = next;
-        if (this.#isClosed && upTo !== null) return false;
+        if (upTo === null) break;
+        if (this.#isClosed) return false;
+        if (onStep && !(await onStep())) {
+          this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
+          return false;
+        }
       } while (at < rows.length);
       seen += rows.length;
       if (isLast) {
         if (seen >= ANALYZED_ROWS) await this.#engine.analyze?.();
         return true;
       }
-      if (onChunk && !(await onChunk())) {
-        this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
-        return false;
-      }
     }
   }
 
   async #writeStretch(ref: string, columns: SearchColumns, after: string, upTo: string | null) {
     const conn = this.#owner.getConnection();
+    const { unindexed } = this.#engine;
     const isWithin = (id: string) => (upTo === null ? `${id} > ?` : `${id} > ? AND ${id} <= ?`);
     const bounds = upTo === null ? [after] : [after, upTo];
     //? Before the write, not after it: a row that comes back to life meanwhile is put in again by the write.
     await conn.execute(
       `DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ? AND ${isWithin('"refId"')} AND NOT EXISTS (
-         SELECT 1 FROM ${quoteIdent(ref)} AS "live" WHERE "live"."id" = "refId" AND "live"."removedAt" IS NULL)`,
+         SELECT 1 FROM ${quoteIdent(ref)} AS "live" WHERE "live"."id" = "refId" AND ${unindexed}"live"."removedAt" IS NULL)`,
       [ref, ...bounds],
     );
     await conn.execute(
       `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
        SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
        FROM ${quoteIdent(ref)} AS NEW
-       WHERE NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
+       WHERE ${unindexed}NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
        ${SearchMirror.upsertTail(columns)} WHERE ${SearchMirror.outdated(columns)}`,
       bounds,
     );
@@ -352,7 +401,7 @@ export class SearchIndex {
   async optimize() {
     if (!this.#enabled || !this.#engine.merges) return false;
     // The scheduler's lock is per-process, so without a shared claim every process on one database merges at once.
-    if (!(await this.#claimLock(OPTIMIZE_LOCK_REF))) return false;
+    if (!(await this.#claimLock(OPTIMIZE_LOCK_REF, OPTIMIZE_TTL_MS))) return false;
     try {
       await this.#engine.merge();
       return true;
@@ -425,7 +474,7 @@ export class SearchIndex {
    * One conditional upsert, not read-then-write in `transaction()`: its AsyncLocalStorage nesting check would open a
    * second `BEGIN IMMEDIATE` from an unrelated context. The token is epoch ms, past a 32-bit integer.
    */
-  async #claimLock(ref: string) {
+  async #claimLock(ref: string, ttlMs = CLAIM_TTL_MS) {
     const now = Date.now();
     const token = String(now);
     const claimed = await this.#owner
@@ -436,10 +485,15 @@ export class SearchIndex {
          WHERE CAST("_akan_meta"."value" AS BIGINT) < ?
          RETURNING "value"`,
       )
-      .get<{ value: string }>(`${LOCK_META_PREFIX}${ref}`, token, now, token, now, now - LOCK_TTL_MS);
+      .get<{ value: string }>(`${LOCK_META_PREFIX}${ref}`, token, now, token, now, now - ttlMs);
     if (!claimed) return false;
     this.#claims.set(ref, token);
     return true;
+  }
+
+  async #isClaimedElsewhere(ref: string) {
+    const token = await this.#owner.getMeta(`${LOCK_META_PREFIX}${ref}`);
+    return !!token && token !== this.#claims.get(ref) && Number(token) >= Date.now() - CLAIM_TTL_MS;
   }
 
   /** Renew and release match the stored token, or a process stalled past the TTL would steal back a replaced claim. */
@@ -463,9 +517,9 @@ export class SearchIndex {
   async #releaseLock(ref: string) {
     const held = this.#claims.get(ref);
     if (!held) return;
-    this.#claims.delete(ref);
     await this.#owner
       .getConnection()
       .execute(`DELETE FROM "_akan_meta" WHERE "key" = ? AND "value" = ?`, [`${LOCK_META_PREFIX}${ref}`, held]);
+    this.#claims.delete(ref);
   }
 }

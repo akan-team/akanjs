@@ -7,7 +7,7 @@ import type { Sql, TransactionSql } from "postgres";
 import { adapt } from "../../adapt";
 import { InsightQueryError } from "../../insightQueryError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
-import { PostgresSearchEngine, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchIndex } from "../searchIndex";
+import { PostgresSearchEngine, SearchIndex } from "../searchIndex";
 import { PostgresDialect } from "./dialect/postgres";
 import { DocumentStores } from "./DocumentStores";
 import { PostgresAkanClient, type PostgresSessionLink } from "./driver/postgres";
@@ -105,9 +105,6 @@ export class PostgresDatabase
       new PostgresSearchEngine(this, { tokenizer: this.config.search.tokenizer, schema: this.#schema }),
     );
     await this.#searchIndex.ensureSchema();
-    this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
-      await this.#searchIndex.retryPending();
-    });
   }
 
   async #reopenPooled() {
@@ -233,7 +230,6 @@ export class PostgresDatabase
   }
 
   override async onDestroy() {
-    this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
     await this.#searchIndex?.close();
     await this.#stores.settle();
     await this.#client?.close();

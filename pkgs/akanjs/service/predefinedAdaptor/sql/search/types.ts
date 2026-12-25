@@ -19,6 +19,8 @@ export interface SearchIndexOwner {
   transaction?<T>(fn: () => Promise<T>): Promise<T>;
   /** The index and the ref's triggers as the database holds them now; absent where no release's differ from another's. */
   searchLayout?(ref: string): string;
+  /** Runs `run` with the patience of a start for what another process writes. */
+  preparing?<T>(run: () => Promise<T>): Promise<T>;
   /** The open transaction the caller is in. */
   transactionKey?(): object | undefined;
 }
@@ -61,12 +63,21 @@ export interface SearchEngine {
   /** Puts these in the place of what is there. */
   createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
   dropModelTriggers(ref: string): Promise<void>;
+  /** Whether the index in place names the scope of each row; one an earlier release put there does not. */
+  holdsScope(): Promise<boolean>;
   /** Indexes the mirror rows after `after`, up to `upTo` or the end, that `ensureSchema` left out of a new index. */
   indexRows?(ref: string, after: string, upTo: string | null): Promise<void>;
   /** Follows the backfill's `WHERE`. */
   readonly backfillLock: string;
-  /** About how long a model row's text is, read without the text itself where the engine can. */
+  /**
+   * Put before a column in a condition no index is to be read by. SQLite takes an index that leads with `removedAt` for
+   * a stretch of live ids, and reads and sorts every live row for each.
+   */
+  readonly unindexed: string;
+  /** About how long a model row's text is. */
   readonly rowSize: string;
+  /** Of how many rows at most to ask it at once. */
+  readonly sizesAtOnce: number;
   /** How long a backfill leaves the database to others between two steps. */
   readonly backfillRestMs: number;
   /** Whether `merge` folds anything; an index that keeps no segments has nothing to fold on a timer. */
