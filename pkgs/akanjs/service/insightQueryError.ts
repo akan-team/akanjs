@@ -13,8 +13,9 @@ export class InsightQueryError extends AkanError<InsightQueryErrorCode> {
     super(code, message, { statusCode: InsightQueryError.#statuses[code], cause: options?.cause });
   }
 
-  //? Security: a refusal and a timeout are fixed sentences or name only the author's own keywords and columns, never the
-  //? driver's text, so they go out whole; an unavailable connection names roles and settings, so it goes out as its code.
+  //? Security: a refusal and a timeout are fixed sentences or name only the author's own keywords and columns, so they
+  //? go out whole. SQLite's text may be part of one, as its process reaches nothing the query may not read; the text of
+  //? the Postgres driver stays the cause. An unavailable connection names roles and settings, so it goes out as its code.
   override get forwarded() {
     return this.code !== "insightUnavailable";
   }
