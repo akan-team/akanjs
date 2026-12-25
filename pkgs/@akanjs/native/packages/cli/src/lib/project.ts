@@ -13,6 +13,7 @@ import { type DesktopServerConfig, validateDesktopServer } from "./desktop-serve
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
+import { incomingConfigProblems } from "./incoming.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
@@ -698,6 +699,7 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]): void {
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets));
+  problems.push(...incomingConfigProblems(raw.incoming));
   for (const domain of raw.deepLinks?.domains ?? []) {
     const host = typeof domain === "string" ? domain : domain?.host;
     if (typeof host !== "string" || !HOST.test(host))

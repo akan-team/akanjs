@@ -136,7 +136,7 @@ function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services:
   const res = join(gen, "res");
   rmSync(res, { recursive: true, force: true });
   const { icon } = writeAndroidRes(res, config);
-  const resourceXml = writePluginResources({ res, kotlin: join(gen, "kotlin"), dev: ctx.dev, config, plugins });
+  const fromPlugins = writePluginResources({ res, kotlin: join(gen, "kotlin"), dev: ctx.dev, config, plugins });
   // O6-2: the Firebase project's values, for the push plugin's FCM module.
   if (config.android?.googleServices) {
     const googleServices = resolve(project.appDir, config.android.googleServices);
@@ -172,7 +172,7 @@ function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services:
   const applicationXml = [
     ...plugins.flatMap(({ native }) => (native.applicationXml ? [native.applicationXml] : [])),
     ...pushXml,
-    ...resourceXml,
+    ...fromPlugins.application,
     ...(appNative.application ?? []),
   ];
   const manifestXml = [
@@ -193,7 +193,7 @@ function writeGeneratedSources(b: AndroidBuild): { bindings: string[]; services:
       [...applicationXml, ...(libraryManifest?.applicationXml ?? [])],
       [...manifestXml, ...(libraryManifest?.manifestXml ?? [])],
       icon,
-      appNative.activity ?? [],
+      [...fromPlugins.activity, ...(appNative.activity ?? [])],
       libraryManifest?.applicationAttrs ?? [],
     ),
   );

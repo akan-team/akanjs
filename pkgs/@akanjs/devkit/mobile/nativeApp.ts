@@ -759,6 +759,7 @@ export class NativeApp {
     params.set("akanMobileLang", "device");
     if (basePath) params.set("akanMobileBasePath", basePath);
     if (indexPath) params.set("akanMobileIndexPath", indexPath);
+    if (this.target.config.incoming) params.set("akanMobileIncomingPage", this.target.config.incoming.page);
     const home = [lang, basePath, indexPathname]
       .flatMap((part) => (part ?? "").split("/"))
       .filter((segment) => segment.length > 0);

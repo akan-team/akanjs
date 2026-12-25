@@ -276,6 +276,8 @@ Browsers offer installation only on HTTPS or localhost. Chrome DevTools → Appl
 
 Read next
 
+- Receiving Shares — The installed app in the share sheet of Chrome and Edge, with shareTarget().
+
 - Root Layout Stages — Every stage only the root layout takes, next to `.manifest()`.
 
 - Base Paths — How one app serves several services under separate page folders.
