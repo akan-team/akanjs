@@ -24,6 +24,7 @@ import { serve } from "../serve";
 import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
 import { PreparedStatements } from "./sql/PreparedStatements";
+import { queryPlanOf, sentQueries } from "./sql/sentStatements.fixture";
 import { descriptorHash } from "./sql/values";
 
 // Every case states the SQLite answer, the contract live sync's in-memory evaluator is pinned to. A known divergence is
@@ -2443,6 +2444,33 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(await store.purgeManyByQuery({ status: "old" })).toBe(2_500);
       }
       expect(remaining).toContain(1_500);
+    });
+
+    test("a purge looks for its rows once for many batches, and deletes them by their ids", async () => {
+      await store.importRows(oldRows(2_500));
+      const sent = await sentQueries(driver, async () => {
+        expect(await store.purgeManyByQuery({ status: "old" })).toBe(2_500);
+      });
+      expect(sent.map(({ sql }) => sql.split(" ")[0])).toEqual(["SELECT", "DELETE", "DELETE", "DELETE"]);
+      if (!onPostgres)
+        expect(await queryPlanOf(driver, sent[1])).toStartWith("SEARCH dialectConf USING INDEX sqlite_auto");
+      await store.importRows(oldRows(10_500));
+      //? The search trigger's DELETE keeps the scan planned while its table was empty until the next analyze: 1 ms a row.
+      if (onPostgres) await driver.database.getConnection().execute(`ANALYZE "search_doc"`);
+      expect(await store.purgeManyByQuery({ status: "old" })).toBe(10_500);
+      expect(await store.count({})).toBe(0);
+    });
+
+    test.if(!onPostgres)("a purge leaves a row that stopped matching after it was found", async () => {
+      const rows = oldRows(1_500);
+      const { id } = rows[rows.length - 1];
+      await store.importRows(rows);
+      const changed = new Promise<void>((resolve) =>
+        setTimeout(() => void store.updateOneByQuery({ id }, { status: "kept" }).then(() => resolve()), 0),
+      );
+      expect(await store.purgeManyByQuery({ status: "old" })).toBe(1_499);
+      await changed;
+      expect((await store.find({})).map((row) => row.id)).toEqual([id]);
     });
 
     test("a purge refuses a query that matches every row, and one with q.search()", async () => {
