@@ -292,9 +292,13 @@ describe("the server a desktop app carries", () => {
     if (!child) throw new Error("no child");
     child.kill = (signal) => void child.killed.push(signal ?? "SIGTERM");
     let stopped = false;
+    const asked = Date.now();
     const stopping = server.stop().then(() => (stopped = true));
     await until(() => child.killed.length > 0);
-    expect(child.sent).toEqual([{ type: "shutdown", signal: "SIGTERM" }]);
+    expect(child.sent).toEqual([{ type: "shutdown", signal: "SIGTERM", killAt: expect.any(Number) }]);
+    const { killAt } = child.sent[0] as { killAt: number };
+    expect(killAt).toBeGreaterThan(asked);
+    expect(killAt).toBeLessThanOrEqual(Date.now() + 1);
     expect(child.killed).toEqual(["SIGKILL"]);
     await Bun.sleep(20);
     expect(stopped).toBe(false);
