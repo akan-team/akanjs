@@ -10,6 +10,8 @@ const failedOnce: Record<string, string> = {
     agent swap both.ts agent.ts, redo`,
   "a redo of what the agent had written over the person's": `
     prompt, person write lib/a.ts, agent copy both.ts lib/a.ts, undo, redo, undo`,
+  "a redo of a file the person moved away and back": `
+    prompt, person write both.ts, undo all, person move both.ts new.ts, person move new.ts both.ts, redo`,
   "a text of an earlier prompt whose place was taken after it moved": `
     prompt, person write new.ts, person write lib/a.ts, agent rewrite new.ts lib/b.ts, prompt, agent folder,
     person write lib/b.ts, undo`,

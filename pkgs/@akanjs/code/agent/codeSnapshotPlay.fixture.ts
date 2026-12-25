@@ -26,7 +26,7 @@ export class UndoPlay {
 
   readonly #session: Awaited<ReturnType<typeof snapshotSession>>;
   readonly #prompts: { disk: Disk; behind: number }[] = [];
-  readonly #redo: { disk: Disk; owed: Set<string>; next: number; hasMoved: boolean }[] = [];
+  readonly #redo: { disk: Disk; undone: Disk; owed: Set<string>; next: number; hasMoved: boolean }[] = [];
   /** Each text the person wrote and has not replaced or deleted since. */
   #owed = new Set<string>();
   #untouched: Untouched[] = [];
@@ -274,7 +274,7 @@ export class UndoPlay {
     const index = Number(undone.checkpointId.replace("snap-", "")) - 1;
     const { disk, behind } = this.#prompts[index] ?? { disk: new Map<string, string>(), behind: -1 };
     const after = this.#disk();
-    this.#redo.push({ disk: before, owed: new Set(this.#owed), next: this.#next, hasMoved: false });
+    this.#redo.push({ disk: before, undone: after, owed: new Set(this.#owed), next: this.#next, hasMoved: false });
     this.#next = behind;
     const named = new Set([...undone.kept, ...undone.putBack, ...undone.leftOut]);
     const differing = [...new Set([...disk.keys(), ...after.keys()])].filter(
@@ -332,8 +332,9 @@ export class UndoPlay {
     if (!entry.hasMoved) expect(after).toEqual(entry.disk);
     const texts = new Set(after.values());
     const before = new Set(entry.disk.values());
-    //? A redo may take again what the agent had written over before the undo.
-    const owed = [...this.#owed].filter((text) => here.has(text) && (before.has(text) || !entry.owed.has(text)));
+    //? A redo may take again what the undo had put back.
+    const putBack = new Set([...entry.undone.values()].filter((text) => !before.has(text)));
+    const owed = [...this.#owed].filter((text) => here.has(text) && !putBack.has(text));
     expect(owed.filter((text) => !texts.has(text))).toEqual([]);
     this.#owed = new Set([...entry.owed, ...this.#owed]);
     this.#settle(after);
