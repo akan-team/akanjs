@@ -203,7 +203,8 @@ export class DocumentWriter {
   async update(id: string, patch: DocumentRecord, options: WriteHookOptions = {}) {
     const current = await this.#pickByIdForWrite(id);
     if (options.expected) this.#assertUnchanged(id, options.expected, DocumentWriter.#storedRowOf(current));
-    return await this.#writeUpdatedDocument(id, { ...current, ...patch, id }, current, options);
+    const given = new Set(Object.keys(patch));
+    return await this.#writeUpdatedDocument(id, { ...current, ...patch, id }, current, given, options);
   }
 
   async #findForWrite(query?: DocumentQuery, options: FindManyOptions = {}) {
@@ -233,6 +234,7 @@ export class DocumentWriter {
     id: string,
     data: DocumentRecord,
     originalData: DocumentRecord,
+    given: ReadonlySet<string>,
     { runSaveHooks = true, crudType = "update", touch = true, expected }: WriteHookOptions = {},
   ) {
     const updatedAt = touch ? dayjs() : originalData.updatedAt;
@@ -249,6 +251,7 @@ export class DocumentWriter {
       id,
       read && !("fields" in read) ? read : this.#codec.toRow(originalData),
       row,
+      this.#madeUp(originalData, given),
       touch,
       expected,
     );
@@ -260,11 +263,19 @@ export class DocumentWriter {
   }
 
   /**
-   * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
-   * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by.
+   * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. An
+   * optional key the stored row lacks is written out as null, and one with a declared default as that default, which is
+   * what `q.missing` tells rows from before a field existed apart by.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
-  async #writeChanges(id: string, read: StoredRow, written: StoredRow, touch: boolean, expected?: ReadValues) {
+  async #writeChanges(
+    id: string,
+    read: StoredRow,
+    written: StoredRow,
+    isMadeUp: (field: string, value?: string) => boolean,
+    touch: boolean,
+    expected?: ReadValues,
+  ) {
     const before = StoredRows.encodedFields(read);
     const after = StoredRows.encodedFields(written);
     //? Self-assigned untouched, so a write that landed after the read keeps the updatedAt it stamped.
@@ -280,6 +291,7 @@ export class DocumentWriter {
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
       if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
+      if ((before.get(field) ?? "null") === "null" && isMadeUp(field, after.get(field))) continue;
       if (after.has(field)) set.push([field, JSON.stringify(payload[field])]);
       else removed.push(field);
     }
@@ -309,6 +321,17 @@ export class DocumentWriter {
       this.#assertUnchanged(id, expected, at);
     }
     throw DocumentWriter.#overtaken([...expected.keys()]);
+  }
+
+  //? Stored, the "", 0 or 1969 a read stands in for a required field with would pass for its value: a migration that
+  //? fills the field in where it is empty skips the row, and one that moves the field moves that instead.
+  #madeUp(read: DocumentRecord, given: ReadonlySet<string>) {
+    let values: Map<string, string> | null = null;
+    return (field: string, value?: string) => {
+      if (value === "null" || given.has(field) || !this.#codec.hasNoDefault(field)) return false;
+      values ??= StoredRows.encodedFields(this.#codec.toRow(read));
+      return values.get(field) === value;
+    };
   }
 
   static #storedRowOf(doc: DocumentRecord) {
