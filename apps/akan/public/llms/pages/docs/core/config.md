@@ -399,7 +399,7 @@ const config: AppConfig = {
 
 - updates.channel (string, default the --env it is built with): The channel the app follows; unset, only releases of the env it was built with. A pilot target names its own.
 
-- updates.readyTimeout (number, default 10000): ms a release on trial has to load its first page (on a phone, in front) or be rolled back. Closed earlier, it gets two more starts.
+- updates.readyTimeout (number, default 10000): ms a release on trial has to load its first page (on phones, in front) before a rollback. Closed first: two more starts.
 
 - updates.report ({ url: string }): Where an app, phone or desktop, posts what became of each release, such as a rollback, so rollback rates are visible. Unset sends nothing.
 
