@@ -15,7 +15,9 @@ draws in it:
 - Each test starts with a clean page, store, session and storage.
 
 The page is drawn on happy-dom, which a workspace installs once: `bun add -d @happy-dom/global-registrator`. Without it
-the run stops with that line. A file named `*.test.tsx` runs as before.
+the run stops with that line. A workspace that draws nothing itself needs none: `akan test util` leaves out the drawn tests
+an installed library brought along, and says so. A file named `*.test.tsx` runs as before, but one you had already named
+`*.ui.test.tsx` is drawn from now on.
 
 `akan sync` and `akan verify` take `<Model>.<Role>.ui.test.tsx` as the suite of the file it names.
 

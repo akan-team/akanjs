@@ -3,9 +3,13 @@ import path from "node:path";
 import { AkanWorkers } from "@akanjs/devkit/akanConfig";
 import type { Exec } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor, SysExecutor } from "@akanjs/devkit/executors";
+import { LibSource } from "@akanjs/devkit/workspace/libSource";
 import { Logger } from "akanjs/common";
 
 const testFileName = /[._](test|spec)\.[cm]?[jt]sx?$/i;
+const drawnTestName = /\.ui\.test\.tsx?$/;
+const drawnTestGlob = "**/*.ui.test.{ts,tsx}";
+const drawer = "@happy-dom/global-registrator";
 
 //? `bun test` skips a dot folder and node_modules but follows a linked folder, such as a synced `page/(libs)` link.
 const hasTestFile = (dir: string, seen = new Set<string>()): boolean => {
@@ -45,6 +49,28 @@ export const signalTestEnv = async (exec: AppExecutor | LibExecutor, { live = fa
     AKAN_TEST_TARGET_NAME: exec.name,
     AKAN_TEST_LIBS: exec.getScanInfo({ allowEmpty: true })?.getLibs().join(",") ?? "",
   };
+};
+
+const canDraw = (preloadPath: string) => {
+  try {
+    return !!Bun.resolveSync(drawer, path.dirname(realpathSync(preloadPath)));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The flags that leave out the drawn tests an installed library brought along, where happy-dom is missing: a workspace
+ * that draws nothing of its own has no use for it, and the run would stop at the first of them.
+ */
+export const undrawnTestFlags = async (exec: AppExecutor | LibExecutor, preloadPath: string, testPaths: string[]) => {
+  if (!(exec instanceof LibExecutor) || testPaths.some((testPath) => drawnTestName.test(testPath))) return [];
+  const { length: fileNum } = [...new Bun.Glob(drawnTestGlob).scanSync({ cwd: exec.cwdPath })];
+  if (!fileNum || canDraw(preloadPath) || !(await new LibSource(exec).read())) return [];
+  Logger.rawLog(
+    `Left out the tests of ${testTargetOf(exec).target} that draw a component (${fileNum} *.ui.test.tsx): they came with the library, and happy-dom is not installed here. To run them too: bun add -d ${drawer}`,
+  );
+  return ["--path-ignore-patterns", drawnTestGlob];
 };
 
 export const reportsNoTestFile = (exec: Exec) => {
