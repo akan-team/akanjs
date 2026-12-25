@@ -237,12 +237,109 @@ ${cases
   );
 }
 
+/** The sqlite plugin's refusals (SqlStatements.swift, SqlStatements.kt) over plugins/sqlite/test/vectors/refused.json. */
+const sqliteCases = (
+  (await Bun.file(join(REPO, "plugins/sqlite/test/vectors/refused.json")).json()) as {
+    cases: [string, string | null][];
+  }
+).cases;
+const escaped = (v: string, unit: (hex: string) => string) =>
+  `"${v.replace(/[^ !#%-[\]-~]/g, (c) => unit(c.charCodeAt(0).toString(16).padStart(4, "0")))}"`;
+
+function swiftSqlite(): boolean {
+  const main = join(work, "sqlite", "main.swift");
+  mkdirSync(join(work, "sqlite"), { recursive: true });
+  const lit = (v: string | null) => (v === null ? "nil" : escaped(v, (hex) => `\\u{${hex}}`));
+  writeFileSync(
+    main,
+    `import Foundation
+import SQLite3
+let cases: [(String, String?)] = [
+${sqliteCases.map(([sql, why]) => `    (${lit(sql)}, ${lit(why)}),`).join("\n")}
+]
+var failed = 0
+for (sql, expected) in cases {
+    let refused = SqlStatements.refused(sql)
+    if expected.map({ refused?.hasPrefix($0) ?? false }) ?? (refused == nil) { continue }
+    print("FAIL sqlite \\(sql.debugDescription): \\(refused ?? "nil")"); failed += 1
+}
+// SQLite's own lock, for a text the rule above would have let through.
+let folder = ${lit(join(work, "sqlite"))}
+var db: OpaquePointer?
+sqlite3_open(folder + "/own.db", &db)
+SqlStatements.keepToItsFile(db!)
+let locked: [(String, Bool)] = [
+    ("CREATE TABLE t (a)", true), ("VACUUM", true), ("VACUUM main", true), ("CREATE VIRTUAL TABLE f USING fts5(a)", true),
+    ("ATTACH '\\(folder)/a.db' AS a", false), ("ATTACH '\\(folder)/' || 'b.db' AS b", false), ("VACUUM INTO '\\(folder)/c.db'", false),
+    ("VACUUM INTO '\\(folder)/' || 'd.db'", false),
+]
+for (sql, runs) in locked where (sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK) != runs {
+    print("FAIL sqlite lock \\(sql): \\(String(cString: sqlite3_errmsg(db)))"); failed += 1
+}
+sqlite3_close(db)
+let files = try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasSuffix(".db") }
+if files != ["own.db"] { print("FAIL sqlite lock left \\(files)"); failed += 1 }
+print("swift sqlite: \\(cases.count + locked.count + 1 - failed)/\\(cases.count + locked.count + 1)")
+exit(failed == 0 ? 0 : 1)
+`,
+  );
+  const exe = join(work, "sqlite", "swift-sqlite");
+  return (
+    run([
+      "xcrun",
+      "swiftc",
+      "-swift-version",
+      "6",
+      join(REPO, "plugins/sqlite/ios/SqlStatements.swift"),
+      main,
+      "-o",
+      exe,
+    ]) && run([exe])
+  );
+}
+
+async function kotlinSqlite(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "sqlite", "SqliteMain.kt");
+  mkdirSync(join(work, "sqlite"), { recursive: true });
+  const lit = (v: string | null) => (v === null ? "null" : escaped(v, (hex) => `\\u${hex}`));
+  writeFileSync(
+    main,
+    `import com.akanjs.plugins.sqlite.SqlStatements
+import kotlin.system.exitProcess
+
+fun main() {
+    val cases = listOf<Pair<String, String?>>(
+${sqliteCases.map(([sql, why]) => `        ${lit(sql)} to ${lit(why)},`).join("\n")}
+    )
+    var failed = 0
+    for ((sql, expected) in cases) {
+        val refused = SqlStatements.refused(sql)
+        if (if (expected == null) refused == null else refused?.startsWith(expected) == true) continue
+        println("FAIL sqlite $sql: $refused"); failed++
+    }
+    println("kotlin sqlite: \${cases.size - failed}/\${cases.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "sqlite", "sqlite.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/sqlite/android/SqlStatements.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "SqliteMainKt"], env)
+  );
+}
+
 const which = process.argv[2];
 let ok = true;
 try {
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && ok;
-  if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && ok;
+  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftSqlite() && ok;
+  if (!which || which === "kotlin")
+    ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && (await kotlinSqlite()) && ok;
 } finally {
   rmSync(work, { recursive: true, force: true });
 }
