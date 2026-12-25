@@ -265,7 +265,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | `preferences` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
 | `clipboard` | P1 ✓ | `writeText`, `readText`. 이후 `writeImage`/`readImage`(파일 URL), `writeHtml` | ✓ | ✓ | ✓ | ✓ |
 | `filesystem` | P2 ✓ | `readFile`, `writeFile`, `readDir`, `stat`, `mkdir`, `remove`, `rename`, `copy`. 기준 폴더 `data \| cache \| documents \| temp`, 경로 조회 `paths()` | – | ✓ | ✓ | ✓ |
-| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()` | △ | ✓ | ✓ | ✓ |
+| `file-picker` | P2 ✓ | `pickFiles({ types, multiple }) → [{ url, name, mime, size }]`, `saveFile({ name, url })`, `pickDirectory()`, `takeRestored({ restoreKey })`(Android) | △ | ✓ | ✓ | ✓ |
 | `secure-storage`† | P2 ✓ | `get`, `set`, `remove` | – | ✓ | ✓ | ✓ |
 | `sqlite` | P3 ✓ | `open`→`{db}`, `execute`→`{changes,lastInsertId}`, `query`→`{columns,rows}`, `close`; 호출당 문장 하나; 값은 string·number·boolean·null·`{base64}`(BLOB) | – | ✓ (bun:sqlite) | ✓ (libsqlite3) | ✓ (`android.database.sqlite`, 29부터) |
 | `http` | P3 ✓ (WV-5) | `request({url,method,headers,body,bodyEncoding,responseType,timeout})`→`{status,headers,data,url}`, `fetch()`; 스코프 `{url}`을 리다이렉트마다 검사 | △ (페이지 fetch, CORS) | ✓ | ✓ | ✓ |
@@ -322,6 +322,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 저장 경로를 instance state에 남긴다 (C6).
   - 디코딩한 bitmap이 null이면 취소로 처리한다 (`:414-419`).
   - 갤러리 저장은 `MediaStore`에 `RELATIVE_PATH=DCIM`으로 한다 (`:608-640`).
+- **camera, file-picker: 앱이 끝난 뒤에 온 결과** (Android, C6)
+  - 호출의 `restoreKey`를 다이얼로그 키에 함께 저장하고, 새 프로세스에서 온 결과는 같은 키로 묻는 쪽에 한 시간 안에 한 번만 준다. 키에는 페이지가 정한 이름과 `__AKAN_NATIVE__.person`(로그인한 사람의 표시, akanjs가 넣는다)이 들어가므로 다른 사람에게는 가지 않는다. 이름이 없는 호출은 남기지 않는다.
+  - `useCamera`·`useFilePicker`는 이름이 없으면 주소를 쓴다. 이름 없는 훅이 둘 이상 떠 있으면 어느 쪽인지 알 수 없어 남기지 않고, 가져가는 것은 앱이 열린 뒤 화면을 건드리기 전에 뜬 훅뿐이다. 같은 주소의 다른 모달이 받는 일을 막는다.
+  - `saveFile`은 쓸 내용이 앱과 함께 사라져서 남기지 않는다. 메모리에만 두므로 가져가기 전에 앱이 다시 끝나면 잃는다.
+  - iOS와 데스크톱은 앱이 끝나면 다이얼로그도 끝나 결과가 오지 않는다. `isSupported("takeRestored")`는 false, 호출은 `UNSUPPORTED`다.
+
 - **camera: iOS 노하우**
   - swipe로 닫거나 popover 바깥을 눌러 닫으면 presentation delegate로 감지해 reject한다 (`capacitor-plugins/camera/…/CameraPlugin.swift:211-217`).
   - PHPicker는 권한이 필요 없다. Capacitor는 EXIF 때문에만 사진 권한을 묻는다 (`:425-445`).
@@ -544,7 +550,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | C1 | 권한 요청 이력 | Android 구현 | "요청한 적 없음"과 "영구 거부"를 구분한다(`permissionState`). 2026-09-26: 요청 전에 기록하고 지우지 않던 것을 고쳤다. 이제 답을 받은 뒤 거부만 기록하고 허용되면 지운다(겹친 요청의 취소, "이번만" 만료가 거짓 denied가 되지 않는다). `noBackupFilesDir/akan-native-permissions` 파일이라 기기 이전에 따라가지 않는다. 요청은 하나씩 처리한다(Android는 겹친 요청을 취소한다) |
 | C3 | Activity 콜백 전달 | Android 구현 | `onNewIntent`, `onConfigurationChanged`, `onActivityResult`(요청 코드 맵), `onRequestPermissionsResult` |
 | C4 | 자체 ContentProvider | Android 구현 | `AkanNativeFileProvider`, `captureTarget(name)`. 에뮬레이터 카메라 촬영 → 페이지 표시까지 확인 |
-| C6 | 프로세스 종료 대비 | Android 최소 구현 | 진행 중 요청을 `onSaveInstanceState`에 저장하고, 새 프로세스에서 결과가 오면 `onRestoredActivityResult(key, …)`로 넘긴다. 결과를 페이지에 전달하는 이벤트(C2 버퍼)는 이후 |
+| C6 | 프로세스 종료 대비 | Android 최소 구현 | 진행 중 요청을 `onSaveInstanceState`에 저장하고, 새 프로세스에서 결과가 오면 `onRestoredActivityResult(key, …)`로 넘긴다. camera와 file-picker는 그 결과로 호출을 마저 끝내 `AkanNativeRestored`에 두고, 페이지가 `takeRestored({ restoreKey })`로 한 번 가져간다 |
 | camera | manifest의 CAMERA | **선언하지 않음** | 선언하면 `ACTION_IMAGE_CAPTURE`가 SecurityException. `checkPermission`은 `granted` |
 | S3 | 뒤로가기 | Android 구현 | 히스토리가 있으면 `goBack()`. `app`의 `backButton`을 듣는 동안에는 셸이 뒤로가기를 페이지에 넘긴다(`setBackInterceptor`). 리스너도 히스토리도 없으면 콜백을 등록하지 않아 시스템의 predictive back이 유지된다. 에뮬레이터에서 확인 |
 | S4 | 딥링크 (custom scheme) | 3개 플랫폼 구현 | 설정 `deepLinks.schemes` → iOS·macOS `CFBundleURLTypes`, Android VIEW intent-filter. 실행 URL(`getLaunchUrl`)과 이후 URL(`urlOpen`)은 리스너가 붙을 때까지 버퍼링(C2). 2026-09-26: 실행 URL은 프로세스 동안 고정되고 첫 `urlOpen` 리스너에게도 한 번 전달된다. 버퍼는 App 범위(C11)다. Android(콜드·실행 중)와 macOS(`open akansample://…`)에서 확인. iOS는 `simctl openurl`의 확인창 때문에 자동 확인하지 못했다. universal/app links는 이후 |

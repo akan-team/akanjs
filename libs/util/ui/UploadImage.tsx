@@ -44,6 +44,8 @@ interface UploadImageProps {
   disabled?: boolean;
   multiple?: boolean;
   maxCount?: number;
+  /** `useCamera`'s: names the field, so that a photo Android ended the app for comes back to it, and to no other. */
+  restoreKey?: string;
 }
 
 export const UploadImage = ({
@@ -62,6 +64,7 @@ export const UploadImage = ({
   disabled,
   multiple,
   maxCount,
+  restoreKey,
 }: UploadImageProps) => {
   const { l } = usePage();
   const bottomSheetRef = useRef<BottomSheetRef | null>(null);
@@ -96,6 +99,7 @@ export const UploadImage = ({
     openPicker,
     onPhoto: async (file) => (type === "crop" ? setImage(await readAsDataUrl(file)) : await send(() => onSave(file))),
     onFail: warnPhotoFailed,
+    restoreKey: canReplace && !disabled ? restoreKey : undefined,
   });
 
   const onCancel = () => {
@@ -229,6 +233,8 @@ interface UploadImagesProps {
   render?: (file: ProtoLightFile) => ReactNode;
   onSave: (file: File | FileList) => void | Promise<void>;
   onRemove: (file: File | FileList) => void;
+  /** As in `UploadImage`, for the tile that adds an image. */
+  restoreKey?: string;
 }
 
 export const UploadImages = ({
@@ -241,6 +247,7 @@ export const UploadImages = ({
   render,
   onSave,
   onRemove,
+  restoreKey,
 }: UploadImagesProps) => {
   const remaining = maxCount === undefined ? undefined : Math.max(0, maxCount - fileList.length);
   return (
@@ -270,6 +277,7 @@ export const UploadImages = ({
           protoFile={null}
           multiple={multiple}
           maxCount={remaining}
+          restoreKey={restoreKey}
           onSave={onSave}
           onRemove={onRemove}
         />

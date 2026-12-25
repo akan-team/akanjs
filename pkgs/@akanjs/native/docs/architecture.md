@@ -1091,8 +1091,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 브리지 프로토콜 버전
   - `@akanjs/native/core` 버전의 caret 범위. 0.x는 minor(`0.1`), 1.0부터는 major
   - 플랫폼
-  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전
-  - 해석된 capabilities
+  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전. manifest `optional`에 적은, 나중에 더한 메서드는 뺀다
+  - 해석된 capabilities(`optional` 메서드는 뺀다)
   - 앱 권한(C8), 딥링크 스킴
 
   모두 바이너리에 구워지는 것(boot.json, Info.plist, AndroidManifest)이라, 하나라도 바뀌면 스토어에 새 바이너리를 내야 한다. 웹 코드와 env만 바뀌면 지문은 그대로다.
