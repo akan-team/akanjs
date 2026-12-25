@@ -5715,7 +5715,7 @@ Name
 
 What it does
 
-[Cut here. 132 more lines and 11 code samples at /llms/pages/cheatsheet/dev/k8s.md]
+[Cut here. 133 more lines and 11 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 
