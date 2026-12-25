@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
+import { CodeSnapshotFolder } from "./CodeSnapshotFolder";
 
 export interface CodeSnapshot {
   id: string;
@@ -21,21 +21,34 @@ export class CodeSnapshotStore {
   static readonly maxUntrackedBytes = 2 * 1024 * 1024;
 
   readonly #workTree: string;
-  readonly #gitDir: string;
-  readonly #indexFile: string;
+  readonly #root: string;
+  #gitDir = "";
   readonly #snapshots: CodeSnapshot[] = [];
   readonly #redoStack: { tree: string; prevCursor: number | null }[] = [];
   #undoCursor: number | null = null;
   #initialized: boolean = false;
+  #disposed: boolean = false;
+  #reverting: boolean = false;
+  #proc: Bun.Subprocess | undefined;
   #seq = 0;
   #serial: Promise<unknown> = Promise.resolve();
 
   constructor(workTree: string, baseDir?: string) {
     this.#workTree = path.resolve(workTree);
-    const hash = createHash("sha256").update(this.#workTree).digest("hex").slice(0, 16);
-    const root = baseDir ?? path.join(akanCodePaths.globalDir(), "snapshots");
-    this.#gitDir = path.join(root, hash);
-    this.#indexFile = path.join(this.#gitDir, "shadow-index");
+    this.#root = baseDir ?? CodeSnapshotStore.defaultRoot();
+  }
+
+  static defaultRoot() {
+    return path.join(akanCodePaths.globalDir(), "snapshots");
+  }
+
+  /** Removes the stores ended sessions left behind; one of a running session stays. */
+  static async sweep(root = CodeSnapshotStore.defaultRoot(), signal?: AbortSignal) {
+    await CodeSnapshotFolder.sweep(root, signal);
+  }
+
+  get #indexFile() {
+    return path.join(this.#gitDir, "shadow-index");
   }
 
   get list(): readonly CodeSnapshot[] {
@@ -68,7 +81,8 @@ export class CodeSnapshotStore {
   }
 
   async #gitAsync(args: string[], withWorkTree = true): Promise<{ ok: boolean; stdout: string; stderr: string }> {
-    if (!existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
+    const stopped = this.#disposed && !this.#reverting;
+    if (stopped || !existsSync(this.#workTree)) return { ok: false, stdout: "", stderr: "" };
     try {
       const proc = Bun.spawn(GitStatus.argv(args), {
         cwd: this.#workTree,
@@ -76,6 +90,7 @@ export class CodeSnapshotStore {
         stdout: "pipe",
         stderr: "pipe",
       });
+      this.#proc = proc;
       const [stdout, stderr, exitCode] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),
@@ -89,13 +104,11 @@ export class CodeSnapshotStore {
 
   async #ensureInitAsync(): Promise<boolean> {
     if (this.#initialized) return true;
-    if (!existsSync(this.#workTree)) return false;
-    mkdirSync(this.#gitDir, { recursive: true });
-    if (!existsSync(path.join(this.#gitDir, "HEAD"))) {
-      if (!(await this.#gitAsync(["init", "--bare", this.#gitDir], false)).ok) return false;
-      await this.#gitAsync(["config", "core.autocrlf", "false"], false);
-      await this.#gitAsync(["config", "core.quotepath", "false"], false);
-    }
+    if (this.#disposed || !existsSync(this.#workTree)) return false;
+    this.#gitDir ||= CodeSnapshotFolder.open(this.#root, this.#workTree);
+    if (!(await this.#gitAsync(["init", "--bare", this.#gitDir], false)).ok) return false;
+    await this.#gitAsync(["config", "core.autocrlf", "false"], false);
+    await this.#gitAsync(["config", "core.quotepath", "false"], false);
     this.#initialized = true;
     return true;
   }
@@ -129,6 +142,21 @@ export class CodeSnapshotStore {
     return written.ok ? written.stdout.trim() : undefined;
   }
 
+  /** Reads the workspace ahead of the first checkpoint, whose every file is new to the store. */
+  prepare(): Promise<void> {
+    return this.#enqueue(async () => {
+      await this.#stageCurrentTreeAsync();
+    });
+  }
+
+  /** Ends a checkpoint in progress and deletes the store. An undo in progress is finished first. */
+  async dispose() {
+    this.#disposed = true;
+    if (!this.#reverting) this.#proc?.kill();
+    await this.#serial.catch(() => undefined);
+    if (this.#gitDir) await CodeSnapshotFolder.close(this.#gitDir);
+  }
+
   captureAsync(label: string): Promise<CodeSnapshot | undefined> {
     return this.#enqueue(async () => {
       const tree = await this.#stageCurrentTreeAsync();
@@ -159,7 +187,7 @@ export class CodeSnapshotStore {
   }
 
   stageRevertAsync(checkpointId?: string): Promise<CodeSnapshotRevertResult | undefined> {
-    return this.#enqueue(async () => {
+    return this.#revert(async () => {
       const picked = this.#pickRevertTarget(checkpointId);
       if (!picked) return undefined;
       const currentTree = await this.#stageCurrentTreeAsync();
@@ -171,7 +199,7 @@ export class CodeSnapshotStore {
   }
 
   redoAsync(): Promise<CodeSnapshotRevertResult | undefined> {
-    return this.#enqueue(async () => {
+    return this.#revert(async () => {
       const entry = this.#redoStack.at(-1);
       if (!entry) return undefined;
       const currentTree = await this.#stageCurrentTreeAsync();
@@ -179,6 +207,18 @@ export class CodeSnapshotStore {
       this.#redoStack.pop();
       this.#undoCursor = entry.prevCursor;
       return await this.#applyTreeDiffAsync(currentTree, entry.tree, "redo");
+    });
+  }
+
+  #revert(task: () => Promise<CodeSnapshotRevertResult | undefined>) {
+    return this.#enqueue(async () => {
+      if (this.#disposed) return undefined;
+      this.#reverting = true;
+      try {
+        return await task();
+      } finally {
+        this.#reverting = false;
+      }
     });
   }
 

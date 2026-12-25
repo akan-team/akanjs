@@ -135,13 +135,13 @@ export class CodeTuiCommands {
     },
     {
       name: "undo",
-      desc: "revert file edits to the last checkpoint (/redo restores)",
+      desc: "take every file back to the last prompt, your own edits too (/redo restores)",
       run: (ctx) => void ctx.runner.undo(),
     },
     { name: "redo", desc: "restore files undone by /undo or /rewind", run: (ctx) => void ctx.runner.redo() },
     {
       name: "rewind",
-      desc: "pick a checkpoint to revert file edits",
+      desc: "pick a checkpoint and take every file back to it, your own edits too",
       arg: "[id]",
       run: (ctx, argument) => void ctx.runner.rewind(argument),
     },
