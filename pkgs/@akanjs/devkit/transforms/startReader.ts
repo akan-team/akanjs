@@ -8,11 +8,9 @@ export interface StartUse {
 
 export interface StartOpen {
   specifier: string;
-  /** The exports drawn of it. */
   names: string[];
 }
 
-/** What a piece of code draws or calls as it starts, and what it opens with `import()` then. */
 export interface StartRun {
   uses: StartUse[];
   opens: StartOpen[];
@@ -68,7 +66,6 @@ export class StartReader {
     return reader.#run();
   }
 
-  /** The value a name is declared with, once the name is drawn or called. */
   static value(expression: ts.Expression): StartRun {
     const reader = new StartReader();
     reader.#use(expression);
@@ -104,7 +101,6 @@ export class StartReader {
     return bare;
   }
 
-  /** `Memo.Unit.Card`, or null for anything but names joined by dots. */
   static nameOf(expression: ts.Node): StartUse | null {
     if (ts.isIdentifier(expression)) return { name: expression.text, path: [] };
     if (!ts.isPropertyAccessExpression(expression)) return null;
@@ -164,7 +160,6 @@ export class StartReader {
     }
   }
 
-  /** What is drawn or called: a name leads on to its declaration, a wrapper such as `memo(…)` to what it wraps. */
   #use(expression: ts.Expression): void {
     const value = StartReader.bare(expression);
     if (StartReader.isFunction(value)) return this.#enter(value);

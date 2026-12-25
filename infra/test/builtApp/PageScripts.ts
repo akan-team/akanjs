@@ -6,15 +6,12 @@ export interface RouteFileLists {
 }
 
 export interface PageScriptsFound {
-  /** Fetched, and in neither list of the route. */
   unlisted: string[];
-  /** Listed as loaded first, and not fetched. */
   unfetched: string[];
-  /** Imported by a file of the first list without `import()`, and not in that list itself. */
+  /** Imported without `import()` by a file of the first list, which stops short of it. */
   unfollowed: string[];
-  /** Fetched, and listed as opened by the page itself. */
   opened: string[];
-  /** Listed as opened by the page itself, and not fetched: a condition the build cannot read kept it shut. */
+  /** A condition the build cannot read kept it shut. */
   unopened: string[];
 }
 
@@ -33,7 +30,6 @@ export class PageScripts {
     this.opens = named(opened[route]);
   }
 
-  /** The route with the most fixed parts, as the router picks it. */
   static #routeOf(routes: string[], pathname: string): string | undefined {
     const parts = pathname.replace(/\/$/, "").split("/");
     const fits = routes.filter((route) => {

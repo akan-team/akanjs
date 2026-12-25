@@ -9,7 +9,6 @@ export interface StartOpeningsInput {
   resolve: (specifier: string, fromDir: string) => Promise<string | null>;
 }
 
-/** One export of a file, or its evaluation, with the files it opens and the asks it leads to. */
 interface StartAsk {
   file: string;
   /** Null for the file as it is evaluated. */

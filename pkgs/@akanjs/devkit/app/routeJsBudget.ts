@@ -17,7 +17,6 @@ export type RouteJsFileSizes = Map<string, { raw: number; brotli: number }>;
 
 export interface RouteJsOverage {
   routeId: string;
-  /** Which of the route's two numbers is over: its first files, or the ones it opens by itself after them. */
   of: "loads" | "opens";
   brotliBytes: number;
   budgetKB: number;

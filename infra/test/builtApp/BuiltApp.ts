@@ -45,7 +45,6 @@ export class BuiltApp {
     return app;
   }
 
-  /** The seconds it took. */
   static async untilReady(origin: string, exitCode: () => number | null = () => null): Promise<number> {
     const from = performance.now();
     while (!(await BuiltApp.#isReady(origin))) {

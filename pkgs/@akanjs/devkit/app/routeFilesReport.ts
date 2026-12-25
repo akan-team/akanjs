@@ -4,9 +4,8 @@ import type { RouteJsFileSizes } from "./routeJsBudget";
 export interface RouteFilesReportData {
   app: string;
   files: { file: string; rawBytes: number; servedBytes: number }[];
-  /** By route, the files a page loads first. */
   routes: Record<string, number[]>;
-  /** By route, the ones it opens by itself once it has started (`StartOpenings`), for the routes that open any. */
+  /** What a page opens by itself once it has started (`StartOpenings`), for the routes that open anything. */
   opened: Record<string, number[]>;
 }
 

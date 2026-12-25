@@ -52,10 +52,7 @@ export class RouteModulePreloads {
     );
   }
 
-  /**
-   * What each route opens by itself as it starts and has not loaded before: the files of the late modules it opens, with
-   * the ones those import, in the bundle that holds them.
-   */
+  /** Without what the route has loaded by then. */
   openedByRoute(
     modulesByRoute: ReadonlyMap<string, ReadonlySet<string>>,
     lateChunkUrlsOf: (module: string) => readonly string[],

@@ -225,7 +225,6 @@ export class AllRoutesBuilder {
     return RouteModulePreloads.vendorsByRoute(this.#loadedByRoute());
   }
 
-  /** What each route opens by itself as it starts (`StartOpenings`), once its first files are known. */
   openedByRoute(
     preloads: RouteModulePreloads,
     runtimeLateChunkUrls: ReadonlyMap<string, string[]>,

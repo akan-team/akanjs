@@ -3,10 +3,10 @@ import { type ImportedName, ModuleNames } from "./moduleNames";
 import { ObjectModule } from "./objectModule";
 import { StartReader, type StartRun, type StartUse } from "./startReader";
 
-/** A declared name: what it does once drawn or called, the members it holds and the name it only stands for. */
 interface StartUnit {
   run: StartRun;
   members: Map<string, StartUnit>;
+  /** The name it only stands for. */
   alias: StartUse | null;
 }
 
@@ -20,11 +20,9 @@ const nothing: StartRun = { uses: [], opens: [] };
 //? What `lazy` and `LazyCode` give a page to fetch a part's code with, ahead of drawing it.
 const fetchesItself = new Set(["preload", "read"]);
 
-/** What each name of a module does as it starts, with what is under a condition left out (`StartReader`). */
 export class StartReach {
   readonly #names = new ModuleNames();
   readonly #units = new Map<string, StartUnit>();
-  /** What the module does as it is evaluated. */
   readonly evaluated: StartRun = { uses: [], opens: [] };
 
   static read(source: string, file: string): StartReach {
@@ -38,7 +36,6 @@ export class StartReach {
     return [...this.#names.exported.keys(), ...this.#names.reexports.keys()];
   }
 
-  /** What an importer comes to that draws or calls this export. */
   exported(name: string, path: string[]): StartReached {
     const reexport = this.#names.reexports.get(name);
     if (reexport) return { kind: "import", from: reexport, path };
@@ -47,7 +44,6 @@ export class StartReach {
     return this.named({ name: local, path });
   }
 
-  /** What a name in the file comes to. */
   named({ name, path }: StartUse, seen = new Set<string>()): StartReached {
     const from = this.#names.imports.get(name);
     if (from) return { kind: "import", from, path };

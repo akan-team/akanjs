@@ -6,7 +6,6 @@ export interface ImportedName {
   imported: string;
 }
 
-/** The names a module takes from others and the ones it gives, as its import and export lists write them. */
 export class ModuleNames {
   readonly imports = new Map<string, ImportedName>();
   /** The modules imported for their effect alone. */
