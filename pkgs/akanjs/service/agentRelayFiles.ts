@@ -1,11 +1,13 @@
 import { lookup } from "node:dns/promises";
-import { getEnv } from "akanjs/base";
-import { AppHosts, Logger, TrustedProxy } from "akanjs/common";
+import { getEnv, normalizeRoutePrefix } from "akanjs/base";
+import { AppHosts, Logger, StoredFileUrl, TrustedProxy } from "akanjs/common";
 import type { AgentWireAttachment, LlmAdaptor, LlmTurnRequest } from "./predefinedAdaptor/llm.adaptor";
 import { UnreadFiles } from "./unreadFiles";
 
 export interface AgentRelayFilesOptions {
   lookup?: (host: string) => Promise<{ address: string }[]>;
+  /** The path a host serves this app under, which the addresses of its files then begin with. */
+  mount?: string | null;
   timeoutMs?: number;
 }
 
@@ -23,9 +25,12 @@ export class AgentRelayFiles {
   static readonly #storages = new Set<string>();
   static readonly #warned = new Set<string>();
 
-  /** Names the address a storage serves its public files under, so a chat may send them by it. */
+  /**
+   * Names the address a storage serves its public files under, or their path on this app's own host, so a chat may
+   * send them by it. This app's own host as a whole names nothing.
+   */
   static declareStorage(urlPrefix: string) {
-    if (URL.canParse(urlPrefix)) AgentRelayFiles.#storages.add(urlPrefix);
+    AgentRelayFiles.#storages.add(urlPrefix);
   }
 
   /** `request` with each file address `llm` may not be handed taken out, a note in the place of a file left empty. */
@@ -46,7 +51,9 @@ export class AgentRelayFiles {
       if (url && mayOpen(url)) return url.href === attachment.url ? attachment : { ...attachment, url: url.href };
       if (url && AgentRelayFiles.#isWeb(url)) AgentRelayFiles.#warn(url);
       const { url: _url, ...carried } = attachment;
-      return carried.data || carried.text ? carried : "the model may not open the address it was sent by";
+      return carried.data || carried.text
+        ? carried
+        : "the model may not open the address it was sent by, only a copy of the file itself";
     });
   }
 
@@ -65,14 +72,10 @@ export class AgentRelayFiles {
   static async #judge(
     urls: (URL | null)[],
     { fileSource }: Pick<LlmAdaptor, "fileSource">,
-    { lookup: resolve = AgentRelayFiles.#lookup, timeoutMs = AgentRelayFiles.lookupMs }: AgentRelayFilesOptions,
+    { lookup: resolve = AgentRelayFiles.#lookup, timeoutMs = AgentRelayFiles.lookupMs, mount }: AgentRelayFilesOptions,
   ): Promise<FileJudge> {
     const origins = fileSource?.origins ?? [];
-    const named = [...origins, ...AgentRelayFiles.#storages].flatMap((entry) => URL.parse(entry)?.href ?? []);
-    const isNamed: FileJudge = (url) =>
-      url.protocol === "data:" ||
-      AgentRelayFiles.#isOwn(url) ||
-      named.some((base) => AgentRelayFiles.#isUnder(base, url));
+    const isNamed = AgentRelayFiles.#namedBy([...origins, ...AgentRelayFiles.#storages], mount ?? "");
     const asked = urls.filter((url) => url !== null && AgentRelayFiles.#isWeb(url) && !isNamed(url)) as URL[];
     if (!asked.length) return isNamed;
     const late = new Promise<{ address: string }[]>((settle) => setTimeout(() => settle([]), timeoutMs).unref());
@@ -89,29 +92,46 @@ export class AgentRelayFiles {
     return (url) => isNamed(url) || (AgentRelayFiles.#isWeb(url) && publicHosts.has(url.hostname));
   }
 
+  //? Security: on this app's own host only the paths files are served under. Any other route may answer with a redirect
+  //? to an address it was given, as OAuth sign-in does, and lead a model inside the network wherever that points.
+  static #namedBy(entries: string[], mount: string): FileJudge {
+    const bases = entries.flatMap((entry) => URL.parse(entry) ?? []);
+    const named = bases.filter((base) => base.pathname !== "/" || !AgentRelayFiles.#isOwnHost(base));
+    const stored = entries.flatMap((entry) => (entry.startsWith("/") ? (normalizeRoutePrefix(entry) ?? []) : []));
+    const paths = [StoredFileUrl.prefix, ...stored].flatMap((path) => [path, `${mount}${path}`]);
+    return (url) =>
+      url.protocol === "data:" ||
+      named.some(({ href }) => AgentRelayFiles.#isUnder(href, url)) ||
+      (AgentRelayFiles.#isOwnHost(url) && paths.some((path) => AgentRelayFiles.#isUnder(`${url.origin}${path}`, url)));
+  }
+
   static #isWeb({ protocol }: URL) {
     return protocol === "https:" || protocol === "http:";
   }
 
   //? The build records an app's hosts without a port, and a name of this app on another port is another program.
-  static #isOwn(url: URL) {
+  static #isOwnHost(url: URL) {
     if (!AgentRelayFiles.#isWeb(url)) return false;
     const { operationMode, serverHttpUri, serverPort } = getEnv();
     if (operationMode === "local" && url.origin === new URL(serverHttpUri).origin) return true;
     return AppHosts.allows(url.host) && (!url.port || Number(url.port) === serverPort);
   }
 
-  static #isUnder(base: string, { href }: URL) {
-    return href.startsWith(base.endsWith("/") ? base : `${base}/`);
+  //? A proxy in front may decode an escaped slash before it resolves `..`, and pass on another path than the one here.
+  static #isUnder(base: string, { href, pathname }: URL) {
+    const decoded = pathname.replace(/%(?:25)*2e/gi, ".").replace(/%(?:25)*(?:2f|5c)/gi, "/");
+    return href.startsWith(base.endsWith("/") ? base : `${base}/`) && !decoded.split("/").includes("..");
   }
 
   static readonly #lookup = async (host: string) => await lookup(host, { all: true });
 
-  static #warn({ origin }: URL) {
+  static #warn(url: URL) {
+    const { origin } = url;
     if (AgentRelayFiles.#warned.has(origin) || AgentRelayFiles.#warned.size >= AgentRelayFiles.#warnedLimit) return;
     AgentRelayFiles.#warned.add(origin);
-    AgentRelayFiles.#logger.warn(
-      `A chat's file at ${origin} was not sent to the model by its address. If the app keeps files there, list it: option.setLlm({ fileOrigins: ["${origin}"] }).`,
-    );
+    const advice = AgentRelayFiles.#isOwnHost(url)
+      ? `On the app's own host only files under ${StoredFileUrl.prefix} are. If it serves files under another path, list that path: option.setLlm({ fileOrigins: ["${origin}/<path>"] }).`
+      : `If the app keeps files there, list it: option.setLlm({ fileOrigins: ["${origin}"] }).`;
+    AgentRelayFiles.#logger.warn(`A chat's file at ${origin} was not sent to the model by its address. ${advice}`);
   }
 }

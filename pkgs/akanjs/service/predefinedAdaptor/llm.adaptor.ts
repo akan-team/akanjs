@@ -157,10 +157,11 @@ export interface LlmOption {
   /** In tokens. Left out, the chat learns it from the first refusal that names it. */
   contextWindow?: number;
   /**
-   * Addresses a file in a chat may be sent by, `https://cdn.example.com` or one with a path, besides this app's own
-   * and its storage's; `"*"` is every public one. A model outside this server's network takes every public address
-   * unasked. One inside it, whose `host` resolves to a private address, takes only these: any other file is sent as
-   * its bytes, or named to the model as not read.
+   * Addresses a file in a chat may be sent by, `https://cdn.example.com` or one with a path, besides those this app
+   * and its storage serve stored files under; `"*"` is every public one. This app's own host counts with a path only,
+   * as another of its routes may redirect. A model outside this server's network takes every public address unasked.
+   * One inside it, whose `host` resolves to a private address, takes only these: any other file is sent as its bytes,
+   * or named to the model as not read.
    */
   fileOrigins?: string[];
 }

@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { getEnv } from "akanjs/base";
+import { AppHosts } from "akanjs/common";
 import { AgentRelayFiles } from "akanjs/service";
 import { BlobStorageApi } from "./blobStorageApi";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
@@ -447,5 +448,16 @@ describe("StorageApi's public address", () => {
       expect(await sentAs(url)).toBe(url);
     }
     expect(await sentAs("http://10.0.0.7:9000/other-bucket/a.png")).toBeUndefined();
+  });
+
+  test("is its folder alone when the delivery host is the app's own", async () => {
+    AppHosts.declare(["app.example.com"]);
+    const objectStorageOptions = options("own-files", { host: "app.example.com" });
+    const storage = Object.assign(new StorageApi(), { objectStorageOptions });
+    storage.onInit();
+    const url = `${storage.urlPrefix}/${storage.root}/a.png`;
+    expect(await sentAs(url)).toBe(url);
+    expect(await sentAs("https://app.example.com/oauth/authorize")).toBeUndefined();
+    AppHosts.reset();
   });
 });

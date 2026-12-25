@@ -38,7 +38,7 @@ export class ObjectStorageApi implements StorageBackend {
   readonly region: string;
   readonly endpoint: string | undefined;
   constructor(appName: string, options: ObjectStorageOptions) {
-    this.root = `${appName}/backend`;
+    this.root = ObjectStorageApi.rootOf(appName);
     this.host = options.host;
     this.bucket = options.bucket;
     this.service = options.service;
@@ -64,6 +64,9 @@ export class ObjectStorageApi implements StorageBackend {
     });
     this.distributionId = options.distributionId;
     this.urlPrefix = ObjectStorageApi.urlPrefixOf(options);
+  }
+  static rootOf(appName: string) {
+    return `${appName}/backend`;
   }
   static urlPrefixOf({ service, host, bucket, region, protocol }: ObjectStorageOptions) {
     const scheme = protocol ?? (host === "localhost" ? "http" : "https");

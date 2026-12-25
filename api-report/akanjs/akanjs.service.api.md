@@ -197,6 +197,7 @@ export interface AgentRelayFilesOptions {
     lookup?: (host: string) => Promise<{
         address: string;
     }[]>;
+    mount?: null | string;
     timeoutMs?: number;
 }
 

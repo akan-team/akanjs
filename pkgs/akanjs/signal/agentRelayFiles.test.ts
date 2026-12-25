@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { ENDPOINT_META, getEnv } from "akanjs/base";
+import { ENDPOINT_META, getEnv, resetEnvCache } from "akanjs/base";
 import { AppHosts } from "akanjs/common";
 import {
   AgentMeter,
@@ -14,6 +14,7 @@ import {
   OpenaiLlm,
 } from "akanjs/service";
 import { AgentEndpoint } from "./agent.signal";
+import { HttpPeer } from "./httpPeer";
 
 process.env.AKAN_PUBLIC_APP_NAME ??= "relayFiles";
 process.env.AKAN_PUBLIC_REPO_NAME ??= "akanjs";
@@ -73,7 +74,11 @@ const returned = (...attachments: AgentWireAttachment[]): AgentWireMessage[] => 
   { role: "assistant", toolCalls: [{ id: "c1", name: "viewImage", args: {} }] },
   { role: "tool", toolResults: [{ id: "c1", name: "viewImage", result: "Attached a.png", attachments }] },
 ];
-const relay = async (messages: AgentWireMessage[], llmOption: Partial<LlmOption> = {}) => {
+const relay = async (
+  messages: AgentWireMessage[],
+  llmOption: Partial<LlmOption> = {},
+  headers: Record<string, string> = {},
+) => {
   const agentService = Object.assign(new AgentService(), {
     llm: Object.assign(new OpenaiLlm(), {
       llmOption: {
@@ -87,7 +92,7 @@ const relay = async (messages: AgentWireMessage[], llmOption: Partial<LlmOption>
   });
   const req = new Request("http://x/api/runAgentTurn", {
     method: "POST",
-    headers: { accept: "application/json" },
+    headers: { accept: "application/json", ...headers },
   }) as Bun.BunRequest;
   return (await AgentEndpoint[ENDPOINT_META].runAgentTurn?.execFn?.call(
     { agentService },
@@ -151,22 +156,97 @@ describe("a picture's address in a relayed turn, before a model server on this s
     expect(asked).toEqual(["/bucket/app/backend/a.png"]);
   });
 
-  test("goes on for the app's own host behind a proxy, but for no other port of it", async () => {
-    AppHosts.declare(["app.example.com"]);
-    const own = "https://app.example.com/api/localFile/getBlob/a.png";
-    await relay(attached(picture(own), picture("https://app.example.com:9000/a.png")));
-    expect(pictures()).toEqual([own]);
-    AppHosts.reset();
-    await relay(attached(picture(own)));
-    expect(pictures()).toEqual([]);
-  });
+  describe("on the app's own host", () => {
+    const own = "https://app.example.com";
+    const stored = `${own}/api/localFile/getBlob/a.png`;
+    const sentOf = async (urls: string[], ...rest: [Partial<LlmOption>?, Record<string, string>?]) => {
+      await relay(attached(...urls.map((url) => picture(url))), ...rest);
+      return pictures();
+    };
+    beforeEach(() => AppHosts.declare(["app.example.com", "admin.example.com"]));
+    afterEach(() => {
+      AppHosts.reset();
+      delete process.env.AKAN_API_PREFIX;
+      delete process.env.AKAN_PUBLIC_SERVER_PORT;
+      resetEnvCache();
+      HttpPeer.resolver = null;
+    });
 
-  test("goes on for this server itself, as local disk storage names it in development", async () => {
-    const { origin } = new URL(getEnv().serverHttpUri);
-    const request: LlmTurnRequest = { messages: attached(picture(`${origin}/api/a.png`)), tools: [], context: [] };
-    const llm = { accepts: { image: true }, fileSource: { host: "http://127.0.0.1:1/v1" } };
-    expect(getEnv().operationMode).toBe("local");
-    expect(await AgentRelayFiles.checked(request, llm)).toEqual(request);
+    test("goes on where stored files are served, on each of its hosts and on no other port", async () => {
+      const files = [stored, "https://admin.example.com/api/localFile/getBlob/b.png?v=2"];
+      expect(await sentOf([...files, "https://app.example.com:9000/api/localFile/getBlob/a.png"])).toEqual(files);
+      AppHosts.reset();
+      expect(await sentOf([stored])).toEqual([]);
+    });
+
+    test("is left out for any other route, which may answer with a redirect to an address it was given", async () => {
+      const inward = encodeURIComponent(`${insideUrl}/internal.png`);
+      const routes = [
+        "/",
+        `/oauth/authorize?client_id=c&redirect_uri=${inward}`,
+        `/en/go?to=${inward}`,
+        `/_akan/image?url=${inward}&w=640`,
+        "/api/localFile/getBlobs/a.png",
+        "/api/localFile/getBlob",
+        "/en/api/localFile/getBlob/a.png",
+        "/admin/api/localFile/getBlob/a.png",
+        `/api/localFile/getBlob/../../../oauth/authorize?redirect_uri=${inward}`,
+        `/api/localFile/getBlob/%2e%2e/%2e%2e/%2e%2e/oauth/authorize?redirect_uri=${inward}`,
+        `/api/localFile/getBlob/..%2f..%2F..%5coauth/authorize?redirect_uri=${inward}`,
+        `/api/localFile/getBlob/a/%2e%2E%2foauth/authorize?redirect_uri=${inward}`,
+      ];
+      expect(await sentOf(routes.map((route) => `${own}${route}`))).toEqual([]);
+      expect(prompt()).toContain("[Attachment not read: a.png (image/png)");
+      expect(prompt()).not.toContain("redirect_uri");
+    });
+
+    test("is not led inside by a redirect of this server's own in development", async () => {
+      const here = Bun.serve({
+        port: 0,
+        fetch: (req) => {
+          const { pathname, searchParams } = new URL(req.url);
+          asked.push(pathname);
+          return pathname === "/oauth/authorize"
+            ? Response.redirect(searchParams.get("redirect_uri") ?? "", 302)
+            : new Response("picture", { headers: { "content-type": "image/png" } });
+        },
+      });
+      process.env.AKAN_PUBLIC_SERVER_PORT = String(here.port);
+      resetEnvCache();
+      const { origin } = new URL(getEnv().serverHttpUri);
+      expect([getEnv().operationMode, origin]).toEqual(["local", `http://localhost:${here.port}`]);
+      try {
+        const inward = encodeURIComponent(`${insideUrl}/internal.png`);
+        await relay(attached(picture(`${origin}/oauth/authorize?redirect_uri=${inward}`)));
+        expect(asked).toEqual([]);
+        await relay(attached(picture(`${origin}/api/localFile/getBlob/a.png`)));
+        expect(asked).toEqual(["/api/localFile/getBlob/a.png"]);
+      } finally {
+        await here.stop(true);
+      }
+    });
+
+    test("follows the API prefix and the path a host serves the app under", async () => {
+      process.env.AKAN_API_PREFIX = "/backend";
+      const moved = `${own}/backend/localFile/getBlob/a.png`;
+      expect(await sentOf([stored, moved])).toEqual([moved]);
+      delete process.env.AKAN_API_PREFIX;
+      const mounted = `${own}/apps/ticket/api/localFile/getBlob/a.png`;
+      expect(await sentOf([mounted])).toEqual([]);
+      HttpPeer.resolver = () => null;
+      const under = { "x-forwarded-prefix": "/apps/ticket" };
+      expect(await sentOf([mounted, `${own}/apps/other/api/localFile/getBlob/a.png`], {}, under)).toEqual([mounted]);
+    });
+
+    test("goes on under a path its storage or `fileOrigins` names, and neither names the whole host", async () => {
+      const files = [`${own}/uploads/a.png`, `${own}/bucket/app/backend/a.png`, `${own}/cdn/a.png`];
+      expect(await sentOf(files)).toEqual([]);
+      for (const prefix of ["", "/", own, `${own}/`]) AgentRelayFiles.declareStorage(prefix);
+      expect(await sentOf([...files, `${own}/oauth/authorize`], { fileOrigins: [own] })).toEqual([]);
+      AgentRelayFiles.declareStorage("/uploads");
+      AgentRelayFiles.declareStorage(`${own}/bucket/app/backend`);
+      expect(await sentOf([...files, `${own}/a.png`], { fileOrigins: [`${own}/cdn`] })).toEqual(files);
+    });
   });
 });
 

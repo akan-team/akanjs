@@ -11,6 +11,7 @@ import {
 import { AgentTurn } from "./agentTurn";
 import { AgentTurnStream } from "./agentTurnStream";
 import { endpoint } from "./endpoint";
+import { ForwardedPrefix } from "./forwardedPrefix";
 import { AgentRelayAccess } from "./guards";
 import { internal } from "./internal";
 import { CallerAccount, Ip, Req } from "./internalArg";
@@ -44,7 +45,7 @@ export class AgentEndpoint extends endpoint(srv.agent, ({ mutation }) => ({
         scope,
       );
       //? After the app's policy, which may turn an address into bytes, and whatever policy an app sets.
-      const turn = await AgentRelayFiles.checked(allowed, this.agentService.llm);
+      const turn = await AgentRelayFiles.checked(allowed, this.agentService.llm, { mount: ForwardedPrefix.of(http) });
       if (AgentTurnStream.wants(http))
         return AgentTurnStream.response((onDelta, signal) =>
           AgentMeter.run(account, () => this.agentService.runTurn(turn, { onDelta, signal }), {
