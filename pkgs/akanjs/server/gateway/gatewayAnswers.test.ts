@@ -19,8 +19,8 @@ const supervisor = { crashLoopDetail: () => null };
 describe("GatewayAnswers", () => {
   test("answers each caller in the form it reads, with a wait where there is one to name", async () => {
     const { answers } = answersOf();
-    const page = answers.busy(asking("text/html"), "limit");
-    const api = answers.busy(asking("application/json"), "address_limit");
+    const page = await answers.busy(asking("text/html"), "limit");
+    const api = await answers.busy(asking("application/json"), "address_limit");
     const lost = answers.replicaLost(asking("application/json"));
     const plain = answers.noReplica(asking("*/*"), supervisor);
 
@@ -37,9 +37,23 @@ describe("GatewayAnswers", () => {
     expect([plain.status, await plain.text()]).toEqual([503, "No healthy federation child is ready"]);
   });
 
+  test("refuses a part of a file after a second and without a text, which a player would take for a part of it", async () => {
+    const { answers } = answersOf();
+    const part = new Request("http://localhost/clip.mp4", { headers: { accept: "*/*", range: "bytes=1000-" } });
+    const askedAt = performance.now();
+    const refused = await Promise.all([answers.busy(part, "answer_limit"), answers.busy(part, "address_limit")]);
+
+    expect(performance.now() - askedAt).toBeGreaterThan(950);
+    expect(refused.map((res) => [res.status, res.headers.get("retry-after"), res.body])).toEqual([
+      [503, "1", null],
+      [429, "1", null],
+    ]);
+    answers.stop();
+  });
+
   test("counts by reason and status class", () => {
     const { answers } = answersOf();
-    for (let idx = 0; idx < 3; idx++) answers.busy(asking("*/*"), "limit");
+    for (let idx = 0; idx < 3; idx++) void answers.busy(asking("*/*"), "limit");
     answers.tooLarge();
     answers.callerLeft();
     answers.count("answer_cut", 200);
@@ -58,7 +72,7 @@ describe("GatewayAnswers", () => {
     answers.callerLeft();
     expect(lines).toEqual([]);
     for (let idx = 0; idx < 5; idx++) answers.noReplica(asking("*/*"), supervisor);
-    answers.busy(asking("*/*"), "limit");
+    void answers.busy(asking("*/*"), "limit");
     expect(lines).toEqual(["The gateway refused 1 no_replica request(s) since the last such line"]);
     await Bun.sleep(100);
     expect(lines.slice(1)).toEqual(["The gateway refused 4 no_replica, 1 limit request(s) since the last such line"]);
