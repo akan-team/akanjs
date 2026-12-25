@@ -54,7 +54,7 @@ import { RscEmptiedPage } from "./rscEmptiedPage";
 import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { RscHistory } from "./rscHistory";
 import { readInitialRsc } from "./rscInlineStream";
-import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
+import { loadLaterDictionaries, loadPageDictionary, refreshForLateDictionary } from "./rscLateDictionary";
 import { beginMove, forgetMove, isOverLoadingMove, takeOverMove } from "./rscLoadingMove";
 import { RscFetchFailed, RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
 import { RscMoveLine } from "./rscMoveLine";
@@ -213,7 +213,7 @@ async function fetchRsc(
   }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
-  const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
+  const dictionaryReady = loadPageDictionary(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
     (error: unknown) => {
       throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
     },

@@ -54,6 +54,18 @@ describe("DictionaryPacking", () => {
     expect(pack.ownParts.length).toBeGreaterThan(0);
   });
 
+  test("a route the bound does not hold for keeps to files other routes share", () => {
+    const { groups, routes, bytesOf } = manyModules();
+    const bound = DictionaryPacking.pack(routes, bytesOf, groups);
+    const own = [...routes.keys()].find((id) => filesOf(id, bound).some((idx) => idx >= bound.parts.length)) ?? "";
+    const pack = DictionaryPacking.pack(routes, bytesOf, groups, { isBound: (routeId) => routeId !== own });
+
+    expect(filesOf(own, pack).length).toBeGreaterThan(DictionaryPacking.bound);
+    expect(filesOf(own, pack).every((idx) => idx < pack.parts.length)).toBe(true);
+    const held = new Set(heldOf(own, pack));
+    expect((routes.get(own) ?? []).filter((group) => !held.has(group))).toEqual([]);
+  });
+
   test("removing an unrelated route moves no other route's download by more than the over-fetch budget", () => {
     const { groups, routes, bytesOf } = manyModules();
     const before = DictionaryPacking.pack(routes, bytesOf, groups);

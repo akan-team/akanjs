@@ -11,3 +11,10 @@ export const dictionaryTextGroupOf = (key: string): string => {
   if (section === "error") return `${module}#error`;
   return rest.at(-1) === "desc" ? `${module}#desc` : module;
 };
+
+/** The global a page's `import()` calls with its part's id: the build writes the call, the browser client answers it. */
+export const lateTextsGlobal = "__AKAN_LATE_TEXTS__";
+
+/** Beside a build's group table: the text files of one part opened by `import()`, with the groups it needs of each. */
+export const lateTextsUrlOf = (tableUrl: string, part: string): string =>
+  tableUrl.replace("-groups-", "-late-").replace(/\.js$/, `-${part}.js`);

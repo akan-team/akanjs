@@ -14,6 +14,8 @@ export interface DictionaryPackOptions {
   bound?: number;
   requestBytes?: number;
   overfetchBytes?: number;
+  //? Whether the bound holds for a route. One left out keeps to the shared files: it loads only what is not there yet.
+  isBound?: (routeId: string) => boolean;
 }
 
 //* Packs a page dictionary's groups into files so that a route loads at most `bound` of them. It starts from the
@@ -35,6 +37,7 @@ export class DictionaryPacking {
       bound = DictionaryPacking.bound,
       requestBytes = DictionaryPacking.requestBytes,
       overfetchBytes = DictionaryPacking.overfetchBytes,
+      isBound = () => true,
     }: DictionaryPackOptions = {},
   ): DictionaryPack {
     const known = new Set(groups);
@@ -58,7 +61,7 @@ export class DictionaryPacking {
     for (const [idx, routeId] of routeIds.entries()) {
       const need = needs[idx] ?? [];
       const files = [...new Set(need.map((group) => partOf.get(group) as number))].sort((a, b) => a - b);
-      if (files.length <= Math.max(1, bound)) {
+      if (files.length <= Math.max(1, bound) || !isBound(routeId)) {
         filesByRoute.set(routeId, files);
         continue;
       }

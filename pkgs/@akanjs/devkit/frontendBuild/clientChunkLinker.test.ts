@@ -19,9 +19,11 @@ interface LinkFixture {
   minify?: boolean;
   /** A folder under the temporary one to build in. */
   under?: string;
+  /** The id each file opened by `import()` asks for its texts by. */
+  lateTexts?: Record<string, string>;
 }
 
-const link = async ({ files, routes, late = [], minify = true, under = "" }: LinkFixture) => {
+const link = async ({ files, routes, late = [], minify = true, under = "", lateTexts = {} }: LinkFixture) => {
   const base = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
   roots.push(base);
   const root = path.join(base, under);
@@ -63,7 +65,14 @@ const link = async ({ files, routes, late = [], minify = true, under = "" }: Lin
       return held ? [[file, held] as const] : [];
     }),
   );
+  const idByModule = new Map(Object.entries(lateTexts).map(([name, id]) => [source(name), id]));
   const linked = await ClientChunkLinker.link({
+    lateTexts: new Map(
+      [...outputs].flatMap(([file, { entryPoint }]) => {
+        const id = entryPoint ? idByModule.get(absOf(entryPoint)) : undefined;
+        return id ? [[file, id] as const] : [];
+      }),
+    ),
     builtDir,
     outdir,
     outputs,
@@ -212,6 +221,49 @@ describe("ClientChunkLinker", () => {
       expect(await run(["page.js#Page"], "log.push(...(await m0()));")).toEqual([
         ...names.map((name) => `${name} lib`),
         ...names.map((name) => `lazy ${name} lib`),
+      ]);
+    });
+
+  for (const minify of [true, false])
+    test(`an import() gives its module once its texts are in too, however often it is opened${minify ? "" : ", unminified"}`, async () => {
+      const { run } = await link({
+        files: {
+          "page.js":
+            'export const openMemo = async () => (await import("./memo.js")).memo();\nexport const openPlain = () => import("./plain.js").then(({ plain }) => plain);\n',
+          "memo.js":
+            'log.push("memo runs");\nexport const memo = () => import("./inner.js").then(({ inner }) => "memo " + inner);\nexport const again = () => import("./memo.js");\n',
+          "inner.js": 'export const inner = "inner";\n',
+          "plain.js": 'export const plain = "plain";\n',
+        },
+        routes: { "/a": ["page.js#openMemo", "page.js#openPlain"] },
+        lateTexts: { "memo.js": "memoId", "inner.js": "innerId" },
+        minify,
+      });
+
+      const said = await run(
+        ["page.js#openMemo", "page.js#openPlain"],
+        `const gates = {};
+globalThis.__AKAN_LATE_TEXTS__ = (id) => new Promise((resolve) => { log.push("asks " + id); gates[id] = () => { log.push("texts of " + id); resolve(); }; });
+const until = async (read) => { while (!read()) await new Promise((resolve) => setTimeout(resolve, 0)); };
+const opened = m0().then((text) => log.push(text));
+await until(() => gates.memoId && log.includes("memo runs"));
+gates.memoId();
+await until(() => gates.innerId);
+gates.innerId();
+await opened;
+log.push(await m1());
+delete globalThis.__AKAN_LATE_TEXTS__;
+log.push(await m0());`,
+      );
+
+      expect(said.filter((line) => line !== "memo runs")).toEqual([
+        "asks memoId",
+        "texts of memoId",
+        "asks innerId",
+        "texts of innerId",
+        "memo inner",
+        "plain",
+        "memo inner",
       ]);
     });
 

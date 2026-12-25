@@ -707,6 +707,7 @@ void run().catch((error) => {
       vendorExports,
       vendorsByRoute: routes.vendorsByRoute(),
       dictionaryRoutes: allRoutes.dictionaryRoutes,
+      dictionaryLate: allRoutes.dictionaryLate,
     }).build();
     this.#modulesByRoute = (await routes.writeModulePreloads(base.runtimeChunks)).modulesByRoute();
     return { base, allRoutes };

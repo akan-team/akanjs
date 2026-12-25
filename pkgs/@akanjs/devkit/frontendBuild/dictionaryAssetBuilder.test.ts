@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { lateTextsUrlOf } from "akanjs/client/dictionaryTextGroup";
 import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
@@ -332,6 +333,39 @@ describe("DictionaryAssetBuilder", () => {
         expect(built.routes?.["/:lang/memo"]).not.toContain(table.default.util);
         expect(built.routes?.["/:lang/user"]).not.toContain(table.default.util);
       }
+    });
+
+    test("lists the files of each part opened late beside the table, and the whole file where it can show any text", async () => {
+      const { app, artifactDir } = await makeApp(dictSourceOf(routedDictionary));
+      const late = new Map<string, string[] | null>([
+        ["utilPart", ["base", "util", "@api"]],
+        ["anyPart", null],
+        ["mutePart", []],
+      ]);
+      const built = await new DictionaryAssetBuilder(app, artifactDir).buildAll(i18n, { splitApi: true, routes, late });
+
+      expect(Object.keys(built.routes ?? {})).toEqual(["/:lang/memo", "/:lang/user"]);
+      for (const lang of i18n.locales) {
+        const asset = built.assets[lang];
+        const table = asset?.routeParts?.table.url;
+        if (!asset || !table) throw new Error(`no route files for ${lang}`);
+        const listOf = async (part: string) =>
+          (await importOf<{ default: [string, string[]][] | string }>(artifactDir, lateTextsUrlOf(table, part)))
+            .default;
+        expect(await listOf("anyPart")).toBe(asset.url);
+        expect(await listOf("mutePart")).toEqual([]);
+        const files = (await listOf("utilPart")) as [string, string[]][];
+        expect(files.flatMap(([, groups]) => groups).toSorted()).toEqual(["@api", "base", "util"]);
+        for (const [url, groups] of files) {
+          if (url === asset.parts?.api?.url) expect(groups).toEqual(["@api"]);
+          else expect((await importOf<PartModule>(artifactDir, url)).groups).toEqual(expect.arrayContaining(groups));
+        }
+        const memo = (built.routes?.["/:lang/memo"] ?? []).map((idx) => asset.routeParts?.files[idx]?.url ?? "");
+        const page = await Promise.all(memo.map((url) => importOf<PartModule>(artifactDir, url)));
+        expect(page.flatMap(({ groups = [] }) => groups)).not.toContain("util");
+      }
+      const plain = await new DictionaryAssetBuilder(app, artifactDir).buildAll(i18n, { splitApi: true, routes });
+      expect(plain.assets.en?.routeParts?.table.url).not.toBe(built.assets.en?.routeParts?.table.url);
     });
 
     test("writes the one page file unchanged when no route is handed", async () => {

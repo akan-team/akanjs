@@ -1,4 +1,5 @@
 import path from "node:path";
+import { lateTextsGlobal } from "akanjs/client/dictionaryTextGroup";
 import { BundledChunk, type ChunkBinding } from "./bundledChunk";
 import { ChunkNames } from "./chunkNames";
 import type { MetafileOutput } from "./clientBuildTypes";
@@ -35,6 +36,8 @@ export interface LinkedChunkWriterInput {
   builtFiles: readonly string[];
   /** The helper that registers what an `import()` needs, where the bundle has one. */
   preload: ChunkExport | null;
+  /** The id an `import()` of each built file asks for its texts by; a file left out has none of its own. */
+  lateTexts: ReadonlyMap<string, string>;
 }
 
 export interface WrittenChunks {
@@ -137,8 +140,11 @@ export class LinkedChunkWriter {
       const key = this.#homeOf(lazy);
       const id = lazy.match(/([^/\\-]+)\.js$/)?.[1] ?? "";
       const url = new RegExp(`\\bimport\\(\\s*"[^"\\n]*\\b${id}\\.js"\\s*\\)`, "g");
+      const texts = this.#input.lateTexts.get(lazy);
+      const opened = `import(${JSON.stringify(linkTo(key))})`;
+      const withTexts = `Promise.all([${opened},globalThis.${lateTextsGlobal}?.(${JSON.stringify(texts)})]).then(([part])=>part)`;
       code = code
-        .replace(url, () => `import(${JSON.stringify(linkTo(key))})`)
+        .replace(url, () => (texts === undefined ? opened : withTexts))
         .replaceAll(JSON.stringify(id), JSON.stringify(ChunkNames.link(indexOf.get(key) ?? -1)));
     }
     const stale = [...code.matchAll(/\bimport\(\s*"(\.[^"\n]*\.js)"/g)].find(([, url = ""]) => this.#isBuilt(url));

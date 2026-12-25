@@ -31,6 +31,8 @@ export interface BuildAllRoutesResult {
   seedIndex: RouteSeedIndex;
   /** A production build: the dictionary groups each route can show; a route left out loads every group. */
   dictionaryRoutes?: Map<string, string[]>;
+  /** The same for each file opened by `import()`, by the id it asks for its texts by; `null` where it needs them all. */
+  dictionaryLate?: Map<string, string[] | null>;
   runtimeReport?: RouteRuntimeBuildReport;
 }
 
@@ -102,8 +104,8 @@ export class AllRoutesBuilder {
 
     const delta = await this.#buildEntries([...allEntries]);
     this.#mergeDelta(delta);
-    const dictionaryRoutes =
-      dictionary && delta.clientGraph ? await this.#readDictionaryRoutes(delta.clientGraph) : null;
+    const dictionaries =
+      dictionary && delta.clientGraph ? await this.#readDictionaries(delta.clientGraph, delta.lateTexts) : null;
     this.#merged.knownEntries = Array.from(this.#knownSet);
     this.#externalsByChunkUrl = delta.externalsByChunkUrl ?? {};
 
@@ -120,21 +122,27 @@ export class AllRoutesBuilder {
       manifest,
       manifestPath,
       seedIndex,
-      ...(dictionaryRoutes ? { dictionaryRoutes } : {}),
+      ...dictionaries,
       ...(delta.runtimeReport ? { runtimeReport: delta.runtimeReport } : {}),
     };
   }
 
-  async #readDictionaryRoutes(importsByModule: NonNullable<RouteClientBuildResult["clientGraph"]>) {
+  async #readDictionaries(
+    importsByModule: NonNullable<RouteClientBuildResult["clientGraph"]>,
+    lateTexts: ReadonlyMap<string, string> = new Map(),
+  ) {
     const { workspaceRoot } = this.#app.workspace;
-    const reader = await DictionaryRoutes.forApp(workspaceRoot, `apps/${this.#app.name}`, { importsByModule });
+    const options = { importsByModule, lateTexts };
+    const reader = await DictionaryRoutes.forApp(workspaceRoot, `apps/${this.#app.name}`, options);
     const groupsByRoute = new Map<string, string[]>();
+    const lateByRoute = new Map<string, string[]>();
     const whole = new Map<string, RouteRuntimeDictionaryFallback>();
     const first = new Set<string>();
     for (const routeId of this.#routeIds) {
       const entries = this.#entriesByRoute.get(routeId) ?? [];
       const read = reader.read({ entries, serverModules: this.#serverModulesByRoute.get(routeId) });
       if (read.groups.length) groupsByRoute.set(routeId, read.groups);
+      if (read.late) lateByRoute.set(routeId, read.late);
       if (read.whole) first.add(DictionaryRoutes.pinned(read.whole));
       const places = [...(read.whole ? [read.whole] : []), ...read.unread];
       for (const [pinned, place] of new Map(places.map((held) => [DictionaryRoutes.pinned(held), held])))
@@ -150,8 +158,40 @@ export class AllRoutesBuilder {
       this.#app.logger.warn(
         `[dictionary] ${whole.size - first.size} more place(s) keep these routes there: \`akan quality runtime\` lists every one`,
       );
-    await RouteRuntimeReport.addDictionary(this.#app.cwdPath, [...whole.values()]);
-    return groupsByRoute;
+    const late = this.#readLate(reader, lateByRoute, lateTexts);
+    await RouteRuntimeReport.addDictionary(this.#app.cwdPath, [...whole.values(), ...late.whole]);
+    return { dictionaryRoutes: groupsByRoute, ...(late.groups.size ? { dictionaryLate: late.groups } : {}) };
+  }
+
+  //? What a late file opens in turn is opened by the same routes, later still.
+  #readLate(
+    reader: DictionaryRoutes,
+    lateByRoute: ReadonlyMap<string, readonly string[]>,
+    lateTexts: ReadonlyMap<string, string>,
+  ) {
+    //? Every one of them, whichever page opens it: its `import()` asks for its list, which has to be there.
+    const reads = new Map([...lateTexts.keys()].map((file) => [file, reader.read({ entries: [file] })] as const));
+    const routesByFile = new Map<string, string[]>();
+    for (const [routeId, late] of lateByRoute) {
+      const reached = new Set(late);
+      for (const file of reached) for (const next of reads.get(file)?.late ?? []) reached.add(next);
+      for (const file of reached) routesByFile.getOrInsert(file, []).push(routeId);
+    }
+    const groups = new Map<string, string[] | null>();
+    const whole: RouteRuntimeDictionaryFallback[] = [];
+    for (const [file, read] of reads) {
+      const id = lateTexts.get(file);
+      if (id) groups.set(id, !read.shows ? [] : read.groups.length ? read.groups : null);
+      const late = path.relative(this.#app.workspace.workspaceRoot, file).split(path.sep).join("/");
+      const places = new Map(
+        [read.whole, ...read.unread].flatMap((held) => (held ? [[DictionaryRoutes.pinned(held), held]] : [])),
+      );
+      for (const [pinned, place] of places) {
+        whole.push({ ...place, routes: routesByFile.get(file) ?? [], late });
+        this.#app.verbose(`[dictionary] ${late}, opened by import(), loads every module's texts: ${pinned}`);
+      }
+    }
+    return { groups, whole };
   }
 
   async #ssrImportsAs(discovery: GraphClientEntryDiscovery, pageEntries: PageEntry[]) {

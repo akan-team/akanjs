@@ -38,6 +38,7 @@ export class SsrBaseArtifactBuilder {
   #serverEnv: BunPlugin | undefined;
   #vendorExports: Partial<Record<VendorSpecifier, readonly string[]>>;
   #dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+  #dictionaryLate?: ReadonlyMap<string, readonly string[] | null>;
   #vendorsByRoute: ReadonlyMap<string, readonly string[]>;
 
   /**
@@ -45,6 +46,7 @@ export class SsrBaseArtifactBuilder {
    * `vendorExports`: the only names a vendor entry exports, for a build whose every client module is already bundled.
    * `vendorsByRoute`: the vendors each route's code imports, for a build that joins the runtime files they share.
    * `dictionaryRoutes`: the dictionary groups each route can show, for a build that cuts the page dictionary by route.
+   * `dictionaryLate`: the same for each file opened by `import()`, which asks for its texts itself.
    */
   constructor(
     app: App,
@@ -54,11 +56,13 @@ export class SsrBaseArtifactBuilder {
       vendorExports = {},
       vendorsByRoute = new Map(),
       dictionaryRoutes,
+      dictionaryLate,
     }: {
       serverEnv?: BunPlugin;
       vendorExports?: Partial<Record<VendorSpecifier, readonly string[]>>;
       vendorsByRoute?: ReadonlyMap<string, readonly string[]>;
       dictionaryRoutes?: ReadonlyMap<string, readonly string[]>;
+      dictionaryLate?: ReadonlyMap<string, readonly string[] | null>;
     } = {},
   ) {
     this.#app = app;
@@ -67,6 +71,7 @@ export class SsrBaseArtifactBuilder {
     this.#vendorExports = vendorExports;
     this.#vendorsByRoute = vendorsByRoute;
     this.#dictionaryRoutes = dictionaryRoutes;
+    this.#dictionaryLate = dictionaryLate;
     this.#artifactDir = target.artifactDir;
     this.#absArtifactDir = path.resolve(this.#artifactDir);
   }
@@ -165,6 +170,7 @@ export class SsrBaseArtifactBuilder {
     return await new DictionaryAssetBuilder(this.#app, this.#absArtifactDir).buildAll(akanConfig.i18n, {
       splitApi: true,
       routes: this.#dictionaryRoutes,
+      late: this.#dictionaryLate,
       everyGroupAlone: !this.#target.production,
     });
   }
