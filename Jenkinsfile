@@ -288,11 +288,9 @@ pipeline {
                         dockerizes["$app"] = {
                             sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"cd $REPO_NAME/$BRANCH && mkdir -p ./dist/apps/$app \""
                             sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"cd $REPO_NAME/$BRANCH/dist/apps/$app && docker build . -t $REG_URL/$REPO_NAME/$app:$BRANCH-$env.BUILD_NUMBER\" --label=\"repo=$REPO_NAME\" --label=\"branch=$BRANCH\" --label=\"buildNum=$env.BUILD_NUMBER\""
-                            sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"docker image tag $REG_URL/$REPO_NAME/$app:$BRANCH-$env.BUILD_NUMBER $REG_URL/$REPO_NAME/$app:$BRANCH-live\""
                             // The deploy names the numbered tag, so `helm rollback` finds the earlier image; the
                             // cleanup keeps a branch's newest five.
                             sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"docker push $REG_URL/$REPO_NAME/$app:$BRANCH-$env.BUILD_NUMBER\""
-                            sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"docker push $REG_URL/$REPO_NAME/$app:$BRANCH-live\""
                         }
                     }
                     def totalJobs = dockerizes.size()
@@ -343,7 +341,13 @@ pipeline {
                                 // `helm upgrade` ends once the API server has the manifests: a server that refuses to
                                 // boot or an image that cannot be pulled shows only here. `describe` names a Secret,
                                 // never its values.
-                                sh "ssh -i $SSH_KEY $MASTER_USER@$MASTER_HOST -p $MASTER_PORT \"cd $REPO_NAME/$BRANCH/infra && { kubectl rollout status deployment/app-deployment --timeout=5m $release || { kubectl get pods $release; kubectl describe pods -l app=app $release; kubectl logs -l app=app --all-containers --prefix --ignore-errors --tail=40 $release; echo 'The new pods of $app-$BRANCH are not ready; the lines above say why. helm rollback app -n $app-$BRANCH goes back to the release before.' >&2; exit 1; }; }\""
+                                sh "ssh -i $SSH_KEY $MASTER_USER@$MASTER_HOST -p $MASTER_PORT \"cd $REPO_NAME/$BRANCH/infra && { kubectl rollout status deployment/app-deployment --timeout=5m $release || { kubectl get pods $release; kubectl describe pods -l app=app $release; kubectl logs -l app=app --all-containers --prefix --ignore-errors --tail=40 $release; echo 'The new pods of $app-$BRANCH are not ready; the lines above say why. helm rollback app -n $app-$BRANCH goes back to the release before; helm history app -n $app-$BRANCH lists the older ones, for when that one did not come up either.' >&2; exit 1; }; }\""
+                                // Every release of an earlier pipeline names `<branch>-live`: moved before the new pods
+                                // are ready, a rollback to one pulls the build that failed. The deploy is out by now, so
+                                // a push that fails is non-gating.
+                                catchError(buildResult: "UNSTABLE", stageResult: "UNSTABLE") {
+                                    sh "ssh -i $SSH_KEY $BUILD_USER@$BUILD_HOST -p $BUILD_PORT \"docker image tag $REG_URL/$REPO_NAME/$app:$BRANCH-$env.BUILD_NUMBER $REG_URL/$REPO_NAME/$app:$BRANCH-live && docker push $REG_URL/$REPO_NAME/$app:$BRANCH-live\""
+                                }
                             }
                         } else {
                             deploys[app] = {

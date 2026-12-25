@@ -13,6 +13,8 @@ const { makeMirror, otherCheckout, subspaceOf } = subspaceMirrors();
 
 const headOf = async (root: string, rev = "HEAD") => (await git(root, ["rev-parse", rev])).trim();
 const showOf = async (bareRoot: string, file: string) => await git(bareRoot, ["show", `develop:${file}`]);
+const listOf = async (root: string, rev: string, dir = ".") =>
+  (await git(root, ["ls-tree", "-r", "-z", rev, "--", dir])).split("\0");
 
 /** A workspace that has pushed once, and the customer's checkout of what it pushed. */
 const makeServed = async (name: string) => {
@@ -378,10 +380,45 @@ describe("pull brings every kind of file", () => {
     for (const [file, content] of Object.entries(files))
       expect(Buffer.from(await Bun.file(path.join(wsRoot, file)).bytes())).toEqual(Buffer.from(content as string));
     await commit(wsRoot, "pulled");
-    expect((await push()).outcome).toBe("skipped");
+    const theirs = await listOf(bareRoot, "develop");
+    const unchanged = await push();
+    expect(await listOf(bareRoot, "develop")).toEqual(theirs);
+    expect(unchanged.outcome).toBe("skipped");
     await commit(wsRoot, "ours", { [service]: "ONE\ntwo\nTHREE\nfour\nfive\n" });
     expect((await push()).outcome).toBe("pushed");
-    expect(await headOf(bareRoot, `develop:${app}/public`)).toBe(await headOf(wsRoot, `HEAD:${app}/public`));
+    expect(await listOf(bareRoot, "develop", `${app}/public`)).toEqual(await listOf(wsRoot, "HEAD", `${app}/public`));
+  });
+
+  test("line ends reach both sides as they are stored, where git converts them for the person", async () => {
+    const { workRoot, wsRoot, bareRoot, customerPush, push, subspace, app, lib } = await makeServed("ends");
+    const ends = { "crlf.txt": "a\r\nb\r\n", "lf.txt": "a\nb\n", "mixed.txt": "a\r\nb\n" };
+    const under = (dir: string) =>
+      Object.fromEntries(Object.entries(ends).map(([file, text]) => [`${dir}/${file}`, text]));
+    await customerPush("theirs", { ...under(`${app}/public/theirs`), ...under(`${app}/env`), ...under("docs") });
+    await commit(wsRoot, "a colleague's", { ...under(`${app}/public/ours`), ...under(`${lib}/public`) });
+    const theirs = await listOf(bareRoot, "develop");
+
+    const settings = path.join(workRoot, "windows.gitconfig");
+    await Bun.write(settings, "[core]\n\tautocrlf = true\n");
+    process.env.GIT_CONFIG_GLOBAL = settings;
+    delete process.env.GIT_CONFIG_COUNT;
+    const clone = path.join(wsRoot, ".akan/subspace/acme");
+    await git(clone, ["config", "--local", "core.autocrlf", "true"]);
+    await git(clone, ["read-tree", "--empty"]);
+    await git(clone, ["checkout", "--quiet", "-f", "develop"]);
+    expect(await FileSys.readText(path.join(clone, "README.md"))).toBe("subspace\r\n");
+
+    await subspace.pull("develop");
+    await commit(wsRoot, "pulled");
+    expect((await push()).outcome).toBe("pushed");
+
+    const now = await listOf(bareRoot, "develop");
+    expect(now).toEqual(
+      expect.arrayContaining(theirs.filter((entry) => !/\t(akan\.subspace|libs\/.*package)\.json$/.test(entry))),
+    );
+    for (const dir of [`${app}/public`, `${lib}/public`])
+      expect(await listOf(bareRoot, "develop", dir)).toEqual(await listOf(wsRoot, "HEAD", dir));
+    expect((await push()).outcome).toBe("skipped");
   });
 
   test("a rename, a deletion, a changed picture, an executable and a link are refused, pulled and kept", async () => {

@@ -13,6 +13,7 @@ import {
 } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
+import { languagePlist } from "../lib/nativeconfig.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
@@ -185,7 +186,7 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
         displayName: nativeAppName(ctx, "ios"),
         version: config.app.version,
         build: String(config.app.build),
-        locales: config.app.locales,
+        languages: languagePlist(config.app.locales, config.native?.ios?.infoPlist),
         minimumOs: String(input.appInfo.MinimumOSVersion),
         device,
         buildEnvironment,

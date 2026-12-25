@@ -72,7 +72,7 @@ export class UpdateCompiler {
   }
 
   /** The paths above `path`, outermost first, and whether a list is declared at `path`. No write gets below one. */
-  placeOf(path: string) {
+  placeOf(path: string, act = "write") {
     const at = this.pathOf(path);
     const names = ModelPath.namesOf(at);
     const parents: ModelPathRef[] = [];
@@ -85,7 +85,7 @@ export class UpdateCompiler {
       if (holds)
         throw new DocumentStoreError(
           "invalidQuery",
-          `Cannot write "${path}": "${parent}" holds ${holds}, not an object`,
+          `Cannot ${act} "${path}": "${parent}" holds ${holds}, not an object`,
         );
       parents.push(typeof at === "string" ? parent : above);
       fields = props?.isClass && !props.isMap ? props.modelRef[FIELD_META] : undefined;

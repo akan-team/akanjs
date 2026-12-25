@@ -21,6 +21,7 @@ import { isAnimatedImage } from "./animatedImage";
 import { FileMemo } from "./fileMemo";
 import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
+import { imageTypeOf } from "./imageTypeOf";
 import { StoredFiles } from "./storedFiles";
 
 export interface ImageOptimizerOptions {
@@ -71,7 +72,6 @@ export class ImageOptimizer {
   //? In every entry's file name: an akanjs that wrote the bare bytes may share the folder and must not read these.
   static readonly #entryFormat = "v2";
   static readonly #svg = "image/svg+xml";
-  static readonly #jpeg = "image/jpeg";
   static readonly #png = "image/png";
   static readonly #webp = "image/webp";
   static readonly #gif = "image/gif";
@@ -330,7 +330,7 @@ export class ImageOptimizer {
   }
 
   static #factsOf(buffer: Buffer, declaredType: string, upstreamTag: string): ImageFacts {
-    const contentType = ImageOptimizer.#detectContentType(buffer) || declaredType;
+    const contentType = imageTypeOf(buffer) || declaredType;
     return { contentType, animated: isAnimatedImage(buffer, contentType), upstreamTag };
   }
 
@@ -584,20 +584,6 @@ export class ImageOptimizer {
       chunks.push(value);
     }
     return Buffer.concat(chunks);
-  }
-
-  static #detectContentType(buffer: Buffer): string | null {
-    if (buffer.length < 12) return null;
-    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return ImageOptimizer.#jpeg;
-    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47)
-      return ImageOptimizer.#png;
-    if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) return ImageOptimizer.#gif;
-    if (buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP")
-      return ImageOptimizer.#webp;
-    if (buffer.toString("ascii", 4, 12).includes("ftypavif")) return ImageOptimizer.#avif;
-    const prefix = buffer.toString("utf8", 0, Math.min(buffer.length, 256)).trimStart().toLowerCase();
-    if (prefix.startsWith("<svg") || prefix.startsWith("<?xml")) return ImageOptimizer.#svg;
-    return null;
   }
 
   static #getMaxAge(cacheControl: string | null | undefined): number {

@@ -295,7 +295,7 @@ export class DocumentQueryEvaluator {
   }
 
   #isArrayField(path: string): boolean {
-    return !!this.#fields[path.split(".")[0]]?.isArray;
+    return !!this.#fields[path]?.isArray;
   }
 
   /** What `json_extract` yields for a stored value: booleans collapse to 1/0, containers come back as one JSON text. */
