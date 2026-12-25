@@ -180,6 +180,8 @@ pkgs/@akanjs/devkit/csrE2e/csrFastRefresh.e2e.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/csrE2e/csrPageStack.e2e.test.ts
   suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrPromise.e2e.test.ts
+  suppressions 1 -- came with rc.13, held when the record came in
 pkgs/@akanjs/devkit/csrE2e/csrRootLayout.e2e.test.ts
   suppressions 2
 pkgs/@akanjs/devkit/csrE2e/csrSignedOut.e2e.test.ts
@@ -188,6 +190,8 @@ pkgs/@akanjs/devkit/csrE2e/csrTabTurn.e2e.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/csrE2e/registryVendor.e2e.test.ts
   suppressions 1
+pkgs/@akanjs/devkit/csrE2e/ssrBack.e2e.test.ts
+  suppressions 1 -- came with rc.13, held when the record came in
 pkgs/@akanjs/devkit/csrE2e/ssrRegistry.e2e.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/csrE2e/uiLab.e2e.test.ts
@@ -195,7 +199,7 @@ pkgs/@akanjs/devkit/csrE2e/uiLab.e2e.test.ts
 pkgs/@akanjs/devkit/executors/sysExecutor.ts
   casts 4
 pkgs/@akanjs/devkit/frontendBuild/bundledChunk.test.ts
-  suppressions 1
+  suppressions 2 -- came with rc.13, held when the record came in
 pkgs/@akanjs/devkit/frontendBuild/csrBundle.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/frontendBuild/csrDevModuleCompiler.ts
@@ -466,14 +470,18 @@ pkgs/akanjs/constant/purify.ts
   casts 6
 pkgs/akanjs/constant/refNameClaims.ts
   casts 1
+pkgs/akanjs/constant/refNameClashes.ts
+  casts 1 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/requestValue.ts
 pkgs/akanjs/constant/serialize.ts
   casts 18
   cycles 2
+pkgs/akanjs/constant/textFieldChecks.ts
+  casts 2 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/textFieldPaths.ts
   casts 2
 pkgs/akanjs/constant/via.ts
-  casts 2
+  casts 3 -- came with rc.13, held when the record came in
 pkgs/akanjs/dictionary/dictInfo.ts
   casts 24
   suppressions 1
@@ -504,6 +512,8 @@ pkgs/akanjs/server/adversarialInput.test.ts
   skips 2
 pkgs/akanjs/server/browser/rscClient.test.tsx
   suppressions 1
+pkgs/akanjs/server/browser/rscClientModel.test.tsx
+  suppressions 1 -- came with rc.13, held when the record came in
 pkgs/akanjs/server/clientReport.ts
   suppressions 1
 pkgs/akanjs/server/devtools/constantSerializer.ts
@@ -618,7 +628,7 @@ pkgs/akanjs/service/predefinedAdaptor/sql/statementProbe.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/values.ts
   casts 1
 pkgs/akanjs/service/serve.ts
-  suppressions 4
+  suppressions 5 -- came with rc.13, held when the record came in
 pkgs/akanjs/service/serviceModule.ts
   casts 4
 pkgs/akanjs/signal/TaggedJson.ts
@@ -687,7 +697,7 @@ pkgs/akanjs/store/sliceLiveActions.ts
 pkgs/akanjs/store/stateBuilder.ts
   casts 4
 pkgs/akanjs/store/store.ts
-  casts 1
+  casts 2 -- came with rc.13, held when the record came in
 pkgs/akanjs/store/storeInstance.ts
   casts 2
 pkgs/akanjs/store/storeRegistry.ts
@@ -727,7 +737,7 @@ pkgs/akanjs/ui/Load/Pagination.tsx
 pkgs/akanjs/ui/Load/Units.tsx
 pkgs/akanjs/ui/Load/View.tsx
 pkgs/akanjs/ui/Load/sliceClaim.ts
-  casts 2
+  casts 3 -- came with rc.13, held when the record came in
 pkgs/akanjs/ui/Load/useSlicePaging.ts
 pkgs/akanjs/ui/Load/useUnitsSlice.ts
   casts 4
