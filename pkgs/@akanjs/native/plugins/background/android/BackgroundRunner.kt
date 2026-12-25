@@ -51,7 +51,7 @@ object BackgroundRunner : AkanNativeBackgroundPage, AccountKeeper {
     fun launched(context: Context) {
         app = context
         AkanNativeBackground.page = this
-        AccountOwner.keeps(this)
+        AccountOwner.keeps(this, last = true)
     }
 
     private fun open(bundle: File?, path: String): InputStream = if (bundle == null) app.assets.open("app/$path") else File(bundle, path).inputStream()

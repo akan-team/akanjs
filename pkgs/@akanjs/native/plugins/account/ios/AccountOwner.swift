@@ -15,8 +15,9 @@ enum AccountOwner {
     private static let key = "akan-native.account.owner"
     private static var keepers: [any AccountKeeper] = []
 
-    static func keeps(_ keeper: any AccountKeeper) {
-        if !keepers.contains(where: { $0 === keeper }) { keepers.append(keeper) }
+    /// `last`: the hidden page, which ends what the others gave it. Deleted by then, they come with no more of it.
+    static func keeps(_ keeper: any AccountKeeper, last: Bool = false) {
+        if !keepers.contains(where: { $0 === keeper }) { keepers.insert(keeper, at: last ? keepers.count : 0) }
     }
 
     private(set) static var mark: String? {

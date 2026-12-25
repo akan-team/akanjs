@@ -14,10 +14,11 @@ interface AccountKeeper {
 /** Whose the kept things are: the last person who signed in, also after their session ended by itself. */
 object AccountOwner {
     private const val OWNER = "owner"
-    private val keepers = LinkedHashSet<AccountKeeper>()
+    private val keepers = ArrayList<AccountKeeper>()
 
-    fun keeps(keeper: AccountKeeper) {
-        keepers.add(keeper)
+    /** [last]: the hidden page, which ends what the others gave it. Deleted by then, they come with no more of it. */
+    fun keeps(keeper: AccountKeeper, last: Boolean = false) {
+        if (keeper !in keepers) keepers.add(if (last) keepers.size else 0, keeper)
     }
 
     fun of(context: Context): String? = store(context).getString(OWNER, null)

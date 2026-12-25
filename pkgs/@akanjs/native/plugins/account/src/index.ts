@@ -15,7 +15,7 @@ export interface AccountApi {
   set(args: AccountMark): Promise<void>;
   /**
    * How much waits for the person, by the kind of its handler in the app's background.ts. The points of a track have one
-   * more try first, which takes half a minute at most when the network is slow.
+   * more try first, which can take half a minute on a slow network.
    */
   left(): Promise<{ left: Record<string, number> }>;
 }
