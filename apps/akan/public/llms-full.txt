@@ -1628,7 +1628,7 @@ More in akanjs/common
 
 - IpLiteral.parse: An address spelled the one way `Ip` reports it, port and IPv6 zone dropped, else `null`. Compare addresses through it. — Example: `IpLiteral.parse("[2001:DB8:0::1]:443"); // "2001:db8::1"`
 
-- parseSearchParams: A query string as a record: a key given once is a string, a key given again an array of every value, empty ones included. — Example: `parseSearchParams("?tag=&tag=b&q=x"); // { tag: ["", "b"], q: "x" }`
+- parseSearchParams: A query string as a record: a key given once is a string, one given again an array of every value, empty ones too. — Example: `parseSearchParams("?tag=&tag=b&q=x"); // { tag: ["", "b"], q: "x" }`
 
 - isThenable: Tells whether a value can be awaited.
 
@@ -2092,7 +2092,7 @@ Other Exports
 
 - usePageActivity(): `"current" | "prev" | "pending" | "hidden"` — where this page stands in the CSR stack; always `current` outside one.
 
-- useNavigationGuard(guard): Holds `router.addNavigationGuard(guard)` only while this page is current, so a page kept under the next one stops asking.
+- useNavigationGuard(guard): Holds `router.addNavigationGuard(guard)` only while this page is current: a page kept under the next one stops asking.
 
 - useVisualViewportFrame(): `{ keyboardHeight, height, offsetTop }` of the part of the page left visible while the keyboard is up.
 
@@ -2526,7 +2526,7 @@ Path
 
 - akan://guidelines/<name>: An MCP client finds one resource per guideline in its resource list.
 
-- akan agent install: Writes `conventions` as the `AGENTS.md` core, the path rules and the skills, each guideline under the skill that uses it.
+- akan agent install: Writes `conventions` as the `AGENTS.md` core, the path rules and the skills, each guideline under its skill.
 
 **AGENTS.md is a copy.** It is written when you run `akan agent install`. Every other path reads the installed CLI each time.
 

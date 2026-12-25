@@ -133,6 +133,10 @@
   "--muted-foreground": "color token of the theme, documented as the class text-muted-foreground",
   "PdfViewer": "component of libs/util, whose source the workspace holds",
   "integrity_check": "SQLite's own check",
+  "rateLimit.concurrent": "field of option.setMcp's rateLimit, which the MCP page explains",
+  "remote.callTimeoutMs": "option of libs/shared; the library's README lists it",
+  "remoteAuthorization": "model of libs/shared, whose source the workspace holds",
+  "remoteGrant": "model of libs/shared, whose source the workspace holds",
   "localNotifications": "a native plugin, documented on the native page by the plugin's name",
   "dialog.confirm": "native plugin call, documented on the native page by the plugin's name"
 }

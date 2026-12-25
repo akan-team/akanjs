@@ -218,7 +218,7 @@ A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https:/
 
 The reporter gets a `BrowserError`, with `source: "client"`, whose `data` holds:
 
-- kind: `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled rejection.
+- kind: `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled one.
 
 - name, message, stack: What the browser's `Error` held, cleaned as below and cut to 100, 1,000 and 4,000 characters.
 

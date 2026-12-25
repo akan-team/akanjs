@@ -267,7 +267,7 @@ export default page()
       {
         name: "kind",
         desc: l.trans({
-          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled rejection.",
+          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled one.",
           ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, 처리되지 않은 rejection의 `rejection`입니다.",
         }),
       },

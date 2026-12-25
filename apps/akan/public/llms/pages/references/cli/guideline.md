@@ -61,7 +61,7 @@ Path
 
 - akan://guidelines/<name>: An MCP client finds one resource per guideline in its resource list.
 
-- akan agent install: Writes `conventions` as the `AGENTS.md` core, the path rules and the skills, each guideline under the skill that uses it.
+- akan agent install: Writes `conventions` as the `AGENTS.md` core, the path rules and the skills, each guideline under its skill.
 
 **AGENTS.md is a copy.** It is written when you run `akan agent install`. Every other path reads the installed CLI each time.
 
