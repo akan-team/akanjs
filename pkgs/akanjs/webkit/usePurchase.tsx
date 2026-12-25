@@ -1,6 +1,6 @@
 "use client";
 import { nativePlatform } from "akanjs/client";
-import type { IapProduct, IapTransaction } from "akanjs/client/native";
+import type { IapProduct, IapReplacement, IapTransaction } from "akanjs/client/native";
 import { useEffect, useRef, useState } from "react";
 
 import { loadIap, NativePurchase, type NativePurchaseOptions } from "./nativePurchase";
@@ -14,6 +14,16 @@ export type PurchaseResult = "purchased" | "pending" | "cancelled" | "unverified
 interface UsePurchaseOptions extends NativePurchaseOptions {
   /** The stores this app sells in; a native shell on another platform shows no products. */
   platform: PlatformType;
+}
+
+export interface PurchaseProductOptions {
+  /** Google Play: the offer to buy, `IapOffer.token`. */
+  offerToken?: string;
+  /**
+   * A plan change: the subscription this purchase takes the place of. Without it Google Play charges for both.
+   * An app built before plan changes rejects it as UNSUPPORTED.
+   */
+  replaces?: IapReplacement;
 }
 
 /** In-app purchase on the native iap plugin: StoreKit 2 on iOS, Play Billing on Android. The web sells nothing. */
@@ -59,11 +69,19 @@ export const usePurchase = ({ platform, ...options }: UsePurchaseOptions) => {
     };
   }, []);
 
-  const purchaseProduct = async (product: IapProduct | string, offerToken?: string): Promise<PurchaseResult> => {
+  const purchaseProduct = async (
+    product: IapProduct | string,
+    options: string | PurchaseProductOptions = {},
+  ): Promise<PurchaseResult> => {
     const { iap } = await loadIap();
+    const { offerToken, replaces } = typeof options === "string" ? { offerToken: options } : options;
     try {
       const productId = typeof product === "string" ? product : product.id;
-      const { status, transaction } = await iap.purchase({ productId, ...(offerToken ? { offerToken } : {}) });
+      const { status, transaction } = await iap.purchase({
+        productId,
+        ...(offerToken ? { offerToken } : {}),
+        ...(replaces ? { replaces } : {}),
+      });
       if (status === "pending" || !transaction) return "pending";
       const settled = await flow().settle(transaction);
       return settled === "finished" ? "purchased" : settled === "unverified" ? "unverified" : "pending";
