@@ -36,10 +36,6 @@ export class BinaryPubsub {
     }
   }
 
-  clear() {
-    this.#behind.clear();
-  }
-
   #send(roomId: string, frame: Uint8Array): boolean {
     let backpressured = false;
     for (const server of this.#servers) {

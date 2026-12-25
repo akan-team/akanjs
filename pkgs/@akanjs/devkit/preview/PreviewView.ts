@@ -198,7 +198,7 @@ export class PreviewView {
   ): Promise<PageRead> {
     await within(view.navigate(url), "loading");
     if (settleMs > 0) await Bun.sleep(settleMs);
-    if (waitFor) await PreviewView.#waitForSelector(view, url, waitFor, within);
+    if (waitFor) await PreviewView.#waitForSelector(view, waitFor, within);
     return await PreviewView.#read(view, url, within);
   }
 
@@ -222,7 +222,6 @@ export class PreviewView {
 
   static async #waitForSelector(
     view: WebViewLike,
-    url: string,
     selector: string,
     within: <T>(work: Promise<T>, what: string) => Promise<T>,
   ) {

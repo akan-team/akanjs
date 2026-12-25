@@ -53,15 +53,7 @@ import {
 import { confirm, setup } from "./desktopTrial.ts";
 import type { UpdatesApi, UpdatesEvents, UpdateState } from "./index.ts";
 
-export {
-  AUTO_CHECK_DELAY,
-  AUTO_CHECK_INTERVAL,
-  type DesktopUpdatesOptions,
-  MAX_STRIKES,
-  SERVER_BOOT_ALLOWANCE,
-  SERVER_SETTLE,
-  type UpdatesConfig,
-} from "./desktopState.ts";
+export { type DesktopUpdatesOptions, MAX_STRIKES, type UpdatesConfig } from "./desktopState.ts";
 
 export function createDesktopUpdates(options: DesktopUpdatesOptions = {}): DesktopPlugin<UpdatesApi, UpdatesEvents> {
   const u = createUpdater(options);

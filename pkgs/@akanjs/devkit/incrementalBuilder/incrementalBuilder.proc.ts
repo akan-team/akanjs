@@ -7,13 +7,12 @@ import type {
   BuilderMessage,
   BuilderReq,
   BuilderRes,
-  ChangeBatch,
 } from "akanjs/server/buildContract";
 // Module paths, never a barrel: the devkit and `frontendBuild` barrels would hold tailwindcss (~40MB), ssh2, ink
 // and the cloud stack for the whole dev session (`entryModuleGraph.test.ts` enforces it).
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import type { App } from "../command";
-import { AppExecutor, type PageRoot, WorkspaceExecutor } from "../executors";
+import { AppExecutor, WorkspaceExecutor } from "../executors";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
@@ -222,15 +221,6 @@ class IncrementalBuilder {
 
   get shuttingDown(): boolean {
     return this.#lanes.shuttingDown;
-  }
-  batchTouchesPagesTree(roots: PageRoot[], batch: ChangeBatch): boolean {
-    return this.#watcher.batchTouchesPagesTree(roots, batch);
-  }
-  batchMayChangePageKeys(roots: PageRoot[], batch: ChangeBatch): Promise<boolean> {
-    return this.#watcher.batchMayChangePageKeys(roots, batch);
-  }
-  scheduleCssRebuild(rebuild: { generation?: number; changedFiles?: string[] }) {
-    this.#lanes.scheduleCssRebuild(rebuild);
   }
   installWatcher(): Promise<void> {
     return this.#watcher.installWatcher();

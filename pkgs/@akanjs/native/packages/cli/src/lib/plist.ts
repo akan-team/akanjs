@@ -1,5 +1,7 @@
 // Minimal XML property list writer for Info.plist (macOS, iOS).
 
+import { unescapeXml } from "./xml.ts";
+
 export type PlistValue = string | number | boolean | Date | PlistValue[] | { [key: string]: PlistValue | undefined };
 
 function escape(text: string): string {
@@ -41,21 +43,6 @@ export function toPlist(root: { [key: string]: PlistValue | undefined }): string
   return out.join("\n");
 }
 
-const unescape = (text: string) =>
-  text.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (_, e: string) =>
-    e === "lt"
-      ? "<"
-      : e === "gt"
-        ? ">"
-        : e === "amp"
-          ? "&"
-          : e === "quot"
-            ? '"'
-            : e === "apos"
-              ? "'"
-              : String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : Number(e.slice(1))),
-  );
-
 /**
  * Reads an XML property list (what `security cms -D` prints for a provisioning profile). <data> comes
  * back as its base64 text (whitespace removed), <date> as a Date.
@@ -72,7 +59,7 @@ export function parsePlist(xml: string): PlistValue {
       const t = next();
       if (!t) throw new Error(`unterminated <${tag}>`);
       if (t[4] !== undefined) out += t[4];
-      else if (t[1] === "/" && t[2] === tag) return unescape(out);
+      else if (t[1] === "/" && t[2] === tag) return unescapeXml(out);
       else throw new Error(`unexpected <${t[1]}${t[2]}> in <${tag}>`);
     }
   };

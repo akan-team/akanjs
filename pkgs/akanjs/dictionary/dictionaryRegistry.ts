@@ -1,4 +1,4 @@
-import { parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
+import { isRecord, parseAkanI18nEnv, pathGetLoose } from "akanjs/common";
 
 import { ModelDictInfo, ScalarDictInfo } from "./dictInfo";
 import type { DictModule } from "./locale";
@@ -74,7 +74,7 @@ export class DictionaryRegistry {
     return DictionaryRegistry.getLanguages().some((language) => {
       const model = DictionaryRegistry.#roots.findLast((root) => root[language]?.[refName])?.[language]?.[refName];
       const node = path.length ? pathGetLoose(path.join("."), model, ".") : model;
-      return DictionaryRegistry.#isNode(node) && typeof node.t === "string";
+      return isRecord(node) && typeof node.t === "string";
     });
   }
 
@@ -87,13 +87,9 @@ export class DictionaryRegistry {
   static #collectKeys(path: string, node: DictionaryNode, keys: Set<string>) {
     if (typeof node.t === "string") keys.add(path);
     Object.entries(node).forEach(([key, value]) => {
-      if (key === "t" || !DictionaryRegistry.#isNode(value)) return;
+      if (key === "t" || !isRecord(value)) return;
       DictionaryRegistry.#collectKeys(`${path}.${key}`, value, keys);
     });
-  }
-
-  static #isNode(value: unknown): value is DictionaryNode {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
   }
 
   static #resolveKind(trans: DictModule<string, string>): DictionaryModuleKind {

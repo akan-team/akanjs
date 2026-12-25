@@ -87,14 +87,6 @@ export class LibSource {
     return stamp;
   }
 
-  // `syncedAt` moves on every write, so an unchanged stamp is left alone (the hash excludes the stamp itself).
-  async syncStamp({ origin, sha }: Pick<LibSourceStamp, "origin" | "sha">) {
-    const [current, hash] = await Promise.all([this.read(), this.computeHash()]);
-    if (current?.origin === origin && current.sha === sha && current.hash === hash)
-      return { stamp: current, changed: false };
-    return { stamp: await this.write({ origin, sha }), changed: true };
-  }
-
   async status(): Promise<LibStatus> {
     const [stamp, hash] = await Promise.all([this.read(), this.computeHash()]);
     const drift = !stamp ? "unstamped" : stamp.hash === hash ? "clean" : "drifted";

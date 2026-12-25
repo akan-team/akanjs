@@ -58,10 +58,6 @@ export class RenderedEntries {
     this.#knownUnder = new WeakMap();
   }
 
-  async of(seeds: string[], options: RenderedWalk): Promise<string[]> {
-    return [...(await this.asked(seeds, options)).keys()].sort();
-  }
-
   //* The same entries with the export names the route's server modules ask of each: null where one asks for them all.
   async asked(
     seeds: string[],

@@ -43,14 +43,6 @@ export class GaugeSeries {
   set(value: number) {
     this.value = value;
   }
-
-  inc(by = 1) {
-    this.value += by;
-  }
-
-  dec(by = 1) {
-    this.value -= by;
-  }
 }
 
 export class HistogramSeries {
@@ -157,10 +149,6 @@ export class Gauge {
 
   get labelNames() {
     return this.#table.labelNames;
-  }
-
-  series(labels: MetricLabels = {}) {
-    return this.#table.get(labels);
   }
 
   set(value: number, labels: MetricLabels = {}) {
