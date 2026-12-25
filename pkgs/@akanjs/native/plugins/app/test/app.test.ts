@@ -40,6 +40,18 @@ describe("app plugin routing", () => {
 });
 
 describe("app desktop implementation", () => {
+  test("getInfo names the package a package manager updates the app by", async () => {
+    const dispatcher = createDispatcher([desktop], {
+      app: { id: "dev.test", name: "Test", version: "1.2.3", build: 4, packagedAs: "deb" },
+      appDataDir: join(mkdtempSync(join(tmpdir(), "akan-native-app-")), "data"),
+      emit: () => {},
+      registerFile: () => ({ url: "", mime: "", size: 0 }),
+    });
+    expect(await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "app", method: "getInfo" }))).toMatchObject({
+      result: { packagedAs: "deb" },
+    });
+  });
+
   test("keeps the launch URL and buffers links until the page listens", async () => {
     let opened: ((e: any) => void) | undefined;
     const emitted: unknown[] = [];
@@ -57,7 +69,9 @@ describe("app desktop implementation", () => {
       dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "app", method, args }));
     opened!({ type: "opened", urls: ["akansample://launch"] });
     opened!({ type: "opened", urls: ["akansample://second"] });
-    expect(await call("getInfo")).toMatchObject({ result: { id: "dev.test", version: "1.2.3", build: 4 } });
+    const info = await call("getInfo");
+    expect(info).toMatchObject({ result: { id: "dev.test", version: "1.2.3", build: 4 } });
+    expect(info).not.toHaveProperty("result.packagedAs");
     expect(await call("getLaunchUrl")).toMatchObject({ result: { url: "akansample://launch" } });
     await call("$listen", { event: "urlOpen" });
     expect(emitted).toEqual([

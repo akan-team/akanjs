@@ -64,14 +64,17 @@ export interface BuildOptions {
   windows?: WindowsBuild;
   /** macOS: Developer ID signing, notarization and a dmg (lib/macossigning.ts). */
   macos?: MacosBuild;
-  /** Linux: an AppImage (platforms/linux-appimage.ts) and a per-user installer (platforms/linux-install.ts). */
+  /** Linux: what is made beside the app folder. */
   linux?: LinuxBuild;
   /** Desktop builds: the CPU the app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
   arch?: DesktopArch;
 }
 
 export interface LinuxBuild {
+  /** An AppImage (platforms/linux-appimage.ts) and a per-user installer (platforms/linux-install.ts). */
   appImage?: boolean;
+  /** A package for Debian and Ubuntu (platforms/linux-deb.ts). */
+  deb?: boolean;
 }
 
 /** Which identity and profile an iOS device build signs with; unset: found in the keychain and Xcode's profiles. */

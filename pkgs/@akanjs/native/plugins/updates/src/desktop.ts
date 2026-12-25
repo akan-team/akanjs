@@ -41,6 +41,7 @@ import { defineDesktopPlugin, type DesktopPlugin } from "../../../packages/deskt
 import { checkRelease } from "./desktopCheck.ts";
 import { download } from "./desktopDownload.ts";
 import { apply } from "./desktopInstall.ts";
+import { packagedUpdates, packageOf } from "./desktopPackaged.ts";
 import {
   createUpdater,
   type DesktopUpdatesOptions,
@@ -57,6 +58,8 @@ export { type DesktopUpdatesOptions, MAX_STRIKES, type UpdatesConfig } from "./d
 
 export function createDesktopUpdates(options: DesktopUpdatesOptions = {}): DesktopPlugin<UpdatesApi, UpdatesEvents> {
   const u = createUpdater(options);
+  const packagedAs = u.config ? packageOf(u) : undefined;
+  if (u.config && packagedAs) return packagedUpdates(u.config, packagedAs);
   const plugin: DesktopPlugin<UpdatesApi, UpdatesEvents> = {
     id: "updates",
     setup: (ctx) => setup(u, ctx),

@@ -469,6 +469,28 @@ describe("NativeApp", () => {
     expect(() => NativeApp.assertInstaller("ios", true)).toThrow(/not for ios/);
   });
 
+  test("a Debian package is made beside the Linux app folder, with the installer or without, and nowhere else", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: () => ({ notice: null, unused: [] }),
+          build: async ({ linux }: { linux?: object }) => {
+            seen.push(linux);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("linux");
+    await nativeApp.build("linux", { packageAs: "deb" });
+    await nativeApp.build("linux", { packageAs: "deb", installer: true });
+    expect(seen).toEqual([undefined, { deb: true }, { appImage: true, deb: true }]);
+    await expect(nativeApp.build("macos", { packageAs: "deb" })).rejects.toThrow("is built on Linux");
+  });
+
   test("opens a dev build on its target's home, the CSR shell under the locale, the device's language to pick", () => {
     expect(new NativeApp(fakeApp(), target({ indexPath: "/explore" })).startPath("en", "ios")).toBe(
       "/en/explore?csr=true&akanMobileTarget=default&akanMobileLang=device&akanMobileIndexPath=%2Fexplore",

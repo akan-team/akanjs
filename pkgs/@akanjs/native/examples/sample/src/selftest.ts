@@ -443,6 +443,18 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(state.channel === "production" && typeof state.trial === "boolean", JSON.stringify(state));
     return `${state.bundle ?? "embedded"} bundle, ${state.pending ?? "nothing"} pending`;
   });
+  await check("updates of a package (UP-1)", async () => {
+    const { packagedAs } = await appPlugin.getInfo();
+    if (!packagedAs) return "not from a package";
+    const { available } = await updates.check();
+    assert(!available, "a package's updates come from its package manager");
+    const refused = await updates.download().then(
+      () => null,
+      (error) => (isAkanNativeError(error) ? error.code : String(error)),
+    );
+    assert(refused === "NOT_ALLOWED", `download ${refused}`);
+    return packagedAs;
+  });
   await check("env", () => {
     assert(typeof env.PUBLIC_API_URL === "string", "PUBLIC_API_URL missing");
     assert(!("SAMPLE_SECRET" in env), "non-PUBLIC key leaked");
