@@ -126,7 +126,7 @@ export class GatewayAnswers {
     );
   }
 
-  busy(req: Request, reason: "limit" | "answer_limit" | "address_limit"): Response {
+  async busy(req: Request, reason: "limit" | "answer_limit" | "address_limit"): Promise<Response> {
     const response =
       reason !== "address_limit"
         ? GatewayAnswers.#answer(req, 503, {
@@ -143,7 +143,13 @@ export class GatewayAnswers {
             note: "This page reloads itself as soon as there is room.",
           });
     response.headers.set("retry-after", String(GatewayAnswers.#retryAfterSeconds));
-    return this.counted(reason, response);
+    this.count(reason, response.status);
+    if (!req.headers.has("range")) return response;
+    //? Safari's player goes by no `Retry-After`: refused in the middle of a video it asks again at once, hundreds of times
+    //? a second, and takes the text of the refusal for a part of the video.
+    await Bun.sleep(GatewayAnswers.#retryAfterSeconds * 1000);
+    response.headers.delete("content-type");
+    return new Response(null, response);
   }
 
   // Stays a 503 for ingress/CDN; the self-reloading HTML is for browser navigations a bare 503 would strand.

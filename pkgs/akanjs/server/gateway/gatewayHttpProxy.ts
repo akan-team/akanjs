@@ -254,7 +254,7 @@ export class GatewayHttpProxy {
 
   //? An answer with a small declared body is in the hands of Bun and the kernel as it is returned; any other keeps its
   //? place until the caller has read it.
-  #untilSent(req: Request, response: Response, { trace, caller, release }: AdmittedCall): Response {
+  #untilSent(req: Request, response: Response, { trace, caller, release }: AdmittedCall): Response | Promise<Response> {
     const length = response.headers.get("content-length");
     const isHandedOver = length !== null && Number(length) <= GatewayHttpProxy.#handedOverBytes;
     if (!response.body || req.method === "HEAD" || isHandedOver) {
