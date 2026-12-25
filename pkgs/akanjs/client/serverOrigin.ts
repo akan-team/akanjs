@@ -14,6 +14,8 @@ export interface SetServerOriginOption {
    * token kept for that server comes back.
    */
   jwt?: string | null;
+  /** With `jwt: null`: the session there ended by itself, so the form drafts of its person wait as with `resetAuth`. */
+  sessionEnded?: boolean;
   /**
    * The page to open there, in place of the one on screen. The page on screen is on its way out as the server changes, so
    * nothing draws it again for a server it was not made for.
@@ -25,7 +27,8 @@ export interface SetServerOriginOption {
 
 let switching: Promise<unknown> = Promise.resolve();
 
-const switchTo = async (origin: string | null, { jwt, href, persist = false }: SetServerOriginOption) => {
+const switchTo = async (origin: string | null, option: SetServerOriginOption) => {
+  const { jwt, sessionEnded = false, href, persist = false } = option;
   const env = getEnv();
   if (env.side !== "client" || env.renderMode !== "csr" || getMountPath())
     throw serverOriginRefused("Only a CSR page outside a host's mount calls a server of its choosing.");
@@ -47,7 +50,7 @@ const switchTo = async (origin: string | null, { jwt, href, persist = false }: S
     }
     if (jwt) kept = holdToken({ jwt });
     else if (jwt === null) {
-      noteSignOut();
+      if (!sessionEnded) noteSignOut();
       kept = dropToken();
     }
     ServerOrigin.store(env.appName, persist ? target : null);

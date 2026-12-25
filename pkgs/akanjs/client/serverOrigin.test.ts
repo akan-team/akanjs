@@ -156,6 +156,16 @@ describe("setServerOrigin", () => {
     expect(events).toEqual([`origin ${hub}`, "akan:auth"]);
   });
 
+  test("a session that ended by itself is no sign-out, so what was typed waits", async () => {
+    setAuth({ jwt: tokenOf(hub) });
+    await settle();
+    await setServerOrigin(acme, { jwt: tokenOf(acme) });
+    await setServerOrigin(null, { jwt: null, sessionEnded: true });
+    expect(client.instance.jwt).toBeNull();
+    expect(window.localStorage.getItem(homeTokenKey)).toBeNull();
+    expect(window.localStorage.getItem(signedOutKeyOf("portal"))).toBeNull();
+  });
+
   test("a session for the server the app calls already is one sign-in there", async () => {
     await setServerOrigin(null, { jwt: tokenOf(hub) });
     expect([client.instance.jwt, events]).toEqual([tokenOf(hub), ["akan:auth"]]);
