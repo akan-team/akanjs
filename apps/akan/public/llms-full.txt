@@ -6669,6 +6669,7 @@ Priority: P2
 
 Headings:
 - Sound
+- Files
 
 Sound
 
@@ -6686,7 +6687,15 @@ Play an `<audio>` and fill in `navigator.mediaSession`, as in a browser. It draw
 
 **The stores ask about it.** A release build prints what to write to App Review and in the Play Console.
 
-[Cut here. 2 code samples at /llms/pages/cheatsheet/mobile/background.md]
+Files
+
+With `"transfers"` a download or an upload goes on behind another app, after a lost network and after a restart. It reaches the servers the page may fetch from (`native.csp`).
+
+**The file is there when `end` says `done`.** The event waits on the device until a page on the screen listens, and comes once.
+
+**Give a `title` to what the user asked for, and only to that.** Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the system runs the transfer when it sees fit, ten minutes at a time.
+
+[Cut here. 3 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/background.md]
 
 ## Desktop Release
 

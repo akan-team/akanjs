@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T06:38:49.614Z",
+  "generatedAt": "2026-12-25T07:12:48.131Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -7527,11 +7527,18 @@
             "en": "Sound",
             "ko": "소리"
           }
+        },
+        {
+          "id": "background-transfers",
+          "title": {
+            "en": "Files",
+            "ko": "파일"
+          }
         }
       ],
       "body": {
-        "en": "Background Native Sound",
-        "ko": "백그라운드 네이티브 소리"
+        "en": "Background Native Sound Files",
+        "ko": "백그라운드 네이티브 소리 파일"
       }
     },
     {

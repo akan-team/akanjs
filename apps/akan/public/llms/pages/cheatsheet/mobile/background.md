@@ -9,6 +9,7 @@
 ## Headings
 
 - Sound (#background-sound)
+- Files (#background-transfers)
 
 ## Content
 
@@ -67,6 +68,42 @@ export const useEpisode = () => ({
 **Use `<audio>` on iOS.** It stops a `<video>` and Web Audio when the app leaves the screen.
 
 **The stores ask about it.** A release build prints what to write to App Review and in the Play Console.
+
+### Files
+
+With `"transfers"` a download or an upload goes on behind another app, after a lost network and after a restart. It reaches the servers the page may fetch from (`native.csp`).
+
+**apps/myapp/webkit/useMaps.tsx**
+
+```ts
+"use client";
+
+import { usePluginEvent } from "akanjs/client/native";
+import { type TransferEnd, transfers } from "akanjs/client/native/transfers";
+
+export const useMaps = (onEnd: (end: TransferEnd) => void) => {
+  usePluginEvent(transfers, "end", onEnd);
+  return {
+    save: async (city: string, url: string) =>
+      await transfers.download({
+        url,
+        to: { base: "data", path: `maps/${city}.zip` },
+        network: "unmetered",
+        title: `Map of ${city}`,
+      }),
+  };
+};
+```
+
+**The file is there when `end` says `done`.** The event waits on the device until a page on the screen listens, and comes once.
+
+**Give a `title` to what the user asked for, and only to that.** Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the system runs the transfer when it sees fit, ten minutes at a time.
+
+**`transfers.upload` sends a file of the app** as the body, or as a field of a form with `form`. A download goes on where it stopped, an upload starts over.
+
+**Swiping the app away stops a transfer on iOS.** It goes on when the app is opened again. `list()`, `pause()`, `resume()` and `cancel()` are there for a screen of your own.
+
+**A desktop app moves files while it runs.** A browser cannot: `transfers.isSupported("download")` is false there.
 
 ## Agent Notes
 

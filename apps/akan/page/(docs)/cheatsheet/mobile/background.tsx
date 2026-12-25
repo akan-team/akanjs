@@ -9,8 +9,8 @@ export default page()
     const title = lang === "ko" ? "Native: 백그라운드 | Akan.js" : "Native: Background | Akan.js";
     const description =
       lang === "ko"
-        ? "앱이 화면에서 사라진 뒤에도 이어지는 소리와 잠금 화면 제어."
-        : "Sound that plays on after the app leaves the screen, with the controls of the lock screen.";
+        ? "앱이 화면에서 사라진 뒤에도 이어지는 소리와 파일 전송."
+        : "Sound that plays on and files that travel on after the app leaves the screen.";
     return (
       <>
         <title>{title}</title>
@@ -179,6 +179,149 @@ export const useEpisode = () => ({
                     <span>
                       <strong>스토어가 이유를 묻습니다.</strong> 릴리스 빌드가 App Review와 Play Console에 적을 내용을
                       출력합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="background-transfers" title={l.trans({ en: "Files", ko: "파일" })}>
+          <Docs.Title>{l.trans({ en: "Files", ko: "파일" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    With <code>"transfers"</code> a download or an upload goes on behind another app, after a lost
+                    network and after a restart. It reaches the servers the page may fetch from (<code>native.csp</code>
+                    ).
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>"transfers"</code>를 적으면 다른 앱 뒤에서도, 네트워크가 끊겼다 돌아와도, 앱을 다시 켜도
+                    내려받기와 올리기가 이어집니다. 페이지가 요청할 수 있는 서버(<code>native.csp</code>)에만 닿습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useMaps.tsx"
+              code={`"use client";
+
+import { usePluginEvent } from "akanjs/client/native";
+import { type TransferEnd, transfers } from "akanjs/client/native/transfers";
+
+export const useMaps = (onEnd: (end: TransferEnd) => void) => {
+  usePluginEvent(transfers, "end", onEnd);
+  return {
+    save: async (city: string, url: string) =>
+      await transfers.download({
+        url,
+        to: { base: "data", path: \`maps/\${city}.zip\` },
+        network: "unmetered",
+        title: \`Map of \${city}\`,
+      }),
+  };
+};`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        The file is there when <code>end</code> says <code>done</code>.
+                      </strong>{" "}
+                      The event waits on the device until a page on the screen listens, and comes once.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>end</code>가 <code>done</code>이면 파일이 있습니다.
+                      </strong>{" "}
+                      이 이벤트는 화면에 있는 페이지가 들을 때까지 기기에 남아 있다가 한 번만 옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Give a <code>title</code> to what the user asked for, and only to that.
+                      </strong>{" "}
+                      Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the
+                      system runs the transfer when it sees fit, ten minutes at a time.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>title</code>은 사용자가 시킨 전송에만 적습니다.
+                      </strong>{" "}
+                      Android 14부터 취소 버튼이 있는 알림으로 보이고 시간 제한이 없습니다. 적지 않으면 시스템이 알맞은
+                      때에 한 번에 10분씩 옮깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>transfers.upload</code> sends a file of the app
+                      </strong>{" "}
+                      as the body, or as a field of a form with <code>form</code>. A download goes on where it stopped,
+                      an upload starts over.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>transfers.upload</code>는 앱의 파일을 보냅니다.
+                      </strong>{" "}
+                      본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 내려받기는 멈춘 곳부터 이어지고
+                      올리기는 처음부터 다시 합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Swiping the app away stops a transfer on iOS.</strong> It goes on when the app is opened
+                      again. <code>list()</code>, <code>pause()</code>, <code>resume()</code> and <code>cancel()</code>{" "}
+                      are there for a screen of your own.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS에서 앱을 밀어서 끄면 전송이 멈춥니다.</strong> 앱을 다시 열면 이어집니다. 전송 화면은{" "}
+                      <code>list()</code>, <code>pause()</code>, <code>resume()</code>, <code>cancel()</code>로
+                      만듭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A desktop app moves files while it runs.</strong> A browser cannot:{" "}
+                      <code>transfers.isSupported("download")</code> is false there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>데스크톱 앱은 켜져 있는 동안 옮깁니다.</strong> 브라우저에서는 할 수 없어{" "}
+                      <code>transfers.isSupported("download")</code>가 false입니다.
                     </span>
                   ),
                 })}

@@ -231,10 +231,10 @@ export interface AkanNativeConfig {
 export interface AppBackground {
     plugins: readonly string[];
     backgroundModes: readonly string[];
-    duties: Readonly<Record<"android" | "ios", string>>;
+    duties: Readonly<Partial<Record<"android" | "ios", string>>>;
 }
 
-export type AppBackgroundName = "audio";
+export type AppBackgroundName = "audio" | "transfers";
 
 export interface AppBackgroundSettings {
     plugins: string[];
@@ -372,6 +372,8 @@ export declare function appPermissionSettings(input: {
 
 export declare function appPlugins(features: AppFeatures, permissionPlugins: readonly string[], listed: readonly string[]): string[];
 
+export declare function connectUrls(config: CspConfig | undefined): string[];
+
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
 
 export declare function folderFileName(folder: string): string;
@@ -389,6 +391,8 @@ export declare function usagePlistKeys(descriptions: Record<string, string>): Re
 The declarations above name these, and no entry point exports them.
 
 ```ts
+type CspConfig = "strict" | CspDirectives | string;
+
 type CspDirectives = Record<string, string | string[]>;
 
 declare const PERMISSION_NAMES: readonly [
