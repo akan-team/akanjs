@@ -6,6 +6,7 @@ import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { lateTextsGlobal } from "../../client/dictionaryTextGroup";
 import { NavigationGuards } from "../../client/navigationGuards";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { RedirectCircle } from "../../client/redirectCircle";
@@ -13,6 +14,7 @@ import { router } from "../../client/router";
 import { RouterHistory } from "../../client/routerHistory";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
+import { TranslatorState } from "../../client/translatorState";
 import { StaleReads } from "../../fetch/staleReads";
 import {
   AKAN_RSC_CURRENT_ROUTE_HEADER,
@@ -2095,6 +2097,60 @@ describe("rscClient patch cache", () => {
     });
     expect(shown()).toBe("/porch/a anew");
     expect(fetchCountOf("/porch/a")).toBe(2);
+  });
+
+  test("a page read again alone by a newer build is laid once the texts of the parts already open are in", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-rsc-client-late-"));
+    const buildOf = (build: string, gate = "") => {
+      const fileOf = (name: string) => path.join(dir, `lk-${build}-${name}.js`);
+      const head = `export const lang = "lk"; export const table = ${JSON.stringify(fileOf("groups"))};`;
+      const textsOf = (group: string) => JSON.stringify({ [group]: { title: { t: `${group} ${build}` } } });
+      fs.writeFileSync(fileOf("base"), `${head} export const groups = ["base"]; export default ${textsOf("base")};`);
+      fs.writeFileSync(
+        fileOf("memo"),
+        `${gate} ${head} export const groups = ["memo"]; export default ${textsOf("memo")};`,
+      );
+      fs.writeFileSync(
+        fileOf("list"),
+        `${head} export const late = ${JSON.stringify({ memoPart: [fileOf("memo")] })};`,
+      );
+      return `${fileOf("base")},${fileOf("list")}`;
+    };
+    const withTexts = (response: Response, url: string) => {
+      response.headers.set(AKAN_RSC_DICTIONARY_HEADER, url);
+      return response;
+    };
+    const titleOf = (group: string) => Translator.translateByLocale("lk", `${group}.title`);
+    const [gate, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    Object.assign(globalThis, { __lateGate: { asked: asked.resolve, opened: gate.promise } });
+    const [first, second] = [buildOf("1"), buildOf("2", "__lateGate.asked(); await __lateGate.opened;")];
+    const state = stateOf("/garret/a", "garret layouts");
+    served.set("/garret/a", () => withTexts(wholeResponseOf("/garret/a", "garret", state), first));
+    framed("/garret/b", "garret");
+    TranslatorState.get().activeLocale = "lk";
+    try {
+      await navigate("/garret/a");
+      const open = (globalThis as unknown as Record<string, (part: string) => Promise<void>>)[lateTextsGlobal];
+      await open?.("memoPart");
+      expect(titleOf("memo")).toBe("memo 1");
+      await navigate("/garret/b");
+
+      served.set("/garret/a", () => withTexts(patchResponseOf("/garret/a", state, "/garret/a anew"), second));
+      await later(16_000, async () => {
+        await navigate("/garret/a");
+        await asked.promise;
+        expect([shown(), titleOf("base")]).toEqual(["/garret/a", "base 1"]);
+        await act(async () => gate.resolve());
+        await waitFor(() => shown() === "/garret/a anew");
+      });
+      expect(shown()).toBe("/garret/a anew");
+      expect([titleOf("base"), titleOf("memo")]).toEqual(["base 2", "memo 2"]);
+      expect(fetchCountOf("/garret/a")).toBe(2);
+    } finally {
+      delete TranslatorState.get().activeLocale;
+      Reflect.deleteProperty(globalThis, "__lateGate");
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("a page read again behind itself is laid whole where the layouts do not hold for it any more", async () => {
