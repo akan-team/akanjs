@@ -74,8 +74,10 @@ export function mavenCache(env: Record<string, string | undefined> = process.env
 }
 
 const pinned = (a: MavenArtifact): PinnedFile => {
-  const [, name, version] = a.coordinate.split(":");
-  return { label: a.coordinate, fileName: `${name}-${version}.${a.packaging}`, url: a.url, sha256: a.sha256 };
+  const [group = "", name = "", version = ""] = a.coordinate.split(":");
+  const fileName = `${name}-${version}.${a.packaging}`;
+  const earlier = join(...group.split("."), name, version, fileName);
+  return { label: a.coordinate, fileName, url: a.url, sha256: a.sha256, earlier };
 };
 
 /** The artifact's file in the cache, downloaded when it is missing and checked either way. */
@@ -210,6 +212,7 @@ export async function prepareLibraries(artifacts: MavenArtifact[], cache = maven
     if (!cached) fetched++;
     libraries.push(unpackLibrary(a, file, cache));
   }
-  if (fetched) log.info(dim(`maven: downloaded ${fetched} of ${artifacts.length} pinned libraries (SHA-256 checked)`));
+  if (fetched)
+    log.info(dim(`maven: ${fetched} of ${artifacts.length} pinned libraries are new in the cache (SHA-256 checked)`));
   return libraries;
 }
