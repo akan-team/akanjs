@@ -1,4 +1,11 @@
-import { isDialable, RandomNickname, safeRedirectPath, spellPhone, withRedirectQuery } from "@libs/shared/common";
+import {
+  isDialable,
+  RandomNickname,
+  safeRedirectPath,
+  spellAccountId,
+  spellPhone,
+  withRedirectQuery,
+} from "@libs/shared/common";
 import {
   isBcryptHash,
   isPasswordMatch,
@@ -30,6 +37,7 @@ import type * as srv from "../srv";
 
 export class SignService extends serve("sign" as const, ({ use, service, env, plug, memory }) => ({
   adminService: service<srv.AdminService>(),
+  passkeyService: service<srv.PasskeyService>(),
   settingService: service<srv.SettingService>(),
   userService: service<srv.UserService>(),
   host: use<string>(),
@@ -95,7 +103,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   static assertSignupAccountId(accountId: string) {
     if (!isEmail(accountId) || accountId.includes(":")) throw new Err("user.error.signupAccountIdNotEmail");
   }
-  async setAccountIdInPrepareUser(userId: string, accountId: string) {
+  async setAccountIdInPrepareUser(userId: string, typedId: string) {
+    const accountId = spellAccountId(typedId);
     SignService.assertSignupAccountId(accountId);
     await MemberPolicy.assertSignup({ accountId });
     await this.userService.assertOneAccountPerMailbox(accountId);
@@ -104,7 +113,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userModel.setAccountIdInPrepareUser(user.id, accountId, setting.resignupDays);
   }
   // The draft and its id land together; the code is mailed after, so a mail failure still reaches the caller.
-  async openSignupWithAccountId(accountId: string, requestEmailCode: boolean) {
+  async openSignupWithAccountId(typedId: string, requestEmailCode: boolean) {
+    const accountId = spellAccountId(typedId);
     SignService.assertSignupAccountId(accountId);
     await MemberPolicy.assertSignup({ accountId });
     await this.userService.assertOneAccountPerMailbox(accountId);
@@ -124,13 +134,14 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userModel.setPasswordInPrepareUser(user.id, draftId, password);
   }
   async signinWithPassword(
-    accountId: string,
+    typedId: string,
     password: string,
     account: Account,
     ip: string | null = null,
   ): Promise<db.util.AccessToken> {
-    const signinTry = await this.challenge.takeSigninTry(accountId, ip);
+    const signinTry = await this.challenge.takeSigninTry(typedId, ip);
     if (signinTry.lock === "caller") throw new Err("user.error.tooManySigninAttempts");
+    const accountId = await this.userModel.accountIdHolders.storedIdOf(typedId);
     const resetUser = await this.signinWithResetPassword(accountId, password);
     if (signinTry.lock && !resetUser) throw new Err("user.error.tooManySigninAttempts");
     const user = resetUser ?? (await this.findUserByPassword(accountId, password));
@@ -147,6 +158,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
     await this.challenge.clearAccountSigninFailures(accountId);
+    this.passkeyService.mailKeptAfterNewPassword(userId, accountId);
     return await this.userModel.getUser(userId);
   }
   // Every miss looks the same to the caller, so a sign-in cannot tell which account ids exist.
@@ -165,6 +177,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const user = await this.getUserByPassword(accountId, prevPassword);
     await this.userModel.setPasswordInActiveUser(user.id, password);
     await this.userModel.revokeRefreshSessionsBut(user.id, (session) => keptSessionIds.includes(session.id));
+    this.passkeyService.mailKeptAfterNewPassword(user.id);
     return user;
   }
   private async getUserByPassword(accountId: string, password: string) {
@@ -203,10 +216,40 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       throw new Err("user.error.invalidSignToken");
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessionsBut(userId, (session) => keptSessionIds.includes(session.id));
+    this.passkeyService.mailKeptAfterNewPassword(userId);
+  }
+  async setPasswordByAdmin(userId: string, password: string) {
+    await this.userService.setPassword(userId, password);
+    this.passkeyService.mailKeptAfterNewPassword(userId);
+  }
+  async setAccountIdByAdmin(userId: string, accountId: string, toAnotherPerson = false) {
+    const former = await this.userModel.getAccountId(userId, false);
+    const move = async () => await this.userService.setAccountId(userId, accountId);
+    if (toAnotherPerson) await this.handOver(userId, move);
+    else if (!former || spellAccountId(former) === spellAccountId(accountId)) await move();
+    else await this.passkeyService.removeWithMove(userId, move);
+  }
+  async setPhoneByAdmin(userId: string, phone: string, toAnotherPerson = false) {
+    const { phone: former } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
+    const move = async () => await this.userService.setPhone(userId, phone);
+    if (toAnotherPerson) await this.handOver(userId, move);
+    else if (!former || spellPhone(former) === spellPhone(phone)) await move();
+    else await this.passkeyService.removeWithMove(userId, move);
+  }
+  //? Security: whoever held the account must be left with no way in that is already open, and with no notification of it.
+  private async handOver(userId: string, move: () => Promise<void>) {
+    const moveAndSignout = async () => {
+      await move();
+      await this.userModel.revokeRefreshSessions(userId);
+      await this.userModel.keepDeviceTokens(userId, () => false);
+    };
+    await this.passkeyService.removeWithMove(userId, moveAndSignout, true);
   }
   //? An unknown account, a reset asked again within three minutes and a mail that failed all answer like a sent mail,
   //? so none tells the caller whether the account exists; the earlier mail's password still works.
-  async resetPassword(accountId: string): Promise<boolean> {
+  //? Security: mailed to the address as the account holds it, never as the caller typed it.
+  async resetPassword(typedId: string): Promise<boolean> {
+    const accountId = await this.userModel.accountIdHolders.storedIdOf(typedId);
     const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     if (!userId || !(await this.challenge.isResetable(userId))) return true;
     await this.challenge.logResetTime(userId);
@@ -284,10 +327,12 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
    * 계정이 없어도 같은 응답을 주고 아무것도 보내지 않는다. 오류로 갈라 주면 이 엔드포인트가 곧
    * "이 메일이 가입돼 있는가" 를 묻는 조회창이 된다.
    */
-  async requestEmailCodeForResetPassword(accountId: string) {
-    if (!isEmail(accountId)) throw new Err("user.error.invalidAccountId");
+  async requestEmailCodeForResetPassword(typedId: string) {
+    const spelledId = spellAccountId(typedId);
+    if (!isEmail(spelledId)) throw new Err("user.error.invalidAccountId");
     //? Counted before the lookup and apart from sign-up's codes: a limit only an account can reach would tell which has one.
-    await this.codes.countEmailSend(accountId, "emailCodeResets");
+    await this.codes.countEmailSend(spelledId, "emailCodeResets");
+    const accountId = await this.userModel.accountIdHolders.storedIdOf(typedId);
     const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     //? An address without an account holds a code nobody is sent, so wrong guesses run out for it as for one with an account.
     if (!userId) {
@@ -300,14 +345,18 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   private static noAccountSlotOf(accountId: string) {
     return `noAccount:${accountId.toLowerCase()}`;
   }
-  async verifyEmailCodeForResetPassword(accountId: string, emailCode: string, ip: string | null = null) {
+  async verifyEmailCodeForResetPassword(typedId: string, emailCode: string, ip: string | null = null) {
+    const accountId = await this.userModel.accountIdHolders.storedIdOf(typedId);
     const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     const slot = userId ?? SignService.noAccountSlotOf(accountId);
     const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode, "accountId", ip);
     if (!userId || !isValid) throw new Err("user.error.invalidEmailCode");
+    //? Proven as the sign-up code proves it, for an account an administrator moved here: mails about it go to proven addresses.
+    await this.userModel.verifyEmailInPrepareUser(userId, accountId);
     return await this.challenge.setSignToken(userId, "password");
   }
-  async resetPasswordWithSignToken(accountId: string, password: string, signToken: string) {
+  async resetPasswordWithSignToken(typedId: string, password: string, signToken: string) {
+    const accountId = await this.userModel.accountIdHolders.storedIdOf(typedId);
     const userId = await this.userModel.findIdByAccountId(accountId, SignService.resettableStatuses);
     if (!userId || (await this.challenge.consumeSignToken("password", signToken)) !== userId)
       throw new Err("user.error.invalidSignToken");
@@ -315,6 +364,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     // 비밀번호가 바뀌면 남아 있던 세션은 전부 끊는다 — 탈취당한 쪽이 계속 들어와 있으면 재설정이 무의미하다.
     await this.userModel.revokeRefreshSessions(userId);
     await this.challenge.clearAccountSigninFailures(accountId);
+    this.passkeyService.mailKeptAfterNewPassword(userId, accountId);
   }
   private async sendEmailCode(
     userId: string,
@@ -555,9 +605,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     ssoType: cnst.SsoType["value"],
     { account, signupToken }: { account?: Account; signupToken?: string | null } = {},
   ): Promise<cnst.SsoSignin> {
-    const { accountId, nickname, appleRefreshToken } = identity;
+    const { nickname, appleRefreshToken } = identity;
     await MemberPolicy.assertSso(ssoType);
     await this.moveLegacySsoAccount(identity, ssoType);
+    const accountId = await this.userModel.accountIdHolders.storedIdOf(identity.accountId);
     const userId = await this.userModel.findIdByAccountId(accountId, ["active", "restricted", "dormant"]);
     if (userId) {
       const user = await this.userService._assertSignable(await this.getActiveUserBySso(accountId, ssoType));

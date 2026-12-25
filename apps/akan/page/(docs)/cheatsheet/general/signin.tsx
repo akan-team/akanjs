@@ -76,6 +76,14 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "Offer passkeys", ko: "패스키 켜기" }),
+        href: "#passkey",
+        desc: l.trans({
+          en: "Optional: one env line and two components, for signing in by fingerprint, face or screen lock.",
+          ko: "선택 사항입니다. env 한 줄과 컴포넌트 두 개로 지문, 얼굴, 화면 잠금 로그인을 더합니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Test it", ko: "테스트" }),
         href: "#test",
         desc: l.trans({
@@ -87,10 +95,10 @@ export default page()
 
     const installNotes: Note[] = [
       {
-        lead: l.trans({ en: "Commit your own work first.", ko: "하던 작업을 먼저 커밋하세요." }),
+        lead: l.trans({ en: "The copy is yours to edit.", ko: "가져온 코드는 고쳐 써도 됩니다." }),
         body: l.trans({
-          en: "`install-library` commits everything in the working tree along with the library.",
-          ko: "`install-library`는 작업 트리에 있는 것을 모두 라이브러리와 함께 커밋합니다.",
+          en: "Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.",
+          ko: "수정을 커밋해 두면 `akan update-library shared`가 새 릴리스를 가져올 때 그대로 지켜 줍니다.",
         }),
       },
       {
@@ -214,6 +222,16 @@ export default page()
         }),
       },
       {
+        lead: l.trans({
+          en: "`Kang@…` and `kang@…` are one account.",
+          ko: "`Kang@…`과 `kang@…`은 같은 계정입니다.",
+        }),
+        body: l.trans({
+          en: "Before 4.0.1 they could be two, and both still sign in. To list them, make a migration whose file is `export default mailboxReport()`, from `@libs/shared/srvkit`, and run its `plan`.",
+          ko: "4.0.1 전에는 둘이 될 수 있었고, 그 계정들은 지금도 각각 로그인됩니다. 목록은 `@libs/shared/srvkit`의 `export default mailboxReport()`로 마이그레이션 파일을 만들고 `plan`을 돌려 봅니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "Not everybody may sign up?", ko: "아무나 가입하면 안 되나요?" }),
         body: l.trans({
           en: "`setMemberPolicy` decides before a code is sent; see the Single Sign-On page.",
@@ -289,6 +307,50 @@ export default page()
         body: l.trans({
           en: "They are two tables and two sessions: the `Admin` guard asks for the one, `User` for the other, and one browser may hold both.",
           ko: "테이블도 세션도 따로입니다. `Admin` 가드는 관리자를, `User` 가드는 회원을 확인하며, 한 브라우저가 둘 다 가질 수 있습니다.",
+        }),
+      },
+    ];
+
+    const passkeyNotes: Note[] = [
+      {
+        lead: l.trans({ en: "A lost device locks nobody out.", ko: "기기를 잃어도 계정은 남습니다." }),
+        body: l.trans({
+          en: "Only an account with an account id or a phone number can add a passkey, so its password, code or provider still signs in. The member then removes the lost one from the list.",
+          ko: "계정 ID나 전화번호가 있는 계정만 패스키를 추가할 수 있으므로, 비밀번호나 인증번호, 소셜 로그인은 그대로 쓸 수 있습니다. 로그인한 뒤 목록에서 잃어버린 패스키를 삭제하면 됩니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "A new password removes no passkey.",
+          ko: "비밀번호를 바꿔도 패스키는 남습니다.",
+        }),
+        body: l.trans({
+          en: "Whoever sets it, the member gets a mail that names those still signing in. Adding or removing one sends a mail as well. An account made by a provider keeps its passkeys even when the account there is closed.",
+          ko: "누가 바꾸든, 아직 로그인할 수 있는 패스키를 회원에게 메일로 알려 줍니다. 패스키를 추가하거나 삭제할 때도 메일을 보냅니다. 소셜 로그인으로 만든 계정은 그쪽 계정을 닫아도 패스키가 남습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "An administrator sees and removes them.", ko: "관리자는 보고 삭제할 수 있습니다." }),
+        body: l.trans({
+          en: "`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console; look there after setting a new password for somebody. An administrator cannot add one or sign in with one.",
+          ko: "콘솔에서는 `Passkey.Zone.List`와 `fetch.initPasskeyInUser(userId)`로 회원의 패스키를 봅니다. 회원의 비밀번호를 대신 바꿨다면 이 목록도 확인하세요. 관리자가 대신 추가하거나 그 패스키로 로그인할 수는 없습니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "Moving an account removes them.",
+          ko: "계정을 옮기면 패스키가 삭제됩니다.",
+        }),
+        body: l.trans({
+          en: "When an administrator changes the address or phone number an account has, its passkeys go. The console says so first, and the address confirmed before gets a mail. The member stays signed in, unless the administrator ticks “This account goes to another person”. The password stays either way, so set a new one for the new holder.",
+          ko: "관리자가 계정의 이메일이나 전화번호를 바꾸면 패스키를 모두 삭제합니다. 콘솔이 저장 전에 알려 주고, 이전에 인증된 이메일로도 메일을 보냅니다. 회원은 로그인된 채로 남으며, “이 계정을 다른 사람이 쓰게 됩니다”를 체크하면 모든 기기에서 로그아웃됩니다. 비밀번호는 어느 쪽이든 그대로이니 새로 쓸 사람을 위해 바꿔 주세요.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "Browsers only, for now.", ko: "아직 브라우저에서만 됩니다." }),
+        body: l.trans({
+          en: "In an iOS, Android or desktop app both components show nothing to add or sign in with.",
+          ko: "iOS, Android, 데스크톱 앱에서는 추가 버튼과 로그인 버튼이 나오지 않습니다.",
         }),
       },
     ];
@@ -704,6 +766,86 @@ export default page().render(() => <Console />);`}
             </div>
             {notes(adminNotes)}
           </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="passkey" title={l.trans({ en: "Passkeys", ko: "패스키" })}>
+          <Docs.Title>{l.trans({ en: "Passkeys", ko: "패스키" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Write the domain alone, without `https://` or a port. Choose it once: after a change no passkey made before works.",
+                  ko: "패스키는 지문, 얼굴, 화면 잠금으로 회원을 로그인시킵니다. 도메인 하나(`rpId`)에 묶이고 그 하위 도메인에서도 쓸 수 있습니다. `https://`나 포트 없이 도메인만 적습니다. 나중에 바꾸면 이미 만든 패스키를 모두 못 쓰게 되니 처음에 정해 두세요.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/env/env.server.main.ts"
+            code={`import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  security: { verifies: [], sso: {}, passkey: { rpId: "koyo.com", name: "Koyo" } }, // [!code highlight]
+};`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'On your own machine it is `rpId: "localhost"`. Then put the button under the sign-in form; the form\'s first field offers the passkeys of the device by itself:',
+                  ko: '내 컴퓨터에서는 `rpId: "localhost"`로 둡니다. 그다음 로그인 폼 아래에 버튼을 놓습니다. 폼의 첫 입력 칸은 기기에 있는 패스키를 알아서 제안합니다:',
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/page/signin/_index.tsx"
+            code={`import { Passkey, User } from "@libs/shared/client";
+import { page } from "akanjs/client";
+
+export default page()
+  .search("redirect", String)
+  .render(({ redirect = "/me" }) => (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 px-6">
+      <User.Util.SignInPassword redirect={redirect} signupHref="/signup" />
+      <Passkey.Zone.Signin redirect={redirect} />
+    </main>
+  ));`}
+          />
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Members add, rename and remove theirs on a page of the account. Adding and removing ask for the password again when the sign-in is more than ten minutes old:",
+                  ko: "회원은 계정 페이지에서 패스키를 추가하고, 이름을 바꾸고, 삭제합니다. 로그인한 지 10분이 지났으면 추가하거나 삭제할 때 비밀번호를 다시 묻습니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/koyo/page/passkeys.tsx"
+            code={`import { fetch, Passkey } from "@libs/shared/client";
+import { signedIn } from "@libs/shared/webkit";
+import { page } from "akanjs/client";
+
+export default page()
+  .guard((_, { path }) => signedIn({ path }))
+  .render(() => {
+    const { passkeyInitInSelf } = fetch.initPasskeyInSelf();
+    return (
+      <main className="mx-auto flex max-w-sm flex-col px-6 py-16">
+        <Passkey.Zone.Self init={passkeyInitInSelf} />
+      </main>
+    );
+  });`}
+          />
+          <Docs.Description>{notes(passkeyNotes)}</Docs.Description>
         </Scroll.Slide>
         <Divider />
 

@@ -85,6 +85,24 @@ describe("app permissions (plugins.md C8)", () => {
       androidManifest: [],
       warnings: [],
     });
+    expect(appPermissionSettings({ permissions: ["barcode"], contributions: [], appName: "Notes" })).toMatchObject({
+      plugins: [],
+      usageDescriptions: { NSCameraUsageDescription: "Notes requires access to the camera to scan codes." },
+      permissions: { camera: true },
+      warnings: [],
+    });
+    const cameraTexts = (["barcode camera", "camera barcode"] as const).map(
+      (names) =>
+        appPermissionSettings({
+          permissions: names.split(" ") as ("barcode" | "camera")[],
+          contributions: [],
+          appName: "Notes",
+        }).usageDescriptions.NSCameraUsageDescription,
+    );
+    for (const text of cameraTexts) {
+      expect(text).toContain("to take photos.");
+      expect(text).toContain("to scan codes.");
+    }
     const claimed = appPermissionSettings({
       permissions: ["camera", "contacts"],
       contributions: [
@@ -133,11 +151,27 @@ describe("app permissions (plugins.md C8)", () => {
     ]);
     expect(
       appPlugins(
-        { deepLinkSchemes: false, desktopServer: true, updates: true, widgets: true, liveActivities: true },
+        {
+          deepLinkSchemes: false,
+          desktopServer: true,
+          updates: true,
+          widgets: true,
+          liveActivities: true,
+          incoming: true,
+        },
         ["push"],
         ["./native/kiosk"],
       ),
-    ).toEqual([...BASE_PLUGINS, "push", "single-instance", "updates", "widget", "live-activity", "./native/kiosk"]);
+    ).toEqual([
+      ...BASE_PLUGINS,
+      "push",
+      "single-instance",
+      "updates",
+      "widget",
+      "live-activity",
+      "incoming",
+      "./native/kiosk",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false })).toEqual([]);
   });

@@ -2,7 +2,10 @@ import { FIELD_META } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 import type { ConstantModel, FieldObject } from "akanjs/constant";
 import type { DatabaseModel, DocumentIndexDescriptor, DocumentSchema } from "akanjs/document";
+import { DocumentStoreError } from "../../documentStoreError";
 import { type DeclaredIndex, DeclaredIndexes } from "./DeclaredIndexes";
+import { PostgresFailure } from "./driver/postgresFailure";
+import { IndexedTexts } from "./IndexedTexts";
 import { DeclaredMembers } from "./members/DeclaredMembers";
 import { MemberTables } from "./members/MemberTables";
 import { PostgresMembers } from "./members/postgresMembers";
@@ -41,6 +44,7 @@ export class SqlTableSchema {
   readonly #database: DatabaseModel;
   readonly #dialect: SqlDialect;
   readonly #declared: DeclaredIndexes;
+  readonly #compiler: QueryCompiler;
   readonly #logger: Logger;
   #ensured: Promise<void> | null = null;
 
@@ -52,6 +56,7 @@ export class SqlTableSchema {
     this.#database = database;
     this.#dialect = dialect;
     this.#declared = new DeclaredIndexes({ table, schema, dialect, compiler });
+    this.#compiler = compiler;
     this.#logger = logger;
     const engine =
       dialect.name === "postgres" ? new PostgresMembers(() => owner.schemaName?.() ?? "public") : new SqliteMembers();
@@ -79,6 +84,9 @@ export class SqlTableSchema {
     const declared = await this.#declared.read();
     await this.members.tables.read();
     for (const index of this.#schema.indexes) if (!DeclaredIndexes.builds(index)) this.#warnUnbuilt(index);
+    const isPostgres = this.#dialect.name === "postgres";
+    const longTexts = isPostgres ? IndexedTexts.warningOf(this.#table, this.#schema.indexes, this.#compiler) : null;
+    if (longTexts) this.#logger.warn(longTexts);
     const createSchema = async () => {
       const db = this.#owner.getConnection();
       const existed = !!this.#owner.buildIndexConcurrently && !!(await this.#owner.hasTable?.(this.#table));
@@ -115,8 +123,10 @@ export class SqlTableSchema {
           concurrent.push({ ...index, replace });
           continue;
         }
-        if (replace) await this.#replaceIndex(index);
-        else await db.execute(index.create(index.name, false));
+        await this.#built(index, async () => {
+          if (replace) await this.#replaceIndex(index);
+          else await db.execute(index.create(index.name, false));
+        });
         await this.#owner.setMeta(index.metaKey, index.hash);
       }
       // Never dropped at boot: an instance of the earlier release may still query it, and would rebuild it on restart.
@@ -126,18 +136,42 @@ export class SqlTableSchema {
         else await this.#owner.deleteMeta(index.metaKey);
       await this.members.tables.make();
       //? Read here: outside, SQLite may answer from the second connection, which parses the whole schema after a change.
-      return { concurrent, undeclared: [...kept, ...(await this.members.tables.undeclared())] };
+      const undeclared = [...kept, ...(await this.members.tables.undeclared())];
+      return { concurrent, names: indexes.map(({ name }) => name), undeclared };
     };
-    const { concurrent, undeclared } = this.#owner.lockSchema
+    const { concurrent, names, undeclared } = this.#owner.lockSchema
       ? await this.#owner.lockSchema(createSchema)
       : await createSchema();
-    for (const { name, next, create, replace, metaKey, hash } of concurrent) {
-      await this.#owner.buildIndexConcurrently?.({ name, next, create: (target) => create(target, true), replace });
-      await this.#owner.setMeta(metaKey, hash);
-    }
+    for (const index of concurrent)
+      await this.#built(index, async () => {
+        await this.#owner.buildIndexConcurrently?.({
+          name: index.name,
+          next: index.next,
+          create: (target) => index.create(target, true),
+          replace: index.replace,
+          table: this.#table,
+          declared: names,
+          record: { key: index.metaKey, hash: index.hash },
+        });
+      });
     await this.members.tables.fill();
     for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
+  }
+
+  async #built(index: DeclaredIndex, build: () => Promise<unknown>) {
+    try {
+      await build();
+    } catch (error) {
+      if (!PostgresFailure.longValueOf(error)) throw error;
+      const paths = index.props.columns.map(({ path }) => path);
+      const texts = IndexedTexts.longIn(paths, this.#compiler).map(({ path }) => path);
+      throw new DocumentStoreError(
+        "invalidSchema",
+        `Index ${index.name} on ${this.#table} cannot be built: a stored value of ${texts.join(", ")} is longer than Postgres takes in an index, about 2,600 bytes. Shorten that row, or take back the index or the sort that asks for it`,
+        { cause: error },
+      );
+    }
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
@@ -234,7 +268,7 @@ export class SqlTableSchema {
   async #dropStaleIndex({ name, metaKey, unique }: StaleIndex): Promise<PrunedIndex> {
     const index = { table: this.#table, name, unique };
     try {
-      if (this.#owner.dropIndexConcurrently) await this.#owner.dropIndexConcurrently(name);
+      if (this.#owner.dropIndexConcurrently) await this.#owner.dropIndexConcurrently(name, this.#table);
       else await this.#owner.getConnection().execute(`DROP INDEX IF EXISTS ${quoteIdent(name)}`);
       await this.#owner.deleteMeta(metaKey);
       this.#logger.info(`Dropped index ${name} on ${this.#table}, which no declaration builds any more`);
@@ -249,7 +283,8 @@ export class SqlTableSchema {
   }
 
   #warnUndeclared({ name, unique }: Pick<StaleIndex, "name" | "unique">) {
-    const prune = "`akan migrate <app> prune-indexes` (`bun main.js ops migrate prune-indexes` in a built image)";
+    const app = process.env.AKAN_PUBLIC_APP_NAME || "<app>";
+    const prune = `\`akan migrate ${app} prune-indexes\` (\`bun main.js ops migrate prune-indexes\` in a built image)`;
     this.#logger.warn(
       unique
         ? `Unique index ${name} on ${this.#table} is no longer declared but still refuses a duplicate of its key, so a write this release allows can fail; once no instance runs an earlier release, drop it with ${prune}`

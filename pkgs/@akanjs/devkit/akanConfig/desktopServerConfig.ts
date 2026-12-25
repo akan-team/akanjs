@@ -1,6 +1,6 @@
 import { serverPolicyOfSetting } from "akanjs/native/config";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
-import type { AkanNativeDesktopConfig } from "./types";
+import type { AkanNativeDesktopConfig, AkanNativeDesktopServerConfig } from "./types";
 
 export class DesktopServerConfig {
   //? `true` or `{ omit, profile, modules }`: lists trimmed once, so two targets that agree on them stage one server.
@@ -26,6 +26,7 @@ export class DesktopServerConfig {
       );
     const modules = names(server.modules, "modules", "module names or @<operationMode> selectors");
     const env = DesktopServerConfig.#env(server.env, where, configPath);
+    const migrate = DesktopServerConfig.#migrate(server.migrate, where, configPath);
     const { policy, problems } = serverPolicyOfSetting(server);
     const [problem] = problems;
     if (problem) throw new Error(`${where}.${problem.replace(" ", ` in ${configPath} `)}.`);
@@ -37,6 +38,7 @@ export class DesktopServerConfig {
         ...(modules.length ? { modules } : {}),
         ...(Object.keys(env).length ? { env } : {}),
         ...policy,
+        ...(migrate ? { migrate } : {}),
       },
     };
   }
@@ -51,7 +53,15 @@ export class DesktopServerConfig {
     "AKAN_MCP",
     "AKAN_SHUTDOWN_TIMEOUT_MS",
     "AKAN_MODULES",
+    "AKAN_MIGRATE_AT_START",
   ]);
+  static #migrate(migrate: unknown, where: string, configPath: string): AkanNativeDesktopServerConfig["migrate"] {
+    if (migrate === undefined || typeof migrate === "boolean") return migrate;
+    const { from, ...others } = DesktopServerConfig.#isPlainObject(migrate) ? migrate : {};
+    if (typeof from !== "string" || !from.trim() || Object.keys(others).length)
+      throw new Error(`${where}.migrate in ${configPath} must be true or { from: "<id of a migration>" }.`);
+    return { from: from.trim() };
+  }
   static #env(env: unknown, where: string, configPath: string): Record<string, string> {
     if (env === undefined) return {};
     if (!DesktopServerConfig.#isPlainObject(env) || Object.values(env).some((value) => typeof value !== "string"))

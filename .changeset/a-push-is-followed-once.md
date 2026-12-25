@@ -12,7 +12,7 @@ Android apps follow a push once, and what does not fit in memory fails its own c
 - A file, an HTTP answer, a photo or a query's rows too large for the app's memory rejects with `INTERNAL`, where it
   closed the app. `http` stops reading an answer that is larger than a third of that memory.
 - `isSupported()` is false for what a phone never does: `app.exit` and `app.minimize` on iOS, `widget.requestPin` on iOS,
-  `widget.setControl` on Android, and a plugin that needs a newer Android than the phone has (`sqlite` before Android 15).
+  `widget.setControl` on Android, and a plugin that needs a newer Android than the phone has.
   The calls still reject with `UNSUPPORTED`. A plugin of your own says the same with `unsupported` in its `ios` or
   `android` entry. The native API stays the same, so installed apps go on taking web updates.
 - The camera's permission type lists `"prompt-with-rationale"`, which Android answers after one refusal, in the `camera`

@@ -1,7 +1,6 @@
 import path from "node:path";
-import { importsHead } from "../transforms/moduleSyntax";
+import { ModuleRecord, type ModuleStatement } from "../transforms/moduleRecord";
 import { CliError } from "../util/cliError";
-import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface ServerImport {
   file: string;
@@ -32,8 +31,6 @@ export class ClientServerBoundary {
   static readonly #silencedFile = new RegExp(String.raw`\/\*\s*eslint-disable\s${ClientServerBoundary.#ruleList}`);
   static readonly #silencedImport = new RegExp(String.raw`eslint-disable-next-line\s${ClientServerBoundary.#ruleList}`);
 
-  static readonly #dynamicImport = /\bimport\s*\(\s*(?:\/\*[^]*?\*\/\s*)?["']([^"'\n]+)["']/g;
-
   static isClientFile(relativePath: string) {
     if (/\.(?:test|spec)\.tsx?$/.test(relativePath)) return false;
     return (
@@ -46,60 +43,24 @@ export class ClientServerBoundary {
 
   static serverImportsOf(file: string, text: string): ServerImport[] {
     if (ClientServerBoundary.#silencedFile.test(text)) return [];
-    //? An `import()` stands anywhere in the text, so only a file with one of a server module is read whole.
-    const whole = [...text.matchAll(ClientServerBoundary.#dynamicImport)].some(([, specifier = ""]) =>
-      ClientServerBoundary.#ruleOf(specifier),
+    const record = ModuleRecord.of(file, text);
+    const silenced = (from: number, to: number) => ClientServerBoundary.#silencedImport.test(text.slice(from, to));
+    const imports = record.statements.filter(
+      (statement) => ClientServerBoundary.#isLoaded(statement) && !silenced(statement.fullStart, statement.start),
     );
-    const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = parseSourceWithoutParents(file, whole ? text : importsHead(text), kind);
-    const imports = source.statements.flatMap((statement) => {
-      const specifier = ClientServerBoundary.#loadedBy(statement);
-      const comments = specifier === null ? [] : (ts.getLeadingCommentRanges(text, statement.pos) ?? []);
-      const silenced = comments.some(({ pos, end }) => ClientServerBoundary.#silencedImport.test(text.slice(pos, end)));
-      return specifier === null || silenced ? [] : [{ specifier, pos: statement.getStart(source) }];
+    //? The lint rule takes `import()` of a quoted specifier alone, not of a template.
+    const dynamic = record.dynamicImports.filter(({ start }) => {
+      const lineStart = text.lastIndexOf("\n", start);
+      return text[start] !== "`" && !silenced(text.lastIndexOf("\n", lineStart - 1) + 1, Math.max(lineStart, 0));
     });
-    return [...imports, ...(whole ? ClientServerBoundary.#dynamicImportsOf(source, text) : [])].flatMap(
-      ({ specifier, pos }) => {
-        const found = ClientServerBoundary.#ruleOf(specifier);
-        const line = source.getLineAndCharacterOfPosition(pos).line + 1;
-        return found ? [{ file, line, specifier, hint: found.hint }] : [];
-      },
-    );
+    return [...imports, ...dynamic].flatMap(({ specifier, line }) => {
+      const found = ClientServerBoundary.rules.find(({ pattern }) => pattern.test(specifier));
+      return found ? [{ file, line, specifier, hint: found.hint }] : [];
+    });
   }
 
-  static #ruleOf(specifier: string) {
-    return ClientServerBoundary.rules.find(({ pattern }) => pattern.test(specifier));
-  }
-
-  static #loadedBy(statement: ts.Statement): string | null {
-    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return null;
-    if (ts.isImportDeclaration(statement) ? statement.importClause?.isTypeOnly : statement.isTypeOnly) return null;
-    const { moduleSpecifier } = statement;
-    if (!moduleSpecifier || !ts.isStringLiteral(moduleSpecifier)) return null;
-    const names = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
-    const isTypesOnly =
-      !!names &&
-      ts.isNamedExports(names) &&
-      names.elements.length > 0 &&
-      names.elements.every((name) => name.isTypeOnly);
-    return isTypesOnly ? null : moduleSpecifier.text;
-  }
-
-  static #dynamicImportsOf(source: ts.SourceFile, text: string) {
-    const found: { specifier: string; pos: number }[] = [];
-    const visit = (node: ts.Node) => {
-      const specifier =
-        ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : null;
-      if (specifier && ts.isStringLiteral(specifier)) {
-        const pos = specifier.getStart(source);
-        const lineStart = text.lastIndexOf("\n", pos);
-        const lineAbove = text.slice(text.lastIndexOf("\n", lineStart - 1) + 1, Math.max(lineStart, 0));
-        if (!ClientServerBoundary.#silencedImport.test(lineAbove)) found.push({ specifier: specifier.text, pos });
-      }
-      forEachChild(node, visit);
-    };
-    visit(source);
-    return found;
+  static #isLoaded({ kind, isType, names }: ModuleStatement) {
+    return !isType && !(kind === "export" && names?.length && names.every((name) => name.isType));
   }
 
   static async find(dirs: string[], workspaceRoot: string): Promise<{ files: number; found: ServerImport[] }> {

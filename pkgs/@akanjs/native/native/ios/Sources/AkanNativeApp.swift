@@ -33,6 +33,11 @@ final class AkanNativeAppDelegate: UIResponder, UIApplicationDelegate {
         completionHandler(handled ? .newData : .noData)
     }
 
+    /// The system finished transfers of a background URLSession while the app was not running or suspended.
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        AkanNativeAppServices.shared.sessionHandlers[identifier] = completionHandler
+    }
+
     /// The scene delegate is given in code, not by class name in Info.plist (swiftc does not
     /// substitute $(PRODUCT_MODULE_NAME)). name: nil, or UIKit logs a missing plist configuration.
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
@@ -61,6 +66,7 @@ final class AkanNativeAppServices {
             bundleSelections += 1
         }
         #if AKAN_NATIVE_UPDATES
+        AkanNativeEnds.shared.running(AkanNativeUpdates.active?.bundle)
         return AkanNativeUpdates.active.map { AkanNativeUpdates.bundleDirectory($0.bundle) }
         #else
         return nil
@@ -69,14 +75,18 @@ final class AkanNativeAppServices {
     private(set) var bundleSelections = 0
     /// Windows (view controllers) made in this process.
     var windows = 0
+    /// By URLSession identifier: the plugin that owns the session calls it once it has heard every event.
+    var sessionHandlers: [String: () -> Void] = [:]
     private var started = false
     private var bundleChosen = false
 
     func start() {
         guard !started else { return }
         started = true
+        AkanNativeEnds.shared.start()
         // Before didFinishLaunching returns, as the SDK asks, so a tap that launched the app arrives (C5).
         UNUserNotificationCenter.current().delegate = AkanNativeNotifications.shared
+        for plugin in AkanNativeGeneratedPlugins.all { plugin.type.launched() }
     }
 }
 
@@ -87,9 +97,15 @@ final class AkanNativeSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // A cold start by URL delivers it here, not to openURLContexts (react-native RCTReactNativeFactory.mm);
         // a universal link (deepLinks.domains) comes as a browsing-web user activity instead.
         let universal = connectionOptions.userActivities.first { $0.activityType == NSUserActivityTypeBrowsingWeb }?.webpageURL
-        AkanNativeLinks.shared.connected(connectionOptions.urlContexts.first?.url ?? universal)
-        guard let windowScene = scene as? UIWindowScene else { return }
+        let url = connectionOptions.urlContexts.first?.url ?? universal
+        guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(url) }
         show(in: windowScene)
+        AkanNativeLinks.shared.connected(url.flatMap { claimed($0) ? nil : $0 })
+    }
+
+    /// Whether a plugin took the link as its own answer (AkanNativePlugin.claimsLink).
+    private func claimed(_ url: URL) -> Bool {
+        (window?.rootViewController as? AkanNativeViewController)?.claimsLink(url) ?? false
     }
 
     private func show(in windowScene: UIWindowScene) {
@@ -118,13 +134,13 @@ final class AkanNativeSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// Deep link while running (scene-based apps never get the AppDelegate open-URL call).
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        for context in contexts { AkanNativeLinks.shared.open(context.url) }
+        for context in contexts where !claimed(context.url) { AkanNativeLinks.shared.open(context.url) }
     }
 
     /// Universal link while running (O5-2): the system verified the domain against the site's
     /// apple-app-site-association file before handing it to the app.
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
-        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL else { return }
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL, !claimed(url) else { return }
         AkanNativeLinks.shared.open(url)
     }
 }

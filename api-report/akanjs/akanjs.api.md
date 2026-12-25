@@ -31,6 +31,7 @@ export interface AkanBinUrlSource {
     file?: string;
 }
 
+/** @internal */
 export type AkanConfigFile = object;
 
 export interface AkanDatabaseConfig {
@@ -68,6 +69,7 @@ export interface AkanNativeAndroidConfig {
     googleServices?: string;
     push?: NonNullable<AkanNativeConfig["push"]>["android"];
     autoplay?: boolean;
+    targetSdk?: 36 | 37;
     manifest?: string[];
     application?: string[];
     activity?: string[];
@@ -76,6 +78,7 @@ export interface AkanNativeAndroidConfig {
 
 export interface AkanNativeAppConfig extends AkanNativeSettings {
     targets?: Record<string, AkanNativeSettings>;
+    audit?: boolean;
 }
 
 export type AkanNativeAppId = string | {
@@ -93,6 +96,7 @@ export interface AkanNativeAppResult {
     fileName?: string;
     version: string;
     buildNum: number;
+    audit?: boolean;
     targets: Record<string, AkanNativeTarget>;
 }
 
@@ -113,6 +117,10 @@ export interface AkanNativeDesktopConfig {
     screenCapture?: "auto" | "picker";
     webview2?: "bootstrapper" | "standalone";
     publisher?: string;
+    msix?: {
+        identity: string;
+        publisher: string;
+    };
     entitlements?: Record<string, AkanNativeValue>;
     infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;
@@ -132,6 +140,9 @@ export interface AkanNativeDesktopServerConfig {
     watchdog?: boolean | {
         intervalMs?: number;
         failures?: number;
+    };
+    migrate?: boolean | {
+        from: string;
     };
 }
 
@@ -190,13 +201,20 @@ export interface AkanNativeSettings {
         dark: string;
     };
     permissions?: NativePermission[];
+    background?: NativeBackground[];
     plugins?: string[];
+    values?: Record<string, string>;
     deepLinks?: AkanNativeDeepLinks;
     updates?: Partial<AkanNativeUpdatesConfig>;
     devtools?: boolean;
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
     widgets?: AkanNativeConfig["widgets"];
+    incoming?: {
+        page: string;
+        share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]>;
+    };
+    appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
     desktop?: AkanNativeDesktopConfig;
@@ -349,6 +367,8 @@ export interface AppInfo {
         id: string;
         checksum: string;
     }[];
+    readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    readonly defaultLocale: string;
     getLibs(): string[];
     getLibInfos(): Map<string, LibInfo>;
     getDatabaseModules(): string[];
@@ -371,6 +391,7 @@ export interface AppPipelineInput {
 
 export type AppPipelineStageInput = PipelineActionStageInput | PipelineDesktopOtaStageInput | PipelineOtaStageInput | PipelineShellStageInput;
 
+/** @internal */
 export interface AppScanResult extends ScanResult {
     akanConfig: AppConfigResult;
     routes: string[];
@@ -522,13 +543,16 @@ export interface LibInfo {
     getServiceModules(): string[];
 }
 
+/** @internal */
 export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
+export type NativeBackground = "audio" | "transfers";
+
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 
-export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export type PipelineActionName = "build" | "deploy" | "desktop-ota" | "docker" | "ota";
 
@@ -674,12 +698,14 @@ export interface PipelineWhen {
     changed?: PipelineGlob;
 }
 
+/** @internal */
 export interface PkgScanResult {
     name: string;
     pkgDeps: string[];
     dependencies: string[];
 }
 
+/** @internal */
 export interface ScanResult {
     name: string;
     type: "app" | "lib";
@@ -728,6 +754,7 @@ export interface WorkspacePipelineInput {
 
 export type WorkspacePipelineStageInput = PipelineMatrixStageInput | PipelineParallelStageInput | PipelineShellStageInput;
 
+/** @internal */
 export interface WorkspaceScanResult {
     appNames: string[];
     libNames: string[];

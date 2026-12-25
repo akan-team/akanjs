@@ -15,6 +15,7 @@ interface AccountHolder {
 
 //* Registered after every lib middleware, so it reads the account they resolved and has the last word on `machine`:
 //* only a verified machine token sets it, and whatever else put one there is taken off, a session's claims included.
+/** @internal */
 export class MachineAccount implements Middleware {
   static readonly refName = "MachineAccount";
   static readonly passesAnswer = true;

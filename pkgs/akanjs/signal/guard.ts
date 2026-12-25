@@ -17,6 +17,7 @@ export type GuardCls<Name extends string = string> = Cls<
   { readonly name: Name; readonly scope: GuardScope; readonly agents?: boolean }
 >;
 
+/** @internal */
 export const refusesAgents = (guards: readonly GuardCls[] | undefined): boolean =>
   !!guards?.some((GuardCls) => GuardCls.agents === false);
 
@@ -34,6 +35,7 @@ export const guard = <T extends string>(name: T): GuardCls<T> => {
 // Guards are side-effect free and safe to re-run, so one instance per class serves every call. Built on first use:
 // a guard may be declared long before the container it reads from is up.
 const instances = new WeakMap<GuardCls, Guard>();
+/** @internal */
 export const guardOf = (GuardCls: GuardCls): Guard => {
   const cached = instances.get(GuardCls);
   if (cached) return cached;

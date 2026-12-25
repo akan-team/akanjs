@@ -23,6 +23,7 @@ import {
   $replaceRichText,
   $restoreRichBlocks,
   $richBlockText,
+  $richBlockWords,
   $richReplaceRefusal,
   $richShapeOf,
   $richSnapshot,
@@ -30,12 +31,13 @@ import {
   $spliceRichBlocks,
   type RichBlockOp,
   type RichBlockSnapshot,
+  richFindRefusal,
   type RichReplaceWrite,
   richTextEditIn,
   richTextEditOf,
-  richTextSpanOf,
 } from "./agentRichPlugin.command";
 import { richBlocksOf } from "./agentRichPlugin.util";
+import { RichTextFinder } from "./richTextFinder";
 
 // `lexical` core plus `@lexical/table` only. The plugin's own markdown conversion cannot be reached from a
 // test: `akanTransformers` imports MermaidNode, which reaches `@libs/util/ui` and builds the util store,
@@ -164,20 +166,6 @@ describe("$spliceRichBlocks", () => {
   });
 });
 
-describe("richTextSpanOf", () => {
-  it("finds the words whatever whitespace stands between them", () => {
-    expect(richTextSpanOf("one  two\nthree", "two three")).toEqual({ start: 5, end: 14 });
-  });
-
-  it("drops the quotes a quoted phrase came with", () => {
-    expect(richTextSpanOf("say hello there", "“hello”")).toEqual({ start: 4, end: 9 });
-  });
-
-  it("finds nothing for words the text does not hold", () => {
-    expect(richTextSpanOf("one two", "three")).toBeNull();
-  });
-});
-
 describe("$replaceRichText", () => {
   const seedRuns = (editor: LexicalEditor) => {
     run(editor, () => {
@@ -299,8 +287,8 @@ describe("$restoreRichBlocks", () => {
   };
   const textEdit = (editor: LexicalEditor, index: number, find: string, replacement: string) =>
     written(editor, index, index, () => {
-      const span = richTextSpanOf($richBlockText(index), find);
-      if (span) $replaceRichRange(index, { ...span, replacement });
+      const found = new RichTextFinder($richBlockWords(index)).find(find);
+      if ("span" in found) $replaceRichRange(index, { ...found.span, replacement });
       return [$getRoot().getChildAtIndex(index)?.getKey() ?? ""];
     });
 
@@ -482,18 +470,26 @@ describe("$replaceRichEverywhere", () => {
 describe("richTextEditIn", () => {
   it("narrows a rewrite of the found words to the words that changed", () => {
     const text = "이번 분기 목표이며, 다음 달 까지 데모를 완성 하고 피드백을 받습니다.";
-    const edit = richTextEditIn(text, "다음 달 까지 데모를 완성 하고", "다음 달까지 데모를 완성하고");
+    const edit = richTextEditIn({ text, breaks: [] }, "다음 달 까지 데모를 완성 하고", "다음 달까지 데모를 완성하고");
     expect(edit && text.slice(edit.start, edit.end)).toBe("달 까지 데모를 완성 하고");
     expect(edit?.replacement).toBe("달까지 데모를 완성하고");
   });
 
   it("never widens past the found words", () => {
     const text = "alpha beta gamma";
-    const edit = richTextEditIn(text, "beta", "delta");
+    const edit = richTextEditIn({ text, breaks: [] }, "beta", "delta");
     expect(edit).toEqual({ start: 6, end: 10, replacement: "delta" });
   });
 
   it("finds nothing the block does not hold", () => {
-    expect(richTextEditIn("alpha", "beta", "x")).toBeNull();
+    expect(richTextEditIn({ text: "alpha", breaks: [] }, "beta", "x")).toBeNull();
+  });
+});
+
+describe("richFindRefusal", () => {
+  it("says what to give instead", () => {
+    expect(richFindRefusal({ problem: "missing" }, 3, "cat")).toContain('Block 3 does not hold "cat"');
+    expect(richFindRefusal({ problem: "many", count: 2 }, 3, "cat")).toContain('holds "cat" 2 times');
+    expect(richFindRefusal({ problem: "inside", word: "catalog" }, 3, "cat")).toContain('only inside "catalog"');
   });
 });

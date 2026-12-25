@@ -1,5 +1,5 @@
 // Runs the shared vectors (packages/core/vectors: scope, routes, ranges, ids, bridge,
-// navigation, updates) against the TypeScript reference (packages/core/test/kernel.test.ts) and the
+// navigation, updates, ends) against the TypeScript reference (packages/core/test/kernel.test.ts) and the
 // Swift and Kotlin kernels (AkanNativeKernel, AkanNativeAcl; runners AkanNativeVectors.*); cargo test
 // runs them against the desktop:
 //
@@ -14,6 +14,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/lib/share-extension.ts";
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 
@@ -34,6 +35,7 @@ const SWIFT = [
   "AkanNativeContract.swift",
   "AkanNativeKernel.swift",
   "AkanNativeAcl.swift",
+  "AkanNativeEndRules.swift",
   "AkanNativeVectors.swift",
 ].map((f) => join(REPO, "native/ios/Sources", f));
 const KOTLIN = [
@@ -41,8 +43,49 @@ const KOTLIN = [
   "AkanNativeKernel.kt",
   "AkanNativeAcl.kt",
   "AkanNativeEd25519.kt",
+  "AkanNativeEndRules.kt",
   "AkanNativeVectors.kt",
 ].map((f) => join(REPO, "native/android/src/com/akanjs/runtime", f));
+
+/** The incoming plugin's reading of a shared text (SharedText.kt) over plugins/incoming/test/vectors/shared-text.json. */
+async function kotlinSharedText(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const { texts, types } = (await Bun.file(join(REPO, "plugins/incoming/test/vectors/shared-text.json")).json()) as {
+    texts: { in: string; text: string | null; url: string | null }[];
+    types: { accepts: string[]; mime: string; taken: boolean }[];
+  };
+  const k = (v: string | null) => (v === null ? "null" : JSON.stringify(v).replace(/\$/g, "\\$"));
+  const main = join(work, "incoming", "SharedTextMain.kt");
+  mkdirSync(join(work, "incoming"), { recursive: true });
+  writeFileSync(
+    main,
+    `import com.akanjs.plugins.incoming.SharedText
+import kotlin.system.exitProcess
+
+fun main() {
+    val texts = listOf<Pair<String, Pair<String?, String?>>>(
+${texts.map((c) => `        ${k(c.in)} to (${k(c.text)} to ${k(c.url)}),`).join("\n")}
+    )
+    val types = listOf<Triple<List<String>, String, Boolean>>(
+${types.map((c) => `        Triple(listOf(${c.accepts.map(k).join(", ")}), ${k(c.mime)}, ${c.taken}),`).join("\n")}
+    )
+    val wrong = texts.filter { (shared, parts) -> SharedText.split(shared) != parts }.map { "$it, not \${SharedText.split(it.first)}" } +
+        types.filter { (accepts, mime, taken) -> SharedText.takesType(accepts, mime) != taken }.map { it.toString() }
+    wrong.forEach { println("FAIL shared text $it") }
+    println("kotlin shared text: \${texts.size + types.size - wrong.size}/\${texts.size + types.size}")
+    exitProcess(if (wrong.isEmpty()) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "incoming", "incoming.jar");
+  return (
+    run([kotlinc, "-nowarn", join(REPO, "plugins/incoming/android/SharedText.kt"), main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "SharedTextMainKt"], env)
+  );
+}
 
 function swift(): boolean {
   writeFileSync(join(work, "AkanNativeVectorData.swift"), swiftVectorData(true));
@@ -144,6 +187,23 @@ exit(failed == 0 ? 0 : 1)
   );
 }
 
+/** The same shared texts in Swift, and all of the iPhone's share extension but its screen. */
+function swiftIncoming(): boolean {
+  const exe = join(work, "swift-incoming");
+  const sources = shareExtensionSources().filter((file) => !file.endsWith("AkanShareController.swift"));
+  const test = join(REPO, "plugins/incoming/test");
+  return (
+    run(["xcrun", "swiftc", "-swift-version", "6", ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
+    run([
+      exe,
+      join(test, "vectors/shared-text.json"),
+      shareActivationRule({ text: true, links: true, files: ["image/*", "application/pdf"] }),
+      shareActivationRule({ links: true }),
+      shareActivationRule({ files: ["image/*"] }),
+    ])
+  );
+}
+
 async function kotlinHttp(): Promise<boolean> {
   const jdk = resolveJdk();
   if (!jdk) return false;
@@ -237,12 +297,186 @@ ${cases
   );
 }
 
+/** What a system dialog answered after the app was ended (AkanNativeRestored.kt): handed out once, to its own mark. */
+async function kotlinRestored(): Promise<boolean> {
+  const jdk = resolveJdk();
+  const sdk = androidSdkRoot();
+  if (!jdk || !sdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "restored", "RestoredMain.kt");
+  mkdirSync(join(work, "restored"), { recursive: true });
+  writeFileSync(
+    main,
+    `package com.akanjs.runtime
+
+import kotlin.system.exitProcess
+
+fun main() {
+    var now = 0L
+    var answers = ArrayList<String?>()
+    val restored = AkanNativeRestored<String> { now }
+    val steps = listOf<Triple<String, () -> Unit, List<String?>>>(
+        Triple("nothing was kept", { restored.take("anna", answers::add) }, listOf(null)),
+        Triple("another mark", { restored.expect("anna"); restored.arrived("photo"); restored.take("ben", answers::add) }, listOf(null)),
+        Triple("its mark, once", { restored.take("anna", answers::add); restored.take("anna", answers::add) }, listOf("photo", null)),
+        Triple("asked before it was read", { restored.expect("anna"); restored.take("anna", answers::add); restored.arrived("late") }, listOf("late")),
+        Triple("and not again", { restored.take("anna", answers::add) }, listOf(null)),
+        Triple("asked twice before it was read", { restored.expect("anna"); restored.take("anna", answers::add); restored.take("anna", answers::add); restored.arrived("late") }, listOf(null, "late")),
+        Triple("it could not be read", { restored.expect("anna"); restored.arrived(null); restored.take("anna", answers::add) }, listOf(null)),
+        Triple("a newer result", { restored.expect("anna"); restored.arrived("old"); restored.expect("anna"); restored.arrived("new"); restored.take("anna", answers::add) }, listOf("new")),
+        Triple("after an hour", { restored.expect("anna"); restored.arrived("photo"); now += 3_600_001; restored.take("anna", answers::add) }, listOf(null)),
+    )
+    var failed = 0
+    for ((name, step, wanted) in steps) {
+        answers = ArrayList()
+        step()
+        if (answers != wanted) { println("FAIL restored: $name: $answers, not $wanted"); failed++ }
+    }
+    println("kotlin restored results: \${steps.size - failed}/\${steps.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "restored", "restored.jar");
+  const androidJar = join(sdk, "platforms", `android-${TOOLCHAIN.android.compileSdk}`, "android.jar");
+  const source = join(REPO, "native/android/src/com/akanjs/runtime/AkanNativeRestored.kt");
+  return (
+    run([kotlinc, "-nowarn", "-cp", androidJar, source, main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.runtime.RestoredMainKt"], env)
+  );
+}
+
+/** What each phone shell keeps of a crash report (AkanNativeEndTraces) over scripts/vectors/traces.json. */
+interface Traces {
+  anr: { trace: string; frames: string }[];
+  tombstones: {
+    tid: number;
+    signal: string;
+    threads: {
+      id: number;
+      frames: { pc: number; function?: string; offset?: number; file: string; build?: string }[];
+    }[];
+    frames: string;
+  }[];
+  callStacks: { tree: object; frames: string }[];
+  names: [number | null, number | null, string][];
+  reasons: [string | null, string | null][];
+}
+const traces = (await Bun.file(join(REPO, "scripts/vectors/traces.json")).json()) as Traces;
+
+/** A tombstone.proto message: field numbers of AOSP's system/core/debuggerd/proto/tombstone.proto. */
+function tombstoneBytes({ tid, signal, threads }: Traces["tombstones"][number]): Buffer {
+  const varint = (value: number): number[] =>
+    value < 128 ? [value] : [(value % 128) + 128, ...varint(Math.floor(value / 128))];
+  const field = (number: number, value: number | string | number[] | undefined): number[] => {
+    if (value === undefined) return [];
+    if (typeof value === "number") return [...varint(number * 8), ...varint(value)];
+    const bytes = typeof value === "string" ? [...Buffer.from(value)] : value;
+    return [...varint(number * 8 + 2), ...varint(bytes.length), ...bytes];
+  };
+  return Buffer.from([
+    ...field(2, "a fingerprint this reader skips"),
+    ...field(6, tid),
+    ...field(10, [...field(1, 11), ...field(2, signal)]),
+    ...threads.flatMap(({ id, frames }) =>
+      field(16, [
+        ...field(1, id),
+        ...field(2, [
+          ...field(1, id),
+          ...frames.flatMap((f) =>
+            field(4, [
+              ...field(1, f.pc),
+              ...field(4, f.function),
+              ...field(5, f.offset),
+              ...field(6, f.file),
+              ...field(8, f.build),
+            ]),
+          ),
+        ]),
+      ]),
+    ),
+  ]);
+}
+
+async function kotlinTraces(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const main = join(work, "traces", "TracesMain.kt");
+  mkdirSync(join(work, "traces"), { recursive: true });
+  const k = (v: string) => JSON.stringify(v).replace(/\$/g, "\\$");
+  const tombstones = traces.tombstones.map((t) => ({ ...t, base64: tombstoneBytes(t).toString("base64") }));
+  writeFileSync(
+    main,
+    `import com.akanjs.runtime.AkanNativeEndTraces
+import java.util.Base64
+import kotlin.system.exitProcess
+
+fun main() {
+    var passed = 0
+    var failed = 0
+    fun check(what: String, got: Any?, expected: Any?) { if (got == expected) passed++ else { println("FAIL $what: $got, not $expected"); failed++ } }
+${traces.anr.map((c, i) => `    check("anr ${i}", AkanNativeEndTraces.anr(${k(c.trace)}), ${k(c.frames)})`).join("\n")}
+${tombstones.map((c, i) => `    check("tombstone ${i}", AkanNativeEndTraces.tombstone(Base64.getDecoder().decode(${k(c.base64)})), ${k(c.signal)} to ${k(c.frames)})`).join("\n")}
+    val whole = Base64.getDecoder().decode(${k(tombstones[0]?.base64 ?? "")})
+    for (size in whole.indices) AkanNativeEndTraces.tombstone(whole.copyOf(size))
+    check("no tombstone", AkanNativeEndTraces.tombstone(ByteArray(0)), null)
+    val error = IllegalStateException("card 4111 1111", java.io.IOException("someone@example.com"))
+    val told = AkanNativeEndTraces.exception(error).lines()
+    check("an exception's frames", told.first().startsWith("at TracesMainKt.main(TracesMain.kt:"), true)
+    check("its cause", told.count { it == "Caused by: java.io.IOException" }, 1)
+    check("neither message", told.none { "4111" in it || "example" in it }, true)
+    println("kotlin traces: $passed/\${passed + failed}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "traces", "traces.jar");
+  const source = join(REPO, "native/android/src/com/akanjs/runtime/AkanNativeEndRules.kt");
+  return (
+    run([kotlinc, "-nowarn", source, main, "-d", jar], env) &&
+    run([join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "TracesMainKt"], env)
+  );
+}
+
+function swiftTraces(): boolean {
+  const main = join(work, "traces", "main.swift");
+  mkdirSync(join(work, "traces"), { recursive: true });
+  const lit = (v: unknown) => (v === null ? "nil" : JSON.stringify(v));
+  writeFileSync(
+    main,
+    `import Foundation
+var passed = 0
+var failed = 0
+@MainActor func check(_ what: String, _ got: String?, _ expected: String?) { if got == expected { passed += 1 } else { print("FAIL \\(what): \\(got ?? "nil")"); failed += 1 } }
+${traces.callStacks.map((c, i) => `check("call stack ${i}", AkanNativeEndTraces.callStack(Data(${lit(JSON.stringify(c.tree))}.utf8)), ${lit(c.frames)})`).join("\n")}
+${traces.names.map(([e, s, n]) => `check("name ${e} ${s}", AkanNativeEndTraces.name(exception: ${lit(e)}, signal: ${lit(s)}), ${lit(n)})`).join("\n")}
+${traces.reasons.map(([t, r], i) => `check("reason ${i}", AkanNativeEndTraces.reason(${lit(t)}), ${lit(r)})`).join("\n")}
+print("swift traces: \\(passed)/\\(passed + failed)")
+exit(failed == 0 ? 0 : 1)
+`,
+  );
+  const exe = join(work, "traces", "swift-traces");
+  const source = join(REPO, "native/ios/Sources/AkanNativeEndRules.swift");
+  return run(["xcrun", "swiftc", "-swift-version", "6", source, main, "-o", exe]) && run([exe]);
+}
+
 const which = process.argv[2];
 let ok = true;
 try {
+  if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && ok;
-  if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && ok;
+  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftTraces() && swiftIncoming() && ok;
+  if (!which || which === "kotlin")
+    ok =
+      (await kotlin()) &&
+      (await kotlinHttp()) &&
+      (await kotlinSeries()) &&
+      (await kotlinRestored()) &&
+      (await kotlinTraces()) &&
+      ok;
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

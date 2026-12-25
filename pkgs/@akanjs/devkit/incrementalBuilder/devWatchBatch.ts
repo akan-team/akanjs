@@ -6,6 +6,7 @@ export interface PrepareDevWatchBatchOptions {
   batch: ChangeBatch;
   indexSync: GeneratedIndexSyncResult;
   changePlanner: DevChangePlanner;
+  movedFilters?: string[];
 }
 
 export interface PreparedDevWatchBatch {
@@ -22,6 +23,7 @@ export const prepareDevWatchBatch = ({
   batch,
   indexSync,
   changePlanner,
+  movedFilters,
 }: PrepareDevWatchBatchOptions): PreparedDevWatchBatch => {
   const files = [...new Set([...batch.files, ...indexSync.changedFiles])].sort();
   const kindSet = new Set(batch.kinds);
@@ -33,6 +35,7 @@ export const prepareDevWatchBatch = ({
     files,
     kinds,
     generatedFiles: indexSync.changedFiles,
+    movedFilters,
     syncFailed: indexSync.errors.length > 0,
   });
 

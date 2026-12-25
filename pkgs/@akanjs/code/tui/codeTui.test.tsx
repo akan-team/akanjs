@@ -15,6 +15,7 @@ import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { csi, esc, FakeStdout, makeStdin } from "@akanjs/devkit/test/fakeTerminal";
 import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgent } from "../agent/CodeAgent";
+import { CodeAgentChanges } from "../agent/CodeAgentChanges";
 import { McpServerConfig } from "../tools/McpServerConfig";
 import type {
   CodeAgentAnswer,
@@ -115,7 +116,7 @@ class FakeAgent {
     const delivery = deliverAs ? `[${deliverAs}]` : "";
     this.calls.push(`prompt${delivery}:${message}${attached}`);
     if (this.refusal) throw new Error(this.refusal);
-    void this.held.then(() => this.tool?.());
+    void this.changes.released().then(() => this.tool?.());
   }
 
   async abort() {
@@ -141,13 +142,22 @@ class FakeAgent {
     return true;
   }
 
-  held: Promise<unknown> = Promise.resolve();
+  get isStreaming() {
+    return this.streaming;
+  }
+
+  readonly tasks: { taskId: string; kind: string; description: string; tokens: number }[] = [];
+  readonly background = { running: () => this.tasks };
+  readonly changes = new CodeAgentChanges();
+
+  write(file: string, text: string) {
+    const written = this.changes.recorder?.watchFile(file);
+    writeFileSync(file, text);
+    written?.();
+  }
+
   /** What a tool call of the turn does, once the agent lets it run. */
   tool: (() => void) | undefined;
-
-  holdTools(ready: Promise<unknown>) {
-    this.held = ready;
-  }
 
   readonly allowedNames: string[] = [];
   readonly allowed = {
@@ -1138,17 +1148,21 @@ describe("the checkpoints of a session", () => {
     const root = mkdtempSync(path.join(tmpdir(), "akan-tui-undo-"));
     writeFileSync(path.join(root, "agent.ts"), "1\n");
     writeFileSync(path.join(root, "mine.ts"), "1\n");
+    writeFileSync(path.join(root, "both.ts"), "1\n");
     return root;
   };
 
-  test("/undo names every file it took back, and the store goes when the session closes", async () => {
+  test("/undo takes back the agent's files, `all` everybody's, and the store goes when the session closes", async () => {
     const root = workspace();
+    const read = (file: string) => readFileSync(path.join(root, file), "utf8");
     const harness = mount(root);
     try {
       await harness.ready();
       const edited = Promise.withResolvers<void>();
       harness.agent.tool = () => {
-        writeFileSync(path.join(root, "agent.ts"), "2\n");
+        writeFileSync(path.join(root, "both.ts"), "2\n");
+        harness.agent.write(path.join(root, "both.ts"), "3\n");
+        harness.agent.write(path.join(root, "agent.ts"), "2\n");
         edited.resolve();
       };
       await harness.press("change it");
@@ -1159,13 +1173,64 @@ describe("the checkpoints of a session", () => {
       expect(stores()).toHaveLength(1);
       await harness.press("/undo");
       await harness.press("\r");
-      await harness.drawn("restored: agent.ts, mine.ts", 10_000);
+      await harness.drawn("restored: agent.ts", 10_000);
+      await harness.drawn("left alone, changed by you or another program: mine.ts, mine_new.ts");
+      await harness.drawn("put back as you or another program left it: both.ts");
+      expect(["agent.ts", "mine.ts", "mine_new.ts", "both.ts"].map(read)).toEqual(["1\n", "2\n", "2\n", "2\n"]);
+      await harness.press("/undo all");
+      await harness.press("\r");
+      await harness.drawn("restored: both.ts, mine.ts", 10_000);
       await harness.drawn("removed: mine_new.ts");
-      expect(readFileSync(path.join(root, "agent.ts"), "utf8")).toBe("1\n");
+      expect(read("mine.ts")).toBe("1\n");
       harness.tui.close();
       await harness.done;
       expect(stores()).toEqual([]);
     } finally {
+      await removeOnceReleased(root);
+    }
+  }, 30_000);
+
+  test("/undo, /redo and /rewind wait for what may still write", async () => {
+    const root = workspace();
+    const harness = mount(root);
+    try {
+      await harness.ready();
+      const edited = Promise.withResolvers<void>();
+      harness.agent.tool = () => {
+        harness.agent.write(path.join(root, "agent.ts"), "2\n");
+        edited.resolve();
+      };
+      await harness.press("change it");
+      await harness.press("\r");
+      await edited.promise;
+      const refused = async (command: string, reason: string) => {
+        await harness.press(command);
+        await harness.press("\r");
+        await harness.drawn(reason);
+        await harness.press("/clear");
+        await harness.press("\r");
+        await harness.drawn("screen cleared");
+      };
+      harness.agent.streaming = true;
+      await refused("/undo", "the agent still works on this turn");
+      harness.agent.streaming = false;
+      harness.agent.tasks.push({ taskId: "task-1", kind: "code", description: "edit", tokens: 1 });
+      await refused("/undo all", "a background task still runs");
+      await refused("/redo", "a background task still runs");
+      await refused("/rewind snap-1", "a background task still runs");
+      harness.agent.tasks.length = 0;
+      const checked = Promise.withResolvers<void>();
+      const check = harness.agent.changes.duringCheck(() => checked.promise);
+      await refused("/undo", "the check after the turn still runs");
+      expect(readFileSync(path.join(root, "agent.ts"), "utf8")).toBe("2\n");
+      checked.resolve();
+      await check;
+      await harness.press("/rewind snap-1 all");
+      await harness.press("\r");
+      await harness.drawn("restored: agent.ts", 10_000);
+    } finally {
+      harness.tui.close();
+      await harness.done;
       await removeOnceReleased(root);
     }
   }, 30_000);
@@ -1183,8 +1248,8 @@ describe("the checkpoints of a session", () => {
         await harness.ready();
         const edited = Promise.withResolvers<void>();
         harness.agent.tool = () => {
-          writeFileSync(at("big.bin"), "small now\n");
-          writeFileSync(at("held/a.ts"), "2\n");
+          harness.agent.write(at("big.bin"), "small now\n");
+          harness.agent.write(at("held/a.ts"), "2\n");
           chmodSync(at("held"), 0o555);
           edited.resolve();
         };
@@ -1223,7 +1288,7 @@ describe("the checkpoints of a session", () => {
         await harness.ready();
         const edited = Promise.withResolvers<void>();
         harness.agent.tool = () => {
-          writeFileSync(path.join(root, "agent.ts"), "2\n");
+          harness.agent.write(path.join(root, "agent.ts"), "2\n");
           edited.resolve();
         };
         await harness.press("change it");

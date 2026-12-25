@@ -107,7 +107,11 @@ describe("NativeConfig.build", () => {
       backgroundColor: "#000000",
       devtools: true,
     });
-    expect(build({ desktop: { publisher: "Leading Flight" } }).desktop?.publisher).toBe("Leading Flight");
+    const msix = { identity: "LeadingFlight.Board", publisher: "CN=Leading Flight" };
+    expect(build({ desktop: { publisher: "Leading Flight", msix } }).desktop).toMatchObject({
+      publisher: "Leading Flight",
+      msix,
+    });
   });
 
   test("turns the minimal app's push target into the runtime's config, single-instance carrying its link scheme", () => {
@@ -151,6 +155,70 @@ describe("NativeConfig.build", () => {
       keyboard: { resize: "none" },
       splash: { autoHide: false },
     });
+  });
+
+  test('background "audio" brings the media session, the iOS mode beside the app\'s own, and lets the next track play', () => {
+    const build = (target: Partial<AkanNativeTarget>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, android: undefined, ...target },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      }).config;
+
+    const audio = build({ background: ["audio"], ios: { infoPlist: { UIBackgroundModes: ["voip", "audio"] } } });
+    expect(audio.plugins).toEqual([...BASE_PLUGINS, "media-session"]);
+    expect(audio.capabilities?.[0]?.permissions).toContain("media-session:default");
+    expect(audio.native?.ios?.infoPlist).toEqual({ UIBackgroundModes: ["voip", "audio"] });
+    expect(audio.android?.autoplay).toBe(true);
+    expect(build({ background: ["audio"], android: { autoplay: false } }).android?.autoplay).toBeUndefined();
+
+    const plain = build({});
+    expect(plain.plugins).toEqual([...BASE_PLUGINS]);
+    expect(plain.native).toBeUndefined();
+    expect(plain.android?.autoplay).toBeUndefined();
+    expect(() => build({ background: ["sound" as "audio"] })).toThrow(
+      `Native target 'default': native.background holds "sound"; it takes audio, transfers.`,
+    );
+  });
+
+  test('background "transfers" reaches the servers the page may fetch from, and no other', () => {
+    const urls = (csp?: AkanNativeTarget["csp"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, background: ["transfers"], csp },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+        publicEnv: { AKAN_PUBLIC_ENV: "local" },
+      }).config;
+
+    const config = urls();
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "transfers"]);
+    expect(config.native).toBeUndefined();
+    const allowed = (csp?: AkanNativeTarget["csp"]) =>
+      urls(csp).capabilities?.[0]?.permissions.flatMap((permission) =>
+        typeof permission !== "string" && permission.identifier === "transfers:default"
+          ? (permission.allow ?? []).map(({ url }) => url)
+          : [],
+      );
+    expect(allowed()).toEqual(["https://*:*", "http://localhost:*"]);
+    expect(allowed(false)).toEqual(["https://*:*", "http://*:*"]);
+    expect(allowed("strict")).toEqual([]);
+    expect(
+      allowed("connect-src 'self' wss://a.test https://a.test:8443 *.b.test https://c.test/files/ https://c.test/one"),
+    ).toEqual(["https://a.test:8443", "https://*.b.test", "https://c.test/files/*", "https://c.test/one"]);
+  });
+
+  test("a release names what the stores ask of its background work, on the phones alone", () => {
+    const target: AkanNativeTarget = { ...minimalTarget, background: ["audio"] };
+    expect(NativeConfig.storeDuties(target, "ios")).toEqual([expect.stringContaining("App Review")]);
+    expect(NativeConfig.storeDuties(target, "android")).toEqual([expect.stringContaining("Play Console")]);
+    expect(NativeConfig.storeDuties(target, "macos")).toEqual([]);
+    expect(NativeConfig.storeDuties(minimalTarget, "ios")).toEqual([]);
   });
 
   test("falls back to the builtin permission plugins, names the app in their texts, and lists basePath links per locale", () => {
@@ -364,6 +432,26 @@ describe("NativeConfig.build", () => {
     );
   });
 
+  test("what other apps may send reaches the runtime with its plugin; the page it opens stays with the web app", () => {
+    const build = (incoming?: AkanNativeTarget["incoming"], appGroup?: string) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/portal",
+        target: { ...adminTarget, ...(incoming ? { incoming } : {}), ...(appGroup ? { appGroup } : {}) },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "android",
+      }).config;
+    const share = { links: true, files: ["image/*"], maxFiles: 5 };
+    const config = build({ page: "/incoming", share });
+    expect(config.incoming).toEqual({ share });
+    expect(config.plugins).toContain("incoming");
+    expect(config.appGroup).toBeUndefined();
+    expect(build(undefined, "group.com.example").appGroup).toBe("group.com.example");
+    expect(build().incoming).toBeUndefined();
+    expect(build().plugins).not.toContain("incoming");
+  });
+
   test("the runtime hides the splash once the first page is drawn, unless the app hands that back to the shell", () => {
     const splashOf = (splash: Parameters<typeof NativeConfig.build>[0]["target"]["splash"]) =>
       NativeConfig.build({
@@ -498,7 +586,7 @@ describe("NativeConfig.build", () => {
     expect(config.plugins).toEqual([...BASE_PLUGINS, kiosk]);
   });
 
-  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture and Android autoplay", async () => {
+  test("hands an unattended app's settings on: page recovery, a kiosk window, screen capture, Android autoplay and its target", async () => {
     const root = await makeTempRoot();
     const { config } = NativeConfig.build({
       appPath: root,
@@ -506,7 +594,7 @@ describe("NativeConfig.build", () => {
         ...minimalTarget,
         permissions: [],
         deepLinks: undefined,
-        android: { autoplay: true },
+        android: { autoplay: true, targetSdk: 37 },
         desktop: {
           recovery: "reload",
           window: { fullscreen: true, skipTaskbar: true },
@@ -528,7 +616,12 @@ describe("NativeConfig.build", () => {
       webview2: "standalone",
       bin: root,
     });
-    expect(config.android).toEqual({ debugAppIdSuffix: ".debug", debugAppNameSuffix: " Dev", autoplay: true });
+    expect(config.android).toEqual({
+      debugAppIdSuffix: ".debug",
+      debugAppNameSuffix: " Dev",
+      autoplay: true,
+      targetSdk: 37,
+    });
     await mkdir(path.join(root, "web"), { recursive: true });
     await writeFile(path.join(root, "web/index.html"), "<html><head></head><body></body></html>");
     expect((await NativeApi.load(repoApp)).validateConfig(config, { appDir: root })).toEqual([]);

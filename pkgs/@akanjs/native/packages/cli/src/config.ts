@@ -4,8 +4,15 @@ import type { Platform } from "../../core/src/boot.ts";
 
 export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
 export { API_VERSION } from "./lib/api-version.ts";
+export {
+  APP_BACKGROUND,
+  type AppBackground,
+  type AppBackgroundName,
+  type AppBackgroundSettings,
+  appBackgroundSettings,
+} from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
-export { APP_CSP, appCsp } from "./lib/csp.ts";
+export { APP_CSP, appCsp, connectUrls } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
 export {
   APP_PERMISSIONS,
@@ -99,7 +106,8 @@ export interface AkanNativeConfig {
     /** Lowest-precedence values. Only PUBLIC_ keys are passed to the app. */
     defaults?: Record<string, string>;
     /**
-     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://10.0.2.2:8787" } }.
+     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://127.0.0.1:8787" } } after
+     * `adb reverse tcp:8787 tcp:8787` (at `android.targetSdk: 37` the emulator's 10.0.2.2 needs a permission).
      * They win over every shared value; .env.<platform> and .env.<mode>.<platform> win over them.
      */
     platforms?: Partial<Record<Platform, Record<string, string>>>;
@@ -201,6 +209,11 @@ export interface AkanNativeConfig {
    * last, over the shell's and the plugins' (arrays union, dictionaries merged, the app's values win).
    */
   native?: {
+    /**
+     * What an app gives its plugins and their libraries: `${name}` in a plugin's infoPlist, entitlements, applicationXml
+     * and manifestXml and in a library's manifest becomes the text here. Anyone can read them in the app.
+     */
+    values?: Record<string, string>;
     ios?: {
       /** Info.plist entries. Keys akan-native owns (bundle id, executable, versions, minimum OS) cannot be set. */
       infoPlist?: Record<string, NativeValue>;
@@ -257,6 +270,12 @@ export interface AkanNativeConfig {
      * or APIs the bundle uses. Android 10+ devices with Google Play update WebView themselves.
      */
     minWebViewVersion?: number;
+    /**
+     * The Android version whose rules the app follows (targetSdkVersion). Default 36, what Google Play asks for. 37 is
+     * Android 17: a page then reaches a server on the local network, the emulator's 10.0.2.2 included, only with the
+     * ACCESS_LOCAL_NETWORK permission. On an older Android nothing differs.
+     */
+    targetSdk?: 36 | 37;
     /**
      * Media plays with sound without a tap first, as it does on iOS and the desktop (WebView's
      * mediaPlaybackRequiresUserGesture off): an app nobody taps, such as a signage screen. Default false.
@@ -346,8 +365,18 @@ export interface AkanNativeConfig {
      * behind a proxy at install. Either runs only where no runtime is installed.
      */
     webview2?: "bootstrapper" | "standalone";
-    /** Windows: the installed app's Publisher (Apps & features) and its executable's company name (default: the app name). */
+    /**
+     * Who gives the app out. Windows: the installed app's Publisher (Apps & features), and its executable's company name
+     * (default: the app name). Linux: the Maintainer of a `--package deb` (default: the app name).
+     */
     publisher?: string;
+    /**
+     * Windows, `--package msix`: the app's names in Partner Center (Product identity). `identity` is
+     * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+     * certificate that signs, e.g. "CN=Acme Ltd, C=KR". Windows knows an installed app by both, so a changed one is
+     * another app.
+     */
+    msix?: { identity: string; publisher: string };
     /**
      * A server the app starts beside its window (akanjs `native.desktop.server`). `dir` is copied to
      * the app's resources (`server/`), and `entry` there runs on the app's own Bun with `env`, bound to
@@ -392,6 +421,17 @@ export interface AkanNativeConfig {
    * device build needs the App Group on the App IDs of the app and of "<bundle id>.widgets", and a profile for each.
    */
   widgets?: WidgetsConfig;
+  /**
+   * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
+   * Android and iOS so far. An iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each.
+   */
+  incoming?: IncomingConfig;
+  /**
+   * The App Group an iOS app shares files through with its extensions, for widgets and `incoming.share`. Default
+   * "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own data.
+   */
+  appGroup?: string;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */
   splash?: {
     /** Default: shell.backgroundColor / shell.backgroundColorDark. */
@@ -441,10 +481,25 @@ export interface WidgetsConfig {
   kinds?: WidgetKindConfig[];
   liveActivities?: LiveActivitiesConfig;
   controls?: WidgetControlConfig[];
-  /** Default "group.<bundle id>": a debug build, whose bundle id has its suffix, keeps its own widget data. */
+  /** The same as `appGroup` beside `widgets`. */
   appGroup?: string;
   /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
   images?: Record<string, string>;
+}
+
+export interface IncomingConfig {
+  /** Puts the app into the share sheet for what is named here. */
+  share?: IncomingShareConfig;
+}
+
+export interface IncomingShareConfig {
+  text?: boolean;
+  /** Links, told apart from the words around them. A caption beside one comes along. */
+  links?: boolean;
+  /** MIME types in lower case, `image/*` for every image. */
+  files?: string[];
+  /** The most files one share brings, 10 unless set and at most 100. */
+  maxFiles?: number;
 }
 
 export interface DmgConfig {

@@ -203,7 +203,7 @@ as any other agent does before editing a match.
 | `{apps,libs}/**/*.{service,signal,document}.ts`, `{apps,libs}/**/srvkit/**` | `server.md` |
 | `{apps,libs}/**/*.tsx`, `{apps,libs}/**/page/**` | `ssr.md` |
 | `{apps,libs}/**/*.tsx`, `{apps,libs}/**/*.css`, `{apps,libs}/*/ui/Recipe/**` | `style.md` |
-| `{apps,libs}/**/*.{test,spec}.ts` | `test.md` |
+| `{apps,libs}/**/*.{test,spec}.{ts,tsx}` | `test.md` |
 | `{apps,libs}/**/*.{ts,tsx}` | `ts.md` |
 | `{apps,libs}/**/*.tsx` | `tsx.md` |
 

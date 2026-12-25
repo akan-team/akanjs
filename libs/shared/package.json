@@ -24,7 +24,8 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "yjs": "^13.6.32",
-    "@lexical/code-prism": "^0.52.0"
+    "@lexical/code-prism": "^0.52.0",
+    "@simplewebauthn/server": "^14.2.1"
   },
   "devDependencies": {
     "@types/react-dom": "^19.3.0"

@@ -1,0 +1,361 @@
+import { usePage } from "@apps/akan/client";
+import { Code, Docs, DocsToc } from "@apps/akan/ui";
+import { Scroll } from "@libs/util/ui";
+import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
+
+export default page()
+  .config({ transition: "fade" })
+  .head(({ lang }) => {
+    const title = lang === "ko" ? "Native: 백그라운드 | Akan.js" : "Native: Background | Akan.js";
+    const description =
+      lang === "ko"
+        ? "앱이 화면에서 사라진 뒤에도 이어지는 소리와 파일 전송."
+        : "Sound that plays on and files that travel on after the app leaves the screen.";
+    return (
+      <>
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+      </>
+    );
+  })
+  .render(() => {
+    const { l } = usePage();
+    const bulletList = "my-4 list-disc space-y-2 pl-5";
+    return (
+      <Scroll>
+        <Scroll.Slide id="background-sound" title={l.trans({ en: "Sound", ko: "소리" })}>
+          <Docs.Title>{l.trans({ en: "Sound", ko: "소리" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A phone stops an app soon after it leaves the screen. With <code>"audio"</code> in{" "}
+                    <code>native.background</code>, a sound the user started plays on. The desktops need no setting.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    휴대폰은 화면에서 사라진 앱을 곧 멈춥니다. <code>native.background</code>에 <code>"audio"</code>를
+                    적으면 사용자가 켠 소리가 이어집니다. 데스크톱은 설정이 필요 없습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  background: ["audio"],
+},`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Play an <code>&lt;audio&gt;</code> and fill in <code>navigator.mediaSession</code>, as in a browser.
+                    It draws the lock screen's controls, and a handler hears their buttons:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    브라우저에서처럼 <code>&lt;audio&gt;</code>를 재생하고 <code>navigator.mediaSession</code>을
+                    채웁니다. 잠금 화면의 제어가 그대로 그려지고, 버튼은 핸들러가 받습니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useEpisode.tsx"
+              code={`"use client";
+
+interface Episode {
+  title: string;
+  show: string;
+  cover: string;
+  url: string;
+}
+
+const audio = typeof Audio === "undefined" ? null : new Audio();
+
+export const useEpisode = () => ({
+  play: async (episode: Episode, onNext: () => void) => {
+    if (!audio) return;
+    audio.src = episode.url;
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: episode.title,
+        artist: episode.show,
+        artwork: [{ src: episode.cover, sizes: "512x512" }],
+      });
+      navigator.mediaSession.setActionHandler("nexttrack", onNext);
+    }
+    audio.onended = onNext;
+    await audio.play();
+  },
+});`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Start it while the app is open.</strong> Android refuses to start one from the background.
+                      The next track of a list may follow by itself.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>앱이 열려 있을 때 시작합니다.</strong> Android는 백그라운드에서 새로 켜는 소리를 막습니다.
+                      목록의 다음 곡은 스스로 이어집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Play and pause need no handler.</strong> Without one they act on the element that played
+                      last, and so does the seek bar. A call pauses the sound and gives it back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>재생과 일시정지는 핸들러가 없어도 됩니다.</strong> 마지막에 재생한 요소가 움직이며, 탐색
+                      막대도 같습니다. 전화가 오면 소리가 멈췄다가 돌아옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Ten minutes after a pause Android lets the app go.</strong> Its controls leave the lock
+                      screen, and the user opens the app to play on.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 일시정지 10분 뒤에 앱을 놓습니다.</strong> 잠금 화면의 제어가 사라지고, 다시
+                      들으려면 앱을 엽니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Use <code>&lt;audio&gt;</code> on iOS.
+                      </strong>{" "}
+                      It stops a <code>&lt;video&gt;</code> and Web Audio when the app leaves the screen.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        iOS에서는 <code>&lt;audio&gt;</code>를 씁니다.
+                      </strong>{" "}
+                      앱이 화면에서 사라지면 <code>&lt;video&gt;</code>와 Web Audio는 멈춥니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The stores ask about it.</strong> A release build prints what to write to App Review and
+                      in the Play Console.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>스토어가 이유를 묻습니다.</strong> 릴리스 빌드가 App Review와 Play Console에 적을 내용을
+                      출력합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="background-transfers" title={l.trans({ en: "Files", ko: "파일" })}>
+          <Docs.Title>{l.trans({ en: "Files", ko: "파일" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    With <code>"transfers"</code> a download or an upload goes on behind another app, after a lost
+                    network and after a restart. It reaches the servers the page may fetch from (<code>native.csp</code>
+                    ).
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>"transfers"</code>를 적으면 다른 앱 뒤에서도, 네트워크가 끊겼다 돌아와도, 앱을 다시 켜도
+                    내려받기와 올리기가 이어집니다. 페이지가 요청할 수 있는 서버(<code>native.csp</code>)에만 닿습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useMaps.tsx"
+              code={`"use client";
+
+import { usePluginEvent } from "akanjs/client/native";
+import { type TransferEnd, transfers } from "akanjs/client/native/transfers";
+
+export const useMaps = (onEnd: (end: TransferEnd) => void) => {
+  usePluginEvent(transfers, "end", onEnd);
+  return {
+    save: async (city: string, url: string) =>
+      await transfers.download({
+        url,
+        to: { base: "data", path: \`maps/\${city}.zip\` },
+        network: "unmetered",
+        title: \`Map of \${city}\`,
+      }),
+  };
+};`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        The file is there when <code>end</code> says <code>done</code>.
+                      </strong>{" "}
+                      The event waits on the device until a page on the screen listens, and comes once.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>end</code>가 <code>done</code>이면 파일이 있습니다.
+                      </strong>{" "}
+                      이 이벤트는 화면에 있는 페이지가 들을 때까지 기기에 남아 있다가 한 번만 옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Give a <code>title</code> to what the user asked for, and only to that.
+                      </strong>{" "}
+                      Android 14 shows it in a notification with a cancel button and sets no time limit. Without one the
+                      system runs the transfer when it sees fit, ten minutes at a time.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>title</code>은 사용자가 시킨 전송에만 적습니다.
+                      </strong>{" "}
+                      Android 14부터 취소 버튼이 있는 알림으로 보이고 시간 제한이 없습니다. 적지 않으면 시스템이 알맞은
+                      때에 한 번에 10분씩 옮깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>transfers.upload</code> sends a file of the app
+                      </strong>{" "}
+                      as the body, or as a field of a form with <code>form</code>. It starts over when the line breaks;
+                      a video goes in parts, see{" "}
+                      <Link href="/cheatsheet/general/file#large-files" className="text-primary">
+                        Large Files
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>transfers.upload</code>는 앱의 파일을 보냅니다.
+                      </strong>{" "}
+                      본문 그대로, 또는 <code>form</code>으로 폼의 한 칸에 담습니다. 연결이 끊기면 처음부터 다시 하므로,
+                      영상은{" "}
+                      <Link href="/cheatsheet/general/file#large-files" className="text-primary">
+                        큰 파일
+                      </Link>
+                      처럼 조각으로 보냅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Send no key to a server that may redirect elsewhere.</strong> Android and a desktop refuse
+                      a redirect out of <code>native.csp</code>. iOS follows it first and refuses it after.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>다른 곳으로 리다이렉트할 수 있는 서버에는 키를 보내지 않습니다.</strong> Android와
+                      데스크톱은 <code>native.csp</code> 밖으로 가는 리다이렉트를 거절합니다. iOS는 먼저 따라간 다음에
+                      거절합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Swiping the app away stops a transfer on iOS.</strong> It goes on when the app is opened
+                      again. <code>list()</code>, <code>pause()</code>, <code>resume()</code> and <code>cancel()</code>{" "}
+                      are there for a screen of your own.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS에서 앱을 밀어서 끄면 전송이 멈춥니다.</strong> 앱을 다시 열면 이어집니다. 전송 화면은{" "}
+                      <code>list()</code>, <code>pause()</code>, <code>resume()</code>, <code>cancel()</code>로
+                      만듭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A desktop app moves files while it runs.</strong> A browser cannot:{" "}
+                      <code>transfers.isSupported("download")</code> is false there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>데스크톱 앱은 켜져 있는 동안 옮깁니다.</strong> 브라우저에서는 할 수 없어{" "}
+                      <code>transfers.isSupported("download")</code>가 false입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <DocsToc />
+      </Scroll>
+    );
+  });

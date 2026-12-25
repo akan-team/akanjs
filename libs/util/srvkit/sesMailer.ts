@@ -1,4 +1,5 @@
 import type { Logger } from "akanjs/common";
+import { outsideCall } from "akanjs/server";
 import { AwsSigV4 } from "./awsSigV4";
 import type { Address, MailCarrier, MailDelivery, SendMailOptions } from "./emailApi.helper";
 import { MailRecipient } from "./mailRecipient";
@@ -93,7 +94,10 @@ export class SesMailer implements MailCarrier {
   async deliver(mail: SendMailOptions): Promise<MailDelivery> {
     const notSent = { isSent: false, isUnanswered: false, accepted: [], refused: [] };
     try {
-      const res = await this.#post(JSON.stringify(await SesMailer.#requestOf(mail)));
+      const letter = JSON.stringify(await SesMailer.#requestOf(mail));
+      const res = await outsideCall("mail", async () => await this.#post(letter), {
+        outcomeOfAnswer: ({ ok }) => (ok ? "ok" : "failed"),
+      });
       const answer = (await res.json().catch(() => ({}))) as { MessageId?: string; message?: string };
       if (res.ok) {
         this.#logger.debug(`sendMail: ${MailRecipient.mask(mail.to)} ${answer.MessageId ?? ""}`);

@@ -12,7 +12,7 @@ interface UnresolvedProps {
   id: string;
 }
 /** A row nothing could resolve — removed, unreadable, or still being read. The id beats an empty control. */
-const Unresolved = ({ id }: UnresolvedProps) => <span className="font-mono text-foreground/45">{id}</span>;
+const Unresolved = ({ id }: UnresolvedProps) => <span className="font-mono text-foreground/60">{id}</span>;
 
 const renderRow = <Light extends { id: string }>(
   models: DataList<Light>,

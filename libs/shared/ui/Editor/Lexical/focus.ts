@@ -1,9 +1,12 @@
 "use client";
-import { LazyEditorPlugin } from "./lazyEditorPlugin";
+import { lazy } from "akanjs/webkit";
+import { createElement } from "react";
+
 import type { EditorPlugin } from "./plugin";
 
-const autoFocus = new LazyEditorPlugin(() =>
-  import("@lexical/react/LexicalAutoFocusPlugin").then(({ AutoFocusPlugin }) => AutoFocusPlugin),
+const AutoFocusPlugin = lazy(
+  () => import("@lexical/react/LexicalAutoFocusPlugin").then(({ AutoFocusPlugin }) => AutoFocusPlugin),
+  { suspense: true },
 );
 
 /**
@@ -20,6 +23,6 @@ const autoFocus = new LazyEditorPlugin(() =>
  * the server bundler inlines a dynamic import, so only the directive stops it.
  */
 export const focusEditorPlugin = (): EditorPlugin => {
-  void autoFocus.preload();
-  return { render: () => autoFocus.render({ defaultSelection: "rootEnd" }) };
+  void AutoFocusPlugin.preload();
+  return { render: () => createElement(AutoFocusPlugin, { defaultSelection: "rootEnd" }) };
 };

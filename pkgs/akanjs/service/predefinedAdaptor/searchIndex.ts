@@ -8,6 +8,7 @@ import { SearchMirror } from "./sql/search/mirror";
 import { SearchScope } from "./sql/search/scope";
 import {
   DOC_TABLE,
+  REF_META_PREFIX,
   type SearchColumns,
   type SearchEngine,
   type SearchIndexOwner,
@@ -19,11 +20,11 @@ import { descriptorHash, quoteIdent } from "./sql/values";
 export { Fts5SearchEngine } from "./sql/search/fts5";
 export { PostgresSearchEngine } from "./sql/search/postgres";
 export type { SearchEngine, SearchIndexOwner, SearchQuery } from "./sql/search/types";
+/** @internal */
 export const DEFAULT_TOKENIZER = "unicode61 remove_diacritics 2";
 
 const SCHEMA_META_KEY = "search:schema";
 const DISABLED_META_KEY = "search:disabled";
-const REF_META_PREFIX = "search:ref:";
 const LOCK_META_PREFIX = "search:lock:";
 // A crashed process's claim is reclaimed after this; a live backfill renews its own.
 const LOCK_TTL_MS = 10 * 60 * 1000;
@@ -270,12 +271,12 @@ export class SearchIndex {
         name: "search",
         expected: `at most ${this.#maxTerms} words and ${this.#maxLength} characters`,
       });
-    return this.#engine.join({ ...query, text, scopes: this.#scopesOf(query.ref, within) });
+    const isWhole = this.#scoped.has(query.ref) && this.#isOwnLayout(query.ref);
+    return this.#engine.join({ ...query, text, scopes: isWhole ? this.#scopesOf(query.ref, within) : [], isWhole });
   }
 
   // A model with no scope field is one scope of its own, told apart by the empty value.
   #scopesOf(ref: string, within: DocumentQuery | undefined) {
-    if (!this.#scoped.has(ref) || !this.#isOwnLayout(ref)) return [];
     const paths = this.#scopePaths.get(ref) ?? [];
     return paths.length ? SearchScope.valuesOf(within, paths) : [[""]];
   }

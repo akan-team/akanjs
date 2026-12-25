@@ -1,6 +1,7 @@
 import { $getRoot, type LexicalEditor } from "lexical";
 
-import { $richTextRun, type RichBlockOp, type RichTextSpan } from "./agentRichPlugin.command";
+import { $richTextRun, type RichBlockOp } from "./agentRichPlugin.command";
+import type { RichTextSpan } from "./richTextFinder";
 
 const domPointOf = (editor: LexicalEditor, key: string, offset: number): [Node, number] | null => {
   const element = editor.getElementByKey(key);

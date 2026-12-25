@@ -27,13 +27,18 @@ import * as cnst from "../cnst";
 import { Err } from "../dict";
 import * as srv from "../srv";
 
-export class UserInternal extends internal(srv.user, ({ cron }) => ({
+export class UserInternal extends internal(srv.user.with(srv.passkey), ({ cron }) => ({
   // Every mode, unlike the summary cron: an expired restriction has to end wherever the app runs.
   releaseExpiredRestrictions: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.releaseExpiredRestrictions();
   }),
   purgeEndedSignups: cron("20 * * * *", { serverMode: "batch" }).exec(async function () {
     await this.userService.purgeEndedSignups();
+  }),
+  purgeDepartures: cron("35 * * * *", { serverMode: "batch" }).exec(async function () {
+    await this.userService.purgeDepartures({
+      purgePasskeys: async (userId) => await this.passkeyService.purgeOfUser(userId),
+    });
   }),
 })) {}
 
@@ -168,8 +173,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   userExistsHasAccountId: query(Boolean, { guards: [Public], mcp: false, rateLimit: { calls: 20 } })
     .param("accountId", String)
     .exec(async function (accountId) {
-      const exists = await this.userService.existsByAccountId(accountId, ["active", "restricted", "dormant"]);
-      return !!exists;
+      return await this.userService.isAccountIdTaken(accountId);
     }),
   setAccountIdInPrepareUser: mutation(Boolean, {
     guards: [SignupHolder],
@@ -428,22 +432,24 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   setAccountIdByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("accountId", String)
-    .exec(async function (userId, accountId) {
-      await this.userService.setAccountId(userId, accountId);
+    .body("toAnotherPerson", Boolean, { nullable: true })
+    .exec(async function (userId, accountId, toAnotherPerson) {
+      await this.signService.setAccountIdByAdmin(userId, accountId, !!toAnotherPerson);
       return true;
     }),
   setPasswordByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("password", String)
     .exec(async function (userId, password) {
-      await this.userService.setPassword(userId, password);
+      await this.signService.setPasswordByAdmin(userId, password);
       return true;
     }),
   setPhoneByAdmin: mutation(Boolean, { guards: [Admin, Person], mcp: false })
     .param("userId", ID)
     .body("phone", String)
-    .exec(async function (userId, phone) {
-      await this.userService.setPhone(userId, phone);
+    .body("toAnotherPerson", Boolean, { nullable: true })
+    .exec(async function (userId, phone, toAnotherPerson) {
+      await this.signService.setPhoneByAdmin(userId, phone, !!toAnotherPerson);
       return true;
     }),
   // Mints a token for someone else, so on an agent shelf it is a way around every other guard in the catalogue:

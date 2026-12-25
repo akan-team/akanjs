@@ -38,6 +38,7 @@ const KNOWN: Shape = {
   },
   deepLinks: { schemes: true, domains: { "[]": { host: true, pathPrefixes: true } } },
   native: {
+    values: true,
     ios: { infoPlist: true, entitlements: true },
     macos: { entitlements: true, infoPlist: true },
     android: { manifest: true, application: true, activity: true },
@@ -46,6 +47,7 @@ const KNOWN: Shape = {
   security: { csp: true, shell: { externalSchemes: true } },
   android: {
     minWebViewVersion: true,
+    targetSdk: true,
     debugAppIdSuffix: true,
     debugAppNameSuffix: true,
     googleServices: true,
@@ -58,6 +60,7 @@ const KNOWN: Shape = {
     screenCapture: true,
     webview2: true,
     publisher: true,
+    msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
     bin: true,
     dmg: {
@@ -82,6 +85,8 @@ const KNOWN: Shape = {
     appGroup: true,
     images: true,
   },
+  appGroup: true,
+  incoming: { share: { text: true, links: true, files: true, maxFiles: true } },
   icon: { image: true, backgroundColor: true },
   splash: { backgroundColor: { light: true, dark: true }, image: true, autoHide: true, timeout: true },
 };

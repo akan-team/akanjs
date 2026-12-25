@@ -286,7 +286,7 @@ export class AkanAppConfig implements AppConfigResult {
   }
   #resolveNativeConfig(native: AkanNativeAppConfig | undefined): AkanNativeAppResult {
     const configPath = `apps/${this.app.name}/akan.config.ts`;
-    const { targets: rawTargets, ...root } = native ?? {};
+    const { targets: rawTargets, audit, ...root } = native ?? {};
     AkanAppConfig.#assertNativeKeys(root, "native", configPath);
     NativeFileSettings.assert(root, "native", configPath);
     const appName = root.appName ?? this.app.name;
@@ -315,6 +315,10 @@ export class AkanAppConfig implements AppConfigResult {
         if (updates?.publicKey !== undefined && updates.publicKeys !== undefined)
           throw new Error(
             `${where}.updates in ${configPath} has both publicKey and publicKeys${named ? ", native.updates merged in: give one, in native.updates' own form when overriding its keys" : ": give one"}.`,
+          );
+        if (merged.incoming && !merged.incoming.page?.startsWith("/"))
+          throw new Error(
+            `${where}.incoming in ${configPath} has no page: name the route that shows what arrived, such as "/incoming".`,
           );
         NativeFileSettings.assert(own ?? {}, where, configPath);
         const {
@@ -360,7 +364,15 @@ export class AkanAppConfig implements AppConfigResult {
         return [name, target];
       }),
     );
-    return { appName, appId, ...(root.fileName ? { fileName: root.fileName } : {}), version, buildNum, targets };
+    return {
+      appName,
+      appId,
+      ...(root.fileName ? { fileName: root.fileName } : {}),
+      version,
+      buildNum,
+      ...(audit === undefined ? {} : { audit }),
+      targets,
+    };
   }
   static #platformIndexPath<T extends { indexPath?: string }>(section: T): T {
     const { indexPath: rawIndexPath, ...rest } = section;
@@ -417,9 +429,12 @@ export class AkanAppConfig implements AppConfigResult {
     check(settings.desktop, nativeKeys.desktop, `${where}.desktop`, "desktop");
     check(settings.desktop?.server, nativeKeys.desktopServer, `${where}.desktop.server`, "desktopServer");
     check(settings.desktop?.dmg, nativeKeys.dmg, `${where}.desktop.dmg`, "dmg");
+    check(settings.desktop?.msix, nativeKeys.msix, `${where}.desktop.msix`, "msix");
     check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
     check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
     check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
+    check(settings.incoming, nativeKeys.incoming, `${where}.incoming`, "incoming");
+    check(settings.incoming?.share, nativeKeys.incomingShare, `${where}.incoming.share`, "incomingShare");
     check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
     check(
       settings.allowedServerOrigins,

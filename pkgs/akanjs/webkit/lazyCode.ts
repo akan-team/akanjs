@@ -16,6 +16,10 @@ export class LazyCode<Module> {
 
   state = (): LazyCodeState => (this.#loaded ? "loaded" : "late");
 
+  get module(): Module | null {
+    return this.#loaded?.module ?? null;
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);

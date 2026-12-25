@@ -1,0 +1,318 @@
+import { usePage } from "@apps/akan/client";
+import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { Scroll } from "@libs/util/ui";
+import { page } from "akanjs/client";
+
+export default page()
+  .config({ transition: "fade" })
+  .head(({ lang }) => {
+    const title = lang === "ko" ? "Native: Receiving Shares | Akan.js" : "Native: Receiving Shares | Akan.js";
+    const description =
+      lang === "ko"
+        ? "다른 앱이 공유한 텍스트, 링크, 파일을 앱에서 받기."
+        : "Take the text, links and files other apps share with your app.";
+    return (
+      <>
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+      </>
+    );
+  })
+  .render(() => {
+    const { l } = usePage();
+    const bulletList = "my-4 list-disc space-y-2 pl-5";
+
+    const platformColumns = [
+      { key: "ios", label: "iPhone" },
+      { key: "android", label: "Android" },
+      { key: "web", label: l.trans({ en: "Installed web app", ko: "설치한 웹 앱" }) },
+    ];
+    const shareGroups = [
+      {
+        label: "share",
+        rows: [
+          {
+            name: "text",
+            desc: l.trans({ en: "Plain text.", ko: "일반 텍스트입니다." }),
+            marks: { ios: true, android: true, web: true },
+          },
+          {
+            name: "links",
+            desc: l.trans({
+              en: "A web address, told apart from the words before it.",
+              ko: "웹 주소이며, 앞에 붙은 글과 나눠 줍니다.",
+            }),
+            marks: { ios: true, android: true, web: true },
+          },
+          {
+            name: "files",
+            desc: l.trans({
+              en: "MIME types, up to `maxFiles` (10) at once.",
+              ko: "MIME 타입입니다. 한 번에 `maxFiles`(10)개까지 받습니다.",
+            }),
+            marks: { ios: true, android: true },
+          },
+        ],
+      },
+    ];
+
+    const itemRows = [
+      {
+        key: "id",
+        type: "string",
+        desc: l.trans({
+          en: "The same until `done`, after a restart too.",
+          ko: "`done`할 때까지 같고, 다시 실행해도 바뀌지 않습니다.",
+        }),
+      },
+      {
+        key: "title, text, url",
+        type: "string?",
+        desc: l.trans({
+          en: "What the other app sent. Each may be missing.",
+          ko: "다른 앱이 보낸 값입니다. 저마다 없을 수 있습니다.",
+        }),
+      },
+      {
+        key: "files",
+        type: "{ url, name, mime, size }[]",
+        desc: l.trans({
+          en: "Copies on the device. `url` works in an `<img>` as it is.",
+          ko: "기기에 복사한 파일입니다. `url`은 `<img>`에 바로 씁니다.",
+        }),
+      },
+      {
+        key: "skipped",
+        type: "{ name, reason }[]",
+        desc: l.trans({
+          en: "What was left out: `type`, `size`, `count` or `unreadable`.",
+          ko: "받지 못한 것입니다. 이유는 `type`, `size`, `count`, `unreadable`입니다.",
+        }),
+      },
+    ];
+
+    return (
+      <Scroll>
+        <Scroll.Slide id="share-setup" title={l.trans({ en: "Join The Share Sheet", ko: "공유 목록에 넣기" })}>
+          <Docs.Title>{l.trans({ en: "Join The Share Sheet", ko: "공유 목록에 넣기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Name what your app takes in <code>native.incoming</code>, and it appears in the share sheet for it.
+                    What arrives is kept on the device, and <code>page</code> shows it when the app opens.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    앱이 받을 것을 <code>native.incoming</code>에 적으면 그 공유 목록에 앱이 나타납니다. 받은 항목은
+                    기기에 보관되고, 앱이 열리면 <code>page</code>가 보여 줍니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  incoming: {
+    page: "/incoming",
+    share: { text: true, links: true, files: ["image/*", "application/pdf"] },
+  },
+},`}
+            />
+            <Docs.Matrix
+              type={l.trans({ en: "Field", ko: "필드" })}
+              columns={platformColumns}
+              groups={shareGroups}
+              markLabel={l.trans({ en: "Supported", ko: "지원" })}
+              emptyLabel={l.trans({ en: "Not available", ko: "없음" })}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android opens the app, an iPhone only saves.</strong> iOS lets no app open from the share
+                      sheet. It shows that the item is saved, and the page shows it the next time the app opens. With
+                      notifications allowed, one brings the person there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 앱을 열고, iPhone은 저장만 합니다.</strong> iOS는 공유 목록에서 앱을 열지 못하게
+                      합니다. 저장했다고 알려 준 뒤, 다음에 앱을 열 때 페이지가 보여 줍니다. 알림을 허용했다면 알림을
+                      눌러 바로 갈 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An iPhone build needs an App Group.</strong> Add <code>group.&lt;bundle id&gt;</code> (or{" "}
+                      <code>native.appGroup</code>) to the App IDs of the app and of{" "}
+                      <code>&lt;bundle id&gt;.share</code>, with a profile for each.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iPhone 빌드에는 App Group이 필요합니다.</strong> 앱과 <code>&lt;bundle id&gt;.share</code>{" "}
+                      App ID에 <code>group.&lt;bundle id&gt;</code>(또는 <code>native.appGroup</code>)를 추가하고 각각
+                      프로파일을 만듭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <div>
+              {l.trans({
+                en: "A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:",
+                ko: "웹 앱은 같은 페이지를 매니페스트에 적습니다. 앱을 설치하면 Chrome과 Edge의 공유 목록에 나타납니다:",
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/page/_layout.tsx"
+              code={`import { rootLayout, shareTarget } from "akanjs/client";
+
+export default rootLayout()
+  .manifest({ name: "My App", startUrl: "/", display: "standalone", shareTarget: shareTarget("/incoming") })
+  .render(({ children }) => <>{children}</>);`}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="incoming-page" title={l.trans({ en: "Show And Save", ko: "보여 주고 저장하기" })}>
+          <Docs.Title>{l.trans({ en: "Show And Save", ko: "보여 주고 저장하기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>useIncoming</code> lists what arrived for the signed-in account. Show it, save it when the
+                    person says so, then call <code>done</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>useIncoming</code>은 로그인한 계정에 온 항목을 돌려줍니다. 화면에 보여 주고, 사용자가 저장을
+                    누르면 저장한 뒤 <code>done</code>을 부릅니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/ui/SharedNotes.tsx"
+              code={`"use client";
+import { st, usePage } from "@apps/myapp/client";
+import { useIncoming } from "akanjs/webkit";
+
+export const SharedNotes = () => {
+  const { l } = usePage();
+  const { items, receiving, done } = useIncoming();
+  return (
+    <>
+      {items.map((item) => (
+        <article key={item.id}>
+          <p>{item.text ?? item.title}</p>
+          <p>{item.url}</p>
+          {item.files.map((file) => (
+            <img key={file.url} src={file.url} alt={file.name} />
+          ))}
+          <button
+            onClick={async () => {
+              await st.do.saveSharedNote(item);
+              await done(item.id);
+            }}
+          >
+            {l("note.signal.save")}
+          </button>
+        </article>
+      ))}
+      {receiving > 0 ? <p>{l("note.receiving")}</p> : null}
+    </>
+  );
+};`}
+            />
+            <Docs.OptionTable items={itemRows} />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Never save without a press.</strong> Any app or link can send an item, so treat it as you
+                      would treat text typed by a stranger.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>누르기 전에는 저장하지 않습니다.</strong> 어떤 앱이나 링크든 항목을 보낼 수 있으니, 모르는
+                      사람이 입력한 글처럼 다룹니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Send the id along.</strong> A save that reached the server but lost its answer is tried
+                      again; the item's <code>id</code> lets the server see it twice and store it once.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>id를 함께 보냅니다.</strong> 서버에 닿았지만 응답을 놓친 저장은 다시 시도됩니다. 항목의{" "}
+                      <code>id</code>가 있으면 서버가 같은 저장을 알아보고 한 번만 남깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Upload a file as a File.</strong>{" "}
+                      <code>{"new File([await fileBlob(file)], file.name, { type: file.mime })"}</code>, with{" "}
+                      <code>fileBlob</code> from <code>akanjs/client/native</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>파일은 File로 만들어 올립니다.</strong>{" "}
+                      <code>{"new File([await fileBlob(file)], file.name, { type: file.mime })"}</code>이며,{" "}
+                      <code>fileBlob</code>은 <code>akanjs/client/native</code>에서 가져옵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An item belongs to one account.</strong> It goes to whoever is signed in when it arrives,
+                      or to the next to sign in, and is deleted after seven days. The inbox holds 500 MB.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>항목은 한 계정의 것입니다.</strong> 도착할 때 로그인한 사람에게, 아무도 없었으면 다음에
+                      로그인하는 사람에게 갑니다. 7일이 지나면 지워지며, 보관함은 500MB까지입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <DocsToc />
+      </Scroll>
+    );
+  });

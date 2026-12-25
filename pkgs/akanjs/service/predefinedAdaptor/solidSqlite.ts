@@ -20,6 +20,7 @@ export interface SolidEnv {
 
 export type SolidValueType = "string" | "number" | "buffer" | "json";
 
+/** @internal */
 export const getSolidConfig = (env: SolidEnv): Required<SolidConfig> => {
   return {
     // Where the data lives is the deployment's to say, over whatever the build bundled.

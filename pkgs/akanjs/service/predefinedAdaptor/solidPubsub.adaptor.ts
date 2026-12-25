@@ -6,6 +6,7 @@ import type {
   LiveChange,
   LiveChangeFeed,
   LiveChangeHandler,
+  PageCacheDrop,
   WebsocketAdaptor,
   WsCredentialClaims,
   WsRedisEventHandler,
@@ -41,6 +42,7 @@ export class SolidPubSub
   #eventHandler: WsRedisEventHandler | null = null;
   #changeHandler: LiveChangeHandler | null = null;
   #revocationHandler: WsRevocationHandler | null = null;
+  #pageDropHandler: ((drop: PageCacheDrop) => void) | null = null;
   #liveModels: string[] = [];
   #followed: string[] = [];
   #feed: LiveChangeFeed | null = null;
@@ -53,6 +55,7 @@ export class SolidPubSub
       origin?: string;
       change?: LiveChange;
       claims?: WsCredentialClaims;
+      drop?: PageCacheDrop;
       recheck?: boolean;
       ack?: number;
       models?: string[];
@@ -79,6 +82,10 @@ export class SolidPubSub
       this.#revocationHandler?.(data.claims, { recheck: data.recheck === true });
       return;
     }
+    if (data.type === "pages.drop" && data.drop && data.origin !== this.serverId) {
+      this.#pageDropHandler?.(data.drop);
+      return;
+    }
     if (data.type === "pubsub.snapshot.request") {
       sendAkanIpc({
         type: "pubsub.snapshot",
@@ -100,6 +107,7 @@ export class SolidPubSub
     this.#eventHandler = null;
     this.#changeHandler = null;
     this.#revocationHandler = null;
+    this.#pageDropHandler = null;
     this.#liveModels = [];
     this.#followed = [];
     this.#feed = null;
@@ -127,6 +135,17 @@ export class SolidPubSub
 
   onRevocation(handler: WsRevocationHandler): void {
     this.#revocationHandler = handler;
+  }
+
+  /** `false` where nobody heard it: a script or a test, which has no pages and no gateway to hand it to. */
+  async publishPageDrop(drop: PageCacheDrop): Promise<boolean> {
+    this.#pageDropHandler?.(drop);
+    sendAkanIpc({ type: "pages.drop", drop, origin: this.serverId });
+    return !!this.#pageDropHandler || !!process.send;
+  }
+
+  onPageDrop(handler: (drop: PageCacheDrop) => void): void {
+    this.#pageDropHandler = handler;
   }
 
   reportLiveModels(models: string[]): void {

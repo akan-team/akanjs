@@ -1,5 +1,6 @@
 // What every akanjs page may call: routing, lifecycle, links, storage, the device facts the runtime reads, the system
 // sheet useCamera asks camera-or-library with, and the splash the CSR runtime hides once the first page is drawn.
+/** @internal */
 export const BASE_PLUGINS = [
   "app",
   "app-state",
@@ -17,12 +18,14 @@ export const BASE_PLUGINS = [
 
 export const SINGLE_INSTANCE = "single-instance";
 
+/** @internal */
 export interface AppFeatures {
   deepLinkSchemes: boolean;
   desktopServer: boolean;
   updates: boolean;
   widgets: boolean;
   liveActivities: boolean;
+  incoming?: boolean;
 }
 
 // deepLinks: Windows and Linux open a link by starting the app again; without the hand-over it runs as a second app
@@ -39,6 +42,7 @@ export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes
     need === "deepLinks" ? features.deepLinkSchemes : features.desktopServer,
   );
 
+/** @internal */
 export function appPlugins(
   features: AppFeatures,
   permissionPlugins: readonly string[],
@@ -54,6 +58,7 @@ export function appPlugins(
       ...(features.updates ? ["updates"] : []),
       ...(features.widgets ? ["widget"] : []),
       ...(features.liveActivities ? ["live-activity"] : []),
+      ...(features.incoming ? ["incoming"] : []),
       ...listed,
     ]),
   ];

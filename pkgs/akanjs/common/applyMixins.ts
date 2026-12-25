@@ -1,5 +1,6 @@
 type Cls<T = unknown> = new (...args: never[]) => T;
 
+/** @internal */
 export const getAllPropertyDescriptors = (objRef: Cls): { [key: string]: PropertyDescriptor } => {
   const descriptors: Record<string, PropertyDescriptor> = {};
   let current = objRef.prototype as object | null;
@@ -13,6 +14,7 @@ export const getAllPropertyDescriptors = (objRef: Cls): { [key: string]: Propert
   return descriptors;
 };
 
+/** @internal */
 export const applyMixins = (derivedCtor: Cls, constructors: (Cls | undefined)[], avoidKeys?: Set<string>) => {
   constructors.forEach((baseCtor) => {
     if (!baseCtor) return;

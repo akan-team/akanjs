@@ -36,8 +36,9 @@ export const normalizeOrigin = (origin: string) => {
 export const sameOrigin = (a: string, b: string) => {
   return normalizeOrigin(a) === normalizeOrigin(b);
 };
-//? Whether the server can keep an Idempotency-Key for this call, which it does only for a caller it can name. A page
-//? whose session is an HttpOnly cookie sends no token, and holds the cookie's readable twin.
+//? Whether every server runs this call once under its Idempotency-Key. For a caller it cannot name, 4.0.0 runs each
+//? repeat, and a page may reach one during a deploy. A page whose session is an HttpOnly cookie sends no token, and
+//? holds the cookie's readable twin.
 export const namesCaller = ({ Authorization }: Record<string, string>, toOwnOrigin: boolean): boolean => {
   if (Authorization) return true;
   if (!toOwnOrigin || typeof document === "undefined") return false;

@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare class ServerLimits {
     static readonly maxIdleSeconds = 255;
     static readonly defaultIdleSeconds = 120;

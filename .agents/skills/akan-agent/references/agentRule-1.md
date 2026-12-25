@@ -46,6 +46,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   runtime (`akan start`, `NODE_ENV` `development` or `test`) shows its message.
   `persist` keeps the transcript across reloads (sessionStorage; `{ storage: "local" }` to outlive the tab),
   default off, and `shortcut={false}` gives the browser back the Cmd/Ctrl+L the launcher otherwise captures.
+  Closed, the chat is its launcher alone: hover, focus, a press, the shortcut or `open` fetches the rest, and a
+  button of the app's own calls `Agent.Chat.preload()` on hover.
   **`persist` also takes a `SessionHistory` of the app's own** — `{ load, save, clear }` — which is how a
   transcript lives on a server instead of in web storage. All three may answer asynchronously; a `load` still in
   flight when the user sends the first message is **dropped, not merged**, because the conversation on screen is

@@ -19,6 +19,7 @@ const isSubRouteHost = (host: string): boolean => host.length > 0 && !/[\s/=]/.t
 /**
  * `"soft=a.com,b.com;office=c.com"` -> `{ soft: ["a.com", "b.com"], office: ["c.com"] }`. A malformed entry is
  * skipped, not thrown: a deployment platform renders this value, and one bad character must not CrashLoop pods.
+ * @internal
  */
 export const parseSubRouteHosts = (value: string | undefined | null): Record<string, string[]> => {
   const hostsByBasePath: Record<string, string[]> = {};
@@ -44,6 +45,7 @@ export const parseSubRouteHosts = (value: string | undefined | null): Record<str
 /**
  * Unions the env mapping onto the build's own, never replacing it (dropping the env is the rollback path). A basePath
  * the build does not serve is reported back, not honoured: the route tree is a build output.
+ * @internal
  */
 export const resolveSubRouteHosts = ({
   subRoutes,
@@ -70,6 +72,7 @@ export const resolveSubRouteHosts = ({
   return { subRoutes: merged, ignoredBasePaths };
 };
 
+/** @internal */
 export const getBasePathFromPathname = (
   pathname: string,
   {

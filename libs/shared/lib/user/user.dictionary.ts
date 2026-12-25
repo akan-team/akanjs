@@ -37,6 +37,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       "Until when the unfinished sign-up can be resumed",
       "끝나지 않은 가입을 이어서 할 수 있는 시각",
     ]),
+    emptiedAt: t(["Emptied At", "개인정보 삭제 시각"]).desc([
+      "When the row of a removed user lost what tells who they were",
+      "삭제된 유저의 행에서 누구였는지 알려 주는 값이 지워진 시각",
+    ]),
     verifies: t(["Verifies", "인증정보"]).desc(["Verification information of the user", "유저의 인증정보"]),
     verifiedEmails: t(["Verified Emails", "인증한 이메일"]).desc([
       "Email addresses the user proved after signing up, besides the account ID",
@@ -69,6 +73,10 @@ export const dictionary = modelDictionary(["en", "ko"])
     })),
     byAccountId: fn(["By Account ID", "아이디별 조회"]).arg((t) => ({
       accountId: t(["Account ID", "아이디"]).desc(["Account ID to search", "아이디로 조회"]),
+      statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
+    })),
+    byMailbox: fn(["By Email, Any Capitals", "이메일별 조회 (대소문자 무관)"]).arg((t) => ({
+      accountId: t(["Email", "이메일"]).desc(["Email to search", "이메일로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
     })),
     byPhone: fn(["By Phone", "휴대폰 번호별 조회"]).arg((t) => ({
@@ -473,6 +481,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         userId: t(["User ID", "유저 ID"]).desc(["User ID", "유저 ID"]),
         accountId: t(["Account ID", "아이디"]).desc(["Account ID", "아이디"]),
+        toAnotherPerson: t(["To Another Person", "다른 사람에게 넘김"]).desc([
+          "The account goes to another person, so its member is signed out on every device",
+          "계정을 다른 사람이 쓰게 되어 기존 회원을 모든 기기에서 로그아웃시킵니다",
+        ]),
       })),
     setPasswordByAdmin: fn(["Set Password by Admin", "관리자에 의한 유저 비밀번호 설정"])
       .desc(["API to set the password by an admin", "관리자에 의해 유저 비밀번호를 설정하는 API"])
@@ -485,6 +497,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         userId: t(["User ID", "유저 ID"]).desc(["User ID", "유저 ID"]),
         phone: t(["Phone", "휴대폰 번호"]).desc(["Phone", "휴대폰 번호"]),
+        toAnotherPerson: t(["To Another Person", "다른 사람에게 넘김"]).desc([
+          "The account goes to another person, so its member is signed out on every device",
+          "계정을 다른 사람이 쓰게 되어 기존 회원을 모든 기기에서 로그아웃시킵니다",
+        ]),
       })),
     getAccessTokenByAdmin: fn(["Get Access Token by Admin", "관리자에 의한 유저 액세스 토큰 조회"])
       .desc(["API to get the access token by an admin", "관리자에 의해 유저 액세스 토큰을 조회하는 API"])
@@ -615,6 +631,10 @@ export const dictionary = modelDictionary(["en", "ko"])
   }))
   .error({
     invalidPasswordLength: ["Use at least {min} characters for the password", "비밀번호는 {min}자 이상이어야 합니다."],
+    invalidPurgeAfterDays: [
+      "`leave.purgeAfterDays` takes zero or more days, got {days}",
+      "`leave.purgeAfterDays`에는 0 이상의 일수를 적습니다. 받은 값: {days}",
+    ],
     invalidNicknameLength: ["A nickname is 1 to {max} characters", "닉네임은 1~{max}자로 입력해 주세요."],
     ssoProviderFailed: [
       "{type} sign-in did not answer. Try again",
@@ -671,7 +691,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "This address is already in use in another spelling. Sign in with that account.",
       "이 주소는 다른 표기로 이미 가입되어 있어요. 그 계정으로 로그인해 주세요.",
     ],
-    resignupNotAvailable: ["Retry after {days} days", "{days}일 후에 다시 시도해주세요"],
+    resignupNotAvailable: ["Retry after {days, plural, one {# day} other {# days}}", "{days}일 후에 다시 시도해주세요"],
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
     signupAccountIdNotEmail: ["Sign up with an email address", "이메일 주소로 가입해야 합니다."],
@@ -727,6 +747,11 @@ export const dictionary = modelDictionary(["en", "ko"])
     ],
     setPasswordByAdminInvalid: ["Use 8 to 20 characters.", "8자 이상 20자 이내로 입력해야 한다."],
     setPhoneByAdminInvalid: ["Enter a phone number.", "휴대폰 번호를 입력해야 한다."],
+    toAnotherPerson: ["This account goes to another person", "이 계정을 다른 사람이 쓰게 됩니다"],
+    toAnotherPersonDesc: [
+      "The member is signed out on every device, and any passkeys are removed. The password stays, so set a new one too.",
+      "기존 회원은 모든 기기에서 로그아웃되고 패스키도 삭제됩니다. 비밀번호는 그대로이니 새로 설정해 주세요.",
+    ],
     prevPassword: ["Password", "기존 비밀번호"],
     newPassword: ["New Password", "새 비밀번호"],
     passwordConfirm: ["Confirm Password", "비밀번호 확인"],
@@ -764,6 +789,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     checkPassword: ["Check the password.", "비밀번호를 확인해 주세요."],
     phonePlaceholder: ["Please enter without '-'.", "'-' 없이 입력해주세요."],
     phoneCodePlaceholder: ["Phone Code", "인증번호"],
+    verificationCode: ["Verification code", "인증번호"],
+    pushNotifications: ["Push notifications", "푸시 알림"],
     accountNotFoundError: ["No account exists.", "존재하지 않는 이메일입니다."],
     noAccountError: ["No account exists. Sign up is needed,", "가입되지 않은 이메일입니다. 회원가입을 먼저 해주세요."],
     wrongPasswordError: ["Wrong password. Please try again.", "비밀번호가 틀렸습니다. 다시 시도해주세요."],

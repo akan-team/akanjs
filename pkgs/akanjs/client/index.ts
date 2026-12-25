@@ -86,6 +86,7 @@ export {
   type NavigationIntent,
   type PageActivity,
   type PageActivityState,
+  type PageCacheConfig,
   type PageConfig,
   type PageLoadingProps,
   type PageLoadingRender,
@@ -237,6 +238,7 @@ export { scriptHashes, scriptNonce } from "./scriptPolicy";
 export { serverKeyOf } from "./serverKey";
 export { type SetServerOriginOption, setServerOrigin } from "./serverOrigin";
 export { sharedContext } from "./sharedContext";
+export { shareTarget } from "./shareTarget";
 export { type ShellMessage, ShellState, type ShellStateValue } from "./shellState";
 export { secretStorage, storage } from "./storage";
 export { type TransitionType, transitionTypes } from "./transitionTypes";

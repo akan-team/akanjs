@@ -1,9 +1,10 @@
 import type { ConstantModel, textFieldRoles } from "akanjs/constant";
 import type { DatabaseModel, SearchColumn } from "akanjs/document";
-import type { AkanSqlClient, SqlFrag } from "../types";
+import type { AkanSqlClient, SearchFound } from "../types";
 
 export const DOC_TABLE = "search_doc";
 export const FTS_TABLE = "search_fts";
+export const REF_META_PREFIX = "search:ref:";
 
 export type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
   /** What tells one tenant's rows from another's; absent where the planner picks them out by itself. */
@@ -30,6 +31,8 @@ export interface SearchQuery {
   weights: readonly number[];
   /** Each list holds a value every wanted row has, so an engine may skip the rows without one. */
   scopes?: readonly (readonly string[])[];
+  /** Whether the mirror is known to hold each live row of the model and no other. */
+  isWhole?: boolean;
 }
 
 /** What differs between fts5 and Postgres; `SearchIndex` owns the rest (disabled marker, hashes, claims, backfill). */
@@ -62,6 +65,6 @@ export interface SearchEngine {
   merge(): Promise<void>;
   /** Counts the index again after many rows were written; absent where a plan does not rest on the counts. */
   analyze?(): Promise<void>;
-  /** A subquery exposing `rid` and a `score` that sorts best-first ascending; null matches nothing. */
-  join(query: SearchQuery): SqlFrag | null;
+  /** Null matches nothing. */
+  join(query: SearchQuery): SearchFound | null;
 }

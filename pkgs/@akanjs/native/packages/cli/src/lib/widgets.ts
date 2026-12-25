@@ -11,9 +11,8 @@ export const DEFAULT_WIDGET_FAMILIES: WidgetKindConfig["families"] = [
 ];
 //? WidgetBundleBuilder takes at most ten widgets in one body.
 export const MAX_WIDGET_KINDS = 10;
-export const WIDGET_EXTENSION = { name: "Widgets", module: "AkanNativeWidgets" } as const;
 const KIND_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+export const APP_GROUP = /^group\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 const MAX_ACTIVITY_KINDS = 32;
 
@@ -127,16 +126,7 @@ export function widgetConfigProblems(widgets: WidgetsConfig | undefined): string
   return problems;
 }
 
-export const widgetExtensionId = (appId: string) => `${appId}.widgets`;
-
-export const widgetAppGroup = (widgets: WidgetsConfig, appId: string) => widgets.appGroup ?? `group.${appId}`;
-
-export const widgetGroupEntitlements = (group: string): Record<string, PlistValue> => ({
-  "com.apple.security.application-groups": [group],
-});
-
-export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Record<string, PlistValue> => ({
-  AkanNativeAppGroup: widgetAppGroup(widgets, appId),
+export const appWidgetInfoPlist = (widgets: WidgetsConfig): Record<string, PlistValue> => ({
   AkanNativeWidgetKinds: (widgets.kinds ?? []).map((k) => k.id),
   ...(widgets.controls?.length ? { AkanNativeControls: widgets.controls.map((c) => c.id) } : {}),
   ...(widgets.liveActivities
@@ -147,40 +137,6 @@ export const appWidgetInfoPlist = (widgets: WidgetsConfig, appId: string): Recor
       }
     : {}),
 });
-
-export interface WidgetExtensionPlistInput {
-  appId: string;
-  displayName: string;
-  version: string;
-  build: string;
-  languages: Record<string, PlistValue>;
-  minimumOs: string;
-  device: boolean;
-  buildEnvironment: Record<string, string>;
-  widgets: WidgetsConfig;
-}
-
-//? App Store Connect refuses an extension whose versions differ from the app's.
-export function widgetExtensionInfoPlist(input: WidgetExtensionPlistInput): Record<string, PlistValue> {
-  return {
-    ...input.languages,
-    CFBundleExecutable: WIDGET_EXTENSION.module,
-    CFBundleIdentifier: widgetExtensionId(input.appId),
-    CFBundleName: WIDGET_EXTENSION.module,
-    CFBundleDisplayName: input.displayName,
-    CFBundleInfoDictionaryVersion: "6.0",
-    CFBundlePackageType: "XPC!",
-    CFBundleShortVersionString: input.version,
-    CFBundleVersion: input.build,
-    CFBundleSupportedPlatforms: [input.device ? "iPhoneOS" : "iPhoneSimulator"],
-    DTPlatformName: input.device ? "iphoneos" : "iphonesimulator",
-    ...input.buildEnvironment,
-    MinimumOSVersion: input.minimumOs,
-    UIDeviceFamily: [1, 2],
-    NSExtension: { NSExtensionPointIdentifier: "com.apple.widgetkit-extension" },
-    AkanNativeAppGroup: widgetAppGroup(input.widgets, input.appId),
-  };
-}
 
 /** A Swift string literal (JSON's \u escapes are not Swift's). */
 export function swiftString(text: string): string {

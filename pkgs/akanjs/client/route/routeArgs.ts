@@ -25,7 +25,9 @@ export interface RouteGuardRequest {
 }
 
 /** Interned like the definition marker: the declared args ride on the module's render function, read by the CSR
- *  render cache and by whoever watches the screen for a route drawn by width. */
+ *  render cache and by whoever watches the screen for a route drawn by width.
+ * @internal
+ */
 export const routeArgsMarker = Symbol.for("akan.routeArgs");
 
 export interface RouteArgInfo {

@@ -3,6 +3,7 @@ import { RouteClientCache } from "../artifact";
 import type { HttpRoutes } from "../routeTypes";
 import { ImageOptimizer } from "./imageOptimizer";
 import type { RscWorker } from "./rscWorkerHost";
+import { SharedLinkPage } from "./sharedLinkPage";
 import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebAssetRoutes } from "./webAssetRoutes";
@@ -67,7 +68,12 @@ export class WebSurfaceParts {
     return WellKnownRoutes.build(this.#context.artifact, this.#context.prodMode);
   }
 
-  image(req: Request, url: URL): Promise<Response> | null {
+  /** What the server answers ahead of the site's own files and pages. */
+  answer(req: Request, url: URL): Promise<Response> | Response | null {
+    return this.#image(req, url) ?? SharedLinkPage.answer(req, url);
+  }
+
+  #image(req: Request, url: URL): Promise<Response> | null {
     if (!url.pathname.endsWith("/_akan/image")) return null;
     this.#context.stats.image += 1;
     return this.imageOptimizer.handle(req);

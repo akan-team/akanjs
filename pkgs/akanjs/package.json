@@ -24,12 +24,14 @@
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",
     "./common/moduleConvention.ts": "./common/moduleConvention.ts",
     "./common/routeConvention.ts": "./common/routeConvention.ts",
+    "./common/textParts": "./common/textParts.ts",
     "./fetch": "./fetch/index.ts",
     "./document": "./document/index.ts",
     "./signal": "./signal/index.ts",
     "./store": "./store/index.ts",
     "./store/agent": "./store/agent/index.ts",
     "./ui": "./ui/index.ts",
+    "./ui/Barcode": "./ui/Barcode/index.ts",
     "./ui/System/index.tsx": "./ui/System/index.tsx",
     "./ui/System/SSR.tsx": "./ui/System/SSR.tsx",
     "./ui/UiOverride/UiOverride.tsx": "./ui/UiOverride/UiOverride.tsx",
@@ -45,8 +47,10 @@
     "./client/native/badge": "./client/native/badge.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
     "./client/native/browser": "./client/native/browser.ts",
+    "./client/native/calendar": "./client/native/calendar.ts",
     "./client/native/camera": "./client/native/camera.ts",
     "./client/native/clipboard": "./client/native/clipboard.ts",
+    "./client/native/contact-picker": "./client/native/contact-picker.ts",
     "./client/native/contacts": "./client/native/contacts.ts",
     "./client/native/device": "./client/native/device.ts",
     "./client/native/dialog": "./client/native/dialog.ts",
@@ -59,14 +63,17 @@
     "./client/native/haptics": "./client/native/haptics.ts",
     "./client/native/http": "./client/native/http.ts",
     "./client/native/iap": "./client/native/iap.ts",
+    "./client/native/incoming": "./client/native/incoming.ts",
     "./client/native/keep-awake": "./client/native/keep-awake.ts",
     "./client/native/keyboard": "./client/native/keyboard.ts",
     "./client/native/live-activity": "./client/native/live-activity.ts",
     "./client/native/local-notifications": "./client/native/local-notifications.ts",
+    "./client/native/media-session": "./client/native/media-session.ts",
     "./client/native/menu": "./client/native/menu.ts",
     "./client/native/network": "./client/native/network.ts",
     "./client/native/opener": "./client/native/opener.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
+    "./client/native/print": "./client/native/print.ts",
     "./client/native/push": "./client/native/push.ts",
     "./client/native/screen": "./client/native/screen.ts",
     "./client/native/screen-orientation": "./client/native/screen-orientation.ts",
@@ -75,7 +82,9 @@
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
+    "./client/native/store-review": "./client/native/store-review.ts",
     "./client/native/toast": "./client/native/toast.ts",
+    "./client/native/transfers": "./client/native/transfers.ts",
     "./client/native/tray": "./client/native/tray.ts",
     "./client/native/updates": "./client/native/updates.ts",
     "./client/native/volume": "./client/native/volume.ts",
@@ -96,7 +105,9 @@
     "./service": "./service/index.ts",
     "./constant": "./constant/index.ts",
     "./dictionary": "./dictionary/index.ts",
+    "./dictionary/dictionaryTree": "./dictionary/dictionaryTree.ts",
     "./test": "./test/index.ts",
+    "./test/ui": "./test/ui/index.ts",
     "./ui/styles.css": "./ui/styles.css",
     "./server/rsc-worker": {
       "import": "./server/worker/rscWorker.tsx",
@@ -243,7 +254,6 @@
     "@playwright/test": "^1.64.1",
     "bullmq": "^5.81.5",
     "chance": "^1.1.13",
-    "firebase": "^13.0.0",
     "happy-dom": "^21.0.4",
     "ioredis": "^5.11.1",
     "postgres": "^3.4.9",
@@ -252,7 +262,8 @@
     "react-dom": "19.3.1",
     "react-icons": "^5.7.0",
     "react-server-dom-webpack": "19.3.1",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "zxing-wasm": "^3.1.9"
   },
   "peerDependenciesMeta": {
     "@happy-dom/global-registrator": {
@@ -265,9 +276,6 @@
       "optional": true
     },
     "chance": {
-      "optional": true
-    },
-    "firebase": {
       "optional": true
     },
     "happy-dom": {
@@ -295,6 +303,9 @@
       "optional": true
     },
     "typescript": {
+      "optional": true
+    },
+    "zxing-wasm": {
       "optional": true
     }
   },

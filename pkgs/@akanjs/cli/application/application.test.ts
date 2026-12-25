@@ -11,6 +11,7 @@ import {
   getArgumentValue,
   getTargetMetas,
 } from "@akanjs/devkit/command";
+import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,
@@ -367,6 +368,41 @@ describe("ApplicationScript", () => {
     expect(await read("lib/_myApp/myApp.service.ts")).toContain("class MyAppService extends serve(");
     expect(await read("lib/srv.ts")).toContain("export const myApp = ServiceModel.from(MyAppService);");
     expect(await read("server.ts")).toContain('new AkanServer("my-app", env');
+  });
+
+  test("sync leaves the record that doctor reads the freshness of generated files from", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    expect((await freshness()).status).toBe("unknown");
+
+    await CommandContainer.get(ApplicationScript).sync(app);
+    expect(await freshness()).toMatchObject({
+      status: "fresh",
+      message: expect.stringContaining("refreshed for demo at "),
+      targets: [{ target: "demo", reason: "Generated files were refreshed by akan sync demo." }],
+    });
+  });
+
+  test("sync that fails leaves a record too, so doctor names it until the next one passes", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const script = CommandContainer.get(ApplicationScript);
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
+
+    const scan = spyOn(app, "scanSync").mockRejectedValue(new Error("lib/post has two constants"));
+    await expect(script.sync(app)).rejects.toThrow("lib/post has two constants");
+    expect(await freshness()).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for demo at "),
+      refreshCommand: "akan sync demo",
+      verifyingCommands: ["akan verify demo"],
+      targets: [{ target: "demo", status: "stale", reason: "The last akan sync demo failed." }],
+    });
+
+    scan.mockRestore();
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
   });
 
   test("studio prints the URL of the view asked for on the app's running dev server", async () => {
@@ -1126,7 +1162,7 @@ describe("ApplicationRunner", () => {
 
     expect(spawn).not.toHaveBeenCalled();
     expect(printed).toHaveBeenCalledWith(
-      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts.",
+      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts, and one that draws a component beside that component, as <Component>.ui.test.tsx.",
     );
   });
 

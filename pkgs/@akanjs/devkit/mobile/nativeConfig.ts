@@ -4,10 +4,13 @@ import type { AkanNativeDmgConfig, AkanNativeTarget, AkanPluginNativeConfig, Nat
 import { type AkanI18nConfig, LocalePath, trimSlashes } from "akanjs/common";
 import {
   type AkanNativeConfig,
+  APP_BACKGROUND,
+  appBackgroundSettings,
   appCsp,
   appPermissionSettings,
   appPlugins,
   type CapabilityPermission,
+  connectUrls,
   folderFileName,
 } from "akanjs/native/config";
 import type { DesktopServerBundle } from "./desktopServerStage";
@@ -69,6 +72,7 @@ export class NativeConfig {
       appName: target.appName,
     });
     const warnings = [...granted.warnings];
+    const background = appBackgroundSettings(NativeConfig.#background(target));
     const abs = (relative: string) => path.resolve(appPath, relative);
     const updates = NativeConfig.#updates(target, env);
     const folders = new Set(nativePlugins.map((plugin) => path.resolve(plugin.dir)));
@@ -84,16 +88,20 @@ export class NativeConfig {
         updates: !!updates,
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
+        incoming: !!target.incoming,
       },
       granted.plugins,
-      [...listed, ...nativePlugins.map((plugin) => plugin.dir)],
+      [...background.plugins, ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
     );
     const pluginIds = plugins.map(
       (spec) => nativePlugins.find((plugin) => plugin.dir === spec)?.id ?? NativeConfig.#pluginId(appPath, spec),
     );
     const { usageDescriptions, permissions: webPermissions } = granted;
     const ios = NativeConfig.#compact<NativeIos>({
-      infoPlist: { ...granted.infoPlist, ...target.ios?.infoPlist },
+      infoPlist: NativeConfig.#withBackgroundModes(
+        { ...granted.infoPlist, ...target.ios?.infoPlist },
+        background.backgroundModes,
+      ),
       entitlements: { ...granted.entitlements, ...target.ios?.entitlements },
     });
     const manifest = [...granted.androidManifest, ...(target.android?.manifest ?? [])];
@@ -108,13 +116,13 @@ export class NativeConfig {
     ];
     const { entitlements, infoPlist } = target.desktop ?? {};
     const macos = NativeConfig.#compact({ entitlements, infoPlist });
-    const native = NativeConfig.#compact({ ios, macos, android, resources });
+    const native = NativeConfig.#compact({ values: target.values, ios, macos, android, resources });
     const pushAndroid = target.android?.push;
     const desktop = NativeConfig.#desktop(target.desktop, desktopServer, desktopBin, abs);
-    const background = target.backgroundColor;
+    const color = target.backgroundColor;
     const shell = NativeConfig.#compact<NonNullable<AkanNativeConfig["shell"]>>({
-      backgroundColor: typeof background === "string" ? background : background?.light,
-      backgroundColorDark: typeof background === "string" ? undefined : background?.dark,
+      backgroundColor: typeof color === "string" ? color : color?.light,
+      backgroundColorDark: typeof color === "string" ? undefined : color?.dark,
       devtools: target.devtools ? true : undefined,
     });
     const csp = NativeConfig.#csp(target, NativeConfig.#plainOrigins(publicEnv, env, !!desktopServer));
@@ -136,7 +144,7 @@ export class NativeConfig {
         {
           identifier: "app",
           description: `The plugins ${target.appName} ships, each with its default permissions`,
-          permissions: NativeConfig.#permissions(pluginIds, target, openUrls, warnings),
+          permissions: NativeConfig.#permissions(pluginIds, target, { openUrls, csp }, warnings),
         },
       ],
       ...(csp ? { security: { csp } } : {}),
@@ -147,6 +155,8 @@ export class NativeConfig {
         : {}),
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
+      ...(target.incoming ? { incoming: { share: target.incoming.share } } : {}),
+      ...(target.appGroup ? { appGroup: target.appGroup } : {}),
       ...(updates ? { updates } : {}),
       ...(pushAndroid
         ? {
@@ -166,8 +176,33 @@ export class NativeConfig {
     return { config, warnings };
   }
 
+  /** What the stores ask of a release that carries the target's `background`. */
+  static storeDuties(target: AkanNativeTarget, platform: NativePlatform) {
+    if (platform !== "ios" && platform !== "android") return [];
+    return NativeConfig.#background(target).flatMap((name) => {
+      const duty = APP_BACKGROUND[name].duties[platform];
+      return duty ? [`background "${name}": ${duty}`] : [];
+    });
+  }
+
+  static #background({ name, background = [] }: AkanNativeTarget) {
+    const unknown = background.filter((part) => !Object.hasOwn(APP_BACKGROUND, part));
+    if (unknown.length)
+      throw new Error(
+        `Native target '${name}': native.background holds ${unknown.map((part) => `"${part}"`).join(", ")}; it takes ${Object.keys(APP_BACKGROUND).join(", ")}.`,
+      );
+    return background;
+  }
+
+  static #withBackgroundModes(infoPlist: NonNullable<NativeIos["infoPlist"]>, modes: string[]) {
+    if (!modes.length) return infoPlist;
+    const own = Array.isArray(infoPlist.UIBackgroundModes) ? infoPlist.UIBackgroundModes : [];
+    return { ...infoPlist, UIBackgroundModes: [...new Set([...own, ...modes])] };
+  }
+
   static #phoneSections(target: AkanNativeTarget, abs: (relative: string) => string) {
     const googleServices = target.android?.googleServices;
+    const autoplay = target.android?.autoplay ?? target.background?.includes("audio");
     return {
       //? A dev build installs as `<appId>.debug` named "<appName> Dev" next to the store app; AASA and assetlinks.json vouch for it outside main.
       ios: {
@@ -177,7 +212,8 @@ export class NativeConfig {
       android: {
         ...DEBUG_SUFFIXES,
         ...(googleServices ? { googleServices: abs(googleServices) } : {}),
-        ...(target.android?.autoplay ? { autoplay: true } : {}),
+        ...(autoplay ? { autoplay: true } : {}),
+        ...(target.android?.targetSdk ? { targetSdk: target.android.targetSdk } : {}),
       },
     } satisfies Pick<AkanNativeConfig, "ios" | "android">;
   }
@@ -194,10 +230,17 @@ export class NativeConfig {
     return appCsp(setting, plainOrigins);
   }
 
-  static #permissions(pluginIds: string[], target: AkanNativeTarget, openUrls: readonly string[], warnings: string[]) {
+  static #permissions(
+    pluginIds: string[],
+    target: AkanNativeTarget,
+    { openUrls, csp }: { openUrls: readonly string[]; csp: Parameters<typeof connectUrls>[0] },
+    warnings: string[],
+  ) {
     return pluginIds.flatMap((id): (string | CapabilityPermission)[] => {
       if (id === "opener" && !openUrls.includes("*"))
         return [{ identifier: "opener:default", allow: openUrls.map((url) => ({ url })) }];
+      if (id === "transfers")
+        return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
       return [`${id}:default`];
     });
@@ -268,6 +311,7 @@ export class NativeConfig {
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
       publisher: desktop?.publisher,
+      msix: desktop?.msix,
       window: NativeConfig.#compact({ ...desktop?.window }),
       server,
       bin,

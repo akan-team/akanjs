@@ -23,10 +23,13 @@ export interface WindowsSigning {
 
 export const DEFAULT_TIMESTAMP_URL = "http://timestamp.digicert.com";
 
-/** signtool: AKAN_NATIVE_SIGNTOOL, PATH, then the newest Windows 10/11 SDK's for this CPU. */
-export function findSigntool(env: Record<string, string | undefined> = process.env): string | null {
-  if (env.AKAN_NATIVE_SIGNTOOL) return env.AKAN_NATIVE_SIGNTOOL;
-  const onPath = Bun.which("signtool");
+/** signtool: AKAN_NATIVE_SIGNTOOL, else the Windows SDK's. */
+export const findSigntool = (env: Record<string, string | undefined> = process.env): string | null =>
+  env.AKAN_NATIVE_SIGNTOOL || findSdkTool("signtool", env);
+
+/** A tool of the Windows SDK: on PATH, else the newest installed Windows 10/11 SDK's for this CPU. */
+export function findSdkTool(name: string, env: Record<string, string | undefined> = process.env): string | null {
+  const onPath = Bun.which(name);
   if (onPath) return onPath;
   const kits = env["ProgramFiles(x86)"] ? join(env["ProgramFiles(x86)"], "Windows Kits", "10", "bin") : null;
   if (!kits || !existsSync(kits)) return null;
@@ -35,7 +38,7 @@ export function findSigntool(env: Record<string, string | undefined> = process.e
     .filter((name) => /^10\.\d+\.\d+\.\d+$/.test(name))
     .sort((a, b) => compareVersions(b, a));
   for (const version of versions) {
-    const candidate = join(kits, version, arch, "signtool.exe");
+    const candidate = join(kits, version, arch, `${name}.exe`);
     if (existsSync(candidate)) return candidate;
   }
   return null;

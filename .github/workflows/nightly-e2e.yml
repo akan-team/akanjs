@@ -9,7 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       suites:
-        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all of them"
+        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all but speed"
+        required: false
+        default: ""
+      against:
+        description: "For speed and speed-since-release: a branch, a tag or a whole commit id to measure this one against"
         required: false
         default: ""
 
@@ -36,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package gates host-bound packages-macos docker-image native-vectors advisories native-compile macos-15-app android-37-app native-selftest speed speed-since-release mac-package windows-package
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -87,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts ./ui/Barcode/scanner.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
@@ -95,6 +99,14 @@ jobs:
       - if: ${{ !cancelled() }}
         run: bun test --isolate ./server/browser/rscEarlyInput.e2e.test.ts ./fetch/client/bootReads.e2e.test.ts
         working-directory: pkgs/akanjs
+        timeout-minutes: 10
+        env:
+          AKAN_BROWSER_E2E: "1"
+      # Passkeys from the first to a lost one, with Chrome's virtual authenticator and the shared library's own server.
+      - if: ${{ !cancelled() }}
+        run: |
+          for lib in util shared; do cp "libs/$lib/env/env.server.example.ts" "libs/$lib/env/env.server.testing.ts"; done
+          bun run akan test shared ./srvkit/passkeyBrowser.signal.test.ts
         timeout-minutes: 10
         env:
           AKAN_BROWSER_E2E: "1"
@@ -147,6 +159,28 @@ jobs:
       # --host: a runner missing a package fails here instead of building the container that stands in for one.
       - run: bun run testDesktopE2e --host
         timeout-minutes: 50
+
+  deb-package:
+    name: A Debian package on Debian and Ubuntu
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' deb-package ') }}
+    # The app needs the C library it was built with: this image's is older than Debian 12's.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what a Linux desktop build links
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo xargs -a infra/test/desktop/packages.txt apt-get install -y --no-install-recommends
+        timeout-minutes: 15
+      - name: What the build writes, read by Debian's own tool
+        run: bun test --isolate ./packages/cli/test/linux-deb.test.ts
+        working-directory: pkgs/@akanjs/native
+        timeout-minutes: 5
+      - run: bun infra/test/runDebPackage.ts
+        timeout-minutes: 35
 
   gates:
     name: Type, scaling and heap gates
@@ -330,6 +364,10 @@ jobs:
         if: ${{ runner.os == 'macOS' }}
         run: bun run akan-native plugin compile ios plugins
         timeout-minutes: 20
+      - name: An iOS app with frameworks of its own
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: bun scripts/outside-library-ios.ts
+        timeout-minutes: 15
       # In this folder rustup installs the Rust that rust-toolchain.toml pins.
       - name: The macOS shell and its tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}
@@ -346,11 +384,290 @@ jobs:
           bun run akan-native toolchain install android
           bun run akan-native plugin compile android plugins
         timeout-minutes: 30
+      - name: An Android app with a library of its own
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bun scripts/outside-library.ts
+        timeout-minutes: 10
       - name: The Windows shell and its tests
         if: ${{ runner.os == 'Windows' }}
         run: cargo test --no-run --locked
         working-directory: pkgs/@akanjs/native/native/desktop
         timeout-minutes: 30
+
+  # The earliest macOS an app opens on, which no other job and no developer's Mac runs: a call that came later than it
+  # ends the app here and nowhere else.
+  macos-15-app:
+    name: A Mac app on macOS 15
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' macos-15-app ') }}
+    # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - name: Build the sample app, open it and run its self-test
+        run: |
+          sw_vers
+          for bundle in /System/Library/Frameworks/WebKit.framework/Resources /Applications/Safari.app/Contents; do
+            echo "$bundle $(plutil -extract CFBundleVersion raw "$bundle/Info.plist")"
+          done
+          bun run akan-native test macos --app examples/sample --timeout 300
+        timeout-minutes: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: macos-15-app-crash-reports
+          path: ~/Library/Logs/DiagnosticReports/
+          if-no-files-found: ignore
+
+  android-37-app:
+    name: An Android app that targets API 37
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' android-37-app ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    env:
+      IMAGE: system-images;android-37.0;google_apis;x86_64
+      SAMPLE_ANDROID_TARGET: "37"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what the build pins, and an Android 17 emulator
+        run: |
+          bun run akan-native toolchain install kotlin
+          bun run akan-native toolchain install android
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$tools/sdkmanager" emulator platform-tools "$IMAGE" > /dev/null
+          echo "ANDROID_AVD_HOME=$HOME/.android/avd" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/.android/avd"
+          echo no | ANDROID_AVD_HOME="$HOME/.android/avd" "$tools/avdmanager" create avd --name akan37 --package "$IMAGE" --device pixel_6
+        timeout-minutes: 20
+      # /dev/kvm is root's on the runner, and an emulator without it takes longer to boot than this job has.
+      - name: Start the emulator
+        id: emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          nohup "$ANDROID_HOME/emulator/emulator" -avd akan37 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done; getprop ro.build.version.sdk_full'
+        timeout-minutes: 12
+      - name: Build the sample app for it and run its self-test
+        run: |
+          bun run akan-native test android --app examples/sample --timeout 600
+          "$ANDROID_HOME/platform-tools/adb" shell dumpsys package com.akanjs.sample | grep 'targetSdk=37'
+        timeout-minutes: 30
+      # Each installs the sample anew and leaves the emulator on.
+      - name: Crash it, and read what the next start tells
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: bun scripts/vm/android-ends-check.ts
+        timeout-minutes: 15
+      - name: Update its web part, and roll one back that does not start
+        if: ${{ !cancelled() && steps.emulator.outcome == 'success' }}
+        run: bun scripts/vm/phone-update-check.ts android
+        timeout-minutes: 20
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: android-37-app-emulator
+          path: ${{ runner.temp }}/emulator.log
+          if-no-files-found: ignore
+
+  # The sample app is built, started and asks every plugin what it does on this system. What a check needs and a hosted
+  # machine lacks comes from scripts/hosted/fixtures.
+  native-selftest:
+    name: The sample app tests itself (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-selftest ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Linux
+            os: ubuntu-latest
+          - system: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Install what the Linux shell links and a desktop session has
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo xargs -a scripts/hosted/packages.txt apt-get install -y --no-install-recommends
+        timeout-minutes: 15
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - run: bun scripts/hosted/selftest.ts
+        timeout-minutes: 40
+
+  # What a request costs, on numbers that pass or fail nothing: so it runs when it is named, and not on schedule.
+  speed:
+    name: What a request costs, directly and behind the gateway
+    if: ${{ contains(format(' {0} ', inputs.suites), ' speed ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      AKAN_PUBLIC_REPO_NAME: akanjs
+      AKAN_PUBLIC_SERVE_DOMAIN: example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      - run: bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 10
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ inputs.against }}
+        with:
+          ref: ${{ inputs.against }}
+          path: local/against
+      - if: ${{ inputs.against }}
+        run: |
+          bun install --frozen-lockfile
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        working-directory: local/against
+        timeout-minutes: 15
+      - run: bun infra/test/runSpeed.ts $BUILDS --write=local/speed/rounds.json
+        timeout-minutes: 50
+        env:
+          BUILDS: ${{ inputs.against && 'before=local/against/dist/apps/minimal after=dist/apps/minimal' || 'dist/apps/minimal' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: speed
+          path: local/speed/
+          if-no-files-found: warn
+
+  # Both builds are of the release's own minimal, served in turns on one runner: a hosted runner's speed varies from
+  # night to night by more than a regression does, and a page that gained a paragraph is no slower server.
+  speed-since-release:
+    name: A request costs what it cost at the last release
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' speed-since-release ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      AKAN_PUBLIC_REPO_NAME: akanjs
+      AKAN_PUBLIC_SERVE_DOMAIN: example.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Find the last release
+        id: release
+        env:
+          AGAINST: ${{ inputs.against }}
+        run: |
+          tag=$(git ls-remote --tags --refs origin | sed -nE 's#.*refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -V | tail -1)
+          echo "ref=${AGAINST:-$tag}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.ref }}
+          path: local/release
+      - name: Build the release's minimal with the release
+        run: |
+          bun install --frozen-lockfile
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        working-directory: local/release
+        timeout-minutes: 15
+      # An app of the last release that this commit no longer builds fails here.
+      - name: Build it with this commit
+        run: |
+          rm -r apps/minimal
+          cp -R local/release/apps/minimal apps/minimal
+          bun run buildAkan
+          bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 15
+      - run: >-
+          bun infra/test/runSpeed.ts "$RELEASE=local/release/dist/apps/minimal" "this commit=dist/apps/minimal"
+          --servers=direct --cases=json,find,list,page --rounds=32 --seconds=3 --limit=1.15
+          --write=local/speed/ratios.json
+        timeout-minutes: 25
+        env:
+          RELEASE: ${{ steps.release.outputs.ref }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: speed-since-release
+          path: local/speed/
+          if-no-files-found: warn
+
+  mac-package:
+    name: A Mac package in /Applications
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' mac-package ') }}
+    # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - run: bun infra/test/runMacPackage.ts
+        timeout-minutes: 30
+      # Here for the Mac and the compiled shell: another job would wait for a Mac of its own.
+      - name: The self-test in the App Sandbox
+        if: ${{ !cancelled() }}
+        run: bun run akan-native test macos --sandbox --app examples/sample --timeout 300
+        working-directory: pkgs/@akanjs/native
+        timeout-minutes: 15
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: mac-package-crash-reports
+          path: ~/Library/Logs/DiagnosticReports/
+          if-no-files-found: ignore
+
+  # A certificate made on the runner and trusted by it alone signs the package. One is a Windows that people use, the
+  # other has the CPU they have.
+  windows-package:
+    name: A Windows package installed and removed (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' windows-package ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows 11, arm64
+            os: windows-11-arm
+          - system: Windows Server, x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 10
+      - run: bun infra/test/runWindowsPackage.ts
+        timeout-minutes: 50
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-package-${{ matrix.os }}
+          path: ${{ runner.temp }}/windows-package/
+          retention-days: 7
+          if-no-files-found: ignore
 
   report:
     name: Open or close the failure issue
@@ -360,6 +677,7 @@ jobs:
       - browser-e2e
       - random-plans
       - desktop-e2e
+      - deb-package
       - gates
       - host-bound
       - packages-macos
@@ -367,6 +685,12 @@ jobs:
       - native-vectors
       - advisories
       - native-compile
+      - macos-15-app
+      - android-37-app
+      - native-selftest
+      - speed-since-release
+      - mac-package
+      - windows-package
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

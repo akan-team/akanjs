@@ -57,6 +57,7 @@ export {
   type DownloadRequest,
   descriptorHash,
   EndpointCacheControl,
+  type FailedJob,
   getSolidConfig,
   InsightQuery,
   type InsightQueryOptions,
@@ -87,6 +88,8 @@ export {
   OpenaiDialect,
   OpenaiLlm,
   type OpenaiLlmOption,
+  PageCacheControl,
+  type PageCacheDrop,
   PostgresDatabase,
   type PostgresDatabaseConfig,
   PostgresDialect,
@@ -96,6 +99,7 @@ export {
   pageContentInstruction,
   type QueueAdaptor,
   QueueAdaptorRole,
+  type QueueStats,
   RateLimit,
   RawDocumentTable,
   type RawFilter,
@@ -148,3 +152,4 @@ export * from "./serverHold";
 export * from "./serverWake";
 export * from "./serviceModule";
 export * from "./types";
+export * from "./valueTooLongError";
