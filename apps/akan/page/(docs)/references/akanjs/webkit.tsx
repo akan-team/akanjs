@@ -418,6 +418,13 @@ export default page()
         }),
       },
       {
+        name: "restored",
+        desc: l.trans({
+          en: "`{ call, photos }` of a call Android ended the app behind, else `null`.",
+          ko: "Android가 앱을 끝내 버린 호출의 `{ call, photos }`입니다. 없으면 `null`입니다.",
+        }),
+      },
+      {
         name: "permissions",
         desc: l.trans({
           en: '`{ camera }`. Read on mount in the native app, `"prompt"` until then.',
@@ -441,6 +448,15 @@ export default page()
         desc: l.trans({
           en: "Text of the native picker sheet. A missing one comes from the `base` dictionary.",
           ko: "네이티브 선택 시트의 문구입니다. 빠진 것은 `base` 사전에서 현재 언어로 가져옵니다.",
+        }),
+      },
+      {
+        key: "restoreKey",
+        type: "string | null",
+        default: "the page",
+        desc: l.trans({
+          en: "Names this camera's calls for `restored`. `null` keeps nothing.",
+          ko: "`restored`가 찾을 이 카메라의 이름입니다. `null`이면 남기지 않습니다.",
         }),
       },
     ];
@@ -1295,7 +1311,7 @@ export default StorageUsage;`}
               })}
             </div>
             <code className={chip}>
-              useCamera({"{ promptLabels }"} = {"{}"})
+              useCamera({"{ promptLabels, restoreKey }"} = {"{}"})
             </code>
             <Docs.IntroTable type={memberLabel} items={cameraRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Option", ko: "옵션" })}</Docs.SubSubTitle>
@@ -1355,6 +1371,26 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
                     <span>
                       <strong>권한을 선언합니다.</strong> <code>native.permissions</code>에 <code>"camera"</code>를
                       넣으면 camera 플러그인과 사용 목적 문구가 들어갑니다. 설치할 패키지는 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android may end the app behind the camera.</strong> The app then opens again without the
+                      call that was waiting, and its photo arrives as <code>restored</code>: use it in an effect.{" "}
+                      <code>Upload.Image</code> does. It goes to the person who took it, on the page the app opens at,
+                      when that page has one camera. With two, or in a modal, give each a <code>restoreKey</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 카메라 뒤에 있는 앱을 끝낼 수 있습니다.</strong> 다시 열린 앱에는 기다리던
+                      호출이 없으므로 사진은 <code>restored</code>로 옵니다. effect에서 쓰면 됩니다.{" "}
+                      <code>Upload.Image</code>는 이미 그렇게 합니다. 사진은 찍은 사람에게만, 앱이 다시 열린 페이지에
+                      카메라가 하나일 때 갑니다. 둘 이상이거나 모달 안이면 각각 <code>restoreKey</code>를 줍니다.
                     </span>
                   ),
                 })}

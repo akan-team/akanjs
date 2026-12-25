@@ -4,7 +4,7 @@ import { cn, Device } from "akanjs/client";
 import type { ProtoLightFile } from "akanjs/constant";
 import { BottomSheet, type BottomSheetRef, Image } from "akanjs/ui";
 import { useCamera } from "akanjs/webkit";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { BiImageAdd, BiLoaderAlt, BiTrash } from "react-icons/bi";
 
 import { formatBytes } from "../common/formatBytes";
@@ -47,6 +47,8 @@ interface UploadImageProps {
   disabled?: boolean;
   multiple?: boolean;
   maxCount?: number;
+  /** Names the field for a photo Android ended the app for; without it only the one field of a page gets it back. */
+  restoreKey?: string;
 }
 
 export const UploadImage = ({
@@ -65,9 +67,10 @@ export const UploadImage = ({
   disabled,
   multiple,
   maxCount,
+  restoreKey,
 }: UploadImageProps) => {
   const { l } = usePage();
-  const { getPhoto } = useCamera();
+  const { getPhoto, restored } = useCamera({ restoreKey: canReplace && !disabled ? restoreKey : null });
   const bottomSheetRef = useRef<BottomSheetRef | null>(null);
   const cropImageRef = useRef<CropRef | null>(null);
   const [image, setImage] = useState<string>();
@@ -92,6 +95,12 @@ export const UploadImage = ({
     onReject: warnUploadRejected,
   });
 
+  const keepPhoto = async (photo?: { dataUrl: string }) => {
+    if (!photo?.dataUrl) return;
+    if (type === "crop") setImage(photo.dataUrl);
+    else await onSave(await fileFromDataUrl(photo.dataUrl));
+  };
+
   const onSelectImage = async () => {
     if (isLocked) return;
     const device = await Device.getDevice();
@@ -99,11 +108,12 @@ export const UploadImage = ({
       openPicker();
       return;
     }
-    const photo = await getPhoto();
-    if (!photo?.dataUrl) return;
-    if (type === "crop") setImage(photo.dataUrl);
-    else await onSave(await fileFromDataUrl(photo.dataUrl));
+    await keepPhoto(await getPhoto());
   };
+
+  useEffect(() => {
+    void keepPhoto(restored?.photos[0]);
+  }, [restored]);
 
   const onCancel = () => {
     bottomSheetRef.current?.close();
@@ -302,6 +312,8 @@ interface UploadImagesProps {
   render?: (file: ProtoLightFile) => ReactNode;
   onSave: (file: File | FileList) => void | Promise<void>;
   onRemove: (file: File | FileList) => void;
+  /** As in `UploadImage`, for the tile that adds an image. */
+  restoreKey?: string;
 }
 
 export const UploadImages = ({
@@ -313,6 +325,7 @@ export const UploadImages = ({
   render,
   onSave,
   onRemove,
+  restoreKey,
 }: UploadImagesProps) => {
   const remaining = maxCount === undefined ? undefined : Math.max(0, maxCount - fileList.length);
   return (
@@ -340,6 +353,7 @@ export const UploadImages = ({
           protoFile={null}
           multiple={multiple}
           maxCount={remaining}
+          restoreKey={restoreKey}
           onSave={onSave}
           onRemove={onRemove}
         />
