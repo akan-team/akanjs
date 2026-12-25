@@ -551,26 +551,33 @@ export class HttpClient {
     const paramPath = paramArgs.length > 0 ? `/${paramArgs.map((arg) => `:${arg.name}`).join("/")}` : "";
     return `${prefix ? `/${prefix}` : ""}/${key}${paramPath}`;
   }
+  //? What has a structure goes as JSON, by the rule `HttpExecutionContext` reads it back with. A Date is ISO text: its own
+  //? spelling drops the milliseconds and carries the caller's time zone.
+  static #addressText(value: unknown, refName?: string): string | undefined {
+    if (refName === "Any") return JSON.stringify(value);
+    if (value instanceof Date) return value.toISOString();
+    return typeof value === "object" ? JSON.stringify(value) : String(value);
+  }
   static makeUrl(path: string, searchArgs: SerializedArg[], argMap: Map<string, unknown>) {
     const searchParams = new URLSearchParams();
-    searchArgs.forEach((arg) => {
-      const argValue = argMap.get(arg.name);
+    searchArgs.forEach(({ name, refName, arrDepth }) => {
+      const argValue = argMap.get(name);
       if (argValue === null || argValue === undefined) return;
-      // `String(value)` would send "[object Object]"; `HttpExecutionContext` parses this back by the same rule.
-      if (arg.refName === "Any") {
-        // A function or symbol stringifies to `undefined`, which `set` would send as "undefined": left out instead.
-        const encoded = JSON.stringify(argValue);
-        if (encoded !== undefined) searchParams.set(arg.name, encoded);
-      } else if (arg.arrDepth && Array.isArray(argValue))
-        argValue.forEach((value) => {
-          searchParams.append(arg.name, String(value));
-        });
-      else searchParams.set(arg.name, String(argValue));
+      if (arrDepth && Array.isArray(argValue)) {
+        //? One JSON array alone is a whole list, as older pages send an `[Any]`; a leading space keeps a lone item one.
+        const mark = argValue.length === 1 && Array.isArray(argValue[0]) ? " " : "";
+        for (const item of argValue)
+          searchParams.append(name, mark + (HttpClient.#addressText(item, refName) ?? "null"));
+        return;
+      }
+      // A function or symbol stringifies to `undefined`, which `set` would send as "undefined": left out instead.
+      const text = HttpClient.#addressText(argValue, refName);
+      if (text !== undefined) searchParams.set(name, text);
     });
     const searchPath = searchParams.size > 0 ? `?${searchParams.toString()}` : "";
     const paramedPath = path.replace(/:(\w+)/g, (match, p1) => {
       const value = argMap.get(p1);
-      return value === null || value === undefined ? match : encodeURIComponent(String(value));
+      return value === null || value === undefined ? match : encodeURIComponent(String(HttpClient.#addressText(value)));
     });
     return `${paramedPath}${searchPath}`;
   }

@@ -22,12 +22,17 @@ export class HttpExecutionContext<Appended = unknown> {
     if (!this.#url) this.#url = new URL(this.req.url);
     return this.#url;
   }
-  /** The read side of `HttpClient.makeUrl`'s `Any` rule: the query string carries the value JSON-encoded. */
-  static #parseAny(name: string, raw: string | string[] | null): unknown {
-    if (raw === null) return null;
-    if (Array.isArray(raw)) return raw.map((value) => HttpExecutionContext.#parseAny(name, value));
+  /** The read side of `HttpClient.makeUrl`: a value with a structure is JSON, and a list is one text an item. */
+  static #searchValue({ name, argRef, arrDepth }: ArgInfo, raw: string | string[] | null): unknown {
+    if (raw === null || (argRef !== Any && arrDepth < 2 && PrimitiveRegistry.has(argRef as Cls))) return raw;
+    if (!Array.isArray(raw)) return HttpExecutionContext.#parseJson(name, raw);
+    const items = raw.map((text) => HttpExecutionContext.#parseJson(name, text));
+    const isWhole = items.length === 1 && Array.isArray(items[0]) && !raw[0]?.startsWith(" ");
+    return isWhole ? items[0] : items;
+  }
+  static #parseJson(name: string, text: string): unknown {
     try {
-      return JSON.parse(raw);
+      return JSON.parse(text);
     } catch {
       throw new Exception.BadRequest(`Invalid JSON in "${name}"`);
     }
@@ -108,9 +113,7 @@ export class HttpExecutionContext<Appended = unknown> {
         admitArgItems(arg, raw);
         return raw;
       case "search": {
-        const value =
-          arg.argRef === Any ? HttpExecutionContext.#parseAny(arg.name, raw as string | string[] | null) : raw;
-        const result = deserializeArg(arg, value);
+        const result = deserializeArg(arg, HttpExecutionContext.#searchValue(arg, raw as string | string[] | null));
         this.searchParams[arg.name] = result;
         return result;
       }
