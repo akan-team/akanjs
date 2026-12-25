@@ -11,8 +11,8 @@ interface HealthArgs {
 }
 
 /**
- * The unchecked casts, lint suppressions, skipped tests and circular imports of each package, against
- * infra/test/health/record.txt, which only shrinks.
+ * The unchecked casts, lint suppressions, skipped tests, circular imports, and waits and time claims in tests of each
+ * package, against infra/test/health/record.txt, which only shrinks.
  *
  *   bun run health                   exit 1 when a package holds more than it is recorded for, and lower the record
  *                                    to what the source holds now
@@ -32,6 +32,8 @@ class HealthRun {
     suppressions: "suppressions of the linter or the type checker",
     skips: "skipped tests (`.skip`, `.todo`, `.failing`)",
     cycles: "imports that lead back to their own file",
+    waits: "waits in tests that go on when what they wait for never came",
+    clocks: "claims in tests on how long something took",
   };
   static readonly #lower: { [kind in HealthKind]: string } = {
     casts:
@@ -40,6 +42,10 @@ class HealthRun {
     skips:
       "Let the test run, or delete it. One that needs a platform or a service takes `skipIf`, which is not counted.",
     cycles: "Move what both files need into a third one, or import only the type.",
+    waits:
+      "Let the wait throw at its end and name what never came, as `until` of `akanjs/test` does. A test that goes on fails further down, or passes without having seen it.",
+    clocks:
+      "Set the clock and move it (`setSystemTime`, `jest.useFakeTimers`, a clock the code is given), or count the steps, calls or turns. A time says how busy the machine was.",
   };
 
   async run(args: string[]) {
