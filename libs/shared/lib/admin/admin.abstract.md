@@ -25,7 +25,10 @@ Owns administrator accounts, their roles and session tokens: the line between an
   save waits until it is free instead of being refused. Rows that shared one before this rule stay, and an edit that leaves
   the id alone still saves.
 - A password sign-in carries the `self` of a member already signed in beside the console, as SSO does. `signoutAdmin` is
-  `Public` like `signoutUser` and answers by the token's `me`, so an administrator without a role can sign out too.
+  `Public` like `signoutUser` and answers by the token's `me`, or past the token's hour by the admin refresh token, so an
+  administrator without a role can sign out too.
+- Signing out in the console signs the member beside it out as well, and the other way round (`UserService.signoutBoth`).
+  An admin session that ends by itself (expired, revoked) leaves the member signed in.
 - Changing one's own password asks for the current one. The endpoints for credentials, roles and SQL keep agents out with
   `Person`.
 - Changing a password, removing an administrator and taking a role away revoke the refresh sessions, and access tokens from

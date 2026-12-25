@@ -5,7 +5,6 @@ import {
   adminAccessHook,
   adminRolePolicy,
   adminSsoPolicy,
-  type AuthTokenMeta,
   browserRefreshGraceMs,
   isAdminSsoTypeAllowed,
   isAgentToken,
@@ -16,6 +15,7 @@ import {
   SessionRenewal,
   SignChallenge,
   SigninClient,
+  type SignoutClaims,
   WebSession,
 } from "@libs/shared/srvkit";
 import { dayjs, getEnv } from "akanjs/base";
@@ -221,11 +221,19 @@ export class AdminService extends serve(db.admin, ({ use, service, memory, signa
     this._notifyAccess({ accountId: admin.accountId, method: "password" });
     return await this._issueAdminToken(admin, account);
   }
-  async signoutAdmin(account: Account<{ me?: Me } & AuthTokenMeta>) {
+  //? As `UserService.signingOut`: past the access token's hour only the refresh token names who signs out.
+  async signingOut(account: Account<SignoutClaims>, refreshToken: string | null): Promise<Account<SignoutClaims>> {
+    if (account.me || !refreshToken) return account;
+    const session = await this.adminModel.findRefreshSession(this.securityService.hashRefreshToken(refreshToken));
+    if (session?.subject !== "admin" || session.clientId) return account;
+    return { ...account, me: { id: session.subjectId }, meSid: session.id };
+  }
+  async signoutAdmin(account: Account<SignoutClaims>) {
     if (!account.me) return { jwt: "" };
-    const admin = await this.adminModel.getAdmin(account.me.id);
+    await this.adminModel.revokeRefreshSession(account.me.id, account.meSid ?? account.sid);
+    const admin = await this.adminModel.loadAdmin(account.me.id);
+    if (!admin) return { jwt: "" };
     void admin.updateAccess().save();
-    await this.adminModel.revokeRefreshSession(admin.id, account.meSid ?? account.sid);
     this._notifyAccess({ accountId: admin.accountId, method: "signout" });
     return { jwt: "" };
   }

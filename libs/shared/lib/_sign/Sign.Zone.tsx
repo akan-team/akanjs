@@ -9,7 +9,7 @@ import { cn, desktopPlatform } from "akanjs/client";
 import { isEmail, isPhoneNumber } from "akanjs/common";
 import { Input, Link, Loading, Modal } from "akanjs/ui";
 import { useInterval } from "akanjs/webkit";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { AiFillCheckCircle } from "react-icons/ai";
 
 const passwordMinNum = 7;
@@ -45,6 +45,7 @@ export const SignInPassword = ({
     },
     onGo: () => st.do.signinWithPassword({ redirect, replace }),
   });
+  useEffect(() => () => st.do.setPassword(""), []);
   return (
     <form {...form} className="contents">
       <div className="mb-2 flex w-full items-baseline">

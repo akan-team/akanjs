@@ -3,9 +3,10 @@ import {
   Admin as AdminGuard,
   adminRolePolicy,
   browserRefreshGraceMs,
+  heldRefreshTokens,
   makeAdminAccessTokenResponse as makeAccessTokenResponse,
   makeAdminSessionEndResponse as makeSessionEndResponse,
-  makeAdminSignoutResponse as makeSignoutResponse,
+  makeSignoutResponse,
   Me,
   Person,
   PlatformAdminList,
@@ -98,9 +99,14 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
       }) as never;
     }),
   signoutAdmin: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
+    .body("pushDeviceId", String, { nullable: true })
+    .body("refreshToken", String, { nullable: true })
+    .body("userRefreshToken", String, { nullable: true })
     .with(Account)
-    .exec(async function (account) {
-      return makeSignoutResponse(await this.adminService.signoutAdmin(account)) as never;
+    .with(Req)
+    .exec(async function (pushDeviceId, refreshToken, userRefreshToken, account, req) {
+      const held = heldRefreshTokens(req, userRefreshToken, refreshToken);
+      return makeSignoutResponse(await this.userService.signoutBoth(account, held, pushDeviceId)) as never;
     }),
   refreshAdminJwt: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("refreshToken", String, { nullable: true })

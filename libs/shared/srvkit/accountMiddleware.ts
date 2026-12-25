@@ -75,7 +75,7 @@ export class AccountMiddleware implements Middleware {
       AccountMiddleware.#refusalsLogged.delete(oldest);
   }
 
-  // Each identity in a token answers to its own session, so signing out of the console drops only `me`. A token
+  // Each identity in a token answers to its own session, so an admin session revoked alone drops only `me`. A token
   // minted before the per-scope ids carries one `sid` for whatever it holds.
   static async withoutRevoked(account: ScopedAccount): Promise<Account | null> {
     if (isAgentToken(account) || (!account.selfSid && !account.meSid))
