@@ -896,7 +896,9 @@ export declare class MigrationLedger {
     get(id: string): Promise<MigrationRun | null>;
     runsOf(migrationId?: string): Promise<MigrationRun[]>;
     interruptRunning(): Promise<void>;
-    state(runs: MigrationRun[]): Promise<MigrationState>;
+    state(runs: MigrationRun[], { isHeld }?: {
+        isHeld?: boolean;
+    }): Promise<MigrationState>;
 }
 
 export interface MigrationListItem {
@@ -920,6 +922,7 @@ export declare class MigrationLock {
         inBand?: boolean;
     });
     acquire(): Promise<boolean>;
+    heldFor(): Promise<number>;
     heartbeat({ force }?: {
         force?: boolean;
     }): Promise<void>;
@@ -1042,6 +1045,7 @@ export declare class MigrationRunner {
     constructor(entries: MigrationEntry[], { database, get, buildId, logger }: MigrationRunnerOption);
     list(): Promise<MigrationListItem[]>;
     pending(): Promise<string[]>;
+    uncarried(): Promise<UncarriedMigration[]>;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneIndexes({ actor }?: {
         actor?: null | string;
@@ -1816,6 +1820,14 @@ export interface StartProblem {
         refName: string;
         layer: "constant" | "document" | "service" | "signal";
     };
+}
+
+export interface UncarriedMigration {
+    id: string;
+    status: "applied" | "partial";
+    runId: string;
+    startedAt: number;
+    buildId: null | string;
 }
 
 export interface WebProxy {

@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Int } from "akanjs/base";
+import { ConstantRegistry, via } from "akanjs/constant";
+import {
+  by,
+  type DatabaseCls,
+  DatabaseRegistry,
+  documentQueryHelper as q,
+  DocumentSchema,
+  from,
+  into,
+} from "akanjs/document";
+import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../../test/conformance";
+import { SqlDocumentStore } from "../SqlDocumentStore";
+import type { SearchIndexOwner } from "./types";
+
+/** One model as a release of an app declares it: which of its two texts a search reads. */
+const releaseOf = (searched: "headline" | "summary" | null) => {
+  class ReleaseConfInput extends via((f) => ({
+    headline: f(String, searched === "headline" ? { text: "title" } : {}),
+    summary: f(String, searched === "summary" ? { text: "desc" } : {}),
+  })) {}
+  class ReleaseConfObject extends via(ReleaseConfInput, () => ({})) {}
+  class ReleaseConfLight extends via(ReleaseConfObject, ["headline"] as const, () => ({})) {}
+  class ReleaseConfFull extends via(ReleaseConfObject, ReleaseConfLight, () => ({})) {}
+  class ReleaseConfInsight extends via(ReleaseConfFull, (f) => ({
+    count: f(Int, { default: 0, accumulate: {} }),
+  })) {}
+  const constant = ConstantRegistry.buildModel(
+    "releaseConf",
+    ReleaseConfInput,
+    ReleaseConfObject,
+    ReleaseConfFull,
+    ReleaseConfLight,
+    ReleaseConfInsight,
+    { ReleaseConfInput, ReleaseConfObject, ReleaseConfFull, ReleaseConfLight, ReleaseConfInsight },
+  );
+  class ReleaseConfFilter extends from(ReleaseConfFull, () => ({ query: {}, sort: {} })) {}
+  class ReleaseConfDoc extends by(ReleaseConfFull) {}
+  class ReleaseConfModel extends into(ReleaseConfDoc, ReleaseConfFilter, constant, () => ({})) {}
+  const database = DatabaseRegistry.buildModel(
+    "releaseConf",
+    ReleaseConfInput as unknown as DatabaseCls<InstanceType<typeof ReleaseConfInput>>,
+    ReleaseConfDoc,
+    ReleaseConfModel,
+    ReleaseConfObject,
+    ReleaseConfInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+    ReleaseConfFilter,
+  );
+  return { constant, database };
+};
+const byHeadline = releaseOf("headline");
+const bySummary = releaseOf("summary");
+const unsearched = releaseOf(null);
+
+const describeDriver = (kind: SqlDriverKind) => {
+  describe(`a search index from one release to another (${kind})`, () => {
+    let driver: SqlDriver;
+    let servers: SqlDriver[] = [];
+
+    beforeEach(async () => {
+      driver = await ConformanceEnv.openSqlDriver(kind);
+    });
+    afterEach(async () => {
+      for (const server of servers) await server.close();
+      servers = [];
+      await driver.close();
+    });
+
+    const serverOf = async ({ constant, database }: typeof byHeadline) => {
+      const server = await driver.sibling();
+      servers.push(server);
+      const store = new SqlDocumentStore(server.database, constant, database, new DocumentSchema(), server.dialect);
+      return { server, store };
+    };
+    const start = async (release: typeof byHeadline) => {
+      const { server, store } = await serverOf(release);
+      await store.ensure();
+      const make = async (headline: string, summary: string) =>
+        ((await store.create({ headline, summary })) as { id: string }).id;
+      const found = async (text: string) => (await store.findIds(q.search(text))).sort();
+      return { make, found, store, retry: async () => await server.database.getSearchIndex()?.retryPending() };
+    };
+    /** A start whose process is gone once the rows are written: nothing after that reaches the database. */
+    const killedStart = async (release: typeof byHeadline) => {
+      const { server, store } = await serverOf(release);
+      const owner = server.database as Pick<SearchIndexOwner, "getConnection" | "setMeta">;
+      const connection = owner.getConnection();
+      const setMeta = owner.setMeta.bind(owner);
+      let isGone = false;
+      const alive = <T>(run: () => T) => {
+        if (isGone) throw new Error("killed");
+        return run();
+      };
+      const writes = spyOn(owner, "setMeta").mockImplementation(async (key, value) => {
+        await alive(() => setMeta(key, value));
+      });
+      const statements = spyOn(owner, "getConnection").mockReturnValue({
+        prepare: (sql) => alive(() => connection.prepare(sql)),
+        close: () => connection.close(),
+        execute: async (sql, params) => {
+          const done = await alive(() => connection.execute(sql, params));
+          isGone = sql.trimStart().startsWith('INSERT INTO "search_doc"');
+          return done;
+        },
+      });
+      try {
+        await expect(store.ensure()).rejects.toThrow("killed");
+      } finally {
+        writes.mockRestore();
+        statements.mockRestore();
+      }
+    };
+
+    test("is written anew by a release that comes back after the next one was killed in its start", async () => {
+      const first = await start(byHeadline);
+      const before = await first.make("Quarterly", "hidden");
+      expect(await first.found("quarterly")).toEqual([before]);
+
+      await killedStart(bySummary);
+      const back = await start(byHeadline);
+      await driver.database.setMeta("search:lock:releaseConf", "0");
+      expect(await back.retry()).toBe(0);
+
+      const after = await back.make("Quarterly again", "hidden");
+      expect(await back.found("quarterly")).toEqual([before, after].sort());
+      expect(await back.found("again")).toEqual([after]);
+      expect(await back.found("hidden")).toEqual([]);
+    });
+
+    test("holds what was written while a release searched no field of the model", async () => {
+      const first = await start(byHeadline);
+      const kept = await first.make("Quarterly", "one");
+      const changed = await first.make("Quarterly", "two");
+
+      const between = await start(unsearched);
+      await between.store.updateOneByQuery({ id: changed }, { headline: "Turned" });
+      const made = await between.make("Newcomer", "three");
+
+      const back = await start(byHeadline);
+      expect(await back.found("quarterly")).toEqual([kept]);
+      expect(await back.found("turned")).toEqual([changed]);
+      expect(await back.found("newcomer")).toEqual([made]);
+    });
+  });
+};
+
+for (const kind of ConformanceEnv.sqlDrivers("search releases")) describeDriver(kind);
