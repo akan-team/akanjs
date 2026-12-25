@@ -1400,7 +1400,7 @@ File
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
-[Cut here. 98 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1571,7 +1571,7 @@ Method
 
 - backOrReplace(href): Leaves a page state a `push` opened in the query (a record in `?id=`): goes back when the entry under this one is `href`, else replaces this entry with `href`, keeping the scroll. Browser only.
 
-[Cut here. 304 more lines and 19 code samples at /llms/pages/references/akanjs/client.md]
+[Cut here. 305 more lines and 19 code samples at /llms/pages/references/akanjs/client.md]
 
 ## akanjs/common
 
@@ -2038,7 +2038,7 @@ An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are decla
 
 - The Guards That Ship — `Every`, `Admin`, `Person` and the other guards `libs/shared` provides.
 
-[Cut here. 101 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
+[Cut here. 102 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
 
 ## akanjs/webkit
 
@@ -7108,7 +7108,7 @@ Four ways to cache
 
 - Local Memory — A plain field on this process only. Fastest, but not shared, and gone after a restart. — `memory(Int, { local: true, default: 0 })`
 
-[Cut here. 96 more lines and 4 code samples at /llms/pages/cheatsheet/performance/caching.md]
+[Cut here. 100 more lines and 6 code samples at /llms/pages/cheatsheet/performance/caching.md]
 
 ## Image Optimization
 

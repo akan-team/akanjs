@@ -195,7 +195,7 @@ Effect
 
 - AKAN_RSC_RESULT_CACHE, AKAN_HTML_RESULT_CACHE: `1` turns the cache on outside production, `0` turns it off. On by default in production.
 
-- …_TTL: Seconds an entry is kept: 30, or hours if pages change only on a deploy. `revalidate` can only shorten it.
+- …_TTL: Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` goes first.
 
 - …_PATHS, …_EXCLUDE_PATHS: Comma-separated path prefixes the cache takes, and the ones it leaves out.
 
@@ -208,6 +208,41 @@ Effect
 - …_MAX_ENTRIES, …_MAX_BYTES: The most a cache holds: 1,000 entries, and 64 MB of HTML or 32 MB of RSC payload.
 
 - …_MAX_BODY_BYTES: The largest page a cache stores: 2 MB of HTML. RSC payload has no limit of its own unless this is set.
+
+Drop a page when its data changes
+
+A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in seconds; the tags of a page and its layouts add up.
+
+**apps/blog/page/blog/_index.tsx**
+
+```ts
+export default page()
+  .config({ pageCache: { ttl: 3600, tags: ["blog"] } })
+  .render(async () => {
+    const articles = await fetch.latestArticles({ forwardVisitor: false });
+    return <Article.Zone.Cards articles={articles} />;
+  });
+```
+
+**apps/blog/lib/article/article.service.ts**
+
+```ts
+export class ArticleService extends serve(db.article, ({ plug }) => ({
+  endpointCache: plug(EndpointCacheControl),
+  pageCache: plug(PageCacheControl),
+})) {
+  async publishArticle(articleId: string) {
+    const article = await this.articleModel.publishArticle(articleId);
+    await this.endpointCache.invalidate("latestArticles");
+    await this.pageCache.invalidate({ tags: ["blog"], paths: [`/blog/${article.slug}`] });
+    return article;
+  }
+}
+```
+
+`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages; inside `this.transaction()` the pages wait for the commit, and stay if it rolls back. A path is written without language or base path. It covers every language and everything under it, so `/` is every page.
+
+It answers `false` when a server could not be told at once: Redis is away, or a script runs apart from the app without Redis. The message is sent when Redis is back, over the channel `<key prefix>ws:pages`, which a Redis ACL must allow. A CDN and the visitor's browser keep their own copies.
 
 What the key holds
 

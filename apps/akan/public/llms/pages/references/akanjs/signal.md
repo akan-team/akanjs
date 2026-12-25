@@ -313,6 +313,8 @@ A write drops the answers it made stale before their TTL. Declare `endpointCache
 
 `invalidate("bannerInPublic", [category])` drops the one call with those arguments: pass every declared argument, `null` for an omitted search argument; a slice list carries skip, limit and sort, so drop it with the endpoint-wide form. Every instance sees it at once.
 
+Drop the pages made from those answers after them, with `PageCacheControl` (Caching, Page Cache).
+
 Call Order
 
 From the outside in:
