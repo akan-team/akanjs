@@ -208,10 +208,13 @@ export function createServerStatus({ migrates }: { migrates?: string } = {}) {
     get session() {
       return session;
     },
+    resume(earlier) {
+      if (earlier) session = earlier;
+    },
     async takeBack(taken) {
       if (migrates === undefined) return false;
       //? A rollback that fails leaves this run going on: its server drops the copy of any run but its own.
-      if (taken) session = taken;
+      status.resume(taken);
       //? Before the record is read: a server still copying its database would go on to migrate it.
       await running?.stop();
       return await takeBackDatabase(migrates, taken);
