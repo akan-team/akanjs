@@ -69,8 +69,9 @@ interface UnitsProps<RefName extends string, Light extends { id: string }> exten
   init: ClientInit<RefName, Light>;
 }
 
-interface RenderProps<RefName extends string, Light extends { id: string }> extends DefaultProps<Light> {
+interface RenderProps<RefName extends string, Light extends { id: string }> {
   init: ServerInit<RefName, Light>;
+  props: DefaultProps<Light>;
 }
 
 const useMoreProps = (
@@ -100,11 +101,10 @@ const useMoreProps = (
     [total, page, limit, hasMore, reverse, loadMore, setPage],
   );
 
-function Render<RefName extends string, Light extends { id: string }>(props: RenderProps<RefName, Light>) {
+function Render<RefName extends string, Light extends { id: string }>({ init, props }: RenderProps<RefName, Light>) {
   const {
     containerRef,
     className,
-    init,
     noDiv,
     from,
     to,
@@ -243,7 +243,7 @@ export default function Units<RefName extends string, Light extends { id: string
     >
       {(serverInit) =>
         serverInit ? (
-          <Render {...props} noDiv={noDiv} renderEmpty={renderEmpty} pagination={pagination} init={serverInit} />
+          <Render init={serverInit} props={{ ...props, noDiv, renderEmpty, pagination }} />
         ) : props.empty !== undefined ? (
           props.empty
         ) : renderEmpty ? (
