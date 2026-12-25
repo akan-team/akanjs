@@ -19,6 +19,6 @@ A toast shown with `duration: 0` has an opaque ground now: it stays until it is 
 
 `rootLayout().notices({ newVersion, lineLost })` changes these toasts: `newVersion` is `"whenTyped"` (default), `"always"` or
 `"never"`, and `lineLost: false` switches the one about the line off. An app that draws its own toasts knows them by their
-keys, `base.newVersion`, `base.pageLoadFailed` and `base.lineLost`. The first load of a page grows by about 0.5 KB compressed.
+keys, `base.newVersion`, `base.pageLoadFailed` and `base.lineLost`. The first load of a page grows by about 0.8 KB compressed.
 
 API-compatible: `.notices()` and the type `PageNotices` are new, and nothing was removed.
