@@ -4,6 +4,8 @@ import type { MavenLock } from "../../src/lib/maven.ts";
 export interface MadeUpLibrary {
   dependencies?: string[];
   licenses?: string[];
+  /** What its Gradle file says of the variant for an app; without it the library has only a POM. */
+  gradle?: Record<string, unknown>;
   /** Entries of its AAR. */
   files?: Record<string, string | Uint8Array>;
 }
@@ -28,15 +30,20 @@ const dependency = (coordinate: string) => {
 /** A repository of small AARs, by "group:artifact:version". Every address it does not have is a 404. */
 export function madeUpMaven(libraries: Record<string, MadeUpLibrary>): { fetcher: typeof fetch; asked: string[] } {
   const answers = new Map<string, BodyInit>();
-  for (const [coordinate, { dependencies = [], licenses = [], files = {} }] of Object.entries(libraries)) {
+  for (const [coordinate, { dependencies = [], licenses = [], gradle, files = {} }] of Object.entries(libraries)) {
     const [group = "", artifact, version] = coordinate.split(":");
     const base = `${REPOSITORY}${group.replaceAll(".", "/")}/${artifact}/${version}/${artifact}-${version}`;
     answers.set(
       `${base}.pom`,
       `<project><groupId>${group}</groupId><artifactId>${artifact}</artifactId><version>${version}</version><packaging>aar</packaging>
-<licenses>${licenses.map((name) => `<license><name>${name}</name></license>`).join("")}</licenses>
+${gradle ? "<!-- published-with-gradle-metadata -->" : ""}<licenses>${licenses.map((name) => `<license><name>${name}</name></license>`).join("")}</licenses>
 <dependencies>${dependencies.map(dependency).join("")}</dependencies></project>`,
     );
+    const variant = {
+      attributes: { "org.gradle.usage": "java-runtime" },
+      files: [{ url: `${artifact}-${version}.aar` }],
+    };
+    if (gradle) answers.set(`${base}.module`, JSON.stringify({ variants: [{ ...variant, ...gradle }] }));
     const manifest = `<manifest package="${group}.${artifact}" />`;
     answers.set(
       `${base}.aar`,

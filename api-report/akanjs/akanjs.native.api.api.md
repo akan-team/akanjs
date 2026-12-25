@@ -385,6 +385,14 @@ export interface LockReport {
         name: string;
         libraries: string[];
     }[];
+    exposes: {
+        name: string;
+        libraries: string[];
+    }[];
+    features: {
+        name: string;
+        libraries: string[];
+    }[];
     raised: {
         library: string;
         from: string;

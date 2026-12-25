@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { fetchHttps } from "./https.ts";
 import { CliError } from "./log.ts";
 
 export interface RemoteFile {
@@ -44,7 +45,26 @@ export async function pinnedFile(file: PinnedFile, cache: string, fetcher: typeo
       `checksum mismatch for ${file.label} from ${file.url}\n  expected ${file.sha256}\n  got      ${found}\nNothing was cached.`,
     );
   replaceFile(path, bytes, cache);
+  if (bytes !== kept) noteOrigin(file, cache);
   return path;
+}
+
+const originPath = (url: string, cache: string) => join(cache, "origins", sha256(new TextEncoder().encode(url)));
+const noteOrigin = ({ url, sha256: hash }: Pick<PinnedFile, "url" | "sha256">, cache: string) =>
+  replaceFile(originPath(url, cache), new TextEncoder().encode(hash), cache);
+
+/**
+ * For a hash that only the app's lock vouches for. Somebody may have changed it there, and the cache then holds the
+ * other file from a build with that lock: it counts only if this very address gave it, now or before.
+ */
+export async function confirmedFile(file: PinnedFile, cache: string, fetcher: typeof fetch = fetch): Promise<string> {
+  const origin = originPath(file.url, cache);
+  if (existsSync(origin) && readFileSync(origin, "utf8") === file.sha256) return await pinnedFile(file, cache, fetcher);
+  const given = await pinFile(file, cache, fetcher);
+  if (given.sha256 === file.sha256) return given.path;
+  throw new CliError(
+    `${file.url} is not the file that was locked for ${file.label}\n  locked ${file.sha256}\n  now    ${given.sha256}`,
+  );
 }
 
 /** For a file no lock names yet: what the server gives now is what gets pinned. */
@@ -57,6 +77,7 @@ export async function pinFile(
   const pinned = { ...file, sha256: sha256(bytes) };
   const path = pinnedPath(pinned, cache);
   replaceFile(path, bytes, cache);
+  noteOrigin(pinned, cache);
   return { path, sha256: pinned.sha256 };
 }
 
@@ -64,9 +85,8 @@ async function download(file: RemoteFile, fetcher: typeof fetch): Promise<Uint8A
   const failed = (reason: string) =>
     new CliError(`${file.label} is not in the cache and could not be downloaded from ${file.url}: ${reason}`);
   try {
-    const res = await fetcher(file.url);
+    const res = await fetchHttps(file.url, fetcher);
     if (!res.ok) throw failed(`HTTP ${res.status}`);
-    if (res.url && !res.url.startsWith("https://")) throw failed(`it leads to ${res.url}, which is not https`);
     return new Uint8Array(await res.arrayBuffer());
   } catch (error) {
     throw error instanceof CliError ? error : failed(error instanceof Error ? error.message : String(error));

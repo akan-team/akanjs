@@ -149,6 +149,24 @@ describe("fetching and unpacking", () => {
     ]);
   });
 
+  test("an address on the way that is not https stops a download", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const route: Record<string, string> = {
+      [artifact.url]: "http://example.invalid/b",
+      "http://example.invalid/b": "https://example.invalid/c",
+    };
+    const through = (steps: Record<string, string>) =>
+      (async (url: string) => {
+        const to = steps[url];
+        return to ? new Response(null, { status: 302, headers: { location: to } }) : new Response(Buffer.from(aar));
+      }) as never;
+    await expect(fetchArtifact(artifact, home, through(route))).rejects.toThrow(
+      "it leads to http://example.invalid/b, which is not https",
+    );
+    await expect(fetchArtifact(artifact, home, through({ [artifact.url]: artifact.url }))).rejects.toThrow("an end");
+    expect(existsSync(await fetchArtifact(artifact, home, through({ [artifact.url]: "/moved.aar" })))).toBe(true);
+  });
+
   test("a file is kept only under its hash, by a name that is no path", async () => {
     const cache = join(mkdtempSync(join(tmpdir(), "akan-cache-")), "maven");
     const served = (async () => new Response("a library")) as unknown as typeof fetch;

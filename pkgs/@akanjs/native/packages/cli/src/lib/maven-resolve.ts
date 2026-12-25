@@ -4,7 +4,7 @@
 
 import { CliError } from "./log.ts";
 import { KOTLIN_STDLIB, type MavenEdge, type MavenMetadata, type MavenModule } from "./maven-metadata.ts";
-import { highest, isWithin } from "./maven-version.ts";
+import { highest, isRejected, isWithin } from "./maven-version.ts";
 
 const MAX_ROUNDS = 60;
 
@@ -41,10 +41,13 @@ class Round {
       level = next;
     }
     for (const ask of this.#constraints) if (this.#reached.has(ask.edge.key)) this.asks.push(ask);
-    const versions = new Map<string, string[]>();
-    for (const { edge } of this.asks)
-      if (edge.version) versions.set(edge.key, [...(versions.get(edge.key) ?? []), edge.version]);
-    return new Map([...versions].map(([key, asked]) => [key, highest(asked)]));
+    const versions = [...Map.groupBy(this.asks, ({ edge }) => edge.key)].flatMap(([key, asks]): [string, string][] => {
+      const named = (of: "version" | "prefers") => asks.flatMap(({ edge }) => edge[of] ?? []);
+      const [needed, preferred] = [named("version"), named("prefers")];
+      const candidates = needed.length ? needed : preferred;
+      return candidates.length ? [[key, highest(candidates)]] : [];
+    });
+    return new Map(versions);
   }
 
   #versionOf({ key, version }: MavenEdge): string | undefined {
@@ -107,15 +110,17 @@ function assertFits(asks: Ask[], chosen: ReadonlyMap<string, string>, roots: Mav
   const problems = new Set<string>();
   for (const { by, edge } of asks) {
     const version = chosen.get(edge.key);
-    if (!edge.within) {
-      if (!version) problems.add(`${by} asks for ${edge.key} without a version`);
+    if (!version) {
+      problems.add(
+        edge.within ? `${by} accepts only ${edge.key} ${edge.within}` : `${by} asks for ${edge.key} without a version`,
+      );
       continue;
     }
-    if ((version && isWithin(version, edge.within)) || roots.some((root) => root.key === edge.key)) continue;
-    const other = asks.find((ask) => ask.edge.key === edge.key && ask.edge.version === version);
-    problems.add(
-      `${by} accepts only ${edge.key} ${edge.within}${version ? `, and ${other?.by ?? "another"} asks for ${version}` : ""}`,
-    );
+    if (roots.some((root) => root.key === edge.key && root.version === version)) continue;
+    const other = asks.find((ask) => ask.edge.key === edge.key && ask.edge.version === version)?.by ?? "another";
+    if (edge.within && !isWithin(version, edge.within))
+      problems.add(`${by} accepts only ${edge.key} ${edge.within}, and ${other} asks for ${version}`);
+    if (isRejected(version, edge)) problems.add(`${by} rejects ${edge.key} ${version}, and ${other} asks for it`);
   }
   if (problems.size)
     throw new CliError(
@@ -175,5 +180,7 @@ export async function resolveMaven(
         );
     return { libraries: librariesOf([...round.modules.values()]), askers };
   }
-  throw new CliError(`the libraries of ${roots.join(", ")} ask for each other's versions in a circle`);
+  throw new CliError(
+    `the libraries of ${roots.join(", ")} ask for each other's versions in a circle\nName one of them with an exact version in the "maven" list of a plugin.`,
+  );
 }

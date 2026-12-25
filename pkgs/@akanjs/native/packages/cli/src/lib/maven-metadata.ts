@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { errorMessage } from "../../../core/src/errors.ts";
 import { atMost } from "./at-most.ts";
+import { fetchHttps } from "./https.ts";
 import { CliError } from "./log.ts";
 import { COORDINATE } from "./maven-manifest.ts";
 import { parseVersion, type VersionAsk } from "./maven-version.ts";
@@ -52,7 +53,7 @@ export interface MavenModule {
   constraints: MavenEdge[];
 }
 
-interface Pom {
+interface PomFile {
   coordinate: string;
   repository: string;
   url: string;
@@ -60,6 +61,11 @@ interface Pom {
   size: number;
   root: XmlElement;
   gradle: boolean;
+  /** Its parent. */
+  above?: { key: string; version: string };
+}
+
+interface Pom extends PomFile {
   parent: Pom | null;
 }
 
@@ -103,7 +109,7 @@ const fileOf = (key: string, version: string, extension: string) =>
   `${pathOf(key, version)}${key.split(":")[1]}-${version}.${extension}`;
 
 export class MavenMetadata {
-  readonly #poms = new Map<string, Promise<Pom | null>>();
+  readonly #files = new Map<string, Promise<PomFile | null>>();
   readonly #modules = new Map<string, Promise<MavenModule | null>>();
   readonly #repositories: readonly MavenRepository[];
   readonly #fetcher: typeof fetch;
@@ -185,7 +191,8 @@ export class MavenMetadata {
   }
 
   /** dependencyManagement as Maven merges it: the nearest POM wins, imported platforms fill in what is left. */
-  async #managed(pom: Pom): Promise<Map<string, PomDependency>> {
+  async #managed(pom: Pom, below: string[] = []): Promise<Map<string, PomDependency>> {
+    if (below.includes(pom.coordinate)) throw new CliError(`the platforms ${pom.coordinate} imports lead back to it`);
     const own = new Map<string, PomDependency>();
     const imports: PomDependency[] = [];
     for (const p of lineage(pom))
@@ -196,7 +203,8 @@ export class MavenMetadata {
     for (const { key, version } of imports) {
       const platform = version ? await this.#pom(key, version, pom.coordinate) : null;
       if (!platform) throw new CliError(`${pom.coordinate} imports ${key}:${version ?? "?"}, which was not found`);
-      for (const [managed, d] of await this.#managed(platform)) if (!own.has(managed)) own.set(managed, d);
+      for (const [managed, d] of await this.#managed(platform, [...below, pom.coordinate]))
+        if (!own.has(managed)) own.set(managed, d);
     }
     return own;
   }
@@ -219,8 +227,8 @@ export class MavenMetadata {
       return { movedTo, edges: [{ key: movedTo, version: at.version, excludes: [] }], constraints: [] };
     }
     const edges = {
-      edges: (variant.dependencies ?? []).map((d) => gradleEdge(coordinate, d)),
-      constraints: (variant.dependencyConstraints ?? []).map((d) => gradleEdge(coordinate, d)),
+      edges: (variant.dependencies ?? []).map(gradleEdge),
+      constraints: (variant.dependencyConstraints ?? []).map(gradleEdge),
     };
     const [file, ...more] = variant.files ?? [];
     if (!file) return edges;
@@ -240,39 +248,43 @@ export class MavenMetadata {
   }
 
   /** Everything a library names passes here before it is asked for: its name becomes an address and a file's name. */
-  #pom(key: string, version: string, by?: string): Promise<Pom | null> {
+  async #pom(key: string, version: string, by?: string, below: string[] = []): Promise<Pom | null> {
     const coordinate = `${key}:${version}`;
     if (!COORDINATE.test(coordinate))
       throw new CliError(
         `${JSON.stringify(coordinate)}${by ? `, which ${by} asks for,` : ""} is not "group:artifact:version"`,
       );
-    const known = this.#poms.get(coordinate) ?? this.#readPom(key, version);
-    this.#poms.set(coordinate, known);
-    return known;
+    if (below.includes(coordinate)) throw new CliError(`the parents of ${coordinate} lead back to it`);
+    const read = this.#files.get(coordinate) ?? this.#readPom(key, version);
+    this.#files.set(coordinate, read);
+    const file = await read;
+    if (!file) return null;
+    const { above } = file;
+    const parent = above ? await this.#pom(above.key, above.version, coordinate, [...below, coordinate]) : null;
+    if (above && !parent)
+      throw new CliError(`${coordinate}: its parent POM ${above.key}:${above.version} was not found`);
+    return { ...file, parent };
   }
 
-  async #readPom(key: string, version: string): Promise<Pom | null> {
+  async #readPom(key: string, version: string): Promise<PomFile | null> {
     const found = await this.#text(this.repositoriesFor(key), fileOf(key, version, "pom"));
     if (!found) return null;
     const coordinate = `${key}:${version}`;
     const root = readXml(coordinate, found.text);
-    const above = child(root, "parent");
-    const [group, artifact, parentVersion] = ["groupId", "artifactId", "version"].map((name) => textOf(above, name));
-    const parent =
-      group && artifact && parentVersion
-        ? await this.#pom(`${group}:${artifact}`, parentVersion, coordinate)
-        : null;
-    if (above && !parent)
-      throw new CliError(`${coordinate}: its parent POM ${group}:${artifact}:${parentVersion} was not found`);
+    const parent = child(root, "parent");
+    const above = parent && {
+      key: `${textOf(parent, "groupId")}:${textOf(parent, "artifactId")}`,
+      version: `${textOf(parent, "version")}`,
+    };
     const gradle = found.text.includes("published-with-gradle-metadata");
-    return { coordinate, ...found, root, gradle, parent };
+    return { coordinate, ...found, root, gradle, ...(above ? { above } : {}) };
   }
 
   /** The first of `repositories` that has the file. One that does not answer is an error: another could hold something else. */
   async #text(repositories: string[], path: string) {
-    for (const repository of repositories) {
+    for (const [i, repository] of repositories.entries()) {
       const url = repository + path;
-      const bytes = await this.#inTurn(() => this.#get(url));
+      const bytes = await this.#inTurn(() => this.#get(url, i === repositories.length - 1));
       if (bytes)
         return {
           repository,
@@ -285,14 +297,13 @@ export class MavenMetadata {
     return null;
   }
 
-  async #get(url: string): Promise<Uint8Array | null> {
+  /** Some file stores say 403 for what they do not have, which is an answer only where no other one is asked next. */
+  async #get(url: string, last: boolean): Promise<Uint8Array | null> {
     for (const wait of [...RETRY_MS, 0]) {
-      const res = await this.#fetcher(url).catch((error) => {
-        throw new CliError(`${url} could not be read: ${errorMessage(error)}`);
+      const res = await fetchHttps(url, this.#fetcher).catch((error) => {
+        throw error instanceof CliError ? error : new CliError(`${url} could not be read: ${errorMessage(error)}`);
       });
-      if (res.url && !res.url.startsWith("https://"))
-        throw new CliError(`${url} led to ${res.url}, which is not https`);
-      if (res.status === 404 || res.status === 403) return null;
+      if (res.status === 404 || (last && res.status === 403)) return null;
       if (res.ok) {
         const bytes = new Uint8Array(await res.arrayBuffer());
         if (bytes.length > MAX_BYTES)
@@ -389,16 +400,16 @@ function releaseVariant(variants: GradleVariant[]): GradleVariant | undefined {
     .sort((a, b) => score(b) - score(a))[0];
 }
 
-function gradleEdge(asker: string, d: GradleDependency): MavenEdge {
+function gradleEdge(d: GradleDependency): MavenEdge {
   const { requires, strictly, prefers, rejects } = d.version ?? {};
-  const key = `${d.group}:${d.module}`;
-  if (rejects?.length) throw new CliError(`${asker} rejects versions of ${key} (${rejects.join(", ")}), not supported`);
   const strict = strictly ? parseVersion(strictly) : {};
   return {
-    key,
+    key: `${d.group}:${d.module}`,
     excludes: (d.excludes ?? []).map((e): Exclusion => [e.group ?? "*", e.module ?? "*"]),
-    ...parseVersion(requires ?? strict.version ?? prefers),
+    ...parseVersion(requires ?? strict.version),
     ...(strictly ? { within: strict.within ?? `[${strictly}]` } : {}),
+    ...(prefers ? { prefers } : {}),
+    ...(rejects?.length ? { rejects } : {}),
     ...(["platform", "enforced-platform"].includes(String(d.attributes?.["org.gradle.category"]))
       ? { platform: true }
       : {}),
