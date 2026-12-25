@@ -243,6 +243,13 @@ export interface AgentLoopOptions {
    */
   untrusted?: (result: AgentWireToolResult) => boolean;
   meta?: Record<string, string>;
+  /**
+   * The person's address and request headers, when a request started the run. The endpoints it calls, the request policy,
+   * the quota and the usage hook read them; the endpoints never see `authorization`, `cookie` or `origin`. Without `ip`
+   * an endpoint's ip-scoped `rateLimit` counts the run by its account.
+   */
+  ip?: string | null;
+  headers?: HeadersInit;
   signal?: AbortSignal;
   /**
    * Awaited for each message the run appends, before it acts on it; a retried run may hand one over twice. A batch's

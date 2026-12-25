@@ -5,7 +5,7 @@ import { Compaction, ToolOutput, Transcript } from "use-agentic/wire";
 import { AgentAccounts } from "../agentAccounts";
 import { AgentMeter } from "../agentMeter";
 import { AgentRelayPolicy, type AgentTurnContext } from "../agentRelayPolicy";
-import type { AgentTool, AgentToolsAdaptor } from "../predefinedAdaptor/agentTools.adaptor";
+import type { AgentTool, AgentToolsAdaptor, AgentToolsCaller } from "../predefinedAdaptor/agentTools.adaptor";
 import type {
   AgentWireMessage,
   AgentWireProviderContent,
@@ -86,6 +86,7 @@ export class AgentLoop {
   readonly #toolkits: LoopToolkits;
   readonly #askUser: LoopAsk;
   readonly #lent = new LoopLent();
+  readonly #caller: AgentToolsCaller;
   #account: unknown = null;
   #round = 0;
   #tokens = 0;
@@ -103,6 +104,8 @@ export class AgentLoop {
     this.#remotes = new LoopRemotes(request.remotes);
     this.#toolkits = new LoopToolkits(request, this.#remotes.kits);
     this.#askUser = new LoopAsk(request.ask);
+    const { allow, headers, ip } = request;
+    this.#caller = { allow, ...(headers ? { headers } : {}), ...(ip ? { ip } : {}) };
   }
 
   async *run(): Events<void> {
@@ -188,7 +191,7 @@ export class AgentLoop {
   }
 
   async #listTools() {
-    const visible = await this.#untilHalted(this.#port.tools.listAs(this.#account, { allow: this.#request.allow }));
+    const visible = await this.#untilHalted(this.#port.tools.listAs(this.#account, this.#caller));
     const remote = await this.#untilHalted(this.#remotes.listed(this.#toolkits.opened));
     for (const kit of remote.lost) this.#toolkits.close(kit);
     const listed = this.#toolkits.listed(visible);
@@ -301,8 +304,9 @@ export class AgentLoop {
 
   async *#metered(request: LlmTurnRequest, preamble: string | false, streamed: boolean): Events<AgentLoopAnswer> {
     const { meta, clientTools, remotes } = this.#request;
+    const { headers, ip } = this.#caller;
     const turn: AgentTurnContext = {
-      ...AgentMeter.turnOf(this.#account),
+      ...AgentMeter.turnOf(this.#account, { headers: new Headers(headers), ip }),
       loop: {
         id: this.#id,
         round: this.#round,
@@ -541,8 +545,7 @@ export class AgentLoop {
     this.#toolCalls += 1;
     try {
       const remote = this.#remotes.ownerOf(name);
-      if (!remote)
-        return await this.#untilHalted(this.#port.tools.callAs(this.#account, call, { allow: this.#request.allow }));
+      if (!remote) return await this.#untilHalted(this.#port.tools.callAs(this.#account, call, this.#caller));
       const result = await this.#untilHalted(this.#remotes.call(call));
       if (result.code === LoopRemotes.disconnected) {
         this.#toolkits.close(remote);
