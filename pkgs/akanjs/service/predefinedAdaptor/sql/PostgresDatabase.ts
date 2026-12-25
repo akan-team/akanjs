@@ -376,23 +376,35 @@ export class PostgresDatabase
     }
   }
 
+  // Two `CONCURRENTLY` on one table wait for each other until Postgres ends one, so a table has one lock. A server of
+  // 4.0.0 locks the index it builds and no other: the locks of all of them keep it apart as well.
+  static #indexLocks(names: string[], table?: string) {
+    const locks = [...new Set(names)].sort().map((name) => `akan:index:${name}`);
+    return table ? [`akan:indexes:${table}`, ...locks] : locks;
+  }
+
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid
-  // index `IF NOT EXISTS` keeps. A per-index session lock replaces the schema lock, which would stall other schemas.
-  async buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild) {
-    await PostgresTransaction.underLock(this.#pool, `akan:index:${name}`, async (send) => {
+  // index `IF NOT EXISTS` keeps. Session locks replace the schema lock, which would stall other schemas.
+  async buildIndexConcurrently({ name, next, create, replace, table, declared = [], record }: ConcurrentIndexBuild) {
+    const locks = PostgresDatabase.#indexLocks([name, ...declared], table);
+    await PostgresTransaction.underLock(this.#pool, locks, async (send) => {
       const valid = async (index: string) =>
         (
           await send(`SELECT indisvalid AS "valid" FROM pg_index WHERE indexrelid = to_regclass($1)`, [
             quoteIdent(index),
           ])
         ).at(0)?.valid as boolean | undefined;
+      const recorded = async () => {
+        if (record) await send(this.#meta.writing, [record.key, record.hash, String(Date.now())]);
+      };
+      const state = await valid(name);
       if (!replace) {
-        const state = await valid(name);
-        if (state) return;
         if (state === false) await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
-        await send(create(name));
+        if (!state) await send(create(name));
+        await recorded();
         return;
       }
+      if (state && record && (await send(this.#meta.reading, [record.key])).at(0)?.value === record.hash) return;
       // Built beside the old one and swapped in, so the rows refusing the new definition leaves the old in place.
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(next)}`);
       try {
@@ -404,12 +416,13 @@ export class PostgresDatabase
       await send(
         `DROP INDEX IF EXISTS ${quoteIdent(name)}; ALTER INDEX ${quoteIdent(next)} RENAME TO ${quoteIdent(name)}`,
       );
+      await recorded();
     });
     StatementProbe.schemaChanged();
   }
 
-  async dropIndexConcurrently(name: string) {
-    await PostgresTransaction.underLock(this.#pool, `akan:index:${name}`, async (send) => {
+  async dropIndexConcurrently(name: string, table?: string) {
+    await PostgresTransaction.underLock(this.#pool, PostgresDatabase.#indexLocks([name], table), async (send) => {
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
     });
     StatementProbe.schemaChanged();

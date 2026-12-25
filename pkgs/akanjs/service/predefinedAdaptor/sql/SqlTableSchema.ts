@@ -126,15 +126,22 @@ export class SqlTableSchema {
         else await this.#owner.deleteMeta(index.metaKey);
       await this.members.tables.make();
       //? Read here: outside, SQLite may answer from the second connection, which parses the whole schema after a change.
-      return { concurrent, undeclared: [...kept, ...(await this.members.tables.undeclared())] };
+      const undeclared = [...kept, ...(await this.members.tables.undeclared())];
+      return { concurrent, names: indexes.map(({ name }) => name), undeclared };
     };
-    const { concurrent, undeclared } = this.#owner.lockSchema
+    const { concurrent, names, undeclared } = this.#owner.lockSchema
       ? await this.#owner.lockSchema(createSchema)
       : await createSchema();
-    for (const { name, next, create, replace, metaKey, hash } of concurrent) {
-      await this.#owner.buildIndexConcurrently?.({ name, next, create: (target) => create(target, true), replace });
-      await this.#owner.setMeta(metaKey, hash);
-    }
+    for (const { name, next, create, replace, metaKey, hash } of concurrent)
+      await this.#owner.buildIndexConcurrently?.({
+        name,
+        next,
+        create: (target) => create(target, true),
+        replace,
+        table: this.#table,
+        declared: names,
+        record: { key: metaKey, hash },
+      });
     await this.members.tables.fill();
     for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
@@ -234,7 +241,7 @@ export class SqlTableSchema {
   async #dropStaleIndex({ name, metaKey, unique }: StaleIndex): Promise<PrunedIndex> {
     const index = { table: this.#table, name, unique };
     try {
-      if (this.#owner.dropIndexConcurrently) await this.#owner.dropIndexConcurrently(name);
+      if (this.#owner.dropIndexConcurrently) await this.#owner.dropIndexConcurrently(name, this.#table);
       else await this.#owner.getConnection().execute(`DROP INDEX IF EXISTS ${quoteIdent(name)}`);
       await this.#owner.deleteMeta(metaKey);
       this.#logger.info(`Dropped index ${name} on ${this.#table}, which no declaration builds any more`);
