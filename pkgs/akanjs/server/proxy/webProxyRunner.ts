@@ -25,7 +25,7 @@ export const copyBunRequestFields = (target: Request, source: Request): Request 
     });
   }
   //? Read from the request Bun dispatched, whose cookies are the ones it writes into the answer.
-  if ("cookies" in source)
+  if (target !== source && "cookies" in source)
     Object.defineProperty(target, "cookies", { configurable: true, get: () => (source as Bun.BunRequest).cookies });
   return target;
 };
