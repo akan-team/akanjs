@@ -248,7 +248,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 ```
 - 모든 진입점은 main 스레드에서 불린다. 오래 걸리는 일은 스레드로 옮기고 `call.resolve`는 아무 스레드에서나 부른다.
 - 결과는 `JSONObject`/`JSONArray`/기본 값. `context.activity`, `context.webView`, `context.startActivityForResult(key, intent, cb)`, `context.requestPermissions(perms, cb)`, `context.permissionState(perm)`, `context.captureTarget(name)`(다른 앱에 넘길 content:// URI), `context.registerFile(file, mime)`, `context.file(ref)`(FileRef → 파일), `context.insets`/`onInsetsChanged`, `context.setBackInterceptor(cb)`, `context.hideSplash(fadeOutMs)`(시스템 스플래시를 놓는다, 이미 걷혔으면 아무 일도 없음).
-- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
+- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과. 페이지가 가져갈 때까지 `AkanNativeRestored`에 둔다), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로 바뀐다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).

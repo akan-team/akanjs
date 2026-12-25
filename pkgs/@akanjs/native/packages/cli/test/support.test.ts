@@ -26,7 +26,13 @@ const refused = (platform: "ios" | "android") =>
 
 describe("what the page is told a phone can do (PL-4)", () => {
   test("a method the platform only refuses is not declared to the page", () => {
-    expect(refused("ios").sort()).toEqual(["app.exit", "app.minimize", "widget.requestPin"]);
+    expect(refused("ios").sort()).toEqual([
+      "app.exit",
+      "app.minimize",
+      "camera.takeRestored",
+      "file-picker.takeRestored",
+      "widget.requestPin",
+    ]);
     expect(refused("android")).toEqual(["widget.setControl"]);
     for (const platform of ["ios", "android"] as const) {
       const told = pageDecls(pluginDecls(plugins, platform), plugins, platform);
