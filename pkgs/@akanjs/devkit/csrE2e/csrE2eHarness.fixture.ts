@@ -372,6 +372,13 @@ export class CsrE2eHarness {
     await this.#view.type(text);
   }
 
+  /** A key as a person presses it, with whatever the browser does for it. */
+  async press(key: "Tab" | "Enter", options: Parameters<Bun.WebView["press"]>[1] = {}) {
+    //? On WebKit a key given by name is an editing command, which no page hears; its character is a press.
+    const isSafari = await this.evaluate(() => navigator.vendor.startsWith("Apple"));
+    await this.#view.press(isSafari && !options.modifiers ? { Tab: "\t", Enter: "\r" }[key] : key, options);
+  }
+
   /** The process group of the `akan start` this harness spawned; null when it drives a running one. */
   get serverGroup(): number | null {
     return this.#server?.proc.pid ?? null;
