@@ -153,11 +153,15 @@ describe.skipIf(!CsrE2eHarness.enabled)("A link without a mouse (minimal, /e2e/r
         expect(await browser.reloaded()).toBe(false);
       }, 60_000);
 
-      test("takes a press on what is gone from the page once it was heard", async () => {
+      test("takes a press on what leaves the page while it is heard", async () => {
         await open(card, csr);
         await browser.evaluate(() => {
           const title = document.querySelector('[data-e2e="title"]');
-          title?.addEventListener("click", () => title.remove());
+          const link = title?.parentElement;
+          title?.addEventListener("click", () => {
+            title.remove();
+            setTimeout(() => link?.prepend(title));
+          });
         });
         await browser.click('[data-e2e="title"]');
         await arrived("Reader notes");
