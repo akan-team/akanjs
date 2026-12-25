@@ -154,6 +154,7 @@ describe("MigrationCommand", () => {
         "  ticket  2 rows, with a createdAt from 2020-09-13T12:26:40.000Z on",
         "  user  1 row, with a createdAt from 2020-09-13T12:26:40.000Z on",
         "A release from before the migration may read their new fields as empty.",
+        "Not counted: rows stored in the new shape before the migration was applied.",
       ].join("\n"),
     );
     const none = { ...result, added: [] };

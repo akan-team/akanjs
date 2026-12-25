@@ -8,18 +8,20 @@ export interface MigrationAddedRows {
   since: number;
 }
 
-/** What a rollback cannot undo: rows the app stored once a migration had begun, which its change log does not hold. */
+/** What a rollback leaves: rows the app stored once a migration had begun, which neither it nor the rollback wrote. */
 export class RowsAddedSince {
   static async of(
     connection: () => AkanSqlClient,
     dialect: SqlDialect,
     applies: MigrationRun[],
+    rollbacks: { runId: string }[],
   ): Promise<MigrationAddedRows[]> {
     if (!applies.length) return [];
     const since = Math.min(...applies.map(({ startedAt }) => startedAt));
-    const runIds = applies.map(({ id }) => id);
+    const applyIds = applies.map(({ id }) => id);
+    const runIds = [...applyIds, ...rollbacks.map(({ runId }) => runId)];
     const added: MigrationAddedRows[] = [];
-    for (const table of await RowsAddedSince.#reshaped(connection(), runIds)) {
+    for (const table of await RowsAddedSince.#reshaped(connection(), applyIds)) {
       if (!(await new RawDocumentTable(table, connection, dialect).exists())) continue;
       const rows = await RowsAddedSince.#count(connection(), table, runIds, since);
       if (rows) added.push({ table, rows, since });

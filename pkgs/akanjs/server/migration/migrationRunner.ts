@@ -356,15 +356,15 @@ export class MigrationRunner {
       for (const apply of applies) await this.#assertReversible(apply);
       const runs: MigrationRollbackRun[] = [];
       for (const apply of applies) runs.push(await this.#rollbackRun(apply, actor, lock));
-      return { id: applies[0]?.migrationId ?? target, runs, added: await this.#addedSince(applies) };
+      return { id: applies[0]?.migrationId ?? target, runs, added: await this.#addedSince(applies, runs) };
     });
   }
 
   // The rollback is done by now, so a count that fails is no failure of it.
-  async #addedSince(applies: MigrationRun[]) {
+  async #addedSince(applies: MigrationRun[], rollbacks: MigrationRollbackRun[]) {
     const { dialect } = this.#database;
     try {
-      return dialect ? await RowsAddedSince.of(() => this.#database.getConnection(), dialect, applies) : [];
+      return dialect ? await RowsAddedSince.of(() => this.#database.getConnection(), dialect, applies, rollbacks) : [];
     } catch (error) {
       this.#logger.warn(`could not count the rows added since the migration: ${MigrationError.messageOf(error)}`);
       return [];

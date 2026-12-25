@@ -169,6 +169,7 @@ export class MigrationCommand {
           `  ${table}  ${rows} ${rows === 1 ? "row" : "rows"}, with a createdAt from ${new Date(since).toISOString()} on`,
       ),
       "A release from before the migration may read their new fields as empty.",
+      "Not counted: rows stored in the new shape before the migration was applied.",
     ];
   }
 

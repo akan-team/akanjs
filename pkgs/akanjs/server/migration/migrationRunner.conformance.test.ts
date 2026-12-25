@@ -540,6 +540,40 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await table.count({ title: { $ne: null } })).toBe(2);
     });
 
+    test("a rollback of its own that reshapes an added row does not call it left", async () => {
+      const { table, runnerOf } = await open();
+      await seed(table, [["a1", { title: "One" }]]);
+      const renamed = migration("title becomes heading")
+        .apply(async ({ table }) => {
+          await table(tableName).rewrite(({ _doc }) => ({ heading: _doc.title, title: undefined }));
+        })
+        .rollback(async ({ table }, changes) => {
+          await changes.revertAll();
+          await table(tableName).rewrite(
+            ({ _doc }) => (_doc.keeps ? null : { title: _doc.heading, heading: undefined }),
+            {
+              where: { heading: { $ne: null } },
+            },
+          );
+        });
+      const runner = runnerOf([entryOf("m1", renamed)]);
+      await runner.apply("m1");
+      for (const [id, keeps] of [
+        ["a2", false],
+        ["a3", true],
+      ] as const)
+        await table.insert({
+          id,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          removedAt: null,
+          _doc: { heading: "Newer", keeps },
+        });
+
+      expect(await runner.rollback("m1")).toMatchObject({ added: [{ table: tableName, rows: 1 }] });
+      expect((await table.find({ heading: { $ne: null } })).map(({ id }) => id)).toEqual(["a3"]);
+    });
+
     test("a rollback finds no row added when there is none, and a date kept as text is none", async () => {
       const { driver, table, runnerOf } = await open();
       await seed(table, [
