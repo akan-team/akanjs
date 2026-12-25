@@ -20,7 +20,7 @@ import { PostgresIndexLock } from "./PostgresIndexLock";
 import { PostgresInsightSession } from "./PostgresInsightSession";
 import { PostgresStatistics } from "./PostgresStatistics";
 import { PostgresSteadyCounts, type SteadyAnswer } from "./PostgresSteadyCounts";
-import { PostgresTransaction } from "./PostgresTransaction";
+import { type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import { PostgresPlans } from "./statementPlans";
@@ -381,7 +381,7 @@ export class PostgresDatabase
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid
   // index `IF NOT EXISTS` keeps. A per-index session lock replaces the schema lock, which would stall other schemas.
   async buildIndexConcurrently({ name, next, create, replace }: ConcurrentIndexBuild) {
-    await this.#indexLock.hold(name, async (send) => {
+    const build = async (send: PostgresSend) => {
       const valid = async (index: string) =>
         (
           await send(`SELECT indisvalid AS "valid" FROM pg_index WHERE indexrelid = to_regclass($1)`, [
@@ -409,7 +409,9 @@ export class PostgresDatabase
         `ALTER INDEX IF EXISTS ${now} RENAME TO ${was}; ALTER INDEX ${built} RENAME TO ${now}; ALTER INDEX IF EXISTS ${was} RENAME TO ${built}`,
       );
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${built}`);
-    });
+    };
+    //? A server of 4.0.0 may leave the lock behind with the index built.
+    await this.#indexLock.hold(name, build, async () => !replace && (await this.hasValidIndex(name)));
     StatementProbe.schemaChanged();
   }
 
