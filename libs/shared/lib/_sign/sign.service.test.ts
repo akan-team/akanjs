@@ -27,6 +27,9 @@ const user = {
 
 const signServiceOf = (userModel: UserModel, userService = new UserService()) => {
   Object.defineProperty(userService, "userModel", { value: userModel });
+  Object.defineProperty(userModel, "accountIdHolders", {
+    value: { storedIdOf: async (accountId: string) => accountId },
+  });
   const service = new SignService();
   Object.defineProperty(service, "userService", { value: userService });
   return service;

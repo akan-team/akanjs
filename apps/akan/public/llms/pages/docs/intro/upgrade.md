@@ -267,6 +267,8 @@ What changed
 
 - Uploaded pictures: Stored without the place they were taken. `upload: { keepPhotoPlace: true }` keeps it.
 
+- A sign-in address: New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.
+
 - A query with retry: Each try gets 15 seconds. Declare a longer `timeout`, or name `retry.tryTimeout`, for a slower one.
 
 - <Image width>: Never offered wider than the screen. One that scrolls sideways names its size: `sizes="1600px"`.
