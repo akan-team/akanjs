@@ -283,9 +283,10 @@ export class GatewayHttpProxy {
         ),
       );
     };
-    const body = place
-      ? followedBody(response.body, ended, (sentBytes) => place.refusal(sentBytes))
-      : followedBody(response.body, ended);
+    const body = followedBody(response.body, ended, {
+      refusal: place ? (sentBytes) => place.refusal(sentBytes) : undefined,
+      isOnlyServed: length !== null,
+    });
     return new Response(body, response);
   }
 
