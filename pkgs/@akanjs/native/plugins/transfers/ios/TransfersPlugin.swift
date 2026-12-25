@@ -26,11 +26,17 @@ final class TransfersPlugin: TransfersPluginSpec {
         guard FileManager.default.fileExists(atPath: plan.location.path, isDirectory: &folder), !folder.boolValue else {
             return reply.reject(.notFound, "\(plan.file.path) is no file in \(plan.file.base.rawValue)")
         }
-        let record = TransferRecord(plan: plan, options: args.akanNativeJSON, scope: reply.call.scope)
-        let (body, boundary) = (record.body, record.boundary)
+        let length = (try? FileManager.default.attributesOfItem(atPath: plan.location.path)[.size] as? Int) ?? 0
+        do { _ = try plan.cuts(of: length) } catch { return reply.reject(.invalidArgs, (error as? HttpFailure)?.message ?? error.localizedDescription) }
+        let record = TransferRecord(plan: plan, options: args.akanNativeJSON, scope: reply.call.scope, length: length)
+        let (pieces, boundary) = (record.pieces, record.boundary)
         Task { @MainActor in
             do {
-                try await Task.detached { try plan.writeForm(to: body, boundary: boundary) }.value
+                // All at once: only what the system already has goes on while the app sleeps.
+                try await Task.detached {
+                    for piece in pieces { try plan.writeForm(to: piece.body, boundary: boundary, index: piece.index, cut: piece.cut) }
+                    if plan.forget, plan.isForm { try FileManager.default.removeItem(at: plan.location) }
+                }.value
                 TransferCenter.shared.add(record)
                 reply.resolve(TransfersUploadResult(id: record.id))
             } catch {

@@ -21,6 +21,8 @@ final class TransferCenter: NSObject {
     /// Errors met while a finished download was put in its place, by record.
     private var misplaced: [String: String] = [:]
     private var answers: [String: Data] = [:]
+    /// Bytes of the pieces under way, by their name.
+    private var moving: [String: Int64] = [:]
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.background(withIdentifier: Self.identifier)
@@ -47,7 +49,9 @@ final class TransferCenter: NSObject {
 
     private func findLost() {
         withTasks { tasks in
-            for record in self.records.values where record.end == nil && !record.paused && tasks[record.id] == nil { self.go(record) }
+            for record in self.records.values where record.end == nil && !record.paused {
+                for piece in record.left where tasks[piece.name] == nil { self.go(record, piece) }
+            }
         }
     }
 
@@ -65,11 +69,11 @@ final class TransferCenter: NSObject {
 
     /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen.
     private func tell() {
-        guard UIApplication.shared.applicationState != .background else { return }
+        let seen = UIApplication.shared.applicationState != .background
         for record in ordered() {
             guard let end = record.end else { continue }
-            var taken = false
-            for (owner, window) in windows {
+            var taken = record.plan.forget
+            for (owner, window) in windows where seen {
                 if window(end) { taken = true } else { windows[owner] = nil }
             }
             if taken { forget(record) }
@@ -81,7 +85,7 @@ final class TransferCenter: NSObject {
     func add(_ record: TransferRecord) {
         records[record.id] = record
         record.save()
-        go(record)
+        for piece in record.left { go(record, piece) }
     }
 
     func list() -> [TransfersTransfer] { ordered().filter { $0.end == nil }.map(\.listed) }
@@ -91,50 +95,61 @@ final class TransferCenter: NSObject {
     func pause(_ record: TransferRecord) {
         record.paused = true
         record.save()
-        withTasks { $0[record.id]?.suspend() }
+        withTasks { tasks in for piece in record.left { tasks[piece.name]?.suspend() } }
     }
 
     func resume(_ record: TransferRecord) {
         record.paused = false
         record.save()
         withTasks { tasks in
-            if let task = tasks[record.id] { task.resume() } else { self.go(record) }
+            for piece in record.left { if let task = tasks[piece.name] { task.resume() } else { self.go(record, piece) } }
         }
     }
 
     func cancel(_ record: TransferRecord) {
         finish(record, record.ended(.cancelled))
-        withTasks { $0[record.id]?.cancel() }
+        stop(record)
+    }
+
+    private func stop(_ record: TransferRecord) {
+        withTasks { tasks in for piece in record.left { tasks[piece.name]?.cancel() } }
     }
 
     // MARK: work
 
     private func ordered() -> [TransferRecord] { records.values.sorted { $0.created < $1.created } }
 
+    /// The record a task works for, while it has not ended, and the piece it carries.
+    private func work(of task: URLSessionTask) -> (TransferRecord, TransferRecord.Piece)? {
+        let name = task.taskDescription ?? ""
+        guard let record = underWay(String(name.prefix { $0 != "#" })), let piece = record.left.first(where: { $0.name == name }) else { return nil }
+        return (record, piece)
+    }
+
     private func withTasks(_ work: @escaping @MainActor ([String: URLSessionTask]) -> Void) {
         session.getAllTasks { tasks in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    var byRecord: [String: URLSessionTask] = [:]
-                    for task in tasks where task.state != .completed { if let id = task.taskDescription { byRecord[id] = task } }
-                    work(byRecord)
+                    var byName: [String: URLSessionTask] = [:]
+                    for task in tasks where task.state != .completed { if let name = task.taskDescription { byName[name] = task } }
+                    work(byName)
                 }
             }
         }
     }
 
-    private func go(_ record: TransferRecord, after delay: TimeInterval = 0, from resumeData: Data? = nil) {
+    private func go(_ record: TransferRecord, _ piece: TransferRecord.Piece, after delay: TimeInterval = 0, from resumeData: Data? = nil) {
         guard let request = record.plan.request(boundary: record.boundary) else { return finish(record, record.ended(.failed, error: "\(record.plan.url) is no URL")) }
         let task: URLSessionTask
         if record.plan.kind == .download {
             task = resumeData.map { session.downloadTask(withResumeData: $0) } ?? session.downloadTask(with: request)
         } else {
-            guard FileManager.default.fileExists(atPath: record.body.path) else {
+            guard FileManager.default.fileExists(atPath: piece.body.path) else {
                 return finish(record, record.ended(.failed, error: "\(record.plan.file.path) is gone"))
             }
-            task = session.uploadTask(with: request, fromFile: record.body)
+            task = session.uploadTask(with: request, fromFile: piece.body)
         }
-        task.taskDescription = record.id
+        task.taskDescription = piece.name
         if delay > 0 { task.earliestBeginDate = Date(timeIntervalSinceNow: delay) }
         if !record.paused { task.resume() }
     }
@@ -142,11 +157,17 @@ final class TransferCenter: NSObject {
     private func finish(_ record: TransferRecord, _ end: TransfersTransferEnd) {
         guard record.end == nil else { return }
         record.end = end
-        record.dropBody()
+        record.dropBodies()
+        if record.plan.forget { try? FileManager.default.removeItem(at: record.plan.location) }
         record.save()
         misplaced[record.id] = nil
-        answers[record.id] = nil
+        for piece in record.pieces { drop(piece) }
         tell()
+    }
+
+    private func drop(_ piece: TransferRecord.Piece) {
+        answers[piece.name] = nil
+        moving[piece.name] = nil
     }
 
     private func forget(_ record: TransferRecord) {
@@ -155,15 +176,33 @@ final class TransferCenter: NSObject {
     }
 
     fileprivate func moved(_ task: URLSessionTask, _ bytes: Int64, _ total: Int64) {
-        guard let record = underWay(task.taskDescription ?? "") else { return }
-        record.bytes = Double(bytes)
-        record.total = total > 0 ? Double(total) : nil
+        guard let (record, piece) = work(of: task) else { return }
+        if piece.cut == nil {
+            record.bytes = Double(bytes)
+            record.total = total > 0 ? Double(total) : nil
+        } else {
+            moving[piece.name] = bytes
+            count(record)
+        }
+        tellProgress(record)
+    }
+
+    /// The form around a part is not counted.
+    private func count(_ record: TransferRecord) {
+        record.total = Double(record.pieces.reduce(0) { $0 + ($1.cut?.count ?? 0) })
+        record.bytes = Double(record.pieces.reduce(0) { sum, piece in
+            let size = piece.cut?.count ?? 0
+            return sum + (record.sent.contains(piece.index) ? size : min(size, Int(moving[piece.name] ?? 0)))
+        })
+    }
+
+    private func tellProgress(_ record: TransferRecord) {
         for listener in progress.values { listener(TransfersTransferProgress(id: record.id, bytes: record.bytes, total: record.total)) }
     }
 
     fileprivate func answered(_ task: URLSessionTask, _ data: Data) {
-        guard let id = task.taskDescription, answers[id, default: Data()].count < Self.maxAnswer else { return }
-        answers[id, default: Data()].append(data)
+        guard let name = task.taskDescription, answers[name, default: Data()].count < Self.maxAnswer else { return }
+        answers[name, default: Data()].append(data)
     }
 
     /// The system deletes its copy once this returns.
@@ -181,8 +220,8 @@ final class TransferCenter: NSObject {
     }
 
     fileprivate func completed(_ task: URLSessionTask, _ error: NSError?) {
-        guard let record = underWay(task.taskDescription ?? "") else { return }
-        guard let error else { return finish(record, outcome(task, record)) }
+        guard let (record, piece) = work(of: task) else { return }
+        guard let error else { return answered(task, record, piece) }
         let reason = error.userInfo[NSURLErrorBackgroundTaskCancelledReasonKey] as? Int
         if error.code == NSURLErrorCancelled, reason == nil { return }
         record.tries += 1
@@ -192,16 +231,39 @@ final class TransferCenter: NSObject {
         }
         record.save()
         let wait = reason == NSURLErrorCancelledReasonUserForceQuitApplication ? 0 : min(pow(2, Double(record.tries)) * 5, 600)
-        go(record, after: wait, from: error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data)
+        go(record, piece, after: wait, from: error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data)
     }
 
-    private func outcome(_ task: URLSessionTask, _ record: TransferRecord) -> TransfersTransferEnd {
+    private func answered(_ task: URLSessionTask, _ record: TransferRecord, _ piece: TransferRecord.Piece) {
+        guard piece.cut != nil, stayedInside(task, record) else { return finish(record, outcome(task, record, piece)) }
+        let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+        if [408, 429].contains(status) || status >= 500, Date().timeIntervalSince(record.created) < Self.patience {
+            drop(piece)
+            record.tries += 1
+            record.save()
+            return go(record, piece, after: min(pow(2, Double(min(record.tries, 7))) * 5, 600))
+        }
+        guard Self.succeeded(task), record.left.count > 1 else {
+            let end = outcome(task, record, piece)
+            finish(record, end)
+            if end.result != .done { stop(record) }
+            return
+        }
+        record.sent.insert(piece.index)
+        record.tries = 0
+        record.dropBody(piece)
+        count(record)
+        record.save()
+        drop(piece)
+    }
+
+    private func outcome(_ task: URLSessionTask, _ record: TransferRecord, _ piece: TransferRecord.Piece) -> TransfersTransferEnd {
         let status = (task.response as? HTTPURLResponse)?.statusCode
         if let wrong = misplaced[record.id] { return record.ended(.failed, status: status, error: wrong) }
         guard stayedInside(task, record) else {
             return record.ended(.failed, error: "redirect to \(task.currentRequest?.url?.absoluteString ?? "?") is outside the app's capabilities")
         }
-        let body = record.plan.kind == .upload ? String(decoding: (answers[record.id] ?? Data()).prefix(Self.maxAnswer), as: UTF8.self) : nil
+        let body = record.plan.kind == .upload ? String(decoding: (answers[piece.name] ?? Data()).prefix(Self.maxAnswer), as: UTF8.self) : nil
         return record.ended(Self.succeeded(task) ? .done : .failed, status: status, body: body)
     }
 

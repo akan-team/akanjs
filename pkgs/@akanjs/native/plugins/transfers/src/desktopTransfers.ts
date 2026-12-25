@@ -1,12 +1,12 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { checkObject } from "../../../packages/core/src/args.ts";
+import { checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createScopedPaths, type Dirs } from "../../filesystem/src/desktopPath.ts";
 import { checkScope } from "../../http/src/common.ts";
-import { checkPlan, PATIENCE } from "./common.ts";
+import { checkPlan, MAX_PARTS, PATIENCE } from "./common.ts";
 import { DesktopRecords, type TransferRecord } from "./desktopRecords.ts";
 import { attempt, type Outcome, writeForm } from "./desktopRequest.ts";
 import type { Transfer, TransferEnd, TransferKind } from "./index.ts";
@@ -56,8 +56,10 @@ export class DesktopTransfers {
     const { path, exists } = await this.#place(plan.file);
     if (kind === "upload" && !(exists && statSync(path).isFile()))
       throw new AkanNativeError("NOT_FOUND", `${plan.file.path} is no file in ${plan.file.base}`);
+    if (plan.parts && statSync(path).size > plan.parts.size * MAX_PARTS)
+      throw invalidArgs(`parts of ${plan.parts.size} bytes make more than ${MAX_PARTS} parts of ${plan.file.path}`);
     const record = this.#records.add(plan, ctx.scope);
-    await writeForm(record, this.#records.bodyOf(record), path);
+    if (!plan.parts) await writeForm(record, this.#records.bodyOf(record), path);
     this.#records.save(record);
     void this.#run(record);
     return { id: record.id };
@@ -96,7 +98,7 @@ export class DesktopTransfers {
   tell(emit: (end: TransferEnd) => number[] | void = (end) => this.#ctx.emit("end", end)) {
     for (const record of this.#records.all()) {
       const { id, kind, url, file, end } = record;
-      if (end && emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
+      if (end && (emit({ id, kind, url, file, ...end })?.length || record.forget)) this.#records.forget(record);
     }
   }
 
@@ -127,6 +129,7 @@ export class DesktopTransfers {
     record.end = end;
     this.#records.dropBody(record);
     this.#records.save(record);
+    if (record.forget) void this.#place(record.file).then(({ path }) => rmSync(path, { force: true }));
     this.tell();
   }
 
@@ -158,7 +161,7 @@ export class DesktopTransfers {
           this.#running.delete(record.id);
           return this.#finish(record, { result: "failed", error: errorMessage(error) });
         }
-        if (record.kind === "download" && record.bytes > before) pause = this.#options.retryAfter;
+        if ((record.kind === "download" || record.parts) && record.bytes > before) pause = this.#options.retryAfter;
         record.state = "waiting";
         this.#records.save(record);
         await new Promise<void>((resolve) => {

@@ -50,6 +50,7 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
         var idle = 0
         while (!stopped) {
             val before = record.bytes
+            val sent = record.sent
             try {
                 Transfers.finish(record, attempt())
                 return false
@@ -60,7 +61,8 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
                     Transfers.finish(record, record.ended(TransfersTransferResult.FAILED, error = e.message ?: e.toString()))
                     return false
                 }
-                idle = if (record.plan.kind == TransfersTransferKind.DOWNLOAD && record.bytes > before) 0 else idle + 1
+                val gained = record.plan.kind == TransfersTransferKind.DOWNLOAD && record.bytes > before || record.sent > sent
+                idle = if (gained) 0 else idle + 1
                 if (record.state == TransfersTransferState.RUNNING) record.state = TransfersTransferState.WAITING
                 if (idle == TRIES) return true
                 SystemClock.sleep(1000L * idle)
@@ -144,8 +146,29 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
     private fun upload(): TransfersTransferEnd {
         val source = record.plan.location(context)
         if (!source.isFile) throw FinalFailure("${record.plan.file.path} is gone")
-        val (head, tail) = record.plan.formEnds(record.id)
-        val total = head.size + source.length() + tail.size
+        val length = source.length()
+        val size = record.plan.partSize
+        if (size == null) {
+            val (head, tail) = record.plan.formEnds(record.id, 0)
+            record.total = head.size + length + tail.size
+            return send(source, 0, length, head, tail, counted = true)
+        }
+        record.total = length
+        while (true) {
+            val from = record.sent * size
+            record.bytes = from
+            val (head, tail) = record.plan.formEnds(record.id, record.sent)
+            val end = send(source, from, minOf(size, length - from), head, tail, counted = false)
+            val status = end.status?.toInt() ?: 0
+            if (status == 408 || status == 429 || status >= 500) throw IOException("the server answered $status")
+            if (end.result != TransfersTransferResult.DONE || from + size >= length) return end
+            record.sent += 1
+            record.save()
+        }
+    }
+
+    /** `counted`: whether the form around the bytes counts as sent. */
+    private fun send(source: File, from: Long, length: Long, head: ByteArray, tail: ByteArray, counted: Boolean): TransfersTransferEnd {
         val headers = record.plan.headers.toMutableList()
         if (record.plan.form != null) {
             headers.add("Content-Type" to "multipart/form-data; boundary=${record.id}")
@@ -154,27 +177,31 @@ class TransferWork(private val context: Context, val record: TransferRecord, net
         }
         val request = open(record.plan.url, record.plan.method, headers)
         request.doOutput = true
-        request.setFixedLengthStreamingMode(total)
-        record.bytes = 0
-        record.total = total
+        request.setFixedLengthStreamingMode(head.size + length + tail.size)
+        record.bytes = from
         record.state = TransfersTransferState.RUNNING
         request.outputStream.use { out ->
             out.write(head)
-            onDisk { FileInputStream(source) }.use { copy(it, out, false) }
+            onDisk { FileInputStream(source) }.use { file ->
+                onDisk { file.channel.position(from) }
+                copy(file, out, false, length)
+            }
             out.write(tail)
         }
-        record.bytes = total
+        record.bytes = if (counted) record.total ?: 0 else from + length
         tell(true)
         val status = request.responseCode
         val answer = (if (status >= 400) request.errorStream else request.inputStream)?.use(::start).orEmpty()
         return record.ended(if (status in 200..299) TransfersTransferResult.DONE else TransfersTransferResult.FAILED, status, body = answer)
     }
 
-    private fun copy(from: InputStream, to: OutputStream, toDisk: Boolean) {
+    private fun copy(from: InputStream, to: OutputStream, toDisk: Boolean, most: Long = Long.MAX_VALUE) {
         val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val n = from.read(buffer)
+        var left = most
+        while (left > 0) {
+            val n = from.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
             if (n < 0) break
+            left -= n
             if (stopped) throw IOException("stopped")
             if (toDisk) onDisk { to.write(buffer, 0, n) } else to.write(buffer, 0, n)
             record.bytes += n
