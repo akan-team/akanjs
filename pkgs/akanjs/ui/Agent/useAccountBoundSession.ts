@@ -2,7 +2,8 @@
 import { DraftStore } from "akanjs/store";
 import { useEffect } from "react";
 import type { AgentSession } from "use-agentic";
-import { forgetOtherAccounts, ownHistoryOf } from "./agentSessionOf";
+import { ownHistoryOf } from "./agentSessionOf";
+import { forgetOtherAccounts } from "./agentTranscripts";
 
 export const useAccountBoundSession = (session: AgentSession | null) => {
   useEffect(() => {

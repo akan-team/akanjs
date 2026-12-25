@@ -18,11 +18,13 @@ interface LinkFixture {
   routes: Record<string, string[]>;
   late?: string[];
   minify?: boolean;
+  /** Names left to the page's import map. */
+  external?: string[];
   /** A folder under the temporary one to build in. */
   under?: string;
 }
 
-const link = async ({ files, routes, late = [], minify = true, under = "" }: LinkFixture) => {
+const link = async ({ files, routes, late = [], minify = true, external = [], under = "" }: LinkFixture) => {
   const base = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
   roots.push(base);
   const root = path.join(base, under);
@@ -48,6 +50,7 @@ const link = async ({ files, routes, late = [], minify = true, under = "" }: Lin
     target: "browser",
     splitting: true,
     minify,
+    external,
     metafile: true,
     naming: { entry: "[name]-[hash].[ext]", chunk: "chunks/[hash].[ext]" },
   });
@@ -216,6 +219,38 @@ describe("ClientChunkLinker", () => {
       ]);
     });
 
+  test("a page opening a part that takes a helper loads no store of another bundle, which other pages load beside it", async () => {
+    const pages = Array.from({ length: 6 }, (_, index) => `page${index}.js#Page`);
+    const page = `import { urlOf } from "./url.js";\nimport { Notes } from "./notes.store.js";\nexport const Page = () => [urlOf, Notes];\n`;
+    const { linked } = await link({
+      files: {
+        "url.js": "export const urlOf = (path) => URL.parse(path);\n",
+        "notes.store.js": `import { store } from "pkg/store";\nexport class Notes extends store("notes") {}\n`,
+        ...Object.fromEntries(pages.map((reference) => [reference.split("#")[0], page])),
+        "part.js": `import { urlOf } from "./url.js";\nexport const Part = () => urlOf("part-marker");\n`,
+        "front.js": `export const Front = () => import("./part.js");\n`,
+      },
+      external: ["pkg/store"],
+      routes: {
+        "/front": ["front.js#Front"],
+        ...Object.fromEntries(pages.map((held, index) => [`/p${index}`, [held]])),
+      },
+    });
+    const textOf = async (file: string) => await Bun.file(file).text();
+    const files = [...linked.outputs.keys()].filter((file) => file.endsWith(".js"));
+    const texts = new Map(await Promise.all(files.map(async (file) => [file, await textOf(file)] as const)));
+    const part = files.find((file) => texts.get(file)?.includes("part-marker"));
+    if (!part) throw new Error("the part was not written");
+    const loaded = new Set([part]);
+    for (const file of loaded)
+      for (const { path: imported, kind } of linked.outputs.get(file)?.imports ?? [])
+        if (kind !== "dynamic-import" && texts.has(imported)) loaded.add(imported);
+
+    expect(loaded.size).toBeGreaterThan(1);
+    expect(files.filter((file) => texts.get(file)?.includes('"pkg/store"'))).toHaveLength(1);
+    expect([...loaded].filter((file) => texts.get(file)?.includes('"pkg/store"'))).toEqual([]);
+  });
+
   test("a joined chunk finds a chunk outside it whose path has a backslash", async () => {
     const names = ["l0", "l1", "l2", "l3"];
     const { run, linked, builtCount } = await link({
@@ -266,22 +301,40 @@ describe("ClientChunkLinker", () => {
     });
 
     const text = await Bun.file(referenceOf("page.js#Page").chunk).text();
-    const table = text.match(/__akanChunks\(import\.meta\.url,(\[[^\]]*\]),(\[\[.*?\]\])\);/);
-    const ids = JSON.parse(table?.[1] ?? "[]") as string[];
-    const nodes = JSON.parse(table?.[2] ?? "[]") as [string, ...number[]][];
+    const rows = JSON.parse(text.match(/import\.meta,(\[\[.*?\]\]),f,l/)?.[1] ?? "[]") as [string, ...number[]][];
     const files = new Set([...linked.outputs.keys()].map((file) => path.basename(file)));
-    expect(ids).toHaveLength(3);
-    for (const [file] of nodes) expect(files.has(path.basename(file))).toBe(true);
-    expect(nodes.filter(([, ...needed]) => needed.length === 1)).toHaveLength(2);
-    for (const id of ids) expect(files.has(`${id}.js`)).toBe(true);
+    expect(rows).toHaveLength(3);
+    for (const [file] of rows) expect(files.has(path.basename(file))).toBe(true);
+    expect(rows.filter(([, ...needed]) => needed.length === 1)).toHaveLength(2);
 
+    const opened = "log.push((await Promise.all(m0())).map((held) => Object.keys(held).join()).join());";
+    expect(await run(["page.js#Page"], opened)).toEqual(["one,two"]);
     const asked = await run(
       ["page.js#Page"],
-      `globalThis.document = { head: { appendChild: ({ href }) => log.push(href.href) }, createElement: () => ({}), querySelector: () => null };
-      const loaded = await Promise.all(m0());
-      log.push(loaded.map((held) => Object.keys(held).join()).join());`,
+      `globalThis.__AKAN_LATE__ = async ({ url }, rows, file, load) => {
+        const [, ...needs] = rows.find(([late]) => late === file);
+        log.push(needs.map((index) => new URL(rows[index][0], url).href).join());
+        return await load();
+      };
+      ${opened}`,
     );
-    expect(asked).toEqual([Bun.pathToFileURL(sharedOf(linked.outputs)).href, "one,two"]);
+    const shared = Bun.pathToFileURL(sharedOf(linked.outputs)).href;
+    expect(asked).toEqual([shared, shared, "one,two"]);
+  });
+
+  test("a lazy chunk is told of another bundle's files it needs by name, without those its opener imports", async () => {
+    const { referenceOf } = await link({
+      files: {
+        "map.js": 'import { use } from "react";\nimport { draw } from "map";\nexport const map = () => draw(use);\n',
+        "page.js": 'import { use } from "react";\nexport const Page = () => [use, import("./map.js")];\n',
+      },
+      routes: { "/page": ["page.js#Page"] },
+      external: ["react", "map"],
+    });
+
+    const text = await Bun.file(referenceOf("page.js#Page").chunk).text();
+    const rows = JSON.parse(text.match(/import\.meta,(\[\[.*?\]\]),f,l/)?.[1] ?? "[]");
+    expect(rows).toEqual([[expect.stringMatching(/^\.\/.+\.js$/), 1], ["map"]]);
   });
 
   test("a component's needs load first also where a lazy file takes from the chunk holding the component", async () => {

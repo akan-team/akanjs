@@ -164,6 +164,39 @@ ConstantRegistry.buildModel(
   {},
 );
 
+class McpShade extends enumOf("mcpShade", ["light", "dark"] as const) {}
+class McpWeight extends enumOf("mcpWeight", [1, 2] as const) {}
+const McpShadeMark = via((f) => ({ shade: f(McpShade) }));
+ConstantRegistry.buildScalar("mcpShadeMark", McpShadeMark, { McpShadeMark });
+const McpShadeInput = via((f) => ({
+  title: f(String),
+  shade: f(McpShade),
+  shades: f([McpShade]),
+  spare: f(McpShade).optional(),
+  weight: f(McpWeight),
+  mark: f(McpShadeMark),
+}));
+const McpShadeObject = via(McpShadeInput, () => ({}));
+const McpShadeLight = via(McpShadeObject, ["title", "shade", "shades", "spare", "weight", "mark"] as const, () => ({}));
+const McpShadeFull = via(McpShadeObject, McpShadeLight, () => ({}));
+const McpShadeInsight = via(McpShadeFull, () => ({}));
+ConstantRegistry.buildModel(
+  "mcpShadeItem",
+  McpShadeInput,
+  McpShadeObject,
+  McpShadeFull,
+  McpShadeLight,
+  McpShadeInsight,
+  { McpShade, McpWeight },
+);
+/** A row stored while both enums had one value more. */
+const retiredShade = {
+  id: "507f1f77bcf86cd799439011",
+  createdAt: dayjs(0),
+  updatedAt: dayjs(0),
+  ...JSON.parse('{"title":"old","shade":"sepia","shades":["light","sepia"],"weight":3,"mark":{"shade":"sepia"}}'),
+};
+
 const pixelPng = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
 class McpItemSlice extends slice(
@@ -220,6 +253,8 @@ class McpItemEndpoint extends endpoint(serverResolverTestServiceModel, (builder)
     createdAt: dayjs(0),
     updatedAt: dayjs(0),
   })),
+  shadeItem: builder.query(McpShadeLight, { guards: [Public] }).exec(() => retiredShade),
+  shadeItems: builder.query([McpShadeLight], { guards: [Public] }).exec(() => [retiredShade]),
   outlineText: builder.query(McpOutline, { guards: [Public] }).exec(() => ({ lines: ["# Title", "text"] })),
   outlineItem: builder.query(McpOutlineLight, { guards: [Public] }).exec(() => ({
     id: "507f1f77bcf86cd799439011",
@@ -534,6 +569,8 @@ describe("MCP over a booted container", () => {
       "serverResolverTestItemInsightInCategory",
       "serverResolverTestItemList",
       "serverResolverTestItemListInCategory",
+      "shadeItem",
+      "shadeItems",
       "shotImage",
       "shotImages",
       "slowTitle",
@@ -626,6 +663,25 @@ describe("MCP over a booted container", () => {
     expect(guessed.result.content[0].text).toContain("Sort by one of: latest, oldest, relevance, titleAsc.");
   });
 
+  test("answers a row whose enum has lost its value in a shape its schema admits", async () => {
+    // Each call below throws for an answer the schema of the listing before it does not admit, see `McpSchemaCheck`.
+    for (const outputSchema of ["shallow", "full"] as const) {
+      const { tools } = (await postWith(rpc("tools/list"), { outputSchema })).json.result;
+      const toolOf = (name: string) => tools.find((tool: { name: string }) => tool.name === name);
+      for (const name of ["shadeItem", "shadeItems"]) {
+        const { structuredContent } = (await call(name)).result;
+        expect([structuredContent.items ?? structuredContent].flat()).toMatchObject([
+          { shade: "sepia", shades: ["light", "sepia"], weight: 3, mark: { shade: "sepia" } },
+        ]);
+      }
+      expect(toolOf("shadeItem").outputSchema.properties).toMatchObject({
+        shade: { type: "string", description: "Values today: light, dark." },
+        spare: { type: ["string", "null"], description: "Values today: light, dark." },
+        weight: { type: "number", description: "Values today: 1, 2." },
+      });
+    }
+  });
+
   test("ships an empty answer as text alone rather than as a null structuredContent", async () => {
     // The official client SDK throws on `structuredContent: null`: it types the field as an object.
     const empty = await call("maybeItem");
@@ -667,10 +723,10 @@ describe("MCP over a booted container", () => {
     }
     const log = lines.join("\n");
     // The whole build, not one caller's view: per-credential hiding makes these counts exceed tools/list above.
-    expect(log).toContain("MCP catalogue: tools=36 resourceTemplates=3 · listing ");
-    expect(log).toContain("MCP catalogue cost: serverResolverTestItem 36/");
+    expect(log).toContain("MCP catalogue: tools=38 resourceTemplates=3 · listing ");
+    expect(log).toContain("MCP catalogue cost: serverResolverTestItem 38/");
     expect(lines.find((line) => line.includes('"publicRenameTitle"'))).toContain("`[Public]` is having none");
-    expect(log).toContain("MCP catalogue: tools=32 resourceTemplates=3 (read-only deployment)");
+    expect(log).toContain("MCP catalogue: tools=34 resourceTemplates=3 (read-only deployment)");
     expect(lines.find((line) => line.includes('did not expose "renameTitle"'))).toContain("read-only");
     // These signals carry no dictionary, so every entry, generated ones included, is named.
     expect(lines.find((line) => line.includes('exposed "echoTitle" with no description'))).toContain(

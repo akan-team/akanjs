@@ -931,7 +931,7 @@ describe("AkanAppConfig", () => {
       watchdog: { intervalMs: 10_000, failures: 5 },
     });
     expect(() => resolve({ env: { SLACK_WEBHOOK_URL: "https://hooks" } })).toThrow("SLACK_WEBHOOK_URL");
-    for (const key of ["AKAN_MODULES", "AKAN_MCP", "AKAN_SHUTDOWN_TIMEOUT_MS"])
+    for (const key of ["AKAN_MODULES", "AKAN_MCP", "AKAN_SHUTDOWN_TIMEOUT_MS", "AKAN_MIGRATE_AT_START"])
       expect(() => resolve({ env: { [key]: "1" } })).toThrow(`sets ${key}, which the carried server's stage owns`);
     expect(() => resolve({ env: { PORT: 1 } })).toThrow("must be an object of strings");
     expect(() => resolve({ restart: 0 })).toThrow('must be "forever" or a count');
@@ -939,6 +939,22 @@ describe("AkanAppConfig", () => {
       expect(() => resolve({ watchdog })).toThrow(
         "native.desktop.server.watchdog in apps/portal/akan.config.ts must be",
       );
+  });
+
+  test("a desktop server migrates nothing until it is asked to: all, or from one migration on", () => {
+    const resolve = (migrate: unknown) =>
+      new AkanAppConfig(app, [], packageJson, { native: { desktop: { server: { migrate } } } } as never, baseDevEnv)
+        .native.targets.default.desktop?.server;
+
+    expect(resolve(undefined)).toEqual({ omit: [] });
+    expect(resolve(false)).toEqual({ omit: [] });
+    expect(resolve(true)).toEqual({ omit: [], migrate: true });
+    expect(resolve({ from: " 202610211000_orderToppings " })).toEqual({
+      omit: [],
+      migrate: { from: "202610211000_orderToppings" },
+    });
+    for (const migrate of ["202610211000_orderToppings", null, {}, { from: "" }, { from: "202610211000_a", to: "b" }])
+      expect(() => resolve(migrate)).toThrow("native.desktop.server.migrate in apps/portal/akan.config.ts must be");
   });
 
   test("an app without basePaths has one target, default, with no basePath and the section's settings", () => {

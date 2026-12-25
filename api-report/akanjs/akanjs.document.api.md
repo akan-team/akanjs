@@ -151,6 +151,7 @@ export declare class DatabaseRegistry {
     static getDatabase<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel;
+    static getDatabases(): DatabaseModel[];
     static setScalar(refName: string, Model: DatabaseCls): void;
     static getScalar<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
@@ -205,6 +206,7 @@ export interface DocumentIndexDescriptor {
     fields: Record<string, "text" | -1 | 1 | boolean>;
     unique?: boolean;
     where?: DocumentQuery;
+    directed?: true;
 }
 
 export type DocumentOperatorNode = Extract<DocumentQueryNode, {
@@ -233,10 +235,10 @@ export type DocumentQueryErrorCode = "invalidQuery" | "loaderBatchMismatch" | "u
 export declare class DocumentQueryEvaluator {
     constructor(fields?: FieldObject);
     static unevaluableReason(query: DocumentQuery | undefined): null | string;
-    static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView;
+    static rowViewOf(document: Record<string, unknown>): DocumentRowView;
     evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean;
     equalityConjuncts(query: DocumentQuery | undefined): EqualityConjunct[];
-    static keyAt(path: string, row: DocumentRowView): null | string;
+    static keyAt(path: ModelPathRef, row: DocumentRowView): null | string;
 }
 
 export type DocumentQueryHelper = ReturnType<typeof createDocumentQueryHelper>;
@@ -289,7 +291,7 @@ export declare class DocumentSchema<Doc = unknown> {
     post<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePre<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePost<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
-    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "fields">): this;
+    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "directed" | "fields">): this;
     createIndex(name: string): DocumentIndexBuilder<this>;
 }
 
@@ -469,6 +471,7 @@ export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
 
 export interface GroupDay<Raw = any> {
     of: GroupDateKey<Raw>;
+    timeZone?: string;
     utcOffset?: number;
 }
 
@@ -961,6 +964,8 @@ type MergedFilterInstance<Full, LibFilters extends FilterCls[], Filter extends F
     query: FilterQuery<Full, LibFilters, Filter>;
     sort: FilterSort<LibFilters, Filter>;
 };
+
+type ModelPathRef = readonly (number | string)[] | string;
 
 type ModelTypeOf<ModelCls> = ModelCls extends {
     _ModelType: infer ModelType;
