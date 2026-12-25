@@ -70,7 +70,7 @@ No
 
 **Android 10 to 16 gives one person with one value.** It is a phone number or an email address, whichever comes first in `fields`. Android 17 and iOS give everything asked for, of several people.
 
-**Say "added" only for `saved`.** The other results of `addContact` are `cancelled`, which only iOS tells, and `unknown`, which is all a browser or a desktop answers.
+**Say "added" only for `saved`.** Of the other results of `addContact`, only iOS tells `cancelled`. A browser and a desktop always answer `unknown`, and Android often does, even when the user saved.
 
 Reading The Whole Address Book
 
