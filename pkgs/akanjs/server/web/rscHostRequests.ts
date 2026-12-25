@@ -21,6 +21,8 @@ export class RscHostRequests {
   readonly calls = new Map<string, RscCall>();
   /** Told each time a worker is done with a request it was sent. */
   onReleased: ((proc: RscProcess) => void) | null = null;
+  /** Told before each request a worker is sent. */
+  onSending: ((proc: RscProcess) => void) | null = null;
   /** Told each request a worker was sent: a page by its path, any other by its message type. */
   onSent: ((requestId: string, name: string) => void) | null = null;
   readonly #holders = new Map<string, RscProcess>();
@@ -117,6 +119,7 @@ export class RscHostRequests {
     let mayWait = true;
     const attempt = () => {
       const { proc } = this.#worker;
+      this.onSending?.(proc);
       try {
         send(proc);
       } catch (err) {
