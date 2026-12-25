@@ -153,7 +153,11 @@ describe("DesktopBin", () => {
     const root = await makeTempRoot();
     mkdirSync(path.join(root, "pkg/ffmpeg-7.1/bin"), { recursive: true });
     writeFileSync(path.join(root, "pkg/ffmpeg-7.1/bin/ffmpeg"), script);
-    Bun.spawnSync([tarCommand(), "-czf", path.join(root, "ffmpeg.tar.gz"), "-C", path.join(root, "pkg"), "ffmpeg-7.1"]);
+    const packed = Bun.spawnSync([
+      tarCommand(),
+      ...["-czf", path.join(root, "ffmpeg.tar.gz"), "-C", path.join(root, "pkg"), "ffmpeg-7.1"],
+    ]);
+    expect({ exitCode: packed.exitCode, stderr: packed.stderr.toString() }).toEqual({ exitCode: 0, stderr: "" });
     served.set("/ffmpeg.tar.gz", new Uint8Array(readFileSync(path.join(root, "ffmpeg.tar.gz"))));
     const { binDir } = await stage(root, {
       ffmpeg: {

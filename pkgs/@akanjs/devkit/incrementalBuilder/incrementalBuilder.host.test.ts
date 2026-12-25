@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, jest, mock, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CSR_DEV_PATCHING_MARKER, SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import { MemoryLimit } from "akanjs/server/memoryLimit";
+import { TestFolders } from "../test/testHelpers";
 import { IncrementalBuilderHost } from "./incrementalBuilder.host";
 
 const originalSpawn = Bun.spawn;
@@ -260,7 +261,7 @@ describe("IncrementalBuilderHost", () => {
       expect(spawns[2]?.options.env?.AKAN_DEV_CSR_PATCHER).toBe("off");
       next.stop();
     } finally {
-      await rm(cwdPath, { recursive: true, force: true });
+      await TestFolders.remove(cwdPath);
     }
   });
 });

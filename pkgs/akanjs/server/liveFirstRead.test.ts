@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackendEnv } from "akanjs/base";
@@ -7,6 +7,7 @@ import type { ClientSignal } from "akanjs/fetch";
 import type { DatabaseService } from "akanjs/service";
 import { liveReadHeader } from "../common/websocketContract";
 import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
 
 setTestEnv("crossTest");
 const { FetchClient } = await import("akanjs/fetch");
@@ -38,7 +39,7 @@ let dir: string;
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-live-first-read-"));
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
+afterAll(() => TestFolders.remove(dir));
 
 let port = 0;
 let boots = 0;

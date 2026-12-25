@@ -1,14 +1,15 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgentEvent } from "../wire";
 import type { CodeAgent } from "./CodeAgent";
 import { CodeAgentRpcHost } from "./CodeAgentRpcHost";
 import { CodeAgentRpcListener } from "./CodeAgentRpcListener";
 
 const dir = mkdtempSync(path.join(tmpdir(), "akan-rpc-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => TestFolders.removeNow(dir));
 
 class FakeAgent {
   seq = 0;

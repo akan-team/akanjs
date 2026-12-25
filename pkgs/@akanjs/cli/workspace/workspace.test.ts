@@ -12,6 +12,7 @@ import {
   createTempApp,
   createTempPackage,
   tempRoots,
+  TestFolders,
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
@@ -490,7 +491,7 @@ describe("WorkspaceRunner", () => {
       expect(derived.export({ format: "jwk" }).x).toBe(publicKey);
       await expect(runner.machineKeygen(workspace, "local/keys/cloud.pem")).rejects.toThrow("never overwrites a key");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 

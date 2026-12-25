@@ -1,10 +1,11 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
 import { resetEnvCache } from "../../base/baseEnv";
+import { TestFolders } from "../../test/testFolders";
 import { Ed25519Key } from "../ed25519Key";
 import type { AppDetailInfo } from "./appInfo";
 import { MigrateJobs, type MigrateProcessOutput } from "./migrateJobs";
@@ -15,7 +16,7 @@ import type { SnapshotManifest } from "./snapshotTypes";
 import type { SnapshotCapture } from "./sqliteSnapshot";
 
 const root = mkdtempSync(path.join(tmpdir(), "akan-ops-route-"));
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => TestFolders.removeNow(root));
 
 const { publicKey, privateKey } = generateKeyPairSync("ed25519");
 const audience = "opsapp/main/edge-1";
@@ -42,7 +43,7 @@ const detail = (): AppDetailInfo => ({
 
 const fakeCapture = (id: string, withSolid: boolean): SnapshotCapture => {
   const dir = path.join(root, id);
-  rmSync(dir, { recursive: true, force: true });
+  TestFolders.removeNow(dir);
   mkdirSync(dir, { recursive: true });
   const files = (withSolid ? (["main", "solid"] as const) : (["main"] as const)).map((role) => {
     writeFileSync(path.join(dir, `${role}.db.gz`), role);

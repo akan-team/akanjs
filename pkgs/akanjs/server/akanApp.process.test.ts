@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
+import { TestFolders } from "../test/testFolders";
 import { AkanApp, type AkanAppOptions } from "./akanApp";
 import type { BuilderMessage } from "./artifact";
 import { LogControlSocket } from "./logging/logControlSocket";
@@ -78,7 +79,7 @@ afterEach(async () => {
       for (const listener of processEmitter.listeners(event))
         if (!before.includes(listener)) processEmitter.removeListener(event, listener as (...args: unknown[]) => void);
     }
-    await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+    await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
   }
 });
 

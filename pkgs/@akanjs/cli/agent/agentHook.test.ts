@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { rm, symlink } from "node:fs/promises";
+import { symlink } from "node:fs/promises";
 import path from "node:path";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
-import { createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
+import { createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { AgentHook } from "./agentHook";
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const brokenPackage = async () => {
@@ -95,7 +95,7 @@ describe("AgentHook", () => {
   test("still records an edit made under a mismatch, so the stop after the versions match verifies it", async () => {
     const { root, workspace, file } = await brokenPackage();
     const nodeModules = path.join(root, "node_modules");
-    await rm(nodeModules, { recursive: true, force: true });
+    await TestFolders.remove(nodeModules);
     await writeJson(path.join(nodeModules, "akanjs/package.json"), { name: "akanjs", version: "1.0.0" });
     const stderr = spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
@@ -107,7 +107,7 @@ describe("AgentHook", () => {
     } finally {
       stderr.mockRestore();
     }
-    await rm(nodeModules, { recursive: true, force: true });
+    await TestFolders.remove(nodeModules);
     await symlink(path.join(repoRoot, "node_modules"), nodeModules);
 
     const stopped = await new AgentHook(workspace).run("stop", { session_id: "s1" });

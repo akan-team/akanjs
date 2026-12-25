@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from "bun:test";
 import net from "node:net";
 import { TunnelAgent } from "./TunnelAgent";
 import { TunnelError } from "./tunnelError";
@@ -325,6 +325,15 @@ const until = async (check: () => boolean, ms = 2000) => {
   const deadline = Date.now() + ms;
   while (!check() && Date.now() < deadline) await Bun.sleep(5);
   return check();
+};
+/** What `promise` resolves to while a fake clock goes on, the sockets answering in between on the real one. */
+const passing = async <T>(promise: Promise<T>): Promise<T> => {
+  const isSettled = settledOf(promise);
+  while (!isSettled()) {
+    await jest.advanceTimersByTimeAsync(100);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  return await promise;
 };
 const settledOf = (promise: Promise<unknown>) => {
   let settled = false;
@@ -702,32 +711,40 @@ describe("tunnel agent against a gateway", () => {
       retryLimit: 2,
     });
 
-    await expect(agent.start()).rejects.toThrow(/never connected after 2 attempts/);
-
-    silent.stop(true);
+    jest.useFakeTimers();
+    try {
+      const failure = agent.start().catch((error: Error) => error.message);
+      expect(await passing(failure)).toMatch(/never connected after 2 attempts/);
+    } finally {
+      jest.useRealTimers();
+      silent.stop(true);
+    }
   });
 
   test("drops a gateway gone silent after three heartbeats, without waiting for its Close frame", async () => {
     const mute = new MuteGatewayStub(1_000);
-    let lostAt = 0;
+    const lost = Promise.withResolvers<void>();
+    const isLost = settledOf(lost.promise);
     const agent = new TunnelAgent({
       gatewayUrl: mute.url,
       token: "test-token",
       hostnames: ["mute.tunnel.akanjs.com"],
       origin: "http://127.0.0.1:1",
-      onLost: () => {
-        lostAt ||= Date.now();
-      },
+      onLost: () => lost.resolve(),
     });
-    await agent.start();
-    const readyAt = Date.now();
-
-    expect(await until(() => lostAt > 0, 8_000)).toBe(true);
-    expect(lostAt - readyAt).toBeLessThan(6_000);
-
-    await agent.stop();
-    mute.stop();
-  }, 15_000);
+    jest.useFakeTimers();
+    try {
+      await agent.start();
+      await jest.advanceTimersByTimeAsync(3_999);
+      expect(isLost()).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await lost.promise;
+    } finally {
+      jest.useRealTimers();
+      await agent.stop();
+      mute.stop();
+    }
+  });
 
   test("refills the pool when a data socket dies", async () => {
     const victim = gateway.idle.pop();

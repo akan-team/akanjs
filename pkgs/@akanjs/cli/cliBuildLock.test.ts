@@ -2,6 +2,7 @@ import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from "b
 import * as fsPromises from "node:fs/promises";
 import { hostname, tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 
 const realMkdir = fsPromises.mkdir;
 const realRename = fsPromises.rename;
@@ -40,7 +41,7 @@ afterEach(async () => {
   inject.refusedRename = undefined;
   inject.beforeRm = undefined;
   setSystemTime();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const lockDirIn = async () => {

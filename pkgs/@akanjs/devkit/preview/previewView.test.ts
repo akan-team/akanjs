@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { PreviewChrome } from "./PreviewChrome";
 import type { PreviewStep } from "./PreviewStepRunner";
 import { PreviewView } from "./PreviewView";
@@ -59,7 +60,7 @@ const withSlowChrome = async (body: string, startSeconds = 3) => {
     return { code, out: out.trim(), log: `${err}\nChrome's stderr:\n${chromeErr}` };
   } finally {
     child.kill();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
   }
 };
 

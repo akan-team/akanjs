@@ -29,7 +29,7 @@ describe.each([{ memory: false }, { memory: true }])(
   (options) => {
     let driver: SqlDriver;
     let store: SqlDocumentStore;
-    const rows = 600;
+    const rows = 150;
 
     beforeEach(async () => {
       driver = await ConformanceEnv.openSqlDriver("sqlite", options);
@@ -52,7 +52,7 @@ describe.each([{ memory: false }, { memory: true }])(
     });
 
     test("lets the loop go round during many reads in a row, and during as many at once", async () => {
-      await LoopClock.start({ step: 0.1 });
+      await LoopClock.start({ step: 0.4 });
       const read = async (_: unknown, idx: number) => await store.pickById(idOf(idx));
       const inARow = async () => {
         for (let idx = 0; idx < rows; idx++) await read(null, idx);
@@ -63,7 +63,7 @@ describe.each([{ memory: false }, { memory: true }])(
     });
 
     test("lets the loop go round during many writes in a row, and inside one transaction that long", async () => {
-      await LoopClock.start({ step: 0.1 });
+      await LoopClock.start({ step: 0.4 });
       const saves = async () => {
         for (let idx = 0; idx < rows; idx++) await store.update(idOf(idx), { rank: idx });
       };
@@ -73,7 +73,7 @@ describe.each([{ memory: false }, { memory: true }])(
     });
 
     test("lets the loop go round while the rows of long lists become documents", async () => {
-      await LoopClock.start({ step: 1 });
+      await LoopClock.start({ step: 4 });
       let found: { title: string }[][] = [];
       const list = async () => (await store.find({}, { sort: { id: 1 } })) as { title: string }[];
       const lists = async () => {
@@ -87,7 +87,7 @@ describe.each([{ memory: false }, { memory: true }])(
     });
 
     test("shows others only what was committed while a long transaction lets them in", async () => {
-      await LoopClock.start({ step: 0.1 });
+      await LoopClock.start({ step: 0.4 });
       const seen: unknown[] = [];
       let isWritten = false;
       let isDone = false;

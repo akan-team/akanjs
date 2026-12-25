@@ -1,15 +1,16 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AkanError } from "akanjs/base";
+import { TestFolders } from "../test/testFolders";
 import { AkanApp } from "./akanApp";
 
 let dir = "";
 
 afterEach(() => {
   delete process.env.BUN_BE_BUN;
-  if (dir) rmSync(dir, { recursive: true, force: true });
+  if (dir) TestFolders.removeNow(dir);
   dir = "";
 });
 

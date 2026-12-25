@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AkanChangeMap, AkanGraphEdge, AkanGraphNode } from "@akanjs/language";
 import { AkanGraphDiff } from "@akanjs/language";
 import type { Workspace } from "../command";
+import { TestFolders } from "../test/testHelpers";
 import { WorkspaceGraph } from "./workspaceGraph";
 
 const roots: string[] = [];
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const node = (id: string, owner: string | null, change?: AkanGraphNode["change"]): AkanGraphNode => ({

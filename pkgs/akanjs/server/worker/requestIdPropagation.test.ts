@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord, logSeverity, TrustedProxy } from "akanjs/common";
@@ -9,6 +9,7 @@ import type { EndpointInfo } from "../../signal/endpointInfo";
 import { SignalContext } from "../../signal/signalContext";
 import { SignalFailure } from "../../signal/SignalFailure";
 import { setTraceEnabled } from "../../signal/trace";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import type { ChildSupervisor } from "../gateway/childSupervisor";
 import { type ChildState, GatewayChildren } from "../gateway/gatewayChildren";
@@ -129,7 +130,7 @@ afterAll(async () => {
     else process.env[key] = value;
   }
   SignalFailure.reset();
-  await rm(root, { recursive: true, force: true });
+  await TestFolders.remove(root);
 });
 
 let asked = 0;

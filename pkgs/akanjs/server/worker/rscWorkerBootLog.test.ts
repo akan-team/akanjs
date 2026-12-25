@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { RscWorker } from "../web/rscWorkerHost";
 
@@ -39,6 +40,6 @@ export const pages = {};
     for (const [key, value] of Object.entries(saved))
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   }
 }, 20_000);

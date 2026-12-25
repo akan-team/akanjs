@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord, logSeverity } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
+import { TestFolders } from "../../test/testFolders";
 import { LogForwarder } from "./logForwarder";
 import { makeLogRecord } from "./logRecord.fixture";
 
@@ -262,7 +263,7 @@ process.exit(0);
       await Promise.all([proc.exited, closed.promise]);
       expect(received).toEqual([12 * 1024]);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 });

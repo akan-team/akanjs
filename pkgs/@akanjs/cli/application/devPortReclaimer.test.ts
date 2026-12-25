@@ -1,7 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import { DevPortReclaimer } from "./devPortReclaimer";
 
 const roots: string[] = [];
@@ -39,7 +40,7 @@ const startListener = async (relativePath: string) => {
 
 afterAll(async () => {
   for (const proc of spawned) proc.kill("SIGKILL");
-  await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.map((root) => TestFolders.remove(root)));
 });
 
 describe("DevPortReclaimer on this machine", () => {

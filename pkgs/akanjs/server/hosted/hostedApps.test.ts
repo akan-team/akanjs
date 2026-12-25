@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
 import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
 import { HostedAppWake } from "./hostedAppWake";
@@ -450,7 +451,7 @@ describe("HostedApps", () => {
       expect(hosted.running).toContain("near");
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 20_000);
 
@@ -477,7 +478,7 @@ describe("HostedApps", () => {
         expect(saved.startMs).toBeGreaterThan(0);
       } finally {
         await stopHosts(dir);
-        await rm(dir, { recursive: true, force: true });
+        await TestFolders.remove(dir);
       }
     },
     20_000,
@@ -497,7 +498,7 @@ describe("HostedApps", () => {
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 30_000);
 
@@ -515,7 +516,7 @@ describe("HostedApps", () => {
       expect((await Bun.file(boots).text()).trim().split("\n")).toHaveLength(2);
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 30_000);
 
@@ -541,7 +542,7 @@ describe("HostedApps", () => {
       expect(await until(() => hosted.running.includes("ticket"), 5_000)).toBe(true);
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 20_000);
 
@@ -567,7 +568,7 @@ describe("HostedApps", () => {
       expect(await until(() => hosted.running.includes("timed"), 5_000)).toBe(true);
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 30_000);
 
@@ -597,7 +598,7 @@ describe("HostedApps", () => {
       expect((await Bun.file(`${boots}-acme`).text()).trim().split("\n")).toHaveLength(2);
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 30_000);
 
@@ -634,7 +635,7 @@ describe("HostedApps", () => {
       expect(await wakeFiles()).toEqual([kept]);
     } finally {
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 20_000);
 
@@ -660,7 +661,7 @@ describe("HostedApps", () => {
     } finally {
       HostedAppWake.refreshMs = refreshMs;
       await stopHosts(dir);
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   }, 20_000);
 

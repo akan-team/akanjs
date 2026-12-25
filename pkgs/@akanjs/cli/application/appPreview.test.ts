@@ -1,10 +1,11 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
 import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewView } from "@akanjs/devkit/preview";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { AkanLocalePrefix, LogRecord } from "akanjs/common";
 import { AppPreview, type AppPreviewPage, type AppPreviewReport } from "./appPreview";
 
@@ -142,7 +143,7 @@ describe("AppPreview path rules", () => {
         "/en/board?csr=true&akanMobileTarget=preview",
       ]);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
     expect(await pathsOf(["/api/memo", "/apidocs"])).toEqual(["/api/memo", "/en/apidocs"]);
   });
@@ -175,7 +176,7 @@ describe("AppPreview path rules", () => {
         `/en/board/${boot}`,
       ]);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -240,7 +241,7 @@ describe("AppPreview.planOf", () => {
         notes: [],
       });
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -639,7 +640,7 @@ describe("AppPreview.run", () => {
       unavailable.mockRestore();
       probe.mockRestore();
       server.stop(true);
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -728,7 +729,7 @@ describe("AppPreview.run", () => {
       unavailable.mockRestore();
       probe.mockRestore();
       server.stop(true);
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -778,7 +779,7 @@ describe("AppPreview.run", () => {
         ]);
       } finally {
         server.stop(true);
-        await rm(root, { recursive: true, force: true });
+        await TestFolders.remove(root);
       }
     },
     PreviewView.startTimeoutMs + 60_000,
@@ -839,7 +840,7 @@ describe("AppPreview.run", () => {
         expect(JSON.stringify(signedIn)).not.toContain("token-of-admin");
       } finally {
         server.stop(true);
-        await rm(root, { recursive: true, force: true });
+        await TestFolders.remove(root);
       }
     },
     PreviewView.startTimeoutMs + 60_000,

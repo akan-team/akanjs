@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -15,6 +14,7 @@ import { hostname, tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { resetEnvCache } from "../../base/baseEnv";
+import { TestFolders } from "../../test/testFolders";
 import { AgeEncryption } from "./ageEncryption";
 import { OpsCommand } from "./opsCommand";
 import { SnapshotCaptureError } from "./snapshotCaptureError";
@@ -82,7 +82,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
+  TestFolders.removeNow(root);
   delete process.env.AKAN_DATABASE_MODE;
   resetEnvCache();
 });

@@ -6,7 +6,7 @@ import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
-import { createTempApp, createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
+import { createTempApp, createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { ApplicationRunner } from "../application/application.runner";
@@ -22,7 +22,7 @@ const spies: { mockRestore: () => void }[] = [];
 
 afterEach(async () => {
   for (const spy of spies.splice(0)) spy.mockRestore();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 //? The repository's node_modules holds `@akanjs/devkit`, which the lint config imports.

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { OtlpExporter } from "../otlp/otlpExporter";
 import { RscWorker } from "../web/rscWorkerHost";
@@ -54,7 +55,7 @@ beforeAll(() => {
 afterAll(() => {
   if (workerPath === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
   else process.env.AKAN_RSC_WORKER_PATH = workerPath;
-  fs.rmSync(stubDir, { recursive: true, force: true });
+  TestFolders.removeNow(stubDir);
 });
 
 const withStub = async (
@@ -78,7 +79,7 @@ const withStub = async (
       try {
         process.kill(Number(fs.readFileSync(path.join(dir, name), "utf8")), "SIGKILL");
       } catch {}
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   }
 };
 

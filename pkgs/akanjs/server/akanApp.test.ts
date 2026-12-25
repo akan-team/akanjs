@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +7,7 @@ import { brotliCompressSync, brotliDecompressSync, constants, gunzipSync } from 
 import { AkanError } from "../base/akanError";
 import { resetEnvCache } from "../base/baseEnv";
 import { TrustedProxy } from "../common/TrustedProxy";
+import { TestFolders } from "../test/testFolders";
 import { AkanApp } from "./akanApp";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "./akanAppHeaders";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -424,7 +425,7 @@ const writeWebSocketRelayChild = async (serverPath: string, observedPath: string
 };
 
 afterEach(async () => {
-  await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(tempRoots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 describe("makeAkanChildProxyHeaders", () => {

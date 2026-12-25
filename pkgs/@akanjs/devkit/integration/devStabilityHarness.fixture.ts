@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isPortInUseError } from "akanjs/server/lifecycle/portInUse";
+import { TestFolders } from "../test/testHelpers";
 
 export interface DevStabilityFixture {
   appName: string;
@@ -59,7 +60,7 @@ export class DevStabilityHarness {
   }
 
   async createFixture(): Promise<DevStabilityFixture> {
-    await rm(this.appDir, { recursive: true, force: true });
+    await TestFolders.remove(this.appDir);
     await Promise.all(
       ["page", "common", "srvkit", "ui", "webkit", "lib", "env", "public"].map((dir) =>
         mkdir(path.join(this.appDir, dir), { recursive: true }),
@@ -223,9 +224,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
   async #stopAndDelete(): Promise<void> {
     await DevStabilityHarness.#watched(`${this.appName} stop`, () => this.stopHost());
     // Retries because the delete can still lose a race with a straggler writing into `.akan/artifact`.
-    await DevStabilityHarness.#watched(`${this.appName} delete`, () =>
-      rm(this.appDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }),
-    );
+    await DevStabilityHarness.#watched(`${this.appName} delete`, () => TestFolders.remove(this.appDir));
   }
 
   static readonly #slowCleanupMs = 10_000;

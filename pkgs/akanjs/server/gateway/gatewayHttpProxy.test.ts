@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord, TrustedProxy } from "akanjs/common";
 import { RestartSchedule } from "../../common/restartSchedule";
+import { TestFolders } from "../../test/testFolders";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
@@ -18,7 +19,7 @@ const upstreams: { stop: (closeActive?: boolean) => void }[] = [];
 
 afterEach(async () => {
   for (const upstream of upstreams.splice(0)) upstream.stop(true);
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const server = { requestIP: () => null } as unknown as Bun.Server<GatewayWsData>;

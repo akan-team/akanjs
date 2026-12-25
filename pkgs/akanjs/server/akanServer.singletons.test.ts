@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BackendEnv } from "akanjs/base";
@@ -7,6 +7,7 @@ import { AgentAccounts, AgentMeter, AgentRelayPolicy, LiveRoomLimit, type LlmTur
 import { CrossSiteGuard } from "../signal/CrossSiteGuard";
 import { ErrorReporting } from "../signal/errorReporting";
 import { AgentRelayAccess, Public } from "../signal/guards";
+import { TestFolders } from "../test/testFolders";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { AkanServer } from "./akanServer";
@@ -53,7 +54,7 @@ describe("AkanServer process-wide settings", () => {
   });
   afterEach(async () => {
     ConfiguredSingletons.apply([], createEnv(tmp));
-    await rm(tmp, { recursive: true, force: true });
+    await TestFolders.remove(tmp);
   });
 
   test("a second server in the process inherits none of what the first one's options set", async () => {

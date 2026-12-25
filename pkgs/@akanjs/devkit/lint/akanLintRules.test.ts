@@ -1,8 +1,9 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { akanLintPlugin } from "./plugin";
 
 //? A fixture marks each line its rule reports (`// @flag` an error, `// @warn` a warning) and each line it must leave
@@ -115,7 +116,7 @@ const fixtures = await collectCases();
 const workspace = await realpath(await mkdtemp(path.join(os.tmpdir(), "akan-lint-rules-")));
 
 afterAll(async () => {
-  await rm(workspace, { recursive: true, force: true });
+  await TestFolders.remove(workspace);
 });
 
 const lintFixtures = async () => {

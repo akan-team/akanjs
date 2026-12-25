@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { readdir, rm, stat, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import type { AkanImageConfig } from "../imageConfig";
 import { ImageOptimizer } from "./imageOptimizer";
 
@@ -94,7 +95,7 @@ describe("ImageOptimizer", () => {
     optimizer = optimizerFor("cache");
   });
   afterAll(async () => {
-    await rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
   });
 
   test("re-encodes a png to webp when the client accepts it", async () => {

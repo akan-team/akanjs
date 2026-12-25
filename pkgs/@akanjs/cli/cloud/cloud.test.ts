@@ -14,6 +14,7 @@ import {
   createFakeExecutor,
   makeCliTempWorkspace,
   tempRoots,
+  TestFolders,
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
@@ -1071,7 +1072,7 @@ describe("CloudRunner", () => {
         expect(landed(member)).toBe(false);
       expect(readdirSync(path.join(root, "local"))).toEqual([]);
     } finally {
-      rmSync(source, { recursive: true, force: true });
+      TestFolders.removeNow(source);
     }
   });
 
@@ -1431,8 +1432,8 @@ describe("OTA uploads", () => {
       storage.stop(true);
       if (tmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = tmpdir;
-      rmSync(work, { recursive: true, force: true });
-      rmSync(scratch, { recursive: true, force: true });
+      TestFolders.removeNow(work);
+      TestFolders.removeNow(scratch);
     }
   });
 });

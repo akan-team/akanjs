@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AkanCodeEnv, akanCodePaths } from "@akanjs/devkit/codeAgent";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import { akanCodeDefaultModel, akanCodeModel } from "./akanCodeModel";
 import { AkanCodeServices } from "./AkanCodeServices";
 import { CodeAgentProxy } from "./CodeAgentProxy";
@@ -41,7 +42,7 @@ beforeAll(() => {
 
 afterAll(() => {
   proxy.stop(true);
-  rmSync(home, { recursive: true, force: true });
+  TestFolders.removeNow(home);
   if (realHome === undefined) delete process.env.AKAN_CODE_HOME;
   else process.env.AKAN_CODE_HOME = realHome;
   if (realKey === undefined) delete process.env.DEEPSEEK_API_KEY;
@@ -89,7 +90,7 @@ describe("AkanCodeEnv", () => {
       process.chdir(cwd);
       if (had === undefined) delete process.env.AKAN_CODE_PROXY_URL;
       else process.env.AKAN_CODE_PROXY_URL = had;
-      rmSync(repo, { recursive: true, force: true });
+      TestFolders.removeNow(repo);
     }
   };
 

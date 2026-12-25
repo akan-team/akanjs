@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
+import { TestFolders } from "../test/testFolders";
 import { AppWorker } from "./appWorker";
 import { AppWorkerError } from "./appWorkerError";
 import { AppWorkerPath } from "./appWorkerPath";
@@ -13,7 +14,7 @@ const declared = process.env[AppWorkerPath.envKey];
 
 afterEach(async () => {
   await Promise.all(workers.splice(0).map((worker) => worker.stop()));
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) TestFolders.removeNow(root);
   if (declared === undefined) delete process.env[AppWorkerPath.envKey];
   else process.env[AppWorkerPath.envKey] = declared;
 });

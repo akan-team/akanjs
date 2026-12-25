@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { chmod, mkdir, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { tempDirs } from "../test/testHelpers";
+import { tempDirs, TestFolders } from "../test/testHelpers";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
 const seed = async (root: string, rel: string, content = "export const x = 1;\n") => {
@@ -22,11 +22,11 @@ const rewrite = (abs: string, marker: string) => writeFile(abs, `export const x 
 
 // `rm` cannot traverse a directory a test left unreadable, and a throw here fails the next test, so restore permissions.
 const forceRemove = async (target: string): Promise<void> => {
-  await rm(target, { recursive: true, force: true }).catch(async () => {
+  await TestFolders.remove(target).catch(async () => {
     await chmod(target, 0o755).catch(() => undefined);
     const entries = await readdir(target, { withFileTypes: true }).catch(() => []);
     for (const entry of entries) if (entry.isDirectory()) await forceRemove(path.join(target, entry.name));
-    await rm(target, { recursive: true, force: true });
+    await TestFolders.remove(target);
   });
 };
 

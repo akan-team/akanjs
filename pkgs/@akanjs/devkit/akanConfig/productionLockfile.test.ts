@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { ProductionLockfile } from "./productionLockfile";
@@ -42,7 +43,7 @@ const withWorkspace = async (lock: string | null, run: (root: string) => Promise
     if (lock !== null) await writeFile(path.join(root, "bun.lock"), lock);
     await run(root);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
   }
 };
 

@@ -2,6 +2,9 @@ import { afterEach, beforeEach, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../../akanjs/test/testFolders";
+
+export { TestFolders };
 
 // Executors are imported on first use: they load akanjs/base, which patches the String/Boolean/Date globals.
 const executors = () => import("@akanjs/devkit/executors");
@@ -125,21 +128,8 @@ export const makeCliTempWorkspace = async (parentDir = os.tmpdir()) => {
   return { root, workspace };
 };
 
-//? Windows refuses to delete the folder a process ended in, or a file it held open, until a moment after that process
-//? exits, and Bun's `rm` ignores `maxRetries` there.
-const removeOnceReleased = async (root: string) => {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await rm(root, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
-      await Bun.sleep(100);
-    }
-  }
-};
-
 // Registers the afterEach that removes the root of every value the returned tracker was handed.
-export const tempRoots = (remove = removeOnceReleased) => {
+export const tempRoots = (remove = TestFolders.remove) => {
   const roots: string[] = [];
   afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => remove(root)));

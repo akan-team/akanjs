@@ -1,8 +1,9 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { TestFolders } from "../test/testHelpers";
 import { FileSys, getDirname } from "./fileSys";
 
 describe("getDirname", () => {
@@ -42,7 +43,7 @@ describe("FileSys.ensurePrivateDir", () => {
       } finally {
         warn.mockRestore();
         Bun.spawnSync(["chflags", "nouchg", dir]);
-        rmSync(root, { recursive: true, force: true });
+        TestFolders.removeNow(root);
       }
     },
   );
@@ -56,7 +57,7 @@ describe("FileSys.writeTextAtomic", () => {
       await Promise.all([FileSys.writeTextAtomic(file, "first"), FileSys.writeTextAtomic(file, "second")]);
       expect(["first", "second"]).toContain(await Bun.file(file).text());
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   });
 });
