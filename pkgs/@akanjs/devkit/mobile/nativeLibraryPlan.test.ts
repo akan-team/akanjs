@@ -98,7 +98,7 @@ describe("NativeLibraryPlan", () => {
     };
     expect(await add("https://github.com/example/login-ios.git@2.0.0", "Login")).toEqual({
       created: ["ios"],
-      paths: ["native/login/native-plugin.json", "native/login/ios", "native/native.lock.json"],
+      paths: ["native/login/native-plugin.json", "native/login/ios", "native/native.lock.json"].map(path.normalize),
     });
     expect(await read("login/ios/LoginPlugin.swift")).toContain(
       'final class LoginPlugin: AkanNativePlugin {\n    static let id = "login"',

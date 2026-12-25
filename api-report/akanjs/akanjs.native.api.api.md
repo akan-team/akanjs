@@ -519,6 +519,7 @@ export type SignedPackResult = Omit<PublishResult, "build"> & {
     arch: DesktopArch;
 };
 
+/** @internal */
 export interface SwiftNeeds {
     swiftPackages?: SwiftPackageNeed[];
     xcframeworks?: XcframeworkNeed[];
@@ -746,6 +747,7 @@ export declare function macosDistributionFromEnv(env?: Record<string, string | u
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
+/** @internal */
 export declare function mavenProblems(entry: {
     maven?: unknown;
     mavenRepositories?: unknown;
@@ -834,6 +836,7 @@ export declare function signAppUpdate(options: Pick<TaskOptions, "appDir" | "con
     resetSequence?: boolean;
 }): Promise<SignedPackResult>;
 
+/** @internal */
 export declare function swiftProblems(entry: {
     swiftPackages?: unknown;
     xcframeworks?: unknown;

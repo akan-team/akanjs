@@ -15,7 +15,7 @@ export interface XcframeworkNeed {
   sha256: string;
 }
 
-/** The outside libraries of a plugin's `ios` entry. They reach an app through its lock. */
+/** @internal The outside libraries of a plugin's `ios` entry. They reach an app through its lock. */
 export interface SwiftNeeds {
   swiftPackages?: SwiftPackageNeed[];
   xcframeworks?: XcframeworkNeed[];
@@ -61,7 +61,7 @@ function xcframeworkProblem(need: unknown): string | null {
   return null;
 }
 
-/** What is wrong with ios.swiftPackages and ios.xcframeworks of a plugin's manifest. */
+/** @internal What is wrong with ios.swiftPackages and ios.xcframeworks of a plugin's manifest. */
 export function swiftProblems(entry: { swiftPackages?: unknown; xcframeworks?: unknown }): string[] {
   const each = (key: "swiftPackages" | "xcframeworks", problem: (need: unknown) => string | null): string[] => {
     const list = entry[key];

@@ -9,7 +9,7 @@ import { CliError, printable } from "./log.ts";
 
 const CODESIGN = "/usr/bin/codesign";
 
-/** By the folder of each XCFramework in the ZIP; undefined for one without a signature. */
+/** By the folder of each XCFramework in the ZIP; undefined for one whose signature is missing or names nobody. */
 export async function signersOf(
   zip: string,
   folders: string[],
@@ -32,7 +32,7 @@ export async function signersOf(
 
 export async function signerOf(path: string, label: string, scratch: string): Promise<string | undefined> {
   const { code, stderr } = await exec([CODESIGN, "-d", "-vv", path], { echo: false });
-  if (code !== 0 && /not signed at all/.test(stderr)) return undefined;
+  if (code === 0 ? /^Signature=adhoc$/m.test(stderr) : /not signed at all/.test(stderr)) return undefined;
   const authority = printable(/^Authority=(.+)$/m.exec(stderr)?.[1] ?? "");
   if (code !== 0 || !authority) throw new CliError(`${label}: its signature could not be read: ${stderr.trim()}`);
   const verified = await exec([CODESIGN, "--verify", "--strict", path], { echo: false });
