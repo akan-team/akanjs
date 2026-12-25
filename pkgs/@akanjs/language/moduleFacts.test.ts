@@ -44,4 +44,26 @@ export class MemoInsight extends via(Memo, fieldsOfInsight) {}
       ["MemoInsight", false, true],
     ]);
   });
+
+  it("tells a class that takes the libraries' of its name, and one that spreads what this cannot read", () => {
+    const classes = constantsOf(`
+import { memo } from "../__lib/lib.constant";
+export class MemoInput extends via((field) => ({ body: field(String) }), ...memo.inputs) {}
+export class MemoObject extends via(MemoInput, (field) => ({}), ...memo.objects) {}
+export class LightMemo extends via(MemoObject, ["body"] as const, (resolve) => ({}), ...memo.lights) {}
+export class Memo extends via(MemoObject, LightMemo, (resolve) => ({}), ...memo.models) {}
+export class MemoInsight extends via(Memo, (field) => ({}), ...memo.insights) {}
+export class NoteInput extends via((field) => ({}), shared.NoteInput) {}
+export class NoteObject extends via(NoteInput, (field) => ({}), ...mixins) {}
+`);
+    expect(classes.map(({ name, extendsLibs, partial }) => [name, extendsLibs, partial])).toEqual([
+      ["MemoInput", true, false],
+      ["MemoObject", true, false],
+      ["LightMemo", true, false],
+      ["Memo", true, false],
+      ["MemoInsight", true, false],
+      ["NoteInput", false, false],
+      ["NoteObject", false, true],
+    ]);
+  });
 });

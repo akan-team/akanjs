@@ -103,11 +103,11 @@ export class StoredFields {
   }
 
   modelNamed(name: string, owners: string[]) {
-    for (const owner of owners) {
-      const model = this.#models.get(`${owner}\n${name}`);
-      if (model) return model;
-    }
-    return null;
+    const models = owners.flatMap((owner) => this.#models.get(`${owner}\n${name}`) ?? []);
+    if (models.length < 2) return models[0] ?? null;
+    const isExtended = ({ span }: ConstantClassFact) =>
+      models.some((other) => other.span !== span && this.fieldsOf(other, owners).files.has(span.fileName));
+    return models.find((model) => !isExtended(model)) ?? models[0];
   }
 
   /** `whole` is false when a part of the class cannot be read here, so an absent field proves nothing. */
@@ -123,11 +123,10 @@ export class StoredFields {
         for (const field of current.fields)
           if (!fields.has(field.name)) fields.set(field.name, { ...field, cls: current });
       }
-      for (const parent of current.parents) {
-        const found = this.#classNamed(parent, current.span, owners, current)?.cls;
-        if (found) visit(found);
-        else whole = false;
-      }
+      const above = current.parents.map((parent) => this.#classNamed(parent, current.span, owners, current)?.cls);
+      const ofLibs = current.extendsLibs ? this.#libClassesOf(current, owners) : [];
+      if (above.includes(undefined) || (current.extendsLibs && !ofLibs.length)) whole = false;
+      for (const parent of [...above, ...ofLibs]) if (parent) visit(parent);
     };
     visit(cls);
     return { fields, whole, files: new Set([...seen].map(({ span }) => span.fileName)) };
@@ -144,6 +143,14 @@ export class StoredFields {
     return found.cls.derived && module?.kind === "database"
       ? { as: "text", model: module.name }
       : { as: "object", cls: found.cls };
+  }
+
+  #libClassesOf({ name, span }: ConstantClassFact, owners: string[]) {
+    const own = this.#files.get(span.fileName)?.owner;
+    const classes = this.#named.get(name) ?? [];
+    return owners
+      .filter((owner) => owner !== own && owner.startsWith("libs/"))
+      .flatMap((lib) => classes.flatMap(({ owner, cls }) => (cls && owner === lib ? [cls] : [])));
   }
 
   #classNamed(name: string, { fileName }: AkanSpan, owners: string[], self?: ConstantClassFact): NamedClass | null {
