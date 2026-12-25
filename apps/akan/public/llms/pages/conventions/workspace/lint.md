@@ -17,97 +17,7 @@
 
 ## Content
 
-Format & Lint
-
-Why:
-
-Fix:
-
-Rule
-
-Scope:
-
-Level:
-
-module files, `page/**`, barrels
-
-`apps/**` `libs/**`, except tests, `*.constant.ts`, `common/**`, `env/**`, a root `native/`, `script/migration/**`
-
-A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key.
-
-the same files as `no-throw-raw-error` — a warning
-
-An `Error` built to reject, return or store loses the key and status the same way.
-
-`logger.log()`, a level `Logger` does not have. Write `.info()`.
-
-`ui/` `webkit/` `common/` `page/`, `*.constant.ts` `*.store.ts`, module components
-
-A `//!` or `/*!` comment survives minification and ships. Use `// FIXME:` instead.
-
-`apps/**` `libs/**`, except tests
-
-An `app://` page on iOS, macOS and Linux keeps no cookies, so `document.cookie` reads empty in the app. Use `getCookie` / `setCookie` / `removeCookie` from `akanjs/client`.
-
-`localStorage` / `sessionStorage` bypass the store akanjs picks per platform and throw during SSR. Use `storage` from `akanjs/client`, or `secretStorage` for credentials.
-
-`apps/**` `libs/**` outside `webkit/`, except tests — a warning
-
-`navigator.share`, `navigator.serviceWorker`, `Notification.*`, `navigator.geolocation` and `navigator.vibrate` are missing in some app WebViews. Keep them in a `webkit/` hook that branches on `isNativeApp()`.
-
-`st.do.<action>()` is typed `void`. Write the value into state with `this.set({ ... })`.
-
-every `.tsx` in `apps/` `libs/`
-
-An arrow that only forwards to a form setter. Pass `st.do.setXOnY` by reference.
-
-An `st` hook that a render can skip. Read each into its own `const` at the top of the component, then combine.
-
-`"use client"` files and `*.store.ts`
-
-`fetch.init<Model><Suffix>` or `fetch.get<Model>Init<Suffix>` on the client. Load it in the route.
-
-`apps/` `libs/`, tests aside
-
-A list limit above 500, such as `fetch.xListInY(0, 10000)`; the server silently stops at 500. Page or aggregate.
-
-A `cnst` model as a prop type of an always-client file. Take an id instead.
-
-An endpoint that reuses a generated CRUD name, such as `create<Model>` or `view<Model>`.
-
-`*.signal.ts` — a warning
-
-An endpoint or slice `init()` with no `guards` or `guards: []`, which refuses every caller, and a slice with no `guards` or no `root`, which leaves its root list unmounted. Write `guards: [Public]` when anonymous access is the intent.
-
-`{{name}}` in an `.error()` or `.translate()` entry is never filled in and shows as typed. Write `{name}`.
-
-A `#private` method. Use a TypeScript `private method()`; `akan verify` renames it.
-
-A `static` on `XObject` or `LightX`, which never reaches the full model. Declare it on `XInput`, `X` or `XInsight`.
-
-A React hook or `st` imported into a server component. Move the interaction out.
-
-`"use client"` on a file that is always a server component. Split the interaction out.
-
-A function passed as a prop from a server component. Only `loader`, `render` and `of` take one.
-
-An async `ui/` component breaks under a client parent. Await in the page instead.
-
-An `@apps`/`@libs` path past `<name>/<entry>`, `../../` in a module file, or `../` in its `.tsx`.
-
-A third-party package. Re-export it through a lib's `common/`, `webkit/` or `ui/` first.
-
-A third-party package, as in a module file, but `node:*` and `bun:*` pass.
-
-A value import of `Err` from `akanjs/common`, whose keys are unchecked. Import it from `dict` or a client entry.
-
-`ui/` `webkit/` `page/` `common/`, `*.store.ts` `*.constant.ts`, every `.tsx`
-
-A `*.document`/`*.dictionary`/`*.service`/`*.signal` file, `srvkit/` or a server entry, re-exports included.
-
-Imports or re-exports a `*.store`, a module component, `ui/`, `webkit/`, a client entry or a client barrel.
-
-Lint Is Not About Style
+### Lint Is Not About Style
 
 Most rules here catch code that compiles, runs and looks right, yet quietly does nothing. Only the linter notices.
 
@@ -141,7 +51,7 @@ Term
 
 **`akan lint` rewrites files.** `--fix` is on by default, so run it only on the app or lib you touched (`akan lint myapp`). A repo-wide run in a dirty tree edits work nobody asked it to; use `akan lint myapp --fix false` when you only want a report.
 
-Six You Will Meet First
+### Six You Will Meet First
 
 Each diagnostic prints the name of the rule that fired. Find that name below; the fix is mechanical once you know it.
 
@@ -149,37 +59,152 @@ Each diagnostic prints the name of the rule that fired. Find that name below; th
 
   - apps/myapp/ui/StatusBadge.tsx
 
+**Code**
+
+```ts
+export const StatusBadge = ({ label }: StatusBadgeProps) => {
+  return (
+    <span
+      className="rounded border border-border bg-primary px-2 text-primary-foreground"
+    >
+      {label}
+    </span>
+  );
+};
+```
+
 - throw-raw-error — no-throw-raw-error — A Raw Error — A bare `Error` reaches the caller as `Internal Server Error`, with no message and no translation. — Throw an `Err` that names a key, and register that key in the module dictionary as an `[en, ko]` pair.
 
   - apps/myapp/lib/ticket/ticket.service.ts
 
+**Code**
+
+```ts
+import { Err } from "../dict";
+
+async openTicket(ticketId: string) {
+  const ticket = await this.getTicket(ticketId);
+  if (ticket.status !== "active") throw new Err("ticket.error.notActive");
+  return await ticket.open().save();
+}
+```
+
   - Then register the key in the same module's dictionary: — apps/myapp/lib/ticket/ticket.dictionary.ts
+
+**Code**
+
+```ts
+.error({
+    notActive: ["The ticket is not active", "티켓이 활성 상태가 아니다."],
+  })
+```
 
 - form-setter — no-unpublished-form-setter — A Setter Wrapped In An Arrow — Both lines run the same code, but the arrow is an anonymous closure. The control then emits no `data-akan-action` and publishes no agent tool for the field. — Pass the setter by reference. Normalize a value with the control's `transform` prop; do several writes in a `_postSet<Field>` store method.
 
   - apps/myapp/lib/ticket/Ticket.Template.tsx
 
+**Code**
+
+```ts
+<Field.Text
+  label={l("ticket.title")}
+  value={ticketForm.title}
+  onChange={st.do.setTitleOnTicket}
+/>
+```
+
 - store-return — no-return-in-store-action — A Value Returned From A Store Action — Every store method is dispatched through `st.do.<action>()`, which is typed `void`. The returned value reaches no call site. — Write the value into state with `this.set({ ... })`. A bare `return;` guard stays legal.
 
   - apps/myapp/lib/ticket/ticket.store.ts
+
+**Code**
+
+```ts
+async openTicket(ticketId: string) {
+  const ticket = await fetch.openTicket(ticketId);
+  this.set({ ticket });
+}
+```
 
 - init-fetch — no-init-fetch-in-client — A Hydration Call Made From The Client — `fetch.init<Model><Suffix>` builds the snapshot `Load.Units` seeds the store from. Called after hydration, it costs two extra round trips for a shell the browser already painted. — Start it in the route, where it resolves before the first byte, and hand the promise to the Zone as `init`. To reload from the client, call `st.do.init<Model><Suffix>()`.
 
   - Before, the Zone loads the list on mount: — apps/myapp/lib/ticket/Ticket.Zone.tsx
 
+**Code**
+
+```ts
+"use client";
+
+export const Card = ({ projectId }: CardProps) => {
+  const [init, setInit] = useState<ClientInit<"ticket", cnst.LightTicket>>();
+  useEffect(() => {
+    void fetch.initTicketInProject(projectId).then(setInit);
+  }, []);
+  return init ? (
+    <Load.Units
+      init={init}
+      renderItem={(ticket) => <Ticket.Unit.Card ticket={ticket} />}
+    />
+  ) : null;
+};
+```
+
   - After, the route starts the load and hands the promise down: — apps/myapp/page/project/[projectId]/_index.tsx
+
+**Code**
+
+```ts
+export default page()
+  .param("projectId", ID)
+  .render(({ projectId }) => {
+    const { ticketInitInProject } = fetch.initTicketInProject(projectId);
+    return <Ticket.Zone.Card init={ticketInitInProject} />;
+  });
+```
 
   - The Zone only renders what it is handed: — apps/myapp/lib/ticket/Ticket.Zone.tsx
 
+**Code**
+
+```ts
+"use client";
+
+export const Card = ({ init }: CardProps) => {
+  return (
+    <Load.Units
+      init={init}
+      renderItem={(ticket) => <Ticket.Unit.Card ticket={ticket} />}
+    />
+  );
+};
+```
+
 - private-methods — no-js-private-class-method — #private In One Of Four Suffixes — The framework merges `constant`, `document`, `service` and `store` classes by copying methods onto another class. A copied method that calls a `#` member throws. — Use a TypeScript `private` method without an underscore, since a service runs `_preCreate`-style names as hooks. `akan verify` renames each `#method` and its calls. Everywhere else, `srvkit/` included, `#private` stays the house style.
 
-Every Rule That Breaks The Build
+**Code**
+
+```ts
+private async syncStock() {
+  return await this.ticketModel.syncStock();
+}
+async refreshStock() {
+  return await this.syncStock();
+}
+```
+
+Why:
+
+Fix:
+
+### Every Rule That Breaks The Build
 
 Thirty-five are `akan/*` rules written for Akan, each an error unless its row names a warning, which prints without failing the build. The rest come with `bun lint`. Each Akan rule looks only at its scope, so a plain package under `pkgs/` never trips the module rules.
 
 Colour vocabulary
 
 All seven look at every `.ts` and `.tsx` file in `apps/` and `libs/`, except tests.
+
+Rule
 
 - no-raw-palette-class: Raw palette classes such as `bg-blue-500` compile to no CSS. Use a token such as `bg-primary`.
 
@@ -215,9 +240,65 @@ Token to use
 
 Errors, logs and comments
 
+Scope:
+
+`apps/**` `libs/**`, except tests, `*.constant.ts`, `common/**`, `env/**`, a root `native/`, `script/migration/**`
+
+A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key.
+
+the same files as `no-throw-raw-error` — a warning
+
+An `Error` built to reject, return or store loses the key and status the same way.
+
+`logger.log()`, a level `Logger` does not have. Write `.info()`.
+
+`ui/` `webkit/` `common/` `page/`, `*.constant.ts` `*.store.ts`, module components
+
+A `//!` or `/*!` comment survives minification and ships. Use `// FIXME:` instead.
+
+`apps/**` `libs/**`, except tests
+
+An `app://` page on iOS, macOS and Linux keeps no cookies, so `document.cookie` reads empty in the app. Use `getCookie` / `setCookie` / `removeCookie` from `akanjs/client`.
+
+`localStorage` / `sessionStorage` bypass the store akanjs picks per platform and throw during SSR. Use `storage` from `akanjs/client`, or `secretStorage` for credentials.
+
+`apps/**` `libs/**` outside `webkit/`, except tests — a warning
+
+`navigator.share`, `navigator.serviceWorker`, `Notification.*`, `navigator.geolocation` and `navigator.vibrate` are missing in some app WebViews. Keep them in a `webkit/` hook that branches on `isNativeApp()`.
+
 **`//!` stays legal on the server.** Server files, `srvkit/` and CLI code never reach a browser.
 
 Stores, forms and module files
+
+`st.do.<action>()` is typed `void`. Write the value into state with `this.set({ ... })`.
+
+every `.tsx` in `apps/` `libs/`
+
+An arrow that only forwards to a form setter. Pass `st.do.setXOnY` by reference.
+
+An `st` hook that a render can skip. Read each into its own `const` at the top of the component, then combine.
+
+`"use client"` files and `*.store.ts`
+
+`fetch.init<Model><Suffix>` or `fetch.get<Model>Init<Suffix>` on the client. Load it in the route.
+
+`apps/` `libs/`, tests aside
+
+A list limit above 500, such as `fetch.xListInY(0, 10000)`; the server silently stops at 500. Page or aggregate.
+
+A `cnst` model as a prop type of an always-client file. Take an id instead.
+
+An endpoint that reuses a generated CRUD name, such as `create<Model>` or `view<Model>`.
+
+`*.signal.ts` — a warning
+
+An endpoint or slice `init()` with no `guards` or `guards: []`, which refuses every caller, and a slice with no `guards` or no `root`, which leaves its root list unmounted. Write `guards: [Public]` when anonymous access is the intent.
+
+`{{name}}` in an `.error()` or `.translate()` entry is never filled in and shows as typed. Write `{name}`.
+
+A `#private` method. Use a TypeScript `private method()`; `akan verify` renames it.
+
+A `static` on `XObject` or `LightX`, which never reaches the full model. Declare it on `XInput`, `X` or `XInsight`.
 
 **Two rules check hooks.** `react-hooks/rules-of-hooks` checks plain hooks like `useState` and `useEffect` on the same files, after an early `return` too. It cannot see the `st` hooks, whose names do not start with `use`, so `no-conditional-st-hook` checks those: `st.use.*`, `st.slice.<x>.use.*`, `st.sel`, `st.ref`, `st.tool(…).exec()` / `.card()`, `st.useState(…).init()` and `st.expose(…).value()`.
 
@@ -229,7 +310,31 @@ Server components
 
 Pages, `Unit` and `View` are always server components. These rules keep client code out of them.
 
+A React hook or `st` imported into a server component. Move the interaction out.
+
+`"use client"` on a file that is always a server component. Split the interaction out.
+
+A function passed as a prop from a server component. Only `loader`, `render` and `of` take one.
+
+An async `ui/` component breaks under a client parent. Await in the page instead.
+
 Imports
+
+module files, `page/**`, barrels
+
+An `@apps`/`@libs` path past `<name>/<entry>`, `../../` in a module file, or `../` in its `.tsx`.
+
+A third-party package. Re-export it through a lib's `common/`, `webkit/` or `ui/` first.
+
+A third-party package, as in a module file, but `node:*` and `bun:*` pass.
+
+A value import of `Err` from `akanjs/common`, whose keys are unchecked. Import it from `dict` or a client entry.
+
+`ui/` `webkit/` `page/` `common/`, `*.store.ts` `*.constant.ts`, every `.tsx`
+
+A `*.document`/`*.dictionary`/`*.service`/`*.signal` file, `srvkit/` or a server entry, re-exports included.
+
+Imports or re-exports a `*.store`, a module component, `ui/`, `webkit/`, a client entry or a client barrel.
 
 **`import type` is always allowed.** It is erased before bundling. A mixed value-and-type import is not exempt.
 
@@ -257,7 +362,9 @@ These apply to every file. The two that are off are off on purpose.
 
 - react-hooks/exhaustive-deps — `off` — Off on purpose: the short dependency arrays in this workspace are deliberate.
 
-What akan verify Refuses
+Level:
+
+### What akan verify Refuses
 
 Beside the lint rules, a scan reads the code of each app and library for how long a file is and where its writes start. These fail `akan verify`, most of them `akan lint` too, and no comment turns them off. Each message names the `akan workflow plan` that makes the split, where there is one.
 
@@ -289,7 +396,7 @@ Write instead
 
 - `akan.server.start` — A server that would not start: two indexes of one name, a cycle of services, a module no one mounts. — The change its message asks for, in the file it names.
 
-Suppressing A Rule
+### Suppressing A Rule
 
 Sometimes a fixed colour is right: an OS-chrome mockup, a data-visualization scale, a vendor's brand. Suppress that one spot, and always write the reason.
 
@@ -307,13 +414,26 @@ Form
 
 The JSX form looks like this in a real component:
 
+**apps/myapp/ui/BrowserChrome.tsx**
+
+```ts
+export const TrafficLights = () => {
+  return (
+    <div className="flex gap-2">
+      {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light colour, not a theme token */}
+      <div className="size-3 rounded-full bg-[#ff5f57]" />
+    </div>
+  );
+};
+```
+
 **Every suppression carries a reason.** There is no bare disable block anywhere in this workspace.
 
 **Keep the scope small.** Use the file-level form only when every hit in the file has the same reason, like a data-viz palette file.
 
 **The comment covers exactly one line.** Put it right above the line the diagnostic names, not above the statement that line belongs to. An id without its `akan/` prefix is accepted and does **nothing**: the rule still fires.
 
-Commands And Configuration
+### Commands And Configuration
 
 `akan lint` formats and lints one app, lib or package. `bun lint` only reports:
 
@@ -348,137 +468,6 @@ Where the configuration lives
 - bunfig.toml: Its `[fmt]` table holds the formatter settings: 120 columns, and `ignorePatterns` for the files left as written.
 
 **A workspace from before 4.0 ran Biome.** After `akan update`, run `akan repair lint` once, then `bun fmt --no-script`. Upgrade from 3.5 to 4.0 has each step and what to check by hand.
-
-## Code Examples
-
-### Code
-
-```ts
-export const StatusBadge = ({ label }: StatusBadgeProps) => {
-  return (
-    <span
-      className="rounded bg-blue-500 px-2 text-white" // [!code --]
-      style={{ borderColor: "#e5e7eb" }} // [!code --]
-      className="rounded border border-border bg-primary px-2 text-primary-foreground" // [!code ++]
-    >
-      {label}
-    </span>
-  );
-};
-```
-
-### Code
-
-```ts
-import { Err } from "../dict"; // [!code ++]
-
-async openTicket(ticketId: string) {
-  const ticket = await this.getTicket(ticketId);
-  if (ticket.status !== "active") throw new Error("ticket is not active"); // [!code --]
-  if (ticket.status !== "active") throw new Err("ticket.error.notActive"); // [!code ++]
-  return await ticket.open().save();
-}
-```
-
-### Code
-
-```ts
-.error({
-    notActive: ["The ticket is not active", "티켓이 활성 상태가 아니다."], // [!code ++]
-  })
-```
-
-### Code
-
-```ts
-<Field.Text
-  label={l("ticket.title")}
-  value={ticketForm.title}
-  onChange={(v) => st.do.setTitleOnTicket(v)} // [!code --]
-  onChange={st.do.setTitleOnTicket} // [!code ++]
-/>
-```
-
-### Code
-
-```ts
-async openTicket(ticketId: string) {
-  const ticket = await fetch.openTicket(ticketId);
-  return ticket; // [!code --]
-  this.set({ ticket }); // [!code ++]
-}
-```
-
-### Code
-
-```ts
-"use client";
-
-export const Card = ({ projectId }: CardProps) => {
-  const [init, setInit] = useState<ClientInit<"ticket", cnst.LightTicket>>();
-  useEffect(() => {
-    void fetch.initTicketInProject(projectId).then(setInit); // [!code highlight]
-  }, []);
-  return init ? (
-    <Load.Units
-      init={init}
-      renderItem={(ticket) => <Ticket.Unit.Card ticket={ticket} />}
-    />
-  ) : null;
-};
-```
-
-### Code
-
-```ts
-export default page()
-  .param("projectId", ID)
-  .render(({ projectId }) => {
-    const { ticketInitInProject } = fetch.initTicketInProject(projectId);
-    return <Ticket.Zone.Card init={ticketInitInProject} />;
-  });
-```
-
-### Code
-
-```ts
-"use client";
-
-export const Card = ({ init }: CardProps) => {
-  return (
-    <Load.Units
-      init={init}
-      renderItem={(ticket) => <Ticket.Unit.Card ticket={ticket} />}
-    />
-  );
-};
-```
-
-### Code
-
-```ts
-async #syncStock() { // [!code --]
-private async syncStock() { // [!code ++]
-  return await this.ticketModel.syncStock();
-}
-async refreshStock() {
-  return await this.#syncStock(); // [!code --]
-  return await this.syncStock(); // [!code ++]
-}
-```
-
-### apps/myapp/ui/BrowserChrome.tsx
-
-```ts
-export const TrafficLights = () => {
-  return (
-    <div className="flex gap-2">
-      {/* eslint-disable-next-line akan/no-arbitrary-color -- macOS traffic-light colour, not a theme token */}
-      <div className="size-3 rounded-full bg-[#ff5f57]" />
-    </div>
-  );
-};
-```
 
 ## Agent Notes
 

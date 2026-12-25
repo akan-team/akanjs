@@ -12,9 +12,7 @@
 
 ## Content
 
-Forms
-
-Forms UI
+### Forms UI
 
 The form controls in `akanjs/ui`. A model form keeps its state in the store's `<model>Form`, a generated setter writes one field, and a control only shows the current value and hands back the next one.
 
@@ -82,6 +80,48 @@ Related pages
 
 - Field: The form-field namespace a module Template is written in. `<Field>` itself is a section wrapper with a label row; every member is one labelled control. The members differ mainly in the shape of `value`.
 
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx**
+
+```ts
+"use client";
+import { cnst, st, usePage } from "@apps/koyo/client";
+import { Field, Layout } from "akanjs/ui";
+
+interface GeneralProps {
+  className?: string;
+}
+export const General = ({ className }: GeneralProps) => {
+  const { l } = usePage();
+  const icecreamOrderForm = st.use.icecreamOrderForm();
+  return (
+    <Layout.Template className={className}>
+      <Field.Text
+        label={l("icecreamOrder.name")}
+        value={icecreamOrderForm.name}
+        onChange={st.do.setNameOnIcecreamOrder}
+      />
+      <Field.ToggleSelect
+        label={l("icecreamOrder.size")}
+        items={cnst.IcecreamOrderSize}
+        value={icecreamOrderForm.size}
+        onChange={st.do.setSizeOnIcecreamOrder}
+      />
+      <Field.Number
+        label={l("icecreamOrder.price")}
+        unit="KRW"
+        value={icecreamOrderForm.price}
+        onChange={st.do.setPriceOnIcecreamOrder}
+      />
+      <Field.Tags
+        label={l("icecreamOrder.toppings")}
+        value={icecreamOrderForm.toppings}
+        onChange={st.do.setToppingsOnIcecreamOrder}
+      />
+    </Layout.Template>
+  );
+};
+```
+
   - Field ({ label?, desc?, nullable?, className?, containerClassName?, labelClassName?, children? }): Section wrapper: draws the label row, then stacks its children in a `gap-4` column.
 
   - Field.Label ({ label, desc?, unit?, nullable?, mode? }): The label row: capitalizes a string label, tooltips `desc`, adds `(optional)` when `nullable`.
@@ -144,6 +184,32 @@ Related pages
 
 - Input: Controlled inputs without the label row, for a search box, a filter bar or an inline cell editor. Each member is its own override slot: `Input`, `InputTextArea`, `InputPassword`, `InputEmail`, `InputNumber` and `InputCheckbox` can be re-skinned separately.
 
+**apps/koyo/ui/Search.tsx**
+
+```ts
+"use client";
+import { usePage } from "@apps/koyo/client";
+import { Input } from "akanjs/ui";
+
+interface SearchProps {
+  query: string;
+  onChangeQuery: (query: string) => void;
+  onSearch: (query: string) => void;
+}
+export const Search = ({ query, onChangeQuery, onSearch }: SearchProps) => {
+  const { l } = usePage();
+  return (
+    <Input
+      value={query}
+      onChange={onChangeQuery}
+      onPressEnter={onSearch}
+      placeholder={l.trans({ en: "Search", ko: "검색" })}
+      inputStyleType="underline"
+    />
+  );
+};
+```
+
   - value (string): The current text. The input keeps no copy of its own.
 
   - onChange ((value, event?) => void): Receives the next string.
@@ -169,6 +235,35 @@ Related pages
   - **Native attributes pass through.** `placeholder`, `maxLength`, `autoFocus` and the rest reach the `<input>` unchanged.
 
 - Select: A controlled dropdown for plain values, `{ label, value }` pairs or an `enumOf(...)` class, with single, multiple and searchable modes. The option list portals to `document.body` at the field's width, so a scrolling modal or a table never clips it.
+
+**apps/koyo/ui/StatusFilter.tsx**
+
+```ts
+"use client";
+import { usePage } from "@apps/koyo/client";
+import { Select } from "akanjs/ui";
+
+type Status = "ready" | "done";
+
+interface StatusFilterProps {
+  status: Status;
+  onChange: (status: Status) => void;
+}
+export const StatusFilter = ({ status, onChange }: StatusFilterProps) => {
+  const { l } = usePage();
+  return (
+    <Select
+      label={l.trans({ en: "Status", ko: "상태" })}
+      value={status}
+      options={[
+        { label: l.trans({ en: "Ready", ko: "대기" }), value: "ready" },
+        { label: l.trans({ en: "Done", ko: "완료" }), value: "done" },
+      ]}
+      onChange={onChange}
+    />
+  );
+};
+```
 
   - value (T | T[]): The selected value; an array when `multiple` is on.
 
@@ -198,6 +293,21 @@ Related pages
 
 - Switch: A boolean drawn as `<button role="switch">`, so focus and Space/Enter toggling come from the browser. Pass `checked` to control it, or `defaultChecked` to let it keep its own state. For a model field with a label row, use `Field.Switch`.
 
+**apps/koyo/ui/NotifyToggle.tsx**
+
+```ts
+"use client";
+import { st } from "@apps/koyo/client";
+import { Switch } from "akanjs/ui";
+
+export const NotifyToggle = () => {
+  const notify = st.use.notify();
+  return (
+    <Switch checked={notify} onChange={st.do.setNotify} variant="accent" />
+  );
+};
+```
+
   - checked (boolean): Controlled state. Leave it out and the switch keeps its own.
 
   - defaultChecked (boolean, default false): The starting position when uncontrolled.
@@ -214,195 +324,7 @@ Related pages
 
 - Radio: One choice from a `role="radiogroup"` of `role="radio"` buttons; arrow keys move the focus and the choice together. Each child carries its own `value`, and the group matches on it. A numeric `value` counts as an index only when no child owns it.
 
-  - value (string | number | null): The selected child's `value`, or a position when no child declares one.
-
-  - onChange ((value, idx) => void): Receives the chosen child's `value` and its index. Arrow keys call it too.
-
-  - disabled (boolean): Disables every option.
-
-  - children (ReactNode | ReactElement[]): The options, usually `Radio.Item`s. The group draws the dot and the row around each.
-
-  - Radio.Item ({ value, children, className?, checked?, onChange? }): One option's body. It has its own override slot, `RadioItem`, apart from the group's.
-
-  - **No agent tool.** For a model field, use `Field.ToggleSelect`, which publishes one.
-
-- ToggleSelect: A choice as a row of pressed buttons instead of a dropdown, for a few short options. `ToggleSelect` picks one and `ToggleSelect.Multi` picks many. `nullable` and `validate` are required: a button row has no empty state to fall back on, so the call site decides both.
-
-  - items (string[] | number[] | { label, value, disabled? }[]): The cells. `Field.ToggleSelect` also takes an `enumOf(...)` and translates each value.
-
-  - value (I): The selected value.
-
-  - nullable (boolean): Required. Whether the choice can be cleared; pressing the selected cell then calls `onClear`.
-
-  - validate ((value) => boolean | string): Required. Returns `true`, or the message to show under the row.
-
-  - onChange / onClear ((value, idx) => void / () => void): The pick and the clear. `onClear` fires only in the `nullable` form.
-
-  - disabled (boolean): Disables every cell. An item's own `disabled` disables just that cell.
-
-  - renderItem ((item, { selected, disabled, onToggle }) => ReactNode): Draws one cell. `onToggle` is the cell's own action; put it on whatever the cell renders.
-
-  - ToggleSelect.Multi ({ items, value: string[] | number[], nullable, validate, onChange }): The many-choice form, with its own override slot, `ToggleSelectMulti`.
-
-  - **No agent tool.** For a model field, use `Field.ToggleSelect` / `Field.MultiToggleSelect`: they add the label row and publish the setter.
-
-- DatePicker: A date on the browser's own `<input type="date">`, so the calendar, locale and touch keyboard are the platform's. A native field cannot grey out single days, so a date that `disabledDate` rejects, or one typed outside `min` and `max`, is refused with a warning toast.
-
-  - value (Dayjs | null): The current value.
-
-  - onChange ((value: Dayjs | null) => void): Receives the next value, `null` once the field is emptied.
-
-  - showTime (boolean): Switches the native input to `datetime-local`.
-
-  - min / max (Dayjs | null): The earliest and latest values, picked or typed.
-
-  - disabledDate ((date: Dayjs) => boolean | null | undefined): Returns `true` for a date to refuse. It is checked on pick, not greyed out.
-
-  - defaultValue (Dayjs): Sent through `onChange` once, when the picker first has it and holds no date.
-
-  - DatePicker.RangePicker ({ value: [Dayjs | null, Dayjs | null], onChange, showTime?, disabledDate? }): Both ends as one tuple; an empty other end is filled with now. Slot `DatePickerRangePicker`.
-
-  - DatePicker.TimePicker ({ value: Dayjs | null, onChange, disabled?, disabledDate? }): The time alone, kept on the day `value` already holds. Slot `DatePickerTimePicker`.
-
-  - **No agent tool.** For a model field, use `Field.Date` / `Field.DateRange`: they draw their own native input with a label row and publish the setter.
-
-- Button: The one button primitive. A synchronous `onClick` renders a plain button; returning a promise puts the same button through loading, success or error, and blocks repeat clicks meanwhile. There is no separate async button to choose.
-
-  - onClick ((event, { onError }) => Promise<Result> | Result): Optional. A returned promise turns on the async states; anything else keeps it plain.
-
-  - onSuccess ((result) => void): Called with the result after a 0.7 s success check, unless the person has moved to another page.
-
-  - loadingMode ("hold" | "replace", default "hold"): The box never resizes: `hold` overlays a spinner, `replace` cross-fades to a labelled one.
-
-  - showError (boolean, default true): Shows the `onError` message under the button. Off, nothing shows it; toast it yourself.
-
-  - variant / size / shape / outline (ButtonVariants, default "primary" / "md" / "default"): The `buttonRecipe` look: color, size, corner shape and the outline flag.
-
-  - type ("button" | "submit" | "reset", default "button"): The native type. It defaults to `button`, so a click never submits a surrounding form.
-
-  - disabled (boolean): Native prop. The button is also disabled while loading and during the success check.
-
-  - **Fail without throwing.** Call `onError("<dictionary key>")`: the success check is skipped and the key shows translated under the button.
-
-  - **A rejected promise resets quietly.** The button returns to idle without a check; the store action or fetch that threw has already shown the error.
-
-  - **Two ways to re-skin.** The override slot `Button` replaces the whole component; the recipe slot `recipes.button` swaps only its look.
-
-## Code Examples
-
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx
-
-```ts
-"use client";
-import { cnst, st, usePage } from "@apps/koyo/client";
-import { Field, Layout } from "akanjs/ui";
-
-interface GeneralProps {
-  className?: string;
-}
-export const General = ({ className }: GeneralProps) => {
-  const { l } = usePage();
-  const icecreamOrderForm = st.use.icecreamOrderForm();
-  return (
-    <Layout.Template className={className}>
-      <Field.Text
-        label={l("icecreamOrder.name")}
-        value={icecreamOrderForm.name}
-        onChange={st.do.setNameOnIcecreamOrder}
-      />
-      <Field.ToggleSelect
-        label={l("icecreamOrder.size")}
-        items={cnst.IcecreamOrderSize}
-        value={icecreamOrderForm.size}
-        onChange={st.do.setSizeOnIcecreamOrder}
-      />
-      <Field.Number
-        label={l("icecreamOrder.price")}
-        unit="KRW"
-        value={icecreamOrderForm.price}
-        onChange={st.do.setPriceOnIcecreamOrder}
-      />
-      <Field.Tags
-        label={l("icecreamOrder.toppings")}
-        value={icecreamOrderForm.toppings}
-        onChange={st.do.setToppingsOnIcecreamOrder}
-      />
-    </Layout.Template>
-  );
-};
-```
-
-### apps/koyo/ui/Search.tsx
-
-```ts
-"use client";
-import { usePage } from "@apps/koyo/client";
-import { Input } from "akanjs/ui";
-
-interface SearchProps {
-  query: string;
-  onChangeQuery: (query: string) => void;
-  onSearch: (query: string) => void;
-}
-export const Search = ({ query, onChangeQuery, onSearch }: SearchProps) => {
-  const { l } = usePage();
-  return (
-    <Input
-      value={query}
-      onChange={onChangeQuery}
-      onPressEnter={onSearch}
-      placeholder={l.trans({ en: "Search", ko: "검색" })}
-      inputStyleType="underline"
-    />
-  );
-};
-```
-
-### apps/koyo/ui/StatusFilter.tsx
-
-```ts
-"use client";
-import { usePage } from "@apps/koyo/client";
-import { Select } from "akanjs/ui";
-
-type Status = "ready" | "done";
-
-interface StatusFilterProps {
-  status: Status;
-  onChange: (status: Status) => void;
-}
-export const StatusFilter = ({ status, onChange }: StatusFilterProps) => {
-  const { l } = usePage();
-  return (
-    <Select
-      label={l.trans({ en: "Status", ko: "상태" })}
-      value={status}
-      options={[
-        { label: l.trans({ en: "Ready", ko: "대기" }), value: "ready" },
-        { label: l.trans({ en: "Done", ko: "완료" }), value: "done" },
-      ]}
-      onChange={onChange}
-    />
-  );
-};
-```
-
-### apps/koyo/ui/NotifyToggle.tsx
-
-```ts
-"use client";
-import { st } from "@apps/koyo/client";
-import { Switch } from "akanjs/ui";
-
-export const NotifyToggle = () => {
-  const notify = st.use.notify();
-  return (
-    <Switch checked={notify} onChange={st.do.setNotify} variant="accent" />
-  );
-};
-```
-
-### apps/koyo/ui/PlanPicker.tsx
+**apps/koyo/ui/PlanPicker.tsx**
 
 ```ts
 "use client";
@@ -428,7 +350,21 @@ export const PlanPicker = ({ plan, onChange }: PlanPickerProps) => {
 };
 ```
 
-### apps/koyo/ui/SizePicker.tsx
+  - value (string | number | null): The selected child's `value`, or a position when no child declares one.
+
+  - onChange ((value, idx) => void): Receives the chosen child's `value` and its index. Arrow keys call it too.
+
+  - disabled (boolean): Disables every option.
+
+  - children (ReactNode | ReactElement[]): The options, usually `Radio.Item`s. The group draws the dot and the row around each.
+
+  - Radio.Item ({ value, children, className?, checked?, onChange? }): One option's body. It has its own override slot, `RadioItem`, apart from the group's.
+
+  - **No agent tool.** For a model field, use `Field.ToggleSelect`, which publishes one.
+
+- ToggleSelect: A choice as a row of pressed buttons instead of a dropdown, for a few short options. `ToggleSelect` picks one and `ToggleSelect.Multi` picks many. `nullable` and `validate` are required: a button row has no empty state to fall back on, so the call site decides both.
+
+**apps/koyo/ui/SizePicker.tsx**
 
 ```ts
 "use client";
@@ -451,7 +387,27 @@ export const SizePicker = ({ size, onChange }: SizePickerProps) => {
 };
 ```
 
-### apps/koyo/ui/PeriodFilter.tsx
+  - items (string[] | number[] | { label, value, disabled? }[]): The cells. `Field.ToggleSelect` also takes an `enumOf(...)` and translates each value.
+
+  - value (I): The selected value.
+
+  - nullable (boolean): Required. Whether the choice can be cleared; pressing the selected cell then calls `onClear`.
+
+  - validate ((value) => boolean | string): Required. Returns `true`, or the message to show under the row.
+
+  - onChange / onClear ((value, idx) => void / () => void): The pick and the clear. `onClear` fires only in the `nullable` form.
+
+  - disabled (boolean): Disables every cell. An item's own `disabled` disables just that cell.
+
+  - renderItem ((item, { selected, disabled, onToggle }) => ReactNode): Draws one cell. `onToggle` is the cell's own action; put it on whatever the cell renders.
+
+  - ToggleSelect.Multi ({ items, value: string[] | number[], nullable, validate, onChange }): The many-choice form, with its own override slot, `ToggleSelectMulti`.
+
+  - **No agent tool.** For a model field, use `Field.ToggleSelect` / `Field.MultiToggleSelect`: they add the label row and publish the setter.
+
+- DatePicker: A date on the browser's own `<input type="date">`, so the calendar, locale and touch keyboard are the platform's. A native field cannot grey out single days, so a date that `disabledDate` rejects, or one typed outside `min` and `max`, is refused with a warning toast.
+
+**apps/koyo/ui/PeriodFilter.tsx**
 
 ```ts
 "use client";
@@ -469,7 +425,27 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
 };
 ```
 
-### apps/koyo/ui/Actions.tsx
+  - value (Dayjs | null): The current value.
+
+  - onChange ((value: Dayjs | null) => void): Receives the next value, `null` once the field is emptied.
+
+  - showTime (boolean): Switches the native input to `datetime-local`.
+
+  - min / max (Dayjs | null): The earliest and latest values, picked or typed.
+
+  - disabledDate ((date: Dayjs) => boolean | null | undefined): Returns `true` for a date to refuse. It is checked on pick, not greyed out.
+
+  - defaultValue (Dayjs): Sent through `onChange` once, when the picker first has it and holds no date.
+
+  - DatePicker.RangePicker ({ value: [Dayjs | null, Dayjs | null], onChange, showTime?, disabledDate? }): Both ends as one tuple; an empty other end is filled with now. Slot `DatePickerRangePicker`.
+
+  - DatePicker.TimePicker ({ value: Dayjs | null, onChange, disabled?, disabledDate? }): The time alone, kept on the day `value` already holds. Slot `DatePickerTimePicker`.
+
+  - **No agent tool.** For a model field, use `Field.Date` / `Field.DateRange`: they draw their own native input with a label row and publish the setter.
+
+- Button: The one button primitive. A synchronous `onClick` renders a plain button; returning a promise puts the same button through loading, success or error, and blocks repeat clicks meanwhile. There is no separate async button to choose.
+
+**apps/koyo/ui/Actions.tsx**
 
 ```ts
 "use client";
@@ -500,6 +476,26 @@ export const Actions = ({ onClose, onSave }: ActionsProps) => {
   );
 };
 ```
+
+  - onClick ((event, { onError }) => Promise<Result> | Result): Optional. A returned promise turns on the async states; anything else keeps it plain.
+
+  - onSuccess ((result) => void): Called with the result after a 0.7 s success check, unless the person has moved to another page.
+
+  - loadingMode ("hold" | "replace", default "hold"): The box never resizes: `hold` overlays a spinner, `replace` cross-fades to a labelled one.
+
+  - showError (boolean, default true): Shows the `onError` message under the button. Off, nothing shows it; toast it yourself.
+
+  - variant / size / shape / outline (ButtonVariants, default "primary" / "md" / "default"): The `buttonRecipe` look: color, size, corner shape and the outline flag.
+
+  - type ("button" | "submit" | "reset", default "button"): The native type. It defaults to `button`, so a click never submits a surrounding form.
+
+  - disabled (boolean): Native prop. The button is also disabled while loading and during the success check.
+
+  - **Fail without throwing.** Call `onError("<dictionary key>")`: the success check is skipped and the key shows translated under the button.
+
+  - **A rejected promise resets quietly.** The button returns to idle without a check; the store action or fetch that threw has already shown the error.
+
+  - **Two ways to re-skin.** The override slot `Button` replaces the whole component; the recipe slot `recipes.button` swaps only its look.
 
 ## Agent Notes
 

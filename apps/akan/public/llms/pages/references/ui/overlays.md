@@ -12,9 +12,7 @@
 
 ## Content
 
-Overlays
-
-Overlays UI
+### Overlays UI
 
 The overlay components in `akanjs/ui`: modal windows, confirmations, bottom sheets, menus, hints and a copy action. Start with `Modal`, and compose the headless `Dialog` only when you need your own layout.
 
@@ -86,6 +84,33 @@ Related pages
 
 - Modal: A centred window with title, body and footer slots, built on the headless `Dialog`. Reach for it first; compose `Dialog` only when you need a layout of your own.
 
+**Modal**
+
+```ts
+"use client";
+import { usePage } from "@apps/koyo/client";
+import { Modal } from "akanjs/ui";
+import type { ReactNode } from "react";
+
+interface ReceiptProps {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}
+export const Receipt = ({ open, onClose, children }: ReceiptProps) => {
+  const { l } = usePage();
+  return (
+    <Modal
+      open={open}
+      onCancel={onClose}
+      title={l.trans({ en: "Receipt", ko: "영수증" })}
+    >
+      {children}
+    </Modal>
+  );
+};
+```
+
   - open (boolean): Controlled open state: once `true`, the modal stays until you pass `false`. Optional with `trigger`.
 
   - onCancel (() => void): Called on the close button, a backdrop click or Escape. Leave `open` as it is to refuse, as while saving.
@@ -116,178 +141,7 @@ Related pages
 
 - Dialog: The headless compound parts that `Modal` is built from. Compose them when `Modal`'s fixed layout does not fit, or when the in-page agent should be able to open and close the dialog.
 
-  - Dialog ({ open?, defaultOpen? = false, namespace?, className? }): The root that holds the open state. `open` is followed whenever it changes.
-
-  - namespace (string): Names the dialog for the in-page agent. Without it, the dialog publishes no tool.
-
-  - Dialog.Trigger ({ className?, children }): Opens the dialog when anything inside it is clicked.
-
-  - Dialog.Modal ({ onCancel?, confirmClose?, closeButton?, presentation?, placement?, className?, bodyClassName? }): The window `Modal` draws, dialog or sheet. Escape, a backdrop click and the corner button close it.
-
-  - data-leaving (attribute): On `Dialog.Modal` and its backdrop while it closes, so a `data-leaving:` class styles the exit.
-
-  - Dialog.Title / Dialog.Action ({ children }): Draw nothing where written; they hand their children to the header and footer rows.
-
-  - Dialog.Content ({ className?, children }): The body, a full-width block.
-
-  - **A namespace publishes three names.** `namespace="share"` gives the agent `openDialogInShare`, `closeDialogInShare` and the `dialogInShare` state. Two dialogs on one screen need different names.
-
-  - **The agent closes it the way a person does.** Its close goes through the window's own dismissal, so `confirmClose` and `onCancel` still run. `Modal` takes no `namespace`, so it publishes nothing.
-
-- Popconfirm: A small OK/cancel popover that stands in front of a destructive or irreversible action. Wrap the trigger in it and pass the action as `onConfirm`.
-
-  - title (ReactNode): The question, in bold.
-
-  - description (ReactNode): Optional detail under the title.
-
-  - onConfirm (() => void): Called when the user presses OK. The popover closes first.
-
-  - okText / cancelText (ReactNode): Button labels. The defaults are the `base.ok` and `base.cancel` dictionary entries.
-
-  - okButtonProps / cancelButtonProps (ButtonHTMLAttributes & { loading? }): Attributes spread onto the two default buttons.
-
-  - icon (ReactNode | false): The mark beside the message, a warning icon by default. `false` draws none.
-
-  - actions (ReactNode): Replaces the whole footer. The replacement owns both the confirm and the dismiss.
-
-  - triggerClassName / decoClassName (string): Classes for the trigger wrapper and for the pointer. `decoClassName` also takes over its position.
-
-  - **Never clipped.** The popover portals to `document.body` and sits under the trigger's end edge. With no room below it flips above, and the pointer follows.
-
-  - **The scrim takes the outside click.** Clicking outside, or Escape, only cancels the popover. A `Dropdown` or modal that opened it stays open.
-
-  - **Removing a model record?** `Model.RemoveWrapper` already draws this popover and publishes the removal as an agent tool.
-
-- Dropdown: A compact action menu under a trigger button. It is the usual home for row actions, comment menus and other context actions in a list.
-
-  - value (ReactNode): Content of the default trigger, a ghost button.
-
-  - trigger (ReactNode): Your own trigger instead of the button. It is cloned, so it must forward className, onClick, aria-*.
-
-  - content (ReactNode): The menu rows. They render inside a `<ul>`, so write `<li>` items.
-
-  - align ("start" | "end" = "end"): The trigger edge the menu lines up with. A `left-0` class cannot change it.
-
-  - namespace (string): Names the menu for the in-page agent. Without it, the menu publishes no tool.
-
-  - className / buttonClassName / dropdownClassName (string): Classes for the wrapper, the trigger button and the menu panel.
-
-  - data-dropdown-keep-open (attribute): Put on a row with its own interaction, such as a switch, so clicking it keeps the menu open.
-
-  - **Never clipped.** The menu portals to `document.body` and is placed against its trigger, so a modal, a scrolling modal body or a table's scroll container cannot cut it off.
-
-  - **A row may open a Modal.** A closed menu is hidden, not unmounted, so the modal survives. Clicks inside an overlay this menu opened are not outside clicks; any other overlay still closes it.
-
-  - **Clicking a row closes the menu,** unless the row carries `data-dropdown-keep-open` (also exported as `DROPDOWN_KEEP_OPEN_ATTR`). A custom `trigger`'s own `onClick` runs first; calling `preventDefault()` there keeps the menu from toggling.
-
-- BottomSheet: The mobile overlay: a panel that slides up from the bottom edge. `type` decides almost everything; like `Modal`, it runs controlled or from its own `trigger`.
-
-  - type ("full" | "half"): Required. `half` is 90% tall with a grab handle; `full` covers the screen with a close row.
-
-  - open / onCancel (boolean / () => void): Controlled state. Left out, the sheet keeps its own and opens from `trigger` or the ref.
-
-  - trigger (ReactNode): Element that opens the sheet.
-
-  - header / handle / close (ReactNode): `header` replaces the whole top row; `handle` and `close` replace only the mark inside it.
-
-  - className / bodyClassName (string): Classes for the sheet surface and for its scrolling body.
-
-  - ref (BottomSheetRef): `{ open, close }`, an imperative handle for opening the sheet without a trigger.
-
-  - **Four ways to close it:** drag a `half` sheet's handle down past a third of its height, tap the backdrop, press Escape, or use a `full` sheet's close row. Each one calls `onCancel` once; mounting never does.
-
-  - **It sits above the page.** The sheet opens over the frame's bars, or inside the modal it was opened from, pads for the safe area and stops the page from scrolling while open.
-
-- Tooltip: A hint that appears on hover or keyboard focus, drawn on the overlay layer. It is for hints only: content that must be read does not belong in a tooltip.
-
-  - content (ReactNode): The hint. Empty, `null` or `undefined` renders `children` alone.
-
-  - children (ReactNode): The trigger the bubble is anchored to.
-
-  - side ("top" | "right" | "bottom" | "left" = "top"): The side the bubble prefers. It flips to the opposite one when this side has no room.
-
-  - variant ("default" | "primary" | "info" = "default"): The bubble's colour. `Field.Label` uses `info` for the help icon beside a field description.
-
-  - className (string): Classes for the bubble.
-
-  - **Not in the page until it opens.** The bubble is drawn on the overlay layer only while shown, so a scrolling list neither clips it nor grows wider for it.
-
-  - **A conditional hint needs no wrapper.** Pass an empty `content` and only the trigger renders. The bubble shows after 300 ms of hover (never on touch) or at once on keyboard focus, and closes on leave, blur or Escape.
-
-  - **Need one that follows the pointer?** `Tooltip` is an override slot: bind your own in `_overrides.tsx` and every existing call site follows.
-
-- Menu: A navigation menu built from data rather than markup: you pass an `items` tree and it draws the rows, the submenus and the active state. `mode` picks a sidebar or a top bar.
-
-  - items ({ key, label, icon?, children?, type? }[]): The tree of `MenuItem`s. A `children` array turns the row into a submenu.
-
-  - mode ("horizontal" | "inline" = "inline"): `inline` for a sidebar. `horizontal` for a top bar, folding what does not fit into a `…` menu.
-
-  - selectedKeys / defaultSelectedKeys (string[]): Selected keys. `selectedKeys` is controlled; `defaultSelectedKeys` sets the start, first key only.
-
-  - onClick ((item: MenuItem) => void): Receives the clicked item. In `inline` mode a row with children only expands.
-
-  - inlineCollapsed (boolean): Hides the labels, leaving only the icons.
-
-  - activeStyle ("bordered" | "active" = "bordered"): How the active row is marked: a bottom border, or a `bg-border` fill.
-
-  - renderItem ((item, active) => ReactNode): Draws one item's body. The row, its click and any submenu stay the framework's.
-
-  - ulClassName / liClassName / labelClassName (string / string / (isActive) => string): The list, each row and each label. `className` reaches the outer wrapper.
-
-  - **`Menu` is not a `Dropdown`.** `Menu` is a navigation structure and `Dropdown` a short-lived action list. They look alike but are not interchangeable: row actions on a list go in a `Dropdown`.
-
-- Portal: Renders `children` into an element the page already has, named by `id`. In a CSR build it is the wiring behind `Layout.Navbar`: a component deep in a route fills the top bar without either one knowing about the other.
-
-  - id (string): The host element's `id`, looked up after the first render: nothing renders before then, on the server included.
-
-  - children (ReactNode): What is rendered into the host.
-
-  - **Fill the frame's slots through their Layout component.** `Layout.Navbar`, `Layout.TopInset`, `Layout.TopLeftAction` and `Layout.BottomInset` pick the right host in a CSR build, and all but `TopLeftAction` reserve the slot's height.
-
-  - **Frame slots are in the first HTML.** On an SSR page the Layout components draw their chrome into the server HTML without a portal, and after hydration that same DOM moves into the slot, so text typed into it before hydration survives. A host of your own is filled only after hydration.
-
-  - **It is not a way out of a clipping parent.** `Modal` already portals to `document.body`, and `Dropdown`, `Popconfirm` and `Select` also place themselves against their trigger.
-
-- Copy: Wraps a trigger so that clicking it copies `text` to the clipboard and shows a success toast.
-
-  - text (string = ""): Text written to the clipboard.
-
-  - copyMessage (string): The success toast. Defaults to "Copied" in the reader's language.
-
-  - children (ReactNode): The trigger. An element keeps its own `onClick`, which runs before the copy.
-
-  - **Works on a plain-http address.** The browser offers no Clipboard API there, so it copies from a hidden text area. A copy that fails shows an error toast instead.
-
-## Code Examples
-
-### Modal
-
-```ts
-"use client";
-import { usePage } from "@apps/koyo/client";
-import { Modal } from "akanjs/ui";
-import type { ReactNode } from "react";
-
-interface ReceiptProps {
-  open: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}
-export const Receipt = ({ open, onClose, children }: ReceiptProps) => {
-  const { l } = usePage();
-  return (
-    <Modal
-      open={open}
-      onCancel={onClose}
-      title={l.trans({ en: "Receipt", ko: "영수증" })}
-    >
-      {children}
-    </Modal>
-  );
-};
-```
-
-### Dialog
+**Dialog**
 
 ```ts
 "use client";
@@ -325,7 +179,27 @@ export const ShareDialog = ({ link, onSend }: ShareDialogProps) => {
 };
 ```
 
-### Popconfirm
+  - Dialog ({ open?, defaultOpen? = false, namespace?, className? }): The root that holds the open state. `open` is followed whenever it changes.
+
+  - namespace (string): Names the dialog for the in-page agent. Without it, the dialog publishes no tool.
+
+  - Dialog.Trigger ({ className?, children }): Opens the dialog when anything inside it is clicked.
+
+  - Dialog.Modal ({ onCancel?, confirmClose?, closeButton?, presentation?, placement?, className?, bodyClassName? }): The window `Modal` draws, dialog or sheet. Escape, a backdrop click and the corner button close it.
+
+  - data-leaving (attribute): On `Dialog.Modal` and its backdrop while it closes, so a `data-leaving:` class styles the exit.
+
+  - Dialog.Title / Dialog.Action ({ children }): Draw nothing where written; they hand their children to the header and footer rows.
+
+  - Dialog.Content ({ className?, children }): The body, a full-width block.
+
+  - **A namespace publishes three names.** `namespace="share"` gives the agent `openDialogInShare`, `closeDialogInShare` and the `dialogInShare` state. Two dialogs on one screen need different names.
+
+  - **The agent closes it the way a person does.** Its close goes through the window's own dismissal, so `confirmClose` and `onCancel` still run. `Modal` takes no `namespace`, so it publishes nothing.
+
+- Popconfirm: A small OK/cancel popover that stands in front of a destructive or irreversible action. Wrap the trigger in it and pass the action as `onConfirm`.
+
+**Popconfirm**
 
 ```ts
 "use client";
@@ -353,7 +227,31 @@ export const CancelOrder = ({ onCancelOrder }: CancelOrderProps) => {
 };
 ```
 
-### Dropdown
+  - title (ReactNode): The question, in bold.
+
+  - description (ReactNode): Optional detail under the title.
+
+  - onConfirm (() => void): Called when the user presses OK. The popover closes first.
+
+  - okText / cancelText (ReactNode): Button labels. The defaults are the `base.ok` and `base.cancel` dictionary entries.
+
+  - okButtonProps / cancelButtonProps (ButtonHTMLAttributes & { loading? }): Attributes spread onto the two default buttons.
+
+  - icon (ReactNode | false): The mark beside the message, a warning icon by default. `false` draws none.
+
+  - actions (ReactNode): Replaces the whole footer. The replacement owns both the confirm and the dismiss.
+
+  - triggerClassName / decoClassName (string): Classes for the trigger wrapper and for the pointer. `decoClassName` also takes over its position.
+
+  - **Never clipped.** The popover portals to `document.body` and sits under the trigger's end edge. With no room below it flips above, and the pointer follows.
+
+  - **The scrim takes the outside click.** Clicking outside, or Escape, only cancels the popover. A `Dropdown` or modal that opened it stays open.
+
+  - **Removing a model record?** `Model.RemoveWrapper` already draws this popover and publishes the removal as an agent tool.
+
+- Dropdown: A compact action menu under a trigger button. It is the usual home for row actions, comment menus and other context actions in a list.
+
+**Dropdown**
 
 ```ts
 "use client";
@@ -387,7 +285,29 @@ export const OrderActions = ({ onEdit }: OrderActionsProps) => {
 };
 ```
 
-### BottomSheet
+  - value (ReactNode): Content of the default trigger, a ghost button.
+
+  - trigger (ReactNode): Your own trigger instead of the button. It is cloned, so it must forward className, onClick, aria-*.
+
+  - content (ReactNode): The menu rows. They render inside a `<ul>`, so write `<li>` items.
+
+  - align ("start" | "end" = "end"): The trigger edge the menu lines up with. A `left-0` class cannot change it.
+
+  - namespace (string): Names the menu for the in-page agent. Without it, the menu publishes no tool.
+
+  - className / buttonClassName / dropdownClassName (string): Classes for the wrapper, the trigger button and the menu panel.
+
+  - data-dropdown-keep-open (attribute): Put on a row with its own interaction, such as a switch, so clicking it keeps the menu open.
+
+  - **Never clipped.** The menu portals to `document.body` and is placed against its trigger, so a modal, a scrolling modal body or a table's scroll container cannot cut it off.
+
+  - **A row may open a Modal.** A closed menu is hidden, not unmounted, so the modal survives. Clicks inside an overlay this menu opened are not outside clicks; any other overlay still closes it.
+
+  - **Clicking a row closes the menu,** unless the row carries `data-dropdown-keep-open` (also exported as `DROPDOWN_KEEP_OPEN_ATTR`). A custom `trigger`'s own `onClick` runs first; calling `preventDefault()` there keeps the menu from toggling.
+
+- BottomSheet: The mobile overlay: a panel that slides up from the bottom edge. `type` decides almost everything; like `Modal`, it runs controlled or from its own `trigger`.
+
+**BottomSheet**
 
 ```ts
 "use client";
@@ -415,7 +335,25 @@ export const FilterSheet = ({ children }: FilterSheetProps) => {
 };
 ```
 
-### Tooltip
+  - type ("full" | "half"): Required. `half` is 90% tall with a grab handle; `full` covers the screen with a close row.
+
+  - open / onCancel (boolean / () => void): Controlled state. Left out, the sheet keeps its own and opens from `trigger` or the ref.
+
+  - trigger (ReactNode): Element that opens the sheet.
+
+  - header / handle / close (ReactNode): `header` replaces the whole top row; `handle` and `close` replace only the mark inside it.
+
+  - className / bodyClassName (string): Classes for the sheet surface and for its scrolling body.
+
+  - ref (BottomSheetRef): `{ open, close }`, an imperative handle for opening the sheet without a trigger.
+
+  - **Four ways to close it:** drag a `half` sheet's handle down past a third of its height, tap the backdrop, press Escape, or use a `full` sheet's close row. Each one calls `onCancel` once; mounting never does.
+
+  - **It sits above the page.** The sheet opens over the frame's bars, or inside the modal it was opened from, pads for the safe area and stops the page from scrolling while open.
+
+- Tooltip: A hint that appears on hover or keyboard focus, drawn on the overlay layer. It is for hints only: content that must be read does not belong in a tooltip.
+
+**Tooltip**
 
 ```ts
 import { Tooltip } from "akanjs/ui";
@@ -433,7 +371,25 @@ export const SyncedAt = ({ at, detail }: SyncedAtProps) => {
 };
 ```
 
-### Menu
+  - content (ReactNode): The hint. Empty, `null` or `undefined` renders `children` alone.
+
+  - children (ReactNode): The trigger the bubble is anchored to.
+
+  - side ("top" | "right" | "bottom" | "left" = "top"): The side the bubble prefers. It flips to the opposite one when this side has no room.
+
+  - variant ("default" | "primary" | "info" = "default"): The bubble's colour. `Field.Label` uses `info` for the help icon beside a field description.
+
+  - className (string): Classes for the bubble.
+
+  - **Not in the page until it opens.** The bubble is drawn on the overlay layer only while shown, so a scrolling list neither clips it nor grows wider for it.
+
+  - **A conditional hint needs no wrapper.** Pass an empty `content` and only the trigger renders. The bubble shows after 300 ms of hover (never on touch) or at once on keyboard focus, and closes on leave, blur or Escape.
+
+  - **Need one that follows the pointer?** `Tooltip` is an override slot: bind your own in `_overrides.tsx` and every existing call site follows.
+
+- Menu: A navigation menu built from data rather than markup: you pass an `items` tree and it draws the rows, the submenus and the active state. `mode` picks a sidebar or a top bar.
+
+**Menu**
 
 ```ts
 "use client";
@@ -469,7 +425,27 @@ export const AdminSider = ({ selected, onSelect }: AdminSiderProps) => {
 };
 ```
 
-### Portal
+  - items ({ key, label, icon?, children?, type? }[]): The tree of `MenuItem`s. A `children` array turns the row into a submenu.
+
+  - mode ("horizontal" | "inline" = "inline"): `inline` for a sidebar. `horizontal` for a top bar, folding what does not fit into a `…` menu.
+
+  - selectedKeys / defaultSelectedKeys (string[]): Selected keys. `selectedKeys` is controlled; `defaultSelectedKeys` sets the start, first key only.
+
+  - onClick ((item: MenuItem) => void): Receives the clicked item. In `inline` mode a row with children only expands.
+
+  - inlineCollapsed (boolean): Hides the labels, leaving only the icons.
+
+  - activeStyle ("bordered" | "active" = "bordered"): How the active row is marked: a bottom border, or a `bg-border` fill.
+
+  - renderItem ((item, active) => ReactNode): Draws one item's body. The row, its click and any submenu stay the framework's.
+
+  - ulClassName / liClassName / labelClassName (string / string / (isActive) => string): The list, each row and each label. `className` reaches the outer wrapper.
+
+  - **`Menu` is not a `Dropdown`.** `Menu` is a navigation structure and `Dropdown` a short-lived action list. They look alike but are not interchangeable: row actions on a list go in a `Dropdown`.
+
+- Portal: Renders `children` into an element the page already has, named by `id`. In a CSR build it is the wiring behind `Layout.Navbar`: a component deep in a route fills the top bar without either one knowing about the other.
+
+**Portal**
 
 ```ts
 import { Portal } from "akanjs/ui";
@@ -487,7 +463,19 @@ export const OrderToolbar = ({ children }: OrderToolbarProps) => {
 };
 ```
 
-### Copy
+  - id (string): The host element's `id`, looked up after the first render: nothing renders before then, on the server included.
+
+  - children (ReactNode): What is rendered into the host.
+
+  - **Fill the frame's slots through their Layout component.** `Layout.Navbar`, `Layout.TopInset`, `Layout.TopLeftAction` and `Layout.BottomInset` pick the right host in a CSR build, and all but `TopLeftAction` reserve the slot's height.
+
+  - **Frame slots are in the first HTML.** On an SSR page the Layout components draw their chrome into the server HTML without a portal, and after hydration that same DOM moves into the slot, so text typed into it before hydration survives. A host of your own is filled only after hydration.
+
+  - **It is not a way out of a clipping parent.** `Modal` already portals to `document.body`, and `Dropdown`, `Popconfirm` and `Select` also place themselves against their trigger.
+
+- Copy: Wraps a trigger so that clicking it copies `text` to the clipboard and shows a success toast.
+
+**Copy**
 
 ```ts
 import { usePage } from "@apps/koyo/client";
@@ -510,6 +498,14 @@ export const ShareLink = ({ url }: ShareLinkProps) => {
   );
 };
 ```
+
+  - text (string = ""): Text written to the clipboard.
+
+  - copyMessage (string): The success toast. Defaults to "Copied" in the reader's language.
+
+  - children (ReactNode): The trigger. An element keeps its own `onClick`, which runs before the copy.
+
+  - **Works on a plain-http address.** The browser offers no Clipboard API there, so it copies from a hidden text area. A copy that fails shows an error toast instead.
 
 ## Agent Notes
 

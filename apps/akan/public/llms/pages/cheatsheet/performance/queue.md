@@ -16,7 +16,7 @@
 
 ## Content
 
-Queueing
+### Queueing
 
 Some work is too slow to finish inside a request. Put it in a queue and answer right away; a background process picks it up and does the heavy part.
 
@@ -42,13 +42,41 @@ The three steps
 
 **The process does the slow work** outside the request path, writing status and progress into the document.
 
-Queue From Endpoint
+### Queue From Endpoint
 
 Keep the endpoint short. It sets the status to `waiting`, asks the process to run later, and returns.
 
 The endpoint only hands the call to the service:
 
+**apps/myapp/lib/report/report.signal.ts**
+
+```ts
+export class ReportEndpoint extends endpoint(srv.report, ({ mutation }) => ({
+  queueGenerateReport: mutation(cnst.Report, { guards: [Every] })
+    .param("reportId", ID)
+    .exec(async function (reportId) {
+      return await this.reportService.queueGenerateReport(reportId);
+    }),
+})) {}
+```
+
 The service saves the status, then queues the job:
+
+**apps/myapp/lib/report/report.service.ts**
+
+```ts
+export class ReportService extends serve(db.report, ({ signal, plug }) => ({
+  reportSignal: signal<sig.Report>(),
+  reportWriter: plug(ReportWriter),
+})) {
+  async queueGenerateReport(reportId: string) {
+    const report = await this.reportModel.getReport(reportId);
+    await report.set({ status: "waiting" }).save();
+    await this.reportSignal.generateReport(report.id);
+    return report;
+  }
+}
+```
 
 **`this.reportSignal.generateReport()` queues, it does not run.** It returns once the job is stored, and its arguments follow the process's `.msg()` order.
 
@@ -66,11 +94,24 @@ Pass job options as the last argument of the queueing call:
 
 - backoff (number | { type?, delay? }): Milliseconds to wait before a retry.
 
-Run In Process
+### Run In Process
 
 The internal process owns the slow work. It updates progress, uploads files, and marks the job `done` or `failed`.
 
 Declare the process in the signal file's Internal class:
+
+**apps/myapp/lib/report/report.signal.ts**
+
+```ts
+export class ReportInternal extends internal(srv.report, ({ process }) => ({
+  generateReport: process(Boolean)
+    .msg("reportId", ID)
+    .exec(async function (reportId) {
+      await this.reportService.generateReport(reportId);
+      return true;
+    }),
+})) {}
+```
 
 **`.msg()` declares what the job carries.** The values passed when queueing arrive in the same order, restored to the declared type.
 
@@ -82,6 +123,21 @@ Declare the process in the signal file's Internal class:
 
 The work itself lives in a service method:
 
+**apps/myapp/lib/report/report.service.ts**
+
+```ts
+async generateReport(reportId: string) {
+  const report = await this.reportModel.getReport(reportId);
+  await report.set({ status: "running", progress: 10 }).save();
+  try {
+    const file = await this.reportWriter.makePdf(report);
+    await report.set({ status: "done", progress: 100, file }).save();
+  } catch (err) {
+    await report.set({ status: "failed", errMsg: String(err) }).save();
+  }
+}
+```
+
 **Save at every step.** `running`, then `done` or `failed`, with `progress` in between.
 
 **A killed process spends the attempt.** With none left the job fails and goes to `onFailed`, so give it `attempts: 2` if it may run again.
@@ -90,7 +146,7 @@ The work itself lives in a service method:
 
 **Only a throw retries.** Failed work runs again only when `exec` throws and `attempts` remain. This example catches and records `failed`, so it runs once.
 
-Replica Roles
+### Replica Roles
 
 Akan runs replicas with roles: `federation` answers users, and `batch` takes background work. Splitting them keeps slow jobs from exhausting the request servers.
 
@@ -115,6 +171,17 @@ runs
 does not run
 
 To move the report job off the request servers, declare `serverMode` on the process:
+
+**apps/myapp/lib/report/report.signal.ts**
+
+```ts
+generateReport: process(Boolean, { serverMode: "batch" })
+  .msg("reportId", ID)
+  .exec(async function (reportId) {
+    await this.reportService.generateReport(reportId);
+    return true;
+  }),
+```
 
 **Then start a batch replica.** `AKAN_REPLICA=2,1,0` is two federation replicas and one batch replica.
 
@@ -142,7 +209,7 @@ Update Job Status
 
 User Sees Progress
 
-Tips
+### Tips
 
 Always store the job status. These four are enough for the screen to know what to show:
 
@@ -173,75 +240,6 @@ Every internal type, and the `serverMode` / `operationMode` options.
 Scale With AKAN_REPLICA
 
 The three slots of `AKAN_REPLICA` and how a container runs them.
-
-## Code Examples
-
-### apps/myapp/lib/report/report.signal.ts
-
-```ts
-export class ReportEndpoint extends endpoint(srv.report, ({ mutation }) => ({
-  queueGenerateReport: mutation(cnst.Report, { guards: [Every] })
-    .param("reportId", ID)
-    .exec(async function (reportId) {
-      return await this.reportService.queueGenerateReport(reportId);
-    }),
-})) {}
-```
-
-### apps/myapp/lib/report/report.service.ts
-
-```ts
-export class ReportService extends serve(db.report, ({ signal, plug }) => ({
-  reportSignal: signal<sig.Report>(),
-  reportWriter: plug(ReportWriter),
-})) {
-  async queueGenerateReport(reportId: string) {
-    const report = await this.reportModel.getReport(reportId);
-    await report.set({ status: "waiting" }).save();
-    await this.reportSignal.generateReport(report.id);
-    return report;
-  }
-}
-```
-
-### apps/myapp/lib/report/report.signal.ts
-
-```ts
-export class ReportInternal extends internal(srv.report, ({ process }) => ({
-  generateReport: process(Boolean)
-    .msg("reportId", ID)
-    .exec(async function (reportId) {
-      await this.reportService.generateReport(reportId);
-      return true;
-    }),
-})) {}
-```
-
-### apps/myapp/lib/report/report.service.ts
-
-```ts
-async generateReport(reportId: string) {
-  const report = await this.reportModel.getReport(reportId);
-  await report.set({ status: "running", progress: 10 }).save();
-  try {
-    const file = await this.reportWriter.makePdf(report);
-    await report.set({ status: "done", progress: 100, file }).save();
-  } catch (err) {
-    await report.set({ status: "failed", errMsg: String(err) }).save();
-  }
-}
-```
-
-### apps/myapp/lib/report/report.signal.ts
-
-```ts
-generateReport: process(Boolean, { serverMode: "batch" })
-  .msg("reportId", ID)
-  .exec(async function (reportId) {
-    await this.reportService.generateReport(reportId);
-    return true;
-  }),
-```
 
 ## Agent Notes
 

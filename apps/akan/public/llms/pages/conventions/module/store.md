@@ -20,9 +20,7 @@
 
 ## Content
 
-model.store.ts
-
-`<root>` for the root slice, `<named>` for inProject.
+### model.store.ts
 
 `<model>.store.ts` holds one module's client state and the actions that change it. Pages and components read state from the store and call its actions; they never coordinate `fetch` calls themselves.
 
@@ -84,7 +82,7 @@ Term
 
 - DataList: The id-indexed list type that slice state uses. Update it with `list.set(x).save()`.
 
-Store Class Structure
+### Store Class Structure
 
 A store is a class that extends `store(…)`. The first argument decides which of two kinds it is:
 
@@ -108,6 +106,27 @@ Argument
 
 A model store with one custom action, complete with its imports:
 
+**apps/koyo/lib/ticket/ticket.store.ts**
+
+```ts
+import type { Dayjs } from "akanjs/base";
+import { store } from "akanjs/store";
+
+import * as cnst from "../cnst";
+import { fetch, msg, sig } from "../useClient";
+
+export class TicketStore extends store(sig.ticket, () => ({
+  backlogTicketList: [] as cnst.LightTicket[],
+})) {
+  async openTicket(id: string, due: Dayjs) {
+    msg.loading("ticket.openTicketLoading", { key: "openTicket" });
+    this.setTicket(await fetch.openTicket(id, due));
+    msg.success("ticket.openTicketSuccess", { key: "openTicket" });
+    this.set({ ticketModal: null });
+  }
+}
+```
+
 **Imports come from the module's own barrels.** `fetch`, `msg` and `sig` from `../useClient`, model classes from `../cnst`.
 
 **An action body is about three lines:** `await fetch.x()`, a generated setter such as `this.setTicket()`, then the toast.
@@ -116,9 +135,45 @@ A model store with one custom action, complete with its imports:
 
 A service store starts from the same scaffold. Keep the `// state` and `// action` markers even while it is empty:
 
-Extending Library Stores
+**apps/myapp/lib/_myapp/myapp.store.ts**
+
+```ts
+import { store } from "akanjs/store";
+
+export class MyappStore extends store("myapp" as const, () => ({
+  // state
+  menuOpen: false,
+})) {
+  // action
+}
+```
+
+### Extending Library Stores
 
 When an app has a module that a library also has, such as `user` from `libs/shared`, the app store extends the library's. List the library stores after the state factory:
+
+**apps/koyo/lib/user/user.store.ts**
+
+```ts
+import { store } from "akanjs/store";
+
+import { user } from "../__lib/lib.store";
+import * as cnst from "../cnst";
+import { fetch, sig } from "../useClient";
+
+export class UserStore extends store(
+  sig.user,
+  () => ({
+    self: new cnst.User(),
+  }),
+  ...user.stores,
+) {
+  async refreshSelf() {
+    const { self } = this.get();
+    this.set({ self: await fetch.user(self.id) });
+  }
+}
+```
 
 **`../__lib/lib.store` lists them for you.** It exports `<model>.stores` for every model a library you use also has a store for.
 
@@ -126,9 +181,25 @@ When an app has a module that a library also has, such as `user` from `libs/shar
 
 **A derived-state factory goes before them.** The order is `store(sig.user, state, derived, ...user.stores)`.
 
-Writable And Derived State
+### Writable And Derived State
 
 Most state is a plain value. The state factory also offers `persist` and `session` to keep a value in browser storage, and an optional third argument declares read-only state with `search` and `computed`:
+
+**apps/koyo/lib/ticket/ticket.store.ts**
+
+```ts
+export class TicketStore extends store(
+  sig.ticket,
+  ({ persist, session }) => ({
+    viewMode: persist(String, { default: "board" }),
+    draftKeyword: session(String, { default: "" }),
+  }),
+  ({ search, computed }) => ({
+    status: search("status", cnst.TicketStatus, { default: "active" }),
+    hasKeyword: computed(["draftKeyword"], (keyword) => keyword.length > 0),
+  }),
+) {}
+```
 
 Declared as
 
@@ -160,7 +231,7 @@ Builder options
 
 **Derived state is read-only.** `this.set({ … })` on a `search` or `computed` key throws, and no `set<Key>` setter is generated for it. Change the URL or the writable keys it reads instead.
 
-Reading And Writing State
+### Reading And Writing State
 
 Inside an action, three methods on `this` cover every read and write. Use `pick` when the next line cannot work without the value:
 
@@ -172,9 +243,16 @@ Method
 
 - set(state): Writes state. An object merges shallowly; a function mutates an immer copy in place.
 
+**set(state)**
+
+```ts
+this.set({ ticketModal: null });
+this.set((state) => { state.ticketForm.title = ""; });
+```
+
 **`pick` throws on a missing value.** When `null` is a valid branch you want to handle, read with `get` and return early.
 
-Standard Model API
+### Standard Model API
 
 A store bound to `sig.<model>` gets the state and actions below without writing them. Each name uses the model name: for `ticket`, `<model>Form` is `ticketForm` and `create<Model>` is `createTicket`.
 
@@ -201,6 +279,8 @@ Field
 - <model>FormDraft: DraftState | null: The open form's unsaved draft. `Load.Edit`, `Model.EditModal` and `Model.New` manage it.
 
 Base actions
+
+Method
 
 - create<Model>InForm(options?): Creates from `<model>Form`, resets the form and adds the row to the list.
 
@@ -264,19 +344,51 @@ A result of `upload<Field>On<Model>` whose form was set whole meanwhile, or whos
 
 To react when a field changes, declare `_postSet<Field>` on the store. It runs after every write of that field:
 
+**apps/koyo/lib/ticket/ticket.store.ts**
+
+```ts
+export class TicketStore extends store(sig.ticket, () => ({
+  // state
+})) {
+  _postSetStatus(status: cnst.TicketStatus["value"]) {
+    if (status === "done") this.setClosedAtOnTicket(dayjs());
+  }
+}
+```
+
 **Pass setters by reference.** `onChange={st.do.setTitleOnTicket}` lets the control publish the field to agents and tests; an inline arrow does not.
 
 **`_postSet<Field>` fires for every writer** — the person's control, an agent's tool, `fill<Model>Form`, or a landed `upload<Field>On<Model>` — so the rule holds on every screen.
 
-Generated Slice API
+### Generated Slice API
 
 Each slice declared in `<model>.signal.ts` gets its own list state and actions for paging, sorting, selection and counts. This slice is named `inProject`:
+
+**apps/koyo/lib/ticket/ticket.signal.ts**
+
+```ts
+export class TicketSlice extends slice(
+  srv.ticket,
+  { guards: { root: Admin, get: User, cru: User } },
+  (init) => ({
+    inProject: init({ guards: [User] })
+      .param("projectId", ID)
+      .exec(function (projectId) {
+        return this.ticketService.queryInProject(projectId);
+      }),
+  }),
+) {}
+```
 
 The slice name becomes a suffix. The root slice that every model has adds nothing, and `inProject` adds `InProject`:
 
 Pattern
 
+`<root>` for the root slice, `<named>` for inProject.
+
 Slice state
+
+Field
 
 - <model>List<Suffix>: DataList<Light>: Rows on screen, loaded by init, refresh or paging.
 
@@ -312,6 +424,8 @@ Slice state
 
 Slice actions
 
+Method
+
 - init<Model><Suffix>(...args, initForm?): Loads the list for these query args. Skips the request if that query is loaded.
 
 - refresh<Model><Suffix>(initForm?): Refetches the current list from the server.
@@ -324,7 +438,7 @@ Slice actions
 
 - setLimitOf<Model><Suffix>(limit, options?): Changes rows per page and reloads.
 
-- setQueryArgsOf<Model><Suffix>(...args): Changes the query args and reloads. Also takes `(prev) => next`.
+- setQueryArgsOf<Model><Suffix>(...args): Changes the query args and reloads. Also takes `(arg1, arg2) => [next1, next2]`.
 
 - setSortOf<Model><Suffix>(sort, options?): Changes the sort and reloads.
 
@@ -346,165 +460,11 @@ Slice actions
 
 - queryArgs (Args, refresh): Replaces the leading query args; the rest keep their current values.
 
-Usage Patterns
+### Usage Patterns
 
 Inside a store action, handle state through `this` — `get`, `pick`, `set` and the generated actions — and call the server with `fetch`:
 
-**Generated actions are on `this` too.** `this.selectTicketInProject([], { refresh: true })` clears the selection exactly as `st.do` would.
-
-**A `DataList` maps like an array.** `ticketSelectionInProject.map(…)` returns a plain array, here of ids.
-
-In a component, read with `st.use.<key>()` and call actions with `st.do.<action>()`:
-
-**`st.use.<key>()` subscribes to one key.** The button re-renders only when `ticket` changes, not on every store write.
-
-**`void` marks a call you do not await.** An `st.do` action returns a promise, and a thrown `Err` is already shown as a toast.
-
-Generated setters
-
-Every plain state key also gets `st.do.set<Key>(value)`. These two lines do the same thing:
-
-**An action with the same name wins.** `setTicket` is the generated `set<Model>` action and `setPageOfTicket` is a slice action, so neither is a plain setter.
-
-**Derived keys get no setter.** `search` and `computed` state is read-only.
-
-Rules And Common Mistakes
-
-Check a store against these rules before you commit it:
-
-**Return nothing from an action.** Every action is dispatched through `st.do`, so a returned value is unreachable. Write the result into state with `this.set()`; a bare `return;` guard is fine.
-
-**Update lists through the DataList API.** Write `this.set({ ticketList: ticketList.set(ticket).save() })`, not an array spread.
-
-**Use generated actions after a mutation.** `this.setTicket(await fetch.x())` updates the open model and every loaded list that holds the row.
-
-**No `try/catch` in an action.** A thrown `Err` shows as a toast. For a client-side check, call `msg.error("<key>")` and return early instead of throwing. When no screen waits on an action (a token refresh), name it in the store's `static silent = ["refreshToken"] satisfies (keyof UserStore)[]`: it then shows no toast, and a caller that needs the error awaits it.
-
-**`void st.do.x()` needs no `catch`.** Nor does a handler that awaits it. A failure already shown as a toast, listed in `static silent` or aborted is no uncaught error, while a caller that catches still gets it. An error that is not an `Err`, a bug in the action, still reaches the page's error reports.
-
-**Use `pick` for required state, `get` when `null` is a valid branch.** See Reading And Writing State.
-
-**Extend a library store before adding your own.** Pass `...<model>.stores` to `store()`, then add app-specific state and actions.
-
-Reaching Another Store
-
-To call another store's action or touch its state, type `this` as `RootStore`:
-
-**The cast only tells the type what is already there.** Every store is mixed into one root at runtime, so `(this as unknown as RootStore)` can call any action and `.set({ … })` / `.get()` any state.
-
-**Keep it `import type`.** `st.ts` imports every store, so a value import from it is a cycle.
-
-## Code Examples
-
-### apps/koyo/lib/ticket/ticket.store.ts
-
-```ts
-import type { Dayjs } from "akanjs/base";
-import { store } from "akanjs/store";
-
-import * as cnst from "../cnst";
-import { fetch, msg, sig } from "../useClient";
-
-export class TicketStore extends store(sig.ticket, () => ({
-  backlogTicketList: [] as cnst.LightTicket[],
-})) {
-  async openTicket(id: string, due: Dayjs) {
-    msg.loading("ticket.openTicketLoading", { key: "openTicket" });
-    this.setTicket(await fetch.openTicket(id, due));
-    msg.success("ticket.openTicketSuccess", { key: "openTicket" });
-    this.set({ ticketModal: null });
-  }
-}
-```
-
-### apps/myapp/lib/_myapp/myapp.store.ts
-
-```ts
-import { store } from "akanjs/store";
-
-export class MyappStore extends store("myapp" as const, () => ({
-  // state
-  menuOpen: false,
-})) {
-  // action
-}
-```
-
-### apps/koyo/lib/user/user.store.ts
-
-```ts
-import { store } from "akanjs/store";
-
-import { user } from "../__lib/lib.store";
-import * as cnst from "../cnst";
-import { fetch, sig } from "../useClient";
-
-export class UserStore extends store(
-  sig.user,
-  () => ({
-    self: new cnst.User(),
-  }),
-  ...user.stores,
-) {
-  async refreshSelf() {
-    const { self } = this.get();
-    this.set({ self: await fetch.user(self.id) });
-  }
-}
-```
-
-### apps/koyo/lib/ticket/ticket.store.ts
-
-```ts
-export class TicketStore extends store(
-  sig.ticket,
-  ({ persist, session }) => ({
-    viewMode: persist(String, { default: "board" }),
-    draftKeyword: session(String, { default: "" }),
-  }),
-  ({ search, computed }) => ({
-    status: search("status", cnst.TicketStatus, { default: "active" }),
-    hasKeyword: computed(["draftKeyword"], (keyword) => keyword.length > 0),
-  }),
-) {}
-```
-
-### set(state)
-
-```ts
-this.set({ ticketModal: null });
-this.set((state) => { state.ticketForm.title = ""; });
-```
-
-### apps/koyo/lib/ticket/ticket.store.ts
-
-```ts
-export class TicketStore extends store(sig.ticket, () => ({
-  // state
-})) {
-  _postSetStatus(status: cnst.TicketStatus["value"]) {
-    if (status === "done") this.setClosedAtOnTicket(dayjs());
-  }
-}
-```
-
-### apps/koyo/lib/ticket/ticket.signal.ts
-
-```ts
-export class TicketSlice extends slice(
-  srv.ticket,
-  { guards: { root: Admin, get: User, cru: User } },
-  (init) => ({
-    inProject: init({ guards: [User] })
-      .param("projectId", ID)
-      .exec(function (projectId) {
-        return this.ticketService.queryInProject(projectId);
-      }),
-  }),
-) {}
-```
-
-### apps/koyo/lib/ticket/ticket.store.ts
+**apps/koyo/lib/ticket/ticket.store.ts**
 
 ```ts
 async archiveTicketMany() {
@@ -515,7 +475,13 @@ async archiveTicketMany() {
 }
 ```
 
-### apps/koyo/lib/ticket/Ticket.Util.tsx
+**Generated actions are on `this` too.** `this.selectTicketInProject([], { refresh: true })` clears the selection exactly as `st.do` would.
+
+**A `DataList` maps like an array.** `ticketSelectionInProject.map(…)` returns a plain array, here of ids.
+
+In a component, read with `st.use.<key>()` and call actions with `st.do.<action>()`:
+
+**apps/koyo/lib/ticket/Ticket.Util.tsx**
 
 ```ts
 "use client";
@@ -541,14 +507,48 @@ export const Open = ({ className }: OpenProps) => {
 };
 ```
 
-### apps/koyo/lib/ticket/Ticket.Util.tsx
+**`st.use.<key>()` subscribes to one key.** The button re-renders only when `ticket` changes, not on every store write.
+
+**`void` marks a call you do not await.** An `st.do` action returns a promise, and a thrown `Err` is already shown as a toast.
+
+Generated setters
+
+Every plain state key also gets `st.do.set<Key>(value)`. These two lines do the same thing:
+
+**apps/koyo/lib/ticket/Ticket.Util.tsx**
 
 ```ts
 st.do.setTicketModal(null);
 st.set({ ticketModal: null });
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.store.ts
+**An action with the same name wins.** `setTicket` is the generated `set<Model>` action and `setPageOfTicket` is a slice action, so neither is a plain setter.
+
+**Derived keys get no setter.** `search` and `computed` state is read-only.
+
+### Rules And Common Mistakes
+
+Check a store against these rules before you commit it:
+
+**Return nothing from an action.** Every action is dispatched through `st.do`, so a returned value is unreachable. Write the result into state with `this.set()`; a bare `return;` guard is fine.
+
+**Update lists through the DataList API.** Write `this.set({ ticketList: ticketList.set(ticket).save() })`, not an array spread.
+
+**Use generated actions after a mutation.** `this.setTicket(await fetch.x())` updates the open model and every loaded list that holds the row.
+
+**No `try/catch` in an action.** A thrown `Err` shows as a toast. For a client-side check, call `msg.error("<key>")` and return early instead of throwing. When no screen waits on an action (a token refresh), name it in the store's `static silent = ["refreshToken"] satisfies (keyof UserStore)[]`: it then shows no toast, and a caller that needs the error awaits it.
+
+**`void st.do.x()` needs no `catch`.** Nor does a handler that awaits it. A failure already shown as a toast, listed in `static silent` or aborted is no uncaught error, while a caller that catches still gets it. An error that is not an `Err`, a bug in the action, still reaches the page's error reports.
+
+**Use `pick` for required state, `get` when `null` is a valid branch.** See Reading And Writing State.
+
+**Extend a library store before adding your own.** Pass `...<model>.stores` to `store()`, then add app-specific state and actions.
+
+Reaching Another Store
+
+To call another store's action or touch its state, type `this` as `RootStore`:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.store.ts**
 
 ```ts
 import { store } from "akanjs/store";
@@ -564,6 +564,10 @@ export class IcecreamOrderStore extends store(sig.icecreamOrder, () => ({})) {
   }
 }
 ```
+
+**The cast only tells the type what is already there.** Every store is mixed into one root at runtime, so `(this as unknown as RootStore)` can call any action and `.set({ … })` / `.get()` any state.
+
+**Keep it `import type`.** `st.ts` imports every store, so a value import from it is a cycle.
 
 ## Agent Notes
 

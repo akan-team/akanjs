@@ -28,13 +28,21 @@
 
 ## Content
 
-akan.config.ts
-
-akan.config.ts Overview
+### akan.config.ts Overview
 
 Every app and library keeps one `akan.config.ts` at its root. It declares how that app is served, built and packaged: domains, web surfaces, the native app, the database modes and the Docker image.
 
 Start from an empty object. Every key you leave out takes a framework default, so add a key only when the default stops fitting. A key the framework does not know stops every command that reads the file, which names the closest one:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {};
+
+export default config;
+```
 
 Every key at a glance
 
@@ -98,11 +106,38 @@ Multi Client
 
 How routes and basePath split one app into several clients.
 
-Config File Shape
+### Config File Shape
 
 `AppConfig` and `LibConfig` accept a plain object or a function that returns one. Use an object unless a value depends on the app's own name:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  routes: [{ domains: { main: ["www.example.com"] }, basePath: "store" }],
+};
+
+export default config;
+```
+
 The function form receives `{ name, type }` of the app or library being loaded:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = (app) => ({
+  native: {
+    appName: app.name,
+    appId: `com.koyo.${app.name}`,
+  },
+});
+
+export default config;
+```
 
 **Same keys.** The function returns exactly what the object form would contain.
 
@@ -110,9 +145,24 @@ The function form receives `{ name, type }` of the app or library being loaded:
 
 **Default export.** Akan reads the file's `export default`; a named export is ignored.
 
-routes
+### routes
 
 `routes` tells the server which domains open the app. Give each route a `basePath` when one app serves several clients, such as a shop and its admin:
+
+**apps/shop/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  routes: [
+    { domains: { main: ["shop.example.com"] }, basePath: "shop" },
+    { domains: { main: ["admin.example.com"] }, basePath: "admin" },
+  ],
+};
+
+export default config;
+```
 
 - basePath (string): The client this route opens, with pages under `page/<basePath>`. Omit it for a single client.
 
@@ -126,11 +176,31 @@ routes
 
 **Declare a basePath here before the native app uses it.** A `basePath` in `native` or one of its targets must be one of the basePaths in `routes`.
 
-native
+### native
 
 `native` defines the iOS, Android and desktop app the `@akanjs/native` runtime builds from this app's web surface: its name, bundle id, version and permissions, with what only one platform reads under `ios`, `android` or `desktop`.
 
 One native app is written straight into native. To ship several, add targets: each takes the same fields and overrides native's field by field, merging objects key by key and replacing lists and every other value. Without targets the app has one target, named default:
+
+**apps/shop/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  routes: [{ domains: {}, basePath: "store" }],
+  native: {
+    basePath: "store",
+    appName: "Shop",
+    appId: "com.koyo.shop",
+    version: "1.0.0",
+    buildNum: 12,
+    permissions: ["camera", "push"],
+  },
+};
+
+export default config;
+```
 
 - appName (string, default the app name): Display name of the native app.
 
@@ -156,7 +226,7 @@ One native app is written straight into native. To ship several, add targets: ea
 
 **Keep signing secrets out of this file.** Keystore paths and signing passwords are machine-specific, so they belong in local-only files or deployment secrets.
 
-database
+### database
 
 `database.modes` lists the database modes the app's build can run in. A mode picks the engines behind storage, the queue and the cache; most apps leave the key out and run on `single`:
 
@@ -172,6 +242,18 @@ Postgres for data, Redis for the queue and cache.
 
 Declare every mode a deployment of the app may use. The first one is the default:
 
+**apps/enterprise/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  database: { modes: ["single", "cluster"] },
+};
+
+export default config;
+```
+
 **A deployment names one of them.** `AKAN_DATABASE_MODE` picks one of the declared modes and no other. With one declared it may be left out; with several, every deployment names one.
 
 **The CLI picks the same way.** `akan start`, `akan build`, `akan script` and `akan console` use the shell's `AKAN_DATABASE_MODE` if set, otherwise the first declared mode.
@@ -182,7 +264,7 @@ Declare every mode a deployment of the app may use. The first one is the default
 
 **Move up only for a real need.** Locally, `multiple` needs Redis and `cluster` needs Redis and Postgres; `akan start` starts them, and `akan dbup` starts what your apps declare. When to switch is explained in Database Mode.
 
-web
+### web
 
 `web` decides which browser surfaces the build produces and the server mounts. The API is always served; only the page surfaces switch.
 
@@ -210,6 +292,18 @@ Left out
 
 A web-only app with no native build drops the mobile shell like this:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  web: { csr: false },
+};
+
+export default config;
+```
+
 **No CSR-only option.** The CSR shell inlines the stylesheet the SSR build compiles, so CSR without SSR would ship an unstyled app.
 
 **Env vars only narrow.** `AKAN_SSR=false` or `AKAN_CSR=false` turns a surface off for one deployment, but cannot turn on one the build left out.
@@ -218,9 +312,33 @@ A web-only app with no native build drops the mobile shell like this:
 
 **A native app needs the CSR shell.** Do not combine a `native` section with `web: { csr: false }` or `web: false`; drop one of the two.
 
-images
+### images
 
 `images` configures the built-in image optimizer: the widths, formats and qualities it serves, and the sources it may fetch. Write only the fields you change:
+
+**apps/catalog/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "cdn.example.com",
+        pathname: "/products/**",
+      },
+    ],
+    formats: ["image/webp"],
+    minimumCacheTTL: 86400,
+    maxRemoteBytes: 10 * 1024 * 1024,
+    maxConcurrency: 2,
+  },
+};
+
+export default config;
+```
 
 - remotePatterns ({ protocol?, hostname?, port?, pathname?, search? }[], default []): Remote sources the optimizer may fetch. A host not listed is refused.
 
@@ -252,9 +370,24 @@ images
 
 **AVIF needs an OS codec.** `image/avif` is encoded only on macOS and Windows; on Linux the optimizer drops it and serves `image/webp`.
 
-i18n
+### i18n
 
 `i18n` lists the languages the app serves. Every route sits under a locale segment such as `/en/…`:
+
+**apps/global/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  i18n: {
+    defaultLocale: "ko",
+    locales: ["ko", "en", "ja"],
+  },
+};
+
+export default config;
+```
 
 - locales (string[], default ["en", "ko"]): Locale segments the app serves. Each one prefixes every route.
 
@@ -268,9 +401,21 @@ i18n
 
 **`defaultLocale` must be one of `locales`.** Setting `locales: ["ko", "ja"]` alone leaves the default at `en`, which is no longer listed, so move `defaultLocale` with it.
 
-publicEnv
+### publicEnv
 
 `publicEnv` is the allowlist of extra environment variable names that browser code may read. Only the names live here; the values stay in the environment:
+
+**apps/landing/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  publicEnv: ["PUBLIC_ANALYTICS_KEY", "PUBLIC_FEATURE_PREVIEW"],
+};
+
+export default config;
+```
 
 **`AKAN_PUBLIC_*` is always public.** Every variable with that prefix is inlined into browser bundles without being listed.
 
@@ -278,9 +423,21 @@ publicEnv
 
 **Never list a secret.** Database URLs, private tokens and server credentials must never reach browser code.
 
-secrets
+### secrets
 
 `secrets` lists private files that cannot live inside `env.server.*.ts`, such as service-account JSON, certificates and key files. They travel with the env files and stay out of git:
+
+**apps/api/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  secrets: ["secrets/**/*", "certs/*.pem"],
+};
+
+export default config;
+```
 
 **Globs relative to the app.** `secrets/**/*` means every file under `apps/<app>/secrets/`.
 
@@ -290,9 +447,11 @@ secrets
 
 **Only the patterns belong in the config. Never commit the files.** The `.gitignore` block appears on the first `akan upload-env`, so check `git status` before committing a new secret file.
 
-syncPageLibs
+### syncPageLibs
 
 `syncPageLibs` lets an app serve routes that a library ships in its own `page/` folder. The library keeps the route files; the app only opts in.
+
+Value
 
 Routes the app serves
 
@@ -304,6 +463,18 @@ Only the libraries listed.
 
 To serve only the routes of `libs/shared`:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  syncPageLibs: ["shared"],
+};
+
+export default config;
+```
+
 **Routes keep their own path.** `libs/shared/page/oauth/consent/_index.tsx` serves `/oauth/consent` in the app.
 
 **Edit the library, not the link.** The app sees these routes through a generated, git-ignored folder, so changes go in `libs/<lib>/page`.
@@ -312,11 +483,35 @@ To serve only the routes of `libs/shared`:
 
 **A route can choose its own.** With several `basePath` routes, every one mounts the libraries above. A route that sets `syncPageLibs` itself mounts only what it names: `{ basePath: "edge", domains: {}, syncPageLibs: false }` serves no library route under `/edge`.
 
-externalLibs
+### externalLibs
 
 `externalLibs` keeps a package out of the bundle and installs it as a real dependency of the production build. Native and runtime-sensitive packages need this; plain TypeScript helpers do not:
 
+**apps/media/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  externalLibs: ["shiki"],
+};
+
+export default config;
+```
+
 A library declares the packages its own runtime needs the same way:
+
+**libs/report/akan.config.ts**
+
+```ts
+import type { LibConfig } from "akanjs";
+
+const config: LibConfig = {
+  externalLibs: ["puppeteer"],
+};
+
+export default config;
+```
 
 **Merged with the libraries the app uses.** The app's list comes first, then theirs, without duplicates, so `apps/media`, which uses `libs/report`, installs `["shiki", "puppeteer"]`.
 
@@ -324,7 +519,7 @@ A library declares the packages its own runtime needs the same way:
 
 **List the package in the root `package.json` too.** The production `package.json` installs the version pinned there.
 
-barrelImports
+### barrelImports
 
 A barrel is an index file that re-exports many files. When code imports `X` from a barrel listed in `barrelImports`, the build points the import at the file that defines `X`, so the rest of the barrel is never loaded.
 
@@ -338,13 +533,39 @@ Already included
 
 Add only a barrel outside those facets, such as a design-system package:
 
+**apps/admin/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  barrelImports: ["@acme/ui"],
+};
+
+export default config;
+```
+
 **Resolved like an import.** The build looks the barrel up in the tsconfig `paths` first, then in `node_modules`.
 
 **Appended, never replacing.** Your entries are added after the defaults above.
 
-optimizeImports
+### optimizeImports
 
 `optimizeImports` names packages whose barrel the browser build parses only as far as you use it. Importing one icon then loads that icon, not the whole set:
+
+**apps/dashboard/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  optimizeImports: ["@phosphor-icons/react"],
+};
+
+export default config;
+```
+
+Already included
 
 **Merged with the defaults.** Your entries are added to the list above.
 
@@ -352,7 +573,7 @@ optimizeImports
 
 **Keep your own barrels clean.** One file per export makes the result easy to predict.
 
-What A Page Loads
+### What A Page Loads
 
 A server-rendered page's browser code loads per route, with no field to set: the page runtime (`usePage`, `msg`, `Err`), then the stores, endpoint descriptors, constants and dictionary texts of the modules its client code names or the server hands it. `akan quality runtime` names each file that loads every module's; its reference page shows how to do that on purpose.
 
@@ -382,11 +603,29 @@ A server-rendered page's browser code loads per route, with no field to set: the
 
 **A page registers the constants of the models it names.** `cnst.Memo` or a lib's `cnst.util.File` names one. A file that passes `cnst` on, spreads it or picks a member with a computed key keeps every constant; `akan quality runtime` names it.
 
-docker
+### docker
 
 `docker` shapes the production image that `akan build` writes. Declare it only when the image needs a system package or a different start command.
 
 The generated image installs `ca-certificates`, `tzdata` and its init, `tini`, and nothing else, so `ffmpeg`, a headless browser or a native toolchain goes into `preRuns`:
+
+**apps/worker/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  docker: {
+    image: "oven/bun:1.5.0-slim",
+    preRuns: [
+      "apt-get update && apt-get install -y --no-install-recommends ffmpeg imagemagick",
+    ],
+    command: ["bun", "main.js"],
+  },
+};
+
+export default config;
+```
 
 - image (string | { amd64?, arm64? }, default oven/bun:1.5.0-slim@sha256:…): The base image. The object form picks one per architecture.
 
@@ -418,270 +657,7 @@ A whole Dockerfile
 
 When the image must be fully under your control, write the whole Dockerfile as a string and keep the order above:
 
-**Start from a generated one.** `akan build` writes the Dockerfile it would use to `dist/apps/<app>/Dockerfile`, with the `ENV` lines your config produces.
-
-**Some lines depend on the config.** The generated file adds `AKAN_PUBLIC_BASE_PATHS` when routes declare basePaths, and `AKAN_SSR=false` / `AKAN_CSR=false` when `web` turns a surface off.
-
-**A string is used exactly as written.** Nothing is merged into it, including the `preRuns` and `postRuns` your libraries declare.
-
-Library Config Fields
-
-A library's `akan.config.ts` takes the same object or function shape as an app's. What it declares is added to the apps that use the library, so none of them repeats its needs:
-
-- externalLibs: Appended after the app's own list, without duplicates.
-
-- docker.{preRuns,postRuns}: Runs before the app's own steps, unless the app writes `docker` as a string.
-
-- assets.keepFonts: Globs against the library's own `public/` whose fonts survive pruning.
-
-- assets.webOnly: Files of the library's own `public/` that no phone or desktop app carries.
-
-- plugins: Read by the CLI for runtime packages, native setup and assets.
-
-**No image and no command.** A library adds steps only; the base image and `CMD` stay the app's decision.
-
-**A real example.** `libs/util` ships its mobile features this way: `plugins: [pushNotificationPlugin, cameraPlugin, …]`.
-
-## Code Examples
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  routes: [{ domains: { main: ["www.example.com"] }, basePath: "store" }],
-};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = (app) => ({
-  native: {
-    appName: app.name,
-    appId: `com.koyo.${app.name}`,
-  },
-});
-
-export default config;
-```
-
-### apps/shop/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  routes: [
-    { domains: { main: ["shop.example.com"] }, basePath: "shop" },
-    { domains: { main: ["admin.example.com"] }, basePath: "admin" },
-  ],
-};
-
-export default config;
-```
-
-### apps/shop/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  routes: [{ domains: {}, basePath: "store" }],
-  native: {
-    basePath: "store",
-    appName: "Shop",
-    appId: "com.koyo.shop",
-    version: "1.0.0",
-    buildNum: 12,
-    permissions: ["camera", "push"],
-  },
-};
-
-export default config;
-```
-
-### apps/enterprise/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  database: { modes: ["single", "cluster"] },
-};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  web: { csr: false },
-};
-
-export default config;
-```
-
-### apps/catalog/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "cdn.example.com",
-        pathname: "/products/**",
-      },
-    ],
-    formats: ["image/webp"],
-    minimumCacheTTL: 86400,
-    maxRemoteBytes: 10 * 1024 * 1024,
-    maxConcurrency: 2,
-  },
-};
-
-export default config;
-```
-
-### apps/global/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  i18n: {
-    defaultLocale: "ko",
-    locales: ["ko", "en", "ja"],
-  },
-};
-
-export default config;
-```
-
-### apps/landing/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  publicEnv: ["PUBLIC_ANALYTICS_KEY", "PUBLIC_FEATURE_PREVIEW"],
-};
-
-export default config;
-```
-
-### apps/api/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  secrets: ["secrets/**/*", "certs/*.pem"],
-};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  syncPageLibs: ["shared"],
-};
-
-export default config;
-```
-
-### apps/media/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  externalLibs: ["shiki"],
-};
-
-export default config;
-```
-
-### libs/report/akan.config.ts
-
-```ts
-import type { LibConfig } from "akanjs";
-
-const config: LibConfig = {
-  externalLibs: ["puppeteer"],
-};
-
-export default config;
-```
-
-### apps/admin/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  barrelImports: ["@acme/ui"],
-};
-
-export default config;
-```
-
-### apps/dashboard/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  optimizeImports: ["@phosphor-icons/react"],
-};
-
-export default config;
-```
-
-### apps/worker/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  docker: {
-    image: "oven/bun:1.5.0-slim",
-    preRuns: [
-      "apt-get update && apt-get install -y --no-install-recommends ffmpeg imagemagick",
-    ],
-    command: ["bun", "main.js"],
-  },
-};
-
-export default config;
-```
-
-### apps/custom-runtime/akan.config.ts
+**apps/custom-runtime/akan.config.ts**
 
 ```ts
 import type { AppConfig } from "akanjs";
@@ -717,7 +693,17 @@ const config: AppConfig = {
 export default config;
 ```
 
-### libs/report/akan.config.ts
+**Start from a generated one.** `akan build` writes the Dockerfile it would use to `dist/apps/<app>/Dockerfile`, with the `ENV` lines your config produces.
+
+**Some lines depend on the config.** The generated file adds `AKAN_PUBLIC_BASE_PATHS` when routes declare basePaths, and `AKAN_SSR=false` / `AKAN_CSR=false` when `web` turns a surface off.
+
+**A string is used exactly as written.** Nothing is merged into it, including the `preRuns` and `postRuns` your libraries declare.
+
+### Library Config Fields
+
+A library's `akan.config.ts` takes the same object or function shape as an app's. What it declares is added to the apps that use the library, so none of them repeats its needs:
+
+**libs/report/akan.config.ts**
 
 ```ts
 import type { LibConfig } from "akanjs";
@@ -733,6 +719,22 @@ const config: LibConfig = {
 
 export default config;
 ```
+
+Key
+
+- externalLibs: Appended after the app's own list, without duplicates.
+
+- docker.{preRuns,postRuns}: Runs before the app's own steps, unless the app writes `docker` as a string.
+
+- assets.keepFonts: Globs against the library's own `public/` whose fonts survive pruning.
+
+- assets.webOnly: Files of the library's own `public/` that no phone or desktop app carries.
+
+- plugins: Read by the CLI for runtime packages, native setup and assets.
+
+**No image and no command.** A library adds steps only; the base image and `CMD` stay the app's decision.
+
+**A real example.** `libs/util` ships its mobile features this way: `plugins: [pushNotificationPlugin, cameraPlugin, …]`.
 
 ## Agent Notes
 

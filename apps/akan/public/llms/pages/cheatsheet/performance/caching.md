@@ -17,9 +17,7 @@
 
 ## Content
 
-Caching
-
-Server Caching
+### Server Caching
 
 A cache keeps a short-lived copy of a value so the server can skip expensive work. Use it for data that is safe to reuse for a while: verification codes, counters, summaries and computed options.
 
@@ -59,11 +57,27 @@ Where it lives
 
 - `multiple` · `cluster` — Redis — `REDIS_URI`, required once deployed. A developer machine uses localhost.
 
-Document Cache
+### Document Cache
 
 Every model class built with `into()` carries `this.<model>Cache`. Use it when the cached value belongs to one record, such as a preview token or a verification code.
 
 Save a preview token for ten minutes, then accept it once:
+
+**apps/blog/lib/article/article.document.ts**
+
+```ts
+export class ArticleModel extends into(Article, ArticleFilter, cnst.article, () => ({})) {
+  async savePreviewToken(articleId: string, token: string) {
+    await this.articleCache.hset("previewTokens", articleId, token, true, {
+      expireAt: dayjs().add(10, "minute"),
+    });
+  }
+
+  async consumePreviewToken(articleId: string, token: string) {
+    return !!(await this.articleCache.hgetDel("previewTokens", articleId, token));
+  }
+}
+```
 
 **One topic per purpose.** `previewTokens` is the topic, the article id is the key, and each token is a field under it with an expiry of its own. The model name is prefixed for you, so topics never collide across models.
 
@@ -95,11 +109,27 @@ Method
 
 **A class instance comes back as plain JSON.** Objects and arrays are stored as JSON, so a model read back has no methods and its dates are strings. For a model value, use a `memory()` typed with the model instead.
 
-Service Memory
+### Service Memory
 
 `memory()` gives a service a value that outlives one call. Declare it in the `serve()` injector next to `service()` and `plug()`; an `adapt()` adaptor takes it too.
 
 Here are all three kinds in one service:
+
+**apps/blog/lib/article/article.service.ts**
+
+```ts
+export class ArticleService extends serve(db.article, ({ memory }) => ({
+  latestArticleId: memory(String),
+  articleSummaries: memory(Map, { of: String, ttl: 60 * 60 * 1000 }),
+  localHitCount: memory(Int, { local: true, default: 0 }),
+})) {
+  async rememberSummary(articleId: string, summary: string) {
+    await this.latestArticleId.set(articleId);
+    await this.articleSummaries.set(articleId, summary);
+    this.localHitCount += 1;
+  }
+}
+```
 
 What `this.x` becomes depends on how it was declared:
 
@@ -109,7 +139,23 @@ What you get
 
 - memory(ref): One shared value behind async methods; `getDel`, `setIfAbsent` and `incr` each act in one step.
 
+**memory(ref)**
+
+```ts
+get() · set(value, { expireAt }?) · delete()
+getDel() · setIfAbsent(value) · incr(by?)
+```
+
 - memory(Map, { of: ref }): A shared async key–value map. `getOrInsert` keeps the first writer's value, across replicas too.
+
+**memory(Map, { of: ref })**
+
+```ts
+get(key) · set(key, value, { expireAt }?) · delete(key) · clear()
+getDel(key) · setIfAbsent(key, value) · incr(key, by?)
+getOrInsert(key, value) · getOrInsertComputed(key, fn)
+keys() · entries() · forEach(fn)
+```
 
 - memory(ref, { local: true }): A plain field on this process, read and assigned directly; on a `Map`, a real `Map`. — Example: `this.localHitCount += 1;`
 
@@ -139,7 +185,7 @@ Rules
 
 **Local memory is per process.** Each replica keeps its own `localHitCount`, and it starts over after a restart.
 
-Page Cache
+### Page Cache
 
 In production the server keeps a rendered page for a few seconds, as RSC payload and as HTML, and answers the next anonymous request for it from memory: one with no `Authorization` and no cookie beyond the theme, the language and tracking ids. `X-Akan-Cache` on the response says HIT, MISS or BYPASS, with `X-Akan-Cache-Reason`.
 
@@ -191,7 +237,7 @@ Shares an entry with
 
 **Some pages keep the query as requested.** A page or layout with `.config({ canonicalQuery: false })` and one that declares a tracking parameter with `.search("utm_source", String)` keep one entry per query as asked.
 
-Which One?
+### Which One?
 
 Pick by who owns the value and who needs to see it.
 
@@ -215,7 +261,7 @@ Use
 
 **Give a cached public query with free arguments a `rateLimit`.** Each set of arguments is stored on its own. One endpoint stores up to 1 GiB within its `cache` time and 16 MiB an answer; past that it answers uncached and logs it. `AKAN_ENDPOINT_CACHE_MAX_BYTES` and `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES` change both.
 
-Tips
+### Tips
 
 **Start with a short TTL.** Lengthen it once the behavior is stable.
 
@@ -234,56 +280,6 @@ Read next
 - The Options Object — The endpoint `cache` option next to `timeout` and `guards`.
 
 - database.modes — The setting that declares the database modes, and with them SQLite or Redis for the cache.
-
-## Code Examples
-
-### apps/blog/lib/article/article.document.ts
-
-```ts
-export class ArticleModel extends into(Article, ArticleFilter, cnst.article, () => ({})) {
-  async savePreviewToken(articleId: string, token: string) {
-    await this.articleCache.hset("previewTokens", articleId, token, true, {
-      expireAt: dayjs().add(10, "minute"),
-    });
-  }
-
-  async consumePreviewToken(articleId: string, token: string) {
-    return !!(await this.articleCache.hgetDel("previewTokens", articleId, token));
-  }
-}
-```
-
-### apps/blog/lib/article/article.service.ts
-
-```ts
-export class ArticleService extends serve(db.article, ({ memory }) => ({
-  latestArticleId: memory(String),
-  articleSummaries: memory(Map, { of: String, ttl: 60 * 60 * 1000 }),
-  localHitCount: memory(Int, { local: true, default: 0 }),
-})) {
-  async rememberSummary(articleId: string, summary: string) {
-    await this.latestArticleId.set(articleId);
-    await this.articleSummaries.set(articleId, summary);
-    this.localHitCount += 1;
-  }
-}
-```
-
-### memory(ref)
-
-```ts
-get() · set(value, { expireAt }?) · delete()
-getDel() · setIfAbsent(value) · incr(by?)
-```
-
-### memory(Map, { of: ref })
-
-```ts
-get(key) · set(key, value, { expireAt }?) · delete(key) · clear()
-getDel(key) · setIfAbsent(key, value) · incr(key, by?)
-getOrInsert(key, value) · getOrInsertComputed(key, fn)
-keys() · entries() · forEach(fn)
-```
 
 ## Agent Notes
 

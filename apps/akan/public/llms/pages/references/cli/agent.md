@@ -12,9 +12,7 @@
 
 ## Content
 
-Agent
-
-Agent CLI
+### Agent CLI
 
 `akan agent install` writes the rule files a coding agent reads before it touches your code: a short `AGENTS.md` for every agent, path rules and skills it loads when a task needs them, and pointers for Claude Code and Cursor. A convention is written once, and every agent reads the same copy.
 
@@ -188,9 +186,7 @@ Write the agent guide, its path rules, skills and pointers into the workspace. R
 
 - version stamp: The block records the release that wrote it, and `akan doctor` compares it with yours.
 
-## Code Examples
-
-### agent
+**agent**
 
 ```bash
 akan agent install

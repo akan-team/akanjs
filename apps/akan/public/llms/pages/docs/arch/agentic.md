@@ -18,7 +18,7 @@
 
 ## Content
 
-In-Page Agent
+### In-Page Agent
 
 Every Akan app can host a chat agent that reads the screen and works it for the user; the assistant on this page is one. It can only press what the screen already offers, so it never gets a lever the user does not have.
 
@@ -72,7 +72,7 @@ External agents that call your domain over HTTP use the MCP server instead. It i
 
 MCP Server
 
-Mount and Secure
+### Mount and Secure
 
 Turning the agent on takes three steps: mount the chat, give it an LLM key, and name who may use it.
 
@@ -81,6 +81,20 @@ Mount <Agent.Chat /> once, in a layout. The runAgentTurn relay is already served
 Give it a key with option.setLlm in lib/option.ts.
 
 Name a guard with option.setAgentAccess. Until you do, every call is refused.
+
+**apps/<app>/page/_layout.tsx · apps/<app>/lib/option.ts**
+
+```ts
+// page/_layout.tsx
+<Agent.Chat persist />
+
+// lib/option.ts — the key lives in env, which is gitignored
+import { SignedIn } from "../srvkit";
+
+export const option = new AkanOption<ModulesOptions>()
+  .setLlm((options) => options.llm ?? {})
+  .setAgentAccess(SignedIn);
+```
 
 AgentRelayAccess refuses every call until a guard is registered, the same answer None gives, so the chat cannot spend the LLM key. A product with accounts names its own guard in option.ts, as it would on any endpoint. AKAN_AGENT=false removes the whole surface.
 
@@ -120,7 +134,20 @@ Voice
 
 attach and voice carry functions, and a function cannot cross the RSC boundary, so a server layout cannot pass them. Mount the chat from a small client component in ui/ instead:
 
-The Declared Surface
+**apps/myapp/ui/VoiceChat.tsx**
+
+```ts
+"use client";
+import { useSpeech } from "@libs/util/webkit";
+import { Agent } from "akanjs/ui";
+
+export const VoiceChat = () => {
+  const voice = useSpeech();
+  return <Agent.Chat persist voice={voice} />;
+};
+```
+
+### The Declared Surface
 
 The agent's surface is exactly what the mounted components declare. Declare a tool beside the control that does the same thing, and the agent and the user press one handler.
 
@@ -129,6 +156,31 @@ The agent's surface is exactly what the mounted components declare. Declare a to
 **st.use, st.sel and st.ref make one store key readable** while the component reading it is mounted.
 
 **Unmount, and both withdraw** on the next turn.
+
+**<Model>.Zone.tsx — the tool and the button are one declaration**
+
+```ts
+const waypointList = st.use.waypointList();
+const publish = st.tool("publishPlan")
+  .desc("Publish the flight plan being edited.")
+  .exec(() => st.do.publishPlan());
+const focusWaypoint = st.tool("focusWaypoint")
+  .desc("Center the map on one waypoint.")
+  .arg("waypointId", ID)
+  .opt("zoom", Int)
+  .exec((waypointId, zoom) => st.do.selectWaypoint(waypointId, zoom));
+
+st.expose("selectedWaypointId", ID)
+  .desc("The waypoint the map is centered on.")
+  .value(selected?.id ?? null);
+
+return (
+  <>
+    <Button onClick={publish}>{l("plan.publishPlan")}</Button>
+    <Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />
+  </>
+);
+```
 
 Declaring tools and state
 
@@ -302,13 +354,46 @@ Two settings from `akanjs/store` move defaults for every tool at once. Set them 
 
 - ScreenSettle.loaded() — Resolves once no `Load.*` or route `.loading()` fallback is left in view, five seconds at most by default. The runtime's wait already ends with it.
 
-Zone Agents
+**apps/<app>/ui/AgentDefaults.tsx**
+
+```ts
+"use client";
+import { AgentConfirm, AgentNavigate } from "akanjs/store";
+import { ScreenSettle } from "akanjs/store/agent";
+
+AgentConfirm.set({ afterScreenRead: false });
+AgentNavigate.set({
+  description: "Open a board at /boards/<id>.",
+  settle: async (settled) => {
+    await settled();
+    await ScreenSettle.loaded({ timeoutMs: 10_000 });
+  },
+});
+
+export const AgentDefaults = () => null;
+```
+
+### Zone Agents
 
 Agent.Zone gives one section of a screen its own conversation, so each part of a busy page can have a focused agent.
 
 Two zones, one root agent
 
 Two zones on one screen, each with its own inline chat that reads only its own section, while the root agent's chat keeps seeing both.
+
+**two zones, two parallel conversations**
+
+```ts
+<Agent.Zone id="comments" label="Comment management" instructions="Moderate the comment queue." persist>
+  <Comment.Zone.Board init={commentInit} />
+  <Agent.Chat inline />
+</Agent.Zone>
+
+<Agent.Zone id="posts" label="Post management">
+  <Post.Zone.Editor init={postInit} />
+  <Agent.Chat inline />
+</Agent.Zone>
+```
 
 **A view, not a wall.** Everything mounted inside (subscriptions, hook tools, guides) belongs to the zone's conversation and still to the root agent.
 
@@ -320,9 +405,23 @@ Two zones on one screen, each with its own inline chat that reads only its own s
 
 **The root loses nothing.** The root chat outside the zones keeps seeing the whole screen.
 
-Skipping A Region
+### Skipping A Region
 
 Agent.Skip keeps a region such as a footer, a cookie banner or a repeated nav out of the default readScreen. Those regions cost as many tokens as real content, on the read and on every later turn, because the read stays in the transcript.
+
+**a region marked, and what the read prints instead**
+
+```ts
+<Agent.Skip label="site footer">
+  <Footer />
+</Agent.Skip>
+
+// Or on the element the page already renders, where a wrapper div would move a flex or grid layout:
+<footer id="footer" data-agent-skip="site footer">…</footer>
+
+// readScreen then prints this in place of the whole region:
+// [skipped: site footer (#footer)]
+```
 
 **A marker stays behind.** A region deleted outright reads as absent: asked about the footer, the agent would say the page has none. The marker's name is a section, so naming it reads the region after all.
 
@@ -330,7 +429,7 @@ Agent.Skip keeps a region such as a footer, a cookie banner or a repeated nav ou
 
 **Reach for it second.** Agent.Zone and `readScreen({ section })` narrow a read to one container, which beats blocklisting five regions. A footer is last in the document and already past the cut on a long page; the regions worth marking sit above the content.
 
-Showing the Work
+### Showing the Work
 
 The chat panel is closed as often as it is open, so the page itself shows what the agent does. The control a call came from is ringed, scrolled into view if needed, and a pointer travels to it and presses it.
 
@@ -372,7 +471,15 @@ Navigation and links
 
 To turn it off, visual={false} draws nothing, and visual={{ cursor: false }} keeps the ring but drops the pointer.
 
-Swapping the Model
+**apps/<app>/page/_layout.tsx**
+
+```ts
+<Agent.Chat visual={false} />
+
+<Agent.Chat visual={{ cursor: false }} />
+```
+
+### Swapping the Model
 
 The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow and timeoutMs for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.
 
@@ -396,118 +503,7 @@ Writing your own adaptor
 
 An adaptor implements one method, chat(request, onDelta?, signal?): the whole transcript goes in and one assistant answer comes out. Pass signal to the provider call, which then stops once nobody waits for the answer. Install it with applyAdaptor; as with applyMiddleware, the last writer wins.
 
-The same adaptor serves runs with no browser. Its helpers, and the loop that calls it from a service, are on Server Agent Loop.
-
-## Code Examples
-
-### apps/<app>/page/_layout.tsx · apps/<app>/lib/option.ts
-
-```ts
-// page/_layout.tsx
-<Agent.Chat persist />
-
-// lib/option.ts — the key lives in env, which is gitignored
-import { SignedIn } from "../srvkit";
-
-export const option = new AkanOption<ModulesOptions>()
-  .setLlm((options) => options.llm ?? {})
-  .setAgentAccess(SignedIn);
-```
-
-### apps/myapp/ui/VoiceChat.tsx
-
-```ts
-"use client";
-import { useSpeech } from "@libs/util/webkit";
-import { Agent } from "akanjs/ui";
-
-export const VoiceChat = () => {
-  const voice = useSpeech();
-  return <Agent.Chat persist voice={voice} />;
-};
-```
-
-### <Model>.Zone.tsx — the tool and the button are one declaration
-
-```ts
-const waypointList = st.use.waypointList();
-const publish = st.tool("publishPlan")
-  .desc("Publish the flight plan being edited.")
-  .exec(() => st.do.publishPlan());
-const focusWaypoint = st.tool("focusWaypoint")
-  .desc("Center the map on one waypoint.")
-  .arg("waypointId", ID)
-  .opt("zoom", Int)
-  .exec((waypointId, zoom) => st.do.selectWaypoint(waypointId, zoom));
-
-st.expose("selectedWaypointId", ID)
-  .desc("The waypoint the map is centered on.")
-  .value(selected?.id ?? null);
-
-return (
-  <>
-    <Button onClick={publish}>{l("plan.publishPlan")}</Button>
-    <Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />
-  </>
-);
-```
-
-### apps/<app>/ui/AgentDefaults.tsx
-
-```ts
-"use client";
-import { AgentConfirm, AgentNavigate } from "akanjs/store";
-import { ScreenSettle } from "akanjs/store/agent";
-
-AgentConfirm.set({ afterScreenRead: false });
-AgentNavigate.set({
-  description: "Open a board at /boards/<id>.",
-  settle: async (settled) => {
-    await settled();
-    await ScreenSettle.loaded({ timeoutMs: 10_000 });
-  },
-});
-
-export const AgentDefaults = () => null;
-```
-
-### two zones, two parallel conversations
-
-```ts
-<Agent.Zone id="comments" label="Comment management" instructions="Moderate the comment queue." persist>
-  <Comment.Zone.Board init={commentInit} />
-  <Agent.Chat inline />
-</Agent.Zone>
-
-<Agent.Zone id="posts" label="Post management">
-  <Post.Zone.Editor init={postInit} />
-  <Agent.Chat inline />
-</Agent.Zone>
-```
-
-### a region marked, and what the read prints instead
-
-```ts
-<Agent.Skip label="site footer">
-  <Footer />
-</Agent.Skip>
-
-// Or on the element the page already renders, where a wrapper div would move a flex or grid layout:
-<footer id="footer" data-agent-skip="site footer">…</footer>
-
-// readScreen then prints this in place of the whole region:
-// [skipped: site footer (#footer)]
-```
-
-### apps/<app>/page/_layout.tsx
-
-```ts
-<Agent.Chat visual={false} />
-
-<Agent.Chat visual={{ cursor: false }} />
-```
-
-### apps/<app>/lib/option.ts
+**apps/<app>/lib/option.ts**
 
 ```ts
 import { LlmAdaptorRole } from "akanjs/service";
@@ -518,7 +514,7 @@ export const option = new AkanOption<ModulesOptions>()
   .applyAdaptor(LlmAdaptorRole, MyLlm);
 ```
 
-### akanjs/service — LlmAdaptor
+**akanjs/service — LlmAdaptor**
 
 ```ts
 export interface LlmAdaptor {
@@ -529,6 +525,8 @@ export interface LlmAdaptor {
   ): Promise<LlmTurnAnswer | null>;
 }
 ```
+
+The same adaptor serves runs with no browser. Its helpers, and the loop that calls it from a service, are on Server Agent Loop.
 
 ## Agent Notes
 

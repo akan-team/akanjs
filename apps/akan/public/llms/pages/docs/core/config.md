@@ -24,9 +24,19 @@
 
 ## Content
 
-App Config
+### App Config
 
 akan.config.ts is the app-level settings file. You do not need to understand every option on day one. Start with an empty file, then add only the fields your app actually needs.
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {};
+
+export default config;
+```
 
 This is the whole key set. Every one of them has a default that a working app can live with, and the slides below cover the ones you are most likely to change:
 
@@ -82,19 +92,74 @@ One source of truth
 
 CLI commands, production builds, and native app commands all read this file.
 
-Config Shape
+### Config Shape
 
 The default export can be a plain object or a function. Use an object for most apps. Use a function only when the config needs app metadata while it is being loaded.
 
+**Code**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  routes: [{ domains: { main: ["www.example.com"] }, basePath: "store" }],
+};
+
+export default config;
+```
+
 Object config
+
+**Code**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = (app) => ({
+  native: {
+    appName: app.name,
+    appId: "com.example.app",
+  },
+});
+
+export default config;
+```
 
 Function config
 
 Akan treats config as partial settings. Missing fields are filled with framework defaults.
 
-Application Env
+### Application Env
 
 akan.config.ts describes how the app is built and routed. The env/ folder describes the actual values the app uses at runtime, such as public client keys, server-only options, and environment-specific service settings.
+
+**env/env.client.local.ts**
+
+```ts
+import type { AppClientEnv } from "./env.client.type";
+
+export const env: AppClientEnv = {
+  google: {
+    mapKey: "local-map-key",
+  },
+} as const;
+```
+
+**env/env.server.local.ts**
+
+```ts
+import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  hostname: null,
+  security: {
+    verifies: [["password", "phone"]],
+    sso: {},
+  },
+};
+```
 
 File
 
@@ -114,9 +179,38 @@ Client env and publicEnv are different. env.client.* stores app values for each 
 
 Git ignores every other server env file, so a team mate's clone never sees an option you set there. Spread one that all environments share over the chosen file:
 
-Server Option
+**env/env.server.ts**
+
+```ts
+// …the imports and envConfigs the file already has
+export const env = {
+  ...envConfigs[currentEnv as keyof typeof envConfigs],
+  signup: { activateVerifies: [] },
+};
+```
+
+### Server Option
 
 lib/option.ts wires env/ values and akan.config.ts's build into the runtime: use objects, signal middleware, adaptor overrides, web proxies, the MCP server, the agent relay's access policy and its LLM. Every library brings its own option.ts, read in mount order with the app's last, so an app tightens what a library declared without restating it.
+
+**lib/option.ts**
+
+```ts
+import { AkanOption } from "akanjs/server";
+import type { LlmOption } from "akanjs/service";
+
+import { SignedIn } from "../srvkit";
+import type { LibOptions } from "./srv";
+
+export type ModulesOptions = LibOptions & {
+  llm?: LlmOption;
+};
+
+export const option = new AkanOption<ModulesOptions>()
+  .setLlm((options) => options.llm ?? {})
+  .setAgentAccess(SignedIn)
+  .setMcp({ instructions: "Domain tools for the app. Start from taskInTodo." });
+```
 
 Stage
 
@@ -132,9 +226,26 @@ Read the LLM key from the env object, never write it in option.ts: env.server.* 
 
 Each of these has an env spelling too (AKAN_MCP_*, AKAN_AGENT), for a deployment that must configure what the source does not. A value written in option.ts wins over the env of the same name.
 
-Routes and Domains
+### Routes and Domains
 
 routes is where you list the public domains for the app. If your app has several clients, each route can also name the client with basePath. The multi-client page explains that structure in detail; here we focus on the config fields.
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  externalLibs: ["shiki"],
+  routes: [
+    { domains: { main: ["www.akanjs.com", "akanjs.com"] }, basePath: "akanjs" },
+    { domains: { main: ["soft.akanjs.com"] }, basePath: "soft" },
+    { domains: { main: ["office.akanjs.com"] }, basePath: "office" },
+  ],
+};
+
+export default config;
+```
 
 - basePath (string): The client this route opens and its first page folder; without one, the route is the app.
 
@@ -142,9 +253,22 @@ routes is where you list the public domains for the app. If your app has several
 
 If you declare basePath, the page folder must follow the same name. See Multi Client for the full page layout rule.
 
-Web Surfaces And Prefixes
+### Web Surfaces And Prefixes
 
 web decides which web surfaces the build produces, and api decides where the server mounts its endpoints. Both are declared here rather than only in main.ts, because both are baked into the client bundles: a prebuilt CSR shell or a native app never reaches a server that could tell it otherwise.
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  web: { csr: false },
+  api: { prefix: "/backend", websocketPrefix: "/socket" },
+};
+
+export default config;
+```
 
 - web (boolean | { csr: boolean }, default true): true builds SSR and CSR, false is API-only, and { csr: false } drops only the CSR shell.
 
@@ -158,11 +282,46 @@ AKAN_SSR and AKAN_CSR narrow the same choice at boot, and can only narrow it: a 
 
 A native app ships the CSR shell, so web: { csr: false } and a native section do not go together — drop the native section or leave CSR on.
 
-Native Apps
+### Native Apps
 
 native describes the app the Android, iOS and desktop commands build from this app's CSR client: its name, package id, version, permissions and plugins. A value only one platform reads sits in that platform's section, ios, android or desktop.
 
+**Native config**
+
+```ts
+const config: AppConfig = {
+  native: {
+    appName: "Example",
+    appId: "com.example.app",
+    version: "1.0.0",
+    buildNum: 1,
+    indexPath: "/explore",
+    icon: "public/icon.png",
+    splash: "public/splash.png",
+    permissions: ["camera", "push"],
+    plugins: ["iap"],
+    deepLinks: { schemes: ["example"], domains: ["example.com"] },
+    ios: { teamId: "TEAMID" },
+    android: {
+      googleServices: "secrets/google-services.json",
+      sha256CertFingerprints: [
+        "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00",
+      ],
+      files: { "res/raw/chime.mp3": "public/chime.mp3" },
+    },
+  },
+};
+```
+
 An app without basePaths leaves basePath out, and an app that ships one native app needs no targets. So the shortest config for a desktop app that carries the app's server is this:
+
+**native without basePath**
+
+```ts
+const config: AppConfig = {
+  native: { desktop: { server: true } },
+};
+```
 
 When the first page is not /, add indexPath beside it: native: { indexPath: "/board", desktop: { server: true } }. When one platform starts elsewhere, give that platform section its own: native: { indexPath: "/mobile", desktop: { indexPath: "/", server: true } } opens the phones on /mobile and the desktop app on /.
 
@@ -173,6 +332,30 @@ targets builds several native apps from one Akan app, such as a store app and an
 Objects (deepLinks, updates, ios, android, desktop and the objects inside them) merge key by key, while lists, icon, splash and every other value are replaced, so a target's permissions replace native's instead of adding to them.
 
 Without targets the app has one target, named default, or named after the app and opening that basePath when routes declares one with the app's name.
+
+**native.targets**
+
+```ts
+const config: AppConfig = {
+  routes: [
+    { domains: { main: ["store.example.com"] }, basePath: "store" },
+    { domains: { main: ["admin.example.com"] }, basePath: "admin" },
+  ],
+  native: {
+    appId: "com.example.store",
+    permissions: ["push"],
+    targets: {
+      store: { basePath: "store" },
+      admin: {
+        basePath: "admin",
+        appName: "Example Admin",
+        appId: "com.example.admin",
+        permissions: ["camera", "push"],
+      },
+    },
+  },
+};
+```
 
 - basePath (string): The client the app opens, a basePath routes declares. An app without basePaths leaves it out.
 
@@ -296,23 +479,95 @@ Native Setup
 
 When a multi-client app needs a separate native app per client, give each a target with its own basePath. The Multi Client page shows that pattern.
 
-Images And Public Env
+### Images And Public Env
 
 images controls the allow-list for optimized remote images. publicEnv is an allow-list for extra browser-visible environment variables beyond the built-in AKAN_PUBLIC_* pattern.
 
+**images**
+
+```ts
+const config: AppConfig = {
+  images: {
+    remotePatterns: [{ protocol: "https", hostname: "asset.example.com" }],
+    qualities: [75, 90],
+    dangerouslyAllowSVG: false,
+  },
+};
+```
+
+**publicEnv**
+
+```ts
+const config: AppConfig = {
+  publicEnv: ["AKAN_PUBLIC_FEATURE", "BUN_PUBLIC_*"],
+};
+```
+
 publicEnv does not store values. It only says which environment variable names are safe to expose to browser builds.
 
-Secret Files
+### Secret Files
 
 Some private values cannot live inside env.server.*.ts, such as service-account JSON, TLS certificates, or private key files. The secrets field lists glob patterns for these files so Akan ships them together with the env/ folder.
 
 akan upload-env archives every matched file, and akan download-env restores them. Patterns are resolved relative to the app directory, and one declaration both deploys and git-ignores the files.
 
+**secrets**
+
+```ts
+const config: AppConfig = {
+  secrets: ["secrets/**/*", "certs/*.pem"],
+};
+```
+
 publicEnv exposes variable names to the browser; secrets does the opposite. Only glob patterns live in config — the matched files stay local and git-ignored, so never commit their contents.
 
-Build And Runtime
+### Build And Runtime
 
 The rest of the config is for the build system and the production image. Most apps never touch it, but it is where a package stays external, a font survives pruning, a library's routes join the app, and the image gains a system dependency.
+
+**Build and runtime fields**
+
+```ts
+import { pushNotificationPlugin } from "./plugin/pushNotification.plugin";
+
+const config: AppConfig = {
+  externalLibs: ["shiki"],
+  trustedDependencies: ["rclnodejs"],
+  bin: {
+    ffmpeg: {
+      "linux-x64": { url: "https://files.example.com/ffmpeg-lgpl-linux64.tar.xz", sha256: "…", file: "bin/ffmpeg" },
+      "darwin-arm64": { path: "tools/darwin-arm64/ffmpeg" },
+    },
+  },
+  optimizeImports: ["custom-icons"],
+  barrelImports: ["@acme/ui"],
+  database: { modes: ["single", "cluster"] },
+  assets: { pruneFonts: true, keepFonts: ["fonts/Assistant-*.woff2"] },
+  syncPageLibs: ["shared"],
+  plugins: [pushNotificationPlugin],
+  preview: {
+    signIn: ({ origin }) =>
+      fetch(`${origin}/api/user/signin`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ accountId: process.env.DEV_ACCOUNT_ID, password: process.env.DEV_ACCOUNT_PASSWORD }),
+      }),
+    examples: ["/memo/1"],
+  },
+  docker: {
+    image: { amd64: "oven/bun:amd64", arm64: "oven/bun:arm64" },
+    preRuns: ["apt-get install -y ffmpeg"],
+    installRuns: ["rm -rf node_modules/onnxruntime-node/bin/napi-v6/darwin"],
+    postRuns: ["echo after"],
+    command: ["bun", "main.js"],
+    crossBuild: true,
+    env: { REGION: "seoul" },
+    variants: {
+      edge: { preRuns: [], profile: "edge", env: { AKAN_PUBLIC_OPERATION_MODE: "edge", EDGE_MODE: "camera" } },
+    },
+  },
+};
+```
 
 - externalLibs (string[], default []): Unbundled packages, installed in production at the workspace-pinned version.
 
@@ -366,9 +621,38 @@ A library's externalLibs, trustedDependencies and docker steps go into every app
 
 A docker written as a string is the whole Dockerfile, taken verbatim. Nothing is merged into it — including the preRuns and postRuns your libraries declared, which are silently dropped rather than silently unapplied.
 
-Pipeline
+### Pipeline
 
 `pipeline` lists the stages Akan Cloud runs for this app, in order. Without it the app runs `build`, `docker` and `deploy`; once you declare it, the list is the whole pipeline, so write those actions in it too.
+
+**apps/web/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  pipeline: {
+    after: ["api"],
+    stages: [
+      { use: "build" },
+      {
+        name: "Test",
+        sh: "bun run akan test web",
+        when: { changed: ["apps/web/**", "libs/**"] },
+      },
+      { use: "docker" },
+      { use: "deploy" },
+      {
+        name: "Smoke",
+        sh: "curl -fsS https://web.example.com/en",
+        allowFailure: true,
+      },
+    ],
+  },
+};
+
+export default config;
+```
 
 - stages (AppPipelineStageInput[]): This app's stages in order, the built-in actions included.
 
@@ -472,9 +756,49 @@ Variable
 
 **Some names are reserved.** `CI`, every `AKAN_CI_*` and shell names such as `PATH` or `HOME` cannot be set in `env` or used for a secret.
 
-Workspace Config
+### Workspace Config
 
 The `akan.config.ts` at the workspace root holds what spans every app: stages around all of them, the steps that close a build, the cloud the CLI talks to, and the repositories it mirrors apps to (`subspace`). It is typed `WorkspaceConfig`, and app or library settings stay in their own files.
+
+**akan.config.ts**
+
+```ts
+import type { WorkspaceConfig } from "akanjs";
+
+const config: WorkspaceConfig = {
+  pipeline: {
+    timeout: "1h",
+    before: [
+      {
+        name: "Checks",
+        parallel: [
+          { name: "Lint", sh: "bun run lint" },
+          { name: "Test", sh: "bun run test" },
+        ],
+      },
+    ],
+    after: [
+      {
+        name: "E2E",
+        matrix: "apps",
+        sh: "bun run e2e $AKAN_CI_APP",
+        allowFailure: true,
+      },
+    ],
+    post: {
+      failure: [
+        {
+          name: "Notify",
+          sh: "./scripts/notify.sh",
+          secrets: ["DISCORD_WEBHOOK"],
+        },
+      ],
+    },
+  },
+};
+
+export default config;
+```
 
 - before (WorkspacePipelineStageInput[]): Stages that run before any app stage, one phase each.
 
@@ -540,7 +864,7 @@ Phases run one after another, and each waits until every stage of the one before
 
 **App stages must stand on their own.** Never rely on what a root `before` stage left on disk: an app built from a repository mirrored out of this workspace (a subspace) carries only its own `akan.config.ts`, so the root stages never run there.
 
-Defaults And Rules
+### Defaults And Rules
 
 Akan resolves the final app config by merging your file with framework defaults. For a first app, keep these rules in mind before adding advanced options.
 
@@ -565,332 +889,6 @@ i18n
 Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL. An iOS or macOS app draws the system's own controls, such as an alert's buttons, in these languages too.
 
 Recommended order: start with an empty config, fill env/ values as the app needs them, add routes when domains are needed, add native when native apps are needed, and add advanced build options only after the default build is not enough.
-
-## Code Examples
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {};
-
-export default config;
-```
-
-### Code
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  routes: [{ domains: { main: ["www.example.com"] }, basePath: "store" }],
-};
-
-export default config;
-```
-
-### Code
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = (app) => ({
-  native: {
-    appName: app.name,
-    appId: "com.example.app",
-  },
-});
-
-export default config;
-```
-
-### env/env.client.local.ts
-
-```ts
-import type { AppClientEnv } from "./env.client.type";
-
-export const env: AppClientEnv = {
-  google: {
-    mapKey: "local-map-key",
-  },
-} as const;
-```
-
-### env/env.server.local.ts
-
-```ts
-import type { ModulesOptions } from "../lib/option";
-import { libEnv } from "./env.server.type";
-
-export const env: ModulesOptions = {
-  ...libEnv,
-  hostname: null,
-  security: {
-    verifies: [["password", "phone"]],
-    sso: {},
-  },
-};
-```
-
-### env/env.server.ts
-
-```ts
-// …the imports and envConfigs the file already has
-export const env = {
-  ...envConfigs[currentEnv as keyof typeof envConfigs],
-  signup: { activateVerifies: [] },
-};
-```
-
-### lib/option.ts
-
-```ts
-import { AkanOption } from "akanjs/server";
-import type { LlmOption } from "akanjs/service";
-
-import { SignedIn } from "../srvkit";
-import type { LibOptions } from "./srv";
-
-export type ModulesOptions = LibOptions & {
-  llm?: LlmOption;
-};
-
-export const option = new AkanOption<ModulesOptions>()
-  .setLlm((options) => options.llm ?? {})
-  .setAgentAccess(SignedIn)
-  .setMcp({ instructions: "Domain tools for the app. Start from taskInTodo." });
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  externalLibs: ["shiki"],
-  routes: [
-    { domains: { main: ["www.akanjs.com", "akanjs.com"] }, basePath: "akanjs" },
-    { domains: { main: ["soft.akanjs.com"] }, basePath: "soft" },
-    { domains: { main: ["office.akanjs.com"] }, basePath: "office" },
-  ],
-};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  web: { csr: false },
-  api: { prefix: "/backend", websocketPrefix: "/socket" },
-};
-
-export default config;
-```
-
-### Native config
-
-```ts
-const config: AppConfig = {
-  native: {
-    appName: "Example",
-    appId: "com.example.app",
-    version: "1.0.0",
-    buildNum: 1,
-    indexPath: "/explore",
-    icon: "public/icon.png",
-    splash: "public/splash.png",
-    permissions: ["camera", "push"],
-    plugins: ["iap"],
-    deepLinks: { schemes: ["example"], domains: ["example.com"] },
-    ios: { teamId: "TEAMID" },
-    android: {
-      googleServices: "secrets/google-services.json",
-      sha256CertFingerprints: [
-        "00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00",
-      ],
-      files: { "res/raw/chime.mp3": "public/chime.mp3" },
-    },
-  },
-};
-```
-
-### native without basePath
-
-```ts
-const config: AppConfig = {
-  native: { desktop: { server: true } },
-};
-```
-
-### native.targets
-
-```ts
-const config: AppConfig = {
-  routes: [
-    { domains: { main: ["store.example.com"] }, basePath: "store" },
-    { domains: { main: ["admin.example.com"] }, basePath: "admin" },
-  ],
-  native: {
-    appId: "com.example.store",
-    permissions: ["push"],
-    targets: {
-      store: { basePath: "store" },
-      admin: {
-        basePath: "admin",
-        appName: "Example Admin",
-        appId: "com.example.admin",
-        permissions: ["camera", "push"],
-      },
-    },
-  },
-};
-```
-
-### images
-
-```ts
-const config: AppConfig = {
-  images: {
-    remotePatterns: [{ protocol: "https", hostname: "asset.example.com" }],
-    qualities: [75, 90],
-    dangerouslyAllowSVG: false,
-  },
-};
-```
-
-### publicEnv
-
-```ts
-const config: AppConfig = {
-  publicEnv: ["AKAN_PUBLIC_FEATURE", "BUN_PUBLIC_*"],
-};
-```
-
-### secrets
-
-```ts
-const config: AppConfig = {
-  secrets: ["secrets/**/*", "certs/*.pem"],
-};
-```
-
-### Build and runtime fields
-
-```ts
-import { pushNotificationPlugin } from "./plugin/pushNotification.plugin";
-
-const config: AppConfig = {
-  externalLibs: ["shiki"],
-  trustedDependencies: ["rclnodejs"],
-  bin: {
-    ffmpeg: {
-      "linux-x64": { url: "https://files.example.com/ffmpeg-lgpl-linux64.tar.xz", sha256: "…", file: "bin/ffmpeg" },
-      "darwin-arm64": { path: "tools/darwin-arm64/ffmpeg" },
-    },
-  },
-  optimizeImports: ["custom-icons"],
-  barrelImports: ["@acme/ui"],
-  database: { modes: ["single", "cluster"] },
-  assets: { pruneFonts: true, keepFonts: ["fonts/Assistant-*.woff2"] },
-  syncPageLibs: ["shared"],
-  plugins: [pushNotificationPlugin],
-  preview: {
-    signIn: ({ origin }) =>
-      fetch(`${origin}/api/user/signin`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ accountId: process.env.DEV_ACCOUNT_ID, password: process.env.DEV_ACCOUNT_PASSWORD }),
-      }),
-    examples: ["/memo/1"],
-  },
-  docker: {
-    image: { amd64: "oven/bun:amd64", arm64: "oven/bun:arm64" },
-    preRuns: ["apt-get install -y ffmpeg"],
-    installRuns: ["rm -rf node_modules/onnxruntime-node/bin/napi-v6/darwin"],
-    postRuns: ["echo after"],
-    command: ["bun", "main.js"],
-    crossBuild: true,
-    env: { REGION: "seoul" },
-    variants: {
-      edge: { preRuns: [], profile: "edge", env: { AKAN_PUBLIC_OPERATION_MODE: "edge", EDGE_MODE: "camera" } },
-    },
-  },
-};
-```
-
-### apps/web/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  pipeline: {
-    after: ["api"],
-    stages: [
-      { use: "build" },
-      {
-        name: "Test",
-        sh: "bun run akan test web",
-        when: { changed: ["apps/web/**", "libs/**"] },
-      },
-      { use: "docker" },
-      { use: "deploy" },
-      {
-        name: "Smoke",
-        sh: "curl -fsS https://web.example.com/en",
-        allowFailure: true,
-      },
-    ],
-  },
-};
-
-export default config;
-```
-
-### akan.config.ts
-
-```ts
-import type { WorkspaceConfig } from "akanjs";
-
-const config: WorkspaceConfig = {
-  pipeline: {
-    timeout: "1h",
-    before: [
-      {
-        name: "Checks",
-        parallel: [
-          { name: "Lint", sh: "bun run lint" },
-          { name: "Test", sh: "bun run test" },
-        ],
-      },
-    ],
-    after: [
-      {
-        name: "E2E",
-        matrix: "apps",
-        sh: "bun run e2e $AKAN_CI_APP",
-        allowFailure: true,
-      },
-    ],
-    post: {
-      failure: [
-        {
-          name: "Notify",
-          sh: "./scripts/notify.sh",
-          secrets: ["DISCORD_WEBHOOK"],
-        },
-      ],
-    },
-  },
-};
-
-export default config;
-```
 
 ## Agent Notes
 

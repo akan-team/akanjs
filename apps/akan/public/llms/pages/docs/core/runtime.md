@@ -23,9 +23,20 @@
 
 ## Content
 
-Akan Runtime
+### Akan Runtime
 
 Akan applications run on a Bun-based runtime that connects app code, generated artifacts, server routes, and pages. The app entry point (main.ts) starts the runtime, and Akan handles the server shape behind it.
+
+**apps/myapp/main.ts**
+
+```ts
+import { AkanApp } from "akanjs/server/akanApp";
+
+const run = async () => {
+  await new AkanApp().start();
+};
+void run();
+```
 
 When Akan App starts, Akan Server prepares everything the app can serve. In practice, the runtime exposes four kinds of work.
 
@@ -61,9 +72,21 @@ The browser reaches the Akan App acting as gateway and load balancer inside the 
 
 A single Akan App has built-in clustering. You can run multiple server replicas and let Akan App distribute traffic, without setting up separate local load-balancing tools such as nginx, docker compose, or pm2.
 
-Identity And Environment
+### Identity And Environment
 
 The root .env file decides which organization, domain, environment, operation mode, and log level the app uses while it runs. Most projects keep these values stable, but changing them lets the same app behave like a local, debug, develop, or production-like service.
+
+**.env**
+
+```bash
+AKAN_PUBLIC_REPO_NAME=myorg
+AKAN_PUBLIC_SERVE_DOMAIN="mydomain.com"
+AKAN_PUBLIC_ENV=local
+AKAN_PUBLIC_OPERATION_MODE=local
+AKAN_PUBLIC_LOG_LEVEL=debug
+AKAN_SEARCH_ENABLED=1
+AKAN_SEARCH_TOKENIZER="unicode61 remove_diacritics 2"
+```
 
 Environment variables prefixed with AKAN_PUBLIC_ are public. They can be read by browser code, so never store secrets, private tokens, or credentials in them.
 
@@ -80,6 +103,30 @@ Four of those names answer who this app is and where it runs, and the first two 
 - AKAN_PUBLIC_OPERATION_MODE (local | edge | cloud | module, default local when ENV=local, else cloud): Where clients connect: local runtime, cloud, or edge paths; module is only in the type.
 
 In practice you move two of them together. Build a feature with ENV=local and OPERATION_MODE=local, switch ENV to debug or develop when you need shared data or shared services, and deploy with ENV=main against whichever operation mode the cluster serves:
+
+**.env**
+
+```bash
+# Build a feature locally
+AKAN_PUBLIC_ENV=local
+AKAN_PUBLIC_OPERATION_MODE=local
+AKAN_PUBLIC_LOG_LEVEL=debug
+
+# Reproduce with shared test data
+AKAN_PUBLIC_ENV=debug
+AKAN_PUBLIC_OPERATION_MODE=local
+AKAN_PUBLIC_LOG_LEVEL=debug
+
+# Deploy production to a cloud server
+AKAN_PUBLIC_ENV=main
+AKAN_PUBLIC_OPERATION_MODE=cloud
+AKAN_PUBLIC_LOG_LEVEL=info
+
+# Deploy production to an edge server
+AKAN_PUBLIC_ENV=main
+AKAN_PUBLIC_OPERATION_MODE=edge
+AKAN_PUBLIC_LOG_LEVEL=info
+```
 
 Two more narrow who reaches the server, for one only its own computer calls, such as the server a desktop app carries:
 
@@ -103,7 +150,7 @@ One more decides whose forwarded headers name the caller. Unset or *, that is X-
 
 - HTTP_PROXY / HTTPS_PROXY (URL, default unset): Sends the server's own fetches, remote images too, by name through this proxy, which has to refuse private addresses.
 
-Database Variables
+### Database Variables
 
 Which database mode a deployment runs and where its data lives are the deployment's to say. These variables win over the same values in `env.server.ts`, so one image can serve several deployments:
 
@@ -129,13 +176,28 @@ Which database mode a deployment runs and where its data lives are the deploymen
 
 An app that declares `database: { modes: ["single", "cluster"] }` ships one image that serves both of these:
 
+**.env**
+
+```bash
+# An edge site: one container, its SQLite files on a volume
+AKAN_PUBLIC_OPERATION_MODE=edge
+AKAN_DATABASE_MODE=single
+AKAN_SQLITE_DIR=/data
+
+# The same image on a cloud cluster
+AKAN_PUBLIC_OPERATION_MODE=cloud
+AKAN_DATABASE_MODE=cluster
+POSTGRES_URL=postgres://app:…@db.internal:5432/app?max=20&ssl=require
+REDIS_URI=redis://redis.internal:6379
+```
+
 **Only local development may skip `REDIS_URI`.** A developer machine falls back to localhost, or to `REDIS_HOST` when `akan start` runs against a shared environment.
 
 **A PgBouncer in transaction mode needs no setting;** the server notices it at boot. Pool size and SSL go in the query string of `POSTGRES_URL`.
 
 **Uploads need storage every instance reads.** A deployed `multiple` or `cluster` app keeps them in object storage, or on one volume every instance mounts with `AKAN_STORAGE_SHARED=true`. Outside development, an upload to a disk only one instance reads is refused.
 
-Secret Variables
+### Secret Variables
 
 `akan build` puts no secret value of `env/env.server.<env>.ts` into the built server. A string under a secret-named key (password, secret, token, apiKey, privateKey, …) or a URL carrying a password is read at start from a variable named after its key path. `akan secret-env <app>` lists an environment's variables and writes them as a Kubernetes Secret or a dotenv file.
 
@@ -147,7 +209,7 @@ Secret Variables
 
 **Set these before running an image built with 3.3.0.** On Kubernetes, apply the Secret `akan secret-env --out` writes and name it in the container's `envFrom`. Earlier images still hold the values, so rotate them once the new ones are live. `akan start`, `akan test`, `--profile` builds and desktop and mobile builds read the env file as written.
 
-Text Search Variables
+### Text Search Variables
 
 Full-text search is on unless you switch it off, and both of its variables are deployment-wide decisions rather than per-process ones, so give every process in one deployment the same pair.
 
@@ -157,7 +219,7 @@ Full-text search is on unless you switch it off, and both of its variables are d
 
 Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.
 
-Logging Variables
+### Logging Variables
 
 The level ladder is trace, verbose, debug, info, warn, error, and three destinations read it independently: the container's stdout, the rotating log file, and any sink the app registered. Everything else here decides how much structure travels with a record and who is allowed to ask for more.
 
@@ -209,25 +271,74 @@ The level ladder is trace, verbose, debug, info, warn, error, and three destinat
 
 The ring the gateway (or the solo replica) keeps for akan logs --replay and .trace holds AKAN_LOG_BUFFER records or AKAN_LOG_BUFFER_MB, 2,000 or 4 MB by default, whichever fills first, and the older record goes first.
 
-getEnv()
+### getEnv()
 
 getEnv() is the runtime helper that turns .env values into the information your app actually uses. Instead of hand-writing API URLs or WebSocket URLs, app code can read the prepared values from getEnv().
+
+**Using getEnv()**
+
+```ts
+import { getEnv } from "akanjs/base";
+
+const env = getEnv();
+
+env.clientHttpUri; // app URL
+env.serverHttpUri; // API URL
+env.serverWsUri;   // WebSocket URL
+```
 
 Local mode
 
 When OPERATION_MODE is local, getEnv() points the browser and API client to your local Akan runtime, usually localhost:8282.
 
+**local**
+
+```bash
+AKAN_PUBLIC_OPERATION_MODE=local
+clientHttpUri=http://localhost:8282
+serverHttpUri=http://localhost:8282/api
+serverWsUri=ws://localhost:8282
+```
+
 Cloud / edge mode
 
 When OPERATION_MODE is cloud or edge, getEnv() builds service URLs from the app name, environment, and serve domain.
 
+**cloud / edge**
+
+```bash
+AKAN_PUBLIC_APP_NAME=myapp
+AKAN_PUBLIC_ENV=main
+AKAN_PUBLIC_SERVE_DOMAIN=akanjs.com
+
+serverHttpUri=https://myapp-main.mydomain.com/api
+serverWsUri=wss://myapp-main.mydomain.com
+```
+
 Use getEnv() when application code needs runtime addresses or environment identity. It keeps URL decisions in one place and makes local, cloud, and edge modes easier to switch.
 
-OpenAPI JSON
+### OpenAPI JSON
 
 Akan can expose the HTTP query and mutation surface declared in signal files as an OpenAPI 3.1 document. This is useful when you want to connect Swagger, Redoc, external clients, or SDK generation tools to the same API shape Akan already uses.
 
+**apps/myapp/main.ts**
+
+```ts
+import { AkanApp } from "akanjs/server/akanApp";
+
+const run = async () => {
+  await new AkanApp("./server", { openapi: true }).start();
+};
+void run();
+```
+
 The document is at the root of the app, beside the API prefix: localhost:8282/openapi.json in local mode.
+
+**Read the OpenAPI document**
+
+```bash
+curl http://localhost:8282/openapi.json
+```
 
 It names the address you read it at, such as `https://myapp.com/api`, so a client made from it needs no base URL. Where a proxy does not pass on the host and the scheme, or the app does not declare the domain, it says `./api`, and some generators then need the address by hand.
 
@@ -249,21 +360,51 @@ Use this when you start AkanServer directly instead of going through AkanApp.
 
 OpenAPI JSON is opt-in. Enable it only for environments where exposing API structure is acceptable, because it describes routes, request fields, response schemas, and guard metadata.
 
-Selective Module Boot
+### Selective Module Boot
 
 An app mounts every module its libraries declare. The modules option narrows that: name the modules a process serves and Akan boots only those and their dependencies. A module left out has no service, signal, route or scheduled job, so one codebase can run as small processes, such as a batch worker with only its own domain.
+
+**apps/myapp/main.ts**
+
+```ts
+import { AkanApp } from "akanjs/server/akanApp";
+
+const run = async () => {
+  await new AkanApp("./server", { modules: ["article"] }).start();
+};
+void run();
+```
 
 Dependencies are followed for you, so you list entry points instead of the whole graph. A named module pulls in every service and signal it injects, and every model its cascade removes or its relation fields point to.
 
 disableModules and disableLibs work from the other end: mount everything except what you name and whatever reaches it. disableLibs takes a library's name and stands for every module it registers. Both are accepted wherever modules is, and as AKAN_DISABLE_MODULES and AKAN_DISABLE_LIBS in the environment. A module named in both modules and an exclusion is left out.
 
+**apps/myapp/main.ts**
+
+```ts
+import { AkanApp } from "akanjs/server/akanApp";
+
+const run = async () => {
+  await new AkanApp("./server", { disableLibs: ["social"], disableModules: ["legacyImport"] }).start();
+};
+void run();
+```
+
+App option
+
 Use this when the entry point itself decides which modules the process serves. Every replica it spawns gets the same selection.
+
+Environment variable
 
 Use this when deployment decides the split, so one image can run as different processes without a second entry point.
 
+Server option
+
+Use this when you start AkanServer directly instead of going through AkanApp.
+
 Selection narrows the enabled set rather than replacing it, so it never turns on a module whose service is disabled. A module that reaches a disabled one goes with it. Endpoints of a module left out do not exist, so a client that calls one gets a 404.
 
-Health, Metrics, Logs
+### Health, Metrics, Logs
 
 Akan runtime exposes simple ways to check whether the app is alive, how busy it is, and what it is doing. In local development, these are mostly useful when a page does not load or a background job seems stuck.
 
@@ -271,13 +412,35 @@ Health
 
 Use this to check whether the server processes are running and ready. A solo replica answers it itself, in the same shape the gateway uses, so a probe reads one contract either way. Outside local, a caller without the AKAN_STATUS_TOKEN (or log stream token) bearer gets only { status }.
 
+**health**
+
+```bash
+curl -H "Authorization: Bearer $AKAN_STATUS_TOKEN" http://localhost:8282/_akan/app/health
+```
+
 Metrics
 
 Use this to see runtime counts such as active requests, WebSocket connections, rooms, and process metrics. Outside local it answers 401 without the same bearer.
 
+**metrics**
+
+```bash
+curl -H "Authorization: Bearer $AKAN_STATUS_TOKEN" http://localhost:8282/_akan/app/metrics
+```
+
 Logs
 
 Use AKAN_PUBLIC_LOG_LEVEL to choose how much detail appears in the terminal. AkanApp also stores gateway and child process output in runtime/logs by default, using AKAN_LOG_FILE_LEVEL for structured Logger output and rotating files by date and size.
+
+**logs**
+
+```bash
+AKAN_PUBLIC_LOG_LEVEL=debug
+AKAN_LOG_FILE_LEVEL=trace
+AKAN_MEMORY_LOG=1
+AKAN_LOG_MAX_SIZE_MB=50
+AKAN_LOG_MAX_FILES=100
+```
 
 File names include app name, environment, operation mode, local date, process key, and sequence. Direct console.log calls from child servers are captured through stdout/stderr pipes; direct gateway console.log calls are not part of Logger sink capture.
 
@@ -299,7 +462,7 @@ Debug Details
 
 Start with health when the app does not respond. Use metrics when the app responds but feels busy. Increase LOG_LEVEL or enable AKAN_MEMORY_LOG when you need more terminal detail.
 
-Memory And Replicas
+### Memory And Replicas
 
 A replica that serves pages is two processes: the server and its RSC worker. This is what this docs site, with 203 pages, used on Linux with 4 CPUs.
 
@@ -331,220 +494,11 @@ When a process fails:
 
 - AKAN_FATAL_UNHANDLED_REJECTION (0 | 1, default 0): 1 ends the process on an unhandled rejection, where it is only logged and reported.
 
-Hosted Apps
+### Hosted Apps
 
 A server can serve other built apps under a path of its own. Each hosted app is a separate process with its own env and database. It starts on the first request under its path and stops after idleMs with no open request or socket, so an unused app takes no memory; the next request starts it again.
 
-/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket.
-
-apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404.
-
-admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
-
-A hosted app runs on the host's origin, so host only apps you trust as much as the host: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must stay apart a host of its own.
-
-- dir (string): The built app's folder, such as dist/apps/ticket.
-
-- entry (string, default main.js): The file to start, relative to dir. A source folder with no main.js starts main.ts.
-
-- env (Record<string, string>): The app's own variables. The host passes on PATH, HOME and the like, and none of its own env or secrets.
-
-- idleMs (number, default 300000 (5 minutes)): How long the app stays up with nothing open. 0 never stops it.
-
-- startTimeoutMs (number, default 15000 (15 seconds)): How long a request waits for the app to start before it answers 503.
-
-The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.
-
-With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/ticket/ opens its CSR document, and its routes, links, API calls, sockets, fonts and Image files all stay below /apps/ticket, so it also runs in an iframe of the host's page.
-
-The app's code names no mount: it writes /list and the browser shows /apps/ticket/en/list. A root URL written by hand, such as an img src of /logo.png or a fetch of /api, is not moved, so use Image and the generated fetch. Pages rendered on the server are not served under a mount.
-
-A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard.
-
-A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. A fetch call a page makes while rendering on the server carries the same value to the app's own API, and never to another origin.
-
-An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.
-
-The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.
-
-A page on another origin, such as a native app's, can frame a hosted app, but the host's cookie is not sent in that frame. Put a short-lived pass right after the app's name, as in /apps/ticket/~<pass>/en, and return it from admit as segment. The app gets /en, and every address its page builds keeps the pass.
-
-frameAncestors names who may frame that response. Anyone holding the address holds the pass, so bind it to one app and let it expire soon.
-
-One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files.
-
-Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one.
-
-Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.
-
-A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake.
-
-wake: false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it.
-
-A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.
-
-The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
-
-A hosted app answers its API, websocket, MCP and CSR screens under the path. Server-rendered pages are not rewritten for the prefix, so keep AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
-
-## Code Examples
-
-### apps/myapp/main.ts
-
-```ts
-import { AkanApp } from "akanjs/server/akanApp";
-
-const run = async () => {
-  await new AkanApp().start();
-};
-void run();
-```
-
-### .env
-
-```bash
-AKAN_PUBLIC_REPO_NAME=myorg
-AKAN_PUBLIC_SERVE_DOMAIN="mydomain.com"
-AKAN_PUBLIC_ENV=local
-AKAN_PUBLIC_OPERATION_MODE=local
-AKAN_PUBLIC_LOG_LEVEL=debug
-AKAN_SEARCH_ENABLED=1
-AKAN_SEARCH_TOKENIZER="unicode61 remove_diacritics 2"
-```
-
-### .env
-
-```bash
-# Build a feature locally
-AKAN_PUBLIC_ENV=local
-AKAN_PUBLIC_OPERATION_MODE=local
-AKAN_PUBLIC_LOG_LEVEL=debug
-
-# Reproduce with shared test data
-AKAN_PUBLIC_ENV=debug
-AKAN_PUBLIC_OPERATION_MODE=local
-AKAN_PUBLIC_LOG_LEVEL=debug
-
-# Deploy production to a cloud server
-AKAN_PUBLIC_ENV=main
-AKAN_PUBLIC_OPERATION_MODE=cloud
-AKAN_PUBLIC_LOG_LEVEL=info
-
-# Deploy production to an edge server
-AKAN_PUBLIC_ENV=main
-AKAN_PUBLIC_OPERATION_MODE=edge
-AKAN_PUBLIC_LOG_LEVEL=info
-```
-
-### .env
-
-```bash
-# An edge site: one container, its SQLite files on a volume
-AKAN_PUBLIC_OPERATION_MODE=edge
-AKAN_DATABASE_MODE=single
-AKAN_SQLITE_DIR=/data
-
-# The same image on a cloud cluster
-AKAN_PUBLIC_OPERATION_MODE=cloud
-AKAN_DATABASE_MODE=cluster
-POSTGRES_URL=postgres://app:…@db.internal:5432/app?max=20&ssl=require
-REDIS_URI=redis://redis.internal:6379
-```
-
-### Using getEnv()
-
-```ts
-import { getEnv } from "akanjs/base";
-
-const env = getEnv();
-
-env.clientHttpUri; // app URL
-env.serverHttpUri; // API URL
-env.serverWsUri;   // WebSocket URL
-```
-
-### local
-
-```bash
-AKAN_PUBLIC_OPERATION_MODE=local
-clientHttpUri=http://localhost:8282
-serverHttpUri=http://localhost:8282/api
-serverWsUri=ws://localhost:8282
-```
-
-### cloud / edge
-
-```bash
-AKAN_PUBLIC_APP_NAME=myapp
-AKAN_PUBLIC_ENV=main
-AKAN_PUBLIC_SERVE_DOMAIN=akanjs.com
-
-serverHttpUri=https://myapp-main.mydomain.com/api
-serverWsUri=wss://myapp-main.mydomain.com
-```
-
-### apps/myapp/main.ts
-
-```ts
-import { AkanApp } from "akanjs/server/akanApp";
-
-const run = async () => {
-  await new AkanApp("./server", { openapi: true }).start();
-};
-void run();
-```
-
-### Read the OpenAPI document
-
-```bash
-curl http://localhost:8282/openapi.json
-```
-
-### apps/myapp/main.ts
-
-```ts
-import { AkanApp } from "akanjs/server/akanApp";
-
-const run = async () => {
-  await new AkanApp("./server", { modules: ["article"] }).start();
-};
-void run();
-```
-
-### apps/myapp/main.ts
-
-```ts
-import { AkanApp } from "akanjs/server/akanApp";
-
-const run = async () => {
-  await new AkanApp("./server", { disableLibs: ["social"], disableModules: ["legacyImport"] }).start();
-};
-void run();
-```
-
-### health
-
-```bash
-curl -H "Authorization: Bearer $AKAN_STATUS_TOKEN" http://localhost:8282/_akan/app/health
-```
-
-### metrics
-
-```bash
-curl -H "Authorization: Bearer $AKAN_STATUS_TOKEN" http://localhost:8282/_akan/app/metrics
-```
-
-### logs
-
-```bash
-AKAN_PUBLIC_LOG_LEVEL=debug
-AKAN_LOG_FILE_LEVEL=trace
-AKAN_MEMORY_LOG=1
-AKAN_LOG_MAX_SIZE_MB=50
-AKAN_LOG_MAX_FILES=100
-```
-
-### apps/myapp/lib/option.ts
+**apps/myapp/lib/option.ts**
 
 ```ts
 import { AkanOption } from "akanjs/server";
@@ -561,7 +515,29 @@ export const option = new AkanOption().hostApps({
 });
 ```
 
-### apps/ticket/lib/_export/export.service.ts
+/apps/ticket/api/list reaches the ticket app as /api/list, and its websocket and /mcp travel the same way. A redirect or cookie the app sends back is moved under /apps/ticket.
+
+apps is a record, or a function from a name to its spec for apps decided at run time; a name is lowercase letters, digits, - and _, and one apps does not know answers 404.
+
+admit runs before every request and socket: return a Response to answer it yourself, or { headers, context } to add headers to what the app receives and to name the caller.
+
+A hosted app runs on the host's origin, so host only apps you trust as much as the host: the app receives the host's cookies and Authorization, and its pages can read the host's pages and the other apps'. Decide who may reach an app in admit, and give an app that must stay apart a host of its own.
+
+- dir (string): The built app's folder, such as dist/apps/ticket.
+
+  - required
+
+- entry (string, default main.js): The file to start, relative to dir. A source folder with no main.js starts main.ts.
+
+- env (Record<string, string>): The app's own variables. The host passes on PATH, HOME and the like, and none of its own env or secrets.
+
+- idleMs (number, default 300000 (5 minutes)): How long the app stays up with nothing open. 0 never stops it.
+
+- startTimeoutMs (number, default 15000 (15 seconds)): How long a request waits for the app to start before it answers 503.
+
+The host counts open requests and sockets, and a scheduled job keeps its app up while it runs. Work that nothing open shows, such as a save debounced after the last socket closed, holds the app up with ServerHold. A stop waits for held work too, up to the shutdown timeout.
+
+**apps/ticket/lib/_export/export.service.ts**
 
 ```ts
 import { ServerHold } from "akanjs/service";
@@ -569,7 +545,17 @@ import { ServerHold } from "akanjs/service";
 await ServerHold.during("export", () => this.writeExport(exportId));
 ```
 
-### host: lib/option.ts
+With AKAN_SSR=false and AKAN_CSR=true the app serves its screens too: /apps/ticket/ opens its CSR document, and its routes, links, API calls, sockets, fonts and Image files all stay below /apps/ticket, so it also runs in an iframe of the host's page.
+
+The app's code names no mount: it writes /list and the browser shows /apps/ticket/en/list. A root URL written by hand, such as an img src of /logo.png or a fetch of /api, is not moved, so use Image and the generated fetch. Pages rendered on the server are not served under a mount.
+
+A hosted app needs no sign-in of its own. The host checks its session in admit and returns context, any JSON value naming the caller, and the app reads it as HostContext: an argument with .with(HostContext), or HostContext.of(context) in a guard.
+
+A caller cannot send one. The host drops every x-akan-host-* header it receives, and the app believes the value only with a token its host made when it started the app. A fetch call a page makes while rendering on the server carries the same value to the app's own API, and never to another origin.
+
+An endpoint taking .with(HostContext) refuses a call that has none, so a public endpoint declares { nullable: true } or leaves it out. A socket keeps the value its handshake had.
+
+**host: lib/option.ts**
 
 ```ts
 admit: async (req) => {
@@ -579,7 +565,7 @@ admit: async (req) => {
 },
 ```
 
-### app: lib/ticket/ticket.signal.ts
+**app: lib/ticket/ticket.signal.ts**
 
 ```ts
 export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
@@ -592,7 +578,13 @@ export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
 })) {}
 ```
 
-### host: lib/option.ts
+The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.
+
+A page on another origin, such as a native app's, can frame a hosted app, but the host's cookie is not sent in that frame. Put a short-lived pass right after the app's name, as in /apps/ticket/~<pass>/en, and return it from admit as segment. The app gets /en, and every address its page builds keeps the pass.
+
+frameAncestors names who may frame that response. Anyone holding the address holds the pass, so bind it to one app and let it expire soon.
+
+**host: lib/option.ts**
 
 ```ts
 admit: async (req, name) => {
@@ -604,7 +596,13 @@ admit: async (req, name) => {
 },
 ```
 
-### host: lib/option.ts
+One build can serve many tenants, each on its own data. admit returns tenant beside context, and the host starts a process per tenant with the spec apps(name, tenant) returns, so that spec's env names the tenant's folders: AKAN_SQLITE_DIR for its databases, AKAN_WORKSPACE_ROOT for its stored files.
+
+Tenants share the app's URL, each stops when idle and wakes for its own cron jobs, and the app's code reads and writes as if it were alone. A tenant name is up to 64 letters, digits, - and _, and apps must be a function once admit names one.
+
+Tenants run one build, so an app that signs users in itself gets its own signing secret per tenant in env, or takes the caller from HostContext.
+
+**host: lib/option.ts**
 
 ```ts
 option.hostApps({
@@ -624,7 +622,13 @@ option.hostApps({
 });
 ```
 
-### apps/calendar/lib/calEvent/calEvent.signal.ts
+A stopped app still runs its cron jobs: the host starts it shortly before a job's next tick, and it stops again once the job is done. A job that fires every minute would keep the app from ever resting, so give it wake.
+
+wake: false runs the job only while the app is up, and a function names when the job next has work (null for none), so the app is started for the first tick at or after it.
+
+A queue job keeps the app up until it ends, and a delayed or retried job on the SQLite queue starts the app for its time. An interval, a timeout and a job waiting on the Redis queue run only while the app is up.
+
+**apps/calendar/lib/calEvent/calEvent.signal.ts**
 
 ```ts
 export class CalEventInternal extends internal(srv.calEvent, ({ cron }) => ({
@@ -640,6 +644,10 @@ export class CalEventInternal extends internal(srv.calEvent, ({ cron }) => ({
   }),
 })) {}
 ```
+
+The host keeps each stopped app's wake time in its runtime folder, so a host that restarts still starts the app for it. Code outside a cron names its own time with ServerWake.watch(() => epochMsOrNull) from akanjs/service.
+
+A hosted app answers its API, websocket, MCP and CSR screens under the path. Server-rendered pages are not rewritten for the prefix, so keep AKAN_SSR=false. A host with hosted apps runs one traffic replica; a batch replica beside it is fine.
 
 ## Agent Notes
 

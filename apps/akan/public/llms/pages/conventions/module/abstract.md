@@ -14,7 +14,7 @@
 
 ## Content
 
-model.abstract.md
+### model.abstract.md
 
 Every database module keeps one `lib/<model>/<model>.abstract.md`: a few lines of markdown stating the rules the module obeys but its code cannot say. Read it before changing the module, and update it when one of those rules changes.
 
@@ -40,6 +40,20 @@ The Four Parts
 
 Every abstract has four parts, and only the last is optional:
 
+**apps/koyo/lib/ticket/ticket.abstract.md**
+
+```markdown
+# ticket Abstract
+<one sentence: what this module owns>
+
+## Rules
+- <an invariant the code cannot show>
+- <two to five bullets in all>
+
+## Workflow
+- <optional: how a ticket moves from state to state>
+```
+
 <one sentence: what this module owns>
 
 <an invariant the code cannot show>
@@ -60,9 +74,21 @@ Part
 
 In the Akan.js repository, 31 of the 33 abstracts are written with these parts, and six carry a `## Workflow` list. The other two belong to the app root services `_akan` and `_minimal`, which still hold the generated scaffold unedited.
 
-A Real Example
+### A Real Example
 
 The abstract of the order module the tutorial builds. It is seven lines, for a module with constant, document, service, signal and store files and five components:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.abstract.md**
+
+```markdown
+# icecreamOrder Abstract
+Takes an ice cream order at the counter and follows it to pickup.
+
+## Rules
+- An order moves `active` → `processing` → `served` → `finished`, one step at a time.
+- Only an `active` order can be canceled: once it is processing, the yogurt is used.
+- Processing an order takes its stock from today's `inventory`, so the two change together.
+```
 
 Read it next to the code and notice what is and is not there:
 
@@ -74,11 +100,22 @@ Read it next to the code and notice what is and is not there:
 
 **One language per file.** Write it in the language your team reads, but never switch inside one file.
 
-Replace The Scaffold
+### Replace The Scaffold
 
 `akan create-module` writes the first abstract for you, called the scaffold. It already has the house shape: a title, one sentence and a `## Rules` list with two starting rules. The first real edit rewrites those lines to say what this module owns.
 
 What `akan create-module project` writes in an app that mounts `libs/shared`:
+
+**apps/koyo/lib/project/project.abstract.md**
+
+```markdown
+# project Abstract
+Project represents a project workspace or business initiative managed by the app.
+
+## Rules
+- Anyone may read a project; only an admin creates, updates or removes one.
+- Removal is soft: a removed project keeps its row with `removedAt` set.
+```
 
 **Without `libs/shared`, the first rule is closed.** It reads that nobody creates, updates or removes a project until the slice names a guard, matching the scaffolded `None` guards.
 
@@ -131,45 +168,6 @@ Leave
 Do this
 
 Not this
-
-## Code Examples
-
-### apps/koyo/lib/ticket/ticket.abstract.md
-
-```markdown
-# ticket Abstract
-<one sentence: what this module owns>
-
-## Rules
-- <an invariant the code cannot show>
-- <two to five bullets in all>
-
-## Workflow
-- <optional: how a ticket moves from state to state>
-```
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.abstract.md
-
-```markdown
-# icecreamOrder Abstract
-Takes an ice cream order at the counter and follows it to pickup.
-
-## Rules
-- An order moves `active` → `processing` → `served` → `finished`, one step at a time.
-- Only an `active` order can be canceled: once it is processing, the yogurt is used.
-- Processing an order takes its stock from today's `inventory`, so the two change together.
-```
-
-### apps/koyo/lib/project/project.abstract.md
-
-```markdown
-# project Abstract
-Project represents a project workspace or business initiative managed by the app.
-
-## Rules
-- Anyone may read a project; only an admin creates, updates or removes one.
-- Removal is soft: a removed project keeps its row with `removedAt` set.
-```
 
 ## Agent Notes
 

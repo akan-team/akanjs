@@ -17,9 +17,17 @@
 
 ## Content
 
-Kubernetes
+### Kubernetes
 
 The chart on this page is the one that deploys this site: `infra/app` in the framework's own repository. A workspace of yours has no `infra/`, so copy the chart in once, from the release your app runs on. From then on it is your file to change:
+
+**Terminal**
+
+```bash
+version=$(bun -p 'require("akanjs/package.json").version')
+git clone --depth 1 --branch "v$version" https://github.com/akan-team/akanjs.git /tmp/akanjs
+mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app
+```
 
 In the repository
 
@@ -61,7 +69,7 @@ It reads the `main:` block of the values and passes `AKAN_PUBLIC_ENV=main` to th
 
 **The namespace alone decides the settings.** Deploy to `myapp-develop` and the pod runs with the `develop` settings. A branch with no block in the values is refused.
 
-Architecture
+### Architecture
 
 A request enters through the Ingress, and the Service passes it to the pod, which keeps its data on the PVC. Alongside, the kubelet checks the pod's health.
 
@@ -81,7 +89,7 @@ TLS, one host per subRoute and domain
 
 **One certificate for every host.** The default host, each subRoute host and each production domain share the TLS secret `cert-<appName>-<branch>`.
 
-Values
+### Values
 
 Helm starts from the chart's own `infra/app/values.yaml`, then reads four files in order, and a later file overrides an earlier one. An app's own file usually holds just its name and production domains.
 
@@ -103,9 +111,37 @@ Server env secrets
 
 The image holds the names of the server env's secrets, not their values. Name a Secret in the branch's `app.secretName` and the chart reads it through `envFrom`; the Jenkins deploy stage writes and applies it from the branch's env file before each release.
 
+**infra/app/values/myapp-values.yaml**
+
+```yaml
+main:
+  app:
+    secretName: app-env
+```
+
+**Terminal**
+
+```bash
+akan secret-env myapp --env main --format k8s --name app-env --out local/myapp-secret-env.yaml
+kubectl apply -f local/myapp-secret-env.yaml -n myapp-main
+rm local/myapp-secret-env.yaml
+```
+
 Deploy command
 
 The Jenkins deploy stage then runs these two commands from `infra/` for each app:
+
+**Terminal**
+
+```bash
+helm upgrade app ./app/ -i --create-namespace -n myapp-main \
+  -f app/values/_common-values.yaml \
+  -f app/values/_common-secret.yaml \
+  -f app/values/myapp-values.yaml \
+  -f app/values/myapp-secret.yaml \
+  --set image.tag=main-42
+kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m
+```
 
 **The `-f` order is the priority.** A later file overrides every key it repeats.
 
@@ -118,6 +154,27 @@ The Jenkins deploy stage then runs these two commands from `infra/` for each app
 An app's values file
 
 A production app that needs more capacity than the defaults writes something like this:
+
+**infra/app/values/myapp-values.yaml**
+
+```yaml
+appName: myapp
+subRoutes: [admin]
+
+main:
+  domains:
+    - myapp.example.com
+  app:
+    replica: "2,1,0"
+    resources:
+      requests:
+        memory: 1G
+        cpu: "1"
+      limits:
+        memory: 4G
+        cpu: "4"
+      storage: 5Gi
+```
 
 **Top-level keys apply to every branch.** `appName` and `subRoutes` sit at the root.
 
@@ -191,9 +248,17 @@ A key that starts with `<branch>` goes under a branch block such as `main:`, and
 
 **Some images still need root.** The pod runs as uid 1000. Add the lines below to the app's values file for an image built with akanjs 3.2 or earlier, a `docker` Dockerfile string that runs the server as root, or a `docker.image` whose files uid 1000 cannot read.
 
+**app/values/myapp-values.yaml**
+
+```yaml
+podSecurityContext: { runAsUser: 0, runAsGroup: 0, runAsNonRoot: false }
+securityContext: { capabilities: null }
+volumePermissions: { enabled: false }
+```
+
 **Some settings are not values.** Port 8282, the 40-second termination grace period and the probes, apart from `readinessPath`, are fixed in `templates/app.yaml`. Changing them means editing the chart.
 
-Scale
+### Scale
 
 `<branch>.app.replica` becomes `AKAN_REPLICA` in the pod: three process counts, one per role. Raise it together with the CPU and memory limits.
 
@@ -237,6 +302,8 @@ Timeout
 
 Failures
 
+What it does
+
 - startupProbe — 5s — 1s — 24 — Waits up to 2 minutes for boot, since SSR loads its route artifacts before it listens.
 
 - livenessProbe — 15s — 3s — 3 — Restarts a stuck server after three misses in a row.
@@ -251,9 +318,16 @@ Failures
 
 **A gateway restarts its own children.** With several processes, such as `2,1,0`, the gateway restarts a crashed one, and the probes still watch the pod.
 
-Open Console
+### Open Console
 
 The built image already contains `console.js`. Open it inside the running pod with `kubectl exec`:
+
+**Terminal**
+
+```bash
+kubectl exec -it -n myapp-main deploy/app-deployment -c app -- \
+  sh -lc 'AKAN_CONSOLE=1 bun console.js'
+```
 
 **Namespace and container.** `-n` is `<appName>-<branch>`, and the container is always named `app`.
 
@@ -263,7 +337,7 @@ The built image already contains `console.js`. Open it inside the running pod wi
 
 **The running server's logs still reach it.** `.tail` and `.trace` read them through the control socket in the runtime directory.
 
-Tips
+### Tips
 
 **Start with small requests.** Watch the metrics first, then raise the limits.
 
@@ -280,80 +354,6 @@ Related pages
 - Container Console — What the console offers, its lifecycle, and its safety rules.
 
 - Health And Metrics — Read the numbers before you raise requests and limits.
-
-## Code Examples
-
-### Terminal
-
-```bash
-version=$(bun -p 'require("akanjs/package.json").version')
-git clone --depth 1 --branch "v$version" https://github.com/akan-team/akanjs.git /tmp/akanjs
-mkdir -p infra && cp -R /tmp/akanjs/infra/app infra/app
-```
-
-### infra/app/values/myapp-values.yaml
-
-```yaml
-main:
-  app:
-    secretName: app-env
-```
-
-### Terminal
-
-```bash
-akan secret-env myapp --env main --format k8s --name app-env --out local/myapp-secret-env.yaml
-kubectl apply -f local/myapp-secret-env.yaml -n myapp-main
-rm local/myapp-secret-env.yaml
-```
-
-### Terminal
-
-```bash
-helm upgrade app ./app/ -i --create-namespace -n myapp-main \
-  -f app/values/_common-values.yaml \
-  -f app/values/_common-secret.yaml \
-  -f app/values/myapp-values.yaml \
-  -f app/values/myapp-secret.yaml \
-  --set image.tag=main-42
-kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m
-```
-
-### infra/app/values/myapp-values.yaml
-
-```yaml
-appName: myapp
-subRoutes: [admin]
-
-main:
-  domains:
-    - myapp.example.com
-  app:
-    replica: "2,1,0"
-    resources:
-      requests:
-        memory: 1G
-        cpu: "1"
-      limits:
-        memory: 4G
-        cpu: "4"
-      storage: 5Gi
-```
-
-### app/values/myapp-values.yaml
-
-```yaml
-podSecurityContext: { runAsUser: 0, runAsGroup: 0, runAsNonRoot: false }
-securityContext: { capabilities: null }
-volumePermissions: { enabled: false }
-```
-
-### Terminal
-
-```bash
-kubectl exec -it -n myapp-main deploy/app-deployment -c app -- \
-  sh -lc 'AKAN_CONSOLE=1 bun console.js'
-```
 
 ## Agent Notes
 

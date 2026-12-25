@@ -20,19 +20,7 @@
 
 ## Content
 
-File Management
-
-**Mark exactly one mutation.** If two carry the flag, the first one found is used and a warning is printed.
-
-**Put it in the File module's own signal.** The store action appears only on fields typed as the model whose signal holds the flag.
-
-**Guard it like any mutation.** `Every` admits users and admins, since admin forms such as a banner editor upload too.
-
-**No flag, no helpers.** Without it, `add<Model>Files` throws "File upload is not configured".
-
-**A stored picture tells no place.** `addFiles` of `libs/shared` blanks where it was taken, since anyone with the address may open it. The option `upload: { keepPhotoPlace: true }` keeps it, and `blankPhotoPlace(buffer)` cleans one stored before.
-
-What You Build
+### What You Build
 
 A file feature splits one upload in two. The bytes go to storage, and the database keeps a File record that says where they are.
 
@@ -54,7 +42,7 @@ Every File starts as `uploading` and becomes `active` when storage returns its U
 
 **Already have `libs/shared`?** Its File module (`libs/shared/lib/file`) is the full version of this recipe, with image size, blur preview, dedupe by origin, and the `Field.Img` / `Field.File` controls.
 
-Minimal File Model
+### Minimal File Model
 
 Start with only the fields your UI needs. Image size, a blur preview or the origin URL can come later.
 
@@ -76,135 +64,7 @@ Field
 
 The constant file declares them, with the five classes every model has:
 
-The service needs three writes on the model: one per progress tick, one when storage answers and one when the upload fails:
-
-**`updateById` is one direct write.** It fires no hooks, which is fine for a progress tick.
-
-**`finishUpload` is the `uploading → active` step.** It saves the URL and sets `progress` to 100 in the same write.
-
-Upload Endpoint
-
-Keep the endpoint boring. It takes the files and a purpose, and hands the real work to the service:
-
-**An `Upload` argument makes the request multipart form data.** `fetch.uploadPurposeFiles` accepts a `FileList` or `File[]` and builds the form for you.
-
-**`purpose` is an enum, so the server rejects any other value.** It becomes a folder name, and a free-form string would let the caller pick the folder.
-
-**`get: User` gives the UI `fetch.file(id)`.** The UI uses it to re-read a record while it uploads.
-
-**Agents never see this endpoint.** An endpoint that takes `Upload` is not published over MCP.
-
-File Service
-
-The service is the heart of the feature. For each file it does three things:
-
-Create the record with status `uploading`.
-
-Use the record id in the storage path, so filenames never collide.
-
-When the upload finishes, save the returned URL and set the status to `active`.
-
-**The upload is not awaited.** `uploadFile` returns the `uploading` record at once, and the callbacks fill in progress and the URL, or the failure, later.
-
-**The path is `<purpose>/<record id>`.** Two users can upload `photo.png` without a collision, and the filename the client sent never reaches a disk path.
-
-**`BlobStorage` reports no progress.** It calls `uploadSuccess` once the write ends, so on local disk `progress` jumps from 0 to 100.
-
-**`plug(StorageAdaptorRole)` names a role, not a vendor.** Swapping storage later leaves this file untouched.
-
-Use In UI
-
-The endpoint answers before storage finishes writing, so the record comes back as `uploading` with an empty `url`. Keep it in the store, re-read it until it is `active`, then show the `url`.
-
-1. Upload and re-read in the store
-
-One action uploads and keeps the record; the other refreshes it while it uploads:
-
-2. Show it in a component
-
-An image shows as a preview, and every file gets a download link:
-
-**Components call `st.do`, never `fetch`.** The store action owns the request and writes the result into state.
-
-**`useInterval` only polls while the file uploads.** `refreshUploadedFile` returns at once for an `active` file.
-
-**Images show `url`; every file can be downloaded from it.** `download={filename}` restores the name the user picked, since the stored path holds only the id.
-
-**A link goes through `resolveServerUrl`.** The stored `url` is relative to the server, and a page a native shell or a desktop app serves is on another origin. `Image` already resolves it.
-
-Auto-attach To A Model Field
-
-Writing that for every model gets repetitive. Mark one upload mutation with `{ fileUpload: true }`, and these helpers upload into any model's File fields:
-
-You get
-
-- fetch.uploadFiles: Takes `(fileList, type, parentId?)` and posts the files to that mutation. `type` is the model's name.
-
-- st.do.upload<Field>On<Model>: Takes `(fileList, index?)`, fills a File field of the form, and re-reads it every 3 s.
-
-- Field.Img, Field.Imgs, Field.File, Field.Files: Form controls in `@libs/shared/ui`; handed any `onChange` but the generated setter, they call `fetch.uploadFiles`.
-
-Handed the generated `set<Field>On<Model>`, a `Field.*` control uploads through `upload<Field>On<Model>` instead of the `slice` you pass. `<model>FormUploading` marks the field while its upload is pending. A result whose form was set whole meanwhile, or whose single field was re-picked, is dropped.
-
-The marked mutation takes four fixed body fields in this shape. For the service method it calls, see `FileService.addFiles` in `libs/shared/lib/file`:
-
-The four fields
-
-- files ([Upload]): The files, in the order they were picked.
-
-- metas (String): A JSON array with one `{ lastModifiedAt, size }` per file.
-
-- type (String): The owning model's name, such as `user`.
-
-- parentId (ID, nullable): The id of the form being edited, left out when there is none.
-
-Remove The File With Its Owner
-
-Add `cascade: "removeRef"` to a File relation, and removing the owner removes its files too. Mark the relation on the owner:
-
-Where the File model is the one of `libs/shared`, take it from the library: `import { cnst as shared } from "@libs/shared"`, then `field(shared.File)`.
-
-The cascade calls the File service, not the File model, so `FileService._postRemove` runs. Put the storage delete there and there is nothing else to wire:
-
-**Arrays work too, but only on a relation.** A plain string id or an embedded scalar has no document to remove.
-
-**One owner may hold a file twice.** The same file in two `removeRef` fields, or twice in one array, is removed once when the owner goes.
-
-**Nothing checks for other owners.** `libs/shared`'s File dedupes by `origin`, so two documents can share one file; `removeRef` declares that this field owns it alone. Removing the first owner removes the file; removing the second skips it as already gone and still removes the rest.
-
-**Query-level removes skip the cascade.** `removeMany`, `removeById` and the generated `remove<Filter>` stamp `removedAt` in one atomic update and fire no hooks. Remove cascading documents one at a time.
-
-**A cascade cannot be undone.** The document removal is soft (`removedAt`), but the storage delete is not, and restoring the owner does not bring its files back.
-
-Grow Later
-
-Start on local disk. Once the feature works, move to S3, R2 or MinIO by swapping the storage adaptor, not by rewriting the upload API.
-
-- Local disk — `BlobStorage` — The default and the easiest to debug. Files land in `local/<app>/backend`, and `localFile.getBlob` streams them back. For a key written through `StorageAdaptorRole`, `resolveLocalPath(path, "public")` gives its disk path; `null` means the key is refused, so answer 404 rather than fall back to `readData`.
-
-- Object storage — `option.applyAdaptor(StorageAdaptorRole, S3Storage)` — For production and shared access. Write an `adapt()` class that implements `StorageAdaptor` and apply it in `lib/option.ts`. It leaves the optional `resolveLocalPath` out, since its files are not on this disk.
-
-Applying your own adaptor is one line in the app's option file:
-
-**The service stays the same.** It only knows `plug(StorageAdaptorRole)`, so moving to S3, R2 or MinIO touches no upload code.
-
-**Using `@libs/util`?** Its `ObjectStorageApi` already speaks S3, R2, MinIO and Naver. Set `objectStorage` in `env/env.server.<env>.ts`; `libs/shared`'s File service reads it through `use<StorageApi>()`.
-
-Tips
-
-**Keep the record and the bytes apart.** The database stores how to find the file, never the file itself.
-
-**Put the File id in the storage path.** Two users can then upload files with the same name.
-
-**Progress is optional at first.** It starts to matter for large files on object storage.
-
-**Delete both when you delete.** A `_postRemove` that deletes the storage object keeps the File record and the stored bytes in step.
-
-**Stream a download that needs a guard.** Declare `query(ByteStream)` and return `ByteStream.of(Bun.file(path), { fileName })`; a plain link to its URL saves the file.
-
-## Code Examples
-
-### apps/myapp/lib/file/file.constant.ts
+**apps/myapp/lib/file/file.constant.ts**
 
 ```ts
 import { enumOf, Int } from "akanjs/base";
@@ -237,7 +97,9 @@ export class File extends via(FileObject, LightFile, (resolve) => ({})) {}
 export class FileInsight extends via(File, (field) => ({})) {}
 ```
 
-### apps/myapp/lib/file/file.document.ts
+The service needs three writes on the model: one per progress tick, one when storage answers and one when the upload fails:
+
+**apps/myapp/lib/file/file.document.ts**
 
 ```ts
 import { by, from, into } from "akanjs/document";
@@ -264,7 +126,15 @@ export class FileModel extends into(File, FileFilter, cnst.file, () => ({})) {
 }
 ```
 
-### apps/myapp/lib/file/file.signal.ts
+**`updateById` is one direct write.** It fires no hooks, which is fine for a progress tick.
+
+**`finishUpload` is the `uploading → active` step.** It saves the URL and sets `progress` to 100 in the same write.
+
+### Upload Endpoint
+
+Keep the endpoint boring. It takes the files and a purpose, and hands the real work to the service:
+
+**apps/myapp/lib/file/file.signal.ts**
 
 ```ts
 import { Admin, User } from "@libs/shared/srvkit";
@@ -292,7 +162,25 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
 })) {}
 ```
 
-### apps/myapp/lib/file/file.service.ts
+**An `Upload` argument makes the request multipart form data.** `fetch.uploadPurposeFiles` accepts a `FileList` or `File[]` and builds the form for you.
+
+**`purpose` is an enum, so the server rejects any other value.** It becomes a folder name, and a free-form string would let the caller pick the folder.
+
+**`get: User` gives the UI `fetch.file(id)`.** The UI uses it to re-read a record while it uploads.
+
+**Agents never see this endpoint.** An endpoint that takes `Upload` is not published over MCP.
+
+### File Service
+
+The service is the heart of the feature. For each file it does three things:
+
+Create the record with status `uploading`.
+
+Use the record id in the storage path, so filenames never collide.
+
+When the upload finishes, save the returned URL and set the status to `active`.
+
+**apps/myapp/lib/file/file.service.ts**
 
 ```ts
 import { serve, StorageAdaptorRole } from "akanjs/service";
@@ -336,7 +224,23 @@ export class FileService extends serve(db.file, ({ plug }) => ({
 }
 ```
 
-### apps/myapp/lib/file/file.store.ts
+**The upload is not awaited.** `uploadFile` returns the `uploading` record at once, and the callbacks fill in progress and the URL, or the failure, later.
+
+**The path is `<purpose>/<record id>`.** Two users can upload `photo.png` without a collision, and the filename the client sent never reaches a disk path.
+
+**`BlobStorage` reports no progress.** It calls `uploadSuccess` once the write ends, so on local disk `progress` jumps from 0 to 100.
+
+**`plug(StorageAdaptorRole)` names a role, not a vendor.** Swapping storage later leaves this file untouched.
+
+### Use In UI
+
+The endpoint answers before storage finishes writing, so the record comes back as `uploading` with an empty `url`. Keep it in the store, re-read it until it is `active`, then show the `url`.
+
+1. Upload and re-read in the store
+
+One action uploads and keeps the record; the other refreshes it while it uploads:
+
+**apps/myapp/lib/file/file.store.ts**
 
 ```ts
 import { store } from "akanjs/store";
@@ -362,7 +266,11 @@ export class FileStore extends store(sig.file, () => ({
 }
 ```
 
-### apps/myapp/lib/file/File.Util.tsx
+2. Show it in a component
+
+An image shows as a preview, and every file gets a download link:
+
+**apps/myapp/lib/file/File.Util.tsx**
 
 ```ts
 "use client";
@@ -396,7 +304,31 @@ export const Upload = () => {
 };
 ```
 
-### apps/myapp/lib/file/file.signal.ts
+**Components call `st.do`, never `fetch`.** The store action owns the request and writes the result into state.
+
+**`useInterval` only polls while the file uploads.** `refreshUploadedFile` returns at once for an `active` file.
+
+**Images show `url`; every file can be downloaded from it.** `download={filename}` restores the name the user picked, since the stored path holds only the id.
+
+**A link goes through `resolveServerUrl`.** The stored `url` is relative to the server, and a page a native shell or a desktop app serves is on another origin. `Image` already resolves it.
+
+### Auto-attach To A Model Field
+
+Writing that for every model gets repetitive. Mark one upload mutation with `{ fileUpload: true }`, and these helpers upload into any model's File fields:
+
+You get
+
+- fetch.uploadFiles: Takes `(fileList, type, parentId?)` and posts the files to that mutation. `type` is the model's name.
+
+- st.do.upload<Field>On<Model>: Takes `(fileList, index?)`, fills a File field of the form, and re-reads it every 3 s.
+
+- Field.Img, Field.Imgs, Field.File, Field.Files: Form controls in `@libs/shared/ui`; handed any `onChange` but the generated setter, they call `fetch.uploadFiles`.
+
+Handed the generated `set<Field>On<Model>`, a `Field.*` control uploads through `upload<Field>On<Model>` instead of the `slice` you pass. `<model>FormUploading` marks the field while its upload is pending. A result whose form was set whole meanwhile, or whose single field was re-picked, is dropped.
+
+The marked mutation takes four fixed body fields in this shape. For the service method it calls, see `FileService.addFiles` in `libs/shared/lib/file`:
+
+**apps/myapp/lib/file/file.signal.ts**
 
 ```ts
 import { Every } from "@libs/shared/srvkit";
@@ -421,7 +353,31 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
 })) {}
 ```
 
-### apps/myapp/lib/user/user.constant.ts
+The four fields
+
+- files ([Upload]): The files, in the order they were picked.
+
+- metas (String): A JSON array with one `{ lastModifiedAt, size }` per file.
+
+- type (String): The owning model's name, such as `user`.
+
+- parentId (ID, nullable): The id of the form being edited, left out when there is none.
+
+**Mark exactly one mutation.** If two carry the flag, the first one found is used and a warning is printed.
+
+**Put it in the File module's own signal.** The store action appears only on fields typed as the model whose signal holds the flag.
+
+**Guard it like any mutation.** `Every` admits users and admins, since admin forms such as a banner editor upload too.
+
+**No flag, no helpers.** Without it, `add<Model>Files` throws "File upload is not configured".
+
+**A stored picture tells no place.** `addFiles` of `libs/shared` blanks where it was taken, since anyone with the address may open it. The option `upload: { keepPhotoPlace: true }` keeps it, and `blankPhotoPlace(buffer)` cleans one stored before.
+
+### Remove The File With Its Owner
+
+Add `cascade: "removeRef"` to a File relation, and removing the owner removes its files too. Mark the relation on the owner:
+
+**apps/myapp/lib/user/user.constant.ts**
 
 ```ts
 import { via } from "akanjs/constant";
@@ -434,7 +390,11 @@ export class UserInput extends via((field) => ({
 })) {}
 ```
 
-### apps/myapp/lib/file/file.service.ts
+Where the File model is the one of `libs/shared`, take it from the library: `import { cnst as shared } from "@libs/shared"`, then `field(shared.File)`.
+
+The cascade calls the File service, not the File model, so `FileService._postRemove` runs. Put the storage delete there and there is nothing else to wire:
+
+**apps/myapp/lib/file/file.service.ts**
 
 ```ts
 export class FileService extends serve(db.file, ({ plug }) => ({
@@ -447,7 +407,27 @@ export class FileService extends serve(db.file, ({ plug }) => ({
 }
 ```
 
-### apps/myapp/lib/option.ts
+**Arrays work too, but only on a relation.** A plain string id or an embedded scalar has no document to remove.
+
+**One owner may hold a file twice.** The same file in two `removeRef` fields, or twice in one array, is removed once when the owner goes.
+
+**Nothing checks for other owners.** `libs/shared`'s File dedupes by `origin`, so two documents can share one file; `removeRef` declares that this field owns it alone. Removing the first owner removes the file; removing the second skips it as already gone and still removes the rest.
+
+**Query-level removes skip the cascade.** `removeMany`, `removeById` and the generated `remove<Filter>` stamp `removedAt` in one atomic update and fire no hooks. Remove cascading documents one at a time.
+
+**A cascade cannot be undone.** The document removal is soft (`removedAt`), but the storage delete is not, and restoring the owner does not bring its files back.
+
+### Grow Later
+
+Start on local disk. Once the feature works, move to S3, R2 or MinIO by swapping the storage adaptor, not by rewriting the upload API.
+
+- Local disk — `BlobStorage` — The default and the easiest to debug. Files land in `local/<app>/backend`, and `localFile.getBlob` streams them back. For a key written through `StorageAdaptorRole`, `resolveLocalPath(path, "public")` gives its disk path; `null` means the key is refused, so answer 404 rather than fall back to `readData`.
+
+- Object storage — `option.applyAdaptor(StorageAdaptorRole, S3Storage)` — For production and shared access. Write an `adapt()` class that implements `StorageAdaptor` and apply it in `lib/option.ts`. It leaves the optional `resolveLocalPath` out, since its files are not on this disk.
+
+Applying your own adaptor is one line in the app's option file:
+
+**apps/myapp/lib/option.ts**
 
 ```ts
 import { AkanOption } from "akanjs/server";
@@ -462,6 +442,22 @@ export type ModulesOptions = LibOptions & {
 export const option = new AkanOption<ModulesOptions>()
   .applyAdaptor(StorageAdaptorRole, S3Storage);
 ```
+
+**The service stays the same.** It only knows `plug(StorageAdaptorRole)`, so moving to S3, R2 or MinIO touches no upload code.
+
+**Using `@libs/util`?** Its `ObjectStorageApi` already speaks S3, R2, MinIO and Naver. Set `objectStorage` in `env/env.server.<env>.ts`; `libs/shared`'s File service reads it through `use<StorageApi>()`.
+
+### Tips
+
+**Keep the record and the bytes apart.** The database stores how to find the file, never the file itself.
+
+**Put the File id in the storage path.** Two users can then upload files with the same name.
+
+**Progress is optional at first.** It starts to matter for large files on object storage.
+
+**Delete both when you delete.** A `_postRemove` that deletes the storage object keeps the File record and the stored bytes in step.
+
+**Stream a download that needs a guard.** Declare `query(ByteStream)` and return `ByteStream.of(Bun.file(path), { fileName })`; a plain link to its URL saves the file.
 
 ## Agent Notes
 

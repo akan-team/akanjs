@@ -19,11 +19,7 @@
 
 ## Content
 
-akanjs/server
-
-AkanServer Web Surfaces
-
-Operator Variables
+### akanjs/server
 
 `akanjs/server` is the server half of Akan: it starts the app, holds the server settings, and sees page loads before the router. Import it only from server files — `main.ts`, `lib/option.ts`, `srvkit/` and `script/`.
 
@@ -77,11 +73,22 @@ File
 
 - script/migration/*.ts: One data migration per file. — Example: `import { migration } from "akanjs/server";`
 
-AkanApp
+### AkanApp
 
 `AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
 A whole `main.ts`:
+
+**apps/myapp/main.ts**
+
+```ts
+import { AkanApp } from "akanjs/server/akanApp";
+
+const run = async () => {
+  await new AkanApp("./server", { openapi: true }).start();
+};
+void run();
+```
 
 **Two call shapes.** `new AkanApp(serverPath?, options?)` or `new AkanApp(options)`. The server path defaults to `./server`, next to `main.ts`.
 
@@ -143,7 +150,7 @@ On SIGINT or SIGTERM it asks each replica to stop, then kills what is left after
 
 **Import `AkanApp` from `akanjs/server/akanApp`.** The `akanjs/server` barrel also loads `AkanServer` with the SSR renderer and the database driver, which the gateway never runs.
 
-AkanAppOptions
+### AkanAppOptions
 
 Every field is optional. With none, `AkanApp` runs one replica on port 8282, and each field can also come from the env named beside it; the option wins.
 
@@ -187,6 +194,23 @@ Position · role
 
 Three replicas behind a gateway, all booting only the `article` module:
 
+**apps/myapp/main.ts**
+
+```ts
+import { AkanApp, type AkanAppOptions } from "akanjs/server/akanApp";
+
+const options: AkanAppOptions = {
+  replica: "1,0,2",
+  runtimeDir: "./runtime",
+  modules: ["article"],
+};
+
+const run = async () => {
+  await new AkanApp(options).start();
+};
+void run();
+```
+
 **`1,0,2` is three processes.** One `federation` replica and two `all` replicas, with the gateway in front.
 
 **A bare number means federation.** `replica: 3` is `3,0,0`, so work declared `serverMode: "batch"` runs nowhere.
@@ -198,6 +222,8 @@ Selective Module Boot
 `modules`, `disableModules` and `disableLibs` in depth.
 
 What `openapi: true` serves at `/openapi.json`.
+
+### Operator Variables
 
 What an operator turns when a server is under load or in trouble. Each is read when the process starts, so a change needs a restart.
 
@@ -279,7 +305,11 @@ Memory And Replicas
 
 How much memory a container needs.
 
+### AkanServer Web Surfaces
+
 Besides its API, an app serves up to two web surfaces: SSR pages, and the CSR bundle the mobile app ships. The build decides which exist; at runtime you can only turn them off.
+
+Setting
 
 API — /api
 
@@ -309,6 +339,19 @@ not served
 
 To turn a surface off for one deployment, set the env:
 
+**Terminal**
+
+```bash
+# api only, no RSC worker process
+AKAN_SSR=false bun main.js
+
+# web without the mobile SPA bundle
+AKAN_CSR=false bun main.js
+
+# the CSR document on every page path, no RSC worker process
+AKAN_SSR=false AKAN_CSR=true bun main.js
+```
+
 **Runtime only narrows.** `false` or `0` turns a surface off, and a surface the build left out never comes back.
 
 **The same from code.** `server.setWeb(true | false | { csr })` or `server.init({ web })` narrows the same way, before the server starts.
@@ -321,7 +364,7 @@ Web Surfaces And Prefixes
 
 Declaring `web` and `api` in `akan.config.ts`.
 
-AkanOption
+### AkanOption
 
 `lib/option.ts` exports one `AkanOption`. It carries the server settings a lib or app owns, from injected values to MCP and LLM settings.
 
@@ -358,6 +401,35 @@ Method
 - setClientReport(setting?): Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with a signed id the server gave that page. A native app's page asks the route for its first, and a page whose id is too old is answered with the next. Off unless set.
 
 A typical app option:
+
+**apps/myapp/lib/option.ts**
+
+```ts
+import { AkanOption } from "akanjs/server";
+import type { LlmOption } from "akanjs/service";
+
+import {
+  AuditMiddleware,
+  LegacyPageRedirect,
+  PartnerApi,
+  type PartnerApiOptions,
+  SignedIn,
+} from "../srvkit";
+import type { LibOptions } from "./srv";
+
+export type ModulesOptions = LibOptions & {
+  partner?: PartnerApiOptions;
+  llm?: LlmOption;
+};
+
+export const option = new AkanOption<ModulesOptions>()
+  .use((options) => ({ partnerApi: new PartnerApi(options.partner) }))
+  .applyMiddleware(AuditMiddleware)
+  .applyWebProxy(LegacyPageRedirect)
+  .setMcp({ instructions: "Domain tools for the myapp app." })
+  .setLlm((options) => options.llm ?? {})
+  .setAgentAccess(SignedIn);
+```
 
 **The type parameter is the env.** `AkanOption<ModulesOptions>` types what every function form receives, so keys and secrets come from the app's server env.
 
@@ -405,7 +477,7 @@ When several libs set it
 
 - Middleware And Web Proxies — Writing the classes `applyMiddleware` and `applyWebProxy` take.
 
-AkanResponse
+### AkanResponse
 
 `AkanResponse` builds what a web proxy's `use()` returns. Each helper says whether the request goes on, moves to another URL, or ends here.
 
@@ -423,6 +495,30 @@ What happens
 
 A proxy that uses all three:
 
+**apps/myapp/srvkit/docsRoutingProxy.ts**
+
+```ts
+import { AkanResponse, type WebProxy } from "akanjs/server";
+
+export class DocsRoutingProxy implements WebProxy {
+  static readonly refName = "DocsRoutingProxy";
+
+  use(request: Bun.BunRequest) {
+    const url = new URL(request.url);
+    const [, lang, section] = url.pathname.split("/");
+    if (section === "old-docs") {
+      return AkanResponse.redirect(new URL(`/${lang}/docs`, url), 308);
+    }
+    if (section === "help") {
+      return AkanResponse.rewrite(new URL(`/${lang}/docs/intro`, url));
+    }
+    const headers = new Headers(request.headers);
+    headers.set("x-docs-section", section ?? "");
+    return AkanResponse.next({ request: { headers } });
+  }
+}
+```
+
 **Headers you pass replace the originals.** Start from `new Headers(request.headers)`; pass none and the originals go on unchanged.
 
 **Response headers replace the page's own.** `Set-Cookie` and `Vary` are added instead. An answer that sets a cookie becomes `private, no-store` unless you name its `Cache-Control`, so no shared cache hands one visitor's cookie to another. Pages opened inside the app do not pass a proxy.
@@ -435,13 +531,44 @@ A proxy that uses all three:
 
 **A client-side navigation gets none of it.** A `<Link>` to `/en/help` renders `/en/help` itself, neither redirected nor rewritten, so link to the page the proxy would have chosen.
 
-WebProxy
+### WebProxy
 
 A `WebProxy` is a class with one `use(request)` method. It sees every page load before the router, so it suits redirects, host-based routing and headers a page reads. A client-side navigation, a `<Link>` click or `router.push`, is not a page load and never reaches it.
 
 A proxy that closes the shop pages during maintenance:
 
+**apps/myapp/srvkit/maintenanceProxy.ts**
+
+```ts
+import type { WebProxy } from "akanjs/server";
+
+export class MaintenanceProxy implements WebProxy {
+  static readonly refName = "MaintenanceProxy";
+
+  use() {
+    if (process.env.SHOP_MAINTENANCE !== "1") return;
+    return new Response("Shop is under maintenance", { status: 503 });
+  }
+}
+```
+
 Register it in `lib/option.ts`, narrowed to the shop pages with a matcher:
+
+**apps/myapp/lib/option.ts**
+
+```ts
+import { AkanOption } from "akanjs/server";
+
+import { MaintenanceProxy } from "../srvkit";
+import type { LibOptions } from "./srv";
+
+export type ModulesOptions = LibOptions;
+
+export const option = new AkanOption<ModulesOptions>().applyWebProxy({
+  proxy: MaintenanceProxy,
+  matcher: /^\/[a-z]{2}\/shop(\/|$)/,
+});
+```
 
 **A client-side navigation into the shop still opens it.** The proxy answers page loads, so a visitor already in the app reaches the shop through a `<Link>`. Block content with guards on the endpoints it reads, and require sign-in with `.guard(() => signedIn())` on the section's `_layout.tsx`; both apply to a client-side navigation too.
 
@@ -456,6 +583,8 @@ Register it in `lib/option.ts`, narrowed to the shop pages with a matcher:
 What use() Returns
 
 Return value
+
+What happens
 
 - undefined: Passes the request on unchanged.
 
@@ -496,133 +625,6 @@ Type
 - WebProxyReturn: `Response`, a `WebProxyResult`, or `undefined`.
 
 - WebProxyResult, WebProxyNextInit: What `next` and `rewrite` return, and the `{ request: { headers } }` they take.
-
-## Code Examples
-
-### apps/myapp/main.ts
-
-```ts
-import { AkanApp } from "akanjs/server/akanApp";
-
-const run = async () => {
-  await new AkanApp("./server", { openapi: true }).start();
-};
-void run();
-```
-
-### apps/myapp/main.ts
-
-```ts
-import { AkanApp, type AkanAppOptions } from "akanjs/server/akanApp";
-
-const options: AkanAppOptions = {
-  replica: "1,0,2",
-  runtimeDir: "./runtime",
-  modules: ["article"],
-};
-
-const run = async () => {
-  await new AkanApp(options).start();
-};
-void run();
-```
-
-### Terminal
-
-```bash
-# api only, no RSC worker process
-AKAN_SSR=false bun main.js
-
-# web without the mobile SPA bundle
-AKAN_CSR=false bun main.js
-
-# the CSR document on every page path, no RSC worker process
-AKAN_SSR=false AKAN_CSR=true bun main.js
-```
-
-### apps/myapp/lib/option.ts
-
-```ts
-import { AkanOption } from "akanjs/server";
-import type { LlmOption } from "akanjs/service";
-
-import {
-  AuditMiddleware,
-  LegacyPageRedirect,
-  PartnerApi,
-  type PartnerApiOptions,
-  SignedIn,
-} from "../srvkit";
-import type { LibOptions } from "./srv";
-
-export type ModulesOptions = LibOptions & {
-  partner?: PartnerApiOptions;
-  llm?: LlmOption;
-};
-
-export const option = new AkanOption<ModulesOptions>()
-  .use((options) => ({ partnerApi: new PartnerApi(options.partner) }))
-  .applyMiddleware(AuditMiddleware)
-  .applyWebProxy(LegacyPageRedirect)
-  .setMcp({ instructions: "Domain tools for the myapp app." })
-  .setLlm((options) => options.llm ?? {})
-  .setAgentAccess(SignedIn);
-```
-
-### apps/myapp/srvkit/docsRoutingProxy.ts
-
-```ts
-import { AkanResponse, type WebProxy } from "akanjs/server";
-
-export class DocsRoutingProxy implements WebProxy {
-  static readonly refName = "DocsRoutingProxy";
-
-  use(request: Bun.BunRequest) {
-    const url = new URL(request.url);
-    const [, lang, section] = url.pathname.split("/");
-    if (section === "old-docs") {
-      return AkanResponse.redirect(new URL(`/${lang}/docs`, url), 308);
-    }
-    if (section === "help") {
-      return AkanResponse.rewrite(new URL(`/${lang}/docs/intro`, url));
-    }
-    const headers = new Headers(request.headers);
-    headers.set("x-docs-section", section ?? "");
-    return AkanResponse.next({ request: { headers } });
-  }
-}
-```
-
-### apps/myapp/srvkit/maintenanceProxy.ts
-
-```ts
-import type { WebProxy } from "akanjs/server";
-
-export class MaintenanceProxy implements WebProxy {
-  static readonly refName = "MaintenanceProxy";
-
-  use() {
-    if (process.env.SHOP_MAINTENANCE !== "1") return;
-    return new Response("Shop is under maintenance", { status: 503 });
-  }
-}
-```
-
-### apps/myapp/lib/option.ts
-
-```ts
-import { AkanOption } from "akanjs/server";
-
-import { MaintenanceProxy } from "../srvkit";
-import type { LibOptions } from "./srv";
-
-export type ModulesOptions = LibOptions;
-
-export const option = new AkanOption<ModulesOptions>().applyWebProxy({
-  proxy: MaintenanceProxy,
-  matcher: /^\/[a-z]{2}\/shop(\/|$)/,
-});
-```
 
 ## Agent Notes
 

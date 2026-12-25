@@ -16,13 +16,7 @@
 
 ## Content
 
-Runtime And Infra
-
-Stable
-
-Beta
-
-Infra Architecture
+### Infra Architecture
 
 The business code you write is the same wherever it runs. What changes between a laptop and a cloud is everything around it: where traffic enters, where the app runs, and how data and deployments are managed. That surrounding layer is what this page calls infrastructure.
 
@@ -64,7 +58,7 @@ Term
 
 The operation mode is independent of the database mode, and a whole module, endpoints included, or a single `internal` job can be scoped to it (`operationMode: ["cloud"]`).
 
-Which Option Should I Use?
+### Which Option Should I Use?
 
 Start from the product situation, not from the infrastructure name. A small internal tool, a team QA environment and a production service need different levels of infrastructure, so start from the one that describes where you are today:
 
@@ -74,7 +68,7 @@ Start from the product situation, not from the infrastructure name. A small inte
 
 - Production service — Cloud · main — Use the main branch of the same cloud deployment. The chart runs one pod in single mode; before traffic outgrows it, move that branch to cluster mode with your own Postgres and Redis.
 
-How Traffic Moves
+### How Traffic Moves
 
 Infrastructure does not change the business code inside your app. It decides how a request reaches the Akan runtime. The path is simple on your laptop and goes through a structured layer in a cloud cluster.
 
@@ -116,7 +110,7 @@ Request
 
 **Key idea:** infrastructure chooses the route into the app, not the business behavior inside the app. The local and cloud paths look different, but both eventually hand work to the same Akan runtime.
 
-Database Mode
+### Database Mode
 
 Besides the app itself, a service needs somewhere to keep data, a queue for background work and a cache. The database mode decides which engine fills each of those three roles.
 
@@ -152,6 +146,18 @@ Declaring the modes
 
 An app lists in `akan.config.ts` every mode a deployment of it may run in, and the first is the default:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  database: { modes: ["single", "cluster"] },
+};
+
+export default config;
+```
+
 **A deployment names one of them.** `AKAN_DATABASE_MODE` picks a declared mode; with one declared it may be left out, with several every deployment sets it.
 
 **One image serves every declared mode.** The build carries each mode's drivers, so the same image runs an edge site in `single` and a cloud cluster in `cluster`.
@@ -162,6 +168,14 @@ Local services
 
 On your machine, `multiple` needs Redis beside the app and `cluster` needs Redis and Postgres. `akan start` starts them for the mode it runs, and `akan dbup` starts them on their own:
 
+**Terminal**
+
+```bash
+akan dbup                  # every mode the workspace's apps declare
+akan dbup --mode multiple  # Redis
+akan dbup --mode cluster   # Redis and Postgres 18
+```
+
 The first run writes `local/docker-compose.yaml`, which is yours from then on. If an older file lacks a service, add it, or move the file aside so the next `akan dbup` writes the current one.
 
 **Do not upgrade just because it feels safer.** Stay on single until you see real needs such as Redis-backed pub/sub, separate queue/cache behavior, heavier concurrent writes, or a deployment shape that must resemble production.
@@ -169,6 +183,29 @@ The first run writes `local/docker-compose.yaml`, which is yours from then on. I
 Deploying multiple: docker compose on one host
 
 `multiple` is not a chart mode; it runs on one host with docker compose. Every replica opens the same SQLite file on a host volume and shares one Redis, and a reverse proxy in front balances them:
+
+**docker-compose.yaml**
+
+```yaml
+services:
+  redis:
+    image: redis:8
+  app:
+    image: <registry>/<repo>/<app>:<tag>
+    deploy:
+      replicas: 3
+    environment:
+      AKAN_DATABASE_MODE: multiple
+      REDIS_URI: redis://redis:6379
+      SQLITE_DATABASE_PATH: /workspace/sqlite/app.db
+      AKAN_STORAGE_SHARED: "true"
+    volumes:
+      - app-data:/workspace/sqlite
+      - app-files:/workspace/local
+volumes:
+  app-data:
+  app-files:
+```
 
 **The app's build declares multiple.** With `multiple` in `database.modes`, the image carries the Redis drivers it needs.
 
@@ -181,6 +218,24 @@ Deploying multiple: docker compose on one host
 Deploying cluster: the Kubernetes chart
 
 The chart in `infra/app` runs a branch in `cluster` when that branch's values say so. Postgres and Redis are yours to run, and the chart reads their URLs from a Secret you create:
+
+**infra/app/values/myapp-values.yaml**
+
+```yaml
+main:
+  database:
+    mode: cluster # single (default) or cluster
+    # A Secret holding POSTGRES_URL, REDIS_URI and, optionally,
+    # POSTGRES_INSIGHT_URL
+    secretName: app-database
+  app:
+    pods: 3 # cluster only; default 2
+  storage:
+    # Optional: a ReadWriteMany claim mounted at /workspace/local
+    sharedClaim: uploads
+    # Optional: keep optimized images in a folder of that volume (works in single too)
+    imageCache: true
+```
 
 **single always runs one pod.** One container owns the SQLite file in this mode, so a deploy stops the old pod before it starts the new one, and the app is away in between.
 
@@ -224,6 +279,14 @@ Moving data between modes
 
 `akan db-export` writes each model table to its own NDJSON file (one JSON row per line), and `akan db-import` reads them back into a database. Both run in the mode the shell's `AKAN_DATABASE_MODE` names, the app's first declared mode by default, and the app must declare it:
 
+**Terminal**
+
+```bash
+akan db-export myapp
+AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \
+  akan db-import myapp
+```
+
 **Rows move exactly as stored.** Removed rows come too, and a row whose id already exists is replaced, so an import can be rerun; text search is rebuilt afterwards.
 
 **Sessions, queued jobs and files stay behind.** Sessions and jobs live in the cache and the queue, so users sign in again; copy `local/` to the shared volume or object storage yourself.
@@ -244,7 +307,7 @@ Each model table grants it its base columns at boot. If the app does not own its
 
 Without the role the console refuses on cluster. `SELECT *` returns the base columns, and `_doc`, which holds every model field including secrets, is never readable.
 
-Growth Stages
+### Growth Stages
 
 Infrastructure does not need to start big. A business can begin with one server and one container, then grow step by step as traffic and reliability requirements increase. The three stages at a glance:
 
@@ -266,6 +329,8 @@ Stage 1 is stable, and stages 2 and 3 are in beta. Both have a recipe under Data
 
 1. Single server
 
+Stable
+
 A small product, MVP, internal tool or early admin page runs on one server with one Akan container. That single container serves the database, API, web, CSR, image optimization, cache and queue, and single database mode is usually enough.
 
 The chart asks a debug or develop pod for 0.05 CPU and 250M, capped at 0.5 CPU and 1G.
@@ -273,6 +338,8 @@ The chart asks a debug or develop pod for 0.05 CPU and 250M, capped at 0.5 CPU a
 Users reach one server that holds one Akan runtime container, and SQLite WAL storage, the local cache and the local queue all live inside that container.
 
 2. Single server, multiple containers
+
+Beta
 
 When traffic grows but one machine is still enough, run multiple containers on the same server. This is vertical scaling: a stronger server, more containers, and multiple or cluster database mode.
 
@@ -289,77 +356,6 @@ When one server is no longer enough, move to a cloud cluster. Multiple servers r
 Inside a cloud cluster, users enter through a Kubernetes Ingress and Service that fan out to cloud nodes A, B and C, each running one Akan runtime pod against one shared Redis and one Postgres database.
 
 **Grow only when the business asks for it.** Start small, measure real usage, then move from single server to multiple containers and on to a cloud cluster.
-
-## Code Examples
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  database: { modes: ["single", "cluster"] },
-};
-
-export default config;
-```
-
-### Terminal
-
-```bash
-akan dbup                  # every mode the workspace's apps declare
-akan dbup --mode multiple  # Redis
-akan dbup --mode cluster   # Redis and Postgres 18
-```
-
-### docker-compose.yaml
-
-```yaml
-services:
-  redis:
-    image: redis:8
-  app:
-    image: <registry>/<repo>/<app>:<tag>
-    deploy:
-      replicas: 3
-    environment:
-      AKAN_DATABASE_MODE: multiple
-      REDIS_URI: redis://redis:6379
-      SQLITE_DATABASE_PATH: /workspace/sqlite/app.db
-      AKAN_STORAGE_SHARED: "true"
-    volumes:
-      - app-data:/workspace/sqlite
-      - app-files:/workspace/local
-volumes:
-  app-data:
-  app-files:
-```
-
-### infra/app/values/myapp-values.yaml
-
-```yaml
-main:
-  database:
-    mode: cluster # single (default) or cluster
-    # A Secret holding POSTGRES_URL, REDIS_URI and, optionally,
-    # POSTGRES_INSIGHT_URL
-    secretName: app-database
-  app:
-    pods: 3 # cluster only; default 2
-  storage:
-    # Optional: a ReadWriteMany claim mounted at /workspace/local
-    sharedClaim: uploads
-    # Optional: keep optimized images in a folder of that volume (works in single too)
-    imageCache: true
-```
-
-### Terminal
-
-```bash
-akan db-export myapp
-AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \
-  akan db-import myapp
-```
 
 ## Agent Notes
 

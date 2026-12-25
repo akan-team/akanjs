@@ -18,9 +18,7 @@
 
 ## Content
 
-Agent Chat
-
-Where A Turn Runs
+### Where A Turn Runs
 
 `Agent.Chat` adds a chat that drives your screens for the user. The server only relays messages; every tool runs in the user's own browser tab.
 
@@ -96,9 +94,32 @@ holds no session, runs no tool
 
 **Name a guard, or the chat answers no one.** `AgentRelayAccess` refuses every caller until `lib/option.ts` calls `option.setAgentAccess(SignedIn)` with your own guard. It takes the same guards any endpoint names, ANDed when there are several.
 
-Mounting The Chat
+### Mounting The Chat
 
 Mount `Agent.Chat` once, in the layout that wraps every screen the agent should reach. That one element brings the launcher, the transcript, the approval card and the streaming loop:
+
+**apps/koyo/page/(shop)/_layout.tsx**
+
+```ts
+import { usePage } from "@apps/koyo/client";
+import { layout } from "akanjs/client";
+import { Agent } from "akanjs/ui";
+
+export default layout().render(({ children }) => {
+  const { l } = usePage();
+  return (
+    <>
+      {children}
+      <Agent.Chat
+        title={l("koyo.assistant")}
+        instructions="This is a Korean-style yogurt ice cream shop. An order moves draft -> paid -> served."
+        intro={<p className="py-6 text-center text-foreground/50 text-sm">{l("koyo.assistantIntro")}</p>}
+        persist
+      />
+    </>
+  );
+});
+```
 
 **`instructions` is English, always.** The model reads it whatever language the shop sells in, and the same holds for every `.desc()` and `Agent.Guide`.
 
@@ -178,7 +199,7 @@ Tool
 
 **There is no general wait tool.** One was built and removed because, knowing no key's meaning, it parked turns on whatever key looked promising; declare a waiting tool beside the control that starts the work instead.
 
-Every Part Is A Slot
+### Every Part Is A Slot
 
 A brand rarely wants the framework's bubble, but always wants its approval gate. So you replace parts, not the chat: twelve slots bind in a `page/**/_overrides.tsx` manifest and cascade down the route tree like layouts.
 
@@ -220,7 +241,41 @@ Folding a turn with AgentSteps
 
 `AgentSteps` is the one slot that is not a re-skin. It receives a whole turn, so it can fold the steps into a `<details>` and leave the final answer outside:
 
+**apps/koyo/ui/KoyoTurn.tsx**
+
+```ts
+"use client";
+import { usePage } from "@apps/koyo/client";
+import { DefaultSteps, type StepsProps } from "akanjs/ui";
+
+export const KoyoTurn = ({ messages, isRunning, progress, results }: StepsProps) => {
+  const { l } = usePage();
+  const answer = messages.at(-1);
+  const steps = isRunning ? messages : messages.slice(0, -1);
+  return (
+    <div className="flex flex-col gap-1">
+      <details open={isRunning}>
+        <summary className="cursor-pointer text-foreground/50 text-xs">
+          {isRunning ? l("koyo.turnWorking") : l("koyo.turnSteps", { count: steps.length })}
+        </summary>
+        <DefaultSteps isRunning={isRunning} messages={steps} progress={progress} results={results} />
+      </details>
+      {isRunning || !answer ? null : <DefaultSteps isRunning={false} messages={[answer]} results={results} />}
+    </div>
+  );
+};
+```
+
 Then bind it, with any other slots, in the route's manifest:
+
+**apps/koyo/page/(shop)/_overrides.tsx**
+
+```ts
+import { KoyoBubble, KoyoTurn } from "@apps/koyo/ui";
+import { override } from "akanjs/ui";
+
+export default override({ AgentBubble: KoyoBubble, AgentSteps: KoyoTurn });
+```
 
 **A turn is the unit only this slot sees.** Neither message on either side of a turn boundary knows it sits at an edge, so a per-message slot cannot fold one.
 
@@ -228,7 +283,7 @@ Then bind it, with any other slots, in the route's manifest:
 
 **The default adds nothing.** `DefaultSteps` draws the same flat bubbles into a Fragment, so it takes no `className` and no existing layout notices it.
 
-A Tool The User Answers
+### A Tool The User Answers
 
 Some arguments are the user's to give: a delivery address, a phone number, a date someone has to look up. A model that fills them in has answered its own question, and prompting cannot reliably stop it.
 
@@ -239,6 +294,45 @@ End the chain with `.card(render)` instead of `.exec(fn)`. The call parks in the
 In the form, call `submit(value)` to answer or `cancel(reason)` to decline.
 
 Here the model asks the customer for an address, and the Deliver button stays off until one exists:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Zone.tsx**
+
+```ts
+"use client";
+import { IcecreamOrder, st, usePage } from "@apps/koyo/client";
+import { ID } from "akanjs/base";
+import { Button } from "akanjs/ui";
+
+interface DeliveryProps {
+  className?: string;
+  icecreamOrderId: string;
+}
+
+export const Delivery = ({ className, icecreamOrderId }: DeliveryProps) => {
+  const { l } = usePage();
+  const address = st.use.deliveryAddress();
+  st.tool("collectDeliveryAddress")
+    .desc("Ask the customer for the address this order goes to. Never write an address the customer did not give.")
+    .arg("icecreamOrderId", ID)
+    .card(({ submit, cancel }, orderId) => (
+      <IcecreamOrder.Template.Address
+        icecreamOrderId={orderId}
+        onCancel={() => cancel("the customer closed the address form")}
+        onSubmit={submit}
+      />
+    ));
+  const deliver = st.tool("deliverIcecreamOrder")
+    .desc("Deliver this order to the address already on it.")
+    .exec(() => st.do.deliverIcecreamOrder(icecreamOrderId));
+  return (
+    <div className={className}>
+      <Button disabled={!address} onClick={deliver}>
+        {l("icecreamOrder.deliverIcecreamOrder")}
+      </Button>
+    </div>
+  );
+};
+```
 
 How a card differs from an exec
 
@@ -254,7 +348,7 @@ How a card differs from an exec
 
 **Store writes are still reported.** The screen is snapshotted before and after the wait, so a card that writes what it collected into the store reports what moved like any other call.
 
-Pointing At Data
+### Pointing At Data
 
 “Why was this one refunded?” can only be answered if the chat knows which one. The @ menu lets the user point at it, instead of typing an id or making the agent spend a turn searching.
 
@@ -269,6 +363,36 @@ Called from the component that draws the field. It hands over the value it alrea
 Whole documents in the @ menu
 
 Which documents a user may point at is the app's answer, not the framework's, so each source brings its own search:
+
+**apps/koyo/ui/KoyoAgentChat.tsx**
+
+```ts
+"use client";
+import { cnst, fetch, usePage } from "@apps/koyo/client";
+import { Agent } from "akanjs/ui";
+
+export const KoyoAgentChat = () => {
+  const { l } = usePage();
+  return (
+    <Agent.Chat
+      persist
+      reference={[
+        {
+          refName: "icecreamOrder",
+          label: l("icecreamOrder.modelName"),
+          type: cnst.IcecreamOrder,
+          search: async (query, signal) => {
+            const orders = await fetch.icecreamOrderListInMention(query, 0, 8, "relevance");
+            if (signal.aborted) return [];
+            return orders.map((order) => ({ refId: order.id, label: order.code, description: order.status }));
+          },
+          resolve: (refId) => fetch.icecreamOrder(refId),
+        },
+      ]}
+    />
+  );
+};
+```
 
 Each source is a `ReferenceSource`, an object of five fields:
 
@@ -294,6 +418,45 @@ One field with useAgentReference
 
 The component that draws a field already holds its value. It is also the only thing that knows a rich-text field stored as `field(Any)` reads as a paragraph, not as an editor document:
 
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Util.tsx**
+
+```ts
+"use client";
+import { usePage } from "@apps/koyo/client";
+import { Button, useAgentReference } from "akanjs/ui";
+
+interface ReferMemoProps {
+  className?: string;
+  icecreamOrderId: string;
+  code: string;
+  memo: string;
+}
+
+export const ReferMemo = ({ className, icecreamOrderId, code, memo }: ReferMemoProps) => {
+  const { l } = usePage();
+  const refer = useAgentReference();
+  return (
+    <Button
+      className={className}
+      onClick={() =>
+        refer({
+          refName: "icecreamOrder",
+          refId: icecreamOrderId,
+          label: code,
+          path: "memo",
+          type: String,
+          value: memo,
+        })
+      }
+      size="xs"
+      variant="ghost"
+    >
+      {l("icecreamOrder.referMemo")}
+    </Button>
+  );
+};
+```
+
 **It needs a session above it,** so render the button inside an `Agent.Zone` or an `AgentProvider`. A root `Agent.Chat` beside `children` does not share its session, and outside a zone the call only logs a warning.
 
 **`path` names the field.** It is a dotted path into the document, so two fields of one document are two separate references.
@@ -310,7 +473,7 @@ In the composer
 
 **A reference is a snapshot, capped at 20,000 characters.** Past that, the JSON is clipped mid-structure and a note tells the model so. Unlike a tool result, which answers one turn, it rides every turn after its message and is the last thing compaction folds.
 
-The Queue And The Slash Menu
+### The Queue And The Slash Menu
 
 A turn takes seconds, and a user who thinks of the next thing should not have to wait to type it. Enter during a turn parks the message and sends it the moment the turn ends.
 
@@ -376,7 +539,7 @@ Call
 
 **With `persist`, recall survives a reload.** The ↑/↓ list is seeded from the restored transcript, and the half-written draft you walked away from comes back at the end of the walk.
 
-Keeping The Transcript
+### Keeping The Transcript
 
 The relay keeps no session, so the conversation lives in one browser tab and nowhere else. `persist` keeps it across reloads, and `Agent.History` keeps it on your server.
 
@@ -395,6 +558,34 @@ How it is kept
 On your server: Agent.History
 
 A server store is a `SessionHistory` of three functions. A function cannot cross the RSC boundary as a prop, so passing it would make every ancestor up to the session's owner a client component. Instead it mounts as a leaf component inside the zone it keeps, the way `Agent.Guide` does:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Zone.tsx**
+
+```ts
+"use client";
+import { fetch } from "@apps/koyo/client";
+import { Agent } from "akanjs/ui";
+import type { ReactNode } from "react";
+
+interface DeskProps {
+  className?: string;
+  children: ReactNode;
+}
+
+export const Desk = ({ className, children }: DeskProps) => {
+  return (
+    <Agent.Zone className={className} id="orderDesk" instructions="Work the order desk." label="Order desk">
+      <Agent.History
+        clear={() => void fetch.clearIcecreamOrderChat()}
+        load={async () => (await fetch.loadIcecreamOrderChat()).messages}
+        save={(messages) => void fetch.saveIcecreamOrderChat(messages)}
+      />
+      {children}
+      <Agent.Chat chrome={false} inline />
+    </Agent.Zone>
+  );
+};
+```
 
 Store each message whole. Its `kept` is the model's thinking, sealed, which some providers want back.
 
@@ -441,201 +632,6 @@ The agent's surface: st.tool actions, readable keys, zones and LLM adaptors.
 Agent UI Reference
 
 Every prop of Agent.Chat, Agent.Zone, Agent.History and the rest.
-
-## Code Examples
-
-### apps/koyo/page/(shop)/_layout.tsx
-
-```ts
-import { usePage } from "@apps/koyo/client";
-import { layout } from "akanjs/client";
-import { Agent } from "akanjs/ui";
-
-export default layout().render(({ children }) => {
-  const { l } = usePage();
-  return (
-    <>
-      {children}
-      <Agent.Chat
-        title={l("koyo.assistant")}
-        instructions="This is a Korean-style yogurt ice cream shop. An order moves draft -> paid -> served."
-        intro={<p className="py-6 text-center text-foreground/50 text-sm">{l("koyo.assistantIntro")}</p>}
-        persist
-      />
-    </>
-  );
-});
-```
-
-### apps/koyo/ui/KoyoTurn.tsx
-
-```ts
-"use client";
-import { usePage } from "@apps/koyo/client";
-import { DefaultSteps, type StepsProps } from "akanjs/ui";
-
-export const KoyoTurn = ({ messages, isRunning, progress, results }: StepsProps) => {
-  const { l } = usePage();
-  const answer = messages.at(-1);
-  const steps = isRunning ? messages : messages.slice(0, -1);
-  return (
-    <div className="flex flex-col gap-1">
-      <details open={isRunning}>
-        <summary className="cursor-pointer text-foreground/50 text-xs">
-          {isRunning ? l("koyo.turnWorking") : l("koyo.turnSteps", { count: steps.length })}
-        </summary>
-        <DefaultSteps isRunning={isRunning} messages={steps} progress={progress} results={results} />
-      </details>
-      {isRunning || !answer ? null : <DefaultSteps isRunning={false} messages={[answer]} results={results} />}
-    </div>
-  );
-};
-```
-
-### apps/koyo/page/(shop)/_overrides.tsx
-
-```ts
-import { KoyoBubble, KoyoTurn } from "@apps/koyo/ui";
-import { override } from "akanjs/ui";
-
-export default override({ AgentBubble: KoyoBubble, AgentSteps: KoyoTurn });
-```
-
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Zone.tsx
-
-```ts
-"use client";
-import { IcecreamOrder, st, usePage } from "@apps/koyo/client";
-import { ID } from "akanjs/base";
-import { Button } from "akanjs/ui";
-
-interface DeliveryProps {
-  className?: string;
-  icecreamOrderId: string;
-}
-
-export const Delivery = ({ className, icecreamOrderId }: DeliveryProps) => {
-  const { l } = usePage();
-  const address = st.use.deliveryAddress();
-  st.tool("collectDeliveryAddress")
-    .desc("Ask the customer for the address this order goes to. Never write an address the customer did not give.")
-    .arg("icecreamOrderId", ID)
-    .card(({ submit, cancel }, orderId) => (
-      <IcecreamOrder.Template.Address
-        icecreamOrderId={orderId}
-        onCancel={() => cancel("the customer closed the address form")}
-        onSubmit={submit}
-      />
-    ));
-  const deliver = st.tool("deliverIcecreamOrder")
-    .desc("Deliver this order to the address already on it.")
-    .exec(() => st.do.deliverIcecreamOrder(icecreamOrderId));
-  return (
-    <div className={className}>
-      <Button disabled={!address} onClick={deliver}>
-        {l("icecreamOrder.deliverIcecreamOrder")}
-      </Button>
-    </div>
-  );
-};
-```
-
-### apps/koyo/ui/KoyoAgentChat.tsx
-
-```ts
-"use client";
-import { cnst, fetch, usePage } from "@apps/koyo/client";
-import { Agent } from "akanjs/ui";
-
-export const KoyoAgentChat = () => {
-  const { l } = usePage();
-  return (
-    <Agent.Chat
-      persist
-      reference={[
-        {
-          refName: "icecreamOrder",
-          label: l("icecreamOrder.modelName"),
-          type: cnst.IcecreamOrder,
-          search: async (query, signal) => {
-            const orders = await fetch.icecreamOrderListInMention(query, 0, 8, "relevance");
-            if (signal.aborted) return [];
-            return orders.map((order) => ({ refId: order.id, label: order.code, description: order.status }));
-          },
-          resolve: (refId) => fetch.icecreamOrder(refId),
-        },
-      ]}
-    />
-  );
-};
-```
-
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Util.tsx
-
-```ts
-"use client";
-import { usePage } from "@apps/koyo/client";
-import { Button, useAgentReference } from "akanjs/ui";
-
-interface ReferMemoProps {
-  className?: string;
-  icecreamOrderId: string;
-  code: string;
-  memo: string;
-}
-
-export const ReferMemo = ({ className, icecreamOrderId, code, memo }: ReferMemoProps) => {
-  const { l } = usePage();
-  const refer = useAgentReference();
-  return (
-    <Button
-      className={className}
-      onClick={() =>
-        refer({
-          refName: "icecreamOrder",
-          refId: icecreamOrderId,
-          label: code,
-          path: "memo",
-          type: String,
-          value: memo,
-        })
-      }
-      size="xs"
-      variant="ghost"
-    >
-      {l("icecreamOrder.referMemo")}
-    </Button>
-  );
-};
-```
-
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Zone.tsx
-
-```ts
-"use client";
-import { fetch } from "@apps/koyo/client";
-import { Agent } from "akanjs/ui";
-import type { ReactNode } from "react";
-
-interface DeskProps {
-  className?: string;
-  children: ReactNode;
-}
-
-export const Desk = ({ className, children }: DeskProps) => {
-  return (
-    <Agent.Zone className={className} id="orderDesk" instructions="Work the order desk." label="Order desk">
-      <Agent.History
-        clear={() => void fetch.clearIcecreamOrderChat()}
-        load={async () => (await fetch.loadIcecreamOrderChat()).messages}
-        save={(messages) => void fetch.saveIcecreamOrderChat(messages)}
-      />
-      {children}
-      <Agent.Chat chrome={false} inline />
-    </Agent.Zone>
-  );
-};
-```
 
 ## Agent Notes
 

@@ -21,7 +21,7 @@
 
 ## Content
 
-model.document.ts
+### model.document.ts
 
 `model.document.ts` decides how a stored model is queried and changed. `model.constant.ts` says what the data looks like; this file holds the reusable queries, the state changes and the database helpers that services call.
 
@@ -45,9 +45,41 @@ Term
 
 - query-level write: One UPDATE over every match. Fast, but no hook runs.
 
-Standard Document Shape
+### Standard Document Shape
 
 A database module's document file declares three classes, always in this order. A complete file with one query and one chain method looks like this:
+
+**apps/koyo/lib/ticket/ticket.document.ts**
+
+```ts
+import { ID } from "akanjs/base";
+import { by, from, into } from "akanjs/document";
+
+import * as cnst from "../cnst";
+
+export class TicketFilter extends from(cnst.Ticket, (filter) => ({
+  query: {
+    inProject: filter()
+      .arg("project", ID)
+      .query((project) => ({ project })),
+  },
+  sort: {},
+})) {}
+
+export class Ticket extends by(cnst.Ticket) {
+  open() {
+    this.status = "opened";
+    return this;
+  }
+}
+
+export class TicketModel extends into(
+  Ticket,
+  TicketFilter,
+  cnst.ticket,
+  () => ({}),
+) {}
+```
 
 Class
 
@@ -65,9 +97,28 @@ Class
 
 **An empty module keeps all three.** A new module starts with three empty classes; they mark where each kind of code goes.
 
-Queries, Sorts And Generated Methods
+### Queries, Sorts And Generated Methods
 
 Write a condition you use often once, as a named query, and call the generated methods from services and signals. A query named `inProject` becomes `listInProject`, `countInProject`, `existsInProject` and eleven more:
+
+**apps/koyo/lib/ticket/ticket.document.ts**
+
+```ts
+export class TicketFilter extends from(cnst.Ticket, (filter) => ({
+  query: {
+    inProject: filter()
+      .arg("project", ID)
+      .opt("statuses", [cnst.TicketStatus])
+      .query((project, statuses, q) => ({
+        project,
+        ...(statuses?.length ? { status: q.oneOf(statuses) } : {}),
+      })),
+  },
+  sort: {
+    highPriority: { priority: -1 },
+  },
+})) {}
+```
 
 Building a query
 
@@ -157,6 +208,23 @@ The other five are **query-level writes**, straight to the database with no hook
 
 In a service they read like this:
 
+**apps/koyo/lib/ticket/ticket.service.ts**
+
+```ts
+const tickets = await this.listInProject(projectId, {
+  sort: "highPriority",
+  limit: 20,
+});
+const firstTicket = await this.findInProject(projectId);
+const ticket = await this.pickInProject(projectId);
+
+const count: number = await this.countInProject(projectId);
+const ticketId: string | null = await this.existsInProject(projectId);
+const ticketInsight: db.TicketInsight = await this.insightInProject(projectId);
+
+await this.updateInProject(projectId).set({ status: "archived" });
+```
+
 **`count` and `insight` read the same query.** `count` returns a number; `insight` returns every counter on `db.<Model>Insight`.
 
 **`exists<Filter>` is not a boolean.** It resolves to the matching id or `null`, so a strict `=== true` never passes.
@@ -167,7 +235,7 @@ In a service they read like this:
 
 **A projection nests under `select` here.** `listInProject(id, { select: { secret: true } })`, while the facade's `pickById(id, { secret: true })` takes it bare.
 
-**The four query-level writes run no hooks.** No `_postRemove`, no cascade: on a model whose removal deletes a stored file or closes a child, `remove<Filter>` leaves all of that undone and still reports a count that looks like success. Use them only on models with no removal side effect; otherwise remove one at a time with the service's `remove<Model>(id)`.
+**These writes run no hooks.** No `_postRemove`, no cascade: on a model whose removal deletes a stored file or closes a child, `remove<Filter>` leaves all of that undone and still reports a count that looks like success. Use them only on models with no removal side effect; otherwise remove one at a time with the service's `remove<Model>(id)`.
 
 Generated CRUD methods
 
@@ -187,13 +255,44 @@ Next to the query methods, every model gets these six CRUD methods.
 
 Called from a service:
 
+**apps/koyo/lib/ticket/ticket.service.ts**
+
+```ts
+const ticket = await this.getTicket(ticketId);
+const maybeTicket = await this.loadTicket(ticketId);
+const tickets = await this.loadTicketMany(ticketIds);
+
+const created = await this.createTicket(data);
+const updated = await this.updateTicket(ticketId, updateData);
+await this.removeTicket(ticketId);
+```
+
 **Call them on the service.** The service's copies also run `_preCreate`, `_postRemove` and the other service hooks, and its `remove<Model>` runs the cascade. The model's copies skip both.
 
-Text Search Query
+### Text Search Query
 
 `q.search()` matches the full-text index built from fields that declare a `text` role, such as `field(String, { text: "title" })`. There is no separate search method: a query named `bySearch` gets `listBySearch`, `countBySearch`, `queryBySearch`, `insightBySearch` and the rest.
 
 It is an ordinary query node, so it combines with normal conditions:
+
+**apps/koyo/lib/ticket/ticket.document.ts**
+
+```ts
+export class TicketFilter extends from(cnst.Ticket, (filter) => ({
+  query: {
+    bySearch: filter()
+      .arg("text", String)
+      .opt("statuses", [cnst.TicketStatus])
+      .query((text, statuses, q) =>
+        q.all(
+          q.search(text, { prefix: true }),
+          statuses?.length ? { status: q.oneOf(statuses) } : {},
+        ),
+      ),
+  },
+  sort: {},
+})) {}
+```
 
 Search options
 
@@ -204,6 +303,15 @@ Search options
 - weights (number[], default [10, 1, 3, 0]): Ranking weights in the order title, desc, tag, filter: four finite, non-negative numbers.
 
 A service calls it like any other query:
+
+**apps/koyo/lib/ticket/ticket.service.ts**
+
+```ts
+const tickets = await this.listBySearch(text, statuses, {
+  sort: "relevance",
+});
+const count = await this.countBySearch(text, statuses);
+```
 
 Rules
 
@@ -223,11 +331,62 @@ Optional search text
 
 The admin search in `libs/shared` takes the text as optional and falls back to `{}`, so an empty box lists every admin. That is intended only because admin guards protect the slice; never do it on a public one.
 
-Changing One Document
+**libs/shared/lib/admin/admin.document.ts**
+
+```ts
+export class AdminFilter extends from(cnst.Admin, (filter) => ({
+  query: {
+    byAccountId: filter()
+      .arg("accountId", String)
+      .query((accountId) => ({ accountId })),
+    bySearch: filter()
+      .opt("text", String)
+      .opt("roles", [cnst.AdminRole])
+      .query((text, roles, q) =>
+        q.all(text ? q.search(text, { prefix: true }) : {}, roles?.length ? { roles: q.oneOf(roles) } : {}),
+      ),
+  },
+  sort: {},
+})) {}
+```
+
+### Changing One Document
 
 The state changes of one record live on the document class as chain methods. Each one checks, changes `this` and returns `this`, so a service can chain several and save once.
 
+**apps/koyo/lib/ticket/ticket.document.ts**
+
+```ts
+import { by } from "akanjs/document";
+
+import * as cnst from "../cnst";
+import { Err } from "../dict";
+
+export class Ticket extends by(cnst.Ticket) {
+  // draft -> opened
+  open() {
+    if (this.status !== "draft") throw new Err("ticket.error.notDraft");
+    this.status = "opened";
+    return this;
+  }
+  // opened -> assigned
+  assign(userId: string) {
+    if (this.status !== "opened") throw new Err("ticket.error.notOpened");
+    return this.set({ assignee: userId, status: "assigned" });
+  }
+}
+```
+
 The service loads, chains and saves:
+
+**apps/koyo/lib/ticket/ticket.service.ts**
+
+```ts
+async open(ticketId: string, userId: string) {
+  const ticket = await this.getTicket(ticketId);
+  return await ticket.open().assign(userId).save();
+}
+```
 
 **Check, change, return `this`.** Validate first, mutate second, and end with `return this`.
 
@@ -235,13 +394,37 @@ The service loads, chains and saves:
 
 **Several fields at once: `this.set({ … })`.** It returns `this`, so it can be the method's return value.
 
+**Clear an optional field with `undefined`:** `this.closedAt = undefined`. Its type here has no `null`, but a stored empty field reads back as `null`, so test it by `if (this.closedAt)`.
+
 **One comment line per method names the transition,** such as `// draft -> opened`.
 
 **Throw `new Err("ticket.error.<key>")`, never `new Error`.** A raw `Error` fails lint and with it the build, so register the key as `[en, ko]` in the dictionary's `.error({})`. A state precondition throws here; a rule across several documents throws in the service.
 
-Model-Level Helpers
+### Model-Level Helpers
 
 Work on the whole collection goes on the model class: atomic updates, bulk writes, counters and building new documents. Inside it, `this.Story` is the table facade:
+
+**apps/koyo/lib/story/story.document.ts**
+
+```ts
+export class StoryModel extends into(
+  Story,
+  StoryFilter,
+  cnst.story,
+  () => ({}),
+) {
+  async publish(storyId: string) {
+    return await this.Story.pickAndWrite(storyId, { status: "approved" });
+  }
+  async addViewCount(storyId: string) {
+    const { modifiedCount } = await this.Story.updateOne(
+      { id: storyId },
+      ({ inc }) => ({ viewCount: inc() }),
+    );
+    return !!modifiedCount;
+  }
+}
+```
 
 **Counters use the updater callback.** `({ inc }) => ({ viewCount: inc() })` compiles to one atomic UPDATE with no read first; return `!!modifiedCount`.
 
@@ -273,11 +456,40 @@ Method
 
 - bulkWrite: Several `updateOne` operations in one call, each optionally upserting.
 
-Extending A Library Model
+### Extending A Library Model
 
 An app can add to a model a library already defines, such as `user` from `libs/shared`. Pass the library's classes as the last arguments and write only what the app adds.
 
 `../__lib/lib.document` collects the library's classes for each model:
+
+**apps/blog/lib/user/user.document.ts**
+
+```ts
+import { by, from, into } from "akanjs/document";
+
+import { user } from "../__lib/lib.document";
+import * as cnst from "../cnst";
+
+export class UserFilter extends from(
+  cnst.User,
+  (filter) => ({ query: {}, sort: {} }),
+  ...user.filters,
+) {}
+
+export class User extends by(cnst.User, ...user.docs) {
+  hasAccessToken() {
+    return !!this.githubInfo?.accessToken;
+  }
+}
+
+export class UserModel extends into(
+  User,
+  UserFilter,
+  cnst.user,
+  () => ({}),
+  ...user.models,
+) {}
+```
 
 **One spread per class.** `...user.filters` goes into `from()`, `...user.docs` into `by()`, `...user.models` into `into()`.
 
@@ -287,9 +499,11 @@ An app can add to a model a library already defines, such as `user` from `libs/s
 
 **`lib/__lib/lib.document.ts` is generated.** Do not edit it; it follows the libraries the app depends on.
 
-Loaders And Lookups
+### Loaders And Lookups
 
 A loader collects the lookups made in the same tick and answers them with one query for every 500 distinct keys, so a hundred `load()` calls cost one round-trip. Declare one in the fourth argument of `into()` for a lookup key you use often.
+
+Builder
 
 - byField("sku"): One document per value of a field: the match for that key, or `null`.
 
@@ -299,7 +513,42 @@ A loader collects the lookups made in the same tick and answers them with one qu
 
 A single-field loader looks up by one key:
 
+**apps/koyo/lib/product/product.document.ts**
+
+```ts
+export class ProductModel extends into(
+  Product,
+  ProductFilter,
+  cnst.product,
+  ({ byField }) => ({ productSkuLoader: byField("sku") }),
+) {
+  async getProductBySku(sku: string) {
+    return await this.productSkuLoader.load(sku);
+  }
+  async getProductsBySkus(skus: string[]) {
+    return await this.productSkuLoader.loadMany(skus);
+  }
+}
+```
+
 A key made of several fields takes `byQuery`:
+
+**apps/koyo/lib/order/order.document.ts**
+
+```ts
+export class OrderModel extends into(
+  Order,
+  OrderFilter,
+  cnst.order,
+  ({ byQuery }) => ({
+    orderLoader: byQuery(["shop", "orderNumber"] as const),
+  }),
+) {
+  async getShopOrder(orderQuery: { shop: string; orderNumber: string }) {
+    return await this.orderLoader.load(orderQuery);
+  }
+}
+```
 
 **A missing key resolves to `null`.** `load()` does not throw for a key with no match.
 
@@ -331,13 +580,31 @@ Another instance keeps its own keys, so there a changed document is still answer
 
 **A failed load is never kept.** The next `load()` for that key asks the database again.
 
-Schema Hooks And Indexes
+### Schema Hooks And Indexes
 
 `static override _onSchema(schema)` declares what the table itself needs: indexes, and small hooks that keep derived fields in step. Business workflows stay in the service.
 
 Indexes
 
 An index speeds up a lookup you run often:
+
+**apps/koyo/lib/story/story.document.ts**
+
+```ts
+import { by, from, into, type SchemaOf } from "akanjs/document";
+
+export class StoryModel extends into(
+  Story,
+  StoryFilter,
+  cnst.story,
+  () => ({}),
+) {
+  static override _onSchema(schema: SchemaOf<StoryModel, Story>) {
+    schema.index({ author: 1, createdAt: -1 });
+    schema.index({ slug: 1 }, { unique: true });
+  }
+}
+```
 
 The second argument of `schema.index()`:
 
@@ -362,6 +629,25 @@ The second argument of `schema.index()`:
 Hooks
 
 A hook keeps a derived field in step with the field it comes from. This one recounts a story's tags whenever they change:
+
+**apps/koyo/lib/story/story.document.ts**
+
+```ts
+export class StoryModel extends into(
+  Story,
+  StoryFilter,
+  cnst.story,
+  () => ({}),
+) {
+  static override _onSchema(schema: SchemaOf<StoryModel, Story>) {
+    schema.pre<Story>("save", function (_next, _type, previous) {
+      if (!previous || this.isModified("tags")) {
+        this.tagNum = this.tags.length;
+      }
+    });
+  }
+}
+```
 
 Which writes run which hook event:
 
@@ -399,7 +685,7 @@ does not run
 
 **`updatedAt` is stamped for you** on every write, query-level ones included. Do not set it in a hook.
 
-Practical Rules
+### Practical Rules
 
 Where each kind of code goes, across the three classes and the service:
 
@@ -464,290 +750,6 @@ Related pages
 - scalar.document.ts — The document file of an embedded value object.
 
 - Text Search — Search from marking the fields to publishing a slice.
-
-## Code Examples
-
-### apps/koyo/lib/ticket/ticket.document.ts
-
-```ts
-import { ID } from "akanjs/base";
-import { by, from, into } from "akanjs/document";
-
-import * as cnst from "../cnst";
-
-export class TicketFilter extends from(cnst.Ticket, (filter) => ({
-  query: {
-    inProject: filter()
-      .arg("project", ID)
-      .query((project) => ({ project })),
-  },
-  sort: {},
-})) {}
-
-export class Ticket extends by(cnst.Ticket) {
-  open() {
-    this.status = "opened";
-    return this;
-  }
-}
-
-export class TicketModel extends into(
-  Ticket,
-  TicketFilter,
-  cnst.ticket,
-  () => ({}),
-) {}
-```
-
-### apps/koyo/lib/ticket/ticket.document.ts
-
-```ts
-export class TicketFilter extends from(cnst.Ticket, (filter) => ({
-  query: {
-    inProject: filter()
-      .arg("project", ID)
-      .opt("statuses", [cnst.TicketStatus])
-      .query((project, statuses, q) => ({
-        project,
-        ...(statuses?.length ? { status: q.oneOf(statuses) } : {}),
-      })),
-  },
-  sort: {
-    highPriority: { priority: -1 },
-  },
-})) {}
-```
-
-### apps/koyo/lib/ticket/ticket.service.ts
-
-```ts
-const tickets = await this.listInProject(projectId, {
-  sort: "highPriority",
-  limit: 20,
-});
-const firstTicket = await this.findInProject(projectId);
-const ticket = await this.pickInProject(projectId);
-
-const count: number = await this.countInProject(projectId);
-const ticketId: string | null = await this.existsInProject(projectId);
-const ticketInsight: db.TicketInsight = await this.insightInProject(projectId);
-
-await this.updateInProject(projectId).set({ status: "archived" });
-```
-
-### apps/koyo/lib/ticket/ticket.service.ts
-
-```ts
-const ticket = await this.getTicket(ticketId);
-const maybeTicket = await this.loadTicket(ticketId);
-const tickets = await this.loadTicketMany(ticketIds);
-
-const created = await this.createTicket(data);
-const updated = await this.updateTicket(ticketId, updateData);
-await this.removeTicket(ticketId);
-```
-
-### apps/koyo/lib/ticket/ticket.document.ts
-
-```ts
-export class TicketFilter extends from(cnst.Ticket, (filter) => ({
-  query: {
-    bySearch: filter()
-      .arg("text", String)
-      .opt("statuses", [cnst.TicketStatus])
-      .query((text, statuses, q) =>
-        q.all(
-          q.search(text, { prefix: true }),
-          statuses?.length ? { status: q.oneOf(statuses) } : {},
-        ),
-      ),
-  },
-  sort: {},
-})) {}
-```
-
-### apps/koyo/lib/ticket/ticket.service.ts
-
-```ts
-const tickets = await this.listBySearch(text, statuses, {
-  sort: "relevance",
-});
-const count = await this.countBySearch(text, statuses);
-```
-
-### libs/shared/lib/admin/admin.document.ts
-
-```ts
-export class AdminFilter extends from(cnst.Admin, (filter) => ({
-  query: {
-    byAccountId: filter()
-      .arg("accountId", String)
-      .query((accountId) => ({ accountId })),
-    bySearch: filter()
-      .opt("text", String)
-      .opt("roles", [cnst.AdminRole])
-      .query((text, roles, q) =>
-        q.all(text ? q.search(text, { prefix: true }) : {}, roles?.length ? { roles: q.oneOf(roles) } : {}),
-      ),
-  },
-  sort: {},
-})) {}
-```
-
-### apps/koyo/lib/ticket/ticket.document.ts
-
-```ts
-import { by } from "akanjs/document";
-
-import * as cnst from "../cnst";
-import { Err } from "../dict";
-
-export class Ticket extends by(cnst.Ticket) {
-  // draft -> opened
-  open() {
-    if (this.status !== "draft") throw new Err("ticket.error.notDraft");
-    this.status = "opened";
-    return this;
-  }
-  // opened -> assigned
-  assign(userId: string) {
-    if (this.status !== "opened") throw new Err("ticket.error.notOpened");
-    return this.set({ assignee: userId, status: "assigned" });
-  }
-}
-```
-
-### apps/koyo/lib/ticket/ticket.service.ts
-
-```ts
-async open(ticketId: string, userId: string) {
-  const ticket = await this.getTicket(ticketId);
-  return await ticket.open().assign(userId).save();
-}
-```
-
-### apps/koyo/lib/story/story.document.ts
-
-```ts
-export class StoryModel extends into(
-  Story,
-  StoryFilter,
-  cnst.story,
-  () => ({}),
-) {
-  async publish(storyId: string) {
-    return await this.Story.pickAndWrite(storyId, { status: "approved" });
-  }
-  async addViewCount(storyId: string) {
-    const { modifiedCount } = await this.Story.updateOne(
-      { id: storyId },
-      ({ inc }) => ({ viewCount: inc() }),
-    );
-    return !!modifiedCount;
-  }
-}
-```
-
-### apps/blog/lib/user/user.document.ts
-
-```ts
-import { by, from, into } from "akanjs/document";
-
-import { user } from "../__lib/lib.document";
-import * as cnst from "../cnst";
-
-export class UserFilter extends from(
-  cnst.User,
-  (filter) => ({ query: {}, sort: {} }),
-  ...user.filters,
-) {}
-
-export class User extends by(cnst.User, ...user.docs) {
-  hasAccessToken() {
-    return !!this.githubInfo?.accessToken;
-  }
-}
-
-export class UserModel extends into(
-  User,
-  UserFilter,
-  cnst.user,
-  () => ({}),
-  ...user.models,
-) {}
-```
-
-### apps/koyo/lib/product/product.document.ts
-
-```ts
-export class ProductModel extends into(
-  Product,
-  ProductFilter,
-  cnst.product,
-  ({ byField }) => ({ productSkuLoader: byField("sku") }),
-) {
-  async getProductBySku(sku: string) {
-    return await this.productSkuLoader.load(sku);
-  }
-  async getProductsBySkus(skus: string[]) {
-    return await this.productSkuLoader.loadMany(skus);
-  }
-}
-```
-
-### apps/koyo/lib/order/order.document.ts
-
-```ts
-export class OrderModel extends into(
-  Order,
-  OrderFilter,
-  cnst.order,
-  ({ byQuery }) => ({
-    orderLoader: byQuery(["shop", "orderNumber"] as const),
-  }),
-) {
-  async getShopOrder(orderQuery: { shop: string; orderNumber: string }) {
-    return await this.orderLoader.load(orderQuery);
-  }
-}
-```
-
-### apps/koyo/lib/story/story.document.ts
-
-```ts
-import { by, from, into, type SchemaOf } from "akanjs/document";
-
-export class StoryModel extends into(
-  Story,
-  StoryFilter,
-  cnst.story,
-  () => ({}),
-) {
-  static override _onSchema(schema: SchemaOf<StoryModel, Story>) {
-    schema.index({ author: 1, createdAt: -1 });
-    schema.index({ slug: 1 }, { unique: true });
-  }
-}
-```
-
-### apps/koyo/lib/story/story.document.ts
-
-```ts
-export class StoryModel extends into(
-  Story,
-  StoryFilter,
-  cnst.story,
-  () => ({}),
-) {
-  static override _onSchema(schema: SchemaOf<StoryModel, Story>) {
-    schema.pre<Story>("save", function (_next, _type, previous) {
-      if (!previous || this.isModified("tags")) {
-        this.tagNum = this.tags.length;
-      }
-    });
-  }
-}
-```
 
 ## Agent Notes
 

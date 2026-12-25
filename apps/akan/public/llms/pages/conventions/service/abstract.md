@@ -15,7 +15,7 @@
 
 ## Content
 
-service.abstract.md
+### service.abstract.md
 
 A short markdown file beside a service module. It holds the invariants — rules that must always hold — which the code obeys but cannot explain, and nothing else.
 
@@ -39,11 +39,26 @@ When to touch it
 
 **When only formatting, imports or style change,** leave it alone.
 
-The Four Parts
+### The Four Parts
 
 An abstract has four parts, and the last is optional. Every abstract of the shared libraries opens with a title, one sentence and `## Rules`, and so does the scaffold a new service module starts from.
 
 The whole skeleton:
+
+**apps/koyo/lib/_payment/payment.abstract.md**
+
+```markdown
+# payment Service Abstract
+
+<One sentence: what this module owns, stated as fact.>
+
+## Rules
+
+- <An invariant the code obeys but cannot explain.>
+- <Two to five of them.>
+
+<state> -> <state> -> <state>
+```
 
 Part
 
@@ -59,6 +74,26 @@ A real one: oauth
 
 `libs/shared/lib/_oauth/oauth.abstract.md` belongs to an authorization server. Three of its rules and its chain:
 
+**libs/shared/lib/_oauth/oauth.abstract.md**
+
+```markdown
+# oauth Service Abstract
+
+Issues, from the same process that serves `/mcp`, the OAuth 2.1 tokens that MCP endpoint accepts: authorization-server
+metadata, authorization with PKCE and a consent page, client registration, token exchange and refresh.
+
+## Rules
+
+- Every access token is signed with the app's own secret and names the MCP endpoint as `aud`, so `AccountMiddleware`
+  accepts it unchanged and `McpAuth` verifies it through `option.setMcp`. Guards stay the only authorization decision;
+  no scope narrows what the token may do.
+- An authorization request lives ten minutes, binds to the first signed-in account that opens it, and is decided once.
+  A code lives sixty seconds and is consumed on first exchange, whether or not that exchange succeeds.
+- None of these endpoints is published to MCP: they are the protocol and the account's own controls, not tools.
+
+authorize -> pending -> approved | denied -> code -> token -> refresh -> revoked
+```
+
 **As many rules as the code needs.** The service file runs to over five hundred lines, so the whole abstract carries more than the usual two to five.
 
 **No field lists, types or signatures.** A name such as `AccountMiddleware` or `McpAuth` appears only to say who enforces the decision.
@@ -67,11 +102,24 @@ A real one: oauth
 
 **More than half guard security.** They stop a plausible change to PKCE, redirect matching, token reuse or revocation from opening a hole.
 
-Fill In The Scaffold
+### Fill In The Scaffold
 
 A new service module starts with an abstract already in this shape: its title, a placeholder sentence and two placeholder rules. Every line in angle brackets is a prompt, and none of them survives the first real edit.
 
 What `akan create-service payment` writes:
+
+**apps/koyo/lib/_payment/payment.abstract.md**
+
+```markdown
+# payment Service Abstract
+
+<One sentence: the workflow or integration this service owns, stated as fact.>
+
+## Rules
+
+- <An invariant the code obeys but cannot explain: a lifetime, a refusal, an ordering, and its reason.>
+- <Two to five of them. If the service moves something through states, end the file with one arrow line.>
+```
 
 What each line becomes:
 
@@ -91,7 +139,7 @@ Becomes
 
 **A line still in angle brackets means nobody has written the abstract yet.** The next reader — a person or an agent — opens this file before changing the module, and a placeholder tells them nothing true about it. Write the sentence and the rules in the same change that adds the first endpoint.
 
-What Counts As A Rule
+### What Counts As A Rule
 
 Use the same test as for code comments: does this sentence carry a fact that is nowhere in the code? A bullet that passes stays true for years; one that fails goes stale the first time a field is renamed.
 
@@ -120,56 +168,6 @@ Not worth a bullet
 Language
 
 Korean is normal in an abstract: `security`, `util`, `localFile` and `shared` of the shared libraries are written in it. What is never normal is a language split inside one file.
-
-## Code Examples
-
-### apps/koyo/lib/_payment/payment.abstract.md
-
-```markdown
-# payment Service Abstract
-
-<One sentence: what this module owns, stated as fact.>
-
-## Rules
-
-- <An invariant the code obeys but cannot explain.>
-- <Two to five of them.>
-
-<state> -> <state> -> <state>
-```
-
-### libs/shared/lib/_oauth/oauth.abstract.md
-
-```markdown
-# oauth Service Abstract
-
-Issues, from the same process that serves `/mcp`, the OAuth 2.1 tokens that MCP endpoint accepts: authorization-server
-metadata, authorization with PKCE and a consent page, client registration, token exchange and refresh.
-
-## Rules
-
-- Every access token is signed with the app's own secret and names the MCP endpoint as `aud`, so `AccountMiddleware`
-  accepts it unchanged and `McpAuth` verifies it through `option.setMcp`. Guards stay the only authorization decision;
-  no scope narrows what the token may do.
-- An authorization request lives ten minutes, binds to the first signed-in account that opens it, and is decided once.
-  A code lives sixty seconds and is consumed on first exchange, whether or not that exchange succeeds.
-- None of these endpoints is published to MCP: they are the protocol and the account's own controls, not tools.
-
-authorize -> pending -> approved | denied -> code -> token -> refresh -> revoked
-```
-
-### apps/koyo/lib/_payment/payment.abstract.md
-
-```markdown
-# payment Service Abstract
-
-<One sentence: the workflow or integration this service owns, stated as fact.>
-
-## Rules
-
-- <An invariant the code obeys but cannot explain: a lifetime, a refusal, an ordering, and its reason.>
-- <Two to five of them. If the service moves something through states, end the file with one arrow line.>
-```
 
 ## Agent Notes
 
