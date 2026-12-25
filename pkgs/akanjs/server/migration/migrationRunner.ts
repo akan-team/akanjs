@@ -52,11 +52,13 @@ export interface MigrationListItem {
   error?: string;
 }
 
-/** Applied to this database, and in no `script/migration/` of this build: a newer build ran it, or its file was deleted. */
+/** Written to this database, and in no `script/migration/` of this build: a newer build ran it, or its file was deleted. */
 export interface UncarriedMigration {
   id: string;
-  appliedRunId: string;
-  appliedAt: number | null;
+  /** `partial` when its apply was cut off, or has been in one batch for longer than the lock lasts. */
+  status: "applied" | "partial";
+  runId: string;
+  startedAt: number;
   buildId: string | null;
 }
 
@@ -165,12 +167,15 @@ export class MigrationRunner {
   /** What an older build cannot tell from its own files, newest first; `rollback` undoes one without its script. */
   async uncarried(): Promise<UncarriedMigration[]> {
     const carried = new Set(this.#entries.map(({ id }) => id));
+    const isHeld = (await this.#lock().heldFor()) > 0;
     const runs = (await this.#ledger.runsOf()).filter(({ migrationId }) => !carried.has(migrationId));
     const uncarried: UncarriedMigration[] = [];
     for (const [id, own] of Map.groupBy(runs, ({ migrationId }) => migrationId)) {
-      const { applied } = await this.#ledger.state(own);
-      if (applied)
-        uncarried.push({ id, appliedRunId: applied.id, appliedAt: applied.finishedAt, buildId: applied.buildId });
+      const { applied, partial } = await this.#ledger.state(own, { isHeld });
+      const run = applied ?? partial[0];
+      if (!run) continue;
+      const { id: runId, startedAt, buildId } = run;
+      uncarried.push({ id, status: applied ? "applied" : "partial", runId, startedAt, buildId });
     }
     return uncarried.sort((a, b) => (a.id < b.id ? 1 : -1));
   }

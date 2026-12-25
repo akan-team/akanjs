@@ -433,9 +433,11 @@ const describeDriver = (kind: SqlDriverKind) => {
       );
       expect(refusal).toMatch(/if none is at work, one was killed: try again in (39|40)s/);
       expect(await statusOf()).toBe("pending");
+      expect(await runnerOf([]).uncarried()).toEqual([]);
 
       await holdSince(MigrationLock.ttlMs + 1_000);
       expect(await statusOf()).toBe("partial");
+      expect(await runnerOf([]).uncarried()).toMatchObject([{ id: "m1", status: "partial", runId: "killed-run" }]);
     });
 
     test("a release that does not carry an applied migration names it, until it is rolled back", async () => {
@@ -447,14 +449,50 @@ const describeDriver = (kind: SqlDriverKind) => {
       const { runId } = await newer.apply("m1", { fallbackOrg: "o9" });
       expect(await newer.uncarried()).toEqual([]);
       expect(await older.uncarried()).toEqual([
-        { id: "m1", appliedRunId: runId, appliedAt: expect.any(Number), buildId: "build-1" },
+        { id: "m1", status: "applied", runId, startedAt: expect.any(Number), buildId: "build-1" },
       ]);
       const listed = await MigrationCommand.run(older, MigrationCommand.parse(["list"]));
       expect(listed.uncarried).toHaveLength(1);
-      expect(MigrationCommand.render(listed, false)).toContain("Applied here and not in this release: m1");
+      expect(MigrationCommand.render(listed, false)).toMatch(
+        /Applied here and not in this release: m1 \(\d{4}-\d\d-\d\d \d\d:\d\d UTC, build build-1\)\./,
+      );
       await older.rollback("m1");
       expect(await older.uncarried()).toEqual([]);
       expect(await docsOf(table)).toEqual({ a1: { name: "Kenny" } });
+    });
+
+    test("a release that does not carry a migration cut off part way names it too, and can take it back", async () => {
+      const { table, runnerOf } = await open();
+      const ids = idsOf(25);
+      await seed(
+        table,
+        ids.map((id) => [id, { title: id }]),
+      );
+      let seenNum = 0;
+      const cut = migration("title becomes heading")
+        .config({ transaction: false, batchSize: 5 })
+        .apply(async ({ table }) => {
+          await table(tableName).rewrite(
+            ({ _doc }) => {
+              if (++seenNum > 12) throw new Error("cut off");
+              return { heading: _doc.title, title: undefined };
+            },
+            { where: { title: { $ne: null } } },
+          );
+        });
+      await expect(runnerOf([entryOf("m1", cut)]).apply("m1")).rejects.toThrow("cut off");
+      expect(await table.count({ heading: { $ne: null } })).toBe(10);
+
+      const older = runnerOf([]);
+      const listed = MigrationCommand.render(
+        await MigrationCommand.run(older, MigrationCommand.parse(["list"])),
+        false,
+      );
+      expect(listed).toContain("Applied in part here and not in this release: m1 (");
+      expect(listed).toContain("rollback <id>");
+      expect((await older.rollback("m1")).runs).toMatchObject([{ reverted: 10, skipped: [] }]);
+      expect(await older.uncarried()).toEqual([]);
+      expect(await table.count({ title: { $ne: null } })).toBe(25);
     });
 
     test("outside one transaction each batch commits with its checkpoint, and the next apply resumes after it", async () => {

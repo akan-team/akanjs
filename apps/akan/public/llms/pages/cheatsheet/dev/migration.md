@@ -194,13 +194,11 @@ akan migrate koyo rollback 202610211000_orderToppings
 
 **A rollback skips rows edited since.** A row whose value changed after the migration wrote it is left as it is and listed in the result, so a later edit is never overwritten.
 
-**Going back to an older release takes the data back too.** That release reads migrated rows as empty. Its `list` names what it does not carry, and `rollback` works there without the file. Rows the newer release added keep the new shape.
-
 **`.rollback(fn)` replaces the default** when undoing needs a judgment, such as keeping a copied row others now point at. It walks `changes` with `for await`, newest first, and calls `changes.revert(change)` or `changes.skip(change, reason)`.
 
 **`.irreversible(reason)` is for a migration that erases a value** such as a leaked secret. Otherwise the change log keeps every value it replaced and a rollback writes it back. Its log keeps none, its plan shows the reason, and a rollback is refused.
 
-**One run at a time.** While one runs, a second from another terminal or replica is refused. A run that was killed keeps the next one out for up to a minute.
+**One run at a time.** While one runs, a second from another terminal or replica is refused.
 
 ### Large Tables
 
@@ -256,7 +254,7 @@ kubectl exec -n myapp-main deploy/app-deployment -c app -- \
 
 A migration changes production data that a rollback may have to put back. Four habits keep that possible:
 
-**New code meets old data first.** A deploy serves traffic before anyone applies the migration, so the new code must read both shapes until it is applied. Apply it once no older instance runs: a row one writes later keeps the old shape.
+**New code meets old data first.** A deploy serves traffic before anyone applies the migration, so the new code must read both shapes until it is applied.
 
 **Write through `table()`, not services or `sql`.** A service write runs the model's hooks, which may notify users, and neither reaches the change log, so a rollback cannot undo it.
 

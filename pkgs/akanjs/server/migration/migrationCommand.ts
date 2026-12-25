@@ -175,13 +175,22 @@ export class MigrationCommand {
   }
 
   static #renderUncarried(uncarried: UncarriedMigration[] = []) {
-    const [newest] = uncarried;
-    if (!newest) return [];
-    const others = uncarried.length > 1 ? ` and ${uncarried.length - 1} before it` : "";
+    if (!uncarried.length) return [];
     return [
-      `Applied here and not in this release: ${newest.id}${others}.`,
+      ...MigrationCommand.#newestOf("Applied in part", uncarried, "partial"),
+      ...MigrationCommand.#newestOf("Applied", uncarried, "applied"),
       "If a newer release ran it, this one may read its rows as empty: rollback <id>, newest first, works without the file.",
+      "If its file was deleted once every environment had applied it, leave it as it is.",
     ];
+  }
+
+  static #newestOf(said: string, uncarried: UncarriedMigration[], status: UncarriedMigration["status"]) {
+    const [newest, ...before] = uncarried.filter((migration) => migration.status === status);
+    if (!newest) return [];
+    const ranAt = new Date(newest.startedAt).toISOString().slice(0, 16).replace("T", " ");
+    const build = newest.buildId ? `, build ${newest.buildId}` : "";
+    const others = before.length ? ` and ${before.length} before it` : "";
+    return [`${said} here and not in this release: ${newest.id} (${ranAt} UTC${build})${others}.`];
   }
 
   static #renderIndexes(indexes: UndeclaredIndex[]) {
