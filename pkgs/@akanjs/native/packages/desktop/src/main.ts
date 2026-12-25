@@ -7,7 +7,9 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadAcl, type ResolvedAcl } from "../../core/src/acl.ts";
+import type { AppInfo } from "../../core/src/boot.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
+import { packageEntry } from "./deeplinks.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
 import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
@@ -106,14 +108,16 @@ export async function startMain(workerUrl: string): Promise<never> {
   let fileEnv: Record<string, string>;
   let dev = false;
   let appId = "";
+  let packagedAs: AppInfo["packagedAs"];
   let acl: ResolvedAcl | null = null;
   try {
     shell = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8"));
     boot = readFileSync(join(paths.resources, "boot.json"), "utf8");
     fileEnv = JSON.parse(readFileSync(join(paths.resources, "env.runtime.json"), "utf8")) as Record<string, string>;
-    const parsed = JSON.parse(boot) as { dev?: boolean; app?: { id?: string }; acl?: unknown };
+    const parsed = JSON.parse(boot) as { dev?: boolean; app?: Partial<AppInfo>; acl?: unknown };
     dev = parsed.dev === true;
     appId = parsed.app?.id ?? "";
+    packagedAs = parsed.app?.packagedAs;
     acl = loadAcl(parsed).acl;
   } catch (error) {
     fail(`cannot read app resources in ${paths.resources}`, error);
@@ -190,8 +194,10 @@ export async function startMain(workerUrl: string): Promise<never> {
     // Windows and Linux: the webview's storage (paths.ts) and the window icon (CLI icons.ts windowIcon).
     ...(appId && webviewDataDir(appId) ? { dataDir: webviewDataDir(appId) } : {}),
     ...(existsSync(join(paths.resources, "icon.rgba")) ? { icon: join(paths.resources, "icon.rgba") } : {}),
-    // Linux: the window's program name, which a dock matches to <app id>.desktop (deeplinks.ts, the dock plugin).
+    // Linux: the window's program name, which a dock matches to a launcher entry's StartupWMClass (deeplinks.ts).
     ...(appId ? { appId } : {}),
+    // Linux: the launcher entry the dock plugin's badge and progress go to.
+    ...(appId && packagedAs === "deb" ? { launcherEntry: packageEntry(appId) } : {}),
   };
   const code = lib.symbols.akan_native_run(cstr(JSON.stringify(config)));
   // akan_native_run only returns on failure: -1 not the main thread, -2 bad config, -3 window, -4 webview.

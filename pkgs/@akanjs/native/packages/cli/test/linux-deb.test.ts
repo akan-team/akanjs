@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { packageEntry } from "../../desktop/src/deeplinks.ts";
 import { withLogSink } from "../src/lib/log.ts";
 import type { BuildContext } from "../src/lib/prepare.ts";
 import { arArchive, buildDeb, debControl, debName } from "../src/platforms/linux-deb.ts";
@@ -99,7 +100,7 @@ describe("a Debian package", () => {
 
       const unpacked = join(root, "unpacked");
       expect(Bun.spawnSync(["dpkg-deb", "--extract", file, unpacked]).exitCode).toBe(0);
-      const launcher = readFileSync(join(unpacked, `usr/share/applications/${board.id}.desktop`), "utf8");
+      const launcher = readFileSync(join(unpacked, `usr/share/applications/${packageEntry(board.id)}`), "utf8");
       expect(launcher).toContain(`\nExec="/opt/${board.id}/board" %u\n`);
       expect(launcher).toContain("\nMimeType=x-scheme-handler/board;\n");
       expect(launcher).not.toContain("NoDisplay");
