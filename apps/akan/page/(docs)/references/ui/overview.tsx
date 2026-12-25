@@ -276,8 +276,8 @@ export default page()
       {
         name: "CsrImage",
         area: core,
-        en: "`Image` without the optimizer: a plain `img` for a CSR-only bundle.",
-        ko: "최적화를 거치지 않는 `Image`입니다. CSR 전용 번들을 위해 일반 `img`를 그립니다.",
+        en: "What `Image` draws in a CSR bundle; on a server-rendered page, a plain `img`.",
+        ko: "CSR 번들에서 `Image`가 그리는 것입니다. 서버가 그리는 페이지에서는 일반 `img`입니다.",
       },
       {
         name: "Data",

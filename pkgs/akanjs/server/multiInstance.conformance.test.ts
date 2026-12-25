@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { liveReadHeader } from "../common/websocketContract";
 import { ConformanceEnv } from "../test/conformance";
+import { TestPort } from "../test/testPort";
 
 // Test ids like [L-1] come from `local/database-modes/03-single-instance-assumptions.md`.
 
@@ -21,15 +22,8 @@ interface Received {
 
 const instanceEntry = path.join(import.meta.dir, "multiInstance.instance.ts");
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
-
 const startInstance = async (logPath: string, env: Record<string, string>): Promise<Instance> => {
-  const port = freePort();
+  const port = TestPort.next();
   const child = Bun.spawn(["bun", instanceEntry], {
     cwd: path.join(import.meta.dir, ".."),
     env: { ...ConformanceEnv.isolatedProcessEnv(), ...env, PORT: String(port) },

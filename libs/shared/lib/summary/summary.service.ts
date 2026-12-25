@@ -27,7 +27,10 @@ export class SummaryService extends serve(db.summary, ({ plug }) => ({
     const schema = new DocumentSchema();
     database.model._onSchema(schema);
     database.model._libsOnSchema(schema);
-    return await this.database.getStore(ConstantRegistry.getDatabase(refName), database, schema).count(query);
+    const store = this.database.getStore(ConstantRegistry.getDatabase(refName), database, schema);
+    //? A module the app switched off has no table until something asks for it.
+    await store.ensure();
+    return await store.count(query);
   }
 
   async moveValue(

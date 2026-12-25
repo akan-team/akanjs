@@ -5,7 +5,7 @@ import { Logger } from "akanjs/common";
 import { Err } from "../lib/dict";
 import { RevokedSessions } from "./revokedSessions";
 import { emitSecuritySignal } from "./securitySignalHook";
-import type { SigninDevice } from "./signinClient";
+import { SigninClient, type SigninDevice } from "./signinClient";
 
 interface RefreshSessionCache {
   get(namespace: string, key: string): Promise<unknown>;
@@ -48,6 +48,7 @@ export interface RefreshSession {
   userAgent?: string;
   /** The OAuth client the session was issued to; a refresh presented by any other client, or by none, is refused. */
   clientId?: string;
+  resource?: string;
   /** Absent on sessions written before it was recorded. */
   createdAt?: string;
   kind?: RefreshSessionKind;
@@ -63,6 +64,7 @@ interface CreateRefreshSessionInput {
   expiresAt: Date;
   userAgent?: string;
   clientId?: string;
+  resource?: string;
   kind?: RefreshSessionKind;
   network?: string;
 }
@@ -176,6 +178,7 @@ export const createRefreshSession = async (cache: RefreshSessionCache, input: Cr
     expiresAt: input.expiresAt.toISOString(),
     userAgent: input.userAgent,
     clientId: input.clientId,
+    resource: input.resource,
     createdAt: dayjs().toISOString(),
     kind: input.kind,
     network: input.network,
@@ -236,6 +239,8 @@ export interface RotateRefreshSessionOptions {
    */
   clientId?: string;
   device?: SigninDevice;
+  /** Who presented the token, told only to a reuse signal; `device` stays what a legacy session records. */
+  caller?: SigninDevice;
 }
 
 export const rotateRefreshSession = async (
@@ -250,6 +255,7 @@ export const rotateRefreshSession = async (
     reuseRevokes = "account",
     clientId,
     device,
+    caller,
   }: RotateRefreshSessionOptions = {},
 ) => {
   const session = await getSession(cache, refreshTokenHash);
@@ -270,20 +276,33 @@ export const rotateRefreshSession = async (
   const attemptHash = attemptId ? hashToken(attemptId) : undefined;
   const isReuse = async (rotatedAt: string) =>
     isPastGrace(rotatedAt) && !(await isAttemptOpen(cache, refreshTokenHash, attemptHash));
-  const reuseDetected = async () => {
+  const presenter = caller ?? device;
+  const callerNetwork = SigninClient.networkOf(presenter?.network);
+  const callerDevice: SigninDevice | undefined =
+    presenter?.kind || presenter?.userAgent || callerNetwork
+      ? {
+          ...(presenter?.kind ? { kind: presenter.kind } : {}),
+          ...(presenter?.userAgent ? { userAgent: presenter.userAgent } : {}),
+          ...(callerNetwork ? { network: callerNetwork } : {}),
+        }
+      : undefined;
+  const reuseDetected = async (rotatedAt?: string) => {
     if (reuseRevokes === "lineage")
       await revokeRefreshSessionBySid(cache, session.subject, session.subjectId, session.id);
     else await revokeRefreshSessions(cache, session.subject, session.subjectId);
+    const rotatedAgoMs = rotatedAt ? Math.max(0, now.diff(dayjs(rotatedAt))) : undefined;
     emitSecuritySignal({
       kind: "refreshReuse",
       subject: session.subject,
       subjectId: session.subjectId,
       revokes: reuseRevokes,
       ...(session.clientId ? { clientId: session.clientId } : {}),
+      ...(callerDevice ? { device: callerDevice } : {}),
+      ...(rotatedAgoMs !== undefined ? { rotatedAgoMs } : {}),
     });
     return new Err("shared.error.refreshTokenReuseDetected");
   };
-  if (session.rotatedAt && (await isReuse(session.rotatedAt))) throw await reuseDetected();
+  if (session.rotatedAt && (await isReuse(session.rotatedAt))) throw await reuseDetected(session.rotatedAt);
 
   //? Recording it here retires the legacy session, which otherwise keeps every sign-in from reading as a new device.
   const recorded =
@@ -315,7 +334,7 @@ export const rotateRefreshSession = async (
   const rotatedAt =
     session.rotatedAt ??
     (claimed ? now.toISOString() : ((await cache.get(claimNamespace, refreshTokenHash)) as string | undefined));
-  if (!rotatedAt || (!claimed && (await isReuse(rotatedAt)))) throw await reuseDetected();
+  if (!rotatedAt || (!claimed && (await isReuse(rotatedAt)))) throw await reuseDetected(rotatedAt);
 
   const attemptOption = { expireAt: dayjs(session.expiresAt) };
   if (attemptHash) await cache.hset(attemptNamespace, refreshTokenHash, attemptHash, 1, attemptOption);

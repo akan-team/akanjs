@@ -355,6 +355,21 @@ describe("desktop manifest subsets", async () => {
     expect(np.pluginDecls(plugins, "windows")).toEqual({ x: { methods: ["open", "press"], events: [] } });
   });
 
+  test("a desktop entry for each system: its own form there, nothing on a system left out", () => {
+    const manifest = {
+      id: "x",
+      apiVersion: 1 as const,
+      methods: ["open"],
+      events: [],
+      web: "./w.ts",
+      desktop: { macos: "./d.ts", windows: "web" as const },
+    };
+    const plugins = [{ spec: "x", dir: "/tmp", manifest }];
+    expect(np.pluginDecls(plugins, "macos")).toEqual({ x: { methods: ["open"], events: [] } });
+    expect(np.pluginDecls(plugins, "windows")).toEqual({ x: "web" });
+    expect(np.pluginDecls(plugins, "linux")).toEqual({});
+  });
+
   test("web: true lets the unlisted methods fall back to the web implementation (only with a web entry)", () => {
     const manifest = {
       id: "x",
@@ -427,6 +442,8 @@ describe("desktop plugin modules", () => {
       desktop: { module: "./desktop.ts", methods: ["ping", "extra"], events: ["tick"] },
     } as never;
     expect(await desktopModuleProblems({ spec: "demo", dir, manifest: subset })).toEqual([]);
+    const perOs = { ...(manifest as object), desktop: { linux: "web", macos: "./desktop.ts" } } as never;
+    expect(await desktopModuleProblems({ spec: "demo", dir, manifest: perOs })).toHaveLength(3);
   });
 
   test("of the first-party plugins match", async () => {

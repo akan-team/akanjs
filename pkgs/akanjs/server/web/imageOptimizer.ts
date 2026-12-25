@@ -3,8 +3,10 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import path from "node:path";
 import { Logger, StoredFileUrl, TrustedProxy } from "akanjs/common";
+import { ImagePatterns } from "../../common/imagePatterns";
 import { imageTypeOf } from "../../common/imageTypeOf";
 import { timerMs } from "../../common/timerMs";
+import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import { assetHeaders } from "../assetHeaders";
 import { matchesIfNoneMatch } from "../contentEncoding";
 import {
@@ -137,6 +139,14 @@ export class ImageOptimizer {
   }
 
   async handle(req: Request): Promise<Response> {
+    const response = await this.#answer(req);
+    //? The agent in a phone app reads the pixels of a picture on its screen, which the API lets the same origins do.
+    const origin = CrossSiteGuard.corsOrigin(req);
+    if (origin) response.headers.set("Access-Control-Allow-Origin", origin);
+    return response;
+  }
+
+  async #answer(req: Request): Promise<Response> {
     const parsed = this.#parseRequest(req);
     if ("error" in parsed) return ImageOptimizer.#errorResponse(parsed.error, 400);
 
@@ -248,7 +258,7 @@ export class ImageOptimizer {
       if (pathname === ImageOptimizer.#optimizerPath || pathname.startsWith(`${ImageOptimizer.#optimizerPath}/`)) {
         return { error: '"url" parameter cannot be recursive' };
       }
-      if (!ImageOptimizer.#hasLocalMatch(this.#config.localPatterns, url)) {
+      if (!ImagePatterns.takes(this.#config.localPatterns, new URL(url, "http://local.akan"))) {
         return { error: '"url" parameter is not allowed' };
       }
     } else {
@@ -259,7 +269,7 @@ export class ImageOptimizer {
         return { error: '"url" parameter is invalid' };
       }
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return { error: '"url" parameter is invalid' };
-      if (!ImageOptimizer.#hasRemoteMatch(this.#config.remotePatterns, parsed)) {
+      if (!ImagePatterns.takes(this.#config.remotePatterns, parsed)) {
         return { error: '"url" parameter is not allowed' };
       }
       href = parsed.toString();
@@ -337,7 +347,7 @@ export class ImageOptimizer {
   async #fetchRemoteImage(href: string): Promise<ImageSource> {
     let current = new URL(href);
     for (let redirect = 0; redirect <= this.#config.maximumRedirects; redirect += 1) {
-      if (!ImageOptimizer.#hasRemoteMatch(this.#config.remotePatterns, current)) {
+      if (!ImagePatterns.takes(this.#config.remotePatterns, current)) {
         throw new ImageOptimizerError(400, '"url" parameter is not allowed');
       }
       const targets = PinnedTarget.perFamily(current, await this.#publicAddressesOf(current));
@@ -484,7 +494,8 @@ export class ImageOptimizer {
     );
     headers.set("Content-Disposition", `attachment; filename="${ImageOptimizer.#fileName(href, image.contentType)}"`);
     headers.set("ETag", image.etag);
-    headers.set("Vary", "Accept");
+    //? An <img> sends no origin: kept without this, its answer would be given to the request that reads the pixels.
+    headers.set("Vary", "Accept, Origin");
     if (matchesIfNoneMatch(req.headers.get("if-none-match"), image.etag))
       return new Response(null, { status: 304, headers });
     return new Response(ImageOptimizer.#toArrayBuffer(image.buffer), { headers });
@@ -505,17 +516,6 @@ export class ImageOptimizer {
     return await image.jpeg({ quality: options.quality }).toBuffer();
   }
 
-  static #hasRemoteMatch(patterns: AkanImagePattern[], url: URL): boolean {
-    return patterns.some((pattern) => {
-      if (pattern.protocol && `${pattern.protocol}:` !== url.protocol) return false;
-      if (pattern.port !== undefined && pattern.port !== url.port) return false;
-      if (pattern.hostname && !ImageOptimizer.#globMatch(pattern.hostname, url.hostname)) return false;
-      if (pattern.pathname && !ImageOptimizer.#globMatch(pattern.pathname, url.pathname)) return false;
-      if (pattern.search !== undefined && pattern.search !== url.search) return false;
-      return true;
-    });
-  }
-
   //? The file is read by its path alone, so a query is part of the cache key only where a pattern names it.
   static #localHref(patterns: Pick<AkanImagePattern, "pathname" | "search">[], href: string): string {
     const url = new URL(href, "http://local.akan");
@@ -523,27 +523,9 @@ export class ImageOptimizer {
       (pattern) =>
         pattern.search !== undefined &&
         pattern.search === url.search &&
-        (!pattern.pathname || ImageOptimizer.#globMatch(pattern.pathname, url.pathname)),
+        (!pattern.pathname || ImagePatterns.matches(pattern.pathname, url.pathname)),
     );
     return namesQuery ? `${url.pathname}${url.search}` : url.pathname;
-  }
-
-  static #hasLocalMatch(patterns: Pick<AkanImagePattern, "pathname" | "search">[], href: string): boolean {
-    const url = new URL(href, "http://local.akan");
-    return patterns.some((pattern) => {
-      if (pattern.pathname && !ImageOptimizer.#globMatch(pattern.pathname, url.pathname)) return false;
-      if (pattern.search !== undefined && pattern.search !== url.search) return false;
-      return true;
-    });
-  }
-
-  static #globMatch(pattern: string, value: string): boolean {
-    const escaped = pattern
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replace(/\*\*/g, "__AKAN_DOUBLE_STAR__")
-      .replace(/\*/g, "[^/]*")
-      .replace(/__AKAN_DOUBLE_STAR__/g, ".*");
-    return new RegExp(`^${escaped}$`).test(value);
   }
 
   static #fileName(href: string, contentType: string): string {

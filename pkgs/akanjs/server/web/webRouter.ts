@@ -211,6 +211,9 @@ export class WebRouter {
   refreshHmrState(): void {
     this.#dev?.hmr.refreshRegistryState();
   }
+  get hmrReplay(): Promise<void> | null {
+    return this.#dev?.hmr.builderRpc.replay.taken ?? null;
+  }
   get hmrRuntime(): string | undefined {
     return this.#dev?.scripts.runtime;
   }
