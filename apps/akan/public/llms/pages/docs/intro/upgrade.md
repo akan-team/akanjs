@@ -56,6 +56,8 @@ Run these in order from the workspace root. The two commits keep the repair's ed
 ```bash
 bun upgrade
 akan update
+akan update-library util
+akan update-library shared
 akan repair lint
 git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
 
@@ -70,6 +72,8 @@ akan agent install
 Step
 
 - akan update: Moves the CLI, the Akan.js packages and `@types/bun` up.
+
+- akan update-library <lib>: Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.
 
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 

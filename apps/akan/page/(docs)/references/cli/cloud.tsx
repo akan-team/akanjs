@@ -444,6 +444,13 @@ akan logout --host https://cloud.example.com`,
             }),
           },
           {
+            name: "akan update-library",
+            desc: l.trans({
+              en: "Named in the last line when `libs/util` or `libs/shared` is still of an older release.",
+              ko: "`libs/util`이나 `libs/shared`가 아직 이전 릴리스면 마지막 줄에서 알려 줍니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "version mismatch", ko: "버전 불일치" }),
             desc: l.trans({
               en: "When the global CLI's major.minor differs from the workspace's `akanjs`, every command that writes to the workspace (sync, the generators, `workflow apply`, `verify`, `lint`, `start`, `build`) is refused until `akan update` moves both; commands that only read warn. `akan update` itself is never refused, and `AKAN_ALLOW_VERSION_MISMATCH=1` runs a refused command anyway.",

@@ -1003,6 +1003,8 @@ A page file exports a single page() chain and nothing else. Each route setting i
 
 Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates since Akan adds one per locale. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.
 
+With no .head(), a page's title is AKAN_PUBLIC_APP_NAME and a link preview shows no description or picture; the root layout's .head() gives them to every page. A path in og:image, og:url or twitter:image goes out as a full address. A page that exists in some locales only names them itself, with hreflang links in its own .head().
+
 Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.
@@ -1011,9 +1013,7 @@ Stage
 
 - Every chain
 
-  - .param: Declares one [x] path segment, typed; a value the type refuses answers not-found. — (name, Type)
-
-[Cut here. 62 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
+[Cut here. 63 more lines and 15 code samples at /llms/pages/docs/core/routing.md]
 
 ## Akan Runtime
 
@@ -1376,6 +1376,8 @@ Step
 
 - akan update: Moves the CLI, the Akan.js packages and `@types/bun` up.
 
+- akan update-library <lib>: Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.
+
 - akan repair lint: Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.
 
 - bun install: Takes Biome out of `node_modules`.
@@ -1398,9 +1400,7 @@ File
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
 
-- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
-
-[Cut here. 98 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1805,7 +1805,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 152 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 153 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -1884,7 +1884,7 @@ Fields
 
 - `ViewHandle` — fetch.view<Model>(id, option?) — <model> · <model>View
 
-[Cut here. 114 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
+[Cut here. 115 more lines and 8 code samples at /llms/pages/references/akanjs/fetch.md]
 
 ## akanjs/server
 
@@ -2334,7 +2334,7 @@ Does not connect
 
 **Without a terminal, a missing argument is an error.** When stdin is piped or closed, as in CI, a missing argument or option is not asked for: the command fails at once with an error that says which is missing.A question a command asks while it runs — which script to run, a confirmation, which env server to copy to — fails the same way, naming the option that answers it.
 
-[Cut here. 88 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
+[Cut here. 89 more lines and 8 code samples at /llms/pages/references/cli/cloud.md]
 
 ## Code CLI
 
@@ -2564,7 +2564,7 @@ Headings:
 
 Library CLI
 
-Five commands that create, install, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
+Six commands that create, install, update, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
 
 Words Used on This Page
 
@@ -2596,6 +2596,8 @@ Git history
 
   - sync-library: Refresh the generated files after you change the library.
 
+  - update-library: Merge a newer release in and keep your edits.
+
   - library-status: Check whether installed libraries changed after the install.
 
 - Remove
@@ -2608,21 +2610,19 @@ Untouched
 
 Common Rules
 
-**Name the library, or pick it from a list.** `remove-library` and `sync-library` list the libraries in `libs/` when the name is missing or unknown; `create-library` and `install-library` ask you to type one when it is left out.
+**Name the library, or pick it from a list.** `remove-library`, `sync-library` and `update-library` list the libraries in `libs/` when the name is missing or unknown; `create-library` and `install-library` ask you to type one when it is left out.
 
 **`akan sync <lib>` is the same step as `sync-library`.** `create-library` runs it for you, and `akan lint <lib>` runs it before linting.
 
 **Only an installed library has a stamp.** A library made with `create-library` shows as `unstamped` in `library-status`.
 
-**Commit your own work before these.** `install-library` stages the whole working tree with `git add .` and commits it, and `remove-library` deletes the folder without asking.
+**Commit the library before you remove it.** `remove-library` deletes the folder without asking, uncommitted edits included.
 
 Related Pages
 
 create-workspace
 
-`--libs true` installs `util` and `shared` while it creates the workspace.
-
-[Cut here. 44 more lines and 5 code samples at /llms/pages/references/cli/library.md]
+[Cut here. 59 more lines and 6 code samples at /llms/pages/references/cli/library.md]
 
 ## Module
 
@@ -2767,7 +2767,7 @@ Runs
 
 - akan sd — akan start-desktop
 
-[Cut here. 121 more lines at /llms/pages/references/cli/overview.md]
+[Cut here. 122 more lines at /llms/pages/references/cli/overview.md]
 
 ## Package
 
@@ -3828,7 +3828,7 @@ Term
 
 - query-level write: One UPDATE over every match. Fast, but no hook runs.
 
-[Cut here. 212 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
+[Cut here. 213 more lines and 15 code samples at /llms/pages/conventions/module/document.md]
 
 ## Overview
 
@@ -3912,7 +3912,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 182 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 
@@ -3999,7 +3999,7 @@ The work
 
 store — *.store.ts
 
-[Cut here. 178 more lines and 11 code samples at /llms/pages/conventions/module/store.md]
+[Cut here. 183 more lines and 11 code samples at /llms/pages/conventions/module/store.md]
 
 ## Model.Template.tsx
 
@@ -6323,9 +6323,9 @@ Install The Libraries
 
 Both are copied into `libs/` as source you own. `util` goes first, because `shared` is built on it:
 
-Commit your own work first.
+The copy is yours to edit.
 
-`install-library` commits everything in the working tree along with the library.
+Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.
 
 [Cut here. 69 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
 

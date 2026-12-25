@@ -14,7 +14,7 @@
 
 ### Library CLI
 
-Five commands that create, install, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
+Six commands that create, install, update, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
 
 Words Used on This Page
 
@@ -46,6 +46,8 @@ Git history
 
   - sync-library: Refresh the generated files after you change the library.
 
+  - update-library: Merge a newer release in and keep your edits.
+
   - library-status: Check whether installed libraries changed after the install.
 
 - Remove
@@ -58,13 +60,13 @@ Untouched
 
 Common Rules
 
-**Name the library, or pick it from a list.** `remove-library` and `sync-library` list the libraries in `libs/` when the name is missing or unknown; `create-library` and `install-library` ask you to type one when it is left out.
+**Name the library, or pick it from a list.** `remove-library`, `sync-library` and `update-library` list the libraries in `libs/` when the name is missing or unknown; `create-library` and `install-library` ask you to type one when it is left out.
 
 **`akan sync <lib>` is the same step as `sync-library`.** `create-library` runs it for you, and `akan lint <lib>` runs it before linting.
 
 **Only an installed library has a stamp.** A library made with `create-library` shows as `unstamped` in `library-status`.
 
-**Commit your own work before these.** `install-library` stages the whole working tree with `git add .` and commits it, and `remove-library` deletes the folder without asking.
+**Commit the library before you remove it.** `remove-library` deletes the folder without asking, uncommitted edits included.
 
 Related Pages
 
@@ -143,13 +145,17 @@ akan sync-library util
 akan sync-library
 ```
 
-`akan install-library <lib-name>`
+`akan install-library <lib-name> [--overwrite]`
 
-Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`. You can run it again: the copy replaces the library source, and is refused while that source has uncommitted edits.
+Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`. Run again, it replaces a copy nobody edited and refuses an edited one: `update-library` is what keeps edits.
 
 - lib-name (String, required): Template name, such as `shared` or `util`; asked for if left out.
 
+- --overwrite (Boolean, default false): Replaces an edited copy too. Its edits stay in git history alone; uncommitted ones are still refused.
+
 - source: The installed `akanjs` package when it ships the library; otherwise its version's tag in the Akan.js repository.
+
+- what it replaces: Every file but `env/` and what git ignores. A file the release no longer has is removed and named.
 
 - testing env: `env/env.server.testing.ts` is copied from `env.server.example.ts` only when it is missing.
 
@@ -168,7 +174,37 @@ Install a ready-made library template such as `shared` or `util` into `libs/<lib
 ```bash
 akan install-library
 akan install-library util
-akan install-library shared
+akan install-library shared --overwrite
+```
+
+`akan update-library [lib] [--to <version>] [--from <version>]`
+
+Bring a newer release into your copy and keep your edits. Where both changed the same lines, git marks the conflict.
+
+- lib (String): A library in `libs/`, such as `util`. Leave it out, or mistype it, to pick one from a list.
+
+- --to (String, default installed akanjs): Release to bring in. An older one than the copy's has to be named here.
+
+- --from (String): Release the copy is of. Needed only when it has no stamp.
+
+- before you run it: Commit your changes to the library; it refuses while some are in no commit.
+
+- result: Staged and not committed. Run `akan verify <lib>`, look it over with `git diff --staged`, then commit.
+
+- conflicts: Listed by file with exit code 1. Resolve them as in any merge, then commit.
+
+- take it back: `git restore --staged --worktree libs/<lib>`, before you commit.
+
+- env/: Stays yours. A file the release changed there is named, as it may hold a new key.
+
+- subspace: Refused: a subspace gets its libraries by the push of the workspace it belongs to, so update it there.
+
+**update-library**
+
+```bash
+akan update-library shared
+akan update-library util --to 4.0.1
+akan update-library shared --from 4.0.0
 ```
 
 `akan library-status [--format <text|json>]`
@@ -181,11 +217,13 @@ Report whether each library still matches the source it was installed from. It c
 
 - drifted: A file changed since the library was installed.
 
+- behind: The copy is of an older release than the installed `akanjs`; `update-library` brings it up.
+
 - unstamped: There is no stamp, as with a library made by `create-library`.
 
 - compared files: Every file in `libs/<lib>/`, committed or not, except gitignored files and `env/`.
 
-- akan.source: Holds `origin`, `sha` (commit or package version), `hash` and `syncedAt`.
+- akan.source: Holds `origin`, `sha` (commit or package version), `version`, `hash` and `syncedAt`.
 
 - exit code: It only reports: the command succeeds even when a library drifted.
 

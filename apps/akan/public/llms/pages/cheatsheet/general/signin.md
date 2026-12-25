@@ -45,9 +45,9 @@ akan install-library util
 akan install-library shared
 ```
 
-Commit your own work first.
+The copy is yours to edit.
 
-`install-library` commits everything in the working tree along with the library.
+Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.
 
 A workspace you are about to create needs none of this.
 

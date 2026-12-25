@@ -79,6 +79,13 @@ export default page()
         }),
       },
       {
+        name: "akan update-library <lib>",
+        desc: l.trans({
+          en: "Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.",
+          ko: "`libs/util`과 `libs/shared`가 있으면 새 릴리스를 병합합니다. 알려 주는 충돌은 해결합니다.",
+        }),
+      },
+      {
         name: "akan repair lint",
         desc: l.trans({
           en: "Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.",
@@ -637,6 +644,8 @@ export default page()
               language="bash"
               code={`bun upgrade
 akan update
+akan update-library util
+akan update-library shared
 akan repair lint
 git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
 
