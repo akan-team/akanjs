@@ -512,7 +512,8 @@ export class HttpClient {
   #transportFailure(url: string, body: ErrorResponsePayload, status: number): RestoredError {
     if (typeof window === "undefined")
       HttpClient.#logger.warn(`${body.error} from ${HttpClient.#originAndPath(url)}: ${JSON.stringify(body.details)}`);
-    const error = this.#restoreError(body, status);
+    //? An answer that says it went well and holds none of ours is no success for a handler to pass on.
+    const error = this.#restoreError(body, status < 400 ? 502 : status);
     const toJSON = error.toJSON?.bind(error);
     if (toJSON)
       error.toJSON = () => {
