@@ -303,6 +303,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - 세 플랫폼 모두 OS에 SQLite가 있어서 의존성이 늘지 않는다: iOS `libsqlite3`, Android `android.database.sqlite`, 데스크톱 `bun:sqlite`.
   - Android는 두 경로다. 15부터는 `SQLiteRawStatement`(`SqlRawEngineApi35.kt`), 10~14는 `SQLiteCursor`와 64MB `CursorWindow`(`SqlCursorEngine.kt`)이고, 문장 수·값 해석·트랜잭션·오류 코드는 `SqlConnection.kt` 하나를 함께 쓴다. 커서 경로는 문장을 한 번만 실행한다(커서가 창을 다시 채우면 `INSERT … RETURNING`이 두 번 실행된다).
   - 다를 수밖에 없는 것: SQLite 버전(Android 10 3.22, 11 3.28, 12·13 3.32, 14 3.39 또는 3.42, 15 3.44, 16 3.50)과, 10~14에서 질의 하나가 돌려주는 양(64MB, 넘으면 INVALID_ARGS). 새 파일에서 앱의 첫 INSERT 전 `lastInsertId`는 Android만 1이다(`android_metadata` 행). Android 10의 SQLite 3.22는 `VACUUM`이 `lastInsertId`를 바꾼다.
+  - 문장의 종류(`BEGIN`·`COMMIT`·`ROLLBACK`, 트랜잭션 밖에서 돌 `PRAGMA`·`VACUUM` 등)는 앞의 공백·주석을 건너뛴 첫 단어로 정한다. Android의 `getSqlStatementType`은 14까지 글의 첫 세 글자를 보므로 주석이 앞에 있으면 틀린다. SQLite가 거절한 `COMMIT`과 `OR ROLLBACK`으로 스스로 끝낸 트랜잭션도 데스크톱과 같게 답한다.
   - Android 15의 `SQLiteRawStatement.getColumnName`은 행이 있을 때만 답한다(16에서 고쳐졌다). 행이 없는 결과의 열 이름은 실행하지 않은 커서에서 읽는다.
   - 같은 벡터 `plugins/sqlite/test/vectors/statements.json`을 데스크톱은 `bun test`로, Android는 연결된 기기나 에뮬레이터에서 `bun scripts/sqlite-vectors.ts`로 돌린다. 15 이상에서는 두 경로를 모두 돌린다.
   - 근거: Tauri sql
