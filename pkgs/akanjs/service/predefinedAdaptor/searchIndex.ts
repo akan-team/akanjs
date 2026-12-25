@@ -263,12 +263,12 @@ export class SearchIndex {
         name: "search",
         expected: `at most ${this.#maxTerms} words and ${this.#maxLength} characters`,
       });
-    return this.#engine.join({ ...query, text, scopes: this.#scopesOf(query.ref, within) });
+    const isWhole = this.#scoped.has(query.ref) && this.#isOwnLayout(query.ref);
+    return this.#engine.join({ ...query, text, scopes: isWhole ? this.#scopesOf(query.ref, within) : [], isWhole });
   }
 
   // A model with no scope field is one scope of its own, told apart by the empty value.
   #scopesOf(ref: string, within: DocumentQuery | undefined) {
-    if (!this.#scoped.has(ref) || !this.#isOwnLayout(ref)) return [];
     const paths = this.#scopePaths.get(ref) ?? [];
     return paths.length ? SearchScope.valuesOf(within, paths) : [[""]];
   }

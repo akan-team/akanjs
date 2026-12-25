@@ -7,6 +7,7 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { PLANNED_PER_RUN } from "./driver/postgres";
+import { FilterParts } from "./FilterParts";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
 import type { ListRoutes, Routes } from "./ListRoutes";
@@ -70,6 +71,12 @@ export class QueryScope {
     this.#leadingNulls = leadingNulls;
     this.#listRoutes = listRoutes;
     this.#wholeRead = wholeRead;
+  }
+
+  /** Whether a text search is all the filter asks. */
+  static isSearch(query: DocumentQuery | undefined) {
+    const [asked, ...others] = FilterParts.of(query ?? {});
+    return !!asked && !others.length && isDocumentQueryNode(asked.query) && asked.query.kind === "search";
   }
 
   static isSteady(raws: string[]) {
@@ -198,11 +205,11 @@ export class QueryScope {
   /** How to read a page of a text search in the order of a sort that an index gives; null for any other. */
   #searchRaceOf(
     query: DocumentQuery | undefined,
-    { limit, skip, sort, sample, withRemoved }: FindManyOptions,
+    { limit, skip, sort, sample }: FindManyOptions,
     [{ hits }]: SearchJoin[],
   ): SearchRace | null {
     const [size, from] = [Number(limit ?? 0), Number(skip ?? 0)];
-    if (!hits || !size || sample || withRemoved || !Number.isSafeInteger(size + from)) return null;
+    if (!hits || !size || sample || !Number.isSafeInteger(size + from)) return null;
     if (!Object.keys(sort ?? {}).length) return null;
     const keys = QueryScope.#keysOf(sort);
     const routes = this.#listRoutes?.besides(query ?? {}, new Set(), keys);

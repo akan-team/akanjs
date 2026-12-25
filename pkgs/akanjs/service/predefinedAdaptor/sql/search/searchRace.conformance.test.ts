@@ -159,7 +159,40 @@ const describeDriver = (kind: SqlDriverKind, tokenizer?: string) => {
           [0, 5000],
         ] as const)
           expect(await store.findIds(query, { sort, skip, limit })).toEqual(expected.slice(skip, skip + limit));
+        expect(await store.count(query)).toBe(expected.length);
       }
+    });
+
+    test.if(kind === "sqlite")("a search that is the whole filter is counted without a row of the model", async () => {
+      const readsOf = async (query: DocumentQuery) => {
+        //? A count is kept until the next write.
+        await driver.database
+          .getConnection()
+          .execute(`UPDATE "foundConf" SET "updatedAt" = 1 WHERE "id" = '${idOf(1)}'`);
+        const [sent] = await sentQueries(driver, async () => await store.count(query));
+        return (await queryPlanOf(driver, sent)).includes("foundConf");
+      };
+      expect(await readsOf(q.search("common"))).toBe(false);
+      expect(await readsOf(q.all({}, q.search("common", { prefix: true })))).toBe(false);
+      expect(await readsOf(q.all({ org: "o1" }, q.search("common")))).toBe(true);
+      expect(await readsOf(q.all(q.search("common"), q.search("early")))).toBe(true);
+    });
+
+    test("a count of matches follows a write, a removal, a return and a pause of the index", async () => {
+      const [first, second] = await store.findIds(q.search("scarce"), { sort: { createdAt: 1 } });
+      const countOf = async () => await store.count(q.search("scarce"));
+      const before = await countOf();
+      await store.removeOneByQuery({ id: first });
+      expect(await countOf()).toBe(before - 1);
+      await store.updateOneByQuery({ id: second }, { headline: "plain" });
+      expect(await countOf()).toBe(before - 2);
+      const index = driver.database.getSearchIndex();
+      await index?.suspend(database);
+      await store.updateOneByQuery({ id: first }, { removedAt: null }, { withRemoved: true });
+      await store.removeOneByQuery({ id: (await store.findIds(q.search("scarce"), { limit: 1 }))[0] });
+      expect(await countOf()).toBe(before - 3);
+      await index?.resume(constant, database);
+      expect(await countOf()).toBe(before - 2);
     });
 
     test.if(kind === "sqlite")("reads along the sort where the page fills soon, and only there", async () => {

@@ -3093,6 +3093,7 @@ interface SearchFound extends SqlFrag {
 interface SearchHits {
     count: SqlFrag;
     holds: SqlFrag;
+    live?: SqlFrag;
 }
 
 interface SearchIndexOwner {
@@ -3115,6 +3116,7 @@ interface SearchQuery {
     columns: readonly SearchColumn[] | undefined;
     weights: readonly number[];
     scopes?: readonly (readonly string[])[];
+    isWhole?: boolean;
 }
 
 interface SentQuery {

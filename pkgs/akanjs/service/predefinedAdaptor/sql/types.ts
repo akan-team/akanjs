@@ -318,6 +318,8 @@ export interface SearchHits {
   count: SqlFrag;
   /** Whether a row of the model's table is one, without its score. */
   holds: SqlFrag;
+  /** The live rows of the model among them, for a count alone; absent while the index may lack some or hold others. */
+  live?: SqlFrag;
 }
 
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */

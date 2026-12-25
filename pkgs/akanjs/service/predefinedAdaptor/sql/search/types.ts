@@ -30,6 +30,8 @@ export interface SearchQuery {
   weights: readonly number[];
   /** Each list holds a value every wanted row has, so an engine may skip the rows without one. */
   scopes?: readonly (readonly string[])[];
+  /** Whether the mirror is known to hold each live row of the model and no other. */
+  isWhole?: boolean;
 }
 
 /** What differs between fts5 and Postgres; `SearchIndex` owns the rest (disabled marker, hashes, claims, backfill). */
