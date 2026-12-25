@@ -20,6 +20,7 @@ const registryManifest = path.join(workspaceRoot, "apps/minimal/.akan/artifact/s
 const configFile = path.join(workspaceRoot, "apps/minimal/akan.config.ts");
 const sharedFile = path.join(workspaceRoot, "apps/minimal/common/registrySharedText.ts");
 const signalFile = path.join(workspaceRoot, "apps/minimal/lib/_minimal/minimal.signal.ts");
+const memoSignalFile = path.join(workspaceRoot, "apps/minimal/lib/memo/memo.signal.ts");
 const dictionaryFile = path.join(workspaceRoot, "apps/minimal/lib/_minimal/minimal.dictionary.ts");
 const baseArtifact = path.join(workspaceRoot, "apps/minimal/.akan/artifact/base-artifact.json");
 const serviceFile = path.join(workspaceRoot, "apps/minimal/lib/_minimal/minimal.service.ts");
@@ -515,6 +516,12 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
       '  e2eRegistryPing: query(String, { guards: [Public], mcp: false }).exec(() => "pong"),\n  benchPing: query(',
     );
 
+  const addSlice = (source: string) =>
+    source.replace(
+      "  inPublic: init(",
+      "  inE2e: init({ guards: [Public], mcp: false }).exec(function () {\n    return this.memoService.queryAny();\n  }),\n  inPublic: init(",
+    );
+
   test("a signal save restarts only the backend, and the open tab and a new one both get the new endpoint", async () => {
     await open();
     const builders = builderPids();
@@ -717,6 +724,23 @@ describe.skipIf(!CsrE2eHarness.enabled)("SSR dev registry (minimal)", () => {
         });
       },
     );
+    await reopenUntil(async () => await fetchHas("benchPing"));
+  }, 300_000);
+
+  test("a slice added to a module reaches the server's render of a client component that reads it", async () => {
+    const readSlice = (source: string) =>
+      source
+        .replace("  const memoModal", "  const mine = st.use.memoListInE2e();\n  const memoModal")
+        .replace('data-e2e="count">', 'data-e2e="slice">{mine.length}</output>\n      <output data-e2e="count">');
+    await ssr.editSource(memoSignalFile, addSlice, async () => {
+      await ssr.editSource(probeFile, readSlice, async () => {
+        const deadline = Date.now() + 120_000;
+        while (!/data-e2e="slice"[^>]*>0</.test(await fetchPage().catch(() => ""))) {
+          if (Date.now() > deadline) throw new Error("[ssr-registry-e2e] the server never rendered the new slice");
+          await Bun.sleep(500);
+        }
+      });
+    });
     await reopenUntil(async () => await fetchHas("benchPing"));
   }, 300_000);
 
