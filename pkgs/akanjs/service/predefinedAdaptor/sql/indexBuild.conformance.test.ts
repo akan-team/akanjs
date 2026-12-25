@@ -109,6 +109,12 @@ for (const way of ["postgres", "pooler"] as const)
         expect(await second.hasValidIndex(name)).toBe(true);
       });
 
+      test("is looked after several times before Postgres ends one of two that wait for each other", async () => {
+        const [row] = await outside.unsafe(
+          `SELECT "setting"::int AS "ms" FROM pg_settings WHERE "name" = 'deadlock_timeout'`,
+        );
+        expect(PostgresIndexLock.times.look * 4).toBeLessThan(Number(row?.ms));
+
       const replacing = () => {
         const declared = [`${table}_by_id`, `${table}_by_title`];
         const built: string[] = [];
