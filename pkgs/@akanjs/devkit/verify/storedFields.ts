@@ -9,7 +9,7 @@ import {
 } from "@akanjs/language";
 import { capitalize } from "akanjs/common/capitalize";
 import { modulePathOf, moduleRoleOf, ownerOf } from "akanjs/common/moduleConvention";
-import { ts } from "../util/typescript";
+import { parseSource, ts } from "../util/typescript";
 
 export interface StoredFieldChange {
   kind: "renamed" | "retyped" | "required";
@@ -65,7 +65,7 @@ export class StoredFields {
       const owner = ownerOf(file) ?? "";
       const facts =
         (twin && twin.#texts.get(file) === text && twin.#files.get(file)) ||
-        factReader.read(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true), owner);
+        factReader.read(parseSource(file, text), owner);
       this.#files.set(file, facts);
       const classes = [
         ...facts.constants.map((cls) => ({ name: cls.name, file, owner, cls })),
