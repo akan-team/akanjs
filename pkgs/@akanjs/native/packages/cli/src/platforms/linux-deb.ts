@@ -4,18 +4,18 @@
 //     debian-binary     "2.0"
 //     control.tar.gz    ./control: name, version, what it needs
 //     data.tar.gz       /opt/<app id>/                                       the app folder as `build linux` makes it
-//                       /usr/share/applications/<app id>.desktop            the launcher entry with the link schemes
+//                       /usr/share/applications/<app id>.deb.desktop        the launcher entry with the link schemes
 //                       /usr/share/icons/hicolor/256x256/apps/<app id>.png
 //
 // - The installed folder is root's, so the updates plugin cannot replace it: `app.packagedAs` in the package's boot.json
-//   tells it to ask nobody (plugins/updates/src/desktopPackaged.ts), and the host to leave the user's launcher entries
-//   alone (packages/desktop/src/host.ts).
+//   tells it to ask nobody (plugins/updates/src/desktopPackaged.ts), and the host to write no launcher entry of
+//   its own (packages/desktop/src/host.ts).
 // - No maintainer scripts: dpkg runs the triggers of desktop-file-utils and hicolor-icon-theme for the two shared
 //   folders, and a removal leaves each user's data, which root's scripts have no business in.
 
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { desktopEntry } from "../../../desktop/src/deeplinks.ts";
+import { desktopEntry, packageEntry } from "../../../desktop/src/deeplinks.ts";
 import { requiredGlibc } from "../lib/addons.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { log } from "../lib/log.ts";
@@ -116,7 +116,7 @@ export async function buildDeb(ctx: BuildContext, folder: string): Promise<strin
 
   const icon = join(installed, "resources", "icon.png");
   writeFileSync(
-    join(shared, "applications", `${app.id}.desktop`),
+    join(shared, "applications", packageEntry(app.id)),
     desktopEntry(app.name, `/opt/${app.id}/${app.fileName}`, deepLinks.schemes, {
       id: app.id,
       icon: existsSync(icon),

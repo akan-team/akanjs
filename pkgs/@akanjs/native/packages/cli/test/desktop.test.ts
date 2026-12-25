@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { AkanNativeConfig } from "../src/api.ts";
 import { type BuildProfile, prepare } from "../src/lib/prepare.ts";
 import { projectFromConfig } from "../src/lib/project.ts";
-import { NATIVE_DIR, shellSourceDigest, writeDesktopResources } from "../src/platforms/desktop.ts";
+import { markPackaged, NATIVE_DIR, shellSourceDigest, writeDesktopResources } from "../src/platforms/desktop.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-desktop-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -16,7 +16,11 @@ const HOOKS = {
   AKAN_NATIVE_TEST_NO_THROTTLING: "1",
 };
 
-async function resources(name: string, profile: BuildProfile): Promise<{ boot: { dev: boolean }; shell: object }> {
+async function resources(
+  name: string,
+  profile: BuildProfile,
+  desktop?: AkanNativeConfig["desktop"],
+): Promise<{ boot: { dev: boolean; unattended?: true }; shell: object }> {
   const dir = join(root, name);
   mkdirSync(join(dir, "web"), { recursive: true });
   writeFileSync(join(dir, "web", "index.html"), "<!doctype html><html><head></head><body>hi</body></html>");
@@ -24,6 +28,7 @@ async function resources(name: string, profile: BuildProfile): Promise<{ boot: {
     app: { id: "com.akanjs.desktoptest", name: "Desktop Test", version: "1.0.0" },
     web: { dir: "web" },
     shell: { devtools: true },
+    desktop,
   };
   const outDir = join(dir, "out");
   mkdirSync(outDir, { recursive: true });
@@ -67,6 +72,28 @@ describe("shell source digest", () => {
 });
 
 describe("desktop resources", () => {
+  test("a page of a package's app is told that the app does not update itself", () => {
+    const file = join(root, "packaged.json");
+    const boot = (methods: string[], app: object) => ({
+      v: 1,
+      app: { id: "dev.test", ...app },
+      plugins: { app: { methods: ["getInfo"], events: [] }, updates: { methods, events: ["progress"] } },
+    });
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as unknown;
+    writeFileSync(file, JSON.stringify(boot(["getState", "check", "download", "apply", "setChannel", "reset"], {})));
+    markPackaged(file, "deb");
+    expect(read()).toEqual(boot(["getState", "check", "reset"], { packagedAs: "deb" }));
+
+    writeFileSync(file, JSON.stringify({ v: 1, app: { id: "dev.test" }, plugins: {} }));
+    markPackaged(file, "deb");
+    expect(read()).toEqual({ v: 1, app: { id: "dev.test", packagedAs: "deb" }, plugins: {} });
+  });
+
+  test("the page knows an app nobody attends, which asks no question", async () => {
+    expect((await resources("attended", "release")).boot).not.toHaveProperty("unattended");
+    expect((await resources("kiosk", "release", { recovery: "reload" })).boot.unattended).toBe(true);
+  });
+
   test("devtools in a release build is the inspector alone: the build's environment never makes it a dev build", async () => {
     const saved = Object.keys(HOOKS).map((key) => [key, process.env[key]] as const);
     Object.assign(process.env, HOOKS);

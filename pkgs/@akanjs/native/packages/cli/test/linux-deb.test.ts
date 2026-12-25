@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { packageEntry } from "../../desktop/src/deeplinks.ts";
 import { withLogSink } from "../src/lib/log.ts";
 import type { BuildContext } from "../src/lib/prepare.ts";
 import { arArchive, buildDeb, debControl, debName } from "../src/platforms/linux-deb.ts";
@@ -71,7 +72,7 @@ describe("a Debian package", () => {
       chmodSync(join(folder, "board"), 0o700);
       writeFileSync(join(folder, deep), "1");
       writeFileSync(join(folder, "resources", "icon.png"), "png");
-      writeFileSync(join(folder, "resources", "boot.json"), JSON.stringify({ v: 1, app: { id: board.id } }));
+      writeFileSync(join(folder, "resources", "boot.json"), JSON.stringify({ app: { id: board.id }, plugins: {} }));
       symlinkSync("boot.json", join(folder, "resources", "current"));
       const ctx = {
         outDir: root,
@@ -99,13 +100,16 @@ describe("a Debian package", () => {
 
       const unpacked = join(root, "unpacked");
       expect(Bun.spawnSync(["dpkg-deb", "--extract", file, unpacked]).exitCode).toBe(0);
-      const launcher = readFileSync(join(unpacked, `usr/share/applications/${board.id}.desktop`), "utf8");
+      const launcher = readFileSync(join(unpacked, `usr/share/applications/${packageEntry(board.id)}`), "utf8");
       expect(launcher).toContain(`\nExec="/opt/${board.id}/board" %u\n`);
       expect(launcher).toContain("\nMimeType=x-scheme-handler/board;\n");
       expect(launcher).not.toContain("NoDisplay");
       const bootOf = (dir: string) => JSON.parse(readFileSync(join(dir, "resources", "boot.json"), "utf8")) as unknown;
-      expect(bootOf(join(unpacked, "opt", board.id))).toEqual({ v: 1, app: { id: board.id, packagedAs: "deb" } });
-      expect(bootOf(folder)).toEqual({ v: 1, app: { id: board.id } });
+      expect(bootOf(join(unpacked, "opt", board.id))).toEqual({
+        app: { id: board.id, packagedAs: "deb" },
+        plugins: {},
+      });
+      expect(bootOf(folder)).toEqual({ app: { id: board.id }, plugins: {} });
     },
   );
 });

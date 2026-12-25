@@ -25,7 +25,7 @@ export const packagedUpdates = (
 ): DesktopPlugin<UpdatesApi, UpdatesEvents> => {
   const refuse = async (): Promise<never> => {
     throw new AkanNativeError(
-      "NOT_ALLOWED",
+      "UNSUPPORTED",
       `the app was installed from a .${packagedAs}: the next .${packagedAs} updates it`,
     );
   };

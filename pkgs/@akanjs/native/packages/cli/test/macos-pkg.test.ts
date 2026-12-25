@@ -45,7 +45,7 @@ describe("a macOS package", () => {
         join(app, "Contents", "Info.plist"),
         toPlist({ CFBundleExecutable: "board", CFBundleIdentifier: board.id, CFBundlePackageType: "APPL" }),
       );
-      writeFileSync(join(app, "Contents", "Resources", "boot.json"), JSON.stringify({ v: 1, app: { id: board.id } }));
+      writeFileSync(join(app, "Contents", "Resources", "boot.json"), JSON.stringify({ app: { id: board.id }, plugins: {} }));
       writeFileSync(join(app, "Contents", "MacOS", "board"), readFileSync("/usr/bin/true"));
       chmodSync(join(app, "Contents", "MacOS", "board"), 0o700);
       const adHoc = { sign: "-", name: "ad-hoc", kind: "adhoc" as const };
@@ -79,8 +79,8 @@ describe("a macOS package", () => {
       expect(Bun.spawnSync(["codesign", "--verify", "--deep", "--strict", installed]).exitCode).toBe(0);
       const bootOf = (dir: string) =>
         JSON.parse(readFileSync(join(dir, "Contents", "Resources", "boot.json"), "utf8")) as unknown;
-      expect(bootOf(installed)).toEqual({ v: 1, app: { id: board.id, packagedAs: "pkg" } });
-      expect(bootOf(app)).toEqual({ v: 1, app: { id: board.id } });
+      expect(bootOf(installed)).toEqual({ app: { id: board.id, packagedAs: "pkg" }, plugins: {} });
+      expect(bootOf(app)).toEqual({ app: { id: board.id }, plugins: {} });
     },
   );
 });

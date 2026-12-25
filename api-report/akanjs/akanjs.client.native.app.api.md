@@ -47,6 +47,10 @@ export interface AppInfoResult {
     version: string;
     build: number;
     packagedAs?: "deb" | "pkg";
+    replacedBy?: {
+        version: string;
+        build: number;
+    };
 }
 
 export type BackProgressPhase = "cancelled" | "progressed" | "started";

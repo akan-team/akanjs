@@ -5,6 +5,7 @@ import { EXTERNAL_OPENS_PER_SECOND } from "../../core/src/contract.ts";
 import type { AppInfo, CallScope, FileRef } from "../../core/src/index.ts";
 import type { DesktopProcess, DesktopSpawnOptions, ResolvedCommand } from "./commands.ts";
 import type { QuitReason, Veto } from "./lifecycle.ts";
+import type { ReplacedBy } from "./replaced.ts";
 
 export type { DesktopProcess, DesktopProcessInput, DesktopSpawnOptions, ResolvedCommand } from "./commands.ts";
 export type { QuitReason, Veto } from "./lifecycle.ts";
@@ -19,6 +20,8 @@ export type EmitTarget = { window: number } | "focused";
 
 export interface DesktopContext {
   app: AppInfo;
+  /** The version a package's upgrade put in the place of this one since the app started, or null (replaced.ts). */
+  replacedBy(): ReplacedBy | null;
   /**
    * A debug build (boot.json `dev`: `--debug`, and every dev build, whose pages come from a dev server the shell did not
    * start). It has the release app's id, so what it keeps apart goes in folders of its own.

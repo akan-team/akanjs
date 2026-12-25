@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-import type { AppInfo, DesktopOs } from "../../../core/src/boot.ts";
+import { type AkanNativeBoot, type AppInfo, type DesktopOs, NOT_IN_A_PACKAGE } from "../../../core/src/boot.ts";
 import { addonReport } from "../lib/addons.ts";
 import { SINGLE_INSTANCE, SINGLE_INSTANCE_WARNINGS, singleInstanceNeeds } from "../lib/app-plugins.ts";
 import { exec, execOrThrow } from "../lib/exec.ts";
@@ -274,10 +274,18 @@ export function writeDesktopResources(
   );
 }
 
-/** Tells the app which package it is installed from; only the copy inside the package says so. */
+/**
+ * Tells an app inside a package that the next package updates it: no other install of the same build carries the field.
+ * Its page finds the calls that would replace the app unsupported.
+ */
 export function markPackaged(bootFile: string, packagedAs: NonNullable<AppInfo["packagedAs"]>): void {
-  const boot = JSON.parse(readFileSync(bootFile, "utf8")) as { app: AppInfo };
-  writeFileSync(bootFile, JSON.stringify({ ...boot, app: { ...boot.app, packagedAs } }));
+  const { app, plugins, ...boot } = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins"> & {
+    app: AppInfo;
+  };
+  const { updates } = plugins;
+  if (typeof updates === "object")
+    plugins.updates = { ...updates, methods: updates.methods.filter((method) => !NOT_IN_A_PACKAGE.includes(method)) };
+  writeFileSync(bootFile, JSON.stringify({ ...boot, app: { ...app, packagedAs }, plugins }));
 }
 
 /**

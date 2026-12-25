@@ -328,8 +328,8 @@ describe("desktop updates: an app the next package updates", () => {
       result: { bundle: null, sequence: BUILD, pending: null, trial: false, channel: "main" },
     });
     for (const method of ["download", "apply"])
-      expect(await call(method)).toMatchObject({ ok: false, error: { code: "NOT_ALLOWED" } });
-    expect(await call("setChannel", { channel: "beta" })).toMatchObject({ error: { code: "NOT_ALLOWED" } });
+      expect(await call(method)).toMatchObject({ ok: false, error: { code: "UNSUPPORTED" } });
+    expect(await call("setChannel", { channel: "beta" })).toMatchObject({ error: { code: "UNSUPPORTED" } });
     expect(await call("notifyReady")).toMatchObject({ ok: true });
     //? Started after it with the same delay: once this one has asked, the package's app would have too.
     await harness({ ...checking, url: `http://127.0.0.1:${server.port}/folder` });

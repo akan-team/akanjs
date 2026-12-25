@@ -16,13 +16,14 @@ import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
-import { linkArguments, registerDeepLinks } from "./deeplinks.ts";
+import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.ts";
 import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
+import { replacedBy } from "./replaced.ts";
 import { createSecretStore } from "./secretStore.ts";
 import { createDesktopServer, createServerStatus, readServerManifest, type ServerManifest } from "./server.ts";
 
@@ -593,6 +594,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
     plugins,
     {
       app: boot.app,
+      replacedBy: replacedBy(join(paths.resources, "boot.json"), boot.app),
       dev: boot.dev === true,
       devServer: devServerOf(boot.dev === true, shellConfig),
       appDataDir: appDataDir(boot.app.id),
@@ -661,11 +663,10 @@ export function startHost(plugins: DesktopPlugin[]): void {
       if (typeof launch.exit === "number") return;
       // A cold start by deep link (Windows, Linux); the app plugin keeps it for the page (C2).
       openLinks(process.argv.slice(2));
-      //? A package's own launcher entry names the schemes, and one in the user's folder would hide it.
-      if (boot.app.packagedAs) return;
-      registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") }).catch((error) =>
-        console.warn("[akan-native] cannot register the deep link schemes", error),
-      );
+      const links = boot.app.packagedAs
+        ? claimForPackage(boot.app.id, deepLinkSchemes)
+        : registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") });
+      links.catch((error) => console.warn("[akan-native] cannot register the deep link schemes", error));
     })
     .catch((error: unknown) => console.error("[akan-native] the launch phase failed", error));
 }

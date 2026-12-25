@@ -51,6 +51,8 @@ export const SETUP_WAIT_MS = 5000;
 
 export interface HostServices {
   app: AppInfo;
+  /** replaced.ts replacedBy; an app that no package upgrades has none. */
+  replacedBy?: DesktopContext["replacedBy"];
   dev?: boolean;
   devServer?: { url: string; startPath: string } | null;
   appDataDir: string;
@@ -190,6 +192,7 @@ function pluginContexts(
     if (!ctx) {
       ctx = {
         app: services.app,
+        replacedBy: () => services.replacedBy?.() ?? null,
         dev: services.dev === true,
         devServer: services.devServer ?? null,
         get appDataDir() {

@@ -208,6 +208,7 @@ export const RenderLayer = /* @__PURE__ */ memo((props: RenderLayerProps) => {
     return (
       <RenderFailure
         error={failure?.error}
+        needsRestart={failure?.needsRestart}
         onRetry={() => {
           if (guarded && isUnanswered) CsrGuards.expire(guarded);
           line.hold();
