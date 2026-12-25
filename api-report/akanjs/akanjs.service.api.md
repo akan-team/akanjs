@@ -2924,6 +2924,8 @@ declare const RateLimit_base: import("..").AdaptorCls<{}, {
     cache: import("..").InjectInfo<"plug", import("./cache.adaptor").CacheAdaptor, never, never>;
 }>;
 
+type ReadValues = Map<string, string | undefined>;
+
 declare const RedisCache_base: import("..").AdaptorCls<{}, {
     redis: import("..").InjectInfo<"env", Redis, RedisEnv, never>;
     keyPrefix: import("..").InjectInfo<"env", string, {
@@ -3142,6 +3144,7 @@ type WorkerLike = AkanWorker & BullEmitter & {
 type WriteHookOptions = DocumentTouchOptions & {
     runSaveHooks?: boolean;
     crudType?: "remove" | "update";
+    expected?: ReadValues;
 };
 
 type WsRedisEventHandler = (roomId: string, data: unknown) => void;

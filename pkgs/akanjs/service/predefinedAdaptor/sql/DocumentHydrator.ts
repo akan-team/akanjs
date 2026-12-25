@@ -1,4 +1,4 @@
-import { type DocumentTouchOptions, sanitizeJson } from "akanjs/document";
+import { type DocumentSaveOptions, sanitizeJson } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -50,11 +50,14 @@ export class DocumentHydrator {
         },
       },
       save: {
-        async value(this: DocumentRecord, { touch }: DocumentTouchOptions = {}) {
+        async value(this: DocumentRecord, { touch, refuseOverwrite }: DocumentSaveOptions = {}) {
           if (!this.id) return store.create(this);
           rows.assertLiveRow(this);
           return rows.save(this, (changes) =>
-            store.update(this.id as string, changes, touch === false ? { touch } : {}),
+            store.update(this.id as string, changes, {
+              ...(touch === false ? { touch } : {}),
+              ...(refuseOverwrite ? { expected: rows.readValuesOf(this, Object.keys(changes)) } : {}),
+            }),
           );
         },
       },

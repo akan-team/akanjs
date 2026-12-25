@@ -163,7 +163,7 @@ export interface DefaultDocMtds<TDocument> {
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentTouchOptions): Promise<this>;
+    save(options?: DocumentSaveOptions): Promise<this>;
     toJSON(): DocumentModel<TDocument>;
     toObject(): DocumentModel<TDocument>;
 }
@@ -276,6 +276,10 @@ export interface DocumentRowView {
 }
 
 export type DocumentSaveHook<Doc = unknown> = (this: Doc, next?: () => void, type?: CRUDEventType, previous?: Doc) => PromiseOrObject<void>;
+
+export interface DocumentSaveOptions extends DocumentTouchOptions {
+    refuseOverwrite?: boolean;
+}
 
 export declare class DocumentSchema<Doc = unknown> {
     readonly preHooks: Map<SaveEventType, DocumentSaveHook<Doc>[]>;
@@ -820,7 +824,7 @@ interface ChainableHydratedMethods<TDocument> extends Omit<DefaultDocMtds<TDocum
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentTouchOptions): Promise<this>;
+    save(options?: DocumentSaveOptions): Promise<this>;
 }
 
 type ConstantModelCls = DocumentConstantModelRef<unknown>;
@@ -890,7 +894,7 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<DefaultDocMtds<TDocument>, 
     refresh(): Promise<Self>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): Self;
-    save(options?: DocumentTouchOptions): Promise<Self>;
+    save(options?: DocumentSaveOptions): Promise<Self>;
 };
 
 type HydratedDocumentWithId<TDocument> = TDocument & {

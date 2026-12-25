@@ -138,6 +138,7 @@ this is the full contract behind them.
   into it and save it, so the save hooks do run; reach for those when the write has to be seen by them. A third
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
+  `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
   With `{ where }` it writes over a stored row only when that row matches, in the same statement, and never over a
