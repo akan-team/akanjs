@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import { RenderMutationScanner } from "./renderMutationScanner";
 import { SignalMutationIndex } from "./signalMutationIndex";
@@ -309,9 +309,9 @@ export class SsrScanner {
   static #walk(node: ts.Node, visit: (descendant: ts.Node) => void) {
     const walk = (child: ts.Node) => {
       visit(child);
-      ts.forEachChild(child, walk);
+      forEachChild(child, walk);
     };
-    ts.forEachChild(node, walk);
+    forEachChild(node, walk);
   }
 
   #hasUseClient(sourceFile: ts.SourceFile) {

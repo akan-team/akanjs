@@ -3,10 +3,10 @@ import path from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { AkanIndex } from "./akanIndex";
-import type { Ts } from "./ast";
 import { LspConnection, lspErrors, type LspId, type LspMessage } from "./lspConnection";
 import type { AkanSpan } from "./moduleFacts";
 import type { AkanTarget } from "./nameTable";
+import type { Ts } from "./typescript";
 import { WorkspaceIndexHost } from "./workspaceIndexHost";
 
 export interface AkanLanguageServerOptions {

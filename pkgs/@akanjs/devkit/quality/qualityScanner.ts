@@ -1,5 +1,5 @@
 import path from "node:path";
-import type ts from "typescript";
+import type { ts } from "../util/typescript";
 import { LayoutCheck } from "../workspace/layoutCheck";
 import { ModuleLayout } from "../workspace/moduleLayout";
 import { AbstractDoc } from "./abstractDoc";

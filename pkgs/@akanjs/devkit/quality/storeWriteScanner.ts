@@ -1,4 +1,4 @@
-import type ts from "typescript";
+import type { ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 import { type StoreCallTarget, StoreSource } from "./storeSource";
 import { WritePath } from "./writePath";

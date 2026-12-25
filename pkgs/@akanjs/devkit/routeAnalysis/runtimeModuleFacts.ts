@@ -1,5 +1,5 @@
 import { createAst, createFactReader } from "@akanjs/language";
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { RuntimeConstantFact } from "./runtimeConstantFacts";
 import { type UnreadSignalName, UnreadSignalNames } from "./unreadSignalNames";
 
@@ -293,7 +293,7 @@ export class RuntimeModuleFacts {
         node.initializer.kind === ts.SyntaxKind.TrueKeyword
       )
         positions.push(node.getStart(sourceFile));
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     if (sourceFile.text.includes("fileUpload")) visit(sourceFile);
     return positions;

@@ -1,34 +1,29 @@
 import fs from "node:fs";
 import path from "node:path";
-import type ts from "typescript";
 import { loadTypescript, type TypeScript } from "../util/loadTypescript";
+import type { ts } from "../util/typescript";
 
 export class AsyncDefaultExportDetector {
   static async detect(moduleAbsPath: string): Promise<boolean> {
     try {
       const typescript = await loadTypescript();
       const source = fs.readFileSync(path.resolve(moduleAbsPath), "utf8");
-      const sourceFile = typescript.createSourceFile(
-        moduleAbsPath,
-        source,
-        typescript.ScriptTarget.Latest,
-        true,
-        /\.[tj]sx$/.test(moduleAbsPath) ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS,
-      );
+      const { TS, TSX } = typescript.ts.ScriptKind;
+      const sourceFile = typescript.parseSource(moduleAbsPath, source, /\.[tj]sx$/.test(moduleAbsPath) ? TSX : TS);
       return new AsyncDefaultExportDetector(typescript).detectInSourceFile(sourceFile);
     } catch {
       return false;
     }
   }
 
-  #ts: TypeScript;
+  #typescript: TypeScript;
 
   constructor(typescript: TypeScript) {
-    this.#ts = typescript;
+    this.#typescript = typescript;
   }
 
   detectInSourceFile(sourceFile: ts.SourceFile): boolean {
-    const ts = this.#ts;
+    const { ts } = this.#typescript;
     const asyncBindings = new Map<string, boolean>();
     let defaultIdentifier: string | null = null;
 
@@ -71,12 +66,12 @@ export class AsyncDefaultExportDetector {
   }
 
   #hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
-    const ts = this.#ts;
-    return ts.canHaveModifiers(node) && (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
+    const { ts, getModifiers } = this.#typescript;
+    return ts.canHaveModifiers(node) && (getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
   }
 
   #isAsyncFunctionExpression(node?: ts.Expression): boolean {
-    const ts = this.#ts;
+    const { ts } = this.#typescript;
     return Boolean(
       node &&
       (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) &&

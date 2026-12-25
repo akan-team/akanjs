@@ -1,5 +1,5 @@
 import { RESERVED_ROUTE_CONFIG_EXPORTS } from "akanjs/common";
-import ts from "typescript";
+import { getModifiers, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import {
   getLine,
@@ -30,7 +30,7 @@ const isComponentDeclarationFile = (file: string) => {
 const isDefaultExportStatement = (statement: ts.Statement) => {
   if (ts.isExportAssignment(statement)) return !statement.isExportEquals;
   if (!ts.canHaveModifiers(statement)) return false;
-  return !!ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+  return !!getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
 };
 
 const getComponentFileDeclarations = (sourceFile: ts.SourceFile): ComponentFileDeclaration[] => {

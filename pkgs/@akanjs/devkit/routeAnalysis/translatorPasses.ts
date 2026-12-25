@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, getModifiers, ts } from "../util/typescript";
 import type { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import { climbCasts, inlineFunction, uncast } from "./runtimeSyntax";
 
@@ -80,7 +80,7 @@ export class TranslatorPasses {
 
   static isKeptIn(node: ts.Node, isTranslator: (value: ts.Expression) => boolean): boolean {
     if (ts.isBinaryExpression(node) && TranslatorPasses.#isKept(node.left, node)) return isTranslator(node.right);
-    return !!ts.forEachChild(node, (child) => TranslatorPasses.isKeptIn(child, isTranslator));
+    return !!forEachChild(node, (child) => TranslatorPasses.isKeptIn(child, isTranslator));
   }
 
   static #holderOf(node: ts.Node, parent: ts.Node) {
@@ -237,7 +237,7 @@ export class TranslatorPasses {
       const declared = ts.isVariableStatement(statement) ? statement.declarationList.declarations : [statement];
       const isExported =
         ts.canHaveModifiers(statement) &&
-        !!ts.getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
+        !!getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
       for (const declaration of declared) {
         const { name } = declaration as ts.NamedDeclaration;
         if (!name || !ts.isIdentifier(name)) continue;

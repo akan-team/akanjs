@@ -14,6 +14,8 @@ by `akan agent install`; edit anything outside the markers freely.
   deployment templates, edge configs and the Jenkins env/secret scripts.
 - devkit owns assets and engines — templates, guidelines, workflow specs, scanners and analysis; the CLI owns commands,
   prompts and terminal output. devkit never imports from `pkgs/@akanjs/cli` (`devkitImports.test.ts`).
+  `typescript` is imported by devkit's `util/typescript.ts` alone, whose functions parse, walk, print and build programs
+  for devkit, the CLI and the scripts; the language core and the extension have their own (`typescriptImports.test.ts`).
 - A CLI area runs `<area>.command.ts` → `<area>.script.ts` → `<area>.runner.ts`. The command declares flags and calls
   its script; the script prompts, prints and composes runners; the runner does the work — files, processes, network —
   and returns data. A runner never imports a script or `@inquirer/prompts`, and a command never imports a runner

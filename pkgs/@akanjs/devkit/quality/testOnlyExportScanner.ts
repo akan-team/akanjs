@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, getModifiers, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 
 interface ExportedDeclaration {
@@ -84,7 +84,7 @@ export class TestOnlyExportScanner {
     const visit = (node: ts.Node) => {
       if (ts.isIdentifier(node) && !lines.has(node.text))
         lines.set(node.text, sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     return lines;
@@ -103,7 +103,7 @@ export class TestOnlyExportScanner {
 
   static #isNamedExport(statement: ts.Statement) {
     if (!ts.canHaveModifiers(statement)) return false;
-    const modifiers = ts.getModifiers(statement) ?? [];
+    const modifiers = getModifiers(statement) ?? [];
     return (
       modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) &&
       !modifiers.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword)
@@ -132,7 +132,7 @@ export class TestOnlyExportScanner {
     const visit = (node: ts.Node) => {
       if (used || ownStatements.has(node as ts.Statement)) return;
       if (ts.isIdentifier(node) && node.text === name) used = true;
-      else ts.forEachChild(node, visit);
+      else forEachChild(node, visit);
     };
     visit(sourceFile);
     return used;

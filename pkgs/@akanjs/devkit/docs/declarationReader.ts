@@ -1,5 +1,15 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import {
+  createPrinter,
+  createProgram,
+  documentationOf,
+  forEachChild,
+  parseConfig,
+  parseSourceWithoutParents,
+  readConfigFile,
+  ts,
+} from "../util/typescript";
 
 export interface MemberFilter {
   only?: string[];
@@ -14,7 +24,7 @@ const nodeFlags =
 const typeFlags = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope;
 
 export class DeclarationReader {
-  static readonly #printer = ts.createPrinter({ removeComments: true, omitTrailingSemicolon: true });
+  static readonly #printer = createPrinter({ omitTrailingSemicolon: true });
   readonly #dir: string;
   readonly #program: ts.Program;
   readonly #checker: ts.TypeChecker;
@@ -24,19 +34,16 @@ export class DeclarationReader {
   constructor(akanjsDir: string) {
     this.#dir = akanjsDir;
     const configPath = path.join(akanjsDir, "tsconfig.json");
-    const config = ts.readConfigFile(configPath, ts.sys.readFile);
-    const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, akanjsDir, undefined, configPath);
+    const config = readConfigFile(configPath);
+    const parsed = parseConfig(config.config, akanjsDir, undefined, configPath);
     this.#entries = DeclarationReader.#entryFiles(akanjsDir);
-    this.#program = ts.createProgram({
-      rootNames: [...new Set(this.#entries.values())],
-      options: { ...parsed.options, noEmit: true },
-    });
+    this.#program = createProgram([...new Set(this.#entries.values())], { ...parsed.options, noEmit: true });
     this.#checker = this.#program.getTypeChecker();
-    this.#scratch = ts.createSourceFile("reference.ts", "", ts.ScriptTarget.Latest);
+    this.#scratch = parseSourceWithoutParents("reference.ts", "");
   }
 
   static #entryFiles(akanjsDir: string) {
-    const manifest = JSON.parse(ts.sys.readFile(path.join(akanjsDir, "package.json")) ?? "{}") as {
+    const manifest = JSON.parse(readFileSync(path.join(akanjsDir, "package.json"), "utf8")) as {
       exports: Record<string, unknown>;
     };
     const entries = new Map<string, string>();
@@ -260,12 +267,12 @@ export class DeclarationReader {
       ts.isTypeReferenceNode(node) ||
       ts.isTypeQueryNode(node) ||
       ts.isImportTypeNode(node) ||
-      (ts.forEachChild(node, refers) ?? false);
+      (forEachChild(node, refers) ?? false);
     return type && !refers(type) ? DeclarationReader.#print(type, type.getSourceFile()) : undefined;
   }
 
   static #print(node: ts.Node, source: ts.SourceFile) {
-    return DeclarationReader.#printer.printNode(ts.EmitHint.Unspecified, node, source).replace(/\s+/g, " ");
+    return DeclarationReader.#printer.printNode(node, source).replace(/\s+/g, " ");
   }
 
   static #withoutUndefined(type: ts.UnionTypeNode): ts.TypeNode {
@@ -274,7 +281,7 @@ export class DeclarationReader {
   }
 
   #firstSentence(symbol: ts.Symbol) {
-    const text = ts.displayPartsToString(symbol.getDocumentationComment(this.#checker)).replace(/\s+/g, " ").trim();
+    const text = documentationOf(symbol, this.#checker).replace(/\s+/g, " ").trim();
     if (!text) return "";
     const end = text.search(/\.(\s|$)/);
     return (end === -1 ? text : text.slice(0, end + 1)).replace(/\*\//g, "*\\/");

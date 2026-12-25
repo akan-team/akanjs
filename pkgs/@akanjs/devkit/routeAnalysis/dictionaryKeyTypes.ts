@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { ts } from "../util/typescript";
 
 export interface DictionaryKeyTypeReader {
   isTable: (expression: ts.Expression, depth: number, names: boolean) => boolean;

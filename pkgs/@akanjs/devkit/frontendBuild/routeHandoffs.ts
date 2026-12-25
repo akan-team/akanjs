@@ -1,9 +1,9 @@
 import path from "node:path";
-import ts from "typescript";
 import { RuntimeSource } from "../routeAnalysis/runtimeSource";
 import { RuntimeUse } from "../routeAnalysis/runtimeUse";
 import { readModuleSource } from "../transforms/moduleSource";
 import type { RouteRuntime } from "../transforms/routeRuntime";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 
 export interface RouteHandoffRead {
   referenceFiles: string[];
@@ -81,7 +81,7 @@ export class RouteHandoffs {
   static #serverFetchLineOf(fileName: string, text: string): number | null {
     if (!text.includes("fetch") || !handoffName.test(text)) return null;
     const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+    const source = parseSource(fileName, text, kind);
     for (const statement of source.statements) {
       if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
       const clause = statement.importClause;
@@ -111,7 +111,7 @@ export class RouteHandoffs {
           return handoffMember.test(parent.name.text);
         return true;
       }
-      return ts.forEachChild(node, visit) ?? false;
+      return forEachChild(node, visit) ?? false;
     };
     return visit(source);
   }

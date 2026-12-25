@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, getModifiers, ts } from "../util/typescript";
 
 export interface FunctionSize {
   name: string;
@@ -34,7 +34,7 @@ export class StructureScanner {
           line: lineOf(node.getStart(sourceFile)),
           memberCount: StructureScanner.#memberCountOf(node),
         });
-        ts.forEachChild(node, (child) => visit(child, [...owners, name]));
+        forEachChild(node, (child) => visit(child, [...owners, name]));
         return;
       }
       if (StructureScanner.#isFunction(node)) {
@@ -45,17 +45,17 @@ export class StructureScanner {
           line,
           lineCount: lineOf(node.getEnd()) - line + 1,
         });
-        ts.forEachChild(node, (child) => visit(child, [...owners, name]));
+        forEachChild(node, (child) => visit(child, [...owners, name]));
         return;
       }
       if (ts.isObjectLiteralExpression(node)) {
         const name = StructureScanner.#boundNameOf(node);
-        ts.forEachChild(node, (child) => visit(child, name === "<anonymous>" ? owners : [...owners, name]));
+        forEachChild(node, (child) => visit(child, name === "<anonymous>" ? owners : [...owners, name]));
         return;
       }
-      ts.forEachChild(node, (child) => visit(child, owners));
+      forEachChild(node, (child) => visit(child, owners));
     };
-    ts.forEachChild(sourceFile, (child) => visit(child, []));
+    forEachChild(sourceFile, (child) => visit(child, []));
     return { functions, classes };
   }
 
@@ -69,7 +69,7 @@ export class StructureScanner {
       )
         return false;
       if (!ts.isMethodDeclaration(member) && !ts.isConstructorDeclaration(member)) return true;
-      const isStatic = ts.getModifiers(member)?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword);
+      const isStatic = getModifiers(member)?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword);
       const key = `${isStatic ? "static " : ""}${ts.isConstructorDeclaration(member) ? "constructor" : StructureScanner.#textOf(member.name)}`;
       if (methods.has(key)) return false;
       methods.add(key);

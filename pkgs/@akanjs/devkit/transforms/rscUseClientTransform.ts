@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { isUseClient, loaderFor } from "./moduleSyntax";
 
 const IMPLICIT_ROOT_LAYOUT_RE =
@@ -18,8 +18,7 @@ export function toClientReferencePath(absPath: string, workspaceRoot: string): s
 }
 
 const starReexportSpecifiers = (source: string, filePath: string) =>
-  ts
-    .createSourceFile(filePath, source, ts.ScriptTarget.Latest)
+  parseSourceWithoutParents(filePath, source)
     .statements.filter(
       (statement): statement is ts.ExportDeclaration & { moduleSpecifier: ts.StringLiteral } =>
         ts.isExportDeclaration(statement) &&

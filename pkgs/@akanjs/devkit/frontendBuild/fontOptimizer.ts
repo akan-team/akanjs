@@ -2,9 +2,9 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { ReactFont, ReactFontDeclaration, ReactFontFace, ReactFontPath, ReactFontStyle } from "akanjs/client";
 import type { FontCategory } from "fontaine";
-import ts from "typescript";
 import type { App } from "../command";
 import { FileSys } from "../util/fileSys";
+import { getModifiers, parseSource, ts } from "../util/typescript";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 import type { BuildTarget } from "./buildTarget";
 import { FontLetters } from "./fontLetters";
@@ -286,7 +286,7 @@ export class FontOptimizer {
   }
 
   #extractFontsExport(source: string, filePath: string): ReactFont[] {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     const declaration = this.#findFontsDeclaration(sourceFile);
     if (!declaration) return [];
     const value = this.#literalToValue(declaration);
@@ -314,7 +314,7 @@ export class FontOptimizer {
         continue;
       }
       if (!ts.isVariableStatement(statement)) continue;
-      const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+      const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
       if (!modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) continue;
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name) || declaration.name.text !== "fonts") continue;

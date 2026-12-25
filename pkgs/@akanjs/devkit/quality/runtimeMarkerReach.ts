@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import { getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface RuntimeMarkerPin {
   page: string;
@@ -132,7 +132,7 @@ export class RuntimeMarkerReach {
     if (known !== undefined) return known;
     const text = this.#read(absPath);
     const kind = absPath.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = text === null ? null : ts.createSourceFile(absPath, text, ts.ScriptTarget.Latest, false, kind);
+    const source = text === null ? null : parseSourceWithoutParents(absPath, text, kind);
     this.#sources.set(absPath, source);
     return source;
   }
@@ -216,7 +216,7 @@ export class RuntimeMarkerReach {
       }
       const exported =
         ts.canHaveModifiers(statement) &&
-        ts.getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
+        getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
       if (!exported) continue;
       if (
         (ts.isInterfaceDeclaration(statement) || ts.isTypeAliasDeclaration(statement)) &&

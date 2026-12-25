@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { ComponentSizeScanner } from "./componentSizeScanner";
 import type { WritingActionIndex } from "./writingActionIndex";
 
@@ -60,7 +60,7 @@ export class StoreAccessScanner {
           !this.#isFormSetter(child)
         )
           accessCount += 1;
-        ts.forEachChild(child, visit);
+        forEachChild(child, visit);
       };
       visit(node);
       return {

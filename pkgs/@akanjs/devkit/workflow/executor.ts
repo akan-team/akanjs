@@ -1,6 +1,6 @@
-import ts from "typescript";
 import type { Workspace } from "../command";
 import type { AkanModuleContext } from "../context/akanContext";
+import { diagnosticText, parseSource, syntaxErrorsOf, ts } from "../util/typescript";
 import { createWorkflowApplyReport, workflowCommandsForPlan } from "./artifacts";
 import { inspectConstantStructure } from "./constantSource";
 import { inspectDictionaryStructure } from "./dictionarySource";
@@ -68,16 +68,15 @@ const checkTypeScriptSyntax = async (workspace: Workspace, filePath: string) => 
   const scriptKind = sourceKindForPath(filePath);
   if (!scriptKind) return null;
   const content = await workspace.readFile(filePath);
-  const source = ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, scriptKind);
-  const diagnostic = ((source as ts.SourceFile & { parseDiagnostics?: readonly ts.DiagnosticWithLocation[] })
-    .parseDiagnostics ?? [])[0];
+  const source = parseSource(filePath, content, scriptKind);
+  const [diagnostic] = syntaxErrorsOf(source);
   if (!diagnostic) return null;
   const position = diagnostic.file?.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
   const location = position ? `:${position.line + 1}:${position.character + 1}` : "";
   return {
     code: "workflow-post-apply-syntax-error",
-    message: `Generated source has a TypeScript syntax error at ${filePath}${location}: ${ts.flattenDiagnosticMessageText(
-      diagnostic.messageText,
+    message: `Generated source has a TypeScript syntax error at ${filePath}${location}: ${diagnosticText(
+      diagnostic,
       " ",
     )}`,
   };

@@ -1,7 +1,7 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
 import type { App } from "../command";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { BarrelAnalyzer, type BarrelExportMap, type PackageEntry } from "./barrelAnalyzer";
 import { KeptFiles } from "./keptFiles";
 import { ModuleParts } from "./moduleParts";
@@ -344,13 +344,7 @@ interface ImportStatement {
 const findImportStatements = (source: string, reexports: boolean): ImportStatement[] => {
   const statements: ImportStatement[] = [];
   // `setParentNodes: false` holds only while nothing reads `node.parent` and positions use `getStart(sourceFile)`.
-  const sourceFile = ts.createSourceFile(
-    "barrel-imports.tsx",
-    source,
-    ts.ScriptTarget.Latest,
-    false,
-    ts.ScriptKind.TSX,
-  );
+  const sourceFile = parseSourceWithoutParents("barrel-imports.tsx", source, ts.ScriptKind.TSX);
   for (const statement of sourceFile.statements) {
     if (reexports && ts.isExportDeclaration(statement)) {
       const exportClause = statement.exportClause;

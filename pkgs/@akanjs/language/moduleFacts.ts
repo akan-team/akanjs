@@ -1,6 +1,5 @@
 import { ownerOf as sysOwnerOf } from "akanjs/common/moduleConvention.ts";
-import type * as TS from "typescript";
-import type { AkanAst, Ts } from "./ast";
+import type { AkanAst } from "./ast";
 import {
   createGuardFactReader,
   type GuardCallFact,
@@ -8,6 +7,7 @@ import {
   type GuardFactoryFact,
   type InPlaceGuard,
 } from "./guardFacts";
+import { forEachChild, getModifiers, type TS, type Ts } from "./typescript";
 
 export interface AkanSpan {
   fileName: string;
@@ -508,7 +508,7 @@ const serviceReaderOf = (
         const [role, adaptor] = node.arguments.map(guardNameOf);
         if (role && adaptor) bindings.push({ role, adaptor, span: spanOf(source, node.expression.name) });
       }
-      ts.forEachChild(node, visit);
+      forEachChild(ts, node, visit);
     };
     visit(source);
     return bindings;
@@ -518,7 +518,7 @@ const serviceReaderOf = (
     statement.members.flatMap((member): MemberFact[] => {
       if (!ts.isMethodDeclaration(member) || !member.body) return [];
       const name = ast.nodeName(member.name);
-      if (!name || ts.getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword)) return [];
+      if (!name || getModifiers(ts, member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword)) return [];
       return [{ name, span: spanOf(source, member.name), extent: extentOf(source, member) }];
     });
 

@@ -1,9 +1,9 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import ts from "typescript";
 import { compareImportNames } from "../templates/importOrder";
 import { lineIndentAt, lineStartAt, spliceText, startsItsLine } from "../transforms/sourceText";
 import { FileSys } from "../util/fileSys";
+import { forEachChild, getModifiers, parseSource, ts } from "../util/typescript";
 
 //* Closed-registry scan (no type information); writes only on a real diff, or the watcher loops on its own edits.
 
@@ -343,7 +343,7 @@ export const transformSource = (
   ctx: FileContext,
   resolveExtra?: (symbol: string) => ImportTarget | null,
 ): string | null => {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, scriptKindFor(fileName));
+  const sf = parseSource(fileName, source, scriptKindFor(fileName));
   const bound = collectBoundNames(sf);
   const used = collectUsedReferences(sf);
   const bareGlobals = collectBareGlobalReferences(sf);
@@ -419,9 +419,9 @@ const collectBoundNames = (sf: ts.SourceFile): Set<string> => {
       ts.isIdentifier(node.name)
     )
       names.add(node.name.text);
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(sf, visit);
+  forEachChild(sf, visit);
   return names;
 };
 
@@ -429,9 +429,9 @@ const collectUsedReferences = (sf: ts.SourceFile): Set<string> => {
   const used = new Set<string>();
   const visit = (node: ts.Node) => {
     if (ts.isIdentifier(node) && isReferencePosition(node)) used.add(node.text);
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(sf, visit);
+  forEachChild(sf, visit);
   return used;
 };
 
@@ -442,9 +442,9 @@ const collectBareGlobalReferences = (sf: ts.SourceFile): Set<string> => {
       const parent = node.parent;
       if (!(parent && ts.isPropertyAccessExpression(parent) && parent.expression === node)) bare.add(node.text);
     }
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(sf, visit);
+  forEachChild(sf, visit);
   return bare;
 };
 
@@ -607,9 +607,9 @@ const collectDomainFiles = async (dir: string): Promise<string[]> => {
 };
 
 const exportedPascalNames = (source: string, fileName: string): string[] => {
-  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  const sf = parseSource(fileName, source);
   const isExported = (node: ts.Node) =>
-    ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+    ts.canHaveModifiers(node) && (getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
   const names: string[] = [];
   for (const stmt of sf.statements) {
     if ((ts.isClassDeclaration(stmt) || ts.isFunctionDeclaration(stmt) || ts.isEnumDeclaration(stmt)) && stmt.name) {

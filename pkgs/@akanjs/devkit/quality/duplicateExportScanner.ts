@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { moduleRoleOf } from "akanjs/common";
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import {
   getLine,

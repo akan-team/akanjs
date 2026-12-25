@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { getDecorators, ts } from "../util/typescript";
 
 export type RuntimeThisOwner =
   | { kind: "class"; node: ts.ClassLikeDeclaration; isStatic: boolean }
@@ -39,7 +39,7 @@ export class RuntimeLexicalScope {
     if (name && ts.isComputedPropertyName(name) && within(name)) return true;
     const parameters = ts.isFunctionLike(member) ? member.parameters : [];
     return [member, ...parameters].some(
-      (decorated) => ts.canHaveDecorators(decorated) && (ts.getDecorators(decorated) ?? []).some(within),
+      (decorated) => ts.canHaveDecorators(decorated) && (getDecorators(decorated) ?? []).some(within),
     );
   }
 

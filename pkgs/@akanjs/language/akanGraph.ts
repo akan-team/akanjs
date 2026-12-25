@@ -8,14 +8,13 @@ import type {
   AkanGraphNodeKind,
 } from "akanjs/common";
 import { isGeneratedFile, moduleKindOfLibDir, modulePathOf, moduleRoleOf } from "akanjs/common/moduleConvention.ts";
-import type * as TS from "typescript";
 import { AdaptorResolver } from "./adaptorResolver";
-import type { Ts } from "./ast";
 import { guardLabelOf } from "./guardFacts";
 import { type DeclaredGuard, frameworkOwner, GuardResolver, type GuardSite } from "./guardResolver";
 import type { AkanFactReader, AkanSpan, ConstantClassFact, Extent, FileFacts, MemberFact } from "./moduleFacts";
 import type { AkanTarget } from "./nameTable";
 import { type RouteFact, RouteFactReader, type RouteGuardCall } from "./routeFacts";
+import { forEachChild, getModifiers, type TS, type Ts } from "./typescript";
 
 export interface AkanGraphSource {
   ts: Ts;
@@ -565,7 +564,7 @@ export class GraphBuilder {
             : undefined;
         if (context) this.#link(fileName, source, node.name, chain, context, owner);
       }
-      ts.forEachChild(node, visit);
+      forEachChild(ts, node, visit);
     };
     visit(source);
   }
@@ -637,7 +636,7 @@ export class GraphBuilder {
         ? top.name
         : undefined;
     const isDefaultExport =
-      ts.canHaveModifiers(top) && !!ts.getModifiers(top)?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword);
+      ts.canHaveModifiers(top) && !!getModifiers(ts, top)?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword);
     const name = declared && ts.isIdentifier(declared) && !isDefaultExport ? declared.text : "default";
     const relative = this.#source.relative(source.fileName);
     const owner = this.#source.ownerOf(source.fileName);
