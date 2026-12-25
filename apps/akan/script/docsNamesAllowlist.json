@@ -184,5 +184,7 @@
   "recountSummary": "store action of libs/shared, whose source the workspace holds",
   "images.dangerouslyAllowLocalIP": "field of akan.config.ts, which the image page shows as images: { dangerouslyAllowLocalIP }",
   "akan test-platforms": "maintainer-only: runs the framework's own tests on other systems",
-  "contentHash": "field of akan.subspace.json, written and read by the CLI"
+  "contentHash": "field of akan.subspace.json, written and read by the CLI",
+  "User.Util.SetAccountIdByAdmin": "component of libs/shared, whose source the workspace holds",
+  "--overwrite": "option of akan subspace push, printed by the refusal that asks for it"
 }
