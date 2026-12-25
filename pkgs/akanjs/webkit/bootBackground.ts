@@ -1,6 +1,8 @@
 import { background as shell, type BackgroundOutcome, type BackgroundTask } from "@akanjs/native/plugins/background";
+import { isOwnAuthToken } from "akanjs/common";
 import type { BackgroundHandlers, BackgroundRun } from "../client/background";
-import { getStoredAuthToken, initAuth } from "../client/cookie";
+import { fetch, withClientRuntime } from "../client/clientRuntime";
+import { getStoredAuthToken } from "../client/cookie";
 
 const abortAheadMs = 5000;
 
@@ -24,7 +26,9 @@ const run = async (handlers: BackgroundHandlers, { kind, data, limit }: Backgrou
 export const bootBackground = async (handlers: BackgroundHandlers) => {
   //? A phone that was not unlocked since it started keeps its key chain shut; a handler may well do without a sign-in.
   const jwt = await getStoredAuthToken().catch((error: unknown) => reportError(error));
-  initAuth(jwt ? { jwt } : {});
+  //? Not `initAuth`, which stores the token again: that would undo a sign-out in the app meanwhile. Handlers that use
+  //? plugins alone bring no client to sign in.
+  if (jwt && isOwnAuthToken(jwt)) withClientRuntime(() => fetch.setJwt(jwt));
   for (let { task } = await shell.task(); task; { task } = await shell.task())
     await shell.done({ id: task.id, outcome: await run(handlers, task) });
 };
