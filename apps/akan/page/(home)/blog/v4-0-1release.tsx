@@ -47,7 +47,7 @@ interface UpgradeStep {
   href?: string;
 }
 
-const releaseDate: Phrase = { en: "[release date]", ko: "[배포일]" };
+const releaseDate: Phrase = { en: "Not released yet", ko: "아직 배포 전" };
 
 const changelogUrl = "https://github.com/akan-team/akanjs/blob/main/pkgs/akanjs/CHANGELOG.md";
 const upgradeHref = "/docs/intro/upgrade#from-4-0-0";
