@@ -10,12 +10,14 @@ import {
   fail,
   flush,
   type Manifest,
+  minimumOsOf,
   need,
   notRollingBack,
   readState,
   serverRefusal,
   sha256,
   type State,
+  systemRefusal,
   type Updater,
   writeState,
 } from "./desktopState.ts";
@@ -97,6 +99,8 @@ export const downloadRelease = async (u: Updater, ctx: DesktopContext): Promise<
     if (back) dropWithdrawn(u, m);
     const state = readState(u);
     if (!newer) throw new AkanNativeError("NOT_FOUND", "no newer release for this app");
+    const olderMac = systemRefusal(u, m.minimumOs);
+    if (olderMac) throw new AkanNativeError("NOT_ALLOWED", olderMac);
     named = { ...m, keyId: release.signer };
     const refusal = typeof m.server === "boolean" ? serverRefusal(u, m.server, app) : null;
     if (refusal) throw new AkanNativeError("NOT_ALLOWED", refusal);
@@ -175,9 +179,10 @@ export const downloadRelease = async (u: Updater, ctx: DesktopContext): Promise<
     const codesign = await codesignProblem(u.signing, staged);
     if (codesign) throw new AkanNativeError("INTERNAL", codesign);
     const otherSigner = await signerRefusal(u.signing, staged, app);
-    const unpackedRefusal = otherSigner ?? serverRefusal(u, carries(u, staged), app);
+    const laterMacos = systemRefusal(u, minimumOsOf(staged, u.mac));
+    const unpackedRefusal = otherSigner ?? laterMacos ?? serverRefusal(u, carries(u, staged), app);
     if (unpackedRefusal) {
-      step = otherSigner ? "signer" : "server";
+      step = otherSigner ? "signer" : laterMacos ? "manifest" : "server";
       rmSync(staging, { recursive: true, force: true });
       const latest = readState(u);
       fail(latest, m.bundle, unpackedRefusal);
