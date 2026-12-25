@@ -247,10 +247,11 @@ describe("VerifyPipeline", () => {
     await writeText(path.join(root, changed), "export const value = 1;\n");
     const budgetPath = path.join(root, "apps/demo", RouteJsBudget.fileName);
     await writeJson(budgetPath, { routeJsBrotliKB: { "/:lang": 120 } });
+    const opened = { files: 0, brotliBytes: 0 };
     const { warnings } = await RouteJsBudget.check(
       [
-        { routeId: "/:lang", files: 1, rawBytes: 300_000, brotliBytes: 128_000 },
-        { routeId: "/:lang/new", files: 1, rawBytes: 3_000, brotliBytes: 1_000 },
+        { routeId: "/:lang", files: 1, rawBytes: 300_000, brotliBytes: 128_000, opened },
+        { routeId: "/:lang/new", files: 1, rawBytes: 3_000, brotliBytes: 1_000, opened },
       ],
       { mode: "report", app: "demo", budgetPath, source: "apps/demo/akan.budget.json", environment: "local" },
     );

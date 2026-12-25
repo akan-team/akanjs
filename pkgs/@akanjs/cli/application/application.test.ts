@@ -441,7 +441,7 @@ describe("ApplicationScript", () => {
       outputDir: "dist/apps/demo",
       artifactDir: "dist/apps/demo/.akan/artifact",
       environment: "main",
-      routeJs: [{ routeId: "/:lang", files: 1, rawBytes: 27, brotliBytes: 9 }],
+      routeJs: [{ routeId: "/:lang", files: 1, rawBytes: 27, brotliBytes: 9, opened: { files: 0, brotliBytes: 0 } }],
       routeJsWarnings: [warning],
     }));
     const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);

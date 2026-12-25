@@ -26,6 +26,7 @@ export interface BuildSsrBaseArtifactResult {
   cssCompiler: CssCompiler;
   optimizedFonts: Awaited<ReturnType<FontOptimizer["optimize"]>>;
   runtimeChunks: RuntimeChunks;
+  lateChunkUrlsByModule: ReadonlyMap<string, string[]>;
   phaseMs: Record<BaseBuildPhase, number>;
 }
 
@@ -88,10 +89,14 @@ export class SsrBaseArtifactBuilder {
         phaseMs[phase] = Math.round(performance.now() - started);
       }
     };
-    const { rscClientUrl, rscRuntimeClientManifest, rscRuntimeSsrManifest, vendorMap, runtimeChunks } = await timed(
-      "runtime",
-      () => this.buildRuntimeClientEntries(),
-    );
+    const {
+      rscClientUrl,
+      rscRuntimeClientManifest,
+      rscRuntimeSsrManifest,
+      vendorMap,
+      runtimeChunks,
+      lateChunkUrlsByModule,
+    } = await timed("runtime", () => this.buildRuntimeClientEntries());
     const pageEntries = await timed("routes", async () => {
       const pageKeys = await this.#app.getPageKeys();
       this.#app.verbose(`[base-artifact] discovered ${pageKeys.length} route files under ${this.#app.cwdPath}/page`);
@@ -155,7 +160,7 @@ export class SsrBaseArtifactBuilder {
     phaseMs.total = Date.now() - this.#started;
     this.#app.verbose(`[base-artifact] complete in ${phaseMs.total}ms`);
 
-    return { artifact, seedIndex, cssCompiler, optimizedFonts, runtimeChunks, phaseMs };
+    return { artifact, seedIndex, cssCompiler, optimizedFonts, runtimeChunks, lateChunkUrlsByModule, phaseMs };
   }
 
   //? A dev build worker runs it again for a signal or dictionary save, in a process of its own: `lib/dict.ts` imported
@@ -180,6 +185,7 @@ export class SsrBaseArtifactBuilder {
     Pick<BaseBuildArtifact, "rscClientUrl" | "rscRuntimeClientManifest" | "rscRuntimeSsrManifest"> & {
       vendorMap: Record<VendorSpecifier, string>;
       runtimeChunks: RuntimeChunks;
+      lateChunkUrlsByModule: ReadonlyMap<string, string[]>;
     }
   > {
     const akanServerPath = await VendorNarrowing.akanServerPath(this.#app.workspace.workspaceRoot);
@@ -225,6 +231,7 @@ export class SsrBaseArtifactBuilder {
       ),
       rscRuntimeSsrManifest,
       vendorMap,
+      lateChunkUrlsByModule: clientBundle.lateChunkUrlsByModule,
       runtimeChunks: {
         runtime: [...new Set([...chunksOf(rscClientEntry), ...chunksOf(rscSegmentOutletEntry)])],
         vendors: Object.fromEntries(vendorEntries.map(({ specifier, absPath }) => [specifier, chunksOf(absPath)])),
