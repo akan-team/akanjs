@@ -1733,6 +1733,160 @@ Class
 
 [Cut here. 149 more lines and 8 code samples at /llms/pages/references/akanjs/constant.md]
 
+## akanjs/dictionary
+
+Source: /references/akanjs/dictionary
+Mirror: /llms/pages/references/akanjs/dictionary.md
+Priority: P0
+
+Headings:
+- akanjs/dictionary
+- Dictionary Builders
+- Err
+- msg
+- Reading Text In Code
+- Used By Generated Code
+
+akanjs/dictionary
+
+`akanjs/dictionary` gives every name a user reads its text in each language. A module writes one `*.dictionary.ts` with a builder from this entry; Akan merges them into the app's `lib/dict.ts`, whose helpers accept only keys that exist.
+
+What It Exports
+
+Export
+
+- modelDictionary, scalarDictionary, serviceDictionary: Start the dictionary of a model, a scalar or a service.
+
+- Err: An error whose message is a dictionary key.
+
+- msg: Shows a toast by key.
+
+- translate, DictionaryLookup, getDictionary, getAllDictionary: Read text outside a component, as in a mail or a push message.
+
+- makeDictionary, makeTrans, registerModelTrans: What the generated `lib/dict.ts` is made of.
+
+**Import `Err`, `msg` and `translate` from your app,** not from this entry, whose own know only the framework's keys: `../dict` in server files, `../useClient` in a store.
+
+- The Dictionary File — A complete file, the key each stage writes, and the rules for wording.
+
+- Service Dictionary — The dictionary of a module with no stored model.
+
+- Error Handling — Throwing `Err`, showing it, and telling failures apart.
+
+- usePage / msg / Err — Reading labels on screen with `l()`, and toasts in a store.
+
+Dictionary Builders
+
+Each takes the languages first, as in `modelDictionary(["en", "ko"])`, and `["en"]` when left out. To extend a library's model, pass its dictionary after them. The stages each builder has:
+
+Stage
+
+model
+
+scalar
+
+service
+
+- Labels, in this order
+
+  - .of((t) => …): The name of the module itself.
+
+  - .model<M>((t) => ({ … })): Every field.
+
+  - .insight<I>((t) => ({ … })): Every insight field.
+
+  - .query<F>((fn) => ({ … })): Every filter query, with its arguments.
+
+  - .sort<F>((t) => ({ … })): Every sort order.
+
+  - .enum<E>(name, (t) => ({ … })): Every value of one enum. Repeat it per enum.
+
+  - .slice<S>((fn) => ({ … })): Every named slice.
+
+  - .endpoint<E>((fn) => ({ … })): Every endpoint of your own.
+
+- Plain text
+
+[Cut here. 32 more lines and 1 code samples at /llms/pages/references/akanjs/dictionary.md]
+
+## akanjs/document
+
+Source: /references/akanjs/document
+Mirror: /llms/pages/references/akanjs/document.md
+Priority: P0
+
+Headings:
+- akanjs/document
+- by
+- from
+- into
+- Loaders And Cache
+- DocumentSchema
+- Helpers And Types
+- Errors
+
+akanjs/document
+
+`akanjs/document` is the database side of a module. Every `*.document.ts` declares three classes with it, always in this order: the document with `by`, the filter with `from`, and the model with `into`. It is server code; the browser reaches data through signals.
+
+What It Exports
+
+Export
+
+- by: Declares the class of one loaded record, where its state changes live.
+
+- from, filter: Declares a model's named queries and sorts. `filter()` starts one query.
+
+- into: Declares the model class: the table, its loaders, its cache and the generated methods.
+
+- DataLoader, CacheDatabase: What a declared loader and `this.<model>Cache` are.
+
+- DocumentSchema, SchemaOf: What `_onSchema(schema)` receives, for indexes and write hooks.
+
+- documentQueryHelper, createDocumentId: The `q` helpers outside a filter, and a new document id.
+
+- DatabaseRegistry: Finds a module's document, model and filter classes by refName at runtime.
+
+- NoDocumentError, FilterQueryError, DocumentQueryError, DocumentDeclarationError: The errors this entry throws.
+
+- The Document File — How the three classes are laid out, and the methods each query generates.
+
+- Querying — Filters, totals per group, raw SQL and reading in batches, by example.
+
+- Writing — Which write runs hooks, and which goes straight to the database.
+
+- Text Search — `q.search` from the field role to the tuned query.
+
+by
+
+`by(cnst.Ticket)` builds the document class from the full constant class. An app that extends a library's model passes the library's document after it, `by(cnst.User, ...user.docs)`, and keeps its methods. A scalar takes the same call with its one class.
+
+On Every Document
+
+- set(data) ((data: Partial<Doc>) => this): Changes several fields in memory. Nothing is written until `save()`.
+
+- save(options?) ((options?: DocumentSaveOptions) => Promise<this>): Validates, writes the changed fields and runs the `save` hooks. A new document is inserted.
+
+- refresh() (() => Promise<this>): Reads the stored values again into this document.
+
+- isModified(field?) ((field?: string) => boolean): Whether the field, or any field, changed. For hooks: a document from a plain read throws.
+
+- toObject() (() => DocumentModel<Doc>): A plain copy of the stored shape, with no methods on it. `toJSON()` is the same.
+
+save() Options
+
+- refuseOverwrite (boolean, default false): Throws `base.error.changedMeanwhile` (409) when a field being saved was changed by someone else.
+
+- touch (boolean, default true): `false` leaves `updatedAt` as stored, for bookkeeping that is no edit.
+
+from
+
+`from(cnst.Ticket, (filter) => ({ query, sort }))` declares the filter class. Each entry of `query` starts with `filter()` and ends with `.query()`. A library's filter class goes last, and its queries and sorts are added.
+
+- .arg(name, type, option?): Adds a required argument. `type` is a primitive, an enum, a scalar, or a list of one.
+
+[Cut here. 98 more lines and 1 code samples at /llms/pages/references/akanjs/document.md]
+
 ## Error Codes
 
 Source: /references/akanjs/errors
@@ -1965,6 +2119,84 @@ AkanApp
 
 [Cut here. 212 more lines and 7 code samples at /llms/pages/references/akanjs/server.md]
 
+## akanjs/service
+
+Source: /references/akanjs/service
+Mirror: /llms/pages/references/akanjs/service.md
+Priority: P0
+
+Headings:
+- akanjs/service
+- serve
+- adapt
+- Adaptor Roles
+- Adaptor Contracts
+- Server Helpers
+- Agent And Models
+- Errors
+
+akanjs/service
+
+`akanjs/service` is the server's business layer. `serve` declares the service of a module and `adapt` declares an adaptor it plugs in. The rest is the built-in infrastructure behind both: roles, their implementations and helpers. All of it is server code.
+
+What It Exports
+
+Export
+
+- serve: Declares a service: a module's business logic, with what it needs injected.
+
+- adapt: Declares an adaptor: one shared object around an outside API, a driver or a file store.
+
+- …AdaptorRole: The nine infrastructure roles an app may refill, such as `StorageAdaptorRole`.
+
+- StorageAdaptor, CacheAdaptor, LlmAdaptor: The contracts an implementation of a role has to meet.
+
+- RateLimit, EndpointCacheControl, InsightQuery, ServerHold, ServerWake: Helpers for server code.
+
+- AgentService, OpenaiLlm, AnthropicLlm: Model calls from the server, and the adaptors behind them.
+
+- DuplicateKeyError, DatabaseUnavailableError, DocumentStoreError: The errors this entry throws.
+
+- The Service File — Service shapes, generated methods, hooks and the flow of a business method.
+
+- Dependency Injection — Injecting services, writing an adaptor and swapping a built-in one.
+
+- AkanOption — `lib/option.ts`: where `use()` values and adaptor overrides are registered.
+
+- Server Agent Loop — `agentService.loop`, tools, approval, and writing an LLM adaptor.
+
+serve
+
+`serve` returns the class a service extends. Its arguments, in order:
+
+- db.<model> | "<name>" as const: A database module's model, or the name of a service that has none.
+
+- { enabled?, serverMode?, operationMode? }: Optional. Which processes load the module, endpoints included.
+
+- (builder) => ({ … }): What to inject. Each key becomes a property on `this`.
+
+- ...libServices: Service classes of a library this one extends, as in `...user.services`.
+
+Options
+
+- enabled (boolean | (() => boolean), default true): `false` leaves the module out. Wins over `serverMode`.
+
+- serverMode ("batch" | "federation"): Loads only in processes of that mode, and in one that runs as `all`.
+
+- operationMode (("local" | "edge" | "cloud" | …)[]): Loads only in those operation modes.
+
+On Every Service
+
+A database service adds `<model>Model`, the CRUD methods and the methods of each filter query to these:
+
+Member
+
+- logger: A `Logger` named after the class.
+
+- onInit(), onServe(), onDestroy(): At every boot, scripts included; before a serving process opens its port; at shutdown.
+
+[Cut here. 82 more lines and 1 code samples at /llms/pages/references/akanjs/service.md]
+
 ## akanjs/signal
 
 Source: /references/akanjs/signal
@@ -2040,6 +2272,84 @@ An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are decla
 - The Guards That Ship — `Every`, `Admin`, `Person` and the other guards `libs/shared` provides.
 
 [Cut here. 102 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
+
+## akanjs/store
+
+Source: /references/akanjs/store
+Mirror: /llms/pages/references/akanjs/store.md
+Priority: P0
+
+Headings:
+- akanjs/store
+- store
+- st
+- Input Controls
+- Agent Surface
+- PageLeave
+- StoreRegistry
+- Errors
+
+akanjs/store
+
+`akanjs/store` holds client state. A module declares its store with `store`; Akan merges them all into one `st`, which components read and call. It is client code: only a component marked `use client` may use it.
+
+What It Exports
+
+Export
+
+- store: Declares a module's client state and the actions that change it.
+
+- st: The merged store a component reads and calls. Import the app's own, from `@apps/<app>/client`.
+
+- useFieldTool, useFileFieldTool, formUploadOf, actionTagOf: For writing an input control of your own.
+
+- AgentConfirm, AgentNavigate, useAgentReference, ToolReturn, AgentProgress, AgentAbort: Settings and helpers for the tools a screen gives the in-page agent.
+
+- PageLeave: Runs a last write when the page is left or the app goes to the background.
+
+- StoreRegistry, RootStore: How the generated `lib/st.ts` merges every store into one.
+
+- StoreDeclarationError, StoreStateError, AgentToolError, AgentSurfaceError: The errors this entry throws.
+
+- The Store File — Every generated state key and action, by model and by slice.
+
+- The Declared Surface — What a screen publishes to the agent, and when a call asks first.
+
+- Forms — The `Field.*` controls, which publish their setters for you.
+
+- akanjs/fetch — What an action calls to reach the server.
+
+store
+
+`store` returns the class a module's store extends. Its arguments, in order:
+
+- sig.<model> | "<name>" as const: A model's signal, which brings its generated state and actions, or a service's name.
+
+- ({ persist, session }) => ({ … }): Writable state. A plain value stays in memory; the two builders keep it in browser storage.
+
+- ({ search, computed }) => ({ … }): Optional. Read-only state, from the URL or from writable keys.
+
+- ...libStores: Stores of a library this one extends, as in `...user.stores`.
+
+State Builders
+
+Builder
+
+Options
+
+What it declares
+
+- `persist(Type, option?)` — `default`, `nullable`, `key` — Kept in `localStorage`, for the next visit.
+
+- `session(Type, option?)` — `default`, `nullable`, `key` — Kept in `sessionStorage`, for this tab.
+
+- `search(paramKey, Type, option?)` — `default`, `nullable` — Parsed from a query parameter of the URL.
+
+- `computed(deps, selector, option?)` — `equals` — Worked out again when a writable key in `deps` changes.
+
+Inside The Class
+
+[Cut here. 65 more lines and 2 code samples at /llms/pages/references/akanjs/store.md]
 
 ## akanjs/webkit
 
