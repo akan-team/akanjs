@@ -121,7 +121,7 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
     schema.index({ store: 1, key: 1 }, { unique: true });
     schema.index({ user: 1, environment: 1 });
   }
-  async ownerOf({ store, key }: { store: string; key: string }) {
+  async buyerOf({ store, key }: { store: string; key: string }) {
     return (await this.Purchase.findOne({ store, key }))?.user ?? null;
   }
   async countTests(userId: string) {
@@ -168,7 +168,7 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
       });
       return true;
     } catch (error) {
-      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
+      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.buyerOf(sale) : null;
       if (!owner) throw error;
       if (owner !== userId) throw new Err("purchase.error.otherAccount");
       return true;
