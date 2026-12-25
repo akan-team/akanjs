@@ -118,6 +118,7 @@ describe("the server a desktop app carries", () => {
       HOME: "/Users/me",
       AKAN_PUBLIC_APP_NAME: "demo",
       BUN_BE_BUN: "1",
+      BUN_ENABLE_CRASH_REPORTING: "0",
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(data, "runtime", "transpiler-cache"),
       PORT: "52345",
       AKAN_LISTEN_HOST: "127.0.0.1",
@@ -292,9 +293,13 @@ describe("the server a desktop app carries", () => {
     if (!child) throw new Error("no child");
     child.kill = (signal) => void child.killed.push(signal ?? "SIGTERM");
     let stopped = false;
+    const asked = Date.now();
     const stopping = server.stop().then(() => (stopped = true));
     await until(() => child.killed.length > 0);
-    expect(child.sent).toEqual([{ type: "shutdown", signal: "SIGTERM" }]);
+    expect(child.sent).toEqual([{ type: "shutdown", signal: "SIGTERM", killAt: expect.any(Number) }]);
+    const { killAt } = child.sent[0] as { killAt: number };
+    expect(killAt).toBeGreaterThan(asked);
+    expect(killAt).toBeLessThanOrEqual(Date.now() + 1);
     expect(child.killed).toEqual(["SIGKILL"]);
     await Bun.sleep(20);
     expect(stopped).toBe(false);

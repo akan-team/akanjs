@@ -7,9 +7,8 @@ void mock.module("nodemailer", () => ({
     return { sendMail: async () => ({ accepted: ["x"] }) };
   },
 }));
-void mock.module("firebase-admin", () => ({
-  apps: [],
-  messaging: () => ({
+void mock.module("firebase-admin/messaging", () => ({
+  getMessaging: () => ({
     sendEachForMulticast: async () => {
       sdkCalls.push("firebase.sendEachForMulticast");
       return { successCount: 1, failureCount: 0, responses: [{ success: true }] };

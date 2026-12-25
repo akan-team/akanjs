@@ -4,9 +4,9 @@
 
 The `sitemap.xml` and `robots.txt` of an app that ships none of its own agree with each other and with the pages:
 
-- The sitemap lists the static pages a signed-out visitor can open. It named every one: those behind a guard, those
-  whose head says `noindex`, and the admin pages `robots.txt` closes. Each page's own guards and head are asked, as for
-  a visitor with no session, and the answer is kept for an hour.
+- The sitemap lists the static pages a signed-out visitor can open, and leaves out those whose head says `noindex` and
+  those `robots.txt` closes. Each page's own guards and head are asked, as for a visitor with no session, and the answer
+  is kept for an hour.
 - Each address in it names the page in the app's other languages.
 - `robots.txt` names the sitemap, and closes `/admin`, `/manager` and `/private` under every locale. They were closed
   without a locale only, where the default `localePrefix` serves no page. It closes them by that name alone: `/managers`

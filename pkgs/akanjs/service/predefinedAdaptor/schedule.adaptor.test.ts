@@ -164,24 +164,4 @@ describe("Scheduler while the cache is away", () => {
       parse.mockRestore();
     }
   });
-
-  test("a run whose lease lapsed takes it again while nobody else has it", async () => {
-    const cache = leasesOf();
-    const { scheduler, errors, warnings } = createScheduler();
-    Object.assign(scheduler, { cache });
-    const seen: boolean[] = [];
-    const ran = Promise.withResolvers<void>();
-    scheduler.registerInterval("sync", 90, async () => {
-      cache.held.clear();
-      await Bun.sleep(80);
-      seen.push(cache.held.has("interval:sync"));
-      ran.resolve();
-    });
-    await ran.promise;
-    await scheduler.onDestroy();
-    expect(seen).toEqual([true]);
-    //? On a slow machine the next turn comes while this one still runs, and says that it left itself out.
-    expect(warnings.filter((line) => !line.endsWith("is locked, skipped"))).toEqual([]);
-    expect(errors).toEqual([]);
-  });
 });

@@ -14,22 +14,33 @@ export function createPluginListen<Api, Events>(
   // Event sources, reference counted per event. The stop is deferred by one
   // microtask so that StrictMode's unmount/remount does not churn the host.
   const sources = new Map<string, { stop: Unsubscribe | null; stopScheduled: boolean }>();
-  const nativeChain = new Map<string, Promise<unknown>>();
 
-  const nativeSubscribe = (event: string, method: typeof LISTEN | typeof UNLISTEN) => {
-    // Chain per event so $listen / $unlisten reach the host in order even over fetch.
-    const previous = nativeChain.get(event) ?? Promise.resolve();
-    const next = previous
-      .then(() => callNative(method, { event }))
-      .catch((error) => console.warn(`[akan-native] ${id}.${method}(${event}) failed`, error));
-    nativeChain.set(event, next);
+  /**
+   * Hosts count the listens of an event, and start its source at the first and stop it at the last. So a $listen goes at
+   * once, before a call the page makes next, which may be what causes the event. A stop follows its own $listen only:
+   * after its answer, since a desktop host may take two requests in either order, and not at all for one refused, which
+   * the host did not count.
+   */
+  const listenNative = (event: string): Unsubscribe => {
+    const failed = (method: string) => (error: unknown) =>
+      console.warn(`[akan-native] ${id}.${method}(${event}) failed`, error);
+    const unlisten = () => void callNative(UNLISTEN, { event }).catch(failed(UNLISTEN));
+    let counted = false;
+    let stopped = false;
+    callNative(LISTEN, { event }).then(() => {
+      counted = true;
+      if (stopped) unlisten();
+    }, failed(LISTEN));
+    return () => {
+      stopped = true;
+      if (counted) unlisten();
+    };
   };
 
   const startSource = (event: string): Unsubscribe | null => {
     switch (route.eventImplementation(event)) {
       case "native":
-        nativeSubscribe(event, LISTEN);
-        return () => nativeSubscribe(event, UNLISTEN);
+        return listenNative(event);
       case "web": {
         if (!route.access(listenItem(event)).allowed) {
           console.warn(`[akan-native] ${route.notAllowed(`${event} events`).message}`);

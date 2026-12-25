@@ -7,18 +7,61 @@ import type { SliceMeta } from "akanjs/fetch";
 import { formUploadOf, useFieldTool, useFileFieldTool } from "akanjs/store";
 import { Field as AkanField } from "akanjs/ui";
 import { useInterval } from "akanjs/webkit";
-import type { ReactNode } from "react";
+import { type ReactNode, useReducer, useRef } from "react";
 
-import { filesOf, replaced, uploaderOf } from "./field.util";
+import { filesOf, uploaderOf } from "./field.util";
+import { fieldFilesOf, type FileHolder } from "./fieldFiles";
+import { showUploadError } from "./showUploadError";
 
-const useUploadPoll = <T extends cnst.LightFile>(files: T[], onUpdate: (updatedFiles: T[]) => void) => {
+interface FieldUploadOptions<T extends cnst.LightFile> {
+  slice: SliceMeta;
+  held: T[];
+  hold: (files: T[]) => void;
+  /** The field's `onChange`: a generated setter uploads through its form. */
+  setter: unknown;
+  isSingle?: boolean;
+  maxlength?: number;
+}
+const useFieldUpload = <T extends cnst.LightFile>({
+  slice,
+  held,
+  hold,
+  setter,
+  isSingle,
+  maxlength,
+}: FieldUploadOptions<T>) => {
+  const [, drawAgain] = useReducer((draws: number) => draws + 1, 0);
+  const holder = useRef<FileHolder<T>>({ held, hold, drawAgain }).current;
+  Object.assign(holder, { held, hold });
+  const files = useRef(fieldFilesOf(holder)).current;
+  const upload = uploaderOf<T>(slice);
+  const formUpload = formUploadOf(setter);
   useInterval(async () => {
-    const uploadingFiles = files.filter((file) => file.status === "uploading");
+    const uploadingFiles = held.filter((file) => file.status === "uploading");
     if (!uploadingFiles.length) return;
-    onUpdate(
-      await Promise.all(uploadingFiles.map(async (file) => (await fetch.file(file.id, untilAnswered)) as unknown as T)),
+    const updatedFiles = await Promise.all(
+      uploadingFiles.map(async (file) => (await fetch.file(file.id, untilAnswered)) as unknown as T),
     );
+    if (formUpload) formUpload.refresh(updatedFiles);
+    else files.refresh(updatedFiles);
   }, 1000);
+  const send = async (picked: File[]) => {
+    if (formUpload) return await formUpload.upload(picked);
+    try {
+      await (isSingle ? files.replace(upload(picked)) : files.add(upload(picked)));
+    } catch (error) {
+      showUploadError(error);
+      throw error;
+    }
+  };
+  return async (picked: File | File[] | FileList) => {
+    const pickedFiles = filesOf(picked);
+    if (maxlength !== undefined && !files.hasRoomFor(pickedFiles.length, maxlength)) {
+      msg.warning("file.maxFilesExceeded", { data: { max: maxlength } });
+      return;
+    }
+    await files.sending(pickedFiles.length, () => send(pickedFiles));
+  };
 };
 
 interface ImgProps<T extends cnst.LightFile> {
@@ -28,6 +71,7 @@ interface ImgProps<T extends cnst.LightFile> {
   layout?: "stack" | "inline";
   labelClassName?: string;
   uploadClassName?: string;
+  wrapperClassName?: string;
   className?: string;
   nullable?: boolean;
   slice: SliceMeta;
@@ -40,6 +84,7 @@ interface ImgProps<T extends cnst.LightFile> {
   read?: () => readonly T[];
   disabled?: boolean;
   aspectRatio?: number[];
+  renderEmpty?: () => ReactNode;
 }
 export const Img = <T extends cnst.LightFile = cnst.File>({
   label,
@@ -48,6 +93,7 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
   layout,
   labelClassName,
   uploadClassName,
+  wrapperClassName,
   className,
   nullable,
   value,
@@ -56,14 +102,17 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
   read,
   disabled,
   aspectRatio,
+  renderEmpty,
 }: ImgProps<T>) => {
   useFieldTool(onChange, { disabled });
   useFileFieldTool(onChange, { read, label: (file) => file.filename, disabled });
-  const upload = uploaderOf<T>(slice);
-  const formUpload = formUploadOf(onChange);
-  useUploadPoll(value ? [value] : [], (updatedFiles) =>
-    formUpload ? formUpload.refresh(updatedFiles) : onChange(updatedFiles[0] ?? value),
-  );
+  const upload = useFieldUpload<T>({
+    slice,
+    held: value ? [value] : [],
+    hold: ([file]) => onChange(file ?? null),
+    setter: onChange,
+    isSingle: true,
+  });
   return (
     <AkanField.Shell
       group
@@ -75,17 +124,15 @@ export const Img = <T extends cnst.LightFile = cnst.File>({
     >
       <Upload.Image
         className={uploadClassName}
+        wrapperClassName={wrapperClassName}
         type="image"
         styleType={styleType}
         layout={layout}
         aspectRatio={aspectRatio}
         protoFile={value}
         disabled={disabled}
-        onSave={async (file) => {
-          if (formUpload) return await formUpload.upload(filesOf(file));
-          const [uploadedFile] = await upload(file);
-          onChange(uploadedFile ?? null);
-        }}
+        renderEmpty={renderEmpty}
+        onSave={upload}
         onRemove={() => {
           onChange(null);
         }}
@@ -98,6 +145,7 @@ interface ImgsProps<T extends cnst.LightFile> {
   label?: string;
   desc?: string;
   labelClassName?: string;
+  uploadClassName?: string;
   className?: string;
   slice: SliceMeta;
   render?: (file: T) => ReactNode;
@@ -118,6 +166,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
   label,
   desc,
   labelClassName,
+  uploadClassName,
   render,
   value,
   onChange,
@@ -129,11 +178,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
 }: ImgsProps<T>) => {
   useFieldTool(onChange, { disabled });
   useFileFieldTool(onChange, { read, label: (file) => file.filename, min: minlength, max: maxlength, disabled });
-  const upload = uploaderOf<T>(slice);
-  const formUpload = formUploadOf(onChange);
-  useUploadPoll(value, (updatedFiles) =>
-    formUpload ? formUpload.refresh(updatedFiles) : onChange(replaced(value, updatedFiles)),
-  );
+  const upload = useFieldUpload<T>({ slice, held: value, hold: onChange, setter: onChange, maxlength });
   return (
     <AkanField.Shell
       group
@@ -144,6 +189,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
       nullable={!minlength}
     >
       <Upload.Images
+        uploadClassName={uploadClassName}
         multiple
         fileList={value}
         disabled={disabled}
@@ -153,15 +199,7 @@ export const Imgs = <T extends cnst.LightFile = cnst.File>({
         onRemove={(file: File | FileList) => {
           onChange(value.filter((f) => f.id !== (file as unknown as ProtoLightFile).id));
         }}
-        onSave={async (file) => {
-          const files = filesOf(file);
-          if (maxlength !== undefined && value.length + files.length > maxlength) {
-            msg.warning("file.maxFilesExceeded", { data: { max: maxlength } });
-            return;
-          }
-          if (formUpload) return await formUpload.upload(files);
-          onChange([...value, ...(await upload(files))]);
-        }}
+        onSave={upload}
       />
     </AkanField.Shell>
   );
@@ -196,11 +234,13 @@ export const File = <T extends cnst.LightFile = cnst.File>({
   accept,
 }: FileProps<T>) => {
   useFieldTool(onChange, { disabled });
-  const upload = uploaderOf<T>(slice);
-  const formUpload = formUploadOf(onChange);
-  useUploadPoll(value ? [value] : [], (updatedFiles) =>
-    formUpload ? formUpload.refresh(updatedFiles) : onChange(updatedFiles[0] ?? value),
-  );
+  const upload = useFieldUpload<T>({
+    slice,
+    held: value ? [value] : [],
+    hold: ([file]) => onChange(file ?? null),
+    setter: onChange,
+    isSingle: true,
+  });
   return (
     <AkanField.Shell
       group
@@ -219,11 +259,7 @@ export const File = <T extends cnst.LightFile = cnst.File>({
         onRemove={() => {
           onChange(null);
         }}
-        onChange={async (file) => {
-          if (formUpload) return await formUpload.upload(filesOf(file));
-          const [uploadedFile] = await upload(file);
-          onChange(uploadedFile ?? null);
-        }}
+        onChange={upload}
       />
     </AkanField.Shell>
   );
@@ -257,11 +293,7 @@ export const Files = <T extends cnst.LightFile = cnst.File>({
   disabled,
 }: FilesProps<T>) => {
   useFieldTool(onChange, { disabled });
-  const upload = uploaderOf<T>(slice);
-  const formUpload = formUploadOf(onChange);
-  useUploadPoll(value, (updatedFiles) =>
-    formUpload ? formUpload.refresh(updatedFiles) : onChange(replaced(value, updatedFiles)),
-  );
+  const upload = useFieldUpload<T>({ slice, held: value, hold: onChange, setter: onChange, maxlength });
   return (
     <AkanField.Shell
       group
@@ -280,15 +312,7 @@ export const Files = <T extends cnst.LightFile = cnst.File>({
         onRemove={(file: ProtoLightFile) => {
           onChange(value.filter((f) => f.id !== file.id));
         }}
-        onChange={async (file) => {
-          const files = filesOf(file);
-          if (value.length + files.length > maxlength) {
-            msg.warning("file.maxFilesExceeded", { data: { max: maxlength } });
-            return;
-          }
-          if (formUpload) return await formUpload.upload(files);
-          onChange([...value, ...(await upload(files))]);
-        }}
+        onChange={upload}
       />
     </AkanField.Shell>
   );

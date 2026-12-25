@@ -1,4 +1,5 @@
 import type { Logger } from "akanjs/common";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -85,8 +86,12 @@ export class StoredRows {
       return doc;
     }
     const changes: DocumentRecord = {};
+    const unset = new Set(UnsetFields.of(doc));
     for (const field of new Set([...read.keys(), ...held.keys()]))
-      if (read.get(field) !== held.get(field) || isLostInJson(doc[field])) changes[field] = doc[field];
+      if (!unset.has(field) && (read.get(field) !== held.get(field) || isLostInJson(doc[field])))
+        changes[field] = doc[field];
+    //? Compared, a field set to what it read as while unset would look unchanged.
+    for (const field of UnsetFields.givenOn(doc)) if (!saved?.storedIn.has(field)) changes[field] = doc[field];
     return changes;
   }
 
@@ -164,6 +169,7 @@ export class StoredRows {
   /** `doc` given everything `fresh` was read with, so its next save starts from there. */
   refreshed<Doc extends DocumentRecord>(doc: Doc, fresh: DocumentRecord & Record<symbol, StoredRead>): Doc {
     Object.assign(doc, fresh);
+    UnsetFields.hold(doc, UnsetFields.standInsOf(fresh));
     Reflect.deleteProperty(doc, StoredRows.readRemoved);
     Reflect.deleteProperty(doc, StoredRows.#savedFields);
     return this.withStoredRow(doc, fresh[StoredRows.storedRow]);

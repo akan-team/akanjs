@@ -46,6 +46,19 @@ interface SoloServer {
   start: (options: { listen: boolean }) => Promise<unknown>;
 }
 
+//? A build has the commands in a file beside main.js, which a copy of single files may leave out.
+const runOps = async (argv: string[], host: OpsHost) => {
+  const ops = await import("./ops/opsCommand").catch((error: { code?: string; specifier?: string }) => {
+    if (error.code !== "ERR_MODULE_NOT_FOUND" || !error.specifier?.startsWith("./")) throw error;
+    const missing = error.specifier.slice(2);
+    process.stderr.write(
+      `ops: ${missing} is missing beside main.js; copy all of dist/apps/<app>, not single files of it.\n`,
+    );
+    return null;
+  });
+  return ops ? await ops.OpsCommand.run(argv, host) : 1;
+};
+
 export class AkanApp {
   readonly logger = new Logger("AkanApp");
   readonly #config: GatewayConfig;
@@ -104,12 +117,8 @@ export class AkanApp {
   }
 
   async start() {
-    if (process.argv[2] === "ops") {
-      const { OpsCommand } = await import("./ops/opsCommand");
-      process.exit(
-        await OpsCommand.run(process.argv.slice(3), { importServer: async () => await this.#importServer() }),
-      );
-    }
+    if (process.argv[2] === "ops")
+      process.exit(await runOps(process.argv.slice(3), { importServer: async () => await this.#importServer() }));
     //? Security: a profile's env file holds no secret, which its build refuses, so it reads none of the declared names.
     if (!EnvProfile.active()) SecretEnv.check(this.logger);
     if (this.#config.solo) return await this.#startSolo();
@@ -176,7 +185,7 @@ export class AkanApp {
   async stop(signal = "SIGTERM") {
     if (this.#children.stopping) return;
     this.#children.markStopping();
-    this.#children.fanoutToAll({ type: "leaving" });
+    this.#children.fanoutToAll({ type: "leaving", killAt: Date.now() + GatewayConfig.childShutdownWaitMs() });
     for (const timer of [this.#snapshotTimer, this.#healthTimer, this.#metricsTimer]) if (timer) clearInterval(timer);
     this.#snapshotTimer = null;
     this.#healthTimer = null;
@@ -392,10 +401,14 @@ export class AkanApp {
   #handleHostMessage(message: BuilderMessage) {
     if (!message || typeof message !== "object") return;
     switch (message.type) {
+      case "pages-updated":
+        //? A replica respawned from here on boots without it, and has it replayed once it is ready.
+        process.env.AKAN_DEV_AWAIT_REPLAY = "1";
+        this.#children.fanoutToFederation(message);
+        return;
       case "builder-ready":
       case "invalidate":
       case "css-updated":
-      case "pages-updated":
       case "csr-updated":
       case "ssr-updated":
       case "build-status":
