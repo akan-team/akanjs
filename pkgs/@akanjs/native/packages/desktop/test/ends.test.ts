@@ -19,10 +19,9 @@ function machine(platform: NodeJS.Platform) {
     createEnds({ dir: join(home, "ends"), app, platform, reports, reportWaitMs: 0, boot: 1_000, ...options });
   const files = () => readdirSync(join(home, "ends")).sort();
   //? Linux gives a file the time of its last clock tick, up to 4 ms back: a report would be older than the run it is of.
-  const writeReport = (name: string, text: string) => {
-    const later = Date.now() / 1_000 + 1;
+  const writeReport = (name: string, text: string, at = Date.now() + 1_000) => {
     writeFileSync(join(reports, name), text);
-    utimesSync(join(reports, name), later, later);
+    utimesSync(join(reports, name), at / 1_000, at / 1_000);
   };
   return { start, files, writeReport, dir: join(home, "ends") };
 }
@@ -119,6 +118,18 @@ describe("ends of a desktop app's runs", () => {
     start({ pid: GONE });
     expect(await told(start())).toEqual([]);
     expect(files()).toEqual([`run-${process.pid}.json`]);
+  });
+
+  test("macOS: a report on a volume of whole seconds is this run's, one of an hour ago is not", async () => {
+    for (const [age, names] of [
+      [900, ["EXC_BAD_ACCESS (SIGSEGV)"]],
+      [3_600_000, []],
+    ] as const) {
+      const { start, writeReport } = machine("darwin");
+      start({ pid: GONE });
+      writeReport("Shop-2026.ips", report(GONE), Date.now() - age);
+      expect((await told(start())).map(([, name]) => name)).toEqual([...names]);
+    }
   });
 
   test("macOS: the same crash is one end, wherever Bun put the code it made for it", async () => {
