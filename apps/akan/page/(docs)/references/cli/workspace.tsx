@@ -220,6 +220,13 @@ export default page()
         }),
       },
       {
+        name: "akan.endpoint.old-build",
+        desc: l.trans({
+          en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",
+          ko: "브랜치가 지우거나 바꿔, `native`를 선언한 앱의 설치된 빌드가 더는 부를 수 없는 endpoint마다 경고를 하나씩 냅니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "server", ko: "서버" }),
         desc: l.trans({
           en: "Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.",

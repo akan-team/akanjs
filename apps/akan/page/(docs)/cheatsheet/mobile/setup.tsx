@@ -1096,6 +1096,28 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>The server outlives the builds that call it.</strong> An app nobody updated keeps calling the
+            endpoints it was built with, so{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              retire an endpoint
+            </Link>{" "}
+            instead of renaming it.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>서버는 옛 빌드의 호출도 받습니다.</strong> 업데이트하지 않은 앱은 빌드할 때의 endpoint를 계속
+            부르므로, 이름을 바꾸지 말고{" "}
+            <Link href="/cheatsheet/interface/endpoint#retire" className={inlineLink}>
+              endpoint를 걷어내는 순서
+            </Link>
+            를 따르세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>
               <code>updates.url</code> is public.
             </strong>{" "}

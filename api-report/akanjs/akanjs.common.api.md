@@ -114,6 +114,12 @@ export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 /** @internal */
 export type Align = "center" | "left" | "right";
 
+export interface AppBuild {
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
+    version: string;
+    build: number;
+}
+
 export declare class AppHosts {
     static declare(hosts: Iterable<string>): void;
     static reset(): void;

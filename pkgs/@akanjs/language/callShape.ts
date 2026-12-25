@@ -1,0 +1,97 @@
+import type { AkanAst } from "./ast";
+import type { TS, Ts } from "./typescript";
+
+const argKinds = ["param", "body", "search", "room", "msg"] as const;
+
+export interface ArgFact {
+  kind: (typeof argKinds)[number];
+  name: string;
+  /** As declared, `[ID]` for a list; null for a type the declaration does not name. */
+  type: string | null;
+  optional: boolean;
+}
+
+/** The options that give a call its address. */
+export interface RouteFact {
+  options: Readonly<Record<string, string>>;
+  /** Some options cannot be read here: a spread, or an object kept elsewhere. */
+  partial: boolean;
+}
+
+/** What a caller has to know of an endpoint or a slice to call it. */
+export interface CallShapeFact {
+  args: ArgFact[];
+  /** Null for a slice, which answers its own model. */
+  returns: string | null;
+  route: RouteFact;
+  deprecated: boolean;
+}
+
+interface ShapeReaderBase {
+  unwrap: (expression: TS.Expression) => TS.Expression;
+}
+
+const isArgKind = (method: string): method is ArgFact["kind"] => (argKinds as readonly string[]).includes(method);
+const routeOptions = new Set(["name", "path", "prefix", "globalPrefix", "method"]);
+
+export const createCallShapeReader = (ts: Ts, ast: AkanAst, { unwrap }: ShapeReaderBase) => {
+  const typeOf = (expression: TS.Expression | undefined): string | null => {
+    const value = expression && unwrap(expression);
+    if (!value) return null;
+    if (!ts.isArrayLiteralExpression(value)) return ast.expressionName(value);
+    const item = typeOf(value.elements[0]);
+    return item && `[${item}]`;
+  };
+
+  //? Options kept elsewhere or spread in may hold `nullable`, so such an argument is not said to be required.
+  const isNullable = (option: TS.Expression | undefined) => {
+    const object = option && unwrap(option);
+    if (!object) return false;
+    if (!ts.isObjectLiteralExpression(object)) return true;
+    return object.properties.some(
+      (property) =>
+        ts.isSpreadAssignment(property) ||
+        (ts.isPropertyAssignment(property) &&
+          ast.nodeName(property.name) === "nullable" &&
+          property.initializer.kind === ts.SyntaxKind.TrueKeyword),
+    );
+  };
+
+  const argOf = (call: TS.CallExpression): ArgFact[] => {
+    const kind = ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
+    const [name, type, option] = call.arguments;
+    if (!isArgKind(kind) || !name || !ts.isStringLiteralLike(name)) return [];
+    return [{ kind, name: name.text, type: typeOf(type), optional: kind === "search" || isNullable(option) }];
+  };
+
+  const routeOf = (source: TS.SourceFile, root: TS.CallExpression | null): RouteFact => {
+    const options: Record<string, string> = {};
+    let partial = false;
+    for (const property of (root?.arguments ?? []).flatMap((arg) =>
+      ts.isObjectLiteralExpression(arg) ? [...arg.properties] : [],
+    )) {
+      const name = ast.propertyName(property);
+      if (!name) partial = true;
+      else if (routeOptions.has(name) && ts.isPropertyAssignment(property)) {
+        const value = unwrap(property.initializer);
+        options[name] = ts.isStringLiteralLike(value) ? value.text.replace(/^\//, "") : value.getText(source);
+      } else if (routeOptions.has(name)) partial = true;
+    }
+    return { options, partial };
+  };
+
+  return (source: TS.SourceFile, property: TS.PropertyAssignment, root: TS.CallExpression | null): CallShapeFact => {
+    const args: ArgFact[] = [];
+    let call = unwrap(property.initializer);
+    while (call !== root && ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression)) {
+      args.unshift(...argOf(call));
+      call = unwrap(call.expression.expression);
+    }
+    return {
+      args,
+      returns: typeOf(root?.arguments[0]),
+      route: routeOf(source, root),
+      deprecated: source.text.slice(property.getFullStart(), property.getStart(source)).includes("@deprecated"),
+    };
+  };
+};

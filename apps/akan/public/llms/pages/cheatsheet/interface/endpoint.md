@@ -14,6 +14,7 @@
 - Put Rules In Service And Document (#service)
 - Call It From Store (#store)
 - Make One Util (#util)
+- Retire An Endpoint (#retire)
 - Tips (#tips)
 
 ## Content
@@ -351,6 +352,59 @@ export const Publish = ({ className, postId }: PublishProps) => {
 
 **Take an id, not a model.** A Util prop typed as `cnst.Post` fails lint; pass `postId: string`.
 
+### Retire An Endpoint
+
+A browser tab gets new code at its next load. An app from a store keeps calling the endpoints of its own build until the person updates it. So once an app has shipped, rename or remove an endpoint in four steps:
+
+**Add the new one beside the old.** The old one keeps its name, arguments and answer, and gets `/** @deprecated use pausePost */`.
+
+**Deploy the server, then release the app** that calls the new one.
+
+**Watch who still calls the old one.** With `AKAN_LOG_CANONICAL=1` the server writes one line per call, and an installed app's line names its build.
+
+**Remove it when no line comes any more.**
+
+**Terminal**
+
+```bash
+akan logs myapp --endpoint "mutation:holdPost"
+# ok mutation:holdPost ms=4.1 status=200 appBuild=ios-1.4.2+57
+```
+
+An old build
+
+- Keeps working: A new endpoint, an argument that may be left out, one more field in an answer, a body argument no longer read.
+
+- Breaks: names: A renamed or removed endpoint or named slice, a renamed `.body()` or `.search()` argument.
+
+- Breaks: shape: A new required argument, a `.param()` more or less, another type, a `query` turned into a `mutation`.
+
+In an app that declares `native`, `akan verify` warns of each break as `akan.endpoint.old-build`. It compares your branch with the one it left, and is silent for an endpoint that was marked `@deprecated` there.
+
+Ask an old build to update
+
+`CallerApp` hands the handler the `platform`, `version` and `build` of the app that calls, or `null` for a browser. The app reads the answer at its start and shows an update screen:
+
+**apps/myapp/lib/_release/release.signal.ts**
+
+```ts
+import { CallerApp, endpoint, internal, Public } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class ReleaseInternal extends internal(srv.release, () => ({})) {}
+
+export class ReleaseEndpoint extends endpoint(srv.release, ({ query }) => ({
+  isUpdateNeeded: query(Boolean, { guards: [Public] })
+    .with(CallerApp, { nullable: true })
+    .exec((app) => !!app && app.build < 57),
+})) {}
+```
+
+**It is the app's own word.** Never let a guard rest on it. It names no device and no person.
+
+**Apps built before 4.0.1 name no build.** Their calls look like a browser's.
+
 ### Tips
 
 **Start endpoint names with a verb:** `publishPost`, `approveTicket`, `archiveProject`.
@@ -366,6 +420,8 @@ Read next
 - CRUD — The create, update and remove actions every model already has.
 
 - Every endpoint option — cache, method, path, prefix and the rest of the options object.
+
+- Request line — What the one line per call carries, and how to search it.
 
 - MCP server — How guarded endpoints become tools an AI agent can call.
 
