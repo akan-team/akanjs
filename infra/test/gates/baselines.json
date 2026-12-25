@@ -1,16 +1,16 @@
 {
   "type-perf": {
-    "instantiations": 898551,
-    "types": 292231,
-    "checkMs": 12920
+    "instantiations": 915160,
+    "types": 306844,
+    "checkMs": 10440
   },
   "bundle-size": {
     "main.js": 58,
     "main.bundle.js": 343040,
-    "server.js": 660480,
+    "server.js": 692634,
     "rscWorker.js": 324600,
     "console-runtime.js": 48684,
-    "chunk-*.js": 6503629,
+    "chunk-*.js": 3163546,
     "public/": 2524262,
     "csr/": 1595802,
     "page files (median)": 21,

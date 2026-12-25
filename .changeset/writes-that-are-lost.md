@@ -2,7 +2,7 @@
 "akanjs": patch
 ---
 
-Five kinds of write that were lost, or stored as something else, are made or refused with a name.
+Six kinds of write that were lost, or stored as something else, are made or refused with a name.
 
 - **An update below an empty object is made.** `updateOne({ id }, { "stat.city": "Seoul", "counts.x": inc(1) })`
   answered `modifiedCount: 1` and stored nothing once `stat` or `counts` held `null`, which the first `save()` of a row
@@ -14,8 +14,11 @@ Five kinds of write that were lost, or stored as something else, are made or ref
   `create({ avg: total / count })` with a `count` of 0 now fails: write `count ? total / count : 0`. An update by query
   no longer sets a required field to `null`, nor unsets one that has no default to read instead.
 - **A row that already holds such a `null` works again.** It reads the field's default, so one row no longer fails the
-  whole list, and it can be saved and removed. A required field whose default is no valid value for it, such as an enum
-  without a `default`, keeps its `null` until something is written there.
+  whole list, and it can be saved and removed.
+- **A row that lacks a value its field insists on can be saved for another field.** A required enum without a `default`
+  reads as `""`, which is none of its values, and so does a text whose `validate` refuses `""`. Saving or removing such
+  a row, usually one from before the field existed, failed with 400 `base.error.invalidField`. The document goes on
+  reading `""`, and the row goes on without a value there until something writes one.
 - **An upsert's new row holds what the filter compares with.** Dates, lists, objects, `q.eq()`, the parts of `q.all()`
   and dotted paths were left out, so a counter for each day inserted a new row on every call. So did a filter on a path
   below a list, an id or a single value (`{ "items.kind": "a" }`), which no row meets: it is refused with `invalidQuery`.
