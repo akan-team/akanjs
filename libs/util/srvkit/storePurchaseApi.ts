@@ -23,6 +23,8 @@ export interface StoreSale {
   key: string;
   /** What all sales of one subscription share; the same as `key` for any other sale. */
   originalKey: string;
+  /** The `key` of an older subscription this one took over on Google Play: end what that one opened. Else `null`. */
+  replacesKey: string | null;
   productId: string;
   quantity: number;
   /** What `usePurchase` got as `accountId`; `null` when the purchase was made without one. */
@@ -53,14 +55,15 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
 
   /**
    * Tells the store that a sale was given out: call it once the sale is stored, with `consume` for what can be bought
-   * again. Google Play pays back what nobody told it about within three days. `false` when it could not be told; the phone
-   * tells it too, and an untold purchase is sent again when the app next opens. Apple is told by the phone alone.
+   * again. Google Play pays back what nobody told it about within three days. `false` when it could not be told, so keep
+   * the answer with the sale and call it again. Apple is told by the phone alone.
    */
   async finish(
-    sale: Pick<StoreSale, "store" | "key" | "productId" | "expiresAt">,
+    sale: Pick<StoreSale, "key" | "productId" | "expiresAt"> & { store: string },
     { consume = false }: { consume?: boolean } = {},
   ): Promise<boolean> {
     if (sale.store === "apple") return true;
+    if (sale.store !== "google") throw new Err("util.error.receiptStoreUnsupported", { store: sale.store });
     const googlePlay = this.#requireGoogle();
     if (PreviewMode.isOn()) {
       this.logger.info(`Google Play is not told of a sale of ${sale.productId} in a preview`);
@@ -88,6 +91,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       store: "apple",
       key: expiresDate ? `${originalKey}:${transaction.webOrderLineItemId ?? expiresDate}` : originalKey,
       originalKey,
+      replacesKey: null,
       productId,
       quantity,
       accountId: transaction.appAccountToken ? StoreAccountId.fromUuid(transaction.appAccountToken) : null,
@@ -108,7 +112,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       throw error;
     });
     if (!body) return refuse(refusal);
-    const { productIds, quantity, accountId, state, purchasedAt, expiresAt, isTest } = body;
+    const { productIds, quantity, accountId, replacesKey, state, purchasedAt, expiresAt, isTest } = body;
     const [productId] = productIds;
     if (!productId || productIds.length > 1) return refuse(`it holds ${productIds.length} products`);
     if (!purchasedAt) return refuse("nobody has paid for it");
@@ -116,6 +120,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
       store: "google",
       key: receipt,
       originalKey: receipt,
+      replacesKey,
       productId,
       quantity,
       accountId,

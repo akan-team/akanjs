@@ -6766,13 +6766,13 @@ Field
 
 - originalKey: One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.
 
+- replacesKey: On Google Play, the `key` of the subscription this one took over, or `null`. End what that one opened.
+
 - productId, quantity: What was sold, and how many.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
-
-[Cut here. 43 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 46 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 

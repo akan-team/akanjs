@@ -48,6 +48,8 @@ Field
 
 - originalKey: One id for a whole subscription, so it tells whose a renewal is. For the rest it equals `key`.
 
+- replacesKey: On Google Play, the `key` of the subscription this one took over, or `null`. End what that one opened.
+
 - productId, quantity: What was sold, and how many.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
@@ -101,7 +103,9 @@ export class PurchaseInput extends via((field) => ({
   environment: field(String), // "sandbox" when nobody paid
 })) {}
 
-export class PurchaseObject extends via(PurchaseInput, (field) => ({})) {}
+export class PurchaseObject extends via(PurchaseInput, (field) => ({
+  isTold: field(Boolean, { default: false }), // Google Play knows that it was given out
+})) {}
 
 export class LightPurchase extends via(PurchaseObject, ["productId", "quantity"] as const, (resolve) => ({})) {}
 
@@ -129,13 +133,21 @@ export class PurchaseModel extends into(Purchase, PurchaseFilter, cnst.purchase,
   static override _onSchema(schema: SchemaOf<PurchaseModel, Purchase>) {
     schema.index({ store: 1, key: 1 }, { unique: true });
     schema.index({ user: 1, environment: 1 });
+    schema.index({ isTold: 1, createdAt: 1 });
   }
-  async ownerOf({ store, key }: { store: string; key: string }) {
-    return (await this.Purchase.findOne({ store, key }))?.user ?? null;
+  async findSale({ store, key }: { store: string; key: string }) {
+    return await this.Purchase.findOne({ store, key });
   }
   async countTests(userId: string) {
     const createdAt = q.gte(dayjs().subtract(30, "day").toDate());
     return await this.Purchase.count({ user: userId, environment: "sandbox", createdAt });
+  }
+  async listUntold() {
+    const createdAt = q.gte(dayjs().subtract(3, "day").toDate());
+    return await this.Purchase.find({ isTold: false, createdAt }).sort({ createdAt: 1 }).limit(100);
+  }
+  async markTold(id: string) {
+    await this.Purchase.updateOne({ id }, { isTold: true });
   }
 }
 ```
@@ -167,20 +179,30 @@ export class PurchaseService extends serve(db.purchase, ({ service, plug }) => (
     if (state !== "purchased") return false;
     const coins = coinsOf[productId];
     if (!coins) throw new Err("purchase.error.unknownProduct");
+    let purchase: db.Purchase;
     try {
-      await this.transaction(async () => {
-        await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
+      purchase = await this.transaction(async () => {
+        const row = await this.createPurchase({ user: userId, store, key, productId, quantity, environment });
         if (environment === "sandbox" && (await this.purchaseModel.countTests(userId)) > testsPerMonth)
           throw new Err("purchase.error.tooManyTests");
         await this.walletService.addCoins(userId, coins * quantity);
+        return row;
       });
     } catch (error) {
-      const owner = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.ownerOf(sale) : null;
-      if (!owner) throw error;
-      if (owner !== userId) throw new Err("purchase.error.otherAccount");
+      const known = AkanError.is(error, "duplicateKey") ? await this.purchaseModel.findSale(sale) : null;
+      if (!known) throw error;
+      if (known.user !== userId) throw new Err("purchase.error.otherAccount");
+      purchase = known;
     }
-    await this.storePurchaseApi.finish(sale, { consume: true });
+    if (!purchase.isTold) await this.tellStore(purchase);
     return true;
+  }
+  async tellStores() {
+    await Promise.all((await this.purchaseModel.listUntold()).map(async (purchase) => await this.tellStore(purchase)));
+  }
+  private async tellStore({ id, store, key, productId }: db.Purchase) {
+    const sale = { store, key, productId, expiresAt: null };
+    if (await this.storePurchaseApi.finish(sale, { consume: true })) await this.purchaseModel.markTold(id);
   }
 }
 ```
@@ -195,7 +217,11 @@ The phone may lose the first answer. The unique index refuses the second row, an
 
 Google Play is told last.
 
-`finish` says that the coins were given, and `consume` lets the pack be bought again. Google pays back what nobody told it about within three days. If the call fails, the phone tells Google itself, and a purchase still untold is sent again when the app next opens.
+`finish` says that the coins were given, and `consume` lets the pack be bought again. Google pays back what nobody told it about within three days, so `tellStores` tries again every ten minutes while a sale is untold. The phone tells Google too.
+
+An account sends ten receipts a minute.
+
+Google Play checks 3,000 a minute for your whole app, and the limit shares them out. One past it stays unfinished and is sent again when the app next opens.
 
 Moving from another server?
 
@@ -217,12 +243,16 @@ import { endpoint, internal, None, slice } from "akanjs/signal";
 
 import * as srv from "../srv";
 
-export class PurchaseInternal extends internal(srv.purchase, () => ({})) {}
+export class PurchaseInternal extends internal(srv.purchase, ({ cron }) => ({
+  tellStores: cron("*/10 * * * *", { serverMode: "batch" }).exec(async function () {
+    await this.purchaseService.tellStores();
+  }),
+})) {}
 
 export class PurchaseSlice extends slice(srv.purchase, { guards: { root: None, get: None, cru: None } }, () => ({})) {}
 
 export class PurchaseEndpoint extends endpoint(srv.purchase, ({ mutation }) => ({
-  redeemPurchase: mutation(Boolean, { guards: [User], mcp: false })
+  redeemPurchase: mutation(Boolean, { guards: [User], mcp: false, rateLimit: { calls: 10, by: "account" } })
     .body("platform", String)
     .body("receipt", String)
     .with(Self)
