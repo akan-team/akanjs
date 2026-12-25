@@ -152,7 +152,7 @@ export class NativeLibraries {
     id,
     Plugin,
     package: packageName,
-  }: ReturnType<typeof NativeLibraries.#namesOf>): PluginManifest {
+  }: Record<"id" | "Plugin" | "package", string>): PluginManifest {
     return {
       id,
       apiVersion: 1,
