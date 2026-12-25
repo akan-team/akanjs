@@ -28,4 +28,4 @@ A server in trouble gets out of it by itself in more cases, and its logs keep wh
   for every answer. A source that changes is noticed as before.
 - The docs name every variable an operator can set, under "Operator Variables" of the `akanjs/server` reference.
 
-API-compatible: only names marked `@internal` changed.
+API-compatible: `MemoryLimit.resolveMaxRssBytes` takes an optional `sharers`.
