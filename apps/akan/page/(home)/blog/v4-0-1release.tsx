@@ -289,6 +289,33 @@ const changes: Change[] = [
     snippet: { title: "chat.service.ts", code: "claim: ({ id }) => this.agentCallService.claim(chat, id)," },
     links: [{ href: "/cheatsheet/interface/agent-loop", label: { en: "Agent loop", ko: "에이전트 loop" } }],
   },
+  {
+    id: "libraries",
+    nav: { en: "Libraries", ko: "라이브러리" },
+    title: { en: "Sign-in says what went wrong", ko: "로그인이 무엇이 잘못됐는지 알려 줍니다" },
+    lead: {
+      en: "libs/shared and libs/util take over what apps built on them had added.",
+      ko: "libs/shared와 libs/util이 그동안 앱에서 덧붙여 쓰던 기능을 받아들였습니다.",
+    },
+    body: [
+      {
+        en: "A sign-in error stands beside the button that was pressed, instead of in a toast that is gone. The device a password is changed on stays signed in, and every other session and connected app ends. A restriction given no end lasts until an administrator lifts it, where it lasted a year.",
+        ko: "로그인 에러는 곧 사라지는 토스트가 아니라 누른 버튼 옆에 나옵니다. 비밀번호를 바꾼 기기는 로그인이 유지되고, 다른 세션과 연결된 앱은 모두 끝납니다. 끝을 정하지 않은 이용 제한은 1년이 아니라 관리자가 풀 때까지 이어집니다.",
+      },
+      {
+        en: "An app with SMTP mail goes on as it is, and Amazon SES is an option now. Only a mailer.port, which was ignored, is used. The two built-in mails look different. Each push is kept for 30 days, so an app can show it to somebody who muted pushes.",
+        ko: "SMTP로 메일을 보내던 앱은 그대로 두면 되고, 이제 Amazon SES도 고를 수 있습니다. 다만 무시되던 mailer.port 값을 이제 씁니다. 기본으로 제공하는 메일 두 가지는 모양이 바뀌었습니다. 푸시는 30일 동안 남아서, 알림을 꺼 둔 사람에게도 앱이 보여 줄 수 있습니다.",
+      },
+      {
+        en: "The editor takes files and Notion pages, and an agent can propose an edit that the person accepts or refuses. A few calls have a new name or argument, and the guide lists each. No stored row is rewritten.",
+        ko: "편집기는 파일과 Notion 페이지를 받고, 에이전트가 제안한 수정을 사람이 받아들이거나 거절할 수 있습니다. 이름이나 인자가 바뀐 호출이 몇 개 있고, 가이드에 하나씩 적었습니다. 저장된 데이터는 다시 쓰지 않습니다.",
+      },
+    ],
+    links: [
+      { href: upgradeHref, label: { en: "Names to change", ko: "바꿀 이름" } },
+      { href: "/cheatsheet/general/signin", label: { en: "Sign-in", ko: "로그인" } },
+    ],
+  },
 ];
 
 const improvements: Improvement[] = [
