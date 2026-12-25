@@ -39,6 +39,7 @@
     "api:report": "bun infra/test/runApiReport.ts",
     "audit:deps": "bun infra/test/runDependencyAudit.ts",
     "error:codes": "bun pkgs/@akanjs/devkit/docs/errorCodeReference.ts && bun apps/akan/script/generateErrorCodes.ts && bun run akan agent install",
+    "docs:files": "bun apps/akan/script/generateLlms.ts && bun apps/akan/script/generateDocsSearch.ts",
     "agent:budget": "bun run akan agent install && bun pkgs/@akanjs/cli/agent/agentDocBudget.ts",
     "akan": "bun pkgs/@akanjs/cli/build.ts && bun dist/pkgs/@akanjs/cli/index.js",
     "testPkgs": "bun run buildAkan && for p in akanjs @akanjs/devkit @akanjs/cli @akanjs/code @akanjs/native @akanjs/language @akanjs/vscode create-akan-workspace use-agentic; do printf '\\n== %s\\n' \"$p\" && bun run runAkan test \"$p\" --parallel=4 || exit 1; done",

@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { parseArgs } from "node:util";
 import ts from "typescript";
 
 type Lang = "en" | "ko";
@@ -57,7 +58,8 @@ interface Line {
 
 const appRoot = path.resolve(import.meta.dir, "..");
 const docsRoot = path.join(appRoot, "page", "(docs)");
-const publicRoot = path.join(appRoot, "public");
+const { values } = parseArgs({ options: { out: { type: "string" } } });
+const publicRoot = path.resolve(values.out ?? path.join(appRoot, "public"));
 const pagesOutputRoot = path.join(publicRoot, "llms", "pages");
 const llmsTxtPath = path.join(publicRoot, "llms.txt");
 const llmsFullPath = path.join(publicRoot, "llms-full.txt");

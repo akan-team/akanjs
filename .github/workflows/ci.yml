@@ -466,13 +466,15 @@ jobs:
             echo "::error::apps/akan/common/errorCodes.ts is behind the akanjs sources. Run bun run error:codes and commit the result."
             exit 1
           fi
-      - run: bun apps/akan/script/generateLlms.ts
-      - name: Fail when the llms mirror is behind the docs pages
+      - name: Write the search index and the llms mirror, as the docs site's deploy does
+        run: bun run docs:files
+      # A merge of a branch from before a file was ignored brings it back, and git goes on tracking it without a word.
+      - name: Fail when git holds a file it is told to ignore
         run: |
-          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
-            git status --short
-            git --no-pager diff --stat
-            echo "::error::apps/akan/public/llms is behind the docs pages. Run bun apps/akan/script/generateLlms.ts and commit the result."
+          tracked=$(git ls-files --cached --ignored --exclude-standard)
+          if [ -n "$tracked" ]; then
+            echo "$tracked"
+            echo "::error::These files are generated and .gitignore names them. Take them out with git rm --cached."
             exit 1
           fi
       - name: Hold docs entries and table cells to their length limits

@@ -269,25 +269,15 @@ const extractDocItem = async (filePath: string, menuMeta: Map<string, MenuMeta>)
   };
 };
 
-// The index is committed, so a timestamp that moved without the items would be a diff on every regeneration.
-const generatedAtOf = async (items: DocsSearchItem[]) => {
-  const previous = await readFile(outputPath, "utf8")
-    .then((text) => JSON.parse(text) as Partial<DocsSearchIndex>)
-    .catch(() => null);
-  const previousAt = previous?.generatedAt;
-  const isUnchanged = typeof previousAt === "string" && JSON.stringify(previous?.items) === JSON.stringify(items);
-  return isUnchanged ? previousAt : new Date().toISOString();
-};
-
 const run = async () => {
   const [files, menuMeta] = await Promise.all([collectFiles(docsRoot), extractMenuMeta()]);
   const items = (await Promise.all(files.map((file) => extractDocItem(file, menuMeta)))).sort(
     (a, b) => a.order - b.order || compareOrdinal(a.href, b.href),
   );
-  const index: DocsSearchIndex = { generatedAt: await generatedAtOf(items), items };
+  const index: DocsSearchIndex = { generatedAt: new Date().toISOString(), items };
 
   await mkdir(path.dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, `${JSON.stringify(index, null, 2)}\n`);
+  await writeFile(outputPath, JSON.stringify(index));
   console.info(`Generated ${items.length} docs search items at ${path.relative(appRoot, outputPath)}`);
 };
 
