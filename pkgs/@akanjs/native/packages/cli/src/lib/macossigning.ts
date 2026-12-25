@@ -39,6 +39,11 @@ export interface MacosBuild {
   notarize?: MacosNotarization;
   /** A .dmg beside the app, with an Applications link; signed and notarized as the app is. */
   dmg?: boolean;
+  /**
+   * Sign the app for the App Sandbox, to find out what stops working in it (lib/macossandbox.ts). It makes no app for
+   * the Mac App Store, so it takes neither `dmg`, `pkg` nor `notarize`.
+   */
+  sandbox?: boolean;
   /** A .pkg beside the app, which device management installs into /Applications (platforms/macos-pkg.ts). */
   pkg?: boolean;
   /** Who signs the .pkg: a Developer ID Installer certificate. The one of `signing` signs apps only. */
@@ -249,9 +254,13 @@ export async function codesign(identity: ResolvedMacosIdentity, file: string, op
     );
 }
 
-export function writeEntitlements(dir: string, entitlements: Record<string, PlistValue>): string {
+export function writeEntitlements(
+  dir: string,
+  entitlements: Record<string, PlistValue>,
+  name = "entitlements.plist",
+): string {
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, "entitlements.plist");
+  const file = join(dir, name);
   writeFileSync(file, toPlist(entitlements));
   return file;
 }

@@ -32,6 +32,8 @@ export interface AppInfo {
   build?: number;
   /** The package the app was installed from, whose next one updates it (`build linux --package deb`, `build macos --package pkg`). */
   packagedAs?: "deb" | "pkg" | "msix";
+  /** macOS: signed for the App Sandbox (`--sandbox`), where the app cannot write to the folder it is installed in. */
+  sandboxed?: true;
 }
 
 /** What `updates` cannot do for an app from a package, whose next one replaces it: `isSupported` is false for these. */

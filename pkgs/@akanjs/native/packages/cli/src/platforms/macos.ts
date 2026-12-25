@@ -30,7 +30,9 @@ import { buildDmg } from "../lib/dmg.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
-import { dim, log } from "../lib/log.ts";
+import { CliError, dim, log } from "../lib/log.ts";
+import { linkLibrary } from "../lib/macho.ts";
+import { INHERITED_SANDBOX, isProgram, sandboxEntitlements } from "../lib/macossandbox.ts";
 import {
   appEntitlements,
   assessGatekeeper,
@@ -58,6 +60,7 @@ import {
   compileExecutable,
   folderSize,
   launchExecutable,
+  markSandboxed,
   NATIVE_LIB,
   requireHost,
   targetArch,
@@ -84,6 +87,9 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   requireHost("macos");
   const { project, outDir } = ctx;
   const { config } = project;
+  const sandbox = !!ctx.macos?.sandbox;
+  if (sandbox && (ctx.macos?.dmg || ctx.macos?.pkg || ctx.macos?.notarize))
+    throw new CliError("a build for the App Sandbox is one to try on this Mac: it takes no dmg, no .pkg and no notary");
   const lib = await buildNativeLibrary("macos", !ctx.dev, targetArch(ctx));
 
   const appPath = join(outDir, `${config.app.name}.app`);
@@ -108,6 +114,11 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       if (ctx.macos?.notarize && ctx.dev) throw new SigningError("a debug build is never notarized: build a release");
       writeDesktopResources(ctx, resources, "macos", { signing: shellSigning(identity) });
 
+      if (sandbox) {
+        markSandboxed(join(resources, "boot.json"));
+        linkLibrary(join(contents, "MacOS", exe), `@executable_path/../Frameworks/${NATIVE_LIB.macos}`);
+      }
+
       const art = iconArt(config);
       if (art) writeFileSync(join(resources, "AppIcon.icns"), icns(macosIconImage(art)));
       writeFileSync(join(contents, "Info.plist"), toPlist(macosAppInfo(project, !!art)));
@@ -117,16 +128,17 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       await execOrThrow(["xattr", "-cr", appPath], { echo: false });
       //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
       const team = identity.kind === "development" || identity.kind === "distribution";
-      const carried = carriedNativeCode(resources);
-      for (const warning of newerThanTheApp(resources, carried)) log.warn(warning);
-      for (const file of carried) await codesign(identity, file, { hardened: team });
+      for (const warning of newerThanTheApp(resources, carriedNativeCode(resources))) log.warn(warning);
+      const gen = join(outDir, "gen");
+      await signCarriedCode(identity, resources, { hardened: team, ...(sandbox ? { inherited: gen } : {}) });
       await codesign(identity, join(contents, "Frameworks", NATIVE_LIB.macos), { hardened: team });
-      const entitlements = team
-        ? writeEntitlements(
-            join(outDir, "gen"),
-            appEntitlements(entries, (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>),
-          )
-        : undefined;
+      const own = (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>;
+      const rights = team ? appEntitlements(entries, own) : own;
+      const entitlements = sandbox
+        ? writeEntitlements(gen, sandboxEntitlements(entries, rights))
+        : team
+          ? writeEntitlements(gen, rights)
+          : undefined;
       const signBundle = async (bundle: string) => {
         await codesign(identity, bundle, { hardened: team, ...(entitlements ? { entitlements } : {}) });
         await execOrThrow(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], { echo: false });
@@ -260,6 +272,17 @@ export function newerThanTheApp(resources: string, files: string[]): string[] {
         ]
       : [];
   });
+}
+
+/** Signs what the app carries. In the sandbox (`inherited`: where its rights are written) a program runs as part of the app. */
+export async function signCarriedCode(
+  identity: ResolvedMacosIdentity,
+  resources: string,
+  { hardened, inherited }: { hardened: boolean; inherited?: string },
+): Promise<void> {
+  const rights = inherited && writeEntitlements(inherited, INHERITED_SANDBOX, "inherited.plist");
+  for (const file of carriedNativeCode(resources))
+    await codesign(identity, file, { hardened, ...(rights && isProgram(file) ? { entitlements: rights } : {}) });
 }
 
 function isMachO(file: string): boolean {

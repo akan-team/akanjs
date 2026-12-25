@@ -104,6 +104,7 @@ interface AppInfo {
     version: string;
     build?: number;
     packagedAs?: "deb" | "msix" | "pkg";
+    sandboxed?: true;
 }
 
 interface BridgeErrorBody {

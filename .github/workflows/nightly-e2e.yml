@@ -617,6 +617,12 @@ jobs:
         timeout-minutes: 5
       - run: bun infra/test/runMacPackage.ts
         timeout-minutes: 30
+      # Here for the Mac and the compiled shell: another job would wait for a Mac of its own.
+      - name: The self-test in the App Sandbox
+        if: ${{ !cancelled() }}
+        run: bun run akan-native test macos --sandbox --app examples/sample --timeout 300
+        working-directory: pkgs/@akanjs/native
+        timeout-minutes: 15
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ failure() }}
         with:
