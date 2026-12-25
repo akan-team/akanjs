@@ -48,9 +48,9 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
     },
   },
   schedule: { plugins: ["background", "schedule"], backgroundModes: [], duties: {} },
-  // http: the URL and header rules its native code shares with transfers.
+  // http: the URL and header rules its native code shares with transfers. filesystem: the page's way to the files.
   transfers: {
-    plugins: ["http", "transfers"],
+    plugins: ["http", "filesystem", "transfers"],
     backgroundModes: [],
     duties: {
       android:

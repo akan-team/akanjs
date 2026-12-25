@@ -7,19 +7,21 @@ struct TransferPlan: Sendable {
     let method: String
     let headers: [(name: String, value: String)]
     let file: TransfersTransferFile
-    let form: TransfersTransferForm?
-    let unmetered: Bool
+    private let form: TransfersTransferForm?
+    private let parts: TransfersTransferParts?
+    let forget: Bool
+    private let unmetered: Bool
 
     init(_ args: TransfersDownloadOptions) throws {
-        try self.init(.download, args.url, "GET", args.headers, args.to, nil, args.network, args.title)
+        try self.init(.download, args.url, "GET", args.headers, args.to, args.network, args.title)
     }
 
     init(_ args: TransfersUploadOptions) throws {
-        try self.init(.upload, args.url, args.method?.rawValue ?? "POST", args.headers, args.from, args.form, args.network, args.title)
+        try self.init(.upload, args.url, args.method?.rawValue ?? "POST", args.headers, args.from, args.network, args.title, args.form, args.parts, args.forget ?? false)
     }
 
     private init(_ kind: TransfersTransferKind, _ url: String, _ method: String, _ headers: [String: String]?, _ file: TransfersTransferFile,
-                 _ form: TransfersTransferForm?, _ network: TransfersTransferNetwork?, _ title: String?) throws
+                 _ network: TransfersTransferNetwork?, _ title: String?, _ form: TransfersTransferForm? = nil, _ parts: TransfersTransferParts? = nil, _ forget: Bool = false) throws
     {
         guard let canonical = HttpUrl.canonical(url) else {
             throw HttpFailure(.invalidArgs, "\(url) is not an http or https URL akan-native can request")
@@ -30,12 +32,19 @@ struct TransferPlan: Sendable {
         guard form == nil || !names.contains("content-type") else { throw HttpFailure(.invalidArgs, "header Content-Type is set by the form") }
         guard form.map({ !$0.field.isEmpty }) ?? true else { throw HttpFailure(.invalidArgs, "form.field must be a text") }
         guard title.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? true else { throw HttpFailure(.invalidArgs, "title must be a text") }
+        if let parts {
+            guard form != nil else { throw HttpFailure(.invalidArgs, "parts need a form") }
+            guard parts.size >= 1, parts.size == parts.size.rounded() else { throw HttpFailure(.invalidArgs, "parts.size must be a number of bytes") }
+            guard !parts.field.isEmpty else { throw HttpFailure(.invalidArgs, "parts.field must be a text") }
+        }
         self.kind = kind
         self.url = canonical
         self.method = method
         self.headers = headers
         self.file = try Self.inside(file)
         self.form = form
+        self.parts = parts
+        self.forget = forget
         unmetered = network == .unmetered
     }
 
@@ -57,6 +66,20 @@ struct TransferPlan: Sendable {
             .appendingPathComponent("files", isDirectory: true).appendingPathComponent(file.path)
     }
 
+    var isForm: Bool { form != nil }
+
+    /// The bytes of the file each request sends; nil for the whole of it.
+    func cuts(of length: Int) throws -> [Range<Int>?] {
+        guard let parts else { return [nil] }
+        let size = Int(min(parts.size, Double(max(length, 1))))
+        guard length <= size * Self.maxParts else {
+            throw HttpFailure(.invalidArgs, "parts of \(size) bytes make more than \(Self.maxParts) parts of \(file.path)")
+        }
+        return stride(from: 0, to: max(length, 1), by: size).map { $0..<min($0 + size, length) }
+    }
+
+    private static let maxParts = 1000
+
     func request(boundary: String) -> URLRequest? {
         guard let target = URL(string: url) else { return nil }
         var request = URLRequest(url: target)
@@ -75,16 +98,18 @@ struct TransferPlan: Sendable {
         return request
     }
 
-    /// Writes the form around the file to `body`: a background session sends files only.
-    func writeForm(to body: URL, boundary: String) throws {
+    /// Writes the form around the file, or a part of it, to `body`: a background session sends files only.
+    func writeForm(to body: URL, boundary: String, index: Int, cut: Range<Int>?) throws {
         guard let form else { return }
+        var fields = form.fields ?? [:]
+        if let parts { fields[parts.field] = String(index) }
         // By scalar: "\r\n" is one Character.
         let name = { (text: String) in
             text.unicodeScalars.map { $0 == "\n" ? "%0A" : $0 == "\r" ? "%0D" : $0 == "\"" ? "%22" : String($0) }.joined()
         }
         let type = (form.type ?? "application/octet-stream").filter { !$0.isNewline }
         var head = ""
-        for (key, value) in (form.fields ?? [:]).sorted(by: { $0.key < $1.key }) {
+        for (key, value) in fields.sorted(by: { $0.key < $1.key }) {
             head += "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name(key))\"\r\n\r\n\(value)\r\n"
         }
         head += "--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name(form.field))\"; filename=\"\(name(form.fileName ?? location.lastPathComponent))\"\r\nContent-Type: \(type)\r\n\r\n"
@@ -96,7 +121,12 @@ struct TransferPlan: Sendable {
             try? out.close()
         }
         try out.seekToEnd()
-        while let chunk = try source.read(upToCount: 1 << 20), !chunk.isEmpty { try out.write(contentsOf: chunk) }
+        try source.seek(toOffset: UInt64(cut?.lowerBound ?? 0))
+        var left = cut?.count ?? .max
+        while left > 0, let chunk = try source.read(upToCount: min(left, 1 << 20)), !chunk.isEmpty {
+            try out.write(contentsOf: chunk)
+            left -= chunk.count
+        }
         try out.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
     }
 }

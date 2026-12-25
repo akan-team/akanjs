@@ -33,10 +33,7 @@ export class CsrBundle {
 
   //? Whole, the akanjs/ui barrel bundles every component and the optional peers (react-icons) they import, and an app or
   //? lib client barrel every module's UI.
-  static async barrelImportsPlugin(
-    app: App,
-    options: Pick<BarrelImportsPluginOptions, "pipeAfter" | "stores"> = {},
-  ) {
+  static async barrelImportsPlugin(app: App, options: Pick<BarrelImportsPluginOptions, "pipeAfter" | "stores"> = {}) {
     const barrels = ["akanjs/ui", ...workspaceBarrels((await app.getConfig()).barrelImports)];
     return await createBarrelImportsPlugin(app, { ...options, barrels });
   }

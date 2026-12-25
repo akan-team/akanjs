@@ -2,7 +2,7 @@
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { setDesktopBackground } from "../../../packages/desktop/src/background.ts";
 import { resolvePaths } from "../../../packages/desktop/src/ffi.ts";
-import { type DesktopContext, defineDesktopPlugin } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { DesktopRunner } from "./desktopRunner.ts";
 import type { BackgroundApi } from "./index.ts";
 
