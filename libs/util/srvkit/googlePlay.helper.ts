@@ -78,7 +78,7 @@ export class GooglePlay {
     return { refusal: `${product.value.refusal} and ${subscription.value.refusal}` };
   }
 
-  async finish(sale: { key: string; productId: string; expiresAt: unknown }, consume: boolean) {
+  async finish(sale: { key: string; productId: string; expiresAt: unknown }, consume: boolean): Promise<void> {
     const [kind, act] = sale.expiresAt
       ? ["subscriptions", "acknowledge"]
       : ["products", consume ? "consume" : "acknowledge"];
@@ -88,6 +88,10 @@ export class GooglePlay {
     //? The phone may have been quicker, and what is done already cannot be done again.
     const { body: purchase } = await this.read(sale.key);
     if (act === "consume" ? purchase?.isConsumed : purchase?.isAcknowledged) return;
+    //? Paid back already, so there is nothing left that Google would have to hear.
+    if (purchase?.state === "revoked") return;
+    if (purchase?.expiresAt && !sale.expiresAt)
+      return await this.finish({ ...sale, expiresAt: purchase.expiresAt }, false);
     throw GooglePlay.#unreachable(refusal);
   }
 
@@ -98,7 +102,7 @@ export class GooglePlay {
     const isPaid = product.purchaseStateContext?.purchaseState === "PURCHASED" && refundableQuantity !== 0;
     return {
       productIds: items.map(({ productId }) => productId),
-      quantity,
+      quantity: refundableQuantity || quantity,
       accountId: product.obfuscatedExternalAccountId ?? null,
       replacesKey: null,
       state: isPaid ? "purchased" : "revoked",

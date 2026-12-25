@@ -17,15 +17,20 @@ export interface StorePurchaseOptions {
 export interface StoreSale {
   store: "apple" | "google";
   /**
-   * One sale: under a unique index it is given out once. A restored purchase has the same one. A renewal has another in
-   * the App Store, and the same on Google Play, where it is the purchase token.
+   * One sale: under a unique index a product is given out once. A restored purchase has the same one. With a
+   * subscription it opens something until `expiresAt` and stands for no payment: Google Play keeps it when a month is
+   * renewed, and gives a new one at no charge to somebody who cancels and signs up again within a paid month.
    */
   key: string;
-  /** What all sales of one subscription share; the same as `key` for any other sale. */
+  /**
+   * What all sales of one subscription share: the one with the latest `purchasedAt` counts, since an upgrade pays back the
+   * rest of what it replaced. The same as `key` for any other sale.
+   */
   originalKey: string;
   /** The `key` of an older subscription this one took over on Google Play: end what that one opened. Else `null`. */
   replacesKey: string | null;
   productId: string;
+  /** How many are paid for: what Google Play paid back of several is taken off. */
   quantity: number;
   /** What `usePurchase` got as `accountId`; `null` when the purchase was made without one. */
   accountId: string | null;
@@ -56,7 +61,8 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
   /**
    * Tells the store that a sale was given out: call it once the sale is stored, with `consume` for what can be bought
    * again. Google Play pays back what nobody told it about within three days. `false` when it could not be told, so keep
-   * the answer with the sale and call it again. Apple is told by the phone alone.
+   * the answer with the sale and call it again. A sale paid back meanwhile needs no telling and answers `true`. Apple is
+   * told by the phone alone.
    */
   async finish(
     sale: Pick<StoreSale, "key" | "productId" | "expiresAt"> & { store: string },
