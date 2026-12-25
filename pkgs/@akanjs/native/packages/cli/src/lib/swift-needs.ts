@@ -21,7 +21,7 @@ export interface SwiftNeeds {
   xcframeworks?: XcframeworkNeed[];
 }
 
-const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 /** The address without the ending that Git hosts take or leave, so that two plugins can write it either way. */
 export const packageAddress = (url: string) => url.replace(/\/$/, "").replace(/\.git$/, "");

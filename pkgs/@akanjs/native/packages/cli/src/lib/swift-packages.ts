@@ -1,10 +1,12 @@
 // Swift packages at `akan lock-native`: Xcode's own package manager finds what each one needs in turn, and reads the
 // packages' manifests in its sandbox. A build does not come here; it reads the lock.
 
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { atMost } from "./at-most.ts";
 import { exec, execOrThrow } from "./exec.ts";
+import { keepTree, packTree, type PinnedCommit, readCommit } from "./git-tree.ts";
 import type { LockedPackage } from "./ios-lock.ts";
 import { IOS_MIN } from "./ios-min.ts";
 import { licenseIn } from "./license-file.ts";
@@ -18,16 +20,23 @@ import {
 } from "./swift-graph.ts";
 import { packageAddress, productKey, type SwiftPackageNeed } from "./swift-needs.ts";
 
+export interface ResolvedProduct extends Pick<LinkedProduct, "packages" | "binaries" | "frameworks" | "libraries"> {
+  /** Addresses of every package Xcode reads to build it; none when binaries are all it is. */
+  sources: string[];
+}
+
 export interface ResolvedPackages {
   /** By the address of the Git repository. */
   packages: Record<string, LockedPackage>;
-  /** By productKey; its sources are only the targets with code of their own. */
-  products: Map<string, LinkedProduct>;
+  /** By productKey. */
+  products: Map<string, ResolvedProduct>;
   /** Where the package manager keeps a binary it downloaded. */
   downloaded: (url: string) => string;
 }
 
-const identityOf = (url: string) => packageAddress(url).split("/").at(-1)?.toLowerCase() ?? "";
+export const identityOf = (url: string) => packageAddress(url).split("/").at(-1)?.toLowerCase() ?? "";
+
+export const WRAPPER = "AkanOutside";
 
 export const hasSwift = async () =>
   process.platform === "darwin" && (await exec(["xcrun", "--find", "swift"], { echo: false })).code === 0;
@@ -44,7 +53,7 @@ export const toolEnv = (withNetwork = false) =>
   );
 
 /** One package asked for in two versions would give the app one of them and break the plugin that wanted the other. */
-function oneVersionEach(needs: SwiftPackageNeed[]): SwiftPackageNeed[] {
+export function oneVersionEach(needs: SwiftPackageNeed[]): SwiftPackageNeed[] {
   return [...Map.groupBy(needs, ({ url }) => packageAddress(url))].map(([address, asked]) => {
     const versions = [...new Set(asked.map(({ version }) => version))].sort();
     if (versions.length > 1)
@@ -57,6 +66,13 @@ function oneVersionEach(needs: SwiftPackageNeed[]): SwiftPackageNeed[] {
   });
 }
 
+/** The package whose one target needs what the plugins need. */
+export function writeWrapper(dir: string, needs: SwiftPackageNeed[]): void {
+  mkdirSync(join(dir, "Sources", WRAPPER), { recursive: true });
+  writeFileSync(join(dir, "Sources", WRAPPER, `${WRAPPER}.swift`), "");
+  writeFileSync(join(dir, "Package.swift"), wrapperManifest(needs));
+}
+
 function wrapperManifest(needs: SwiftPackageNeed[]): string {
   const packages = needs.map(({ url, version }) => `    .package(url: "${url}", exact: "${version}"),`);
   const products = needs.flatMap(({ url, products }) =>
@@ -66,14 +82,14 @@ function wrapperManifest(needs: SwiftPackageNeed[]): string {
 import PackageDescription
 
 let package = Package(
-  name: "AkanOutside",
+  name: "${WRAPPER}",
   platforms: [.iOS("${IOS_MIN}")],
-  products: [.library(name: "AkanOutside", type: .static, targets: ["AkanOutside"])],
+  products: [.library(name: "${WRAPPER}", type: .static, targets: ["${WRAPPER}"])],
   dependencies: [
 ${packages.join("\n")}
   ],
   targets: [
-    .target(name: "AkanOutside", dependencies: [
+    .target(name: "${WRAPPER}", dependencies: [
 ${products.join("\n")}
     ])
   ]
@@ -92,20 +108,30 @@ const flatten = (one: Checkout): Checkout[] => [one, ...one.dependencies.flatMap
 
 const IMPORT = /^[ \t]*(?:@_exported[ \t]+)?(?:import|#[ \t]*(?:import|include)|@import)\b.*$/gm;
 
-/** A package of binaries still needs a target with a file, which then holds nothing or imports alone. */
-export function hasOwnCode(packageDir: string, { name, path, sources, resources }: SwiftTarget): boolean {
-  if (resources?.length) return true;
+/** Where a target keeps its files, by the package manager's own rules. */
+export function folderOf(packageDir: string, { name, path }: SwiftTarget): string {
   const usual = ["Sources", "Source", "src", "srcs"].map((folder) => join(packageDir, folder, name));
-  const dir = path ? join(packageDir, path) : (usual.find((folder) => existsSync(folder)) ?? packageDir);
-  const files = (sources?.length ? sources.map((source) => join(dir, source)) : [dir]).flatMap((place) =>
-    /\.\w+$/.test(place)
-      ? [place]
-      : readdirSync(place, { recursive: true, withFileTypes: true }).flatMap((entry) =>
-          entry.isFile() ? join(entry.parentPath, entry.name) : [],
-        ),
-  );
-  return files
-    .filter((file) => /\.(swift|m|mm|c|cc|cpp|cxx|S)$/.test(file))
+  return path ? join(packageDir, path) : (usual.find((folder) => existsSync(folder)) ?? packageDir);
+}
+
+export function codeFiles(packageDir: string, target: SwiftTarget): string[] {
+  const dir = folderOf(packageDir, target);
+  const places = target.sources?.length ? target.sources.map((source) => join(dir, source)) : [dir];
+  return places
+    .flatMap((place) =>
+      /\.\w+$/.test(place)
+        ? [place]
+        : readdirSync(place, { recursive: true, withFileTypes: true }).flatMap((entry) =>
+            entry.isFile() ? join(entry.parentPath, entry.name) : [],
+          ),
+    )
+    .filter((file) => /\.(swift|m|mm|c|cc|cpp|cxx|S)$/.test(file));
+}
+
+/** A package of binaries still needs a target with a file, which then holds nothing or imports alone. */
+export function hasOwnCode(packageDir: string, target: SwiftTarget): boolean {
+  if (target.resources?.length) return true;
+  return codeFiles(packageDir, target)
     .map((file) => readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ""))
     .some((code) => code.replace(IMPORT, "").trim() !== "");
 }
@@ -122,33 +148,78 @@ export async function resolveSwiftPackages(
   try {
     const { pins, checkouts } = await checkOut(needs, locked, dir, home);
     const graph = new SwiftGraph(await manifestsOf(checkouts));
-    const pathOf = new Map(checkouts.map(({ identity, path }) => [identity, path]));
+    const found = new Map(checkouts.map((one) => [one.identity, one]));
     const products = needs.flatMap((need) =>
-      need.products.map((name): [string, LinkedProduct] => {
+      need.products.map((name): [string, ResolvedProduct] => {
         const linked = graph.product(identityOf(need.url), name);
-        const sources = linked.sources.filter(({ from, target }) =>
-          hasOwnCode(pathOf.get(from.identity) ?? "", target),
-        );
-        return [productKey(need, name), { ...linked, sources }];
+        return [productKey(need, name), withSources(linked, found, need, name)];
       }),
     );
-    const reached = new Set(products.flatMap(([, { packages }]) => packages));
-    const packages = pins
-      .filter(({ location }) => reached.has(location))
-      .sort((a, b) => (a.location < b.location ? -1 : 1))
-      .map(({ identity, location, state: { version, revision } }): [string, LockedPackage] => {
-        if (!version) throw new CliError(`${location} is asked for by a branch or a commit, and needs a version`);
-        const license = licenseIn(pathOf.get(identity) ?? "", location, revision);
-        return [location, { version, revision, ...(license ? { licenses: [license] } : {}) }];
-      });
+    const reached = new Set(products.flatMap(([, { packages, sources }]) => [...packages, ...sources]));
+    const built = new Set(products.flatMap(([, { sources }]) => sources));
+    const packages: Record<string, LockedPackage> = {};
+    for (const { identity, location, state } of pins.sort((a, b) => (a.location < b.location ? -1 : 1))) {
+      if (!reached.has(location)) continue;
+      const { version, revision } = state;
+      if (!version) throw new CliError(`${location} is asked for by a branch or a commit, and needs a version`);
+      const checkout = found.get(identity)?.path ?? "";
+      const license = licenseIn(checkout, location, revision);
+      packages[location] = {
+        version,
+        revision,
+        ...(built.has(location)
+          ? { sha256: await keepSource(checkout, { url: location, version, revision }, cache) }
+          : {}),
+        ...(license ? { licenses: [license] } : {}),
+      };
+    }
     return {
-      packages: Object.fromEntries(packages),
+      packages,
       products: new Map(products),
-      downloaded: (url) => join(home, "cache", "artifacts", url.replace(/[^A-Za-z0-9]/g, "_")),
+      downloaded: (url) => join(home, "cache", ...artifactPlace(url)),
     };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Where Xcode's package manager keeps a binary, below the folder of its cache. */
+export const artifactPlace = (url: string) => ["artifacts", url.replace(/[^A-Za-z0-9]/g, "_")];
+
+/** What has code of its own is built by Xcode, which then needs every package below it, those it only reads too. */
+function withSources(
+  { packages, binaries, sources, frameworks, libraries, problems }: LinkedProduct,
+  found: Map<string, Checkout>,
+  need: SwiftPackageNeed,
+  name: string,
+): ResolvedProduct {
+  const dirOf = (identity: string) => found.get(identity)?.path ?? "";
+  const own = sources.filter(({ from, target }) => hasOwnCode(dirOf(from.identity), target));
+  if (!own.length) return { packages, binaries, sources: [], frameworks, libraries };
+  if (problems.length)
+    throw new CliError(`${productKey(need, name)} cannot be built for an app: ${problems.join("; ")}`);
+  const isCpp = own.some(({ from, target }) =>
+    codeFiles(dirOf(from.identity), target).some((file) => /\.(mm|cc|cpp|cxx)$/.test(file)),
+  );
+  const root = found.get(identityOf(need.url));
+  return {
+    packages,
+    binaries,
+    sources: [...new Set(root ? flatten(root).map(({ url }) => url) : [])].sort(),
+    frameworks,
+    libraries: isCpp ? [...new Set([...libraries, "c++"])].sort() : libraries,
+  };
+}
+
+async function keepSource(checkout: string, commit: Omit<PinnedCommit, "sha256">, cache: string): Promise<string> {
+  const label = `${commit.url} ${commit.version}`;
+  const { files, submodules } = await readCommit(join(checkout, ".git"), commit.revision, label);
+  if (submodules.length)
+    throw new CliError(`${label} keeps ${submodules.join(", ")} in another repository, which the lock cannot name`);
+  const packed = packTree(files);
+  const sha256 = createHash("sha256").update(packed).digest("hex");
+  await keepTree({ ...commit, sha256 }, packed, cache);
+  return sha256;
 }
 
 interface Pin {
@@ -158,9 +229,7 @@ interface Pin {
 }
 
 async function checkOut(needs: SwiftPackageNeed[], locked: Record<string, LockedPackage>, dir: string, home: string) {
-  mkdirSync(join(dir, "Sources", "AkanOutside"), { recursive: true });
-  writeFileSync(join(dir, "Sources", "AkanOutside", "AkanOutside.swift"), "");
-  writeFileSync(join(dir, "Package.swift"), wrapperManifest(needs));
+  writeWrapper(dir, needs);
   //? What a package needs in turn is a range, and the pins keep a second run from quietly taking newer versions.
   const before = Object.entries(locked).map(([location, { version, revision }]) => ({
     identity: identityOf(location),
@@ -184,7 +253,7 @@ async function checkOut(needs: SwiftPackageNeed[], locked: Record<string, Locked
   return { pins, checkouts };
 }
 
-async function manifestsOf(checkouts: Checkout[]): Promise<SwiftPackage[]> {
+export async function manifestsOf(checkouts: Pick<Checkout, "identity" | "url" | "path">[]): Promise<SwiftPackage[]> {
   const inTurn = atMost(4);
   return await Promise.all(
     checkouts.map(({ identity, url, path }) =>

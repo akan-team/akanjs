@@ -13,6 +13,7 @@ import { loadNativeLock, lockRefusal } from "./native-lock.ts";
 import { pinnedFile, syncUnpacked } from "./pinned-files.ts";
 import type { PlistValue } from "./plist.ts";
 import type { ResolvedPlugin } from "./project.ts";
+import { buildSwiftPackages, type SourceNeeds } from "./swift-build.ts";
 import { packagesOf, productKey, xcframeworksOf } from "./swift-needs.ts";
 import { filesOf, readPlist, xcframeworksIn } from "./xcframework.ts";
 
@@ -25,12 +26,20 @@ export interface LockedForIos {
   /** Of the system, which a package's targets ask the linker for. */
   frameworks: string[];
   libraries: string[];
+  source: SourceNeeds;
 }
 
 export function lockedForIos(appDir: string, plugins: ResolvedPlugin[]): LockedForIos {
   const [packages, xcframeworks] = [packagesOf(plugins), xcframeworksOf(plugins)];
   if (!packages.length && !xcframeworks.length)
-    return { packages: [], binaries: [], direct: [], frameworks: [], libraries: [] };
+    return {
+      packages: [],
+      binaries: [],
+      direct: [],
+      frameworks: [],
+      libraries: [],
+      source: { needs: [], commits: [] },
+    };
   const lock = loadNativeLock(appDir)?.ios;
   const missing = unlockedForIos(plugins, lock);
   if (!lock || missing.length)
@@ -44,6 +53,14 @@ export function lockedForIos(appDir: string, plugins: ResolvedPlugin[]): LockedF
       const entry = record[url];
       return entry ? [{ url, ...entry }] : [];
     });
+  const needs = packages.flatMap((need) => {
+    const built = need.products.filter((name) => lock.products[productKey(need, name)]?.sources?.length);
+    return built.length ? [{ ...need, products: built }] : [];
+  });
+  const sources = each(
+    lock.packages,
+    products.flatMap((product) => product.sources ?? []),
+  );
   const systems = (key: "frameworks" | "libraries") => [...new Set(products.flatMap((one) => one[key] ?? []))].sort();
   return {
     packages: each(
@@ -54,6 +71,7 @@ export function lockedForIos(appDir: string, plugins: ResolvedPlugin[]): LockedF
     direct,
     frameworks: systems("frameworks"),
     libraries: systems("libraries"),
+    source: { needs, commits: sources.map(({ sha256 = "", ...rest }) => ({ ...rest, sha256 })) },
   };
 }
 
@@ -109,13 +127,14 @@ export async function prepareIosLibraries(
   cache = iosCache(),
   fetcher: typeof fetch = fetch,
 ): Promise<IosLibraries> {
-  const { binaries, frameworks, libraries } = lockedForIos(appDir, plugins);
+  const { binaries, frameworks, libraries, source } = lockedForIos(appDir, plugins);
+  const built = await buildSwiftPackages(source, device, cache, fetcher);
   const inTurn = atMost(4);
   const files = await Promise.all(
     binaries.map(({ url, sha256 }) => inTurn(() => pinnedFile({ ...binaryFile(url), sha256 }, cache, fetcher))),
   );
-  const taken = new Set<string>();
-  const out: IosLibraries = { names: [], search: [], link: [], dynamic: [], bundles: [], privacy: [] };
+  const taken = new Set(built.names.map((name) => name.toLowerCase()));
+  const out: IosLibraries = { ...built, dynamic: [], privacy: [] };
   for (const [i, { url, sha256 }] of binaries.entries()) {
     const archive = new Uint8Array(readFileSync(files[i] ?? ""));
     for (const framework of xcframeworksIn(archive, url)) {

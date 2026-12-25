@@ -21,13 +21,21 @@ const iosSize = ({ packages, binaries }: IosLockReport) => {
   return `${packages.length} Swift packages and ${frameworks} frameworks, ${size}, for iOS`;
 };
 
+const nameOf = (repository: string) =>
+  repository
+    .replace(/\.git$/, "")
+    .split("/")
+    .at(-1) ?? repository;
+
 const iosRows = ({ packages, binaries, added, removed, open }: IosLockReport): [string, string][] => {
   const frameworks = binaries.flatMap((binary) => binary.frameworks);
+  const sources = packages.flatMap(({ url, isSource }) => (isSource ? nameOf(url) : []));
   const isNew = added.length === packages.length + binaries.length;
   return [
     ["iOS added", isNew ? "" : added.join(", ")],
     ["iOS removed", removed.join(", ")],
     ["iOS packages", packages.map(({ url, version }) => `${url} ${version}`).join(", ")],
+    ["built from source by Xcode, once for each lock", sources.join(", ")],
     [
       "iOS frameworks",
       frameworks

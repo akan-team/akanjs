@@ -311,7 +311,7 @@ native: {
 
 iOS libraries
 
-The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. The package has to bring finished frameworks; one that ships source is refused.
+The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. It can bring finished frameworks or source.
 
 **Code**
 
@@ -321,6 +321,8 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
 ```
 
 Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.
+
+A package of source is built by Xcode at the first build that needs it, which takes about as long as a small app. The result is kept and used again until the lock or Xcode changes. A package that runs a program of its own while it is built, such as a macro or a build plugin, is refused.
 
 The lock also holds who signed each framework. If a newer version is signed by another company, or by nobody, the command stops. Check it with the vendor, then run `akan lock-native myapp --accept-signer`.
 

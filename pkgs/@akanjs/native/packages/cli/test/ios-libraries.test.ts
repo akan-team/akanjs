@@ -167,6 +167,20 @@ describe("what a product of a Swift package links", () => {
     expect(() => one.product("maps", "Maps")).toThrow("asks for Elsewhere, which none of its packages has");
     const inside = graph(manifest("Maps", [target("Sdk", { type: "binary", path: "Sdk.xcframework" })]));
     expect(() => inside.product("maps", "Maps")).toThrow("keeps its binary in the package's repository");
+    const platforms = [{ platformName: "ios", version: "99.0" }];
+    const newer = graph({ ...manifest("Maps", [target("Shim")]), platforms });
+    expect(() => newer.product("maps", "Maps")).toThrow("https://git.example/Maps needs iOS 99.0");
+  });
+
+  test("a macro, a build plugin and a system library are named as what keeps source from being built", () => {
+    const sdk = target("Sdk", { dependencies: [{ byName: ["Macros"] }, { byName: ["Zip"] }], pluginUsages: [{}] });
+    const targets = [sdk, target("Macros", { type: "macro" }), target("Zip", { type: "system" })];
+    expect(graph(manifest("Sdk", targets)).product("sdk", "Sdk").problems).toEqual([
+      "Sdk of https://git.example/Sdk runs a program of its own while it is built",
+      "Macros of https://git.example/Sdk runs a program of its own while it is built",
+      'Zip of https://git.example/Sdk is of the kind "system"',
+    ]);
+    expect(graph(manifest("Sdk", [target("Sdk")])).product("sdk", "Sdk").problems).toEqual([]);
   });
 
   test("a target of comments and imports has no code of its own", () => {
@@ -270,6 +284,14 @@ describe("the iOS part of an app's lock", () => {
     const product = { packages: [], binaries: [url], libraries: ["z -e _evil"] };
     expect(read({ ...none, binaries: { [url]: good }, products: { a: product } })).toThrow("is no system library");
     expect(read({ ...none, products: { a: { ...product, libraries: [] } } })).toThrow("is listed without its file");
+    const git = "https://git.example/Sdk";
+    const source = { version: "1.0.0", revision: "a".repeat(40), sha256: "b".repeat(64) };
+    const built = { packages: [git], binaries: [], sources: [git] };
+    expect(read({ ...none, packages: { [git]: source }, products: { a: built } })().ios?.products.a).toEqual(built);
+    for (const wrong of [{ sha256: undefined }, { sha256: "x" }, { version: "main" }])
+      expect(read({ ...none, packages: { [git]: { ...source, ...wrong } }, products: { a: built } })).toThrow(
+        "is built from source and has no",
+      );
     expect(read({ binaries: {} })).toThrow("lacks packages, products or binaries");
   });
 
