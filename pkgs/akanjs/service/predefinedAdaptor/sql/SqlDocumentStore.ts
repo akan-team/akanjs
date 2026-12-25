@@ -4,6 +4,7 @@ import type { ConstantModel } from "akanjs/constant";
 import {
   baseDocumentColumns,
   type DatabaseModel,
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   type DocumentQuery,
   type DocumentSchema,
@@ -168,6 +169,7 @@ export class SqlDocumentStore {
       referee: writeReferee,
       members: membersBy(writeReferee),
       unique,
+      written: () => this.#writes.tell(),
     });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({
@@ -281,17 +283,15 @@ export class SqlDocumentStore {
   async updateManyByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options: DocumentScopeOptions & DocumentTouchOptions = {},
+    options: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions = {},
   ) {
-    return await this.#writes.after(await this.#queryWriter.updateMany(query, update, options, "updateManyByQuery"));
+    return await this.#queryWriter.updateMany(query, update, options);
   }
 
   // No scope: an already-removed row keeps its `removedAt`, so a cascade reaching it again changes nothing.
-  async removeManyByQuery(query: DocumentQuery) {
+  async removeManyByQuery(query: DocumentQuery, options: DocumentBatchOptions = {}) {
     // "remove", not "delete": the row survives; `purgeManyByQuery` is the DELETE.
-    return await this.#writes.after(
-      await this.#queryWriter.updateMany(query, { removedAt: dayjs() }, {}, "removeManyByQuery"),
-    );
+    return await this.#queryWriter.removeMany(query, options);
   }
 
   async removeOneByQuery(query: DocumentQuery) {
@@ -304,7 +304,7 @@ export class SqlDocumentStore {
   //* Live and removed rows alike, unlike every other write: retention purges by age, and most rows past it were removed
   //* long ago. The search mirror's rows go through its AFTER DELETE trigger; no hook, cascade or live room runs.
   async purgeManyByQuery(query: DocumentQuery, options?: DocumentPurgeOptions) {
-    return await this.#writes.after(await this.#queryWriter.purgeMany(query, options));
+    return await this.#queryWriter.purgeMany(query, options);
   }
 
   async bulkWrite(

@@ -446,8 +446,8 @@ export default page()
       {
         name: ["updateOne", "updateMany", "removeOne", "removeMany"],
         desc: l.trans({
-          en: "Query-level writes: one statement, no hooks. `One` hits the newest match.",
-          ko: "쿼리 단위 쓰기입니다. 문장 하나로 실행되고 훅은 없습니다. `One`은 가장 최근 매치를 건드립니다.",
+          en: "One statement, no hooks. `One` hits the newest match; `Many` takes `{ batches: true }` for very many rows.",
+          ko: "문장 하나로 실행되고 훅은 없습니다. `One`은 가장 최근 매치를 건드리고, `Many`는 행이 아주 많을 때 `{ batches: true }`를 받습니다.",
         }),
       },
       {

@@ -2,6 +2,7 @@ import type { Cls, PromiseOrObject } from "akanjs/base";
 import type { ConstantModel } from "akanjs/constant";
 import type {
   DatabaseModel,
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentQuery,
   DocumentQueryNode,
@@ -90,10 +91,11 @@ export interface DocumentStore {
   updateManyByQuery(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options?: DocumentScopeOptions & DocumentTouchOptions,
+    options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeManyByQuery(
     query: DocumentQuery,
+    options?: DocumentBatchOptions,
   ): Promise<{ acknowledged: boolean; matchedCount: number; modifiedCount: number }>;
   removeOneByQuery(
     query: DocumentQuery,

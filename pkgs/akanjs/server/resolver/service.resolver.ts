@@ -4,6 +4,7 @@ import type {
   DatabaseModel,
   DataInputOf,
   Doc,
+  DocumentBatchOptions,
   DocumentPurgeOptions,
   DocumentTouchOptions,
   DocumentUpdateInput,
@@ -43,8 +44,8 @@ export class ServiceResolver {
       async __remove(this: DatabaseService, id: string): Promise<Doc> {
         return await cascade.remove(refName, this, id);
       },
-      async __removeMany(this: DatabaseService, query: QueryOf<any>) {
-        return await this.__databaseModel.__removeMany(query);
+      async __removeMany(this: DatabaseService, query: QueryOf<any>, ...options: [DocumentBatchOptions?]) {
+        return await this.__databaseModel.__removeMany(query, ...options);
       },
       async __removeOne(this: DatabaseService, query: QueryOf<any>) {
         return await this.__databaseModel.__removeOne(query);
@@ -55,7 +56,7 @@ export class ServiceResolver {
       async __updateMany(
         this: DatabaseService,
         query: QueryOf<any>,
-        ...set: [DocumentUpdateInput, DocumentTouchOptions?]
+        ...set: [DocumentUpdateInput, (DocumentTouchOptions & DocumentBatchOptions)?]
       ) {
         return await this.__databaseModel.__updateMany(query, ...set);
       },

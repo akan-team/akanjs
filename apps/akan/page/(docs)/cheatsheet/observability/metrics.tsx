@@ -1253,6 +1253,22 @@ akan_build_info{akanjs_version="3.3.0",app="minimal"} 1
 # memo.count statement b37549d5817e took 412.3ms (waited 0ms, 1 rows), sent by query:memoListByOwner: SELECT count(*) as count FROM "memo" WHERE (("removedAt" IS NULL) AND (json_extract("_doc", '$.ownerId') = ?))`}
           />
           <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The line of an <code>updateMany</code> or <code>removeMany</code> over 1,000 rows also names{" "}
+                    <code>{"{ batches: true }"}</code>, which lets other requests in between.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    1,000행을 넘는 <code>updateMany</code>나 <code>removeMany</code>의 줄에는 그 사이에 다른 요청을
+                    처리하게 하는 <code>{"{ batches: true }"}</code>도 함께 나옵니다.
+                  </span>
+                ),
+              })}
+            </div>
             <Docs.OptionTable items={statementEnvItems} />
             <Docs.SubSubTitle>{l.trans({ en: "Query-plan check", ko: "쿼리 플랜 검사" })}</Docs.SubSubTitle>
             <div>

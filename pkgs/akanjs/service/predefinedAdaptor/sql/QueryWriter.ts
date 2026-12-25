@@ -1,8 +1,9 @@
-import { FIELD_META } from "akanjs/base";
+import { dayjs, FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { defaultPlanOf, FieldPlan, missingFieldValue } from "akanjs/constant";
 import {
   baseDocumentColumns,
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   type DocumentQuery,
   documentQueryHelper,
@@ -19,13 +20,20 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { FilterParts } from "./FilterParts";
+import { IdLooks } from "./IdLooks";
 import type { ListReferee } from "./ListRace";
 import type { MemberReads } from "./members/MemberReads";
 import type { QueryScope } from "./QueryScope";
+import { RowBatches } from "./RowBatches";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
-import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect } from "./types";
+import type { DocumentDatabaseOwner, DocumentRecord, MutableDocumentRecord, SqlDialect, SqlFrag } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
 import { assertStorableJson, invalidField, isLostInJson, jsonStr, quoteIdent, stableJson } from "./values";
+
+interface CompiledUpdate {
+  assignments: string[];
+  params: unknown[];
+}
 
 export interface QueryWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -35,13 +43,11 @@ export interface QueryWriterOptions {
   referee: ListReferee;
   members: MemberReads;
   unique: UniqueKeys;
+  written: () => Promise<void>;
 }
 
 export class QueryWriter {
   static readonly #logger = new Logger("QueryWriter");
-  static readonly #purgeBatchRows = 1000;
-  //? Without an index each look passes the whole table, so one look serves many batches.
-  static readonly #purgeFoundRows = 10_000;
   static readonly #purgeMisses = 10;
   static readonly #arithmetic = new Set<DocumentUpdateNode["op"]>(["inc", "mul", "min", "max"]);
   readonly #owner: DocumentDatabaseOwner;
@@ -51,8 +57,10 @@ export class QueryWriter {
   readonly #referee: ListReferee;
   readonly #members: MemberReads;
   readonly #unique: UniqueKeys;
+  readonly #written: () => Promise<void>;
+  readonly #looks: IdLooks;
 
-  constructor({ owner, store, dialect, scope, referee, members, unique }: QueryWriterOptions) {
+  constructor({ owner, store, dialect, scope, referee, members, unique, written }: QueryWriterOptions) {
     this.#owner = owner;
     this.#store = store;
     this.#dialect = dialect;
@@ -60,6 +68,8 @@ export class QueryWriter {
     this.#referee = referee;
     this.#members = members;
     this.#unique = unique;
+    this.#written = written;
+    this.#looks = new IdLooks({ owner, table: store.table, dialect });
   }
 
   async updateOne(
@@ -117,10 +127,27 @@ export class QueryWriter {
   async updateMany(
     query: DocumentQuery,
     update: DocumentUpdateInput,
-    options: DocumentScopeOptions & DocumentTouchOptions,
+    { batches, ...options }: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions,
+  ) {
+    const resolved = resolveDocumentUpdate(update);
+    return batches
+      ? await this.#writeInBatches(query, () => this.#compiledUpdate(resolved, options), options, "updateManyByQuery")
+      : await this.#writeAtOnce(query, this.#compiledUpdate(resolved, options), options, "updateManyByQuery");
+  }
+
+  async removeMany(query: DocumentQuery, { batches }: DocumentBatchOptions) {
+    const compiled = () => this.#compiledUpdate({ removedAt: dayjs() });
+    return batches
+      ? await this.#writeInBatches(query, compiled, {}, "removeManyByQuery")
+      : await this.#writeAtOnce(query, compiled(), {}, "removeManyByQuery");
+  }
+
+  async #writeAtOnce(
+    query: DocumentQuery,
+    { assignments, params }: CompiledUpdate,
+    options: DocumentScopeOptions,
     operation: string,
   ) {
-    const { assignments, params } = this.#compiledUpdate(resolveDocumentUpdate(update), options);
     const found = await this.#members.matches(query, { withRemoved: options.withRemoved, isWrite: true });
     const { where, params: whereParams } = this.#scope.writeQuery(query, operation, {
       ...options,
@@ -132,7 +159,53 @@ export class QueryWriter {
     const changes = this.#dialect.affectedRows(
       await this.#unique.guard(() => statement.run(...params, ...whereParams)),
     );
+    await this.#written();
     return { acknowledged: true, matchedCount: changes, modifiedCount: changes };
+  }
+
+  /** `compile` is asked anew for each batch, so that a row says when it was written and not when the first one was. */
+  async #writeInBatches(
+    query: DocumentQuery,
+    compile: () => CompiledUpdate,
+    options: DocumentScopeOptions,
+    operation: string,
+  ) {
+    const { table } = this.#store;
+    if (this.#owner.transactionKey?.())
+      throw new DocumentStoreError(
+        "invalidQuery",
+        `${operation} on "${table}" takes no { batches: true } inside a transaction, which others would write into between two batches`,
+      );
+    const found = await this.#members.matches(query, { withRemoved: options.withRemoved });
+    const { where, params } = this.#scope.writeQuery(query, operation, { ...options, isWhole: true, found });
+    const tested = this.#testedAgain(this.#scope.writeQuery(query, operation, options));
+    const batches = this.#batchesBy(async (ids) => {
+      const update = compile();
+      const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
+      const statement = this.#owner
+        .getConnection()
+        .prepare(
+          `UPDATE ${quoteIdent(table)} SET ${update.assignments.join(", ")} WHERE ${listed.where} AND ${tested.sql}`,
+        );
+      const written = await this.#unique.guard(() =>
+        statement.run(...update.params, ...listed.params, ...tested.params),
+      );
+      return this.#dialect.affectedRows(written);
+    });
+    for await (const ids of this.#looks.through({ look: { sql: where, params }, tested, isNarrow: !!found }))
+      await batches.add(ids);
+    await batches.finish();
+    return { acknowledged: true, matchedCount: batches.written, modifiedCount: batches.written };
+  }
+
+  #batchesBy(write: (ids: string[]) => Promise<number>) {
+    return new RowBatches({ write, stored: this.#written });
+  }
+
+  /** The condition of a look, for the write of what it found: another write may have changed a row meanwhile. */
+  #testedAgain({ where, params }: { where: string; params: unknown[] }): SqlFrag {
+    //? Hidden from SQLite's planner, which would rather read every match again through an index than a thousand ids.
+    return { sql: this.#dialect.name === "sqlite" ? `+(${where})` : `(${where})`, params };
   }
 
   async purgeMany(query: DocumentQuery, { limit }: DocumentPurgeOptions = {}) {
@@ -156,40 +229,35 @@ export class QueryWriter {
     const table = quoteIdent(this.#store.table);
     const connection = this.#owner.getConnection();
     const cap = limit ?? Number.POSITIVE_INFINITY;
-    //? Hidden from SQLite's planner, which would rather read every match again through an index than a thousand ids.
-    const tested = this.#dialect.name === "sqlite" ? `+(${where})` : `(${where})`;
-    let purged = 0;
+    const tested = this.#testedAgain({ where, params });
+    const batches = this.#batchesBy(async (ids) => {
+      const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
+      const written = await connection
+        .prepare(`DELETE FROM ${table} WHERE ${listed.where} AND ${tested.sql}`)
+        .run(...listed.params, ...tested.params);
+      return this.#dialect.affectedRows(written);
+    });
     let misses = 0;
-    while (purged < cap) {
-      const wanted = Math.min(QueryWriter.#purgeFoundRows, cap - purged);
-      const reach = misses ? QueryWriter.#purgeFoundRows : wanted;
+    while (batches.written < cap) {
+      const wanted = Math.min(IdLooks.foundRows, cap - batches.written);
+      const reach = misses ? IdLooks.foundRows : wanted;
       const matching = await connection
         .prepare(`SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${reach}`)
         .all<{ id: string }>(...params);
-      if (!matching.length) return purged;
+      if (!matching.length) break;
       //? Purges at once all find the same first rows: one that came too late takes others, or it stays behind each time.
       const from = misses ? Math.floor(Math.random() * Math.max(1, matching.length - wanted + 1)) : 0;
-      const found = matching.slice(from, from + wanted);
-      const before = purged;
-      for (let at = 0; at < found.length; at += QueryWriter.#purgeBatchRows) {
-        //* bun:sqlite deletes synchronously: a timer turn between batches lets this process's other requests write.
-        if (purged || misses) await new Promise((resolve) => setTimeout(resolve, 0));
-        const ids = found.slice(at, at + QueryWriter.#purgeBatchRows).map(({ id }) => id);
-        const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
-        //* The condition is repeated for a row another write changed since it was found.
-        const written = await connection
-          .prepare(`DELETE FROM ${table} WHERE ${listed.where} AND ${tested}`)
-          .run(...listed.params, ...params);
-        purged += this.#dialect.affectedRows(written);
-      }
-      misses = purged === before ? misses + 1 : 0;
+      const before = batches.written;
+      await batches.add(matching.slice(from, from + wanted).map(({ id }) => id));
+      await batches.finish();
+      misses = batches.written === before ? misses + 1 : 0;
       if (misses === QueryWriter.#purgeMisses) {
-        await this.#warnOfLeft(purged, where, params);
-        return purged;
+        await this.#warnOfLeft(batches.written, where, params);
+        break;
       }
-      if (!misses && matching.length < wanted) return purged;
+      if (!misses && matching.length < wanted) break;
     }
-    return purged;
+    return batches.written;
   }
 
   async #warnOfLeft(purged: number, where: string, params: unknown[]) {
@@ -210,7 +278,7 @@ export class QueryWriter {
     return false;
   }
 
-  #compiledUpdate(update: DocumentUpdate, { touch = true }: DocumentTouchOptions = {}) {
+  #compiledUpdate(update: DocumentUpdate, { touch = true }: DocumentTouchOptions = {}): CompiledUpdate {
     for (const [path, raw] of Object.entries(update)) if (raw !== undefined) this.#assertWritable(path, raw);
     const { assignments, params } = this.#store.updateCompiler.compile(update);
     const updatedAt = quoteIdent("updatedAt");

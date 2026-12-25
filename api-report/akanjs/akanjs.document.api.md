@@ -85,10 +85,10 @@ export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any
     __createMany: (data: _DataInput[]) => Promise<Doc[]>;
     __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
-    __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
+    __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
-    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
+    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions & DocumentBatchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
     __listIds(query: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<string[]>;
@@ -169,6 +169,10 @@ export interface DefaultDocMtds<TDocument> {
 }
 
 export type Doc<M = unknown> = HydratedDocumentWithId<DocumentModel<M>>;
+
+export interface DocumentBatchOptions {
+    batches?: boolean;
+}
 
 export declare class DocumentDeclarationError extends AkanError<DocumentDeclarationErrorCode> {
 }
@@ -531,9 +535,9 @@ export type Mdl<Doc, Raw, _RawDoc = DocumentModel<Raw>, _RawQuery extends Docume
     group<const Options extends GroupOptions<_RawDoc>>(query: _RawQuery, options: Options): Promise<DocumentGroup<_RawDoc, Options>[]>;
     latestPer(query: _RawQuery, options: LatestPerOptions<_RawDoc>): Promise<Doc[]>;
     updateOne(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
-    updateMany(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<UpdateResult>;
+    updateMany(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<UpdateResult>;
     removeOne(query: _RawQuery): Promise<UpdateResult>;
-    removeMany(query: _RawQuery): Promise<UpdateResult>;
+    removeMany(query: _RawQuery, options?: DocumentBatchOptions): Promise<UpdateResult>;
     purgeMany(query: _RawQuery, options?: DocumentPurgeOptions): Promise<number>;
     updateById(id: string, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
     removeById(id: string): Promise<UpdateResult>;
@@ -593,8 +597,8 @@ export interface SqlFragment {
     params: unknown[];
 }
 
-export interface UpdateChain<Doc = any> {
-    set(update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions): Promise<UpdateResult>;
+export interface UpdateChain<Doc = any, Options = DocumentTouchOptions> {
+    set(update: DocumentUpdateInput<Doc>, options?: Options): Promise<UpdateResult>;
 }
 
 export interface UpdateResult {
@@ -1007,7 +1011,10 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
 } & {
     [K in `query${CapitalizedK}`]: (...args: _Args) => _QueryOfDoc;
 } & {
-    [K in `remove${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
+    [K in `remove${CapitalizedK}`]: (...args: [
+        ..._Args,
+        options?: DocumentBatchOptions
+    ]) => Promise<UpdateResult>;
 } & {
     [K in `removeOne${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
 } & {
@@ -1016,7 +1023,7 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
         options?: DocumentPurgeOptions
     ]) => Promise<number>;
 } & {
-    [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
+    [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc, DocumentTouchOptions & DocumentBatchOptions>;
 } & {
     [K in `updateOne${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 };
