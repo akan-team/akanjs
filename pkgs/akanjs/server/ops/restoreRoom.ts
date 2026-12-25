@@ -24,7 +24,7 @@ export class RestoreRoom {
   static readonly spareBytes = 1_000_000;
 
   static isShort(error: unknown) {
-    return ["ENOSPC", "EDQUOT"].includes(errorCodeOf(error) ?? "");
+    return ["ENOSPC", "EDQUOT", "SQLITE_FULL"].includes(errorCodeOf(error) ?? "");
   }
 
   /** Asked once the restore's own files are gone, as they would count as taken. */

@@ -51,10 +51,15 @@ export class FolderTarget implements BackupTarget {
   async add(id: string, dir: string, files: AddedFile[]) {
     for (const { name, sha256 } of files) {
       const part = path.join(this.place, id, `${FolderTarget.#part}${name}`);
-      await copyFile(path.join(dir, name), part);
-      await SnapshotPack.sync(part);
-      await BackupProof.file(name, sha256, this.place, () => createReadStream(part));
-      await rename(part, path.join(this.place, id, name));
+      try {
+        await copyFile(path.join(dir, name), part);
+        await SnapshotPack.sync(part);
+        await BackupProof.file(name, sha256, this.place, () => createReadStream(part));
+        await rename(part, path.join(this.place, id, name));
+      } catch (error) {
+        await rm(part, { force: true }).catch(() => undefined);
+        throw error;
+      }
     }
   }
 

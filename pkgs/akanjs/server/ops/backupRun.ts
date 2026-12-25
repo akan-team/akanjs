@@ -1,4 +1,4 @@
-import { mkdir, stat } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { errorCodeOf } from "../../common/errorCodeOf";
 import { errorMessageOf } from "../../common/errorMessageOf";
 import { BackupError } from "./backupError";
@@ -8,6 +8,7 @@ import type { BackupPlan } from "./backupPlan";
 import { BackupPrune } from "./backupPrune";
 import type { BackupTarget } from "./backupTarget";
 import { FolderTarget } from "./folderTarget";
+import { SnapshotRoom } from "./snapshotRoom";
 import type { SnapshotManifest, SnapshotSources } from "./snapshotTypes";
 import { type SnapshotEncryptor, SqliteSnapshot } from "./sqliteSnapshot";
 
@@ -113,11 +114,9 @@ export class BackupRun {
     );
   }
 
-  //? The copy and the packed file lie side by side for a while. Rows pack to a third or less, and a disk that fills up
-  //? meanwhile would fail the app's own writes.
+  //? A disk that fills up meanwhile would fail the app's own writes.
   static async #assertRoom(dir: string, { main }: SnapshotSources, free: BackupRunOptions["freeBytes"]) {
-    const sizes = await Promise.all([main, `${main}-wal`].map((file) => stat(file).catch(() => null)));
-    const live = sizes.reduce((sum, file) => sum + (file?.size ?? 0), 0);
-    await FolderTarget.assertRoom(dir, Math.ceil(live * 1.5), "Copying the database takes up to", free);
+    const bytes = await SnapshotRoom.takes({ main, solid: null });
+    await FolderTarget.assertRoom(dir, bytes, "Copying the database takes up to", free);
   }
 }
