@@ -106,7 +106,7 @@ const close = async () => {
 describe("Data.RefPicker trigger", () => {
   test("shows the placeholder and no clear button while empty", async () => {
     const container = await render();
-    expect(container.textContent).toBe("Select Ref Picker Test Owner");
+    expect(container.textContent).toBe("base.selectModel");
     expect(container.querySelectorAll("button")).toHaveLength(1);
     expect(dialog()).toBeNull();
     expect(ownerList).not.toHaveBeenCalled();
@@ -150,15 +150,15 @@ describe("Data.RefPicker rows", () => {
     ownerRows = Array.from({ length: 21 }, (_, idx) => ({ id: idOf(idx), nickname: `owner${idx}` }));
     const container = await render();
     await click(trigger(container));
-    expect(modalButton("Prev")?.disabled).toBe(true);
-    await click(modalButton("Next"));
-    expect(modalButton("Next")?.disabled).toBe(true);
+    expect(modalButton("base.prev")?.disabled).toBe(true);
+    await click(modalButton("base.next"));
+    expect(modalButton("base.next")?.disabled).toBe(true);
 
     await close();
     await click(trigger(container));
     expect(ownerList.mock.lastCall).toEqual(["any", [], 20, 21, "latest"]);
     expect(rowButton("@owner20")).toBeDefined();
-    await click(modalButton("Prev"));
+    await click(modalButton("base.prev"));
     expect(ownerList.mock.lastCall).toEqual(["any", [], 0, 21, "latest"]);
   });
 
@@ -178,7 +178,7 @@ describe("Data.RefPicker rows", () => {
     });
     expect(dialog()?.querySelector(".animate-pulse")).toBeNull();
     expect(dialog()?.querySelector(".divide-y")).toBeNull();
-    expect(modalButton("Next")?.disabled).toBe(true);
+    expect(modalButton("base.next")?.disabled).toBe(true);
   });
 
   test("shows a refused list's message in place of the rows", async () => {
@@ -189,6 +189,6 @@ describe("Data.RefPicker rows", () => {
     await click(trigger(container));
     expect(dialog()?.textContent).toContain("list refused");
     expect(rowButton("@")).toBeUndefined();
-    expect(modalButton("Next")?.disabled).toBe(true);
+    expect(modalButton("base.next")?.disabled).toBe(true);
   });
 });
