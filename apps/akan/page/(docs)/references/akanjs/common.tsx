@@ -145,6 +145,13 @@ export default page()
         example: 'splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }',
       },
       {
+        name: ["StoreAccountId.toUuid", "StoreAccountId.fromUuid"],
+        desc: l.trans({
+          en: "Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.",
+          ko: "id를 App Store가 구매와 함께 보관하는 UUID에 넣고, 서버에서 다시 꺼냅니다.",
+        }),
+      },
+      {
         name: ["objectify", "plainFieldsOf"],
         desc: l.trans({
           en: "Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.",

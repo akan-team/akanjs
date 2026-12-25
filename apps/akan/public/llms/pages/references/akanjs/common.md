@@ -60,6 +60,8 @@ More in akanjs/common
 
 - splitVersion, mergeVersion: Splits "1.2.3" into major, minor and patch, and joins them back. — Example: `splitVersion("1.2.3"); // { major: "1", minor: "2", patch: "3" }`
 
+- StoreAccountId.toUuid, StoreAccountId.fromUuid: Puts an id into the UUID the App Store keeps with a purchase, and reads it back on your server.
+
 - objectify, plainFieldsOf: Copy data fields without methods, and only `plainFieldsOf` keeps a model's `Date` fields.
 
 - deepObjectify: Makes a deep plain copy, JSON-ready when you pass `serializable` or `convertDate`.

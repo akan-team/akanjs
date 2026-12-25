@@ -27,6 +27,7 @@ const purchaseOf = (id: string): IapTransaction => ({
 const state = {
   calls: [] as string[],
   sent: [] as IapPurchaseArgs[],
+  accounts: [] as (string | undefined)[],
   finished: [] as string[],
   unfinished: [] as IapTransaction[],
   purchase: null as AkanNativeError | IapTransaction | null,
@@ -49,9 +50,9 @@ beforeAll(async () => {
   await Promise.all([import("akanjs/client/native/iap"), import("akanjs/client/native/app")]);
 });
 
-const installShell = () => {
+const installShell = (platform: "ios" | "android" = "ios") => {
   host = installMockHost({
-    platform: "ios",
+    platform,
     plugins: {
       app: { methods: { getInfo: () => ({ id: "com.example.app", name: "Example", version: "1.0.0" }) } },
       iap: {
@@ -71,6 +72,7 @@ const installShell = () => {
           purchase: (args: IapPurchaseArgs) => {
             state.sent.push(args);
             state.calls.push(`purchase ${args.productId}`);
+            state.accounts.push(args.accountId);
             if (state.purchase instanceof AkanNativeError) throw state.purchase;
             return { status: "purchased", transaction: state.purchase };
           },
@@ -86,23 +88,28 @@ const installShell = () => {
   return host;
 };
 
-const hookOf = async (platform: "ios" | "android" | "all" = "all") => {
+const hookOf = async (platform: "ios" | "android" | "all" = "all", accountId?: string | null) => {
   const { usePurchase } = await import("./usePurchase");
   hooks.index = 0;
   return usePurchase({
     platform,
     productInfo: [{ id: "coins_100", type: "consumable" }],
     url: "https://b.example.com",
+    accountId,
   });
 };
 
-afterEach(() => {
+const closeShell = () => {
   for (const cleanup of hooks.cleanups.splice(0)) cleanup();
   hooks.states.length = 0;
   host?.uninstall();
   host = null;
+};
+
+afterEach(() => {
+  closeShell();
   globalThis.fetch = originalFetch;
-  Object.assign(state, { calls: [], sent: [], finished: [], unfinished: [], purchase: null });
+  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], unfinished: [], purchase: null });
 });
 
 describe("usePurchase", () => {
@@ -155,5 +162,22 @@ describe("usePurchase", () => {
       { productId: "pro_yearly", offerToken: "offer-2", replaces },
     ]);
     expect(state.finished).toEqual(["with-an-offer", "new-plan"]);
+  });
+
+  test("the purchase carries whose it is: as a UUID to the App Store, as it is to Google Play", async () => {
+    for (const platform of ["ios", "android"] as const) {
+      installShell(platform);
+      state.purchase = purchaseOf(`bought-on-${platform}`);
+      await (await hookOf("all", "65a1b2c3d4e5f60718293a4b")).purchaseProduct(product);
+      closeShell();
+    }
+    expect(state.accounts).toEqual(["65a1b2c3-d4e5-8f60-8718-293a4b000000", "65a1b2c3d4e5f60718293a4b"]);
+    for (const nobody of [undefined, null, ""]) {
+      installShell();
+      state.purchase = purchaseOf(`bought-by-${nobody}`);
+      await (await hookOf("all", nobody)).purchaseProduct(product);
+      closeShell();
+    }
+    expect(state.accounts.slice(2)).toEqual([undefined, undefined, undefined]);
   });
 });

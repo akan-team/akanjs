@@ -955,6 +955,11 @@ export type SnakeCaseObj<T> = {
 /** @internal */
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
 
+export declare class StoreAccountId {
+    static toUuid(accountId: string): string;
+    static fromUuid(uuid: string): string;
+}
+
 export declare class StoredFileUrl {
     static get prefix(): string;
     static pathOf(url: string): null | string;

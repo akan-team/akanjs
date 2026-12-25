@@ -173,6 +173,7 @@
   "User.Util.SetAccountIdByAdmin": "component of libs/shared, whose source the workspace holds",
   "--overwrite": "option of akan subspace push, printed by the refusal that asks for it",
   "web_search": "tool of akan code, named to the model and not to a person",
+  "iapVerify": "option of libs/util that nothing reads, kept so that an env file with it still typechecks",
   "copyWhole": "static of BlobStorage, called by the util library's BlobStorageApi, whose source the workspace holds",
   "onRemovePending": "prop the chat hands to its own composer; an app replaces neither alone",
   "st.do.setPhoneInPrepareUser": "action of libs/shared, whose source the workspace holds",

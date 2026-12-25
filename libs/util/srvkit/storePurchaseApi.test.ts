@@ -1,0 +1,59 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { StoreAccountId } from "akanjs/common";
+import { StandInAppStore } from "./appleReceipt.fixture";
+import { AppleReceipt } from "./appleReceipt.helper";
+import { StorePurchaseApi } from "./storePurchaseApi";
+
+const appleRoot = AppleReceipt.rootFingerprint;
+const appStore = new StandInAppStore();
+const api = Object.assign(new StorePurchaseApi(), { apple: { bundleId: "com.example.app" } });
+const verify = async (purchase: object) =>
+  await api.verify({ platform: "apple", receipt: await appStore.sign(purchase) });
+
+beforeAll(() => {
+  AppleReceipt.rootFingerprint = appStore.rootFingerprint;
+});
+afterAll(() => {
+  AppleReceipt.rootFingerprint = appleRoot;
+});
+
+describe("StorePurchaseApi", () => {
+  test("answers what the App Store signed, with the account the purchase was started for", async () => {
+    const accountId = "65a1b2c3d4e5f60718293a4b";
+    const sale = await verify({ appAccountToken: StoreAccountId.toUuid(accountId).toUpperCase(), quantity: 3 });
+    expect(sale).toMatchObject({ store: "apple", key: "2000000001", productId: "coins_100", quantity: 3, accountId });
+    expect(sale).toMatchObject({ state: "purchased", expiresAt: null, environment: "production" });
+    expect(sale.purchasedAt.valueOf()).toBe(1790000000000);
+    expect((await verify({})).accountId).toBeNull();
+  });
+
+  test("a renewal names the first sale of its subscription, and any other sale itself", async () => {
+    const renewal = await verify({ transactionId: "2000000007", expiresDate: Date.now() + 60_000 });
+    expect(renewal).toMatchObject({ key: "2000000007", originalKey: "2000000001" });
+    expect(await verify({ originalTransactionId: undefined })).toMatchObject({ originalKey: "2000000001" });
+  });
+
+  test("tells a refund, a subscription that ran out and a purchase nobody paid for", async () => {
+    const expiresDate = Date.now() + 60_000;
+    expect(await verify({ expiresDate })).toMatchObject({ state: "purchased" });
+    expect((await verify({ expiresDate })).expiresAt?.valueOf()).toBe(expiresDate);
+    expect(await verify({ expiresDate: Date.now() - 60_000 })).toMatchObject({ state: "expired" });
+    expect(await verify({ expiresDate, revocationDate: Date.now() })).toMatchObject({ state: "revoked" });
+    expect(await verify({ expiresDate, isUpgraded: true })).toMatchObject({ state: "revoked" });
+    expect(await verify({ environment: "Sandbox" })).toMatchObject({ state: "purchased", environment: "sandbox" });
+  });
+
+  test("refuses another app's purchase, a download, and what Apple did not sign", async () => {
+    await expect(verify({ bundleId: "com.example.other" })).rejects.toThrow("util.error.receiptInvalid");
+    const download = { transactionId: undefined, productId: undefined, receiptType: "Production" };
+    await expect(verify(download)).rejects.toThrow("util.error.receiptInvalid");
+    for (const receipt of ["", "not a receipt", await new StandInAppStore().sign()])
+      await expect(api.verify({ platform: "apple", receipt })).rejects.toThrow("util.error.receiptInvalid");
+  });
+
+  test("says what it cannot check: a store it does not know, and an app without settings", async () => {
+    await expect(api.verify({ platform: "google", receipt: "token" })).rejects.toThrow("receiptStoreUnsupported");
+    const receipt = await appStore.sign();
+    await expect(new StorePurchaseApi().verify({ platform: "apple", receipt })).rejects.toThrow("adaptorNotConfigured");
+  });
+});
