@@ -83,10 +83,10 @@ export default page()
 
     const keyNotes: Note[] = [
       {
-        lead: l.trans({ en: "Say `-pq=false`.", ko: "`-pq=false`를 붙이세요." }),
+        lead: l.trans({ en: "Copy the whole public key.", ko: "공개 키는 끝까지 복사하세요." }),
         body: l.trans({
-          en: "Newer versions of `age` make a post-quantum key by default, and a snapshot takes only the classic kind, about 60 characters long. An older `age` does not know the flag and needs none.",
-          ko: "최근 `age`는 기본으로 양자 내성 키를 만드는데, 스냅샷은 60자쯤 되는 기존 키만 받습니다. 옛 `age`는 이 옵션을 모르며, 없어도 됩니다.",
+          en: "Today's `age` makes one of about 2,000 characters, older versions one of about 60. A snapshot takes either and refuses one that is cut off.",
+          ko: "최근 `age`의 공개 키는 2,000자쯤, 옛 버전은 60자쯤입니다. 스냅샷은 둘 다 받고, 잘린 키는 거절합니다.",
         }),
       },
       {
@@ -124,6 +124,13 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "No uploads yet?", ko: "아직 업로드가 없다면" }),
+        body: l.trans({
+          en: "Then there is no `local/` folder, and `cp` says so. The snapshot is whole without it.",
+          ko: "`local/` 폴더가 없어서 `cp`가 오류를 냅니다. 스냅샷은 그대로 온전합니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "Take it off the machine.", ko: "다른 곳으로 옮기세요." }),
         body: l.trans({
           en: "A snapshot starts out on the disk of the database it copies. Old ones stay there until you delete them.",
@@ -133,8 +140,8 @@ export default page()
       {
         lead: l.trans({ en: "Nothing runs this for you.", ko: "저절로 실행되지 않습니다." }),
         body: l.trans({
-          en: "Put the lines in a script and let the host's own scheduler call it every night.",
-          ko: "이 명령들을 스크립트로 만들어 호스트의 스케줄러가 매일 밤 부르게 하세요.",
+          en: "Put the lines in a script and let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.",
+          ko: "이 명령들을 스크립트로 만들어 호스트의 스케줄러가 매일 밤 부르게 하고, 데이터를 마이그레이션하는 배포 전에도 실행하세요. 잃을 수 있는 것은 마지막 백업 뒤에 쓴 데이터입니다. id는 한 번만 쓸 수 있으니 같은 날 두 번째 스냅샷에는 다른 id를 주세요.",
         }),
       },
       {
@@ -143,8 +150,8 @@ export default page()
           ko: "스냅샷은 SQLite용입니다.",
         }),
         body: l.trans({
-          en: "They work in the `single` and `multiple` modes. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.",
-          ko: "`single`과 `multiple` 모드에서 됩니다. `cluster` 앱의 데이터는 Postgres에 있으니 `pg_dump`나 제공 업체의 백업을 씁니다.",
+          en: "They work in the `single` and `multiple` modes. With `multiple`, take one from any container, and stop them all before a restore. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.",
+          ko: "`single`과 `multiple` 모드에서 됩니다. `multiple`에서는 아무 컨테이너에서나 하나만 뜨고, 복원 전에는 모두 멈춥니다. `cluster` 앱의 데이터는 Postgres에 있으니 `pg_dump`나 제공 업체의 백업을 씁니다.",
         }),
       },
     ];
@@ -160,8 +167,15 @@ export default page()
       {
         lead: l.trans({ en: "The old database is kept.", ko: "이전 데이터베이스는 남습니다." }),
         body: l.trans({
-          en: "It stays beside the new one as `<db>.pre-restore-<time>`. Delete it once you are sure.",
-          ko: "새 파일 옆에 `<db>.pre-restore-<time>`으로 남습니다. 문제가 없으면 지우세요.",
+          en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command names every file it moved. Delete them once you are sure. A restore that was cut short can simply be run again.",
+          ko: "새 파일 옆에 `<db>.pre-restore-<time>`으로 남고, 명령이 옮긴 파일을 모두 알려 줍니다. 문제가 없으면 지우세요. 중간에 끊긴 복원은 다시 실행하면 됩니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "The queue stays as it is.", ko: "큐는 그대로 남습니다." }),
+        body: l.trans({
+          en: "Without `--include-solid` a restore leaves today's jobs waiting, and one may name a row that is gone.",
+          ko: "`--include-solid` 없이 뜬 백업을 복원하면 지금 기다리는 작업이 남고, 그중에는 사라진 행을 가리키는 것이 있을 수 있습니다.",
         }),
       },
       {
@@ -241,8 +255,8 @@ export default page()
             title="Terminal"
             language="bash"
             showLineNumbers={false}
-            code={`age-keygen -pq=false -o backup-key.txt
-# Public key: age1…`}
+            code={`age-keygen -o backup-key.txt
+# Public key: age1pq1…`}
           />
           <Docs.Description>
             <div>
@@ -320,7 +334,6 @@ docker cp myapp:/workspace/local "backup/$id/local"`}
             language="bash"
             showLineNumbers={false}
             code={`cd myapp
-mkdir -p sqlite
 
 PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
 cp -R ../backup/2026-12-25/local .`}
@@ -372,7 +385,6 @@ docker start myapp`}
             showLineNumbers={false}
             code={`mkdir drill && cd drill
 tar -C ../myapp --exclude ./sqlite --exclude ./local --exclude ./runtime -cf - . | tar -xf -
-mkdir sqlite
 
 export PORT=8383 AKAN_PREVIEW=1 AKAN_REPLICA=1,0,0 JWT_SECRET=drill
 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt

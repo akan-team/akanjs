@@ -18,9 +18,9 @@
 
 Backup
 
-Say `-pq=false`.
+Copy the whole public key.
 
-Newer versions of `age` make a post-quantum key by default, and a snapshot takes only the classic kind, about 60 characters long. An older `age` does not know the flag and needs none.
+Today's `age` makes one of about 2,000 characters, older versions one of about 60. A snapshot takes either and refuses one that is cut off.
 
 The server gets the public half only.
 
@@ -38,17 +38,21 @@ Database first, uploads second.
 
 A file that arrives in between is then one too many. The other way round, a row would name a file you do not have.
 
+No uploads yet?
+
+Then there is no `local/` folder, and `cp` says so. The snapshot is whole without it.
+
 Take it off the machine.
 
 A snapshot starts out on the disk of the database it copies. Old ones stay there until you delete them.
 
 Nothing runs this for you.
 
-Put the lines in a script and let the host's own scheduler call it every night.
+Put the lines in a script and let the host's own scheduler call it every night, and run it before a deploy that migrates data. What you can lose is what was written since the last one. An id is used once, so a second snapshot on one day needs another.
 
 Snapshots are for SQLite.
 
-They work in the `single` and `multiple` modes. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.
+They work in the `single` and `multiple` modes. With `multiple`, take one from any container, and stop them all before a restore. A `cluster` app lives in Postgres: use `pg_dump` or your provider's backups.
 
 Stop the server first.
 
@@ -56,7 +60,11 @@ The command refuses while an app answers on `PORT`, so give it the `PORT` your s
 
 The old database is kept.
 
-It stays beside the new one as `<db>.pre-restore-<time>`. Delete it once you are sure.
+It stays beside the new one as `<db>.pre-restore-<time>`, and the command names every file it moved. Delete them once you are sure. A restore that was cut short can simply be run again.
+
+The queue stays as it is.
+
+Without `--include-solid` a restore leaves today's jobs waiting, and one may name a row that is gone.
 
 A damaged copy changes nothing.
 
@@ -135,8 +143,8 @@ The change a backup is most often taken before.
 ### Terminal
 
 ```bash
-age-keygen -pq=false -o backup-key.txt
-# Public key: age1…
+age-keygen -o backup-key.txt
+# Public key: age1pq1…
 ```
 
 ### Terminal
@@ -165,7 +173,6 @@ docker cp myapp:/workspace/local "backup/$id/local"
 
 ```bash
 cd myapp
-mkdir -p sqlite
 
 PORT=8282 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
 cp -R ../backup/2026-12-25/local .
@@ -191,7 +198,6 @@ docker start myapp
 ```bash
 mkdir drill && cd drill
 tar -C ../myapp --exclude ./sqlite --exclude ./local --exclude ./runtime -cf - . | tar -xf -
-mkdir sqlite
 
 export PORT=8383 AKAN_PREVIEW=1 AKAN_REPLICA=1,0,0 JWT_SECRET=drill
 bun main.js ops restore ../backup/2026-12-25/manifest.json --identity ../backup-key.txt
