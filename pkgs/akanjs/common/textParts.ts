@@ -1,4 +1,4 @@
-/** A placeholder of a text: `{name}`, `{name, number}`, `{name, plural, one {# item} other {# items}}`, or a form's `#`. */
+/** @internal A placeholder of a text: `{name}`, `{name, number}`, `{name, plural, one {# item} other {# items}}`, or a form's `#`. */
 export interface TextPlaceholder {
   name: string;
   /** The placeholder as it was written, shown when no value is given for it. */
@@ -7,6 +7,7 @@ export interface TextPlaceholder {
   forms?: Record<string, TextPart[]>;
 }
 
+/** @internal */
 export type TextPart = string | TextPlaceholder;
 
 /** A text whose quotes are masked, character for character, beside the text as it was written. */
@@ -132,6 +133,8 @@ function partsBetween(source: Source, start: number, end: number, isForm = false
 /**
  * Reads the part of ICU MessageFormat a text can use. What cannot be read stays the text it is. A text that counts or
  * writes a number has ICU's quotes (`'#'`, `'{'`, `''`); one of `{name}` alone keeps its apostrophes as typed.
+ *
+ * @internal
  */
 export const textPartsOf = (raw: string): TextPart[] => {
   if (raw.includes(",") && /,\s*(?:number|plural)\b/.test(raw)) {
