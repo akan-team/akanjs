@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import dayjs from "dayjs";
-import { tempDirs } from "../test/testHelpers";
+import { printedInOwnProcess, tempDirs } from "../test/testHelpers";
 import { GlobalConfig } from "./globalConfig";
 
 const tempHome = tempDirs("akan-global-config-");
@@ -84,4 +84,57 @@ describe("GlobalConfig", () => {
     },
     20_000,
   );
+});
+
+describe("GlobalConfig.refreshHostAuth", () => {
+  const [host, other] = ["https://cloud.example.com", "https://other.example.com"];
+  /** What `body` returns in a process whose home is a new folder, signed in to both hosts, one token due for a refresh. */
+  const signedIn = async (body: string) => {
+    const home = await tempHome();
+    const script = `Object.assign(process.env, { HOME: ${JSON.stringify(home)}, USERPROFILE: ${JSON.stringify(home)} });
+const { GlobalConfig } = await import(${JSON.stringify(path.join(import.meta.dir, "globalConfig.ts"))});
+const { default: dayjs } = await import("dayjs");
+const [host, other] = ${JSON.stringify([host, other])};
+const token = (name, minutes) => ({ jwt: name, refreshToken: name + "-refresh", expiresAt: dayjs().add(minutes, "minute") });
+await GlobalConfig.setHostConfig({ host, auth: { accessToken: token("old", 5), self: { id: "me" } } });
+await GlobalConfig.setHostConfig({ host: other, auth: { accessToken: token("elsewhere", 5) } });
+const stored = async (name = host) => {
+  const { auth } = await GlobalConfig.getHostConfig(name);
+  return [auth?.accessToken?.jwt, auth?.accessToken?.refreshToken];
+};
+const sent = [];
+console.log(JSON.stringify(await (async () => { ${body} })()));`;
+    return await printedInOwnProcess(script, import.meta.dir);
+  };
+
+  test("takes the refresh token off the disk before it is sent, and stores what comes back for that host alone", async () => {
+    const answer = await signedIn(`
+      const { auth } = await GlobalConfig.refreshHostAuth(host, async (refreshToken) => {
+        sent.push(refreshToken, await stored());
+        return token("new", 60 * 24);
+      });
+      return { sent, returned: [auth.accessToken.jwt, auth.self], stored: await stored(), other: await stored(other) };`);
+    expect(answer).toEqual({
+      sent: ["old-refresh", ["old", null]],
+      returned: ["new", { id: "me" }],
+      stored: ["new", "new-refresh"],
+      other: ["elsewhere", "elsewhere-refresh"],
+    });
+  }, 20_000);
+
+  test("never sends a refresh token a second time, whether the first try failed or another command is at it", async () => {
+    const answer = await signedIn(`
+      const refuse = async (refreshToken) => { sent.push(refreshToken); throw new Error("offline"); };
+      const first = await GlobalConfig.refreshHostAuth(host, refuse);
+      await GlobalConfig.refreshHostAuth(host, refuse);
+      const renew = async (refreshToken) => { sent.push(refreshToken); await Bun.sleep(20); return token("new", 60 * 24); };
+      const both = await Promise.all([1, 2].map(() => GlobalConfig.refreshHostAuth(other, renew)));
+      return { sent, kept: first.auth.accessToken.jwt, stored: await stored(), both: both.map(({ auth }) => auth.accessToken.jwt) };`);
+    expect(answer).toEqual({
+      sent: ["old-refresh", "elsewhere-refresh"],
+      kept: "old",
+      stored: ["old", null],
+      both: ["new", "new"],
+    });
+  }, 20_000);
 });
