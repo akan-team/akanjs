@@ -203,7 +203,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   async setAccountIdByAdmin(userId: string, accountId: string) {
     const former = await this.userModel.getAccountId(userId, false);
     const move = async () => await this.userService.setAccountId(userId, accountId);
-    if (!former || former.toLowerCase() === accountId.toLowerCase()) await move();
+    if (!former || spellAccountId(former) === spellAccountId(accountId)) await move();
     else await this.passkeyService.removeWithMove(userId, move);
   }
   async setPhoneByAdmin(userId: string, phone: string) {

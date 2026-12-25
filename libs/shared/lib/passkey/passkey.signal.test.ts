@@ -429,10 +429,27 @@ describe("Passkey Signal", () => {
         "user.error.accountIdAlreadyExists",
       );
       await signinWith(soft);
-      await adminAgent.fetch.setAccountIdByAdmin(owner.id, owner.accountId.toUpperCase());
+      const accountId = owner.accountId.toUpperCase();
+      await service().userService.userModel.User.updateOne({ id: owner.id }, { accountId });
+      await adminAgent.fetch.setAccountIdByAdmin(owner.id, owner.accountId);
       await signinWith(soft);
       expect(sent()).toHaveLength(0);
       mail.mockRestore();
+    });
+
+    it("loses them to an id that only looks the same: another letter, or capitals in one that is no address", async () => {
+      const kelvinSign = "\u212a";
+      const name = userSpec.testEmail().replace("@signup.test", "");
+      for (const [held, next] of [
+        [`k${name}@signup.test`, `${kelvinSign}${name}@signup.test`],
+        [`Kim-${name}`, `kim-${name}`],
+      ] as const) {
+        const former = await getMember();
+        await adminAgent.fetch.setAccountIdByAdmin(former.id, held);
+        const { soft } = await addPasskey(former);
+        await adminAgent.fetch.setAccountIdByAdmin(former.id, next);
+        await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+      }
     });
 
     it("tells the new holder of what the former one added since, at the address the reset has proven", async () => {
