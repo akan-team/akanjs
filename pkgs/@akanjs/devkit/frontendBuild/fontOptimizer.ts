@@ -106,6 +106,15 @@ export class FontOptimizer {
     return result;
   }
 
+  /** Whether a save left every font as the last build made it: its files, and the list a root layout declares. */
+  async isUntouched(built: OptimizeAppFontsResult, changedFiles: string[]): Promise<boolean> {
+    const files = changedFiles.map((file) => path.resolve(file));
+    const made = new Set(built.files.map((file) => path.resolve(file)));
+    if (files.some((file) => /\.(woff2?|ttf|otf)$/i.test(file) || made.has(file))) return false;
+    if (!files.some((file) => path.basename(file).startsWith("_layout."))) return true;
+    return this.#stableStringify(await this.discoverFonts()) === this.#stableStringify(built.fonts);
+  }
+
   //? Under the declared `.woff2` name either way: a browser reads a font's format off its first bytes.
   get #format() {
     return this.#target.shipped ? "woff2" : "woff";

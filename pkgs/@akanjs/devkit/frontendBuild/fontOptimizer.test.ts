@@ -124,6 +124,22 @@ describe("FontOptimizer cache", () => {
     expect((await stat(second.files[0])).mtimeMs).not.toBe(writtenAt);
   });
 
+  test("a save touches the fonts where it changes a font file or the list a layout declares", async () => {
+    const { app, cwdPath } = await makeApp(layoutWith());
+    const layout = path.join(cwdPath, "page/_layout.tsx");
+    const built = await optimize(app);
+    const isUntouched = async (...files: string[]) =>
+      await new FontOptimizer(app, BuildTarget.dev(app)).isUntouched(built, files);
+
+    expect(await isUntouched(layout, path.join(cwdPath, "ui/Card.tsx"))).toBe(true);
+    expect(await isUntouched(path.join(cwdPath, "public/fonts/Assistant-Regular.woff2"))).toBe(false);
+    expect(await isUntouched(built.files[0])).toBe(false);
+
+    await writeFile(layout, layoutWith(`\n    display: "block",`));
+    expect(await isUntouched(layout)).toBe(false);
+    expect(await isUntouched(path.join(cwdPath, "ui/Card.tsx"))).toBe(true);
+  });
+
   test("ignores a cache whose output file is gone", async () => {
     const { app } = await makeApp(layoutWith());
     const first = await optimize(app);
