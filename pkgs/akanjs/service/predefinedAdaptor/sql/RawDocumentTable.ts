@@ -50,7 +50,6 @@ export interface RawFindOptions {
 /**
  * A table read and written as stored rows, beneath its model: a field the model no longer declares, or a table no model
  * owns any more, stays reachable. Writes run no hook and derive nothing.
- * @internal
  */
 export class RawDocumentTable {
   static readonly #baseColumns = new Set(["id", "createdAt", "updatedAt", "removedAt"]);
