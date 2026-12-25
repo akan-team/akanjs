@@ -170,8 +170,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     const expiresAt = dayjs().add(this.uploadPolicy.keyHours, "hour");
     const id = createDocumentId();
     const partSize = Math.max(FileService.partSize, Math.ceil(upload.size / FileService.maxParts));
-    await this.fileModel.createFile({
-      id,
+    await this._createFileWithId(id, {
       progress: 0,
       url: "",
       imageSize: [0, 0],
@@ -188,7 +187,7 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
         partSize,
         path: FileService.pathOf({ id, filename: upload.filename, mimetype }, purpose, group),
       },
-    } as unknown as db.FileInput);
+    });
     return new cnst.FileUploadKey().set({ fileId: id, key, partSize, expiresAt });
   }
   async addFilePart(part: File, fileId: string, key: string, index: number): Promise<db.File> {
@@ -426,8 +425,11 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
   private async _writeFileWithId(fileId: string, data: Partial<db.File>) {
     const existingFile = await this.fileModel.loadFile(fileId);
     if (existingFile) return await existingFile.set(data).save();
-    //? A document built with an id counts as stored and saves as an update; create inserts under the given id.
-    return await this.fileModel.createFile({ ...data, id: fileId } as unknown as db.FileInput);
+    return await this._createFileWithId(fileId, data);
+  }
+  //? A document built with an id counts as stored and saves as an update; create inserts under the given id.
+  private async _createFileWithId(id: string, data: Partial<db.File>) {
+    return await this.fileModel.createFile({ ...data, id } as unknown as db.FileInput);
   }
   async saveImageFromUri(
     uri: string,
