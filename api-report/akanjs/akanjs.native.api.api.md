@@ -734,6 +734,7 @@ export declare function macosDistributionFromEnv(env?: Record<string, string | u
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
+/** @internal */
 export declare function mavenProblems(entry: {
     maven?: unknown;
     mavenRepositories?: unknown;
