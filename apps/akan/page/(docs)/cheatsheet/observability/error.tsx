@@ -1224,19 +1224,17 @@ export const option = new AkanOption<ModulesOptions>()
                 en: (
                   <span>
                     A native app's page loads from <code>app://localhost</code> (iOS, macOS, Linux) or{" "}
-                    <code>https://app.localhost</code> (Android, Windows), so it starts without an id. At its first{" "}
-                    <code>window.onerror</code> or unhandled rejection, which covers React's uncaught and recoverable
-                    errors and a failed native plugin call, it asks <code>GET /_akan/client-report</code> for one. The
-                    ask counts against <code>perAddress</code> and is drawn against <code>sampleRate</code>.
+                    <code>https://app.localhost</code> (Android, Windows), so it starts without an id. At the first of
+                    those errors, or a failed native plugin call, it asks <code>GET /_akan/client-report</code> for one.
+                    The ask counts against <code>perAddress</code> and is drawn against <code>sampleRate</code>.
                   </span>
                 ),
                 ko: (
                   <span>
                     네이티브 앱의 페이지는 <code>app://localhost</code>(iOS, macOS, Linux)나{" "}
-                    <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. React의
-                    uncaught·recoverable 에러와 실패한 네이티브 plugin 호출을 포함해 첫 <code>window.onerror</code>나
-                    처리되지 않은 rejection이 나면 <code>GET /_akan/client-report</code>로 id를 요청합니다. 이 요청은{" "}
-                    <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
+                    <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. 위의
+                    에러나 네이티브 plugin 호출 실패가 처음 나면 <code>GET /_akan/client-report</code>로 id를
+                    요청합니다. 이 요청은 <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
                   </span>
                 ),
               })}

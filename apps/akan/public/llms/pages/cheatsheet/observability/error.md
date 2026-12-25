@@ -372,7 +372,7 @@ With `setClientReport`, each sampled page view sends its React root's uncaught, 
 
 The server takes a report only with a signed id it gave that page, good for 30 to 60 minutes. A page that sends an older one is given the next, and sends the report again with it.
 
-A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https://app.localhost` (Android, Windows), so it starts without an id. At its first `window.onerror` or unhandled rejection, which covers React's uncaught and recoverable errors and a failed native plugin call, it asks `GET /_akan/client-report` for one. The ask counts against `perAddress` and is drawn against `sampleRate`.
+A native app's page loads from `app://localhost` (iOS, macOS, Linux) or `https://app.localhost` (Android, Windows), so it starts without an id. At the first of those errors, or a failed native plugin call, it asks `GET /_akan/client-report` for one. The ask counts against `perAddress` and is drawn against `sampleRate`.
 
 - sampleRate (number, default 1): The share of page views, from 0 to 1, that send their errors, drawn from each page view's request id.
 
