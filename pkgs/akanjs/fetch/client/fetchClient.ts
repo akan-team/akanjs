@@ -48,7 +48,14 @@ import { InflightQueries } from "./inflightQueries";
 import type { LiveSubscribePolicy } from "./liveReads";
 import { ModelRuntimes } from "./modelRuntimes";
 import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
-import { deepCopy, forwardedVisitorHeaders, makeRequestQueryCacheKey, originFromEnv, sameOrigin } from "./requestScope";
+import {
+  deepCopy,
+  forwardedVisitorHeaders,
+  makeRequestQueryCacheKey,
+  namesCaller,
+  originFromEnv,
+  sameOrigin,
+} from "./requestScope";
 import { roomHandlersOf } from "./roomHandlers";
 import {
   helpersOf,
@@ -264,7 +271,7 @@ export class FetchClient {
     clientIp?: string | null;
     /** Over this client's own: reconnect backoff, upgrade headers and TLS, and state, revocation and error hooks. */
     ws?: WsClientOptions;
-    /** This client's unless given; every call's unless it names one. A mutation retries under one Idempotency-Key. */
+    /** This client's unless given; every call's unless it names one. A mutation retries only with a token or a session. */
     retry?: RetryPolicy | false;
   } = {}) {
     const instance = new FetchClient(origin ?? this.origin, {}, {}, this.ErrorCls);
@@ -417,12 +424,13 @@ export class FetchClient {
               crystalize: option?.crystalize ?? true,
             });
           const body = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
+          const headers = this.#makeRequestHeaders(option);
           const response = await this.http.send(endpoint.method ?? "POST", url, body, {
-            headers: this.#makeRequestHeaders(option),
+            headers,
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
             timeout: option?.timeout ?? endpoint.timeout,
             declaredTimeout: endpoint.timeout,
-            retry: option?.retry,
+            retry: namesCaller(headers, this.#ownOrigin(option)) ? option?.retry : false,
             idempotencyKey: option?.idempotencyKey,
           });
           return parseReturn(response, { crystalize: option?.crystalize ?? true });

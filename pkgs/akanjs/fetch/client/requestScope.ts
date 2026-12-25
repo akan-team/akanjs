@@ -1,5 +1,6 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
-import { type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { SessionCookie } from "../sessionCookie";
 import { LiveReads } from "./liveReads";
 
 // A solo process has no gateway to answer a dead upstream with a 504, and a severed connection answers nothing at all.
@@ -34,6 +35,18 @@ export const normalizeOrigin = (origin: string) => {
 };
 export const sameOrigin = (a: string, b: string) => {
   return normalizeOrigin(a) === normalizeOrigin(b);
+};
+//? Whether the server can keep an Idempotency-Key for this call, which it does only for a caller it can name. A page
+//? whose session is an HttpOnly cookie sends no token, and holds the cookie's readable twin.
+export const namesCaller = ({ Authorization }: Record<string, string>, toOwnOrigin: boolean): boolean => {
+  if (Authorization) return true;
+  if (!toOwnOrigin || typeof document === "undefined") return false;
+  try {
+    return CookieJar.parse(document.cookie).has(SessionCookie.claimsKey());
+  } catch {
+    // A standalone client runs without Akan public env, so no cookie of its page is an Akan session.
+    return false;
+  }
 };
 export const makeWsUri = (origin: string) => {
   return `${origin.replace("http://", "ws://").replace("https://", "wss://")}${getWsPrefix()}`;
