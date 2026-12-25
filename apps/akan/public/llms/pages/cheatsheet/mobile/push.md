@@ -492,6 +492,8 @@ export class OrderService extends serve(db.order, ({ service }) => ({
 
 **It never throws.** A push is best effort: `push()` answers what it reached (`targetUserIds`, `tokenNum`, `successCount`, `prunedTokens`), and a failed send never fails the caller's own work.
 
+**The log says why.** One warning counts the failures of a batch by code, each with its first reason. `app/unsent` means Google never had the push: no connection, or a line that answered nobody for 15 seconds. `app/invalid-credential` means Google refused your service account.
+
 **A megaphone takes the same gate.** An admin notification of `type: "all"` goes to every active user, 500 at a time, through `accepts` like any other push.
 
 What push() takes
