@@ -1649,7 +1649,7 @@ export type SignalContractErrorCode = "bytesThroughAny" | "invalidStream" | "noH
 export declare class SignalDeclarationError extends AkanError<SignalDeclarationErrorCode> {
 }
 
-export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
+export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidConcurrency" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
 
 /** @internal */
 export declare class SignalFailure {
@@ -1685,6 +1685,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     path?: string;
     serverMode?: "all" | "batch" | "federation";
     timeout?: number;
+    concurrency?: number;
     onFailed?: (this: any, job: AkanJob, error: unknown) => Promise<void> | void;
     partial?: _Key[] | readonly _Key[];
     cache?: number;

@@ -119,6 +119,8 @@ export class ReportInternal extends internal(srv.report, ({ process }) => ({
 
 **`process(Boolean)` types the return value of `exec`,** here `true`.
 
+**A server runs one job of a name at a time.** `process(Boolean, { concurrency: 5 })` runs five at once on each server, for jobs that mostly wait. Only at `1`, on one server, do they run in order.
+
 **Give the work a deadline.** A worker runs one job of a name at a time, so one that hangs holds up the rest. `process(Boolean, { timeout: 600_000 })` fails it after ten minutes. The handler is not stopped, so a retry can run beside it.
 
 The work itself lives in a service method:
