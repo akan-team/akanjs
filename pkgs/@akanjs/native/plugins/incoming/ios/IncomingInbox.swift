@@ -47,6 +47,18 @@ struct IncomingInbox {
         self.init(root: container.appendingPathComponent(Self.folder, isDirectory: true))
     }
 
+    /// The app's own, which an app that only opens files keeps in its own container. An app that has the App Group since
+    /// a later version takes along what waits there.
+    static func ofApp(opensFiles: Bool) -> IncomingInbox? {
+        let own = URL.applicationSupportDirectory.appendingPathComponent(folder, isDirectory: true)
+        guard let shared = IncomingInbox() else { return opensFiles ? IncomingInbox(root: own) : nil }
+        for item in (try? FileManager.default.contentsOfDirectory(at: own, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.moveItem(at: item, to: shared.root.appendingPathComponent(item.lastPathComponent))
+        }
+        try? FileManager.default.removeItem(at: own)
+        return shared
+    }
+
     init(root: URL) {
         self.root = root
         try? files.createDirectory(at: root, withIntermediateDirectories: true)
@@ -111,6 +123,47 @@ struct IncomingInbox {
             let at = read(folder).map { Date(timeIntervalSince1970: $0.at / 1000) } ?? changed(folder)
             if now.timeIntervalSince(at) > Self.keptFor { try? files.removeItem(at: folder) }
         }
+    }
+
+    /// Takes in a file the system opened the app with, as `mime`; nil: the app takes none like it.
+    func open(_ url: URL, as mime: String?) throws {
+        let id = UUID().uuidString.lowercased()
+        let folder = root.appendingPathComponent(Self.tmp + id, isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = url.lastPathComponent
+        var item: [String: Any] = ["v": 1, "kind": "open", "at": Date().timeIntervalSince1970 * 1000, "files": [], "skipped": []]
+        if let mime {
+            let ending = url.pathExtension.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8)
+            let file = ending.isEmpty ? "0" : "0.\(ending)"
+            if (try? take(url, to: folder.appendingPathComponent(file))) != nil {
+                item["files"] = [["file": file, "name": name, "mime": mime]]
+            } else {
+                item["skipped"] = [["name": name, "reason": "unreadable"]]
+            }
+        } else {
+            if Self.isHandedOver(url) { try? files.removeItem(at: url) }
+            item["skipped"] = [["name": name, "reason": "type"]]
+        }
+        try add(folder, id: id, item: item)
+    }
+
+    //? iOS copies a file for the app into its Documents/Inbox, which only the app empties. An app that asks for files in
+    //? place gets the sender's own, readable between these two calls.
+    private func take(_ url: URL, to target: URL) throws {
+        if Self.isHandedOver(url) { return try files.moveItem(at: url, to: target) }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var refused: NSError?
+        var failure: (any Error)?
+        NSFileCoordinator().coordinate(readingItemAt: url, error: &refused) { readable in
+            do { try files.copyItem(at: readable, to: target) } catch { failure = error }
+        }
+        if let error = failure ?? refused { throw error }
+    }
+
+    private static func isHandedOver(_ url: URL) -> Bool {
+        let handed = URL.documentsDirectory.appendingPathComponent("Inbox", isDirectory: true).resolvingSymlinksInPath().path + "/"
+        return url.resolvingSymlinksInPath().path.hasPrefix(handed)
     }
 
     /// Moves a finished tmp- folder in, for whoever is signed in.

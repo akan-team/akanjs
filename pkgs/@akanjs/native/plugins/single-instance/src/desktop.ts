@@ -25,8 +25,8 @@ export function createDesktopSingleInstance(
       `[akan-native] single-instance: a second launch handed over to this one (${message.args.length} arguments)`,
     );
     bringToFront(ctx).catch((error) => console.error("[akan-native] single-instance: cannot focus the window", error));
-    // Windows and Linux open a deep link by starting the app again (D6): it arrives here.
-    ctx.openLinks(message.args);
+    // Windows and Linux open a deep link or a file by starting the app again (D6): it arrives here.
+    ctx.openLinks(message.args, message.cwd);
     messages.emit(message, true);
   };
 

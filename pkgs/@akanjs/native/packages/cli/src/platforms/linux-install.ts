@@ -25,6 +25,8 @@
 import { chmodSync, cpSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { INSTALLED_MARKER } from "../../../desktop/src/deeplinks.ts";
+import { entryMimeTypes } from "../../../desktop/src/fileTypes.ts";
+import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { CliError, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
@@ -35,8 +37,8 @@ export interface LinuxInstallInput {
   name: string;
   fileName: string;
   version: string;
-  /** deepLinks.schemes: the launcher entry's x-scheme-handler MIME types. */
-  schemes: string[];
+  /** The launcher entry's MimeType: the link schemes and the file types that open the app. */
+  mimeTypes: string;
 }
 
 /** A POSIX sh single-quoted word: nothing in it expands, and a quote ends the word, is escaped, and starts it again. */
@@ -96,7 +98,7 @@ APP_NAME=${shellQuote(input.name)}
 ENTRY_NAME=${shellQuote(entryValue(input.name))}
 FILE_NAME=${shellQuote(input.fileName)}
 VERSION=${shellQuote(input.version)}
-MIME_TYPES=${shellQuote(input.schemes.map((scheme) => `x-scheme-handler/${scheme};`).join(""))}
+MIME_TYPES=${shellQuote(input.mimeTypes)}
 ${COMMON}`;
 }
 
@@ -339,6 +341,12 @@ if [ "$FOUND" = 1 ]; then
   # An entry that stays is another copy's (an AppImage of the app), and so are its icon and the defaults naming it.
   if [ ! -e "$ENTRY" ]; then
     rm -f "$ICON"
+    if [ -f "$DATA_HOME/mime/packages/$APP_ID.xml" ]; then
+      rm -f "$DATA_HOME/mime/packages/$APP_ID.xml"
+      if command -v update-mime-database > /dev/null 2>&1; then
+        update-mime-database "$DATA_HOME/mime" > /dev/null 2>&1 || :
+      fi
+    fi
     if [ -f "$LIST" ] && grep -q -F "$APP_ID.desktop" "$LIST"; then
       DESKTOP_FILE="$APP_ID.desktop" awk '{
         at = index($0, "=")
@@ -388,13 +396,13 @@ export const uninstallScript = (input: LinuxInstallInput): string => `${head(inp
 
 /** Writes the tar.gz beside the app folder and answers its path. */
 export async function buildLinuxInstaller(ctx: BuildContext, folder: string): Promise<string> {
-  const { app, deepLinks } = ctx.project.config;
+  const { app, deepLinks, incoming } = ctx.project.config;
   const input = {
     id: app.id,
     name: app.name,
     fileName: app.fileName,
     version: app.version,
-    schemes: deepLinks.schemes,
+    mimeTypes: entryMimeTypes(deepLinks.schemes, documentTypes(incoming?.documents)),
   };
   const top = `${app.fileName}-${app.version}-${targetArch(ctx)}`;
   const gen = join(ctx.outDir, "gen");

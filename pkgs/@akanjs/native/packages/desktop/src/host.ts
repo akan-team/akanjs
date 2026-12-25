@@ -10,6 +10,7 @@
 import { JSCallback } from "bun:ffi";
 import { readFileSync, watch } from "node:fs";
 import { join } from "node:path";
+import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
@@ -18,6 +19,7 @@ import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.t
 import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
 import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
+import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
 import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
@@ -114,6 +116,7 @@ export function createShellCalls(send: (id: number, json: string) => void, deadl
 interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
+  fileTypes?: FileType[];
   externalSchemes?: string[];
   recovery?: "errorPage" | "reload";
   devServer?: string;
@@ -550,8 +553,10 @@ export function startHost(plugins: DesktopPlugin[]): void {
   const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
   const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
   // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
-  const openLinks = (args: readonly string[]) => {
-    const urls = linkArguments(args, deepLinkSchemes);
+  const fileTypes = shellConfig.fileTypes ?? [];
+  const openLinks = (args: readonly string[], cwd = process.cwd()) => {
+    const links = linkArguments(args, deepLinkSchemes);
+    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
     if (urls.length) onEvent({ type: "opened", urls });
   };
   const lifecycle = createLifecycle({
@@ -608,6 +613,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       ),
       shell,
       deepLinkSchemes,
+      fileTypes,
       externalSchemes: shellConfig.externalSchemes ?? [],
       openLinks,
       onNativeEvent: onNativeEventOf(nativeListeners),
@@ -651,12 +657,12 @@ export function startHost(plugins: DesktopPlugin[]): void {
       const env = typeof launch.exit === "number" ? undefined : await startServer();
       self.postMessage({ type: "ready", ...launch, ...(env ? { env } : {}) });
       if (typeof launch.exit === "number") return;
-      // A cold start by deep link (Windows, Linux); the app plugin keeps it for the page (C2).
+      // A cold start by deep link or file (Windows, Linux); the app or incoming plugin keeps it for the page (C2).
       openLinks(process.argv.slice(2));
       const links = boot.app.packagedAs
         ? claimForPackage(boot.app.id, deepLinkSchemes)
-        : registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png") });
-      links.catch((error) => console.warn("[akan-native] cannot register the deep link schemes", error));
+        : registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png"), types: fileTypes });
+      links.catch((error) => console.warn("[akan-native] cannot register the deep link schemes and file types", error));
     })
     .catch((error: unknown) => console.error("[akan-native] the launch phase failed", error));
 }

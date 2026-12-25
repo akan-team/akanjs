@@ -44,6 +44,8 @@ export interface InstallerInput {
   space: { install: number; unpack: number };
   /** deepLinks.schemes: the uninstaller removes those the app registered for its own executable. */
   schemes: string[];
+  /** The registry's names of the app's file types (packages/desktop/src/fileTypes.ts), removed in the same way. */
+  progIds: string[];
   icon?: string;
   /** desktop.publisher: the Publisher Apps & features lists, and the setup program's company name. */
   publisher?: string;
@@ -70,12 +72,12 @@ const removal = (entries: InstallerInput["entries"]) =>
 const moveIn = (entries: InstallerInput["entries"]) =>
   entries.map(({ name }) => `      Rename "$INSTDIR.setup-new\\${nsis(name)}" "$INSTDIR\\${nsis(name)}"`).join("\n");
 
-const unlink = (schemes: string[]) =>
-  schemes
+const unlink = (classes: string[]) =>
+  classes
     .map(
-      (scheme) => `  ReadRegStr $0 HKCU "Software\\Classes\\${scheme}\\shell\\open\\command" ""
+      (name) => `  ReadRegStr $0 HKCU "Software\\Classes\\${name}\\shell\\open\\command" ""
   \${If} $0 == '"$INSTDIR\\\${EXE}" "%1"'
-    DeleteRegKey HKCU "Software\\Classes\\${scheme}"
+    DeleteRegKey HKCU "Software\\Classes\\${name}"
   \${EndIf}
 `,
     )
@@ -502,7 +504,7 @@ Section "Uninstall"
   DeleteRegValue HKCU "\${RUN_KEY}" "\${APP_ID}"
   DeleteRegValue HKCU "\${STARTUP_APPROVED_KEY}" "\${APP_ID}"
   DeleteRegValue HKCU "\${RUN_ONCE_KEY}" "akan-native-update \${APP_ID}"
-${unlink(input.schemes)}  DeleteRegKey HKCU "\${AUMID_KEY}"
+${unlink([...input.schemes, ...input.progIds])}  DeleteRegKey HKCU "\${AUMID_KEY}"
   Delete "$LOCALAPPDATA\\\${APP_ID}\\notification-icon.png"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates"
   !insertmacro RemoveTree "$LOCALAPPDATA\\\${APP_ID}\\akan-native-updates-debug"

@@ -29,6 +29,7 @@ const input = {
   ],
   space: { install: 150 * MIB + 1, unpack: 160 * MIB },
   schemes: ["board", "board-dev"],
+  progIds: ["Akan.0123456789abcdef.board"],
   icon: "C:\\build\\gen\\app.ico",
   webview2Setup: "C:\\cache\\MicrosoftEdgeWebview2Setup.exe",
   stopScript: "C:\\build\\gen\\stop-app.ps1",
@@ -140,16 +141,16 @@ describe("the Windows installer script", () => {
     expect(uninstall).not.toContain('RemoveTree "$LOCALAPPDATA\\${APP_ID}"\n');
   });
 
-  test("uninstalls the deep link schemes that still open this app, and its notification registration", () => {
-    for (const scheme of input.schemes) {
+  test("uninstalls the deep link schemes and file types that still open this app, and its notification registration", () => {
+    for (const name of [...input.schemes, ...input.progIds]) {
       expect(uninstall).toContain(
-        `ReadRegStr $0 HKCU "Software\\Classes\\${scheme}\\shell\\open\\command" ""\n  \${If} $0 == '"$INSTDIR\\\${EXE}" "%1"'\n    DeleteRegKey HKCU "Software\\Classes\\${scheme}"\n  \${EndIf}`,
+        `ReadRegStr $0 HKCU "Software\\Classes\\${name}\\shell\\open\\command" ""\n  \${If} $0 == '"$INSTDIR\\\${EXE}" "%1"'\n    DeleteRegKey HKCU "Software\\Classes\\${name}"\n  \${EndIf}`,
       );
     }
     expect(script).toContain('!define AUMID_KEY "Software\\Classes\\AppUserModelId\\com.example.board"');
     expect(uninstall).toContain('DeleteRegKey HKCU "${AUMID_KEY}"');
     expect(uninstall).toContain('Delete "$LOCALAPPDATA\\${APP_ID}\\notification-icon.png"');
-    const plain = installerScript({ ...input, schemes: [] });
+    const plain = installerScript({ ...input, schemes: [], progIds: [] });
     expect(plain).not.toContain("shell\\open\\command");
     expect(plain).toContain('"akan-native-update ${APP_ID}"\n  DeleteRegKey HKCU "${AUMID_KEY}"');
   });

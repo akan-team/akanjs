@@ -5,7 +5,7 @@
   "events": ["changed"],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": null,
+  "desktop": "./src/desktop.ts",
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "IncomingPlugin",

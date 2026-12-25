@@ -9,12 +9,14 @@ import com.akanjs.runtime.AkanNativeVoidReply
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * ACTION_SEND and ACTION_SEND_MULTIPLE reach the activity: as its first intent, or through onNewIntent while the app
- * runs (singleTask). The address of a shared file is readable only for a while, so it is copied at once.
+ * ACTION_SEND, ACTION_SEND_MULTIPLE and, for a file opened with the app, ACTION_VIEW reach the activity: as its first
+ * intent, or through onNewIntent while the app runs (singleTask). The address of a file is readable only for a while, so
+ * it is copied at once.
  */
 class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPluginSpec {
     private val inbox = IncomingInbox.of(context.activity)
     private val rules = ShareRules.of(context.activity)
+    private val types = OpenedTypes.of(context.activity)
     private val served = ConcurrentHashMap<String, String>()
     private val events = IncomingEvents(context)
     private val changed: () -> Unit = { events.changed(IncomingChangedEvent()) }
@@ -34,14 +36,14 @@ class IncomingPlugin(private val context: AkanNativePluginContext) : IncomingPlu
     override fun onNewIntent(intent: Intent) = take(intent)
 
     private fun take(intent: Intent) {
-        if (rules == null || context.isReplay(intent)) return
+        if (context.isReplay(intent)) return
         val share = try {
-            IncomingShare.of(intent, rules)
+            rules?.let { IncomingShare.of(intent, it) } ?: types?.let { IncomingShare.opened(intent, it) }
         } catch (e: RuntimeException) { // an extra of a class this app does not have
             Log.w("AkanNative", "incoming: a share is unreadable", e)
             null
         }
-        if (share != null) inbox.receive(share, rules)
+        if (share != null) inbox.receive(share)
     }
 
     override fun list(reply: AkanNativeReply<IncomingList>) = answer(reply) {

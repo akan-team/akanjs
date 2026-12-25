@@ -18,6 +18,12 @@ for c in cases("texts") {
 }
 for c in cases("types") { check("type \(c)", SharedText.takesType(c["accepts"] as! [String], c["mime"] as! String), c["taken"] as! Bool) }
 
+let kinds = [(mime: "application/vnd.example.board", extensions: ["board"]), (mime: "image/*", extensions: ["png", "jpg"])]
+for c in cases("opened") {
+    let type = SharedText.openedType(kinds, name: c["name"] as! String, reported: c["reported"] as! String)
+    check("opened \(c["name"]!) as \(c["reported"]!)", type, c["type"] as? String)
+}
+
 let all = AkanShareRules(["text": true, "links": true, "files": ["image/*"], "maxFiles": 3])
 let links = AkanShareRules(["links": true])
 let words = AkanShareRules(["text": true])
@@ -166,6 +172,17 @@ while try FileManager.default.contentsOfDirectory(atPath: home.path).allSatisfy(
 intake.cancel()
 check("a closed sheet", { if case .failure(is CancellationError) = $0 { true } else { false } }(await copying.result), true)
 check("leaves nothing", [ids().joined(), "\(try FileManager.default.contentsOfDirectory(atPath: home.path).filter { $0.hasPrefix(IncomingInbox.tmp) }.count)"], ["", "0"])
+
+let board = desk.appendingPathComponent("Plan.board")
+try Data("plan".utf8).write(to: board)
+try inbox.open(board, as: "application/vnd.example.board")
+check("an opened file is an item of its own kind", inbox.list().map(\.kind), ["open"])
+check("copied, with its name", try newest(), ["-", "-", "-", "Plan.board application/vnd.example.board 0.board plan"])
+check("the sender's stays", FileManager.default.fileExists(atPath: board.path), true)
+try inbox.open(desk.appendingPathComponent("gone.board"), as: "application/vnd.example.board")
+check("one that cannot be read is named", try newest(), ["-", "-", "-", "gone.board: unreadable"])
+try inbox.open(board, as: nil)
+check("and one the app takes none of", try newest(), ["-", "-", "-", "Plan.board: type"])
 
 try FileManager.default.removeItem(at: home)
 

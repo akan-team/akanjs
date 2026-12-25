@@ -89,6 +89,7 @@ export class NativeConfig {
         widgets: !!(target.widgets?.kinds?.length || target.widgets?.controls?.length),
         liveActivities: !!target.widgets?.liveActivities,
         incoming: !!target.incoming,
+        documents: !!target.incoming?.documents?.length,
       },
       granted.plugins,
       [...background.plugins, ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
@@ -155,7 +156,14 @@ export class NativeConfig {
         : {}),
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
-      ...(target.incoming ? { incoming: { share: target.incoming.share } } : {}),
+      ...(target.incoming
+        ? {
+            incoming: NativeConfig.#compact<NonNullable<AkanNativeConfig["incoming"]>>({
+              share: target.incoming.share,
+              documents: target.incoming.documents,
+            }),
+          }
+        : {}),
       ...(target.appGroup ? { appGroup: target.appGroup } : {}),
       ...(updates ? { updates } : {}),
       ...(pushAndroid

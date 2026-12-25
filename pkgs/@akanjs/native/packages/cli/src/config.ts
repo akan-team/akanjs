@@ -422,8 +422,8 @@ export interface AkanNativeConfig {
   widgets?: WidgetsConfig;
   /**
    * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
-   * Android and iOS so far. An iOS device build needs the App Group on the App IDs of the app and of
-   * "<bundle id>.share", and a profile for each.
+   * `share` counts on Android and iOS: an iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each. `documents` count on every platform.
    */
   incoming?: IncomingConfig;
   /**
@@ -489,6 +489,19 @@ export interface WidgetsConfig {
 export interface IncomingConfig {
   /** Puts the app into the share sheet for what is named here. */
   share?: IncomingShareConfig;
+  /** Files a person opens with the app: by a double click, from "open with", or from another app. */
+  documents?: IncomingDocumentConfig[];
+}
+
+export interface IncomingDocumentConfig {
+  /** What the system calls such a file, e.g. "Board". */
+  name: string;
+  /** A MIME type in lower case; a viewer may name a family (`image/*`). */
+  mime: string;
+  /** Lower case, without the dot. Needed for a type of the app's own and for one with no usual ending. */
+  extensions?: string[];
+  /** `owner`: the app makes these files, so the systems learn the type from it. Default `viewer`. */
+  role?: "owner" | "viewer";
 }
 
 export interface IncomingShareConfig {

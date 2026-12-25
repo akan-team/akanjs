@@ -13,7 +13,8 @@ const board = {
   version: "1.2.0",
   build: 7,
   arch: "x64" as const,
-  schemes: ["board"],
+  opens: true,
+  brings: false,
   size: 5_000_000,
 };
 const roots: string[] = [];
@@ -37,10 +38,11 @@ describe("a Debian package", () => {
         "",
       ].join("\n"),
     );
-    const plain = debControl({ ...board, name: "Board\nEssential: yes", schemes: [], arch: "arm64" });
+    const plain = debControl({ ...board, name: "Board\nEssential: yes", opens: false, arch: "arm64" });
     expect(plain).toContain("\nArchitecture: arm64\nMaintainer: Board Essential: yes\n");
     expect(plain).toContain("\nDepends: libc6, libgtk-3-0, libwebkit2gtk-4.1-0 (>= 2.40)\n");
     expect(plain).not.toContain("\nEssential");
+    expect(debControl({ ...board, brings: true })).toContain(", desktop-file-utils, shared-mime-info\n");
   });
 
   test("is named by the app id, in the letters a package name may have", () => {

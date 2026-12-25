@@ -41,9 +41,8 @@ export function writePluginResources({ res, kotlin, dev, config, plugins }: Plug
   const has = (id: string) => plugins.some(({ plugin }) => plugin.manifest.id === id);
   const kinds = config.widgets?.kinds ?? [];
   const activities = config.widgets?.liveActivities?.kinds ?? [];
-  const incoming = androidIncoming(has("incoming") ? config.incoming?.share : undefined);
-  if (config.incoming?.share && !has("incoming"))
-    log.warn("incoming.share is set, but the incoming plugin is not in plugins");
+  const incoming = androidIncoming(has("incoming") ? config.incoming : undefined);
+  if (config.incoming && !has("incoming")) log.warn("incoming is set, but the incoming plugin is not in plugins");
   return {
     application: [
       ...(kinds.length && has("widget") ? writeAndroidWidgets(res, kotlin, kinds) : []),

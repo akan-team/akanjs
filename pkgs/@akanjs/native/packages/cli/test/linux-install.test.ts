@@ -36,8 +36,9 @@ const board: LinuxInstallInput = {
   name: "Board",
   fileName: "board",
   version: "1.2.0",
-  schemes: ["board", "board-dev"],
+  mimeTypes: "x-scheme-handler/board;x-scheme-handler/board-dev;",
 };
+const schemes = ["board", "board-dev"];
 const hostile: LinuxInstallInput = { ...board, name: "O'Brien $(rm -rf ~)" };
 
 /** The lines after the assignments: the part of a script no config value reaches. */
@@ -61,8 +62,8 @@ describe("the Linux install scripts", () => {
         "fail() {",
       ].join("\n"),
     );
-    expect(installScript({ ...board, schemes: [] })).toContain("\nMIME_TYPES=''\n");
-    const other = { id: "org.other.app", name: "Other", fileName: "other", version: "9.9.9", schemes: [] };
+    expect(installScript({ ...board, mimeTypes: "" })).toContain("\nMIME_TYPES=''\n");
+    const other = { id: "org.other.app", name: "Other", fileName: "other", version: "9.9.9", mimeTypes: "" };
     expect(body(installScript(other))).toBe(body(installScript(board)));
     expect(body(uninstallScript(other))).toBe(body(uninstallScript(board)));
     expect(body(installScript(board))).not.toContain("board");
@@ -128,7 +129,7 @@ async function unpacked(says: string, input: LinuxInstallInput = board): Promise
   const ctx = {
     outDir,
     arch: "x64",
-    project: { config: { app: input, deepLinks: { schemes: input.schemes } } },
+    project: { config: { app: input, deepLinks: { schemes } } },
   } as unknown as BuildContext;
   const archive = await withLogSink(undefined, () => buildLinuxInstaller(ctx, fakeApp(outDir, says)));
   expect(archive).toBe(join(outDir, `board-${input.version}-x64.tar.gz`));
@@ -236,7 +237,7 @@ for (const shell of tar ? shells : []) {
       expect(readFileSync(user.entry, "utf8")).toBe(entry);
 
       const runs: string[][] = [];
-      await registerDeepLinks(board, board.schemes, {
+      await registerDeepLinks(board, schemes, {
         platform: "linux",
         exe: join(user.app, "board"),
         env: {},
@@ -260,6 +261,9 @@ for (const shell of tar ? shells : []) {
       mkdirSync(join(user.data, board.id, "akan-native-updates"), { recursive: true });
       writeFileSync(join(user.data, board.id, "akan-native-updates", "state.json"), "{}");
       writeFileSync(join(user.data, board.id, "preferences.json"), "{}");
+      const types = join(user.data, "mime", "packages", `${board.id}.xml`);
+      mkdirSync(join(types, ".."), { recursive: true });
+      writeFileSync(types, "<mime-info/>");
 
       const upgraded = runScript(
         shell,
@@ -288,7 +292,7 @@ for (const shell of tar ? shells : []) {
         out: `Board is uninstalled from ${user.parent}. Its data stays in ${join(user.data, board.id)} and ${join(user.cache, board.id)} (--purge removes it too).\n`,
         err: "",
       });
-      for (const gone of [user.parent, user.entry, user.icon]) expect(existsSync(gone)).toBe(false);
+      for (const gone of [user.parent, user.entry, user.icon, types]) expect(existsSync(gone)).toBe(false);
       expect(lstatSync(user.bin, { throwIfNoEntry: false })).toBeUndefined();
       expect(readFileSync(user.list, "utf8")).toBe(
         "[Added Associations]\nx-scheme-handler/board=other.desktop;\n\n[Default Applications]\ntext/html=firefox.desktop;\n",
@@ -313,7 +317,7 @@ for (const shell of tar ? shells : []) {
       expect(entry).toContain("\nName=O'Brien $(rm -rf ~)\n");
       expect(entry).toContain('/apps/we\\\\"i\\\\`r\\\\$d %%y\\\\\\\\z/board/board" %u\n');
       expect(readlinkSync(user.bin)).toBe(join(parent, "board", "board"));
-      await registerDeepLinks(hostile, hostile.schemes, {
+      await registerDeepLinks(hostile, schemes, {
         platform: "linux",
         exe: join(parent, "board", "board"),
         env: user.env,

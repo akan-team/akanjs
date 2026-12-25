@@ -53,14 +53,14 @@ internal class IncomingInbox private constructor(private val context: Context) {
 
     fun onDisk(work: () -> Unit) = disk.execute(work)
 
-    fun receive(share: IncomingShare, rules: ShareRules) {
+    fun receive(share: IncomingShare) {
         val id = UUID.randomUUID().toString()
         synchronized(this) { arriving[id] = Arrival(signedIn()) }
         changed()
         copies.execute {
             val tmp = File(root, "$TMP$id")
             try {
-                store(id, tmp, share, rules)
+                store(id, tmp, share)
             } catch (e: Exception) {
                 Log.e(TAG, "incoming: a share could not be stored", e)
                 tmp.deleteRecursively()
@@ -139,16 +139,16 @@ internal class IncomingInbox private constructor(private val context: Context) {
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
-    private fun store(id: String, tmp: File, share: IncomingShare, rules: ShareRules) {
+    private fun store(id: String, tmp: File, share: IncomingShare) {
         tmp.mkdirs()
         val files = JSONArray()
         val skipped = ArrayList(share.skipped)
         for (uri in share.uris) {
             val name = nameOf(uri)
-            val reason = if (files.length() >= rules.maxFiles) "count" else copy(uri, name, share.type, rules, tmp, files)
+            val reason = if (files.length() >= share.maxFiles) "count" else copy(uri, name, share, tmp, files)
             if (reason != null) skipped.add(Skipped(name, reason))
         }
-        val item = JSONObject().put("v", 1).put("kind", "share").put("at", System.currentTimeMillis())
+        val item = JSONObject().put("v", 1).put("kind", share.kind).put("at", System.currentTimeMillis())
             .put("title", share.title).put("text", share.text).put("url", share.url).put("files", files)
             .put("skipped", JSONArray(skipped.map { JSONObject().put("name", it.name).put("reason", it.reason) }))
         File(tmp, ITEM).writeText(item.toString())
@@ -161,13 +161,13 @@ internal class IncomingInbox private constructor(private val context: Context) {
     }
 
     /** Copies one file into [folder] and adds it to [files], or tells why not. */
-    private fun copy(uri: Uri, name: String, hint: String?, rules: ShareRules, folder: File, files: JSONArray): String? {
+    private fun copy(uri: Uri, name: String, share: IncomingShare, folder: File, files: JSONArray): String? {
         if (!isForeign(uri)) return "unreadable"
         try {
             val resolver = context.contentResolver
-            val reported = resolver.getType(uri) ?: hint?.takeIf { '*' !in it } ?: mimeOf(name) ?: "application/octet-stream"
-            val mime = if (reported == "text/comma-separated-values") "text/csv" else reported // Android's old name for CSV
-            if (!SharedText.takesType(rules.files, mime)) return "type"
+            val reported = resolver.getType(uri) ?: share.type?.takeIf { '*' !in it } ?: mimeOf(name) ?: "application/octet-stream"
+            val known = if (reported == "text/comma-separated-values") "text/csv" else reported // Android's old name for CSV
+            val mime = share.typeOf(name, known) ?: return "type"
             val ext = name.substringAfterLast('.', "").filter { it.isLetterOrDigit() && it.code < 128 }.take(8)
                 .ifEmpty { MimeTypeMap.getSingleton().getExtensionFromMimeType(mime) ?: "" }
             val target = File(folder, "${files.length()}" + if (ext.isEmpty()) "" else ".$ext")
