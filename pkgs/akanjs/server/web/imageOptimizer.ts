@@ -19,6 +19,7 @@ import { resolveStaticPath } from "../staticPath";
 import { isAnimatedImage } from "./animatedImage";
 import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
+import { imageTypeOf } from "./imageTypeOf";
 
 export interface ImageOptimizerOptions {
   publicDir: string;
@@ -63,7 +64,6 @@ export class ImageOptimizer {
   //? In every entry's file name: an akanjs that wrote the bare bytes may share the folder and must not read these.
   static readonly #entryFormat = "v2";
   static readonly #svg = "image/svg+xml";
-  static readonly #jpeg = "image/jpeg";
   static readonly #png = "image/png";
   static readonly #webp = "image/webp";
   static readonly #gif = "image/gif";
@@ -295,7 +295,7 @@ export class ImageOptimizer {
     const buffer = Buffer.from(await file.arrayBuffer());
     return {
       buffer,
-      contentType: file.type || ImageOptimizer.#detectContentType(buffer) || "application/octet-stream",
+      contentType: file.type || imageTypeOf(buffer) || "application/octet-stream",
       // By content, not mtime: a rebuilt image ships the same file under a new mtime.
       upstreamTag: ImageOptimizer.#hashBuffer(buffer),
     };
@@ -322,8 +322,7 @@ export class ImageOptimizer {
         const buffer = await ImageOptimizer.#readResponseBuffer(res, this.#config.maxRemoteBytes);
         return {
           buffer,
-          contentType:
-            res.headers.get("content-type")?.split(";")[0]?.trim() || ImageOptimizer.#detectContentType(buffer) || "",
+          contentType: res.headers.get("content-type")?.split(";")[0]?.trim() || imageTypeOf(buffer) || "",
           cacheControl: res.headers.get("cache-control"),
           upstreamTag: res.headers.get("etag") ?? ImageOptimizer.#hashBuffer(buffer),
         };
@@ -369,7 +368,7 @@ export class ImageOptimizer {
   }
 
   async #getOptimizedImage(source: ImageSource, params: ParsedImageRequest): Promise<OptimizedImage> {
-    const inputType = ImageOptimizer.#detectContentType(source.buffer) || source.contentType;
+    const inputType = imageTypeOf(source.buffer) || source.contentType;
     if (!inputType.startsWith("image/") || inputType.includes(",")) {
       throw new ImageOptimizerError(400, "The requested resource is not a valid image");
     }
@@ -546,20 +545,6 @@ export class ImageOptimizer {
       chunks.push(value);
     }
     return Buffer.concat(chunks);
-  }
-
-  static #detectContentType(buffer: Buffer): string | null {
-    if (buffer.length < 12) return null;
-    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return ImageOptimizer.#jpeg;
-    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47)
-      return ImageOptimizer.#png;
-    if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) return ImageOptimizer.#gif;
-    if (buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP")
-      return ImageOptimizer.#webp;
-    if (buffer.toString("ascii", 4, 12).includes("ftypavif")) return ImageOptimizer.#avif;
-    const prefix = buffer.toString("utf8", 0, Math.min(buffer.length, 256)).trimStart().toLowerCase();
-    if (prefix.startsWith("<svg") || prefix.startsWith("<?xml")) return ImageOptimizer.#svg;
-    return null;
   }
 
   static #getMaxAge(cacheControl: string | null | undefined): number {
