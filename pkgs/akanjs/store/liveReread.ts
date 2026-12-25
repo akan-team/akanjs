@@ -18,6 +18,8 @@ export class LiveReread {
   readonly #target: LiveRereadTarget;
   readonly #left = new AbortController();
   #askedAt = 0;
+  /** How many the last event was told to, which a read that follows a slow one is spread over too. */
+  #viewers = 1;
   #movedAt = 0;
   #dueAt = 0;
   #attempts = 0;
@@ -38,9 +40,10 @@ export class LiveReread {
   /** `viewers` were told at once, so each waits up to ten milliseconds per viewer; one's own row does not wait. */
   ask({ viewers = 1, isOwn = false }: { viewers?: number; isOwn?: boolean } = {}) {
     this.#askedAt = Date.now();
+    if (!isOwn) this.#viewers = viewers;
     if (this.signal.aborted || this.#isReading) return;
     if (isOwn && !this.#target.isLoading()) void this.#read();
-    else if (!this.#letGo) this.#plan(viewers);
+    else if (!this.#letGo) this.#plan();
   }
 
   stop() {
@@ -48,10 +51,10 @@ export class LiveReread {
     this.#letGo?.();
   }
 
-  #plan(viewers: number) {
+  #plan() {
     if (Date.now() - this.#endedAt > 2 * this.#ceiling) this.#attempts = 0;
     this.#attempts += 1;
-    const crowdMs = Math.min(viewers * LiveReread.#msPerViewer, 60_000);
+    const crowdMs = Math.min(this.#viewers * LiveReread.#msPerViewer, 60_000);
     const policy = { min: Math.max(1_000, crowdMs), max: Math.max(5_000, crowdMs), jitter: 0.8 };
     this.#ceiling = Backoff.delay(this.#attempts, { ...policy, jitter: 0 });
     const waitMs = Backoff.delay(this.#attempts, policy);
@@ -107,6 +110,6 @@ export class LiveReread {
       this.#endedAt = Date.now();
     }
     const readAt = this.#target.readAt();
-    if (!this.signal.aborted && readAt >= startedAt && this.#askedAt > readAt) this.#plan(1);
+    if (!this.signal.aborted && readAt >= startedAt && this.#askedAt > readAt) this.#plan();
   }
 }

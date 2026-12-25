@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, mock, spyOn, test } from "bun:test";
 import { DataList, Int, SLICE_META } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
@@ -55,12 +55,24 @@ const sorts = {
   named: { name: 1 as const },
   oldest: { createdAt: 1 as const },
 };
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Moves the clock the test holds, and lets what became due finish. */
+const pass = async (ms: number) => void (await jest.advanceTimersByTimeAsync(ms));
 const firstWait = 200;
 const page = globalThis as { document?: unknown };
 
+let random: ReturnType<typeof spyOn<Math, "random">>;
+beforeEach(() => {
+  jest.useFakeTimers();
+  random = spyOn(Math, "random").mockReturnValue(1);
+});
+afterEach(() => {
+  random.mockRestore();
+  jest.useRealTimers();
+  Reflect.deleteProperty(page, "document");
+});
+
 const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } = {}) => {
-  const server = { rows: [...rows], hold: null as Promise<unknown> | null };
+  const server = { rows: [...rows], hold: null as Promise<unknown> | null, slowMs: 0, open: 0, mostOpen: 0, cut: 0 };
   let tell: (event: LiveEventPayload) => void = () => undefined;
   const inOrder = () => {
     const [[path, direction]] = Object.entries(sorts[sort as keyof typeof sorts]);
@@ -69,11 +81,18 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
   };
   const listOf = mock(async (_group: string, skip: number, take: number, _sort: string, option?: object) => {
     const answer = inOrder()
-      .slice(skip, skip + take)
+      .slice(skip, take ? skip + take : undefined)
       .map((row) => new RereadLight(row as never));
+    server.open += 1;
+    server.mostOpen = Math.max(server.mostOpen, server.open);
     await server.hold;
+    if (server.slowMs) await new Promise((resolve) => setTimeout(resolve, server.slowMs));
+    server.open -= 1;
     const { signal } = option as { signal: AbortSignal };
-    if (signal.aborted) throw signal.reason;
+    if (signal.aborted) {
+      server.cut += 1;
+      throw signal.reason;
+    }
     return answer;
   });
   const signals = () => listOf.mock.calls.map((call) => (call.at(-1) as { signal: AbortSignal }).signal);
@@ -105,7 +124,7 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
   const act = instance.do as unknown as { [key: string]: (...args: unknown[]) => Promise<void> };
   await act.initRereadItemInGroup("a", { sort, limit });
   if (watch) await act.watchLiveRereadItemInGroup(["a"]);
-  await sleep(2);
+  await pass(2);
   listOf.mockClear();
   const names = () =>
     [...((instance.get() as { [key: string]: unknown }).rereadItemListInGroup as DataList<Row>)].map(
@@ -119,26 +138,17 @@ const arrange = async (sort: string, rows: Row[], { limit = 20, watch = true } =
 };
 
 describe("a live list whose rows the page cannot place", () => {
-  let random: ReturnType<typeof spyOn<Math, "random">>;
-  beforeEach(() => {
-    random = spyOn(Math, "random").mockReturnValue(1);
-  });
-  afterEach(() => {
-    random.mockRestore();
-    Reflect.deleteProperty(page, "document");
-  });
-
   test("shows the new rows after one read for all of them", async () => {
     const { enter, listOf, names } = await arrange("named", [rowOf("Bread"), rowOf("Eggs")]);
     for (const name of ["Dates", "Apples", "Cheese"]) {
       enter(rowOf(name));
-      await sleep(10);
+      await pass(10);
     }
     expect(names()).toEqual(["Bread", "Eggs"]);
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(names()).toEqual(["Apples", "Bread", "Cheese", "Dates", "Eggs"]);
     expect(listOf).toHaveBeenCalledTimes(1);
-    await sleep(2 * firstWait);
+    await pass(2 * firstWait);
     expect(listOf).toHaveBeenCalledTimes(1);
   });
 
@@ -146,7 +156,7 @@ describe("a live list whose rows the page cannot place", () => {
     const { listOf, names, server, tell } = await arrange("latest", [rowOf("Bread")]);
     server.rows[0].name = "Rye bread";
     tell({ op: "invalidate", id: "" });
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(names()).toEqual(["Rye bread"]);
     expect(listOf).toHaveBeenCalledTimes(1);
   });
@@ -157,7 +167,7 @@ describe("a live list whose rows the page cannot place", () => {
     expect(names()).toEqual(["Eggs", "Bread"]);
     tell({ op: "update", id: server.rows[0].id, light: { ...server.rows[0], name: "Rye bread" } });
     expect(names()).toEqual(["Eggs", "Rye bread"]);
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(listOf).not.toHaveBeenCalled();
   });
 
@@ -170,15 +180,15 @@ describe("a live list whose rows the page cannot place", () => {
       tell({ op: "update", id: row.id, light: { ...row } });
     };
     rename("Eggs", "Flour");
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(listOf).not.toHaveBeenCalled();
     rename("Flour", "Apples");
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(names()).toEqual(["Apples", "Bread"]);
-    await sleep(2 * firstWait);
+    await pass(2 * firstWait);
     rename("Apples", "Cheese");
     expect(names()).toEqual(["Cheese", "Bread"]);
-    await sleep(2 * firstWait + 50);
+    await pass(2 * firstWait + 50);
     expect(names()).toEqual(["Bread", "Cheese"]);
     expect(listOf).toHaveBeenCalledTimes(2);
   });
@@ -189,11 +199,11 @@ describe("a live list whose rows the page cannot place", () => {
     const [row] = [rowOf("Apples")];
     tell({ op: "enter", id: row.id, light: row });
     await create;
-    await sleep(10);
+    await pass(10);
     expect(server.rows).toHaveLength(2);
     expect(names()).toEqual(["Apples", "Bread"]);
     tell({ op: "enter", id: row.id, light: row });
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(listOf).toHaveBeenCalledTimes(1);
     const { rereadItemInsightInGroup } = instance.get() as unknown as { [key: string]: { count: number } };
     expect(rereadItemInsightInGroup.count).toBe(2);
@@ -207,15 +217,33 @@ describe("a live list whose rows the page cannot place", () => {
     const { promise, resolve: release } = Promise.withResolvers<void>();
     server.hold = promise;
     enter(rowOf("Apples"));
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     const during = instance.get() as { [key: string]: unknown };
     expect(during.rereadItemListLoadingInGroup).toBe(true);
     expect(during.isRefreshingOfRereadItemInGroup).toBe(true);
     expect(names()).toEqual(["Bread", "Cheese", "Dates", "Eggs"]);
     release();
-    await sleep(5);
+    await pass(5);
     expect(names()).toEqual(["Apples", "Bread", "Cheese", "Dates"]);
     expect((instance.get() as { [key: string]: unknown }).hasMoreOfRereadItemInGroup).toBe(true);
+  });
+
+  test("reads one after another while events outrun a slow server, and ends on every row", async () => {
+    const { enter, listOf, names, server } = await arrange("named", [rowOf("Bread")], { limit: 0 });
+    server.slowMs = 8_000;
+    for (let at = 0; at < 120; at += 1) {
+      enter(rowOf(`Item ${String(at).padStart(3, "0")}`));
+      await pass(500);
+    }
+    expect(names().length).toBeGreaterThan(60);
+    expect(listOf.mock.calls.length).toBeLessThanOrEqual(Math.ceil(60_000 / server.slowMs));
+    expect(server.mostOpen).toBe(1);
+    await pass(60_000);
+    expect(names()).toHaveLength(121);
+    expect(server.cut).toBe(0);
+    const reads = listOf.mock.calls.length;
+    await pass(60_000);
+    expect(listOf).toHaveBeenCalledTimes(reads);
   });
 
   test("does not cut off the next rows being loaded", async () => {
@@ -225,7 +253,7 @@ describe("a live list whose rows the page cannot place", () => {
     server.hold = promise;
     const more = act.loadMoreOfRereadItemInGroup();
     enter(rowOf("Flour"));
-    await sleep(firstWait + 100);
+    await pass(firstWait + 100);
     expect(listOf).toHaveBeenCalledTimes(1);
     expect(signals()[0].aborted).toBe(false);
     server.hold = null;
@@ -238,23 +266,23 @@ describe("a live list whose rows the page cannot place", () => {
     const { act, enter, listOf, server, signals } = await arrange("named", [rowOf("Bread")]);
     enter(rowOf("Apples"));
     await act.watchLiveRereadItemInGroup(null);
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(listOf).not.toHaveBeenCalled();
 
     await act.watchLiveRereadItemInGroup(["a"]);
-    server.hold = sleep(100);
+    server.slowMs = 100;
     enter(rowOf("Dates"));
-    await sleep(firstWait + 20);
+    await pass(firstWait + 20);
     expect(listOf).toHaveBeenCalledTimes(1);
     await act.watchLiveRereadItemInGroup(null);
-    await sleep(5);
+    await pass(5);
     expect(signals()[0].aborted).toBe(true);
   });
 
   test("a create into a list nobody watches reads nothing", async () => {
     const { act, listOf } = await arrange("named", [rowOf("Bread")], { watch: false });
     await act.createRereadItem({ name: "Apples", place: 0 }, { sliceName: "rereadItemInGroup" });
-    await sleep(firstWait + 50);
+    await pass(firstWait + 50);
     expect(listOf).not.toHaveBeenCalled();
   });
 
@@ -264,96 +292,86 @@ describe("a live list whose rows the page cannot place", () => {
     const { enter, listOf } = await arrange("named", [rowOf("Bread")]);
     enter(rowOf("Apples"));
     for (let i = 0; i < 4; i += 1) {
-      await sleep(100);
+      await pass(100);
       screen.dispatchEvent(new Event(i % 2 ? "scroll" : "input"));
     }
     expect(listOf).not.toHaveBeenCalled();
-    await sleep(850);
+    await pass(850);
     expect(listOf).toHaveBeenCalledTimes(1);
 
-    await sleep(2 * firstWait);
+    await pass(2 * firstWait);
     screen.visibilityState = "hidden";
     enter(rowOf("Dates"));
-    await sleep(3 * firstWait);
+    await pass(3 * firstWait);
     expect(listOf).toHaveBeenCalledTimes(1);
     screen.visibilityState = "visible";
     screen.dispatchEvent(new Event("visibilitychange"));
-    await sleep(20);
+    await pass(20);
     expect(listOf).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("the wait before a live list is read again", () => {
-  const waitsOf = async (viewers: number | undefined, asks: number) => {
-    const waits: number[] = [];
-    const timer = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
-      waits.push(ms);
-      queueMicrotask(run);
-      return 0;
-    }) as unknown as typeof setTimeout);
-    try {
-      let readAt = 0;
-      const read = async () => {
-        readAt = Date.now();
-      };
-      for (let i = 0; i < asks; i += 1) {
-        const again = new LiveReread({ read, readAt: () => readAt, isLoading: () => false });
-        readAt = 0;
-        again.ask({ viewers });
-        await Promise.resolve();
-      }
-      return waits;
-    } finally {
-      timer.mockRestore();
-    }
+  const rereadOf = (slowMs = 0) => {
+    const readsAt: number[] = [];
+    const start = Date.now();
+    let readAt = 0;
+    const read = async () => {
+      const startedAt = Date.now();
+      readsAt.push(startedAt - start);
+      if (slowMs) await new Promise((resolve) => setTimeout(resolve, slowMs));
+      readAt = startedAt;
+    };
+    return { again: new LiveReread({ read, readAt: () => readAt, isLoading: () => false }), readsAt };
+  };
+  const readsOf = async (count: number, viewers?: number) => {
+    const pages = Array.from({ length: count }, () => rereadOf());
+    pages.forEach(({ again }, idx) => {
+      random.mockReturnValue(idx / count);
+      again.ask({ viewers });
+    });
+    await pass(60_000);
+    return pages.flatMap(({ readsAt }) => readsAt);
   };
 
   test("is under a second for a few viewers, and spreads a thousand over ten", async () => {
-    const few = await waitsOf(undefined, 500);
+    const few = await readsOf(50);
+    expect(few).toHaveLength(50);
     expect(Math.min(...few)).toBeGreaterThanOrEqual(200);
     expect(Math.max(...few)).toBeLessThanOrEqual(1_000);
 
-    const crowd = await waitsOf(1_000, 1_000);
-    const perSecond = new Map<number, number>();
-    for (const wait of crowd)
-      perSecond.set(Math.floor(wait / 1_000), (perSecond.get(Math.floor(wait / 1_000)) ?? 0) + 1);
+    const crowd = await readsOf(1_000, 1_000);
+    const perSecond = Object.values(Object.groupBy(crowd, (at) => Math.floor(at / 1_000))).map(
+      (reads) => reads?.length,
+    );
+    expect(crowd).toHaveLength(1_000);
     expect(Math.max(...crowd)).toBeLessThanOrEqual(10_000);
-    expect(Math.max(...perSecond.values())).toBeLessThan(200);
+    expect(Math.max(...perSecond.map(Number))).toBeLessThan(200);
   });
 
   test("grows to five seconds while writes keep coming, and is short again after a quiet while", async () => {
-    const now = spyOn(Date, "now");
-    const random = spyOn(Math, "random").mockReturnValue(0);
-    const waits: number[] = [];
-    let due = () => {};
-    const timer = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
-      waits.push(ms);
-      due = run;
-      return 0;
-    }) as unknown as typeof setTimeout);
-    try {
-      let at = 1_000_000;
-      let readAt = 0;
-      now.mockImplementation(() => at);
-      const read = async () => {
-        readAt = at;
-      };
-      const again = new LiveReread({ read, readAt: () => readAt, isLoading: () => false });
-      const askAfter = async (ms: number) => {
-        at += ms;
-        again.ask();
-        at += waits.at(-1) ?? 0;
-        due();
-        await Promise.resolve();
-        await Promise.resolve();
-      };
-      for (let i = 0; i < 5; i += 1) await askAfter(100);
-      await askAfter(20_000);
-      expect(waits).toEqual([1_000, 2_000, 4_000, 5_000, 5_000, 1_000]);
-    } finally {
-      timer.mockRestore();
-      now.mockRestore();
-      random.mockRestore();
+    random.mockReturnValue(0);
+    const { again, readsAt } = rereadOf();
+    const asksAt: number[] = [];
+    const start = Date.now();
+    for (const quietMs of [0, 100, 100, 100, 100, 20_000]) {
+      await pass(quietMs);
+      asksAt.push(Date.now() - start);
+      again.ask();
+      while (readsAt.length < asksAt.length) await pass(100);
     }
+    expect(readsAt.map((at, idx) => at - (asksAt[idx] ?? 0))).toEqual([1_000, 2_000, 4_000, 5_000, 5_000, 1_000]);
+  });
+
+  test("stays spread for a crowd whose reads are slower than the writes", async () => {
+    const slowMs = 5_000;
+    const { again, readsAt } = rereadOf(slowMs);
+    for (let at = 0; at < 60; at += 1) {
+      again.ask({ viewers: 1_000 });
+      await pass(500);
+    }
+    const gaps = readsAt.slice(1).map((at, idx) => at - (readsAt[idx] ?? 0) - slowMs);
+    expect(gaps.length).toBeGreaterThan(2);
+    for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(2_000);
   });
 });
