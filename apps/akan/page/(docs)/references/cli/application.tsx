@@ -2129,14 +2129,34 @@ akan add-native-library com.example:login:2.1.0 myapp --plugin login --repositor
           },
         ],
         notes: [
-          l.trans({
-            en: "Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.",
-            ko: "`native-plugin.json`의 `maven`을 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다. 고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
-          }),
-          l.trans({
-            en: "Vulnerabilities come from osv.dev, which gets the names and versions of the libraries from Google's repository and Maven Central, never those from a vendor's own. They are a notice and stop nothing.",
-            ko: "취약점은 osv.dev에서 가져옵니다. Google 저장소와 Maven Central에서 받은 라이브러리의 이름과 버전만 보내고, 회사 저장소의 것은 보내지 않습니다. 알림일 뿐 아무것도 멈추지 않습니다.",
-          }),
+          {
+            name: l.trans({ en: "when", ko: "실행할 때" }),
+            desc: l.trans({
+              en: "Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update.",
+              ko: "`native-plugin.json`의 `maven`을 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "hashes", ko: "해시" }),
+            desc: l.trans({
+              en: "A locked version keeps its hash: if the server now gives another file, the command stops and names it.",
+              ko: "고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "vulnerabilities", ko: "취약점" }),
+            desc: l.trans({
+              en: "Read from osv.dev, for libraries from Google's repository and Maven Central. A notice: it stops nothing.",
+              ko: "Google 저장소와 Maven Central의 라이브러리를 osv.dev에서 확인합니다. 알림일 뿐 아무것도 멈추지 않습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "sent to osv.dev", ko: "osv.dev에 보내는 것" }),
+            desc: l.trans({
+              en: "The names and versions of those libraries, never the ones from a vendor's own repository.",
+              ko: "그 라이브러리의 이름과 버전만 보내고, 회사 저장소의 것은 보내지 않습니다.",
+            }),
+          },
         ],
         examples: `akan lock-native myapp
 akan lock-native myapp --check`,

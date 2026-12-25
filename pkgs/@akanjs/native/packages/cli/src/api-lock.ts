@@ -12,6 +12,8 @@ import { type PluginManifest, projectFromConfig } from "./lib/project.ts";
 /**
  * Writes `<appDir>/native/native.lock.json`: the Android libraries the plugins of `configs` (one for each target of the
  * app) bring, each file with its SHA-256. With `check`, nothing is written and `state` says whether the file is right.
+ *
+ * @internal
  */
 export function lockLibraries(
   options: Pick<TaskOptions, "appDir" | "resolveFrom" | "log"> & { configs: AkanNativeConfig[]; check?: boolean },

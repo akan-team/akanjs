@@ -872,9 +872,13 @@ Pin the Android libraries your native plugins bring. It finds what each library 
 
 - --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
 
-Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.
+- when: Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update.
 
-Vulnerabilities come from osv.dev, which gets the names and versions of the libraries from Google's repository and Maven Central, never those from a vendor's own. They are a notice and stop nothing.
+- hashes: A locked version keeps its hash: if the server now gives another file, the command stops and names it.
+
+- vulnerabilities: Read from osv.dev, for libraries from Google's repository and Maven Central. A notice: it stops nothing.
+
+- sent to osv.dev: The names and versions of those libraries, never the ones from a vendor's own repository.
 
 **lock-native**
 
