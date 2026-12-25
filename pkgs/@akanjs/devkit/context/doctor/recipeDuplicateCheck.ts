@@ -1,6 +1,7 @@
 import path from "node:path";
-import type { WorkspaceExecutor } from "../../executors";
+import { LibExecutor, type WorkspaceExecutor } from "../../executors";
 import { WorkspaceSourceFiles } from "../../quality/workspaceSourceFiles";
+import { LibSource } from "../../workspace/libSource";
 import type { AkanSysContext } from "../akanContext";
 import { collectRecipeSources, findInlineRecipeDuplicates, scanRecipes } from "../recipeScanner";
 import type { DoctorFindings } from "./doctorFindings";
@@ -11,6 +12,9 @@ export class RecipeDuplicateCheck {
     for (const sys of systems) {
       const sources = await collectRecipeSources(path.join(workspace.workspaceRoot, sys.path, "ui"), "ui");
       if (sources.length === 0) continue;
+      //? A library as it was installed is not the workspace's to mend, and its next release would conflict with the edit.
+      if (sys.type === "lib" && (await new LibSource(LibExecutor.from(workspace, sys.name)).status()).drift === "clean")
+        continue;
       const recipes = scanRecipes(sources);
       const sourceFiles = new WorkspaceSourceFiles(workspace.workspaceRoot);
       const files: { path: string; content: string }[] = [];

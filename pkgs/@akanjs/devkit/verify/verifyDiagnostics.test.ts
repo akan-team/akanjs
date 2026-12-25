@@ -186,5 +186,12 @@ describe("VerifyDiagnostics", () => {
       message: "apps/minimal/ui/index.ts:4:1 uses export *",
     });
     expect(VerifyDiagnostics.fromMessage("sync", "boom")).toMatchObject({ file: null, line: 0, code: "akan.sync" });
+    const filesOf = (message: string) => VerifyDiagnostics.fromMessages("sync", message).map(({ file }) => file);
+    expect(
+      filesOf("[route-convention] apps/shop/page/a.tsx is old\n[route-convention] apps/shop/page/b.tsx is old"),
+    ).toEqual(["apps/shop/page/a.tsx", "apps/shop/page/b.tsx"]);
+    expect(filesOf("[route-convention] duplicate page route:\n- apps/shop/page/a.tsx\n- apps/shop/page/b.tsx")).toEqual(
+      ["apps/shop/page/a.tsx"],
+    );
   });
 });

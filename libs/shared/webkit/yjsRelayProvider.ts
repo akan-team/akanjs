@@ -2,20 +2,14 @@ import type { CollaborationPlugin } from "@lexical/react/LexicalCollaborationPlu
 import { YJS_DOC_FRAME, YJS_PRESENCE_FRAME, yjsFrameOf } from "@libs/shared/common";
 import { Logger } from "akanjs/common";
 import type { ComponentProps } from "react";
-import {
-  applyUpdate,
-  type Doc,
-  encodeStateAsUpdate,
-  encodeStateVector,
-  encodeStateVectorFromUpdate,
-  mergeUpdates,
-} from "yjs";
+import type * as Y from "yjs";
 
 import type { YjsRelayRoom, YjsRelayTransport } from "./yjsRelayRoom";
 
 export type ProviderFactory = ComponentProps<typeof CollaborationPlugin>["providerFactory"];
 type ProviderAwareness = ReturnType<ProviderFactory>["awareness"];
 export type UserState = NonNullable<ReturnType<ProviderAwareness["getLocalState"]>>;
+export type Yjs = typeof Y;
 
 /**
  * A `@lexical/yjs` provider over an akan websocket room.
@@ -44,7 +38,8 @@ export class YjsRelayProvider {
   static readonly #catchUpTries = 6;
 
   readonly awareness: ProviderAwareness;
-  readonly #doc: Doc;
+  readonly #yjs: Yjs;
+  readonly #doc: Y.Doc;
   readonly #id: string;
   readonly #transport: YjsRelayTransport;
   readonly #room: YjsRelayRoom;
@@ -65,7 +60,15 @@ export class YjsRelayProvider {
   #catchUpTriesLeft = 0;
   #isCatchingUp = false;
 
-  constructor(doc: Doc, id: string, transport: YjsRelayTransport, room: YjsRelayRoom, initialState: string) {
+  constructor(
+    yjs: Yjs,
+    doc: Y.Doc,
+    id: string,
+    transport: YjsRelayTransport,
+    room: YjsRelayRoom,
+    initialState: string,
+  ) {
+    this.#yjs = yjs;
     this.#doc = doc;
     this.#id = id;
     this.#transport = transport;
@@ -111,7 +114,7 @@ export class YjsRelayProvider {
     // Apply what the server holds before announcing the sync: `CollaborationPlugin` bootstraps only when
     // the root is still empty at that moment, so a document with stored state skips it on its own.
     if (this.#initialState) this.#apply(YjsRelayProvider.#decodeBase64(this.#initialState));
-    this.#repairedTo = encodeStateVector(this.#doc);
+    this.#repairedTo = this.#yjs.encodeStateVector(this.#doc);
     this.#emit("status", { status: "connected" });
     this.#emit("sync", true);
     // Held frames land after the sync: a peer's edit applied first could make a seeder skip its bootstrap.
@@ -147,7 +150,7 @@ export class YjsRelayProvider {
     this.#flush();
     // The whole state on the way out: a flush that lost a read-modify-write race is repaired by this,
     // and the last editor leaving is exactly when an unrepaired one would be lost for good.
-    this.#send(yjsFrameOf(YJS_DOC_FRAME, encodeStateAsUpdate(this.#doc)));
+    this.#send(yjsFrameOf(YJS_DOC_FRAME, this.#yjs.encodeStateAsUpdate(this.#doc)));
     // The goodbye goes out while the room is still open: sent after, it is dropped, and the peers keep
     // counting this client — and waiting on it as the leader — until its presence times out.
     this.#localState = null;
@@ -176,7 +179,7 @@ export class YjsRelayProvider {
     if (!this.#pending.length) return;
     const pending = this.#pending;
     this.#pending = [];
-    this.#send(yjsFrameOf(YJS_DOC_FRAME, pending.length === 1 ? pending[0] : mergeUpdates(pending)));
+    this.#send(yjsFrameOf(YJS_DOC_FRAME, pending.length === 1 ? pending[0] : this.#yjs.mergeUpdates(pending)));
   }
 
   // Everything this document gained since the last repair, sent only by a client that changed it: that also
@@ -184,8 +187,8 @@ export class YjsRelayProvider {
   #repair() {
     if (!this.#changedLocally) return;
     this.#changedLocally = false;
-    this.#send(yjsFrameOf(YJS_DOC_FRAME, encodeStateAsUpdate(this.#doc, this.#repairedTo)));
-    this.#repairedTo = encodeStateVector(this.#doc);
+    this.#send(yjsFrameOf(YJS_DOC_FRAME, this.#yjs.encodeStateAsUpdate(this.#doc, this.#repairedTo)));
+    this.#repairedTo = this.#yjs.encodeStateVector(this.#doc);
   }
 
   // Both ways: what the room relayed while the socket was away is gone from it, and so is what this client typed past
@@ -201,8 +204,8 @@ export class YjsRelayProvider {
       const stored = state ? YjsRelayProvider.#decodeBase64(state) : null;
       if (stored) this.#apply(stored);
       if (!seed && !this.#hasWritten) return;
-      const known = stored ? encodeStateVectorFromUpdate(stored) : undefined;
-      this.#send(yjsFrameOf(YJS_DOC_FRAME, encodeStateAsUpdate(this.#doc, known)));
+      const known = stored ? this.#yjs.encodeStateVectorFromUpdate(stored) : undefined;
+      this.#send(yjsFrameOf(YJS_DOC_FRAME, this.#yjs.encodeStateAsUpdate(this.#doc, known)));
     } catch (error) {
       this.#catchUpTriesLeft ||= triesLeft;
       YjsRelayProvider.#logger.warn(`Could not read what the room missed: ${error}`);
@@ -227,7 +230,7 @@ export class YjsRelayProvider {
   #apply(update: Uint8Array) {
     try {
       // The remote origin keeps this out of #onLocalUpdate, so a received frame is never echoed back upstream.
-      applyUpdate(this.#doc, update, YjsRelayProvider.#remoteOrigin);
+      this.#yjs.applyUpdate(this.#doc, update, YjsRelayProvider.#remoteOrigin);
     } catch (error) {
       YjsRelayProvider.#logger.warn(`Dropped a document frame that does not apply: ${error}`);
     }
