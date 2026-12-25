@@ -1,7 +1,7 @@
 import { MCP_FAILURE_META, McpWire, type McpWireAnswer, type McpWireRequest } from "akanjs/common";
 import { MCP_UI_EXTENSION, MCP_UI_MIME_TYPE } from "../../signal/mcp/mcpProtocol";
 import { clipRemoteText, RemoteError } from "./remoteError";
-import type { RemoteFetch } from "./RemoteFetch";
+import type { RemoteFetch, RemoteRequest } from "./RemoteFetch";
 
 export interface RemoteMcpTool {
   name: string;
@@ -32,6 +32,8 @@ export interface RemoteMcpOptions {
   maxBytes?: number;
   signal?: AbortSignal;
 }
+
+type RemoteCallLimits = Pick<RemoteRequest, "maxBytes" | "timeoutMs">;
 
 // Streamable HTTP, request and answer only. One instance serves one run of calls under one token.
 export class RemoteMcp {
@@ -76,8 +78,13 @@ export class RemoteMcp {
     args: Record<string, unknown>,
     meta?: Record<string, unknown>,
   ): Promise<RemoteMcpCallResult> {
-    await this.#initialized();
-    const answer = await this.#call("tools/call", { name, arguments: args, ...(meta ? { _meta: meta } : {}) });
+    await this.#initialized().catch((error: unknown) => {
+      throw error instanceof RemoteError
+        ? new RemoteError(error.code, error.message, { ...error.data, unsent: true })
+        : error;
+    });
+    const params = { name, arguments: args, ...(meta ? { _meta: meta } : {}) };
+    const answer = await this.#call("tools/call", params, { timeoutMs: this.#fetcher.callTimeoutMs });
     if (answer.error)
       return {
         content: [{ type: "text", text: RemoteMcp.#messageOf(answer, "The call failed.") }],
@@ -103,7 +110,7 @@ export class RemoteMcp {
     maxBytes?: number,
   ): Promise<{ uri?: string; mimeType?: string; text?: string; _meta?: unknown }[]> {
     await this.#initialized();
-    const result = RemoteMcp.#resultOf(await this.#call("resources/read", { uri }, maxBytes));
+    const result = RemoteMcp.#resultOf(await this.#call("resources/read", { uri }, { maxBytes }));
     return Array.isArray(result.contents) ? (result.contents as unknown[]).filter(RemoteMcp.#isRecord) : [];
   }
 
@@ -134,12 +141,12 @@ export class RemoteMcp {
     return this.#ready;
   }
 
-  async #call(method: string, params: unknown, maxBytes?: number): Promise<McpWireAnswer> {
+  async #call(method: string, params: unknown, limits?: RemoteCallLimits): Promise<McpWireAnswer> {
     this.#nextId += 1;
-    return await this.#post(McpWire.request(this.#nextId, method, params), maxBytes);
+    return await this.#post(McpWire.request(this.#nextId, method, params), limits);
   }
 
-  async #post(body: McpWireRequest, maxBytes = this.#options.maxBytes): Promise<McpWireAnswer> {
+  async #post(body: McpWireRequest, { maxBytes, timeoutMs }: RemoteCallLimits = {}): Promise<McpWireAnswer> {
     const { status, headers, text } = await this.#fetcher.send(this.#url, {
       method: "POST",
       headers: McpWire.headers({
@@ -148,7 +155,8 @@ export class RemoteMcp {
       }),
       body: JSON.stringify(body),
       ...(this.#options.signal ? { signal: this.#options.signal } : {}),
-      ...(maxBytes ? { maxBytes } : {}),
+      maxBytes: maxBytes ?? this.#options.maxBytes,
+      timeoutMs,
     });
     //? Thrown, not returned as a JSON-RPC error: a 401's body says nothing, and discovery starts from its header.
     if (status === 401)

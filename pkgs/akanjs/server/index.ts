@@ -213,6 +213,7 @@ export {
   type RemoteClient,
   RemoteError,
   type RemoteErrorCode,
+  type RemoteErrorData,
   RemoteFetch,
   type RemoteFetchOptions,
   RemoteMcp,

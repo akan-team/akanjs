@@ -8,8 +8,15 @@ export type RemoteErrorCode =
   | "remoteProtocol"
   | "remoteOAuth";
 
-export class RemoteError extends AkanError<RemoteErrorCode, { challenge?: string; status?: number }> {
-  constructor(code: RemoteErrorCode, message: string, data?: { challenge?: string; status?: number }) {
+export interface RemoteErrorData {
+  challenge?: string;
+  status?: number;
+  /** The request never reached the remote, so nothing it asks for was done there. */
+  unsent?: boolean;
+}
+
+export class RemoteError extends AkanError<RemoteErrorCode, RemoteErrorData> {
+  constructor(code: RemoteErrorCode, message: string, data?: RemoteErrorData) {
     super(code, message, { statusCode: code === "remoteUnauthorized" ? 401 : 502, ...(data ? { data } : {}) });
     this.name = "RemoteError";
   }
