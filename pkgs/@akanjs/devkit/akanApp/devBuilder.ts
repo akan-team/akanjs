@@ -148,7 +148,7 @@ export class DevBuilder {
 
   async #recover(reason: BuilderRecoveryReason): Promise<void> {
     try {
-      await this.start();
+      await this.start({ announceBootState: true });
     } catch (err) {
       if (this.#links.isStopping()) return;
       this.#logger.warn(`[builder-recovery] builder start failed: ${err instanceof Error ? err.message : String(err)}`);

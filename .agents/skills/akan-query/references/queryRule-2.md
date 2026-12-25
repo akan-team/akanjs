@@ -27,21 +27,21 @@ shape, so `cascade` never means "related" — it means one of exactly these:
   The lookup itself is cheap — the declaration auto-creates the same `{ removedAt, typeKey, fk }` index, so a
   removal that owns nothing is one index probe returning zero rows, not a scan. **The price is bulk: one wildcard
   edge anywhere turns every cascade in the app back to one document at a time**, because a query-level removal of
-  *any* model would be a removal whose wildcard children were never looked for. The boot log says so in one
-  `info` line naming the edges — that line is the answer to "why does this app remove everything per document".
-  The opt-in is what keeps an app that declared none on the fast path.
+  *any* model would never look for its wildcard children. The boot log names the edges in one `info` line.
 
   Refused at the class build: `removeWithAny` on a `refPath` that already names an `enumOf` (the enum names the
   candidates and indexes better — use `removeWith`), a `typeKey` that is not a `String` (the sweep matches a
   refName against that column, and a column that cannot hold one silently finds nothing), and the action with no
-  `refPath` at all — that last one is a typecheck error at the call site, and the class build keeps the same
-  refusal for the macro and bundled paths that reach it untyped. A wildcard owner is also exempt from the mount
-  check that a monomorphic owner fails at boot — it names no module to mount.
+  `refPath` at all, a type error at the call site too. A wildcard owner names no module, so the mount check at boot
+  passes it.
 - **A cascade goes through the target's service, never its model** — that path is what runs the target's
-  `_postRemove`, where a module puts the side effect the removal has to carry.
+  `_postRemove`, where a module puts the side effect the removal has to carry, outside work in `this.afterCommit`.
+- **A step that fails does not stop the others**: the first error is thrown at the end and the rest are logged; inside
+  a transaction the first one ends it. `remove<Model>(id)` called again removes what is left, runs no hook of that
+  document twice and throws `NoDocumentError`, since the row itself is gone: a caller's next line runs once.
 - **Bulk is decided at boot, per target model, for both directions.** A target with no `remove` schema hook, no
   `_pre`/`_postRemove`, no cascade of its own, and no children takes one `removeManyByQuery`. Adding a
-  `_postRemove` silently flips it back to one document at a time — the boot log is the only place that shows.
+  `_postRemove` flips it back to one document at a time, which only the boot log shows.
 - **The plan is sealed after every service is live**, so a `listenPost("remove")` registered in `onInit` counts,
   and an unmounted `removeRef` target or `removeWith` owner fails the boot rather than the first removal. An
   unmounted `refPath` candidate only warns, since that list spans optional modules by design.

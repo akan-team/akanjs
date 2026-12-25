@@ -392,7 +392,7 @@ export class UserInput extends via((field) => ({
 
 Where the File model is the one of `libs/shared`, take it from the library: `import { cnst as shared } from "@libs/shared"`, then `field(shared.File)`.
 
-The cascade calls the File service, not the File model, so `FileService._postRemove` runs. Put the storage delete there and there is nothing else to wire:
+The cascade calls the File service, not the File model, so `FileService._postRemove` runs. Put the storage delete there, in `this.afterCommit` so that a removal taken back keeps the bytes:
 
 **apps/myapp/lib/file/file.service.ts**
 
@@ -401,7 +401,7 @@ export class FileService extends serve(db.file, ({ plug }) => ({
   storage: plug(StorageAdaptorRole),
 })) {
   override async _postRemove(file: db.File) {
-    await this.storage.deleteData(file.url);
+    await this.afterCommit(async () => await this.storage.deleteData(file.url));
     return file;
   }
 }
