@@ -5,3 +5,6 @@ export const installMarkerKey = "akan:installed";
 
 //? Storage is no cookie jar, so it keeps the app-scoped name: `__Host-` means nothing there.
 export const storedAuthTokenKeyOf = (appName: string) => `${legacyAuthTokenKey}:${appName}`;
+
+/** Left by a sign-out for the store, which clears that person's form drafts where it next opens a form. */
+export const signedOutKeyOf = (appName: string) => `akan.signed-out.${appName}`;

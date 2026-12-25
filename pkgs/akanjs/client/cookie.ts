@@ -18,7 +18,7 @@ import { cookieJar as serverCookieJar, headers as serverHeaders, SessionCookie }
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { serverKeyOf } from "./serverKey";
 import { secretStorage } from "./storage";
-import { storedAuthTokenKeyOf } from "./storageKeys";
+import { signedOutKeyOf, storedAuthTokenKeyOf } from "./storageKeys";
 import { fetch } from "./useClient";
 
 interface CookieOptions {
@@ -216,6 +216,7 @@ export const reopenSocket = () => {
  * the session cookie elsewhere unless the server already holds it there (`SessionCookie.issue`). An answer with no
  * token beside a session the server holds is a cookie-only session: fetch sends no token and the socket reconnects. */
 export const setAuth = ({ jwt }: SetAuthOption = {}) => {
+  if (!jwt && !serverHoldsSession()) noteSignOut();
   void tellTabs(holdAuth({ jwt }));
 };
 
@@ -243,6 +244,11 @@ export const holdToken = ({ jwt }: SetAuthOption) => {
   if (cookieOnly) reopenSocket();
   return kept;
 };
+
+interface ResetAuthOption {
+  /** The session ended by itself: the form drafts of its person wait on the device until they sign in again. */
+  sessionEnded?: boolean;
+}
 
 interface InitAuthOption {
   jwt?: string;
@@ -316,8 +322,18 @@ export const dropToken = () => {
 
 /** Signs this browser out, every open tab of the origin included; an HttpOnly session the server holds ends only with
  * `SessionCookie.expire`, so call this after the server's answer. */
-export const resetAuth = () => {
+export const resetAuth = ({ sessionEnded = false }: ResetAuthOption = {}) => {
+  if (!sessionEnded) noteSignOut();
   void tellTabs(dropAuth());
+};
+
+const noteSignOut = () => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(signedOutKeyOf(getEnv().appName), "1");
+  } catch {
+    //? A page refused storage keeps no drafts to clear.
+  }
 };
 
 const tabsKey = () => `akan:account:${storedAuthTokenKey()}`;

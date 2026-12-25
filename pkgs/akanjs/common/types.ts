@@ -1,4 +1,5 @@
 import type { BackoffPolicy } from "./backoff";
+import type { ChangedFields } from "./changedFields";
 
 /** Its first wait is 500 ms unless `min` names one. */
 export interface RetryPolicy extends BackoffPolicy {
@@ -57,6 +58,12 @@ export interface FetchPolicy<_Returns = unknown> {
    * it fails with a line in the log and no message on screen.
    */
   untilAnswered?: boolean;
+  /**
+   * `update<Model>` only: the fields of `data` the caller changed. The server sets these and leaves every other as it is
+   * stored by then. Given with the value each was read with, it answers 409 `base.error.changedMeanwhile` when someone
+   * else has changed one of them since.
+   */
+  changed?: ChangedFields;
   /** Sent as `Idempotency-Key` on a mutation: a server that already ran it with this key answers that run's result. */
   idempotencyKey?: string;
   /**

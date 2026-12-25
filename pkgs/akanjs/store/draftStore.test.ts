@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { dayjs, Int, resetEnvCache } from "akanjs/base";
+import { registerClientRuntime, resetAuth, setAuth } from "akanjs/client";
 import { ConstantRegistry, via } from "akanjs/constant";
+import { hash8, stableStringify } from "../common/stableHash";
 import { DraftStore } from "./draftStore";
 import { MemoryStorage, setTestEnv } from "./store.fixture";
 
@@ -285,5 +287,96 @@ describe("DraftStore.reconcileIdentity", () => {
     setCookie(jwtOf({ sub: "u1" }));
     await DraftStore.reconcileIdentity();
     expect(await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a", "anon"))).not.toBeNull();
+  });
+
+  const wholeTokenHash = (payload: Record<string, unknown>) => hash8(stableStringify(payload));
+  const mina = { appName: "drafttest", self: { id: "u1", nickname: "Mina", roles: ["user"] }, sid: "s1" };
+  const keptFor = async (identity: string) =>
+    await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a", identity));
+
+  test("keeps them when the same person takes another nickname, picture or role", async () => {
+    setCookie(jwtOf({ ...mina, iat: 1 }));
+    await DraftStore.reconcileIdentity();
+    await write(DraftStore.identity());
+
+    setCookie(jwtOf({ ...mina, self: { ...mina.self, nickname: "Mina Kim", roles: ["user", "editor"] }, iat: 2 }));
+    await DraftStore.reconcileIdentity();
+    expect(await keptFor(DraftStore.identity())).not.toBeNull();
+
+    setCookie(jwtOf({ ...mina, self: { ...mina.self, id: "u2" } }));
+    await DraftStore.reconcileIdentity();
+    const left = Array.from({ length: storage.length }, (_, idx) => storage.key(idx) ?? "");
+    expect(left.filter((key) => key.startsWith("akan.draft.drafttest."))).toEqual([]);
+  });
+
+  test("takes over what an earlier release kept for the same token, and clears what it kept for another", async () => {
+    setCookie(jwtOf(mina));
+    const former = wholeTokenHash(mina);
+    expect(former).not.toBe(DraftStore.identity());
+    storage.setItem("akan.draft-identity.drafttest", former);
+    await write(former);
+    await DraftStore.reconcileIdentity();
+    expect(await keptFor(former)).toBeNull();
+    expect(await keptFor(DraftStore.identity())).not.toBeNull();
+    expect(storage.getItem("akan.draft-identity.drafttest")).toBeNull();
+
+    storage.setItem("akan.draft-identity.drafttest", "0badf00d");
+    await write("0badf00d");
+    await DraftStore.reconcileIdentity();
+    expect(await keptFor("0badf00d")).toBeNull();
+    expect(await keptFor(DraftStore.identity())).not.toBeNull();
+  });
+
+  describe("once nobody is signed in", () => {
+    beforeEach(() => {
+      registerClientRuntime({ fetch: { setJwt: () => undefined } });
+      Object.assign(window, { dispatchEvent: () => true });
+    });
+    //? A sign-out goes on forgetting the stored token after it returned, and needs the storage for that.
+    afterEach(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    const keptAfter = async (leave: () => void) => {
+      setCookie(jwtOf({ self: { id: "u1", nickname: "Mina" }, sid: "s1", selfSid: "s1" }));
+      await DraftStore.reconcileIdentity();
+      const identity = DraftStore.identity();
+      await write(identity);
+      leave();
+      setCookie("");
+      await DraftStore.reconcileIdentity();
+      return async () => await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a", identity));
+    };
+
+    test("keeps the drafts of a session that ended by itself for the same person, and from the next one", async () => {
+      for (const lapse of [() => undefined, () => resetAuth({ sessionEnded: true })]) {
+        const kept = await keptAfter(lapse);
+        expect(await kept()).not.toBeNull();
+        setCookie(jwtOf({ self: { id: "u1", nickname: "Mina" }, iat: 9, sid: "s2", selfSid: "s2" }));
+        await DraftStore.reconcileIdentity();
+        expect(await kept()).not.toBeNull();
+        expect(await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a"))).not.toBeNull();
+        setCookie(jwtOf({ self: { id: "u2", nickname: "Mina" }, sid: "s3", selfSid: "s3" }));
+        await DraftStore.reconcileIdentity();
+        expect(await kept()).toBeNull();
+      }
+    });
+
+    test("clears the drafts of a person who signed out, whoever signs in next", async () => {
+      for (const leave of [() => resetAuth(), () => setAuth({ jwt: "" })]) {
+        const kept = await keptAfter(leave);
+        expect(await kept()).toBeNull();
+      }
+    });
+
+    test("clears them at a new sign-in when no form was opened in between", async () => {
+      setCookie(jwtOf({ sub: "u1" }));
+      await DraftStore.reconcileIdentity();
+      await write(DraftStore.identity());
+      resetAuth();
+      setCookie(jwtOf({ sub: "u1" }));
+      await DraftStore.reconcileIdentity();
+      expect(await DraftStore.read(DraftStore.keyOf("draftTestItem", "id:a"))).toBeNull();
+    });
   });
 });

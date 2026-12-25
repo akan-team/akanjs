@@ -212,7 +212,14 @@ export type FindOneOptions = DocumentScopeOptions & {
   select?: ProjectionOption;
 };
 export type FindIdOptions = DocumentScopeOptions & { sort?: SortOption; skip?: number | null; sample?: boolean };
-export type WriteHookOptions = DocumentTouchOptions & { runSaveHooks?: boolean; crudType?: "update" | "remove" };
+/** Fields of a document as its row held them when they were read or last written, each as comparable text. */
+export type ReadValues = Map<string, string | undefined>;
+export type WriteHookOptions = DocumentTouchOptions & {
+  runSaveHooks?: boolean;
+  crudType?: "update" | "remove";
+  /** What a write must still find stored, else it is refused. */
+  expected?: ReadValues;
+};
 export type QueryOperatorName = Extract<DocumentQueryNode, { kind: "op" }>["op"];
 export interface SqliteDocumentRow {
   id: string;

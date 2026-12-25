@@ -4,6 +4,7 @@ import { type CacheAdaptor, CacheAdaptorRole, EndpointCacheKeys } from "akanjs/s
 import dayjs from "dayjs";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { isExceptionLike } from "./exception";
+import { ModelUpdate } from "./modelUpdate";
 import type { SignalContext } from "./signalContext";
 import { SignalFailure } from "./SignalFailure";
 
@@ -49,7 +50,7 @@ export class EndpointIdempotency {
     const caller = EndpointIdempotency.#callerOf(context, req);
     if (!caller) return await run();
     const cache = context.getAdaptor(CacheAdaptorRole) as unknown as CacheAdaptor;
-    const args = EndpointIdempotency.#digest(EndpointCacheKeys.textOf(context.args));
+    const args = EndpointIdempotency.#digest(EndpointCacheKeys.textOf(ModelUpdate.sentArgsOf(context)));
     const key = `${context.key}:${caller}:${args}:${idempotencyKey}`;
     const owner = `running:${Bun.randomUUIDv7()}`;
     let claimed: boolean;

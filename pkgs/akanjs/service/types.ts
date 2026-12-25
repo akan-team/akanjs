@@ -82,6 +82,11 @@ export type DbFilter<Db extends DatabaseModel> = Db["_Filter"];
 export type DbQuery<Db extends DatabaseModel> = Db["_Query"];
 export type DbSort<Db extends DatabaseModel> = Db["_Sort"];
 
+export interface ServiceUpdateOption {
+  /** Fields the caller left as they were: written only when a hook changes one. */
+  untouched?: readonly string[];
+}
+
 export type DatabaseService<
   T extends string = string,
   Input = any,
@@ -108,7 +113,7 @@ export type DatabaseService<
   __loadMany: (ids: string[]) => Promise<Doc[]>;
   __create: (data: _DataInputOfDoc) => Promise<Doc>;
   __createMany: (data: _DataInputOfDoc[]) => Promise<Doc[]>;
-  __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+  __update: (id: string, data: Partial<Doc>, options?: ServiceUpdateOption) => Promise<Doc>;
   __remove: (id: string) => Promise<Doc>;
   __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
   __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;

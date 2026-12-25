@@ -2,7 +2,13 @@ import type { Logger } from "akanjs/common";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
-import type { DocumentDatabaseOwner, DocumentRecord, ProjectedSqliteDocumentRow, SqliteDocumentRow } from "./types";
+import type {
+  DocumentDatabaseOwner,
+  DocumentRecord,
+  ProjectedSqliteDocumentRow,
+  ReadValues,
+  SqliteDocumentRow,
+} from "./types";
 import { stableJson } from "./values";
 
 export type StoredRow = Omit<SqliteDocumentRow, "id">;
@@ -18,6 +24,8 @@ export type StoredRead = StoredRow | ProjectedRead;
 // `within` is the open transaction that saved them: until it commits, a caller outside it goes by `before`.
 interface SavedFields {
   fields: Map<string, string>;
+  /** The row each saved field was stored in, which a hook may have given another value than the document holds. */
+  storedIn: Map<string, StoredRead>;
   within?: object;
   before?: SavedFields;
 }
@@ -42,11 +50,15 @@ export class StoredRows {
   }
 
   /** Has `write` store what changed since `doc` was read or last saved, and its next save start from there. */
-  async save<Result>(doc: DocumentRecord, write: (changes: DocumentRecord) => Promise<Result>) {
+  async save<Result extends object>(doc: DocumentRecord, write: (changes: DocumentRecord) => Promise<Result>) {
     const held = StoredRows.encodedFields(this.#codec.toRow(doc));
     const before = this.#savedOf(doc);
-    const result = await write(this.#changesOf(doc, held, before));
-    const saved: SavedFields = { fields: held, within: this.#owner.transactionKey?.(), before };
+    const changes = this.#changesOf(doc, held, before);
+    const result = await write(changes);
+    const storedIn = new Map(before?.storedIn);
+    const stored = (result as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
+    if (stored) for (const field of Object.keys(changes)) storedIn.set(field, stored);
+    const saved: SavedFields = { fields: held, storedIn, within: this.#owner.transactionKey?.(), before };
     Object.defineProperty(doc, StoredRows.#savedFields, { value: saved, configurable: true });
     await this.#owner.afterCommit(
       () => {
@@ -78,11 +90,40 @@ export class StoredRows {
     return changes;
   }
 
+  /** A field its read left out is not among them: nobody can say it changed. */
+  readValuesOf(doc: DocumentRecord, fields: string[]): ReadValues {
+    const read = (doc as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
+    if (!read)
+      throw new DocumentStoreError(
+        "invalidDocument",
+        `a ${this.#store.table} that was never read cannot be saved with refuseOverwrite: it holds nothing to compare`,
+      );
+    const storedIn = this.#savedOf(doc)?.storedIn;
+    const byRow = Map.groupBy(fields, (field) => storedIn?.get(field) ?? read);
+    return new Map(
+      [...byRow].flatMap(([row, names]) => {
+        const known = "fields" in row ? names.filter((field) => row.fields.includes(field)) : names;
+        const values = this.#encodedRow(row, String(doc.id));
+        return known.map((field) => [field, values.get(field)] as const);
+      }),
+    );
+  }
+
+  /** The fields of `expected` that `stored` holds another value of. */
+  changedSince(expected: ReadValues, stored: StoredRow, id: string) {
+    const values = this.#encodedRow(stored, id);
+    return [...expected].filter(([field, value]) => values.get(field) !== value).map(([field]) => field);
+  }
+
   // Round-tripped so read-filled defaults and nested models rebuilt in declared order compare equal to themselves.
   #readFieldsOf(doc: DocumentRecord) {
     const stored = (doc as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     if (!stored) return null;
-    return StoredRows.encodedFields(this.#codec.toRow(this.hydrateStored(stored, String(doc.id))));
+    return this.#encodedRow(stored, String(doc.id));
+  }
+
+  #encodedRow(stored: StoredRead, id: string) {
+    return StoredRows.encodedFields(this.#codec.toRow(this.hydrateStored(stored, id)));
   }
 
   hydrateStored(stored: StoredRead, id: string) {

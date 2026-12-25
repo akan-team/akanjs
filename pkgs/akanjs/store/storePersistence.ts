@@ -1,5 +1,6 @@
 import { Logger } from "akanjs/common";
 import { DraftStore } from "./draftStore";
+import { OpenedForm } from "./openedForm";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
 import type { DraftMeta, StateDerivedMeta } from "./stateBuilder";
@@ -10,6 +11,8 @@ const DRAFT_DEBOUNCE_MS = 400;
 
 /** What a store keeps in the browser between visits: its persisted and session state, and its form drafts. */
 export class StorePersistence {
+  /** By form key; an action opens and closes them, and a store's whole-form `set` is told to the one it lands on. */
+  readonly openedForms = new Map<string, OpenedForm>();
   #draftByKey = new Map<string, DraftMeta>();
   #draftTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #tabsFollowed = false;
@@ -152,6 +155,7 @@ export class StorePersistence {
         savedAt: new Date().toISOString(),
         baseUpdatedAt: draft.baseUpdatedAt,
         form: DraftStore.encodeForm(refName, form),
+        ...OpenedForm.draftedIn(this.openedForms.get(formKey), form),
       });
     } catch (error) {
       Logger.warn(`Failed to save the ${refName} form draft: ${String(error)}`);

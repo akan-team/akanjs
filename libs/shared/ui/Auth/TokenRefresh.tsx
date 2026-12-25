@@ -97,7 +97,7 @@ export const TokenRefresh = ({ scope, onRefresh }: TokenRefreshProps) => {
           //? A token without this scope is the other identity's renewed session, which this scope's end leaves alone.
           const isOthers = !holdsScope();
           if (!wasExpired && !isOthers) return;
-          if (!isOthers) resetAuth();
+          if (!isOthers) resetAuth({ sessionEnded: true });
           router.refresh();
           return;
         }

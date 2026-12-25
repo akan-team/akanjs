@@ -19,6 +19,7 @@ import type {
   DocumentRecord,
   FindManyOptions,
   FindOneOptions,
+  ReadValues,
   SqlDialect,
   SqliteDocumentRow,
   UpsertByIdOptions,
@@ -40,6 +41,7 @@ export interface DocumentWriterOptions {
 export class DocumentWriter {
   //? Five parameters a row keeps a statement far under SQLite's 32766 and Postgres's 65535 bound parameters.
   static readonly #insertBatchRows = 500;
+  static readonly #overtakenTurns = 20;
   readonly #owner: DocumentDatabaseOwner;
   readonly #store: SqlDocumentStore;
   readonly #dialect: SqlDialect;
@@ -172,6 +174,7 @@ export class DocumentWriter {
 
   async update(id: string, patch: DocumentRecord, options: WriteHookOptions = {}) {
     const current = await this.#pickByIdForWrite(id);
+    if (options.expected) this.#assertUnchanged(id, options.expected, DocumentWriter.#rowOf(current));
     return await this.#writeUpdatedDocument(id, { ...current, ...patch, id }, current, options);
   }
 
@@ -202,7 +205,7 @@ export class DocumentWriter {
     id: string,
     data: DocumentRecord,
     originalData: DocumentRecord,
-    { runSaveHooks = true, crudType = "update", touch = true }: WriteHookOptions = {},
+    { runSaveHooks = true, crudType = "update", touch = true, expected }: WriteHookOptions = {},
   ) {
     const prepared = this.#codec.prepareDocument({ ...data, id, updatedAt: touch ? dayjs() : originalData.updatedAt });
     this.#assertImmutableUnchanged(prepared, originalData);
@@ -218,6 +221,7 @@ export class DocumentWriter {
       read && !("fields" in read) ? read : this.#codec.toRow(originalData),
       row,
       touch,
+      expected,
     );
     this.#adoptConcurrent(doc, row, { ...stored, id });
     await this.#written(doc, previous);
@@ -231,7 +235,7 @@ export class DocumentWriter {
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
-  async #writeChanges(id: string, read: StoredRow, written: StoredRow, touch: boolean) {
+  async #writeChanges(id: string, read: StoredRow, written: StoredRow, touch: boolean, expected?: ReadValues) {
     const before = StoredRows.encodedFields(read);
     const after = StoredRows.encodedFields(written);
     //? Self-assigned untouched, so a write that landed after the read keeps the updatedAt it stamped.
@@ -255,14 +259,40 @@ export class DocumentWriter {
       assignments.push(`"_doc" = ${merged.sql}`);
       params.push(...merged.params);
     }
-    const stored = await this.#owner
+    const same = expected ? ` AND "_doc" = ${this.#dialect.docValuePlaceholder()}` : "";
+    const statement = this.#owner
       .getConnection()
       .prepare(
-        `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE "id" = ? AND "removedAt" IS NULL RETURNING "createdAt", "updatedAt", "removedAt", "_doc"`,
-      )
-      .get<StoredRow>(...params, id);
-    if (!stored) throw this.#missed(id);
-    return stored;
+        `UPDATE ${quoteIdent(this.#store.table)} SET ${assignments.join(", ")} WHERE "id" = ? AND "removedAt" IS NULL${same} RETURNING "createdAt", "updatedAt", "removedAt", "_doc"`,
+      );
+    if (!expected) {
+      const stored = await statement.get<StoredRow>(...params, id);
+      if (!stored) throw this.#missed(id);
+      return stored;
+    }
+    //? Compared whole and tried again, since the databases differ on when two JSON values are equal: a write to another
+    //? field meanwhile is no conflict.
+    let at = read;
+    for (let turn = 0; turn < DocumentWriter.#overtakenTurns; turn += 1) {
+      const stored = await statement.get<StoredRow>(...params, id, at._doc);
+      if (stored) return stored;
+      at = DocumentWriter.#rowOf(await this.#pickByIdForWrite(id));
+      this.#assertUnchanged(id, expected, at);
+    }
+    throw DocumentWriter.#overtaken([...expected.keys()]);
+  }
+
+  static #rowOf(doc: DocumentRecord) {
+    return (doc as Record<symbol, StoredRow>)[StoredRows.storedRow];
+  }
+
+  #assertUnchanged(id: string, expected: ReadValues, stored: StoredRow) {
+    const fields = this.#rows.changedSince(expected, stored, id);
+    if (fields.length) throw DocumentWriter.#overtaken(fields);
+  }
+
+  static #overtaken(fields: string[]) {
+    return new Err.Conflict("base.error.changedMeanwhile", { field: fields.join(", ") });
   }
 
   // Another write that landed after the read is in the stored row alone, and hooks and live rooms are told of `doc`.

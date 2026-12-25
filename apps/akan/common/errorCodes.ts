@@ -1153,6 +1153,11 @@ export const errorCodes: ErrorCodeData = {
       en: "{field} cannot be changed after creation.",
       ko: "{field}은(는) 생성 후에는 바꿀 수 없습니다.",
     },
+    {
+      key: "base.error.changedMeanwhile",
+      en: "Someone else changed {field} while you were editing. Save again to replace it.",
+      ko: "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
+    },
     { key: "base.error.invalidArgument", en: "{name} has an invalid value.", ko: "{name} 값이 올바르지 않습니다." },
     { key: "base.error.requiredArgument", en: "{name} is required.", ko: "{name}은(는) 필수 값입니다." },
     {

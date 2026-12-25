@@ -1409,12 +1409,16 @@ export const View = ({ className, view }: ViewProps) => {
                   <span>
                     <code>Load.Edit</code>, <code>Model.EditModal</code>, <code>Model.New</code> and{" "}
                     <code>Model.Edit</code> save the form as the user types and offer it back the next time it opens.
+                    For a stored record only the fields the user changed come back. A session that ends by itself keeps
+                    the drafts for the same person; signing out clears them.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>Load.Edit</code>, <code>Model.EditModal</code>, <code>Model.New</code>,{" "}
                     <code>Model.Edit</code>는 사용자가 입력하는 대로 폼을 저장해 두고, 다음에 열 때 복구를 제안합니다.
+                    저장된 레코드라면 사용자가 바꾼 필드만 돌아옵니다. 세션이 저절로 끝나면 같은 사람을 위해 draft를
+                    남겨 두고, 로그아웃하면 지웁니다.
                   </span>
                 ),
               })}

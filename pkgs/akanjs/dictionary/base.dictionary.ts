@@ -59,6 +59,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "서버가 예상하지 못한 응답을 보냈습니다. ({status})",
     ],
     immutableField: ["{field} cannot be changed after creation.", "{field}은(는) 생성 후에는 바꿀 수 없습니다."],
+    changedMeanwhile: [
+      "Someone else changed {field} while you were editing. Save again to replace it.",
+      "편집하는 동안 다른 사람이 {field}을(를) 바꿨습니다. 다시 저장하면 덮어씁니다.",
+    ],
     invalidArgument: ["{name} has an invalid value.", "{name} 값이 올바르지 않습니다."],
     requiredArgument: ["{name} is required.", "{name}은(는) 필수 값입니다."],
     tooManyItems: ["{name} takes at most {max} items.", "{name}에는 최대 {max}개까지 보낼 수 있습니다."],

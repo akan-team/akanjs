@@ -3,6 +3,7 @@ import type { SignalContext } from "./signalContext";
 /** One call's arguments: what was read off the request, and what the endpoint's parsers made of it. */
 export class SignalArgs {
   #raw: unknown[] | null = null;
+  #isAssigned = false;
   #parsed: unknown[] | null = null;
   #bodyPending = false;
   #parsedWithoutBody = false;
@@ -52,12 +53,15 @@ export class SignalArgs {
     }
     this.#raw = raw;
     this.#bodyPending = false;
-    const parsed = this.#parsedWithoutBody ? this.#parsed : null;
-    this.#parsedWithoutBody = false;
-    if (parsed)
-      context.endpointInfo.args.forEach((arg, idx) => {
-        if (arg.type === "body") parsed[idx] = context.ctx.parseArg(arg, raw[idx]);
-      });
+  }
+
+  /** Has the parsers read what `replacing` answers for the arguments the request carried, unless it answers `null`. */
+  async replace(replacing: (raw: unknown[]) => Promise<unknown[] | null>) {
+    if (!this.#raw || this.#isAssigned) return;
+    const replaced = await replacing(this.#raw);
+    if (!replaced) return;
+    this.#raw = replaced;
+    if (!this.#parsedWithoutBody) this.#parsed = null;
   }
 
   get bodyRead() {
@@ -76,11 +80,20 @@ export class SignalArgs {
   }
 
   set values(values: unknown[]) {
+    this.#isAssigned = true;
     this.#parsed = values;
     this.#parsedWithoutBody = false;
   }
 
   parseOnce() {
+    const { context } = this;
+    const [parsed, raw] = [this.#parsed, this.#raw];
+    if (parsed && raw && this.#parsedWithoutBody && !this.#bodyPending) {
+      this.#parsedWithoutBody = false;
+      context.endpointInfo.args.forEach((arg, idx) => {
+        if (arg.type === "body") parsed[idx] = context.ctx.parseArg(arg, raw[idx]);
+      });
+    }
     this.#parsed ??= this.#parse();
   }
 

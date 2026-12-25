@@ -148,6 +148,8 @@ Codes
 
 - base.error.immutableField: {field} cannot be changed after creation.
 
+- base.error.changedMeanwhile: Someone else changed {field} while you were editing. Save again to replace it.
+
 - base.error.invalidArgument: {name} has an invalid value.
 
 - base.error.requiredArgument: {name} is required.

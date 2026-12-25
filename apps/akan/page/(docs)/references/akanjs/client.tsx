@@ -1276,10 +1276,10 @@ export default page()
         }),
       },
       {
-        name: "resetAuth()",
+        name: "resetAuth({ sessionEnded? })",
         desc: l.trans({
-          en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.",
-          ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다.",
+          en: "Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's form drafts go with it, unless `sessionEnded` says nobody signed out.",
+          ko: "`fetch`, cookie, 클라이언트 storage에서 token을 모두 지웁니다. 세션을 완전히 버릴 때 씁니다. 그 사람의 폼 draft도 함께 지우며, 로그아웃이 아니라 세션이 끝난 것이면 `sessionEnded`를 줘서 남깁니다.",
         }),
       },
       {
