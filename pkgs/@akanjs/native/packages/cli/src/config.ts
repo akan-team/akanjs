@@ -4,6 +4,12 @@ import type { Platform } from "../../core/src/boot.ts";
 
 export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serverPolicy.ts";
 export { API_VERSION } from "./lib/api-version.ts";
+export {
+  APP_BACKGROUND,
+  type AppBackgroundName,
+  type AppBackgroundSettings,
+  appBackgroundSettings,
+} from "./lib/app-background.ts";
 export { type AppFeatures, appPlugins, BASE_PLUGINS } from "./lib/app-plugins.ts";
 export { APP_CSP, appCsp } from "./lib/csp.ts";
 export { folderFileName } from "./lib/filename.ts";
