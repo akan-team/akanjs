@@ -451,7 +451,7 @@ const config: AppConfig = {
 
 - desktop.server.watchdog (boolean | { intervalMs?, failures? }, default false): Asks the server's health route every intervalMs (10000) and restarts it after failures (3) missed answers.
 
-- desktop.server.migrate (boolean | { from: string }, default false): Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.
+- desktop.server.migrate (boolean | { from: string }, default false): Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id.
 
 - desktop.recovery ("errorPage" | "reload", default "errorPage"): "reload" reloads a crashed page every time, relaunches the app and opens no dialog, share sheet, download or link for a page; "errorPage" shows an error page.
 

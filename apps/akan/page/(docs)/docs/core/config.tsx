@@ -450,8 +450,8 @@ const nativeFields = [
     key: "desktop.server.migrate",
     type: "boolean | { from: string }",
     default: "false",
-    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.",
-    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다. 없으면 하나도 돌지 않습니다.",
+    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id.",
+    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다.",
   },
   {
     key: "desktop.recovery",
