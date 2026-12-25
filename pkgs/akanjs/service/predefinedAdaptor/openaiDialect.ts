@@ -78,16 +78,24 @@ export interface OpenaiMessage {
 export class OpenaiDialect {
   /** Apart from Anthropic's identical set: each is one provider's list, and an unlisted type is a refused request. */
   static readonly imageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
-  //? What servers of this wire call an answer the model ended itself. Any other reason ended it early: `length`,
-  //? `content_filter`, DeepSeek's `insufficient_system_resource`, one a provider adds later.
+  //? What servers of this wire call an answer the model ended itself; Together adds `eos`.
   static readonly #finished = new Set([
     "stop",
     "tool_calls",
     "function_call",
     "end_turn",
+    "eos",
     "eos_token",
     "stop_sequence",
   ]);
+  //? What they call one that ended early. A reason in neither list is one copy's own word, likelier for an answer that is
+  //? done, so it counts as finished and is logged.
+  static readonly #cuts = [
+    /length|max_|window|incomplete/i, // `length`, Mistral's `model_length`, Gemini's own `MAX_TOKENS`, Z.AI
+    /filter|sensitive|safety|recitation|prohibited|blocklist|spii|guardrail|refusal/i, // Z.AI, Gemini's own, Bedrock, Claude's
+    /resource|abort|cancel|error|repetition/i, // DeepSeek's `insufficient_system_resource` and `aborted`, vLLM, Z.AI
+    /malformed|unexpected|too_many/i, // Gemini's own, for a call that never became one
+  ];
 
   /** `host` keeps the reasoning another host wrote out of the request; without one, what the history keeps is sent. */
   static requestBody(
@@ -342,7 +350,7 @@ export class OpenaiDialect {
       .sort((a, b) => a.index - b.index)
       .flatMap((call) => (call.id && call.name ? [toolCallOf(call.id, call.name, call.args)] : []));
     const providerContent = OpenaiKept.of(reasoning, calls, host);
-    OpenaiDialect.#noteCut(host, finish);
+    OpenaiDialect.#noteEnd(host, finish);
     return {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
@@ -380,7 +388,7 @@ export class OpenaiDialect {
 
   /** The ceiling wins over the calls that did arrive: a cut-off turn's last call may be missing. */
   static stopOf(finish: string | null | undefined, calls: number): LlmTurnAnswer["stop"] {
-    if (finish && !OpenaiDialect.#finished.has(finish)) return "length";
+    if (OpenaiDialect.#cutShort(finish)) return "length";
     return finish === "tool_calls" || calls ? "toolUse" : "end";
   }
 
@@ -388,16 +396,21 @@ export class OpenaiDialect {
     return !!finish && OpenaiDialect.#finished.has(finish);
   }
 
-  static #noteCut(host: string | undefined, finish: string | null | undefined) {
-    if (finish && finish !== "length" && !OpenaiDialect.#finished.has(finish))
-      LlmOverflow.cut(host ?? OpenaiDialect.#unnamed, finish);
+  static #cutShort(finish: string | null | undefined): boolean {
+    return !!finish && OpenaiDialect.#cuts.some((cut) => cut.test(finish));
+  }
+
+  static #noteEnd(host: string | undefined, finish: string | null | undefined) {
+    if (!finish || finish === "length" || OpenaiDialect.#finished.has(finish)) return;
+    if (OpenaiDialect.#cutShort(finish)) LlmOverflow.cut(host ?? OpenaiDialect.#unnamed, finish);
+    else LlmOverflow.unknownEnd(host ?? OpenaiDialect.#unnamed, finish);
   }
 
   static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer {
     const choice = answer.choices?.[0];
     const calls = (choice?.message?.tool_calls ?? []).map(({ id, extra_content }) => ({ id, extra: extra_content }));
     const providerContent = OpenaiKept.of(choice?.message?.reasoning_content, calls, host);
-    OpenaiDialect.#noteCut(host, choice?.finish_reason);
+    OpenaiDialect.#noteEnd(host, choice?.finish_reason);
     const toolCalls = (choice?.message?.tool_calls ?? []).flatMap((call) => {
       if (!call.id || !call.function?.name) return [];
       return [toolCallOf(call.id, call.function.name, call.function.arguments)];

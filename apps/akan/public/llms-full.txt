@@ -1400,7 +1400,7 @@ File
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
-[Cut here. 98 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1805,7 +1805,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 153 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -5514,7 +5514,7 @@ Make A Key Once
 
 A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
-[Cut here. 48 more lines and 6 code samples at /llms/pages/cheatsheet/dev/backup.md]
+[Cut here. 53 more lines and 7 code samples at /llms/pages/cheatsheet/dev/backup.md]
 
 ## Console
 
@@ -5636,7 +5636,7 @@ What it means for you
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
 
-[Cut here. 156 more lines and 8 code samples at /llms/pages/cheatsheet/dev/docker.md]
+[Cut here. 157 more lines and 9 code samples at /llms/pages/cheatsheet/dev/docker.md]
 
 ## Documentation
 
@@ -5715,7 +5715,7 @@ Name
 
 What it does
 
-[Cut here. 121 more lines and 7 code samples at /llms/pages/cheatsheet/dev/k8s.md]
+[Cut here. 125 more lines and 9 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 

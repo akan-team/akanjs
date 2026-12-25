@@ -4,7 +4,8 @@
 "@akanjs/devkit": patch
 ---
 
-Connections over MCP, in both directions: clients that call `/mcp`, and other servers a run calls through `remotes`.
+Connections over MCP, in both directions: clients that call `/mcp`, and other servers a run calls through `remotes`. And
+the pictures of a conversation, wherever they come from.
 
 People connected from Claude and other clients:
 
@@ -31,8 +32,14 @@ Other servers (`remotes`):
 - A call may take two minutes instead of 30 seconds; `remote.callTimeoutMs` changes it. A write that got no answer tells
   the model that it may have been made.
 - A run gets a remote's `structuredContent` and up to four pictures, where it got the text alone. The `result` of such a
-  call can now be an object: code of yours that reads a remote's result as a string checks for that.
+  call can now be an object: code of yours that reads a remote's result as a string checks for that. A picture goes
+  under the type its bytes have; bytes of no picture are "[image not shown]" in the text.
 - A sign-in answer without `iss` is refused when the server's metadata promises one, here and in `akan code`.
+
+The in-page agent and runs:
+
+- A picture that a person attaches, or that a tool returns, goes to the model under the type its bytes have, not the one
+  its file name gave it. A provider refuses a JPEG called `photo.png`, and with it every later turn of the conversation.
 
 An app that keeps its own copy of the libraries takes over, in `libs/shared`: `lib/_oauth/oauth.service.ts`,
 `lib/_remote/remote.service.ts`, `srvkit/oauthClientRecord.ts`, `srvkit/remoteServer.ts`, and the constant and dictionary

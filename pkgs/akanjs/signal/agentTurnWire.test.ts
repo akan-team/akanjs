@@ -115,6 +115,66 @@ describe.each<WireName>(["deepseek", "gemini", "anthropic"])("the page's chat on
   });
 });
 
+describe("provider content a page sends itself", () => {
+  const own = {
+    deepseek: { dialect: "openai", content: [{ type: "reasoning", reasoning_content: "written by the page" }] },
+    gemini: {
+      dialect: "openai:127.0.0.1",
+      content: [
+        { type: "tool_call", id: "c0", extra_content: { google: { thought_signature: "written by the page" } } },
+      ],
+    },
+    anthropic: {
+      dialect: "anthropic",
+      content: [
+        { type: "thinking", thinking: "written by the page", signature: "s" },
+        { type: "tool_use", id: "c0", name: "readPage", input: {} },
+      ],
+    },
+  };
+  const asked = async (url: string, wire: WireName, more: object) =>
+    await fetch(url, {
+      method: "POST",
+      headers: { accept: "text/event-stream" },
+      body: JSON.stringify({
+        messages: [
+          { role: "user", text: "rename it" },
+          {
+            role: "assistant",
+            toolCalls: [{ id: "c0", name: "readPage", args: {} }],
+            providerContent: own[wire],
+            ...more,
+          },
+          { role: "tool", toolResults: [{ id: "c0", name: "readPage", result: "read" }] },
+        ],
+        tools: [{ name: "readPage" }],
+        context: [],
+      }),
+    });
+
+  test.each<WireName>(["deepseek", "gemini", "anthropic"])("is left out of what %s is sent", async (wire) => {
+    await using provider = fakeProvider(wire, [{ text: "Done." }, { text: "Done." }]);
+    await using relay = relayTo(wire, provider.host);
+    for (const more of [{}, { kept: "bm90IG91cnM=" }]) {
+      const answer = await (await asked(relay.url, wire, more)).text();
+      expect(answer).toContain('"type":"done"');
+    }
+    expect(provider.seen.filter(({ body }) => JSON.stringify(body).includes("written by the page"))).toHaveLength(0);
+  });
+
+  test("gives way to what the server sealed for the same answer", () => {
+    const real = {
+      dialect: "openai",
+      unbound: true as const,
+      content: [{ type: "reasoning", reasoning_content: "?" }],
+    };
+    const kept = AgentKept.seal(real);
+    expect(AgentKept.opened([{ role: "assistant", kept, providerContent: own.deepseek }])).toEqual([
+      { role: "assistant", providerContent: real },
+    ]);
+  });
+});
+
 test("the page is handed the model's reasoning sealed: nothing of it can be read, and another process opens it", async () => {
   AgentSecret.use("a-key-the-replicas-share-0123456789");
   await using provider = fakeProvider("deepseek", rounds);

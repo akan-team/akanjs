@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { dayjs, Int, resetEnvCache } from "akanjs/base";
-import { registerClientRuntime, resetAuth, setAuth } from "akanjs/client";
+import { registerClientRuntime, resetAuth, secretStorage, setAuth } from "akanjs/client";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { hash8, stableStringify } from "../common/stableHash";
 import { DraftStore } from "./draftStore";
@@ -328,13 +328,17 @@ describe("DraftStore.reconcileIdentity", () => {
   });
 
   describe("once nobody is signed in", () => {
+    const spied = () => [spyOn(secretStorage, "removeItem"), spyOn(secretStorage, "setItem")];
+    let tokenWrites: ReturnType<typeof spied>;
     beforeEach(() => {
+      tokenWrites = spied();
       registerClientRuntime({ fetch: { setJwt: () => undefined } });
       Object.assign(window, { dispatchEvent: () => true });
     });
     //? A sign-out goes on forgetting the stored token after it returned, and needs the storage for that.
     afterEach(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Promise.all(tokenWrites.flatMap(({ mock }) => mock.results.map(({ value }) => value as Promise<unknown>)));
+      for (const spy of tokenWrites) spy.mockRestore();
     });
 
     const keptAfter = async (leave: () => void) => {

@@ -1,5 +1,6 @@
 import { Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
+import { imageTypeOf } from "../common/imageTypeOf";
 import { AgentLoop } from "./agentLoop/agentLoop";
 import type { AgentLoopEvent, AgentLoopRequest } from "./agentLoop/agentLoopTypes";
 import { MentionToken } from "./mentionToken";
@@ -252,10 +253,11 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
         ...message,
         toolResults: (message.toolResults ?? []).map((result) => AgentService.readableResult(result, accepts)),
       };
-    const { attachments = [], ...rest } = message;
-    if (!attachments.length) return message;
+    const { attachments: sent, ...rest } = message;
+    if (!sent?.length) return message;
+    const attachments = sent.map(AgentService.typed);
     const kept = attachments.filter((attachment) => AgentService.isReadable(attachment, accepts));
-    if (kept.length === attachments.length) return message;
+    if (kept.length === attachments.length) return { ...message, attachments };
     const notes = attachments.filter((attachment) => !kept.includes(attachment)).map(AgentService.note);
     return {
       ...rest,
@@ -267,12 +269,21 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
   //* A tool message has no text a provider mapping reads, so the note stands where the file stood, as a `text` one.
   private static readableResult(result: AgentWireToolResult, accepts: LlmAccepts): AgentWireToolResult {
     if (!result.attachments?.length) return result;
-    const attachments = result.attachments.map((attachment) =>
+    const sent = result.attachments.map(AgentService.typed);
+    const attachments = sent.map((attachment) =>
       AgentService.isReadable(attachment, accepts)
         ? attachment
         : { name: attachment.name, mimeType: attachment.mimeType, text: AgentService.note(attachment) },
     );
     return { ...result, attachments };
+  }
+
+  //? A provider refuses a picture sent under another type than its bytes have, and with it every later turn.
+  private static typed(attachment: AgentWireAttachment): AgentWireAttachment {
+    const { mimeType, data } = attachment;
+    if (typeof data !== "string" || typeof mimeType !== "string" || !mimeType.startsWith("image/")) return attachment;
+    const type = imageTypeOf(Buffer.from(data.slice(0, 16), "base64"));
+    return type ? { ...attachment, mimeType: type } : attachment;
   }
 
   private static isReadable(attachment: AgentWireAttachment, accepts: LlmAccepts): boolean {

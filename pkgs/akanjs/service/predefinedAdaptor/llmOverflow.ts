@@ -89,6 +89,11 @@ export class LlmOverflow {
     LlmOverflow.#logger.warn(`${llmProviderOf(host)} cut an answer short (${reason})`);
   }
 
+  /** An answer taken for a finished one, whose provider ended it with a word no list here has. */
+  static unknownEnd(host: string, reason: string) {
+    LlmOverflow.#logger.info(`${llmProviderOf(host)} ended an answer with "${reason}", taken as finished`);
+  }
+
   //? Once per failed turn: `refusal` and `declined` logged theirs with the provider's sentence, and an overflow is the
   //? chat's to compact, so neither is a server fault.
   static failed(logger: Pick<Logger, "warn" | "error">, provider: string, error: unknown) {

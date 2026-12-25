@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import { Logger } from "akanjs/common";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import { RequestTrace } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
 import { ForwardedError, type SerializedError } from "../shared/forwardedError";
@@ -75,6 +76,15 @@ describe("RscFlightRenderer render errors", () => {
 });
 
 describe("ForwardedError", () => {
+  test("names the call an outside service refused, as a cause too", () => {
+    const refusal = OutsideRefusal.of({ method: "GET", host: "api.example.com", status: 404, body: "at /plans/7" });
+    const told = { message: "GET api.example.com answered 404", code: "requestFailed" };
+    expect(ForwardedError.serialize(refusal)).toMatchObject(told);
+    const wrapped = ForwardedError.serialize(new Error("no plan", { cause: refusal }));
+    expect(wrapped.cause).toMatchObject(told);
+    expect(JSON.stringify(wrapped)).not.toContain("/plans/7");
+  });
+
   test("keeps a cause chain to five levels and a thrown value that is no Error as text", () => {
     let deep: Error = new Error("level 7");
     for (let level = 6; level >= 0; level -= 1) deep = new Error(`level ${level}`, { cause: deep });
