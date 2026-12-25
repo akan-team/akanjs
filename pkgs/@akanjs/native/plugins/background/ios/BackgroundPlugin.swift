@@ -9,7 +9,7 @@ final class BackgroundPlugin: BackgroundPluginSpec {
 
     static func launched() {
         AkanNativeBackground.page = BackgroundRunner.shared
-        AccountOwner.keeps(BackgroundRunner.shared)
+        AccountOwner.keeps(BackgroundRunner.shared, last: true)
     }
 
     func task(_ reply: AkanNativeReply<BackgroundTaskResult>) {
