@@ -29,6 +29,7 @@ import type { AndroidManifest, ResolvedPlugin } from "./project.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { attr, parseXml } from "./xml.ts";
 
+/** @internal */
 export interface LockReport {
   path: string;
   /** "outdated" only when asked to check: the file does not say what the plugins need. */
