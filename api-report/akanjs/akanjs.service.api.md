@@ -785,10 +785,12 @@ export interface BlobStorageOptions {
 }
 
 export declare class BullQueue extends BullQueue_base implements QueueAdaptor {
+    leaseMs: number;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    drain(budgetMs?: number): Promise<void>;
     getQueue(key: string): QueueLike;
-    registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): WorkerLike;
+    registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): WorkerLike;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     static cappedBackoff(attemptsMade: number, type?: string, _error?: Error, job?: Pick<AkanJob, "opts">): number;
     static failedForGood(job: BullJob): boolean;
@@ -1525,6 +1527,7 @@ export interface PrunedIndex extends UndeclaredIndex {
 export interface QueueAdaptor {
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
+    drain?(budgetMs?: number): Promise<void>;
 }
 
 export declare const QueueAdaptorRole: AdaptorCls<QueueAdaptor>;
@@ -1631,6 +1634,7 @@ export interface ScheduleAdaptor {
     }): void;
     unregisterInit(key: string): void;
     _runInit(): Promise<void>;
+    halt?(): void;
     getDestroy(key: string): (() => Promise<void>) | undefined;
     registerDestroy(key: string, callback: () => Promise<void>): void;
     unregisterDestroy(key: string): void;
@@ -1667,6 +1671,7 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     }): void;
     unregisterInit(key: string): void;
     _runInit(): Promise<void>;
+    halt(): void;
     getDestroy(key: string): (() => Promise<void>) | undefined;
     registerDestroy(key: string, callback: () => Promise<void>): void;
     unregisterDestroy(key: string): void;
@@ -1855,6 +1860,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     now: () => number;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    drain(budgetMs?: number): Promise<void>;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     wake(name?: string): void;
@@ -2565,6 +2571,7 @@ interface BullEmitter {
 
 type BullJob = AkanJob & {
     finishedOn?: null | number;
+    stalledCounter?: number;
 };
 
 declare const BullQueue_base: import("..").AdaptorCls<{}, {

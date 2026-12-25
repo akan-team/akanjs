@@ -531,6 +531,8 @@ export class AkanServer {
   async #settleHeldWork(): Promise<number> {
     const since = Date.now();
     const budgetMs = this.shutdownTimeoutMs / 2;
+    //? Not left to `destroyAll`, which closes the database before the queue: neither depends on the other.
+    const jobsSettled = this.#di.settleJobs(budgetMs);
     await this.#listener.drain(
       ListenerDrain.budgetOf(this.shutdownTimeoutMs),
       () => this.#logging.stream?.following ?? 0,
@@ -539,6 +541,7 @@ export class AkanServer {
     await this.#hosted?.stop(Math.max(0, budgetMs - (Date.now() - since)));
     if (!(await ServerHold.settled(Math.max(0, budgetMs - (Date.now() - since)))))
       this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
+    await jobsSettled;
     return Math.min(Date.now() - since, budgetMs);
   }
 

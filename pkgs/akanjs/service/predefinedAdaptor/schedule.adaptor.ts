@@ -48,6 +48,8 @@ export interface ScheduleAdaptor {
   registerInit(key: string, callback: () => Promise<void>, option?: { once?: boolean }): void;
   unregisterInit(key: string): void;
   _runInit(): Promise<void>;
+  /** Starts no further cron, interval or timeout; one that runs goes on. The first step of a stop. */
+  halt?(): void;
   getDestroy(key: string): (() => Promise<void>) | undefined;
   registerDestroy(key: string, callback: () => Promise<void>): void;
   unregisterDestroy(key: string): void;
@@ -227,6 +229,12 @@ export class Scheduler
   async _runInit() {
     await Promise.all([...this.initMap.values()].map((callback) => callback()));
   }
+  halt() {
+    this.#destroyed = true;
+    for (const cron of this.cronMap.values()) cron.stop();
+    for (const interval of this.intervalMap.values()) clearInterval(interval);
+    for (const timeout of this.timeoutMap.values()) clearTimeout(timeout);
+  }
   getDestroy(key: string) {
     return this.destroyMap.get(key);
   }
@@ -318,13 +326,10 @@ export class Scheduler
     }
   }
   override async onDestroy() {
-    this.#destroyed = true;
+    this.halt();
     this.#unwatchWake?.();
     this.#unwatchWake = null;
     this.#wakes.clear();
-    for (const cron of this.cronMap.values()) cron.stop();
-    for (const interval of this.intervalMap.values()) clearInterval(interval);
-    for (const timeout of this.timeoutMap.values()) clearTimeout(timeout);
     this.cronMap.clear();
     this.intervalMap.clear();
     this.timeoutMap.clear();
