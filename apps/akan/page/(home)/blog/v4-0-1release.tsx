@@ -459,6 +459,14 @@ const afterUpdate: UpgradeStep[] = [
     },
   },
   {
+    title: { en: "On SQLite, let the search indexes finish", ko: "SQLite라면 검색 인덱스가 다 쓰일 때까지 두세요" },
+    desc: {
+      en: "The first start writes them anew behind the server. Until the log says that they are whole, a search finds only part of the rows, also on a 4.0.0 server that still runs beside it. Nothing else waits. If you take the update back before that, restart the 4.0.0 server, or its searches miss rows.",
+      ko: "첫 시작 때 서버 뒤에서 검색 인덱스를 새로 씁니다. 로그에 다 썼다고 나올 때까지 검색은 행의 일부만 찾고, 옆에서 아직 돌고 있는 4.0.0 서버도 같습니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 4.0.0 서버를 다시 시작하세요. 그러지 않으면 그 서버의 검색에서 행이 빠집니다.",
+    },
+    href: upgradeHref,
+  },
+  {
     title: { en: "Finish on the database, once", ko: "데이터베이스를 한 번 정리하세요" },
     desc: {
       en: "When no server of 4.0.0 is left, run akan migrate <app> prune-indexes. On Postgres, a model that lost its only text fields under 4.0.0 and got them back needs one SQL statement for its search: once in the app's schema, and in each one if several apps share the database.",

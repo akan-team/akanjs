@@ -808,6 +808,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A 4.0.0 server on the same file", ko: "같은 파일을 쓰는 4.0.0 서버" }),
+        desc: l.trans({
+          en: "Its searches find less meanwhile too; nothing else waits. If you take the update back before that, restart it.",
+          ko: "그동안 이 서버의 검색 결과도 덜 나옵니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 이 서버를 다시 시작합니다.",
+        }),
+      },
+      {
         name: "akan migrate <app> prune-indexes",
         desc: l.trans({
           en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.",
