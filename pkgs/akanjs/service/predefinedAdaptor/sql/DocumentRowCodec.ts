@@ -68,8 +68,15 @@ export class DocumentRowCodec {
 
   static #isLeftEmpty(key: string, value: unknown, stored?: DocumentRecord) {
     const read = (stored as Record<symbol, StoredRow | undefined> | undefined)?.[StoredRows.storedRow];
-    if (!read || !Object.is(value, stored?.[key])) return false;
+    if (!read || (value !== null && !Object.is(value, stored?.[key]))) return false;
     return ((JSON.parse(read._doc) as DocumentRecord)[key] ?? null) === null;
+  }
+
+  /** Whether `field` is required and declares no default, so a row without it reads as a value nobody chose. */
+  hasNoDefault(field: string) {
+    const entry = FieldPlan.of(this.#database.doc).entryOf(field);
+    if (!entry || entry.field.nullable || entry.kind === "computed") return false;
+    return !hasMissingFieldValue(defaultPlanOf(this.#database.doc[FIELD_META], "write"), field);
   }
 
   /** Refuses a number or date that would be stored as `null`, unless `stored`, the row as it was read, held none either. */
