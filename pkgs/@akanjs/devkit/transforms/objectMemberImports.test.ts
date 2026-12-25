@@ -552,6 +552,38 @@ describe("ObjectMemberImports on an object that copies an imported one in", () =
     ]);
   });
 
+  test("what a member's file does at load runs ahead of the page that names the member, and on no page that does not", async () => {
+    const root = await realpath(await makeTempRoot());
+    await write(path.join(root, "ui/Plain.ts"), 'export const Plain = "plain";\n');
+    await write(path.join(root, "ui/plugin.ts"), "Object.assign(globalThis, { plugged: true });\n");
+    await write(path.join(root, "ui/Acting.ts"), 'import "./plugin";\nexport const Acting = "acting";\n');
+    await write(
+      path.join(root, "ui/index.ts"),
+      'import { Acting } from "./Acting";\nimport { Plain } from "./Plain";\nexport const Kit = { Acting, Plain };\n',
+    );
+    const app = {
+      name: "demo",
+      cwdPath: root,
+      workspace: { workspaceRoot: root },
+      getConfig: async () => ({ barrelImports: [] }),
+      getTsConfig: async () => ({ compilerOptions: { paths: {} } }),
+    };
+    const entry = path.join(root, "page/_index.ts");
+    const printed = async (kit: string) => {
+      await write(
+        entry,
+        `import { Kit } from "../ui";\nconsole.log(JSON.stringify([${kit}, "plugged" in globalThis]));\n`,
+      );
+      const plugins = [await createBarrelImportsPlugin(app as never)];
+      const built = await Bun.build({ entrypoints: [entry], target: "bun", throw: true, plugins });
+      return await printedInOwnProcess((await built.outputs[0]?.text()) ?? "", root);
+    };
+
+    expect(await printed("Kit.Plain")).toEqual(["plain", false]);
+    expect(await printed("Kit.Acting")).toEqual(["acting", true]);
+    expect(await printed("Object.values(Kit).length")).toEqual([2, true]);
+  });
+
   test("a member an object takes from a barrel brings its own file, not the barrel", async () => {
     const root = await realpath(await makeTempRoot());
     const compilerOptions = { paths: { "@demo/kit": ["./kit/index.ts"], "@demo/kit/*": ["./kit/*"] } };
