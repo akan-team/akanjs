@@ -444,11 +444,11 @@ export default page()
             }),
           },
           {
-            name: "lock-native <app>",
-            href: "/references/cli/application#lock-native",
+            name: ["add-native-library <library> <app|lib>", "lock-native <app>"],
+            href: ["/references/cli/application#add-native-library", "/references/cli/application#lock-native"],
             desc: l.trans({
-              en: "Pins the Android libraries your native plugins bring.",
-              ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다.",
+              en: "Gives a native plugin an outside Android library, or pins those your plugins bring.",
+              ko: "네이티브 플러그인에 외부 Android 라이브러리를 넣거나, 플러그인이 가져오는 것을 고정합니다.",
             }),
           },
           {

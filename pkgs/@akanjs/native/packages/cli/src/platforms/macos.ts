@@ -39,6 +39,7 @@ import {
   writeEntitlements,
   zipForNotary,
 } from "../lib/macossigning.ts";
+import { fillValues } from "../lib/native-values.ts";
 import { languagePlist, mergePlist } from "../lib/nativeconfig.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
@@ -199,7 +200,11 @@ export function macosInfoPlistEntries({
   plugins,
 }: Pick<Project, "config" | "plugins">): Record<string, PlistValue> {
   const usage: Record<string, PlistValue> = {};
-  for (const plugin of plugins) Object.assign(usage, plugin.manifest.macos?.infoPlist ?? {});
+  for (const { manifest } of plugins)
+    Object.assign(
+      usage,
+      fillValues(manifest.macos?.infoPlist ?? {}, config.native?.values ?? {}, `plugin ${manifest.id}`),
+    );
   Object.assign(usage, permissionPlist(config.permissions, "macos", config.app.name)); // C8
   for (const key of Object.keys(usage)) if (config.usageDescriptions[key]) usage[key] = config.usageDescriptions[key]!;
   const app = (config.native?.macos?.infoPlist ?? {}) as Record<string, PlistValue>;

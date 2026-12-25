@@ -237,8 +237,15 @@ const nativeFields = [
     key: "plugins",
     type: "string[]",
     default: "[]",
-    en: "Runtime plugins beyond the ones the permissions bring, by builtin id (iap) or absolute folder.",
-    ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap)나 절대 경로 폴더로 적습니다.",
+    en: "Runtime plugins beyond the ones the permissions bring: a builtin id (iap), a folder, or the id of a lib's plugin with an outside library.",
+    ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap), 폴더, 외부 라이브러리를 가진 lib 플러그인의 id로 적습니다.",
+  },
+  {
+    key: "values",
+    type: "Record<string, string>",
+    default: "{}",
+    en: "Texts for the placeholders in your plugins and their libraries, such as a vendor's key.",
+    ko: "플러그인과 그 라이브러리의 자리표시자에 넣을 텍스트이며, 회사가 발급한 키 등을 적습니다.",
   },
   {
     key: "deepLinks.schemes",

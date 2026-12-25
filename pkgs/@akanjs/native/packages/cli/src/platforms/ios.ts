@@ -126,7 +126,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const { project, outDir } = ctx;
   const { config } = project;
   const release = !ctx.dev;
-  const plugins = iosPlugins(project.plugins);
+  const plugins = iosPlugins(project.plugins, project.config.native?.values ?? {});
   const module = moduleName(config.app.fileName);
   // O1-2: an iPhone build is its own target (iphoneos SDK, signed), next to the simulator's.
   const device = ctx.ios?.device === true;

@@ -239,7 +239,7 @@ native: {
 
 Your Own Plugins
 
-A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's `native/` plugins reach the apps that depend on it.
+A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside library, only an app that names it in `native.plugins`.
 
 **apps/myapp/native/kiosk**
 
@@ -254,7 +254,13 @@ android/KioskPlugin.kt
 
 Android libraries
 
-A plugin names its Android libraries under `android.maven`, each with one exact version. This one brings Google's document scanner; the Kotlin class that opens it is yours to write. Size, terms and privacy answers of such a library are your app's own responsibility.
+A login or a scanner from another company is a Maven library that a plugin of yours calls. This command writes it into the plugin's `android.maven`, makes the plugin when it is missing, and locks the library. The Kotlin code that calls it is yours to write, and the library's size, terms and privacy answers are your app's own responsibility.
+
+**Code**
+
+```bash
+akan add-native-library com.google.android.gms:play-services-mlkit-document-scanner:16.0.0 myapp --plugin scanner
+```
 
 **apps/myapp/native/scanner/native-plugin.json**
 
@@ -271,9 +277,21 @@ A plugin names its Android libraries under `android.maven`, each with one exact 
 }
 ```
 
-`akan lock-native myapp` then finds what the libraries need in turn and writes every file with its hash into `apps/myapp/native/native.lock.json`. Commit that file. A build takes only what it names, and stops when it no longer fits the plugins, for example after an update of Akan. The sets of `push` and `iap` need no lock.
+Every file the libraries need is written with its hash into `apps/myapp/native/native.lock.json`. Commit that file: a build takes only what it names. `akan verify` and the build say when it no longer fits the plugins, for example after an update of Akan, and `akan lock-native myapp` writes it again. The sets of `push` and `iap` need no lock.
 
-A library that neither Google's repository nor Maven Central has needs the vendor's own, beside `maven`: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. Those groups are looked for only there.
+A library that neither Google's repository nor Maven Central has needs `--repository` with the vendor's address. The manifest then holds it as `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`, and those groups are looked for only there.
+
+A key the vendor gave your app goes into `native.values`. The build puts it into the plugin's `infoPlist`, `entitlements`, `applicationXml` and `manifestXml`, and into the library's own manifest, and stops when one is missing. Anyone who has the app can read it, so a secret stays on the server.
+
+**Code**
+
+```ts
+// apps/myapp/akan.config.ts
+native: { values: { loginKey: "a1b2c3" } },
+
+// apps/myapp/native/login/native-plugin.json
+"applicationXml": "<meta-data android:name=\"com.example.key\" android:value=\"${loginKey}\" />"
+```
 
 A library also brings its permissions, components, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component, use `native.android.application`. A component of the library that you declare there yourself, such as an activity with your own scheme, is merged with the library's, and your values win.
 

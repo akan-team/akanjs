@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 241 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 242 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -2263,7 +2263,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
 Command
 
-[Cut here. 364 more lines and 34 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 370 more lines and 35 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -3415,7 +3415,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --dir (String, default .): Parent folder, or the workspace folder itself when the name is `.`. Relative to where you run it unless absolute. Defaults to `local` if `USE_AKANJS_PKGS=true`.
 
-[Cut here. 58 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
+[Cut here. 59 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
 
 ## Assets (public/ private/)
 
@@ -6819,7 +6819,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 207 more lines and 22 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 208 more lines and 24 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

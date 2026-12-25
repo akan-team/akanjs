@@ -1,14 +1,14 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import type { AkanAppConfig, DatabaseMode } from "@akanjs/devkit/akanConfig";
-import { CliError, CommandContainer, getArgMetas, getTargetMetas } from "@akanjs/devkit/command";
+import { type App, CliError, CommandContainer, getArgMetas, getTargetMetas, type Sys } from "@akanjs/devkit/command";
 import type { AppExecutor } from "@akanjs/devkit/executors";
-import { NativeApp, type NativeLockReport } from "@akanjs/devkit/mobile";
+import { NativeApp, NativeLibraries, type NativeLockReport } from "@akanjs/devkit/mobile";
 import { createCallRecorder, createFakeExecutor, createTempApp, tempRoots } from "@akanjs/devkit/test/testHelpers";
 import { ApplicationRunner } from "../application/application.runner";
 import { NativeCommand } from "./native.command";
 import { NativeRunner } from "./native.runner";
 import { NativeScript } from "./native.script";
-import { nativeLockLines } from "./nativeLockLines";
+import { addedLibraryLines, nativeLockLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 
 afterEach(() => {
@@ -33,6 +33,10 @@ describe("akan lock-native", () => {
     raised: [{ library: "androidx.core:core", from: "1.10.0", to: "1.15.0" }],
     licenses: [{ name: "Apache-2.0", libraries: 2 }],
     unlicensed: ["org.example:login:1.0"],
+    vulnerabilities: [
+      { library: "org.example:net:1.0", id: "GHSA-1", summary: "Reads too much", fixedIn: "1.1" },
+      { library: "org.example:net:1.0", id: "GHSA-2", summary: "Writes too much" },
+    ],
   };
 
   test("says what the app takes on", () => {
@@ -48,7 +52,12 @@ describe("akan lock-native", () => {
       "  newer than akanjs's own: androidx.core:core 1.10.0 -> 1.15.0",
       "  licences: Apache-2.0 (2)",
       "  no licence named: org.example:login:1.0",
+      "  known vulnerability: org.example:net:1.0 GHSA-1 Reads too much (fixed in 1.1)",
+      "  known vulnerability: org.example:net:1.0 GHSA-2 Writes too much",
     ]);
+    expect(nativeLockLines({ ...report, vulnerabilities: null }, "shop").details).toContain(
+      "  known vulnerabilities: not checked, osv.dev did not answer",
+    );
     expect(nativeLockLines({ ...report, state: "unneeded" }, "shop").summary).toContain("needs no lock");
   });
 
@@ -60,6 +69,43 @@ describe("akan lock-native", () => {
     expect(failure).toBeInstanceOf(CliError);
     expect(failure).toMatchObject({ exitCode: 3, message: expect.stringContaining("Run `akan lock-native shop`.") });
     await expect(script.lockNative(app)).resolves.toBeUndefined();
+  });
+});
+
+describe("akan add-native-library", () => {
+  const library = "org.example:login:1.0";
+  const declaredIn = (sys: string) => {
+    const undone = mock(async () => {});
+    spyOn(NativeLibraries, "declare").mockResolvedValue({ folder: `${sys}/native/login`, created: true, undo: undone });
+    return undone;
+  };
+
+  test("a library that cannot be locked leaves the plugin as it was", async () => {
+    const undone = declaredIn("apps/shop");
+    spyOn(NativeLibraries, "lock").mockRejectedValue(new Error("org.example:login:1.0 is in no repository"));
+    const app = { type: "app", name: "shop", workspace: { workspaceRoot: "/w" } } as unknown as Sys;
+    await expect(new NativeRunner().addNativeLibrary(app, { library, plugin: "login" })).rejects.toThrow(
+      "is in no repository",
+    );
+    expect(undone).toHaveBeenCalledTimes(1);
+  });
+
+  test("in a lib it locks the apps that name the plugin, and says which do not get it", async () => {
+    declaredIn("libs/account");
+    const [shop, board] = ["shop", "board"].map((name) => ({ name }) as unknown as App);
+    spyOn(NativeLibraries, "appsOf").mockResolvedValue([
+      { app: shop as App, names: true },
+      { app: board as App, names: false },
+    ]);
+    const locked = spyOn(NativeLibraries, "lock").mockResolvedValue({ state: "current" } as NativeLockReport);
+    const lib = { type: "lib", name: "account" } as unknown as Sys;
+    const added = await new NativeRunner().addNativeLibrary(lib, { library, plugin: "login" });
+    expect(locked.mock.calls).toEqual([[shop as App]]);
+    expect(addedLibraryLines({ ...added, locks: [] }, library, "login")).toEqual([
+      `libs/account/native/login/native-plugin.json names ${library}`,
+      '  new plugin "login": write its calls in libs/account/native/login/android and libs/account/native/login/src/index.ts',
+      'board ships it once its native.plugins names "login"; then run `akan lock-native board`',
+    ]);
   });
 });
 

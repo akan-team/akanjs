@@ -38,6 +38,7 @@ const KNOWN: Shape = {
   },
   deepLinks: { schemes: true, domains: { "[]": { host: true, pathPrefixes: true } } },
   native: {
+    values: true,
     ios: { infoPlist: true, entitlements: true },
     macos: { entitlements: true, infoPlist: true },
     android: { manifest: true, application: true, activity: true },

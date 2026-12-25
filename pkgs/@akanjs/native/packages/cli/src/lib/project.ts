@@ -17,6 +17,7 @@ import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
 import { mavenProblems } from "./maven-manifest.ts";
 import type { MavenRepository } from "./maven-metadata.ts";
+import { nativeValueProblems } from "./native-values.ts";
 import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
@@ -415,9 +416,9 @@ export interface AndroidManifest extends PhoneSubset {
   /** Fully qualified class with a constructor (AkanNativePluginContext). */
   class: string;
   permissions?: string[];
-  /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} is replaced. */
+  /** Extra XML inserted into <application> (e.g. a <provider>). ${applicationId} and native.values are filled in. */
   applicationXml?: string;
-  /** Extra XML at the <manifest> level (e.g. <queries> for package visibility). ${applicationId} is replaced. */
+  /** Extra XML at the <manifest> level (e.g. <queries> for package visibility), filled in like applicationXml. */
   manifestXml?: string;
   /** Extra R8 rules for release builds. Components named in applicationXml are kept automatically. */
   proguard?: string[];
@@ -720,6 +721,7 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   const native = raw.native;
   if (native === undefined) return;
   if (!native || typeof native !== "object") return void problems.push("native must be an object");
+  problems.push(...nativeValueProblems(native.values));
   const dict = (what: string, value: unknown) => {
     if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value)))
       problems.push(`${what} must be an object of plist values`);
