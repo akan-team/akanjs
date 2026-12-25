@@ -53,6 +53,7 @@ export class OpsCommand {
         json: { type: "boolean", default: false },
       },
     });
+    SqliteSnapshot.assertSqliteMode();
     const sources = OpsCommand.#sources(values.db, values["solid-db"]);
     const capture = await SqliteSnapshot.capture({
       id: values.id ?? `snap-${new Date().toISOString().replace(/[:.]/g, "-")}`,
