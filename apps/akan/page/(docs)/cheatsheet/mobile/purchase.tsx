@@ -45,15 +45,15 @@ export default page()
       {
         name: "key",
         desc: l.trans({
-          en: "One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.",
-          ko: "돈을 낸 판매마다 하나인 id로, 구매를 복원해도 같습니다. 한 번만 저장하면 두 번 지급하지 않습니다.",
+          en: "One id per sale, also after a restore. Keep it once, and no pack is given out twice. Subscriptions: see below.",
+          ko: "판매마다 하나인 id로, 구매를 복원해도 같습니다. 한 번만 저장하면 상품을 두 번 지급하지 않습니다. 구독은 아래를 보세요.",
         }),
       },
       {
         name: "originalKey",
         desc: l.trans({
-          en: "One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.",
-          ko: "구독 하나에 하나인 id이고, 그중 가장 새 판매만 유효합니다. 구독이 아니면 `key`와 같습니다.",
+          en: "One id for a whole App Store subscription, whose newest sale counts. For the rest it equals `key`.",
+          ko: "App Store 구독 하나에 하나인 id이고, 그중 가장 새 판매만 유효합니다. 나머지는 `key`와 같습니다.",
         }),
       },
       {
@@ -65,7 +65,10 @@ export default page()
       },
       {
         name: "productId, quantity",
-        desc: l.trans({ en: "What was sold, and how many.", ko: "팔린 상품과 개수입니다." }),
+        desc: l.trans({
+          en: "What was sold, and how many of it are paid for.",
+          ko: "팔린 상품과, 그중 환불되지 않은 개수입니다.",
+        }),
       },
       {
         name: "accountId",
@@ -77,8 +80,8 @@ export default page()
       {
         name: "state",
         desc: l.trans({
-          en: '`"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.',
-          ko: '`"purchased"`, 기간이 끝난 구독은 `"expired"`, 돈이 되돌아간 구매는 `"revoked"`입니다.',
+          en: '`"purchased"`, `"expired"` for a subscription nobody pays for now, `"revoked"` once the money went back.',
+          ko: '`"purchased"`, 지금 결제되어 있지 않은 구독은 `"expired"`, 돈이 되돌아간 구매는 `"revoked"`입니다.',
         }),
       },
       {
@@ -166,8 +169,8 @@ export default page()
       {
         lead: l.trans({ en: "Google Play is told last.", ko: "Google Play에는 마지막에 알립니다." }),
         body: l.trans({
-          en: "`finish` says that the coins were given, and `consume` lets the pack be bought again. Google pays back what nobody told it about within three days, so `tellStores` tries again every ten minutes while a sale is untold. The phone tells Google too.",
-          ko: "`finish`는 코인을 지급했다고 알리고, `consume`은 같은 상품을 다시 살 수 있게 합니다. 사흘 안에 아무도 알리지 않은 구매는 Google이 환불하므로, 알리지 못한 판매는 `tellStores`가 10분마다 다시 알립니다. 휴대폰도 함께 알립니다.",
+          en: "`finish` says that the coins were given, and `consume` lets the pack be bought again: leave it out for what the buyer keeps. Google pays back what nobody told it about within three days, so `tellStores` tries again every ten minutes while a sale is untold. The phone tells Google too.",
+          ko: "`finish`는 코인을 지급했다고 알리고, `consume`은 같은 상품을 다시 살 수 있게 합니다. 한 번 사서 계속 쓰는 상품에는 빼세요. 사흘 안에 아무도 알리지 않은 구매는 Google이 환불하므로, 알리지 못한 판매는 `tellStores`가 10분마다 다시 알립니다. 휴대폰도 함께 알립니다.",
         }),
       },
       {
@@ -183,8 +186,8 @@ export default page()
       {
         lead: l.trans({ en: "Moving from another server?", ko: "다른 서버에서 옮겨 오나요?" }),
         body: l.trans({
-          en: "An old purchase still checks out. Write the keys you already gave coins for into the table first, or an old receipt gives them again.",
-          ko: "예전 구매도 여전히 확인됩니다. 이미 지급한 `key`를 먼저 테이블에 넣어 두세요. 그러지 않으면 옛 영수증으로 코인을 또 받습니다.",
+          en: "An old purchase still checks out. Write the keys you already gave coins for into the table first, with `isTold: true`, or an old receipt gives them again.",
+          ko: "예전 구매도 여전히 확인됩니다. 이미 지급한 `key`를 먼저 `isTold: true`로 테이블에 넣어 두세요. 그러지 않으면 옛 영수증으로 코인을 또 받습니다.",
         }),
       },
       {
@@ -232,17 +235,24 @@ export default page()
 
     const subscriptionNotes: Note[] = [
       {
+        lead: l.trans({ en: "A new `key` is not a new payment.", ko: "새 `key`가 새 결제는 아닙니다." }),
+        body: l.trans({
+          en: "On Google Play the `key` stays when a month is renewed. Somebody who cancels and signs up again within a paid month gets a new one at no charge. So a sale opens something until `expiresAt`, and never gives coins.",
+          ko: "Google Play에서는 구독이 갱신되어도 `key`가 그대로입니다. 결제한 기간 안에 해지했다가 다시 구독하면 돈을 내지 않고 새 `key`를 받습니다. 그러니 구독 판매로는 `expiresAt`까지 열어 주기만 하고 코인은 지급하지 마세요.",
+        }),
+      },
+      {
         lead: l.trans({ en: "The newest sale counts.", ko: "가장 새 판매만 유효합니다." }),
         body: l.trans({
-          en: "The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.",
-          ko: "한 구독의 판매는 `originalKey`가 같습니다. 더 비싼 구독으로 바꾸면 Apple이 이전 구독의 남은 기간을 환불하니, `purchasedAt`이 가장 늦은 판매만 남기고 나머지는 끝내세요.",
+          en: "In the App Store that is the latest `purchasedAt` of one `originalKey`: after an upgrade Apple pays back the rest of the older one. On Google Play the new sale names the older one's `key` as `replacesKey`. End the older one in both.",
+          ko: "App Store에서는 `originalKey`가 같은 판매 중 `purchasedAt`이 가장 늦은 것입니다. 더 비싼 구독으로 바꾸면 Apple이 이전 구독의 남은 기간을 환불하기 때문입니다. Google Play에서는 새 판매의 `replacesKey`가 이전 `key`입니다. 두 경우 모두 이전 판매를 끝내세요.",
         }),
       },
       {
         lead: l.trans({ en: "A renewal does not come by itself.", ko: "구독 갱신은 저절로 오지 않습니다." }),
         body: l.trans({
-          en: "On iOS each renewal is a sale with its own `key`, sent when the app next opens. On Google Play the `key` stays, so call `verify` with it again once `expiresAt` has passed. Unlock a day or two longer than that.",
-          ko: "iOS에서는 갱신마다 `key`가 다른 판매이고, 앱을 다시 열 때 옵니다. Google Play에서는 `key`가 그대로이니 `expiresAt`이 지나면 그 값으로 `verify`를 다시 부르세요. 하루이틀 여유를 두고 열어 두면 됩니다.",
+          en: "On iOS it is a sale of its own, sent when the app next opens. On Google Play call `verify` with the same `key` once `expiresAt` has passed. While that answers `expired`, ask again for 60 days: a payment that failed can still go through. Leave a day or two to spare.",
+          ko: "iOS에서는 별개의 판매이고, 앱을 다시 열 때 옵니다. Google Play에서는 `expiresAt`이 지나면 같은 `key`로 `verify`를 다시 부르세요. `expired`라고 답해도 60일 동안은 다시 물어보세요. 실패한 결제가 뒤늦게 될 수 있습니다. 하루이틀 여유를 두고 열어 두세요.",
         }),
       },
     ];

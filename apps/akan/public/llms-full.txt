@@ -6763,17 +6763,17 @@ Name your app as each store knows it in `env.server.*`, and leave out a store yo
 
 Field
 
-- key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
+- key: One id per sale, also after a restore. Keep it once, and no pack is given out twice. Subscriptions: see below.
 
-- originalKey: One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.
+- originalKey: One id for a whole App Store subscription, whose newest sale counts. For the rest it equals `key`.
 
 - replacesKey: On Google Play, the `key` of the subscription this one took over, or `null`. End what that one opened.
 
-- productId, quantity: What was sold, and how many.
+- productId, quantity: What was sold, and how many of it are paid for.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-[Cut here. 50 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
+[Cut here. 52 more lines and 7 code samples at /llms/pages/cheatsheet/mobile/purchase.md]
 
 ## Push Notifications
 

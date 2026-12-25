@@ -45,17 +45,17 @@ export const env = {
 
 Field
 
-- key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
+- key: One id per sale, also after a restore. Keep it once, and no pack is given out twice. Subscriptions: see below.
 
-- originalKey: One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.
+- originalKey: One id for a whole App Store subscription, whose newest sale counts. For the rest it equals `key`.
 
 - replacesKey: On Google Play, the `key` of the subscription this one took over, or `null`. End what that one opened.
 
-- productId, quantity: What was sold, and how many.
+- productId, quantity: What was sold, and how many of it are paid for.
 
 - accountId: The `accountId` the app gave `usePurchase`, or `null` when it gave none.
 
-- state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
+- state: `"purchased"`, `"expired"` for a subscription nobody pays for now, `"revoked"` once the money went back.
 
 - purchasedAt, expiresAt: When it was bought, and when a subscription ends. `expiresAt` is `null` for the rest.
 
@@ -219,7 +219,7 @@ The phone may lose the first answer. The unique index refuses the second row, an
 
 Google Play is told last.
 
-`finish` says that the coins were given, and `consume` lets the pack be bought again. Google pays back what nobody told it about within three days, so `tellStores` tries again every ten minutes while a sale is untold. The phone tells Google too.
+`finish` says that the coins were given, and `consume` lets the pack be bought again: leave it out for what the buyer keeps. Google pays back what nobody told it about within three days, so `tellStores` tries again every ten minutes while a sale is untold. The phone tells Google too.
 
 An account sends ten receipts a minute.
 
@@ -227,7 +227,7 @@ Google Play checks 3,000 a minute for your whole app, and the limit shares them 
 
 Moving from another server?
 
-An old purchase still checks out. Write the keys you already gave coins for into the table first, or an old receipt gives them again.
+An old purchase still checks out. Write the keys you already gave coins for into the table first, with `isTold: true`, or an old receipt gives them again.
 
 A sale without an account is accepted once.
 
@@ -339,13 +339,17 @@ The server did it in the same step. Use `onPay` to read the new balance.
 
 The module above gives coins for each sale. A subscription opens something until `expiresAt` instead, so keep `originalKey`, `purchasedAt` and `expiresAt` with its sales.
 
+A new `key` is not a new payment.
+
+On Google Play the `key` stays when a month is renewed. Somebody who cancels and signs up again within a paid month gets a new one at no charge. So a sale opens something until `expiresAt`, and never gives coins.
+
 The newest sale counts.
 
-The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.
+In the App Store that is the latest `purchasedAt` of one `originalKey`: after an upgrade Apple pays back the rest of the older one. On Google Play the new sale names the older one's `key` as `replacesKey`. End the older one in both.
 
 A renewal does not come by itself.
 
-On iOS each renewal is a sale with its own `key`, sent when the app next opens. On Google Play the `key` stays, so call `verify` with it again once `expiresAt` has passed. Unlock a day or two longer than that.
+On iOS it is a sale of its own, sent when the app next opens. On Google Play call `verify` with the same `key` once `expiresAt` has passed. While that answers `expired`, ask again for 60 days: a payment that failed can still go through. Leave a day or two to spare.
 
 Related pages
 

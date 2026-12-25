@@ -90,7 +90,7 @@ describe("a Google Play purchase", () => {
     ] as const) {
       const productOfferDetails = { quantity: 2, refundableQuantity };
       play.sell("two", { productLineItem: [{ productId: "coins_100", productOfferDetails }] });
-      expect([refundableQuantity, (await verify("two")).state]).toEqual([refundableQuantity, state]);
+      expect(await verify("two")).toMatchObject({ state, quantity: refundableQuantity || 2 });
     }
     play.sell("pending", {
       purchaseStateContext: { purchaseState: "PENDING" },
@@ -177,6 +177,25 @@ describe("telling Google Play that a sale was given out", () => {
     expect(statesOf("coins")).toEqual(["ACKNOWLEDGED", "CONSUMED"]);
     expect(statesOf("for-good")).toEqual(["ACKNOWLEDGED", "YET_TO_BE_CONSUMED"]);
     expect(statesOf("monthly")[0]).toBe("ACKNOWLEDGED");
+  });
+
+  test("finds a subscription that was handed over without its end", async () => {
+    play.subscribe("monthly");
+    const sale = await verify("monthly");
+    expect(await api.finish({ ...sale, expiresAt: null }, { consume: true })).toBe(true);
+    expect(statesOf("monthly")[0]).toBe("ACKNOWLEDGED");
+    expect(lines).toEqual([]);
+  });
+
+  test("has nothing left to tell of a sale that was paid back meanwhile", async () => {
+    play.sell("coins");
+    const sale = await verify("coins");
+    play.sell("coins", { purchaseStateContext: { purchaseState: "CANCELLED" } });
+    play.answerInstead = ({ method }) => (method === "POST" ? Response.json({}, { status: 400 }) : undefined);
+    expect(await api.finish(sale, { consume: true })).toBe(true);
+    expect(lines).toEqual([]);
+    play.sell("coins");
+    expect(await api.finish(sale, { consume: true })).toBe(false);
   });
 
   test("is done as well when the phone was quicker", async () => {
