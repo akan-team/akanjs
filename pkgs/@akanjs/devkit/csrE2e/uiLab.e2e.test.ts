@@ -20,8 +20,6 @@ const samples: Record<string, string[]> = {
 // What was wrong when this test was written. An entry leaves with the fault it names; none is added.
 const knownUnnamed = [
   "button in the page's bar",
-  "switch in the page's bar",
-  "button in ObjectId / RecentTime",
   // The samples give these no name.
   "textbox in Input",
   "radiogroup in Radio / Switch",
