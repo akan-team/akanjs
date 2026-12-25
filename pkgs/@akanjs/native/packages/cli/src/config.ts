@@ -6,6 +6,7 @@ export { serverPolicyOfSetting, WATCHDOG_DEFAULTS } from "../../desktop/src/serv
 export { API_VERSION } from "./lib/api-version.ts";
 export {
   APP_BACKGROUND,
+  type AppBackground,
   type AppBackgroundName,
   type AppBackgroundSettings,
   appBackgroundSettings,

@@ -85,6 +85,8 @@ export default config;
 
 - permissions (NativePermission[]): Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.
 
+- background (NativeBackground[]): What goes on while the app is not on the screen: `audio` keeps a sound playing.
+
 - plugins (string[]): More runtime plugins, by builtin id such as `iap` or by absolute folder.
 
 - indexPath (string, default /): Home route. A deep link opens on top of it, and Android back returns to it before exiting.
