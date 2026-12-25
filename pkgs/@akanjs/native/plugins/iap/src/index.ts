@@ -1,4 +1,4 @@
-import { definePlugin } from "../../../packages/core/src/index.ts";
+import { type CallOptions, definePlugin, type Plugin } from "../../../packages/core/src/index.ts";
 import { usePluginEvent } from "../../../packages/react/src/index.ts";
 
 // In-app purchase (akanjs readiness O6-3): StoreKit 2 on iOS, the Play Billing Library on Android
@@ -12,6 +12,9 @@ import { usePluginEvent } from "../../../packages/react/src/index.ts";
 // purchases on another device, promo codes) arrive as "transaction" events; the ones that arrive before
 // the page listens are kept for the first listener. At startup, getUnfinished() lists what still needs
 // verifying and finishing.
+//
+// A plan change is a purchase with `replaces`. The store ends the old subscription; your server reads the new
+// purchase like any other and, on Google Play, stops honouring the token named by its linkedPurchaseToken.
 
 /**
  * iOS knows the kind; Google Play only knows one-time products and subscriptions ("oneTime": whether it
@@ -93,8 +96,46 @@ export interface IapPromotionalOffer {
   jws: string;
 }
 
+/**
+ * When a plan change starts and what the person pays. Google Play's replacement modes, by what they do:
+ * - creditTime: at once; the money left on the old plan becomes time on the new one, whose first full charge
+ *   comes when that time ends (WITH_TIME_PRORATION).
+ * - chargeDifference: at once, for the price difference until the next renewal, whose date stays. Only to a plan
+ *   that costs more for the same time: Google's advice for an upgrade (CHARGE_PRORATED_PRICE).
+ * - chargeFullPrice: at once, for the whole new price; what is left of the old plan is added as time
+ *   (CHARGE_FULL_PRICE). The only one Google allows to a prepaid plan.
+ * - chargeAtRenewal: at once, and the new price from the next renewal on (WITHOUT_PRORATION).
+ * - startAtRenewal: at the next renewal; until then the old plan runs. Google's advice for a downgrade (DEFERRED).
+ * Between two plans of one product Google allows chargeFullPrice and chargeAtRenewal only.
+ * https://developer.android.com/google/play/billing/subscriptions#replacement-modes
+ */
+export type IapReplaceMode =
+  | "creditTime"
+  | "chargeDifference"
+  | "chargeFullPrice"
+  | "chargeAtRenewal"
+  | "startAtRenewal";
+
+export interface IapReplacement {
+  /** IapTransaction.id of the subscription the person has now, from getEntitlements(). iOS takes originalId too. */
+  transactionId: string;
+  /** Android. Default: creditTime, or between two plans of one product the one set in Play Console. The App Store decides by itself. */
+  mode?: IapReplaceMode;
+}
+
 export interface IapPurchaseArgs {
   productId: string;
+  /**
+   * A plan change: the new subscription takes the place of this one. Without it Google Play sells a second
+   * subscription beside the first and charges for both. On iOS a subscription group replaces by itself: a plan
+   * ranked higher starts at once with the rest refunded, a lower one at the next renewal
+   * (https://developer.apple.com/app-store/subscriptions/), and `mode` changes nothing; a product of another
+   * group is refused with INVALID_ARGS, as both would run.
+   *
+   * Rejects with NOT_FOUND when this store account does not own that subscription, and with UNSUPPORTED in an
+   * app built before plan changes, where isSupported("changePlan") is false.
+   */
+  replaces?: IapReplacement;
   /** Android: the offer to buy (IapOffer.token). Default: a subscription's first base plan, a one-time product's first offer. */
   offerToken?: string;
   /** iOS: a promotional offer signed by your server. Introductory offers apply by themselves. */
@@ -160,7 +201,10 @@ export type IapPurchaseStatus = "purchased" | "pending";
 
 export interface IapPurchaseResult {
   status: IapPurchaseStatus;
-  /** Present when purchased. */
+  /**
+   * Present when purchased. After a plan change with startAtRenewal, Google Play gives it the old plan's
+   * productId until the renewal: verify and finish it all the same, as its token is new.
+   */
   transaction?: IapTransaction;
 }
 
@@ -181,6 +225,11 @@ export interface IapApi {
   getProducts(args: IapGetProductsArgs): Promise<IapGetProductsResult>;
   /** Shows the store's purchase sheet. Rejects with CANCELLED when the user closes it. */
   purchase(args: IapPurchaseArgs): Promise<IapPurchaseResult>;
+  /**
+   * purchase() with `replaces`, which purchase() sends here by itself: an app built before plan changes would
+   * ignore the argument and sell a second subscription, and this method it refuses.
+   */
+  changePlan(args: IapPurchaseArgs): Promise<IapPurchaseResult>;
   /** After your server verified it: finishes (iOS), consumes or acknowledges (Android) the transaction. */
   finish(args: IapFinishArgs): Promise<void>;
   /** Paid transactions that were not finished yet: verify and finish them at startup. */
@@ -198,11 +247,12 @@ export interface IapEvents {
   transaction: IapTransaction;
 }
 
-export const iap = definePlugin<IapApi, IapEvents>("iap", {
+const handle = definePlugin<IapApi, IapEvents>("iap", {
   methods: [
     "canMakePayments",
     "getProducts",
     "purchase",
+    "changePlan",
     "finish",
     "getUnfinished",
     "getEntitlements",
@@ -210,6 +260,12 @@ export const iap = definePlugin<IapApi, IapEvents>("iap", {
     "manageSubscriptions",
   ],
   events: ["transaction"],
+});
+
+export const iap: Plugin<IapApi, IapEvents> = Object.freeze({
+  ...handle,
+  purchase: (args: IapPurchaseArgs, options?: CallOptions): Promise<IapPurchaseResult> =>
+    args.replaces ? handle.changePlan(args, options ?? {}) : handle.purchase(args, options ?? {}),
 });
 
 /** Subscribes to transactions for the component's lifetime. */
