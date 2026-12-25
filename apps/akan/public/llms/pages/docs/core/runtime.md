@@ -223,7 +223,13 @@ OpenAPI JSON
 
 Akan can expose the HTTP query and mutation surface declared in signal files as an OpenAPI 3.1 document. This is useful when you want to connect Swagger, Redoc, external clients, or SDK generation tools to the same API shape Akan already uses.
 
-After enabling it, request /openapi.json from the app origin. In local mode, the document is usually available at localhost:8282/openapi.json. The normal API prefix stays at /api; OpenAPI JSON is served as a framework metadata route.
+The document is at the root of the app, beside the API prefix: localhost:8282/openapi.json in local mode.
+
+The server it names is `./api`, relative to where the document was read, so it holds behind any domain or path. A generator that does not resolve it needs its base URL set: `https://myapp.com/api`.
+
+A query argument declared `Any`, such as the `args` of a root list, is one string of JSON text: `JSON.stringify(value)`.
+
+A model that a request and an answer describe differently appears twice, the request's as `<Name>Request`.
 
 App option
 

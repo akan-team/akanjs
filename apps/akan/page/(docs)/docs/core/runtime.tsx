@@ -1013,8 +1013,8 @@ void run();`}
             />
             <div>
               {l.trans({
-                en: "After enabling it, request /openapi.json from the app origin. In local mode, the document is usually available at localhost:8282/openapi.json. The normal API prefix stays at /api; OpenAPI JSON is served as a framework metadata route.",
-                ko: "활성화한 뒤 앱 origin에서 /openapi.json을 요청하면 됩니다. 로컬 모드에서는 보통 localhost:8282/openapi.json에서 확인할 수 있습니다. 일반 API prefix는 /api를 유지하고, OpenAPI JSON은 프레임워크 메타데이터 route로 제공됩니다.",
+                en: "The document is at the root of the app, beside the API prefix: localhost:8282/openapi.json in local mode.",
+                ko: "문서는 API prefix 안이 아니라 앱의 루트에 있습니다. 로컬 모드에서는 localhost:8282/openapi.json입니다.",
               })}
             </div>
             <Code.Snippet
@@ -1023,6 +1023,32 @@ void run();`}
               language="bash"
               code={`curl http://localhost:8282/openapi.json`}
             />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                <Docs.CodeText>
+                  {l.trans({
+                    en: "The server it names is `./api`, relative to where the document was read, so it holds behind any domain or path. A generator that does not resolve it needs its base URL set: `https://myapp.com/api`.",
+                    ko: "문서가 적는 서버 주소는 `./api`입니다. 문서를 읽은 위치를 기준으로 하므로 어떤 도메인이나 경로 뒤에서도 맞습니다. 이를 풀지 못하는 생성기에는 base URL을 `https://myapp.com/api`처럼 직접 넣으세요.",
+                  })}
+                </Docs.CodeText>
+              </li>
+              <li>
+                <Docs.CodeText>
+                  {l.trans({
+                    en: "A query argument declared `Any`, such as the `args` of a root list, is one string of JSON text: `JSON.stringify(value)`.",
+                    ko: "root 목록의 `args`처럼 `Any`로 선언한 query 인자는 JSON 문자열 하나입니다. `JSON.stringify(value)`로 보냅니다.",
+                  })}
+                </Docs.CodeText>
+              </li>
+              <li>
+                <Docs.CodeText>
+                  {l.trans({
+                    en: "A model that a request and an answer describe differently appears twice, the request's as `<Name>Request`.",
+                    ko: "요청과 응답에서 모양이 다른 모델은 두 번 나오며, 요청 쪽 이름은 `<Name>Request`입니다.",
+                  })}
+                </Docs.CodeText>
+              </li>
+            </ul>
             <div className="space-y-1">
               {[
                 {

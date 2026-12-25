@@ -258,6 +258,8 @@ Routing and transport
 
 - method ("POST" | "PATCH" | "PUT" | "DELETE", default "POST", mutation): The HTTP verb of a mutation. Change it only when a foreign protocol requires another.
 
+- crossSite (true, default refused, mutation): Takes a form from any other site, such as a payment page. No cookie reaches the handler, so check a signature.
+
 - path (string, default the endpoint key): A fixed route instead of the key. A trailing `*` matches the rest of the path.
 
 - prefix (false | string, default the model refName): Replaces the model segment in front of the path, or drops it with `false`.

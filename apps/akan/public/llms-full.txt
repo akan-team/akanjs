@@ -6277,6 +6277,43 @@ What you wrote
 
 tool
 
+## Webhook
+
+Source: /cheatsheet/interface/webhook
+Mirror: /llms/pages/cheatsheet/interface/webhook.md
+Priority: P2
+
+Headings:
+- Receive A Webhook
+- Check The Signature
+- One Row Per Event
+- Answer, Then Work
+- Back From A Payment Page
+
+Webhook
+
+Another provider, another format.
+
+This is the Standard Webhooks format, which many share. For others change the header names, the signed text and the encoding, and keep the rest.
+
+Compare with `timingSafeEqual`.
+
+`===` answers sooner the earlier two texts differ, and that time tells a caller how close a guess was.
+
+Without a secret, every call is refused.
+
+Set `PAYMENT_WEBHOOK_SECRET` where the server runs. An empty key would be one that anyone can sign with.
+
+A form-encoded call works the same.
+
+Check the signature first, then read `new URLSearchParams(raw)` in place of `JSON.parse(raw)`.
+
+The event's id is the row's id.
+
+Two deliveries at once write the same row, so there is nothing to look up first and nothing to lock.
+
+`receive` is `false` once the work is done.
+
 ## Desktop Release
 
 Source: /cheatsheet/mobile/desktop-release
@@ -6961,6 +6998,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Endpoint: /llms/pages/cheatsheet/interface/endpoint.md
 - Form: /llms/pages/cheatsheet/interface/form.md
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
+- Webhook: /llms/pages/cheatsheet/interface/webhook.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md

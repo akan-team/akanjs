@@ -1,6 +1,6 @@
 ---
 name: akan-transport
-description: "Guard and tune endpoints on the wire: writing a Can<Verb><Model> guard, deadlines, cache, idempotency, rate limits, server-to-server calls, body types, bytes and HTTP verbs."
+description: "Guard and tune endpoints on the wire: writing a Can<Verb><Model> guard, deadlines, cache, idempotency, rate limits, server-to-server calls, webhooks, body types, bytes and HTTP verbs."
 ---
 
 # Akan transport

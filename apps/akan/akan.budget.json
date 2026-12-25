@@ -43,6 +43,7 @@
     "/:lang/cheatsheet/interface/endpoint": 252,
     "/:lang/cheatsheet/interface/form": 252,
     "/:lang/cheatsheet/interface/mcp": 252,
+    "/:lang/cheatsheet/interface/webhook": 252,
     "/:lang/cheatsheet/mobile/desktop-release": 252,
     "/:lang/cheatsheet/mobile/links": 252,
     "/:lang/cheatsheet/mobile/push": 252,
