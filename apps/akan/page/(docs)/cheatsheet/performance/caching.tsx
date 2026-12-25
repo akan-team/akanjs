@@ -665,14 +665,15 @@ keys() · entries() · forEach(fn)`,
                       <strong>Expect an empty read before the first write.</strong> A single value reads its{" "}
                       <code>default</code>, or <code>null</code> without one. A <code>Map</code>'s <code>get(key)</code>{" "}
                       reads <code>undefined</code>, so guard it with <code>??</code>, as in{" "}
-                      <code>(await this.registrations.get(ip)) ?? 0</code>.
+                      <code>{'(await this.articleSummaries.get(id)) ?? ""'}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>첫 쓰기 전에는 빈 값이 나올 수 있습니다.</strong> 단일 값은 <code>default</code>를, 없으면{" "}
                       <code>null</code>을 읽습니다. <code>Map</code>의 <code>get(key)</code>는 <code>undefined</code>를
-                      읽으므로 <code>(await this.registrations.get(ip)) ?? 0</code>처럼 <code>??</code>로 감쌉니다.
+                      읽으므로 <code>{'(await this.articleSummaries.get(id)) ?? ""'}</code>처럼 <code>??</code>로
+                      감쌉니다.
                     </span>
                   ),
                 })}

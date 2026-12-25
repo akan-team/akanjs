@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Sql } from "postgres";
+import { until } from "../../../../test/until";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { PostgresPool } from "./postgresPool";
 
@@ -132,6 +133,41 @@ describe("PostgresPool", () => {
     await trying;
     expect(DatabaseUnavailableError.is(await waiting.done, "databaseUnreachable")).toBe(true);
     expect(waiting.on).toBeNull();
+  });
+
+  test("spreads those who waited for Postgres to come back over its connections, each no fuller than it may be", async () => {
+    const connections = new FakeConnections();
+    const pool = connections.poolOf(4);
+    const away = pool
+      .run(async () => {
+        throw failing("ECONNREFUSED");
+      })
+      .catch((error: unknown) => error);
+    expect(await away).toMatchObject({ code: "ECONNREFUSED" });
+    await Bun.sleep(260);
+    connections.opened.length = 0;
+    const back = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    const running = new Map<string, number>();
+    let most = 0;
+    const work = async (sql: Sql, taken: () => void) => {
+      const { name } = sql as unknown as { name: string };
+      running.set(name, (running.get(name) ?? 0) + 1);
+      most = Math.max(most, ...running.values());
+      await back.promise;
+      taken();
+      await answer.promise;
+      running.set(name, (running.get(name) ?? 0) - 1);
+      return name;
+    };
+    const all = Array.from({ length: 1000 }, async () => await pool.run(work));
+    await until(() => running.size > 0);
+    expect([connections.opened.length, most]).toEqual([1, 1]);
+    back.resolve();
+    await until(() => connections.opened.length >= 4 && most >= 100);
+    answer.resolve();
+    expect(new Set(await Promise.all(all)).size).toBe(4);
+    expect([connections.opened.length, most]).toEqual([4, 100]);
   });
 
   test("refuses everything once it has ended", async () => {

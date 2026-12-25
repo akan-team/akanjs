@@ -591,7 +591,7 @@ export class Order extends by(cnst.Order) {
   const product = await this.productService.loadProduct(productId);
   if (!product) throw new Err.NotFound("order.error.productNotFound");
 
-  return await order.addItem(product, quantity).save();
+  return await order.addItem(product, quantity).save({ refuseOverwrite: true });
 }`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
