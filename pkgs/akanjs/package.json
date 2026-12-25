@@ -49,6 +49,7 @@
     "./client/native/browser": "./client/native/browser.ts",
     "./client/native/camera": "./client/native/camera.ts",
     "./client/native/clipboard": "./client/native/clipboard.ts",
+    "./client/native/contact-picker": "./client/native/contact-picker.ts",
     "./client/native/contacts": "./client/native/contacts.ts",
     "./client/native/device": "./client/native/device.ts",
     "./client/native/dialog": "./client/native/dialog.ts",
