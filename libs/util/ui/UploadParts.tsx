@@ -7,6 +7,10 @@ export const warnUploadRejected = () => {
   msg.warning("util.uploadTypeNotAllowed");
 };
 
+export const warnPhotoFailed = () => {
+  msg.warning("util.photoPickFailed");
+};
+
 interface ProgressProps {
   value: number;
   max: number;

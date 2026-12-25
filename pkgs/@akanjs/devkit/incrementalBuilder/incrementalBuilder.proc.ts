@@ -18,6 +18,7 @@ import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { DictionaryRoutes } from "../frontendBuild/dictionaryRoutes";
 import { RouteClientBuilder, type RouteClientBuildResult } from "../frontendBuild/routeClientBuilder";
+import { WatchRootResolver } from "../frontendBuild/watchRootResolver";
 import { DevEnv } from "../workspace/devEnv";
 import { BootRouteBuild } from "./bootRouteBuild";
 import type { BatchWork, BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
@@ -33,6 +34,7 @@ import { CsrRegistry } from "./csrRegistry";
 import { PendingMetadata } from "./pendingMetadata";
 import { RouteSignals } from "./routeSignals";
 import { SsrRegistry } from "./ssrRegistry";
+import { UnlistedModules } from "./unlistedModules";
 
 class IncrementalBuilder {
   #logger = new Logger("IncrementalBuilder");
@@ -103,6 +105,7 @@ class IncrementalBuilder {
         ssr: this.#ssr,
         graphPayloads: this.#graphPayloads,
         metadata: this.#metadata,
+        unlisted: options.unlisted,
         baseline: options.baseline,
       },
       { nextGeneration: () => this.#nextGeneration(), refreshDiscovery: (job) => this.#refreshDiscovery(job) },
@@ -443,13 +446,24 @@ class IncrementalBuilder {
     const bootRunner = new BuildBatchRunner({ workspaceRoot, cwd: app.cwdPath });
     const initialGeneration = BuilderBoot.initialGeneration();
     const baseline = watch ? await BuilderBoot.baselineOf(app) : undefined;
+    const unlisted = new UnlistedModules({ workspaceRoot, logger });
+    if (watch) await unlisted.noteAll(await new WatchRootResolver(app).resolveScopes());
     const signals = new RouteSignals(app);
     //? Not in a builder that takes over from another: the backend still holds the routes that one built.
     const bootRoutes = initialGeneration === 0 ? new BootRouteBuild(app) : null;
     try {
       const deps = await BuilderBoot.buildBootDeps(app, bootRunner, bootRoutes);
       BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
-      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, bootRoutes, signals, ...deps });
+      builder = new IncrementalBuilder({
+        app,
+        watch,
+        initialGeneration,
+        baseline,
+        unlisted,
+        bootRoutes,
+        signals,
+        ...deps,
+      });
     } catch (err) {
       if (!watch) throw err;
       const recovered = await BuilderBoot.recoverBoot(
@@ -457,7 +471,7 @@ class IncrementalBuilder {
         err,
         logger,
         bootRunner,
-        { initialGeneration, baseline },
+        { initialGeneration, baseline, unlisted },
         (options) => new IncrementalBuilder({ ...options, signals }),
       );
       builder = recovered.builder;

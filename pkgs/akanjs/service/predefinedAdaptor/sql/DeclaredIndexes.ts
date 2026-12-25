@@ -2,7 +2,14 @@ import type { DocumentIndexDescriptor, DocumentQuery, DocumentSchema } from "aka
 import { DocumentStoreError } from "../../documentStoreError";
 import { DeclaredMembers } from "./members/DeclaredMembers";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
-import { type CreateIndexProps, REF_NAME_RE, RESERVED_RE, type SqlDialect, toSafeRefName } from "./types";
+import {
+  type CreateIndexProps,
+  type IndexColumn,
+  REF_NAME_RE,
+  RESERVED_RE,
+  type SqlDialect,
+  toSafeRefName,
+} from "./types";
 import { descriptorHash, inlineParams } from "./values";
 
 export interface DeclaredIndex {
@@ -67,7 +74,7 @@ export class DeclaredIndexes {
           base,
           definition,
           // Hashed with the predicate: before a `where` reached the DDL, the same descriptor built a whole index.
-          hash: await descriptorHash(predicate ? { ...descriptor, predicate } : descriptor),
+          hash: await descriptorHash({ ...descriptor, ...(predicate && { predicate }), ...this.#keysOf(columns) }),
           suffix: (await descriptorHash(definition)).slice(0, 8),
           props,
           create,
@@ -132,6 +139,18 @@ export class DeclaredIndexes {
 
   predicateOf({ where, name, fields }: DocumentIndexDescriptor) {
     return where && this.#indexPredicate(where, name ?? Object.keys(fields).join("_"));
+  }
+
+  /**
+   * What the hash takes in for a path an earlier release indexed level by level: one to a key of a `Map` with a dot in it
+   * or, on SQLite, to a place in a list.
+   */
+  #keysOf(columns: IndexColumn[]) {
+    const keys = columns
+      .filter(({ path }) => path.includes("."))
+      .filter(({ path, expr }) => expr !== this.#dialect.extract(path, this.#compiler.pathKind(path)))
+      .map(({ expr }) => expr);
+    return keys.length ? { keys } : {};
   }
 
   static #keyOf({ columns, unique, where }: DeclaredIndex["props"]) {

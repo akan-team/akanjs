@@ -166,6 +166,16 @@ describe("route cache query", () => {
     });
   }, 15_000);
 
+  test("a group's layout directly under page/ that declares a tracking parameter keys its pages on it", async () => {
+    await withCacheWorker(async (rsc) => {
+      const news = await renderOf(rsc, proxiedRequest("/en/sale?utm_source=news", "en"));
+      const ads = await renderOf(rsc, proxiedRequest("/en/sale?utm_source=ads", "en"));
+
+      expect([news.cache, ads.cache]).toEqual(["miss", "miss"]);
+      expect(ads.body).toContain('"data-source":"ads"');
+    });
+  }, 15_000);
+
   test("counts a lookup as rewritten only when the route's key took the sorted query", async () => {
     await withCacheWorker(async (rsc) => {
       const tally = async () => {

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -19,6 +19,21 @@ const createCache = async (
   return { cache, filePath };
 };
 
+//? A cache sweeps by itself when it opens: on a busy machine that sweep is still to come when a test begins, and
+//? deletes the entries the test wrote as expired.
+const createSweptCache = async (filePath?: string) => {
+  const swept = Promise.withResolvers<void>();
+  const query = Database.prototype.query;
+  const spy = spyOn(Database.prototype, "query").mockImplementation(function (this: Database, sql: string) {
+    if (sql.startsWith('DELETE FROM "_akan_solid_cache_hash" WHERE rowid')) swept.resolve();
+    return query.call(this, sql);
+  } as unknown as typeof query);
+  const created = await createCache(filePath);
+  await swept.promise;
+  spy.mockRestore();
+  return created;
+};
+
 const cleanup = (filePath: string) => {
   for (const suffix of ["", "-wal", "-shm"]) {
     try {
@@ -34,7 +49,7 @@ describe("SolidCache adaptor (sqlite)", () => {
   let filePath: string;
 
   beforeEach(async () => {
-    ({ cache, filePath } = await createCache());
+    ({ cache, filePath } = await createSweptCache());
   });
 
   afterEach(async () => {
@@ -113,11 +128,12 @@ describe("SolidCache on one file shared by two processes (sqlite)", () => {
   let filePath: string;
 
   beforeEach(async () => {
-    ({ cache: alpha, filePath } = await createCache());
-    ({ cache: beta } = await createCache(filePath));
+    ({ cache: alpha, filePath } = await createSweptCache());
+    ({ cache: beta } = await createSweptCache(filePath));
   });
 
   afterEach(async () => {
+    mock.restore();
     await alpha.onDestroy();
     await beta.onDestroy();
     cleanup(filePath);
@@ -190,6 +206,7 @@ describe("SolidCache expiry sweep (sqlite)", () => {
   });
 
   afterEach(async () => {
+    mock.restore();
     await cache?.onDestroy();
     cache = undefined;
     cleanup(filePath);

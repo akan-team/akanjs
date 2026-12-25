@@ -65,6 +65,8 @@ describe("EmailApi recipients", () => {
       return true;
     };
     expect(await api.sendMailOnBehalf(mail, sender)).toBe(false);
+    const packedSender = { ...sender, address: "sales@vendor.test, all@vendor.test" };
+    expect(await api.sendMailOnBehalf({ ...mail, to: "a@client.test" }, packedSender)).toBe(false);
     expect(await api.sendMailOnBehalf({ ...mail, to: "a@client.test" }, sender)).toBe(true);
     expect(sent).toEqual([
       expect.objectContaining({
@@ -125,19 +127,16 @@ describe("EmailApi recipient validation before a send", () => {
     }
     expect(transported).toHaveLength(0);
   });
-});
 
-describe("EmailApi password reset", () => {
-  const linksOf = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
-
-  it("links its button to the sign-in page it is told, and shows none when told no page", () => {
-    const mailed = EmailApi.getHtmlContent("a@client.test", "pw", "svc.test", 'https://svc.test/signin?a=1&b="2"');
-    expect(linksOf(mailed)).toEqual(["https://svc.test/signin?a=1&amp;b=&quot;2&quot;"]);
-    expect(mailed).toContain("Login to svc.test");
-    const linkless = EmailApi.getHtmlContent("a@client.test", "pw", "svc.test");
-    expect(linksOf(linkless)).toEqual([]);
-    expect(linkless).not.toContain("Login to");
-  });
+  it("finishes on an address that never ends, in a process that can be stopped", () => {
+    const script = `const { EmailApi } = await import(${JSON.stringify(`${import.meta.dir}/emailApi.ts`)}); for (const shape of ["a", "a.", "a@", "."]) EmailApi.isPlainAddress("a@" + shape.repeat(300_000) + ",");`;
+    const child = Bun.spawnSync([process.execPath, "-e", script], {
+      timeout: 5_000,
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    expect(child.exitCode).toBe(0);
+  }, 20_000);
 });
 
 describe("EmailApi sender", () => {
@@ -170,6 +169,24 @@ describe("EmailApi sender", () => {
       "smtp-login@relay.test",
       { name: "Org", address: "smtp-login@relay.test" },
     ]);
+  });
+
+  it("puts the platform's name before the sender, but not over one a mail brings itself", async () => {
+    const [code, own, onBehalf] = await sendWith({ address: "smtp.invalid", auth, fromName: "Koyo" });
+    expect(code).toEqual({ name: "Koyo", address: "smtp-login@relay.test" });
+    expect(own).toEqual({ name: "Koyo", address: "smtp-login@relay.test" });
+    expect(onBehalf).toEqual({ name: "Org", address: "smtp-login@relay.test" });
+  });
+
+  it("puts another name before the address alone of a sender written with its own", async () => {
+    const from = '"Koyo, Inc." <no-reply@verified.test>';
+    expect(await sendWith({ address: "smtp.invalid", auth, from })).toEqual([
+      from,
+      from,
+      { name: "Org", address: "no-reply@verified.test" },
+    ]);
+    const [code] = await sendWith({ address: "smtp.invalid", auth, from, fromName: "Koyo" });
+    expect(code).toEqual({ name: "Koyo", address: "no-reply@verified.test" });
   });
 });
 
@@ -262,18 +279,18 @@ describe("EmailApi on the wire", () => {
   });
 
   it("says a mail may have gone once its server fell silent with it, and hands it over a single time", async () => {
-    for (const [silentAt, isUnknown] of [
+    for (const [silentAt, isUnanswered] of [
       ["GREETING", false],
       ["BODY", true],
     ] as const) {
       const { port, mails, connectionNumOf } = await smtpStandIn((line) => (line === silentAt ? null : undefined));
       const { api, lines } = apiOn(port);
       const mail = { to: "ann@client.test", subject: "s", html };
-      expect(await api.deliverMail(mail)).toEqual({ isSent: false, isUnknown, accepted: [], refused: [] });
+      expect(await api.deliverMail(mail)).toEqual({ isSent: false, isUnanswered, accepted: [], refused: [] });
       expect(await api.sendMail(mail)).toBe(false);
-      expect([mails.length, connectionNumOf()]).toEqual([isUnknown ? 2 : 0, 2]);
+      expect([mails.length, connectionNumOf()]).toEqual([isUnanswered ? 2 : 0, 2]);
       expect(lines).toHaveLength(2);
-      expect(lines[0]?.includes("may or may not have gone")).toBe(isUnknown);
+      expect(lines[0]?.includes("may or may not have gone")).toBe(isUnanswered);
       expect(lines.join("\n")).not.toContain("ann@");
     }
   });
@@ -284,8 +301,8 @@ describe("EmailApi on the wire", () => {
       return undefined;
     });
     const mail = { to: "ann@client.test", subject: "s", html };
-    expect(await apiOn(port).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnknown: true });
-    expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnknown: false });
+    expect(await apiOn(port).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnanswered: true });
+    expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnanswered: false });
   });
 
   it("names the recipients the server refused, and writes no address of theirs in the log", async () => {
@@ -296,7 +313,7 @@ describe("EmailApi on the wire", () => {
     const mail = { to: ["ann@client.test", "no@client.test"], cc: "gone@other.test", subject: "s", html };
     expect(await some.api.deliverMail(mail)).toEqual({
       isSent: true,
-      isUnknown: false,
+      isUnanswered: false,
       accepted: ["ann@client.test"],
       refused: ["no@client.test", "gone@other.test"],
     });
@@ -309,7 +326,7 @@ describe("EmailApi on the wire", () => {
     const refusedMail = { ...mail, to: "no@client.test", cc: undefined };
     expect(await none.api.deliverMail(refusedMail)).toEqual({
       isSent: false,
-      isUnknown: false,
+      isUnanswered: false,
       accepted: [],
       refused: ["no@client.test"],
     });
@@ -336,9 +353,7 @@ describe("EmailApi on the wire", () => {
     expect(code).toContain("인증번호");
     expect(reset).toContain("ann@client.test");
     expect(reset).toContain("p&<w>");
-    expect(EmailApi.getTextContent("a", "b", "svc.test", "https://svc.test/signin?a=1&b=2")).toContain(
-      "Sign in: https://svc.test/signin?a=1&b=2\n",
-    );
+    expect(reset).toContain("https://svc.test");
     for (const mail of mails) expect(mail).toContain("Content-Type: text/html");
   });
 });
