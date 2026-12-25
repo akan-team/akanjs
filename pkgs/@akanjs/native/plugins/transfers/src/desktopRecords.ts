@@ -20,6 +20,9 @@ export interface TransferRecord extends TransferPlan {
   end: Pick<TransferEnd, "result" | "status" | "error" | "body"> | null;
 }
 
+/** Nobody waits for its end, but the person has to hear that it was refused. */
+export const isLost = ({ forget, end }: TransferRecord) => forget && end?.result === "failed";
+
 /** One file for each transfer, so that a write of one never tears another. */
 export class DesktopRecords {
   readonly #dir: string;

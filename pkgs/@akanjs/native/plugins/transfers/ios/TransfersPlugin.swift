@@ -30,7 +30,9 @@ final class TransfersPlugin: TransfersPluginSpec {
         do { _ = try plan.cuts(of: length) } catch { return reply.reject(.invalidArgs, (error as? HttpFailure)?.message ?? error.localizedDescription) }
         let record = TransferRecord(plan: plan, options: args.akanNativeJSON, scope: reply.call.scope, length: length)
         let (pieces, boundary) = (record.pieces, record.boundary)
+        let awake = TransfersAwake()
         Task { @MainActor in
+            defer { awake.end() }
             do {
                 // All at once: only what the system already has goes on while the app sleeps.
                 try await Task.detached {
@@ -63,7 +65,9 @@ final class TransfersPlugin: TransfersPluginSpec {
 
     func pause(_ args: TransfersPauseArgs, _ reply: AkanNativeReply<Void>) { with(args.id, reply) { TransferCenter.shared.pause($0) } }
     func resume(_ args: TransfersResumeArgs, _ reply: AkanNativeReply<Void>) { with(args.id, reply) { TransferCenter.shared.resume($0) } }
-    func cancel(_ args: TransfersCancelArgs, _ reply: AkanNativeReply<Void>) { with(args.id, reply) { TransferCenter.shared.cancel($0) } }
+    func cancel(_ args: TransfersCancelArgs, _ reply: AkanNativeReply<Void>) {
+        if TransferCenter.shared.forgetLost(args.id) { reply.resolve() } else { with(args.id, reply) { TransferCenter.shared.cancel($0) } }
+    }
 
     private func with(_ id: String, _ reply: AkanNativeReply<Void>, _ work: (TransferRecord) -> Void) {
         guard let record = TransferCenter.shared.underWay(id) else { return reply.reject(.notFound, "no transfer \(id) is under way") }

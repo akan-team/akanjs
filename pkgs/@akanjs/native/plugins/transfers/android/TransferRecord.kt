@@ -27,6 +27,9 @@ class TransferRecord private constructor(
     @Volatile var validator: String? = null
     @Volatile var end: TransfersTransferEnd? = null
 
+    /** Nobody waits for its end, but the person has to hear that it was refused. */
+    val lost get() = plan.forget && end?.result == TransfersTransferResult.FAILED
+
     /** The bytes of a download so far. */
     val part get() = File(folder, "$id.part")
     private val file get() = File(folder, "$id.json")
@@ -53,7 +56,7 @@ class TransferRecord private constructor(
     fun ended(result: TransfersTransferResult, status: Int? = null, error: String? = null, body: String? = null) =
         TransfersTransferEnd(id, plan.kind, plan.url, plan.file, result, status?.toDouble(), error, body)
 
-    val listed get() = TransfersTransfer(id, plan.kind, plan.url, plan.file, state, bytes.toDouble(), total?.toDouble())
+    val listed get() = TransfersTransfer(id, plan.kind, plan.url, plan.file, if (lost) TransfersTransferState.FAILED else state, bytes.toDouble(), total?.toDouble())
 
     companion object {
         fun all(folder: File): List<TransferRecord> = folder.listFiles { file -> file.name.endsWith(".json") }.orEmpty().mapNotNull { file ->

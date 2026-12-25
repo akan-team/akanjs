@@ -7,7 +7,7 @@ import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createScopedPaths, type Dirs } from "../../filesystem/src/desktopPath.ts";
 import { checkScope } from "../../http/src/common.ts";
 import { checkPlan, MAX_PARTS, PATIENCE } from "./common.ts";
-import { DesktopRecords, type TransferRecord } from "./desktopRecords.ts";
+import { DesktopRecords, isLost, type TransferRecord } from "./desktopRecords.ts";
 import { attempt, type Outcome, writeForm } from "./desktopRequest.ts";
 import type { Transfer, TransferEnd, TransferKind } from "./index.ts";
 
@@ -68,8 +68,11 @@ export class DesktopTransfers {
   list(): Transfer[] {
     return this.#records
       .all()
-      .filter(({ end }) => !end)
-      .map(({ id, kind, url, file, state, bytes, total }) => ({ id, kind, url, file, state, bytes, total }));
+      .filter((record) => !record.end || isLost(record))
+      .map((record) => {
+        const { id, kind, url, file, bytes, total } = record;
+        return { id, kind, url, file, state: record.end ? "failed" : record.state, bytes, total };
+      });
   }
 
   pause(args: unknown) {
@@ -89,6 +92,8 @@ export class DesktopTransfers {
   }
 
   cancel(args: unknown) {
+    const lost = this.#records.all().find((record) => record.id === checkObject(args).id && isLost(record));
+    if (lost) return this.#records.forget(lost);
     const record = this.#named(args);
     this.#stop(record);
     this.#finish(record, { result: "cancelled" });
@@ -98,7 +103,8 @@ export class DesktopTransfers {
   tell(emit: (end: TransferEnd) => number[] | void = (end) => this.#ctx.emit("end", end)) {
     for (const record of this.#records.all()) {
       const { id, kind, url, file, end } = record;
-      if (end && (emit({ id, kind, url, file, ...end })?.length || record.forget)) this.#records.forget(record);
+      if (!end || isLost(record)) continue;
+      if (record.forget || emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
     }
   }
 

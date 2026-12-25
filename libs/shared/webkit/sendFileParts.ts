@@ -95,7 +95,7 @@ const sendPart = async (part: Blob, index: number, { fileId, key }: UploadKey) =
   );
 };
 
-const sendFromPage = async (file: Blob, key: UploadKey) => {
+const sendFromPage = async (file: Blob, key: UploadKey): Promise<boolean> => {
   let pause = firstPauseMs;
   for (let index = 0; index * key.partSize < file.size;) {
     //? Read before it is sent: a file that is gone from the disk fails here and not as a line that is down.
@@ -107,17 +107,41 @@ const sendFromPage = async (file: Blob, key: UploadKey) => {
       continue;
     }
     const isWorthMore = status === 0 || status === 408 || status === 429 || status >= 500;
-    if (!isWorthMore || key.expiresAt.isBefore(dayjs())) return Logger.warn(`Sending a file stopped at ${status}`);
+    if (!isWorthMore || key.expiresAt.isBefore(dayjs())) {
+      Logger.warn(`Sending a file stopped at ${status}`);
+      return false;
+    }
     await sleep(pause);
     pause = Math.min(pause * 2, longestPauseMs);
   }
+  return true;
 };
 
-/** Resolves once the system has the file, or, where a page has to do it, once the page has begun. */
-export const sendFileParts = async (file: File | NativeFile, key: UploadKey, options: SendFileOptions = {}) => {
+/**
+ * Resolves once the system has the file, or, where a page has to do it, once the page has begun. `onNotSent` is for that
+ * page; what the system could not send is told by `takeNotSentFiles`, maybe in a later run of the app.
+ */
+export const sendFileParts = async (
+  file: File | NativeFile,
+  key: UploadKey,
+  options: SendFileOptions = {},
+  onNotSent?: () => void,
+) => {
   const system = isNativeShell() ? await loadSystem() : null;
   if (system) return await sendFromSystem(system, file, key, options);
   const blob =
     file instanceof Blob ? file : await globalThis.fetch(file.url).then(async (answer) => await answer.blob());
-  void sendFromPage(blob, key).catch((error) => Logger.warn(`Sending a file stopped: ${String(error)}`));
+  void sendFromPage(blob, key)
+    .catch((error) => Logger.warn(`Sending a file stopped: ${String(error)}`))
+    .then((isSent) => isSent || onNotSent?.());
+};
+
+/** How many files the system could not send since the last call: the server refused them, maybe with the app closed. */
+export const takeNotSentFiles = async () => {
+  const system = isNativeShell() ? await loadSystem() : null;
+  if (!system) return 0;
+  const { transfers } = await system.transfers.list();
+  const notSent = transfers.filter(({ file, state }) => state === "failed" && file.path.startsWith(`${folder}/`));
+  for (const { id } of notSent) await system.transfers.cancel({ id });
+  return notSent.length;
 };

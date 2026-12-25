@@ -41,6 +41,7 @@ final class TransferCenter: NSObject {
     /// At every start of the process, before the system hands over what ended without it.
     func launched() {
         for record in TransferRecord.all() { records[record.id] = record }
+        TransferRecord.dropStrayForms(keeping: Set(records.keys))
         guard !records.isEmpty else { return }
         _ = session
         // What ended meanwhile is told right after the session is made; only then is a transfer without a task a lost one.
@@ -67,13 +68,14 @@ final class TransferCenter: NSObject {
     func unlistenEnd(_ owner: ObjectIdentifier) { windows[owner] = nil }
     func unlistenProgress(_ owner: ObjectIdentifier) { progress[owner] = nil }
 
-    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen.
+    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen. The
+    /// end of one to forget is not told.
     private func tell() {
         let seen = UIApplication.shared.applicationState != .background
-        for record in ordered() {
+        for record in ordered() where !record.lost {
             guard let end = record.end else { continue }
             var taken = record.plan.forget
-            for (owner, window) in windows where seen {
+            for (owner, window) in windows where seen && !record.plan.forget {
                 if window(end) { taken = true } else { windows[owner] = nil }
             }
             if taken { forget(record) }
@@ -88,7 +90,14 @@ final class TransferCenter: NSObject {
         for piece in record.left { go(record, piece) }
     }
 
-    func list() -> [TransfersTransfer] { ordered().filter { $0.end == nil }.map(\.listed) }
+    func list() -> [TransfersTransfer] { ordered().filter { $0.end == nil || $0.lost }.map(\.listed) }
+
+    /// Whether it was one that is kept only to be told.
+    func forgetLost(_ id: String) -> Bool {
+        guard let record = records[id], record.lost else { return false }
+        forget(record)
+        return true
+    }
 
     func underWay(_ id: String) -> TransferRecord? { records[id].flatMap { $0.end == nil ? $0 : nil } }
 

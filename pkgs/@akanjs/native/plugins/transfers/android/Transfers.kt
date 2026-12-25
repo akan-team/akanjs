@@ -58,14 +58,26 @@ object Transfers {
         return record.id
     }
 
-    fun list() = ordered().filter { it.end == null }
+    fun list() = ordered().filter { it.end == null || it.lost }
+
+    /** Whether it was one that is kept only to be told. */
+    fun forgetLost(id: String): Boolean {
+        val record = records[id]?.takeIf { it.lost } ?: return false
+        forget(record)
+        return true
+    }
+
+    private fun forget(record: TransferRecord) {
+        records.remove(record.id)
+        record.forget()
+    }
 
     fun underWay(id: String?) = id?.let(records::get)?.takeIf { it.end == null }
 
     /** A job is gone after "Stop" in the task manager and after a restart of the phone: the next start brings it back. */
     fun recover(context: Context) {
         val jobs = scheduler(context)?.allPendingJobs.orEmpty().mapTo(HashSet()) { it.id }
-        for (record in list()) if (record.state != TransfersTransferState.PAUSED && record.jobId !in jobs && !works.containsKey(record.id)) schedule(context, record)
+        for (record in ordered()) if (record.end == null && record.state != TransfersTransferState.PAUSED && record.jobId !in jobs && !works.containsKey(record.id)) schedule(context, record)
     }
 
     fun pause(context: Context, record: TransferRecord) {
@@ -127,14 +139,12 @@ object Transfers {
         main.post { tell() }
     }
 
-    /** Hands every kept end to a page that can be seen and listens; one to forget goes either way. Main thread. */
+    /** Hands every kept end to a page that can be seen and listens; one to forget is not told. Main thread. */
     fun tell() {
         val page = page?.takeIf { it.visible }
         for (record in ordered()) {
             val end = record.end ?: continue
-            if (page?.end(end) != true && !record.plan.forget) continue
-            records.remove(record.id)
-            record.forget()
+            if (!record.lost && (record.plan.forget || page?.end(end) == true)) forget(record)
         }
     }
 

@@ -7,7 +7,8 @@ export type TransferNetwork = "any" | "unmetered";
 export type TransferKind = "download" | "upload";
 export type TransferMethod = "POST" | "PUT";
 /** `waiting`: for a network, or for the next try. */
-export type TransferState = "waiting" | "running" | "paused";
+/** `failed` is only an upload with `forget`, which stays in `list()` until it is cancelled. */
+export type TransferState = "waiting" | "running" | "paused" | "failed";
 export type TransferResult = "done" | "failed" | "cancelled";
 
 /** A file in the folders of the filesystem plugin (`data`, `cache`), its path relative to them. */
@@ -63,7 +64,10 @@ export interface UploadOptions {
    * answered with 408, 429 or 500 and above is sent again; any other refusal ends the upload.
    */
   parts?: TransferParts;
-  /** For a server that knows how it went: `from` is deleted once it is sent, and an `end` no page hears is not kept. */
+  /**
+   * For a server that knows how it went: `from` is deleted once it ends, and no `end` is told. One the server refused
+   * stays in `list()` as `failed` until it is cancelled, so that the app can tell the person.
+   */
   forget?: boolean;
   /** Default any. */
   network?: TransferNetwork;
@@ -116,11 +120,11 @@ export interface TransferEnd {
 export interface TransfersApi {
   download(options: DownloadOptions): Promise<{ id: string }>;
   upload(options: UploadOptions): Promise<{ id: string }>;
-  /** What has not ended yet, the oldest first. */
+  /** What has not ended yet, and what is `failed`, the oldest first. */
   list(): Promise<{ transfers: Transfer[] }>;
   pause(options: { id: string }): Promise<void>;
   resume(options: { id: string }): Promise<void>;
-  /** Ends it with an `end` whose result is `cancelled`. */
+  /** Ends it with an `end` whose result is `cancelled`; one that is `failed` only leaves `list()`. */
   cancel(options: { id: string }): Promise<void>;
 }
 
