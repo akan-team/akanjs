@@ -55,7 +55,8 @@ const workspaceFiles = (name: string) => ({
 
 /** Registers the hooks of the test file that calls it: git's identity, and the removal of what each case made. */
 export const subspaceMirrors = () => {
-  //? Subspace commits in its clone with the host's identity, and a CI host has none configured.
+  //? Subspace commits in its clone with the host's identity, and a CI host has none configured. Git for Windows turns
+  //? line ends into CRLF on its way out by default, and these cases compare bytes.
   isolateEnv({
     AKAN_PUBLIC_REPO_NAME: "workspace",
     AKAN_PUBLIC_SERVE_DOMAIN: "example.com",
@@ -64,6 +65,9 @@ export const subspaceMirrors = () => {
     GIT_AUTHOR_EMAIL: "t@t",
     GIT_COMMITTER_NAME: "t",
     GIT_COMMITTER_EMAIL: "t@t",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "core.autocrlf",
+    GIT_CONFIG_VALUE_0: "false",
   });
   const makeTempRoot = tempDirs("akan-subspace-");
 
