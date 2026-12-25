@@ -43,6 +43,7 @@ interface WorkspaceRoot {
 }
 
 const infoMessage = 3;
+const createdOrDeleted = 5;
 const unknownMethod = Symbol("unknownMethod");
 
 const fileOf = (uri: string) => {
@@ -208,11 +209,14 @@ export class AkanLanguageServer {
   #watch() {
     if (!this.#watchesFiles || !this.#host.entries.length) return;
     //? A plain pattern is matched only inside the editor's own folders, which may sit below the indexed root.
-    const watchers = this.#watchesRelative
-      ? this.#host.entries.map(({ root }) => ({
-          globPattern: { baseUri: pathToFileURL(root).href, pattern: WorkspaceIndexHost.sourceGlob },
-        }))
-      : [{ globPattern: `**/${WorkspaceIndexHost.sourceGlob}` }];
+    const globsOf = (pattern: string) =>
+      this.#watchesRelative
+        ? this.#host.entries.map(({ root }) => ({ globPattern: { baseUri: pathToFileURL(root).href, pattern } }))
+        : [{ globPattern: `**/${pattern}` }];
+    const watchers = [
+      ...globsOf(WorkspaceIndexHost.sourceGlob),
+      ...globsOf(WorkspaceIndexHost.folderGlob).map((watcher) => ({ ...watcher, kind: createdOrDeleted })),
+    ];
     this.#connection.request("client/registerCapability", {
       registrations: [
         { id: "akan-source-files", method: "workspace/didChangeWatchedFiles", registerOptions: { watchers } },
@@ -279,8 +283,10 @@ export class AkanLanguageServer {
   }
 
   #changedOnDisk(uri: string) {
-    const fileName = fileOf(uri);
-    if (fileName && !this.#open.has(path.resolve(fileName))) this.#host.refresh(path.resolve(fileName));
+    const target = fileOf(uri);
+    if (!target) return;
+    for (const fileName of this.#host.sourcesAt(path.resolve(target)))
+      if (!this.#open.has(fileName)) this.#host.refresh(fileName);
   }
 
   async #locate({ textDocument, position }: PositionParams) {

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -186,6 +186,44 @@ describe("AkanLanguageServer", () => {
     }
   });
 
+  it("forgets and finds the files of a folder that was moved, from the one event each folder gets", async () => {
+    const server = startServer();
+    await initialize(server);
+    const definition = async (from: string) =>
+      server.linesOf(await server.call("textDocument/definition", server.at(from, "initMemoInPublic", files[page])));
+    expect(await definition(page)).toEqual([`${signal}:4`]);
+    const [lib, away] = [path.join(root, "apps/demo/lib"), path.join(root, "away")];
+    renameSync(lib, away);
+    try {
+      server.client.notify("workspace/didChangeWatchedFiles", { changes: [{ uri: uriOf("apps/demo/lib"), type: 3 }] });
+      expect(await definition(page)).toEqual([]);
+    } finally {
+      renameSync(away, lib);
+    }
+    server.client.notify("workspace/didChangeWatchedFiles", { changes: [{ uri: uriOf("apps/demo/lib"), type: 1 }] });
+    expect(await definition(page)).toEqual([`${signal}:4`]);
+  });
+
+  it("keeps what an open buffer of a deleted folder holds until it is closed", async () => {
+    const server = startServer();
+    await initialize(server);
+    server.client.notify("textDocument/didOpen", {
+      textDocument: { uri: uriOf(signal), languageId: "typescript", version: 1, text: files[signal] },
+    });
+    const definition = async () =>
+      server.linesOf(await server.call("textDocument/definition", server.at(page, "initMemoInPublic")));
+    const [lib, away] = [path.join(root, "apps/demo/lib"), path.join(root, "away")];
+    renameSync(lib, away);
+    try {
+      server.client.notify("workspace/didChangeWatchedFiles", { changes: [{ uri: uriOf("apps/demo/lib"), type: 3 }] });
+      expect(await definition()).toEqual([`${signal}:4`]);
+      server.client.notify("textDocument/didClose", { textDocument: { uri: uriOf(signal) } });
+      expect(await definition()).toEqual([]);
+    } finally {
+      renameSync(away, lib);
+    }
+  });
+
   it("answers a request against the buffer it was sent with, not a later edit", async () => {
     const server = startServer();
     await server.call("initialize", { rootUri: pathToFileURL(root).href, capabilities: {} });
@@ -226,7 +264,10 @@ describe("AkanLanguageServer", () => {
           id: "akan-source-files",
           method: "workspace/didChangeWatchedFiles",
           registerOptions: {
-            watchers: [{ globPattern: { baseUri: pathToFileURL(root).href, pattern: "{apps,libs}/**/*.{ts,tsx}" } }],
+            watchers: [
+              { globPattern: { baseUri: pathToFileURL(root).href, pattern: "{apps,libs}/**/*.{ts,tsx}" } },
+              { globPattern: { baseUri: pathToFileURL(root).href, pattern: "{apps,libs}/**" }, kind: 5 },
+            ],
           },
         },
       ],
