@@ -1,4 +1,5 @@
 import { createPrivateKey } from "node:crypto";
+import { outsideCall } from "akanjs/server";
 import { adapt } from "akanjs/service";
 import { importPKCS8, SignJWT } from "jose";
 import { Err } from "../lib/dict";
@@ -240,29 +241,31 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
     //? Refused, not skipped like a send: a preview's code is unreviewed, and every write's caller reads GitHub's answer.
     if (method && !isTokenRequest && PreviewMode.isOn())
       throw new Err("util.error.githubWriteInPreview", { request: `${method} ${path}` });
-    const response = await fetch(path.startsWith("https://") ? path : `${GithubApp.#baseUrl}${path}`, {
-      method,
-      headers: {
-        Accept: "application/json",
-        "X-GitHub-Api-Version": GithubApp.apiVersion.name,
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(body ? { "Content-Type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (allowNotFound && response.status === 404) return null as AllowNotFound extends true ? T | null : T;
-    const data: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      const reason = GithubApp.#describeFailure(`${method ?? "GET"} ${path}`, response.status, data);
-      const retryAfterMs = GithubApp.#retryAfterMsOf(response, data);
-      throw new Err(failure, {
-        status: response.status,
-        reason,
-        ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+    return await outsideCall("github", async () => {
+      const response = await fetch(path.startsWith("https://") ? path : `${GithubApp.#baseUrl}${path}`, {
+        method,
+        headers: {
+          Accept: "application/json",
+          "X-GitHub-Api-Version": GithubApp.apiVersion.name,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(body ? { "Content-Type": "application/json" } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(20_000),
       });
-    }
-    return data as AllowNotFound extends true ? T | null : T;
+      if (allowNotFound && response.status === 404) return null as AllowNotFound extends true ? T | null : T;
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const reason = GithubApp.#describeFailure(`${method ?? "GET"} ${path}`, response.status, data);
+        const retryAfterMs = GithubApp.#retryAfterMsOf(response, data);
+        throw new Err(failure, {
+          status: response.status,
+          reason,
+          ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
+        });
+      }
+      return data as AllowNotFound extends true ? T | null : T;
+    });
   }
 
   //? GitHub's rate-limit contract: `retry-after` in seconds first, then the reset epoch once no request remains, then

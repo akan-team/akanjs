@@ -168,6 +168,39 @@ describe("SsoProvider", () => {
     await expect(SsoProvider.identify("google", "code", origin)).rejects.toThrow(/ssoProviderFailed/);
   });
 
+  test("the metrics count each call under the provider's name", async () => {
+    const { __akanMetricRegistry: registry } = process as unknown as {
+      __akanMetricRegistry: {
+        snapshot: () => { name: string; samples: { labels: Record<string, string>; value: number }[] }[];
+      };
+    };
+    const countOf = (outcome: string) =>
+      registry
+        .snapshot()
+        .find(({ name }) => name === "akan_outside_calls_total")
+        ?.samples.find(({ labels }) => labels.service === "google" && labels.outcome === outcome)?.value ?? 0;
+    const signIn = async (outcome: string) => {
+      const before = countOf(outcome);
+      await SsoProvider.identify("google", "code", origin).catch(() => undefined);
+      return countOf(outcome) - before;
+    };
+    answer([{ access_token: "token" }, { email: "ann@client.test", verified_email: true }]);
+    expect(await signIn("ok")).toBe(2);
+    const replies: [string, () => Response][] = [
+      ["failed", () => new Response("{}", { status: 401 })],
+      [
+        "timeout",
+        () => {
+          throw new DOMException("The operation timed out.", "TimeoutError");
+        },
+      ],
+    ];
+    for (const [outcome, reply] of replies) {
+      spyOn(globalThis, "fetch").mockImplementation((async () => reply()) as unknown as typeof fetch);
+      expect(await signIn(outcome)).toBe(1);
+    }
+  });
+
   describe("what the server log says of a sign-in that failed", () => {
     const code = "4/0Af_code-of-this-sign-in";
     const secrets = [code, encodeURIComponent(code), "google-secret", "github-secret", "the-access-token"];

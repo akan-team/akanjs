@@ -247,7 +247,7 @@ Series
 
 - akan_page_requests_total, akan_page_request_duration_seconds: Page documents and RSC payloads per `route` id (`/:lang/blog`), timed to the start of the response; a path no route matches counts as `unmatched`.
 
-- akan_outside_calls_total, akan_outside_call_duration_seconds: Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted where the code runs a call in `outsideCall(name, fn)` or gives `RestClient` a `name`.
+- akan_outside_calls_total, akan_outside_call_duration_seconds: Calls to other services, labelled `service` and `outcome`: `ok`, `failed`, `timeout`, or `canceled` by your own signal. Counted for `outsideCall(name, fn)`, a `RestClient` with a `name`, and the senders, file storage and sign-in of `util` and `shared`.
 
 - akan_route_cache_lookups_total: Route cache lookups by `cache` (`rsc` in the render worker, `html` in the web server) and `outcome`: a `hit` or `miss` whose `reason` is `requested-query` or `rewritten-query`, or a `bypass` whose `reason` says why the request skipped the cache, such as `request-not-public`.
 

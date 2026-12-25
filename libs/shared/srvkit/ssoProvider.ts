@@ -1,6 +1,7 @@
 import type { option as utilOption } from "@libs/util/server";
 import { getApiPrefix } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { outsideCall } from "akanjs/server";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, type JWTVerifyGetKey, SignJWT } from "jose";
 
 import { Err } from "../lib/dict";
@@ -287,13 +288,16 @@ export class SsoProvider {
         token: refreshToken,
         token_type_hint: "refresh_token",
       });
-      const response = await fetch("https://appleid.apple.com/auth/revoke", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-        signal: AbortSignal.timeout(SsoProvider.#timeoutMs),
+      return await outsideCall("apple", async () => {
+        const response = await fetch("https://appleid.apple.com/auth/revoke", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+          signal: AbortSignal.timeout(SsoProvider.#timeoutMs),
+        });
+        if (!response.ok) throw SsoProvider.#failed("apple", `the revocation answered ${response.status}`);
+        return true;
       });
-      return response.ok;
     } catch {
       //? A key that no longer signs or a network failure ends the same as a refusal: the caller logs it.
       return false;
@@ -322,16 +326,17 @@ export class SsoProvider {
 
   static async #api<T>(type: SsoType, url: string, init: RequestInit = {}): Promise<T> {
     const [step = url] = url.split("?");
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) }).catch(
-      (error: unknown) => {
-        const why = error instanceof Error ? error.message : String(error);
-        throw SsoProvider.#failed(type, `${step} did not answer (${why})`);
-      },
-    );
-    const body = (await response.json().catch(() => null)) as T | null;
-    if (response.ok && body) return body;
-    const words = SsoProvider.#wordsOf(body, init.body, new Headers(init.headers).get("authorization"));
-    throw SsoProvider.#failed(type, `${step} answered ${response.status}${words}`);
+    return await outsideCall(type, async () => {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) });
+      const body = (await response.json().catch(() => null)) as T | null;
+      if (response.ok && body) return body;
+      const words = SsoProvider.#wordsOf(body, init.body, new Headers(init.headers).get("authorization"));
+      throw SsoProvider.#failed(type, `${step} answered ${response.status}${words}`);
+    }).catch((error: unknown) => {
+      if (error instanceof Err) throw error;
+      const why = error instanceof Error ? error.message : String(error);
+      throw SsoProvider.#failed(type, `${step} did not answer (${why})`);
+    });
   }
 
   static #failed(type: SsoType, cause: string) {

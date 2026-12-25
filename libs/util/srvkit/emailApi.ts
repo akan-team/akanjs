@@ -1,3 +1,4 @@
+import { outsideCall } from "akanjs/server";
 import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
@@ -209,7 +210,7 @@ Please change your password immediately after logging in. This is an automated m
         accepted,
         rejected: refused = [],
         rejectedErrors = [],
-      } = await mailer.sendMail({ from: this.sender, ...mail });
+      } = await outsideCall("mail", async () => await mailer.sendMail({ from: this.sender, ...mail }));
       const toAddresses = EmailApi.#entriesOf(mail.to).map(EmailApi.#addressOf).join(",");
       this.logger.debug(`sendMail: ${toAddresses} ${mail.subject} ${accepted.length}`);
       if (refused.length)

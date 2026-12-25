@@ -1,3 +1,4 @@
+import { outsideCall, type OutsideOutcome } from "akanjs/server";
 import type { BatchResponse, MulticastMessage } from "firebase-admin/messaging";
 
 export interface FcmSendResponse {
@@ -15,6 +16,9 @@ export class FcmClient {
   // sendEachForMulticast rejects a batch larger than this.
   static readonly batchSize = 500;
   static readonly retryDelaysMs = [500, 2_000, 5_000];
+  //? FCM answers with one of these when the device has uninstalled the app or cleared its site data.
+  static readonly goneCodes = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"];
+  static readonly slowCode = "app/network-timeout";
   //? FCM took nothing. The SDK sends a 503 again four times by itself, but never a 500.
   static readonly busyCode = "messaging/internal-error";
   //? The connection was never made or was closed on us; the SDK gives the whole batch up on either.
@@ -61,9 +65,22 @@ export class FcmClient {
     );
   }
 
+  //? A phone that is gone got its answer. FCM failed where no phone of the batch got one.
+  static #outcomeOf(responses: FcmSendResponse[]): OutsideOutcome {
+    if (responses.some(({ success, error }) => success || FcmClient.goneCodes.includes(error?.code ?? ""))) return "ok";
+    return responses.every(({ error }) => error?.code === FcmClient.slowCode) ? "timeout" : "failed";
+  }
+
   static async #ask(sender: FcmSender, tokens: string[], payload: FcmPayload): Promise<FcmSendResponse[]> {
     try {
-      return (await sender.sendEachForMulticast({ ...payload, tokens })).responses;
+      return await outsideCall(
+        "fcm",
+        async (): Promise<FcmSendResponse[]> => (await sender.sendEachForMulticast({ ...payload, tokens })).responses,
+        {
+          outcomeOfAnswer: FcmClient.#outcomeOf,
+          outcomeOfError: (error) => ((error as { code?: string }).code === FcmClient.slowCode ? "timeout" : undefined),
+        },
+      );
     } catch (error) {
       const { code, message, pendingBatchResponse } = error as {
         code?: string;
