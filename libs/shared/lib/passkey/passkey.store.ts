@@ -61,10 +61,9 @@ export class PasskeyStore extends store(sig.passkey, () => ({
     msg.success("passkey.removeSuccess");
     await this.refreshPasskeyInSelf();
   }
-  async countPasskeysOfUser() {
-    const { user } = (this as unknown as RootStore).pick("user");
+  async countPasskeysOfUser(userId: string) {
     this.set({ passkeyNumOfUser: 0 });
-    const { count } = await fetch.passkeyInsightInUser(user.id);
+    const { count } = await fetch.passkeyInsightInUser(userId);
     this.set({ passkeyNumOfUser: count });
   }
   async startPasskeySignin() {

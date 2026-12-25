@@ -58,7 +58,7 @@ beforeAll(async () => {
   Object.assign(fetch, { passkeyInsightInUser: passkeysOfUser });
   const l = Object.assign((key: string) => key, { _: (key: string) => key });
   const tool: unknown = new Proxy(() => undefined, { get: () => tool, apply: () => tool });
-  const use = { passkeyNumOfUser: () => st.get().passkeyNumOfUser };
+  const use = { passkeyNumOfUser: () => st.get().passkeyNumOfUser, user: () => st.get().user };
   const toast = (type: "loading" | "success") => (content: string, option: { key: string }) =>
     void st.do.showMessage({ type, content, ...option });
   const msg = { loading: toast("loading"), success: toast("success") };

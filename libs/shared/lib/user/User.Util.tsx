@@ -158,8 +158,11 @@ const AdminField = ({ className, label, saved, isValid, onSave, note, renderInpu
 
 const PasskeysRemovedNote = () => {
   const { l } = usePage();
+  const userId = st.use.user()?.id;
   const num = st.use.passkeyNumOfUser();
-  useEffect(() => void st.do.countPasskeysOfUser(), []);
+  useEffect(() => {
+    if (userId) void st.do.countPasskeysOfUser(userId);
+  }, [userId]);
   return num ? <p className="w-full text-sm text-warning">{l("passkey.removedByMove", { num })}</p> : null;
 };
 
