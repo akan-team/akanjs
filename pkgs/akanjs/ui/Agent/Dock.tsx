@@ -57,7 +57,7 @@ export const Dock = ({ className, bridge, surface, open = false }: DockProps) =>
         {agent.refusals.map((refusal) => (
           <div className="flex flex-col" key={refusal.key}>
             <span className="truncate font-mono text-xs">{refusal.key}</span>
-            <span className="text-[10px] text-foreground/50">{refusal.reason}</span>
+            <span className="text-[10px] text-foreground/60">{refusal.reason}</span>
           </div>
         ))}
       </Section>
@@ -81,8 +81,8 @@ export function Section({ className, title, count, children, open }: SectionProp
     <details className={cn("group rounded-box bg-muted", className)} open={open}>
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
         <span className="text-sm font-semibold">{title}</span>
-        <span className="text-xs text-foreground/50">{count}</span>
-        <span className="ml-auto text-foreground/40 transition-transform group-open:rotate-180">▾</span>
+        <span className="text-xs text-foreground/60">{count}</span>
+        <span className="ml-auto text-foreground/60 transition-transform group-open:rotate-180">▾</span>
       </summary>
       <div className="flex flex-col gap-1 px-3 pb-3">{children}</div>
     </details>
@@ -101,11 +101,11 @@ export function Transcript({ className, calls }: TranscriptProps) {
         <div className="flex flex-col rounded-field bg-background/60 px-2 py-1" key={idx}>
           <div className="flex items-baseline gap-2">
             <span className="truncate font-mono text-xs">{call.name}</span>
-            <span className="ml-auto shrink-0 text-[10px] text-foreground/40">
+            <span className="ml-auto shrink-0 text-[10px] text-foreground/60">
               {call.at.toISOString().slice(11, 19)}
             </span>
           </div>
-          <span className="truncate font-mono text-[10px] text-foreground/50">{JSON.stringify(call.args)}</span>
+          <span className="truncate font-mono text-[10px] text-foreground/60">{JSON.stringify(call.args)}</span>
           {call.error ? <span className="text-[10px] text-destructive">{call.error}</span> : null}
         </div>
       ))}
@@ -137,7 +137,7 @@ export function Tool({ className, surface, tool, onRun }: ToolProps) {
     <details className={cn("rounded-field bg-background/60 px-2 py-1", className)}>
       <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
         <span className="truncate font-mono text-xs">{tool.name}</span>
-        {tool.needsConfirm ? <span className="shrink-0 text-[10px] text-foreground/40">confirm</span> : null}
+        {tool.needsConfirm ? <span className="shrink-0 text-[10px] text-foreground/60">confirm</span> : null}
       </summary>
       <div className="flex flex-col gap-2 py-2">
         {tool.description ? <p className="text-xs text-foreground/70">{tool.description}</p> : null}
@@ -182,7 +182,7 @@ export function StateKey({ className, bridge, name, entry, live }: StateKeyProps
     <div className={cn("flex flex-col gap-1", className)}>
       <button className="flex items-center gap-2 text-left" type="button" onClick={read}>
         <span className="truncate font-mono text-xs">{name}</span>
-        <span className="ml-auto shrink-0 text-[10px] text-foreground/40">
+        <span className="ml-auto shrink-0 text-[10px] text-foreground/60">
           {live ? "live · " : ""}
           {entry.refName ? `${entry.refName}.${entry.modelType ?? ""}` : entry.type}
           {entry.derived ? " · derived" : ""}

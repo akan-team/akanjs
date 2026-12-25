@@ -17,6 +17,7 @@ import type {
   PagesBundlePayload,
   SsrUpdatedPayload,
 } from "../artifact/ipcTypes";
+import { DevReplay } from "./devReplay";
 
 export interface BuilderRpcEventHandlers {
   /** A builder watches the sources: the first, or one in the place of a builder that went away. */
@@ -37,6 +38,7 @@ export class BuilderRpc {
   readonly #pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
   readonly #offMessage: () => void;
   readonly #send: (msg: BuilderRequest) => void;
+  readonly replay = new DevReplay();
   #nextId = 1;
   #disposed = false;
 
@@ -77,11 +79,13 @@ export class BuilderRpc {
           return;
         case "pages-updated":
           // Unhandled, a rejection here would reach the process as an unhandledRejection and say nothing to the tabs.
-          void Promise.resolve(handlers.onPagesUpdated?.(ev.data)).catch((error: unknown) =>
-            this.#logger.error(
-              `[builder] pages-updated failed: ${error instanceof Error ? error.message : String(error)}`,
-            ),
-          );
+          void Promise.resolve(handlers.onPagesUpdated?.(ev.data))
+            .catch((error: unknown) =>
+              this.#logger.error(
+                `[builder] pages-updated failed: ${error instanceof Error ? error.message : String(error)}`,
+              ),
+            )
+            .finally(() => this.replay.end());
           return;
         case "csr-updated":
           handlers.onCsrUpdated?.(ev.data);
@@ -108,6 +112,8 @@ export class BuilderRpc {
     const payload = await this.#request<BuildRouteResultPayload>(`build-route ${routeId}`, (id) =>
       this.#send({ type: "build-route", id, routeId, seeds, graphSeeds, knownEntries: [...knownEntries], generation }),
     );
+    //? A page drawn from the boot's bundle would stay: the hello that follows says nothing of it to a new tab.
+    await this.replay.taken;
     return {
       manifestDelta: payload.manifestDelta,
       ssrManifestDelta: { moduleLoading: null, moduleMap: payload.ssrManifestDelta },
@@ -183,6 +189,7 @@ export class BuilderRpc {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.replay.end();
     this.#offMessage();
     for (const [, waiter] of this.#pending) waiter.reject(new AkanError("rpcDisposed", "[builder] rpc disposed"));
     this.#pending.clear();

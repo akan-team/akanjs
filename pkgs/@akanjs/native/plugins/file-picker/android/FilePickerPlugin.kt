@@ -13,10 +13,12 @@ import com.akanjs.runtime.AkanNativeErrorCode
 import com.akanjs.runtime.AkanNativeFileRef
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
+import com.akanjs.runtime.AkanNativeRestored
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import org.json.JSONObject
 
 /**
  * The Storage Access Framework, no permission needed:
@@ -42,6 +44,7 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
     private val worker: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "akan-native-file-picker") }
     private val folder = File(context.activity.cacheDir, "akan-native-picked")
     private var busy = false
+    private val restored = AkanNativeRestored<FilePickerRestoredFiles>()
 
     init {
         worker.execute { folder.deleteRecursively() } // FileRefs of earlier sessions are gone anyway
@@ -131,13 +134,13 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
         }
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple)
         busy = true
-        context.startActivityForResult("pickFiles", intent) { code, data ->
+        context.startActivityForResult(restorable(FilePickerRestoredFilesMethod.PICK_FILES, args.restoreKey), intent) { code, data ->
             busy = false
             val uris = if (code == Activity.RESULT_OK) resultUris(data) else emptyList()
             if (uris.isEmpty()) return@startActivityForResult reply.resolve(FilePickerPickFilesResult(files = emptyList()))
             worker.execute {
                 try {
-                    val files = uris.map { uri -> queryName(uri).let { name -> FilePickerPickedFile(copy(uri, name, null), name = name) } }
+                    val files = uris.map(::pickedFile)
                     reply.resolve(FilePickerPickFilesResult(files = files))
                 } catch (e: Exception) {
                     Log.e("AkanNative", "file-picker: copying picked files failed", e)
@@ -146,6 +149,8 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
             }
         }
     }
+
+    private fun pickedFile(uri: Uri): FilePickerPickedFile = queryName(uri).let { name -> FilePickerPickedFile(copy(uri, name, null), name = name) }
 
     private fun resultUris(data: Intent?): List<Uri> {
         if (data == null) return emptyList()
@@ -242,7 +247,7 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
     override fun pickDirectory(args: FilePickerPickDirectoryOptions, reply: AkanNativeReply<FilePickerPickDirectoryResult>) = attempt(reply) {
         val limit = limit(args.limit)
         busy = true
-        context.startActivityForResult("pickDirectory", Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)) { code, data ->
+        context.startActivityForResult(restorable(FilePickerRestoredFilesMethod.PICK_DIRECTORY, args.restoreKey, limit), Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)) { code, data ->
             busy = false
             val tree = data?.data
             if (code != Activity.RESULT_OK || tree == null) {
@@ -296,10 +301,47 @@ class FilePickerPlugin(private val context: AkanNativePluginContext) : FilePicke
         return FilePickerPickDirectoryResult(name = name, files = files, truncated = truncated)
     }
 
+    // ------------------------------------------------------------------ takeRestored
+
+    /** What a call leaves with the dialog as its key, so that a new process can finish it (onRestoredActivityResult). */
+    private fun restorable(method: FilePickerRestoredFilesMethod, mark: String?, limit: Int? = null): String =
+        JSONObject().put("method", method.json).put("mark", mark).put("limit", limit).toString()
+
+    /** The app was ended behind the dialog: finish the call, for the page that comes to take it. */
     override fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {
-        // The process died while the picker was open; the page that asked is gone (plugins.md C6).
-        Log.i("AkanNative", "file-picker result after process restart dropped ($key, result=$resultCode)")
+        val call = runCatching { JSONObject(key) }.getOrNull() // saveFile's key is no JSON: its content is gone
+        val mark = call?.optString("mark").orEmpty()
+        if (call == null || mark.isEmpty()) {
+            Log.w("AkanNative", "file-picker: a result that came after the app was ended is dropped: its call had no restoreKey")
+            return
+        }
+        restored.expect(mark)
+        if (resultCode != Activity.RESULT_OK) return restored.arrived(null)
+        worker.execute {
+            val files = try {
+                if (call.optString("method") == FilePickerRestoredFilesMethod.PICK_DIRECTORY.json) data?.data?.let { restoredFolder(walk(it, call.getInt("limit"))) }
+                else restoredFiles(resultUris(data).map(::pickedFile))
+            } catch (e: Exception) {
+                Log.e("AkanNative", "file-picker: copying picked files failed", e)
+                null
+            }
+            context.runOnMain { restored.arrived(files) }
+        }
     }
+
+    private fun restoredFiles(files: List<FilePickerPickedFile>) =
+        if (files.isEmpty()) null
+        else FilePickerRestoredFiles(method = FilePickerRestoredFilesMethod.PICK_FILES, files = files.map { FilePickerRestoredFile(url = it.url, mime = it.mime, size = it.size, name = it.name) })
+
+    private fun restoredFolder(folder: FilePickerPickDirectoryResult) = FilePickerRestoredFiles(
+        method = FilePickerRestoredFilesMethod.PICK_DIRECTORY,
+        files = folder.files.map { FilePickerRestoredFile(url = it.url, mime = it.mime, size = it.size, name = it.name, path = it.path) },
+        name = folder.name,
+        truncated = folder.truncated,
+    )
+
+    override fun takeRestored(args: FilePickerTakeRestoredArgs, reply: AkanNativeReply<FilePickerRestoredFiles>) =
+        restored.take(args.restoreKey) { reply.resolve(it ?: FilePickerRestoredFiles(files = emptyList())) }
 
     private companion object {
         val MIME = Regex("^[a-z0-9][a-z0-9!#$&^_.+-]*/([a-z0-9][a-z0-9!#$&^_.+-]*|\\*)$")

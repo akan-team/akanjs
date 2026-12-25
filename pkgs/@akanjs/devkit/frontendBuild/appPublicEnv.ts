@@ -6,6 +6,7 @@ const CONFIG_KEYS = [
   "AKAN_PUBLIC_DEFAULT_LOCALE",
   "AKAN_PUBLIC_LOCALES",
   "AKAN_PUBLIC_LOCALE_PREFIX",
+  "AKAN_PUBLIC_IMAGE_SOURCES",
 ] as const;
 const ROUTE_KEYS = ["AKAN_PUBLIC_BASE_PATHS"] as const;
 const COMMAND_KEYS = ["AKAN_PUBLIC_APP_NAME"] as const;
@@ -31,13 +32,21 @@ export class AppPublicEnv {
     "AKAN_PUBLIC_OPERATION_MODE",
   ];
 
-  static ofConfig({ api, i18n }: Pick<AkanAppConfig, "api" | "i18n">): Record<(typeof CONFIG_KEYS)[number], string> {
+  static ofConfig({
+    api,
+    i18n,
+    images,
+  }: Pick<AkanAppConfig, "api" | "i18n"> & { images: Pick<AkanAppConfig["images"], "remotePatterns"> }): Record<
+    (typeof CONFIG_KEYS)[number],
+    string
+  > {
     return {
       AKAN_PUBLIC_API_PREFIX: api.prefix,
       AKAN_PUBLIC_WS_PREFIX: api.websocketPrefix,
       AKAN_PUBLIC_DEFAULT_LOCALE: i18n.defaultLocale,
       AKAN_PUBLIC_LOCALES: i18n.locales.join(","),
       AKAN_PUBLIC_LOCALE_PREFIX: i18n.localePrefix ?? "always",
+      AKAN_PUBLIC_IMAGE_SOURCES: JSON.stringify(images.remotePatterns),
     };
   }
 

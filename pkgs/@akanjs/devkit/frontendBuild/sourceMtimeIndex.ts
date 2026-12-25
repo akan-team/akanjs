@@ -34,6 +34,8 @@ export class SourceMtimeIndex {
   readonly #unreadable = new Map<string, string>();
   readonly #unsettled = new Set<string>();
   #primed = false;
+  #primedAt: number | undefined;
+  #quickestScanMs: number | null = null;
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor({ roots, classifier, settleMs }: SourceMtimeIndexOptions) {
@@ -46,8 +48,22 @@ export class SourceMtimeIndex {
     return this.#primed;
   }
 
+  /** When the baseline was begun (ms since the epoch). */
+  get primedAt(): number | undefined {
+    return this.#primedAt;
+  }
+
   get trackedFileCount(): number {
     return this.#files.size;
+  }
+
+  /** What one scan of this tree takes (ms). The quickest so far, which a busy moment does not lengthen. */
+  get scanMs(): number {
+    return this.#quickestScanMs ?? 0;
+  }
+
+  tracks(abs: string): boolean {
+    return this.#files.has(abs);
   }
 
   /** Paths the index cannot read right now; edits beneath them go unreported until a scan succeeds and clears them. */
@@ -78,15 +94,22 @@ export class SourceMtimeIndex {
     return pruned.length === this.#roots.length && pruned.every((root, idx) => root === this.#roots[idx]);
   }
 
-  /** Baseline the tree; reports nothing. Call before the first `collectChanges`. */
-  async prime(): Promise<void> {
-    await this.#serialize(async () => {
+  /**
+   * Baseline the tree; call before the first `collectChanges`. Returns the files written since `since`, by default since
+   * it began: it may have read such a file before or after the save, so the save would show in no later scan.
+   */
+  async prime(since?: number): Promise<string[]> {
+    return this.#serialize(async () => {
+      const written = new Set<string>();
+      const beganAt = Date.now();
+      this.#primedAt = beganAt;
       this.#files.clear();
       this.#dirs.clear();
       this.#unreadable.clear();
       this.#unsettled.clear();
-      await Promise.all(this.#roots.map((root) => this.#walk(root, null)));
+      await Promise.all(this.#roots.map((root) => this.#walk(root, written, since ?? beganAt)));
       this.#primed = true;
+      return [...written];
     });
   }
 
@@ -94,9 +117,11 @@ export class SourceMtimeIndex {
   async collectChanges(): Promise<string[]> {
     return this.#serialize(async () => {
       if (!this.#primed) return [];
+      const startedAt = performance.now();
       const changed = new Set<string>();
       await this.#collectFileChanges(changed);
       await this.#collectDirChanges(changed);
+      this.#quickestScanMs = Math.min(this.#quickestScanMs ?? Number.POSITIVE_INFINITY, performance.now() - startedAt);
       return [...changed];
     });
   }
@@ -178,7 +203,7 @@ export class SourceMtimeIndex {
     for (const dir of moved) await this.#walk(dir, changed);
   }
 
-  async #walk(dir: string, changed: Set<string> | null): Promise<void> {
+  async #walk(dir: string, changed: Set<string>, since: number | null = null): Promise<void> {
     const [listing, dirStat] = await Promise.all([SourceMtimeIndex.#readdirPath(dir), SourceMtimeIndex.#statPath(dir)]);
     const entries = listing.entries;
     const dirStats = dirStat.stats;
@@ -223,13 +248,13 @@ export class SourceMtimeIndex {
       const previous = this.#files.get(abs);
       if (previous && previous.mtimeMs === stats.mtimeMs && previous.size === stats.size) continue;
       this.#files.set(abs, { mtimeMs: stats.mtimeMs, size: stats.size });
-      changed?.add(abs);
+      if (since === null || this.#writtenSince(stats.mtimeMs, since)) changed.add(abs);
     }
     if (known) {
       for (const abs of [...this.#files.keys()]) {
         if (present.has(abs) || path.dirname(abs) !== dir) continue;
         this.#files.delete(abs);
-        changed?.add(abs);
+        changed.add(abs);
       }
     }
     if (blind) {
@@ -237,7 +262,7 @@ export class SourceMtimeIndex {
       this.#unsettled.delete(dir);
     }
     // Known subdirectories carry their own mtime check; concurrent because `prime` walks the whole tree here.
-    await Promise.all(descend.filter((sub) => !this.#dirs.has(sub)).map((sub) => this.#walk(sub, changed)));
+    await Promise.all(descend.filter((sub) => !this.#dirs.has(sub)).map((sub) => this.#walk(sub, changed, since)));
   }
 
   #markUnreadable(dir: string, err: NodeJS.ErrnoException): void {
@@ -259,6 +284,11 @@ export class SourceMtimeIndex {
   // Symmetric so a filesystem clock running ahead of this process does not read as permanently fresh.
   #isUnsettled(mtimeMs: number): boolean {
     return Math.abs(Date.now() - mtimeMs) < this.#settleMs;
+  }
+
+  //? A time still to come is a wrong clock's: counted, such a file would read as written at every start.
+  #writtenSince(mtimeMs: number, since: number): boolean {
+    return mtimeMs >= since - this.#settleMs && mtimeMs <= Date.now() + this.#settleMs;
   }
 
   static async #statPath(abs: string): Promise<{ stats: Stats | null; err: NodeJS.ErrnoException | null }> {

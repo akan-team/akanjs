@@ -86,7 +86,8 @@ local.properties
 **/*-secret.yaml
 
 # Akanjs files
-**/akan.*.json
+**/akan.app.json
+**/akan.lib.json
 */*/lib/__lib/**
 */*/lib/__client/**
 */*/lib/cnst.ts
