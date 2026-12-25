@@ -43,7 +43,10 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   let liveWatchers = 0;
   let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
   const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
+  /** One's own new rows whose event is still to come. Somebody else's, here before its event, may not be counted. */
+  const ownRows = new Set<string>();
   const closeLiveWatch = (self: SetGet) => {
+    ownRows.clear();
     reread.open?.stop();
     reread.counters?.stop();
     reread.open = null;
@@ -58,7 +61,9 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
   return {
     [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
       const modelList = (this.get() as { [key: string]: unknown })[namesOfSlice.modelList] as DataList<BaseObject>;
-      const isEcho = event.op === "enter" && !isOwn && modelList.has(event.id);
+      const isHere = modelList.has(event.id);
+      const isEcho = !isOwn && ownRows.delete(event.id) && event.op === "enter" && isHere;
+      if (isOwn && !isHere && reread.counters) ownRows.add(event.id);
       applyRow.call(this, event, { isOwn });
       // After the rows, whose own read may have begun by now and brings the counters too.
       if (!isEcho) reread.counters?.ask({ viewers: event.viewers, isOwn });

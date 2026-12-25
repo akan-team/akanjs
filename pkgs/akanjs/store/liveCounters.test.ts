@@ -292,6 +292,18 @@ describe("the counters of a live list", () => {
     expect(insightOf).toHaveBeenCalledTimes(1);
   });
 
+  test("are read for somebody's new row that another sort brought, without them, before its event", async () => {
+    const { act, counted, insightOf, names, server, tell } = await open(shopping());
+    const row = rowOf("Dates", true);
+    server.rows.push(row);
+    await act.setSortOfErrandInGroup("named");
+    expect(names()).toContain("Dates");
+    tell({ op: "enter", id: row.id, light: { ...row } });
+    await pass(2 * soon);
+    expect(counted()).toEqual([1, 5]);
+    expect(insightOf).toHaveBeenCalledTimes(1);
+  });
+
   test("keep what a later load of the list brought over an answer that comes after it", async () => {
     const { act, check, counted, server } = await open(shopping());
     const release = held(server);
