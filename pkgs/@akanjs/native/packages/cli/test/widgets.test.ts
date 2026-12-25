@@ -143,7 +143,7 @@ describe("widget extension inputs", () => {
       displayName: "W Dev",
       version: "1.2.0",
       build: "7",
-      locales: ["ko", "en"],
+      languages: { CFBundleDevelopmentRegion: "ko", CFBundleLocalizations: ["ko", "en"] },
       minimumOs: "18.4",
       device: true,
       buildEnvironment: { DTSDKName: "iphoneos26.5" },

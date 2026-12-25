@@ -2,6 +2,7 @@ import type { LayoutFallbackRoute, PathRoute } from "akanjs/client";
 import { type Logger, parseSearchParams } from "akanjs/common";
 import type { ReactNode } from "react";
 import { wasFailureLogged } from "../../common/loggedFailure";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import type { ClientManifest } from "../artifact";
 import { isDevBuild } from "../routing/devBuild";
 import type { RscTraceMetadata } from "../shared/ssrTypes";
@@ -173,7 +174,7 @@ export class RscRenderFallbacks {
     this.#send({
       type: "error",
       requestId,
-      message: error instanceof Error ? error.message : String(error),
+      message: OutsideRefusal.messageOf(error),
     });
   }
 
@@ -290,7 +291,7 @@ export class RscRenderFallbacks {
       return;
     }
     if (control.type === "error") {
-      const message = control.error instanceof Error ? control.error.message : String(control.error);
+      const message = OutsideRefusal.messageOf(control.error);
       this.#logger.verbose(`render[${requestId}] error`);
       this.#send({ type: "error", requestId, message });
       return;

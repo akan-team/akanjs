@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { AkanError } from "akanjs/base";
 import { NoDocumentError } from "akanjs/document";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import { restoreRemoteError } from "../../fetch/client/remoteError";
 import { Exception } from "../../signal/exception";
 import type { RouteGuardProps, RouteRender } from "../csrTypes";
@@ -19,6 +20,12 @@ const guarded = (trail: string[], name: string, refusal?: unknown): RouteRender 
 });
 
 describe("RouteGuards.run", () => {
+  test("a server shows an outside service's 404 as a failure of the page, and a browser as a missing page", async () => {
+    const outside = OutsideRefusal.of({ method: "GET", host: "api.example.com", status: 404, body: "no such plan" });
+    await expect(RouteGuards.run([guarded([], "page", outside)], props)).rejects.toBe(outside);
+    expect(RouteGuards.refusalOf(outside)).toBeInstanceOf(AkanNotFoundError);
+  });
+
   test("runs the root layout's guard first and the page's last, and stops at the first refusal", async () => {
     const trail: string[] = [];
     await RouteGuards.run([guarded(trail, "root"), undefined, guarded(trail, "layout"), guarded(trail, "page")], props);

@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import type { DocumentSchema } from "akanjs/document";
 import type { Sql } from "postgres";
+import { DatabaseUnavailableError } from "../../databaseUnavailableError";
 import type { PostgresPool } from "./driver/postgresPool";
 import type { StatementPlanner } from "./statementProbe";
 import { quoteIdent, toPostgresSql } from "./values";
@@ -32,6 +33,7 @@ export class SqlitePlans implements StatementPlanner {
   readonly #models: PlannedModels;
   #db: Database | null = null;
   #copiedVersion = -1;
+  #isClosed = false;
 
   constructor(source: string | Database, models: PlannedModels) {
     this.#source = source;
@@ -91,14 +93,22 @@ export class SqlitePlans implements StatementPlanner {
     return new Set(indexes.flatMap(({ name, partial }) => (partial ? [name] : [])));
   }
 
-  /** Called once statistics are gathered anew as well, which every plan read before them may differ from. */
-  close() {
+  /** Called once statistics are gathered anew, which every plan read before them may differ from. */
+  forget() {
     this.#judged.clear();
     this.#db?.close();
     this.#db = null;
   }
 
+  close() {
+    this.forget();
+    this.#isClosed = true;
+  }
+
+  //? The dev check of a plan goes on after its statement, and past the close it would open the file again for good:
+  //? Windows then refuses to remove the folder.
   #planned() {
+    if (this.#isClosed) throw new DatabaseUnavailableError("databaseUnreachable", "The database is closed");
     const source = this.#source;
     if (typeof source === "string") {
       this.#db ??= new Database(source, { readonly: true });

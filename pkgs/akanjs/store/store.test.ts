@@ -2603,15 +2603,16 @@ describe("live sync store action", () => {
     expect(signal.rooms[0].open).toBe(true);
   });
 
-  test("a room reopened over rows it stopped covering marks the list stale", async () => {
-    const { instance } = await arrange();
+  test("a room reopened over rows it stopped covering reads the list again", async () => {
+    const { instance, signal } = await arrange();
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
     await new Promise((resolve) => setTimeout(resolve, 2));
     await instance.do.watchLiveStoreTestItemByTitle(null);
 
+    signal.calls.storeTestItemListByTitle.mockClear();
     await instance.do.watchLiveStoreTestItemByTitle(["Ada"]);
-    const initAt = (instance.get().storeTestItemInitAtByTitle as Date).getTime();
-    expect(liveState(instance).staleAt).toBeGreaterThan(initAt);
+    expect(liveState(instance).staleAt).toBeGreaterThan(0);
+    expect(signal.calls.storeTestItemListByTitle).toHaveBeenCalledTimes(1);
   });
 
   test("a room reopened over rows loaded since it closed, or for other arguments, leaves the list fresh", async () => {

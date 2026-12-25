@@ -3,6 +3,8 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+export declare const gitTarOptions: (platform?: NodeJS.Platform) => string[];
+
 export declare const hasPosixSignals: (platform?: NodeJS.Platform) => boolean;
 
 export declare const isPlainShellWord: (word: string, platform?: NodeJS.Platform) => boolean;

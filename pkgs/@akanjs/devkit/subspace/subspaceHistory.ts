@@ -21,6 +21,11 @@ export interface SubspaceKnownState extends SubspaceAnchor {
   missingHubSha: string | null;
   /** The branch no longer holds the last push as it was sent. */
   isRewritten: boolean;
+  /**
+   * What a shallow checkout lacks of its own history: `push`, whether it has the last push at all, or `since`, some of
+   * the commits after it. Null where the customer has committed nothing that would need it.
+   */
+  missing: "push" | "since" | null;
 }
 
 export interface SubspacePending {
@@ -62,6 +67,14 @@ export class SubspaceHistory {
     return await SubspaceFiles.of(this.#workspace, this.#ref);
   }
 
+  /** Whether the history of `revision` ends at a commit that has parents, as a shallow clone's does. */
+  async isCut(revision = this.#ref) {
+    if ((await this.#git(["rev-parse", "--is-shallow-repository"])).trim() !== "true") return false;
+    const ends = (await this.#git(["rev-list", "--max-parents=0", revision, "--"])).split("\n").filter((end) => !!end);
+    const commits = await Promise.all(ends.map(async (end) => await this.#git(["cat-file", "commit", end])));
+    return commits.some((commit) => /^parent /m.test(commit.split("\n\n")[0] ?? ""));
+  }
+
   async anchor(): Promise<SubspaceAnchor> {
     for (const commit of await this.#pushCommits())
       if ((await this.#readPush(commit)).isIntact) return { commit, incoming: await this.#incomingSince(commit) };
@@ -70,25 +83,34 @@ export class SubspaceHistory {
 
   // A push made from a workspace commit this checkout lacks may have carried customer work it lacks too, so the last
   // push it knows is the start. With none known, the first one is: what stood before that was settled by it.
+  // A shallow checkout cannot tell a push it lacks from one it has below its last commit, so it goes no further back.
   async knownState(): Promise<SubspaceKnownState> {
+    const isCut = await this.isCut("HEAD");
     const pushes: SubspacePush[] = [];
     let known: SubspacePush | null = null;
+    let unplaced: SubspacePush | null = null;
     for (const commit of await this.#pushCommits()) {
       const push = await this.#readPush(commit);
       pushes.push(push);
-      if (!push.isIntact || !push.hubSha || !(await this.#isInCheckout(push.hubSha))) continue;
-      known = push;
-      break;
+      if (unplaced || !push.isIntact || !push.hubSha) continue;
+      if (await this.#isInCheckout(push.hubSha)) {
+        known = push;
+        break;
+      }
+      if (isCut) unplaced = push;
     }
     const [last] = pushes;
     const first = pushes.at(-1);
     const start = known ?? (first?.isIntact ? first : null);
+    const incoming = await this.#incomingSince(start?.commit ?? null);
+    const lacksSince = isCut && !!known?.hubSha && !(await this.#holdsAllSince(known.hubSha));
     return {
-      commit: start?.commit ?? null,
-      hubSha: start?.hubSha ?? null,
-      incoming: await this.#incomingSince(start?.commit ?? null),
+      commit: (unplaced ?? start)?.commit ?? null,
+      hubSha: (unplaced ?? start)?.hubSha ?? null,
+      incoming,
       missingHubSha: last?.isIntact && last !== known ? last.hubSha : null,
       isRewritten: !!last && !last.isIntact,
+      missing: !incoming.length ? null : unplaced ? "push" : lacksSince ? "since" : null,
     };
   }
 
@@ -112,7 +134,9 @@ export class SubspaceHistory {
 
     const hubSha = start ? (await this.#readPush(start)).hubSha : null;
     const [kept, steps] = await Promise.all([
-      hubSha && (await this.#hasCommit(hubSha)) ? SubspaceFiles.versions(this.#workspace, `${hubSha}..HEAD`) : null,
+      hubSha && (await this.#hasCommit(hubSha))
+        ? SubspaceFiles.versions(this.#workspace, `${hubSha}..HEAD`, { ancestryPath: await this.isCut("HEAD") })
+        : null,
       start ? SubspaceFiles.versions(this.#workspace, `${start}..${this.#ref}`, { firstParent: true }) : null,
     ]);
     for (const file of changed) {
@@ -187,6 +211,13 @@ export class SubspaceHistory {
       incoming.push({ sha: sha.slice(0, 12), author, subject });
     }
     return incoming;
+  }
+
+  /** Every commit since then descends from it, so none is older than it by a way that a shallow checkout cut off. */
+  async #holdsAllSince(commit: string) {
+    const count = async (...options: string[]) =>
+      (await this.#git(["rev-list", "--count", ...options, `${commit}..HEAD`])).trim();
+    return (await count()) === (await count("--ancestry-path"));
   }
 
   async #hasCommit(commit: string) {

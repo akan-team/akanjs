@@ -217,7 +217,7 @@ export class SqliteDatabase
     this.#isReaderBehind = false;
     this.#reader?.close();
     this.#reader = fresh;
-    this.#plans?.close();
+    this.#plans?.forget();
   }
 
   async #analyzeAtBoot() {
