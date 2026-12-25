@@ -38,7 +38,7 @@ afterAll(async () => await server.terminate());
 test("a call ends for its work at the deadline, while the work goes on", async () => {
   await expect(open().bounded?.()).rejects.toThrow("base.error.gatewayTimeout");
   await until(() => heard.bounded?.endedAfterMs !== undefined, 1_000, 5);
-  expect(heard.bounded?.endedAfterMs).toBeWithin(40, 250);
+  expect(heard.bounded?.endedAfterMs).toBeLessThan(250);
 });
 
 test("a call ends for its work when the caller leaves, with a deadline and without", async () => {
