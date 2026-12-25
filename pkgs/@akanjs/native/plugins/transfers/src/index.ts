@@ -61,7 +61,7 @@ export interface UploadOptions {
   form?: TransferForm;
   /**
    * Needs `form`. The server has to take a part twice, and parts in any order: iOS sends several at once. A part
-   * answered with 408, 429 or 500 and above is sent again; any other refusal ends the upload.
+   * answered with 408, 425, 429 or 500 and above is sent again; any other refusal ends the upload.
    */
   parts?: TransferParts;
   /**
@@ -114,8 +114,10 @@ export interface TransferEnd {
  *   upload starts over, one in `parts` with the part it was at.
  * - iOS ends a transfer when the user swipes the app away; it goes on at the next start.
  * - The headers are kept on the device until the transfer ends: no key in them that outlives it by much.
- * - Redirects: a download follows them, and each has to be inside the app's scope. iOS follows on its own, so there a
- *   file from outside is thrown away at the end. Android and desktop take a redirected upload for `failed`.
+ * - Redirects: a download follows them, and each has to be inside the app's scope. Android and desktop take a redirected
+ *   upload for `failed`. iOS follows on its own and the plugin looks afterwards: a file from outside is thrown away, but
+ *   an upload and its headers have then reached the other server.
+ * - A download replaces a file of its name; a path that is a folder is refused as `INVALID_ARGS`.
  */
 export interface TransfersApi {
   download(options: DownloadOptions): Promise<{ id: string }>;
