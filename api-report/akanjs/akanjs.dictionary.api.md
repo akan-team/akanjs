@@ -54,6 +54,7 @@ export declare class DictionaryRegistry {
     static clear(): void;
 }
 
+/** @internal */
 export declare class DictionaryTree {
     static texts(models: Record<string, unknown>): TreeText[];
     static isApiText(path: readonly string[]): boolean;
@@ -97,6 +98,7 @@ export interface ErrRestoreOption {
     timestamp?: string;
 }
 
+/** @internal */
 export interface LocaleCoverage {
     locale: string;
     texts: TextCount;
@@ -364,6 +366,7 @@ export type ServiceTrans<_T extends string, Endpoint, ErrorKey extends string, E
 
 export type ServiceTranslatorKey<T extends string, Endpoint, EtcKey extends string> = `${T}.${EtcKey}` | `${T}.signal.${EndpointTranslatorKey<Endpoint>}`;
 
+/** @internal */
 export interface TextCount {
     written: number;
     total: number;

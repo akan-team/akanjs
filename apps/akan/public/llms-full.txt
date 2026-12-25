@@ -7647,7 +7647,7 @@ Method
 
 Schema hooks
 
-[Cut here. 90 more lines and 16 code samples at /llms/pages/cheatsheet/performance/mutation.md]
+[Cut here. 91 more lines and 16 code samples at /llms/pages/cheatsheet/performance/mutation.md]
 
 ## Querying
 

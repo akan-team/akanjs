@@ -399,7 +399,7 @@ const config: AppConfig = {
 
 - updates.channel (string, default the --env it is built with): The channel the app follows; unset, only releases of the env it was built with. A pilot target names its own.
 
-- updates.readyTimeout (number, default 10000): ms a release on trial has to load its first page (on a phone, in front) or be rolled back. Closed earlier, it gets two more starts.
+- updates.readyTimeout (number, default 10000): ms a release on trial has to load its first page (on phones, in front) before a rollback. Closed first: two more starts.
 
 - updates.report ({ url: string }): Where an app, phone or desktop, posts what became of each release, such as a rollback, so rollback rates are visible. Unset sends nothing.
 
@@ -453,7 +453,7 @@ const config: AppConfig = {
 
 - desktop.server.watchdog (boolean | { intervalMs?, failures? }, default false): Asks the server's health route every intervalMs (10000) and restarts it after failures (3) missed answers.
 
-- desktop.server.migrate (boolean | { from: string }, default false): Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id. Without it none runs there.
+- desktop.server.migrate (boolean | { from: string }, default false): Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id.
 
 - desktop.recovery ("errorPage" | "reload", default "errorPage"): "reload" reloads a crashed page every time, relaunches the app and opens no dialog, share sheet, download or link for a page; "errorPage" shows an error page.
 
@@ -463,7 +463,7 @@ const config: AppConfig = {
 
 - desktop.webview2 ("bootstrapper" | "standalone", default "bootstrapper"): Windows setup: "bootstrapper" downloads the WebView2 Runtime where none is installed; "standalone" carries the whole runtime (~200 MB) for a PC offline at install.
 
-- desktop.publisher (string, default the app name): Who publishes the app: on Windows the installed app's Publisher and its executable's company name, in a .deb its Maintainer.
+- desktop.publisher (string, default the app name): Who publishes the app: the Publisher and the executable's company name on Windows, the Maintainer in a .deb.
 
 - desktop.externalView.allowOrigins (string[], default []): The exact origins (scheme://host[:port], no path or wildcard) an external-view may be opened for; a view's own allowOrigins narrow within them. With none, no view opens.
 

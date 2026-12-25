@@ -372,6 +372,7 @@ export interface LiveDevSession {
     stop(): Promise<void>;
 }
 
+/** @internal */
 export interface LockReport {
     path: string;
     state: "current" | "outdated" | "removed" | "unneeded" | "written";
@@ -701,6 +702,7 @@ export declare function iosSigningFromEnv(env?: Record<string, string | undefine
 
 export declare const keyIdOf: (publicKey: string) => string;
 
+/** @internal */
 export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
     check?: boolean;

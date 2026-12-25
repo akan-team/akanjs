@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare class DictionaryTree {
     static texts(models: Record<string, unknown>): TreeText[];
     static isApiText(path: readonly string[]): boolean;
@@ -11,6 +12,7 @@ export declare class DictionaryTree {
     static coverage(root: RootDictionary, locales: readonly string[]): LocaleCoverage[];
 }
 
+/** @internal */
 export interface LocaleCoverage {
     locale: string;
     texts: TextCount;
@@ -19,6 +21,7 @@ export interface LocaleCoverage {
 
 export type LocaleTexts = Readonly<Record<string, string>>;
 
+/** @internal */
 export interface TextCount {
     written: number;
     total: number;

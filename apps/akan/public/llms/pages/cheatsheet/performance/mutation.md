@@ -315,7 +315,7 @@ What it does · SQL
 // → no SQL; applied only to the upsert insert
 ```
 
-- nested path: A dotted key writes inside an object field. Any key works in a path to a `Map` of single values, dots included. In a `Map` of objects, change a key that has a dot through the document and `save()`.
+- nested path: A dotted key writes inside an object field.
 
 **nested path**
 
@@ -336,6 +336,8 @@ What it does · SQL
 **Simplified, in the SQLite dialect.** Postgres uses the matching `jsonb` functions.
 
 **Every operator reads the document as it was before the update,** so all changes in one call see the same original values.
+
+**A path into a `Map` takes any key** when the `Map` holds single values, dots included. In one of objects, change a key that has a dot through the document and `save()`.
 
 ### Tips And Pitfalls
 

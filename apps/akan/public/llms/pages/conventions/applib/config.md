@@ -397,7 +397,7 @@ export default config;
 
 **Only availability lives here.** Translated copy stays in the dictionary or page that owns the text, or in `lib/__locale/<lang>.json`.
 
-**Dates follow the page's language.** `dayjs` from `akanjs/base` writes in it on the server and in the browser. For a language dayjs does not have, the build warns and the dates are in English.
+**Dates follow the page's language.** `dayjs` from `akanjs/base` writes in it on the server and in the browser, also in `zhChs` and `zhCht`. For a language dayjs does not have, the build warns and the dates are in English.
 
 **`defaultLocale` must be one of `locales`.** Setting `locales: ["ko", "ja"]` alone leaves the default at `en`, which is no longer listed, so move `defaultLocale` with it.
 
