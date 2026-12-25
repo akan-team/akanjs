@@ -14,6 +14,7 @@
   "AKAN_MAX_PENDING_INLINE_RSC_BYTES": "for work on the framework: how page data is cut into inline scripts",
   "AKAN_NATIVE_DEV_GRANT_KEY": "akan start alone: moves the key file that native apps under development share",
   "AKAN_NOT_FOUND": "the name of an error, not a variable",
+  "AKAN_OWN_CALL_KEY": "set by the gateway for each replica",
   "AKAN_PUBLIC_AGENT": "an alias of AKAN_AGENT, which the docs name",
   "AKAN_PUBLIC_OPENAPI": "an alias of AKAN_OPENAPI, which the docs name",
   "AKAN_REDIRECT": "the name of an error, not a variable",
