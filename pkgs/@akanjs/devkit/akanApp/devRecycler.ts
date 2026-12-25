@@ -2,6 +2,7 @@ import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { BuilderMessage, ChangeBatch, DevBuildStatus } from "akanjs/server/buildContract";
 import type { App } from "../command";
+import { ErrorReport } from "../util/errorReport";
 import type { BackendImportGraph } from "./BackendImportGraph";
 import type { BuilderGap } from "./builderGap";
 import type { BuilderRssRecycler } from "./builderRssRecycler";
@@ -208,6 +209,9 @@ export class DevRecycler {
     this.#logger.warn(
       `[dev-host] config change detected; restarting dev host generation=${generation ?? "(unknown)"} files=${files.length}`,
     );
+    //? Before anything stops: a config that cannot be read leaves the backend and the builder as they run.
+    await this.#app.getConfig({ refresh: true });
+    const published = await this.#app.publishCommandEnv("start");
     this.#backend.cancelTimers();
     this.#builder.cancelRecovery();
     this.#builder.resetRecovery();
@@ -219,9 +223,8 @@ export class DevRecycler {
     await this.#backend.stop();
     this.#builder.stop();
     this.#builder.clearPatcherOff();
-    await this.#app.getConfig({ refresh: true });
     // Merge, not replace: `start()` added values prepare does not produce (REDIS_HOST from the tunnel).
-    const { env } = await this.#app.prepareCommand("start");
+    const { env } = await this.#app.prepareCommand("start", published);
     Object.assign(this.#env, env);
     progress.applied = true;
     await this.#graph.refresh();
@@ -231,7 +234,7 @@ export class DevRecycler {
 
   #recordRestartFailure(change: DevRestartChange, err: unknown, { applied }: { applied: boolean }): number {
     const generation = change.generation ?? this.#statuses.nextBackendGeneration();
-    const detail = err instanceof Error ? err.message : String(err);
+    const detail = ErrorReport.format(err, this.#app.workspace.workspaceRoot);
     this.#logger.warn(`[dev-host] config restart failed generation=${generation}: ${detail}`);
     const names = change.files.slice(0, 3).map((file) => path.basename(file));
     const saved = names.length > 0 ? names.join(", ") : "the changed file";

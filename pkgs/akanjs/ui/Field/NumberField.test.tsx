@@ -179,6 +179,28 @@ describe("Field.Number leaves the text under the hands alone", () => {
     unmount();
   });
 
+  test("Enter shows what the parent holds then: one that adds the number and empties the field adds it once", () => {
+    const added: number[] = [];
+    const Adder = () => {
+      const [value, setValue] = useState<number | null>(null);
+      const onPressEnter = (number: number) => {
+        added.push(number);
+        setValue(null);
+      };
+      return <Input.Number nullable max={10} value={value} onChange={setValue} onPressEnter={onPressEnter} />;
+    };
+    const { container, unmount } = mount(<Adder />);
+    const { input, type, press } = hands(container);
+    for (const keys of ["5", "50"]) {
+      type(keys);
+      press("Enter");
+      expect(input.value).toBe("");
+      press("Enter");
+    }
+    expect(added).toEqual([5, 10]);
+    unmount();
+  });
+
   test("Enter and Escape hand the bound to the form too, not to the screen alone", () => {
     for (const key of ["Enter", "Escape"]) {
       const { held, input, type, press, unmount } = open({ max: 100 });

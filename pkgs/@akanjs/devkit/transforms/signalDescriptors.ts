@@ -157,13 +157,15 @@ process.exit(0);
       .map((name) => literalOf(name).slice(1, -1))
       .filter(Boolean)
       .join(",")}}`;
+    const inlined = source.replace(macroImport, "").replace(macroCall, () => literal);
+    if (pieces.length === 0) return inlined;
     const loaded = pieces.map((_, index) => `__akanPiece${index}`);
     const imports = [
       'import { loadedAfter as __akanPiecesFirst } from "akanjs/base";',
       ...pieces.map((piece, index) => `import { loaded as ${loaded[index]} } from ${JSON.stringify(piece)};`),
       `__akanPiecesFirst(${loaded.join(", ")});`,
     ];
-    return `${imports.join("\n")}\n${source.replace(macroImport, "").replace(macroCall, () => literal)}`;
+    return `${imports.join("\n")}\n${inlined}`;
   }
 
   #descriptorsOf(sigFile: string): Promise<ScopeSignals | null> {

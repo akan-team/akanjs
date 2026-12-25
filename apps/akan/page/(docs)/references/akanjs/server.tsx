@@ -487,8 +487,8 @@ export default page()
         type: "number",
         default: "30000",
         desc: l.trans({
-          en: "How long the gateway waits for its replicas to stop before it kills them.",
-          ko: "gateway가 replica의 종료를 기다리는 시간입니다. 지나면 강제로 끝냅니다.",
+          en: "How long the gateway waits for its replicas to stop, their queue jobs included, before it kills them.",
+          ko: "gateway가 replica의 종료를 기다리는 시간입니다. 큐 작업도 이 안에 끝나야 하고, 지나면 강제로 끝냅니다.",
         }),
       },
       {
