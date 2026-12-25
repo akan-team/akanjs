@@ -24,12 +24,10 @@ import {
   AiOutlineRedo,
   AiOutlineUnorderedList,
 } from "react-icons/ai";
-import { isAnswered } from "../../common/answeredFailure";
 import { agentAttrs } from "../agentAttrs";
 import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
 import { Dropdown } from "../Dropdown";
-import { LoadFailed } from "../Load/LoadFailed";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
 import { type RowVerb, useRowVerbTool } from "../Model/useRowVerbTool";
@@ -49,6 +47,7 @@ import {
 } from "./QueryMaker";
 import SliceEditModal from "./SliceEditModal";
 import DataTableList from "./TableList";
+import { useFirstLoad } from "./useFirstLoad";
 import { useViewModal } from "./useViewModal";
 import ViewActions from "./ViewActions";
 import "../modelRuntime";
@@ -144,24 +143,15 @@ const useListQuery = <Input,>({ slice, namesOfSlice, query, queryMap, sort, init
       void namedStore.do[namesOfSlice.setQueryArgsOfModel](setting.queryKey, setting.args);
     },
   });
-  const modelList = useModelState(namesOfSlice, "modelList", { agent: false });
-  const modelListLoading = useModelState(namesOfSlice, "modelListLoading", { agent: false });
-  const [failed, setFailed] = useState<{ error: unknown; list: unknown } | null>(null);
-  const load = () => {
+  const { load, loadFailure } = useFirstLoad(slice, () => {
     // The init form rides the argument after the slice's own, so every positional slot has to be filled first.
     const queryArgs = new Array(slice.argLength).fill(null) as unknown[];
     const setting = applied.current ?? (initQuery ? resolveQuerySetting(initQuery) : null);
     if (setting) [queryArgs[0], queryArgs[1]] = [setting.queryKey, setting.args];
-    void namedStore.do[namesOfSlice.initModel](...queryArgs, { sort, ...init }).catch((error: unknown) => {
-      setFailed({ error, list: modelStateNow(namesOfSlice, "modelList") });
-      // One nobody was told of is a bug, and the page's error reports hear of it only uncaught.
-      if (!isAnswered(error)) throw error;
-    });
-  };
+    return [...queryArgs, { sort, ...init }];
+  });
   useEffect(load, []);
-  // Whatever loads the list next, a refresh or another filter, puts a new one in its place.
-  const isFailed = failed?.list === modelList && !modelList.length && !modelListLoading;
-  return { queryState, loadFailure: isFailed ? <LoadFailed error={failed.error} onRetry={load} /> : null };
+  return { queryState, loadFailure };
 };
 
 const useViewActions = <Full extends { id: string }, Light extends { id: string }>(

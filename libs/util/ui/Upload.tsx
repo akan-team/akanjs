@@ -7,6 +7,7 @@ import { BiFile, BiLoaderAlt, BiTrash } from "react-icons/bi";
 
 import { formatBytes } from "../common/formatBytes";
 import { useFileDrop } from "../webkit/useFileDrop";
+import { usePressBox } from "../webkit/usePressBox";
 import { badgeRecipe, buttonRecipe, tableRecipe } from "./Recipe";
 import { UploadImage, UploadImages } from "./UploadImage";
 import { EmptyUpload, Progress, warnUploadRejected } from "./UploadParts";
@@ -33,9 +34,10 @@ export const Upload = ({ className, onChange, multiple, accept, children, disabl
     disabled,
     onFiles: (files) => onChange?.(files),
   });
+  const box = usePressBox(openPicker);
   if (disabled) return <>{children}</>;
   return (
-    <div className={className} onClick={openPicker}>
+    <div className={className} {...box}>
       <input
         ref={inputRef}
         type="file"

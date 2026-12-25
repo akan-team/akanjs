@@ -169,9 +169,12 @@ const walkTabs = (event: KeyboardEvent<HTMLElement>) => {
   tabs.at(next)?.focus();
 };
 
+// A column of a set height would go on beside itself, and a row the app has scroll would no longer.
+const ownFlow = /flex-col|overflow-(x-)?(auto|scroll)/;
+
 export const Menus = ({ className, "aria-label": ariaLabel, children }: MenusProps) => (
   <div
-    className={cn("inline-flex items-center gap-1", className)}
+    className={cn("inline-flex items-center gap-1", !ownFlow.test(className ?? "") && "flex-wrap", className)}
     role="tablist"
     aria-label={ariaLabel}
     onKeyDown={walkTabs}
