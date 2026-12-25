@@ -4,13 +4,13 @@ import { useEffect, useState } from "react";
 import { IncomingInbox } from "./incomingInbox";
 
 export interface UseIncoming {
-  /** What other apps sent and `done` has not removed, oldest first. */
+  /** What arrived and `done` has not removed, oldest first. */
   items: IncomingItem[];
   /** How many more are still being copied: a file from a cloud drive takes a while. */
   receiving: number;
   /** False until the list was read once. */
   ready: boolean;
-  /** Removes an item with its files: call it once the server has it, or when the person drops it. */
+  /** Removes an item: call it once the server has it, or when the person drops it. A file on a desktop stays there. */
   done: (id: string) => Promise<void>;
 }
 
@@ -18,7 +18,10 @@ interface Received extends IncomingList {
   ready: boolean;
 }
 
-/** What other apps shared with this one, for the signed-in account: `native.incoming`, or `shareTarget()` on the web. */
+/**
+ * What other apps shared with this one and the files it was opened with, for the signed-in account: `native.incoming`,
+ * or `shareTarget()` and `fileHandlers` in the web manifest.
+ */
 export const useIncoming = (): UseIncoming => {
   const [received, setReceived] = useState<Received>({ items: [], receiving: 0, ready: false });
   useEffect(() => {

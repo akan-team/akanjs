@@ -6,11 +6,11 @@ import { page } from "akanjs/client";
 export default page()
   .config({ transition: "fade" })
   .head(({ lang }) => {
-    const title = lang === "ko" ? "Native: Receiving Shares | Akan.js" : "Native: Receiving Shares | Akan.js";
+    const title = lang === "ko" ? "Native: 공유와 파일 받기 | Akan.js" : "Native: Shares And Files | Akan.js";
     const description =
       lang === "ko"
-        ? "다른 앱이 공유한 텍스트, 링크, 파일을 앱에서 받기."
-        : "Take the text, links and files other apps share with your app.";
+        ? "다른 앱이 공유한 항목과 앱으로 연 파일을 받기."
+        : "Take what other apps share with your app, and the files people open with it.";
     return (
       <>
         <title>{title}</title>
@@ -58,6 +58,51 @@ export default page()
       },
     ];
 
+    const openColumns = [
+      { key: "phone", label: l.trans({ en: "iPhone, Android", ko: "iPhone, Android" }) },
+      { key: "desktop", label: l.trans({ en: "Desktop app", ko: "데스크톱 앱" }) },
+      { key: "web", label: l.trans({ en: "Web app in Chrome, Edge", ko: "Chrome, Edge 웹 앱" }) },
+    ];
+    const openGroups = [
+      {
+        label: "documents",
+        rows: [
+          {
+            name: "name, mime",
+            desc: l.trans({
+              en: "What the system calls the file, and its MIME type. `image/*` names a family.",
+              ko: "시스템이 보여 줄 파일 이름과 MIME 타입입니다. `image/*`처럼 묶어 적을 수 있습니다.",
+            }),
+            marks: { phone: true, desktop: true, web: true },
+          },
+          {
+            name: "extensions",
+            desc: l.trans({
+              en: "Without the dot. A common type brings its own.",
+              ko: "점 없이 적습니다. 흔한 타입은 적지 않아도 됩니다.",
+            }),
+            marks: { phone: true, desktop: true, web: true },
+          },
+          {
+            name: 'role: "owner"',
+            desc: l.trans({
+              en: "A type your app makes, so the system learns it from the app.",
+              ko: "이 앱이 만드는 타입입니다. 시스템이 앱에서 그 타입을 알게 됩니다.",
+            }),
+            marks: { phone: true, desktop: true },
+          },
+          {
+            name: "uti",
+            desc: l.trans({
+              en: "Apple's identifier of a type another app defines, such as `com.google.earth.kml`.",
+              ko: "다른 앱이 정한 타입의 Apple 식별자입니다. 예: `com.google.earth.kml`.",
+            }),
+            marks: { phone: true, desktop: true },
+          },
+        ],
+      },
+    ];
+
     const itemRows = [
       {
         key: "id",
@@ -65,6 +110,14 @@ export default page()
         desc: l.trans({
           en: "The same until `done`, after a restart too.",
           ko: "`done`할 때까지 같고, 다시 실행해도 바뀌지 않습니다.",
+        }),
+      },
+      {
+        key: "kind",
+        type: '"share" | "open"',
+        desc: l.trans({
+          en: "Shared by another app, or a file opened with yours.",
+          ko: "다른 앱이 공유한 항목인지, 이 앱으로 연 파일인지입니다.",
         }),
       },
       {
@@ -79,8 +132,8 @@ export default page()
         key: "files",
         type: "{ url, name, mime, size }[]",
         desc: l.trans({
-          en: "Copies on the device. `url` works in an `<img>` as it is.",
-          ko: "기기에 복사한 파일입니다. `url`은 `<img>`에 바로 씁니다.",
+          en: "On the device. `url` works in an `<img>` as it is.",
+          ko: "기기에 있는 파일입니다. `url`은 `<img>`에 바로 씁니다.",
         }),
       },
       {
@@ -183,6 +236,125 @@ export default page()
 export default rootLayout()
   .manifest({ name: "My App", startUrl: "/", display: "standalone", shareTarget: shareTarget("/incoming") })
   .render(({ children }) => <>{children}</>);`}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="open-files" title={l.trans({ en: "Open Files", ko: "파일 열기" })}>
+          <Docs.Title>{l.trans({ en: "Open Files", ko: "파일 열기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    With <code>native.incoming.documents</code>, people open files with your app: from{" "}
+                    <em>Open with</em>, by a double click, or from another app. A file opens the same <code>page</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>native.incoming.documents</code>에 적은 파일은 <em>다음으로 열기</em>, 더블 클릭, 다른 앱에서
+                    이 앱으로 열 수 있습니다. 파일을 열면 같은 <code>page</code>가 열립니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  incoming: {
+    page: "/incoming",
+    documents: [
+      { name: "Board", mime: "application/vnd.myapp.board", extensions: ["board"], role: "owner" },
+      { name: "PDF", mime: "application/pdf" },
+    ],
+  },
+},`}
+            />
+            <Docs.Matrix
+              type={l.trans({ en: "Field", ko: "필드" })}
+              columns={openColumns}
+              groups={openGroups}
+              markLabel={l.trans({ en: "Supported", ko: "지원" })}
+              emptyLabel={l.trans({ en: "Not available", ko: "없음" })}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A desktop app gets the file itself.</strong> Phones and browsers get a copy.{" "}
+                      <code>done</code> removes the copy and never the person's file; a file moved since is in{" "}
+                      <code>skipped</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>데스크톱 앱은 원본 파일을 받습니다.</strong> 폰과 브라우저는 복사본을 받습니다.{" "}
+                      <code>done</code>은 복사본만 지우고 원본은 지우지 않습니다. 그 사이 옮긴 파일은{" "}
+                      <code>skipped</code>에 들어갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The person picks the default app.</strong> Yours joins the <em>Open with</em> list. On a
+                      Mac it may open a type by default that no other app names exactly, until the person chooses.
+                      Windows and Linux list it once it has been started.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>기본 앱은 사용자가 고릅니다.</strong> 이 앱은 <em>다음으로 열기</em> 목록에 들어갑니다.
+                      Mac에서는 그 타입을 정확히 적은 다른 앱이 없으면, 사용자가 고르기 전까지 이 앱이 기본으로 열 수
+                      있습니다. Windows와 Linux에서는 앱을 한 번 실행한 뒤부터 보입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Android may miss your own type.</strong> A file app that gives neither the MIME type nor
+                      the file name does not offer your app. Take the file through <code>share</code> there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>Android는 직접 만든 타입을 놓칠 수 있습니다.</strong> MIME 타입도 파일 이름도 알려 주지
+                      않는 파일 앱에는 이 앱이 나타나지 않습니다. 그때는 <code>share</code>로 받습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    An installed web app lists the files in its manifest. There, tell your own type by the file's name:
+                  </span>
+                ),
+                ko: (
+                  <span>설치한 웹 앱은 매니페스트에 파일을 적습니다. 직접 만든 타입은 파일 이름으로 구분합니다:</span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/page/_layout.tsx"
+              code={`.manifest({
+  name: "My App",
+  startUrl: "/",
+  display: "standalone",
+  fileHandlers: [{ action: "/incoming", accept: { "application/vnd.myapp.board": [".board"] } }],
+})`}
             />
           </Docs.Description>
         </Scroll.Slide>
@@ -298,13 +470,13 @@ export const SharedNotes = () => {
                   en: (
                     <span>
                       <strong>An item belongs to one account.</strong> It goes to whoever is signed in when it arrives,
-                      or to the next to sign in, and is deleted after seven days. The inbox holds 500 MB.
+                      or to the next to sign in, and leaves the inbox after seven days. The inbox holds 500 MB.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>항목은 한 계정의 것입니다.</strong> 도착할 때 로그인한 사람에게, 아무도 없었으면 다음에
-                      로그인하는 사람에게 갑니다. 7일이 지나면 지워지며, 보관함은 500MB까지입니다.
+                      로그인하는 사람에게 갑니다. 7일이 지나면 보관함에서 빠지며, 보관함은 500MB까지입니다.
                     </span>
                   ),
                 })}

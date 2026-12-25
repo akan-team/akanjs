@@ -40,5 +40,21 @@
     { "accepts": ["text/csv"], "mime": "text/csv; charset=utf-8", "taken": true },
     { "accepts": ["*/*"], "mime": "application/octet-stream", "taken": true },
     { "accepts": [], "mime": "image/png", "taken": false }
+  ],
+  "opened": [
+    { "name": "Plan.board", "reported": "application/octet-stream", "type": "application/vnd.example.board" },
+    { "name": "Plan.v2.BOARD", "reported": "", "type": "application/vnd.example.board" },
+    { "name": "Plan.board", "reported": "image/png", "type": "application/vnd.example.board" },
+    { "name": "Plan", "reported": "application/vnd.example.board", "type": "application/vnd.example.board" },
+    { "name": "Plan.txt", "reported": "text/plain", "type": null },
+    { "name": "Plan.txt", "reported": "Application/vnd.example.board; v=1", "type": "application/vnd.example.board" },
+    { "name": "photo.PNG", "reported": "image/png", "type": "image/png" },
+    { "name": "photo.png", "reported": "application/octet-stream", "type": "application/octet-stream" },
+    { "name": "photo.heics", "reported": "image/heic-sequence", "type": "image/heic-sequence" },
+    { "name": "photo", "reported": "image/jpeg", "type": "image/jpeg" },
+    { "name": ".board", "reported": "application/octet-stream", "type": null },
+    { "name": "board", "reported": "application/octet-stream", "type": null },
+    { "name": "Plan.board.", "reported": "application/octet-stream", "type": null },
+    { "name": "Plan.board.zip", "reported": "application/zip", "type": null }
   ]
 }

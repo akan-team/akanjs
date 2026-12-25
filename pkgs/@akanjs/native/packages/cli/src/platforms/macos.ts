@@ -27,6 +27,7 @@ import {
 import { basename, join, relative } from "node:path";
 import { binaryInfo } from "../lib/addons.ts";
 import { buildDmg } from "../lib/dmg.ts";
+import { appleDocuments, documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
@@ -198,7 +199,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
 }
 
 export function macosAppInfo(project: Pick<Project, "config" | "plugins">, icon: boolean): Record<string, PlistValue> {
-  const { app, deepLinks } = project.config;
+  const { app, deepLinks, incoming } = project.config;
   return {
     ...languagePlist(app.locales),
     CFBundleExecutable: app.fileName,
@@ -216,6 +217,7 @@ export function macosAppInfo(project: Pick<Project, "config" | "plugins">, icon:
     ...(deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: app.id, CFBundleURLSchemes: deepLinks.schemes }] }
       : {}),
+    ...appleDocuments(documentTypes(incoming?.documents), app.id, "macos"),
     ...macosInfoPlistEntries(project),
   };
 }

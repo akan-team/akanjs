@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
 import type { BuilderMessage } from "akanjs/server/buildContract";
 import { IncrementalBuilderHost } from "../incrementalBuilder";
@@ -16,18 +16,32 @@ describe("readProcessRssBytes", () => {
 
   // The builder's own report triggers a recycle and this reading settles it, so the two must agree.
   test.skipIf(process.platform !== "darwin")(
-    "reads what the process reports once it frees memory",
+    "reads what the process reports while it holds memory and after",
     async () => {
-      let held: number[][] | null = Array.from({ length: 64 }, (_, idx) => new Array<number>(500_000).fill(idx + 0.5));
-      expect(held.length).toBe(64);
-      held = null;
-      Bun.gc(true);
-      await Bun.sleep(500);
-      const rssBytes = await AkanAppHost.readProcessRssBytes(process.pid);
-      if (rssBytes === null) throw new Error("expected to read this process's own rss");
-      expect(Math.abs(rssBytes - process.memoryUsage.rss())).toBeLessThan(64 * 1024 * 1024);
+      const spawned = spyOn(Bun, "spawn");
+      // Between two reports of its own: the system may take freed pages back at any moment.
+      const expectSameReading = async () => {
+        const before = process.memoryUsage.rss();
+        const rssBytes = await AkanAppHost.readProcessRssBytes(process.pid);
+        const after = process.memoryUsage.rss();
+        const slackBytes = 16 * 1024 * 1024;
+        expect(rssBytes).toBeGreaterThan(Math.min(before, after) - slackBytes);
+        expect(rssBytes).toBeLessThan(Math.max(before, after) + slackBytes);
+      };
+      try {
+        let held: number[][] | null = Array.from({ length: 64 }, (_, idx) =>
+          new Array<number>(500_000).fill(idx + 0.5),
+        );
+        expect(held.length).toBe(64);
+        await expectSameReading();
+        held = null;
+        Bun.gc(true);
+        await expectSameReading();
+        expect(spawned).not.toHaveBeenCalled();
+      } finally {
+        spawned.mockRestore();
+      }
     },
-    30_000,
   );
 
   // A 0 would read as "settled below the ceiling" and cancel a recycle that should happen.

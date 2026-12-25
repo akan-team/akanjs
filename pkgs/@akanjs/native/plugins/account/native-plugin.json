@@ -4,7 +4,7 @@
   "methods": ["set", "left"],
   "events": [],
   "codegen": true,
-  "web": null,
+  "web": "./src/web.ts",
   "desktop": "./src/desktop.ts",
   "ios": {
     "sources": ["ios/*.swift"],

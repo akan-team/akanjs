@@ -100,10 +100,10 @@ final class AkanNativeSceneDelegate: UIResponder, UIWindowSceneDelegate {
         // A cold start by URL delivers it here, not to openURLContexts (react-native RCTReactNativeFactory.mm);
         // a universal link (deepLinks.domains) comes as a browsing-web user activity instead.
         let universal = connectionOptions.userActivities.first { $0.activityType == NSUserActivityTypeBrowsingWeb }?.webpageURL
-        let url = connectionOptions.urlContexts.first?.url ?? universal
-        guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(url) }
+        let urls = connectionOptions.urlContexts.map(\.url) + [universal].compactMap { $0 }
+        guard let windowScene = scene as? UIWindowScene else { return AkanNativeLinks.shared.connected(urls.first) }
         show(in: windowScene)
-        AkanNativeLinks.shared.connected(url.flatMap { claimed($0) ? nil : $0 })
+        AkanNativeLinks.shared.connected(urls.filter { !claimed($0) }.first)
     }
 
     /// Whether a plugin took the link as its own answer (AkanNativePlugin.claimsLink).

@@ -169,10 +169,14 @@ describe("app permissions (plugins.md C8)", () => {
       "updates",
       "widget",
       "live-activity",
+      "account",
       "incoming",
       "./native/kiosk",
     ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
+    expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false, documents: true })).toEqual([
+      "documents",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false })).toEqual([]);
   });
 

@@ -11,9 +11,6 @@ export interface IncomingApi {
     done(args: {
         id: string;
     }): Promise<void>;
-    setAccount(args: {
-        account: null | string;
-    }): Promise<void>;
     takeArrived(): Promise<{
         count: number;
     }>;

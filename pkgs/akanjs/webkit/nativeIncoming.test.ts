@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { until } from "akanjs/test/until";
+import type { AuthEventDetail } from "../client/cookie";
 
 const session = { person: "anon" };
-mock.module("../client/sessionIdentity", () => ({ sessionPerson: () => session.person }));
+mock.module("../client/sessionIdentity", () => ({ sessionOwner: () => session.person }));
 
 let host: MockHost | null = null;
 let page = new EventTarget();
@@ -18,7 +19,6 @@ const install = ({ incomingPage, supported = true }: { incomingPage?: string; su
           incoming: {
             methods: {
               list: () => ({ items: [], receiving: 0 }),
-              setAccount: ({ account }: { account: string | null }) => void inbox.calls.push(`account ${account}`),
               takeArrived: () => {
                 inbox.calls.push("take");
                 const count = inbox.arrived;
@@ -27,6 +27,11 @@ const install = ({ incomingPage, supported = true }: { incomingPage?: string; su
               },
             },
             events: ["changed"],
+          },
+          account: {
+            methods: {
+              set: ({ account }: { account: string | null }) => void inbox.calls.push(`account ${account}`),
+            },
           },
         }
       : {},
@@ -49,9 +54,15 @@ afterEach(() => {
 });
 
 const listen = async () => {
+  const { NativeAccount } = await import("./nativeAccount");
   const { NativeIncoming } = await import("./nativeIncoming");
+  NativeAccount.listen();
   const opened: string[] = [];
   return { opened, stop: new NativeIncoming((href) => opened.push(href)).listen() };
+};
+const signIn = (person: string) => {
+  session.person = person;
+  page.dispatchEvent(new CustomEvent<AuthEventDetail>("akan:auth", { detail: { fromTab: false } }));
 };
 const takes = () => inbox.calls.filter((call) => call === "take").length;
 
@@ -75,27 +86,22 @@ describe("NativeIncoming", () => {
     stop();
   });
 
-  test("tells the inbox who signed in, and nobody after a sign-out", async () => {
+  test("asks only once the shell knows who is signed in, and tells it itself no more", async () => {
     install({ incomingPage: "/incoming" });
     const { stop } = await listen();
     await until(() => takes() === 1);
-    session.person = "ann";
-    page.dispatchEvent(new Event("akan:auth"));
-    session.person = "anon";
-    page.dispatchEvent(new Event("akan:auth"));
+    signIn("ann");
+    signIn("anon");
     await until(() => inbox.calls.length === 4);
     expect(inbox.calls).toEqual(["account null", "take", "account ann", "account null"]);
     stop();
-    page.dispatchEvent(new Event("akan:auth"));
-    await Promise.resolve();
-    expect(inbox.calls).toHaveLength(4);
   });
 
   test("an app that names no page, or whose binary is older than the inbox, asks for nothing", async () => {
     install({});
     const quiet = await listen();
     await import("akanjs/client/native/incoming");
-    expect([inbox.calls, quiet.opened]).toEqual([[], []]);
+    expect([takes(), quiet.opened]).toEqual([0, []]);
     host?.uninstall();
     install({ incomingPage: "/incoming", supported: false });
     const old = await listen();

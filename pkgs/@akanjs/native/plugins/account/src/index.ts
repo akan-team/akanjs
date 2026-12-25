@@ -1,4 +1,5 @@
 import { definePlugin } from "../../../packages/core/src/index.ts";
+import { web } from "./web.ts";
 
 export interface AccountMark {
   /** A mark of who is signed in, null when nobody is. */
@@ -8,8 +9,9 @@ export interface AccountMark {
 }
 
 /**
- * Who is signed in, for the plugins that keep something for that person: the points of a track, pushes and places no
- * handler took, transfers. It is theirs alone, and goes once they sign out or somebody else signs in. akanjs calls it.
+ * Who is signed in, for the plugins that keep something for that person. The points of a track, pushes and places no
+ * handler took and transfers go once they sign out or somebody else signs in; what other apps sent waits in the inbox of
+ * `incoming` until they are back. akanjs calls it.
  */
 export interface AccountApi {
   set(args: AccountMark): Promise<void>;
@@ -20,4 +22,4 @@ export interface AccountApi {
   left(): Promise<{ left: Record<string, number> }>;
 }
 
-export const account = definePlugin<AccountApi>("account", { methods: ["set", "left"] });
+export const account = definePlugin<AccountApi>("account", { methods: ["set", "left"], web });
