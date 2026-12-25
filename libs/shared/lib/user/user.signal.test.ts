@@ -1207,7 +1207,10 @@ describe("Signing out", () => {
     const cookie = `${userRefreshTokenKey()}=${agent.accessToken.refreshToken}`;
     const lines = await SessionRenewal.setCookiesFor(new Request("http://localhost/en", { headers: { cookie } }));
     const jar: Jar = new Map();
-    keepCookies(jar, new Response(null, { headers: (lines ?? []).map((line) => ["set-cookie", line]) }));
+    keepCookies(
+      jar,
+      new Response(null, { headers: (lines ?? []).map((line): [string, string] => ["set-cookie", line]) }),
+    );
     expect(await isSignedIn(agent, jar)).toBe(true);
   });
 });
