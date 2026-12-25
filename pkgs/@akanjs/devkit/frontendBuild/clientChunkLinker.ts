@@ -221,6 +221,11 @@ export class ClientChunkLinker {
       .map(({ path: imported }) => this.#absFromBuilt(imported));
   }
 
+  //? Bun does not list a file among its own imports, though a part opened late can hold what opens it again.
+  static #opensItself({ file, source }: BuiltChunk): string[] {
+    return source.includes(`/${path.basename(file)}"`) ? [file] : [];
+  }
+
   async #join(): Promise<void> {
     const routes = this.#routesByChunk();
     const groups = ChunkMergePlan.of(
@@ -286,7 +291,9 @@ export class ClientChunkLinker {
     const base = path.relative(this.#input.builtDir, file).split(path.sep).join("/");
     const imports = new Map<string, ChunkBinding[]>();
     for (const { chunk, bindings } of taken) imports.getOrInsert(chunk, []).push(...bindings);
-    const lazy = new Set(infos.flatMap(({ info }) => this.#opensOf(info)));
+    const lazy = new Set(
+      infos.flatMap((built) => [...this.#opensOf(built.info), ...ClientChunkLinker.#opensItself(built)]),
+    );
     this.#linked.set(key, {
       key,
       //? A root is named after the folders its files are in, which another machine has elsewhere.

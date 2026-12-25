@@ -329,6 +329,20 @@ describe("ClientChunkLinker", () => {
     expect(await run(["list.js#List"], "log.push(await m0());")).toEqual(["store", "card", "list, card shown"]);
   });
 
+  test("a lazy file holding what opens it again opens itself under the name it is written by", async () => {
+    const { run } = await link({
+      files: {
+        "page.js": 'export const Page = async () => (await import("./thread.js")).Thread(2);\n',
+        "thread.js": 'import { reply } from "./reply.js";\nexport const Thread = (depth) => reply(depth);\n',
+        "reply.js":
+          'export const reply = async (depth) => depth ? "in " + (await (await import("./thread.js")).Thread(depth - 1)) : "end";\n',
+      },
+      routes: { "/a": ["page.js#Page"] },
+    });
+
+    expect(await run(["page.js#Page"], "log.push(await m0());")).toEqual(["in in end"]);
+  });
+
   test("records a file that only re-exports under the chunk that serves it", async () => {
     const { linked, referenceOf } = await link({
       files: {
