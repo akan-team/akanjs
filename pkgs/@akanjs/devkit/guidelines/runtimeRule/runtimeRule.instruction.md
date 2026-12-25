@@ -866,7 +866,7 @@ With `native.background: ["location"]` beside `permissions: ["location"]`, `trac
 user's way to a file behind other apps: `start({ title, distance })` on the screen, `point` to draw, `points({ after })`
 for what came without the page, `stop()`. The `positions` handler gets the new ones about once a minute.
 `native.background: ["places"]` wakes the `place` handler (`{ id, event: "enter" | "leave", at }`) at the 20 places of
-`places.set()` (`akanjs/client/native/places`), minutes late. It needs the "always" permission in two steps and the app's
+`places.set()` (`akanjs/client/native/places`), on Android up to half an hour late. It needs the "always" permission in two steps and the app's
 own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
 `native.background: ["recording"]` beside `permissions: ["microphone"]` lets a `getUserMedia` recording that began on the
 screen go on behind other apps; write the `MediaRecorder` pieces to a file as they come. The camera stops.

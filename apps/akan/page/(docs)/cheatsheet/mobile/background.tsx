@@ -757,14 +757,14 @@ if (location === "always")
                 {l.trans({
                   en: (
                     <span>
-                      <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the last list. A phone at rest
-                      notices minutes later, so do not lean on the moment.
+                      <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the last list. An iPhone
+                      notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을 대신합니다. 가만히 있던 휴대폰은 몇 분 늦게 알아차리므로 정확한 순간에
-                      기대지 않습니다.
+                      <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을 대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다
+                      확인하므로 잠깐 들른 것은 놓칠 수 있습니다.
                     </span>
                   ),
                 })}

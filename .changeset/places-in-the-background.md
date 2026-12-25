@@ -21,7 +21,7 @@ await places.set({ places: [{ id: "shop", latitude: 37.5665, longitude: 126.978,
 ```
 
 - The new `place` handler of `background.ts` gets `{ id, event: "enter" | "leave", at }`. A page on the screen that listens for `place` gets it instead.
-- At most 20 places, 100 meters or wider. A phone at rest notices minutes later.
+- At most 20 places, 100 meters or wider. An iPhone notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
 - It needs the location at all times, so the build stops without your own words for why. Both stores ask for them too, and a release build prints what to prepare.
 - Android watches without a Google library.
 - A browser and the desktops answer `UNSUPPORTED`.

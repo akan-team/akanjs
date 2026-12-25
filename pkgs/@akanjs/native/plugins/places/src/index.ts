@@ -14,7 +14,7 @@ export type PlaceEventKind = "enter" | "leave";
 export interface PlaceEvent {
   id: string;
   event: PlaceEventKind;
-  /** When the phone noticed, ms since the Unix epoch. Often minutes after it happened. */
+  /** When the phone noticed, ms since the Unix epoch. Minutes after it happened, on Android up to half an hour. */
   at: number;
   /** It happened earlier, and nothing could take it then. */
   late?: boolean;

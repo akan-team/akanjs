@@ -11,7 +11,7 @@ const makeTempRoot = tempDirs("akan-background-");
 const akanjsRoot = path.resolve(import.meta.dir, "../../../akanjs");
 const paths = { compilerOptions: { paths: { "@apps/*": ["./apps/*"] } } };
 
-const appWith = async (files: Record<string, string>) => {
+const appWith = async (files: Record<string, string>, barrelImports: string[] = []) => {
   const root = await makeTempRoot();
   const appDir = path.join(root, "apps/demo");
   await write(path.join(root, "tsconfig.json"), JSON.stringify(paths));
@@ -24,7 +24,7 @@ const appWith = async (files: Record<string, string>) => {
     cwdPath: appDir,
     dist: { cwdPath: path.join(root, "dist/apps/demo") },
     workspace: { workspaceRoot: root },
-    getConfig: async () => ({ barrelImports: [] }),
+    getConfig: async () => ({ barrelImports }),
     getTsConfig: async () => paths,
     getPublicEnv: () => ({}),
     log: (line: string) => logs.push(line),
@@ -105,6 +105,26 @@ describe("BackgroundPageBuilder", () => {
       "lib/user/user.store.ts": "export class UserStore {}\n",
     });
     await expect(build()).rejects.toThrow(/no component and no store:[^]*background\.ts\n[^]*unread\.ts\n[^]*user\.store\.ts/);
+  });
+
+  test("the app's fetch comes without its store, which its client barrel holds too", async () => {
+    const { build, dir } = await appWith(
+      {
+        "background.ts": source(
+          "{ push: async () => await fetch.countUnread() }",
+          `import { fetch } from "@apps/demo/client";`,
+        ),
+        "client.ts": `export { usePage } from "./lib/usePage";\nexport { fetch } from "./lib/useClient";\nexport { st } from "./lib/st";\nexport { User } from "./lib/user/User.Unit";\n`,
+        "lib/usePage.ts": "export const usePage = () => undefined;\n",
+        "lib/useClient.ts": `export const fetch = { countUnread: async () => { console.info("asked-the-server"); } };\n`,
+        "lib/st.ts": `export { UserStore as st } from "./user/user.store";\n`,
+        "lib/user/user.store.ts": "export class UserStore {}\n",
+        "lib/user/User.Unit.tsx": "export const User = () => null;\n",
+      },
+      ["@apps/demo/client"],
+    );
+    await build();
+    expect(await Bun.file(path.join(dir, BackgroundPageBuilder.page)).text()).toContain("asked-the-server");
   });
 
   test("an app without background.ts has no page, also after it had one", async () => {
