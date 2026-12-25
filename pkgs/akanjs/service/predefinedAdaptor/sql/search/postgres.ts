@@ -30,6 +30,9 @@ export class PostgresSearchEngine implements SearchEngine {
   readonly merges = false;
   // Without it, a write committing between the backfill's snapshot and upsert is overwritten by the older value.
   readonly backfillLock = "FOR SHARE OF NEW";
+  readonly rowSize = `pg_column_size("_doc")`;
+  //? A write that waits for a row the backfill holds is next in line for it, and needs no gap to be seen in.
+  readonly backfillRestMs = 10;
   static readonly #config = "akan_search";
   static readonly #purge = "akan_search_purge";
   static readonly #vectorIndex = `${DOC_TABLE}_tsv`;
