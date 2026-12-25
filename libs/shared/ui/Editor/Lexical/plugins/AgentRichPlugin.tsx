@@ -11,6 +11,7 @@ import {
   type LexicalNode,
   type SerializedLexicalNode,
 } from "lexical";
+import { useRef } from "react";
 
 import { useAgentField } from "../agentField";
 import {
@@ -25,7 +26,7 @@ import { recallMention } from "../mentionCache";
 import {
   $replaceRichEverywhere,
   $replaceRichRange,
-  $richBlockText,
+  $richBlockWords,
   $richReplaceHits,
   $richReplaceRefusal,
   $richSnapshot,
@@ -34,13 +35,14 @@ import {
   type RichBlockOp,
   richBlockOps,
   type RichBlockSnapshot,
+  richFindRefusal,
   type RichReplaceWrite,
   type RichTextEdit,
   richTextEditIn,
-  richTextEditOf,
-  richTextSpanOf,
 } from "./agentRichPlugin.command";
+import { $richBlockShape, richBlockDiffOf } from "./agentRichPlugin.diff";
 import { richTargetRangeOf } from "./agentRichPlugin.range";
+import { $richTargetIndex, $richTargetOf, type RichTarget } from "./agentRichPlugin.target";
 import {
   countSentence,
   isEmptyRichContent,
@@ -50,6 +52,7 @@ import {
   richBlocksOf,
 } from "./agentRichPlugin.util";
 import { announceRichWrite, richChangedRefusal } from "./agentRichPlugin.write";
+import { RichTextFinder } from "./richTextFinder";
 
 const $nodeOf = (block: RichNodeLike): LexicalNode => {
   try {
@@ -63,38 +66,6 @@ const $nodeOf = (block: RichNodeLike): LexicalNode => {
 
 const $blocksOf = (markdown: string, allowance: FeatureAllowance) =>
   FeatureFilter.blocks(RichMarkdownReader.read(markdown).root.children, allowance, recallMention).map($nodeOf);
-
-interface RichBlockShape {
-  type: string;
-  tag: string | null;
-  text: string;
-}
-
-//? A one-block rewrite in plain words goes in as the words that changed: the listing it was written from shows no marks, so a whole-block write would drop the block's bold, links and mentions.
-const plainBlockOf = (markdown: string): RichBlockShape | null => {
-  const blocks = RichMarkdownReader.read(markdown).root.children as {
-    type?: string;
-    tag?: string;
-    children?: unknown;
-  }[];
-  const [block] = blocks;
-  if (blocks.length !== 1 || !block || (block.type !== "paragraph" && block.type !== "heading")) return null;
-  const runs = (Array.isArray(block.children) ? block.children : []) as {
-    type?: string;
-    format?: number;
-    style?: string;
-    text?: string;
-  }[];
-  if (!runs.every((run) => run.type === "text" && !run.format && !run.style)) return null;
-  return { type: block.type, tag: block.tag ?? null, text: runs.map((run) => run.text ?? "").join("") };
-};
-
-const diffEditOf = (before: RichBlockShape, markdown: string | null | undefined): RichTextEdit | null => {
-  const after = plainBlockOf(markdown ?? "");
-  return after && after.type === before.type && after.tag === before.tag
-    ? richTextEditOf(before.text, after.text)
-    : null;
-};
 
 interface EditArgs {
   op: RichBlockOp;
@@ -149,6 +120,7 @@ export const AgentRichPlugin = () => {
   const { name, blockBase, features, content, commit } = useAgentField();
   const labels = nodeLabelsOf(features);
   const allowance = FeatureFilter.allowanceOf(features);
+  const held = useRef<{ call: string; proposal: AgentEditProposal } | null>(null);
 
   st.tool(name, {
     guard: (args) => {
@@ -193,14 +165,6 @@ export const AgentRichPlugin = () => {
     )
     .exec(() => richBlockListing(content()));
 
-  const blockOf = (index: number): RichBlockShape | null =>
-    editor.getEditorState().read(() => {
-      const node = $getRoot().getChildAtIndex(index);
-      if (!node) return null;
-      const tag = (node.exportJSON() as { tag?: unknown }).tag;
-      return { type: node.getType(), tag: typeof tag === "string" ? tag : null, text: $richBlockText(index) };
-    });
-
   const refusalOf = (args: Record<string, unknown>): string | true => {
     const op = args.op as RichBlockOp;
     if (op === "text" && typeof args.replaceWith !== "string") return `"text" needs replaceWith, the words to write.`;
@@ -219,9 +183,9 @@ export const AgentRichPlugin = () => {
     if (op === "text") {
       const find = String(args.find ?? "");
       if (!find.trim()) return `"text" needs find, the words to change exactly as block ${args.index} holds them.`;
-      return richTextSpanOf(text, find)
-        ? true
-        : `Block ${args.index} does not hold "${find.slice(0, 40)}". Read the blocks again.`;
+      const at = args.index;
+      const found = new RichTextFinder(editor.getEditorState().read(() => $richBlockWords(at))).find(find);
+      return "span" in found ? true : richFindRefusal(found, at, find);
     }
     const to = typeof args.to === "number" ? args.to : args.index;
     if (to < args.index || to > count - 1) return `"to" is a block index from ${args.index} to ${count - 1}.`;
@@ -233,26 +197,18 @@ export const AgentRichPlugin = () => {
       : `Block ${args.index} now starts "${text.slice(0, 40)}": the blocks moved since you read them. Read them again.`;
   };
 
-  const write = async (args: EditArgs, before: RichBlockShape | null, diff: RichTextEdit | null) => {
-    const { op, index, markdown, to, find, replaceWith } = args;
-    const at = index ?? 0;
-    const until = op === "text" ? at : (to ?? at);
-    let edit = diff;
-    if (diff) {
-      if (blockOf(at)?.text !== before?.text) return richChangedRefusal;
-    } else {
-      const refusal = refusalOf({ ...args });
-      if (refusal !== true) return refusal;
-      edit = op === "text" ? richTextEditIn(blockOf(at)?.text ?? "", find ?? "", replaceWith ?? "") : null;
-      if (op === "text" && !edit) return richChangedRefusal;
-    }
+  const placeOf = (target: RichTarget) => editor.getEditorState().read(() => $richTargetIndex(target));
+
+  const write = async ({ op, markdown }: EditArgs, target: RichTarget, diff: RichTextEdit | null) => {
+    const at = placeOf(target);
+    if (at === null || (op === "text" && !diff)) return richChangedRefusal;
     let snapshot: RichBlockSnapshot = { before: [], anchorKey: null };
     let keys: string[] = [];
     await commit(() => {
-      const isAdding = op === "append" || op === "insert";
-      snapshot = $richSnapshot(op === "append" ? $getRoot().getChildrenSize() : at, isAdding ? null : until);
-      if (edit) {
-        $replaceRichRange(at, edit);
+      const until = at + target.keys.length - 1;
+      snapshot = $richSnapshot(at, target.keys.length ? until : null);
+      if (diff) {
+        $replaceRichRange(at, diff);
         keys = [$getRoot().getChildAtIndex(at)?.getKey() ?? ""].filter((key) => !!key);
         return;
       }
@@ -260,8 +216,8 @@ export const AgentRichPlugin = () => {
       $spliceRichBlocks(op, at, blocks, until);
       keys = blocks.map((block) => block.getKey());
     });
-    if (!edit) await revealBlocks(editor, keys);
-    const span = edit?.replacement ? { start: edit.start, end: edit.start + edit.replacement.length } : null;
+    if (!diff) await revealBlocks(editor, keys);
+    const span = diff?.replacement ? { start: diff.start, end: diff.start + diff.replacement.length } : null;
     announceRichWrite(editor, commit, { snapshot, keys, at, span });
     return null;
   };
@@ -270,22 +226,35 @@ export const AgentRichPlugin = () => {
     const { op, index, markdown, to, find, replaceWith } = args;
     const at = index ?? 0;
     const until = op === "text" ? at : (to ?? at);
-    const before = op === "text" || (op === "replace" && until === at) ? blockOf(at) : null;
-    const diff = !before
-      ? null
-      : op === "text"
-        ? richTextEditIn(before.text, find ?? "", replaceWith ?? "")
-        : diffEditOf(before, markdown);
+    const { before, diff, target } = editor.getEditorState().read(() => {
+      const before = op === "text" || (op === "replace" && until === at) ? $richBlockShape(at) : null;
+      const diff = !before
+        ? null
+        : op === "text"
+          ? richTextEditIn(before, find ?? "", replaceWith ?? "")
+          : richBlockDiffOf(before, markdown);
+      return { before, diff, target: $richTargetOf(op, at, until, diff && before ? before.text : null) };
+    });
     return {
       op: diff ? "text" : op,
       index: at,
       to: until,
       markdown: (diff ? diff.replacement : op === "text" ? replaceWith : markdown) ?? "",
       find: diff && before ? before.text.slice(diff.start, diff.end) : op === "text" ? (find ?? "") : null,
-      targetRange: () => richTargetRangeOf(editor, op, at, until, diff),
-      apply: () => write(args, before, diff),
+      targetRange: () => {
+        const place = placeOf(target);
+        return place === null ? null : richTargetRangeOf(editor, op, place, place + until - at, diff);
+      },
+      apply: () => write(args, target, diff),
       reply: null,
     };
+  };
+
+  //? The confirm is read again when the call runs: the edit stays the one the person was asked about, however they typed meanwhile.
+  const heldProposalOf = (args: EditArgs) => {
+    const call = JSON.stringify(args);
+    if (held.current?.call !== call) held.current = { call, proposal: proposalOf(args) };
+    return held.current.proposal;
   };
 
   const askOf = (proposal: AgentEditProposal) => {
@@ -293,16 +262,22 @@ export const AgentRichPlugin = () => {
     return editor.dispatchCommand(ASK_AGENT_EDIT_COMMAND, ask) && ask.message ? ask.message : false;
   };
 
-  const confirmOf = (args: Record<string, unknown>) =>
-    refusalOf(args) === true ? askOf(proposalOf(editArgsOf(args))) : false;
+  const guardOf = (args: Record<string, unknown>) => {
+    const verdict = refusalOf(args);
+    if (verdict !== true) held.current = null;
+    return verdict;
+  };
 
-  st.tool(blockBase ? `edit${blockBase}` : null, { guard: refusalOf, confirm: confirmOf })
+  const confirmOf = (args: Record<string, unknown>) =>
+    refusalOf(args) === true ? askOf(heldProposalOf(editArgsOf(args))) : false;
+
+  st.tool(blockBase ? `edit${blockBase}` : null, { guard: guardOf, confirm: confirmOf })
     .desc(
       [
         "Change one top-level block of this field, leaving the rest of the document exactly as it is.",
         "`markdown` may span several blocks. Returns the fresh listing, so the indices it reports are current.",
         "A replace or remove takes blocks `index` to `to` at once; `startsWith`, the first words of block `index` as read, refuses the edit if the blocks moved.",
-        "`text` swaps the words `find` inside block `index` for `replaceWith`, keeping the block's other words and marks.",
+        "`text` swaps `find`, whole words that stand once in block `index`, for `replaceWith`, keeping the block's other words and marks.",
         `To change the same text in many places, call replace${blockBase} once instead.`,
       ].join(" "),
     )
@@ -314,7 +289,8 @@ export const AgentRichPlugin = () => {
     .opt("replaceWith", String)
     .opt("startsWith", String)
     .exec(async (op, index, markdown, to, find, replaceWith, startsWith) => {
-      const proposal = proposalOf({ op: op as RichBlockOp, index, markdown, to, find, replaceWith, startsWith });
+      const proposal = heldProposalOf(editArgsOf({ op, index, markdown, to, find, replaceWith, startsWith }));
+      held.current = null;
       if (editor.dispatchCommand(PROPOSE_AGENT_EDIT_COMMAND, proposal)) return proposal.reply ?? proposedReply;
       const refusal = await proposal.apply();
       return refusal ?? richBlockListing(content());
