@@ -1586,6 +1586,7 @@ export declare class PostgresDialect implements SqlDialect {
 }
 
 export interface ProcessWorkerOptions {
+    concurrency?: number;
     onFailed?: (job: AkanJob, error: unknown) => Promise<void> | void;
 }
 

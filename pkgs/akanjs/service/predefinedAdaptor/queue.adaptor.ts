@@ -35,6 +35,7 @@ type WorkerConstructor = new (
     lockDuration: number;
     stalledInterval: number;
     maxStalledCount: number;
+    concurrency: number;
     settings?: { backoffStrategy?: BackoffStrategy };
   },
 ) => WorkerLike;
@@ -50,6 +51,8 @@ type BullmqModule = {
 const bullmqPackage = "bullmq";
 
 export interface ProcessWorkerOptions {
+  /** How many jobs of this name one process runs at once, 1 unless told. Only at 1 do they run in their order. */
+  concurrency?: number;
   /** Once the job failed for good: its last attempt, or a failure the queue does not retry. */
   onFailed?: (job: AkanJob, error: unknown) => Promise<void> | void;
 }
@@ -143,6 +146,7 @@ export class BullQueue
       stalledInterval: this.leaseMs,
       //? bullmq would fail a job stalled twice whatever its `attempts`; how often one runs is told in `#run` alone.
       maxStalledCount: Number.MAX_SAFE_INTEGER,
+      concurrency: options.concurrency ?? 1,
       settings: { backoffStrategy: BullQueue.cappedBackoff },
     });
     worker.on("error", (error) => this.#warn(`Worker ${key}`, error));

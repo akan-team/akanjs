@@ -340,6 +340,8 @@ Every builder except `resolveField` takes these options as its last argument:
 
 - operationMode (("cloud" | "edge" | "local")[], default every mode): Runs only where `AKAN_PUBLIC_OPERATION_MODE` is in the list, like `["cloud"]`.
 
+- concurrency (number, default 1): `process` only: how many jobs of its name one server runs at once. Only `1` keeps their order.
+
 - lock (boolean, default true): An `interval` skips a run while its last one still runs; `false` lets them overlap. A `cron` never overlaps.
 
 - timeout (number (ms), default none): Past it the run fails and the next one may start. The handler is not stopped, so make a second run safe.

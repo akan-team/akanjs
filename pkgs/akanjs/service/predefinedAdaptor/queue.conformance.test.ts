@@ -131,6 +131,97 @@ for (const kind of kinds) {
       expect(runs.sort((a, b) => a.localeCompare(b))).toEqual(ids.sort((a, b) => a.localeCompare(b)));
     });
 
+    describe("a worker with a concurrency", () => {
+      const busyWorker = (queue: Awaited<ReturnType<typeof open>>, options?: { concurrency: number }) => {
+        const seen = { ids: [] as string[], order: [] as unknown[], now: 0, most: 0 };
+        queue.registerProcessWorker(
+          "mail",
+          async (job: AkanJob) => {
+            seen.ids.push(job.id);
+            seen.order.push(...(job.data as unknown[]));
+            seen.now += 1;
+            seen.most = Math.max(seen.most, seen.now);
+            await Bun.sleep(50);
+            seen.now -= 1;
+          },
+          options,
+        );
+        return seen;
+      };
+      const enqueue = async (queue: Awaited<ReturnType<typeof open>>, count: number) => {
+        const ids: string[] = [];
+        for (let idx = 0; idx < count; idx++) ids.push((await queue.registerProcessQueue("mail", [idx])).id);
+        return ids;
+      };
+
+      test("runs that many jobs at once and never more", async () => {
+        const queue = await open(await backend());
+        await enqueue(queue, 20);
+        const seen = busyWorker(queue, { concurrency: 5 });
+        await until(() => seen.ids.length === 20 && !seen.now, 10_000);
+        expect(seen.most).toBeWithin(4, 6);
+      }, 20_000);
+
+      test("fills up again for jobs that come one by one", async () => {
+        const queue = await open(await backend());
+        const seen = busyWorker(queue, { concurrency: 5 });
+        await Promise.all(
+          Array.from({ length: 10 }, async (_, idx) => await queue.registerProcessQueue("mail", [idx])),
+        );
+        await until(() => seen.ids.length === 10 && !seen.now, 10_000);
+        expect(seen.most).toBeWithin(4, 6);
+      }, 20_000);
+
+      test("runs one job after another in their order without it", async () => {
+        const queue = await open(await backend());
+        await enqueue(queue, 8);
+        const seen = busyWorker(queue);
+        await until(() => seen.ids.length === 8 && !seen.now, 10_000);
+        expect({ most: seen.most, order: seen.order }).toEqual({ most: 1, order: [0, 1, 2, 3, 4, 5, 6, 7] });
+      }, 20_000);
+
+      test("runs no job twice where two servers run five each", async () => {
+        const location = await backend();
+        const [first, second] = [await open(location), await open(location)];
+        const ids = await enqueue(first, 30);
+        const [one, two] = [busyWorker(first, { concurrency: 5 }), busyWorker(second, { concurrency: 5 })];
+        await until(() => one.ids.length + two.ids.length >= 30 && !one.now && !two.now, 10_000);
+        expect([...one.ids, ...two.ids].sort()).toEqual(ids.sort());
+        expect(Math.max(one.most, two.most)).toBeLessThanOrEqual(5);
+      }, 20_000);
+
+      test("ends on a stop what ends in time and puts the rest back, no attempt spent", async () => {
+        const location = await backend();
+        const queue = await open(location);
+        const seen: string[] = [];
+        const run = (hangs: number[]) => async (job: AkanJob) => {
+          const [idx = -1] = job.data as number[];
+          seen.push(`${idx} run ${job.attemptsMade}`);
+          await Bun.sleep(hangs.includes(idx) ? 5_000 : 100);
+          seen.push(`${idx} done`);
+        };
+        await enqueue(queue, 8);
+        queue.registerProcessWorker("mail", run([1, 3]), { concurrency: 5 });
+        await until(() => seen.length === 5, 10_000);
+        await queue.drain(600);
+        expect(seen.toSorted()).toEqual([
+          "0 done",
+          "0 run 1",
+          "1 run 1",
+          "2 done",
+          "2 run 1",
+          "3 run 1",
+          "4 done",
+          "4 run 1",
+        ]);
+        seen.length = 0;
+        const next = await open(location);
+        next.registerProcessWorker("mail", run([]), { concurrency: 5 });
+        await until(() => seen.length === 10, 10_000);
+        expect(seen.toSorted()).toEqual([1, 3, 5, 6, 7].flatMap((idx) => [`${idx} done`, `${idx} run 1`]));
+      }, 30_000);
+    });
+
     test("[Q-3] priority: no priority first, then the smallest number (D9)", async () => {
       const queue = await open(await backend());
       await queue.registerProcessQueue("mail", ["five"], { priority: 5 });

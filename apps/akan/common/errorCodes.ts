@@ -226,6 +226,7 @@ export const errorCodes: ErrorCodeData = {
         "handlerAlreadySet",
         "invalidArgOption",
         "invalidArgType",
+        "invalidConcurrency",
         "invalidErrors",
         "invalidStream",
         "liveAlreadySet",

@@ -342,7 +342,7 @@ async cleanupStaleTasks() {
 - `interval(ms)` — runs repeatedly at the given interval
 - `cron("min hour dom month dow")` — runs on a schedule, in the server's time zone unless `{ timeZone: "Asia/Seoul" }`
 - `initialize()` — runs once on service startup
-- `process(Return).msg(Type)` — message queue consumer
+- `process(Return, { concurrency: 5 }).msg(Type)` — queue consumer, five jobs at once per server; the default 1 keeps their order
 
 A `process` job's `backoff: { type: "exponential", delay, maxDelay }` caps the wait between attempts, and the
 internal's `onFailed(job, error)` runs once a job has failed for good, on its last attempt: the dead letter, on either
