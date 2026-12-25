@@ -1,4 +1,5 @@
 import path from "node:path";
+import { SelftestReport } from "./desktop/selftestReport";
 
 /**
  * Builds the native sample app as a `.deb`, and installs, runs and removes it in clean containers of the systems it is
@@ -11,8 +12,7 @@ import path from "node:path";
 class DebPackageRun {
   static readonly #native = path.resolve(import.meta.dir, "../../pkgs/@akanjs/native");
   static readonly #images = ["debian:12", "ubuntu:24.04"];
-  static readonly #part = /AKAN_NATIVE_SELFTEST_PART \d+\/(\d+) ([A-Za-z0-9+/=]+)/;
-  static readonly #app = { id: "com.akanjs.sample", scheme: "akansample", check: "updates of a package (UP-1)" };
+  static readonly #app = { id: "com.akanjs.sample", scheme: "akansample" };
 
   async run(): Promise<number> {
     //? A debug build in the development mode, as `akan-native test` makes it: only a debug build takes the self-test's
@@ -37,7 +37,7 @@ class DebPackageRun {
   }
 
   static async #inImage(image: string, file: string): Promise<string[]> {
-    const { id, scheme, check } = DebPackageRun.#app;
+    const { id, scheme } = DebPackageRun.#app;
     const proc = Bun.spawn(
       [
         ...["docker", "run", "--rm", "--init", "--shm-size=1g"],
@@ -47,30 +47,12 @@ class DebPackageRun {
       ],
       { stdio: ["ignore", "pipe", "inherit"] },
     );
-    const lines = (await new Response(proc.stdout).text()).split("\n");
+    const output = await new Response(proc.stdout).text();
     const exitCode = await proc.exited;
-    const parts = lines.flatMap((line) => {
-      const [, total, chunk] = DebPackageRun.#part.exec(line) ?? [];
-      return chunk ? [{ total: Number(total), chunk }] : [];
-    });
-    for (const line of lines) if (!DebPackageRun.#part.test(line)) console.info(line);
-    const ended = exitCode === 0 ? [] : [`the container ended with ${exitCode}`];
-    if (!parts.length || parts.length !== parts[0]?.total)
-      return [...ended, "the installed app gave no whole self-test report"];
-    const { results } = JSON.parse(
-      Buffer.from(parts.map(({ chunk }) => chunk).join(""), "base64").toString("utf8"),
-    ) as {
-      results: { name: string; ok: boolean; detail?: string }[];
-    };
-    for (const { name, ok, detail } of results)
-      console.info(`  ${ok ? "PASS" : "FAIL"} ${name}${detail ? `: ${detail}` : ""}`);
-    return [
-      ...ended,
-      ...results.filter(({ ok }) => !ok).map(({ name, detail }) => `${name}: ${detail ?? "failed"}`),
-      ...(results.some(({ name, detail }) => name === check && detail === "deb")
-        ? []
-        : [`"${check}" did not run as in a .deb`]),
-    ];
+    for (const line of SelftestReport.withoutParts(output)) console.info(line);
+    const report = new SelftestReport(output);
+    report.print();
+    return [...(exitCode === 0 ? [] : [`the container ended with ${exitCode}`]), ...report.problems("deb")];
   }
 }
 

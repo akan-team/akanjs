@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package gates host-bound packages-macos docker-image native-vectors advisories native-compile
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e deb-package mac-package gates host-bound packages-macos docker-image native-vectors advisories native-compile
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -169,6 +169,27 @@ jobs:
         timeout-minutes: 5
       - run: bun infra/test/runDebPackage.ts
         timeout-minutes: 35
+
+  mac-package:
+    name: A Mac package in /Applications
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' mac-package ') }}
+    # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - run: bun infra/test/runMacPackage.ts
+        timeout-minutes: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: mac-package-crash-reports
+          path: ~/Library/Logs/DiagnosticReports/
+          if-no-files-found: ignore
 
   gates:
     name: Type, scaling and heap gates
@@ -383,6 +404,7 @@ jobs:
       - random-plans
       - desktop-e2e
       - deb-package
+      - mac-package
       - gates
       - host-bound
       - packages-macos
