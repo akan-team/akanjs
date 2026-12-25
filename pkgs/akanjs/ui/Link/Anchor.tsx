@@ -19,6 +19,7 @@ import { CsrRuntimeParams } from "../../client/csrRuntimeParams";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { VisitorMove } from "../../client/visitorMove";
 import { isActiveHref, useCurrentPathname } from "./activePath";
+import { LinkPress } from "./linkPress";
 import { type LinkPrefetch, usePrefetchIntent } from "./prefetchIntent";
 
 export type CommonLinkProps = Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
@@ -94,9 +95,8 @@ export const CsrLink = ({
         if (hasTabs || event.defaultPrevented || event.key !== "Enter" || event.target !== event.currentTarget) return;
         event.currentTarget.click();
       }}
-      onClick={(event) => {
-        props.onClick?.(event);
-        if (event.defaultPrevented || (hasTabs && isForAnotherTab(event))) return;
+      {...LinkPress.of(props, (event) => {
+        if (hasTabs && isForAnotherTab(event)) return;
         event.preventDefault();
         const url = isFragment ? `${csrLocation.pathname}#${hash}` : href;
         if (isExternal) {
@@ -106,7 +106,7 @@ export const CsrLink = ({
               window.open(target, "_blank", "noopener,noreferrer");
           });
         } else VisitorMove.make(() => router[replace ? "replace" : "push"](url, { scrollToTop }));
-      }}
+      })}
     >
       {children}
     </a>
@@ -138,7 +138,12 @@ export const SsrLink = ({
   const path = internalPathInfo.path;
   if (href.startsWith("#"))
     return (
-      <a className={cn(className, currentPath === path && activeClassName)} href={href} {...props}>
+      <a
+        className={cn(className, currentPath === path && activeClassName)}
+        href={href}
+        {...props}
+        {...LinkPress.of(props)}
+      >
         {children}
       </a>
     );
@@ -155,9 +160,7 @@ export const SsrLink = ({
       data-pending={pending ? "" : undefined}
       {...props}
       {...prefetchIntent}
-      onClick={(event) => {
-        props.onClick?.(event);
-        if (event.defaultPrevented) return;
+      {...LinkPress.of(props, (event) => {
         if (isForAnotherTab(event)) return;
         if (isExternal) return;
         const rscNavigationReady = typeof globalThis.__AKAN_RSC_NAVIGATE__ === "function";
@@ -171,7 +174,7 @@ export const SsrLink = ({
           if (replace) window.location.replace(requestHref);
           else window.location.assign(requestHref);
         }
-      }}
+      })}
     >
       {children}
     </a>
