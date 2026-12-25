@@ -1,7 +1,19 @@
 import { createHash } from "node:crypto";
 import { FailureCode } from "akanjs/common";
 import { adapt } from "../adapt";
-import { type AnthropicToolMessage, AnthropicTools } from "./anthropicTools";
+import { AnthropicTools } from "./anthropicTools";
+import type {
+  AnthropicAnswer,
+  AnthropicAnswerBlock,
+  AnthropicBlock,
+  AnthropicContentBlock,
+  AnthropicMessage,
+  AnthropicSource,
+  AnthropicStreamEvent,
+  AnthropicThinkingReplay,
+  AnthropicTurn,
+  AnthropicUsage,
+} from "./anthropicWire";
 import {
   type AgentWireAttachment,
   type AgentWireContext,
@@ -24,69 +36,6 @@ import { LlmContext } from "./llmContext";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
 import { eachSseData, inBandStatus, isStreamCut, parseToolArgs, toolCallOf } from "./sseData";
-
-type AnthropicSource = { type: "base64"; media_type: string; data: string } | { type: "url"; url: string };
-type AnthropicContentBlock =
-  | { type: "text"; text: string }
-  | { type: "image"; source: AnthropicSource }
-  | { type: "document"; source: AnthropicSource };
-type AnthropicThinkingBlock =
-  | { type: "thinking"; thinking: string; signature: string }
-  | { type: "redacted_thinking"; data: string };
-type AnthropicBlock =
-  | AnthropicContentBlock
-  | AnthropicThinkingBlock
-  | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
-  | { type: "tool_result"; tool_use_id: string; content: string | AnthropicContentBlock[] };
-interface AnthropicMessage {
-  role: "user" | "assistant";
-  content: AnthropicBlock[];
-}
-type AnthropicTurn = AnthropicMessage | AnthropicToolMessage;
-interface AnthropicUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number | null;
-  cache_creation_input_tokens?: number | null;
-}
-interface AnthropicAnswerBlock {
-  type?: string;
-  text?: string;
-  id?: string;
-  name?: string;
-  input?: Record<string, unknown>;
-  thinking?: string;
-  signature?: string;
-  data?: string;
-}
-interface AnthropicStopDetails {
-  category?: unknown;
-  explanation?: unknown;
-}
-interface AnthropicAnswer {
-  content?: AnthropicAnswerBlock[];
-  stop_reason?: string;
-  stop_details?: AnthropicStopDetails | null;
-  usage?: AnthropicUsage;
-}
-type AnthropicThinkingReplay = "drop" | "strip";
-interface AnthropicStreamEvent {
-  type?: string;
-  error?: { type?: string; message?: string };
-  message?: { usage?: AnthropicUsage };
-  usage?: AnthropicUsage;
-  index?: number;
-  content_block?: AnthropicAnswerBlock;
-  delta?: {
-    type?: string;
-    text?: string;
-    partial_json?: string;
-    thinking?: string;
-    signature?: string;
-    stop_reason?: string;
-    stop_details?: AnthropicStopDetails | null;
-  };
-}
 
 export type AnthropicRequestBody = ReturnType<typeof AnthropicLlm.requestBody>;
 
@@ -204,11 +153,10 @@ export class AnthropicLlm
     }
   }
 
-  //* An exhausted `max_tokens` can come back with no text and no call; logged so it does not read as a refusal.
   #reported(answer: LlmTurnAnswer): LlmTurnAnswer {
-    if (!answer.text && !answer.toolCalls?.length && answer.stop !== "length")
+    if (!answer.text?.trim() && !answer.toolCalls?.length && answer.stop === "end")
       this.logger.warn(
-        `Anthropic answered with no text and no tool call. If this repeats, raise ${this.#setting}({ maxTokens }) — currently ${this.llmOption.maxTokens ?? AnthropicLlm.defaultMaxTokens}.`,
+        "Anthropic answered with no text and no tool call: the model took its turn as finished. The same request again is answered the same way; a new user message goes on.",
       );
     return answer;
   }
@@ -369,7 +317,7 @@ export class AnthropicLlm
             message.providerContent ? { ...message, providerContent: undefined } : message,
           )
         : request.messages;
-    const { tools, turns } = AnthropicLlm.#listing(request, messages, accepts, toolChanges);
+    const { tools, turns } = AnthropicLlm.#listing(request, messages, { accepts, toolChanges });
     return {
       model,
       max_tokens: maxTokens ?? AnthropicLlm.defaultMaxTokens,
@@ -388,15 +336,13 @@ export class AnthropicLlm
   static #listing(
     request: LlmTurnRequest,
     messages: AgentWireMessage[],
-    accepts: LlmAccepts | undefined,
-    toolChanges: boolean,
+    { accepts, toolChanges }: { accepts?: LlmAccepts; toolChanges: boolean },
   ) {
+    const placed = (turns: AnthropicTurn[]) =>
+      AnthropicLlm.contextual(turns as AnthropicMessage[], request.context) as AnthropicTurn[];
     const plain = () => ({
       tools: request.tools.map((tool) => AnthropicTools.definition(tool)),
-      turns: AnthropicLlm.contextual(
-        AnthropicLlm.providerMessages(messages, accepts),
-        request.context,
-      ) as AnthropicTurn[],
+      turns: placed(AnthropicLlm.providerMessages(messages, accepts)),
     });
     if (!toolChanges || (!request.deferred?.length && !messages.some((message) => message.listed))) return plain();
     const declared = AnthropicTools.declared(request);
@@ -412,9 +358,10 @@ export class AnthropicLlm
     const ordered = [...declared].sort(
       (a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
     );
-    const sent = AnthropicLlm.contextual(turns as AnthropicMessage[], request.context) as AnthropicTurn[];
+    const tools = ordered.map((tool) => AnthropicTools.definition(tool, !first.includes(tool.name)));
+    const sent = placed(turns);
     if (announced) AnthropicLlm.#announce(sent, announced, new Set(shown), names);
-    return { tools: ordered.map((tool) => AnthropicTools.definition(tool, !first.includes(tool.name))), turns: sent };
+    return { tools, turns: sent };
   }
 
   //? Placed only after a user turn, which the API requires of a system message, so a change that has no place before
@@ -442,15 +389,23 @@ export class AnthropicLlm
     );
   }
 
-  //? After every other block of the last user turn: the API takes text only after that turn's tool results, and what
-  //? changes each turn belongs behind everything a prefix cache can keep.
+  //? At the end of the last user turn: what changes each turn belongs behind everything a prefix cache can keep.
   static contextual(messages: AnthropicMessage[], context: AgentWireContext[]): AnthropicMessage[] {
     const text = LlmContext.of(context);
     if (!text) return messages;
-    const block = { type: "text" as const, text };
     const last = messages[messages.length - 1];
-    if (last?.role !== "user") return [...messages, { role: "user", content: [block] }];
-    return [...messages.slice(0, -1), { role: "user", content: [...last.content, block] }];
+    if (last?.role !== "user") return [...messages, { role: "user", content: [{ type: "text", text }] }];
+    return [...messages.slice(0, -1), { role: "user", content: AnthropicLlm.#ending(last.content, text) }];
+  }
+
+  //? Inside the last tool result, not behind it: Anthropic documents that text of a user's after every tool result
+  //? teaches the model to end its turn there, with an empty answer. The fence says whose text it is.
+  static #ending(content: AnthropicBlock[], text: string): AnthropicBlock[] {
+    const block = { type: "text" as const, text };
+    const last = content.at(-1);
+    if (last?.type !== "tool_result") return [...content, block];
+    const own = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
+    return [...content.slice(0, -1), { ...last, content: [...own, block] }];
   }
 
   /** The API takes strictly alternating roles, so tool results and the user's next ask merge into one user turn. */
@@ -471,7 +426,9 @@ export class AnthropicLlm
         announced = announced ? AnthropicLlm.#announce(merged, announced, now, declared) : now;
       }
       const last = merged.at(-1);
-      if (last && last.role !== "system" && last.role === mapped.role) last.content.push(...mapped.content);
+      if (last?.role === "user" && message.context)
+        last.content = AnthropicLlm.#ending(last.content, message.text ?? "");
+      else if (last && last.role !== "system" && last.role === mapped.role) last.content.push(...mapped.content);
       else merged.push(mapped);
     }
     // The API refuses a conversation opening on the assistant, and reads one ending there as a prefill to continue.
@@ -495,7 +452,7 @@ export class AnthropicLlm
       return {
         role: "assistant",
         content: AnthropicLlm.replayed(message) ?? [
-          ...(message.text ? [{ type: "text" as const, text: message.text }] : []),
+          ...(message.text?.trim() ? [{ type: "text" as const, text: message.text }] : []),
           ...(message.toolCalls ?? []).map((call) => ({
             type: "tool_use" as const,
             id: call.id,
@@ -522,7 +479,8 @@ export class AnthropicLlm
         blocks.push({ type: "redacted_thinking", data: block.data });
       else if (block?.type === "text" && typeof block.text === "string" && block.text) {
         text += block.text;
-        blocks.push({ type: "text", text: block.text });
+        //? The API refuses the whole conversation over a text block of line breaks alone, one it wrote itself included.
+        if (block.text.trim()) blocks.push({ type: "text", text: block.text });
       } else if (call) {
         calls.delete(call.id);
         blocks.push({ type: "tool_use", id: call.id, name: call.name, input: call.args });
@@ -553,7 +511,7 @@ export class AnthropicLlm
     const notes: string[] = [];
     const blocks = AnthropicLlm.attachmentBlocks(message.attachments ?? [], accepts, notes);
     const text = [message.text, ...notes].filter(Boolean).join("\n\n");
-    return [...(text ? [{ type: "text" as const, text }] : []), ...blocks];
+    return [...(text.trim() ? [{ type: "text" as const, text }] : []), ...blocks];
   }
 
   /** A string while the call returned no file, so a transcript without one posts what it always did. */
@@ -629,13 +587,14 @@ export class AnthropicLlm
         ? [{ id: block.id, name: block.name, args: block.input ?? {} }]
         : [],
     );
-    return {
+    const turn: LlmTurnAnswer = {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
       stop: AnthropicLlm.stopOf(answer.stop_reason, toolCalls.length),
       ...(answer.usage ? { usage: AnthropicLlm.usageOf(answer.usage) } : {}),
       ...(providerContent ? { providerContent } : {}),
     };
+    return AnthropicLlm.#judged(turn, answer.stop_reason, host);
   }
 
   //* Anthropic's `input_tokens` leaves out what was read from or written to the cache; both are prompt, so both count.
@@ -650,9 +609,26 @@ export class AnthropicLlm
     };
   }
 
+  //? Any other reason, one the API adds later included, ended the answer before the model did.
+  static readonly #finished = new Set(["end_turn", "stop_sequence", "tool_use"]);
+  static readonly #windowFull = "model_context_window_exceeded";
+
   static stopOf(reason: string | null | undefined, calls: number): LlmTurnAnswer["stop"] {
-    if (reason === "max_tokens") return "length";
+    if (reason && !AnthropicLlm.#finished.has(reason)) return "length";
     return reason === "tool_use" || calls ? "toolUse" : "end";
+  }
+
+  //? Text a person has read stays, marked as cut; with none the prompt itself left no room, which the chat and the loop
+  //? answer by compacting and asking again.
+  static #judged(answer: LlmTurnAnswer, reason: string | null | undefined, host: string): LlmTurnAnswer {
+    if (!reason || reason === "max_tokens" || AnthropicLlm.#finished.has(reason)) return answer;
+    if (reason !== AnthropicLlm.#windowFull || answer.text?.trim()) {
+      LlmOverflow.cut(host, reason);
+      return answer;
+    }
+    const { usage } = answer;
+    const full = LlmOverflow.filled(host, usage && usage.inputTokens + usage.outputTokens);
+    throw usage ? LlmSpend.attach(full, { usage }) : full;
   }
 
   //* Named SSE events: a block opens with `content_block_start`; a tool call (id, name) then streams `input_json_delta`
@@ -729,7 +705,7 @@ export class AnthropicLlm
     const providerContent = AnthropicLlm.providerContentOf(
       [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block),
     );
-    return {
+    const turn: LlmTurnAnswer = {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
       stop: isStreamCut(
@@ -746,6 +722,7 @@ export class AnthropicLlm
       ...(Object.keys(usage).length ? { usage: AnthropicLlm.usageOf(usage) } : {}),
       ...(providerContent ? { providerContent } : {}),
     };
+    return AnthropicLlm.#judged(turn, stopReason, host);
   }
 
   /** A tool called with no arguments streams no fragment at all, so an empty string is an empty object. */

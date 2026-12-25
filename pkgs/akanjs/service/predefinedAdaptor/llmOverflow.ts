@@ -79,6 +79,16 @@ export class LlmOverflow {
     return new Err("agent.error.llmDeclined", { provider, ...(typeof category === "string" ? { category } : {}) });
   }
 
+  /** An answer that filled the window before a word of it was written: the prompt left no room, so it did not fit. */
+  static filled(host: string, limit?: number): Error {
+    return new Err("agent.error.contextOverflow", { provider: llmProviderOf(host), ...(limit ? { limit } : {}) });
+  }
+
+  /** Names why a provider ended an answer early, which the turn itself only calls `"length"`. */
+  static cut(host: string, reason: string) {
+    LlmOverflow.#logger.warn(`${llmProviderOf(host)} cut an answer short (${reason})`);
+  }
+
   //? Once per failed turn: `refusal` and `declined` logged theirs with the provider's sentence, and an overflow is the
   //? chat's to compact, so neither is a server fault.
   static failed(logger: Pick<Logger, "warn" | "error">, provider: string, error: unknown) {

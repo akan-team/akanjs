@@ -65,6 +65,16 @@ export interface OpenaiMessage {
 export class OpenaiDialect {
   /** Apart from Anthropic's identical set: each is one provider's list, and an unlisted type is a refused request. */
   static readonly imageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+  //? What servers of this wire call an answer the model ended itself. Any other reason ended it early: `length`,
+  //? `content_filter`, DeepSeek's `insufficient_system_resource`, one a provider adds later.
+  static readonly #finished = new Set([
+    "stop",
+    "tool_calls",
+    "function_call",
+    "end_turn",
+    "eos_token",
+    "stop_sequence",
+  ]);
 
   static requestBody(
     model: string,
@@ -251,7 +261,7 @@ export class OpenaiDialect {
   static async consumeStream(
     body: ReadableStream<Uint8Array>,
     onDelta: (delta: string) => void,
-    host = "The model provider",
+    host?: string,
     tools: AgentWireTool[] = [],
   ): Promise<LlmTurnAnswer> {
     const open = new Map<number, OpenaiStreamedCall>();
@@ -305,6 +315,7 @@ export class OpenaiDialect {
     const toolCalls = [...calls]
       .sort((a, b) => a.index - b.index)
       .flatMap((call) => (call.id && call.name ? [toolCallOf(call.id, call.name, call.args)] : []));
+    OpenaiDialect.#noteCut(host, finish);
     return {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
@@ -319,10 +330,12 @@ export class OpenaiDialect {
     };
   }
 
-  static #streamFailure(host: string, error: OpenaiStreamError | string): Error {
+  static readonly #unnamed = "The model provider";
+
+  static #streamFailure(host: string | undefined, error: OpenaiStreamError | string): Error {
     const { message, code, type } = typeof error === "string" ? { message: error } : error;
     return LlmOverflow.refusal(
-      host,
+      host ?? OpenaiDialect.#unnamed,
       inBandStatus(code, type),
       typeof message === "string" && message ? message : "no reason given",
     );
@@ -339,17 +352,22 @@ export class OpenaiDialect {
 
   /** The ceiling wins over the calls that did arrive: a cut-off turn's last call may be missing. */
   static stopOf(finish: string | null | undefined, calls: number): LlmTurnAnswer["stop"] {
-    if (finish === "length") return "length";
+    if (finish && !OpenaiDialect.#finished.has(finish)) return "length";
     return finish === "tool_calls" || calls ? "toolUse" : "end";
   }
 
-  //? The reasons a model gives when it finished its calls; `length` and `content_filter` end an answer mid-argument.
   static #finishedByModel(finish: string | null | undefined): boolean {
-    return finish === "tool_calls" || finish === "stop";
+    return !!finish && OpenaiDialect.#finished.has(finish);
   }
 
-  static turnAnswer(answer: OpenaiAnswer): LlmTurnAnswer {
+  static #noteCut(host: string | undefined, finish: string | null | undefined) {
+    if (finish && finish !== "length" && !OpenaiDialect.#finished.has(finish))
+      LlmOverflow.cut(host ?? OpenaiDialect.#unnamed, finish);
+  }
+
+  static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer {
     const choice = answer.choices?.[0];
+    OpenaiDialect.#noteCut(host, choice?.finish_reason);
     const toolCalls = (choice?.message?.tool_calls ?? []).flatMap((call) => {
       if (!call.id || !call.function?.name) return [];
       return [toolCallOf(call.id, call.function.name, call.function.arguments)];
