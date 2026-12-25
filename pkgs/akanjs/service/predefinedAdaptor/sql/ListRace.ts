@@ -1,4 +1,4 @@
-import type { IndexRoute, Routes } from "./ListRoutes";
+import { type IndexRoute, ListRoutes, type Routes } from "./ListRoutes";
 import type { SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 
@@ -26,7 +26,7 @@ export interface ListRaceOptions {
   looksOnce?: number;
   /** Reads the list along `route`, an index of its sort. */
   walk: (route: IndexRoute) => ListTail;
-  /** Reads every row `route` narrows the filter to, and sorts them. */
+  /** Reads the rows `route` narrows the filter to, and sorts them. */
   through: (route: IndexRoute) => ListTail;
 }
 
@@ -51,17 +51,16 @@ export class ListRace {
     this.#from = `FROM ${quoteIdent(options.table)}`;
   }
 
-  /** The statement to read the list with, or null where no index answers how many rows it would find. */
+  /** The statement to read the list with, or null where the list's own is to find the shorter way. */
   async settle(referee: ListReferee): Promise<SettledList | null> {
     const { routes, rows, looksOnce } = this.#options;
     if (looksOnce) {
       const [[walk], [route]] = [routes.walks, routes.narrow];
-      if (!route) return (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : null;
-      const isWide = await this.#goesBeyond(referee, route, looksOnce);
-      return isWide && (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : this.#through(route);
+      if (route && !(await this.#goesBeyond(referee, route, looksOnce))) return this.#through(route);
+      return (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : null;
     }
     const narrow: IndexRoute[] = [];
-    for (const route of routes.narrow) if (await referee.narrows(this.#beyond(route))) narrow.push(route);
+    for (const route of routes.narrow) if (await referee.narrows(this.#beyond(route).sql)) narrow.push(route);
     if (!narrow.length) return null;
     for (let reach = ListRace.#firstReach; ; reach *= ListRace.#stride) {
       for (const route of narrow) if (!(await this.#goesBeyond(referee, route, reach))) return this.#through(route);
@@ -81,12 +80,14 @@ export class ListRace {
     return { ...this.#options.through(route), isWalk: false };
   }
 
-  #beyond({ held }: IndexRoute) {
-    return `SELECT 1 ${this.#from} WHERE ${held.sql} LIMIT 1 OFFSET ?`;
+  #beyond(route: IndexRoute): SqlFrag {
+    const { sql, params } = ListRoutes.rowsOf(route, quoteIdent(this.#options.table), "1");
+    return { sql: `${sql} LIMIT 1 OFFSET ?`, params };
   }
 
   async #goesBeyond(referee: ListReferee, route: IndexRoute, reach: number) {
-    return !!(await referee.first(this.#beyond(route), [...route.held.params, reach]));
+    const { sql, params } = this.#beyond(route);
+    return !!(await referee.first(sql, [...params, reach]));
   }
 
   async #isFilledWithin(referee: ListReferee, { held }: IndexRoute, passed: number) {

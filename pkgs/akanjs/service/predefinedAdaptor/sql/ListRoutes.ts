@@ -7,17 +7,19 @@ import {
   type DocumentSchema,
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
-import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
+import { type Condition, type Conjunct, FilterParts } from "./FilterParts";
+import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { SqlFrag } from "./types";
 import { encodeSqlValue, holdsObject, inlineParams } from "./values";
 
-/** What a condition leaves of an index on its field: the rows of one value, of each of several, or a stretch. */
-type Hold = "one" | "several" | "stretch";
+/** What a condition leaves of an index on its field: the rows of one value, of each of several, a stretch, or several. */
+type Hold = "one" | "several" | "stretch" | "stretches";
 
 interface Held {
   hold: Hold;
   conditions: Condition[];
+  stretches?: DocumentQuery[];
 }
 
 export interface IndexRoute {
@@ -25,6 +27,8 @@ export interface IndexRoute {
   paths: ReadonlySet<string>;
   /** The conditions it answers by itself. */
   held: SqlFrag;
+  /** The same, one for each stretch of the index it is read in where that is more than one; no row meets two. */
+  stretches: SqlFrag[] | null;
   /** The condition of an index of part of the rows, as its definition has it. */
   known: string | null;
   /** The rest of the filter. */
@@ -56,7 +60,7 @@ export class ListRoutes {
   /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query ?? {});
-    const held = this.#heldOf(conjuncts);
+    const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
     if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
     const walks = this.#walksOf(conjuncts, held, sort);
     if (!walks.length) return null;
@@ -86,6 +90,16 @@ export class ListRoutes {
     return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
   }
 
+  //? One statement for each stretch: over a condition that joins them with OR, SQLite reads the whole index and Postgres
+  //? marks every row it finds before it gives the first.
+  static rowsOf({ held, stretches }: IndexRoute, table: string, columns: string): SqlFrag {
+    const reads = stretches ?? [held];
+    return {
+      sql: reads.map(({ sql }) => `SELECT ${columns} FROM ${table} WHERE ${sql}`).join(" UNION ALL "),
+      params: reads.flatMap(({ params }) => params),
+    };
+  }
+
   #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
     const keys = Object.keys(sort);
     //? `SqliteDialect.createIndex` writes no direction, so an index is in the order of a sort in one direction alone.
@@ -97,7 +111,8 @@ export class ListRoutes {
       if (at < 0 || ordered.some((key, idx) => columns[at + idx] !== key)) return [];
       const lead = columns.slice(0, at);
       if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return [];
-      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, where) ?? [];
+      const isReached = held.has(keys[0]) && !held.get(keys[0])?.stretches;
+      return this.#routeOf(isReached ? [...lead, keys[0]] : lead, conjuncts, held, where) ?? [];
     });
     return ListRoutes.#widest(walks);
   }
@@ -127,7 +142,7 @@ export class ListRoutes {
       const hold = column === "removedAt" ? "one" : held.get(column)?.hold;
       if (!hold) break;
       reached.push(column);
-      if (hold === "stretch") break;
+      if (hold === "stretch" || hold === "stretches") break;
     }
     return reached;
   }
@@ -141,24 +156,27 @@ export class ListRoutes {
   ): IndexRoute | null {
     const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
-    const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
-    const { where: sql, params } = this.#compiler.compile(
-      documentQueryHelper.all(
-        columns.includes("removedAt") && documentQueryHelper.empty("removedAt"),
-        ...conditions.map(({ query }) => query),
-      ),
-    );
+    const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
     //? SQLite reads a partial index only for a filter that names its condition with the same literals.
     const predicate = where && compileIndexPredicate(this.#compiler, where);
     const known = predicate ? inlineParams(predicate.where, predicate.params) : null;
+    const read = (queries: DocumentQuery[]): SqlFrag => {
+      const isLive = columns.includes("removedAt") && documentQueryHelper.empty("removedAt");
+      const { where: sql, params } = this.#compiler.compile(documentQueryHelper.all(isLive, ...queries));
+      return { sql: known ? `${sql} AND ${known}` : sql, params };
+    };
+    const answered = new Set<Conjunct>(conditions);
+    const split = columns.find((column) => held.get(column)?.stretches);
+    const others = conditions.flatMap(({ path, query }) => (path === split ? [] : [query]));
     return {
       paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
       known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
       rest: documentQueryHelper.all(
-        ...conjuncts.filter((part) => !conditions.includes(part)).map(({ query: written }) => written),
+        ...conjuncts.filter((part) => !answered.has(part)).map(({ query: written }) => written),
       ),
-      held: { sql: known ? `${sql} AND ${known}` : sql, params },
+      held: read(conditions.map(({ query }) => query)),
+      stretches: (split && held.get(split)?.stretches?.map((stretch) => read([...others, stretch]))) || null,
     };
   }
 
@@ -197,6 +215,20 @@ export class ListRoutes {
         hold: isTighter ? hold : known.hold,
         conditions: [...(known?.conditions ?? []), conjunct],
       });
+    }
+    return held;
+  }
+
+  /** Beside another condition on its field, one that leaves values out is tested on the rows the other gives. */
+  #withOtherValues(held: Map<string, Held> | null, conjuncts: Conjunct[]): Map<string, Held> | null {
+    if (!held) return null;
+    for (const conjunct of conjuncts) {
+      if (!("path" in conjunct) || conjunct.path === "removedAt" || held.has(conjunct.path)) continue;
+      const { path, node } = conjunct;
+      const stretches = this.#compiler.isArrayPath(path)
+        ? null
+        : otherValuesOf(path, node, this.#compiler.pathKind(path));
+      if (stretches) held.set(path, { hold: "stretches", conditions: [conjunct], stretches });
     }
     return held;
   }
