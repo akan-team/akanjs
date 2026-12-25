@@ -114,6 +114,10 @@ describe("the index of a sort that mixes directions", () => {
     );
     expect(byHand({ org: 1, pinned: -1, order: 1 }, board, { unique: true })).toBe("org, pinned, order");
     expect(byHand({ removedAt: 1, tags: 1, pinned: -1, order: 1 }, board)).toBe("removedAt, tags, pinned, order");
+    const longer = { ...board, longer: { pinned: -1, order: 1, kind: 1 } } as const;
+    expect(byHand({ removedAt: 1, org: 1, pinned: -1, order: 1, kind: 1 }, longer)).toBe(
+      "removedAt, org, pinned, order down, kind down, id down as written",
+    );
     const alike = { ...board, alike: { pinned: 1, order: 1 } } as const;
     expect(byHand({ removedAt: 1, org: 1, pinned: -1, order: 1 }, alike)).toBe("removedAt, org, pinned, order, id");
   });
