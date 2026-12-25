@@ -163,22 +163,17 @@ export class ObjectStorageApi implements StorageBackend {
   async readDataAsJson<T>(path: string) {
     return (await new Response(await this.readData(path)).json()) as T;
   }
-  async getDataList(prefix?: string) {
-    const fullPrefix = `${this.root}${prefix ? `/${prefix}` : ""}`;
-    const allKeys: string[] = [];
-    let startAfter: string | undefined;
-    let hasNextPage = true;
-    while (hasNextPage) {
-      const result = await this.#answered(this.#s3.list({ prefix: fullPrefix, startAfter }));
-      if (result.contents) {
-        for (const obj of result.contents) {
-          allKeys.push(obj.key ?? "");
-        }
-      }
-      hasNextPage = Boolean(result.isTruncated && result.contents?.length);
-      if (hasNextPage) startAfter = result.contents?.at(-1)?.key;
-    }
-    return allKeys;
+  async getDataList(prefix = "") {
+    const folder = `${this.root}/${prefix}`.replace(/\/*$/, "/");
+    const urls: string[] = [];
+    let continuationToken: string | undefined;
+    do {
+      const page = await this.#answered(this.#s3.list({ prefix: folder, delimiter: "/", continuationToken }));
+      //? A bucket's console keeps an empty folder as an object named like the folder.
+      for (const { key } of page.contents ?? []) if (key !== folder) urls.push(this.#urlOf(key));
+      continuationToken = page.isTruncated ? page.nextContinuationToken : undefined;
+    } while (continuationToken);
+    return urls;
   }
   async listObjects(prefix?: string) {
     const fullPrefix = `${this.root}/${prefix ?? ""}`;

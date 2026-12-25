@@ -178,5 +178,6 @@
   "onRemovePending": "prop the chat hands to its own composer; an app replaces neither alone",
   "st.do.setPhoneInPrepareUser": "action of libs/shared, whose source the workspace holds",
   "privFile": "model of libs/shared, whose source the workspace holds",
-  "journalMode": "option of the SQLite adaptor that an app sets only to leave WAL; the changeset says what then changes"
+  "journalMode": "option of the SQLite adaptor that an app sets only to leave WAL; the changeset says what then changes",
+  "--replace": "a flag of akan subspace push, named by the refusal it answers and by --help"
 }
