@@ -75,7 +75,7 @@ export class MigrationScope {
 
   /** Joins the transaction already open in this context, or opens one around `fn`. */
   async transaction<T>(fn: () => Promise<T>) {
-    return await this.database.transaction(fn);
+    return await this.database.transaction(async () => (this.log ? await this.log.together(fn) : await fn()));
   }
 
   /**

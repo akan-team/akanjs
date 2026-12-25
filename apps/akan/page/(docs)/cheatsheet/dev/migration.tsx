@@ -844,6 +844,28 @@ export default migration("Move each order's topping into its toppings list")
                 {l.trans({
                   en: (
                     <span>
+                      <strong>
+                        Read what the function needs before the <code>rewrite</code>.
+                      </strong>{" "}
+                      On Postgres a whole batch is written in one statement, unless the function asks the database in
+                      between: the rows before are then written first.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        함수에 필요한 값은 <code>rewrite</code> 전에 읽어 둡니다.
+                      </strong>{" "}
+                      Postgres에서는 묶음 전체를 문장 하나로 씁니다. 함수가 중간에 데이터베이스에 물으면 그 앞의 행부터
+                      먼저 쓰느라 문장이 나뉩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>The change log takes disk.</strong> Every changed row keeps its old and new values, about
                       160 bytes plus the values themselves.
                     </span>

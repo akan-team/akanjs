@@ -23,6 +23,7 @@ import type { MigrationParamSpec } from "./migrationParams";
 import { MigrationPulse } from "./migrationPulse";
 import { MigrationScope } from "./migrationScope";
 import { MigrationScriptError } from "./migrationScriptError";
+import { MigrationUndo } from "./migrationUndo";
 import { UncarriedRuns } from "./uncarriedRuns";
 
 export interface MigrationEntry {
@@ -331,13 +332,12 @@ export class MigrationRunner {
       //* Recorded as it starts: a run that crashes keeps them, and a rollback without its script runs as it did.
       const run = await this.#begin("apply", entry, { params, actor, checkpoint, summary: recorded });
       const pulse = new MigrationPulse(lock, this.#holdWarning(id, settings.transaction));
+      const log = this.#changeLog(run.id, { keepBefore: irreversible === null });
       const scope = new MigrationScope({
         database: this.#database,
         readOnly: false,
         batchSize: settings.batchSize,
-        log: new MigrationChangeLog(run.id, () => this.#database.getConnection(), {
-          keepBefore: irreversible === null,
-        }),
+        log,
         checkpoints: settings.transaction ? null : { runId: run.id, ledger: this.#ledger, resumed: checkpoint ?? {} },
         beat: async () => await pulse.beat({ strict: true }),
       });
@@ -352,8 +352,10 @@ export class MigrationRunner {
           planned.summary = sanitizeJson(plan.summary);
           if (expect && expect !== planned.hash)
             throw new MigrationError("planChanged", `${id}'s plan changed since it was approved; plan it again`);
-          await applyStage(this.#context(id, params, scope), plan);
-          if (strict) MigrationRunner.#assertVerified(id, await this.#verify(definition, id, params, pulse));
+          await log.together(async () => {
+            await applyStage(this.#context(id, params, scope), plan);
+            if (strict) MigrationRunner.#assertVerified(id, await this.#verify(definition, id, params, pulse));
+          });
           planned.changes = await MigrationChangeLog.count(this.#database.getConnection(), run.id);
           await pulse.beat({ strict: true, force: true });
           //* Recorded done in the writing transaction, so committed writes are never taken for a run to repeat.
@@ -483,25 +485,30 @@ export class MigrationRunner {
       target: apply.id,
     });
     const pulse = new MigrationPulse(lock, this.#holdWarning(apply.migrationId, settings.transaction));
+    const log = this.#changeLog(run.id);
     const scope = new MigrationScope({
       database: this.#database,
       readOnly: false,
       batchSize: settings.batchSize,
-      log: new MigrationChangeLog(run.id, () => this.#database.getConnection()),
+      log,
       beat: async () => await pulse.beat({ strict: true }),
     });
     const params = definition ? definition.params.revive(apply.params ?? {}) : (apply.params ?? {});
     const ctx = this.#context(apply.migrationId, params, scope);
+    const undo = new MigrationUndo(scope, { ownsTransaction: !settings.transaction });
     const changes = new MigrationChanges(
       async (below, limit) => await MigrationChangeLog.page(this.#database.getConnection(), apply.id, below, limit),
       (name) => ctx.table(name),
       from,
+      async (page) => await undo.page(page),
     );
     const summary = () => ({ reverted: changes.reverted, skipped: changes.skipped });
     try {
       await this.#run(pulse, settings.transaction, async () => {
-        if (rollbackStage) await rollbackStage(ctx, changes);
-        else await changes.revertAll();
+        await log.together(async () => {
+          if (rollbackStage) await rollbackStage(ctx, changes);
+          else await changes.revertAll();
+        });
         await pulse.beat({ strict: true, force: true });
         await this.#ledger.complete(run.id, { summary: summary() });
       });
@@ -589,6 +596,14 @@ export class MigrationRunner {
   // A hook the run's writes queued for after their commit, such as a model's post-save, threw once they were in.
   #committedThenFailed(id: string, error: unknown) {
     this.#logger.warn(`${id} committed, but what ran after the commit failed: ${MigrationError.messageOf(error)}`);
+  }
+
+  #changeLog(runId: string, { keepBefore }: { keepBefore?: boolean } = {}) {
+    const isPostgres = this.#database.dialect?.name === "postgres";
+    return new MigrationChangeLog(runId, () => this.#database.getConnection(), {
+      keepBefore,
+      transactionKey: isPostgres ? () => this.#database.transactionKey?.() : undefined,
+    });
   }
 
   #lock() {
