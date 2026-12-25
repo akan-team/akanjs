@@ -80,8 +80,10 @@ export class SignalResolver {
     // A room that missed events cannot tell which ones: a live room is invalidated and refetches, any other is told to.
     websocket.onRecovered?.((rooms) => {
       const liveRooms = new Set(live?.syncHub.roomIds());
+      const crowd = live ? SignalResolver.#crowdIn(live, rooms) : {};
       for (const roomId of rooms)
-        if (liveRooms.has(roomId)) localPublish(roomId, { op: "invalidate", id: "" } satisfies LiveEventPayload);
+        if (liveRooms.has(roomId))
+          localPublish(roomId, { op: "invalidate", id: "", ...crowd } satisfies LiveEventPayload);
         else resync?.(roomId);
     });
     websocket.onChange?.((change) => {
@@ -95,6 +97,10 @@ export class SignalResolver {
     if (!websocket.reportLiveModels) return;
     live.syncHub.onModelsChange((models) => websocket.reportLiveModels?.(models));
     websocket.reportLiveModels(live.syncHub.models());
+  }
+  static #crowdIn(live: LiveRegistry, roomIds: string[]): Pick<LiveEventPayload, "viewers"> {
+    const viewers = live.syncHub.viewersIn(roomIds);
+    return viewers >= 100 ? { viewers } : {};
   }
   static async #routeChange({ refName, next, previous }: LiveChange, live?: LiveRegistry) {
     const target = SignalResolver.#liveRoutes.get(refName);
@@ -204,6 +210,10 @@ export class SignalResolver {
       const targets = live.syncHub.route(refName, next, previous);
       if (!targets.length) return;
       const id = String(next.id);
+      const crowd = SignalResolver.#crowdIn(
+        live,
+        targets.map(({ roomId }) => roomId),
+      );
       const needsLight = targets.some((target) => !target.invalidate && target.payload === "light");
       // `resolveReturn`, not `mask`: a page renders this, and `mask` would also drop `visual` fields.
       const resolving = needsLight
@@ -222,14 +232,16 @@ export class SignalResolver {
         (light) => {
           const lightData = light ? (serialize(cnst.light, 0, light, "object", {}) as object | null) : null;
           tell(({ invalidate, op, payload }) =>
-            invalidate ? { op: "invalidate", id } : { op, id, light: payload === "light" ? lightData : null },
+            invalidate
+              ? { op: "invalidate", id, ...crowd }
+              : { op, id, light: payload === "light" ? lightData : null, ...crowd },
           );
         },
         () => {
           SignalResolver.logger.warn(
             `The light ${refName} ${id} has been resolving for ten seconds with later writes of it waiting, so the lists that show it are read again instead.`,
           );
-          tell(() => ({ op: "invalidate", id }));
+          tell(() => ({ op: "invalidate", id, ...crowd }));
         },
       );
     };

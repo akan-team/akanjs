@@ -130,6 +130,7 @@ export const sliceListContextOf = (ctx: ModelActionContext, { keys, slice }: Sli
         });
         const state = self.get() as { [key: string]: any };
         if (slice.live) {
+          requests.landed(requestedAt);
           const signature = JSON.stringify(roomArgsOf(queryArgsIn(self)));
           room.loaded(loaded, { covering, signature, seed: state[namesOfSlice.modelInitList] as object });
         }

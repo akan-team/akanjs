@@ -2696,6 +2696,17 @@ describe("SignalResolver declaration contracts", () => {
     await listeners[1]({ ...inRoom, category: "sports", title: "B" }, "update", { ...inRoom, category: "sports" });
     expect(published).toEqual([]);
 
+    const crowd = Array.from({ length: 99 }, () => makeWs());
+    for (const viewer of crowd)
+      await resolved.wsRoutes?.serverResolverTestItemLiveInCategory?.(viewer, ["news"], "subscribe");
+    await listeners[0]({ ...inRoom, id: "6f6f6f6f6f6f6f6f6f6f6f6f" }, "create", undefined);
+    expect(published[0].data).toMatchObject({ op: "enter", viewers: 100 });
+    published.length = 0;
+    await SignalResolver.handleWsClose(crowd[0], registry, live);
+    await listeners[0]({ ...inRoom, id: "7f7f7f7f7f7f7f7f7f7f7f7f" }, "create", undefined);
+    expect(published[0].data).not.toHaveProperty("viewers");
+    for (const viewer of crowd.slice(1)) await SignalResolver.handleWsClose(viewer, registry, live);
+
     await SignalResolver.handleWsClose(ws, registry, live);
     expect(live.syncHub.roomCountOf("serverResolverTestItem")).toBe(0);
   });

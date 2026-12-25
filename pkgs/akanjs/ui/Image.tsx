@@ -1,5 +1,6 @@
-import { getEnv } from "akanjs/base";
+import { getApiPrefix, getEnv } from "akanjs/base";
 import { cn } from "akanjs/client";
+import { StoredFileUrl } from "akanjs/common";
 import type { ProtoLightFile } from "akanjs/constant";
 import type { ImgHTMLAttributes } from "react";
 import { preload as preloadResource } from "react-dom";
@@ -63,7 +64,8 @@ export const Image = (
 ) => {
   if (getEnv().renderMode === "csr") return <CsrImage {...imageProps} />;
   const { src, file, className, abstractData, alt, quality, priority, preload, unoptimized, ...props } = imageProps;
-  const url = src || file?.url || null;
+  const address = src || file?.url || null;
+  const url = address && (StoredFileUrl.pathOf(address) ?? address);
   const [width, height] = [props.width ?? file?.imageSize[0], props.height ?? file?.imageSize[1]];
 
   const isPriority = Boolean(priority || preload);
@@ -181,6 +183,8 @@ function getImageQuality(quality: unknown) {
 
 function shouldBypassOptimization(src: string) {
   if (!src || src.startsWith("data:") || src.startsWith("blob:")) return true;
+  //? The optimizer reads a stored file and no other endpoint, whose answer may be one person's.
+  if (src.startsWith(`${getApiPrefix()}/`) && !StoredFileUrl.pathOf(src)) return true;
   const path = src.split("?", 1)[0]?.toLowerCase() ?? "";
   return path.endsWith(".svg");
 }

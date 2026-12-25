@@ -2,9 +2,9 @@ import { existsSync } from "node:fs";
 import { rename } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { getEnv } from "akanjs/base";
+import { StoredFileUrl } from "akanjs/common";
 import { adapt, BlobStorage } from "akanjs/service";
 import { Err } from "../../lib/dict";
-import type { ModulesOptions } from "../../lib/option";
 import { SignalTestHarness } from "../signalTestHarness";
 import { ensureReadableStreamReady } from "./ensureReadableStreamReady";
 import type {
@@ -27,11 +27,7 @@ export class BlobStorageApi
   extends adapt("blobStorageApi", ({ env }) => ({
     root: env(() => `${localDir()}/${getEnv().appName}/backend`),
     privateRoot: env(() => `${localDir()}/${getEnv().appName}/server-private`),
-    urlPrefix: env((options: ModulesOptions) =>
-      getEnv().operationMode === "local"
-        ? `http://localhost:${process.env.PORT ?? options.port ?? 8282}/api/localFile/getBlob`
-        : "/api/localFile/getBlob",
-    ),
+    urlPrefix: env(() => StoredFileUrl.prefix),
   }))
   implements StorageBackend
 {
@@ -167,8 +163,9 @@ export class BlobStorageApi
   async deleteData(url: string) {
     try {
       const basePath = this.#localPathToUrl("");
-      if (!url.startsWith(basePath)) throw new Err("util.error.invalidBaseUrlForDelete");
-      const path = url.replace(basePath, "");
+      const storedUrl = StoredFileUrl.pathOf(url) ?? url;
+      if (!storedUrl.startsWith(basePath)) throw new Err("util.error.invalidBaseUrlForDelete");
+      const path = storedUrl.replace(basePath, "");
       return await this.deleteDataByPath(path);
     } catch (error) {
       this.logger.warn(`deleteData failed: ${error}`);

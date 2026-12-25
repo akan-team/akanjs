@@ -288,6 +288,8 @@ export interface LiveEventPayload {
   op: "enter" | "update" | "leave" | "invalidate";
   id: string;
   light?: object | null;
+  /** How many browsers were told at once, given from a hundred on: a list read again for it waits longer for each. */
+  viewers?: number;
 }
 
 /**

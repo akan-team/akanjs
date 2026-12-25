@@ -31,6 +31,7 @@ import { ArtifactRouting } from "./artifactRouting";
 import { HtmlResultCache } from "./htmlResultCache";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
+import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebDocumentRoute } from "./webDocumentRoute";
@@ -161,11 +162,11 @@ export class WebRouter {
     }
   }
 
-  async initializeRoute() {
+  async initializeRoute({ storedFiles = null }: { storedFiles?: StoredFiles | null } = {}) {
     const context = this.#context;
     if (this.#prebuilt) context.routeCache.seed(this.#prebuilt);
 
-    const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc });
+    const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc, storedFiles });
     const { csrDir: csrOutputDir, siteFiles } = parts;
 
     const renderEnvRoutes: HttpRoutes = {

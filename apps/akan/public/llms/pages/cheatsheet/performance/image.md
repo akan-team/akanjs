@@ -232,6 +232,10 @@ Example
 
 **Redirects are checked too.** Every hop must match, so a CDN that redirects to an unlisted host is refused.
 
+**A private address needs one more setting.** A host that resolves to a loopback or private address is refused, with a message that says so, unless `dangerouslyAllowLocalIP` is on.
+
+**A file in the default storage needs no entry.** The optimizer asks the route that serves it, without a login. What that route refuses, the browser asks for itself.
+
 Remote Cache
 
 A remote image is downloaded once, then served from disk until its TTL runs out, so a warm image never reaches its origin. The TTL is the upstream `max-age`, but never less than `minimumCacheTTL`.

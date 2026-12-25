@@ -80,6 +80,13 @@ export class LiveSyncHub {
     return this.#models.get(refName)?.rooms.size ?? 0;
   }
 
+  /** How many subscriptions the rooms hold on this server; a socket in two of them counts twice. */
+  viewersIn(roomIds: Iterable<string>) {
+    let viewers = 0;
+    for (const roomId of roomIds) viewers += this.#rooms.get(roomId)?.subscribers ?? 0;
+    return viewers;
+  }
+
   models(): string[] {
     return [...this.#models.keys()];
   }

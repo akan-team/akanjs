@@ -17,6 +17,8 @@ export class SliceRequest {
   /** The window the request in flight asks for, and the arguments the store held when it was asked. */
   asked: { window: SliceWindow; over: object[] } | null = null;
   readonly #httpOf: () => HttpClient | undefined;
+  #open = 0;
+  #readAt = 0;
 
   constructor(httpOf: () => HttpClient | undefined = () => undefined) {
     this.#httpOf = httpOf;
@@ -29,13 +31,31 @@ export class SliceRequest {
     this.asked = window ? { window, over } : null;
     const ownSignal = this.#controller.signal;
     const joined = AbortSignals.join([ownSignal, callerSignal]);
+    const ticket = this.#latest;
+    this.#open = ticket;
     return {
-      ticket: this.#latest,
+      ticket,
       signal: joined.signal ?? ownSignal,
-      dispose: joined.dispose,
+      dispose: () => {
+        joined.dispose();
+        if (this.#open === ticket) this.#open = 0;
+      },
       //? A caller's timeout fails its load as a query's own deadline does; any other abort ends it with no write.
       endsQuietly: () => ownSignal.aborted || (!!callerSignal?.aborted && !AbortSignals.isTimeout(callerSignal)),
     };
+  }
+
+  get isOpen() {
+    return this.#open !== 0;
+  }
+
+  /** When the newest load whose rows reached the list began, in ms. */
+  get readAt() {
+    return this.#readAt;
+  }
+
+  landed(requestedAt: Date) {
+    this.#readAt = requestedAt.getTime();
   }
 
   isCurrent(ticket: number): boolean {

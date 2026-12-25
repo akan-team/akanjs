@@ -866,6 +866,11 @@ export type SnakeCaseObj<T> = {
 
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
 
+export declare class StoredFileUrl {
+    static get prefix(): string;
+    static pathOf(url: string): null | string;
+}
+
 export interface TableBlock {
     kind: "table";
     aligns: (Align | null)[];

@@ -49,6 +49,25 @@ describe("Image", () => {
     expect(html).not.toContain("bg-muted");
   });
 
+  test("asks the optimizer for a stored file by its path, whichever server stored it", async () => {
+    const stored = encodeURIComponent("/api/localFile/getBlob/memo/a.png");
+    for (const url of [
+      "/api/localFile/getBlob/memo/a.png",
+      "http://localhost:9500/api/localFile/getBlob/memo/a.png",
+      "http://localhost/api/localFile/getBlob/memo/a.png",
+    ]) {
+      const html = await renderToText(<Image file={{ url, imageSize: [100, 100] }} />);
+      expect(attributeOf(html, "src")).toStartWith(`/_akan/image?url=${stored}&`);
+      expect(html).not.toContain("localhost");
+    }
+  });
+
+  test("leaves another endpoint's picture to the browser, whose login the optimizer does not have", async () => {
+    const html = await renderToText(<Image src="/api/report/chart/r1" width={100} />);
+    expect(attributeOf(html, "src")).toBe("/api/report/chart/r1");
+    expect(html).not.toContain("/_akan/image");
+  });
+
   test("sends a phone a wide image at the phone's own width, and a desktop the one it always got", async () => {
     const hero = await renderToText(<Image src="/hero.webp" alt="hero" width={1600} height={1000} />);
     const half = await renderToText(<Image src="/half.webp" alt="half" width={600} height={600} />);
