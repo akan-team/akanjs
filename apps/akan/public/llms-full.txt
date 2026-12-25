@@ -855,7 +855,7 @@ An app is where a product becomes visible to users. A library is where reusable 
 
 Each folder has an admission test; the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file failing every test belongs in no app or library root.
 
-[Cut here. 27 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
+[Cut here. 26 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
 
 ## Multi Client
 
@@ -1400,7 +1400,7 @@ File
 
 - .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
-[Cut here. 98 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
+[Cut here. 99 more lines and 1 code samples at /llms/pages/docs/intro/upgrade.md]
 
 ## akanjs/base
 
@@ -1644,7 +1644,7 @@ More in akanjs/common
 
 - isThenable: Tells whether a value can be awaited.
 
-- interpolateTranslation: Fills `{name}`, `{n, number}` and `{n, plural, …}` as `lang` writes them; a missing value leaves the text as is. — Example: `interpolateTranslation("{n, plural, one {# file} other {# files}}", { n: 1 }, "en"); // "1 file"`
+- interpolateTranslation: Fills `{name}` placeholders and leaves one whose value is missing as written. — Example: `interpolateTranslation("Hi {name}", { name: "Akan" }); // "Hi Akan"`
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
@@ -1805,7 +1805,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 153 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -2249,8 +2249,6 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - secret-env: List the secret variables a built server reads, or write them for its deployment.
 
-  - locale-status, export-locale: Count the texts each language has, and write the ones it lacks to be translated.
-
 - Native
 
   - start-ios, start-android: Run the app on a simulator, an emulator or a connected device.
@@ -2263,7 +2261,9 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
 
-[Cut here. 367 more lines and 35 code samples at /llms/pages/references/cli/application.md]
+Command
+
+[Cut here. 360 more lines and 33 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -3784,7 +3784,7 @@ Model Dictionary Pattern
 
 A database module uses `modelDictionary`. The stage order is fixed, and a stage with nothing to label is still written, empty, so every dictionary reads the same way.
 
-[Cut here. 105 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
+[Cut here. 103 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
 
 ## model.document.ts
 
@@ -3912,7 +3912,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 184 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 
@@ -5514,7 +5514,7 @@ Make A Key Once
 
 A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
-[Cut here. 48 more lines and 6 code samples at /llms/pages/cheatsheet/dev/backup.md]
+[Cut here. 53 more lines and 7 code samples at /llms/pages/cheatsheet/dev/backup.md]
 
 ## Console
 
@@ -5636,7 +5636,7 @@ What it means for you
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
 
-[Cut here. 156 more lines and 8 code samples at /llms/pages/cheatsheet/dev/docker.md]
+[Cut here. 157 more lines and 9 code samples at /llms/pages/cheatsheet/dev/docker.md]
 
 ## Documentation
 
@@ -5715,7 +5715,7 @@ Name
 
 What it does
 
-[Cut here. 121 more lines and 7 code samples at /llms/pages/cheatsheet/dev/k8s.md]
+[Cut here. 125 more lines and 9 code samples at /llms/pages/cheatsheet/dev/k8s.md]
 
 ## Migration
 

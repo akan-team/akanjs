@@ -4,6 +4,7 @@ import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresPool, PostgresWork } from "./driver/postgresPool";
 import { StatementProbe } from "./statementProbe";
 import type { TransactionContext } from "./types";
+import { UniqueKeys } from "./UniqueKeys";
 
 /** Sends a statement on a session's own connection, or refuses it once that connection is over. */
 export type PostgresSend = (text: string, params?: string[]) => Promise<Record<string, unknown>[]>;
@@ -59,7 +60,9 @@ export class PostgresTransaction {
       if (thrown.includes(error)) throw error;
       const failure = PostgresFailure.of(error, committedFrom > 0);
       if (PostgresFailure.isCut(error)) context.failure ??= failure;
-      throw failure;
+      context.closed = true;
+      //? postgres.js ends work that caught a refusal with the driver's error of it, whose `detail` quotes the value.
+      throw await UniqueKeys.told(failure);
     } finally {
       context.closed = true;
     }

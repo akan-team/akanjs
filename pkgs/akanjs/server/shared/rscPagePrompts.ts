@@ -4,6 +4,7 @@ import { isGuardRefusal, Logger, parseSearchParams } from "akanjs/common";
 import { AppScope, getRequestStore, RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import { RouteGuards } from "../../client/route/RouteGuards";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import type {
   PagePromptEntry,
   PagePromptRecord,
@@ -258,11 +259,11 @@ export class RscPagePrompts {
         message: `A query the screen makes refused the caller (${error.statusCode}).`,
       };
     const status = (error as { statusCode?: unknown } | null)?.statusCode;
-    if (status === 404)
+    if (status === 404 && !OutsideRefusal.is(error))
       return { ok: false, reason: "not-found", message: "A document the screen reads does not exist." };
     RscPagePrompts.logger.warn(
       `page prompt body threw: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
     );
-    return { ok: false, reason: "error", message: error instanceof Error ? error.message : String(error) };
+    return { ok: false, reason: "error", message: OutsideRefusal.messageOf(error) };
   }
 }

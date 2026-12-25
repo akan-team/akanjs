@@ -81,12 +81,12 @@ docker run -d --name myapp --restart unless-stopped -p 8282:8282 \
   -e JWT_SECRET="$(cat jwt-secret)" \
   registry.mydomain.com/myorg/myapp:latest
 
-curl http://localhost:8282/_akan/app/ready
+curl --retry 10 --retry-all-errors http://localhost:8282/_akan/app/ready
 ```
 
 Without Docker
 
-Any machine with Bun runs the same folder. Copy it there, install its packages once and start `main.js` inside it, since the data lands beside it in `sqlite/` and `local/`:
+Any machine with Bun runs the same folder. Copy it there, put a `jwt-secret` made as above beside it, install its packages once and start `main.js` inside it, since the data lands there in `sqlite/` and `local/`:
 
 **Terminal**
 
@@ -124,12 +124,24 @@ services:
       - myapp-local:/workspace/local
 volumes:
   myapp-sqlite:
+    name: myapp-sqlite
   myapp-local:
+    name: myapp-local
+```
+
+Start it with the `jwt-secret` made above. A container from the `docker run` above has the same name, so remove that one first. Its data stays: Compose warns that both volumes already exist, and the app comes back with its accounts.
+
+**Terminal**
+
+```bash
+docker stop myapp && docker rm myapp
+
+JWT_SECRET="$(cat jwt-secret)" docker compose up -d
 ```
 
 **`restart: unless-stopped`** brings the container back after a power cut or a reboot.
 
-**Two volumes** keep the SQLite files and the uploads when the container is replaced. Leave the second out and the database goes on naming files that are gone.
+**Two volumes** keep the SQLite files and the uploads when the container is replaced. Leave the second out and the database goes on naming files that are gone. Without `name:` Compose puts its folder's name in front, which makes two new, empty volumes.
 
 **Named volumes, not host folders.** A folder Docker makes belongs to root, and the server runs as uid 1000: it stops with `directoryNotWritable` until you `chown 1000:1000` the folder.
 

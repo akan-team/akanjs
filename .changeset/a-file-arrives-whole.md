@@ -4,9 +4,10 @@
 
 An uploaded file is stored whole or not at all, and an argument that is no file or no base64 is refused.
 
-- **Uploads to local disk.** A stream that breaks off no longer leaves a cut file under its key, or destroys the good file
-  that was there: the bytes are written to a `.uploading` folder beside the stored files and moved to the key once they are
-  all there. No listing shows that folder, and what a stopped server left in it for an hour goes with the next upload.
+- **Uploads to local disk.** A stream that breaks off, and a disk that fills up during `uploadDataFromLocal` or `copyData`,
+  no longer leave a cut file under the key, or destroy the good file that was there: the bytes are written to a `.uploading`
+  folder beside the stored files and moved to the key once they are all there. No listing shows that folder, and what a
+  stopped server left in it for an hour goes with the next upload.
   `uploadDataFromStream` of the framework's `StorageAdaptor` calls the new `uploadFail(error)`; before, only a log line
   knew. Give it one that marks the record as failed, as the file guide in the docs now does.
 - **`getDataList(prefix)`** answers the full address of each file, so `deleteData` deletes the file that was listed. It
@@ -24,7 +25,8 @@ An uploaded file is stored whole or not at all, and an argument that is no file 
 
 **If your workspace holds copies of `libs/util` and `libs/shared`:** only `libs/util` changed. Take over
 `srvkit/storageApi/blobStorageApi.ts` and `srvkit/storageApi/objectStorageApi.ts`. The first calls
-`BlobStorage.writeWhole`, so the copy needs this version of `akanjs`; an older copy goes on working, with the old faults.
+`BlobStorage.writeWhole` and `copyWhole`, so the copy needs this version of `akanjs`; an older copy goes on working, with
+the old faults.
 
 **If you store on MinIO** (`service: "minio"`): the two stream uploads named an object by its file name alone, so two uploads
 of one name overwrote each other, and nothing could be read by its path. They now store under `<app>/backend/<path>`, as
@@ -40,4 +42,5 @@ every other call and service does.
   with that same name.
 - If a bucket policy or a proxy opens only the top level of the bucket, open `<app>/backend/` too.
 
-API-compatible: `UploadFromStreamRequest` takes an optional `uploadFail`, and `BlobStorage.writeWhole` is new.
+API-compatible: `UploadFromStreamRequest` takes an optional `uploadFail`, and `BlobStorage.writeWhole` and
+`BlobStorage.copyWhole` are new.

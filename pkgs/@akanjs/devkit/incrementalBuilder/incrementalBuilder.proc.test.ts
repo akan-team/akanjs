@@ -909,6 +909,84 @@ process.send({ type: "build-batch-result", data: { generation, errors: {}, artif
     }
   }, 90_000);
 
+  test("a slice added after the first route build is in the server's copy of the client code, without a new builder", async () => {
+    const { root } = await tempApp();
+    const appDir = path.join(root, "apps/demo");
+    await writeText(
+      path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
+      `const { generation } = JSON.parse(process.argv[2]);
+process.once("disconnect", () => {});
+process.send({ type: "build-batch-result", data: { generation, errors: {}, artifact: {}, optimizedFonts: { css: "", files: [] } } });
+`,
+    );
+    const page = path.join(appDir, "page/_index.tsx");
+    const signal = path.join(appDir, "lib/memo/memo.signal.ts");
+    const slices = (...names: string[]) =>
+      `export const memo = { slice: { ${names.map((name) => `${name}: { args: [] }`).join(", ")} } };\n`;
+    for (const [file, source] of Object.entries({
+      "page/_index.tsx": pageRendering("<Card />", 'import { Card } from "../ui/Card";\n'),
+      "ui/Card.tsx": '"use client";\nexport const Card = () => "card";\n',
+      "lib/memo/memo.signal.ts": slices("inPublic"),
+      "lib/sig.ts": `import { memo } from "./memo/memo.signal";
+export const fetch = { ownSerializedSignal: { memo } };
+export const getSerializedSignal = () => fetch.ownSerializedSignal;
+export const getSerializedSignalOf = (name: string) => (name === "memo" ? { memo } : {});
+`,
+      "lib/useClient.ts": `import { getSerializedSignal } from "./sig" with { type: "macro" };
+export const sig = Object.freeze(getSerializedSignal());
+`,
+      "lib/st.ts": 'import { sig } from "./useClient";\nexport const st = Object.freeze({ sig });\n',
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { target: "ESNext", baseUrl: "../..", paths: { "@apps/*": ["./apps/*"] } },
+      }),
+      "env/env.client.ts": "export const env = {};\n",
+    }))
+      await writeText(path.join(appDir, file), source);
+    const messages: BuilderMessage[] = [];
+    const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
+      cwd: appDir,
+      env: {
+        ...process.env,
+        AKAN_WORKSPACE_ROOT: root,
+        AKAN_PUBLIC_APP_NAME: "demo",
+        AKAN_PUBLIC_REPO_NAME: "repo",
+        AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+        AKAN_PUBLIC_ENV: "local",
+        AKAN_WATCH: "0",
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+      serialization: "advanced",
+      ipc: (message: BuilderMessage) => {
+        messages.push(message);
+      },
+    });
+    const slicesBuilt = async (id: number) => {
+      const seeds = [path.join(appDir, ".akan/generated/root-layouts/__root_layout.tsx"), page];
+      proc.send({ type: "build-route", id, routeId: "/", seeds, knownEntries: [], generation: 0 } satisfies BuilderReq);
+      const answer = () => messages.find((message) => message.type === "build-route-res" && message.id === id);
+      await until(proc, `the answer to route build ${id}`, () => answer() !== undefined);
+      const res = answer();
+      if (res?.type !== "build-route-res" || !res.ok)
+        throw new Error(`route build ${id} failed: ${JSON.stringify(res)}`);
+      const rows = Object.values(res.data.ssrManifestDelta).flatMap((byName) => Object.values(byName));
+      const bundle = readFileSync(rows.find((row) => row.name === "Card")?.id ?? "", "utf8");
+      return ["inPublic", "inMine", "inTeam"].filter((name) => new RegExp(`\\b${name}\\b`).test(bundle));
+    };
+    try {
+      await until(proc, "builder-ready", () => messages.some((message) => message.type === "builder-ready"));
+      expect(await slicesBuilt(1)).toEqual(["inPublic"]);
+
+      await writeText(signal, slices("inPublic", "inMine"));
+      expect(await slicesBuilt(2)).toEqual(["inPublic", "inMine"]);
+
+      await writeText(signal, slices("inPublic", "inTeam"));
+      expect(await slicesBuilt(3)).toEqual(["inPublic", "inTeam"]);
+    } finally {
+      proc.kill();
+      await proc.exited;
+    }
+  }, 90_000);
+
   test("a page saved while the boot build runs is built once the builder watches", async () => {
     const { root } = await tempApp();
     const appDir = path.join(root, "apps/demo");

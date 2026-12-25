@@ -895,6 +895,15 @@ export const errorCodes: ErrorCodeData = {
       file: "base/akanError.ts",
     },
     {
+      codes: ["requestFailed"],
+      byStatus: false,
+      statusCode: null,
+      error: "RestRequestError",
+      forwarded: false,
+      wire: true,
+      file: "common/restRequestError.ts",
+    },
+    {
       codes: ["requestFailed", "socketClosed", "socketInUse", "unexpectedReply"],
       byStatus: false,
       statusCode: 500,
@@ -907,10 +916,10 @@ export const errorCodes: ErrorCodeData = {
       codes: ["requestFailed"],
       byStatus: false,
       statusCode: 502,
-      error: "RestRequestError",
+      error: "AkanError",
       forwarded: false,
       wire: true,
-      file: "common/restRequestError.ts",
+      file: "base/akanError.ts",
     },
     {
       codes: ["requiredArgument", "streamNotReplayable"],

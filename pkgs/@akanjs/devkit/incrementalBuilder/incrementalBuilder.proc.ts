@@ -31,6 +31,7 @@ import { BuilderWatch } from "./builderWatch";
 import type { BatchJob, DiscoveryJob } from "./builderWorkQueue";
 import { CsrRegistry } from "./csrRegistry";
 import { PendingMetadata } from "./pendingMetadata";
+import { RouteSignals } from "./routeSignals";
 import { SsrRegistry } from "./ssrRegistry";
 
 class IncrementalBuilder {
@@ -52,12 +53,14 @@ class IncrementalBuilder {
   readonly #dictionaryGraph = new Map<string, readonly ClientModuleImport[]>();
   #bootRoutes: BootRouteBuild | null;
   readonly #metadata = new PendingMetadata();
+  readonly #signals: RouteSignals;
   readonly #lanes: BuilderLanes;
   readonly #csr: CsrRegistry;
   readonly #ssr: SsrRegistry;
   readonly #watcher: BuilderWatch;
-  constructor(options: IncrementalBuilderOptions) {
+  constructor(options: IncrementalBuilderOptions & { signals: RouteSignals }) {
     this.#app = options.app;
+    this.#signals = options.signals;
     this.#artifact = options.artifact;
     this.#watch = options.watch;
     this.#optimizedFonts = options.optimizedFonts;
@@ -180,6 +183,7 @@ class IncrementalBuilder {
       discovery: this.#discovery,
       browser: "registry",
       buildTarget: this.#target,
+      ssrPlugins: await this.#signals.plugins(),
     }).build();
   }
 
@@ -439,12 +443,13 @@ class IncrementalBuilder {
     const bootRunner = new BuildBatchRunner({ workspaceRoot, cwd: app.cwdPath });
     const initialGeneration = BuilderBoot.initialGeneration();
     const baseline = watch ? await BuilderBoot.baselineOf(app) : undefined;
+    const signals = new RouteSignals(app);
     //? Not in a builder that takes over from another: the backend still holds the routes that one built.
     const bootRoutes = initialGeneration === 0 ? new BootRouteBuild(app) : null;
     try {
       const deps = await BuilderBoot.buildBootDeps(app, bootRunner, bootRoutes);
       BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
-      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, bootRoutes, ...deps });
+      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, bootRoutes, signals, ...deps });
     } catch (err) {
       if (!watch) throw err;
       const recovered = await BuilderBoot.recoverBoot(
@@ -453,7 +458,7 @@ class IncrementalBuilder {
         logger,
         bootRunner,
         { initialGeneration, baseline },
-        (options) => new IncrementalBuilder(options),
+        (options) => new IncrementalBuilder({ ...options, signals }),
       );
       builder = recovered.builder;
       recoveredFiles = recovered.changedFiles;

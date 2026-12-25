@@ -5,9 +5,11 @@
 
 `persist(...)` state is what its name says: a value is still there at the next visit, and is one value for every open
 tab. Its key held a mark of the tab, so each new tab started at the default and left a key behind for good. A tab open
-across the upgrade keeps its own value; a new one takes the value the earlier tabs kept when they all kept the same,
-else the default, and their keys are removed. A value that belongs to one person now meets the next person to sign in on
-that browser: clear it at sign-out, or keep it on the server.
+across the upgrade keeps its own value when it is reloaded, also where a newer tab shows another; the next change in any
+tab is every tab's. A new tab takes the value the earlier tabs kept when they all kept the same, else the default. The
+old key of a tab goes once that tab has loaded and its value is shared. Keys of tabs that never come back stay in
+`localStorage` until the site's data is cleared, and no new ones are added. A value that belongs to one person now meets
+the next person to sign in on that browser: clear it at sign-out, or keep it on the server.
 
 A list ends on the view asked for last. `setQueryArgsOf…`, `setPageOf…`, `setLimitOf…`, `setSortOf…` and `refresh…` moved
 on from what the list showed, not from what had just been asked for: a filter typed and cleared before its answer stayed

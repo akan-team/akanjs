@@ -10,9 +10,15 @@ workspace commit is missing here, or folded into a rewritten branch. A first pus
 the same files is refused too. `--overwrite <commit>` puts the workspace's version in their place, and takes only the
 subspace's newest commit, so nothing that arrived since is dropped unseen.
 
+Once the customer has committed, a push needs the workspace's history back to the last push. A shallow checkout that
+lacks it is refused and told how to get it: `git fetch --unshallow`, or `fetch-depth: 0` for `actions/checkout`.
+
 `akan subspace pull` brings pictures, renames, deletions and file names in any script, applies each commit once, and
 applies the rest when some files conflict; it exits 1 while there is a conflict to settle, and names the files it leaves
 alone. `akan subspace diff` shows the content of such files as well.
+
+A push no longer uses the system's `tar`. On Windows it keeps file names outside ASCII, which arrived garbled, the line
+ends of a file stored with CRLF, and the executable bit. A file with git's `export-subst` attribute ships as it is stored.
 
 In the full-screen view of `akan start`, `r` no longer makes the session lose the app, and "errors only" shows the errors
 the app itself logs. An interrupted `akan preview` stops the dev server it started. `akan start` says when another server

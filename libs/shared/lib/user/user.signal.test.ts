@@ -963,15 +963,13 @@ describe("Signup Token", () => {
     await expect(fetch.activateUser(opened.userId, resumed.signupToken)).rejects.toThrow();
   });
 
-  //? An SSR page can read neither cookie, so it sends the token argument empty and the browser's cookie carries the draft.
-  it("purges a draft a day after its last token ended, and no other row an operator or a member has", async () => {
-    const { userModel } = getLiveService<srv.UserService>("user");
+  it("purges a draft nothing was entered in, a day after its last token ended", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
     const summaryService = getLiveService<srv.SummaryService>("summary");
     const adminAgent = await adminAgentOnce();
-    const abandoned = await fetch.generatePrepareUser(null);
-    const resumed = await fetch.generatePrepareUser(null);
-    const removed = await fetch.generatePrepareUser(null);
-    await adminAgent.fetch.removeUser(removed.userId);
+    const abandoned = await userService.openSignup();
+    const resumed = await userService.openSignup();
     const made = await adminAgent.fetch.createUser({ nickname: "invited", images: [] });
     const member = await userSpec.getUserAgentWithPassword();
     const isStored = async (id: string) => !!(await userModel.User.findById(id, { id: true }, { withRemoved: true }));
@@ -989,7 +987,7 @@ describe("Signup Token", () => {
       const [drafts, counted] = await draftNumOf();
       setSystemTime(start.add(49, "hour").toDate());
       await runInternal("user", "purgeEndedSignups");
-      for (const id of [abandoned.userId, removed.userId]) expect(await isStored(id)).toBe(false);
+      expect(await isStored(abandoned.userId)).toBe(false);
       for (const id of [resumed.userId, made.id, member.user.id]) expect(await isStored(id)).toBe(true);
       const { signupEndsAt } = (await userModel.User.pickById(member.user.id, { signupEndsAt: true })) as {
         signupEndsAt?: unknown;
@@ -998,11 +996,83 @@ describe("Signup Token", () => {
       const [draftsLeft, countedLeft] = await draftNumOf();
       expect(drafts - draftsLeft).toBeGreaterThan(0);
       expect(counted - countedLeft).toBe(drafts - draftsLeft);
+      setSystemTime(start.add(72, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      expect(await isStored(resumed.userId)).toBe(false);
     } finally {
       setSystemTime();
     }
   });
 
+  it("purges no draft somebody entered anything in, so an administrator can still open it", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const adminAgent = await adminAgentOnce();
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    const phoneOf = () =>
+      `010-${String(Math.floor(Math.random() * 1e8))
+        .padStart(8, "0")
+        .replace(/(.{4})/, "$1-")}`;
+    const waiting = await userService.openSignup();
+    await fetch.setAccountIdInPrepareUser(waiting.userId, accountId, waiting.signupToken);
+    await fetch.setPasswordInPrepareUser(waiting.userId, accountId, password, waiting.signupToken);
+    await expect(fetch.activateUser(waiting.userId, waiting.signupToken)).rejects.toThrow(/signupNotVerified/);
+    const steps: Record<string, (draft: cnst.SignupTicket) => Promise<unknown>> = {
+      policies: async (draft) =>
+        await fetch.setAgreePoliciesOfPrepareUser(draft.userId, ["privacy"], draft.signupToken),
+      nickname: async (draft) => await fetch.setNicknameOfPrepareUser(draft.userId, "waiting", draft.signupToken),
+      name: async (draft) => await fetch.setNameOfPrepareUser(draft.userId, "Ann Lee", draft.signupToken),
+      address: async (draft) =>
+        await fetch.setAccountIdInPrepareUser(draft.userId, userSpec.testEmail(), draft.signupToken),
+      phone: async (draft) => await userModel.setPhoneInPrepareUser(draft.userId, phoneOf()),
+      provider: async (draft) => await userModel.setSsoInPrepareUser(draft.userId, `github:${draft.userId}`, "github"),
+      wallet: async (draft) => await userModel.User.updateOne({ id: draft.userId }, { verifies: ["wallet"] }),
+    };
+    const drafts = new Map([["password", waiting.userId]]);
+    for (const [step, take] of Object.entries(steps)) {
+      const draft = await userService.openSignup();
+      await Bun.sleep(2);
+      await take(draft);
+      drafts.set(step, draft.userId);
+    }
+    //? The address lands in the request that opens the draft, so within the millisecond the row is made in.
+    const atOnce = await fetch.generatePrepareUserWithAccountId(userSpec.testEmail(), false);
+    const { createdAt } = await userModel.getUser(atOnce.userId);
+    await userModel.User.updateOne({ id: atOnce.userId }, { updatedAt: createdAt }, { touch: false });
+    expect((await userModel.getUser(atOnce.userId)).updatedAt.valueOf()).toBe(createdAt.valueOf());
+    drafts.set("address at once", atOnce.userId);
+    const start = dayjs();
+    try {
+      setSystemTime(start.add(30, "day").toDate());
+      await runInternal("user", "purgeEndedSignups");
+    } finally {
+      setSystemTime();
+    }
+    const kept: string[] = [];
+    for (const [step, id] of drafts) if (await userModel.findPrepareUser(id)) kept.push(step);
+    expect(kept).toEqual([...drafts.keys()]);
+    expect((await adminAgent.fetch.activateUserByAdmin(waiting.userId)).status).toBe("active");
+    expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
+  });
+
+  it("lets another sign-up take the address and the number an ended draft holds", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const [accountId, phone] = [userSpec.testEmail(), userSpec.testPhones[5] ?? ""];
+    const ended = await userService.openSignup();
+    await fetch.setAccountIdInPrepareUser(ended.userId, accountId, ended.signupToken);
+    await fetch.setPhoneInPrepareUser(ended.userId, phone, "dummy", ended.signupToken);
+    const next = await fetch.generatePrepareUserWithAccountId(accountId, true);
+    await fetch.verifyEmailInPrepareUser(next.userId, userSpec.testEmailCode, next.signupToken);
+    await fetch.setPhoneInPrepareUser(next.userId, phone, "dummy", next.signupToken);
+    await fetch.verifyPhoneInPrepareUser(next.userId, phone, userSpec.testPhoneCode, next.signupToken);
+    await fetch.activateUser(next.userId, next.signupToken);
+    expect(await userModel.findIdByAccountId(accountId, ["active"])).toBe(next.userId);
+    expect(await userModel.findIdByPhone(phone, ["active"])).toBe(next.userId);
+  });
+
+  //? An SSR page can read neither cookie, so it sends the token argument empty and the browser's cookie carries the draft.
   it("hands the token over as an HttpOnly cookie, takes it in place of an empty argument and expires it at activation", async () => {
     const post = (path: string, body: object, cookie?: string) =>
       globalThis.fetch(`http://localhost:${process.env.PORT}${getApiPrefix()}/user/${path}`, {
