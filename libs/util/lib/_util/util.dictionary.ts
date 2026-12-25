@@ -14,6 +14,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
     set: ["Set", "설정"],
     print: ["Print", "인쇄"],
     openInNewTab: ["Open in new tab", "새 탭에서 열기"],
+    openInNewWindow: ["Open in new window", "새 창에서 열기"],
     copyLink: ["Copy link", "링크 복사"],
     linkCopied: ["Link copied. Share it wherever you want!", "링크 복사 완료! 원하는 곳에 공유해보세요!"],
     uploadImageClick: ["Choose image", "이미지 선택"],
