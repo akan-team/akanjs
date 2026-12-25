@@ -51,11 +51,10 @@ class PageScriptsRun {
     try {
       await view.navigate(new URL(page, this.#origin).href);
       const fetched = await PageScriptsRun.#fetchedBy(view);
-      const scripts = new PageScripts(this.#lists, await view.evaluate<string>("location.pathname"));
-      const vendors = JSON.parse(
-        await view.evaluate<string>(`document.querySelector("script[type=importmap]")?.textContent ?? "{}"`),
-      ) as { imports?: Record<string, string> };
-      for (const script of scripts.first) await this.#readImports(script, vendors.imports ?? {});
+      const pathname = await view.evaluate<string>("location.pathname");
+      const scripts = new PageScripts(this.#lists, pathname);
+      const vendors = await this.#vendorsOf(pathname);
+      for (const script of scripts.first) await this.#readImports(script, vendors);
       const found = scripts.held(fetched, this.#imports);
       console.info(
         `[page-scripts] ${page} (${scripts.route}): fetched ${fetched.length} client scripts; ${scripts.first.size} load first${this.#sizeOf(scripts.first)}, ${found.opened.length} opened by itself${this.#sizeOf(found.opened)}`,
@@ -86,6 +85,16 @@ class PageScriptsRun {
       if (performance.now() - from > PageScriptsRun.#mostMs) throw new Error("the page never stopped fetching scripts");
       known = scripts;
     }
+  }
+
+  //? From the HTML as it is served: the page takes the import map out of its document once it runs.
+  async #vendorsOf(pathname: string): Promise<Record<string, string>> {
+    const html = await fetch(new URL(pathname, this.#origin), { headers: { Accept: "text/html" } }).then(
+      async (res) => await res.text(),
+    );
+    const [, map] = /<script\b[^>]*type="importmap"[^>]*>([^<]*)</.exec(html) ?? [];
+    if (!map) throw new Error(`${pathname} names no import map`);
+    return (JSON.parse(map) as { imports: Record<string, string> }).imports;
   }
 
   async #readImports(script: string, vendors: Record<string, string>) {

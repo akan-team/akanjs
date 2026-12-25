@@ -35,5 +35,9 @@
     "/:lang/wishlists": 221,
     "/:lang/wishlists/camera": 218,
     "/:lang/wishlists/collection": 219
+  },
+  "routeOpenedJsBrotliKB": {
+    "/:lang/memo": 11,
+    "/:lang/memo/:memoId": 10
   }
 }
