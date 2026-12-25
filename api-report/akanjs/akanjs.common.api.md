@@ -623,6 +623,7 @@ export declare class McpOAuthClient {
     static discover(reader: McpOAuthReader, mcpUrl: string, challenge?: null | string): Promise<McpOAuthDiscovery>;
     static resourceUrls(mcpUrl: string, challenge?: null | string): string[];
     static serverUrls(issuer: string): string[];
+    static isAnswerOf(server: Pick<McpOAuthMetadata, "issuer" | "sendsIss">, iss: null | string | undefined): boolean;
     static registrationBody(registration: McpOAuthRegistration): Record<string, unknown>;
     static authorizeUrl(server: Pick<McpOAuthMetadata, "authorizationEndpoint" | "resource">, request: McpOAuthAuthorization): string;
     static pkce(): Promise<{
@@ -652,6 +653,7 @@ export interface McpOAuthMetadata {
     resourceScopes: string[];
     scopesSupported: string[];
     tokenAuthMethods: string[];
+    sendsIss?: boolean;
 }
 
 export interface McpOAuthReader {

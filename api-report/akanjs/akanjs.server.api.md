@@ -1246,7 +1246,8 @@ export declare class OAuthClientIdMetadata {
     static isDocumentUrl(clientId: string): boolean;
     static isFetchable(url: URL): boolean;
     static resolvesPublicly(hostname: string, resolve?: OAuthAddressLookup): Promise<boolean>;
-    static fetch(clientId: string, { fetchImpl, resolve, ...policy }?: OAuthClientIdMetadataFetchOptions): Promise<OAuthClientIdMetadataResult | null>;
+    static fetch(clientId: string, options?: OAuthClientIdMetadataFetchOptions): Promise<OAuthClientIdMetadataResult | null>;
+    static read(clientId: string, { fetchImpl, resolve, ...policy }?: OAuthClientIdMetadataFetchOptions): Promise<OAuthClientIdMetadataRead>;
     static validate(clientId: string, json: unknown, policy?: OAuthRedirectPolicy): OAuthClientRecord | null;
 }
 
@@ -1254,6 +1255,13 @@ export interface OAuthClientIdMetadataFetchOptions extends OAuthRedirectPolicy {
     fetchImpl?: OAuthDocumentFetch;
     resolve?: OAuthAddressLookup | false;
 }
+
+export type OAuthClientIdMetadataRead = ({
+    ok: true;
+} & OAuthClientIdMetadataResult) | {
+    ok: false;
+    reason: "refused" | "unreachable";
+};
 
 export interface OAuthClientIdMetadataResult {
     client: OAuthClientRecord;
@@ -1471,6 +1479,7 @@ export interface RemoteAuthServer {
     revocationEndpoint?: string;
     resource: string;
     secretPost: boolean;
+    sendsIss?: boolean;
 }
 
 export interface RemoteClient {
@@ -1478,23 +1487,26 @@ export interface RemoteClient {
     clientSecret?: string;
 }
 
-export declare class RemoteError extends AkanError<RemoteErrorCode, {
-    challenge?: string;
-    status?: number;
-}> {
-    constructor(code: RemoteErrorCode, message: string, data?: {
-        challenge?: string;
-        status?: number;
-    });
+export declare class RemoteError extends AkanError<RemoteErrorCode, RemoteErrorData> {
+    constructor(code: RemoteErrorCode, message: string, data?: RemoteErrorData);
 }
 
 export type RemoteErrorCode = "remoteOAuth" | "remoteProtocol" | "remoteTooLarge" | "remoteUnauthorized" | "remoteUnavailable" | "remoteUrlRejected";
 
+export interface RemoteErrorData {
+    challenge?: string;
+    status?: number;
+    unsent?: boolean;
+    oauthError?: string;
+}
+
 export declare class RemoteFetch {
     static readonly timeoutMs = 30000;
+    static readonly callTimeoutMs = 120000;
     static readonly maxBytes: number;
     constructor(options?: RemoteFetchOptions);
     get allowsPrivate(): boolean;
+    get callTimeoutMs(): number;
     parse(input: URL | string): URL;
     send(input: URL | string, request?: RemoteRequest): Promise<RemoteResponse>;
     json(input: URL | string, request?: RemoteRequest): Promise<{
@@ -1512,6 +1524,7 @@ export interface RemoteFetchOptions {
         };
     }) => Promise<Response>;
     timeoutMs?: number;
+    callTimeoutMs?: number;
     maxBytes?: number;
 }
 
@@ -1541,6 +1554,8 @@ export interface RemoteMcpCallResult {
 export interface RemoteMcpContent {
     type?: string;
     text?: string;
+    data?: string;
+    mimeType?: string;
     resource?: {
         uri?: string;
         mimeType?: string;
@@ -1603,6 +1618,7 @@ export interface RemoteRequest {
     headers?: Record<string, string>;
     body?: string;
     signal?: AbortSignal;
+    timeoutMs?: number;
     maxBytes?: number;
 }
 
@@ -1620,6 +1636,7 @@ export interface RemoteScreen {
 export declare class RemoteSource implements AgentLoopRemote {
     static readonly disconnected = "remoteDisconnected";
     static readonly viewBytes: number;
+    static readonly maxPictures = 4;
     readonly name: string;
     readonly description: string;
     constructor(props: RemoteSourceProps);

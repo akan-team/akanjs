@@ -144,13 +144,13 @@ Options
 
 - search ({ listed, limit?, keywords? }, default off): The root lists only `listed` plus `findTools`, whose finds join that caller's listing, and `readTool`, which runs a query by name. `keywords` adds words, Korean included.
 
-- rateLimit ({ calls?, windowMs?, concurrent? } | false, default 120 calls / 60s, 8 in flight, AKAN_MCP_RATE_LIMIT, AKAN_MCP_CONCURRENT): Per-caller budget for `tools/call`, `resources/read` and `prompts/get`, counted per process.
+- rateLimit ({ calls?, windowMs?, concurrent? } | false, default 120 calls / 60s, 8 in flight, AKAN_MCP_RATE_LIMIT, AKAN_MCP_CONCURRENT): Per-caller budget for `tools/call`, `resources/read` and `prompts/get`, counted per process. A client that hangs up frees its place; one caller's handlers still running may number four times `concurrent`.
 
 - promptBudget (number, default 60000, AKAN_MCP_PROMPT_BUDGET): Characters of screen data one page prompt may attach before its lists are cut.
 
 - apps (boolean, default true, AKAN_MCP_APPS): Publish each `.app()` as a read-only tool, drawn by its own view in a client that renders MCP Apps, and each `.prompt()` as a text tool beside its prompt. `false` publishes no page tools, and prompts stay prompts. With `web: { csr: false }` an app's tool has no view.
 
-- modern (boolean, default true unless a page has an app, AKAN_MCP_MODERN): Offer the `2026-07-28` revision; withheld while a page may declare an `.app()`, until the RSC worker lists none, as claude.ai draws a view only after `initialize`.
+- modern (boolean, default true without apps or search, AKAN_MCP_MODERN): Offer the `2026-07-28` revision. Withheld while a page may declare an `.app()`, as claude.ai draws a view only after `initialize`, and under `search`, as the revision forbids a listing that grows.
 
 - auth ({ authorizationServers?, scopes?, resource?, resolve?, verify? }, default {}, AKAN_MCP_AUTH_SERVERS, AKAN_MCP_SCOPES, AKAN_MCP_RESOURCE): The OAuth resource-server identity; naming an authorization server makes a token mandatory. `resolve(req)` names the resource and authorization servers per host, for a server answering one host per tenant.
 

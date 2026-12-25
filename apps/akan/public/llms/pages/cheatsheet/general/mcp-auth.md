@@ -108,9 +108,9 @@ Route
 
 - /oauth/consent: The consent page from `libs/shared/page/oauth/consent`, served once the app syncs it.
 
-- /oauth/token: Exchanges an authorization code or a refresh token for a new token pair.
+- /oauth/token: Exchanges an authorization code or a refresh token for new tokens.
 
-- /oauth/register: RFC 7591 dynamic registration, on by default; Claude Code and claude.ai register here.
+- /oauth/register: RFC 7591 dynamic registration, on by default, for clients without a metadata document.
 
 - /oauth/revoke: RFC 7009: the client hands a token back and the whole grant closes.
 
@@ -168,7 +168,7 @@ Without a token, `/mcp` answers 401 and points the client at its metadata. With 
 
 **No `aud`, no entry.** Once an issuer is named it mints tokens for its other resources too, so a token with no audience is the confused-deputy case RFC 8707 exists for. A token issued for another resource is refused as well.
 
-**An hour, then rotate.** The access token lives `accessTokenSeconds`, an hour by default. The refresh token rotates on every use and lasts thirty days.
+**An hour, then rotate.** The access token lives `accessTokenSeconds`, an hour by default. The refresh token rotates on every use and lasts thirty days. A client whose `grant_types` leave `refresh_token` out gets none.
 
 **`JWT_SECRET` is required outside `local`.** Set it, or `security.jwtSecret`, in every deployment. Without either, the secret would be derived from the app name, the environment and the repo name, three strings anyone can read off a URL, and every token on this page would be forgeable, admin sessions included.
 
@@ -180,15 +180,17 @@ Source, in the order tried
 
 - static: Listed by you in `oauth.clients`; a `clientSecret` makes it confidential.
 
-- dynamic: Registered itself at `/oauth/register` (RFC 7591), as Claude Code and claude.ai do.
+- dynamic: Registered itself at `/oauth/register` (RFC 7591).
 
-- metadataDocument: Its `client_id` is an HTTPS URL that hosts its own registration.
+- metadataDocument: Its `client_id` is an HTTPS URL that hosts its own registration, as Claude Code and claude.ai do.
 
 **Secrets are hashed.** A static `clientSecret` is plaintext in configuration and hashed before the server holds it. Omit it for a public client.
 
 **Registration is open, but bounded.** Anyone may register, 20 times an hour per address, and a registration ends 90 days after its last token.
 
 **The server cannot be aimed inward.** A metadata document's host is resolved before the fetch, and one pointing into a private range is refused.
+
+**An unreachable document cuts nobody off.** People already connected go on for up to 30 days with the copy last read. A new sign-in waits until it can be read again.
 
 Redirect URI rules
 

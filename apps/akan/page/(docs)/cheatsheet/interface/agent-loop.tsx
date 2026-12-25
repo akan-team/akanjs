@@ -388,6 +388,13 @@ export default page()
           ko: "run 하나는 원격 서버를 네 개까지 열고, 서버마다 툴 120개까지 받습니다. `name`은 `[a-z][A-Za-z0-9]{0,15}`이며 툴 이름 앞에 `<name>.<tool>`로 붙습니다.",
         }),
       },
+      {
+        lead: l.trans({ en: "A call may take two minutes.", ko: "호출 하나는 2분까지입니다." }),
+        body: l.trans({
+          en: "`remote: { callTimeoutMs }` in the server env changes it. A write that got no answer tells the model that it may have been made.",
+          ko: "서버 env의 `remote: { callTimeoutMs }`로 바꿉니다. 응답을 받지 못한 쓰기는 이미 실행됐을 수 있다고 모델에 알립니다.",
+        }),
+      },
     ];
 
     const clientNotes: Note[] = [
