@@ -169,6 +169,61 @@ const serveLazyPage = (pathname: string, failure: () => unknown) => {
   ]);
 };
 
+describe("rscClient lazy chunk that is gone from a page with something typed on it", () => {
+  const asked: { reload: () => void; isUnsure: boolean }[] = [];
+  let answer = true;
+  beforeEach(() => {
+    answer = true;
+    globalThis.__AKAN_ASK_RELOAD__ = (reload, isUnsure) => {
+      if (reload) asked.push({ reload, isUnsure });
+      return answer;
+    };
+    restorers.push(() => {
+      globalThis.__AKAN_ASK_RELOAD__ = undefined;
+      asked.splice(0);
+    });
+  });
+
+  test("the page stays and asks; the reload counts only once the person presses", async () => {
+    const gone = chunkUrl("typed-a1");
+    probeAnswers.set(gone, 404);
+    await navigate("/typed");
+    await rejectImport(chromiumGone(gone));
+    expect(asked.map(({ isUnsure }) => isUnsure)).toEqual([false]);
+    expect([reloadedAt, reloadedKeys()]).toEqual([[], []]);
+
+    act(() => asked[0]?.reload());
+    expect([reloadedAt, reloadedKeys().length]).toEqual([[`${origin}/typed`], 1]);
+  });
+
+  test("with nothing typed it reloads by itself, as ever", async () => {
+    answer = false;
+    const gone = chunkUrl("untyped-a1");
+    probeAnswers.set(gone, 404);
+    await navigate("/untyped");
+    await rejectImport(chromiumGone(gone));
+    expect([asked.length, reloadedAt]).toEqual([1, [`${origin}/untyped`]]);
+  });
+
+  test("a document a reload loaded asks whatever is typed, and never loads itself again", async () => {
+    const [first, second] = [chunkUrl("again-a1"), chunkUrl("again-b1")];
+    for (const url of [first, second]) probeAnswers.set(url, 404);
+    const entries = spyOn(performance, "getEntriesByType").mockImplementation(
+      (type) => (type === "navigation" ? [{ type: "reload" }] : []) as unknown as PerformanceEntryList,
+    );
+    restorers.push(() => entries.mockRestore());
+    await navigate("/home");
+    answer = false;
+    await rejectImport(chromiumGone(first));
+    expect([asked.map(({ isUnsure }) => isUnsure), reloadedAt]).toEqual([[true], []]);
+
+    answer = true;
+    await rejectImport(chromiumGone(second));
+    act(() => asked[1]?.reload());
+    expect(reloadedAt).toEqual([`${origin}/home`]);
+  });
+});
+
 describe("rscClient lazy chunk the server no longer serves", () => {
   test("a 404 for it reloads the page the tab shows, the document's own included, once per chunk", async () => {
     const gone = chunkUrl("gone-a1");

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { lostChunkOf, servedAgain, statusOf } from "../client/goneChunk";
+import { asksReload, awaitPart } from "../client/pageNotices";
 import type { LazyCode, LazyFailure } from "./lazyCode";
 import { isTakenByApp } from "./partBoundary";
 import { ServedPlaces } from "./servedPlaces";
@@ -34,7 +35,7 @@ const Waiting = ({ loaded }: { loaded: Promise<void> }) => {
 /** What draws one lazy piece. One whose files were lost keeps its place, and is drawn there once they are in. */
 export class LazyPart {
   readonly code: LazyCode<PartModule>;
-  readonly fallback: () => React.ReactNode;
+  missing: () => React.ReactNode;
   readonly Part: React.LazyExoticComponent<React.ComponentType<PartProps>>;
   /** None in a CSR bundle, which has no HTML of the server's to hydrate. */
   readonly served: ServedPlaces | null;
@@ -43,11 +44,22 @@ export class LazyPart {
 
   constructor(code: LazyCode<PartModule>, fallback: () => React.ReactNode) {
     this.code = code;
-    this.fallback = fallback;
+    this.missing = fallback;
     this.served = process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? null : new ServedPlaces(code);
     const place = { default: this.#Place };
-    this.Part = React.lazy(() => code.read(typeof window === "undefined" ? undefined : place));
+    this.Part = React.lazy(() => {
+      if (typeof window === "undefined") return code.read();
+      const reading = code.read(place);
+      awaitPart(this);
+      return reading;
+    });
   }
+
+  get isAwaited(): boolean {
+    return this.#told !== "gone" && this.code.isAwaited(this.served?.idleListeners ?? 0);
+  }
+
+  redraw = (): void => this.code.tell();
 
   readonly #Place = (shown: PartProps): React.ReactElement =>
     React.createElement(spot(), { part: this, shown, isHydrating: useHydrating() });
@@ -63,12 +75,15 @@ export class LazyPart {
       const isGone = (await statusOf(url)) === 404;
       if (!this.#told || (isGone && this.#told === "lost")) {
         this.#told = isGone ? "gone" : "lost";
-        LazyPart.tell(error);
+        const said = Object.assign(error as Error, isGone && { isGone });
+        if (isGone) globalThis.__AKAN_PART_NOTICES__?.gone?.(this, said);
+        LazyPart.tell(said);
       }
       if (!(await servedAgain(() => (this.code.isWanted(this.served?.idleListeners ?? 0) ? [url] : []), turn, isGone)))
         break;
       await this.code.preload();
     }
+    if (this.#told === "gone" && this.code.module) asksReload(null);
     this.#isPursued = false;
   }
 
@@ -109,10 +124,11 @@ const makeSpot = () =>
       if (failure) {
         if (!lostChunkOf(failure.error) || isTakenByApp(this)) throw failure.error;
         void part.pursue();
+        awaitPart(part);
       }
       if (process.env.AKAN_PUBLIC_RENDER_ENV !== "csr" && isHydrating && part.served)
         return React.createElement(Waiting, { loaded: part.served.loadedIn(this) });
-      return React.createElement(part.fallback);
+      return React.createElement(part.missing);
     }
   };
 let made: ReturnType<typeof makeSpot> | undefined;

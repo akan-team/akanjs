@@ -1,5 +1,6 @@
 import { isFailedScript, namedChunkOf, statusOf } from "../../client/goneChunk";
 import { isNativeShell } from "../../client/nativeShell";
+import { asksReload } from "../../client/pageNotices";
 import { pageStorage } from "../../common/pageStorage";
 
 /** A new document for a chat whose code this one can no longer load; the chat that was asked for opens there. */
@@ -17,16 +18,20 @@ export class ChatReload {
     return true;
   }
 
-  /** `false` where a new document would not help, or could not tell that it is one. */
+  /** `false` where a new document would not help, or could not tell that it is one; what was typed is asked about. */
   static async start(error: unknown): Promise<boolean> {
     //? A shell's scripts lie beside its page, so none it cannot load comes back with a reload (`AppRestart`).
     if (isNativeShell() || !isFailedScript(error) || !(await ChatReload.#helps(error.message))) return false;
+    return asksReload(() => void ChatReload.#reload(true)) || ChatReload.#reload();
+  }
+
+  static #reload(isWished = false): boolean {
     try {
       pageStorage("sessionStorage")?.setItem(ChatReload.#key, "1");
     } catch {}
-    if (!pageStorage("sessionStorage")?.getItem(ChatReload.#key)) return false;
-    window.location.reload();
-    return true;
+    const isKept = !!pageStorage("sessionStorage")?.getItem(ChatReload.#key);
+    if (isKept || isWished) window.location.reload();
+    return isKept;
   }
 
   //? The page's own listener reports it, and loads a document for a script a deploy took.

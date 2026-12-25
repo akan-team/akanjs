@@ -31,6 +31,11 @@ export class LazyCode<Module> {
     return this.#failure;
   }
 
+  /** The same, or a render that hangs on a fetch and has not come to listen. */
+  isAwaited(besides: number): boolean {
+    return this.isWanted(besides) || (!this.#loaded && !!this.#loading);
+  }
+
   /** Whether more than so many listeners still wait for it. */
   isWanted(besides: number): boolean {
     return !this.#loaded && this.#listeners.size > besides;
@@ -39,6 +44,11 @@ export class LazyCode<Module> {
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  };
+
+  /** Has whoever draws the piece look at it anew. */
+  tell = (): void => {
+    for (const listener of this.#listeners) listener();
   };
 
   //? A failure is told where the piece is drawn, which fetches it again.
@@ -65,20 +75,16 @@ export class LazyCode<Module> {
     this.#loading ??= this.#fetch().then(
       (module) => {
         this.#loaded = { module };
-        this.#tell();
+        this.tell();
         return module;
       },
       (error: unknown) => {
         this.#loading = null;
         this.#failure = { error, at: Date.now() };
-        this.#tell();
+        this.tell();
         throw error;
       },
     );
     return this.#loading;
-  }
-
-  #tell(): void {
-    for (const listener of this.#listeners) listener();
   }
 }

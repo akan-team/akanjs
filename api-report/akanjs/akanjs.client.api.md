@@ -442,6 +442,7 @@ export interface LayoutModule {
     theme?: string;
     reconnect?: boolean;
     wsConnect?: boolean;
+    notices?: PageNotices;
     layoutStyle?: "mobile" | "web";
     viewport?: RouteViewport;
     Loading?: LayoutLoadingRender;
@@ -652,6 +653,11 @@ export interface PageModule {
     guard?: RouteGuard;
 }
 
+export interface PageNotices {
+    newVersion?: "always" | "never" | "whenTyped";
+    lineLost?: boolean;
+}
+
 export type PageOverlayConfig = "bottom" | "top" | boolean;
 
 export interface PageProps {
@@ -828,6 +834,7 @@ export declare class RootLayoutDefinition<Args extends RouteArgsShape = Record<n
     theme(theme: string): this;
     reconnect(on?: boolean): this;
     wsConnect(on?: boolean): this;
+    notices(notices: PageNotices): this;
     layoutStyle(style: "mobile" | "web"): this;
     viewport(viewport: RouteViewport): this;
     protected extendModule(module: PageModule & LayoutModule): PageModule & LayoutModule;

@@ -144,6 +144,7 @@ describe("resolveSsrPageEntries", () => {
     expect(generatedSource).toContain("theme={theme}");
     expect(generatedSource).toContain("export const viewport = userLayout.viewport ?? inheritedLayout.viewport;");
     expect(generatedSource).toContain("viewport={viewport}");
+    expect(generatedSource).toContain("notices={userLayout.notices ?? inheritedLayout.notices}");
     expect(generatedSource).toContain("[inheritedLayout, userLayout].map((layout)");
     expect(generatedSource).toContain(
       "export const guard = RouteGuards.compose(inheritedLayout.guard, userLayout.guard);",
