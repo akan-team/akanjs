@@ -83,7 +83,7 @@ export default config;
 
 - buildNum (number, default 1): Store build number: Android `versionCode`, iOS `CFBundleVersion`. Raise it for every store upload.
 
-- permissions (NativePermission[]): Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.
+- permissions (NativePermission[]): Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.
 
 - plugins (string[]): More runtime plugins, by builtin id such as `iap` or by absolute folder.
 
@@ -112,6 +112,8 @@ A permission brings the feature's plugin and writes its native settings on the n
 Permission
 
 Plugin
+
+- barcode — None: `Scanner` and `useBarcode` use the page's camera — Camera usage text, on macOS too — `CAMERA`
 
 - camera — `camera` — Camera and photo library usage texts — None: the system camera and photo picker need no permission
 

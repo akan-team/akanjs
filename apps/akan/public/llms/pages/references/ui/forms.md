@@ -60,6 +60,8 @@ Override slot — _overrides.tsx
 
   - DatePicker: A date, date-time, range or time on the native input. `Field.Date` publishes the tool.
 
+  - Scanner: The camera in the page, reading barcodes and QR codes. `useBarcode` does it without a component.
+
 - Action — ends the form
 
   - Button: Publishes nothing itself. An `st.tool(...)` handler given to `onClick` is the agent's tool.
@@ -442,6 +444,48 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
   - DatePicker.TimePicker ({ value: Dayjs | null, onChange, disabled?, disabledDate? }): The time alone, kept on the day `value` already holds. Slot `DatePickerTimePicker`.
 
   - **No agent tool.** For a model field, use `Field.Date` / `Field.DateRange`: they draw their own native input with a label row and publish the setter.
+
+- Scanner: Shows the camera and calls `onScan` with each code it reads. It comes from `akanjs/ui/Barcode`, and `className` gives it a size. The camera is off while the page is hidden, covered or gone. Install the decoder with `bun add zxing-wasm`; only a page that scans loads it, about 440 KB once compressed.
+
+**apps/koyo/ui/TicketGate.tsx**
+
+```ts
+"use client";
+import { Scanner } from "akanjs/ui/Barcode";
+
+interface TicketGateProps {
+  onTicket: (code: string) => void;
+}
+export const TicketGate = ({ onTicket }: TicketGateProps) => {
+  return (
+    <Scanner
+      className="aspect-square w-full rounded-xl"
+      formats={["qr_code"]}
+      onScan={({ value }) => onTicket(value)}
+    >
+      <div className="absolute inset-12 rounded-2xl border-4 border-white/80" />
+    </Scanner>
+  );
+};
+```
+
+  - onScan (({ value, format }) => void): Called once per code, and again after the code was out of sight for two seconds.
+
+  - formats (BarcodeFormat[], default every format): What to read, such as `qr_code`, `code_128` or `ean_13`. Naming yours is faster and misreads less.
+
+  - onDenied (() => void): Called when the camera is refused, to offer typing instead. The component already says why it is empty.
+
+  - children (ReactNode): Drawn over the picture, such as a frame to aim with.
+
+  - useBarcode().scan (({ formats? }?) => Promise<Barcode | null>): Opens the camera over the whole page and resolves the first code, or `null` when it is closed.
+
+  - useBarcode().read ((picture: Blob, { formats? }?) => Promise<Barcode[]>): Every code in a picture, such as one chosen from the album. It needs no camera and no permission.
+
+  - useBarcode().isSupported (() => Promise<boolean>): Whether this device has a camera the page can ask for, to hide a scan button that could not work.
+
+  - **A code is a stranger's text.** Nothing is opened for you. Check that a scanned address is your own before you go to it, and let the server judge a ticket.
+
+  - **The camera has to be allowed.** An app names `native: { permissions: ["barcode"] }`, and a web page needs `https`.
 
 - Button: The one button primitive. A synchronous `onClick` renders a plain button; returning a promise puts the same button through loading, success or error, and blocks repeat clicks meanwhile. There is no separate async button to choose.
 

@@ -151,7 +151,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
-export type NativePermission = "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
+export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 

@@ -3912,7 +3912,7 @@ signal — *.signal.ts
 
 - Running a business action
 
-[Cut here. 183 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
+[Cut here. 184 more lines and 17 code samples at /llms/pages/conventions/module/service.md]
 
 ## model.signal.ts
 
@@ -5368,7 +5368,7 @@ Work down the groups: `Field.*` for a model field, a bare control when there is 
 
 Component
 
-[Cut here. 125 more lines and 8 code samples at /llms/pages/references/ui/forms.md]
+[Cut here. 136 more lines and 9 code samples at /llms/pages/references/ui/forms.md]
 
 ## Overlays
 
@@ -5436,11 +5436,11 @@ Open the page for the layer you are working in. Each component there gets its ow
 
 - Display — Data, RecentTime, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
 
-- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button — Form controls and buttons for templates, filters and admin screens.
+- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Scanner, Button — Form controls and buttons for templates, filters and admin screens.
 
 - Overlays — Modal, Dialog, Popconfirm, Dropdown, BottomSheet, Tooltip, Menu, Portal, Copy — What opens over the page: modals, confirmations, sheets, menus, hints and copy buttons.
 
-[Cut here. 87 more lines at /llms/pages/references/ui/overview.md]
+[Cut here. 89 more lines at /llms/pages/references/ui/overview.md]
 
 ## System
 
@@ -6819,7 +6819,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

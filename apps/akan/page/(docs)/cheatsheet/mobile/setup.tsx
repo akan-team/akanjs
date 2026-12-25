@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.",
-          ko: "준비할 기기 기능입니다. `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 여섯 가지뿐입니다.",
+          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
         }),
       },
       {
@@ -242,6 +242,15 @@ export default page()
     ];
 
     const permissionRows = [
+      {
+        permission: "barcode",
+        plugin: l.trans({
+          en: "None: `Scanner` and `useBarcode` use the page's camera",
+          ko: "없음. `Scanner`와 `useBarcode`가 페이지의 카메라를 씁니다",
+        }),
+        ios: l.trans({ en: "Camera usage text, on macOS too", ko: "카메라 사용 안내 문구 (macOS도)" }),
+        android: "`CAMERA`",
+      },
       {
         permission: "camera",
         plugin: "`camera`",

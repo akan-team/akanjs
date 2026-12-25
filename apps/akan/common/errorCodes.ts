@@ -706,7 +706,15 @@ export const errorCodes: ErrorCodeData = {
       file: "document/documentQueryError.ts",
     },
     {
-      codes: ["invalidSignalArg", "missingRenderItem", "noAgentSession", "sliceMismatch", "toolRefused", "unknownTool"],
+      codes: [
+        "invalidSignalArg",
+        "missingRenderItem",
+        "noAgentSession",
+        "pictureNotRead",
+        "sliceMismatch",
+        "toolRefused",
+        "unknownTool",
+      ],
       byStatus: false,
       statusCode: 500,
       error: "UiError",
