@@ -813,11 +813,12 @@ if (location === "always")
               title="apps/myapp/webkit/useInterview.tsx"
               code={`const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
 const recorder = new MediaRecorder(stream);
+const path = recorder.mimeType.includes("mp4") ? "interview.m4a" : "interview.webm";
 let written = Promise.resolve();
 recorder.ondataavailable = ({ data }) => {
   const url = URL.createObjectURL(data);
   written = written
-    .then(() => filesystem.writeFile({ base: "data", path: "interview.webm", url, append: true }))
+    .then(() => filesystem.writeFile({ base: "data", path, url, append: true }))
     .finally(() => URL.revokeObjectURL(url));
 };
 recorder.start(5_000);
