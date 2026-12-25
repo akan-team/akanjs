@@ -1,4 +1,3 @@
-/** The type an image's first bytes give it, whatever its name or its sender says; `null` when they are none known here. */
 export const imageTypeOf = (buffer: Buffer): string | null => {
   if (buffer.length < 12) return null;
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
