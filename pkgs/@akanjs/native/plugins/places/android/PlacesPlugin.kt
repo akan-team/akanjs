@@ -43,32 +43,28 @@ class PlacesPlugin(private val context: AkanNativePluginContext) : PlacesPluginS
     }
 
     private fun state(): PlacesPermission {
-        val state = when {
-            PlacePermission.isAlways(app) -> PlacesPermissionState.ALWAYS
-            PlacePermission.has(app, Manifest.permission.ACCESS_FINE_LOCATION) -> PlacesPermissionState.WHILE_IN_USE
-            PlacePermission.has(app, Manifest.permission.ACCESS_COARSE_LOCATION) -> PlacesPermissionState.DENIED
-            context.hasWindow && context.permissionState(Manifest.permission.ACCESS_COARSE_LOCATION) == AkanNativePermission.DENIED -> PlacesPermissionState.DENIED
-            else -> PlacesPermissionState.PROMPT
-        }
-        return PlacesPermission(location = state)
+        val location = context.permissionState(Manifest.permission.ACCESS_COARSE_LOCATION) // granted with the precise one too
+        return PlacesPermission(
+            location = asked(location),
+            precise = if (location == AkanNativePermission.GRANTED) PlacePermission.has(app, Manifest.permission.ACCESS_FINE_LOCATION) else null,
+            always = asked(context.permissionState(Manifest.permission.ACCESS_BACKGROUND_LOCATION)),
+        )
     }
+
+    private fun asked(state: String) = PlacesPermissionState.entries.first { it.json == state }
 
     override fun checkPermission(reply: AkanNativeReply<PlacesPermission>) = reply.resolve(state())
 
     override fun requestPermission(reply: AkanNativeReply<PlacesPermission>) {
-        val next = when (state().location) {
-            PlacesPermissionState.ALWAYS -> return reply.resolve(state())
-            PlacesPermissionState.WHILE_IN_USE -> PlacePermission.ALWAYS
-            else -> PlacePermission.ON_SCREEN
-        }
-        context.requestPermissions(next) { reply.resolve(state()) }
+        val precise = PlacePermission.has(app, Manifest.permission.ACCESS_FINE_LOCATION)
+        context.requestPermissions(if (precise) PlacePermission.ALWAYS else PlacePermission.ON_SCREEN) { reply.resolve(state()) }
     }
 
     override fun set(args: PlacesSetArgs, reply: AkanNativeVoidReply) {
         val wrong = problem(args.places)
         if (wrong != null) return reply.reject(AkanNativeErrorCode.INVALID_ARGS, wrong)
         if (args.places.isNotEmpty() && !PlacePermission.isAlways(app)) {
-            return reply.reject(AkanNativeErrorCode.PERMISSION_DENIED, "places need the location permission \"always\", and it is \"${state().location.json}\"")
+            return reply.reject(AkanNativeErrorCode.PERMISSION_DENIED, "places need the precise location at all times: see requestPermission()")
         }
         PlaceCenter.set(args.places)
         reply.resolve()

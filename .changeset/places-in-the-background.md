@@ -16,7 +16,8 @@ native: {
 ```ts
 import { places } from "akanjs/client/native/places";
 
-await places.requestPermission(); // "while-in-use", and asked again "always"
+await places.requestPermission(); // while in use
+await places.requestPermission(); // at all times
 await places.set({ places: [{ id: "shop", latitude: 37.5665, longitude: 126.978, radius: 150 }] });
 ```
 

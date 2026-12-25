@@ -20,14 +20,16 @@ export interface PlaceEvent {
   late?: boolean;
 }
 
-/**
- * "while-in-use": allowed on the screen only, which is too little here. Asked again, the phone offers "always".
- * "denied" also covers an approximate location on Android, which knows no places.
- */
-export type PlacesPermissionState = "prompt" | "while-in-use" | "always" | "denied";
+/** Android reports "prompt-with-rationale" after one refusal. */
+export type PlacesPermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
 export interface PlacesPermission {
+  /** While the app is on the screen, the first question. */
   location: PlacesPermissionState;
+  /** Whether positions are precise, which a place needs. null when location is not granted. */
+  precise: boolean | null;
+  /** At all times, the second question. */
+  always: PlacesPermissionState;
 }
 
 /**
@@ -37,11 +39,11 @@ export interface PlacesPermission {
 export interface PlacesApi {
   checkPermission(): Promise<PlacesPermission>;
   /**
-   * The next step of two: "while in use" first, then "always". Say on your own screen why before the second. iOS asks
-   * it once, Android opens the app's page in the settings.
+   * Asks the next of the two questions: `location` until it is granted, then `always`. Say on your own screen why before
+   * the second. iOS asks it once, Android opens the app's page in the settings.
    */
   requestPermission(): Promise<PlacesPermission>;
-  /** Watches these and no others, at most 20. Rejects with PERMISSION_DENIED unless the permission is "always". */
+  /** Watches these and no others, at most 20. Rejects with PERMISSION_DENIED unless `always` is granted and the location precise. */
   set(args: { places: Place[] }): Promise<void>;
   list(): Promise<{ places: Place[] }>;
 }
