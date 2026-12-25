@@ -75,8 +75,8 @@ const ApiMemberInput = via((f) => ({
   phone: f.hidden(String).optional(),
 }));
 const ApiMemberObject = via(ApiMemberInput, (f) => ({ pinHash: f.secret(String).optional() }));
-const ApiMemberLight = via(ApiMemberObject, ["email", "grade", "shop"] as const, () => ({}));
-const ApiMemberFull = via(ApiMemberObject, ApiMemberLight, (r) => ({ greeting: r(String, { default: "" }) }));
+const ApiMemberLight = via(ApiMemberObject, ["email", "grade", "shop"] as const, (r) => ({ shopCount: r(Int) }));
+const ApiMemberFull = via(ApiMemberObject, ApiMemberLight, (r) => ({ greeting: r(String) }));
 const ApiMemberInsight = via(ApiMemberFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) }));
 const apiMemberConstant = ConstantRegistry.buildModel(
   "apiMember",
@@ -110,6 +110,7 @@ class ApiMemberService extends serve(apiMemberDatabase, () => ({})) {}
 const apiMemberServiceModel = ServiceModel.fromModel(ApiMemberService, apiMemberConstant, apiMemberDatabase);
 
 class ApiMemberInternal extends internal(apiMemberServiceModel, (builder) => ({
+  shopCount: builder.resolveField(Int).exec(() => 1),
   greeting: builder.resolveField(String).exec((parent) => `Hello ${(parent as unknown as { email: string }).email}`),
 })) {}
 class ApiMemberEndpoint extends endpoint(apiMemberServiceModel, (builder) => ({

@@ -233,7 +233,7 @@ describe("the names a document holds", () => {
     const answered = namesIn(reachedFrom(answers));
     for (const name of ["password", "phone", "pinHash", "doorCode"]) expect(answered).not.toContain(name);
     expect(answered).toContain("photo");
-    expect(namesIn(reachedFrom(requests))).not.toContain("greeting");
+    for (const name of ["greeting", "shopCount"]) expect(namesIn(reachedFrom(requests))).not.toContain(name);
   });
 
   test("an answer has nothing the document leaves out but a hidden or secret field, which is null in it", async () => {
