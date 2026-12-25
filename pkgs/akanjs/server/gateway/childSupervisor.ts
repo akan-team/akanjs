@@ -6,6 +6,7 @@ import { RestartSchedule } from "../../common/restartSchedule";
 import { CrossSiteGuard } from "../../signal/CrossSiteGuard";
 import type { BuilderMessage } from "../artifact";
 import { ChildProcess } from "../lifecycle/childProcess";
+import { hasPosixSignals } from "../lifecycle/hostPlatform";
 import { UnixSocketPath, UnixSocketPathTooLongError } from "../lifecycle/unixSocketPath";
 import { ChildOutputReader } from "../logging/childOutputReader";
 import type { DevHostChannel } from "./devHostChannel";
@@ -233,8 +234,10 @@ export class ChildSupervisor {
 
   async #stopChildForRestart(child: ChildState, proc: Bun.Subprocess<"ignore", "pipe", "pipe">, reason: string) {
     if (reason.startsWith("exit:") || proc.killed) return;
+    //? Windows ends the process with `kill` below; elsewhere it is a SIGTERM, which leaves a stop under way its time.
+    const killAt = hasPosixSignals() ? undefined : Date.now() + ChildSupervisor.#childRestartGraceMs;
     await ChildProcess.stop(proc, {
-      ask: () => void this.#children.send(child, { type: "shutdown", signal: reason } satisfies AkanIpcMessage),
+      ask: () => void this.#children.send(child, { type: "shutdown", signal: reason, killAt } satisfies AkanIpcMessage),
       killAfterMs: ChildSupervisor.#childRestartGraceMs,
       kill: () => {
         if (proc.killed) return;
@@ -337,10 +340,11 @@ export class ChildSupervisor {
     // Anything alive after the full budget is stuck or trapping SIGTERM, so escalate straight to SIGKILL.
     const budgetMs = GatewayConfig.childShutdownWaitMs();
     const killAfterMs = Math.max(budgetMs / 2, budgetMs - waitedMs);
+    const killAt = Date.now() + killAfterMs;
     await Promise.all(
       [...this.#children.values()].map((child) =>
         ChildProcess.stop(child.proc, {
-          ask: () => void this.#children.send(child, { type: "shutdown", signal } satisfies AkanIpcMessage),
+          ask: () => void this.#children.send(child, { type: "shutdown", signal, killAt } satisfies AkanIpcMessage),
           killAfterMs,
         }),
       ),
