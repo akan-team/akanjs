@@ -656,7 +656,7 @@ function installNavigate(
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const signal = requestSignalOf(navId, target);
-    const pending = beginMove(target, entries.renderedHref, options, supersedeKeepingPage);
+    const pending = beginMove(target, RscMoveLine.shownHref(entries.renderedHref), options, supersedeKeepingPage);
     const line = moveLineOf(pending, navId);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
@@ -769,7 +769,7 @@ function installNavigate(
       if (RscDocumentLoad.start(target, options.replace, error)) keepAskedPage();
     } finally {
       settleRequestOf(navId);
-      if (endsPending) PendingNavigation.end(pending);
+      if (endsPending) RscMoveLine.endedWithoutPage(pending);
       if (replay && navId === navigationSeq && (isBaseOutdated || caches.isOutdated(replay)))
         void globalThis.__AKAN_RSC_REFRESH__?.({ replayed: true });
     }

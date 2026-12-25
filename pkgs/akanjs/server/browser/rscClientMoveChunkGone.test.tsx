@@ -327,6 +327,48 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
     expect([shown(), asked.length]).toEqual([["/writing", "/writing"], 1]);
   });
 
+  test("a page lost while the next link is on its way gives its address back once that one is not answered", async () => {
+    for (const again of ["", "#part"]) {
+      await move("/writing");
+      await asBrowser(async () => {
+        const file = `gone-unanswered${again.slice(1)}`;
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(`/${file}`);
+        await until(() => loads.has(chunkOf(file)) && window.location.pathname === `/${file}`);
+        if (again) void globalThis.__AKAN_RSC_NAVIGATE__?.(`/${file}${again}`);
+        await until(() => window.location.hash === again);
+        const answer = globalThis.fetch;
+        let refuse = () => {};
+        const refused = new Promise<Response>((resolve) => {
+          refuse = () => resolve(new Response("no", { status: 503 }));
+        });
+        globalThis.fetch = (async (input: string, init?: RequestInit) =>
+          init?.method === "HEAD" ? await answer(input, init) : await refused) as typeof fetch;
+        const next = globalThis.__AKAN_RSC_NAVIGATE__?.("/next")?.catch(() => undefined);
+        await lose(file);
+        const meanwhile = window.location.pathname;
+        refuse();
+        await next;
+        globalThis.fetch = answer;
+        await until(() => window.location.pathname === "/writing");
+        expect(meanwhile).toBe(`/${file}`);
+      });
+      expect(shown()).toEqual(["/writing", "/writing"]);
+    }
+  });
+
+  test("two moves that took the place of one entry give the address of the page on screen back", async () => {
+    await move("/writing");
+    await asBrowser(async () => {
+      for (const page of ["one", "two"]) {
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(`/gone-both-placed-of-${page}`, { replace: true });
+        await until(() => window.location.pathname === `/gone-both-placed-of-${page}`);
+      }
+      fail("gone-both-placed");
+      await until(() => asked.length > 0 && !PendingNavigation.target());
+    });
+    expect([shown(), asked.length]).toEqual([["/writing", "/writing"], 1]);
+  });
+
   test("a page whose file is only slow is drawn under its own address, though a later link failed meanwhile", async () => {
     await move("/writing");
     await asBrowser(async () => {
