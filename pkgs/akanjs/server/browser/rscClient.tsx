@@ -782,6 +782,7 @@ const rootOptions = isBuildBundle()
   : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
+  globalThis.__AKAN_SHOW_PARTS__?.();
   RscEarlyInput.hydrating(() => hydrateRoot(document, createElement(Root), rootOptions));
   scrollRestoration.restoreDocumentLoad(initialRsc.streamed);
 };

@@ -24,10 +24,11 @@ alone. This holds for every form opened by `new<Model>` or `edit<Model>`, with n
 
 When two people change the same field, the later save stays, as before. An app that would rather ask passes
 `refuseOverwrite: true` to `submit<Model>` or `update<Model>InForm`: the save is refused once with
-`base.error.changedMeanwhile`, which names the field, and saving again replaces the other value.
+`base.error.changedWhileEditing`, which names the field, and saving again replaces the other value.
 
 API-compatible: `refuseOverwrite` in the options of the generated form saves, `FetchPolicy.changed` with its type
-`ChangedFields`, `changed` in `DraftRecord` and in `DraftState.pending`, and `base.error.changedMeanwhile` are new.
+`ChangedFields`, `changed` in `DraftRecord` and in `DraftState.pending`, `base.error.changedWhileEditing` and
+`base.error.changedMeanwhile`, which a caller without a form gets, are new.
 
 API-compatible: `serializeCarried` and `InputParser.isRequired` in `akanjs/constant`, `ServiceUpdateOption` and the
 third, optional parameter of a database service's `__update` are new. A test that checks the exact arguments of a mocked

@@ -42,6 +42,18 @@ describe("Image", () => {
     }
   });
 
+  test("cuts a picture to its box in the phone app as on the web, unless its class says otherwise", async () => {
+    const file = { url: "/photo.png", imageSize: [100, 20] as [number, number] };
+    for (const Picture of [Image, CsrImage]) {
+      expect(attributeOf(await renderToText(<Picture file={file} className="size-10" />), "class")).toBe(
+        "object-cover size-10",
+      );
+      expect(attributeOf(await renderToText(<Picture file={file} className="object-contain" />), "class")).toBe(
+        "object-contain",
+      );
+    }
+  });
+
   test("still routes a real url through the optimizer", async () => {
     const html = await renderToText(<Image src="/photo.png" alt="photo" width={100} />);
 
@@ -65,6 +77,12 @@ describe("Image", () => {
   test("leaves another endpoint's picture to the browser, whose login the optimizer does not have", async () => {
     const html = await renderToText(<Image src="/api/report/chart/r1" width={100} />);
     expect(attributeOf(html, "src")).toBe("/api/report/chart/r1");
+    expect(html).not.toContain("/_akan/image");
+  });
+
+  test("a CsrImage on a page the server rendered stays a plain <img>", async () => {
+    const html = await renderToText(<CsrImage src="/api/localFile/getBlob/memo/a.png" width={100} />);
+    expect(attributeOf(html, "src")).toBe("/api/localFile/getBlob/memo/a.png");
     expect(html).not.toContain("/_akan/image");
   });
 
@@ -124,5 +142,22 @@ describe("Image", () => {
       expect(html.toLowerCase()).not.toContain("blurdataurl");
       expect(html).not.toContain("placeholder=");
     }
+  });
+
+  test("a web page carries none of the picture of a phone app, which carries all of it", async () => {
+    const carried = async (renderEnv: "ssr" | "csr") => {
+      const built = await Bun.build({
+        entrypoints: [`${import.meta.dir}/Image.tsx`],
+        target: "browser",
+        external: ["react", "react-dom", "react/*", "akanjs/*"],
+        define: { "process.env.AKAN_PUBLIC_RENDER_ENV": JSON.stringify(renderEnv) },
+        minify: { syntax: true },
+      });
+      const code = (await built.outputs[0]?.text())?.replace(/^\/\/.*$/gm, "") ?? "";
+      return ["CsrImage", "ImagePatterns", "PictureWidth", "ServerPicture"].filter((name) => code.includes(name));
+    };
+
+    expect(await carried("ssr")).toEqual([]);
+    expect(await carried("csr")).toEqual(["CsrImage", "ImagePatterns", "PictureWidth", "ServerPicture"]);
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { SignalContext } from "akanjs/signal";
 import type { SerAccount } from "./account";
-import { isAgentCall, isAgentToken } from "./agentCall";
+import { agentKindOf, isAgentCall, isAgentToken } from "./agentCall";
 import { Person } from "./guards";
-import { AgentCall } from "./internalArgs";
+import { AgentCall, AgentKind } from "./internalArgs";
 
 const context = (origin: string, account: object | null) =>
   ({ origin, get: () => account }) as unknown as SignalContext;
@@ -50,5 +50,15 @@ describe("isAgentCall / AgentCall / Person", () => {
     expect(Person.agents).toBe(false);
     expect(Person.scope).toBe("account");
     expect(Person.name).toBe("Person");
+  });
+
+  test("tells the app's own loop from an outside client's token, and a person from both", () => {
+    const arg = new AgentKind();
+    expect(agentKindOf(context("mcp", browserSession))).toBe("assistant");
+    expect(agentKindOf(context("mcp", agentToken))).toBe("client");
+    expect(agentKindOf(context("http", agentToken))).toBe("client");
+    expect(agentKindOf(context("http", browserSession))).toBeNull();
+    expect(arg.getArg(context("mcp", browserSession))).toBe("assistant");
+    expect(arg.getArg(context("websocket", null))).toBeNull();
   });
 });

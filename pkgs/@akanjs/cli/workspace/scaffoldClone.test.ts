@@ -2,7 +2,8 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { AppExecutor, LibExecutor, WorkspaceExecutor } from "@akanjs/devkit/executors";
-import { makeCliTempWorkspace, tempRoots } from "@akanjs/devkit/test/testHelpers";
+import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
+import { makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { Logger } from "akanjs/common";
 
 const track = tempRoots();
@@ -85,6 +86,24 @@ describe("a clone of a scaffolded workspace", () => {
     expect(await envFilesOf(cloneRoot, "libs/mylib")).toEqual(await envFilesOf(root, "libs/mylib"));
     expect(git(cloneRoot, ["status", "--porcelain", "--", "apps/myapp/env", "libs/mylib/env"])).toBe("");
   }, 60_000);
+
+  test("is held to the baseline its workspace recorded", async () => {
+    const { root, workspace } = track(await makeCliTempWorkspace());
+    const { root: cloneParent } = track(await makeCliTempWorkspace());
+    await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot/.gitignore.template", overwrite: true });
+    await writeText(path.join(root, "apps/myapp/lib/court/Court.Zone.tsx"), "// line\n".repeat(450));
+    const contractIn = (workspaceRoot: string) =>
+      new MaintainabilityContract(workspaceRoot, { type: "app", name: "myapp" });
+    expect((await contractIn(root).seed()).result).toBe("written");
+    git(root, ["init", "-q", "-b", "main"]);
+    git(root, ["add", "-A"]);
+    git(root, ["commit", "-q", "-m", "baseline"]);
+    const cloneRoot = path.join(cloneParent, "clone");
+    git(cloneParent, ["clone", "-q", root, cloneRoot]);
+
+    expect(await contractIn(root).enforce({ fix: false })).toEqual([]);
+    expect(await contractIn(cloneRoot).enforce({ fix: false })).toEqual([]);
+  }, 60_000);
 });
 
 describe("the scaffold's .gitignore", () => {
@@ -149,5 +168,17 @@ describe("the scaffold's .gitignore", () => {
     ]);
     const generated = names.map((name) => `apps/shop/lib/${name}/index.ts`);
     expect(await ignoredAmong([...sources, ".env.example", ...generated])).toEqual(generated);
+  });
+
+  test("shows the records a check compares with, and hides the manifests sync writes", async () => {
+    const records = [
+      "apps/shop/akan.baseline.json",
+      "apps/shop/akan.budget.json",
+      "libs/util/akan.baseline.json",
+      "pkgs/@scope/tool/akan.baseline.json",
+      "akan.subspace.json",
+    ];
+    const manifests = ["apps/shop/akan.app.json", "libs/util/akan.lib.json"];
+    expect(await ignoredAmong([...records, ...manifests])).toEqual(manifests);
   });
 });

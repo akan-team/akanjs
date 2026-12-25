@@ -65,6 +65,8 @@ export class QualityScript extends script("quality", [WorkspaceRunner]) {
         clean: "no violations",
       }[result];
       Logger.rawLog(`${contract.sysPath}: ${outcome}`);
+      const hint = result === "written" ? await contract.ignoredBaselineHint() : null;
+      if (hint) Logger.rawLog(`  ${hint}`);
     }
   }
 }

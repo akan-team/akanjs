@@ -21,7 +21,7 @@ or cut short is told.
 **Mail** (`EmailApi`)
 
 - A silent server is waited for 20 seconds, not ten minutes.
-- `deliverMail(mail)` is new and answers `{ isSent, isUnknown, accepted, refused }`. `sendMail` still answers `true` when
+- `deliverMail(mail)` is new and answers `{ isSent, isUnanswered, accepted, refused }`. `sendMail` still answers `true` when
   one recipient was taken; the refused ones are now a `warn`. No log line at `info` or above holds a recipient's address.
 - The sign-up code and the temporary password also come as plain text, which spam filters ask for.
 - `mailer` takes `port`, `secure` (TLS from the start, `true` on port 465) and `requireTLS`. Set `requireTLS: false` only
@@ -59,16 +59,5 @@ or cut short is told.
 - `GithubApp.refreshAccessToken(refreshToken)` is new. GitHub voids the old pair with each refresh, so store the new one.
 - `executeCommand` no longer breaks Korean letters in long output.
 
-**If your workspace holds copies of the libraries**, each line can be taken over by itself. The error keys go into
-`libs/util/lib/_util/util.dictionary.ts`.
-
-- Texts: `libs/util/srvkit/purpleApi.ts`, keys `textNotSent` and `textUnanswered`; `startPhoneSign` in
-  `libs/shared/lib/_sign/sign.service.ts` and `setPhoneInPrepareUser` in `libs/shared/lib/user/user.store.ts`.
-- Mail: `libs/util/srvkit/emailApi.ts`. For the temporary password also `libs/shared/srvkit/signChallenge.ts`,
-  `libs/shared/lib/_sign/sign.service.ts` and `emailCodeMailFailed` in `libs/shared/lib/user/user.dictionary.ts`.
-- Storage: `objectStorageApi.ts`, `storageApi.ts`, `blobStorageApi.ts` and the new `s3Signer.ts` in
-  `libs/util/srvkit/storageApi/`, keys `storageUnanswered`, `storageRequestFailed` and `privateCopyToPublic`.
-- Discord: `libs/util/srvkit/discordApi.ts`.
-- Pushes: `libs/util/srvkit/apnsClient.ts` and `pushNotificationServer.ts`.
-- API versions: `libs/shared/srvkit/ssoProvider.ts` and `libs/util/srvkit/githubApp.ts`.
-- Commands: `libs/shared/srvkit/executeCommand.ts`.
+**If your workspace holds copies of the libraries**, `akan update-library util` and `akan update-library shared` bring this
+into them. Take both: the error keys are in `util`, the sign-in that words them is in `shared`.
