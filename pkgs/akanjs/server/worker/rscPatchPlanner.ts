@@ -185,8 +185,7 @@ export class RscPatchPlanner {
 
   //? A patch keeps every layout above it as the page left from rendered it, and the SSR wrapper with them: the same
   //? layouts, the params and query they read and the frame settings must hold for the target, or the kept layouts are
-  //? the old page's. Segment keys name URL prefixes only, so two route groups' layouts at one prefix pass as the same
-  //? segment.
+  //? the old page's.
   async #frameChangeOf(
     url: URL,
     match: RouteMatch,

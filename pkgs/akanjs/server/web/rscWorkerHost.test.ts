@@ -899,7 +899,7 @@ describe("RscWorker route head", () => {
         "http://localhost/en/account/settings",
         stateOf("account/login", "http://localhost/en/account/login"),
       );
-      expect(otherGroup.trace).toMatchObject({ partial: "full", partialReason: "layouts-changed" });
+      expect(otherGroup.trace).toMatchObject({ partial: "full", partialReason: "unsupported-suffix" });
       expect(otherGroup.body).toContain('"data-group":"member"');
     });
   }, 20_000);

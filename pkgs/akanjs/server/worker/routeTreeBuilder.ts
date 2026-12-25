@@ -33,6 +33,7 @@ import { declaredArgsOf } from "../../client/route/routeArgs";
 import { RouteHead } from "../../client/route/RouteHead";
 import { ScreenBreakpoint } from "../../client/screenBreakpoint";
 import { matchRoutePrefix } from "../../common/routeConvention";
+import type { NamedRouteLevel } from "../shared/routeState";
 import { isServedLang } from "../shared/servedLang";
 import type { LevelBoundary, LevelBoundaryOwner } from "./routeElementComposer";
 import type { McpAppRoot, McpAppRootOwner } from "./rscStaticApp";
@@ -281,6 +282,11 @@ export class RouteTreeBuilder {
     }
   }
 
+  //? Sent to the browser with every page: a hash, so that it says nothing of the app's files and stays short.
+  static #levelIdOf(key: string): string {
+    return Bun.hash(key).toString(36);
+  }
+
   static #makeRouteRender(key: string, kind: "page" | "layout", loader: () => Promise<RouteModuleSource>): RouteRender {
     const loadModule = RouteTreeBuilder.#makeLazyModule(key, kind, loader);
     const syncFallbacks = (mod: LayoutModule) => {
@@ -303,7 +309,8 @@ export class RouteTreeBuilder {
       const args = declaredArgsOf((await loadModule()).module.default) ?? [];
       return args.filter((arg) => arg.kind === read).map((arg) => arg.name);
     };
-    const routeRender: RouteRender & LevelBoundaryOwner & McpAppRootOwner = {
+    const routeRender: RouteRender & LevelBoundaryOwner & McpAppRootOwner & NamedRouteLevel = {
+      levelId: RouteTreeBuilder.#levelIdOf(key),
       isAsync: true,
       resolveLoading: async () => {
         const { module: mod } = await loadModule();
@@ -359,9 +366,10 @@ export class RouteTreeBuilder {
   }
 
   // `_overrides.tsx` renders via its generated "use client" wrapper, a client reference on the server: createElement.
-  #makeOverridesRender(key: string, loader: () => Promise<RouteModuleSource>): RouteRender {
+  #makeOverridesRender(key: string, loader: () => Promise<RouteModuleSource>): RouteRender & NamedRouteLevel {
     const loadModule = RouteTreeBuilder.#makeLazyModule(key, "overrides", loader);
     return {
+      levelId: RouteTreeBuilder.#levelIdOf(key),
       isAsync: true,
       render: async ({ children }: LayoutProps) => {
         const { module: mod } = await loadModule();
