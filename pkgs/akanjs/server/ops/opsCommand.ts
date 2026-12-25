@@ -26,6 +26,7 @@ export class OpsCommand {
     "  bun main.js ops snapshot [--id <id>] [--out <dir>] [--include-solid] [--uploads] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--json]",
     "  bun main.js ops restore <manifest.json> [--identity <file>] [--db <file>] [--solid-db <file>] [--allow-plaintext] [--force]",
     "  bun main.js ops uploads <manifest.json> [--identity <file>]",
+    "  bun main.js ops backup [--json]",
     "  bun main.js ops migrate [list|plan|apply|verify|rollback|indexes|prune-indexes] [<id>] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <id>] [--json]",
   ].join("\n");
 
@@ -35,6 +36,7 @@ export class OpsCommand {
       if (command === "snapshot") return await OpsCommand.#snapshot(rest);
       if (command === "restore") return await OpsCommand.#restore(rest);
       if (command === "uploads") return await OpsCommand.#uploads(rest);
+      if (command === "backup") return await OpsCommand.#backup(rest);
       if (command === "migrate") return await OpsCommand.#migrate(rest, host);
       process.stderr.write(`${OpsCommand.usage}\n`);
       return 2;
@@ -132,6 +134,30 @@ export class OpsCommand {
       print: (line) => process.stdout.write(`${line}\n`),
     });
     return isComplete ? 0 : 1;
+  }
+
+  static async #backup(argv: string[]) {
+    const { values } = parseArgs({
+      args: argv,
+      options: {
+        db: { type: "string" },
+        ...OpsCommand.#folderOptions,
+        json: { type: "boolean", default: false },
+      },
+    });
+    const [{ BackupPlan }, { BackupRun }] = await Promise.all([import("./backupPlan"), import("./backupRun")]);
+    const sources = OpsCommand.#sources(values.db);
+    const plan = await BackupPlan.fromEnv(sources);
+    plan.assertAlone();
+    const report = await BackupRun.run({
+      plan,
+      sources,
+      uploads: OpsCommand.#uploadFolders(values),
+      encryptor: await OpsCommand.#encryptor("backup", false),
+    });
+    process.stdout.write(values.json ? `${JSON.stringify(report)}\n` : `${BackupRun.described(report)}\n`);
+    if (!values.json) for (const warning of report.warnings) process.stderr.write(`ops backup: ${warning}\n`);
+    return 0;
   }
 
   static async #migrate(argv: string[], host?: OpsHost) {
