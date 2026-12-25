@@ -193,7 +193,7 @@ describe("NativeConfig.build", () => {
       }).config;
 
     const config = urls();
-    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "transfers"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "http", "filesystem", "account", "transfers"]);
     expect(config.native).toBeUndefined();
     const allowed = (csp?: AkanNativeTarget["csp"]) =>
       urls(csp).capabilities?.[0]?.permissions.flatMap((permission) =>
@@ -221,7 +221,15 @@ describe("NativeConfig.build", () => {
         backgroundHandlers: ["push", "transfer"],
       });
     const all = build({ permissions: ["push"], background: ["transfers"] });
-    expect(all.config.plugins).toEqual([...BASE_PLUGINS, "push", "http", "filesystem", "transfers", "background"]);
+    expect(all.config.plugins).toEqual([
+      ...BASE_PLUGINS,
+      "push",
+      "http",
+      "filesystem",
+      "account",
+      "transfers",
+      "background",
+    ]);
     expect(all.warnings).toEqual([]);
     expect(build({}).warnings).toEqual([
       'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',
@@ -245,7 +253,7 @@ describe("NativeConfig.build", () => {
       platform: "macos",
       backgroundHandlers: ["schedule"],
     });
-    expect(config.plugins).toEqual([...BASE_PLUGINS, "background", "schedule"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "account", "background", "schedule"]);
     expect(config.desktop?.quitOnLastWindowClosed).toBe(false);
     expect(warnings).toEqual([]);
   });
@@ -260,7 +268,7 @@ describe("NativeConfig.build", () => {
         locales: ["en"],
         platform: "ios",
       });
-    expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "track"]);
+    expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "account", "track"]);
     expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
   });
 

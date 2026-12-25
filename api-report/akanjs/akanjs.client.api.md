@@ -1296,6 +1296,7 @@ export declare const authTokenKey: () => string;
 
 export declare const background: (<Handlers extends BackgroundHandlers>(handlers: Handlers) => Handlers) & {
     isSupported: (kind: BackgroundKind) => true;
+    left: () => Promise<Partial<Record<BackgroundKind, number>>>;
     run: <Kind extends BackgroundKind>(kind: Kind, event: BackgroundEvent<Kind>) => Promise<{
         outcome: import("@akanjs/native/plugins/background").BackgroundOutcome;
         ms: number;

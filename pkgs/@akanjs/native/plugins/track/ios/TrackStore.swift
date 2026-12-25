@@ -25,17 +25,21 @@ final class TrackStore {
         return time > 0 ? Date(timeIntervalSince1970: time) : nil
     }
 
-    /// How many the background page has had.
+    /// How many the background page has had. A phone set up from a backup has this number, and not the points.
     var handed: Int {
-        get { UserDefaults.standard.integer(forKey: "akan-native.track.handed") }
+        get { min(UserDefaults.standard.integer(forKey: "akan-native.track.handed"), count) }
         set { UserDefaults.standard.set(newValue, forKey: "akan-native.track.handed") }
     }
 
     func begin() {
+        clear()
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "akan-native.track.since")
+    }
+
+    func clear() {
         try? FileManager.default.removeItem(at: file)
         count = 0
-        handed = 0
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "akan-native.track.since")
+        for key in ["since", "handed"] { UserDefaults.standard.removeObject(forKey: "akan-native.track.\(key)") }
     }
 
     func add(_ p: TrackPoint) throws {

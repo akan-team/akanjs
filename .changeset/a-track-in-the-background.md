@@ -13,6 +13,7 @@ track.listen("point", (point) => drawPoint(point));
 
 - The points are in a file of the app, so none is lost while the page sleeps or when the app is ended: `track.points({ after })` reads them, and `track.start({ append: true, … })` goes on.
 - The new `positions` handler of `background.ts` gets them about once a minute, to send them to the server. What fails comes again.
+- The track belongs to the person who was signed in: it ends and goes when they sign out. `background.left()` hands over the rest once more and says how many points are left.
 - "While in use" is permission enough. iOS shows its location mark, Android a notification with your title.
 - Swiping the app away ends the track on an iPhone and not on Android.
 - A browser and the desktops answer `UNSUPPORTED`.

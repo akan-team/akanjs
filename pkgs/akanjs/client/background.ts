@@ -51,11 +51,21 @@ const sources: Record<BackgroundKind, string> = {
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;
 
-export const background = Object.assign(define, {
+export const background = /* @__PURE__ */ Object.assign(define, {
   /** Whether this app can be woken for `kind` on this device. A browser never is. */
   isSupported: (kind: BackgroundKind) => {
     const { background: page, [sources[kind]]: source } = shellBoot()?.plugins ?? {};
     return !!page && !!source;
+  },
+
+  /**
+   * What waits on this device for the person signed in and goes when they sign out, by the kind of its handler: ask before
+   * a sign-out. Empty in a browser.
+   */
+  left: async (): Promise<Partial<Record<BackgroundKind, number>>> => {
+    if (!shellBoot()?.plugins?.account) return {};
+    const { account } = await import("@akanjs/native/plugins/account");
+    return (await account.left()).left;
   },
 
   /** Debug builds only: hands the background page an event as the system would, and says what came of it and when. Of a `schedule` handler, its name. */

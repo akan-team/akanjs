@@ -4,11 +4,12 @@ import Foundation
 /// Writes the way down and hands it to the background page. The updates started on the screen keep the app running behind
 /// another one, with the system's location mark; they end with the app.
 @MainActor
-final class TrackRecorder: NSObject, CLLocationManagerDelegate {
+final class TrackRecorder: NSObject, CLLocationManagerDelegate, AccountKeeper {
     static let shared = TrackRecorder()
     static let distance = 10.0
     private static let handEvery: TimeInterval = 60
     private static let atOnce = 500
+    private static let kind = "positions"
 
     let store = TrackStore()
     var onPoint: ((TrackPoint) -> Void)?
@@ -18,10 +19,12 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
     private var startedAt = Date.distantPast
     private var handedAt = Date.distantPast
     private var handing = false
+    private var told: [@MainActor () -> Void] = []
 
     override private init() {
         super.init()
         manager.delegate = self
+        AccountOwner.keeps(self)
     }
 
     func authorize(_ then: @escaping @MainActor (Bool) -> Void) {
@@ -47,10 +50,23 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
 
     func stop() {
         guard recording else { return }
+        silence()
+        handOver()
+    }
+
+    private func silence() {
         recording = false
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
-        handOver()
+    }
+
+    func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) {
+        handOver { [store] in answer([Self.kind: store.count - store.handed]) }
+    }
+
+    func forget() {
+        silence()
+        store.clear()
     }
 
     private func moved(_ points: [TrackPoint]) {
@@ -64,21 +80,29 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate {
         if Date().timeIntervalSince(handedAt) >= Self.handEvery { handOver() }
     }
 
-    /// What the page has not had yet. It stays in the file, so what fails goes with the next ones.
-    func handOver() {
-        guard !handing, let page = AkanNativeBackground.pageFor("positions") else { return }
+    /// What the page has not had yet. It stays in the file, so what fails goes with the next ones. `then`: all is taken, or one failed.
+    func handOver(_ then: (@MainActor () -> Void)? = nil) {
+        if let then { told.append(then) }
+        guard !handing else { return }
+        guard let page = AkanNativeBackground.pageFor(Self.kind) else { return over() }
         let from = store.handed
         let since = store.since
         let points = store.points(from: from, limit: Self.atOnce)
-        guard !points.isEmpty else { return }
+        guard !points.isEmpty else { return over() }
         handing = true
         handedAt = Date()
-        page.run(AkanNativeBackgroundWork(kind: "positions", data: ["points": points.map(\.akanNativeJSON)])) { [self] outcome in
+        page.run(AkanNativeBackgroundWork(kind: Self.kind, data: ["points": points.map(\.akanNativeJSON)])) { [self] outcome in
             handing = false
-            guard outcome != .failed, store.since == since else { return }
+            guard outcome != .failed, store.since == since else { return over() }
             store.handed = from + points.count
-            if points.count == Self.atOnce || !recording { handOver() }
+            if points.count == Self.atOnce || !recording || !told.isEmpty { handOver() }
         }
+    }
+
+    private func over() {
+        let waiting = told
+        told = []
+        for then in waiting { then() }
     }
 
     // MARK: CLLocationManagerDelegate

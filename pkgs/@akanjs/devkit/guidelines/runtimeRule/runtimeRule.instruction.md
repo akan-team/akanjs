@@ -865,6 +865,7 @@ desktop app keeps the time while it runs, with `native.desktop.quitOnLastWindowC
 With `native.background: ["location"]` beside `permissions: ["location"]`, `track` (`akanjs/client/native/track`) writes the
 user's way to a file behind other apps: `start({ title, distance })` on the screen, `point` to draw, `points({ after })`
 for what came without the page, `stop()`. The `positions` handler gets the new ones about once a minute.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)
