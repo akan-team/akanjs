@@ -157,6 +157,44 @@ describe("DictionaryAssetBuilder", () => {
     expect(en.default).toEqual(allDictionary.en);
   });
 
+  test("names the language of a filled text that counts, and of no other", async () => {
+    const [one, few] = ["{n, plural, one {# item} other {# items}}", "{n, plural, one {# товар} other {# товара}}"];
+    const texts = {
+      en: { app: { own: { t: one }, lent: { t: one }, plain: { t: "Total {n}" }, error: { max: { t: one } } } },
+      ru: { app: { own: { t: few } } },
+    };
+    const { app, artifactDir } = await makeApp(dictSourceOf(texts));
+    const locales = ["en", "ru"];
+    const { assets } = await new DictionaryAssetBuilder(app, artifactDir).buildAll(
+      { defaultLocale: "en", locales },
+      { everyGroupAlone: true },
+    );
+    const [en, ru] = await Promise.all(
+      locales.map(
+        async (lang) =>
+          ((await import(path.join(artifactDir, assets[lang]?.relPath ?? ""))) as { default: object }).default,
+      ),
+    );
+    expect(en).toEqual(texts.en);
+    expect(ru).toEqual({
+      app: {
+        own: { t: few },
+        lent: { t: one, "@lang": "en" },
+        plain: { t: "Total {n}" },
+        error: { max: { t: one, "@lang": "en" } },
+      },
+    });
+    const files = await Promise.all(
+      (assets.ru?.routeParts?.files ?? []).map(
+        async ({ relPath }) =>
+          (await import(path.join(artifactDir, relPath))) as { groups: string[]; default: { app: object } },
+      ),
+    );
+    expect(files.find(({ groups }) => groups.join() === "app#error")?.default.app).toEqual({
+      error: { max: { t: one, "@lang": "en" } },
+    });
+  });
+
   test("takes the default locale from the config it is handed", async () => {
     const { app, artifactDir } = await makeApp(dictSourceOf(allDictionary));
     const assets = await new DictionaryAssetBuilder(app, artifactDir).build({

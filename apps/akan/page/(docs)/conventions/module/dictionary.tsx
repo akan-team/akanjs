@@ -1064,8 +1064,8 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
             </div>
             <div>
               {l.trans({
-                en: "A word in braces is a placeholder, filled from the data passed along with the key:",
-                ko: "중괄호로 감싼 단어는 자리 표시자이고, key와 함께 넘긴 데이터로 채워집니다:",
+                en: "A word in braces is a placeholder, filled from the data passed along with the key. Where the wording depends on a number, write its forms; each language brings its own:",
+                ko: "중괄호로 감싼 단어는 자리 표시자이고, key와 함께 넘긴 데이터로 채워집니다. 숫자에 따라 문구가 달라지면 형태를 나누어 적고, 형태는 언어마다 다릅니다:",
               })}
             </div>
           </Docs.Description>
@@ -1078,7 +1078,7 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
     "활성 상태인 티켓만 열 수 있습니다.",
   ],
   overdue: [
-    "The ticket is {days} days overdue",
+    "The ticket is {days, plural, one {# day} other {# days}} overdue",
     "티켓 기한이 {days}일 지났습니다.",
   ],
 })
@@ -1102,6 +1102,44 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
                     <span>
                       <strong>key 위치:</strong> 에러는 <code>error</code> 아래(<code>ticket.error.overdue</code>),
                       문구는 모듈 바로 아래(<code>ticket.openTicketLoading</code>)에 생깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Numbers:</strong> <code>#</code> is the count, <code>other</code> is required, and{" "}
+                      <code>{"=0 {…}"}</code> matches one number. The other forms are <code>zero</code>,{" "}
+                      <code>one</code>, <code>two</code>, <code>few</code> and <code>many</code>, as the language
+                      counts. <code>{"{price, number}"}</code> writes 1,234.5 the way the language does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>숫자:</strong> <code>#</code>은 개수이고, <code>other</code>는 꼭 있어야 하며,{" "}
+                      <code>{"=0 {…}"}</code>은 그 숫자에만 맞습니다. 나머지 형태는 언어가 세는 방식에 따라{" "}
+                      <code>zero</code>, <code>one</code>, <code>two</code>, <code>few</code>, <code>many</code>를
+                      씁니다. <code>{"{price, number}"}</code>는 1,234.5를 그 언어의 표기로 씁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Quotes:</strong> in a text with such a number, <code>{"'#'"}</code> and{" "}
+                      <code>{"'{'"}</code> are the characters themselves, and <code>{"''"}</code> is an apostrophe right
+                      before a brace. <code>{"don't"}</code> needs nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>따옴표:</strong> 이런 숫자가 있는 문구에서 <code>{"'#'"}</code>과 <code>{"'{'"}</code>는
+                      글자 그대로이고, 중괄호 바로 앞의 아포스트로피는 <code>{"''"}</code>로 씁니다.{" "}
+                      <code>{"don't"}</code>는 그대로 둡니다.
                     </span>
                   ),
                 })}

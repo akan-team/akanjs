@@ -89,7 +89,7 @@ export const makeTrans = <
     const model = rootDictionary[lang]?.[modelName];
     if (!model) return undefined;
     const node = pathGetLoose(msgKey, model, ".") as { t?: unknown } | null;
-    return typeof node?.t === "string" ? node.t : undefined;
+    return typeof node?.t === "string" ? { t: node.t, lang } : undefined;
   };
   // A lib's dictionary has no node for a locale only the app configures, so try the default locale before the bare key.
   const lookupDefault = (lang: string, modelName: string, msgKey: string) => {
@@ -99,8 +99,8 @@ export const makeTrans = <
   const translate = (lang: Language, key: _DictKey, data?: TranslationData) => {
     const [modelName = "", ...msgKeys] = key.split(".");
     const msgKey = msgKeys.join(".");
-    const message = lookup(lang, modelName, msgKey) ?? lookupDefault(lang, modelName, msgKey) ?? key;
-    return interpolateTranslation(message, data);
+    const found = lookup(lang, modelName, msgKey) ?? lookupDefault(lang, modelName, msgKey);
+    return interpolateTranslation(found?.t ?? key, data, found?.lang);
   };
   return {
     Err: DictionaryErr,

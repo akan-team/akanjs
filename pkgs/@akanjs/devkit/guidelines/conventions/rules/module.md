@@ -50,7 +50,8 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
   types; update it when an invariant or workflow changes.
 
 - **`{name}`, never `{{name}}`** (`no-double-brace-placeholder`), in a dictionary `.error()` / `.translate()` entry —
-  only single braces interpolate.
+  only single braces interpolate. For a number, each language writes its own forms:
+  `{count, plural, one {# item} other {# items}}`; `'#'` is a plain `#`, `''` an apostrophe before a brace.
 - **Never return a value from a store action** (`no-return-in-store-action`) — actions dispatch through `st.do.*` as
   `void`; write state with `this.set({ ... })`. A bare `return;`, a nested callback's `return`, a getter, and a `static`
   helper are fine.
@@ -84,8 +85,7 @@ orchestration in `service`, client state in `store`; `Template` is forms, `Unit`
 
 ## Akan Module Abstracts
 
-- Before changing a domain, service, or scalar module, read its `*.abstract.md` file first.
-- Update the abstract when business invariants, workflows, or public behavior change.
-- Do not update the abstract for formatting-only, import-only, or style-only changes.
+- Before changing a module, read its `*.abstract.md` first. Update it when business invariants, workflows, or public
+  behavior change, not for formatting, imports or style.
 - Service modules live in `lib/_<service>`, but their abstract file is `<service>.abstract.md`.
-- Keep an abstract short — the invariants the code cannot show, and nothing it already states. `akan quality scan` warns past 300 lines.
+- `akan quality scan` warns of an abstract past 300 lines.
