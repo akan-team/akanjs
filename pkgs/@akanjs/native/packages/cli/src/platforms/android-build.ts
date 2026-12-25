@@ -19,7 +19,7 @@ import {
   writePluginBindings,
 } from "../lib/native-plugins.ts";
 import { writePageScripts } from "../lib/page-scripts.ts";
-import { writeAppPayload } from "../lib/payload.ts";
+import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
 import { checkRuleFiles, missingClasses } from "../lib/r8.ts";
@@ -40,7 +40,6 @@ import {
   javaToolchain,
   kotlinSources,
   libraryDex,
-  LICENSES_FILE,
   MAVEN_PROGUARD,
   mavenLibraries,
   mergedServices,
@@ -273,16 +272,7 @@ function writeAssets(b: AndroidBuild): void {
   writeAppPayload(ctx, "android", { root: assets, data: join(assets, "akan-native") });
   // The pinned libraries' licenses and notices, served at /akan-native-licenses.json for the app's
   // open-source licenses screen (and next to the APK for the release notes).
-  if (libraries.length) {
-    if (existsSync(join(ctx.webDir, LICENSES_FILE)))
-      throw new CliError(
-        `${LICENSES_FILE} in web.dir is reserved: akan-native writes the Android build's license notices there`,
-      );
-    const notices = `${JSON.stringify(licenseNotices(libraries), null, 1)}\n`;
-    writeFileSync(join(assets, "app", LICENSES_FILE), notices);
-    writeFileSync(join(outDir, LICENSES_FILE), notices);
-    ctx.licenses = join(outDir, LICENSES_FILE);
-  }
+  if (libraries.length) ctx.licenses = writeLicenses(ctx, licenseNotices(libraries), join(assets, "app"), outDir);
   for (const r of config.native?.resources ?? []) {
     if (!r.to.startsWith("android/assets/")) continue; // never app/ or akan-native/ (project.ts checks)
     const target = join(assets, r.to.slice("android/assets/".length));

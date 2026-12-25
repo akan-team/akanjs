@@ -1077,6 +1077,21 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 확인: push와 iap를 넣은 시험 앱(합친 폐포)에서 라이브러리 69개(Android SDK License 10개, 나머지 Apache 2.0·BSD-3-Clause)와 내장 고지 76건, 845KB를 페이지가 읽었다.
   - 데스크톱 앱에 든 Rust crate와 Bun 런타임의 고지는 아직 모으지 않는다(이후).
 
+### 고정 iOS 라이브러리 (#1542)
+- 앱의 플러그인만 쓴다. manifest의 `ios.swiftPackages`(https 주소, 정확한 버전, 제품)와 `ios.xcframeworks`(ZIP 주소와 SHA-256)를 `akan lock-native`(`lib/lock-ios.ts`)가 `native/native.lock.json`의 `ios`에 쓴다.
+  - 패키지는 Xcode의 패키지 관리자가 푼다(`lib/swift-packages.ts`): 정확한 버전만 적은 작은 패키지를 만들어 `swift package resolve`, `show-dependencies`, `dump-package`를 부른다. 남의 `Package.swift`는 그 관리자의 샌드박스 안에서 실행되며, 환경 변수는 도구와 Git에 필요한 것만 받는다. 앱 전체를 한 번에 풀고, 한 패키지를 두 버전으로 적으면 멈춘다. 다음 실행에는 잠긴 커밋을 `Package.resolved`로 주어 간접 패키지가 조용히 올라가지 않는다.
+  - 제품에서 대상(target)을 따라가 바이너리의 주소와 체크섬, 링커 설정의 시스템 프레임워크와 라이브러리를 모은다(`lib/swift-graph.ts`). 주석과 import뿐인 대상은 바이너리를 묶는 껍데기로 보고, 자기 코드가 있으면 소스 패키지다(아래).
+  - 잠금에는 패키지의 커밋, ZIP의 SHA-256과 크기, 프레임워크마다 이름, `static`/`dynamic`, 서명한 회사가 있다. 같은 버전의 커밋이나 해시가 달라지면 이름을 대고 멈춘다.
+  - 소스 패키지는 Xcode가 읽는 모든 패키지의 파일을 SHA-256 하나로 고정한다(`lib/git-tree.ts`). 커밋의 파일을 Git 객체에서 바로 읽어 순서와 형식이 정해진 한 파일로 만들고, 그 해시를 잠금에, 파일을 캐시에 둔다. 커밋 이름은 SHA-1이고 `git archive`의 결과는 Git 버전에 따라 달라 쓰지 않는다. 매크로, 빌드 플러그인, 동적 라이브러리 제품, 하위 모듈이 있으면 거절한다.
+  - 서명(`lib/signer.ts`)은 XCFramework 전체를 덮으므로 고정할 때만 읽는다. Apple이 그 팀에 발급한 인증서인지 `codesign`의 요구 사항으로 확인하고 `회사 (팀)`으로, 아니면 인증서의 해시로 적는다. 팀이나 해시가 달라지면 `--accept-signer`가 필요하다. 서명이 없는 것은 그대로 받고 보고에 적는다.
+- 빌드(`lib/ios-libraries.ts`)는 네트워크로 풀지 않는다. ZIP은 SHA-256 이름으로 `~/.akan/native/ios`에 두고 쓸 때마다 다시 확인한다. 기기나 시뮬레이터 조각만 풀며, 심볼릭 링크가 있으면 거절한다.
+  - 정적인지 동적인지는 파일을 읽어 정한다. 정적이면 `-ObjC`와 함께 실행 파일에 링크하고, 그 안의 `*.bundle`을 앱 루트에 두며, `PrivacyInfo.xcprivacy`를 앱의 것에 합친다(앱 안에 자기 폴더가 없다). 동적이면 헤더와 모듈을 뺀 채 `Frameworks/`에 넣고 앱보다 먼저 앱의 인증서로 서명한다.
+  - 소스 패키지(`lib/swift-build.ts`)는 잠금, Xcode 버전, 기기/시뮬레이터마다 한 번 `xcodebuild`로 빌드한다. 캐시의 파일로 태그가 하나뿐인 저장소를 만들고, 패키지 관리자의 mirror 설정으로 원래 주소를 그리로 돌린다. Git에는 `file` 프로토콜만 허용하므로 잠금에 없는 것은 받을 수 없다. 다른 컴퓨터에서 캐시에 없는 커밋은 저장소에서 그 커밋만 받아 해시를 확인한다.
+  - 남기는 것은 오브젝트, Swift 모듈, 모듈 맵과 공개 헤더, 리소스 번들뿐이고(`~/.akan/native/ios/built`), 쓸 때마다 해시를 확인해 다르면 다시 빌드한다. 앱의 `swiftc`가 이것을 링크한다. 패키지의 개인정보 매니페스트는 자기 번들 안에 남는다.
+  - 시뮬레이터(arm64) 조각이 없는 프레임워크를 쓰는 플러그인은 시뮬레이터 빌드에서 빠지고 `UNSUPPORTED`로 답한다.
+  - `/akan-native-licenses.json`과 `bundle.json`의 `libraries`에 패키지와 바이너리가 들어간다. 위젯 확장에는 넣지 않는다.
+- 검사: `scripts/outside-library-ios.ts`가 정적·동적·시뮬레이터 없는 프레임워크와 소스 패키지를 만들어 앱을 빌드하고 안을 본다(매일 밤, macOS).
+
 ### push (akanjs 준비 O6-2)
 - 플러그인 `@akanjs/native/plugins/push`(plugins.md 4.6). iOS는 APNs 직접, Android는 옵트인 FCM 모듈(고정 Maven 폐포 `fcm`).
 - iOS 셸: `AkanNativeAppDelegate`가 `didRegisterForRemoteNotificationsWithDeviceToken`·`didFailToRegister…`·`didReceiveRemoteNotification(fetchCompletionHandler:)`를 `AkanNativeRemoteNotifications`에 넘긴다. 등록 결과는 마지막 값을 기억해 늦게 만든 플러그인도 받는다. 무음 push는 플러그인이 `received`를 듣고 있으면 `.newData`, 아니면 `.noData`로 끝낸다.
@@ -1154,7 +1169,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
     - `runtimeVersion`
     - `nativeApi: { hash, inputs }`
     - `web: { hash, files }`. 서빙되는 index.html과 public/의 sha256이고, UP-2의 무결성 검사용이다.
-- Android 빌드의 `bundle.json`에는 고정된 라이브러리의 좌표 `libraries`도 있다. 지문에는 넣지 않는다: 페이지가 부르는 것은 플러그인이고, 그 선언은 이미 들어 있다. `compat`은 달라진 라이브러리를 알리기만 한다(웹 업데이트로는 바뀌지 않는다).
+- Android와 iOS 빌드의 `bundle.json`에는 고정된 외부 라이브러리 `libraries`도 있다. 지문에는 넣지 않는다: 페이지가 부르는 것은 플러그인이고, 그 선언은 이미 들어 있다. `compat`은 달라진 라이브러리를 알리기만 한다(웹 업데이트로는 바뀌지 않는다).
 - 확인: 스토어에 낸 빌드의 bundle.json을 보관해 두고 `akan-native compat ios --against release-1.2.json`을 돌린다. 호환되면 웹만 배포해도 된다고 하고, 아니면 바뀐 항목을 나열하고 exit 1로 끝나서 CI에서 막을 수 있다. 예: `plugin preferences is native: get, set, clear in the bundle, native: get, set in the app`.
 - 참고: Capacitor는 바이너리의 versionCode·versionName이 바뀌면 라이브 업데이트 경로를 버린다(`capacitor/android/capacitor/src/main/java/com/getcapacitor/Bridge.java:429-455`, iOS `CAPBridgeViewController.swift:18-30`). 안전하지만 거칠다. 네이티브가 그대로인 새 바이너리에서도 웹 업데이트를 모두 버린다. akan-native는 지문을 비교하므로, UP-2에서 셸은 "받은 번들의 `nativeApi`가 자기 boot.json과 같을 때만 쓰고, 다르면 내장 번들로 돌아간다"는 규칙 하나만 지키면 된다.
 

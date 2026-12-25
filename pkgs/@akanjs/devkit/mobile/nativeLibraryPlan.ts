@@ -1,42 +1,41 @@
 import path from "node:path";
 import { lowerlize } from "akanjs/common";
-import type { PluginLibraries } from "akanjs/native/api";
 import type { App, Sys } from "../command";
 import { AppExecutor } from "../executors";
 import { CliError } from "../util/cliError";
 import { NativeApi } from "./nativeApi";
 import { NativeLibraries } from "./nativeLibraries";
-import type { NativePluginFolder } from "./nativePluginFolders";
-
-export interface NativeLibraryOptions {
-  /** `group:artifact:version`, one exact version. */
-  library: string;
-  /** The plugin that calls it, `native/<plugin>/`; made when it is not there. */
-  plugin: string;
-  /** Where the library's group comes from when neither Google's repository nor Maven Central has it. */
-  repository?: string;
-}
+import { nativeLibraryNeed, type NativeLibraryOptions, type PlatformEntry } from "./nativeLibraryNeed";
+import type { LibraryPlatform, NativePluginFolder } from "./nativePluginFolders";
 
 interface PluginManifest {
   id: string;
   methods: string[];
-  android?: (PluginLibraries & { [key: string]: unknown }) | null;
+  android?: PlatformEntry | "web" | null;
+  ios?: PlatformEntry | "web" | null;
   [key: string]: unknown;
+}
+
+interface PlannedPlugin {
+  platform: LibraryPlatform;
+  manifest: PluginManifest;
+  /** What of the plugin is made for the library, in its folder; nothing when its code is there. */
+  created: ("src" | LibraryPlatform)[];
 }
 
 type PluginNames = ReturnType<typeof NativeLibraryPlan.namesOf>;
 
 /** An outside library on its way into a native plugin: what would be written, and which apps would ship it. */
 export class NativeLibraryPlan {
-  static readonly #coordinate = /^([A-Za-z0-9_.-]+):([A-Za-z0-9_.-]+):[A-Za-z0-9_.+-]+$/;
   static readonly #pluginId = /^[a-z][a-z0-9-]{0,62}$/;
 
   readonly library: string;
   readonly plugin: string;
   /** The plugin's folder, from the workspace root. */
   readonly folder: string;
-  readonly isNew: boolean;
-  /** The apps whose Android build ships the plugin; each needs a lock that holds the library. */
+  readonly platform: LibraryPlatform;
+  readonly created: PlannedPlugin["created"];
+  /** The apps whose build for `platform` ships the plugin; each needs a lock that holds the library. */
   readonly apps: App[] = [];
   /** The apps that use the lib and leave its plugin out until they name it. */
   readonly waiting: App[] = [];
@@ -44,61 +43,52 @@ export class NativeLibraryPlan {
   readonly #manifest: PluginManifest;
   readonly #names: PluginNames;
 
-  private constructor(sys: Sys, { library, plugin }: NativeLibraryOptions, manifest: PluginManifest, isNew: boolean) {
+  private constructor(
+    sys: Sys,
+    { library, plugin }: NativeLibraryOptions,
+    { platform, manifest, created }: PlannedPlugin,
+  ) {
     this.#sys = sys;
     this.library = library;
     this.plugin = plugin;
     this.folder = `${sys.type}s/${sys.name}/native/${plugin}`;
-    this.isNew = isNew;
+    this.platform = platform;
+    this.created = created;
     this.#manifest = manifest;
     this.#names = NativeLibraryPlan.namesOf(sys, plugin);
   }
 
-  /** `com.example:login-sdk:1.0` is called by the plugin `login-sdk` unless another is named. */
-  static pluginFor(library: string): string {
-    const artifact = NativeLibraryPlan.#coordinate.exec(library)?.[2] ?? "";
-    return artifact
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^[^a-z]+|-+$/g, "");
-  }
-
   /** Writes nothing, and refuses what no lock would take. */
   static async of(sys: Sys, options: NativeLibraryOptions): Promise<NativeLibraryPlan> {
-    const { library, plugin, repository } = options;
-    const [, group, artifact] = NativeLibraryPlan.#coordinate.exec(library) ?? [];
-    if (!group || !artifact)
-      throw new CliError(
-        "usage",
-        `"${library}" is not a Maven library with one exact version, such as com.example:login-sdk:1.2.0.`,
-      );
+    const { library, plugin } = options;
+    const { platform, into } = nativeLibraryNeed(options);
     if (!NativeLibraryPlan.#pluginId.test(plugin))
       throw new CliError("usage", `"${plugin}" is not a plugin id: small letters, digits and "-", a letter first.`);
     const folder = `native/${plugin}`;
+    const where = `${sys.type}s/${sys.name}/${folder}`;
     const file = `${folder}/native-plugin.json`;
     const isNew = !(await sys.exists(file));
-    if (isNew && (await sys.exists(folder)))
-      throw new CliError("failed", `${sys.type}s/${sys.name}/${folder} has no native-plugin.json.`);
+    if (isNew && (await sys.exists(folder))) throw new CliError("failed", `${where} has no native-plugin.json.`);
     const manifest = isNew
-      ? NativeLibraryPlan.#newManifest(NativeLibraryPlan.namesOf(sys, plugin))
+      ? { id: plugin, apiVersion: 1, methods: ["start"] }
       : ((await sys.readJson(file)) as PluginManifest);
-    if (!manifest.android || typeof manifest.android !== "object")
-      throw new CliError(
-        "failed",
-        `The plugin "${plugin}" has no Android code yet: give its "android" entry sources and a class first.`,
-      );
-    const { maven = [], mavenRepositories = [], ...rest } = manifest.android;
-    const kept = maven.filter((entry) => !entry.startsWith(`${group}:${artifact}:`));
-    const repositories = NativeLibraryPlan.#withGroup(mavenRepositories, repository, group);
-    const android = {
-      ...rest,
-      maven: [...kept, library].sort(),
-      ...(repositories.length ? { mavenRepositories: repositories } : {}),
-    };
-    const problems = (await NativeApi.load(sys.cwdPath)).mavenProblems(android);
+    const own = manifest[platform];
+    const written = own && own !== "web" ? own : null;
+    if (!written && (await sys.exists(`${folder}/${platform}`)))
+      throw new CliError("failed", `${where}/${platform} has files that native-plugin.json does not name.`);
+    const api = await NativeApi.load(sys.cwdPath);
+    const start = written ?? NativeLibraryPlan.#newEntry(platform, NativeLibraryPlan.namesOf(sys, plugin));
+    const entry = await into(start, api.binaryHash).catch((error: unknown) => {
+      throw new CliError("failed", `${library}: ${error instanceof Error ? error.message : String(error)}`);
+    });
+    const problems = platform === "ios" ? api.swiftProblems(entry) : api.mavenProblems(entry);
     if (problems.length) throw new CliError("usage", problems.join("\n"));
-    const plan = new NativeLibraryPlan(sys, options, { ...manifest, android }, isNew);
-    await plan.#findApps(android);
+    const plan = new NativeLibraryPlan(sys, options, {
+      platform,
+      manifest: { ...manifest, [platform]: entry },
+      created: [...(isNew ? ["src" as const] : []), ...(written ? [] : [platform])],
+    });
+    await plan.#findApps(entry);
     return plan;
   }
 
@@ -106,18 +96,25 @@ export class NativeLibraryPlan {
   get paths(): string[] {
     const folder = path.join(this.#sys.cwdPath, "native", this.plugin);
     return [
-      this.isNew ? folder : path.join(folder, "native-plugin.json"),
+      ...(this.created.includes("src")
+        ? [folder]
+        : ["native-plugin.json", ...this.created].map((created) => path.join(folder, created))),
       ...this.apps.map((app) => path.join(app.cwdPath, NativeLibraries.lockFile)),
     ];
   }
 
   async write() {
     const folder = `native/${this.plugin}`;
-    if (this.isNew) await this.#sys._applyTemplate({ basePath: folder, template: "nativePlugin", dict: this.#names });
+    for (const part of this.created)
+      await this.#sys._applyTemplate({
+        basePath: `${folder}/${part}`,
+        template: `nativePlugin/${part}`,
+        dict: this.#names,
+      });
     await this.#sys.writeFile(`${folder}/native-plugin.json`, this.#manifest);
   }
 
-  async #findApps(android: PluginLibraries) {
+  async #findApps(entry: PlatformEntry) {
     const { type, name, workspace, cwdPath } = this.#sys;
     if (type === "app") {
       this.apps.push(AppExecutor.from(workspace, name));
@@ -127,10 +124,10 @@ export class NativeLibraryPlan {
       id: this.plugin,
       dir: path.join(cwdPath, "native", this.plugin),
       owner: `libs/${name}`,
-      android,
+      [this.platform]: entry,
     };
     for (const app of (await workspace.getApps()).map((app) => AppExecutor.from(workspace, app))) {
-      const shipping = await NativeLibraries.shipping(app, planned);
+      const shipping = await NativeLibraries.shipping(app, planned, this.platform);
       if (shipping === "ships") this.apps.push(app);
       else if (shipping === "unnamed") this.waiting.push(app);
     }
@@ -142,19 +139,10 @@ export class NativeLibraryPlan {
     return { id, Plugin, plugin: lowerlize(Plugin), package: `com.${segment(sys.name)}.${segment(id)}` };
   }
 
-  static #newManifest({ id, Plugin, package: packageName }: PluginNames): PluginManifest {
-    return {
-      id,
-      apiVersion: 1,
-      methods: ["start"],
-      android: { sources: ["android/*.kt"], class: `${packageName}.${Plugin}Plugin` },
-    };
-  }
-
-  static #withGroup(repositories: { url: string; groups?: string[] }[], url: string | undefined, group: string) {
-    if (!url) return repositories;
-    const others = repositories.filter((repository) => repository.url !== url);
-    const groups = repositories.find((repository) => repository.url === url)?.groups ?? [];
-    return [...others, { url, groups: [...new Set([...groups, group])].sort() }];
+  static #newEntry(platform: LibraryPlatform, { Plugin, package: packageName }: PluginNames): PlatformEntry {
+    const className = `${Plugin}Plugin`;
+    return platform === "android"
+      ? { sources: ["android/*.kt"], class: `${packageName}.${className}` }
+      : { sources: ["ios/*.swift"], class: className };
   }
 }

@@ -234,6 +234,7 @@ final class ClipboardPlugin: AkanNativePlugin {
 - 최소 iOS는 16.0이다. 그보다 새 API는 `if #available(iOS 17, *)`로 나누고, 저장 프로퍼티 타입이 새 API면 `Any?`로 두고 캐스트한다(appearance 플러그인).
 - `ios.infoPlist`와 `ios.entitlements`는 다른 플러그인과 앱의 것과 합쳐진다: 배열은 합집합, dict는 깊은 병합, 다른 플러그인과 값이 다르면 빌드 오류, 앱 설정이 마지막(architecture.md "선언형 네이티브 설정").
 - Required Reason API(UserDefaults, 파일 타임스탬프 `stat`·`modificationDate`, 디스크 용량, 부팅 시각, 활성 키보드)를 부르면 manifest의 `ios.privacyApis`에 범주와 이유 코드를 적는다. 예: `"privacyApis": { "UserDefaults": ["CA92.1"] }`. 빌드가 앱의 PrivacyInfo.xcprivacy에 합친다.
+- 다른 회사의 프레임워크: `"swiftPackages": [{ "url": "https://…", "version": "3.2.0", "products": ["Maps"] }]`나 `"xcframeworks": [{ "url": "https://….zip", "sha256": "…" }]`를 `ios`에 적고, Swift 파일에서 `import Maps`로 쓴다. 정확한 버전 하나만 받으며, 앱 전체에 한 버전이다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 적는 일까지 한다. 내장 플러그인은 쓰지 않는다. 자세히는 architecture.md "고정 iOS 라이브러리".
 - 검사: `akan-native plugin compile ios`(셸과 함께 iOS 16 대상으로 타입 검사), 직접이라면 `xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 6 -parse-as-library -target arm64-apple-ios16.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" native/ios/Sources/*.swift plugins/*/ios/*.swift <registry stub>`
 
 ## 7. Android (Kotlin, 프레임워크 API만)
@@ -268,7 +269,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
   - 검사가 보지 못하는 것은 직접 확인한다: 인라인 상수(`RECEIVER_*`, 새 권한 이름, `FLAG_MUTABLE`), 나중에 붙은 인터페이스(`TypedArray.use {}`는 31), 문자열로 고르는 알고리즘과 인텐트 액션.
   - 공용 분기는 `AkanNativeCompat`(`display`, `parcelableExtra`)에 있다.
   - Google의 Maven 라이브러리가 꼭 필요하면(FCM, Play Billing, ML Kit 문서 스캐너) manifest의 `"android": { "maven": ["group:artifact:version"] }`에 루트를 적는다. 내장 플러그인의 폐포는 `native/android/maven.lock.json`에 고정되어 있어야 하고(루트 조합마다 하나, SHA-256), 그 플러그인을 쓰는 앱에만 들어간다. AndroidX·kotlinx 금지의 예외는 이 고정 폐포뿐이다(architecture.md "고정 Maven 라이브러리").
-  - 앱의 플러그인은 다른 라이브러리도 적을 수 있다. 정확한 버전 하나만 받고, Google 저장소와 Maven Central에 없는 것은 `"mavenRepositories": [{ "url": "https://…/", "groups": ["com.example"] }]`로 받을 곳을 적는다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 좌표를 적는 일까지 한다.
+  - 앱의 플러그인은 다른 라이브러리도 적을 수 있다. 정확한 버전 하나만 받고, Google 저장소와 Maven Central에 없는 것은 `"mavenRepositories": [{ "url": "https://…/", "groups": ["com.example"] }]`로 받을 곳을 적는다. 로그인이 필요한 저장소의 로그인은 manifest가 아니라 환경 변수 `AKAN_NATIVE_LOGIN_<HOST>`에 둔다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 좌표를 적는 일까지 한다.
   - 플러그인 전체가 더 새 Android를 요구하면 manifest에 `"android": { "minSdk": 35 }`. 그 아래에서는 플러그인이 만들어지지 않고, 페이지의 `isSupported()`가 false이며, 모든 호출이 `UNSUPPORTED`다.
 - 검사: `akan-native plugin compile android`(셸과 함께 컴파일하고 API 수준까지 검사), 직접이라면 `kotlinc native/android/src plugins/*/android <registry stub> -d /tmp/x.jar -classpath $ANDROID_HOME/platforms/android-36/android.jar:<kotlin-stdlib.jar> -jvm-target 17 -no-jdk -no-stdlib -no-reflect`
 

@@ -1,9 +1,11 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import type { PluginLibraries } from "akanjs/native/api";
+import type { PluginLibraries, SwiftNeeds } from "akanjs/native/api";
 import type { App } from "../command";
 import type { NativePlatform } from "./mobileTarget";
 import { NativeApi } from "./nativeApi";
+
+export type LibraryPlatform = "android" | "ios";
 
 export interface NativePluginFolder {
   id: string;
@@ -13,17 +15,20 @@ export interface NativePluginFolder {
   owner: string;
   /** Its manifest's `android`, where it asks Maven for libraries. */
   android?: PluginLibraries;
+  /** Its manifest's `ios`, where it brings Swift packages or frameworks. */
+  ios?: SwiftNeeds;
 }
 
 export interface UnnamedNativePlugin extends NativePluginFolder {
-  /** What the Android app would take on with it, for which the app has to name it. */
+  platform: LibraryPlatform;
+  /** What the app would take on with it there, for which it has to name the plugin. */
   libraries: string[];
 }
 
 //* An app's and its libs' own native plugins, each in `native/<id>/` beside its `native-plugin.json`. Every mobile and
 //* desktop target of the app ships them (the manifest says per platform what runs there); a lib's reach only the apps
-//* that depend on it, and one with outside libraries only the Android app of a target that names it: their size, terms
-//* and permissions are the app's to take on.
+//* that depend on it, and where one brings outside libraries, on Android or iOS, only a target that names it: their
+//* size, terms and permissions are the app's to take on.
 export class NativePluginFolders {
   static readonly folder = "native";
 
@@ -37,7 +42,11 @@ export class NativePluginFolders {
         const manifest = Bun.file(path.join(base, name, "native-plugin.json"));
         if (!(await manifest.exists()))
           throw new Error(`${where} has no native-plugin.json; a folder in native/ is one native plugin.`);
-        const { id, android } = (await manifest.json()) as { id?: unknown; android?: PluginLibraries | null };
+        const { id, android, ios } = (await manifest.json()) as {
+          id?: unknown;
+          android?: PluginLibraries | null;
+          ios?: SwiftNeeds | null;
+        };
         if (id !== name)
           throw new Error(`${where}/native-plugin.json has id ${JSON.stringify(id)}; name the folder after its id.`);
         return {
@@ -45,9 +54,14 @@ export class NativePluginFolders {
           dir: path.join(base, name),
           owner,
           ...(android?.maven || android?.mavenRepositories ? { android } : {}),
+          ...(ios?.swiftPackages || ios?.xcframeworks ? { ios } : {}),
         };
       }),
     );
+  }
+
+  static bringsLibraries(this: void, { android, ios }: Pick<NativePluginFolder, "android" | "ios">): boolean {
+    return !!(android?.maven?.length || ios?.swiftPackages?.length || ios?.xcframeworks?.length);
   }
 
   /** The app's own plugin wins an id; two libs may not both claim one. */
@@ -79,8 +93,9 @@ export class NativePluginFolders {
   }
 
   /**
-   * What the app of a target with these `native.plugins` ships: all of the folders, but on Android a lib's with outside
-   * libraries only when it is named. `pluginsWith` is every plugin of its config when the given folders are shipped.
+   * What the app of a target with these `native.plugins` ships: all of the folders, but on Android and iOS a lib's with
+   * outside libraries for that platform only when it is named. `pluginsWith` is every plugin of its config when the
+   * given folders are shipped.
    */
   static async forPlatform(
     app: App,
@@ -91,13 +106,19 @@ export class NativePluginFolders {
   ): Promise<{ shipped: NativePluginFolder[]; unnamed: UnnamedNativePlugin[] }> {
     const isNamed = ({ id, dir }: NativePluginFolder) =>
       named.some((spec) => spec === id || path.resolve(app.cwdPath, spec) === path.resolve(dir));
+    const asksFor = ({ android, ios }: NativePluginFolder) =>
+      platform === "ios"
+        ? [...(ios?.swiftPackages ?? []), ...(ios?.xcframeworks ?? [])].map(({ url }) => url)
+        : [...(android?.maven ?? []), ...(android?.mavenRepositories ?? []).map(({ url }) => url)];
     const asking = folders.filter(
-      (plugin) =>
-        plugin.owner.startsWith("libs/") &&
-        (plugin.android?.maven?.length || plugin.android?.mavenRepositories?.length) &&
-        !isNamed(plugin),
+      (plugin) => plugin.owner.startsWith("libs/") && asksFor(plugin).length && !isNamed(plugin),
     );
-    if (platform !== "android" || !asking.length) return { shipped: folders, unnamed: [] };
+    if ((platform !== "android" && platform !== "ios") || !asking.length) return { shipped: folders, unnamed: [] };
+    if (platform === "ios")
+      return {
+        shipped: folders.filter((plugin) => !asking.includes(plugin)),
+        unnamed: asking.map((plugin) => ({ ...plugin, platform, libraries: asksFor(plugin) })),
+      };
     const sure = folders.filter((plugin) => !asking.includes(plugin));
     const dirs = new Set(sure.map(({ dir }) => dir));
     const { outsideLibraries } = await NativeApi.load(app.cwdPath);
@@ -109,13 +130,14 @@ export class NativePluginFolders {
     });
     const unnamed = asking.flatMap((plugin, index) => {
       const libraries = outside[index] ?? [];
-      return libraries.length ? [{ ...plugin, libraries }] : [];
+      return libraries.length ? [{ ...plugin, platform, libraries }] : [];
     });
     const left = new Set(unnamed.map(({ id }) => id));
     return { shipped: folders.filter(({ id }) => !left.has(id)), unnamed };
   }
 
-  static leftOut({ id, owner, libraries }: UnnamedNativePlugin) {
-    return `The plugin "${id}" of ${owner} is left out of the Android app: it brings ${libraries.join(", ")}. Name it in native.plugins to ship it.`;
+  static leftOut({ id, owner, platform, libraries }: UnnamedNativePlugin) {
+    const app = platform === "ios" ? "iOS" : "Android";
+    return `The plugin "${id}" of ${owner} is left out of the ${app} app: it brings ${libraries.join(", ")}. Name it in native.plugins to ship it.`;
   }
 }

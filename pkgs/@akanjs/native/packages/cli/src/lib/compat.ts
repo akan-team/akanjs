@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
+import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
 import { keyOf, lockedLibraries, versionOf } from "./native-lock.ts";
 import type { Project } from "./project.ts";
@@ -209,6 +210,7 @@ export function bundledLibraries(
   { plugins, appDir }: Pick<Project, "plugins" | "appDir">,
   platform: Platform,
 ): string[] {
+  if (platform === "ios") return iosLibraryNames(appDir, plugins);
   if (platform !== "android") return [];
   const roots = plugins.flatMap(({ manifest: { android } }) =>
     android && typeof android === "object" ? (android.maven ?? []) : [],
