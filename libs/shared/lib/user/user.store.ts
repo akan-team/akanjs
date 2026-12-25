@@ -11,7 +11,7 @@ import {
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { router, setAuth } from "akanjs/client";
-import { formatPhone, isEmail, isPhoneNumber } from "akanjs/common";
+import { formatPhone, hasErrKey, isEmail, isPhoneNumber, isUnreachable } from "akanjs/common";
 import { store } from "akanjs/store";
 
 import * as cnst from "../cnst";
@@ -41,7 +41,13 @@ export class UserStore extends store(sig.user, () => ({
   static silent = ["refreshUserSession"] satisfies (keyof UserStore)[];
   // A resend within 20 seconds of the last code is dropped, which also absorbs a double tap on the send button.
   private static readonly resendCooldownSec = 20;
-  //? Counted as sent before the answer, against a double tap; one that failed must not hold back the next press.
+  //? A 4xx comes before the text service is asked; a failure of the server may come after.
+  private static textAfter(error: unknown): "none" | "maybe" | "answerLost" {
+    if (hasErrKey(error, ["util.error.textNotSent", "base.error.tooManyRequests"])) return "none";
+    if (isUnreachable(error)) return "answerLost";
+    return ((error as { statusCode?: number }).statusCode ?? 500) < 500 ? "none" : "maybe";
+  }
+  //? Counted as sent before the answer, against a double tap; a refused one must not hold back the next press.
   private static async sendPhoneCode<T>(store: UserStore, send: () => Promise<T>) {
     const { phoneCodeAt } = store.get();
     const sentAt = dayjs();
@@ -49,7 +55,11 @@ export class UserStore extends store(sig.user, () => ({
     try {
       return await send();
     } catch (error) {
-      if (store.get().phoneCodeAt?.isSame(sentAt)) store.set({ phoneCodeAt });
+      const text = UserStore.textAfter(error);
+      const isLatest = !!store.get().phoneCodeAt?.isSame(sentAt);
+      if (isLatest && text === "none") store.set({ phoneCodeAt });
+      if (isLatest && text === "answerLost")
+        store.set({ phoneCodeAt: sentAt.subtract(UserStore.resendCooldownSec, "second") });
       throw error;
     }
   }
@@ -297,8 +307,16 @@ export class UserStore extends store(sig.user, () => ({
   ) {
     if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone))
       return;
-    await UserStore.sendPhoneCode(this, () => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
-    if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
+    const goOn = () => {
+      if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
+    };
+    try {
+      await UserStore.sendPhoneCode(this, () => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
+    } catch (error) {
+      if (UserStore.textAfter(error) === "maybe") goOn();
+      throw error;
+    }
+    goOn();
   }
   async verifyPhoneInPrepareUser(userId: string, { redirect }: { redirect?: string } = {}) {
     const { phone, phoneCode } = this.pick("phone", "phoneCode");
@@ -336,7 +354,10 @@ export class UserStore extends store(sig.user, () => ({
     const query = `phone=${encodeURIComponent(phone)}&hash=${hash}`;
     const ticket = await UserStore.sendPhoneCode(this, () =>
       fetch.startPhoneSign(phone, hash, loadSignupToken() || null),
-    );
+    ).catch((error: unknown) => {
+      this.set({ phoneCodeAt }); // the code is entered on the next page, which a failure does not name
+      throw error;
+    });
     if (!ticket) {
       router.push(`${signinHref}?${query}`);
       return;
