@@ -533,15 +533,17 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A killed process spends the attempt.</strong> With none left the job fails and goes to{" "}
+                      <strong>A killed process spends the attempt.</strong> So does one that hangs or cannot reach Redis
+                      for 30 seconds, though that run may still finish. With none left the job fails and goes to{" "}
                       <code>onFailed</code>, so give it <code>attempts: 2</code> if it may run again.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>프로세스가 강제로 죽어도 한 번 실행한 것으로 셉니다.</strong> 남은 횟수가 없으면 job은
-                      실패하고 <code>onFailed</code>로 넘어갑니다. 다시 실행해도 되는 job에는 <code>attempts: 2</code>를
-                      주세요.
+                      <strong>프로세스가 강제로 죽어도 한 번 실행한 것으로 셉니다.</strong> 30초 동안 멈춰 있거나
+                      Redis에 닿지 못해도 마찬가지이며, 이때는 하던 실행이 나중에 끝날 수도 있습니다. 남은 횟수가 없으면
+                      job은 실패하고 <code>onFailed</code>로 넘어갑니다. 다시 실행해도 되는 job에는{" "}
+                      <code>attempts: 2</code>를 주세요.
                     </span>
                   ),
                 })}
