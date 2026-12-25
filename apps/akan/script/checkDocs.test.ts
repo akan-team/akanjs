@@ -3,6 +3,7 @@ import { CheckDocsNames } from "./checkDocsNames";
 import { CheckDocsQuotes } from "./checkDocsQuotes";
 import { CheckDocsSamples } from "./checkDocsSamples";
 import { type DocsSample, DocsSamples } from "./docsSamples";
+import { ForeignNames } from "./foreignNames";
 
 const sampleOf = (title: string, code: string, language = ""): DocsSample => ({
   file: "page.tsx",
@@ -103,3 +104,19 @@ test("a changeset's names leave out what an API-compatible note lists, and its b
   expect(CheckDocsNames.namesIn({ ...source, known: new Set(["maxCodeTries"]) })).not.toContain("maxCodeTries");
   expect(CheckDocsNames.brokenNamesIn(source)).toEqual(["SignCode.maxCodeFails"]);
 });
+
+test("a name of JavaScript, the browser, React, Bun or a database is none of the release's, and one of ours stays", () => {
+  const foreign = [
+    ...["Promise.allSettled", "AbortController", "queueMicrotask", "TypeError", "Partial"],
+    ...["req.headers", "document.cookie", "IntersectionObserver", "RequestInit"],
+    ...["useEffect", "ReactNode", "onBlur", "hrefLang", "Bun.serve"],
+    ...["pg_stat_activity", "lock_timeout", "invalid_grant"],
+  ];
+  const ours = [
+    ...["fetch.saveDraft", "Bun.saveDraft", "onLoadMore", "option.setMcp", "this.Room.latestPer", "removedHelper"],
+    ...["akan_removed_metric_total", "plan_workflow", "_postSetTitle", "AKAN_AGENT", "OTEL_SERVICE_NAME"],
+    ...["--pack-to", "akan check-release"],
+  ];
+
+  expect([...ForeignNames.in([...foreign, ...ours])]).toEqual(foreign);
+}, 60_000);

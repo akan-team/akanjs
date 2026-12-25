@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { AkanError, ID } from "akanjs/base";
 import type { ReactNode } from "react";
 import { layout, page } from "../../client/route/routeBuilders";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import { AppScope } from "../../fetch/appScope";
 import { FetchClient } from "../../fetch/client/fetchClient";
 import { restoreRemoteError } from "../../fetch/client/remoteError";
@@ -317,6 +318,29 @@ describe("RscPagePrompts route guards", () => {
       ok: true,
     });
     expect(fetched).toBe(1);
+  });
+
+  test("tells a screen an outside service refused as a failure, not as a document that does not exist", async () => {
+    const planRoutes = new RouteTreeBuilder({
+      "./__root_layout.tsx": async () => ({ default: ({ children }: { children: ReactNode }) => children }),
+      "./plan.tsx": async () => ({
+        default: page()
+          .prompt("briefPlan", "Brief the plan.")
+          .render(async () => {
+            throw OutsideRefusal.of({ method: "GET", host: "api.example.com", status: 404, body: "at /plans/7" });
+          }),
+      }),
+    }).build();
+    const planPrompts = new RscPagePrompts({
+      routes: () => planRoutes,
+      run: async (_request, _routeId, fn) => await fn(),
+      defaultLocale: () => "en",
+    });
+    expect(await planPrompts.run({ name: "briefPlan", arguments: {}, headers: [] })).toEqual({
+      ok: false,
+      reason: "error",
+      message: "GET api.example.com answered 404",
+    });
   });
 
   test("names the screens the caller may open, passing a guard that waits for an argument", async () => {

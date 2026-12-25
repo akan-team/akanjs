@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
 import { readdir } from "node:fs/promises";
 import { getEnv } from "akanjs/base";
 import { BlobStorageApi } from "./blobStorageApi";
@@ -328,6 +329,46 @@ describe("StorageApi streams a body to object storage", () => {
 
     await blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: new Blob(["better"]).stream() });
     expect(await new Response(await blob.readData("test/kept.bin")).text()).toBe("better");
+  });
+
+  test("keeps the local file a key holds when an upload from disk or a copy breaks off", async () => {
+    const blob = halfBlob();
+    const localPath = `${workspace}/half-next.txt`;
+    await Bun.write(localPath, "better");
+    await blob.uploadDataFromLocal({ path: "next/a.txt", localPath });
+    for (const [path, access] of [
+      ["disk/a.txt", "public"],
+      ["private/disk/a.txt", "private"],
+    ] as const)
+      await blob.uploadDataFromReadableStream({ path, body: new Blob(["good"]).stream(), access });
+    const stores = [
+      () => blob.uploadDataFromLocal({ path: "disk/a.txt", localPath, meta: { by: "me" } }),
+      () => blob.uploadDataFromLocal({ path: "private/disk/a.txt", localPath, access: "private" }),
+      () => blob.copyData({ bucket: "", copyPath: "next/a.txt", pastePath: "disk/a.txt", filename: "" }),
+    ];
+    const real = { ...fs };
+    const write = Bun.write;
+    const breakOff = async (path: string) => {
+      await write(path, "cut");
+      throw new Error("the disk is full");
+    };
+    const diskFull = spyOn(Bun, "write").mockImplementation(breakOff as never);
+    mock.module("node:fs/promises", () => ({ ...real, copyFile: (_: string, path: string) => breakOff(path) }));
+    try {
+      for (const store of stores) await expect(store()).rejects.toThrow("the disk is full");
+    } finally {
+      diskFull.mockRestore();
+      mock.module("node:fs/promises", () => real);
+    }
+    const stored = async () =>
+      await Promise.all(
+        ["disk/a.txt", "private/disk/a.txt"].map(async (path) => await new Response(await blob.readData(path)).text()),
+      );
+    expect(await stored()).toEqual(["good", "good"]);
+    for (const dir of ["backend", "server-private"])
+      expect(await readdir(`${workspace}/half/${dir}/.uploading`)).toEqual([]);
+    for (const store of stores) await store();
+    expect(await stored()).toEqual(["better", "better"]);
   });
 
   test("removes the part of a local file whose source died, and reports it", async () => {

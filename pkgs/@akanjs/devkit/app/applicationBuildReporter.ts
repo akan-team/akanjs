@@ -3,6 +3,7 @@ import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { ErrorReport } from "../util/errorReport";
 import { DictionarySizes } from "./dictionarySizes";
 import { RouteJsBudget, type RouteJsBudgetWarning, type RouteJsSize } from "./routeJsBudget";
+import { StaleModuleLists } from "./staleModuleLists";
 
 export interface ApplicationBuildPhaseResult {
   id: string;
@@ -78,7 +79,9 @@ export class ApplicationBuildReporter {
     "Built for local: no endpoint rate limits, Redis on localhost and the first database mode. For a host others can reach, `akan build <app> --env main` with AKAN_PUBLIC_REPO_NAME and AKAN_PUBLIC_SERVE_DOMAIN set.";
 
   static formatError(error: unknown, workspaceRoot = process.cwd()): string {
-    return ErrorReport.format(error, workspaceRoot);
+    const message = ErrorReport.format(error, workspaceRoot);
+    const hint = StaleModuleLists.hintFor(message, workspaceRoot);
+    return hint ? `${message}\n${hint}` : message;
   }
 
   static formatDuration(ms: number): string {

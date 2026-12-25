@@ -155,14 +155,21 @@ export class UserModel extends into(User, UserFilter, cnst.user, () => ({})) {
     return await this.createUser({ nickname: "", images: [] });
   }
   async keepSignupUntil(userId: string, signupEndsAt: Dayjs) {
-    await this.User.updateOne({ id: userId, status: "prepare" }, { signupEndsAt });
+    await this.User.updateOne({ id: userId, status: "prepare" }, { signupEndsAt }, { touch: false });
   }
   async clearSignupEnd(userId: string) {
     await this.User.updateOne({ id: userId }, ({ unset }) => ({ signupEndsAt: unset() }));
   }
-  //? Only a draft that was handed a signup token has the field: one an operator or the app made waits for its activation.
-  async purgeSignupsEndedBefore(at: Dayjs) {
-    const ended = { status: "prepare", signupEndsAt: documentQueryHelper.lt(at.toDate()) } as const;
+  //? Anything entered may wait for an administrator, whatever its token: only a draft never written to since it was opened
+  //? goes. The id, the number and the nickname can land in the millisecond it was made in.
+  async purgeEmptySignupsEndedBefore(at: Dayjs) {
+    const q = documentQueryHelper;
+    const ended = q.all(
+      { status: "prepare", signupEndsAt: q.lt(at.toDate()), nickname: "" },
+      q.empty("accountId"),
+      q.empty("phone"),
+      q.raw('"updatedAt" = "createdAt"'),
+    );
     const liveNum = await this.User.count(ended);
     await this.User.purgeMany(ended);
     return liveNum;
