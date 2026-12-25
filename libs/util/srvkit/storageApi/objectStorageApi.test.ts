@@ -216,49 +216,67 @@ describe("ObjectStorageApi", () => {
   });
 
   describe("a CloudFront invalidation", () => {
-    const previousEnv = { ...process.env };
-    const sent: { authorization: string; paths: string[] }[] = [];
+    const previousEndpoint = process.env.AWS_ENDPOINT_URL_CLOUDFRONT;
+    const sent: { address: string; authorization: string; paths: string[]; reference?: string }[] = [];
+    const refusals: [status: number, code: string][] = [];
     let edge: ReturnType<typeof Bun.serve>;
     beforeAll(() => {
       edge = Bun.serve({
         port: 0,
         fetch: async (req) => {
-          const paths = [...(await req.text()).matchAll(/<Path>([^<]*)/g)].map(([, path = ""]) => path);
-          sent.push({ authorization: req.headers.get("authorization") ?? "", paths });
-          if (!paths.length || paths.some((path) => !path.startsWith("/")))
-            return new Response("<ErrorResponse><Error><Code>InvalidArgument</Code></Error></ErrorResponse>", {
-              status: 400,
-            });
-          return new Response("<Invalidation><Id>I1</Id></Invalidation>", { status: 201 });
+          const body = await req.text();
+          sent.push({
+            address: `${req.method} ${new URL(req.url).pathname}`,
+            authorization: req.headers.get("authorization") ?? "",
+            paths: [...body.matchAll(/<Path>([^<]*)/g)].map(([, path = ""]) => path),
+            reference: /<CallerReference>([^<]+)/.exec(body)?.[1],
+          });
+          const [status, code] = refusals.shift() ?? [];
+          if (!status) return new Response("<Invalidation><Id>I1</Id></Invalidation>", { status: 201 });
+          return new Response(`<ErrorResponse><Error><Code>${code}</Code></Error></ErrorResponse>`, { status });
         },
       });
-      for (const key of Object.keys(process.env)) if (key.startsWith("AWS_")) delete process.env[key];
-      Object.assign(process.env, {
-        AWS_ENDPOINT_URL_CLOUDFRONT: `http://127.0.0.1:${edge.port}`,
-        AWS_EC2_METADATA_DISABLED: "true",
-        AWS_CONFIG_FILE: `${workspace}/none`,
-        AWS_SHARED_CREDENTIALS_FILE: `${workspace}/none`,
-      });
+      process.env.AWS_ENDPOINT_URL_CLOUDFRONT = `http://127.0.0.1:${edge.port}`;
+    });
+    beforeEach(() => {
+      sent.length = 0;
+      refusals.length = 0;
     });
     afterAll(() => {
       edge.stop(true);
-      for (const key of Object.keys(process.env)) if (!(key in previousEnv)) delete process.env[key];
-      Object.assign(process.env, previousEnv);
+      if (previousEndpoint === undefined) delete process.env.AWS_ENDPOINT_URL_CLOUDFRONT;
+      else process.env.AWS_ENDPOINT_URL_CLOUDFRONT = previousEndpoint;
     });
+    const storageOfEdge = () => new ObjectStorageApi("shop", { ...optionsOf("s3"), distributionId: "D1" });
 
     test("goes out with the keys the storage was given, and names each file by every address it was handed out under", async () => {
-      const storage = new ObjectStorageApi("shop", { ...optionsOf("s3"), distributionId: "D1" });
-      await storage.invalidateObjects(["img/a.png", "img/*", "img/한 a+b.png"]);
+      const storage = storageOfEdge();
+      await storage.invalidateObjects(["img/a.png", "img/*", "img/한 a+b&c.png"]);
       await storage.invalidateObjects([]);
       expect(sent.map(({ paths }) => paths)).toEqual([
         [
           "/shop/backend/img/a.png",
           "/shop/backend/img/*",
-          "/shop/backend/img/%ED%95%9C%20a%2Bb.png",
-          "/shop/backend/img/%ED%95%9C%20a+b.png",
+          "/shop/backend/img/%ED%95%9C%20a%2Bb%26c.png",
+          "/shop/backend/img/%ED%95%9C%20a+b&amp;c.png",
         ],
       ]);
-      expect(sent[0]?.authorization).toContain("Credential=standin/");
+      expect(sent[0]?.address).toBe("POST /2020-05-31/distribution/D1/invalidation");
+      expect(sent[0]?.authorization).toMatch(/Credential=standin\/\d{8}\/us-east-1\/cloudfront\/aws4_request/);
+    });
+
+    test("is asked for again under one name while CloudFront is busy, and once when it is refused", async () => {
+      refusals.push([503, "ServiceUnavailable"], [429, "Throttling"]);
+      await storageOfEdge().invalidateObjects(["img/a.png"]);
+      expect(sent).toHaveLength(3);
+      expect(new Set(sent.map(({ reference }) => reference)).size).toBe(1);
+      sent.length = 0;
+      refusals.push([403, "AccessDenied"]);
+      await expect(storageOfEdge().invalidateObjects(["img/a.png"])).rejects.toMatchObject({
+        message: "util.error.storageRequestFailed",
+        data: { status: 403, reason: "AccessDenied" },
+      });
+      expect(sent).toHaveLength(1);
     });
   });
 
