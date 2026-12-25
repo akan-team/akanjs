@@ -1,6 +1,7 @@
 import "../../test/registerDom";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { AgenticSurface, type AgentRunner, AgentSession } from "use-agentic";
+import { until } from "../../test/until";
 import { ChatCommands } from "./ChatCommands";
 
 const l = (key: string) => key;
@@ -71,7 +72,7 @@ describe("ChatCommands", () => {
       },
     });
     const sending = session.send("hold on");
-    for (let i = 0; i < 200 && !session.pendingApproval; i += 1) await new Promise((done) => setTimeout(done, 0));
+    await until(() => session.pendingApproval, 1_000, 1);
     await ChatCommands.run(commandOf("retry"), { session, l });
     expect(noteOf(session)).toBe("base.agentBusy");
     await session.reset();
