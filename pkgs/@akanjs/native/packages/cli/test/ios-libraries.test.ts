@@ -61,7 +61,12 @@ const app = () => {
     })) as unknown as typeof fetch;
   const lock = (
     plugins: ResolvedPlugin[],
-    options: { check?: boolean; acceptSigner?: boolean; elsewhere?: boolean } = {},
+    options: {
+      check?: boolean;
+      acceptSigner?: boolean;
+      elsewhere?: boolean;
+      iosTargets?: ResolvedPlugin[][];
+    } = {},
   ) => {
     const { elsewhere, ...rest } = options;
     return lockNativeLibraries({
@@ -236,6 +241,17 @@ describe("the iOS part of an app's lock", () => {
     expect(await lock([known, maps], { elsewhere: true, check: true })).toMatchObject({ state: "outdated" });
   });
 
+  test("counts what the iOS app ships, when that is not what the Android app does", async () => {
+    const { lock } = app();
+    const maps = plugin("maps", {
+      swiftPackages: [{ url: "https://git.example/Maps", version: "1.0.0", products: ["Maps"] }],
+    });
+    expect(await lock([maps], { elsewhere: true, iosTargets: [[]] })).toMatchObject({ state: "unneeded", ios: null });
+    expect(await lock([], { elsewhere: true, iosTargets: [[maps]] })).toMatchObject({
+      ios: { open: ["https://git.example/Maps 1.0.0 Maps"] },
+    });
+  });
+
   test("refuses a lock without a hash, a commit or a plain name", () => {
     const read = (ios: object) => () =>
       parseNativeLock(JSON.stringify({ format: "akan-native-lock/1", ios }), "the lock");
@@ -245,6 +261,8 @@ describe("the iOS part of an app's lock", () => {
     expect(read({ ...none, binaries: { [url]: good } })().ios?.binaries[url]).toEqual(good as never);
     expect(read({ ...none, binaries: { [url]: { ...good, sha256: "x" } } })).toThrow("has no SHA-256");
     expect(read({ ...none, binaries: { "http://a.example/x.zip": good } })).toThrow("no https address");
+    const cleared = "https://a.example/\u001b[2Kx.zip";
+    expect(read({ ...none, binaries: { [cleared]: good } })).toThrow("no https address");
     expect(read({ ...none, binaries: { [url]: { ...good, frameworks: [{ name: "../x" }] } } })).toThrow(
       "names no framework",
     );
@@ -421,4 +439,5 @@ test("a licence is named shortly when it is a common one", () => {
   expect(licenseName("  Apache License\n Version 2.0, January 2004")).toBe("Apache-2.0");
   expect(licenseName("Copyright 2026\n\nPermission is hereby granted, free of charge, to any person")).toBe("MIT");
   expect(licenseName("Copyright © 2018 Example\nAll rights reserved.")).toBe("All rights reserved.");
+  expect(licenseName("Terms\u001b[1A\u001b[2K of use")).toBe("Terms[1A[2K of use");
 });
