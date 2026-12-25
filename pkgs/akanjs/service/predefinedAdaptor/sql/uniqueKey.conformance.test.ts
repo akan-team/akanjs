@@ -7,6 +7,7 @@ import {
   createDocumentUpdateHelper,
   type DatabaseCls,
   DatabaseRegistry,
+  type DocumentSaveOptions,
   DocumentSchema,
   from,
   into,
@@ -87,16 +88,17 @@ const describeDriver = (kind: SqlDriverKind) => {
       await store.create({ email: taken });
       const other = await store.create({ email: "other@example.com" });
       const id = other.id as string;
+      const saving = other as unknown as {
+        set: (patch: object) => { save: (option?: DocumentSaveOptions) => Promise<unknown> };
+      };
       const writes: (() => Promise<unknown>)[] = [
         () => store.create({ email: taken }),
         () => store.createMany([{ email: "new@example.com" }, { email: taken }]),
         () => store.upsertById({ id, email: taken }),
         () => store.upsertById({ id, email: taken }, { where: { email: "other@example.com" } }),
         () => store.update(id, { email: taken }),
-        () =>
-          (other as unknown as { set: (patch: object) => { save: () => Promise<unknown> } })
-            .set({ email: taken })
-            .save(),
+        () => saving.set({ email: taken }).save(),
+        () => saving.set({ email: taken }).save({ refuseOverwrite: true }),
         () => store.updateOneByQuery({ id }, { email: taken }),
         () => store.updateOneByQuery({ email: "new@example.com" }, { email: taken }, { upsert: true }),
         () => store.updateManyByQuery({ id }, { email: taken }),
