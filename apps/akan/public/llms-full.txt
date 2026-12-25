@@ -2325,13 +2325,13 @@ What you get
 
 **Without a terminal, or with `--json`, a missing prompt is an error.** In a pipe or a CI step, always pass one: `akan code "add a comment module"`.
 
-**One run is the shape for scripts.** It exits when the prompt is done, and `--json` makes its output machine-readable.
+**One run is the shape for scripts.** It exits `0` when the turn finished and `1` when the model call failed or the answer was cut off, with the reason on stderr. `--json` makes its output machine-readable.
+
+**`/undo` takes the files back to your last prompt.** `/rewind` picks an earlier one, and `/redo` returns until you send the next. Every change since then goes back, your own edits and another session's too, and the files are listed. Closing the full-screen session deletes its checkpoints.
 
 `akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>]`
 
 Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open the full-screen session.
-
-- prompt (String): What the agent should do. Left off on a terminal, the full-screen session opens.
 
 ## Context
 
