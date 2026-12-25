@@ -5562,7 +5562,7 @@ Term
 
 - init, view, edit: What `fetch.init*`, `fetch.view*` and `fetch.edit*` return: the data plus what the store needs.
 
-[Cut here. 144 more lines and 7 code samples at /llms/pages/references/ui/core.md]
+[Cut here. 145 more lines and 7 code samples at /llms/pages/references/ui/core.md]
 
 ## Customization
 

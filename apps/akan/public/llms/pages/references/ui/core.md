@@ -279,7 +279,7 @@ Members
 
 Load.Units options
 
-- renderItem / renderList ((item, idx) => ReactNode / (list) => ReactNode): One of the two is required: draw each row, or the whole list at once.
+- renderItem / renderList ((item, idx) => ReactNode / (list) => ReactNode): One is required: each row, drawn again when its record or the function changes, or the whole list.
 
 - empty / renderEmpty (ReactNode / () => ReactNode): Shown when the list has no rows. `empty` wins when both are given.
 
@@ -411,6 +411,8 @@ export const View = ({ className, view }: ViewProps) => {
 ```
 
 **`pagination={false}`** because `Load.Pagination` draws the pager below. With the default, the list would draw a second one.
+
+**A phone's list keeps every row it loaded.** For hundreds of tall rows, give the Unit's own box `[contain-intrinsic-size:auto_6rem] [content-visibility:auto]`, with its usual height, and the browser skips the ones off screen. It also cuts off what hangs over the box, such as a badge on its corner.
 
 **The Zone draws no markup of its own.** Rows go to `Product.Unit.Card` and the detail to `Product.View.General`.
 
