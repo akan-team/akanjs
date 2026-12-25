@@ -85,7 +85,7 @@ export default config;
 
 - permissions (NativePermission[]): Device features to prepare. Only `camera`, `contacts`, `location`, `microphone`, `push` and `speech` exist.
 
-- background (NativeBackground[]): What goes on while the app is not on the screen: `audio` keeps a sound playing.
+- background (NativeBackground[]): What goes on while the app is not on the screen, such as `audio` or `transfers`. The background page lists them.
 
 - plugins (string[]): More runtime plugins, by builtin id such as `iap` or by absolute folder.
 

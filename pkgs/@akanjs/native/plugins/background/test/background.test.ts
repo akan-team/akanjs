@@ -16,7 +16,10 @@ let appDir = "";
 beforeAll(() => {
   appDir = mkdtempSync(join(tmpdir(), "akan-background-"));
   mkdirSync(join(appDir, "_akan"));
-  writeFileSync(join(appDir, "_akan", "background.json"), '{"handlers":["transfer","schedule"],"schedule":{"news":{"every":60}}}');
+  writeFileSync(
+    join(appDir, "_akan", "background.json"),
+    '{"handlers":["transfer","schedule"],"schedule":{"news":{"every":60}}}',
+  );
 });
 afterAll(() => rmSync(appDir, { recursive: true, force: true }));
 

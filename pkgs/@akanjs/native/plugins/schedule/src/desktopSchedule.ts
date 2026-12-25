@@ -42,17 +42,20 @@ export class DesktopSchedule {
   }
 
   list(): ScheduleState[] {
-    return Object.entries(desktopBackgroundFor("schedule")?.schedule ?? {}).map(([name, { every, charging = false }]) => {
-      const last = this.#times[name]?.last;
-      return { name, every, charging, ...(last === undefined ? {} : { last }) };
-    });
+    return Object.entries(desktopBackgroundFor("schedule")?.schedule ?? {}).map(
+      ([name, { every, charging = false }]) => {
+        const last = this.#times[name]?.last;
+        return { name, every, charging, ...(last === undefined ? {} : { last }) };
+      },
+    );
   }
 
   async #look() {
     const page = desktopBackgroundFor("schedule");
     if (!page) return;
     this.#keepOnly(Object.keys(page.schedule));
-    for (const { name, every, charging } of this.list()) if (this.#isDue(name, every)) await this.#run(page, name, charging);
+    for (const { name, every, charging } of this.list())
+      if (this.#isDue(name, every)) await this.#run(page, name, charging);
     if (this.#timer) this.#timer = setTimeout(() => void this.#look(), this.#options.lookEvery);
   }
 
