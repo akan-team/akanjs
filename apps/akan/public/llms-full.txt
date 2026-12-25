@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 241 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 242 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -5731,6 +5731,7 @@ Headings:
 - Review, Apply, Roll Back
 - Large Tables
 - In A Container
+- In A Desktop App
 - Writing Rules
 
 Data Migrations
@@ -5757,7 +5758,7 @@ Action
 
 What it does
 
-[Cut here. 59 more lines and 9 code samples at /llms/pages/cheatsheet/dev/migration.md]
+[Cut here. 65 more lines and 10 code samples at /llms/pages/cheatsheet/dev/migration.md]
 
 ## Build Pipeline
 
@@ -6819,7 +6820,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
