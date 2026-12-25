@@ -41,18 +41,19 @@ export class NativeErrorReport {
   static async #reportEnds(shell: BrowserErrorShell) {
     for (const end of (await runEnds()).slice(-NativeErrorReport.#endsAtOnce)) {
       const session = await NativeErrorReport.#open(shell);
-      if (!(await session.send(NativeErrorReport.#errorOf(end), "crash", null))) return;
+      if (!(await session.send(NativeErrorReport.#fieldsOf(end), "crash", null))) return;
       await runEndsSent([end]);
     }
   }
 
-  static #errorOf({ kind, name, stack, version, build, bundle, at, count }: KeptEnd): Error {
+  static #fieldsOf({ kind, name, stack, version, build, bundle, at, count }: KeptEnd) {
     const ran = `${version} (${build})${bundle ? `, web bundle ${bundle}` : ""}`;
     const last = `last at ${new Date(at).toISOString()}`;
-    return Object.assign(new Error(`${NativeErrorReport.#ended[kind]} in ${ran}`), {
+    return {
       name,
+      message: `${NativeErrorReport.#ended[kind]} in ${ran}`,
       stack: [count > 1 ? `${count} times, ${last}` : last, ...(stack ? [stack] : [])].join("\n"),
-    });
+    };
   }
 
   static #open(shell: BrowserErrorShell): Promise<ClientErrorSession> {
