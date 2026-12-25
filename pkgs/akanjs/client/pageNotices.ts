@@ -15,6 +15,8 @@ export interface PageNotices {
 export interface AwaitedPart {
   /** Whether the page still stands without it, and an answer may yet bring it. */
   readonly isAwaited: boolean;
+  /** Why it stays away, once the server has answered that its file is gone. */
+  readonly goneWith?: GonePartError;
   /** What stands in its place meanwhile. */
   missing: () => ReactNode;
   /** Has its place drawn anew. */
@@ -35,9 +37,14 @@ export interface GonePartError extends Error {
   isGone?: boolean;
 }
 
+/** @internal What the person is told of; the text and the toast's key. */
+export type ReloadWords = "base.newVersion" | "base.pageLoadFailed";
+
 //? On globalThis, for the RSC client and the late parts, which other bundles hold than the one the notices are in.
 declare global {
-  var __AKAN_ASK_RELOAD__: ((reload: (() => void) | null, isUnsure: boolean) => boolean) | undefined;
+  var __AKAN_ASK_RELOAD__:
+    | ((reload: (() => void) | null, isUnsure: boolean, words: ReloadWords) => boolean)
+    | undefined;
   var __AKAN_PART_NOTICES__: PartNotices | undefined;
 }
 
@@ -46,8 +53,11 @@ declare global {
  * is for a reload the page would not do by itself, as it may not help. `null` takes the question back: what was gone is
  * there again, as while servers are replaced one after another.
  */
-export const asksReload = (reload: (() => void) | null, isUnsure = false): boolean =>
-  !!globalThis.__AKAN_ASK_RELOAD__?.(reload, isUnsure);
+export const asksReload = (
+  reload: (() => void) | null,
+  isUnsure = false,
+  words: ReloadWords = "base.newVersion",
+): boolean => !!globalThis.__AKAN_ASK_RELOAD__?.(reload, isUnsure, words);
 
 /** Tells the notices of a late part that is drawn; until they are in, it is kept for them. */
 export const awaitPart = (part: AwaitedPart) => void (globalThis.__AKAN_PART_NOTICES__ ??= new Set()).add(part);

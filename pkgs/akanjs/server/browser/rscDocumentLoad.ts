@@ -1,25 +1,43 @@
-import { claimChunkReload, isChunkReloadClaimed } from "../../client/goneChunk";
+import { claimChunkReload } from "../../client/goneChunk";
 import { asksReload } from "../../client/pageNotices";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { normalizeHref } from "./rscClientCache";
 import { isBuildBundle } from "./rscClientChunks";
+import { isPageFailure } from "./rscMoveErrors";
 
 /** The document load a page falls back to; while one is under way no other starts. */
 export class RscDocumentLoad {
   static isUnderWay = false;
+  static #shownPath = window.location.pathname;
+  static #askedOnPath: string | null = null;
 
   /**
-   * `true` where it would cost what somebody typed: the page stays then, and they are asked. For a script that is gone,
-   * `goneKey` is what `claimChunkReload` counts it by; `isUnsure` leaves the load to a person alone.
+   * `true` where it would cost what somebody typed: the page stays then, and they are asked. `target` is `null` for the
+   * page on screen. For a script that is gone, `goneKey` is what `claimChunkReload` counts it by; `isUnsure` leaves the
+   * load to a person alone.
    */
-  static start(target: string, replace = false, error?: unknown, goneKey?: string, isUnsure = false): boolean {
-    if (RscDocumentLoad.isUnderWay || (goneKey && isChunkReloadClaimed(goneKey))) return false;
-    const load = (isWished: boolean) => {
-      if (!goneKey || claimChunkReload(goneKey) || isWished) RscDocumentLoad.#load(target, replace, error);
+  static start(target: string | null, replace = false, error?: unknown, goneKey?: string, isUnsure = false): boolean {
+    if (RscDocumentLoad.isUnderWay) return false;
+    const load = () => RscDocumentLoad.#load(target ?? window.location.href, replace, error);
+    const wish = () => {
+      if (goneKey) claimChunkReload(goneKey);
+      load();
     };
-    if (isBuildBundle() && asksReload(() => load(true), isUnsure)) return true;
-    if (!isUnsure) load(false);
+    const words = isPageFailure(error) ? "base.pageLoadFailed" : "base.newVersion";
+    if (isBuildBundle() && asksReload(wish, isUnsure, words)) {
+      RscDocumentLoad.#askedOnPath = RscDocumentLoad.#shownPath;
+      return true;
+    }
+    if (!isUnsure && (!goneKey || claimChunkReload(goneKey))) load();
     return false;
+  }
+
+  /** Another page than the one a question was put on takes it back: its answer would lead away from this one. */
+  static pageDrawn(href: string): void {
+    RscDocumentLoad.#shownPath = new URL(href).pathname;
+    if ([null, RscDocumentLoad.#shownPath].includes(RscDocumentLoad.#askedOnPath)) return;
+    RscDocumentLoad.#askedOnPath = null;
+    asksReload(null);
   }
 
   static #load(target: string, replace: boolean, error: unknown): void {

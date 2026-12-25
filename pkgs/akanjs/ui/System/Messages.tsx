@@ -6,6 +6,7 @@ import { HeldMessages } from "../../client/heldMessages";
 import type { PageNotices } from "../../client/pageNotices";
 import { timerMs } from "../../common/timerMs";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
+import { typedFields } from "./typedFields";
 
 interface MsgOption {
   key?: string;
@@ -148,7 +149,7 @@ export const Messages = ({ notices }: MessagesProps) => {
     const timer = setTimeout(hold, noticesAfterMs);
     return () => clearTimeout(timer);
   }, []);
-  useEffect(() => drawer?.giveNotices(notices), [drawer]);
+  useEffect(() => drawer?.giveNotices(typedFields, notices), [drawer]);
   if (!portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({
     ...message,

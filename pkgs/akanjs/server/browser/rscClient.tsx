@@ -36,7 +36,6 @@ import {
   chunkRecorderOf,
   ifLazyChunkGone,
   isBuildBundle,
-  isLinkFailure,
   lazyLinkFailureKeyOf,
   reportingRootErrors,
 } from "./rscClientChunks";
@@ -393,27 +392,20 @@ const isLeavingPage = () =>
 const owedRefresh = new RscOwedRefresh(() => globalThis.__AKAN_RSC_REFRESH__?.());
 const settleOwedRefresh = () => void owedRefresh.settle({ dropped: RscDocumentLoad.isUnderWay });
 
-//? A replica a rolling deploy has not reached can send a page whose chunks import a name this document's narrowed
-//? vendors lack, and RSDW keeps the failed load; one reload per chunk keeps a chunk that always fails from looping.
+const showsPageOf = ({ navId, href }: ChunkNavigation) =>
+  navId === refreshNavId || pageKeyOf(entries.renderedHref) === pageKeyOf(href);
 watchMoveChunks({
   isCurrent: (navId) => navId === navigationSeq,
-  onFailure: loadDocumentForChunkFailure,
-  forget: (href) => {
+  isAwaited: (navigation) => pendingRequest?.navId === navigation.navId && !showsPageOf(navigation),
+  isOnScreen: (navigation) => navigation.navId === latestPageNavId && showsPageOf(navigation),
+  keepPage: keepAskedPage,
+  giveUp: (href) => {
     caches.forgetPatch(href);
     if (shownNode) deleteRscCacheEntryIfCurrent(caches.pages, shownNode.href, shownNode);
+    supersedeNavigation();
+    RscMoveLine.giveUp();
   },
 });
-
-function loadDocumentForChunkFailure(chunkId: string, navigation: ChunkNavigation, error: unknown): void {
-  if (RscDocumentLoad.isUnderWay || !isBuildBundle()) return;
-  const showsItsPage =
-    navigation.navId === refreshNavId || pageKeyOf(entries.renderedHref) === pageKeyOf(navigation.href);
-  const pending = pendingRequest?.navId === navigation.navId && !showsItsPage;
-  const onScreen = navigation.navId === latestPageNavId && showsItsPage;
-  if (!pending && !(onScreen && navigator.onLine && isLinkFailure(error))) return;
-  if (!pending) RscDocumentLoad.start(normalizeHref(window.location.href), true, error, chunkId);
-  else if (RscDocumentLoad.start(navigation.href, navigation.replace(), error, chunkId)) keepAskedPage();
-}
 
 //? A rejected `import()` names neither the module that asked nor the one that failed to link, so a lazy chunk counts
 //? as the page on screen's; only a page a navigation's response rendered can hold another build's modules, while a
@@ -423,8 +415,7 @@ function loadDocumentForLazyChunkFailure(error: unknown, goneKey?: string): void
   const navId = navigationSeq;
   if (!goneKey) ifLazyChunkGone(error, (key) => navId === navigationSeq && loadDocumentForLazyChunkFailure(error, key));
   const key = goneKey ?? (shownNode === initialNode ? null : lazyLinkFailureKeyOf(error));
-  if (key && navigator.onLine)
-    RscDocumentLoad.start(normalizeHref(window.location.href), true, error, key, !!goneKey && onReloadedPath());
+  if (key && navigator.onLine) RscDocumentLoad.start(null, true, error, key, !!goneKey && onReloadedPath());
 }
 
 // Read by akanjs/client's isRscNavigationFromCache: data that must be current refetches instead of trusting a replay.

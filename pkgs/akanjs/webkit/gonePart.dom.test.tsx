@@ -4,7 +4,7 @@ import { act, type ReactNode, Suspense } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { goneChunkKeyOf } from "../client/goneChunk";
-import type { PartNotices } from "../client/pageNotices";
+import type { AwaitedPart, PartNotices } from "../client/pageNotices";
 import { waitFor } from "../ui/testHelpers.fixture";
 import { lazy } from "./lazy";
 import { LazyPart } from "./lazyPart";
@@ -77,6 +77,19 @@ const noticesOf = (notices: Partial<PartNotices> = {}) => {
 };
 
 describe("a lazy piece whose file a deploy took", () => {
+  test("keeps why it is gone for notices that come later, until its file is back", async () => {
+    const { file, Part } = lostPart();
+    await draw(<Part />);
+    await waitFor(() => told.length === 1);
+    const [part] = [...(globalThis.__AKAN_PART_NOTICES__ as unknown as Set<AwaitedPart>)];
+    expect(part?.goneWith).toMatchObject({ isGone: true });
+
+    status = 200;
+    file.isBack = true;
+    await lineIsBack();
+    expect(part?.goneWith).toBeUndefined();
+  });
+
   test("says so in its place once the page has stayed, and is drawn there if the file comes back", async () => {
     noticesOf();
     const { file, Part } = lostPart();
