@@ -205,8 +205,8 @@ export default page()
         os: "Debian · Ubuntu",
         file: "<fileName>-<version>-<arch>.deb",
         desc: l.trans({
-          en: "With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `deb`. Remove a tar.gz install first.",
-          ko: "`--package deb`로 만듭니다. 컴퓨터의 모든 사용자가 쓰는 패키지이며 WebKitGTK와 GTK를 함께 설치합니다. 업데이트는 패키지 관리자가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `deb`입니다. tar.gz로 설치한 앱은 먼저 제거합니다.",
+          en: "With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `deb`. An app open during an upgrade asks to be restarted when it needs a file that is gone, and `app.getInfo().replacedBy` names the new version. Remove a tar.gz install first.",
+          ko: "`--package deb`로 만듭니다. 컴퓨터의 모든 사용자가 쓰는 패키지이며 WebKitGTK와 GTK를 함께 설치합니다. 업데이트는 패키지 관리자가 하므로 `updates`는 서버에 묻지 않고, `app.getInfo().packagedAs`는 `deb`입니다. 업그레이드할 때 켜져 있던 앱은 없어진 파일이 필요해지면 다시 시작하도록 안내하고, `app.getInfo().replacedBy`로 새 버전을 알 수 있습니다. tar.gz로 설치한 앱은 먼저 제거합니다.",
         }),
       },
     ];
