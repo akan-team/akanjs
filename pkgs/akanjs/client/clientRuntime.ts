@@ -75,7 +75,7 @@ type RuntimeScope = "app" | "lib";
 type RuntimeState = {
   runtime: ClientRuntime | null;
   scope: RuntimeScope | null;
-  onRegistered?: () => void;
+  waitingJwt?: string;
 };
 
 const globalWithRuntime = globalThis as typeof globalThis & { [CLIENT_RUNTIME_KEY]?: RuntimeState };
@@ -95,9 +95,9 @@ export const registerClientRuntime = <Runtime>(
   if (state.scope === "app" && scope === "lib") return runtime;
   state.runtime = runtime as ClientRuntime;
   state.scope = scope;
-  const { onRegistered } = state;
-  state.onRegistered = undefined;
-  onRegistered?.();
+  const { waitingJwt } = state;
+  state.waitingJwt = undefined;
+  if (waitingJwt) state.runtime.fetch.setJwt(waitingJwt);
   return runtime;
 };
 
@@ -110,13 +110,16 @@ const getClientRuntime = () => {
 export const isClientRuntimeRegistered = () => state.runtime !== null;
 
 /**
- * Runs `listener` once there is an app client: now, or when the one a handler imports by itself registers.
+ * Signs the app client in: now, or once the one a handler of `background.ts` imports by itself registers.
  * @internal
  */
-export const withClientRuntime = (listener: () => void) => {
-  if (state.runtime) listener();
-  else state.onRegistered = listener;
+export const signInClientRuntime = (jwt: string) => {
+  if (state.runtime) state.runtime.fetch.setJwt(jwt);
+  else state.waitingJwt = jwt;
 };
+
+/** @internal */
+export const waitingJwt = () => state.waitingJwt;
 
 export const msg = /* @__PURE__ */ new Proxy({} as ClientRuntime["msg"], {
   get(_target, prop, receiver) {
