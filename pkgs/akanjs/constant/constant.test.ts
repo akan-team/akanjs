@@ -31,6 +31,7 @@ import {
   type FieldInfoObjectToFieldObject,
   getDefault,
   immerify,
+  makePurify,
   type NonFunctionalKeys,
   type PurifiedModel,
   serialize,
@@ -489,6 +490,31 @@ describe("ConstantRegistry", () => {
       ]) as never,
     );
     expect(() => ConstantRegistry.serialize(Map, new Map([["start", start]]))).toThrow("value type");
+  });
+
+  test("a map of lists builds, saves and travels like any other map", () => {
+    const Shelf = via((f) => ({
+      days: f(Map, { of: [Date] }),
+      byTeam: f(Map, { of: [String] }),
+      addresses: f(Map, { of: [AddressInput as unknown as typeof PrimitiveScalar] }),
+    }));
+    const day = "2026-01-02T03:04:05.000Z";
+    const answer = { days: { a: [day] }, byTeam: { a: ["x", "y"] }, addresses: { a: [{ city: "Seoul" }] } };
+    const shelf = new Shelf(answer as never);
+
+    expect(shelf.byTeam).toEqual(new Map([["a", ["x", "y"]]]) as never);
+    expect((shelf.days as unknown as Map<string, Dayjs[]>).get("a")?.[0]?.toISOString()).toBe(day);
+    expect((shelf.addresses as unknown as Map<string, object[]>).get("a")?.[0]).toBeInstanceOf(AddressInput);
+    expect(makePurify(Shelf)(shelf as never)).toMatchObject({ byTeam: { a: ["x", "y"] } });
+    const sent = serialize(Shelf, 0, shelf, "object", {}) as unknown as { byTeam: unknown };
+    expect(sent.byTeam).toEqual({ a: ["x", "y"] });
+  });
+
+  test("serializes a map that toJSON made a plain object, as a stored relation's document is read", () => {
+    const Room = via((f) => ({ reads: f(Map, { of: Int }) }));
+
+    expect(serialize(Room, 0, { reads: { a: 1 } }, "object", {}) as unknown).toEqual({ reads: { a: 1 } });
+    expect(serialize(Room, 0, { reads: new Map([["a", 1]]) }, "object", {}) as unknown).toEqual({ reads: { a: 1 } });
   });
 });
 

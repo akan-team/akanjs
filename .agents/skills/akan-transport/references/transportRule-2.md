@@ -14,9 +14,9 @@
   own `{ retry }`) tries again on an unreachable server, a 408/502/503/504, a 429 after its Retry-After and a 409
   `idempotencyInFlight`, backing off with jitter until the call's one deadline runs out. A mutation retries under
   one `Idempotency-Key` it mints, or the `idempotencyKey` you name, and the server runs it once per key, caller and
-  arguments (Repeated Mutations above); a signed-out call, one whose handler returns a `Response`, and a call
-  through MCP run every time. No other error is retried, nor a mutation whose handler had begun when the database went
-  away. `retry.tryTimeout` ends a try whose answer has not begun, or a query's whose body stops that long, and sends the
+  arguments (Repeated Mutations above); one whose handler returns a `Response` and a call through MCP run every time. A
+  mutation without a token or a session is sent once. No other error is retried, nor a mutation whose handler had begun
+  when the database went away. `retry.tryTimeout` ends a try whose answer has not begun, or a query's whose body stops that long, and sends the
   next: 15 seconds for a query unless named, no limit for a mutation unless named. A query slower than that declares its
   `timeout`, which a try then waits out.
 - **What a screen reads by itself** (a badge, a poll) **passes `{ untilAnswered: true }`** as its policy: the query is

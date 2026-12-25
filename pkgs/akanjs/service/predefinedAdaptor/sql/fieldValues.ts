@@ -1,4 +1,4 @@
-import { dayjs, FIELD_META } from "akanjs/base";
+import { applyFnToArrayObjects, dayjs, FIELD_META, getNonArrayModel } from "akanjs/base";
 import { defaultPlanOf, FieldPlan, type FieldPlanEntry, missingFieldValue } from "akanjs/constant";
 import { decodeDateValue } from "./values";
 
@@ -7,7 +7,7 @@ const embeddedPlanOf = ({ field, isClass, isRelationRef }: FieldPlanEntry): Fiel
 
 const decodeMapValue = (value: unknown, of: unknown) => {
   if (value === undefined || value === null) return value;
-  if (of === Date) return decodeDateValue(value);
+  if (getNonArrayModel(of)[0] === Date) return applyFnToArrayObjects(value, decodeDateValue);
   return value;
 };
 

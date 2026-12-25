@@ -153,13 +153,40 @@ describe("RestClient", () => {
     }
   });
 
-  test("answers a failed request with a coded error carrying the response status and body", async () => {
-    const client = new RestClient({ baseUrl: "https://api.example.com" });
-    const { result } = await withMockFetch(
-      async () => new Response("no such thing", { status: 404 }),
-      async () => await client.get("/missing").catch((error: unknown) => error),
+  test("fails at a refusal with a 502 of its own, and keeps what the outside answered beside it", async () => {
+    const client = new RestClient({ baseUrl: "https://user:pass@api.example.com/v1" });
+    const refusal = async (status: number, body: string) => {
+      const { result } = await withMockFetch(
+        async () => new Response(body, { status }),
+        async () => await client.post("/charges?key=sk_live", {}).catch((error: unknown) => error),
+      );
+      expect(RestRequestError.is(result)).toBe(true);
+      return result as RestRequestError;
+    };
+    expect(await refusal(401, "no such key")).toMatchObject({
+      code: "requestFailed",
+      statusCode: 502,
+      data: { status: 401, body: "no such key" },
+      message: "POST api.example.com/v1/charges answered 401: no such key",
+    });
+    expect((await refusal(500, "")).message).toBe("POST api.example.com/v1/charges answered 500");
+    expect((await refusal(404, "x".repeat(5_000))).message).toHaveLength(
+      "POST api.example.com/v1/charges answered 404: ".length + 200,
     );
-    expect(RestRequestError.is(result)).toBe(true);
-    expect(result).toMatchObject({ code: "requestFailed", statusCode: 404, message: "no such thing" });
+  });
+
+  test("reads every JSON type as JSON, and an empty body as nothing", async () => {
+    const client = new RestClient("https://api.example.com");
+    const read = async (body: string, type: string, status = 200) =>
+      (
+        await withMockFetch(
+          async () => new Response(body, { status, headers: { "content-type": type } }),
+          async () => await client.get("/"),
+        )
+      ).result;
+    for (const type of ["application/json", "application/vnd.api+json; charset=utf-8", "application/hal+json"])
+      expect(await read('{"id":1}', type)).toEqual({ id: 1 });
+    expect(await read('{"id":1}', "text/plain")).toBe('{"id":1}');
+    expect(await read("", "application/json")).toBeUndefined();
   });
 });

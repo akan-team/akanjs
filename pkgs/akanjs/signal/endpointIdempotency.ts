@@ -26,6 +26,7 @@ type KeptAnswer = { answer: unknown } | { failure: ErrPayload };
 export class EndpointIdempotency {
   static readonly header = "idempotency-key";
   static readonly keepMs = 24 * 60 * 60_000;
+  static readonly #maxKeyLength = 256;
   static readonly #leaseMs = 30_000;
   static readonly #topic = "idempotency";
 
@@ -44,7 +45,12 @@ export class EndpointIdempotency {
     const { req } = context.getHttpContext();
     const idempotencyKey = req.headers.get(EndpointIdempotency.header)?.trim();
     if (idempotencyKey) ByteStreamAnswer.refuseIdempotencyKey(context);
-    if (!idempotencyKey || idempotencyKey.length > 256) return await run();
+    if (!idempotencyKey) return await run();
+    if (idempotencyKey.length > EndpointIdempotency.#maxKeyLength)
+      throw new Err.BadRequest("base.error.invalidArgument", {
+        name: "Idempotency-Key",
+        expected: `at most ${EndpointIdempotency.#maxKeyLength} characters`,
+      });
     //? Anonymous callers share no identity to key on, so one's answer — a session included — would replay to another.
     const caller = EndpointIdempotency.#callerOf(context, req);
     if (!caller) return await run();

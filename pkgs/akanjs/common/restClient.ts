@@ -1,4 +1,5 @@
 import { AbortSignals } from "./abortSignals";
+import { isJsonContentType } from "./requestOrigin";
 import { RestRequestError } from "./restRequestError";
 import { trimTrailingSlashes } from "./trimSlashes";
 
@@ -12,6 +13,8 @@ export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers"
   headers?: HeadersInit;
   timeout?: number;
 }
+
+const maxExcerpt = 200;
 
 export class RestClient {
   readonly baseUrl: string;
@@ -48,16 +51,18 @@ export class RestClient {
     options: RestRequestOptions = {},
   ): Promise<Returns> {
     const { headers, ...body } = this.#makeBody(data);
+    const address = this.#makeUrl(url);
     const timeout = options.timeout ?? this.timeout;
     const { signal, dispose } = AbortSignals.join([options.signal, timeout ? AbortSignal.timeout(timeout) : undefined]);
     try {
-      const response = await fetch(this.#makeUrl(url), {
+      const response = await fetch(address, {
         ...options,
         method,
         ...body,
         headers: this.#makeHeaders(headers, options.headers),
         signal,
       });
+      if (!response.ok) throw await RestClient.#refusalOf(method, address, response);
       return await RestClient.#answerOf<Returns>(response);
     } finally {
       dispose();
@@ -65,21 +70,22 @@ export class RestClient {
   }
 
   static async #answerOf<Returns>(response: Response): Promise<Returns> {
-    if (!response.ok) {
-      throw new RestRequestError("requestFailed", await response.text(), { statusCode: response.status });
-    }
-
-    if (response.status === 204) {
-      return undefined as Returns;
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      return (await response.json()) as Returns;
-    }
-
     const text = await response.text();
-    return (text.length > 0 ? text : undefined) as Returns;
+    if (!text) return undefined as Returns;
+    return (isJsonContentType(response.headers.get("content-type")) ? JSON.parse(text) : text) as Returns;
+  }
+
+  //? A 502, whatever the outside service answered: its 401 or 404 is about this app's own key and address, and as this
+  //? server's it would tell a visitor that their session is over or their page is gone. A query may hold a key.
+  static async #refusalOf(method: string, address: string, response: Response) {
+    const { status } = response;
+    const body = await response.text();
+    const place = address.replace(/^https?:\/\/([^/?#]*@)?/, "").replace(/[?#].*/, "");
+    const excerpt = body && `: ${body.slice(0, maxExcerpt)}`;
+    return new RestRequestError("requestFailed", `${method} ${place} answered ${status}${excerpt}`, {
+      statusCode: 502,
+      data: { status, body },
+    });
   }
 
   #makeUrl(url: string) {

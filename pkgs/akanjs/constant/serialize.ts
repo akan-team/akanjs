@@ -15,6 +15,7 @@ import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { withSharedInstances } from "./crystalize";
 import { FieldPlan } from "./fieldPlan";
+import { mapEntriesOf } from "./mapEntries";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
 export type Serialized<O> = O extends (infer V)[]
@@ -49,10 +50,7 @@ const serializeInput = <Input = unknown>(
     const [valueRef] = getNonArrayModel(inputRef as Cls);
     const serializeFn = getSerializeFn(valueRef, { optional });
     return Object.fromEntries(
-      [...(value as Map<string, unknown>).entries()].map(([key, val]) => [
-        key,
-        applyFnToArrayObjects(val, serializeFn),
-      ]),
+      mapEntriesOf(value).map(([key, val]) => [key, applyFnToArrayObjects(val, serializeFn)]),
     ) as unknown as Input;
   } else if (PrimitiveRegistry.has(inputRef as Cls)) {
     if (keepsBlank(inputRef, value, serializeType)) return value;
@@ -123,10 +121,11 @@ const getDeserializeFn = (inputRef: ConstantModelRef | PrimitiveScalar) =>
     : (value: unknown) => value as object;
 const deserializeMap = (value: unknown, of: unknown) => {
   if (!of) return value;
+  const [valueRef] = getNonArrayModel(of as ConstantModelRef);
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>).map(([key, val]) => [
       key,
-      applyFnToArrayObjects(val, (v: never) => deserializeInput(v, of as ConstantModelRef, 0)),
+      applyFnToArrayObjects(val, (v: never) => deserializeInput(v, valueRef, 0)),
     ]),
   );
 };

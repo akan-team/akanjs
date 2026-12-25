@@ -266,6 +266,8 @@ Member
 
 - retry.tryTimeout: How long one try waits for an answer, or a query's next byte: 15 s for a query, or its endpoint's longer `timeout`.
 
+- { idempotencyKey }: Runs a mutation once per key and signed-in caller, however often it is sent. With no session, it is never retried.
+
 - { untilAnswered: true }: For what a page reads by itself: sent until the server is reached, given up after three tries with no answer in time.
 
 - connect(), disconnect(): Open or close the WebSocket that `pubsub` and `message` endpoints use.

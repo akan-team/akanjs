@@ -37,7 +37,13 @@ export class SignalFailure {
   }
 
   static statusOf(error: unknown): number {
-    return isExceptionLike(error) ? error.statusCode : SignalFailure.generalized(error).statusCode;
+    return isExceptionLike(error)
+      ? SignalFailure.#failedStatus(error.statusCode)
+      : SignalFailure.generalized(error).statusCode;
+  }
+
+  static #failedStatus(statusCode: number): number {
+    return statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
   }
 
   static logAttrs(error: unknown): LogAttrs {
@@ -51,7 +57,7 @@ export class SignalFailure {
 
   static generalized(error: unknown): { error: string; statusCode: number; code?: string } {
     if (!AkanError.is(error)) return { error: SignalFailure.message, statusCode: 500 };
-    const statusCode = error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 500;
+    const statusCode = SignalFailure.#failedStatus(error.statusCode);
     return { error: AkanError.reasonOf(statusCode), statusCode, code: error.code };
   }
 
@@ -111,11 +117,10 @@ export class SignalFailure {
 
   static answer(error: unknown, extra: Record<string, unknown> = {}): Response {
     if (!isExceptionLike(error)) return SignalFailure.response(error, extra);
-    const body = { ...error.toJSON(), ...extra, timestamp: new Date().toISOString() };
-    return new Response(JSON.stringify(body), {
-      status: error.statusCode,
-      headers: SignalFailure.headersOf(error, error.statusCode),
-    });
+    const status = SignalFailure.statusOf(error);
+    const raised = status === error.statusCode ? {} : { statusCode: status };
+    const body = { ...error.toJSON(), ...raised, ...extra, timestamp: new Date().toISOString() };
+    return new Response(JSON.stringify(body), { status, headers: SignalFailure.headersOf(error, status) });
   }
 
   static response(error: unknown, extra: Record<string, unknown> = {}): Response {

@@ -203,7 +203,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **A mutation sent again under the same `Idempotency-Key` header runs once.** The key is checked after the
   resource guards and the internal arguments, and it is scoped to the endpoint, the caller and a digest of the
   arguments, so one caller's key never hands another caller its answer. A repeat while the first run is still going
-  answers 409 `base.error.idempotencyInFlight`.
+  answers 409 `base.error.idempotencyInFlight`, and a key of more than 256 characters 400.
 - **A repeat answers the first response as it was sent** — resolved, masked and serialized — for 24 hours. What
   is kept is that wire form, never the handler's result, so no `hidden` or `secret` field reaches the cache.
 - A handler that throws frees the key, so a repeat runs it again. A failure after the handler returned is kept and

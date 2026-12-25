@@ -1,4 +1,4 @@
-import { Any, FIELD_META, Float, ID, Int } from "akanjs/base";
+import { Any, FIELD_META, Float, getNonArrayModel, ID, Int } from "akanjs/base";
 import {
   type DefaultPlan,
   defaultPlanOf,
@@ -47,16 +47,18 @@ const listWriterOf =
   };
 
 const writeMap: WireWriter = (value) => (isRecord(value) ? JSON.stringify(value) : null);
-const writeDateMap: WireWriter = (value) => {
-  if (!isRecord(value)) return null;
-  const parts: string[] = [];
-  for (const [key, item] of Object.entries(value)) {
-    const text = item === null ? "null" : writeDate(item);
-    if (text === null) return null;
-    parts.push(`${JSON.stringify(key)}:${text}`);
-  }
-  return `{${parts.join(",")}}`;
-};
+const dateMapWriterOf =
+  (write: WireWriter): WireWriter =>
+  (value) => {
+    if (!isRecord(value)) return null;
+    const parts: string[] = [];
+    for (const [key, item] of Object.entries(value)) {
+      const text = item === null ? "null" : write(item);
+      if (text === null) return null;
+      parts.push(`${JSON.stringify(key)}:${text}`);
+    }
+    return `{${parts.join(",")}}`;
+  };
 
 interface WireFieldTexts {
   /** What a stored `null` is answered as; `null` leaves the row to the document path. */
@@ -107,7 +109,11 @@ export class WireField {
       return write && arrDepth ? listWriterOf(write) : write;
     }
     if (kind !== "value") return null;
-    if (isMap) return arrDepth ? null : of === Date ? writeDateMap : writeMap;
+    if (isMap) {
+      const [valueRef, valueDepth] = getNonArrayModel(of);
+      if (arrDepth || (valueRef === Date && valueDepth > 1)) return null;
+      return valueRef === Date ? dateMapWriterOf(valueDepth ? listWriterOf(writeDate) : writeDate) : writeMap;
+    }
     let write = primitiveWriters.get(primitive);
     if (!write || ((primitive as unknown) === Date && arrDepth > 1)) return null;
     for (let depth = 0; depth < arrDepth; depth++) write = listWriterOf(write);

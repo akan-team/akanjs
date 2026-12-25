@@ -1024,16 +1024,18 @@ await api.post(
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Failure.</strong> A non-2xx status rejects with a plain <code>Error</code> whose message
-                      is the response body. In an adapter, catch it, <code>logger.error</code> it and return{" "}
-                      <code>null</code>.
+                      <strong>Failure.</strong> A non-2xx status rejects with a <code>RestRequestError</code>. Its{" "}
+                      <code>data.status</code> and <code>data.body</code> are what the service answered, and its own{" "}
+                      <code>statusCode</code> is 502: an endpoint that lets it pass never tells a visitor 401 for a key
+                      of yours. In an adapter, catch it, <code>logger.error</code> it and return <code>null</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>실패.</strong> 2xx가 아닌 응답은 본문을 메시지로 담은 평범한 <code>Error</code>로
-                      reject됩니다. 어댑터에서는 잡아서 <code>logger.error</code>로 남기고 <code>null</code>을
-                      돌려줍니다.
+                      <strong>실패.</strong> 2xx가 아닌 응답은 <code>RestRequestError</code>로 reject됩니다. 상대가 답한
+                      상태와 본문은 <code>data.status</code>, <code>data.body</code>에 있고 <code>statusCode</code>는
+                      502입니다. 그대로 던져도 우리 키가 거부된 일이 방문자에게 401로 가지 않습니다. 어댑터에서는 잡아서{" "}
+                      <code>logger.error</code>로 남기고 <code>null</code>을 돌려줍니다.
                     </span>
                   ),
                 })}

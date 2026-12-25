@@ -182,7 +182,7 @@ export { RequestLocale, type RequestLocaleInput } from "./requestLocale";
 export { hostFromRequest, isJsonContentType, originFromRequest } from "./requestOrigin";
 export { type RestartPolicy, RestartSchedule } from "./restartSchedule";
 export { RestClient, type RestClientOptions, type RestRequestOptions } from "./restClient";
-export { RestRequestError } from "./restRequestError";
+export { type RestRefusal, RestRequestError } from "./restRequestError";
 export { round } from "./round";
 export {
   assertUniqueRoutePatterns,
