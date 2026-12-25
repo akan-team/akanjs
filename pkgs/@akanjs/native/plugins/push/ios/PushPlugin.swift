@@ -12,7 +12,7 @@ import UserNotifications
 /// - Foreground presentation follows setForegroundPresentation (default: not shown, like iOS without a
 ///   delegate); the page always gets "received".
 /// - Silent pushes (content-available) reach the page in front as "received" while it listens. With no page in front they
-///   go to the background page, and what it could not take is told to the next listener as `late`.
+///   go to the background page, and what it could not take is told as `late` to the next page in front that listens.
 /// - aps-environment comes from the manifest ("development"); an iPhone build takes the provisioning
 ///   profile's value (ios.ts), so App Store builds say "production".
 final class PushPlugin: PushPluginSpec {
