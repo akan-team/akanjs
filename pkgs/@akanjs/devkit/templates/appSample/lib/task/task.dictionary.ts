@@ -82,6 +82,11 @@ export const dictionary = modelDictionary(["en", "ko"])
     taskBackToTasks: ["← Back to Tasks", "← 할 일 목록으로"],
     taskEdit: ["Edit", "수정"],
     taskNew: ["+ New Task", "+ 새 할 일"],
+    taskNewTitle: ["New Task", "새 할 일"],
+    taskNewDesc: ["Create a new task with title and description", "제목과 내용을 적어 새 할 일을 만듭니다"],
+    taskEditTitle: ["Edit Task", "할 일 수정"],
+    taskEditDesc: ["Update the task details", "할 일 내용을 고칩니다"],
+    taskBackToTask: ["← Back to Task", "← 할 일로 돌아가기"],
   });
 `;
 }
