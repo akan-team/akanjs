@@ -200,7 +200,7 @@ Pass an options object, or just a base URL: `new RestClient("https://api.example
 
 - baseUrl (string): Joined in front of a relative path, while an absolute `http(s)` URL ignores it.
 
-- headers (HeadersInit): Sent with every request, and a call's own `headers` win on a clash.
+- headers (HeadersInit): Sent to the server of `baseUrl` only; a call's own `headers` go to any address and win on a clash.
 
 - timeout (number (ms)): Aborts a slower request; unset means no limit, and a call's own `timeout` wins.
 

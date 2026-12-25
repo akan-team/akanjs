@@ -39,6 +39,10 @@
   default storage backend serves a path only the app can resolve, the adaptor would hand it over as written, and
   the model answers about a picture it never saw. Send a provider-reachable URL **alone** — paired with bytes it
   costs the provider hop whatever the bytes weigh, for a fetch the provider would have done itself.
+  The relay hands on an address on a public host, this app's own and its storage's; any other file is noted as not
+  read. A model whose `host` is on the server's own network gets only the last two and what
+  `option.setLlm({ fileOrigins: ["https://cdn.example.com"] })` lists. Server code that builds a turn itself, for
+  `agentService.loop` or `runTurn`, is not checked, so it stores a person's file as bytes, never as an address they sent.
 - **An image type the provider has no block for is refused at the adaptor, not upstream.** `accepts.image` is one
   boolean, so `AgentService.readable` passes every `image/*` through, and the built-in composer reader base64s
   every `image/*` as well — an `AttachReader` answering `null` means "not mine" and falls through to it, so an app
