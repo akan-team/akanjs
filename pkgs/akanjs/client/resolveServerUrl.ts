@@ -14,5 +14,7 @@ export const resolveServerUrl = (url: string): string => {
   if (address !== env.apiPrefix && !address.startsWith(`${env.apiPrefix}/`)) return address;
   const server = new URL(env.serverHttpUri);
   const serverOrigin = `${server.protocol}//${server.host}`;
-  return serverOrigin === `${window.location.protocol}//${window.location.host}` ? address : `${serverOrigin}${address}`;
+  return serverOrigin === `${window.location.protocol}//${window.location.host}`
+    ? address
+    : `${serverOrigin}${address}`;
 };

@@ -18,8 +18,5 @@ prefix; rows that hold `http://localhost:8282/api/localFile/getBlob/…` keep wo
 address of any other endpoint goes to the browser as it is. A remote image on a private address is refused with a message
 that names `images.dangerouslyAllowLocalIP`.
 
-**An address with a dot and no language is a 404.** `/ads.txt`, `/.env` and `/wp-login.php` answered 200 with the home
-page. Files in `public/` and pages such as `/en/user/jane.doe` are answered as before.
-
 API-compatible: `LiveEventPayload.viewers` is optional and `StoredFileUrl` is a new export, so existing code keeps
 compiling.
