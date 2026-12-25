@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import type { DesktopOs } from "../../../core/src/boot.ts";
+import type { DesktopOs, Platform } from "../../../core/src/boot.ts";
 import { MEMBER_NAME, RESERVED_MEMBERS } from "../../../core/src/protocol.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import { manifestPermissionProblems, type PermissionSet, resolveAcl } from "./acl.ts";
@@ -10,7 +10,7 @@ import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
-import { desktopEntryProblems } from "./desktopentry.ts";
+import { desktopEntry, desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
@@ -631,13 +631,12 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
  * Plugins whose native part needs another plugin's native part on this platform (dependencies):
  * the other one must not be web-only or missing there.
  */
-export function dependencyProblems(plugins: ResolvedPlugin[], platform: string): string[] {
-  const entryKey = platform === "ios" || platform === "android" ? platform : platform === "web" ? null : "desktop";
-  if (!entryKey) return [];
+export function dependencyProblems(plugins: ResolvedPlugin[], platform: Platform): string[] {
+  if (platform === "web") return [];
   const byId = new Map(plugins.map((p) => [p.manifest.id, p]));
-  const native = (p: ResolvedPlugin) => {
-    const entry = (p.manifest as unknown as Record<string, unknown>)[entryKey];
-    return entry !== undefined && entry !== null && entry !== "web";
+  const native = ({ manifest }: ResolvedPlugin) => {
+    const entry = platform === "ios" || platform === "android" ? manifest[platform] : desktopEntry(manifest, platform);
+    return !!entry && entry !== "web";
   };
   const problems: string[] = [];
   for (const plugin of plugins) {

@@ -182,4 +182,20 @@ describe("plugin manifests", () => {
     ]);
     expect(dependencyProblems(plugins, "web")).toEqual([]);
   });
+
+  test("dependencies: each desktop system by its own entry", () => {
+    const some = plugin("some", { desktop: { macos: "./d.ts", windows: "web" }, dependencies: ["pages"] });
+    const pages = plugin("pages", { desktop: "web" });
+    const both = resolvePlugins(dir, [some, pages]);
+    expect(dependencyProblems(both, "macos")).toHaveLength(1);
+    expect(dependencyProblems(both, "windows")).toEqual([]);
+    expect(dependencyProblems(both, "linux")).toEqual([]);
+
+    const every = plugin("every", { desktop: "./d.ts", dependencies: ["one"] });
+    const one = plugin("one", { desktop: { macos: "./d.ts", windows: "web" } });
+    const missing = resolvePlugins(dir, [every, one]);
+    expect(dependencyProblems(missing, "macos")).toEqual([]);
+    expect(dependencyProblems(missing, "windows")).toHaveLength(1);
+    expect(dependencyProblems(missing, "linux")).toHaveLength(1);
+  });
 });
