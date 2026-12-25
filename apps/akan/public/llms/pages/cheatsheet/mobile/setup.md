@@ -237,6 +237,32 @@ native: {
 
 **Rerun after a change.** After changing permissions or `native`, run `start-ios`, `start-android` or a build command again; the app is generated anew each time.
 
+Printing
+
+With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:
+
+**apps/myapp/webkit/usePrintReceipt.tsx**
+
+```ts
+import { print } from "akanjs/client/native/print";
+
+export const usePrintReceipt = () => ({
+  ask: () => print.open({ element: "#receipt", title: "Receipt 1042" }),
+  printers: () => print.printers(), // { printers: [{ name, isDefault }] }
+  send: (printer: string) =>
+    print.send({ element: "#receipt", printer, paper: { width: 80, height: 200 } }),
+  save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
+});
+```
+
+Only the element reaches the paper, in the page's own style. `@media print` rules still apply, and a background is printed only with `print-color-adjust: exact`.
+
+`send` ends when the system has the job, not when the paper is out: a printer that is off keeps it in its queue. A name the system does not know is `NOT_FOUND`.
+
+`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.
+
+An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close the dialog. `send` works.
+
 Your Own Plugins
 
 A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's `native/` plugins reach the apps that depend on it.

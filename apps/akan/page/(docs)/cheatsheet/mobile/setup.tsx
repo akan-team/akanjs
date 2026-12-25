@@ -522,6 +522,25 @@ export default page()
       }),
     ];
 
+    const printNotes = [
+      l.trans({
+        en: "Only the element reaches the paper, in the page's own style. `@media print` rules still apply, and a background is printed only with `print-color-adjust: exact`.",
+        ko: "종이에는 그 요소만 페이지의 스타일 그대로 나옵니다. `@media print` 규칙도 적용되고, 배경은 `print-color-adjust: exact`일 때만 인쇄됩니다.",
+      }),
+      l.trans({
+        en: "`send` ends when the system has the job, not when the paper is out: a printer that is off keeps it in its queue. A name the system does not know is `NOT_FOUND`.",
+        ko: "`send`는 종이가 나왔을 때가 아니라 시스템이 작업을 받았을 때 끝납니다. 꺼진 프린터의 작업은 대기열에 남습니다. 시스템에 없는 이름은 `NOT_FOUND`입니다.",
+      }),
+      l.trans({
+        en: "`paper` is in millimetres, with no margin unless you add one. Without `paper`, the printer's own is used.",
+        ko: "`paper`의 단위는 밀리미터이고, 여백은 적지 않으면 0입니다. `paper`가 없으면 프린터의 용지를 씁니다.",
+      }),
+      l.trans({
+        en: 'An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close the dialog. `send` works.',
+        ko: '`desktop.recovery: "reload"`인 앱은 대화상자를 닫을 사람이 없으므로 `open`을 거부합니다. `send`는 됩니다.',
+      }),
+    ];
+
     const androidCommandRows = [
       {
         command: "start-android",
@@ -1509,6 +1528,35 @@ export default config;`}
             <ul className={bulletList}>
               {pluginNotes.map((note, idx) => (
                 <li key={idx}>{note}</li>
+              ))}
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Printing", ko: "인쇄" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "With `print` in `native.plugins`, a page prints itself or one of its elements. `open` shows the system's dialog, in a browser too. `send` prints without asking and `toPdf` writes a file, both in a desktop app only. Phones answer `UNSUPPORTED`:",
+                  ko: "`native.plugins`에 `print`를 넣으면 페이지 전체나 그 안의 한 요소를 인쇄합니다. `open`은 시스템의 대화상자를 띄우고, 브라우저에서도 됩니다. 묻지 않고 인쇄하는 `send`와 파일을 쓰는 `toPdf`는 데스크톱 앱에서만 됩니다. 폰은 `UNSUPPORTED`로 답합니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/usePrintReceipt.tsx"
+              code={`import { print } from "akanjs/client/native/print";
+
+export const usePrintReceipt = () => ({
+  ask: () => print.open({ element: "#receipt", title: "Receipt 1042" }),
+  printers: () => print.printers(), // { printers: [{ name, isDefault }] }
+  send: (printer: string) =>
+    print.send({ element: "#receipt", printer, paper: { width: 80, height: 200 } }),
+  save: () => print.toPdf({ element: "#receipt" }), // { file: { url } }
+});`}
+            />
+            <ul className={bulletList}>
+              {printNotes.map((note, idx) => (
+                <li key={idx}>
+                  <Docs.CodeText>{note}</Docs.CodeText>
+                </li>
               ))}
             </ul>
             <Docs.SubSubTitle>{l.trans({ en: "Your Own Plugins", ko: "앱이 가진 플러그인" })}</Docs.SubSubTitle>
