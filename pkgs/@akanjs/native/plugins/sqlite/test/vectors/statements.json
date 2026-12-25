@@ -1,5 +1,5 @@
 {
-  "about": "Statements every SQLite path of the plugin answers alike: the desktop (test/vectors.test.ts) and both Android paths on a device (scripts/sqlite-vectors.ts). A case runs on a new database. \"sqlite\" is the oldest SQLite that knows its syntax; \"engine\" names the one Android path it is about. A step is execute or query with its params, and one of gives (the answer; without lastInsertId before the first INSERT, where Android has 1 of a row of its own), count with last (how many rows and the last one), bytes (how long each blob of the only row is) or fails with says (the code, and words of the message).",
+  "about": "Statements every SQLite path of the plugin answers alike: the desktop (test/vectors.test.ts) and both Android paths on a device (scripts/sqlite-vectors.ts). A case runs on a new database. \"sqlite\" is the oldest SQLite that knows its syntax; \"engine\" names the one Android path it is about. A step is execute or query with its params, and one of gives (the answer; without lastInsertId before the first INSERT, where Android has 1 of a row of its own, and after a VACUUM, which changes it in SQLite 3.22), count with last (how many rows and the last one), bytes (how long each blob of the only row is) or fails with says (the code, and words of the message).",
   "cases": [
     {
       "name": "the type a value is bound as",
@@ -208,11 +208,11 @@
         { "execute": "PRAGMA journal_mode", "gives": { "changes": 0 } },
         { "execute": "CREATE TEMP TABLE kept (a)", "gives": { "changes": 0 } },
         { "execute": "INSERT INTO kept VALUES (1), (2)", "gives": { "changes": 2, "lastInsertId": 2 } },
-        { "execute": "VACUUM", "gives": { "changes": 0, "lastInsertId": 2 } },
-        { "query": "SELECT a FROM kept", "gives": { "columns": ["a"], "rows": [{ "a": 1 }, { "a": 2 }] } },
         { "execute": "BEGIN", "gives": { "changes": 0, "lastInsertId": 2 } },
         { "execute": "VACUUM", "fails": "INVALID_ARGS", "says": "cannot VACUUM from within a transaction" },
-        { "execute": "COMMIT", "gives": { "changes": 0, "lastInsertId": 2 } }
+        { "execute": "COMMIT", "gives": { "changes": 0, "lastInsertId": 2 } },
+        { "execute": "VACUUM", "gives": { "changes": 0 } },
+        { "query": "SELECT a FROM kept", "gives": { "columns": ["a"], "rows": [{ "a": 1 }, { "a": 2 }] } }
       ]
     },
     {
