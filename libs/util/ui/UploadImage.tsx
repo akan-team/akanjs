@@ -11,7 +11,7 @@ import { formatBytes } from "../common/formatBytes";
 import { useFileDrop } from "../webkit/useFileDrop";
 import { CropImage, type CropRef } from "./CropImage";
 import { buttonRecipe } from "./Recipe";
-import { EmptyUpload, Progress, warnUploadRejected } from "./UploadParts";
+import { EmptyUpload, Progress, useSending, warnUploadRejected } from "./UploadParts";
 
 const imageAccept = "image/jpeg, image/png, image/gif, image/webp, image/avif";
 
@@ -75,12 +75,16 @@ export const UploadImage = ({
   const cropImageRef = useRef<CropRef | null>(null);
   const [image, setImage] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
+  const { isSending, send } = useSending();
   const isUploading = protoFile?.status === "uploading";
   const isMultiple = type === "image" && !!multiple;
   const isLocked = !!disabled || isUploading || isSaving;
   const roundedClassName = styleType === "circle" ? "rounded-full" : "rounded-box";
   const isInline = layout === "inline";
   const hasImage = protoFile?.status === "active";
+  const isFailed = protoFile?.status === "failed";
+  const hasFile = hasImage || isFailed;
+  const isBusy = isUploading || isSending;
   const { isDragging, inputRef, openPicker, onInputChange, dropProps } = useFileDrop({
     accept: imageAccept,
     multiple: isMultiple,
@@ -90,15 +94,16 @@ export const UploadImage = ({
       const first = files.item(0);
       if (!first) return;
       if (type === "crop") void readAsDataUrl(first).then(setImage);
-      else void onSave(isMultiple ? files : first);
+      else void send(() => onSave(isMultiple ? files : first));
     },
     onReject: warnUploadRejected,
   });
 
   const keepPhoto = async (photo?: { dataUrl: string }) => {
     if (!photo?.dataUrl) return;
-    if (type === "crop") setImage(photo.dataUrl);
-    else await onSave(await fileFromDataUrl(photo.dataUrl));
+    const { dataUrl } = photo;
+    if (type === "crop") setImage(dataUrl);
+    else await send(async () => await onSave(await fileFromDataUrl(dataUrl)));
   };
 
   const onSelectImage = async () => {
@@ -127,7 +132,10 @@ export const UploadImage = ({
       if (!file) return;
       bottomSheetRef.current?.close();
       setImage(undefined);
-      await onSave(file);
+      await send(() => onSave(file));
+    } catch (error) {
+      setImage(image);
+      throw error;
     } finally {
       setIsSaving(false);
     }
@@ -173,7 +181,7 @@ export const UploadImage = ({
     />
   );
 
-  const inlineRow = hasImage ? (
+  const inlineRow = hasFile ? (
     <div
       {...dropProps}
       className={cn(
@@ -183,11 +191,21 @@ export const UploadImage = ({
       )}
     >
       <span className={cn("grid size-12 shrink-0 place-items-center overflow-hidden bg-muted", roundedClassName)}>
-        <Image className="size-full object-cover" file={protoFile} />
+        {isSending ? (
+          <BiLoaderAlt className="animate-spin text-xl" />
+        ) : isFailed ? (
+          <BiImageAdd className="text-xl text-muted-foreground" />
+        ) : (
+          <Image className="size-full object-cover" file={protoFile} />
+        )}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{protoFile.filename}</span>
-        <span className="block text-xs text-muted-foreground tabular-nums">{formatBytes(protoFile.size, 1)}</span>
+        {isFailed ? (
+          <span className="block text-xs text-destructive">{l("util.uploadFailed")}</span>
+        ) : (
+          <span className="block text-xs text-muted-foreground tabular-nums">{formatBytes(protoFile.size, 1)}</span>
+        )}
       </span>
       {changeButton}
       {removeButton}
@@ -211,13 +229,13 @@ export const UploadImage = ({
           isDragging && "text-primary",
         )}
       >
-        {isUploading ? <BiLoaderAlt className="animate-spin" /> : <BiImageAdd />}
+        {isBusy ? <BiLoaderAlt className="animate-spin" /> : <BiImageAdd />}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium text-foreground">{l("util.uploadImageClick")}</span>
-        {isUploading ? (
+        {isBusy ? (
           <span className="mt-1.5 block max-w-48">
-            <Progress value={protoFile.progress ?? 0} max={100} />
+            <Progress value={isUploading ? (protoFile.progress ?? 0) : 0} max={100} />
           </span>
         ) : (
           <span className="block text-xs break-keep text-muted-foreground">{l("util.uploadImageHint")}</span>
@@ -242,7 +260,10 @@ export const UploadImage = ({
             <button
               type="button"
               disabled={isLocked}
-              aria-label={l(hasImage ? "util.uploadImageChange" : "util.uploadImageClick")}
+              aria-label={l(
+                isFailed ? "util.uploadFailed" : hasImage ? "util.uploadImageChange" : "util.uploadImageClick",
+              )}
+              aria-busy={isBusy || undefined}
               onClick={() => void onSelectImage()}
               {...dropProps}
               className={cn(
@@ -261,19 +282,20 @@ export const UploadImage = ({
                 <EmptyUpload
                   isDragging={isDragging}
                   type="image"
-                  desc={l("util.uploadImageClick")}
-                  dndDesc={l("util.uploadImageDrop")}
+                  isFailed={isFailed}
+                  desc={l(isFailed ? "util.uploadFailed" : "util.uploadImageClick")}
+                  dndDesc={isFailed ? protoFile.filename : l("util.uploadImageDrop")}
                 />
               )}
-              {isUploading ? (
+              {isBusy ? (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/60 px-4 backdrop-blur-sm">
                   <BiLoaderAlt className="animate-spin text-lg" />
-                  <Progress value={protoFile.progress ?? 0} max={100} />
+                  <Progress value={isUploading ? (protoFile.progress ?? 0) : 0} max={100} />
                 </div>
               ) : null}
             </button>
           )}
-          {hasImage && !renderComplete && !disabled ? (
+          {((hasImage && !renderComplete) || isFailed) && !disabled ? (
             <div className="flex items-center gap-0.5">
               {changeButton}
               {removeButton}

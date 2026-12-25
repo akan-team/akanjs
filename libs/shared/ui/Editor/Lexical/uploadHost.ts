@@ -1,9 +1,10 @@
 "use client";
-import { type cnst, Err, msg } from "@libs/shared/client";
+import { type cnst, Err } from "@libs/shared/client";
 import { addFileUntilActive } from "@libs/shared/webkit";
 import type { ProtoFile } from "akanjs/constant";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
+import { showUploadError } from "../../showUploadError";
 import type { AddFile } from "./editor.type";
 import { normalizeUploadPolicy, type UploadPolicy, validateUploadFile } from "./upload";
 import type { EditorUpload } from "./UploadContext";
@@ -65,10 +66,8 @@ export const useEditorUploadHost = ({
       policy,
       uploadFile,
       onError: (error) => {
-        if (onUploadErrorRef.current) return onUploadErrorRef.current(error);
-        const { error: key, data } = error as { error?: unknown; data?: Record<string, unknown> };
-        if (typeof key === "string") msg.error(key as Parameters<typeof msg.error>[0], { data });
-        else msg.error("shared.error.fileUploadFailed", { data });
+        if (onUploadErrorRef.current) onUploadErrorRef.current(error);
+        else showUploadError(error);
       },
     }),
     [editable, addFilesGql, policy, uploadFile],
