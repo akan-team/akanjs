@@ -2,6 +2,6 @@
 "@akanjs/native": patch
 ---
 
-A page that listens to a native event and then makes the call that causes it always hears of it. `listen()` reached the
-shell after the call that followed it, so an event that came quickly was lost, as `change` of `screen-orientation` right
-after `lock()`.
+`listen()` of a native event now goes to the shell before the calls a page makes after it. It went out after them, so an
+event that such a call caused at once could be lost, as `change` of `screen-orientation` right after `lock()`. The same
+holds when the page before, or a listener with `once: true`, has only just stopped listening to that event.
