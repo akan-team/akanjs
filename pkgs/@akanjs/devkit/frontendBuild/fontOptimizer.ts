@@ -4,7 +4,6 @@ import type { ReactFont, ReactFontDeclaration, ReactFontFace, ReactFontPath, Rea
 import type { FontCategory } from "fontaine";
 import type { App } from "../command";
 import { FileSys } from "../util/fileSys";
-import { getModifiers, parseSource } from "../util/typescript";
 import { type BuildCacheStamp, buildCacheStamp, isBuildCacheStamp } from "./buildCacheStamp";
 import type { BuildTarget } from "./buildTarget";
 import { FontDeclarations } from "./fontDeclarations";
