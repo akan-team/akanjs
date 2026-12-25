@@ -12,7 +12,8 @@ here calls another server's MCP tools as that user.
   own guards what that user's agent may do there. Accounts are never matched across servers, and an admin console
   session connects nothing.
 - A sign-in lives ten minutes, is bound to the user who started it, and its `state` is answered once. The answer's
-  `iss` must be the authorization server that was asked.
+  `iss` must be the authorization server that was asked, and may be missing only when that server's metadata does not
+  promise it (RFC 9207).
 - Tokens and the client secret are stored sealed (`RemoteVault`), each opening only in the record and field it was
   sealed for, and never returned: `listRemoteConnections` shows the address and the time alone, and a browser only
   ever carries `state` and the code.

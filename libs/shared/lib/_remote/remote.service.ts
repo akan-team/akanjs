@@ -1,5 +1,6 @@
 import { oauthSubjectOf, type RemoteVault, type ResolvedRemoteOptions, type SerAccount } from "@libs/shared/srvkit";
 import { dayjs } from "akanjs/base";
+import { McpOAuthClient } from "akanjs/common";
 import {
   type RemoteAuthServer,
   type RemoteClient,
@@ -74,6 +75,7 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       verifier,
       redirectUri,
       issuer: server.issuer,
+      sendsIss: server.sendsIss ?? false,
       tokenEndpoint: server.tokenEndpoint,
       revocationEndpoint: server.revocationEndpoint ?? "",
       resource: server.resource,
@@ -104,7 +106,7 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       throw new Err("remote.error.authorizationBoundToAnotherAccount", undefined, { statusCode: 403 });
     await this.unanswered.delete(RemoteService.keyOf(subjectId, authorization.url));
     //? Without the iss check a response from one authorization server can be replayed at another.
-    if (iss && iss !== authorization.issuer)
+    if (!McpOAuthClient.isAnswerOf(authorization, iss))
       throw new Err("remote.error.issuerMismatch", undefined, { statusCode: 400 });
     if (!code) throw new Err("remote.error.authorizationRefused", undefined, { statusCode: 400 });
     const { fetcher, vault } = this.remoteOption;

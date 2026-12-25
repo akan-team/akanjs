@@ -157,6 +157,21 @@ describe("Remote Signal", () => {
     ).rejects.toThrow(/authorizationRefused/);
   });
 
+  it("refuses an answer that leaves out the iss its server's metadata promises, which one that promises none may", async () => {
+    const answered = async (sendsIss: boolean) => {
+      const callback = await signInAt(await service.connect(account, base), owner.accessToken.jwt);
+      const state = callback.searchParams.get("state") ?? "";
+      const pending = await service.authorizations.get(state);
+      if (!pending) throw new Error("the sign-in is missing");
+      expect(pending.sendsIss).toBe(true);
+      if (!sendsIss) await service.authorizations.set(state, Object.assign(pending, { sendsIss }));
+      return await service.complete(account, { state, code: callback.searchParams.get("code") ?? "", iss: null });
+    };
+    await expect(answered(true)).rejects.toThrow(/issuerMismatch/);
+    expect((await answered(false)).url).toBe(`${base}/mcp`);
+    expect(await service.disconnect(account, base)).toBe(true);
+  });
+
   describe("when the other server has forgotten this app", () => {
     const clientIdOf = (authorizeUrl: string) => new URL(authorizeUrl).searchParams.get("client_id") ?? "";
     const connected = async () => {
