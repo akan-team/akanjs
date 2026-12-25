@@ -21,7 +21,7 @@ or cut short is told.
 **Mail** (`EmailApi`)
 
 - A silent server is waited for 20 seconds, not ten minutes.
-- `deliverMail(mail)` is new and answers `{ isSent, isUnknown, accepted, refused }`. `sendMail` still answers `true` when
+- `deliverMail(mail)` is new and answers `{ isSent, isUnanswered, accepted, refused }`. `sendMail` still answers `true` when
   one recipient was taken; the refused ones are now a `warn`. No log line at `info` or above holds a recipient's address.
 - The sign-up code and the temporary password also come as plain text, which spam filters ask for.
 - `mailer` takes `port`, `secure` (TLS from the start, `true` on port 465) and `requireTLS`. Set `requireTLS: false` only
