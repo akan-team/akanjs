@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { MAX_TRIAL_STARTS, trialVerdict } from "../../../packages/core/src/kernel.ts";
 import type { DesktopContext, DesktopServerState, DesktopServerStatus } from "../../../packages/desktop/src/plugin.ts";
 import { recheck } from "./desktopDownload.ts";
 import { checkBeforeQuit, installAtQuit, moveThenRelaunch, scheduleChecks } from "./desktopInstall.ts";
@@ -339,14 +340,11 @@ export const setup = async (u: Updater, ctx: DesktopContext) => {
     // not a restart of the trial. single-instance hands over and this process exits.
     return;
   }
+  if (trialVerdict(trial.attempts, false) === "failed")
+    return rollBack(u, ctx.server, state, (code) => ctx.launch.exit(code), "never confirmed itself", "relaunch");
   if (++trial.attempts > 1)
-    return rollBack(
-      u,
-      ctx.server,
-      state,
-      (code) => ctx.launch.exit(code),
-      "was started again without notifyReady()",
-      "relaunch",
+    console.warn(
+      `[akan-native] updates: ${trial.bundle} was closed before it confirmed itself; on trial again (start ${trial.attempts} of ${MAX_TRIAL_STARTS})`,
     );
   trial.pid = process.pid;
   trial.boot = boot;

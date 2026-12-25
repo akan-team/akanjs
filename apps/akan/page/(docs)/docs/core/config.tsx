@@ -287,8 +287,8 @@ const nativeFields = [
     key: "updates.readyTimeout",
     type: "number",
     default: "10000",
-    en: "How long, in ms, a release on trial has to load its first page before it is rolled back.",
-    ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다.",
+    en: "ms a release on trial has to load its first page (on a phone, in front) or be rolled back. Closed earlier, it gets two more starts.",
+    ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다. 폰은 앞에 있는 시간만 셉니다. 그 전에 닫히면 두 번 더 시작합니다.",
   },
   {
     key: "updates.report",
