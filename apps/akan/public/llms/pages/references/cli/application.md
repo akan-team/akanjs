@@ -906,7 +906,9 @@ Pin the Android libraries your native plugins bring. It finds what each library 
 
 - hashes: A locked version keeps its hash: if the server now gives another file, the command stops and names it.
 
-Vulnerabilities come from osv.dev, which gets the names and versions of the libraries from Google's repository and Maven Central, never those from a vendor's own. They are a notice and stop nothing.
+- vulnerabilities: Read from osv.dev, for libraries from Google's repository and Maven Central. A notice: it stops nothing.
+
+- sent to osv.dev: The names and versions of those libraries, never the ones from a vendor's own repository.
 
 **lock-native**
 

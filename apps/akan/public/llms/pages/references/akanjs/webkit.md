@@ -16,6 +16,7 @@
 - useFetch / useFetchFn (#useFetch-useFetchFn)
 - useCamera (#useCamera)
 - useGeoLocation (#useGeoLocation)
+- usePasskey (#usePasskey)
 - usePushNotification (#usePushNotification)
 - usePurchase (#usePurchase)
 - useStoreReview (#useStoreReview)
@@ -44,6 +45,8 @@ Export
 - useCamera, useGeoLocation: Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.
 
 - useIncoming: The text, links and files other apps shared with this one, for the signed-in account.
+
+- usePasskey: Makes and uses passkeys in the browser, for a sign-in your own server checks.
 
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
@@ -448,6 +451,16 @@ export const useMapCenter = () => {
 **`precise` says whether the fix is exact.** `false` means the user granted approximate location only; the web answers `null`.
 
 **Declare the permission.** `"location"` in `native.permissions` adds the geolocation plugin and its usage texts.
+
+### usePasskey
+
+The browser's half of a passkey. `create` and `get` take the options your server made and resolve to the answer it checks, or to `null` when the person closed the sheet. With the shared library, `Passkey.Zone.Signin` and `Passkey.Zone.Self` do both halves: Passkeys.
+
+- isSupported: `true` once the page runs in a browser that knows passkeys, over https or on localhost. Never in a native app.
+
+- create(options): Makes a passkey. Throws `passkeyHeldHere` when the device already holds one of the account's.
+
+- get(options, { autofill }): `autofill: true` waits under a field marked `autocomplete="username webauthn"` instead of opening a sheet.
 
 ### usePushNotification
 

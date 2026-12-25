@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 244 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 245 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -2366,6 +2366,7 @@ Headings:
 - useFetch / useFetchFn
 - useCamera
 - useGeoLocation
+- usePasskey
 - usePushNotification
 - usePurchase
 - useStoreReview
@@ -2392,6 +2393,8 @@ Export
 - useCamera, useGeoLocation: Camera and location through the native runtime's plugins, with a browser fallback and the permission prompts.
 
 - useIncoming: The text, links and files other apps shared with this one, for the signed-in account.
+
+- usePasskey: Makes and uses passkeys in the browser, for a sign-in your own server checks.
 
 - usePushNotification: Not in this module: the push hook lives in `@libs/util/webkit`.
 
@@ -2429,9 +2432,7 @@ Other Exports
 
 - LoginAuth, ScreenScopeItem: Types: `"user" | "admin" | "public"`, and one on-screen item `{ id, label? }`.
 
-**Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
-
-[Cut here. 167 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
+[Cut here. 173 more lines and 12 code samples at /llms/pages/references/akanjs/webkit.md]
 
 ## Agent
 
@@ -2575,7 +2576,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
 
-[Cut here. 373 more lines and 36 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 380 more lines and 37 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -3727,7 +3728,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --dir (String, default .): Parent folder, or the workspace folder itself when the name is `.`. Relative to where you run it unless absolute. Defaults to `local` if `USE_AKANJS_PKGS=true`.
 
-[Cut here. 60 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
+[Cut here. 61 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
 
 ## Assets (public/ private/)
 
@@ -6618,6 +6619,7 @@ Headings:
 - The Sign-In Page
 - The Sign-Up Steps
 - The First Administrator
+- Passkeys
 - Test It
 
 Sign-In, From An Empty App
@@ -6634,6 +6636,8 @@ Step
 
 - Open the console: `/admin`, where the first administrator signs in and adds the others.
 
+- Offer passkeys: Optional: one env line and two components, for signing in by fingerprint, face or screen lock.
+
 - Test it: One file: sign-up, sign-in, the administrator, and what has to be refused.
 
 Install The Libraries
@@ -6642,9 +6646,7 @@ Both are copied into `libs/` as source you own. `util` goes first, because `shar
 
 The copy is yours to edit.
 
-Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.
-
-[Cut here. 71 more lines and 19 code samples at /llms/pages/cheatsheet/general/signin.md]
+[Cut here. 84 more lines and 22 code samples at /llms/pages/cheatsheet/general/signin.md]
 
 ## Single Sign-On
 
@@ -7283,7 +7285,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 227 more lines and 22 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 235 more lines and 25 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 

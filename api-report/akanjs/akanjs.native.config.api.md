@@ -6,6 +6,9 @@ Generated from the declaration emit by `bun run api:report`. Do not edit it by h
 export declare const API_VERSION = "0.18.0";
 
 /** @internal */
+export declare const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>>;
+
+/** @internal */
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
 /** @internal */
@@ -242,6 +245,22 @@ export interface AkanNativeConfig {
 }
 
 /** @internal */
+export interface AppBackground {
+    plugins: readonly string[];
+    backgroundModes: readonly string[];
+    duties: Readonly<Partial<Record<"android" | "ios", string>>>;
+}
+
+/** @internal */
+export type AppBackgroundName = "audio" | "transfers";
+
+/** @internal */
+export interface AppBackgroundSettings {
+    plugins: string[];
+    backgroundModes: string[];
+}
+
+/** @internal */
 export interface AppFeatures {
     deepLinkSchemes: boolean;
     desktopServer: boolean;
@@ -379,6 +398,9 @@ export interface WidgetsConfig {
 }
 
 /** @internal */
+export declare function appBackgroundSettings(names: readonly AppBackgroundName[]): AppBackgroundSettings;
+
+/** @internal */
 export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;
 
 /** @internal */
@@ -390,6 +412,9 @@ export declare function appPermissionSettings(input: {
 
 /** @internal */
 export declare function appPlugins(features: AppFeatures, permissionPlugins: readonly string[], listed: readonly string[]): string[];
+
+/** @internal */
+export declare function connectUrls(config: CspConfig | undefined): string[];
 
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
 
@@ -411,6 +436,8 @@ export declare function usagePlistKeys(descriptions: Record<string, string>): Re
 The declarations above name these, and no entry point exports them.
 
 ```ts
+type CspConfig = "strict" | CspDirectives | string;
+
 type CspDirectives = Record<string, string | string[]>;
 
 declare const PERMISSION_NAMES: readonly [
