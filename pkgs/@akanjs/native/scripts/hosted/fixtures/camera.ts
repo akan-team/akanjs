@@ -20,7 +20,6 @@ export default {
     const kernel = (await run(["uname", "-r"])).trim();
     await aptInstall(
       `linux-headers-${kernel}`,
-      `linux-modules-extra-${kernel}`,
       "v4l2loopback-dkms",
       "v4l-utils",
       "gstreamer1.0-tools",
