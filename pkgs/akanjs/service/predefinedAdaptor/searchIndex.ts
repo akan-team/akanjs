@@ -142,15 +142,16 @@ export class SearchIndex {
     const paths = this.#scopePaths.get(ref) ?? [];
     const columns = this.#enabled ? this.#engine.columns(constant, database, "NEW", paths) : null;
     if (!columns) {
+      await this.#clearRefHash(ref);
       await this.#engine.dropModelTriggers(ref);
       return true;
     }
     const triggers = this.#engine.modelTriggers(ref, columns, this.#engine.columns(constant, database, "OLD", paths));
     // Hashing the trigger SQL, not just the columns, lets a changed trigger template invalidate it.
     const hash = await descriptorHash(triggers);
-    if ((await this.#owner.getMeta(`${REF_META_PREFIX}${ref}`)) === hash) {
-      // No replace: swapping a live trigger opens a window of missed writes that a matching hash never reconciles.
-      await this.#engine.createModelTriggers(ref, triggers, false);
+    //? The triggers are looked at too: 4.0.0 leaves this hash standing while it puts its own there, or takes them away.
+    const isWritten = (await this.#owner.getMeta(`${REF_META_PREFIX}${ref}`)) === hash;
+    if (isWritten && (await this.#engine.holdsModelTriggers(ref, triggers))) {
       this.#pending.delete(ref);
       return true;
     }
@@ -161,8 +162,9 @@ export class SearchIndex {
       return false;
     }
     try {
+      await this.#clearRefHash(ref);
       // Safe to replace now: the backfill re-reads the model table, catching a write that slips through the window.
-      await this.#engine.createModelTriggers(ref, triggers, true);
+      await this.#engine.createModelTriggers(ref, triggers);
       const reconciled = await StatementProbe.unplanned(
         async () => await this.reconcileRef(ref, columns, () => this.#renewLock(ref)),
       );
@@ -185,39 +187,44 @@ export class SearchIndex {
   }
 
   /**
-   * `onChunk` reports whether this process still holds the claim, or an outlived backfill writes under the new holder's
-   * `DELETE`. Returns whether the whole table was covered.
+   * Writes every live row over what the mirror holds and takes out what no longer belongs, a stretch of ids at a time,
+   * so a search finds the rows all the while. A row that reads as before is left alone. `onChunk` reports whether this
+   * process still holds the claim; returns whether the whole table was covered.
    */
   async reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>) {
     const conn = this.#owner.getConnection();
-    await conn.execute(`DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ?`, [ref]);
     let cursor = "";
-    let isLarge = false;
     for (;;) {
       const rows = await conn
         .prepare(
           `SELECT "id" FROM ${quoteIdent(ref)} WHERE "removedAt" IS NULL AND "id" > ? ORDER BY "id" LIMIT ${BACKFILL_CHUNK}`,
         )
         .all<{ id: string }>(cursor);
-      const last = rows.at(-1)?.id;
-      if (!last) break;
+      const last = rows.length < BACKFILL_CHUNK ? null : (rows.at(-1)?.id ?? null);
+      const isWithin = (id: string) => (last === null ? `${id} > ?` : `${id} > ? AND ${id} <= ?`);
+      const bounds = last === null ? [cursor] : [cursor, last];
+      //? Before the write, not after it: a row that comes back to life meanwhile is put in again by the write.
+      await conn.execute(
+        `DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ? AND ${isWithin('"refId"')} AND NOT EXISTS (
+           SELECT 1 FROM ${quoteIdent(ref)} AS "live" WHERE "live"."id" = "refId" AND "live"."removedAt" IS NULL)`,
+        [ref, ...bounds],
+      );
       await conn.execute(
         `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
          SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
          FROM ${quoteIdent(ref)} AS NEW
-         WHERE NEW."removedAt" IS NULL AND NEW."id" > ? AND NEW."id" <= ? ${this.#engine.backfillLock}
-         ${SearchMirror.upsertTail(columns)}`,
-        [cursor, last],
+         WHERE NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
+         ${SearchMirror.upsertTail(columns)} WHERE ${SearchMirror.outdated(columns)}`,
+        bounds,
       );
-      if (rows.length < BACKFILL_CHUNK) break;
-      isLarge = true;
+      if (last === null) break;
       cursor = last;
       if (onChunk && !(await onChunk())) {
         this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
         return false;
       }
     }
-    if (isLarge) await this.#engine.analyze?.();
+    if (cursor) await this.#engine.analyze?.();
     return true;
   }
 
@@ -282,6 +289,12 @@ export class SearchIndex {
       `Another release changed the search index of ${ref}: until the next start a search reads it whole`,
     );
     return false;
+  }
+
+  //? Before the triggers change: a release that comes back would find its own hash and take this mirror for its own.
+  async #clearRefHash(ref: string) {
+    const key = `${REF_META_PREFIX}${ref}`;
+    if (await this.#owner.getMeta(key)) await this.#owner.setMeta(key, "");
   }
 
   async #clearRefHashes() {

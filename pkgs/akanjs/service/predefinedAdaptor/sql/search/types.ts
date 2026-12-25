@@ -50,8 +50,10 @@ export interface SearchEngine {
   ): SearchColumns | null;
   /** The DDL that keeps a ref's mirror rows current. Hashed, so a template change rebuilds the ref. */
   modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
-  /** `replace` swaps existing definitions; otherwise only the missing ones are created. */
-  createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
+  /** Whether the database holds these very triggers, and not another release's or none. */
+  holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
+  /** Puts these in the place of what is there. */
+  createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
   dropModelTriggers(ref: string): Promise<void>;
   /** Follows the backfill's `WHERE`. */
   readonly backfillLock: string;
