@@ -44,12 +44,12 @@ export const useEditSeed = <Full extends { id: string }>({
     if (!modelEdit) return;
     const served = (modelEdit as ServerEdit<string, Full>).refName;
     const editType: "edit" | "new" = served && (modelEdit as DynamicRecord)[names.modelObj] ? "edit" : "new";
-    const seedKey = EditSeed.keyOf(modelEdit as DynamicRecord, names.modelObj, names.modelViewAt);
+    const seedKey = EditSeed.keyOf(modelEdit, names.modelObj, names.modelViewAt);
     const state = st.get() as unknown as DynamicRecord;
     // `edit<Model>` may have read this very version already, for a page replayed from the navigation cache.
     const filled =
       seedKey === filledSeedRef.current ||
-      EditSeed.isHeld(modelEdit as DynamicRecord, names.modelObj, state[names.modelForm] as Full | null);
+      EditSeed.isHeld(modelEdit, names.modelObj, state[names.modelForm] as Full | null);
     // While any form of the model is open it may hold typing, this editor's or another's; a closed one reopens as before.
     if (filled && state[names.modelModal]) return;
     filledSeedRef.current = seedKey;
@@ -78,9 +78,9 @@ export const useEditSeed = <Full extends { id: string }>({
       // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
       else void storeDo[names.loadModelFormDraft](draftScope);
     } else {
-      const crystal = new modelRef().set(modelEdit as Full) as unknown as Full;
+      const crystal = new modelRef().set(modelEdit) as unknown as Full;
       const draftScope = newDraftScope(draft, {
-        seed: modelEdit as object,
+        seed: modelEdit,
         modal: modal ?? "edit",
         sliceName,
         routePath: path,

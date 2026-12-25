@@ -44,10 +44,13 @@ export class SliceInitHandle {
       [listRequest, insightRequest],
       async () => {
         const [modelObjList, modelObjInsight] = await Promise.all([listRequest, insightRequest]);
-        return FetchHandle.lazy({ [keys.init]: this.#serverInitOf(modelObjList, modelObjInsight) }, {
-          [keys.list]: () => this.#listOf(modelObjList),
-          [keys.insight]: () => this.#insightOf(modelObjInsight),
-        } as { [key: string]: () => unknown });
+        return FetchHandle.lazy(
+          { [keys.init]: this.#serverInitOf(modelObjList, modelObjInsight) },
+          {
+            [keys.list]: () => this.#listOf(modelObjList),
+            [keys.insight]: () => this.#insightOf(modelObjInsight),
+          },
+        );
       },
       {
         [keys.init]: () =>

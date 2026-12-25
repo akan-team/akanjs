@@ -234,9 +234,7 @@ export const RestApiTry = ({
     setResponse({ status: "loading", data: null });
     try {
       const requestFetch = getRequestFetch();
-      const fetchFn = (requestFetch as unknown as Record<string, RestApiFetchFn>)[endpointKey].bind(requestFetch) as (
-        ...args: [...args: unknown[], option: { token?: string; crystalize?: boolean }]
-      ) => Promise<unknown>;
+      const fetchFn = (requestFetch as unknown as Record<string, RestApiFetchFn>)[endpointKey].bind(requestFetch);
       const data = await fetchFn(...getArgData(), { token: tryJwt || undefined, crystalize: false });
       if (data instanceof Response) await data.body?.cancel();
       setResponse({ status: "success", data: data instanceof Response ? ByteStream.infoOf(data) : data });

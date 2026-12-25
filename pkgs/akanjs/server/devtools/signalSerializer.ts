@@ -50,7 +50,7 @@ export class SignalSerializer {
     ];
     for (const [refName, mod] of entries) {
       const declaredCls = mod.signal.endpoint;
-      const sliceCls = "slice" in mod.signal ? (mod.signal.slice as SliceCls) : undefined;
+      const sliceCls = "slice" in mod.signal ? mod.signal.slice : undefined;
       const generatedCls = sliceCls ? di.registry.endpointCls.get(sliceCls.refName) : undefined;
       const serialized: SerializedSignal = serializedSignals[refName] ?? { endpoint: {} };
 
@@ -274,7 +274,7 @@ export class SignalSerializer {
   }
 
   static #serializeArg(argInfo: ArgInfo<{ nullable?: boolean }>): SerializedArg {
-    const { refName, modelType } = SignalSerializer.#resolveRefInfo(argInfo.argRef as Cls);
+    const { refName, modelType } = SignalSerializer.#resolveRefInfo(argInfo.argRef);
     return {
       type: argInfo.type,
       refName,

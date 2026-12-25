@@ -139,7 +139,7 @@ export function createDesktopSqlite(dir: (ctx: DesktopContext) => string = (ctx)
       query: (args, ctx) =>
         withStatement(args, ctx, (statement, values) => {
           const columns = statement.columnNames;
-          const rows = (statement.values(...values) as unknown[][]).map((row) => {
+          const rows = statement.values(...values).map((row) => {
             const out: Record<string, unknown> = {};
             for (const [i, name] of columns.entries()) out[name] = columnValue(row[i]);
             return out;

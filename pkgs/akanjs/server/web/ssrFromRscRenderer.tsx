@@ -56,7 +56,7 @@ export class SsrChunkRegistry<T> {
     let entry = uniqueKeys
       .map((key) => this.#entriesByKey.get(key))
       .find((item): item is SsrChunkRegistryEntry<T> => Boolean(item));
-    entry ??= { keys: new Set(), lruKey: uniqueKeys[0] as string, value };
+    entry ??= { keys: new Set(), lruKey: uniqueKeys[0], value };
     entry.value = value;
 
     for (const key of uniqueKeys) {
@@ -81,7 +81,7 @@ export class SsrChunkRegistry<T> {
   #evict(protectedEntry: SsrChunkRegistryEntry<T>): void {
     const maxEntries = this.maxEntries > 0 ? this.maxEntries : DEFAULT_SSR_CHUNK_REGISTRY_MAX_ENTRIES;
     while (this.#entriesByKey.size > maxEntries) {
-      const oldest = this.#lru.entries().next().value as [string, SsrChunkRegistryEntry<T>] | undefined;
+      const oldest = this.#lru.entries().next().value;
       if (!oldest) return;
       const [lruKey, entry] = oldest;
       if (entry === protectedEntry && this.#lru.size === 1) return;

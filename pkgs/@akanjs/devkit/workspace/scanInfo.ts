@@ -358,7 +358,7 @@ export class LibInfo extends ScanInfo {
         .filter((libName) => !startedLibs.has(libName))
         .map((libName) => LibInfo.fromExecutor(libModule.LibExecutor.from(exec, libName), { refresh, startedLibs })),
     );
-    const libInfo = new LibInfo(exec, scanResult as LibScanResult);
+    const libInfo = new LibInfo(exec, scanResult);
     infos.set(exec.name, libInfo);
     LibInfo.#closeDependencies(workspaceRoot);
     LibInfo.#sortedLibIndicesByRoot.delete(workspaceRoot);

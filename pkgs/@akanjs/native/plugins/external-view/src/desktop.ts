@@ -212,7 +212,7 @@ export function createDesktopExternalView() {
       async open(args, ctx) {
         const view = id(args);
         const url = text(args, "url");
-        const allowOrigins = (args as { allowOrigins?: unknown }).allowOrigins;
+        const allowOrigins = args.allowOrigins;
         if (!Array.isArray(allowOrigins) || !allowOrigins.length || allowOrigins.some((o) => typeof o !== "string"))
           throw new AkanNativeError("INVALID_ARGS", "allowOrigins must be a list of origins");
         ownWindow(args.window, ctx);

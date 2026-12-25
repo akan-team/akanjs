@@ -26,7 +26,7 @@ export const prepareDevWatchBatch = ({
   const files = [...new Set([...batch.files, ...indexSync.changedFiles])].sort();
   const kindSet = new Set(batch.kinds);
   if (indexSync.changedFiles.length > 0) kindSet.add("code");
-  const kinds = [...kindSet] as ("code" | "css" | "config")[];
+  const kinds = [...kindSet];
   const expandedBatch: ChangeBatch = { files, kinds: kindSet };
   const devPlan = changePlanner.plan({
     generation,

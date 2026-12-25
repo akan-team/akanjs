@@ -31,7 +31,7 @@ export const useViewModal = (slice: SliceMeta, { inUrl }: { inUrl: boolean }) =>
   const { refName } = slice;
   const names = modelNames(refName);
   const returnToView = () => seedOpen(st, names.model, "view", { [names.modelModal]: "view" });
-  const { searchParams } = usePageLocation() as { searchParams: SearchParams };
+  const { searchParams } = usePageLocation();
   const model = storeUse[names.model]({ agent: false }) as { id: string } | null;
   const modelModal = storeUse[names.modelModal]({ agent: false }) as string | null;
   const modelLoading = storeUse[names.modelLoading]({ agent: false }) as string | boolean;

@@ -141,9 +141,7 @@ export const SsrLink = ({
         if (event.defaultPrevented) return;
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         if (isExternal) return;
-        const rscNavigationReady =
-          typeof (globalThis as typeof globalThis & { __AKAN_RSC_NAVIGATE__?: unknown }).__AKAN_RSC_NAVIGATE__ ===
-          "function";
+        const rscNavigationReady = typeof globalThis.__AKAN_RSC_NAVIGATE__ === "function";
         if (!router.isInitialized || !rscNavigationReady) return;
         event.preventDefault();
         try {

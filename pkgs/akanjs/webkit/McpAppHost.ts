@@ -111,7 +111,7 @@ export class McpAppHost {
       const text = error instanceof Error ? error.message : String(error);
       result = { isError: true, content: [{ type: "text", text }] };
     }
-    this.#post({ method: "ui/notifications/tool-result", params: result as Record<string, unknown> });
+    this.#post({ method: "ui/notifications/tool-result", params: result });
   }
 
   //? Once: the view's document replaces the frame's, so a second ask comes from the view's own script.
@@ -123,7 +123,7 @@ export class McpAppHost {
   }
 
   #post(message: Omit<McpJsonRpcMessage, "jsonrpc">) {
-    if (!this.#disposed) this.#props.post({ jsonrpc: "2.0", ...message } as McpJsonRpcMessage);
+    if (!this.#disposed) this.#props.post({ jsonrpc: "2.0", ...message });
   }
 
   static #isMessage(data: unknown): data is McpJsonRpcMessage {

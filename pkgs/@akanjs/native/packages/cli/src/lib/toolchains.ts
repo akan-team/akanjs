@@ -228,7 +228,7 @@ async function download(spec: Download, file: string, opts: InstallOptions): Pro
   let nextReport = 0.1;
   const started = performance.now();
   try {
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    for await (const chunk of res.body) {
       hash.update(chunk);
       received += chunk.length;
       if (!out.write(chunk)) await new Promise<void>((r) => out.once("drain", () => r()));

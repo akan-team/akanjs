@@ -114,7 +114,7 @@ export class ApiRouter {
       ...Object.keys(hostedRoutes ?? {}),
     ]);
     const routeTable = {
-      [`${prefix}${websocketPrefix}` as "/api/ws"]: (req) => {
+      [`${prefix}${websocketPrefix}`]: (req) => {
         //? A socket has no CORS: a page on another origin that opens one reads every room it may subscribe to, and
         //? from the same site (a sibling subdomain, another port) it carries the Lax auth cookie. The browser only
         //? sends Origin; the server is the one to refuse it.
@@ -160,7 +160,7 @@ export class ApiRouter {
               return RequestTrace.serve(trace, req, path, () => handler(req));
             }),
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   static buildWebsocketHandlers({
@@ -335,7 +335,7 @@ export class ApiRouter {
               return ProxiedAnswer.withHeaders(response, result.responseHeaders);
             }),
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   static readonly #forwardedOrigin = ["x-forwarded-host", "x-forwarded-proto", "x-forwarded-port"] as const;
@@ -354,7 +354,7 @@ export class ApiRouter {
               return handler(req);
             }),
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   //? A handler that fails on the cut body may answer it as its own error, so a tripped limit decides the answer.
@@ -391,7 +391,7 @@ export class ApiRouter {
               })();
             }),
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   //? Outermost: `server.timeout` needs the request Bun dispatched, not a copy a wrapper made.
@@ -407,7 +407,7 @@ export class ApiRouter {
                 server ? ServerLimits.holdOpen(server, req, idleTimeout, () => handler(req)) : handler(req),
             ),
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   static #guardHosts(routes: NonNullHttpRoutes, allowlist: HostAllowlist): NonNullHttpRoutes {
@@ -416,7 +416,7 @@ export class ApiRouter {
         path,
         ApiRouter.#mapRoute(route, (handler) => (req) => (allowlist.allows(req) ? handler(req) : allowlist.refuse())),
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   //? Builtins (`/mcp`, ops, devtools) and the socket are skipped: their callers are not the browser holding the copies.
@@ -440,7 +440,7 @@ export class ApiRouter {
             })
           : route,
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   //? Any caller can send x-forwarded-host; only a trusted hop's (the gateway's, whose replicas see `akan-child` as
@@ -478,7 +478,7 @@ export class ApiRouter {
       if (!ApiRouter.#isApiRoute(pathname, apiPrefix)) return handler(req);
       return SignalFailure.response(new AkanError("routeNotFound", `No endpoint at ${pathname}`, { statusCode: 404 }));
     });
-    return { ...routes, "/*": refused } as NonNullHttpRoutes;
+    return { ...routes, "/*": refused };
   }
 
   static #isInternalRenderRoute(path: string): boolean {
@@ -505,7 +505,7 @@ export class ApiRouter {
             })
           : route,
       ]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   // Signal routes are method maps, so the preflight answers with exactly the verbs the path serves.
@@ -516,13 +516,13 @@ export class ApiRouter {
       const response = await handler(req);
       return response ? CrossSiteGuard.withCors(req, response) : response;
     });
-    return { ...(answered as object), OPTIONS: (req: Request) => CrossSiteGuard.preflight(req, methods) } as RouteValue;
+    return { ...answered, OPTIONS: (req: Request) => CrossSiteGuard.preflight(req, methods) };
   }
 
   //? A static Response is cloned per request once wrapped: a handler hands the same body out only once.
   static #mapRoute(route: RouteValue, wrap: (handler: RouteHandler) => RouteHandler): RouteValue {
-    if (typeof route === "function") return wrap(route as RouteHandler) as RouteValue;
-    if (route instanceof Response) return wrap(() => route.clone()) as RouteValue;
+    if (typeof route === "function") return wrap(route as RouteHandler);
+    if (route instanceof Response) return wrap(() => route.clone());
     if (!route || typeof route !== "object") return route;
     return Object.fromEntries(
       Object.entries(route).map(([method, handler]) => [

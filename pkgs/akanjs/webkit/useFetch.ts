@@ -32,7 +32,7 @@ export const useFetch = <Return>(
     };
   }, [fnOrPromise]);
   if (!isThenable(fnOrPromise)) {
-    return { fulfilled: true, value: fnOrPromise as Return };
+    return { fulfilled: true, value: fnOrPromise };
   }
   return settled?.source === fnOrPromise
     ? { fulfilled: true, value: settled.value }

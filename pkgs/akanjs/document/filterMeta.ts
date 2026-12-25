@@ -162,13 +162,13 @@ const primitiveShapeProblem = (value: unknown, arrDepth: number): string | null 
 };
 
 const parseFilterArg = (arg: FilterArgInfo, value: unknown, key: string) => {
-  const shapeProblem = PrimitiveRegistry.has(arg.argRef as Cls) ? primitiveShapeProblem(value, arg.arrDepth) : null;
+  const shapeProblem = PrimitiveRegistry.has(arg.argRef) ? primitiveShapeProblem(value, arg.arrDepth) : null;
   if (shapeProblem && value !== null && value !== undefined)
     throw new FilterQueryError(`Invalid filter argument "${arg.name}" for key: ${key}: expected ${shapeProblem}`);
   if (arg.arrDepth && countItems(value, arg.arrDepth) > arg.maxItems)
     throw new FilterQueryError(`Filter argument "${arg.name}" for key: ${key} takes at most ${arg.maxItems} items`);
   try {
-    return InputParser.parse(arg.argRef as Cls, arg.arrDepth, value, {
+    return InputParser.parse(arg.argRef, arg.arrDepth, value, {
       key: arg.name,
       nullable: arg.nullable,
       enum: arg.enum,

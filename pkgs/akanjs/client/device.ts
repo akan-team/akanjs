@@ -99,7 +99,7 @@ const getBrowserLanguage = () => globalThis.navigator?.language?.split("-")[0] ?
 
 export const isNativeTarget = () => {
   if (typeof window === "undefined") return false;
-  return Boolean((window as typeof window & { __AKAN_MOBILE_TARGET__?: unknown }).__AKAN_MOBILE_TARGET__);
+  return Boolean(window.__AKAN_MOBILE_TARGET__);
 };
 
 export const isMobileDevice = () => {

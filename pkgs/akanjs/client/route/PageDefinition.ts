@@ -58,7 +58,7 @@ export class PageDefinition<
     option: RouteArgOption = {},
   ) {
     const list = Array.isArray(type);
-    this.declare({ kind: "search", name, type: (list ? type[0] : type) as RouteArgType, list, desc: option.desc });
+    this.declare({ kind: "search", name, type: list ? type[0] : type, list, desc: option.desc });
     return this as unknown as PageDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }, Apps>;
   }
 
@@ -111,7 +111,7 @@ export class PageDefinition<
         "invalidPageApp",
         `[route-convention] page() names "${name}" as both an app and its prompt; MCP lists both`,
       );
-    this.#apps.push({ name, description, load: load as PageApp["load"], static: option.static === true });
+    this.#apps.push({ name, description, load, static: option.static === true });
     return this as unknown as PageDefinition<Args, Apps & { [Key in Name]: ReactNode }>;
   }
 

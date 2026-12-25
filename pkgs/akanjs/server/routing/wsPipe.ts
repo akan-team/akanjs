@@ -62,7 +62,7 @@ export class WsPipe {
       ws.close(1009, "too much data before the upstream opened");
       return;
     }
-    ws.data.pending.push(payload as string | ArrayBuffer);
+    ws.data.pending.push(payload);
     ws.data.pendingBytes += size;
   }
 

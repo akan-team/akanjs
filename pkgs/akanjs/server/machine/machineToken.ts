@@ -116,7 +116,7 @@ export class MachineToken {
     return {
       ok: true,
       identity: { kind: identity.kind, id: identity.id, version: identity.version },
-      ...(exp !== undefined ? { expiresAt: exp as number } : {}),
+      ...(exp !== undefined ? { expiresAt: exp } : {}),
     };
   }
 

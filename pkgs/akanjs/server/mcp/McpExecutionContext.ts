@@ -71,7 +71,7 @@ export class McpExecutionContext extends HttpExecutionContext {
 
   // The same rule `McpDocument` builds `properties` from, so what is refused is exactly what was not published.
   static #describable(arg: McpArg) {
-    const refName = PrimitiveRegistry.has(arg.argRef as Cls)
+    const refName = PrimitiveRegistry.has(arg.argRef)
       ? PrimitiveRegistry.getName(arg.argRef as typeof PrimitiveScalar)
       : "";
     return isMcpDescribableArg({ refName });
@@ -84,7 +84,7 @@ export class McpExecutionContext extends HttpExecutionContext {
   static #argumentMessage(arg: McpArg, value: unknown) {
     if (value === null) return `Missing required argument "${arg.name}".`;
     if (arg.enum) return `Invalid argument "${arg.name}": expected one of ${arg.enum.values.join(", ")}.`;
-    const primitive = PrimitiveRegistry.has(arg.argRef as Cls)
+    const primitive = PrimitiveRegistry.has(arg.argRef)
       ? PrimitiveRegistry.getName(arg.argRef as typeof PrimitiveScalar)
       : undefined;
     const expected = primitive ? `${primitive}${"[]".repeat(arg.arrDepth)}` : undefined;

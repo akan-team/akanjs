@@ -379,9 +379,7 @@ const resolveSafeArea = ({
     (isRecord(safeArea) ? safeArea[side] !== false : safeArea === undefined && platform !== "web");
   const [topEnabled, bottomEnabled] = [enabledAt("top"), enabledAt("bottom")];
   if (platform === "android") {
-    const androidMode = isRecord(safeArea)
-      ? (safeArea.android as "auto" | "edge-to-edge" | "none" | undefined)
-      : "auto";
+    const androidMode = isRecord(safeArea) ? safeArea.android : "auto";
     if (androidMode === "none") return { top: 0, bottom: 0 };
     const source =
       androidMode === "edge-to-edge"

@@ -40,8 +40,8 @@ const beginsWith = ({ fields, where }: DocumentIndexDescriptor, keys: string[]) 
 
 export const modelSchemaOf = (constant: ConstantModel, database: DatabaseModel): DocumentSchema => {
   const schema = new DocumentSchema();
-  database.model._onSchema(schema as any);
-  database.model._libsOnSchema(schema as any);
+  database.model._onSchema(schema);
+  database.model._libsOnSchema(schema);
   const filterMeta = getFilterMeta(database.filter);
   const declared = [...schema.indexes];
   const indexedSortFieldKeys = new Set<string>();

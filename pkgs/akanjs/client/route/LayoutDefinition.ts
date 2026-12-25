@@ -24,7 +24,7 @@ export class LayoutDefinition<Args extends RouteArgsShape = Record<never, never>
 
   search<Name extends string, Type extends RouteSearchType>(name: Name, type: Type, option: RouteArgOption = {}) {
     const list = Array.isArray(type);
-    this.declare({ kind: "search", name, type: (list ? type[0] : type) as RouteArgType, list, desc: option.desc });
+    this.declare({ kind: "search", name, type: list ? type[0] : type, list, desc: option.desc });
     return this as unknown as LayoutDefinition<Args & { [Key in Name]?: RouteArgValue<Type> }>;
   }
 

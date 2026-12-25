@@ -1,7 +1,7 @@
 // Desktop: claims the instance socket in the launch phase, before a window exists, so a second
 // launch exits without ever showing one.
 import { RetainedEvents } from "../../../packages/core/src/kernel.ts";
-import { defineDesktopPlugin, type DesktopContext, type EmitTarget } from "../../../packages/desktop/src/plugin.ts";
+import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { SecondInstance, SingleInstanceEvents } from "./index.ts";
 import { claim, socketPath } from "./socket.ts";
 
@@ -57,11 +57,7 @@ export function createDesktopSingleInstance(
       secondInstance(emit) {
         // One page handles it (several windows may listen): the most recently focused one.
         const key = String(++listens);
-        messages.listen(
-          key,
-          (m) =>
-            ((emit as (m: SecondInstance, target?: EmitTarget) => number[] | undefined)(m, "focused")?.length ?? 1) > 0,
-        );
+        messages.listen(key, (m) => (emit(m, "focused")?.length ?? 1) > 0);
         return () => messages.unlisten(key);
       },
     },

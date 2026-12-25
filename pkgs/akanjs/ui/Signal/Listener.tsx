@@ -25,7 +25,7 @@ const previewBytes = (bytes: Uint8Array) => {
 
 const replaceBytes = (_key: string, value: unknown) => {
   if (!ArrayBuffer.isView(value)) return value;
-  const view = value as ArrayBufferView;
+  const view = value;
   return previewBytes(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
 };
 

@@ -32,7 +32,7 @@ export class FetchSerializer {
   }
 
   static #serializeArg(argInfo: ArgInfo<EndpointArgProps<boolean>>): SerializedArg {
-    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef as Cls);
+    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef);
     return {
       type: argInfo.type,
       refName,
@@ -85,7 +85,7 @@ export class FetchSerializer {
   }
 
   static #serializeFilterArg(argInfo: FilterArgInfo): SerializedArg {
-    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef as Cls);
+    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef);
     return {
       type: "search",
       refName,
@@ -173,7 +173,7 @@ export class FetchSerializer {
   // A `None`-only list is sent as `["None"]`: dropped, a denied verb reads as undeclared and a client merge refills it.
   static #guardNames<Key extends string>(key: Key, guards: GuardCls[], emit = true) {
     if (!emit || !guards.length) return {};
-    return { [key]: guards.map((guard) => guard.name) } as { [K in Key]: string[] };
+    return { [key]: guards.map((guard) => guard.name) };
   }
 
   static #serializeEndpoints(endpointCls: EndpointCls) {
@@ -215,7 +215,7 @@ export class FetchSerializer {
       Object.entries(verbs ?? {})
         .filter(([, on]) => !on)
         .map(([verb]) => [verb, false]),
-    ) as SerializedSignalMcp;
+    );
   }
 
   static serializeServiceSignal(endpointCls: EndpointCls): SerializedSignal {

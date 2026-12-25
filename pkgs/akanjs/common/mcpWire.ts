@@ -54,7 +54,7 @@ export class McpWire {
     const sse = contentType?.split(";")[0]?.trim().toLowerCase() === "text/event-stream";
     const unmarked = text.replace(/^﻿/, "");
     const messages = (sse ? McpWire.#eventsOf(unmarked) : [unmarked]).map(McpWire.#parse);
-    return messages.find((message) => McpWire.#answers(message, id)) as McpWireAnswer | undefined;
+    return messages.find((message) => McpWire.#answers(message, id));
   }
 
   //? Only a code shaped as an akan server names one: the server is a third party, and its value reaches the transcript.

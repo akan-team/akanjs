@@ -30,7 +30,7 @@ const objectifyChild = (value: unknown, option: DeepObjectifyOption): unknown =>
 
 export const deepObjectify = <T = unknown>(obj: T | null | undefined, option: DeepObjectifyOption = {}): T => {
   if (isDayjs(obj) || obj?.constructor === Date) {
-    if (!option.serializable && !option.convertDate) return obj as T;
+    if (!option.serializable && !option.convertDate) return obj;
     if (option.convertDate === "string") return obj.toISOString() as T;
     else if (option.convertDate === "number")
       return (isDayjs(obj) ? obj.toDate().getTime() : (obj as Date).getTime()) as T;

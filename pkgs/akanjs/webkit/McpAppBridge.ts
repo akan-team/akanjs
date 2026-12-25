@@ -244,13 +244,13 @@ export class McpAppBridge {
   }
 
   #handle({ id, method = "", params = {} }: McpJsonRpcMessage) {
-    if (method === "ui/notifications/tool-result") this.#resolveToolResult(params as Partial<McpToolResult>);
+    if (method === "ui/notifications/tool-result") this.#resolveToolResult(params);
     if (method === "notifications/cancelled") this.#toolCalls.get(params.requestId as string | number)?.abort();
     if (method === "ui/notifications/tool-cancelled")
       this.#resolveToolResult({ isError: true, content: [{ type: "text", text: "The tool call was cancelled." }] });
     //? The spec sends a partial context to merge; a theme sent without styles makes the old theme's styles stale.
     if (method === "ui/notifications/host-context-changed") {
-      const changed = params as McpHostContext;
+      const changed = params;
       const { styles, ...kept } = this.#context;
       this.#context = { ...(changed.theme && !changed.styles ? kept : { ...kept, styles }), ...changed };
       for (const listener of this.#contextListeners) listener(this.#context);
@@ -278,7 +278,7 @@ export class McpAppBridge {
         this.#toolsListed = true;
         reply = { result: { tools: tools.list() } };
       } else {
-        const { name, arguments: args } = params as { name?: unknown; arguments?: unknown };
+        const { name, arguments: args } = params;
         if (typeof name !== "string") throw new WebkitError("invalidToolCall", "tools/call names no tool");
         const callArgs = args && typeof args === "object" ? (args as Record<string, unknown>) : {};
         this.#toolCalls.set(id, controller);

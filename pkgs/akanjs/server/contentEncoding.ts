@@ -364,7 +364,7 @@ export const encodedFileResponse = async (
   headers.set("Content-Encoding", sidecar.encoding);
   if (req.headers.has("range")) {
     const bytes = await sidecar.file.bytes();
-    const whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     headers.set("Content-Length", String(whole.byteLength));
     return new Response(whole, { headers });
   }

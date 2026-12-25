@@ -1,6 +1,5 @@
 import {
   type CLIENT_VALUE,
-  type Cls,
   dayjs,
   type EnumInstance,
   Int,
@@ -244,13 +243,13 @@ export class StToolBuilder<Args extends unknown[] = []> {
 
   /** Scalars and enums only (a value arrives as JSON); throws for anything else. */
   static schemaOf(type: ParamFieldType): JsonSchema {
-    if (isEnum(type as Cls)) {
+    if (isEnum(type)) {
       const enumRef = type as EnumInstance;
       const kind = enumRef.type === String ? "string" : enumRef.type === Int ? "integer" : "number";
       return { type: kind, enum: [...enumRef.values] };
     }
     const scalar = type as typeof PrimitiveScalar;
-    if (!PrimitiveRegistry.has(scalar as unknown as Cls))
+    if (!PrimitiveRegistry.has(scalar))
       throw new AgentToolError(
         "unsupportedType",
         `${StToolBuilder.#typeName(type)}, and st.tool takes a scalar, an enum, or one array of either.`,
@@ -304,7 +303,7 @@ export class StToolBuilder<Args extends unknown[] = []> {
   }
 
   static #checkedScalar(toolName: string, argName: string, type: ParamFieldType, value: unknown): unknown {
-    if (isEnum(type as Cls)) {
+    if (isEnum(type)) {
       const enumRef = type as EnumInstance;
       if (!enumRef.values.includes(value as never))
         throw new AgentToolError(
@@ -316,7 +315,7 @@ export class StToolBuilder<Args extends unknown[] = []> {
     const scalar = type as typeof PrimitiveScalar;
     const refuse = (expected: string) =>
       new AgentToolError("invalidArgument", `Argument "${argName}" of ${toolName} must be ${expected}.`);
-    if ((scalar as unknown) === Date) {
+    if (scalar === Date) {
       const parsed = dayjs(value as string | number | Date);
       if (!parsed.isValid()) throw refuse("an ISO 8601 date string");
       return parsed;

@@ -16,7 +16,7 @@ export class ByteStreamAnswer {
   static readonly #openings = new WeakMap<SignalContext, AbortController>();
 
   static declares(endpointInfo: EndpointInfo): boolean {
-    return (endpointInfo.returns.returnRef as unknown) === ByteStream;
+    return endpointInfo.returns.returnRef === ByteStream;
   }
 
   static assertDeclared(type: string, returnRef: unknown, { cache, nullable }: { cache?: number; nullable?: boolean }) {
@@ -61,8 +61,7 @@ export class ByteStreamAnswer {
       size: option.size ?? (Number.isFinite(source.size) ? source.size : undefined),
     });
     //? An S3 file knows no size, and as a Response body Bun answers it with a redirect to its presigned URL.
-    if (!Number.isFinite(source.size))
-      return await ByteStreamAnswer.#openStream(context, source.stream() as Bytes, { headers });
+    if (!Number.isFinite(source.size)) return await ByteStreamAnswer.#openStream(context, source.stream(), { headers });
     //? Bun finds a missing or unreadable file only as it sends it, past any `Err`; `stat` as well as a read, since a
     //? missing file whose size was asked for reads as an empty one.
     if ("stat" in source) await (source as Bun.BunFile).stat();

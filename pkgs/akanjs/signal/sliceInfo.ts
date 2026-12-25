@@ -165,7 +165,7 @@ export class SliceInfo<
       sort: option.sort ?? ["latest"],
       fallback: option.fallback ?? null,
       payload: option.payload ?? "light",
-      pauseOn: (option.pauseOn as string[] | undefined) ?? [],
+      pauseOn: option.pauseOn ?? [],
     };
     return this;
   }

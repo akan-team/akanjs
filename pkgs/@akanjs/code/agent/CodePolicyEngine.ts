@@ -133,8 +133,8 @@ const targetsOf = (args: unknown): string[] => {
     const v = stringArg(args, key);
     if (v) out.push(v);
   }
-  if (args && typeof args === "object" && "paths" in args && Array.isArray((args as { paths?: unknown }).paths)) {
-    for (const item of (args as { paths: unknown[] }).paths) {
+  if (args && typeof args === "object" && "paths" in args && Array.isArray(args.paths)) {
+    for (const item of args.paths) {
       if (typeof item === "string" && item.trim()) out.push(item);
     }
   }

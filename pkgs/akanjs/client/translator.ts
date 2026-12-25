@@ -8,7 +8,7 @@ export type { AllDictionary, Dictionary } from "./translatorState";
 export class Translator {
   constructor(dictionary: Record<string, Record<string, Record<string, unknown>>>) {
     Object.entries(dictionary).forEach(([lang, dict]) => {
-      Translator.seed(lang, dict as Dictionary);
+      Translator.seed(lang, dict);
     });
   }
   hasDictionary(lang: string) {
@@ -97,7 +97,7 @@ export class Translator {
     const existingDictionary = state.langDictionaryMap.get(lang) ?? {};
     Object.entries(dict).forEach(([key, modelDict]) => {
       if (existingDictionary[key]) Object.assign(existingDictionary[key], modelDict);
-      else existingDictionary[key] = modelDict as Dictionary[string];
+      else existingDictionary[key] = modelDict;
     });
     state.langDictionaryMap.set(lang, existingDictionary);
   }

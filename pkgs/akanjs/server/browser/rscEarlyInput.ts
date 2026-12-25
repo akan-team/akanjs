@@ -98,7 +98,7 @@ export class RscEarlyInput {
     if (event.type === "input") return this.#changes.get(event)?.();
     this.#forgetPresses(event);
     if (event.type === "submit") (target as HTMLFormElement).requestSubmit();
-    else target.dispatchEvent(new MouseEvent("click", event as MouseEvent));
+    else target.dispatchEvent(new MouseEvent("click", event));
   }
 
   //? The person went on to what did answer: a press from before it would act on a page they no longer expect it on, or

@@ -1,4 +1,4 @@
-import type { Changes, Database, SQLQueryBindings, Statement } from "bun:sqlite";
+import type { Changes, Database, Statement } from "bun:sqlite";
 import { LoopTurn } from "../../../loopTurn";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
@@ -42,21 +42,13 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     this.shape = StatementFingerprint.of(sql);
   }
   async run(...params: unknown[]) {
-    return await this.#execute(params, (statement) => statement.run(...(params as SQLQueryBindings[])), changedRows);
+    return await this.#execute(params, (statement) => statement.run(...params), changedRows);
   }
   async get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null> {
-    return await this.#execute(
-      params,
-      (statement) => (statement.get(...(params as SQLQueryBindings[])) as Row | null) ?? null,
-      foundRow,
-    );
+    return await this.#execute(params, (statement) => (statement.get(...params) as Row | null) ?? null, foundRow);
   }
   async all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]> {
-    return await this.#execute(
-      params,
-      (statement) => statement.all(...(params as SQLQueryBindings[])) as Row[],
-      listedRows,
-    );
+    return await this.#execute(params, (statement) => statement.all(...params) as Row[], listedRows);
   }
 
   readonly #isInTransaction = () => {

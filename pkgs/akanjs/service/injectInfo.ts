@@ -497,7 +497,7 @@ export const injectionBuilder = (parentRefName: string) => ({
         const serialized = ConstantRegistry.serialize(valueRef, plain, true) ?? opts.default ?? null;
         return isStructured ? JSON.stringify(serialized) : serialized;
       },
-      default: opts.default as unknown,
+      default: opts.default,
       isMap,
       ttl: opts.ttl,
       parentRefName,

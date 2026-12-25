@@ -35,9 +35,9 @@ export class SubspaceCommand extends command("subspace", [SubspaceScript], ({ pu
       default: false,
     })
     .exec(async function (action, subspace, workspace, format, verify, adoptLibs, filePath, host, force) {
-      const output = format as "text" | "json";
+      const output = format;
       const all = action === "status-all" || action === "push-all";
-      const base = all ? (action.slice(0, -"-all".length) as "status" | "push") : action;
+      const base = all ? action.slice(0, -"-all".length) : action;
       if (
         base !== "status" &&
         base !== "plan" &&

@@ -140,7 +140,7 @@ export default function EditModal<Full extends { id: string }>({
   const { l, path } = usePage();
   const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
   const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const storeSel = st.sel as <Ret>(selector: (state: unknown) => Ret) => Ret;
+  const storeSel = st.sel;
   const modelEdit = ((edit as Promise<any> | { then?: any } | undefined)?.then
     ? use(edit as Usable<any>)
     : edit) as unknown as ServerEdit<string, Full> | Full | undefined;

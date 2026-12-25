@@ -253,7 +253,7 @@ export const tunnelWireContract = {
 
   decodeWsPayload: (frame: Uint8Array): { kind: TunnelWsPayloadKind; data: Uint8Array } | null => {
     if (!frame.byteLength) return null;
-    const kind = frame[0] as TunnelWsPayloadKind;
+    const kind = frame[0];
     if (kind !== tunnelWsPayload.text && kind !== tunnelWsPayload.binary && kind !== tunnelWsPayload.close) return null;
     return { kind, data: frame.subarray(1) };
   },
@@ -261,9 +261,7 @@ export const tunnelWireContract = {
   parseFrame: (raw: string): TunnelFrame | null => {
     try {
       const frame = JSON.parse(raw) as TunnelFrame;
-      return frame && typeof frame === "object" && typeof (frame as { type?: unknown }).type === "string"
-        ? frame
-        : null;
+      return frame && typeof frame === "object" && typeof frame.type === "string" ? frame : null;
     } catch {
       return null;
     }

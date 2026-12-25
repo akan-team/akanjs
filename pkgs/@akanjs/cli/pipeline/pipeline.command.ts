@@ -1,6 +1,6 @@
 import { command, formatOption, Workspace } from "@akanjs/devkit/command";
 import { pipelineTriggers } from "@akanjs/devkit/pipeline";
-import { type PipelineAction, PipelineScript } from "./pipeline.script";
+import { PipelineScript } from "./pipeline.script";
 
 export class PipelineCommand extends command("pipeline", [PipelineScript], ({ public: target }) => ({
   pipeline: target({
@@ -26,10 +26,10 @@ export class PipelineCommand extends command("pipeline", [PipelineScript], ({ pu
     .option("format", String, formatOption("text"))
     .with(Workspace)
     .exec(async function (action, branch, env, apps, trigger, buildNum, commit, out, format, workspace) {
-      await this.pipelineScript.run(workspace, action as PipelineAction, {
+      await this.pipelineScript.run(workspace, action, {
         flags: { branch, env, apps, trigger, buildNum, commit },
         out,
-        format: format as "text" | "json",
+        format,
       });
     }),
 })) {}

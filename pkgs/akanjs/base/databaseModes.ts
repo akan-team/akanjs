@@ -63,7 +63,7 @@ export class DatabaseModes {
       return mode;
     }
     if (!modes) return "single";
-    if (modes.length === 1 || local) return modes[0] as DatabaseMode;
+    if (modes.length === 1 || local) return modes[0];
     throw new ConfigValueError(
       "databaseModeUnset",
       `This build runs in ${modes.join(" or ")} mode, and AKAN_DATABASE_MODE names neither. Set it to say which this deployment is.`,

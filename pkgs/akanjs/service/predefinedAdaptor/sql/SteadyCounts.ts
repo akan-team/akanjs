@@ -50,8 +50,7 @@ export class SteadyCounts {
   //? JSON writes NaN and Infinity as null, which would answer one bound with another's count.
   static keyOf(sql: string, params: readonly unknown[]): string | null {
     const isPlain = params.every(
-      (param) =>
-        param === null || typeof param === "string" || typeof param === "boolean" || Number.isFinite(param as number),
+      (param) => param === null || typeof param === "string" || typeof param === "boolean" || Number.isFinite(param),
     );
     return isPlain ? `${sql}\n${JSON.stringify(params)}` : null;
   }

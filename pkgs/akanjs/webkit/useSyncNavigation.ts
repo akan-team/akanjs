@@ -33,11 +33,7 @@ export const useBroadcastSyncNavigation = ({ applyingSyncNavigation, lastBroadca
   useCallback((kind: SyncNavigationKind, href: string) => {
     if (applyingSyncNavigation.current || lastBroadcastSyncHref.current === href) return;
     lastBroadcastSyncHref.current = href;
-    const syncNavigation = (
-      globalThis as typeof globalThis & {
-        __AKAN_DEV_SYNC_NAVIGATION__?: (href: string, kind: SyncNavigationKind) => void;
-      }
-    ).__AKAN_DEV_SYNC_NAVIGATION__;
+    const syncNavigation = globalThis.__AKAN_DEV_SYNC_NAVIGATION__;
     syncNavigation?.(href, kind);
   }, []);
 

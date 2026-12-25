@@ -148,7 +148,7 @@ const useViewActions = <Full extends { id: string }, Light extends { id: string 
   const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const { editInView } = useViewModal(slice, { inUrl });
   return (model: Full) => {
-    const loaded = storeGet<DataList<Light>>()[namesOfSlice.modelList] as DataList<Light>;
+    const loaded = storeGet<DataList<Light>>()[namesOfSlice.modelList];
     const actionsOfModel = Array.isArray(actions)
       ? actions
       : actions(
@@ -168,7 +168,7 @@ const useListDashboard = (
   renderDashboard: ListProps<unknown, { id: string }, { id: string }>["renderDashboard"],
   queryState: QueryMakerState,
 ) => {
-  const storeSel = st.sel as <Ret>(selector: (state: unknown) => Ret) => Ret;
+  const storeSel = st.sel;
   const summary = storeSel<Record<string, unknown> | undefined>(
     (state) => (state as { summary?: Record<string, unknown> }).summary,
   );
@@ -218,7 +218,7 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
     typeof column !== "string" && column.title
       ? column.title
       : dictLabel(l._, `${sliceName}.${columnKey(column)}`, columnKey(column));
-  const loadedList = () => [...(storeGet<DataList<Light>>()[namesOfSlice.modelList] as DataList<Light>)];
+  const loadedList = () => [...storeGet<DataList<Light>>()[namesOfSlice.modelList]];
   const whileLoaded = () => (modelListLoading ? `The ${refName} list is still loading.` : true);
   const setViewOfModel = st
     .tool(namesOfSlice.setViewOfModel, { taint: "exempt" })
@@ -249,7 +249,7 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
     .tool(namesOfSlice.exportCsvOfModel, { guard: whileLoaded })
     .desc(`Download the loaded page of ${refName} rows as a CSV file.`)
     .exec(() => {
-      downloadBlob(toCsvBlob(columns, loadedList() as Record<string, unknown>[], columnTitle), `${sliceName}.csv`);
+      downloadBlob(toCsvBlob(columns, loadedList(), columnTitle), `${sliceName}.csv`);
     });
   const exportJsonOfModel = st
     .tool(namesOfSlice.exportJsonOfModel, { guard: whileLoaded })
@@ -540,7 +540,7 @@ export default function ListContainer<
     id: sliceName,
     kind: refName,
     items: () =>
-      [...(storeGet<DataList<Light>>()[namesOfSlice.modelList] as DataList<Light>)].map((item) => {
+      [...storeGet<DataList<Light>>()[namesOfSlice.modelList]].map((item) => {
         const label = labelOf(ConstantRegistry.getDatabase(refName).full, item);
         return { id: item.id, ...(label ? { label } : {}) };
       }),

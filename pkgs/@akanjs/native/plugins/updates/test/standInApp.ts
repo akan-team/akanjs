@@ -69,6 +69,6 @@ if (launch.exit !== undefined) done("quit");
 if (action === "wait") await Bun.sleep(1000);
 if (action) {
   const answer = await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "updates", method: action }), 1);
-  if (!(answer as { ok: boolean }).ok) done(JSON.stringify(answer));
+  if (!answer.ok) done(JSON.stringify(answer));
 }
 done("ran");

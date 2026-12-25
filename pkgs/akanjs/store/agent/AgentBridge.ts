@@ -1,5 +1,5 @@
 import { DataList } from "akanjs/base";
-import { ConstantRegistry, mask, type MaskModel } from "akanjs/constant";
+import { ConstantRegistry, mask } from "akanjs/constant";
 import type { AgentRefusal } from "akanjs/signal";
 import type { StoreInstance } from "../storeInstance";
 import { StoreRegistry } from "../storeRegistry";
@@ -56,7 +56,7 @@ export class AgentBridge {
       );
     const value = AgentBridge.#unwrap(this.#instance.get()[key]);
     if (entry.refName && entry.modelType) {
-      const model = ConstantRegistry.getModelRef(entry.refName, entry.modelType) as MaskModel;
+      const model = ConstantRegistry.getModelRef(entry.refName, entry.modelType);
       return mask(model, value);
     }
     if (route || AgentBridge.#isPlainValue(value)) return value;

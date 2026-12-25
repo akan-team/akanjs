@@ -1,6 +1,5 @@
 import {
   type CLIENT_VALUE,
-  type Cls,
   type Dayjs,
   dayjs,
   type EnumInstance,
@@ -11,7 +10,7 @@ import {
   type PrimitiveScalar,
   type UnCls,
 } from "akanjs/base";
-import { agentRead, type ConstantModelRef, mask, maskFieldsOf, type MaskModel } from "akanjs/constant";
+import { agentRead, type ConstantModelRef, mask, maskFieldsOf } from "akanjs/constant";
 import { AgentToolError } from "./agentToolError";
 
 // eslint-disable-next-line typescript/no-explicit-any -- enum values are arbitrary string/number literal unions.
@@ -68,16 +67,16 @@ export class AgentValue {
       case "agent":
         return agentRead(type, value);
       case "model":
-        return mask(type as MaskModel, value);
+        return mask(type, value);
       default:
         return value;
     }
   }
 
   static #kindOf(type: AgentSingleType): ValueKind {
-    if (isEnum(type as Cls)) return "enum";
+    if (isEnum(type)) return "enum";
     if (PrimitiveRegistry.agentOf(type)) return "agent";
-    if (PrimitiveRegistry.has(type as unknown as Cls)) {
+    if (PrimitiveRegistry.has(type)) {
       const refName = PrimitiveRegistry.getName(type as typeof PrimitiveScalar);
       switch (refName) {
         case "Any":
@@ -97,7 +96,7 @@ export class AgentValue {
           );
       }
     }
-    if (maskFieldsOf(type as MaskModel)) return "model";
+    if (maskFieldsOf(type)) return "model";
     throw new AgentToolError(
       "unsupportedType",
       `${AgentValue.#typeName(type)}, and a readable value is a scalar, an enum, a model, or Any.`,

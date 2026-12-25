@@ -17,12 +17,12 @@ export const Toast = ({ root, duration = 3 }: ToastProps = {}) => {
   const wrap = (origin: ToastMethod, key: string) =>
     async function (this: unknown, ...args: unknown[]) {
       try {
-        msg.loading(`${root ? `${root}.` : ""}${key}-loading` as any, { key, duration });
+        msg.loading(`${root ? `${root}.` : ""}${key}-loading`, { key, duration });
         const result = await origin.apply(this, args);
-        msg.success(`${root ? `${root}.` : ""}${key}-success` as any, { key, duration });
+        msg.success(`${root ? `${root}.` : ""}${key}-success`, { key, duration });
         return result;
       } catch (err) {
-        msg.error(errorMessageOf(err) as any, { key, duration });
+        msg.error(errorMessageOf(err), { key, duration });
         Logger.error(`${key} action error return: ${err}`);
       }
     };

@@ -56,7 +56,7 @@ export function iconArt(config: ResolvedConfig): IconArt | null {
     log.warn(`icon is ${source.width}×${source.width}; 1024×1024 is recommended (larger platform sizes are upscaled)`);
   const background =
     (config.icon.backgroundColor && parseColor(config.icon.backgroundColor)) ||
-    (isOpaque(source) ? cornerColor(source) : ([255, 255, 255, 255] as Rgba));
+    (isOpaque(source) ? cornerColor(source) : [255, 255, 255, 255]);
   const art = { master: resize(source, 1024, 1024), background };
   loaded.set(key, art);
   return art;

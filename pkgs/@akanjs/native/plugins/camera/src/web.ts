@@ -236,7 +236,7 @@ async function queryPermission(): Promise<PermissionState> {
   try {
     // "camera" is not a valid permission name in every browser, hence the try
     // (capacitor-plugins/camera/src/web.ts checkPermissions).
-    const status = await navigator.permissions.query({ name: "camera" as PermissionName });
+    const status = await navigator.permissions.query({ name: "camera" });
     return status.state;
   } catch {
     return "prompt";

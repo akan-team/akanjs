@@ -67,7 +67,7 @@ const getPrimitiveSample = (ref: Cls, field: ConstantField) => {
   if (field.type) return getFieldTypeExample[field.type](field) as string;
   if (typeof field.min === "number") return field.min;
   if (typeof field.max === "number") return field.max;
-  if ((ref as Cls) === String && !field.arrDepth) return sample.string({ length: textLengthOf(field, 100) });
+  if (ref === String && !field.arrDepth) return sample.string({ length: textLengthOf(field, 100) });
   const sampler = scalarSampleMap.get(ref);
   return (sampler ? sampler() : primitiveSampleOf(ref as unknown as typeof PrimitiveScalar)) as string | null;
 };

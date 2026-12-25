@@ -57,7 +57,7 @@ export function privacyManifest(
   return {
     NSPrivacyTracking: privacy.tracking ?? false,
     NSPrivacyTrackingDomains: privacy.trackingDomains ?? [],
-    NSPrivacyCollectedDataTypes: (privacy.collectedDataTypes ?? []) as PlistValue[],
+    NSPrivacyCollectedDataTypes: privacy.collectedDataTypes ?? [],
     NSPrivacyAccessedAPITypes: [...merged]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([category, reasons]) => ({

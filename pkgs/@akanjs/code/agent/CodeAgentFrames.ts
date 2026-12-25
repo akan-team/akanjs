@@ -25,7 +25,7 @@ export class CodeAgentFrames {
 
   emit(body: CodeAgentEventBody) {
     this.#seq += 1;
-    const event = { ...body, seq: this.#seq } as CodeAgentEvent;
+    const event = { ...body, seq: this.#seq };
     this.#remember(event);
     for (const listener of this.#listeners) listener(event);
   }

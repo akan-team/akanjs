@@ -74,7 +74,7 @@ export class AkanContextPruning {
       if (!msg) continue;
       if (msg.role === "assistant" && Array.isArray(msg.content)) {
         for (const part of msg.content) {
-          if (part && typeof part === "object" && (part as { type?: unknown }).type === "toolCall") {
+          if (part && typeof part === "object" && part.type === "toolCall") {
             const call = part as { id?: unknown; name?: unknown; arguments?: unknown };
             if (typeof call.id === "string" && typeof call.name === "string")
               callById.set(call.id, { name: call.name, args: call.arguments });

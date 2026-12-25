@@ -12,7 +12,7 @@ export class BinaryPubsub {
   }
 
   setServers(...servers: (Bun.Server<never> | null)[]) {
-    this.#servers = servers.filter((server): server is Bun.Server<never> => !!server) as Bun.Server<unknown>[];
+    this.#servers = servers.filter((server): server is Bun.Server<never> => !!server);
   }
 
   publish(roomId: string, frame: Uint8Array, { coalesce = false }: { coalesce?: boolean } = {}) {

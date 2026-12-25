@@ -17,7 +17,7 @@ import "../modelRuntime";
 // `of`, and the wire shape is a plain string-keyed object.
 const getMapExample = (field: ConstantField, getValueExample: (modelRef: Cls) => unknown) => {
   const [valueRef, valueArrDepth] = getNonArrayModel(field.of as Cls);
-  return { key: arraiedModel(getValueExample(valueRef as Cls), valueArrDepth) };
+  return { key: arraiedModel(getValueExample(valueRef), valueArrDepth) };
 };
 
 const getResponseExample = (ref: Cls | Cls[]) => {
@@ -66,7 +66,7 @@ export const getExampleData = <Value = unknown>(
     args
       .filter((arg) => arg.refName !== "Upload")
       .map((arg) => {
-        const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType) as ConstantCls;
+        const argRef = ConstantRegistry.getModelRef(arg.refName, arg.modelType);
         const example = arg.example ?? getRequestExample(argRef);
         return [
           arg.name,
@@ -80,6 +80,6 @@ export const getExampleData = <Value = unknown>(
 
 export const makeResponseExample = (gqlMeta: SerializedEndpoint) => {
   const returnRef = ConstantRegistry.getModelRef(gqlMeta.returns.refName, gqlMeta.returns.modelType);
-  const example = getResponseExample(arraiedModel(returnRef, gqlMeta.returns.arrDepth) as ConstantCls);
+  const example = getResponseExample(arraiedModel(returnRef, gqlMeta.returns.arrDepth));
   return example;
 };

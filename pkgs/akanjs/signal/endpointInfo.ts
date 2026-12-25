@@ -362,18 +362,7 @@ export class EndpointInfo<
   > {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
     this.execFn = execFn as unknown as (...args: [...ServerArgs, ...InternalArgs]) => PromiseOrObject<any>;
-    return this as unknown as EndpointInfo<
-      ReqType,
-      Srvs,
-      ArgNames,
-      Args,
-      InternalArgs,
-      ServerArgs,
-      Returns,
-      ClientReturnsOf<Returns>,
-      ReturnType<ExecFn>,
-      Nullable
-    >;
+    return this;
   }
 
   getPath(key: string) {
