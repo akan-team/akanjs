@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { AkanNativeDmgConfig, AkanNativeTarget, AkanPluginNativeConfig, NativeEnv } from "akanjs";
+import type { BackgroundKind } from "akanjs/client";
 import { type AkanI18nConfig, LocalePath, trimSlashes } from "akanjs/common";
 import {
   type AkanNativeConfig,
@@ -36,6 +37,8 @@ export interface NativeConfigInput {
   desktopServer?: DesktopServerBundle;
   /** The plugins in the app's and its libs' `native/` folders. */
   nativePlugins?: NativePluginFolder[];
+  /** What the app's `background.ts` answers to. */
+  backgroundHandlers?: BackgroundKind[];
   /** A desktop build's staged `bin` executables (DesktopBin). */
   desktopBin?: string;
   /** The `AKAN_PUBLIC_*` the web build inlined, derived keys included. */
@@ -52,6 +55,10 @@ type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 export class NativeConfig {
   //? Also bounds the links the shell hands to the OS; on mobile, openExternalUrl sends http(s) to the browser plugin.
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
+  static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
+    push: ["push", '`native.permissions: ["push"]`'],
+    transfer: ["transfers", '`native.background: ["transfers"]`'],
+  };
   static build({
     appPath,
     target,
@@ -63,6 +70,7 @@ export class NativeConfig {
     platform,
     desktopServer,
     nativePlugins = [],
+    backgroundHandlers,
     desktopBin,
     publicEnv = {},
   }: NativeConfigInput): NativeConfigResult {
@@ -90,11 +98,16 @@ export class NativeConfig {
         liveActivities: !!target.widgets?.liveActivities,
       },
       granted.plugins,
-      [...background.plugins, ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
+      [...background.plugins, ...(backgroundHandlers ? ["background"] : []), ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
     );
     const pluginIds = plugins.map(
       (spec) => nativePlugins.find((plugin) => plugin.dir === spec)?.id ?? NativeConfig.#pluginId(appPath, spec),
     );
+    for (const handler of backgroundHandlers ?? []) {
+      const [plugin, setting] = NativeConfig.#handlerNeeds[handler];
+      if (!pluginIds.includes(plugin))
+        warnings.push(`background.ts has a \`${handler}\` handler, which nothing calls without ${setting}`);
+    }
     const { usageDescriptions, permissions: webPermissions } = granted;
     const ios = NativeConfig.#compact<NativeIos>({
       infoPlist: NativeConfig.#withBackgroundModes(

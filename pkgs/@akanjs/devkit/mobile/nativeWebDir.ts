@@ -2,6 +2,7 @@ import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { AkanNativeTarget } from "akanjs";
 import { trimSlashes } from "akanjs/common";
+import { BackgroundPageBuilder } from "../frontendBuild/backgroundPageBuilder";
 import { CsrChunks } from "../frontendBuild/csrChunks";
 import type { WebOnlyFiles } from "./webOnlyFiles";
 
@@ -16,6 +17,8 @@ export interface NativeWebDirSources {
   fontsDir?: string;
   /** Where the build wrote its stylesheets, and beside them the files they name. */
   stylesDir?: string;
+  /** The page of the app's `background.ts`, if it has one, and the names of its handlers. */
+  backgroundDir?: string;
 }
 
 export class NativeWebDir {
@@ -55,7 +58,7 @@ export class NativeWebDir {
   /** Rebuilds the folder from scratch and answers its files as web paths: relative, `/`-separated and sorted. */
   async assemble(
     target: AkanNativeTarget,
-    { html, publicDir, webOnly, fontsDir, stylesDir }: NativeWebDirSources,
+    { html, publicDir, webOnly, fontsDir, stylesDir, backgroundDir }: NativeWebDirSources,
     allowedServerOrigins: string[] = [],
   ) {
     if (!(await Bun.file(html).exists()))
@@ -80,6 +83,15 @@ export class NativeWebDir {
         await cp(path.join(stylesDir ?? "", name), path.join(this.dir, "_akan", "styles", name));
     for (const chunk of await CsrChunks.reachedFrom(path.dirname(html), document))
       await cp(path.join(path.dirname(html), chunk), path.join(this.dir, chunk));
+    if (backgroundDir && (await NativeWebDir.#isDir(backgroundDir))) {
+      const { page, handlers } = BackgroundPageBuilder;
+      const background = await Bun.file(path.join(backgroundDir, page)).text();
+      await Bun.write(
+        path.join(this.dir, "_akan", page),
+        NativeWebDir.injectTarget(background, target, allowedServerOrigins),
+      );
+      await cp(path.join(backgroundDir, handlers), path.join(this.dir, "_akan", handlers));
+    }
     const files = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: this.dir, onlyFiles: true, dot: true }));
     //? Bun.Glob answers with the platform's separator, so a Windows scan reads `_akan\fonts\…`.
     return files.map((file) => file.split(path.sep).join("/")).sort();

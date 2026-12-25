@@ -42,6 +42,21 @@ describe("NativeWebDir", () => {
     expect(NativeWebDir.injectTarget("<html><head></head></html>", target, [])).not.toContain("allowedServerOrigins");
   });
 
+  test("puts the page of background.ts beside the app's own, with the same target", async () => {
+    const root = await makeTempRoot();
+    await write(path.join(root, "dist/csr/admin.html"), "<html><head></head><body>app</body></html>");
+    await write(path.join(root, "dist/background/background.html"), "<html><head></head><body>away</body></html>");
+    await write(path.join(root, "dist/background/background.json"), '{"handlers":["push"]}');
+    const web = new NativeWebDir(path.join(root, "web"));
+    const backgroundDir = path.join(root, "dist/background");
+
+    const files = await web.assemble(target, { html: path.join(root, "dist/csr/admin.html"), backgroundDir });
+
+    expect(files).toEqual(["_akan/background.html", "_akan/background.json", "index.html"]);
+    const page = await Bun.file(path.join(root, "web/_akan/background.html")).text();
+    expect(page).toContain('window.__AKAN_MOBILE_TARGET__={"name":"admin"');
+  });
+
   test("assembles the page, the pruned public folder and the fonts, from scratch every time", async () => {
     const root = await makeTempRoot();
     await write(path.join(root, "dist/csr/admin.html"), "<html><head></head><body>app</body></html>");

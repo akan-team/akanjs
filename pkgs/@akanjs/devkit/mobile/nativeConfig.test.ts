@@ -209,6 +209,26 @@ describe("NativeConfig.build", () => {
     ).toEqual(["https://a.test:8443", "https://*.b.test", "https://c.test/files/*", "https://c.test/one"]);
   });
 
+  test("an app with a background.ts ships its page's plugin, and hears of a handler nothing calls", () => {
+    const build = (target: Partial<AkanNativeTarget>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, ...target },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+        backgroundHandlers: ["push", "transfer"],
+      });
+    const all = build({ permissions: ["push"], background: ["transfers"] });
+    expect(all.config.plugins).toEqual([...BASE_PLUGINS, "push", "http", "transfers", "background"]);
+    expect(all.warnings).toEqual([]);
+    expect(build({}).warnings).toEqual([
+      'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',
+      'background.ts has a `transfer` handler, which nothing calls without `native.background: ["transfers"]`',
+    ]);
+  });
+
   test("a release names what the stores ask of its background work, on the phones alone", () => {
     const target: AkanNativeTarget = { ...minimalTarget, background: ["audio"] };
     expect(NativeConfig.storeDuties(target, "ios")).toEqual([expect.stringContaining("App Review")]);

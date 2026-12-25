@@ -4,6 +4,8 @@ import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../command";
 import { Executor } from "../executors";
+import { BackgroundPageBuilder } from "../frontendBuild/backgroundPageBuilder";
+import { BackgroundSource } from "../frontendBuild/backgroundSource";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";
 import type { DesktopServerBundle } from "./desktopServerStage";
@@ -110,6 +112,7 @@ export class NativeApp {
         webOnly,
         fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
         stylesDir: path.join(dist, ".akan", "artifact", "styles"),
+        backgroundDir: BackgroundPageBuilder.outputDirOf(dist),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
@@ -135,11 +138,12 @@ export class NativeApp {
     stageBin?: boolean;
     arch?: DesktopArch;
   }) {
-    const [appConfig, plugins, nativePlugins, publicEnv] = await Promise.all([
+    const [appConfig, plugins, nativePlugins, publicEnv, background] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
       NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
+      BackgroundSource.of(this.app),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
@@ -156,6 +160,7 @@ export class NativeApp {
       nativePlugins,
       //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
       publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
+      ...(background ? { backgroundHandlers: background.handlers } : {}),
       ...(server ? { desktopServer: server } : {}),
       ...(carried.length ? { desktopBin: this.binDir } : {}),
     });
