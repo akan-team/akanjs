@@ -164,6 +164,13 @@ describe("Admin Signal", () => {
       expect(answers.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
     });
 
+    it("gives the address of an admin just removed to the next one, at once", async () => {
+      const { fetch } = rootAdminAgent;
+      const { id, accountId } = await fetch.createAdmin({ accountId: sample.email() });
+      await fetch.removeAdmin(id);
+      expect((await fetch.createAdmin({ accountId })).accountId).toBe(accountId);
+    }, 10_000);
+
     it("runs a read-only statement for a superAdmin, and refuses anyone else", async () => {
       const { rows, columns, truncated } = await rootAdminAgent.fetch.runAdminSql(
         `SELECT COUNT(*) AS total FROM "admin"`,

@@ -11,7 +11,7 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - The rows of one upload (`addFiles`) are made in one transaction, and their storage streams start only after the commit. When
   one row fails, no stream starts.
 - A file of the same origin is not made twice: the active one is used again.
-- Removing a file removes its public data from storage too.
+- Removing a file removes its public data from storage too, once the removal is committed.
 - Only a signed-in account (`Every`) may upload (`addFiles`).
 - An upload by a user's session (`addFiles`, and `addFilesByTicket` with a ticket of theirs) records who made it in `uploader`,
   which no answer shows. It is empty for an administrator, a copy the server made and a file from before this rule. When a user

@@ -16,7 +16,8 @@ A filter finds the same rows on SQLite, on Postgres and in a live list, also whe
   Where a cursor may be absent, leave the condition out: `q.when(cursor != null, { score: q.gt(cursor) })`. `undefined`,
   NaN and an invalid date are refused in `q.eq`, `q.ne` and `q.notOneOf` as well, and left out of `q.oneOf`.
 - A live list with `q.not()` no longer shows a row without a value that is gone after a reload. The same filter left such
-  a row out of the first read.
+  a row out of the first read. A condition on a path below a list field (`"items.kind"`) reads the same in both as well: it
+  finds no value there.
 - `q.not()` over a whole object leaves out the rows without one on SQLite, as on Postgres.
 - `.skip(n)` without `.limit()` works on SQLite, where it was a syntax error.
 - `q.oneOf()` over a list field takes more than 1,000 values on SQLite and reads each row's list once, not once per

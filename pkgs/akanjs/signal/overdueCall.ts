@@ -1,4 +1,5 @@
 import { Logger } from "akanjs/common";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { ErrorReporting, type ErrorReportInput } from "./errorReporting";
 import { SignalFailure } from "./SignalFailure";
 
@@ -24,7 +25,7 @@ export class OverdueCall {
         const status = SignalFailure.statusOf(error);
         const report = reportOf(status);
         if (report) ErrorReporting.report(error, report);
-        const message = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+        const message = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
         Logger.emit({
           level: report ? "error" : "warn",
           name,

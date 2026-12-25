@@ -9,10 +9,12 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - A prepare user's id alone allows nothing. Every sign-up step and the activation come with the signup token bound to that
   draft (`typ: "signup"`, 24 hours), and `generatePrepareUser` resumes only a live draft by its token. An administrator's
   activation (`activateUserByAdmin`) skips the sign-up policy and issues no session.
-- Each time a signup token is issued, its end is noted on the draft (`signupEndsAt`), and the activation clears it. An hourly
-  cron (`purgeEndedSignups`) deletes a draft whose end is a day past, row and all, and takes it off the `prepareUser` counter;
-  no hook and no cascade runs. A prepare row an administrator or the app made itself has no such date, nor has a draft from
-  before this field, so neither is deleted.
+- Each time a signup token is issued, its end is noted on the draft (`signupEndsAt`, `updatedAt` stays as it is), and the
+  activation clears it. An hourly cron (`purgeEndedSignups`) deletes a draft whose end is a day past, row and all, only when
+  nothing was ever entered in it, and takes it off the `prepareUser` counter; no hook and no cascade runs. A draft that holds
+  anything stays, since it may wait for an administrator to activate it, and its accountId and phone keep nobody else from
+  signing up. A prepare row an administrator or the app made itself has no such date, nor has a draft from before this field,
+  so neither is deleted.
 - An answer that issues a signup token sets the same token as an HttpOnly cookie, and the server reads that cookie when the
   argument is empty. An SSR page uses the cookie alone; CSR and native pass the argument. The activation expires the cookie.
 - A step names the draft's accountId or phone only to have it compared. Left out, as by a page that was reloaded and forgot
