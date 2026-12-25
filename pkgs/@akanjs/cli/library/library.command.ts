@@ -29,8 +29,22 @@ export class LibraryCommand extends command("library", [LibraryScript], ({ publi
     }),
   installLibrary: target({ desc: "Install pre-built library templates (shared, util, etc.)" })
     .arg("libName", String, { desc: "name of library" })
+    .option("overwrite", Boolean, {
+      desc: "replace a copy that was edited; its edits stay in git history alone",
+      default: false,
+    })
     .with(Workspace)
-    .exec(async function (libName, workspace) {
-      await this.libraryScript.installLibrary(workspace, libName);
+    .exec(async function (libName, overwrite, workspace) {
+      await this.libraryScript.installLibrary(workspace, libName, { overwrite });
+    }),
+  updateLibrary: target({ desc: "Merge a newer release into an installed library, keeping the edits made to it" })
+    .with(Lib)
+    .option("to", String, { desc: "akanjs release to bring in; the installed akanjs when left out", nullable: true })
+    .option("from", String, {
+      desc: "akanjs release the copy is of, for a copy that carries no stamp",
+      nullable: true,
+    })
+    .exec(async function (lib, to, from) {
+      await this.libraryScript.updateLibrary(lib, { to, from });
     }),
 })) {}

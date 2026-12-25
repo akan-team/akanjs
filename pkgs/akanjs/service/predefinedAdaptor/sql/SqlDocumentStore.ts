@@ -2,7 +2,6 @@ import { type Cls, dayjs, FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { ConstantModel } from "akanjs/constant";
 import {
-  baseDocumentColumns,
   type DatabaseModel,
   type DocumentPurgeOptions,
   type DocumentQuery,
@@ -33,7 +32,6 @@ import { PreparedStatements } from "./PreparedStatements";
 import { QueryCompiler } from "./QueryCompiler";
 import { QueryScope } from "./QueryScope";
 import { QueryWriter } from "./QueryWriter";
-import { RowImport } from "./RowImport";
 import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
@@ -57,7 +55,7 @@ import type {
 } from "./types";
 import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
-import { assertStorableJson, decodeDateValue, quoteIdent } from "./values";
+import { decodeDateValue, quoteIdent } from "./values";
 import { WholeRead } from "./WholeRead";
 import { WriteListeners } from "./WriteListeners";
 
@@ -93,7 +91,7 @@ export class SqlDocumentStore {
     readonly constant: ConstantModel,
     readonly database: DatabaseModel,
     schema: DocumentSchema,
-    private readonly dialect: SqlDialect = new SqliteDialect(),
+    dialect: SqlDialect = new SqliteDialect(),
   ) {
     this.schema = schema;
     this.table = database.refName;
@@ -133,7 +131,13 @@ export class SqlDocumentStore {
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
     const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
-    const unique = new UniqueKeys({ table: this.table, dialect, declared });
+    const unique = new UniqueKeys({
+      table: this.table,
+      schema,
+      dialect,
+      declared,
+      compiler: this.compiler,
+    });
     this.#writer = new DocumentWriter({
       owner,
       store: this,
@@ -255,15 +259,7 @@ export class SqlDocumentStore {
 
   /** Rows as another database stored them: a taken id is replaced, and no hook runs or field is derived. */
   async importRows(rows: TransferRow[]) {
-    const write = async () =>
-      await RowImport.write(
-        this.owner.getConnection(),
-        { name: this.table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
-        rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), this.table) })),
-        { _doc: this.dialect.docValuePlaceholder() },
-      );
-    if (this.owner.transaction) await this.owner.transaction(write);
-    else await write();
+    await this.#writer.importRows(rows);
     await this.#writes.tell();
   }
 

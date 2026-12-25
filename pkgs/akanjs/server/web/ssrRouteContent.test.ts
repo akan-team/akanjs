@@ -1,10 +1,12 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { Logger } from "akanjs/common";
 import { act, Children, createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { createFromNodeStream } from "react-server-dom-webpack/client.node";
+import { TestFolders } from "../../test/testFolders";
 import { outletClientManifest, outletSsrModuleMap } from "../browser/rscOutletManifest.fixture";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import type { SsrLateControl } from "../shared/ssrTypes";
@@ -65,6 +67,18 @@ const routeContentSsrManifest = {
   },
 };
 
+//? What the browser has of the page: the fixtures' late parts wait for it, as a slow machine sends a shell late too.
+const sentFile = path.join(TestFolders.make("akan-ssr-sent").dir, "page.html");
+const read = async (stream: ReadableStream<Uint8Array>) => {
+  const decoder = new TextDecoder();
+  let html = "";
+  for await (const chunk of stream) {
+    html += decoder.decode(chunk, { stream: true });
+    writeFileSync(sentFile, html);
+  }
+  return html;
+};
+
 const withRouteContentWorker = async (
   run: (render: (route: string) => Promise<Rendered>) => Promise<void>,
   fixture = "ssrRouteContent.fixture.tsx",
@@ -75,6 +89,7 @@ const withRouteContentWorker = async (
     AKAN_PUBLIC_APP_NAME: "routecontent",
     AKAN_PUBLIC_REPO_NAME: "akanjs",
     AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+    AKAN_TEST_SENT_FILE: sentFile,
     ...env,
   };
   const saved = Object.fromEntries(Object.keys(vars).map((key) => [key, process.env[key]]));
@@ -95,6 +110,7 @@ const withRouteContentWorker = async (
   try {
     await rsc.ready;
     await run(async (route) => {
+      writeFileSync(sentFile, "");
       const request = new Request(`http://localhost/en/${route}`);
       const result = await rsc.renderWithMeta(request);
       if (result.type !== "stream") throw new Error(`expected a rendered page, got ${result.type}`);
@@ -110,7 +126,7 @@ const withRouteContentWorker = async (
       //? What the host reads to pick the status, the moment the shell is ready.
       const controlAtShell = await Promise.race([result.lateControl, Promise.resolve(null)]);
       const status = controlAtShell?.type === "not-found" ? 404 : (result.status ?? 200);
-      const html = await new Response(stream).text();
+      const html = await read(stream);
       return {
         html,
         status,

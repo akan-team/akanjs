@@ -1060,8 +1060,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code> brings in the new build.
                       </strong>{" "}
                       The pipeline pushes each build as <code>{"<branch>-<build>"}</code> and keeps a branch's newest
-                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. A release without
-                      such a tag runs <code>{"<branch>-live"}</code>, which moves to a build once its pods are ready.
+                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. Data a migration
+                      changed stays changed. A release without such a tag runs <code>{"<branch>-live"}</code>, which
+                      moves to a build once its pods are ready.
                     </span>
                   ),
                   ko: (
@@ -1070,9 +1071,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code>가 새 빌드를 반영합니다.
                       </strong>{" "}
                       파이프라인은 빌드마다 <code>{"<branch>-<build>"}</code>로 올리고 branch마다 최근 다섯 개를
-                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다. 이런
-                      태그가 없는 릴리스는 <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로
-                      옮겨 갑니다.
+                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다.
+                      마이그레이션이 바꾼 데이터는 그대로입니다. 이런 태그가 없는 릴리스는{" "}
+                      <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로 옮겨 갑니다.
                     </span>
                   ),
                 })}
@@ -1355,14 +1356,17 @@ volumePermissions: { enabled: false }`}
                       <strong>A 40-second grace period.</strong> On shutdown the server finishes the requests and jobs
                       it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (
                       <code>AKAN_SHUTDOWN_TIMEOUT_MS</code>). The extra 10 seconds keep SIGKILL from landing the moment
-                      that drain ends.
+                      that drain ends. For longer jobs raise both, and with several processes the gateway's own wait (
+                      <code>AKAN_CHILD_SHUTDOWN_WAIT_MS</code>, 30 seconds) too.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>종료 유예는 40초입니다.</strong> 서버는 종료할 때 이미 받은 요청과 job을 최대 15초 동안
                       마무리하고 나서 정리합니다. 모두 합쳐 최대 30초입니다(<code>AKAN_SHUTDOWN_TIMEOUT_MS</code>).
-                      10초의 여유 덕분에 마무리가 끝나는 순간 SIGKILL이 떨어지지 않습니다.
+                      10초의 여유 덕분에 마무리가 끝나는 순간 SIGKILL이 떨어지지 않습니다. job에 시간을 더 주려면 두
+                      값을 함께 늘리고, 프로세스가 여럿이면 gateway가 기다리는 시간(
+                      <code>AKAN_CHILD_SHUTDOWN_WAIT_MS</code>, 30초)도 늘리세요.
                     </span>
                   ),
                 })}

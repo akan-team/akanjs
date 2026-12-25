@@ -2,8 +2,8 @@
 "akanjs": patch
 ---
 
-Sign-in, the admin console and the OAuth server of `libs/shared`. An app that keeps its own copy of the libraries merges
-these by hand.
+Sign-in, the admin console and the OAuth server of `libs/shared`. An app that keeps its own copy of the libraries takes
+them with `akan update-library shared`.
 
 Members:
 
@@ -11,12 +11,12 @@ Members:
   and none was sent.
 - The button in the password-reset mail opens the sign-in page: the app's host plus `oauth.signinPath`, `/signin` unless
   set. An app whose sign-in page is elsewhere sets that option. `EmailApi.sendPasswordResetMail` takes the address as a
-  fifth argument and draws no button without it.
+  fifth argument. Without it the button opens the host given as the third, and a name in its place draws no button.
 - The id fields ask a phone for the email keyboard and no capital first letter.
 - `updateUser` refuses a nickname of spaces alone, as `setNicknameOfSelf` does.
 - One restriction that cannot be lifted no longer keeps the later ones in place; it is logged and the rest go on.
 - A sign-up that was opened and left empty is deleted a day after its last token ended, by an hourly job
-  (`purgeEndedSignups`). One with anything entered stays, since an administrator may still activate it; its account ID and
+  (`purgeEndedSignups`). One with anything entered stays, since an administrator may still activate it; its account id and
   phone number stay free for another sign-up, as before. The job goes by a new secret field, `user.signupEndsAt`, so a
   `prepare` row an operator or your own code made is never deleted, and neither is a draft opened before this version. If
   your app stores what a person enters at sign-up only in a model of its own, override `purgeEndedSignups` in your user
@@ -25,7 +25,7 @@ Members:
 
 Console:
 
-- Two administrators can no longer hold one account ID (`admin.error.accountIdAlreadyExists`). Rows that already share
+- Two administrators can no longer hold one account id (`admin.error.accountIdAlreadyExists`). Rows that already share
   one stay as they are; remove the spare one.
 - An administrator without a role can sign out.
 - Signing in to the console by password keeps the member who is signed in beside it, as SSO did.

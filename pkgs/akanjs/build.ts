@@ -168,21 +168,20 @@ const stripDeclarationAssetImports = (targetDir: string) =>
     source.replace(/^import\s+["'][^"']+\.(?:css|scss|sass)["'];\r?\n/gm, ""),
   );
 
+//? TypeScript refuses a plain import of a `.d.ts` path (TS2846) and reads the declaration behind a `.js` one.
 const resolveDeclarationSpecifier = async (fromFilePath: string, specifier: string) => {
-  if (!specifier.startsWith("./") && !specifier.startsWith("../")) return specifier;
-  if (path.extname(specifier)) return specifier;
-
   const basePath = path.resolve(path.dirname(fromFilePath), specifier);
-  if (await Bun.file(`${basePath}.d.ts`).exists()) return `${specifier}.d.ts`;
-  if (await Bun.file(path.join(basePath, "index.d.ts")).exists()) return `${specifier}/index.d.ts`;
+  const namesFolder = /(?:^|\/)\.{1,2}$/.test(specifier);
+  if (!namesFolder && (await Bun.file(`${basePath}.d.ts`).exists())) return `${specifier}.js`;
+  if (await Bun.file(path.join(basePath, "index.d.ts")).exists()) return `${specifier}/index.js`;
   return specifier;
 };
 
-const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
+export const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
   rewriteFiles(targetDir, "**/*.d.ts", async (source, filePath) => {
     let rewritten = "";
     let cursor = 0;
-    for (const match of source.matchAll(/(from\s+|import\()(["'])(\.{1,2}\/[^"']+?)\2/g)) {
+    for (const match of source.matchAll(/(from\s+|import\()(["'])(\.{1,2}(?:\/[^"']+?)?)\2/g)) {
       const index = match.index ?? 0;
       const [fullMatch, prefix, quote, specifier] = match;
       rewritten += source.slice(cursor, index);
