@@ -212,6 +212,8 @@ By name — native.plugins
 
   - contact-picker: Lets the user pick or add a contact, with no permission.
 
+  - calendar: Opens the user's calendar with a filled-in event, with no permission.
+
   - iap: In-app purchase: StoreKit 2 and Play Billing.
 
   - appearance: Light or dark for the whole app, and status bar icons that follow the page's theme color.

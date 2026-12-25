@@ -457,6 +457,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "calendar",
+            desc: l.trans({
+              en: "Opens the user's calendar with a filled-in event, with no permission.",
+              ko: "권한 없이 내용을 채운 일정을 사용자의 캘린더에 엽니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "iap",
             desc: l.trans({
               en: "In-app purchase: StoreKit 2 and Play Billing.",

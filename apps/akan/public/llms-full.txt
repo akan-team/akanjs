@@ -6661,7 +6661,7 @@ Another provider, another format.
 
 [Cut here. 44 more lines and 6 code samples at /llms/pages/cheatsheet/interface/webhook.md]
 
-## Contacts
+## Contacts & Calendar
 
 Source: /cheatsheet/mobile/contacts
 Mirror: /llms/pages/cheatsheet/mobile/contacts.md
@@ -6669,6 +6669,7 @@ Priority: P2
 
 Headings:
 - Pick A Contact
+- Add An Event
 
 Pick A Contact
 
@@ -6694,7 +6695,7 @@ Desktop
 
   - getContacts: The whole address book, after a permission.
 
-[Cut here. 9 more lines and 2 code samples at /llms/pages/cheatsheet/mobile/contacts.md]
+[Cut here. 14 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/contacts.md]
 
 ## Desktop Release
 
@@ -6854,7 +6855,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 206 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
@@ -7418,7 +7419,7 @@ Use `message` for small actions the browser sends to the server: a read receipt,
 - Form: /llms/pages/cheatsheet/interface/form.md
 - MCP Server: /llms/pages/cheatsheet/interface/mcp.md
 - Webhook: /llms/pages/cheatsheet/interface/webhook.md
-- Contacts: /llms/pages/cheatsheet/mobile/contacts.md
+- Contacts & Calendar: /llms/pages/cheatsheet/mobile/contacts.md
 - Desktop Release: /llms/pages/cheatsheet/mobile/desktop-release.md
 - Deep Links: /llms/pages/cheatsheet/mobile/links.md
 - Push Notifications: /llms/pages/cheatsheet/mobile/push.md

@@ -1,4 +1,4 @@
-# Contacts
+# Contacts & Calendar
 
 - Source: /cheatsheet/mobile/contacts
 - Mirror: /llms/pages/cheatsheet/mobile/contacts.md
@@ -9,6 +9,7 @@
 ## Headings
 
 - Pick A Contact (#pick-a-contact)
+- Add An Event (#add-an-event)
 
 ## Content
 
@@ -77,6 +78,36 @@ Reading The Whole Address Book
 An app about the address book itself, such as a dialer or a backup, takes the `contacts` permission and calls `contacts.getContacts()`. Names and phone numbers come by default, email addresses with `projection: { emails: true }`.
 
 That permission is `READ_CONTACTS` on Android, and Google Play asks why the picker is not enough. From January 27, 2027 its rule is mandatory for every app that targets Android 17 or later. An app that only invites, shares or pays should not request it.
+
+### Add An Event
+
+The `calendar` plugin puts a booking or a deadline into the user's own calendar, without a permission. Phones open their calendar's form with everything filled in, and the user saves it. Desktops and browsers get an `.ics` file.
+
+**apps/myapp/webkit/useCalendar.tsx**
+
+```ts
+"use client";
+import { calendar } from "akanjs/client/native/calendar";
+
+export const useCalendar = () => ({
+  add: async (title: string, start: Date, minutes: number) => {
+    const { result } = await calendar.addEvent({
+      title,
+      start: start.getTime(),
+      end: start.getTime() + minutes * 60_000,
+      location: "Main street 4",
+      alertMinutes: 30,
+    });
+    return result === "saved";
+  },
+});
+```
+
+**Only iOS tells `saved` or `cancelled`.** Everywhere else the result is `unknown` as soon as the form or the file is open, so do not write "added" there.
+
+**For whole days, set `allDay: true`.** The days are those `start` and `end` fall on where the device is, and the last one counts.
+
+**Android leaves `alertMinutes` out.** Its form has no place for it, and the user's own default alert holds.
 
 ## Agent Notes
 

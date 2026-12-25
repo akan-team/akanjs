@@ -7,11 +7,11 @@ import { Link } from "akanjs/ui";
 export default page()
   .config({ transition: "fade" })
   .head(({ lang }) => {
-    const title = lang === "ko" ? "Native: 연락처 | Akan.js" : "Native: Contacts | Akan.js";
+    const title = lang === "ko" ? "Native: 연락처와 캘린더 | Akan.js" : "Native: Contacts & Calendar | Akan.js";
     const description =
       lang === "ko"
-        ? "권한 없이 시스템 연락처 선택기로 사람을 고르고, 연락처를 추가하고, 주소록 전체를 읽는 방법."
-        : "Let the user pick a contact without a permission, add one, and read the whole address book.";
+        ? "권한 없이 시스템 화면으로 연락처를 고르고 추가하고 일정을 넣는 방법, 그리고 주소록 전체를 읽는 방법."
+        : "Let the user pick or add a contact and add an event without a permission, and read the whole address book.";
     return (
       <>
         <title>{title}</title>
@@ -246,6 +246,113 @@ export const useContactPicker = () => ({
                 ),
               })}
             </div>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="add-an-event" title={l.trans({ en: "Add An Event", ko: "일정 추가" })}>
+          <Docs.Title>{l.trans({ en: "Add An Event", ko: "일정 추가" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The <code>calendar</code> plugin puts a booking or a deadline into the user's own calendar, without
+                    a permission. Phones open their calendar's form with everything filled in, and the user saves it.
+                    Desktops and browsers get an <code>.ics</code> file.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>calendar</code> 플러그인은 예약이나 마감을 사용자의 캘린더에 권한 없이 넣습니다. 폰에서는
+                    내용이 채워진 캘린더 입력 화면이 열리고, 저장은 사용자가 합니다. 데스크톱과 브라우저에서는{" "}
+                    <code>.ics</code> 파일로 건넵니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useCalendar.tsx"
+              code={`"use client";
+import { calendar } from "akanjs/client/native/calendar";
+
+export const useCalendar = () => ({
+  add: async (title: string, start: Date, minutes: number) => {
+    const { result } = await calendar.addEvent({
+      title,
+      start: start.getTime(),
+      end: start.getTime() + minutes * 60_000,
+      location: "Main street 4",
+      alertMinutes: 30,
+    });
+    return result === "saved";
+  },
+});`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Only iOS tells <code>saved</code> or <code>cancelled</code>.
+                      </strong>{" "}
+                      Everywhere else the result is <code>unknown</code> as soon as the form or the file is open, so do
+                      not write "added" there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>saved</code>와 <code>cancelled</code>는 iOS만 알려 줍니다.
+                      </strong>{" "}
+                      그 밖에서는 입력 화면이나 파일이 열리자마자 <code>unknown</code>이 오므로, "추가했습니다"라고 쓰지
+                      마세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        For whole days, set <code>allDay: true</code>.
+                      </strong>{" "}
+                      The days are those <code>start</code> and <code>end</code> fall on where the device is, and the
+                      last one counts.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        하루 종일 일정은 <code>allDay: true</code>로 넣습니다.
+                      </strong>{" "}
+                      기기가 있는 곳에서 <code>start</code>와 <code>end</code>가 속한 날짜이고, 마지막 날도 들어갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Android leaves <code>alertMinutes</code> out.
+                      </strong>{" "}
+                      Its form has no place for it, and the user's own default alert holds.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        Android는 <code>alertMinutes</code>를 쓰지 않습니다.
+                      </strong>{" "}
+                      입력 화면에 받는 자리가 없어 사용자의 기본 알림이 붙습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />
