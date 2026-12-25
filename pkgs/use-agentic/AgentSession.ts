@@ -99,6 +99,8 @@ export interface AgentSessionOptions {
    * than at construction, so the text follows a language switched mid-conversation.
    */
   continueAsk?: () => { question: string; keep: string };
+  /** What the chat says when the model ends a turn with neither text nor a call. Read per turn, as `continueAsk` is. */
+  noAnswer?: () => string;
   /**
    * Keeps a long conversation inside the model's window: past `at` estimated tokens the history above the last
    * few messages is replaced by one summary of itself, before the turn that would have overflowed is sent.

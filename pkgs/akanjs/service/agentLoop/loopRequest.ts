@@ -1,4 +1,5 @@
 import { Err } from "akanjs/dictionary";
+import type { AgentToolsCaller } from "../predefinedAdaptor/agentTools.adaptor";
 import type { AgentLoopRequest } from "./agentLoopTypes";
 import { LoopAsk } from "./loopAsk";
 import { LoopRemotes } from "./loopRemotes";
@@ -18,6 +19,7 @@ export class LoopRequest {
   static assertValid(request: AgentLoopRequest) {
     const { allow, messages, maxRounds, budget, compact, toolkits, clientTools, ask, remotes, approve, toolBudget } =
       request;
+    const { claim } = request;
     //? Security: `listAs` reads a missing `allow` as every tool the account may see.
     if (!Array.isArray(allow)) LoopRequest.#refuse("allow");
     if (!Array.isArray(messages)) LoopRequest.#refuse("messages");
@@ -28,6 +30,7 @@ export class LoopRequest {
     //? Security: a call's arguments leave for the remote, which names its own tools read-only, so someone must be asked.
     if (remotes?.length && typeof approve !== "function")
       throw new Err("base.error.requiredArgument", { name: "approve" });
+    if (claim !== undefined && typeof claim !== "function") LoopRequest.#refuse("claim");
     if (ask !== undefined && typeof ask !== "boolean") LoopRequest.#refuse("ask");
     if (ask && allow.includes(LoopAsk.toolName)) LoopRequest.#refuse("allow");
     LoopRequest.#assertClientTools(clientTools);
@@ -39,6 +42,10 @@ export class LoopRequest {
     const wallMs = budget?.wallMs;
     if (wallMs !== undefined && !(Number.isFinite(wallMs) && wallMs <= LoopRequest.maxWallMs))
       LoopRequest.#refuse("budget.wallMs");
+  }
+
+  static callerOf({ allow, headers, ip }: AgentLoopRequest): AgentToolsCaller {
+    return { allow, ...(headers ? { headers } : {}), ...(ip ? { ip } : {}) };
   }
 
   static #assertToolkits(toolkits: AgentLoopRequest["toolkits"], allow: readonly string[]) {

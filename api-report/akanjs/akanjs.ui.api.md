@@ -146,6 +146,7 @@ export interface AgentSessionOptions {
         question: string;
         keep: string;
     };
+    noAnswer?: () => string;
     compact?: CompactOptions;
     onCompact?: (replaced: readonly ChatMessage[], summary: ChatMessage) => void;
     onActivity?: (event: ToolActivity) => Promise<void> | void;

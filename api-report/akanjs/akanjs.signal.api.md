@@ -50,6 +50,7 @@ export declare class AgentInternal extends AgentInternal_base {
 
 export declare class AgentMeter {
     static usageTimeoutMs: number;
+    static quotaTimeoutMs: number;
     static use({ usage, quota, serial, }: {
         usage?: AgentUsageHook | null;
         quota?: AgentQuotaHook | null;
@@ -59,10 +60,7 @@ export declare class AgentMeter {
         headers?: Headers;
         ip?: null | string;
     }): AgentTurnContext;
-    static run<T extends null | {
-        usage?: LlmUsage;
-        model?: string;
-    }>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
+    static run<T extends AgentMeteredAnswer | null>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
 }
 
 export interface AgentMeterScope {
@@ -2158,6 +2156,7 @@ declare const AgentEndpoint_base: import("./endpoint").EndpointCls<import("akanj
         providerContent?: import("akanjs/service").AgentWireProviderContent | undefined;
         model?: string | undefined;
         usage?: import("akanjs/service").LlmUsage | undefined;
+        estimate?: import("akanjs/service").LlmUsage | undefined;
         text: string;
         toolCalls: import("akanjs/service").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;

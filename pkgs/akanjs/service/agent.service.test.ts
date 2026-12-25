@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { AgentService } from "./agent.service";
+import type { AgentLoopEvent } from "./agentLoop/agentLoopTypes";
+import { AgentMeter, type AgentUsageReport } from "./agentMeter";
 import { AnthropicLlm } from "./predefinedAdaptor/anthropicLlm";
-import { type LlmTurnRequest, pageContentInstruction } from "./predefinedAdaptor/llm.adaptor";
+import {
+  type AgentWireToolCall,
+  type LlmTurnAnswer,
+  type LlmTurnRequest,
+  type LlmUsage,
+  pageContentInstruction,
+} from "./predefinedAdaptor/llm.adaptor";
 import { LlmSpend } from "./predefinedAdaptor/llmSpend";
 import { OpenaiDialect } from "./predefinedAdaptor/openaiDialect";
 import { OpenaiLlm } from "./predefinedAdaptor/openaiLlm";
@@ -575,6 +583,93 @@ describe("AgentService.runTurn on a turn its caller stops", () => {
       expect(LlmSpend.of(failure)).toBeNull();
     }
     expect(called).toBe(false);
+  });
+});
+
+describe("AgentService on a provider that sends no token counts", () => {
+  afterEach(() => AgentMeter.use({ usage: null, quota: null, serial: true }));
+
+  const zeros: LlmUsage = { inputTokens: 0, outputTokens: 0, cachedTokens: 0 };
+  const serviceOf = (answers: LlmTurnAnswer[], tools: object = {}) =>
+    Object.assign(new AgentService(), { llm: { chat: async () => answers.shift() ?? null }, agentTools: tools });
+  const metered = () => {
+    const reports: AgentUsageReport[] = [];
+    AgentMeter.use({ usage: (report) => void reports.push(report) });
+    return reports;
+  };
+  const asked: LlmTurnRequest = { tools: [], context: [], messages: [{ role: "user", text: "a".repeat(3_000) }] };
+
+  test("a finished answer is metered at an estimate marked as one, whether its counts are missing or all zero", async () => {
+    for (const usage of [undefined, zeros]) {
+      const reports = metered();
+      const service = serviceOf([{ text: "b".repeat(300), stop: "end", ...(usage ? { usage } : {}) }]);
+      const answer = await AgentMeter.run({ id: "ann" }, () => service.runTurn(asked));
+      await Bun.sleep(0);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toMatchObject({ outcome: "ok", estimated: true });
+      expect(reports[0]?.usage.inputTokens).toBeGreaterThanOrEqual(1_000);
+      expect(reports[0]?.usage.outputTokens).toBe(100);
+      expect(answer.usage).toBeUndefined();
+    }
+  });
+
+  test("the estimate counts the calls and the reasoning an answer wrote, and no tool the provider was not sent", async () => {
+    const usageOf = async (answer: Partial<LlmTurnAnswer>, extra: Partial<LlmTurnRequest> = {}) => {
+      const reports = metered();
+      const service = serviceOf([{ stop: "end", ...answer }]);
+      await AgentMeter.run(null, () => service.runTurn({ ...asked, ...extra }));
+      await Bun.sleep(0);
+      return reports[0]?.usage ?? zeros;
+    };
+    const call: AgentWireToolCall = { id: "c1", name: "readPage", args: { text: "c".repeat(300) } };
+    expect((await usageOf({ toolCalls: [call] })).outputTokens).toBeGreaterThanOrEqual(100);
+    const providerContent = { dialect: "openai", content: ["d".repeat(300)] };
+    expect((await usageOf({ providerContent })).outputTokens).toBeGreaterThanOrEqual(100);
+    const deferred = [{ name: "later", description: "e".repeat(30_000) }];
+    expect((await usageOf({}, { deferred })).inputTokens).toBe((await usageOf({})).inputTokens);
+  });
+
+  test("a provider's own counts are reported as they came", async () => {
+    const reports = metered();
+    const usage: LlmUsage = { inputTokens: 7, outputTokens: 0, cachedTokens: 3 };
+    const answer = await AgentMeter.run(null, () => serviceOf([{ stop: "end", usage }]).runTurn(asked));
+    await Bun.sleep(0);
+    expect(reports[0]?.usage).toEqual(usage);
+    expect(reports[0]?.estimated).toBeUndefined();
+    expect(answer.usage).toEqual(usage);
+  });
+
+  test("a plain call its caller left settles at the estimate too", async () => {
+    const reports = metered();
+    const answer = Promise.withResolvers<LlmTurnAnswer>();
+    const service = Object.assign(new AgentService(), { llm: { chat: () => answer.promise } });
+    const abort = new AbortController();
+    const { signal } = abort;
+    const left = AgentMeter.run(null, () => service.runTurn(asked, { signal }), { signal }).catch(() => "left");
+    await Bun.sleep(0);
+    abort.abort();
+    expect(await left).toBe("left");
+    answer.resolve({ text: "b".repeat(300), stop: "end" });
+    await Bun.sleep(1);
+    expect(reports[0]).toMatchObject({ outcome: "aborted", estimated: true, usage: { outputTokens: 100 } });
+  });
+
+  test("budget.tokens ends a run on the estimate, and its usage events say it is one", async () => {
+    const reading = (id: string): LlmTurnAnswer => ({
+      toolCalls: [{ id, name: "readPage", args: {} }],
+      stop: "toolUse",
+    });
+    const service = serviceOf([reading("c1"), reading("c2"), reading("c3")], {
+      listAs: async () => [{ name: "readPage", readOnly: true }],
+      callAs: async (_account: unknown, { id, name }: AgentWireToolCall) => ({ id, name, result: "y".repeat(9_000) }),
+    });
+    const events: AgentLoopEvent[] = [];
+    const request = { account: { id: "ann" }, allow: ["readPage"], messages: asked.messages };
+    for await (const event of service.loop({ ...request, budget: { tokens: 3_000 } })) events.push(event);
+    expect(events.at(-1)).toEqual({ type: "done", stop: "budget", rounds: 2 });
+    const spent = events.flatMap((event) => (event.type === "usage" ? [event] : []));
+    expect(spent.map((event) => event.estimated)).toEqual([true, true]);
+    expect(spent.reduce((sum, { usage }) => sum + usage.inputTokens + usage.outputTokens, 0)).toBeGreaterThan(3_000);
   });
 });
 

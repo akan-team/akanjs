@@ -15,6 +15,7 @@
 - Client Tools And Questions (#client-tools)
 - Writes After A Read (#writes)
 - Storing Messages (#store)
+- Resuming Once (#claim)
 - Writing An LLM Adaptor (#adaptor)
 
 ## Content
@@ -113,6 +114,18 @@ Keep the options stable.
 
 Pass the same `ask`, `toolkits` and `remotes` for the life of a transcript.
 
+The second run stops there.
+
+It ends as `awaiting`, with `claimed: true` on the event. The first run stores the result and carries on.
+
+A run that died leaves its row.
+
+The call may have run. Once the row is older than any call takes, have `approve` answer `{ deny }` for it, and the conversation goes on.
+
+An `answer` is not claimed.
+
+Sent twice it runs no tool twice, but both runs go on with the conversation. Take it once in your own endpoint.
+
 Return `providerContent` as it came.
 
 Whatever your provider must be sent back unchanged goes there, under your own `dialect` name. The run stores and replays it.
@@ -163,7 +176,11 @@ What you pass
 
 - onMessage ((message) => void | Promise<void>): Awaited for each message the run appends, before it acts on it. Store every one.
 
-- maxRounds, budget, signal (number, { tokens?, toolCalls?, wallMs? }, AbortSignal): The run's limits. `wallMs` and `signal` also end a run stuck in a tool or in `approve`.
+- maxRounds, budget, signal (number, { tokens?, toolCalls?, wallMs? }, AbortSignal): The run's limits. `wallMs` and `signal` also end a run that waits for its turn, a tool or a hook.
+
+- claim ((call, { tool }) => boolean | Promise<boolean>): Awaited right before each call runs, and only `true` runs it. See Resuming Once below.
+
+- ip, headers (string | null, HeadersInit): Of the request that started the run. Without `ip`, a `rateLimit` by address counts the run by its account.
 
 - compact ({ at: number; keep?: number }): Summarizes all but the last `keep` messages (6) once a round's request is estimated at `at` tokens.
 
@@ -183,13 +200,13 @@ Meaning
 
 - toolResult — result, round, view? — A call's answer, a refusal included. `view` is a remote's screen for that result.
 
-- usage — usage, model?, round — Token counts of one model call.
+- usage — usage, estimated?, model?, round — Token counts of one model call, `estimated` where the provider sent none.
 
 - compacted — replaced, summary — The first `replaced` stored messages are now the one `summary` message.
 
-- awaiting — call, client?, question?, connect? — The run parked on this call and waits for a person or a page.
+- awaiting — call, client?, question?, connect?, claimed? — The run parked on this call and waits for a person, a page or another run.
 
-- done — stop, rounds — The last event of a run that ended: `stop` says why.
+- done — stop, rounds, noAnswer? — The last event of a run that ended: `stop` says why. With `noAnswer`, tell the person the model said nothing.
 
 - error — message, error — The last event of a run that failed, in place of `done`.
 
@@ -199,9 +216,9 @@ stop
 
 Why the run ended
 
-- end — The model answered with no tool call.
+- end — The model answered with no tool call, or wrote nothing at all (`noAnswer`).
 
-- awaiting — A call waits for an approval, a page's result, an answer or a connection.
+- awaiting — A call waits for an approval, a page's result, an answer, a connection or another run.
 
 - maxRounds — `maxRounds` model calls were made (12).
 
@@ -259,6 +276,8 @@ A run that stops as `awaiting`, or a conversation that continues tomorrow, start
 
 - tainted (boolean): On a summary, tool or assistant message: the run had read tainting text. A summary without it counts as tainted.
 
+- cut (boolean): On an assistant message: the run was stopped or broke off there. The next ask tells the model so.
+
 - providerContent ({ dialect, content }): On an assistant message: Anthropic's signed thinking blocks. Edited, the API refuses the turn.
 
 - context (boolean): On a user-role message the run wrote: its text is the run's context, not something the member said.
@@ -268,6 +287,12 @@ A run that stops as `awaiting`, or a conversation that continues tomorrow, start
 - lent (AgentWireTool[]): On an assistant message: definitions of the page's tools, kept so a later run can still declare them.
 
 - toolkits, foundTools (string[]): On a summary: the toolkits the run had open and the tools `findTools` found, so they stay listed.
+
+Resuming Once
+
+The loop knows of no other run. Two resumes from the same messages, from a double click or two open tabs, both run the approved call. Start one run at a time, or pass `claim`: write one row per call, and let only the run that wrote it go on. The row, under `schema.index({ chat: 1, callId: 1 }, { unique: true })`:
+
+Then the resume that the approval button calls:
 
 Writing An LLM Adaptor
 
@@ -394,6 +419,35 @@ export const useLentTools = () => ({
     const { name: _name, ...answer } = await lent.run(call);
     return answer;
   },
+});
+```
+
+### apps/koyo/lib/agentCall/agentCall.service.ts
+
+```ts
+export class AgentCallService extends serve(db.agentCall, () => ({})) {
+  async claim(chat: string, callId: string) {
+    try {
+      await this.createAgentCall({ chat, callId });
+      return true;
+    } catch (error) {
+      if (await this.existsByCall(chat, callId)) return false;
+      throw error;
+    }
+  }
+}
+```
+
+### apps/koyo/lib/chat/chat.service.ts
+
+```ts
+const run = this.agentService.loop({
+  account,
+  allow,
+  messages: await this.messagesOf(chat),
+  approve: ({ id }) => (id === approvedCallId ? "allow" : "defer"),
+  claim: ({ id }) => this.agentCallService.claim(chat, id), // [!code highlight]
+  onMessage: (message) => this.storeMessage(chat, message),
 });
 ```
 

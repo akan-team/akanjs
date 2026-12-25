@@ -9,9 +9,11 @@ import {
   adapt,
   type AgentLoopEvent,
   type AgentLoopRequest,
+  AgentMeter,
   type AgentService,
   type AgentToolsAdaptor,
   AgentToolsRole,
+  type AgentTurnContext,
   InjectError,
   type LlmAdaptor,
   LlmAdaptorRole,
@@ -424,6 +426,15 @@ describe("AgentTools", () => {
     expect((await call(ann, "limitedTitle", {}, { ip: "203.0.113.21" })).result).toBe("limited");
   });
 
+  test("a call that names no ip spends its own account's budget, and one whose account has no id the shared one", async () => {
+    const codeOf = async (account: unknown) => (await call(account, "limitedTitle")).code;
+    expect(await codeOf({ id: "cy" })).toBeUndefined();
+    expect(await codeOf({ id: "dee" })).toBeUndefined();
+    expect(await codeOf({ id: "cy" })).toBe("base.error.tooManyRequests");
+    expect(await codeOf({ name: "nobody" })).toBeUndefined();
+    expect(await codeOf(null)).toBe("base.error.tooManyRequests");
+  });
+
   test("answers failures with the text and code /mcp gives, never throwing", async () => {
     const failing: [string, Record<string, unknown>][] = [
       ["lockedTitle", {}],
@@ -508,6 +519,32 @@ describe("AgentService.loop", () => {
   };
   const resultsOf = (events: AgentLoopEvent[]) =>
     events.flatMap((event) => (event.type === "toolResult" ? [event.result] : []));
+
+  test("a run's calls carry the ip and headers it was given, without the credentials among them", async () => {
+    const turns: AgentTurnContext[] = [];
+    AgentMeter.use({ usage: ({ turn }) => void turns.push(turn) });
+    const calls = ["callerIp", "orgHeader"].map((name) => ({ id: name, name, args: {} }));
+    const script: LlmTurnAnswer[] = [
+      { stop: "toolUse", toolCalls: calls },
+      { text: "ok", stop: "end" },
+    ];
+    const given = { ip: "203.0.113.30", headers: { "x-org": "acme", authorization: "Bearer t" } };
+    const allow = calls.map(({ name }) => name);
+    try {
+      expect(resultsOf(await runLoop({ allow, ...given }, ...script)).map(({ result }) => result)).toEqual([
+        "203.0.113.30",
+        "acme",
+      ]);
+      await Bun.sleep(0);
+      expect(turns.map(({ ip, headers }) => [ip, headers.get("x-org")])).toEqual([
+        ["203.0.113.30", "acme"],
+        ["203.0.113.30", "acme"],
+      ]);
+      expect(resultsOf(await runLoop({ allow }, ...script)).map(({ result }) => result)).toEqual([null, null]);
+    } finally {
+      AgentMeter.use({ usage: null });
+    }
+  });
 
   test("marks a remove as needing a person, refuses it with no approve, and runs it once approve allows", async () => {
     const byName = Object.fromEntries(

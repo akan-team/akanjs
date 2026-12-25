@@ -9,7 +9,7 @@ import { ToolOutput } from "./wire/ToolOutput";
 import { Transcript } from "./wire/Transcript";
 
 interface TurnLoopParts {
-  options: Pick<AgentSessionOptions, "maxTurns" | "continueAsk">;
+  options: Pick<AgentSessionOptions, "maxTurns" | "continueAsk" | "noAnswer">;
   runner: AgentRunner;
   transcript: SessionTranscript;
   frame: TurnFrame;
@@ -73,7 +73,11 @@ export class TurnLoop {
         transcript.close(toolCalls);
         return;
       }
-      if (stop !== "toolUse" || !toolCalls.length) return;
+      if (stop !== "toolUse" || !toolCalls.length) {
+        const told = options.noAnswer?.() ?? "The model gave no answer. Send a message to go on.";
+        if (!toolCalls.length && !transcript.messages.at(-1)?.text?.trim()) transcript.fail(told, "noAnswer");
+        return;
+      }
       const toolResults: ToolCallResult[] = [];
       for (const call of toolCalls)
         toolResults.push(

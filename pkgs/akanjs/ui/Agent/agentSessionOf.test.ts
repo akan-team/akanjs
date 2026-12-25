@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
+import { DictionaryLookup } from "akanjs/dictionary";
 import { createElement } from "react";
 import {
   AgenticSurface,
@@ -446,5 +447,28 @@ describe("agentSessionOf page leave", () => {
     goOn();
     await turn;
     signIn(null);
+  });
+});
+
+describe("agentSessionOf", () => {
+  test("a model that gave no answer is told of in the app's language, read when it happens", async () => {
+    let lang = "en";
+    const session = agentSessionOf({
+      l: (key) => new DictionaryLookup(lang).text(key) ?? key,
+      persist: false,
+      runner: {
+        async *run() {
+          yield { type: "done", stop: "end" };
+        },
+      },
+    });
+    await session.send("hi");
+    lang = "ko";
+    await session.send("again");
+    const told = session.messages.flatMap(({ error, errorCode }) => (error ? [[error, errorCode]] : []));
+    expect(told).toEqual([
+      ["The model gave no answer. Send a message to go on.", "noAnswer"],
+      ["모델이 답하지 않았습니다. 메시지를 보내면 이어서 진행합니다.", "noAnswer"],
+    ]);
   });
 });

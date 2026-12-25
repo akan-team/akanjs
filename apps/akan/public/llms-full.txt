@@ -6423,6 +6423,7 @@ Headings:
 - Client Tools And Questions
 - Writes After A Read
 - Storing Messages
+- Resuming Once
 - Writing An LLM Adaptor
 
 Server Agent Loop

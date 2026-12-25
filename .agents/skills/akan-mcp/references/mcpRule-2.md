@@ -260,4 +260,4 @@ schedule. A page's `page().app()` tools are left out: `/mcp` `tools/list` shows 
   resolved, never client input, and resolve a stored one again before reusing it: a revoked session is not noticed.
   Its `machine` field is removed, since only a verified machine token may set one.
 - **`headers` are forwarded without `authorization`, `cookie` and `origin`**; `ip` is what `getClientIp()` and an
-  ip-scoped `rateLimit` read, unknown by default.
+  ip-scoped `rateLimit` read. Without it that limit counts the call by its account.

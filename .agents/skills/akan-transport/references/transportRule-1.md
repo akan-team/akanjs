@@ -227,7 +227,8 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **Keys and addresses.** The address is `context.getClientIp()` — the trusted-proxy answer, never a raw header
   from an untrusted peer. Callers whose address is unknown share one `unknown` budget (fail closed), and the first
   such call is warned about, since it usually means the proxy in front records no `X-Real-IP`/`X-Forwarded-For`
-  or is not trusted (`AKAN_TRUSTED_PROXIES`). A page's server-side fetches carry the visitor's address: the page
+  or is not trusted (`AKAN_TRUSTED_PROXIES`). An in-process agent call that names no
+  `ip` is counted by its account. A page's server-side fetches carry the visitor's address: the page
   renderer hands the RSC worker the address it resolved as `x-real-ip`, and the server-side fetch client forwards
   it on same-origin calls.
 - **Counters live in the cache** (`CacheAdaptor.incr`, epoch-aligned windows), so replicas draw on one budget; a

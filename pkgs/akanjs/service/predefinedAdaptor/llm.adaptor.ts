@@ -32,6 +32,12 @@ export interface AgentWireMessage extends WireMessage {
   toolkits?: string[];
   /** On a summary `agentService.loop` wrote: the tools its run had found with `findTools` and still listed. */
   foundTools?: string[];
+  /**
+   * On an assistant message `agentService.loop` wrote: the run was stopped, ran out of time or lost the provider in the
+   * middle of this answer, and `text` is what had arrived. A run that goes on with nothing said after it asks for the
+   * answer again, without this one.
+   */
+  cut?: boolean;
   /** On an assistant message: what its provider must be sent back unchanged, which no other dialect reads. */
   providerContent?: AgentWireProviderContent;
   /**

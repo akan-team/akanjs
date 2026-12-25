@@ -40,12 +40,17 @@ export interface AgentLoopBudget {
 
 export type AgentLoopCallAnswer = Omit<AgentWireToolResult, "name">;
 
+export type AgentLoopClaim = (call: AgentWireToolCall, state: {
+    tool: AgentTool;
+}) => PromiseOrObject<boolean>;
+
 export type AgentLoopEvent = {
     type: "awaiting";
     call: AgentWireToolCall;
     client?: true;
     question?: true;
     connect?: string;
+    claimed?: true;
 } | {
     type: "compacted";
     replaced: number;
@@ -54,6 +59,7 @@ export type AgentLoopEvent = {
     type: "done";
     stop: AgentLoopStop;
     rounds: number;
+    noAnswer?: true;
 } | {
     type: "error";
     message: string;
@@ -74,6 +80,7 @@ export type AgentLoopEvent = {
 } | {
     type: "usage";
     usage: LlmUsage;
+    estimated?: true;
     model?: string;
     round: number;
 };
@@ -100,8 +107,11 @@ export interface AgentLoopOptions {
         keep?: number;
     };
     approve?: AgentLoopApprove;
+    claim?: AgentLoopClaim;
     untrusted?: (result: AgentWireToolResult) => boolean;
     meta?: Record<string, string>;
+    ip?: null | string;
+    headers?: HeadersInit;
     signal?: AbortSignal;
     onMessage?: (message: AgentWireMessage) => PromiseOrObject<void>;
 }
@@ -157,6 +167,7 @@ export interface AgentLoopView {
 
 export declare class AgentMeter {
     static usageTimeoutMs: number;
+    static quotaTimeoutMs: number;
     static use({ usage, quota, serial, }: {
         usage?: AgentUsageHook | null;
         quota?: AgentQuotaHook | null;
@@ -166,16 +177,19 @@ export declare class AgentMeter {
         headers?: Headers;
         ip?: null | string;
     }): AgentTurnContext;
-    static run<T extends null | {
-        usage?: LlmUsage;
-        model?: string;
-    }>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
+    static run<T extends AgentMeteredAnswer | null>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
 }
 
 export interface AgentMeterScope {
     turn?: AgentTurnContext;
     request?: LlmTurnRequest;
     signal?: AbortSignal;
+}
+
+export interface AgentMeteredAnswer {
+    usage?: LlmUsage;
+    estimate?: LlmUsage;
+    model?: string;
 }
 
 export interface AgentQuotaCheck {
@@ -209,7 +223,8 @@ export declare class AgentService extends AgentService_base {
         limits?: import("use-agentic").TurnLimits | undefined;
         providerContent?: import("./predefinedAdaptor").AgentWireProviderContent | undefined;
         model?: string | undefined;
-        usage?: import("./predefinedAdaptor").LlmUsage | undefined;
+        usage?: LlmUsage | undefined;
+        estimate?: LlmUsage | undefined;
         text: string;
         toolCalls: import("./predefinedAdaptor").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;
@@ -294,6 +309,7 @@ export interface AgentWireMessage extends WireMessage {
     tainted?: boolean;
     toolkits?: string[];
     foundTools?: string[];
+    cut?: boolean;
     providerContent?: AgentWireProviderContent;
     context?: boolean;
     listed?: string[];
@@ -1339,7 +1355,9 @@ export declare class LlmSpend {
     static estimate(counted: LlmUsage | undefined, { prompt, streamed }: {
         prompt?: unknown;
         streamed?: string;
-    }): LlmSpent;
+    }): LlmSpent & {
+        usage: LlmUsage;
+    };
     static tokensOf(text: string): number;
     static promptOf(request: unknown): number;
 }

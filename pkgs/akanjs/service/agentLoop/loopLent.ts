@@ -1,3 +1,4 @@
+import type { AgentTool } from "../predefinedAdaptor/agentTools.adaptor";
 import type { AgentWireMessage, AgentWireTool } from "../predefinedAdaptor/llm.adaptor";
 import { LoopRequest } from "./loopRequest";
 
@@ -31,6 +32,17 @@ export class LoopLent {
       messages,
     );
     return { listed: tools.map((tool) => tool.name), ...(lent.length ? { lent } : {}) };
+  }
+
+  //? Security: `readOnly` is the page's own claim, and it lifts the write rules, so a client tool always counts as a write.
+  static asWrite({ name, description, parameters, needsConfirm }: AgentTool): AgentTool {
+    return {
+      name,
+      ...(description ? { description } : {}),
+      ...(parameters ? { parameters } : {}),
+      readOnly: false,
+      needsConfirm: needsConfirm === true,
+    };
   }
 
   static definition({ name, description, parameters }: AgentWireTool): AgentWireTool {

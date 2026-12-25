@@ -196,6 +196,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     agentSummarizing: ["Summarizing the conversation…", "대화를 요약하는 중…"],
     agentContinue: ["This is taking a while. Keep going?", "시간이 걸리고 있습니다. 계속할까요?"],
     agentKeepGoing: ["Keep going", "계속하기"],
+    agentNoAnswer: [
+      "The model gave no answer. Send a message to go on.",
+      "모델이 답하지 않았습니다. 메시지를 보내면 이어서 진행합니다.",
+    ],
     agentCmdNew: ["Start a new conversation", "새 대화 시작"],
     agentCmdRetry: ["Send the last message again", "마지막 메시지 다시 보내기"],
     agentCmdCompact: ["Summarize the conversation so far", "지금까지의 대화 요약하기"],
