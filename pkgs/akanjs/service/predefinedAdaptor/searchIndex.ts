@@ -3,11 +3,13 @@ import type { ConstantModel } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
 import type { DatabaseModel, DocumentQuery } from "akanjs/document";
 import { DocumentStoreError } from "../documentStoreError";
+import { BackfillPace } from "./sql/search/backfillPace";
 import { Fts5SearchEngine } from "./sql/search/fts5";
 import { SearchMirror } from "./sql/search/mirror";
 import { SearchScope } from "./sql/search/scope";
 import {
   DOC_TABLE,
+  type ModelTriggers,
   REF_META_PREFIX,
   type SearchColumns,
   type SearchEngine,
@@ -28,7 +30,8 @@ const DISABLED_META_KEY = "search:disabled";
 const LOCK_META_PREFIX = "search:lock:";
 // A crashed process's claim is reclaimed after this; a live backfill renews its own.
 const LOCK_TTL_MS = 10 * 60 * 1000;
-const BACKFILL_CHUNK = 5000;
+const ANALYZED_ROWS = 5000;
+const START_WAIT_MS = 3000;
 const OPTIMIZE_LOCK_REF = "__optimize";
 export const OPTIMIZE_CRON_KEY = "searchIndexOptimize";
 // Off-peak and not on the hour, so it does not pile onto every other cron in the fleet.
@@ -47,6 +50,16 @@ export interface SearchIndexOptions {
   tokenizer: string;
   maxTerms?: number;
   maxLength?: number;
+  /** What the backfills of one database may keep a start waiting, together. */
+  startWaitMs?: number;
+}
+
+interface RefPlan {
+  ref: string;
+  /** What the backfill reads off the model's table: the text the triggers write, put another way. */
+  columns: SearchColumns;
+  triggers: ModelTriggers;
+  hash: string;
 }
 
 /** Unset means enabled; an unrecognised value fails the boot, since a typo like `ture` would look like the default. */
@@ -75,6 +88,14 @@ export class SearchIndex {
   readonly #scopePaths = new Map<string, readonly string[]>();
   // Only a mirror this process saw whole may be read by scope: a row not yet rewritten names none.
   readonly #scoped = new Map<string, string | undefined>();
+  readonly #pace: BackfillPace;
+  // One ref at a time: side by side, one would write in the gap another leaves to the other processes.
+  #lane: Promise<unknown> = Promise.resolve();
+  #startWaitMs: number;
+  readonly #startWaited = Promise.withResolvers<null>();
+  readonly #behindStart = new Set<string>();
+  #isClosed = false;
+  readonly #closed = Promise.withResolvers<void>();
 
   constructor(
     owner: SearchIndexOwner,
@@ -83,6 +104,7 @@ export class SearchIndex {
       tokenizer,
       maxTerms = DEFAULT_SEARCH_MAX_TERMS,
       maxLength = DEFAULT_SEARCH_MAX_LENGTH,
+      startWaitMs = START_WAIT_MS,
     }: SearchIndexOptions,
     engine: SearchEngine = new Fts5SearchEngine(owner, tokenizer),
   ) {
@@ -91,6 +113,8 @@ export class SearchIndex {
     this.#maxTerms = maxTerms;
     this.#maxLength = maxLength;
     this.#engine = engine;
+    this.#startWaitMs = startWaitMs;
+    this.#pace = new BackfillPace(engine.backfillRestMs);
   }
 
   get enabled() {
@@ -127,106 +151,202 @@ export class SearchIndex {
   }
 
   /**
-   * Returns whether this ref's mirror is now current. `false` means another process is rebuilding it. `scopePaths` are
-   * the fields a search is narrowed by; left out, those of the last call stand.
+   * Returns whether this ref's mirror is now current. `false` means it is still being written, by another process or
+   * behind this start, which waits a few seconds and no longer. `scopePaths` are the fields a search is narrowed by;
+   * left out, those of the last call stand.
    */
   async ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]) {
     if (scopePaths) this.#scopePaths.set(database.refName, scopePaths);
-    const current = await this.#ensureRef(constant, database);
-    if (current) this.#scoped.set(database.refName, this.#owner.searchLayout?.(database.refName));
-    else this.#scoped.delete(database.refName);
+    const plan = await this.#planOf(constant, database);
+    if (!plan || (await this.#isWritten(plan))) return this.#note(database.refName, true);
+    const written = this.#write(plan, constant, database);
+    //? In a transaction the caller's own table may not be there for anyone else yet, and nothing outlasts it.
+    if (this.#owner.transactionKey?.()) return await written;
+    const inTime = await Promise.race([written, this.#startWaited.promise]);
+    return inTime ?? this.#goOnWithout(plan.ref, written, () => this.#pending.set(plan.ref, [constant, database]));
+  }
+
+  /** `ensureRef` for a caller that waits for all of it. */
+  async #ensureWhole(constant: ConstantModel, database: DatabaseModel) {
+    const plan = await this.#planOf(constant, database);
+    if (!plan || (await this.#isWritten(plan))) return this.#note(database.refName, true);
+    return await this.#write(plan, constant, database);
+  }
+
+  #note(ref: string, current: boolean) {
+    if (current) this.#scoped.set(ref, this.#owner.searchLayout?.(ref));
+    else this.#scoped.delete(ref);
+    if (current) this.#pending.delete(ref);
     return current;
   }
 
-  async #ensureRef(constant: ConstantModel, database: DatabaseModel) {
+  #goOnWithout(ref: string, written: Promise<boolean>, retryLater: () => void) {
+    if (!this.#behindStart.size)
+      this.#logger.info("Search indexes are written on behind the start; until that is done a search finds less");
+    this.#behindStart.add(ref);
+    void written
+      .catch((error: unknown) => {
+        retryLater();
+        this.#logger.warn(
+          `Writing the search index of ${ref} stopped and is tried again: ${error instanceof Error ? error.message : error}`,
+        );
+      })
+      .then(() => {
+        this.#behindStart.delete(ref);
+        if (!this.#behindStart.size && !this.#pending.size && !this.#isClosed)
+          this.#logger.info("The search indexes written behind the start are whole");
+      });
+    return false;
+  }
+
+  /** Null for a model no search reads, whose triggers are taken away. */
+  async #planOf(constant: ConstantModel, database: DatabaseModel): Promise<RefPlan | null> {
     const ref = database.refName;
     const paths = this.#scopePaths.get(ref) ?? [];
-    const columns = this.#enabled ? this.#engine.columns(constant, database, "NEW", paths) : null;
+    const next = this.#enabled ? this.#engine.columns(constant, database, "NEW", paths) : null;
+    const columns = next && this.#engine.columns(constant, database, "NEW", paths, true);
     if (!columns) {
       await this.#clearRefHash(ref);
       await this.#engine.dropModelTriggers(ref);
-      return true;
+      return null;
     }
-    const triggers = this.#engine.modelTriggers(ref, columns, this.#engine.columns(constant, database, "OLD", paths));
+    const triggers = this.#engine.modelTriggers(ref, next, this.#engine.columns(constant, database, "OLD", paths));
     // Hashing the trigger SQL, not just the columns, lets a changed trigger template invalidate it.
-    const hash = await descriptorHash(triggers);
-    //? The triggers are looked at too: 4.0.0 leaves this hash standing while it puts its own there, or takes them away.
+    return { ref, columns, triggers, hash: await descriptorHash(triggers) };
+  }
+
+  //? The triggers are looked at too: 4.0.0 leaves this hash standing while it puts its own there, or takes them away.
+  async #isWritten({ ref, triggers, hash }: RefPlan) {
     const isWritten = (await this.#owner.getMeta(`${REF_META_PREFIX}${ref}`)) === hash;
-    if (isWritten && (await this.#engine.holdsModelTriggers(ref, triggers))) {
-      this.#pending.delete(ref);
-      return true;
-    }
-    if (!(await this.#claimLock(ref))) {
-      // The claim holder rebuilds the whole table, so the triggers stay; `retryPending` returns once it clears.
-      this.#pending.set(ref, [constant, database]);
-      this.#logger.warn(`Search index for ${ref} is held by another process; will retry`);
-      return false;
-    }
-    try {
-      await this.#clearRefHash(ref);
-      // Safe to replace now: the backfill re-reads the model table, catching a write that slips through the window.
-      await this.#engine.createModelTriggers(ref, triggers);
-      const reconciled = await StatementProbe.unplanned(
-        async () => await this.reconcileRef(ref, columns, () => this.#renewLock(ref)),
-      );
-      // Only a completed pass writes the hash, or a half-written mirror stays wrong until the descriptor changes.
-      if (reconciled) await this.#owner.setMeta(`${REF_META_PREFIX}${ref}`, hash);
-      if (reconciled) this.#pending.delete(ref);
-      else this.#pending.set(ref, [constant, database]);
-      return reconciled;
-    } finally {
-      await this.#releaseLock(ref);
-    }
+    return isWritten && (await this.#engine.holdsModelTriggers(ref, triggers));
+  }
+
+  async #write(plan: RefPlan, constant: ConstantModel, database: DatabaseModel) {
+    return await this.#inTurn(async () => {
+      if (await this.#isWritten(plan)) return this.#note(plan.ref, true);
+      if (this.#isClosed) return false;
+      const { ref, columns, triggers, hash } = plan;
+      this.#note(ref, false);
+      if (!(await this.#claimLock(ref))) {
+        // The claim holder rebuilds the whole table, so the triggers stay; `retryPending` returns once it clears.
+        this.#pending.set(ref, [constant, database]);
+        this.#logger.warn(`Search index for ${ref} is held by another process; will retry`);
+        return false;
+      }
+      try {
+        await this.#clearRefHash(ref);
+        // Safe to replace now: the backfill re-reads the model table, catching a write that slips through the window.
+        await this.#engine.createModelTriggers(ref, triggers);
+        const reconciled = await StatementProbe.unplanned(
+          async () => await this.reconcileRef(ref, columns, () => this.#renewLock(ref)),
+        );
+        // Only a completed pass writes the hash, or a half-written mirror stays wrong until the descriptor changes.
+        if (reconciled) await this.#owner.setMeta(`${REF_META_PREFIX}${ref}`, hash);
+        else this.#pending.set(ref, [constant, database]);
+        return this.#note(ref, reconciled);
+      } finally {
+        await this.#releaseLock(ref);
+      }
+    });
+  }
+
+  async #inTurn(write: () => Promise<boolean>) {
+    //? What holds the lane may wait for the transaction this caller is in.
+    if (this.#owner.transactionKey?.()) return await write();
+    const turn = this.#lane.then(async () => {
+      const from = performance.now();
+      const timer = setTimeout(() => this.#startWaited.resolve(null), Math.max(0, this.#startWaitMs));
+      try {
+        return await write();
+      } finally {
+        clearTimeout(timer);
+        this.#startWaitMs -= performance.now() - from;
+      }
+    });
+    this.#lane = turn.catch(() => false);
+    return await turn;
+  }
+
+  /** Stops a backfill after its step; the next start goes on with it. Call before closing the database. */
+  async close() {
+    this.#isClosed = true;
+    this.#closed.resolve();
+    await this.#lane;
   }
 
   /** Returns how many held refs are still outstanding. */
   async retryPending() {
     for (const [ref, [constant, database]] of [...this.#pending]) {
-      if (await this.ensureRef(constant, database)) this.#logger.info(`Search index for ${ref} is current again`);
+      if (await this.#ensureWhole(constant, database)) this.#logger.info(`Search index for ${ref} is current again`);
     }
     return this.#pending.size;
   }
 
   /**
    * Writes every live row over what the mirror holds and takes out what no longer belongs, a stretch of ids at a time,
-   * so a search finds the rows all the while. A row that reads as before is left alone. `onChunk` reports whether this
-   * process still holds the claim; returns whether the whole table was covered.
+   * so a search finds the rows all the while and no write waits for more than a stretch. A row that reads as before is
+   * left alone. `onChunk` reports whether this process still holds the claim; returns whether the whole table was
+   * covered.
    */
   async reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>) {
     const conn = this.#owner.getConnection();
     let cursor = "";
-    for (;;) {
+    for (let seen = 0; ;) {
+      const { page } = this.#pace;
       const rows = await conn
         .prepare(
-          `SELECT "id" FROM ${quoteIdent(ref)} WHERE "removedAt" IS NULL AND "id" > ? ORDER BY "id" LIMIT ${BACKFILL_CHUNK}`,
+          `SELECT "id", ${this.#engine.rowSize} AS "size" FROM ${quoteIdent(ref)} WHERE "removedAt" IS NULL AND "id" > ? ORDER BY "id" LIMIT ${page}`,
         )
-        .all<{ id: string }>(cursor);
-      const last = rows.length < BACKFILL_CHUNK ? null : (rows.at(-1)?.id ?? null);
-      const isWithin = (id: string) => (last === null ? `${id} > ?` : `${id} > ? AND ${id} <= ?`);
-      const bounds = last === null ? [cursor] : [cursor, last];
-      //? Before the write, not after it: a row that comes back to life meanwhile is put in again by the write.
-      await conn.execute(
-        `DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ? AND ${isWithin('"refId"')} AND NOT EXISTS (
-           SELECT 1 FROM ${quoteIdent(ref)} AS "live" WHERE "live"."id" = "refId" AND "live"."removedAt" IS NULL)`,
-        [ref, ...bounds],
-      );
-      await conn.execute(
-        `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
-         SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
-         FROM ${quoteIdent(ref)} AS NEW
-         WHERE NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
-         ${SearchMirror.upsertTail(columns)} WHERE ${SearchMirror.outdated(columns)}`,
-        bounds,
-      );
-      if (last === null) break;
-      cursor = last;
+        .all<{ id: string; size: number }>(cursor);
+      const sizes = rows.map(({ size }) => Number(size));
+      const isLast = rows.length < page;
+      let at = 0;
+      do {
+        const next = at + this.#pace.next(sizes, at);
+        const upTo = isLast && next === rows.length ? null : rows[next - 1].id;
+        const from = performance.now();
+        await this.#writeStretch(ref, columns, cursor, upTo);
+        await this.#rest(this.#pace.took(performance.now() - from, sizes.slice(at, next)));
+        cursor = upTo ?? cursor;
+        at = next;
+        if (this.#isClosed && upTo !== null) return false;
+      } while (at < rows.length);
+      seen += rows.length;
+      if (isLast) {
+        if (seen >= ANALYZED_ROWS) await this.#engine.analyze?.();
+        return true;
+      }
       if (onChunk && !(await onChunk())) {
         this.#logger.warn(`Search backfill for ${ref} stopped: another process took the claim over`);
         return false;
       }
     }
-    if (cursor) await this.#engine.analyze?.();
-    return true;
+  }
+
+  async #writeStretch(ref: string, columns: SearchColumns, after: string, upTo: string | null) {
+    const conn = this.#owner.getConnection();
+    const isWithin = (id: string) => (upTo === null ? `${id} > ?` : `${id} > ? AND ${id} <= ?`);
+    const bounds = upTo === null ? [after] : [after, upTo];
+    //? Before the write, not after it: a row that comes back to life meanwhile is put in again by the write.
+    await conn.execute(
+      `DELETE FROM ${quoteIdent(DOC_TABLE)} WHERE "ref" = ? AND ${isWithin('"refId"')} AND NOT EXISTS (
+         SELECT 1 FROM ${quoteIdent(ref)} AS "live" WHERE "live"."id" = "refId" AND "live"."removedAt" IS NULL)`,
+      [ref, ...bounds],
+    );
+    await conn.execute(
+      `INSERT INTO ${quoteIdent(DOC_TABLE)}("ref", "refId", ${SearchMirror.docColumns(columns)})
+       SELECT '${ref}', NEW."id", ${SearchMirror.columnList(columns)}
+       FROM ${quoteIdent(ref)} AS NEW
+       WHERE NEW."removedAt" IS NULL AND ${isWithin('NEW."id"')} ${this.#engine.backfillLock}
+       ${SearchMirror.upsertTail(columns)} WHERE ${SearchMirror.outdated(columns)}`,
+      bounds,
+    );
+    await this.#engine.indexRows?.(ref, after, upTo);
+  }
+
+  async #rest(ms: number) {
+    if (ms && !this.#isClosed && !this.#owner.transactionKey?.())
+      await Promise.race([Bun.sleep(ms), this.#closed.promise]);
   }
 
   /** Returns whether this process was the one that merged. */
@@ -256,7 +376,7 @@ export class SearchIndex {
   /** Returns whether the mirror is current again; `false` means another process holds the rebuild. */
   async resume(constant: ConstantModel, database: DatabaseModel) {
     await this.#owner.setMeta(`${REF_META_PREFIX}${database.refName}`, "");
-    return await this.ensureRef(constant, database);
+    return await this.#ensureWhole(constant, database);
   }
 
   /**

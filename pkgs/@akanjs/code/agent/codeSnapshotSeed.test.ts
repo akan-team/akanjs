@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync, utimesSync,
 import { rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isolateEnv, tempDirs, writeText } from "@akanjs/devkit/test/testHelpers";
+import { type CodeSnapshotGit, CodeSnapshotSeed } from "./CodeSnapshotSeed";
 import { CodeSnapshotStore } from "./CodeSnapshotStore";
 
 isolateEnv({ GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_GLOBAL: "/dev/null" });
@@ -101,6 +102,25 @@ describe("a store started from the workspace's own git", () => {
   test("stores no file that is committed, and never touches the workspace's .git", async () => {
     const { work, stores, at } = await repo();
     expect(await undone(work, stores, edit(at))).toBe(0);
+  }, 60_000);
+
+  test("holds the trees of its first checkpoint before one is taken", async () => {
+    const { root, work } = await repo();
+    const gitDir = path.join(root, "store");
+    const indexFile = path.join(gitDir, "index");
+    git(root, "init", "-q", "--bare", gitDir);
+    const own = { GIT_DIR: gitDir, GIT_WORK_TREE: work, GIT_INDEX_FILE: indexFile };
+    const run: CodeSnapshotGit = async (args, { workspace, objects, stdin = "" } = {}) => {
+      const borrowed = objects ? { GIT_ALTERNATE_OBJECT_DIRECTORIES: objects } : {};
+      const env = { ...process.env, ...(workspace ? {} : { ...own, ...borrowed }) };
+      const { exitCode, stdout } = Bun.spawnSync(["git", ...args], { cwd: work, env, stdin: new Blob([stdin]) });
+      return { ok: exitCode === 0, stdout: stdout.toString() };
+    };
+    const planted = await CodeSnapshotSeed.plant({ git: run, workTree: work, indexFile, maxBytes: 1_000 });
+    expect(planted).toBeDefined();
+    const trees = ["HEAD^{tree}", "HEAD:lib", "HEAD:lib/deep"].map((name) => git(work, "rev-parse", name).trim());
+    const { stdout } = await run(["cat-file", "--batch-check=%(objecttype)"], { stdin: `${trees.join("\n")}\n` });
+    expect(stdout).toBe("tree\ntree\ntree\n");
   }, 60_000);
 
   test("reads what is changed, new or only staged", async () => {
