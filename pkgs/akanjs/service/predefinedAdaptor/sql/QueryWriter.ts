@@ -40,6 +40,7 @@ export class QueryWriter {
   static readonly #purgeBatchRows = 1000;
   //? Without an index each look passes the whole table, so one look serves many batches.
   static readonly #purgeFoundRows = 10_000;
+  static readonly #purgeMisses = 10;
   static readonly #arithmetic = new Set<DocumentUpdateNode["op"]>(["inc", "mul", "min", "max"]);
   readonly #owner: DocumentDatabaseOwner;
   readonly #store: SqlDocumentStore;
@@ -156,15 +157,21 @@ export class QueryWriter {
     //? Hidden from SQLite's planner, which would rather read every match again through an index than a thousand ids.
     const tested = this.#dialect.name === "sqlite" ? `+(${where})` : `(${where})`;
     let purged = 0;
+    let misses = 0;
     while (purged < cap) {
       const wanted = Math.min(QueryWriter.#purgeFoundRows, cap - purged);
-      const found = await connection
-        .prepare(`SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${wanted}`)
+      const reach = misses ? QueryWriter.#purgeFoundRows : wanted;
+      const matching = await connection
+        .prepare(`SELECT ${quoteIdent("id")} FROM ${table} WHERE ${where} LIMIT ${reach}`)
         .all<{ id: string }>(...params);
+      if (!matching.length) return purged;
+      //? Purges at once all find the same first rows: one that came too late takes others, or it stays behind each time.
+      const from = misses ? Math.floor(Math.random() * Math.max(1, matching.length - wanted + 1)) : 0;
+      const found = matching.slice(from, from + wanted);
       const before = purged;
       for (let at = 0; at < found.length; at += QueryWriter.#purgeBatchRows) {
         //* bun:sqlite deletes synchronously: a timer turn between batches lets this process's other requests write.
-        if (purged) await new Promise((resolve) => setTimeout(resolve, 0));
+        if (purged || misses) await new Promise((resolve) => setTimeout(resolve, 0));
         const ids = found.slice(at, at + QueryWriter.#purgeBatchRows).map(({ id }) => id);
         const listed = this.#store.compiler.compile({ id: documentQueryHelper.oneOf(ids) });
         //* The condition is repeated for a row another write changed since it was found.
@@ -173,9 +180,22 @@ export class QueryWriter {
           .run(...listed.params, ...params);
         purged += this.#dialect.affectedRows(written);
       }
-      if (found.length < wanted || purged === before) return purged;
+      misses = purged === before ? misses + 1 : 0;
+      if (misses === QueryWriter.#purgeMisses) throw await this.#purgeBlocked(purged, where, params);
+      if (!misses && matching.length < wanted) return purged;
     }
     return purged;
+  }
+
+  async #purgeBlocked(purged: number, where: string, params: unknown[]) {
+    const row = await this.#owner
+      .getConnection()
+      .prepare(`SELECT count(*) AS "count" FROM ${quoteIdent(this.#store.table)} WHERE ${where}`)
+      .get<{ count: number | string }>(...params);
+    return new DocumentStoreError(
+      "purgeBlocked",
+      `purgeManyByQuery on "${this.#store.table}" deleted ${purged} rows and then none in ${QueryWriter.#purgeMisses} tries: ${Number(row?.count)} rows still match, and either other writes are faster each time or the database keeps the rows`,
+    );
   }
 
   static #matchesEveryRow(query: DocumentQuery): boolean {

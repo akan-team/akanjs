@@ -25,6 +25,7 @@ import { SqlDocumentStore } from "./database.adaptor";
 import { DatabaseAdaptorRole } from "./role.adaptor";
 import { PreparedStatements } from "./sql/PreparedStatements";
 import { queryPlanOf, sentQueries } from "./sql/sentStatements.fixture";
+import type { AkanSqlClient } from "./sql/types";
 import { descriptorHash } from "./sql/values";
 
 // Every case states the SQLite answer, the contract live sync's in-memory evaluator is pinned to. A known divergence is
@@ -2466,6 +2467,63 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.purgeManyByQuery({ status: "old" })).toBe(1_499);
       await changed;
       expect((await store.find({})).map((row) => row.id)).toEqual([id]);
+    });
+
+    test("purges with a limit that run at once each take rows of their own", async () => {
+      await store.importRows(oldRows(40));
+      const purges = Array.from({ length: 8 }, () => store.purgeManyByQuery({ status: "old" }, { limit: 2 }));
+      expect(await Promise.all(purges)).toEqual(new Array(8).fill(2));
+      expect(await store.count({ status: "old" })).toBe(24);
+    });
+
+    test("a purge looks again when every row it found changed before it was deleted", async () => {
+      await store.importRows(oldRows(60));
+      const connection = driver.database.getConnection();
+      let looks = 0;
+      const spy = spyOn(driver.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+        execute: (sql, params) => connection.execute(sql, params),
+        close: () => connection.close(),
+        prepare: (sql) => {
+          const statement = connection.prepare(sql);
+          if (!sql.startsWith('SELECT "id"') || looks++) return statement;
+          const all = async (...params: unknown[]) => {
+            const found = await statement.all<{ id: string }>(...params);
+            spy.mockRestore();
+            await store.updateManyByQuery({ id: q.oneOf(found.map(({ id }) => id)) }, { status: "kept" });
+            return found;
+          };
+          return Object.assign(Object.create(statement) as typeof statement, { all });
+        },
+      });
+      try {
+        expect(await store.purgeManyByQuery({ status: "old" }, { limit: 10 })).toBe(10);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await store.count({ status: "kept" })).toBe(10);
+      expect(await store.count({ status: "old" })).toBe(40);
+    });
+
+    test("a purge that cannot delete what it finds says how many rows are left", async () => {
+      const connection = driver.database.getConnection();
+      await store.importRows(oldRows(3));
+      if (onPostgres)
+        await connection.execute(
+          `CREATE FUNCTION "keep_row"() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$`,
+        );
+      await connection.execute(
+        onPostgres
+          ? `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" FOR EACH ROW EXECUTE FUNCTION "keep_row"()`
+          : `CREATE TRIGGER "keep" BEFORE DELETE ON "dialectConf" BEGIN SELECT RAISE(IGNORE); END`,
+      );
+      try {
+        const purge = store.purgeManyByQuery({ status: "old" });
+        await expect(purge).rejects.toMatchObject({ code: "purgeBlocked" });
+        await expect(purge).rejects.toThrow("3 rows still match");
+      } finally {
+        await connection.execute(`DROP TRIGGER "keep"${onPostgres ? ` ON "dialectConf"` : ""}`);
+      }
+      expect(await store.purgeManyByQuery({ status: "old" })).toBe(3);
     });
 
     test("a purge refuses a query that matches every row, and one with q.search()", async () => {

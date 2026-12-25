@@ -6,6 +6,7 @@ export type DocumentStoreErrorCode =
   | "invalidDocument"
   | "unstorableValue"
   | "tableMissing"
+  | "purgeBlocked"
   | "searchUnavailable"
   | "searchMisconfigured";
 

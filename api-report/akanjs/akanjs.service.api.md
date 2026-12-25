@@ -1079,7 +1079,7 @@ export declare class DocumentStoreError extends AkanError<DocumentStoreErrorCode
     });
 }
 
-export type DocumentStoreErrorCode = "invalidDocument" | "invalidQuery" | "invalidSchema" | "searchMisconfigured" | "searchUnavailable" | "tableMissing" | "unstorableValue";
+export type DocumentStoreErrorCode = "invalidDocument" | "invalidQuery" | "invalidSchema" | "purgeBlocked" | "searchMisconfigured" | "searchUnavailable" | "tableMissing" | "unstorableValue";
 
 export declare class DocumentTransfer {
     constructor(database: DatabaseAdaptor);

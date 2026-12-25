@@ -595,6 +595,7 @@ export const errorCodes: ErrorCodeData = {
         "invalidDocument",
         "invalidQuery",
         "invalidSchema",
+        "purgeBlocked",
         "searchMisconfigured",
         "searchUnavailable",
         "tableMissing",
