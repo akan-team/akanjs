@@ -626,7 +626,7 @@ CLI commands, production builds, and native app commands all read this file.
 
 Config Shape
 
-[Cut here. 242 more lines and 18 code samples at /llms/pages/docs/core/config.md]
+[Cut here. 243 more lines and 18 code samples at /llms/pages/docs/core/config.md]
 
 ## Data Layer
 
@@ -6712,9 +6712,11 @@ Headings:
 
 Join The Share Sheet
 
-Name what your app takes in `native.incoming`, and it appears in the share sheet for it. What arrives is kept on the device, and the app opens on `page`.
+Name what your app takes in `native.incoming`, and it appears in the share sheet for it. What arrives is kept on the device, and `page` shows it when the app opens.
 
 Field
+
+iPhone
 
 Android
 
@@ -6732,9 +6734,7 @@ Supported
 
 Not available
 
-A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:
-
-[Cut here. 10 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/incoming.md]
+[Cut here. 13 more lines and 3 code samples at /llms/pages/cheatsheet/mobile/incoming.md]
 
 ## Deep Links
 

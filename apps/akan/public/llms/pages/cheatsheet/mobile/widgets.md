@@ -52,7 +52,7 @@ native: {
 
 **Ten per app on iOS.** Kinds, controls and the Live Activity share the ten places one widget extension holds.
 
-**A device build needs an App Group.** Add `group.<bundle id>` (or `widgets.appGroup`) to the App IDs of the app and of `<bundle id>.widgets`, with a profile for each.
+**A device build needs an App Group.** Add `group.<bundle id>` (or `native.appGroup`) to the App IDs of the app and of `<bundle id>.widgets`, with a profile for each.
 
 ### Templates And Data
 

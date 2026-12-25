@@ -15,7 +15,7 @@
 
 ### Join The Share Sheet
 
-Name what your app takes in `native.incoming`, and it appears in the share sheet for it. What arrives is kept on the device, and the app opens on `page`.
+Name what your app takes in `native.incoming`, and it appears in the share sheet for it. What arrives is kept on the device, and `page` shows it when the app opens.
 
 **apps/myapp/akan.config.ts**
 
@@ -29,6 +29,8 @@ native: {
 ```
 
 Field
+
+iPhone
 
 Android
 
@@ -45,6 +47,10 @@ Installed web app
 Supported
 
 Not available
+
+**Android opens the app, an iPhone only saves.** iOS lets no app open from the share sheet. It shows that the item is saved, and the page shows it the next time the app opens. With notifications allowed, one brings the person there.
+
+**An iPhone build needs an App Group.** Add `group.<bundle id>` (or `native.appGroup`) to the App IDs of the app and of `<bundle id>.share`, with a profile for each.
 
 A web app declares the same page in its manifest. Chrome and Edge offer it once the app is installed:
 

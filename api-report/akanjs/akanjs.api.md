@@ -201,6 +201,7 @@ export interface AkanNativeSettings {
         page: string;
         share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]>;
     };
+    appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
     desktop?: AkanNativeDesktopConfig;
