@@ -37,6 +37,7 @@
     "./client/dictionaryTextGroup": "./client/dictionaryTextGroup.ts",
     "./client/native": "./client/native.ts",
     "./client/native/accessibility": "./client/native/accessibility.ts",
+    "./client/native/account": "./client/native/account.ts",
     "./client/native/app": "./client/native/app.ts",
     "./client/native/app-state": "./client/native/app-state.ts",
     "./client/native/appearance": "./client/native/appearance.ts",
