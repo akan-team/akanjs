@@ -61,7 +61,8 @@ final class TrackRecorder: NSObject, CLLocationManagerDelegate, AccountKeeper {
     }
 
     func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) {
-        handOver { [store] in answer([Self.kind: store.count - store.handed]) }
+        guard AkanNativeBackground.pageFor(Self.kind) != nil else { return answer([:]) }
+        handOver { [store] in answer([Self.kind: store.points(from: store.handed, limit: .max).count]) }
     }
 
     func forget() {
