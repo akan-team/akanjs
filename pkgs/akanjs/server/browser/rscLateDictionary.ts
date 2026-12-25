@@ -15,8 +15,7 @@ export function refreshForLateDictionary(isNavigating: () => boolean): void {
       else void globalThis.__AKAN_RSC_REFRESH__?.();
     }, 50);
   };
-  DictionaryGroups.install();
-  DictionaryGroups.onMerged(refresh);
+  DictionaryGroups.install(refresh);
   LateTexts.install(loadLaterDictionaries);
 }
 

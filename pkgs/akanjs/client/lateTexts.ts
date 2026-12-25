@@ -1,5 +1,4 @@
-import { DictionaryAsset } from "./dictionaryAsset";
-import { importDictionaryModule } from "./dictionaryModule";
+import { DictionaryAsset, keptDictionaryModule } from "./dictionaryAsset";
 import { lateTextsGlobal, lateTextsUrlOf } from "./dictionaryTextGroup";
 import { TranslatorState } from "./translatorState";
 
@@ -27,7 +26,7 @@ export const install = (onLoaded: () => void): void => {
 export const loadPage = async (urls: string | null): Promise<void> => {
   await DictionaryAsset.load(urls);
   const [url] = urls?.split(",") ?? [];
-  if (url && opened.size) await load([(await importDictionaryModule(url)).lang], opened);
+  if (url && opened.size) await load([(await keptDictionaryModule(url)).lang], opened);
 };
 
 //? What does not come is not told here: a key the part shows without its text asks for its file, and that is reported.
@@ -39,7 +38,7 @@ const load = async (langs: Iterable<string>, parts: Iterable<string>): Promise<v
 const read = async (lang: string, part: string): Promise<unknown> => {
   const table = TranslatorState.get().tableByLang.get(lang);
   if (!table || DictionaryAsset.holdsEveryGroup(lang)) return;
-  const { default: files } = await importDictionaryModule<LateTextsFile>(lateTextsUrlOf(table, part));
+  const { default: files } = await keptDictionaryModule<LateTextsFile>(lateTextsUrlOf(table, part));
   if (typeof files === "string") return await DictionaryAsset.load(files);
   return await Promise.all(
     files.map(

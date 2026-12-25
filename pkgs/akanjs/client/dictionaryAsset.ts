@@ -10,6 +10,14 @@ const groupsBySnapshot = new WeakMap<object, Set<string>>();
 const appliedSeqByLang = new Map<string, number>();
 const laterUrls = new Set<string>();
 let loadSeq = 0;
+const modules = new Map<string, unknown>();
+
+//? Every navigation names the files its page shows, and one that came at its second try would fail at its own address.
+export const keptDictionaryModule = async <Module = DictionaryModule>(url: string): Promise<Module> => {
+  const kept = modules.get(url) ?? (await importDictionaryModule(url));
+  modules.set(url, kept);
+  return kept as Module;
+};
 
 //? Its state is this module's: only the entry of a page or of a CSR bundle holds a copy.
 export class DictionaryAsset {
@@ -19,7 +27,7 @@ export class DictionaryAsset {
     const seq = ++loadSeq;
     TranslatorState.get().loadSeq = seq;
     const list = urls.split(",");
-    const loaded = await Promise.allSettled(list.map((url) => importDictionaryModule(url)));
+    const loaded = await Promise.allSettled(list.map((url) => keptDictionaryModule(url)));
     list.forEach((url, idx) => {
       const result = loaded[idx];
       if (result?.status === "fulfilled") DictionaryAsset.#apply(url, result.value, seq);
@@ -30,8 +38,7 @@ export class DictionaryAsset {
 
   //? A route file asked for by a key the build did not count: merged only onto the build its locale already holds.
   static async add(url: string): Promise<boolean> {
-    const dictionaryModule = await importDictionaryModule(url);
-    return DictionaryAsset.#apply(url, dictionaryModule, null);
+    return DictionaryAsset.#apply(url, await keptDictionaryModule(url), null);
   }
 
   static takeLater(): string[] {
