@@ -35,7 +35,7 @@ export const Dock = ({ className, bridge, surface, open = false }: DockProps) =>
     <aside
       data-agent-ui=""
       className={cn(
-        "fixed right-4 bottom-4 z-50 scrollbar-thin flex max-h-[70vh] w-80 flex-col gap-2 overflow-y-auto rounded-box border border-border bg-background/95 p-3 shadow-lg",
+        "fixed inset-e-4 bottom-4 z-50 scrollbar-thin flex max-h-[70vh] w-80 flex-col gap-2 overflow-y-auto rounded-box border border-border bg-background/95 p-3 shadow-lg",
         className,
       )}
     >
@@ -82,7 +82,7 @@ export function Section({ className, title, count, children, open }: SectionProp
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 [&::-webkit-details-marker]:hidden">
         <span className="text-sm font-semibold">{title}</span>
         <span className="text-xs text-foreground/50">{count}</span>
-        <span className="ml-auto text-foreground/40 transition-transform group-open:rotate-180">▾</span>
+        <span className="ms-auto text-foreground/40 transition-transform group-open:rotate-180">▾</span>
       </summary>
       <div className="flex flex-col gap-1 px-3 pb-3">{children}</div>
     </details>
@@ -101,7 +101,7 @@ export function Transcript({ className, calls }: TranscriptProps) {
         <div className="flex flex-col rounded-field bg-background/60 px-2 py-1" key={idx}>
           <div className="flex items-baseline gap-2">
             <span className="truncate font-mono text-xs">{call.name}</span>
-            <span className="ml-auto shrink-0 text-[10px] text-foreground/40">
+            <span className="ms-auto shrink-0 text-[10px] text-foreground/40">
               {call.at.toISOString().slice(11, 19)}
             </span>
           </div>
@@ -180,9 +180,9 @@ export function StateKey({ className, bridge, name, entry, live }: StateKeyProps
   };
   return (
     <div className={cn("flex flex-col gap-1", className)}>
-      <button className="flex items-center gap-2 text-left" type="button" onClick={read}>
+      <button className="flex items-center gap-2 text-start" type="button" onClick={read}>
         <span className="truncate font-mono text-xs">{name}</span>
-        <span className="ml-auto shrink-0 text-[10px] text-foreground/40">
+        <span className="ms-auto shrink-0 text-[10px] text-foreground/40">
           {live ? "live · " : ""}
           {entry.refName ? `${entry.refName}.${entry.modelType ?? ""}` : entry.type}
           {entry.derived ? " · derived" : ""}

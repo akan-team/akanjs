@@ -23,7 +23,7 @@ export const RefPickerRows = ({ rows, value, loading, onPick }: RefPickerRowsPro
       {rows.map((row) => (
         <button
           className={cn(
-            "flex items-center justify-between gap-3 px-2 py-2.5 text-left hover:bg-muted",
+            "flex items-center justify-between gap-3 px-2 py-2.5 text-start hover:bg-muted",
             row.id === value && "bg-primary/10",
           )}
           aria-current={row.id === value || undefined}

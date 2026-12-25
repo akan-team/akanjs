@@ -82,7 +82,7 @@ export const DefaultToolRow = ({ className, name, args, result, progress }: Tool
         <span className="truncate font-mono text-[10px] text-foreground/50">{JSON.stringify(args)}</span>
       ) : null}
       {result?.error ? <span className="truncate text-[10px] text-destructive">{result.error}</span> : null}
-      <span className="ml-auto flex shrink-0 items-baseline gap-2 text-[10px] text-foreground/40">
+      <span className="ms-auto flex shrink-0 items-baseline gap-2 text-[10px] text-foreground/40">
         {result?.changes?.length ? <span>Δ {result.changes.length}</span> : null}
         {result ? <span>{l("base.agentTokens", { count: tokenCount(ToolOutput.tokensOf(result)) })}</span> : null}
       </span>

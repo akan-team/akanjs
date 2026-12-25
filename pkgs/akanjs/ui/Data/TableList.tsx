@@ -68,7 +68,7 @@ export default function TableList<
       ...firstCol,
       render: (value, model: Light, idx: number) => (
         <div key={`${model.id}-${idx}`} className="flex items-center">
-          <div className="mr-2">{firstCol.render ? firstCol.render(value, model) : value}</div>
+          <div className="me-2">{firstCol.render ? firstCol.render(value, model) : value}</div>
           {actions &&
             (typeof actions === "function" ? actions(model, idx) : actions)
               .filter((action) => typeof action === "string")

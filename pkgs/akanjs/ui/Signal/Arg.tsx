@@ -381,7 +381,7 @@ const ArgUpload = ({ value, onChange }: ArgUploadProps) => {
       {...naming}
       type="file"
       multiple
-      className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-sm text-foreground/70 file:mr-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
+      className="w-full max-w-xs cursor-pointer rounded-field border border-input bg-background text-sm text-foreground/70 file:me-3 file:cursor-pointer file:border-0 file:bg-muted file:px-3 file:py-2 file:text-sm file:font-medium file:text-foreground"
       onChange={(e: ChangeEvent<HTMLInputElement>) => {
         onChange(e.target.files);
       }}

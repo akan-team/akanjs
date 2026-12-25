@@ -47,7 +47,7 @@ const placementClassNames: { [placement in ModalPlacement]: Pick<SurfaceClassNam
   center: { root: "", panel: "", handle: "" },
   right: {
     root: "md:items-stretch md:justify-end md:p-0",
-    panel: "md:h-full md:max-h-full md:max-w-md md:rounded-none md:border-0 md:border-border md:border-l",
+    panel: "md:h-full md:max-h-full md:max-w-md md:rounded-none md:border-0 md:border-border md:border-s",
     handle: "md:hidden",
   },
 } as const;

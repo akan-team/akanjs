@@ -26,7 +26,7 @@ export interface DashboardProps<_T extends string, _State> {
   hidePresents?: boolean;
 }
 
-const tileClassName = "flex min-w-40 flex-1 flex-col gap-1 rounded-box border px-4 py-3 text-left";
+const tileClassName = "flex min-w-40 flex-1 flex-col gap-1 rounded-box border px-4 py-3 text-start";
 
 export default function Dashboard<T extends string, State>({
   className,

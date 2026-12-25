@@ -143,10 +143,10 @@ export const DocSetting = ({ fetch = runtimeFetch, search, onSearch }: DocSettin
       </ToolbarField>
       {onSearch ? (
         <Input
-          className="ml-auto"
+          className="ms-auto"
           icon={<AiOutlineSearch className="text-foreground/40" />}
-          iconClassName="-mr-8 z-10 pl-3"
-          inputClassName="w-56 pl-9"
+          iconClassName="-me-8 z-10 ps-3"
+          inputClassName="w-56 ps-9"
           nullable
           onChange={onSearch}
           placeholder={l.trans(signalText.searchEndpoints)}
@@ -338,7 +338,7 @@ export const Explorer = ({
             )}
             <Tab.Menus className="flex flex-col items-stretch gap-0.5">
               {group.refNames.map((refName) => (
-                <Tab.Menu key={refName} className="truncate text-left font-mono" menu={refName} scrollToTop>
+                <Tab.Menu key={refName} className="truncate text-start font-mono" menu={refName} scrollToTop>
                   {refName}
                 </Tab.Menu>
               ))}

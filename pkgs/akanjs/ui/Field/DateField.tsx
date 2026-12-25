@@ -86,7 +86,7 @@ const RangeEnd = ({ className, word, children }: RangeEndProps) => {
   const wordId = useId();
   return (
     <div className={className}>
-      <div id={wordId} className="absolute -top-2 left-2 z-10 bg-background px-2 text-xs font-light">
+      <div id={wordId} className="absolute inset-s-2 -top-2 z-10 bg-background px-2 text-xs font-light">
         {word}
       </div>
       <FieldPart word={word} wordId={wordId}>

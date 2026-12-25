@@ -113,14 +113,14 @@ export const Zone = ({ models, scalars, enums, include, exclude, libs, openAll, 
       <Toolbar>
         <Input
           icon={<AiOutlineSearch className="text-foreground/40" />}
-          iconClassName="-mr-8 z-10 pl-3"
-          inputClassName="w-72 pl-9"
+          iconClassName="-me-8 z-10 ps-3"
+          inputClassName="w-72 ps-9"
           nullable
           onChange={setQuery}
           placeholder={l.trans(docText.search)}
           value={query}
         />
-        <Segmented className="ml-auto" items={viewItems} onChange={setViewMode} value={viewMode} />
+        <Segmented className="ms-auto" items={viewItems} onChange={setViewMode} value={viewMode} />
       </Toolbar>
       {groups.map(({ owner, databases, scalars: groupScalars, enums: groupEnums }) => {
         const body =

@@ -41,7 +41,7 @@ export const DefaultAgentMenu = ({ className, rows, selected, prefix = "/", onPi
         <button
           aria-selected={idx === selected}
           className={cn(
-            "flex items-baseline gap-2 px-4 py-1.5 text-left hover:bg-muted",
+            "flex items-baseline gap-2 px-4 py-1.5 text-start hover:bg-muted",
             idx === selected && "bg-muted",
           )}
           key={row.id}
@@ -57,7 +57,7 @@ export const DefaultAgentMenu = ({ className, rows, selected, prefix = "/", onPi
           </span>
           {row.hint ? <span className="shrink-0 font-mono text-[10px] text-foreground/40">{row.hint}</span> : null}
           {row.description ? (
-            <span className="ml-auto truncate text-[10px] text-foreground/50">{row.description}</span>
+            <span className="ms-auto truncate text-[10px] text-foreground/50">{row.description}</span>
           ) : null}
         </button>
       ))}
