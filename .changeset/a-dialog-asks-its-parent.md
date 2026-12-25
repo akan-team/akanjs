@@ -33,5 +33,5 @@ Dialogs, lists and buttons of `akanjs/ui`:
 
 `akan preview` waits for an `aria-disabled` control as it does for a `disabled` one.
 
-API-compatible: `ShellState.messagesWith` also takes a message without a `duration`; the `StatusTag` and `RoleTags` of
-`Data.Item` gain optional props; `base.menu`, `base.theme`, `base.devMode` and `base.nameOfModel` are new words.
+API-compatible: the `StatusTag` and `RoleTags` of `Data.Item` gain optional props; `base.menu`, `base.theme`,
+`base.devMode` and `base.nameOfModel` are new words.

@@ -29,4 +29,4 @@ joins `devDependencies`, so the first sync may add an entry.
 A folder without an `index.ts(x)` in `common/`, `ui/`, `webkit/`, `srvkit/` or `plugin/` stays out of the generated
 barrel, where it was a line that could not compile.
 
-API-compatible: `akanjs/common/facetBarrel.ts` gains `isFacetFolderIndex`; nothing else in it changed.
+API-compatible: only names marked `@internal` changed.
