@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockNativeLibraries } from "../src/lib/lock-libraries.ts";
+import { CliError, log, withLogSink } from "../src/lib/log.ts";
 import { loadMavenLock, type MavenLock, prepareLibraries } from "../src/lib/maven.ts";
 import { lockedLibraries, nativeLockPath, parseNativeLock } from "../src/lib/native-lock.ts";
 import { pinnedFile } from "../src/lib/pinned-files.ts";
@@ -178,6 +179,30 @@ describe("akan lock-native", () => {
     });
     expect(parseNativeLock(text(), "the lock").android.artifacts["org.example:login:1.0"]).toMatchObject({ exposes });
     expect(await lock([LOGIN], libraries)).toMatchObject({ state: "current", exposes: [], features: [] });
+  });
+
+  test("a library's texts come without control characters, in the lock and in a message", async () => {
+    const { lock, text } = app();
+    const element = (name: string) =>
+      `<manifest package="a.b"><uses-permission android:name="P&#27;[1A" /><uses-feature android:name="F&#155;2K" /><application><${name} android:name=".C&#8238;" android:exported="true" /></application></manifest>`;
+    const files = { "AndroidManifest.xml": element("service") };
+    const report = await lock([LOGIN], {
+      "org.example:login:1.0": { licenses: ["MIT&#27;[1A&#27;[2K", "Apache&#13;-2.0&#7;"], files },
+    });
+    expect(report).toMatchObject({
+      licenses: [{ name: "MIT[1A[2K" }, { name: "Apache-2.0" }],
+      permissions: [{ name: "P[1A" }],
+      features: [{ name: "F2K" }],
+      exposes: [{ name: "service a.b.C" }],
+    });
+    expect(JSON.parse(text())).toEqual(JSON.parse(text().replace(/\\u00[01]./g, "")));
+    expect(new CliError("a\u001b[1A\r b\n\tc").message).toBe("a[1A b\n\tc");
+    const said: string[] = [];
+    withLogSink(
+      ({ message }) => said.push(message),
+      () => log.warn("x\u001b]0;title\u0007 \u001b[33my\u001b[0m"),
+    );
+    expect(said).toEqual(["x]0;title \u001b[33my\u001b[0m"]);
   });
 
   test("one set for each target, and the file goes when no plugin needs it", async () => {
