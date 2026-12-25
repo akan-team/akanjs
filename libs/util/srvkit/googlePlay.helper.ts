@@ -9,7 +9,10 @@ export interface GooglePlayOptions {
 }
 
 export interface GooglePlayPurchase {
+  /** What the buyer holds now: more than one when several were bought in one purchase. */
   productIds: (string | undefined)[];
+  /** The plan that starts at the renewal. */
+  nextProductId: string | null;
   quantity: number;
   accountId: string | null;
   replacesKey: string | null;
@@ -35,12 +38,21 @@ interface ProductDto {
   testPurchaseContext?: object;
 }
 
+interface SubscriptionItem {
+  productId?: string;
+  /** Missing until the item is the buyer's. */
+  expiryTime?: string;
+  deferredItemReplacement?: { productId?: string };
+}
+
 interface SubscriptionDto {
-  lineItems?: { productId?: string; expiryTime?: string }[];
+  lineItems?: SubscriptionItem[];
   subscriptionState?: string;
   startTime?: string;
   linkedPurchaseToken?: string;
   externalAccountIdentifiers?: { obfuscatedExternalAccountId?: string };
+  /** Only for one that was taken up again in the Play Store, until it is acknowledged. */
+  outOfAppPurchaseContext?: { expiredExternalAccountIdentifiers?: { obfuscatedExternalAccountId?: string } };
   acknowledgementState?: string;
   testPurchase?: object;
 }
@@ -88,10 +100,12 @@ export class GooglePlay {
     //? The phone may have been quicker, and what is done already cannot be done again.
     const { body: purchase } = await this.read(sale.key);
     if (act === "consume" ? purchase?.isConsumed : purchase?.isAcknowledged) return;
-    //? Paid back already, so there is nothing left that Google would have to hear.
-    if (purchase?.state === "revoked") return;
-    if (purchase?.expiresAt && !sale.expiresAt)
-      return await this.finish({ ...sale, expiresAt: purchase.expiresAt }, false);
+    //? A sale may be handed over without its end, or name a plan that another one took over at the renewal since.
+    const [productId = sale.productId] = purchase?.productIds ?? [];
+    if (purchase?.expiresAt && (!sale.expiresAt || productId !== sale.productId))
+      return await this.finish({ ...sale, productId, expiresAt: purchase.expiresAt }, false);
+    //? Paid back or over, so there is nothing left that Google would have to hear.
+    if (purchase && purchase.state !== "purchased") return;
     throw GooglePlay.#unreachable(refusal);
   }
 
@@ -102,6 +116,7 @@ export class GooglePlay {
     const isPaid = product.purchaseStateContext?.purchaseState === "PURCHASED" && refundableQuantity !== 0;
     return {
       productIds: items.map(({ productId }) => productId),
+      nextProductId: null,
       quantity: refundableQuantity || quantity,
       accountId: product.obfuscatedExternalAccountId ?? null,
       replacesKey: null,
@@ -114,21 +129,31 @@ export class GooglePlay {
   }
 
   static #ofSubscription(subscription: SubscriptionDto): GooglePlayPurchase {
-    const items = subscription.lineItems ?? [];
-    const { subscriptionState = "", startTime } = subscription;
-    const expiresAt = items[0]?.expiryTime ?? startTime;
+    const { lineItems = [], subscriptionState = "", startTime } = subscription;
+    const endOf = ({ expiryTime }: SubscriptionItem) => Date.parse(expiryTime ?? "") || 0;
+    //? One purchase lists the plan that ran out, the one that runs, and the one that starts at the renewal, without an end.
+    const running = lineItems.filter((item) => endOf(item) > Date.now());
+    const items = running.length ? running : lineItems.toSorted((a, b) => endOf(b) - endOf(a)).slice(0, 1);
+    const [{ productId, expiryTime, deferredItemReplacement } = {}] = items;
+    const isRenewing = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(subscriptionState);
     //? A cancelled one was paid for until its last day; paused, on hold or given back, it reads as expired.
-    const isOpen =
-      ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD"].includes(subscriptionState) ||
-      (subscriptionState === "SUBSCRIPTION_STATE_CANCELED" && Date.parse(expiresAt ?? "") > Date.now());
+    const isOpen = isRenewing || (subscriptionState === "SUBSCRIPTION_STATE_CANCELED" && running.length > 0);
+    //? Google's pages disagree on whether a change that waits for the renewal has a `startTime`, and it is paid either way.
+    const purchasedAt = startTime ?? (isOpen ? new Date().toISOString() : undefined);
+    const next = isRenewing ? deferredItemReplacement?.productId : undefined;
+    const { externalAccountIdentifiers: buyer, outOfAppPurchaseContext: again } = subscription;
     return {
-      productIds: items.map(({ productId }) => productId),
+      productIds: items.map((item) => item.productId),
+      nextProductId: next && next !== productId ? next : null,
       quantity: 1,
-      accountId: subscription.externalAccountIdentifiers?.obfuscatedExternalAccountId ?? null,
+      accountId:
+        buyer?.obfuscatedExternalAccountId ??
+        again?.expiredExternalAccountIdentifiers?.obfuscatedExternalAccountId ??
+        null,
       replacesKey: subscription.linkedPurchaseToken ?? null,
       state: isOpen ? "purchased" : "expired",
-      purchasedAt: startTime,
-      expiresAt,
+      purchasedAt,
+      expiresAt: expiryTime ?? purchasedAt,
       isTest: !!subscription.testPurchase,
       isAcknowledged: subscription.acknowledgementState === GooglePlay.#acknowledged,
       isConsumed: false,

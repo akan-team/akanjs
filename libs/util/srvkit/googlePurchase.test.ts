@@ -152,6 +152,96 @@ describe("a Google Play purchase", () => {
   });
 });
 
+describe("a Google Play purchase that lists several items", () => {
+  const at = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+  const [ahead, later, past] = [at(20), at(50), at(-1)];
+  const waits = { productId: "yearly", expiryTime: ahead, deferredItemReplacement: { productId: "monthly" } };
+  const waiting = { linkedPurchaseToken: "old", lineItems: [waits, { productId: "monthly" }] };
+  const renewed = {
+    linkedPurchaseToken: "old",
+    lineItems: [
+      { productId: "yearly", expiryTime: past },
+      { productId: "monthly", expiryTime: later },
+    ],
+  };
+  const isAcknowledged = (token: string) =>
+    play.purchases.get(token)?.body.acknowledgementState === "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED";
+
+  test("opens the present plan until the renewal, names the next one, and is acknowledged", async () => {
+    play.subscribe("new", waiting);
+    const sale = await verify("new");
+    expect(sale).toMatchObject({ key: "new", replacesKey: "old", productId: "yearly", nextProductId: "monthly" });
+    expect([sale.state, sale.expiresAt?.toISOString()]).toEqual(["purchased", ahead]);
+    expect(await api.finish(sale)).toBe(true);
+    expect(isAcknowledged("new")).toBe(true);
+    play.subscribe("new", renewed);
+    const next = await verify("new");
+    expect(next).toMatchObject({ key: "new", productId: "monthly", nextProductId: null, state: "purchased" });
+    expect(next.expiresAt?.toISOString()).toBe(later);
+  });
+
+  test("is acknowledged as well without a start, and when it is told only after the renewal", async () => {
+    play.subscribe("new", { ...waiting, startTime: undefined });
+    const sale = await verify("new");
+    expect(sale).toMatchObject({ productId: "yearly", state: "purchased" });
+    expect(Math.abs(sale.purchasedAt.valueOf() - Date.now())).toBeLessThan(10_000);
+    play.subscribe("new", renewed);
+    expect(await api.finish(sale)).toBe(true);
+    expect(isAcknowledged("new")).toBe(true);
+    expect(lines).toEqual([]);
+  });
+
+  test("names no next plan once the change was taken back, the subscription cancelled or its renewal failed", async () => {
+    const back = { ...waits, deferredItemReplacement: { productId: "yearly" } };
+    play.subscribe("back", { linkedPurchaseToken: "new", lineItems: [back, { productId: "yearly" }] });
+    play.subscribe("cancelled", { ...waiting, subscriptionState: "SUBSCRIPTION_STATE_CANCELED" });
+    for (const token of ["back", "cancelled"])
+      expect(await verify(token)).toMatchObject({ productId: "yearly", nextProductId: null, state: "purchased" });
+    const lineItems = [{ productId: "monthly" }, { ...waits, expiryTime: past }];
+    play.subscribe("held", { lineItems, subscriptionState: "SUBSCRIPTION_STATE_ON_HOLD" });
+    expect(await verify("held")).toMatchObject({ productId: "yearly", nextProductId: null, state: "expired" });
+  });
+
+  test("reads a prepaid plan, and the top-up that took it over", async () => {
+    play.subscribe("topped-up", {
+      linkedPurchaseToken: "prepaid",
+      lineItems: [{ productId: "weekly", expiryTime: ahead, prepaidPlan: { allowExtendAfterTime: past } }],
+    });
+    const sale = await verify("topped-up");
+    expect(sale).toMatchObject({
+      replacesKey: "prepaid",
+      productId: "weekly",
+      nextProductId: null,
+      state: "purchased",
+    });
+    expect(await api.finish(sale)).toBe(true);
+    expect(isAcknowledged("topped-up")).toBe(true);
+  });
+
+  test("names the account of a subscription that was taken up again in the Play Store", async () => {
+    const outOfAppPurchaseContext = {
+      expiredPurchaseToken: "old",
+      expiredExternalAccountIdentifiers: { obfuscatedExternalAccountId: accountId },
+    };
+    play.subscribe("again", { outOfAppPurchaseContext });
+    expect(await verify("again")).toMatchObject({ accountId, replacesKey: null });
+  });
+
+  test("refuses by name what holds several products at once, until one of them is left", async () => {
+    const addOn = { productId: "extra", expiryTime: later };
+    play.subscribe("add-ons", { lineItems: [{ productId: "monthly", expiryTime: ahead }, addOn] });
+    play.sell("packs", { productLineItem: [{ productId: "coins_100" }, { productId: "coins_500" }] });
+    for (const token of ["add-ons", "packs"])
+      await expect(verify(token)).rejects.toThrow("util.error.receiptHoldsSeveral");
+    expect(lines).toEqual([
+      "warn: A Google Play purchase was refused: it holds monthly, extra at once",
+      "warn: A Google Play purchase was refused: it holds coins_100, coins_500 at once",
+    ]);
+    play.subscribe("add-ons", { lineItems: [{ productId: "monthly", expiryTime: past }, addOn] });
+    expect(await verify("add-ons")).toMatchObject({ productId: "extra", state: "purchased" });
+  });
+});
+
 describe("telling Google Play that a sale was given out", () => {
   const statesOf = (token: string) => {
     const body = play.purchases.get(token)?.body ?? {};
@@ -196,6 +286,17 @@ describe("telling Google Play that a sale was given out", () => {
     expect(lines).toEqual([]);
     play.sell("coins");
     expect(await api.finish(sale, { consume: true })).toBe(false);
+  });
+
+  test("has nothing left to tell of a subscription that is over, and tries on while it runs", async () => {
+    play.subscribe("monthly");
+    const sale = await verify("monthly");
+    play.answerInstead = ({ method }) => (method === "POST" ? Response.json({}, { status: 400 }) : undefined);
+    expect(await api.finish(sale)).toBe(false);
+    lines = [];
+    play.subscribe("monthly", { subscriptionState: "SUBSCRIPTION_STATE_EXPIRED" }, "2026-10-01T00:00:00Z");
+    expect(await api.finish(sale)).toBe(true);
+    expect(lines).toEqual([]);
   });
 
   test("is done as well when the phone was quicker", async () => {
