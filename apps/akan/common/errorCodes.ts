@@ -1240,6 +1240,11 @@ export const errorCodes: ErrorCodeData = {
       ko: "같은 요청을 아직 처리하고 있습니다. 잠시 후 다시 시도해주세요.",
     },
     {
+      key: "base.error.alreadyDone",
+      en: "This was already received, but its answer was lost.",
+      ko: "이미 접수된 요청입니다. 처음 요청의 응답은 전달되지 못했습니다.",
+    },
+    {
       key: "base.error.endpointClosed",
       en: "{endpoint} is closed: the slice's guards name none that allows it.",
       ko: "{endpoint}이(가) 닫혀 있습니다. 슬라이스 guards에 이 동작을 허용하는 guard를 지정해야 합니다.",

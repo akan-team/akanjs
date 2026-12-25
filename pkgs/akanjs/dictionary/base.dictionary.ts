@@ -78,6 +78,10 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
       "The same request is still being handled. Please try again in a moment.",
       "같은 요청을 아직 처리하고 있습니다. 잠시 후 다시 시도해주세요.",
     ],
+    alreadyDone: [
+      "This was already received, but its answer was lost.",
+      "이미 접수된 요청입니다. 처음 요청의 응답은 전달되지 못했습니다.",
+    ],
     endpointClosed: [
       "{endpoint} is closed: the slice's guards name none that allows it.",
       "{endpoint}이(가) 닫혀 있습니다. 슬라이스 guards에 이 동작을 허용하는 guard를 지정해야 합니다.",

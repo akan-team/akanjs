@@ -200,17 +200,17 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 ## Repeated Mutations
 
 - **A mutation sent again under the same `Idempotency-Key` header runs once.** The key is checked after the
-  resource guards and the internal arguments, and it is scoped to the endpoint, the caller and a digest of the
-  arguments, so one caller's key never hands another caller its answer. A repeat while the first run is still going
-  answers 409 `base.error.idempotencyInFlight`, and a key of more than 256 characters 400.
-- **A repeat answers the first response as it was sent** — resolved, masked and serialized — for 24 hours. What
-  is kept is that wire form, never the handler's result, so no `hidden` or `secret` field reaches the cache.
+  resource guards and the internal arguments, and is scoped to the endpoint, the caller and a digest of the
+  arguments, so no caller's key hands another its answer. A repeat during the first run answers 409
+  `base.error.idempotencyInFlight`, and a key over 256 characters 400.
+- **A repeat answers the first response as it was sent** — resolved, masked and serialized — for 24 hours. Only
+  that wire form is kept, so no `hidden` or `secret` field reaches the cache.
 - A handler that throws frees the key, so a repeat runs it again. A failure after the handler returned is kept and
-  replayed instead, for the same 24 hours and a transient one (a relation read during a database blip) included:
-  the handler's writes stand, so running it again would repeat them.
-- **Only an HTTP call is deduplicated.** A signed-out call, one whose handler returns a `Response` (whose headers,
-  such as a session's `Set-Cookie`, cannot be replayed), a websocket call, and a call through MCP all run every
-  time.
+  replayed instead, a transient one (a relation read during a database blip) included: the writes stand.
+- **Signed out, only a random UUID counts** (`crypto.randomUUID()`), as another visitor may send `order-1` too. No
+  answer is kept: a repeat gets 409 `base.error.alreadyDone`.
+- **Only an HTTP call is deduplicated.** One whose handler returns a `Response` (whose headers, such as a session's
+  `Set-Cookie`, cannot be replayed), a websocket call and an MCP call run every time.
 
 ## Rate Limits
 

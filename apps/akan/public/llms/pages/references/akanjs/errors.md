@@ -191,6 +191,8 @@ by status
 
 - base.error.idempotencyInFlight: The same request is still being handled. Please try again in a moment.
 
+- base.error.alreadyDone: This was already received, but its answer was lost.
+
 - base.error.endpointClosed: {endpoint} is closed: the slice's guards name none that allows it.
 
 - base.error.mutationInApp: The {app} app called {endpoint} while it loads, and an app may load with queries only.
