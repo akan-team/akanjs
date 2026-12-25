@@ -27,6 +27,16 @@ export class NativeWebDir {
 
   constructor(readonly dir: string) {}
 
+  /** What a production build leaves in `dist` for a page that no server serves. */
+  static artifactsOf(dist: string): Pick<NativeWebDirSources, "fontsDir" | "stylesDir" | "backgroundDir"> {
+    const artifact = path.join(dist, ".akan", "artifact");
+    return {
+      fontsDir: path.join(artifact, "fonts"),
+      stylesDir: path.join(artifact, "styles"),
+      backgroundDir: BackgroundPageBuilder.outputDirOf(dist),
+    };
+  }
+
   //* A bundle's own code names the global and a single-file document inlines it, so only the tag marks an injection;
   //* it goes first in <head>, ahead of every script, because the page reads it as it boots.
   //? The servers `setServerOrigin` may switch to ride in the page, not the shell, so an update can change them.

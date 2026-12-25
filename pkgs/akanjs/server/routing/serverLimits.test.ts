@@ -198,6 +198,22 @@ describe("ServerLimits bodies", () => {
     expect(limits.refuseDeclared(turn("/api/x", relayLimits))?.status).toBe(413);
   });
 
+  test("holds one part of a file to 16 MB, whose key is read only with the whole form", () => {
+    const limits = new ServerLimits({ AKAN_MAX_REQUEST_BODY: "1mb" });
+    const upload = (path: string, length: number) =>
+      new Request(`http://127.0.0.1${path}`, {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data; boundary=x", "content-length": String(length) },
+        body: "x",
+      });
+    const partLimit = 16 * 1024 * 1024;
+    expect(limits.bodyLimitOf(upload("/api/file/addFilePart", 1))).toBe(partLimit);
+    expect(limits.refuseDeclared(upload("/api/file/addFilePart", partLimit))).toBeNull();
+    expect(limits.refuseDeclared(upload("/api/file/addFilePart?x=1", partLimit + 1))?.status).toBe(413);
+    expect(limits.refuseDeclared(upload("/api/file/addFiles", partLimit + 1))).toBeNull();
+    expect(new ServerLimits({ AKAN_MAX_REQUEST_BODY: "off" }).bodyLimitOf(upload("/file/addFilePart", 1))).toBeNull();
+  });
+
   test("errors a streamed body once it passes the limit, and lets a smaller one through whole", async () => {
     const bytes = new Uint8Array(1024);
     let exceeded = false;

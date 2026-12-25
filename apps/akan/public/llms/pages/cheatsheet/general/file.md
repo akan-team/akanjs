@@ -15,6 +15,7 @@
 - Use In UI (#use-in-ui)
 - Auto-attach To A Model Field (#auto-field)
 - Remove The File With Its Owner (#cascade)
+- Large Files (#large-files)
 - Grow Later (#grow-later)
 - Tips (#tips)
 
@@ -416,6 +417,27 @@ export class FileService extends serve(db.file, ({ plug }) => ({
 **Query-level removes skip the cascade.** `removeMany`, `removeById` and the generated `remove<Filter>` stamp `removedAt` in one atomic update and fire no hooks. Remove cascading documents one at a time.
 
 **A cascade cannot be undone.** The document removal is soft (`removedAt`), but the storage delete is not, and restoring the owner does not bring its files back.
+
+### Large Files
+
+`libs/shared` sends a video in parts of 8 MB. A line that breaks repeats one part and not the file, and a phone app may be closed meanwhile.
+
+**apps/myapp/lib/post/Post.Util.tsx**
+
+```ts
+const attachVideo = (video: File) =>
+  st.do.sendFileInParts(video, "post", {
+    title: "Holiday film",
+    network: "unmetered",
+    onFile: (file) => st.do.setVideoOnPost(file),
+  });
+```
+
+**`onFile` brings the row, still `uploading`.** Save it on the post right away. It turns `active`, with its url, once the last part is there.
+
+**`native: { background: ["transfers"] }` hands it to the phone.** `network` and `title` count there. Elsewhere the page sends the parts itself, and closing it ends the upload.
+
+**2 GB and 24 hours.** The option `upload: { maxFileBytes, keyHours }` changes both, up to 168 hours. What has not arrived by then, or by a sign-out, turns `failed`.
 
 ### Grow Later
 

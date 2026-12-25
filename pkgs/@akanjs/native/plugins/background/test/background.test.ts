@@ -3,9 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  desktopBackgroundFor,
   type DesktopBackgroundOutcome,
   type DesktopBackgroundWork,
-  desktopBackgroundFor,
 } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createDesktopBackground } from "../src/desktop.ts";
@@ -47,7 +47,8 @@ const start = ({ dev = false, dir = appDir } = {}) => {
 };
 
 const run = (work: Partial<DesktopBackgroundWork> = {}): Promise<DesktopBackgroundOutcome> =>
-  desktopBackgroundFor("transfer")?.run({ kind: "transfer", data: { n: 1 }, ...work }) ?? Promise.reject(new Error("no page"));
+  desktopBackgroundFor("transfer")?.run({ kind: "transfer", data: { n: 1 }, ...work }) ??
+  Promise.reject(new Error("no page"));
 
 const codeOf = async (work: Promise<unknown>) =>
   await work.then(
