@@ -394,6 +394,13 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "A deleted account keeps its row.", ko: "삭제된 계정의 행은 남아 있습니다." }),
+        body: l.trans({
+          en: "To delete it for good, set `leave: { purgeAfterDays: 30 }` in the server env. Within the hour the row loses its secret fields and nickname, and the member's own profile pictures are deleted. After 30 days the row goes too. Members who left earlier are included.",
+          ko: "완전히 지우려면 서버 env에 `leave: { purgeAfterDays: 30 }`을 적습니다. 한 시간 안에 행의 secret 필드와 닉네임, 회원이 올린 프로필 사진이 지워지고, 30일 뒤에는 행도 지워집니다. 먼저 탈퇴한 회원도 포함됩니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "A deleted account leaves a hash.", ko: "삭제된 계정은 hash를 남깁니다." }),
         body: l.trans({
           en: "Its phone and address are remembered for the re-signup limit: a year, or `signup.leaveRecordDays` (`0` keeps none). `signup.leaveHashKey` keys the hash; without it the key follows the JWT secret.",

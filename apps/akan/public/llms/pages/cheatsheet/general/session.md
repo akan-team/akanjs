@@ -287,6 +287,10 @@ A password locks after ten misses.
 
 Per account and caller address in 15 minutes, or fifty for the account from anywhere. Code and SSO sign-in stay open.
 
+A deleted account keeps its row.
+
+To delete it for good, set `leave: { purgeAfterDays: 30 }` in the server env. Within the hour the row loses its secret fields and nickname, and the member's own profile pictures are deleted. After 30 days the row goes too. Members who left earlier are included.
+
 A deleted account leaves a hash.
 
 Its phone and address are remembered for the re-signup limit: a year, or `signup.leaveRecordDays` (`0` keeps none). `signup.leaveHashKey` keys the hash; without it the key follows the JWT secret.
