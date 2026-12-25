@@ -107,7 +107,7 @@ export class SqlTableSchema {
         `table:${this.#table}`,
         await descriptorHash({ table: this.#table, columns: ["id", "createdAt", "updatedAt", "removedAt", "_doc"] }),
       );
-      const { indexes, adopted, outdated, stale } = await this.#reconcileIndexes(declared);
+      const { indexes, adopted, outdated, stale, aside } = await this.#reconcileIndexes(declared);
       const concurrent: (DeclaredIndex & { replace: boolean })[] = [];
       for (const index of indexes) {
         if (adopted.has(index.name)) continue;
@@ -140,9 +140,9 @@ export class SqlTableSchema {
       await this.members.tables.make();
       //? Read here: outside, SQLite may answer from the second connection, which parses the whole schema after a change.
       const undeclared = [...kept, ...(await this.members.tables.undeclared())];
-      return { concurrent, names: indexes.map(({ name }) => name), spare, undeclared };
+      return { concurrent, names: indexes.map(({ name }) => name), spare, undeclared, aside };
     };
-    const { concurrent, names, spare, undeclared } = this.#owner.lockSchema
+    const { concurrent, names, spare, undeclared, aside } = this.#owner.lockSchema
       ? await this.#owner.lockSchema(createSchema)
       : await createSchema();
     for (const { replace, ...index } of concurrent)
@@ -155,6 +155,9 @@ export class SqlTableSchema {
         else await this.#buildConcurrently(index, names, true);
       });
     for (const index of spare) await this.#dropStaleIndex(index, names);
+    //? A build has dropped its own already.
+    const rebuilt = new Set(concurrent.map(({ next }) => next));
+    for (const name of aside.filter((name) => !rebuilt.has(name))) await this.#dropLeftAside(name, names);
     await this.members.tables.fill();
     for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
@@ -272,7 +275,10 @@ export class SqlTableSchema {
         unique: !!physical.get(name)?.unique,
         isSpare: spares.has(name),
       }));
-    return { indexes, adopted, outdated, stale };
+    const aside = indexes
+      .map(({ next }) => next)
+      .filter((next) => physical.has(next) && !names.has(next) && !recordedNames.has(next));
+    return { indexes, adopted, outdated, stale, aside };
   }
 
   async #physicalIndexes() {
@@ -299,6 +305,17 @@ export class SqlTableSchema {
       const definition = this.#dialect.indexDefinition?.({ ...index.props, name }) ?? definitions.get(index.hash);
       return definition !== undefined && physical.get(name)?.definition === definition;
     };
+  }
+
+  async #dropLeftAside(name: string, declared: string[]) {
+    try {
+      await this.#owner.dropIndexLeftAside?.(name, this.#table, declared);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.#logger.warn(
+        `Index ${name} on ${this.#table} was left there by an earlier start, and dropping it failed: ${message}`,
+      );
+    }
   }
 
   async #dropStaleIndex({ name, metaKey, unique }: StaleIndex, declared: string[]): Promise<PrunedIndex> {
