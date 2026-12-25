@@ -47,7 +47,7 @@ import {
   SHELL_SRC,
   signingKey,
   stdlibDex,
-  TARGET_SDK,
+  targetSdk,
 } from "./android.ts";
 
 /** R8's record of what it inlined and removed: `retrace` reads a release's stack trace with it. */
@@ -318,7 +318,7 @@ async function linkResources(b: AndroidBuild): Promise<LinkedResources> {
     "--min-sdk-version",
     String(MIN_SDK),
     "--target-sdk-version",
-    String(TARGET_SDK),
+    String(targetSdk(ctx)),
     "--version-code",
     String(config.app.build),
     "--version-name",

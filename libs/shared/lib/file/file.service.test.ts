@@ -58,6 +58,18 @@ const serviceOn = ({ deleteFails = false } = {}) => {
   return { service, deleted, warned, uploadedTypes, stored };
 };
 
+describe("FileService._postRemove", () => {
+  test("deletes the stored object once the removal is committed, and not of one taken back", async () => {
+    const { service, deleted, stored } = serviceOn();
+    const queued: (() => unknown)[] = [];
+    Object.defineProperty(service, "afterCommit", { value: async (fn: () => unknown) => queued.push(fn) });
+    await service._postRemove(stored.get("f1") as db.File);
+    expect([deleted.length, queued.length]).toEqual([0, 1]);
+    for (const fn of queued) await fn();
+    expect(deleted).toEqual([oldUrl]);
+  });
+});
+
 describe("FileService.addFileFromLocal under a given id", () => {
   let dir: string;
   let localFile: LocalFile;

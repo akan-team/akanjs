@@ -21,6 +21,7 @@ import { MigrationTables } from "./MigrationTables";
 import { SearchLayouts } from "./search/searchLayouts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import type { SqliteIndex } from "./SqliteSampler";
 import { SqliteStatistics } from "./SqliteStatistics";
@@ -77,6 +78,7 @@ export class SqliteDatabase
   readonly #searchLayouts = new SearchLayouts();
   readonly #stores = new DocumentStores();
   readonly #statistics = new SqliteStatistics();
+  readonly #insights = new SqliteInsightProcesses();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
     () => this.#client,
@@ -154,6 +156,7 @@ export class SqliteDatabase
   override async onDestroy() {
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
     this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
+    await this.#insights.stop();
     await this.#stores.settle();
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
@@ -214,7 +217,7 @@ export class SqliteDatabase
     this.#isReaderBehind = false;
     this.#reader?.close();
     this.#reader = fresh;
-    this.#plans?.close();
+    this.#plans?.forget();
   }
 
   async #analyzeAtBoot() {
@@ -270,8 +273,8 @@ export class SqliteDatabase
 
   async openInsight(): Promise<InsightSession> {
     const file = this.#mainFile();
-    if (file) return SqliteInsightSession.open(file);
-    return await SqliteInsightSession.openSnapshot((this.#readerOf() ?? this.#db).serialize());
+    if (file) return SqliteInsightSession.open(file, this.#insights);
+    return await SqliteInsightSession.openSnapshot((this.#readerOf() ?? this.#db).serialize(), this.#insights);
   }
 
   stores() {

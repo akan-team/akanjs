@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  gitTarOptions,
   hasPosixSignals,
   isPlainShellWord,
   keepsModeBits,
@@ -40,12 +39,6 @@ describe("host platform facts", () => {
     expect(tarCommand("win32")).toBe(system32Path("tar.exe"));
     expect(tarCommand("linux")).toBe("tar");
     expect(tarCommand("darwin")).toBe("tar");
-  });
-
-  test("Windows' tar is told that git's file names are UTF-8, by an option GNU tar does not know", () => {
-    expect(gitTarOptions("win32")).toEqual(["--options", "hdrcharset=UTF-8"]);
-    expect(gitTarOptions("linux")).toEqual([]);
-    expect(gitTarOptions("darwin")).toEqual([]);
   });
 
   test("a tree kill ends the process and everything it started", () => {

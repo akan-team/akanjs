@@ -1,7 +1,10 @@
 import { AkanError } from "akanjs/base";
 
 export interface RestRefusal {
-  /** What the outside service answered with; the error's own `statusCode` is 502. */
+  method: string;
+  /** Of the address, with its port. */
+  host: string;
+  /** What the outside service answered with, as `statusCode` is; a server that lets the error pass answers 502. */
   status: number;
   body: string;
 }

@@ -93,6 +93,7 @@ export interface AkanNativeConfig {
     };
     android?: {
         minWebViewVersion?: number;
+        targetSdk?: 36 | 37;
         autoplay?: boolean;
         debugAppIdSuffix?: string;
         debugAppNameSuffix?: string;

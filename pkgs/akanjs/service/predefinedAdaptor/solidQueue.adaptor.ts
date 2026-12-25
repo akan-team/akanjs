@@ -64,7 +64,6 @@ export class SolidQueue
   #file!: SolidDatabase;
   #workers = new Map<string, SolidWorker>();
   readonly #runs = new JobRuns();
-  #draining: Promise<void> | null = null;
   #line!: SolidJobLine;
   #cleanupTimer: Timer | null = null;
   #unwatchWake: (() => void) | null = null;
@@ -100,9 +99,8 @@ export class SolidQueue
   }
 
   drain(budgetMs = Number.POSITIVE_INFINITY): Promise<void> {
-    const workersEnd = () => Promise.all([...this.#workers.values()].map((worker) => worker.close()));
-    this.#draining ??= this.#runs.settle(workersEnd, budgetMs, this.logger);
-    return this.#draining;
+    const endWorkers = () => Promise.all([...this.#workers.values()].map((worker) => worker.close()));
+    return this.#runs.settle(endWorkers, budgetMs, this.logger);
   }
 
   //* When the earliest waiting job of a worker here is due: a delayed or retried job starts a stopped app again, and
