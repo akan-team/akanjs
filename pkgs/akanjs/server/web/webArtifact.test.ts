@@ -45,6 +45,33 @@ describe("WebArtifact", () => {
     expect(site?.hosts).toEqual(["shop.example.com", "docs.example.com", "blog.example.com"]);
   });
 
+  test("a build copied beside its original loads its own modules, not the original's", async () => {
+    const original = path.join(root, "original", ".akan", "artifact", "client-ssr", "page.js");
+    const outside = path.join(root, "outside.js");
+    for (const file of [original, outside, path.join(artifactDir, "client-ssr", "page.js")]) {
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, "");
+    }
+    const moduleMap = {
+      "/_akan/client/page.js": {
+        Page: { id: original, name: "Page", chunks: [original] },
+        Outside: { id: outside, name: "Outside", chunks: [outside] },
+      },
+    };
+    await writeFile(
+      path.join(artifactDir, ArtifactRouting.fileName),
+      JSON.stringify({ ...built, rscRuntimeSsrManifest: { moduleLoading: null, moduleMap } }),
+    );
+
+    const site = await WebArtifact.load(artifactDir);
+
+    const own = path.join(artifactDir, "client-ssr", "page.js");
+    expect(site?.artifact.rscRuntimeSsrManifest?.moduleMap["/_akan/client/page.js"]).toEqual({
+      Page: { id: own, name: "Page", chunks: [own] },
+      Outside: { id: outside, name: "Outside", chunks: [outside] },
+    });
+  });
+
   test("loads nothing where no artifact was written, and throws on one that is not JSON", async () => {
     expect(ArtifactRouting.written(artifactDir)).toBe(false);
     expect(await WebArtifact.load(artifactDir)).toBeNull();
