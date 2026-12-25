@@ -138,7 +138,7 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     });
   }
   //? Security: the account may be another person's from here on, and whoever held it before could still sign in.
-  async removeWithMove(userId: string, move: () => Promise<void>) {
+  async removeWithMove(userId: string, move: () => Promise<void>, toAnotherPerson = false) {
     const [verified = null] = await this.userService.listVerifiedEmails(userId);
     const passkeys = await this.transaction(async () => {
       await move();
@@ -150,7 +150,10 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     for (const { id } of passkeys)
       emitSecuritySignal({ kind: "passkeyRemoved", subject: "user", subjectId: userId, passkeyId: id });
     const names = passkeys.map(({ name }) => name);
-    this.mail(userId, async () => ({ ...PasskeyMail.removedByMove(names, this.host), to: [verified] }));
+    this.mail(userId, async () => ({
+      ...PasskeyMail.removedByMove(names, this.host, toAnotherPerson),
+      to: [verified],
+    }));
   }
   private static nameOf(name: string) {
     const oneLine = name.replace(/\s+/g, " ").trim().slice(0, 40).trim();

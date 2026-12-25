@@ -92,6 +92,9 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - Changing a password (`changePassword`, `setPasswordWithSignToken`), and an administrator changing somebody's credentials or
   taking a token for them (`setPasswordByAdmin`, `setPhoneByAdmin`, `setAccountIdByAdmin`, `getAccessTokenByAdmin`), need
   `Person`: an agent's token cannot call them on any transport, and the MCP catalogue does not list them.
+- An administrator's move to another address or number leaves the member signed in. With `toAnotherPerson`, the console's box,
+  the account goes to someone else: every session, OAuth clients' too, and every push device ends in the transaction of the
+  move, so a refused move signs nobody out. The password stays until the administrator sets a new one.
 - The endpoints that sign in, sign up, send a code, check one or ask whether an account exists (20 a minute) carry a
   per-minute budget per address (`rateLimit`). It stands against floods, apart from the limits per number and account above;
   a signed-in user's sends and password changes are counted per account. An app adjusts it with

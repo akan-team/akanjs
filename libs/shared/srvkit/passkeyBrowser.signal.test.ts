@@ -24,7 +24,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
   let member: passkeySpec.Member;
   const signals: SecuritySignal[] = [];
   const add = async () => {
-    const { ticket, options } = await member.fetch.startPasskey(null);
+    const { ticket, options } = await member.fetch.getPasskeyPrompt();
     const { value, code } = await browser.create(options);
     if (!value) throw new Error(`the browser made no passkey: ${code ?? "closed"}`);
     return await member.fetch.addPasskey(ticket ?? "", value);
@@ -49,7 +49,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
     const onPhone = await add();
     expect([await signin(), await signin(), await signin({ autofill: true })]).toEqual(Array(3).fill(member.id));
 
-    const again = await member.fetch.startPasskey(null);
+    const again = await member.fetch.getPasskeyPrompt();
     expect(await browser.create(again.options)).toEqual({ code: "passkeyHeldHere" });
     const lost = (await browser.takeAway(phone)).at(0);
     if (!lost) throw new Error("the phone kept no passkey");
@@ -82,7 +82,7 @@ describe.skipIf(!enabled)("passkeys in a browser", () => {
 
   it("answers nothing for a device that does not know who holds it", async () => {
     const device = await browser.addDevice({ isVerified: false });
-    const { options } = await member.fetch.startPasskey(null);
+    const { options } = await member.fetch.getPasskeyPrompt();
     expect(await browser.create(options)).toEqual({ value: null });
     await browser.takeAway(device);
   }, 60_000);
