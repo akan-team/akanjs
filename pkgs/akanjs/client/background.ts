@@ -41,7 +41,12 @@ export type BackgroundEvent<Kind extends BackgroundKind> =
   NonNullable<BackgroundHandlers[Kind]> extends (event: infer Event, run: BackgroundRun) => unknown ? Event : string;
 
 /** The plugin that tells of each kind, which the app's `akan.config.ts` brings. */
-const sources: Record<BackgroundKind, string> = { push: "push", transfer: "transfers", positions: "track", schedule: "schedule" };
+const sources: Record<BackgroundKind, string> = {
+  push: "push",
+  transfer: "transfers",
+  positions: "track",
+  schedule: "schedule",
+};
 
 /** The default export of `apps/<app>/background.ts`, which the build finds the handlers' names in as they are written. */
 const define = <Handlers extends BackgroundHandlers>(handlers: Handlers): Handlers => handlers;

@@ -12,6 +12,7 @@
 - Files (#background-transfers)
 - Work Without a Window (#background-page)
 - On a Schedule (#background-schedule)
+- Record the Way (#background-track)
 
 ## Content
 
@@ -179,6 +180,38 @@ export default background({
 **A desktop app keeps time while it runs.** What it missed runs once after the next start. With `desktop: { quitOnLastWindowClosed: false }` it goes on after its window is closed; give Windows and Linux a tray icon to bring it back with.
 
 **The build reads the names and times as they are written,** so write them out. An update over the air may change them. `background.run("schedule", "readAhead")` tries one in a debug build.
+
+### Record the Way
+
+A run or a delivery goes on in the pocket. Write `permissions: ["location"]` and `background: ["location"]`, and start a track where the user can see it:
+
+**apps/myapp/webkit/useRun.tsx**
+
+```ts
+import { track } from "akanjs/client/native/track";
+
+await track.start({ title: "Recording your run", distance: 20 });
+const stopDrawing = track.listen("point", (point) => drawPoint(point));
+
+const { points } = await track.points({ after: lastDrawnAt });
+await track.stop();
+```
+
+**apps/myapp/background.ts**
+
+```ts
+export default background({
+  positions: async ({ points }) => await fetch.addRunPoints(points),
+});
+```
+
+**The points are in a file** until the next track starts. `point` draws the way on the screen, and `points()` brings what came while the page slept. `append: true` goes on with the last track.
+
+**`positions` gets the new points** about once a minute while the phone moves, 500 at most, and the rest at `stop()`. What it fails to send comes again with the next ones.
+
+**The user sees it all the time:** the location mark on an iPhone, a notification with your title on Android. "While in use" is permission enough.
+
+**Swiping the app away ends the track on an iPhone** and not on Android. When the app starts again, `getState()` tells whether it still records.
 
 ## Agent Notes
 

@@ -46,6 +46,9 @@ export type BackgroundEvent<Kind extends BackgroundKind> = NonNullable<Backgroun
 export interface BackgroundHandlers {
     push?: (message: Omit<PushMessage, "late">, run: BackgroundRun) => BackgroundResult;
     transfer?: (end: TransferEnd, run: BackgroundRun) => BackgroundResult;
+    positions?: (event: {
+        points: TrackPoint[];
+    }, run: BackgroundRun) => BackgroundResult;
     schedule?: Record<string, BackgroundSchedule>;
 }
 

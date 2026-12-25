@@ -670,15 +670,16 @@ await track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The points are in a file</strong> until the next track starts. <code>point</code> draws the way on the screen, and{" "}
-                      <code>points()</code> brings what came while the page slept. <code>append: true</code> goes on with
-                      the last track.
+                      <strong>The points are in a file</strong> until the next track starts. <code>point</code> draws
+                      the way on the screen, and <code>points()</code> brings what came while the page slept.{" "}
+                      <code>append: true</code> goes on with the last track.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>지점은 파일에 남습니다.</strong> 다음 기록을 시작할 때까지 있습니다. 화면에서는 <code>point</code>로 그리고, 페이지가 잠든 동안의 지점은{" "}
-                      <code>points()</code>로 읽습니다. <code>append: true</code>는 지난 기록에 이어서 씁니다.
+                      <strong>지점은 파일에 남습니다.</strong> 다음 기록을 시작할 때까지 있습니다. 화면에서는{" "}
+                      <code>point</code>로 그리고, 페이지가 잠든 동안의 지점은 <code>points()</code>로 읽습니다.{" "}
+                      <code>append: true</code>는 지난 기록에 이어서 씁니다.
                     </span>
                   ),
                 })}
@@ -687,14 +688,20 @@ await track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong><code>positions</code> gets the new points</strong> about once a minute while the phone moves, 500 at most, and the rest at{" "}
-                      <code>stop()</code>. What it fails to send comes again with the next ones.
+                      <strong>
+                        <code>positions</code> gets the new points
+                      </strong>{" "}
+                      about once a minute while the phone moves, 500 at most, and the rest at <code>stop()</code>. What
+                      it fails to send comes again with the next ones.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong><code>positions</code>가 새 지점을 받습니다.</strong> 움직이는 동안 1분에 한 번쯤, 한 번에 500개까지이며 나머지는 <code>stop()</code> 때 옵니다.
-                      보내지 못한 지점은 다음 것과 함께 다시 옵니다.
+                      <strong>
+                        <code>positions</code>가 새 지점을 받습니다.
+                      </strong>{" "}
+                      움직이는 동안 1분에 한 번쯤, 한 번에 500개까지이며 나머지는 <code>stop()</code> 때 옵니다. 보내지
+                      못한 지점은 다음 것과 함께 다시 옵니다.
                     </span>
                   ),
                 })}
@@ -703,13 +710,14 @@ await track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The user sees it all the time:</strong> the location mark on an iPhone, a notification with your title on Android. "While in use" is
-                      permission enough.
+                      <strong>The user sees it all the time:</strong> the location mark on an iPhone, a notification
+                      with your title on Android. "While in use" is permission enough.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>기록 중임이 늘 보입니다.</strong> iPhone은 위치 표시, Android는 적은 제목의 알림을 띄웁니다. 권한은 "앱을 사용하는 동안"이면 충분합니다.
+                      <strong>기록 중임이 늘 보입니다.</strong> iPhone은 위치 표시, Android는 적은 제목의 알림을
+                      띄웁니다. 권한은 "앱을 사용하는 동안"이면 충분합니다.
                     </span>
                   ),
                 })}
@@ -718,14 +726,14 @@ await track.stop();`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Swiping the app away ends the track on an iPhone</strong> and not on Android. When the app starts again,{" "}
-                      <code>getState()</code> tells whether it still records.
+                      <strong>Swiping the app away ends the track on an iPhone</strong> and not on Android. When the app
+                      starts again, <code>getState()</code> tells whether it still records.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>앱을 밀어서 끄면 iPhone에서는 기록이 끝나고</strong> Android에서는 이어집니다. 앱을 다시 켜면 <code>getState()</code>로 아직 기록 중인지
-                      확인합니다.
+                      <strong>앱을 밀어서 끄면 iPhone에서는 기록이 끝나고</strong> Android에서는 이어집니다. 앱을 다시
+                      켜면 <code>getState()</code>로 아직 기록 중인지 확인합니다.
                     </span>
                   ),
                 })}
