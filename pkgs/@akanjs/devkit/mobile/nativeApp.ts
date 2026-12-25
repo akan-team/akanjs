@@ -18,11 +18,11 @@ import {
 import { NativeApi, type NativeBuildApiModule } from "./nativeApi";
 import { NativeAppLine, type NativeAppLineRead } from "./nativeAppLine";
 import { NativeConfig } from "./nativeConfig";
+import { NativeDistribution } from "./nativeDistribution";
 import { NativePluginFolders } from "./nativePluginFolders";
 import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
-import { ServerBundleSecrets } from "./serverBundleSecrets";
 import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
 import { WebOnlyFiles } from "./webOnlyFiles";
 
@@ -255,13 +255,12 @@ export class NativeApp {
     await this.assembleWeb(platform);
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare(platform, server, arch);
-    const distribution = await this.#distribution(
-      api,
+    const distribution = await NativeDistribution.of(this.app, api, {
       platform,
       profile,
-      { sign, notarize, pkg: packageAs === "pkg" },
+      request: { sign, notarize, pkg: packageAs === "pkg" },
       server,
-    );
+    });
     const calls = await this.server(server);
     return await this.#recorded(
       this.outDir(platform),
@@ -423,7 +422,7 @@ export class NativeApp {
     await this.assembleWeb(platform);
     const { api, config } = await this.prepare(platform, server, arch);
     //? The updater keeps the installed app's signature, so a release is signed as the downloaded app was.
-    const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
+    const distribution = await NativeDistribution.of(this.app, api, { platform, request: { sign, notarize }, server });
     const calls = await this.server(server);
     const published = await api.publishUpdate({
       ...this.#task(platform, config, { env: NativeServerUrl.runtimeEnv(calls) }),
@@ -521,7 +520,7 @@ export class NativeApp {
     this.#assertUpdates();
     await this.assembleWeb(platform);
     const { api, config } = await this.prepare(platform, server, arch);
-    const distribution = await this.#distribution(api, platform, "release", { sign, notarize }, server);
+    const distribution = await NativeDistribution.of(this.app, api, { platform, request: { sign, notarize }, server });
     const packed = await api.packAppUpdate({
       ...this.#task(platform, config, { env: await this.#runtimeEnv(server) }),
       platform,
@@ -568,37 +567,6 @@ export class NativeApp {
     };
     await UpdatePackFolder.write(pack);
     return { ...packed, pack };
-  }
-
-  //* Only what the command asked for is signed or uploaded. A release's server is searched for the workspace's secret
-  //* values first, signed or not: an unsigned app is handed out too, and an update is published to every install. The
-  //* one line naming the identity and the service comes right before the build.
-  async #distribution(
-    api: NativeBuildApiModule,
-    platform: NativePlatform,
-    profile: "debug" | "release",
-    request: { sign: boolean; notarize: boolean; pkg?: boolean },
-    server: DesktopServerBundle | undefined,
-  ) {
-    const distribution = api.requestedDistribution(platform, profile, request);
-    if (server && profile === "release") await this.#assertServerClean(server);
-    if (!distribution.notice) {
-      if (distribution.unused.length && (platform === "macos" || platform === "windows"))
-        this.app.logger.info(`${distribution.unused.join(", ")} set: this build is not signed without --sign.`);
-      return distribution;
-    }
-    this.app.logger.warn(distribution.notice);
-    return distribution;
-  }
-
-  async #assertServerClean(server: DesktopServerBundle) {
-    const unread = await new ServerBundleSecrets(this.app.workspace.workspaceRoot, this.app.cwdPath).assertClean(
-      server.dir,
-    );
-    if (unread.length)
-      throw new Error(
-        `The server this app carries was not searched for the secret values of ${unread.join(", ")}, which could not be evaluated with no app env set, so the release stops here.`,
-      );
   }
 
   /**
