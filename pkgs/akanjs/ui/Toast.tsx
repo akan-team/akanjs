@@ -68,7 +68,7 @@ export const DefaultToastItem = ({ className, message, onClose, onClosed }: Toas
         <span className="min-w-0 flex-1 self-center text-sm leading-snug break-words">{message.content}</span>
         <button
           aria-label={l("base.close")}
-          className="-mr-1 shrink-0 self-center rounded-full p-1 text-foreground/60 transition-colors hover:text-foreground/70"
+          className="-me-1 shrink-0 self-center rounded-full p-1 text-foreground/60 transition-colors hover:text-foreground/70"
           onClick={onClose}
           type="button"
         >

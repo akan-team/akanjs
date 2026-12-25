@@ -225,7 +225,7 @@ const SSRWrapper = ({
             id="topLeftActionContainer"
             className={cn(
               frameSlotContainerClassNames.topLeftAction,
-              layoutStyle === "mobile" && "left-[max(0px,calc(50%_-_300px))]",
+              layoutStyle === "mobile" && "inset-s-[max(0px,calc(50%_-_300px))]",
             )}
             style={frameSlotStyles.topLeftAction}
           >

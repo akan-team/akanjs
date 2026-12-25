@@ -158,7 +158,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
               <div
                 {...overlayLayerProps}
                 ref={setRoot}
-                className="fixed top-0 left-0"
+                className="fixed inset-s-0 top-0"
                 style={{ zIndex: overlayZ.modal, visibility: isCurrentPage ? undefined : "hidden" }}
               >
                 <animated.div
@@ -179,7 +179,7 @@ export const BottomSheet = /* @__PURE__ */ forwardRef<BottomSheetRef, BottomShee
                   tabIndex={-1}
                   onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => keepTabInside(event, ref.current)}
                   className={cn(
-                    "fixed bottom-0 left-0 flex w-full flex-col bg-card text-card-foreground outline-none",
+                    "fixed inset-s-0 bottom-0 flex w-full flex-col bg-card text-card-foreground outline-none",
                     type === "half" && "h-[90dvh] rounded-t-box border-t border-border shadow-2xl",
                     type === "full" &&
                       "h-[100dvh] pt-[max(var(--akan-top-safe-area,0px),env(safe-area-inset-top,0px))]",
