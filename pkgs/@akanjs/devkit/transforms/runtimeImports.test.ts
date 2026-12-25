@@ -1,12 +1,14 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { realpath } from "node:fs/promises";
+import { mkdir, realpath, symlink } from "node:fs/promises";
 import path from "node:path";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import { ClientEntriesBundler } from "../frontendBuild/clientEntriesBundler";
 import { CsrBundle } from "../frontendBuild/csrBundle";
 import { PagesBundleBuilder } from "../frontendBuild/pagesBundleBuilder";
+import { RscImportGraph } from "../frontendBuild/rscImportGraph";
 import { WorkerChunks } from "../frontendBuild/workerChunks";
 import { createTempApp, tempDirs, tempRoots, writeText } from "../test/testHelpers";
+import { createBarrelImportsPlugin } from "./barrelImportsPlugin";
 import { RuntimeImports } from "./runtimeImports";
 
 const makeTempRoot = tempDirs("akan-runtime-imports-");
@@ -14,6 +16,7 @@ const track = tempRoots();
 
 const marked = [
   'Object.defineProperty(exports, "__esModule", { value: true });',
+  "globalThis.loads = (globalThis.loads ?? 0) + 1;",
   'exports.default = function Thing() { return "thing"; };',
   'exports.other = "other";',
   "",
@@ -26,15 +29,40 @@ const packages: Record<string, Record<string, string>> = {
   value: { "index.js": 'module.exports = function value() {};\nmodule.exports.other = "other";\n' },
   forwards: { "index.js": forward, "cjs/x.js": 'exports.other = "other";\n' },
   "forwards-default": { "index.js": forward, "cjs/x.js": marked },
+  "forwards-es": {
+    "index.js": 'module.exports = process.env.X\n  ? require("./x.mjs")\n  : require("./x.mjs");\n',
+    "x.mjs": 'export default () => "thing";\nexport const other = "other";\n',
+  },
+  loose: { "index.js": 'exports.__esModule = true;\nexports.default = () => "thing";\nexports.other = "other";\n' },
+  itself: {
+    "index.js":
+      'const f = () => "thing";\nmodule.exports = f;\nf.default = f;\nf.__esModule = true;\nf.other = "other";\n',
+  },
+  "typed-module": { "index.cjs": marked, "package.json": '{ "main": "index.cjs", "type": "module" }' },
+  "typed-inside": {
+    "cjs/index.js": marked,
+    "cjs/package.json": '{ "type": "commonjs" }',
+    "package.json": '{ "main": "cjs/index.js", "type": "module" }',
+  },
+  "es-module": { "index.mjs": 'export default () => "thing";\nexport const other = "__esModule";\n' },
 };
 const names = Object.keys(packages);
-const kindOf = `const kindOf = (value: unknown) => (typeof value === "string" ? value : typeof value);\n`;
+//? A bundle's namespace of a function lists the function's own names as well, where Bun's runtime may not.
+const kindOf = `const unlisted = ["__esModule", "length", "name", "prototype"];
+const kindOf = (value: unknown) =>
+  typeof value === "object" && value
+    ? Object.keys(value).filter((key) => !unlisted.includes(key)).sort().join()
+    : typeof value;
+`;
 const taking = `${names
   .map(
     (name, index) => `import whole${index} from "${name}";
 import both${index}, { other as other${index} } from "${name}";
 import * as all${index} from "${name}";
-import { default as named${index} } from "${name}";
+import {
+  // it's the "default" of this one
+  default as named${index},
+} from "${name}";
 `,
   )
   .join("")}import * as again from "./again";
@@ -42,20 +70,20 @@ ${kindOf}export const taken = async () => [
 ${names
   .map(
     (name, index) =>
-      `  ["${name}", whole${index}, both${index}, other${index}, all${index}.default, named${index}, again.again${index}, (await import("${name}")).default].map(kindOf),`,
+      `  ["${name}", ...[whole${index}, both${index}, other${index}, all${index}, all${index}.default, named${index}, again.again${index}, (await import("${name}")).default].map(kindOf)],`,
   )
   .join("\n")}
 ];
 `;
 
-const workspace = async () => {
+const workspace = async (more: Record<string, string> = {}) => {
   const root = await realpath(await makeTempRoot());
   const at = (file: string) => path.join(root, file);
   const again = names.map((name, index) => `export { default as again${index} } from "${name}";\n`).join("");
   const files: Record<string, string> = {
     ...Object.fromEntries(
       Object.entries(packages).flatMap(([name, held]) => [
-        [`node_modules/${name}/package.json`, `{ "name": "${name}", "main": "index.js" }`],
+        [`node_modules/${name}/package.json`, `{ "main": "${Object.keys(held)[0]}" }`],
         ...Object.entries(held).map(([file, source]) => [`node_modules/${name}/${file}`, source]),
       ]),
     ),
@@ -67,12 +95,19 @@ const workspace = async () => {
     "libs/kit/ui/index.ts": taking,
     "apps/demo/entry.ts": `import { taken as near } from "./ui/Near";
 import { taken as far } from "../../libs/kit/ui";
-import own from "with-default";
-console.info(JSON.stringify([typeof own, await near(), await far()]));
+const loads = () => (globalThis as { loads?: number }).loads;
+console.info(JSON.stringify([await near(), await far(), loads()]));
 `,
+    ...more,
   };
   await Promise.all(Object.entries(files).map(([file, source]) => writeText(at(file), source)));
-  return { root, entry: at("apps/demo/entry.ts") };
+  const plugin = () => RuntimeImports.plugin({ workspaceRoot: root });
+  const built = async (file: string, options: Partial<Bun.BuildConfig> = {}) => {
+    const outdir = at(`out-${Bun.randomUUIDv7()}`);
+    const { outputs } = await Bun.build({ outdir, plugins: [plugin()], ...options, entrypoints: [at(file)] });
+    return outputs.find(({ kind }) => kind === "entry-point")?.path ?? "";
+  };
+  return { root, at, plugin, built };
 };
 
 const printed = (file: string) => {
@@ -88,82 +123,153 @@ describe("RuntimeImports", () => {
   ] as const)(
     "a file bundled for %s (split: %p) takes of every shape of package what it takes where Bun runs it",
     async (target, splitting) => {
-      const { root, entry } = await workspace();
-      const bundled = async (plugins: Bun.BunPlugin[]) => {
-        const outdir = path.join(root, `out-${plugins.length}`);
-        const { outputs } = await Bun.build({ entrypoints: [entry], outdir, target, splitting, plugins });
-        return printed(outputs.find(({ kind }) => kind === "entry-point")?.path ?? "");
-      };
-      const run = printed(entry);
+      const { at, built } = await workspace();
+      const run = printed(at("apps/demo/entry.ts"));
 
-      expect(JSON.parse(run)[1]).toEqual([
-        ["with-default", "function", "function", "other", "function", "function", "function", "function"],
-        ["no-default", "object", "object", "other", "object", "object", "object", "object"],
-        ["value", "function", "function", "other", "function", "function", "function", "function"],
-        ["forwards", "object", "object", "other", "object", "object", "object", "object"],
-        ["forwards-default", "function", "function", "other", "function", "function", "function", "function"],
+      expect(JSON.parse(run)[0]).toEqual([
+        ["with-default", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        ["no-default", "other", "other", "string", "default,other", ...Array(4).fill("other")],
+        ["value", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        ["forwards", "other", "other", "string", "default,other", ...Array(4).fill("other")],
+        ["forwards-default", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        ["forwards-es", "default,other", "default,other", "string", "default,other", ...Array(4).fill("default,other")],
+        ["loose", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        ["itself", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        [
+          "typed-module",
+          "default,other",
+          "default,other",
+          "string",
+          "default,other",
+          ...Array(4).fill("default,other"),
+        ],
+        ["typed-inside", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        ["es-module", "function", "function", "string", "default,other", ...Array(4).fill("function")],
       ]);
-      expect(await bundled([])).not.toBe(run);
-      expect(await bundled([RuntimeImports.plugin()])).toBe(run);
+      expect(JSON.parse(run)[2]).toBe(5);
+      expect(printed(await built("apps/demo/entry.ts", { target, splitting, plugins: [] }))).not.toBe(run);
+      expect(printed(await built("apps/demo/entry.ts", { target, splitting }))).toBe(run);
     },
   );
 
-  test("a file importing no package whole is bundled as before, and one free of side effects is still dropped", async () => {
-    const { root } = await workspace();
-    const at = (file: string) => path.join(root, "apps/demo", file);
+  test("a package's own files keep the meaning they had, in a folder named like the workspace's or linked from another", async () => {
+    const takes = 'import thing from "with-default";\nexport const taken = typeof thing;\n';
+    const manifest = (name: string) => `{ "name": "${name}", "type": "module", "main": "index.js" }`;
+    const other = await realpath(await makeTempRoot());
+    const { at, built } = await workspace({
+      "node_modules/inner/package.json": manifest("inner"),
+      "node_modules/inner/index.js": 'export { taken } from "./libs/core/index.js";\n',
+      "node_modules/inner/libs/core/index.js": takes,
+      "apps/demo/packages.ts": `import { taken as inner } from "inner";
+import { taken as linked } from "linked";
+import own from "with-default";
+console.info(inner, linked, typeof own);
+`,
+    });
     await Promise.all([
-      writeText(at("package.json"), '{ "name": "demo", "type": "module", "sideEffects": false }'),
-      writeText(at("ui/barrel.ts"), 'export { used } from "./used";\nexport { unused } from "./unused";\n'),
-      writeText(at("ui/used.ts"), 'import thing from "with-default";\nexport const used = thing;\n'),
-      writeText(
-        at("ui/unused.ts"),
-        'import thing from "value";\nglobalThis.leftOut = thing;\nexport const unused = 1;\n',
-      ),
-      writeText(at("ui/named.ts"), 'import { other } from "with-default";\nexport const named = other;\n'),
-      writeText(at("named.ts"), 'import { named } from "./ui/named";\nconsole.info(named);\n'),
-      writeText(at("page.ts"), 'import { used } from "./ui/barrel";\nconsole.info(used());\n'),
+      writeText(path.join(other, "apps/linked/package.json"), manifest("linked")),
+      writeText(path.join(other, "apps/linked/index.js"), 'export { taken } from "./src/taken.js";\n'),
+      writeText(path.join(other, "apps/linked/src/taken.js"), takes),
+      mkdir(path.join(other, "node_modules")),
     ]);
+    await symlink(at("node_modules/with-default"), path.join(other, "node_modules/with-default"));
+    await symlink(path.join(other, "apps/linked"), at("node_modules/linked"));
+
+    expect(printed(await built("apps/demo/packages.ts", { target: "bun" }))).toBe("object object function");
+  });
+
+  test("a file keeps its tsconfig.json: a decorator is called as it is where Bun runs the file", async () => {
+    const { at, built } = await workspace({
+      "tsconfig.json": '{ "compilerOptions": { "experimentalDecorators": true } }',
+      "apps/demo/held.ts": `import thing from "with-default";
+const mark = (...args: unknown[]) => console.info(typeof thing, args.length, typeof args[1]);
+export class Held { @mark run() {} }
+`,
+    });
+
+    expect(printed(at("apps/demo/held.ts"))).toBe("function 3 string");
+    expect(printed(await built("apps/demo/held.ts"))).toBe("function 3 string");
+  });
+
+  test("a package whose default an object holds is that default in a page naming the member", async () => {
+    const paths = { "@apps/*": ["./apps/*"] };
+    const { root, at, plugin } = await workspace({
+      "tsconfig.json": JSON.stringify({ compilerOptions: { paths } }),
+      "apps/demo/ui/index.ts": 'export { Kit } from "./Kit";\n',
+      "apps/demo/ui/Kit.ts": `import * as all from "with-default";
+import Thing from "with-default";
+import { Unnamed } from "./Unnamed";
+export const Kit = { Thing, all, Unnamed };
+`,
+      "apps/demo/ui/Unnamed.ts": 'console.info("the whole object");\nexport const Unnamed = 1;\n',
+      "apps/demo/page.ts": `import { Kit } from "@apps/demo/ui";
+const { Thing, all } = Kit;
+console.info(typeof Thing, typeof all.default);
+`,
+    });
+    const app = {
+      workspace: { workspaceRoot: root },
+      getConfig: async () => ({ barrelImports: ["@apps/demo/ui"] }),
+      getTsConfig: async () => ({ compilerOptions: { paths } }),
+    };
+    const barrels = await createBarrelImportsPlugin(app as never);
+    const { outputs } = await Bun.build({
+      entrypoints: [at("apps/demo/page.ts")],
+      outdir: at("out"),
+      plugins: [plugin(), barrels],
+    });
+
+    expect(printed(outputs[0].path)).toBe("function function");
+  });
+
+  test("a bundle without such a package stays as it was, and one free of side effects is still dropped", async () => {
+    const { at, plugin } = await workspace({
+      "node_modules/pure/package.json": '{ "name": "pure", "sideEffects": false }',
+      "node_modules/pure/index.js": marked,
+      "apps/demo/ui/pure.ts": 'export { default as pure } from "pure";\nexport const used = "page";\n',
+      "apps/demo/pure.ts": 'import { used } from "./ui/pure";\nconsole.info(used);\n',
+      "apps/demo/value.ts": 'import value from "value";\nimport es from "es-module";\nconsole.info(value, es);\n',
+      "apps/demo/text.ts": 'import text from "with-default/index.js" with { type: "text" };\nconsole.info(text);\n',
+    });
     const textOf = async (file: string, plugins: Bun.BunPlugin[]) =>
       await (await Bun.build({ entrypoints: [at(file)], plugins })).outputs[0].text();
 
-    expect(await textOf("named.ts", [RuntimeImports.plugin()])).toBe(await textOf("named.ts", []));
-    expect(await textOf("page.ts", [RuntimeImports.plugin()])).not.toContain("leftOut");
+    for (const file of ["apps/demo/value.ts", "apps/demo/text.ts"])
+      expect(await textOf(file, [plugin()])).toBe(await textOf(file, []));
+    expect(await textOf("apps/demo/pure.ts", [plugin()])).not.toContain("loads");
   });
 
-  test.each([
-    'import X from "pkg";',
-    'import X, { y } from "@scope/pkg/sub";',
-    'import X, * as all from "pkg";',
-    'import * as all from "pkg";',
-    'import {\n  y,\n  default as X,\n} from "pkg";',
-    'export { default } from "pkg";',
-    'export { default as X } from "pkg";',
-    'export * as all from "pkg";',
-    'const load = () => import("pkg");',
-    'const load = () => import(/* late */ "pkg");',
-    'import type from "pkg";',
-    'import { a } from "./a"\nimport X from "pkg"',
-    'export type A = { b: 1 }\nimport X from "pkg"',
-  ])("%j may mean two things", (source) => {
-    expect(RuntimeImports.takesPackageWhole(source)).toBe(true);
+  test("the same files give the same bundle from two folders", async () => {
+    const [text, other] = await Promise.all(
+      [workspace(), workspace()].map(async (made) => {
+        const { at, plugin } = await made;
+        const { outputs } = await Bun.build({
+          entrypoints: [at("apps/demo/entry.ts")],
+          minify: true,
+          plugins: [plugin()],
+        });
+        return await outputs[0].text();
+      }),
+    );
+
+    expect(text).toBe(other);
   });
 
-  test.each([
-    'import { y } from "pkg";',
-    'import type X from "pkg";',
-    'import type { default as X } from "./x";',
-    'import "pkg";',
-    'import X from "./x";',
-    'import X from "../x";',
-    'import X from "@libs/kit/ui";',
-    'import X from "@apps/demo/ui";',
-    'import * as all from "akanjs/ui";',
-    'import fs from "node:fs";',
-    'import * as sqlite from "bun:sqlite";',
-    'const load = () => import("./x");',
-    "const load = (name: string) => import(name);",
-  ])("%j means one", (source) => {
-    expect(RuntimeImports.takesPackageWhole(source)).toBe(false);
+  test("a chain of imports names the package's file, and not the module made beside it", async () => {
+    const { root, at, plugin } = await workspace({
+      "apps/demo/page.ts": 'import thing from "with-default";\nconsole.info(thing);\n',
+    });
+    const { metafile } = await Bun.build({
+      entrypoints: [at("apps/demo/page.ts")],
+      metafile: true,
+      plugins: [plugin()],
+    });
+    if (!metafile) throw new Error("the build gave no metafile");
+    const target = Object.keys(metafile.inputs).find((input) => input.endsWith("with-default/index.js")) ?? "";
+    const graph = new RscImportGraph(metafile, root);
+
+    expect(graph.chain(target).some(({ input }) => RuntimeImports.isStandIn(input))).toBe(true);
+    expect(graph.lines(graph.chain(target))).toEqual(["  apps/demo/page.ts", "  → node_modules/with-default/index.js"]);
   });
 
   test("every bundle of an app's files goes through it", async () => {
@@ -176,7 +282,14 @@ describe("RuntimeImports", () => {
       return { success: false, outputs: [], logs: [] } as unknown as Bun.BuildOutput;
     });
     const target = BuildTarget.production(app);
-    const worker = { outdir: root, define: {}, development: false, conditions: [], minify: true };
+    const worker = {
+      workspaceRoot: root,
+      outdir: root,
+      define: {},
+      development: false,
+      conditions: [],
+      minify: true,
+    };
     try {
       await Promise.allSettled([
         new PagesBundleBuilder(app, target, [{ key: "./_index.tsx", moduleAbsPath: page }]).build(),

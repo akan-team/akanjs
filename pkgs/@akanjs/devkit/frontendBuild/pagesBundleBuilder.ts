@@ -78,7 +78,7 @@ export class PagesBundleBuilder {
         //? First: the use-client plugins below load every module, and an env file must be swapped before they do.
         ...(this.#serverEnv ? [this.#serverEnv] : []),
         DateLocales.plugin(),
-        RuntimeImports.plugin(),
+        RuntimeImports.plugin(this.#target),
         PagesBundleBuilder.createPagesEntryPlugin(entrySource),
         PagesBundleBuilder.createCssStubPlugin(),
         ServerFetchRewrites.plugin(),

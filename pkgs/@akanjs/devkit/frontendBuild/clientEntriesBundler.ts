@@ -108,7 +108,7 @@ export class ClientEntriesBundler {
         allowsFastRefresh(define),
       plugins: [
         DateLocales.plugin(),
-        RuntimeImports.plugin(),
+        RuntimeImports.plugin(this.#buildTarget),
         ...this.#plugins,
         ...(this.#external.length > 0 ||
         this.#externalSubpaths.length > 0 ||
@@ -242,6 +242,7 @@ export class ClientEntriesBundler {
       entries,
       (entryPoint) => this.#absFromEntryPoint(entryPoint),
       {
+        workspaceRoot: this.#buildTarget.workspaceRoot,
         outdir: this.#builtDir,
         define: this.#buildTarget.define("ssr"),
         development: this.#buildTarget.development,

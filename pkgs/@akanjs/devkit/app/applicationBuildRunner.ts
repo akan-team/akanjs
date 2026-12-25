@@ -570,7 +570,7 @@ export class ApplicationBuildRunner {
         "process.env.NODE_ENV": JSON.stringify("production"),
         [`process.env.${EnvProfile.carriedKey}`]: JSON.stringify(EnvProfile.format(this.#envProfiles)),
       },
-      plugins: [DateLocales.plugin(i18n.locales), RuntimeImports.plugin()],
+      plugins: [DateLocales.plugin(i18n.locales), RuntimeImports.plugin(this.#app.workspace)],
     } satisfies Omit<Bun.BuildConfig, "entrypoints">;
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {

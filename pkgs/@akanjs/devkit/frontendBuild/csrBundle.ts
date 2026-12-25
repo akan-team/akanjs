@@ -25,7 +25,7 @@ export class CsrBundle {
       // A raw `.css` in the route graph is Tailwind source; the base artifact's compiled sheet is the only stylesheet.
       plugins: [
         DateLocales.plugin(),
-        RuntimeImports.plugin(),
+        RuntimeImports.plugin(target),
         PagesBundleBuilder.createCssStubPlugin(),
         createBrowserDirnamePlugin(),
         SideEffectImportOrder.plugin(),

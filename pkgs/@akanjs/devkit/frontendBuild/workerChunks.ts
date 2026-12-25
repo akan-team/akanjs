@@ -4,6 +4,7 @@ import { RuntimeImports } from "../transforms/runtimeImports";
 import { CLIENT_BUNDLE_NAMING, type MetafileOutput } from "./clientBuildTypes";
 
 export interface WorkerChunkBuild {
+  workspaceRoot: string;
   outdir: string;
   define: Record<string, string>;
   development: boolean;
@@ -52,7 +53,7 @@ export class WorkerChunks {
       define: build.define,
       development: build.development,
       conditions: build.conditions,
-      plugins: [RuntimeImports.plugin()],
+      plugins: [RuntimeImports.plugin(build)],
       //? Beside the chunk it replaces, so a URL it builds from its own reads the same assets.
       naming: { entry: `${directory ? `${directory}/` : ""}[hash]-worker.[ext]`, asset: CLIENT_BUNDLE_NAMING.asset },
     });

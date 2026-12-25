@@ -873,7 +873,7 @@ console.info(new SampleService().name);
     }
   });
 
-  test("a server file takes a CommonJS package's default as it does where Bun runs the file", async () => {
+  test("a server file takes a CommonJS package's default, and calls its decorators, as where Bun runs the file", async () => {
     const { root, workspace } = await createTempApp("portal");
     const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;
     const shellEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
@@ -885,7 +885,16 @@ console.info(new SampleService().name);
         'Object.defineProperty(exports, "__esModule", { value: true });\nexports.default = () => "hello";\n',
       ),
       Bun.write(at("apps/portal/package.json"), '{ "name": "portal", "version": "1.0.0", "type": "module" }\n'),
-      Bun.write(at("apps/portal/srvkit/greet.ts"), 'import greet from "greeter";\nexport const said = greet();\n'),
+      Bun.write(at("apps/portal/tsconfig.json"), '{ "compilerOptions": { "experimentalDecorators": true } }\n'),
+      Bun.write(
+        at("apps/portal/srvkit/greet.ts"),
+        `import greet from "greeter";
+const seen: unknown[] = [];
+const mark = (...args: unknown[]) => void seen.push(args.length, args[1]);
+export class Held { @mark run() {} }
+export const said = [greet(), ...seen].join(" ");
+`,
+      ),
       Bun.write(at("apps/portal/server.ts"), 'import { said } from "./srvkit/greet";\nconsole.info(said);\n'),
       Bun.write(at("apps/portal/main.ts"), ""),
     ]);
@@ -902,7 +911,7 @@ console.info(new SampleService().name);
       const proc = Bun.spawnSync([process.execPath, path.join(app.dist.cwdPath, "server.js")]);
 
       expect(proc.stderr.toString()).toBe("");
-      expect(proc.stdout.toString()).toBe("hello\n");
+      expect(proc.stdout.toString()).toBe("hello 3 run\n");
     } finally {
       bundle.mockRestore();
       for (const key of keys) {
