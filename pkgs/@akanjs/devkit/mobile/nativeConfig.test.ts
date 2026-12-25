@@ -180,7 +180,7 @@ describe("NativeConfig.build", () => {
     expect(plain.native).toBeUndefined();
     expect(plain.android?.autoplay).toBeUndefined();
     expect(() => build({ background: ["sound" as "audio"] })).toThrow(
-      `Native target 'default': native.background holds "sound"; it takes audio, transfers.`,
+      `Native target 'default': native.background holds "sound"; it takes audio, location, places, recording, schedule, transfers.`,
     );
   });
 
@@ -211,6 +211,100 @@ describe("NativeConfig.build", () => {
     expect(
       allowed("connect-src 'self' wss://a.test https://a.test:8443 *.b.test https://c.test/files/ https://c.test/one"),
     ).toEqual(["https://a.test:8443", "https://*.b.test", "https://c.test/files/*", "https://c.test/one"]);
+  });
+
+  test("an app with a background.ts ships its page's plugin, and hears of a handler nothing calls", () => {
+    const build = (target: Partial<AkanNativeTarget>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions: [], deepLinks: undefined, ...target },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+        backgroundHandlers: ["push", "transfer"],
+      });
+    const all = build({ permissions: ["push"], background: ["transfers"] });
+    expect(all.config.plugins).toEqual([...BASE_PLUGINS, "push", "http", "filesystem", "transfers", "background"]);
+    expect(all.warnings).toEqual([]);
+    expect(build({}).warnings).toEqual([
+      'background.ts has a `push` handler, which nothing calls without `native.permissions: ["push"]`',
+      'background.ts has a `transfer` handler, which nothing calls without `native.background: ["transfers"]`',
+    ]);
+  });
+
+  test('background "schedule" brings the clock, and a desktop app may outlive its last window', () => {
+    const { config, warnings } = NativeConfig.build({
+      appPath: "/repo/apps/minimal",
+      target: {
+        ...minimalTarget,
+        permissions: [],
+        deepLinks: undefined,
+        background: ["schedule"],
+        desktop: { quitOnLastWindowClosed: false },
+      },
+      webDir: "/web",
+      contributions: [],
+      locales: ["en"],
+      platform: "macos",
+      backgroundHandlers: ["schedule"],
+    });
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "background", "schedule"]);
+    expect(config.desktop?.quitOnLastWindowClosed).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+
+  test('background "location" stands on the permission the page asks for', () => {
+    const build = (permissions: AkanNativeTarget["permissions"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background: ["location"] },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    expect(build(["location"]).config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "track"]);
+    expect(() => build([])).toThrow('native.background "location" needs native.permissions: ["location"]');
+  });
+
+  test('background "recording" brings the audio mode, and the microphone is asked for by name', () => {
+    const build = (permissions: AkanNativeTarget["permissions"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, permissions, deepLinks: undefined, background: ["audio", "recording"] },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    const { config } = build(["microphone"]);
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "media-session", "recording"]);
+    expect(config.native?.ios?.infoPlist).toMatchObject({ UIBackgroundModes: ["audio"] });
+    expect(() => build([])).toThrow('native.background "recording" needs native.permissions: ["microphone"]');
+  });
+
+  test('background "places" wants the app\'s own words for "always"', () => {
+    const NSLocationAlwaysAndWhenInUseUsageDescription = "Tells you about your order at the shop.";
+    const build = (infoPlist: Record<string, string>) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: {
+          ...minimalTarget,
+          permissions: ["location"],
+          deepLinks: undefined,
+          background: ["places"],
+          ios: { infoPlist },
+        },
+        webDir: "/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "ios",
+      });
+    expect(() => build({})).toThrow("native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription");
+    const { config } = build({ NSLocationAlwaysAndWhenInUseUsageDescription });
+    expect(config.plugins).toEqual([...BASE_PLUGINS, "geolocation", "background", "places"]);
+    expect(config.native?.ios?.infoPlist).toMatchObject({ NSLocationAlwaysAndWhenInUseUsageDescription });
   });
 
   test("a release names what the stores ask of its background work, on the phones alone", () => {

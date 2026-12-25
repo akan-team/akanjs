@@ -18,6 +18,7 @@ export function createDesktopTransfers(options: Partial<DesktopTransfersOptions>
         dirsFor: baseDirs,
         send: globalThis.fetch,
         retryAfter: 1000,
+        pageStarts: 5000,
         ...options,
       });
       transfers.open();

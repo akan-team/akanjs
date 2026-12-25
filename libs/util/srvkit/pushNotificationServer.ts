@@ -3,7 +3,7 @@ import { adapt } from "akanjs/service";
 import type { ModulesOptions } from "../lib/option";
 import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
 import { FcmClient } from "./fcmClient";
-import type { FcmSender, FcmSendResponse } from "./fcmSender.helper";
+import type { FcmPayload, FcmSender, FcmSendResponse } from "./fcmSender.helper";
 import { PreviewMode } from "./previewMode";
 import type {
   MessageOptions,
@@ -11,10 +11,11 @@ import type {
   PushNotificationSender,
   PushSendResult,
   PushTarget,
+  SilentPush,
 } from "./pushNotificationServer.type";
 import { SignalTestHarness } from "./signalTestHarness";
 
-export type { PushNotificationMessage, PushNotificationSender, PushTarget };
+export type { PushNotificationMessage, PushNotificationSender, PushTarget, SilentPush };
 
 // Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
@@ -197,6 +198,43 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    */
   async sendEach(targets: PushTarget[], fullMessage: PushNotificationMessage): Promise<PushSendResult> {
     const message = PushNotificationServer.clipped(fullMessage);
+    return await this.#sendAll(targets, {
+      fcm: () => PushNotificationServer.fcmPayloadOf(message, this),
+      apns: (client, token) => client.send(token, message),
+      tag: message.tag,
+    });
+  }
+
+  /**
+   * Wakes the apps on `targets` with `data` and shows nothing. Not for what has to arrive: a phone delivers it when it
+   * sees fit, a few times an hour at most, and an iPhone not at all once its user swiped the app away.
+   */
+  async sendSilent(targets: PushTarget[], push: SilentPush): Promise<PushSendResult> {
+    //? A browser shows a notice of its own for a push that brings none.
+    const phones = targets.filter(({ platform }) => platform !== "web");
+    return await this.#sendAll(phones, {
+      fcm: () => PushNotificationServer.silentFcmPayloadOf(push),
+      apns: (client, token) => client.sendSilent(token, push),
+      tag: push.tag,
+    });
+  }
+
+  static silentFcmPayloadOf({ data, tag, expireAt }: SilentPush): FcmPayload {
+    const ttl = expireAt && Math.max(1_000, expireAt.getTime() - Date.now());
+    return {
+      data,
+      android: { priority: "normal", ...(ttl ? { ttl } : {}), ...(tag ? { collapseKey: tag } : {}) },
+    };
+  }
+
+  async #sendAll(
+    targets: PushTarget[],
+    {
+      fcm,
+      apns,
+      tag,
+    }: { fcm: () => FcmPayload; apns: (client: ApnsClient, token: string) => Promise<ApnsResult>; tag?: string },
+  ): Promise<PushSendResult> {
     const result: PushSendResult = { successCount: 0, failureCount: 0, invalidTokens: [] };
     if (PreviewMode.isOn()) {
       if (targets.length) this.logger.info(`Push skipped in a preview: ${targets.length} devices.`);
@@ -208,10 +246,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
     const fcmTokens = targets.filter(({ provider }) => provider === "fcm").map(({ token }) => token);
     const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);
-    await Promise.all([
-      this.#sendFcm(fcmTokens, message, result),
-      this.#sendApns(apnsTokens, (client, token) => client.send(token, message), result),
-    ]);
+    await Promise.all([this.#sendFcm(fcmTokens, fcm, result, tag), this.#sendApns(apnsTokens, apns, result)]);
     if (targets.length)
       this.logger.info(
         `Pushed to ${result.successCount}/${targets.length} devices, ${result.invalidTokens.length} gone.`,
@@ -229,7 +264,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     return result;
   }
 
-  async #sendFcm(tokens: string[], message: PushNotificationMessage, result: PushSendResult) {
+  async #sendFcm(tokens: string[], payloadOf: () => FcmPayload, result: PushSendResult, tag?: string) {
     if (!tokens.length) return;
     const sender = this.#fcmSender;
     if (!sender) {
@@ -237,13 +272,13 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       this.logger.warn(`Skipped ${tokens.length} FCM tokens: pushNoti.firebase is not configured.`);
       return;
     }
-    const payload = PushNotificationServer.fcmPayloadOf(message, this);
+    const payload = payloadOf();
     const batches = Array.from({ length: Math.ceil(tokens.length / FcmClient.batchSize) }, (_, idx) =>
       tokens.slice(idx * FcmClient.batchSize, (idx + 1) * FcmClient.batchSize),
     );
     await Promise.all(
       batches.map(async (batch) => {
-        const responses = await this.#fcmClient.send(sender, batch, payload, message.tag);
+        const responses = await this.#fcmClient.send(sender, batch, payload, tag);
         const { goneTokens, failureCounts, reasons } = PushNotificationServer.classifyFcmBatch(batch, responses);
         const successNum = responses.filter(({ success }) => success).length;
         result.successCount += successNum;

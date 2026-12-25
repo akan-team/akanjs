@@ -1,0 +1,20 @@
+{
+  "id": "background",
+  "apiVersion": 1,
+  "methods": ["task", "done", "run"],
+  "events": [],
+  "windowless": true,
+  "codegen": true,
+  "web": null,
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "BackgroundPlugin"
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.background.BackgroundPlugin",
+    "launched": true,
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.background.BackgroundJobService\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" />"
+  }
+}

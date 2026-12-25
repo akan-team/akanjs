@@ -250,6 +250,14 @@ enum AkanNativeUpdates {
         }
     }
 
+    /// The folder of the bundle a page has confirmed, for the background page: never one on trial, which only a page on
+    /// the screen may confirm. nil: the app's own. Counts as no launch.
+    static func confirmedRoot() -> URL? {
+        guard let config else { return nil }
+        let state = readState()
+        return usable(state.current, config, revoked: state.revokedKeys) ? state.current.map { bundleDirectory($0.bundle) } : nil
+    }
+
     /// Picks the bundle for this launch (called once, before the web view loads) and returns its
     /// folder, or nil for the bundle inside the app.
     static func launch() -> URL? {

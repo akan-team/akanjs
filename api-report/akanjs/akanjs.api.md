@@ -108,6 +108,7 @@ export interface AkanNativeDeepLinks {
 export interface AkanNativeDesktopConfig {
     indexPath?: string;
     server?: AkanNativeDesktopServerConfig | boolean;
+    quitOnLastWindowClosed?: boolean;
     recovery?: "errorPage" | "reload";
     window?: {
         fullscreen?: boolean;
@@ -548,7 +549,7 @@ export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
 
-export type NativeBackground = "audio" | "transfers";
+export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 

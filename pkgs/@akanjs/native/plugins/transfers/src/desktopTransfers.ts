@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { checkObject, invalidArgs } from "../../../packages/core/src/args.ts";
 import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
+import { desktopBackgroundFor } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { createScopedPaths, type Dirs } from "../../filesystem/src/desktopPath.ts";
 import { checkScope } from "../../http/src/common.ts";
@@ -19,6 +20,8 @@ export interface DesktopTransfersOptions {
   send: typeof fetch;
   /** Before the second try; doubled with each one that brings nothing. */
   retryAfter: number;
+  /** How long a page that has just started has to listen before the background page is told instead. */
+  pageStarts: number;
 }
 
 export class DesktopTransfers {
@@ -27,6 +30,9 @@ export class DesktopTransfers {
   readonly #records: DesktopRecords;
   readonly #paths: ReturnType<typeof createScopedPaths>;
   readonly #running = new Map<string, AbortController>();
+  /** Ends the background page is working on. */
+  readonly #handed = new Set<string>();
+  #late: ReturnType<typeof setTimeout> | undefined;
 
   constructor(ctx: DesktopContext, options: DesktopTransfersOptions) {
     this.#ctx = ctx;
@@ -46,6 +52,7 @@ export class DesktopTransfers {
 
   /** The app quits: what is not done goes on at the next start. */
   close() {
+    clearTimeout(this.#late);
     for (const running of this.#running.values()) running.abort();
     this.#running.clear();
   }
@@ -101,11 +108,32 @@ export class DesktopTransfers {
     this.#finish(record, { result: "cancelled" });
   }
 
-  /** Hands every kept end to the pages that listen; what no page took stays. */
+  /** Hands every kept end to the pages that listen. What no page took goes to the background page, or stays. */
   tell(emit: (end: TransferEnd) => number[] | void = (end) => this.#ctx.emit("end", end)) {
-    for (const record of this.#records.all()) {
+    clearTimeout(this.#late);
+    for (const [record, end] of this.#ended()) if (emit(end)?.length) this.#records.forget(record);
+    if (this.#ended().length && desktopBackgroundFor("transfer"))
+      this.#late = setTimeout(() => this.#tellAway(), this.#options.pageStarts);
+  }
+
+  #ended() {
+    return this.#records.all().flatMap((record) => {
       const { id, kind, url, file, end } = record;
-      if (end && !isLost(record) && emit({ id, kind, url, file, ...end })?.length) this.#records.forget(record);
+      return end && !isLost(record) && !this.#handed.has(id)
+        ? [[record, { id, kind, url, file, ...end }] as const]
+        : [];
+    });
+  }
+
+  #tellAway() {
+    for (const [record, end] of this.#ended()) {
+      this.#handed.add(record.id);
+      void desktopBackgroundFor("transfer")
+        ?.run({ kind: "transfer", data: { ...end } })
+        .then((outcome) => {
+          this.#handed.delete(record.id);
+          if (outcome !== "failed") this.#records.forget(record);
+        });
     }
   }
 

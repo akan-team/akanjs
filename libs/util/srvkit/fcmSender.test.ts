@@ -157,6 +157,17 @@ describe("FcmSender", () => {
     );
   });
 
+  test("writes the very bytes firebase-admin 13.10.0 wrote for a silent push", async () => {
+    const { at, received } = await google();
+    const silent = PushNotificationServer.silentFcmPayloadOf({ data: { kind: "sync" }, tag: "sync" });
+    await new FcmSender(account, at).send(["phone"], { ...silent, android: { ...silent.android, ttl: 60_000 } });
+    expect(received[0]?.message).toEqual({
+      token: "phone",
+      android: { priority: "normal", ttl: "60s", collapse_key: "sync" },
+      data: { kind: "sync" },
+    });
+  });
+
   test("answers each phone in its place with the names firebase-admin gave", async () => {
     const answers: { [token: string]: Answer } = {
       gone: refusal(404, "NOT_FOUND", "UNREGISTERED"),

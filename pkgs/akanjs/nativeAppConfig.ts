@@ -2,7 +2,7 @@ import type { AkanNativeConfig } from "@akanjs/native/config";
 
 export type NativeEnv = "local" | "debug" | "develop" | "main";
 export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
-export type NativeBackground = "audio" | "transfers";
+export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -154,6 +154,11 @@ export interface AkanNativeDesktopConfig {
    */
   server?: boolean | AkanNativeDesktopServerConfig;
   /**
+   * `false`: closing the last window hides it and the app goes on, with its `schedule` and its server, until it quits.
+   * Give Windows and Linux a tray icon to bring it back with; on macOS a click on the Dock does. Default true.
+   */
+  quitOnLastWindowClosed?: boolean;
+  /**
    * `"reload"`: a window whose page's process ends (a crash, a hang) loads it again every time, waiting
    * longer after each end in a row, and the app relaunches when the webview's browser process ends — for an
    * app nobody attends. `"errorPage"` (default): one reload, then an error page, and a quit for the browser.
@@ -271,7 +276,11 @@ export interface AkanNativeSettings {
    * the sound of an `<audio>` plays on, with the controls of the lock screen that `navigator.mediaSession` fills in.
    * On Android it also lets media play without a tap first, as the next track of a list does (`android.autoplay`).
    * `"transfers"`: downloads and uploads of files with `transfers` (`akanjs/client/native/transfers`), from and to the
-   * servers the page itself may reach (`csp`).
+   * servers the page itself may reach (`csp`). `"schedule"`: the `schedule` handlers of `background.ts`.
+   * `"location"`: `track` (`akanjs/client/native/track`) records the way behind other apps; `permissions` names it too.
+   * `"places"`: `places` (`akanjs/client/native/places`) wakes the app where it was told to. It needs `permissions:
+   * ["location"]` and the app's own `ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`. `"recording"`: the
+   * microphone of `getUserMedia` stays open behind other apps; it needs `permissions: ["microphone"]`.
    */
   background?: NativeBackground[];
   /**

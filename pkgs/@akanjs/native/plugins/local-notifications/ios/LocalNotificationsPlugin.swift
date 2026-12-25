@@ -47,6 +47,7 @@ final class LocalNotificationsPlugin: NSObject, LocalNotificationsPluginSpec {
     init(context: AkanNativePluginContext) {
         events = LocalNotificationsEvents(context)
         super.init()
+        guard context.hasWindow else { return }
         AkanNativeNotifications.shared.register(Self.id, owner: context.owner, AkanNativeNotifications.Handler(
             claims: { Self.isOurs($0) },
             // Foreground delivery: show it like in the background and tell the page.

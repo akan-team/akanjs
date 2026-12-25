@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, watch, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, watch } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import type { DesktopOs } from "../../core/src/boot.ts";
 import type { AkanNativeConfig } from "./config.ts";
@@ -17,6 +17,7 @@ import { ENV_TYPES_FILE, writeEnvTypes } from "./lib/env.ts";
 import { type HmrContext, lanAddress, resolveDevEntry, startHmrServer } from "./lib/hmr.ts";
 import type { Device, DeviceSelector, Launched } from "./lib/launch.ts";
 import { dim, log } from "./lib/log.ts";
+import { writePages } from "./lib/payload.ts";
 import { type BuildContext, type IosSigning, prepare } from "./lib/prepare.ts";
 import { type Project, projectFromConfig } from "./lib/project.ts";
 import { iosTargets, selectDevice } from "./lib/select-device.ts";
@@ -281,7 +282,7 @@ function swapDesktopWeb(os: DesktopOs, artifact: string, next: BuildContext): vo
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
   cpSync(next.webDir, target, { recursive: true });
-  writeFileSync(join(target, "index.html"), next.html);
+  writePages(target, next.pages);
 }
 
 export async function liveSession(options: DevOptions, warnings: string[]): Promise<LiveDevSession> {

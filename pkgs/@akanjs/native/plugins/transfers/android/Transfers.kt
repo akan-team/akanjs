@@ -9,6 +9,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PersistableBundle
 import android.util.Log
+import com.akanjs.runtime.AkanNativeBackground
+import com.akanjs.runtime.AkanNativeBackgroundOutcome
+import com.akanjs.runtime.AkanNativeBackgroundWork
 import com.akanjs.runtime.AkanNativeScope
 import java.io.File
 import java.util.UUID
@@ -27,6 +30,8 @@ object Transfers {
     }
 
     const val ID = "id"
+    private const val KIND = "transfer"
+    private const val START = 5_000L
     private const val FIRST_JOB = 0x7A110000
     private const val FIRST_WAIT = 10_000L // the system takes no less
     /** Android lets an app have 100 jobs, 150 since version 12, and other plugins need some: so many for any network, and so many for Wi-Fi. */
@@ -157,11 +162,36 @@ object Transfers {
     /** Hands every kept end to a page that can be seen and listens. Main thread. */
     fun tell() {
         val page = page?.takeIf { it.visible } ?: return
-        for (record in ordered()) {
-            val end = record.end ?: continue
-            if (record.lost) continue
-            if (!page.end(end)) return
+        for (record in ended()) {
+            if (!page.end(record.end ?: continue)) return tellLater()
             forget(record)
+        }
+    }
+
+    private fun ended() = ordered().filter { it.end != null && !it.lost && it.id !in handed }
+
+    /** Ends the background page is working on. */
+    private val handed = HashSet<String>()
+    private val tellAll = Runnable { for (record in ended()) tellAway(record) {} }
+
+    /** Nobody listens, though a page that has just started may in a moment. */
+    private fun tellLater() {
+        main.removeCallbacks(tellAll)
+        main.postDelayed(tellAll, START)
+    }
+
+    /** A transfer's job is over; [then] ends it, and with it what keeps the process awake. Any thread. */
+    fun jobOver(record: TransferRecord, then: () -> Unit) = main.post { if (page?.visible == true) then() else tellAway(record, then) }
+
+    /** To the app's background page, if that has a handler. What it cannot take waits for a page that listens. */
+    private fun tellAway(record: TransferRecord, then: () -> Unit) {
+        val end = record.end
+        val background = AkanNativeBackground.pageFor(KIND)
+        if (end == null || record.lost || background == null || !records.containsKey(record.id) || !handed.add(record.id)) return then()
+        background.run(AkanNativeBackgroundWork(KIND, end.toAkanNative())) { outcome ->
+            handed.remove(record.id)
+            if (outcome != AkanNativeBackgroundOutcome.FAILED) forget(record)
+            then()
         }
     }
 

@@ -1,6 +1,14 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { AkanNativeDmgConfig, AkanNativeTarget, AkanPluginNativeConfig, NativeEnv } from "akanjs";
+import type {
+  AkanNativeDmgConfig,
+  AkanNativeTarget,
+  AkanPluginNativeConfig,
+  NativeBackground,
+  NativeEnv,
+  NativePermission,
+} from "akanjs";
+import type { BackgroundKind } from "akanjs/client";
 import { type AkanI18nConfig, LocalePath, trimSlashes } from "akanjs/common";
 import {
   type AkanNativeConfig,
@@ -36,6 +44,8 @@ export interface NativeConfigInput {
   desktopServer?: DesktopServerBundle;
   /** The plugins in the app's and its libs' `native/` folders. */
   nativePlugins?: NativePluginFolder[];
+  /** What the app's `background.ts` answers to. */
+  backgroundHandlers?: BackgroundKind[];
   /** A desktop build's staged `bin` executables (DesktopBin). */
   desktopBin?: string;
   /** The `AKAN_PUBLIC_*` the web build inlined, derived keys included. */
@@ -52,6 +62,20 @@ type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 export class NativeConfig {
   //? Also bounds the links the shell hands to the OS; on mobile, openExternalUrl sends http(s) to the browser plugin.
   static readonly defaultOpenUrls: readonly string[] = ["https://*:*", "mailto:*", "tel:*"];
+  /** What the page asks the user for before the app may go on with it behind others. */
+  static readonly #permissionOf: readonly (readonly [NativeBackground, NativePermission])[] = [
+    ["location", "location"],
+    ["places", "location"],
+    ["recording", "microphone"],
+  ];
+  static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
+  static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
+    push: ["push", '`native.permissions: ["push"]`'],
+    transfer: ["transfers", '`native.background: ["transfers"]`'],
+    positions: ["track", '`native.background: ["location"]`'],
+    place: ["places", '`native.background: ["places"]`'],
+    schedule: ["schedule", '`native.background: ["schedule"]`'],
+  };
   static build({
     appPath,
     target,
@@ -63,6 +87,7 @@ export class NativeConfig {
     platform,
     desktopServer,
     nativePlugins = [],
+    backgroundHandlers,
     desktopBin,
     publicEnv = {},
   }: NativeConfigInput): NativeConfigResult {
@@ -91,11 +116,21 @@ export class NativeConfig {
         incoming: !!target.incoming,
       },
       granted.plugins,
-      [...background.plugins, ...listed, ...nativePlugins.map((plugin) => plugin.dir)],
+      [
+        ...background.plugins,
+        ...(backgroundHandlers ? ["background"] : []),
+        ...listed,
+        ...nativePlugins.map((plugin) => plugin.dir),
+      ],
     );
     const pluginIds = plugins.map(
       (spec) => nativePlugins.find((plugin) => plugin.dir === spec)?.id ?? NativeConfig.#pluginId(appPath, spec),
     );
+    for (const handler of backgroundHandlers ?? []) {
+      const [plugin, setting] = NativeConfig.#handlerNeeds[handler];
+      if (!pluginIds.includes(plugin))
+        warnings.push(`background.ts has a \`${handler}\` handler, which nothing calls without ${setting}`);
+    }
     const { usageDescriptions, permissions: webPermissions } = granted;
     const ios = NativeConfig.#compact<NativeIos>({
       infoPlist: NativeConfig.#withBackgroundModes(
@@ -185,11 +220,21 @@ export class NativeConfig {
     });
   }
 
-  static #background({ name, background = [] }: AkanNativeTarget) {
+  static #background({ name, background = [], permissions = [], ios }: AkanNativeTarget) {
     const unknown = background.filter((part) => !Object.hasOwn(APP_BACKGROUND, part));
     if (unknown.length)
       throw new Error(
         `Native target '${name}': native.background holds ${unknown.map((part) => `"${part}"`).join(", ")}; it takes ${Object.keys(APP_BACKGROUND).join(", ")}.`,
+      );
+    for (const [part, permission] of NativeConfig.#permissionOf)
+      if (background.includes(part) && !permissions.includes(permission))
+        throw new Error(
+          `Native target '${name}': native.background "${part}" needs native.permissions: ["${permission}"].`,
+        );
+    //? The text the location permission brings says nothing of an app that asks for "always": Apple refuses such an app.
+    if (background.includes("places") && !ios?.infoPlist?.[NativeConfig.#alwaysText])
+      throw new Error(
+        `Native target '${name}': native.background "places" needs native.ios.infoPlist.${NativeConfig.#alwaysText}, your own words for why the app asks for the location at all times.`,
       );
     return background;
   }
@@ -307,6 +352,7 @@ export class NativeConfig {
     abs: (relative: string) => string,
   ) {
     return NativeConfig.#compact<NonNullable<AkanNativeConfig["desktop"]>>({
+      quitOnLastWindowClosed: desktop?.quitOnLastWindowClosed,
       recovery: desktop?.recovery,
       screenCapture: desktop?.screenCapture,
       webview2: desktop?.webview2,
