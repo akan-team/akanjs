@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { chmod, mkdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { getFontFaces } from "akanjs/client";
@@ -7,6 +7,7 @@ import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { BuildTarget } from "./buildTarget";
 import { FontOptimizer } from "./fontOptimizer";
+import { FontSubsetter } from "./fontSubsetter";
 import { FontTables } from "./fontTables";
 
 const SOURCE_FONT = path.resolve(import.meta.dir, "../../../../libs/shared/public/fonts/Assistant-Regular.woff2");
@@ -525,14 +526,22 @@ describe("FontOptimizer weight range", () => {
     );
     const syllables = Array.from({ length: 0xd7a3 - 0xac00 + 1 }, (_, idx) => String.fromCodePoint(0xac00 + idx));
     await Bun.write(path.join(app.cwdPath, "letters.txt"), syllables.join(""));
-    const { files } = await optimize(app);
+    //? harfbuzz drops the variations before the woff2 encoder sees the font, which takes 20 s over these 4 MB.
+    const open = FontSubsetter.open;
+    const opened = spyOn(FontSubsetter, "open").mockImplementation(
+      async (source, weight) =>
+        await open(source, weight, (font, text, options) =>
+          subsetFont(font, text, { ...options, targetFormat: "sfnt" }),
+        ),
+    );
+    const { files } = await optimize(app).finally(() => opened.mockRestore());
 
     const tables = await tablesOf(files[0]);
     expect(tables?.has("gvar")).toBe(true);
     expect(tables?.axisRange("wght")).toEqual({ min: 100, max: 900 });
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toContain("Noto (/fonts/Noto.ttf)");
-  }, 180_000);
+  }, 60_000);
 
   test("a variable font that is not subset keeps its weights", async () => {
     const { app } = await makeVariableApp("400 700", " subset: false,");
