@@ -189,7 +189,7 @@ describe("frameConfig", () => {
   });
 
   test("accepts pageConfig.pageCache but never merges it into page state", () => {
-    const pageCache = { ttl: 3600, tags: ["blog"] };
+    const pageCache = { ttl: 3_600_000, tags: ["blog"] };
     for (const accepted of [pageCache, { ttl: 0.5 }, { tags: [] }, {}])
       expect(() => validatePageConfig("blog.tsx", { pageCache: accepted })).not.toThrow();
     for (const refused of [3600, { ttl: 0 }, { ttl: Infinity }, { tags: "blog" }, { tags: [""] }, { tag: ["blog"] }])

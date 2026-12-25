@@ -163,7 +163,7 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
   if (pageConfig.pageCache !== undefined && !isValidPageCache(pageConfig.pageCache))
     throw new ClientRouteError(
       "invalidPageConfig",
-      `[route-convention] pageConfig.pageCache in ${routeKey} must be { ttl?, tags? }: seconds above 0, and a list of names.`,
+      `[route-convention] pageConfig.pageCache in ${routeKey} must be { ttl?, tags? }: milliseconds above 0, and a list of names.`,
     );
   validateSafeAreaConfig(routeKey, pageConfig.safeArea);
 };

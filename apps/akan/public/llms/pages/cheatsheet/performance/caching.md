@@ -195,7 +195,7 @@ Effect
 
 - AKAN_RSC_RESULT_CACHE, AKAN_HTML_RESULT_CACHE: `1` turns the cache on outside production, `0` turns it off. On by default in production.
 
-- …_TTL: Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` goes first.
+- …_TTL: Seconds a page is kept: 30, or hours if pages change only on a deploy. A page's `pageCache.ttl` (ms) goes first.
 
 - …_PATHS, …_EXCLUDE_PATHS: Comma-separated path prefixes the cache takes, and the ones it leaves out.
 
@@ -211,13 +211,13 @@ Effect
 
 Drop a page when its data changes
 
-A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in seconds; the tags of a page and its layouts add up.
+A page that names its own time can be kept for an hour, and dropped by the write that changes it. The nearest `ttl` counts, in milliseconds; the tags of a page and its layouts add up.
 
 **apps/blog/page/blog/_index.tsx**
 
 ```ts
 export default page()
-  .config({ pageCache: { ttl: 3600, tags: ["blog"] } })
+  .config({ pageCache: { ttl: 60 * 60 * 1000, tags: ["blog"] } })
   .render(async () => {
     const articles = await fetch.latestArticles({ forwardVisitor: false });
     return <Article.Zone.Cards articles={articles} />;
@@ -240,7 +240,7 @@ export class ArticleService extends serve(db.article, ({ plug }) => ({
 }
 ```
 
-`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` the pages wait for the commit, and stay if it rolls back. `EndpointCacheControl` does not wait: a request in between stores the old answer again, and the new page is made from it. Call both after the commit.
+`PageCacheControl.invalidate` drops pages on every server. Write first, then drop the endpoint's answers, then the pages. Inside `this.transaction()` both wait for the commit, and drop nothing if it rolls back.
 
 A path is written without language or base path. It covers every language and everything under it, so `/` is every page.
 

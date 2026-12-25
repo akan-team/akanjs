@@ -71,9 +71,9 @@ describe("HtmlResultCache drops", () => {
 
   test("keeps a page for its own ttl in place of the server's, and never past what a replay had left", async () => {
     const { cache, keep, kept } = open();
-    await keep("/en/long", { cacheable: true, ttl: 3600 });
-    await keep("/en/short", { cacheable: true, ttl: 0.05 });
-    await keep("/en/left", { cacheable: true, ttl: 3600, revalidate: 0.05 });
+    await keep("/en/long", { cacheable: true, ttlSeconds: 3600 });
+    await keep("/en/short", { cacheable: true, ttlSeconds: 0.05 });
+    await keep("/en/left", { cacheable: true, ttlSeconds: 3600, revalidate: 0.05 });
     await Bun.sleep(80);
     expect(kept("/en/long", "/en/short", "/en/left")).toEqual(["/en/long"]);
     cache.dispose();
