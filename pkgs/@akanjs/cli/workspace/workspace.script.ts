@@ -82,6 +82,7 @@ export class WorkspaceScript extends script("workspace", [
       });
     if (agentInstall) await this.agentScript.agent(workspace, "install", "all", { force: true });
     if (mcpInstall) await this.contextScript.mcpInstall(workspace, "all", { force: true });
+    await this.workspaceRunner.finishWorkspace(workspace);
     const gitSpinner = workspace.spinning("Initializing git repository and commit...");
     try {
       const commit = await this.workspaceRunner.commitWorkspace(workspace);

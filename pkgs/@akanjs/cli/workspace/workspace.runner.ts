@@ -26,6 +26,7 @@ import { Logger } from "akanjs/common";
 import { Ed25519Key } from "akanjs/server/ed25519Key";
 import { getLatestPackageVersion, getNpmRegistryUrl } from "../npmRegistry";
 import { MaintainabilityPaths } from "../workflows/maintainabilityPaths";
+import { WorkspaceDraft } from "./workspaceDraft";
 
 //? No `tailwindcss`: the CLI compiles with its own copy, and an app's `@import "tailwindcss"` resolves to it.
 const defaultWorkspacePeerDependencies = new Set([
@@ -121,17 +122,17 @@ export class WorkspaceRunner extends runner("workspace") {
       ...rootTemplate,
       dryRun: true,
     });
-    const writes = [
+    const rootFiles = [
       ...planned.map((file) => path.relative(fsRoot, file.filePath).replaceAll(path.sep, "/")),
       ...(normalizedRegistryUrl ? [".npmrc"] : []),
-      `apps/${appName}`,
-      ...libs.map((libName) => `libs/${libName}`),
     ];
+    const writes = [...rootFiles, `apps/${appName}`, ...libs.map((libName) => `libs/${libName}`)];
     this.#refuseMisresolvedPaths(workspace, writes);
-    await this.#refuseToOverwrite(workspace, writes);
+    const draft = await WorkspaceDraft.of(workspace);
+    await this.#refuseToOverwrite(workspace, writes, draft);
     const templateSpinner = workspace.spinning(`Creating workspace template files in ${workspaceRoot}...`);
     const latestTypesBunVersion = await getLatestPackageVersion("@types/bun", "latest", normalizedRegistryUrl);
-    await workspace.applyTemplate(rootTemplate);
+    await workspace.applyTemplate({ ...rootTemplate, overwrite: true });
     if (normalizedRegistryUrl) await workspace.writeFile(".npmrc", `registry=${normalizedRegistryUrl}/\n`);
     templateSpinner.succeed(`Workspace files created in ${workspaceRoot}`);
     const [rootPackageJson, peerDependencies] = await Promise.all([
@@ -167,14 +168,26 @@ export class WorkspaceRunner extends runner("workspace") {
       },
     };
     await workspace.setPackageJson(packageJson);
+    await draft.save(rootFiles);
 
     if (init) {
       const installSpinner = workspace.spinning("Installing dependencies with bun...");
-      await workspace.spawn("bun", ["install"]);
+      try {
+        await workspace.spawn("bun", ["install"]);
+      } catch (error) {
+        installSpinner.fail(
+          `Dependencies were not installed from ${normalizedRegistryUrl ?? getNpmRegistryUrl()}. Run the same command again to go on from here`,
+        );
+        throw error;
+      }
       installSpinner.succeed("Dependencies installed with bun");
     }
 
     return workspace;
+  }
+
+  async finishWorkspace(workspace: Workspace) {
+    await new WorkspaceDraft(workspace).close();
   }
 
   #refuseSharedFolder(root: string) {
@@ -203,11 +216,17 @@ export class WorkspaceRunner extends runner("workspace") {
     );
   }
 
-  async #refuseToOverwrite(workspace: WorkspaceExecutor, paths: string[]) {
+  async #refuseToOverwrite(workspace: WorkspaceExecutor, paths: string[], draft: WorkspaceDraft) {
     const occupied: string[] = [];
-    for (const target of paths) if (await workspace.exists(target)) occupied.push(target);
+    for (const target of paths)
+      if ((await workspace.exists(target)) && !(await draft.holds(target))) occupied.push(target);
     if (!occupied.length) return;
     occupied.sort((a, b) => a.localeCompare(b));
+    if (draft.isOpen)
+      throw new Error(
+        `The creation of ${workspace.workspaceRoot} stopped halfway, and ${occupied.join(", ")} came in or changed ` +
+          "after the files it can write again. Delete what holds nothing of yours, move the rest away, and run this again.",
+      );
     throw new Error(
       `${workspace.workspaceRoot} already holds ${occupied.join(", ")}, which a new workspace would overwrite. ` +
         "Move them out of the way, or create the workspace in an empty folder.",

@@ -250,7 +250,8 @@ export default page()
                   writes nothing when the folder already holds a file it would overwrite, and names those files.
                 </li>
                 <li>
-                  Run <code>bun install</code>. <code>--init false</code> skips it.
+                  Run <code>bun install</code>. <code>--init false</code> skips it. If it fails, run the same command
+                  again, with another <code>--registry</code> if need be: it goes on from there.
                 </li>
                 <li>
                   Install the <code>util</code> and <code>shared</code> libraries, only with <code>--libs true</code>.
@@ -284,7 +285,8 @@ export default page()
                   파일이 이미 있으면 아무것도 쓰지 않고 그 파일들을 알려 줍니다.
                 </li>
                 <li>
-                  <code>bun install</code>을 실행합니다. <code>--init false</code>면 건너뜁니다.
+                  <code>bun install</code>을 실행합니다. <code>--init false</code>면 건너뜁니다. 실패하면 같은 명령을
+                  다시 실행합니다. 필요하면 다른 <code>--registry</code>를 주어도 되며, 멈춘 곳부터 이어집니다.
                 </li>
                 <li>
                   <code>--libs true</code>일 때만 <code>util</code>과 <code>shared</code> 라이브러리를 설치합니다.
