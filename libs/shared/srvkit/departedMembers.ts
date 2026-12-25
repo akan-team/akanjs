@@ -6,9 +6,9 @@ import { Err } from "../lib/dict";
 import type { UserModel } from "../lib/user/user.document";
 
 export interface LeaveOptions {
-  // Days after which a removed member's row is deleted. Setting it also empties, within the hour, what the row says of who
-  // the member was, and deletes their profile pictures and passkeys; that reaches the members who left before it was set.
-  // Unset keeps all.
+  // Days after which a removed member's row is deleted, and what `pushLog` still holds of the pushes to them. Setting it also
+  // empties, within the hour, what the row says of who the member was, and deletes their profile pictures and passkeys; that
+  // reaches the members who left before it was set. Unset keeps all.
   // A picture another record names in a `File` field stays, but an id or address kept as plain text saves none.
   purgeAfterDays?: number;
 }
