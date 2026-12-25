@@ -703,8 +703,8 @@ at every event.
   answers it with an error saying it may still finish; a resume does not run it again, and the endpoint runs on with
   its outcome unreported. There is no preamble unless `preamble` gives one; with no `instructions` either, a short
   neutral prompt stands in, as each adaptor's own fallback is about a screen. `compact { at, keep }` summarizes the
-  head, and a tool result is capped at 20,000 characters as the browser caps it. Without `ip`, an ip-scoped
-  `rateLimit` counts its calls by the account.
+  head from up to a quarter of `at`, and a tool result is capped at 20,000 characters as the browser caps it. Without
+  `ip`, an ip-scoped `rateLimit` counts its calls by the account.
 - **A refusal for length.** With `compact` set, a round whose call fails as `agent.error.contextOverflow` compacts
   regardless of `at` and asks once more, as one round; a second refusal, or nothing to cut, ends the run with the
   error. An adaptor with its own size cap throws that error with `{ limit, requested }` in its own unit, bytes
