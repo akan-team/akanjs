@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
@@ -15,6 +15,8 @@ const ETAG = '"v1"';
 let seen: { path: string; method: string; headers: Record<string, string>; body: Uint8Array }[] = [];
 /** The next answers to /flaky end after so many bytes. */
 let cuts: number[] = [];
+/** The next answers to /part, 201 once there are none left. */
+let refusals: number[] = [];
 let etag = ETAG;
 let server: ReturnType<typeof Bun.serve>;
 let origin = "";
@@ -53,6 +55,7 @@ beforeAll(() => {
         return answer(from, Math.min(from + (cuts.shift() ?? FILE.length), FILE.length), from ? 206 : 200);
       }
       if (pathname === "/upload") return new Response(`got ${seen.at(-1)?.body.length}`, { status: 201 });
+      if (pathname === "/part") return new Response(`answer ${seen.length}`, { status: refusals.shift() ?? 201 });
       return new Response("no", { status: 404 });
     },
   });
@@ -68,6 +71,7 @@ afterEach(() => {
   host = null;
   seen = [];
   cuts = [];
+  refusals = [];
   etag = ETAG;
 });
 
@@ -119,6 +123,11 @@ const start = (root: string, page = { listens: true }) => {
     return ends;
   };
   return { call, ends, ended, told, listen, page };
+};
+
+const until = async (seen: () => boolean) => {
+  for (let i = 0; i < 400 && !seen(); i++) await Bun.sleep(10);
+  expect(seen()).toBe(true);
 };
 
 const codeOf = async (work: Promise<unknown>) =>
@@ -248,6 +257,65 @@ describe("an upload", () => {
     expect(readFileSync(join(root, "data/a.jpg")).length).toBe(FILE.length);
   });
 
+  const partsOf = async () =>
+    await Promise.all(
+      seen.map(async ({ body, headers }) => {
+        const type = headers["content-type"] ?? "";
+        const form = await new Response(body.slice(), { headers: { "content-type": type } }).formData();
+        return [form.get("key"), form.get("index"), (form.get("part") as File).size];
+      }),
+    );
+  const inParts = (size = 128_000) => ({
+    url: `${origin}/part`,
+    from: { base: "cache", path: "film" },
+    form: { field: "part", fields: { key: "k" } },
+    parts: { size, field: "index" },
+    forget: true,
+  });
+
+  test("in parts sends each once more only when the server asks for it, and goes on after a quit", async () => {
+    const root = folder();
+    writeFileSync(join(root, "cache/film"), FILE);
+    refusals = [201, 503];
+    const app = start(root);
+    await app.call("upload", inParts());
+    expect((await app.ended())[0]).toMatchObject({ result: "done", status: 201, body: "answer 4" });
+    expect(await partsOf()).toEqual([
+      ["k", "0", 128_000],
+      ["k", "1", 128_000],
+      ["k", "1", 128_000],
+      ["k", "2", 44_000],
+    ]);
+    expect(app.told.at(-1)).toMatchObject({ bytes: 300_000, total: 300_000 });
+    expect(app.told.map(({ bytes }) => bytes)).toEqual(app.told.map(({ bytes }) => bytes).toSorted((a, b) => a - b));
+    await until(() => !existsSync(join(root, "cache/film")));
+
+    writeFileSync(join(root, "cache/film"), FILE);
+    seen = [];
+    refusals = [201, ...Array.from({ length: 200 }, () => 500)];
+    await app.call("upload", inParts());
+    await until(() => seen.length > 2);
+    for (const quit of quits.splice(0)) quit();
+    seen = [];
+    refusals = [];
+    const next = start(root);
+    expect((await next.ended())[0]).toMatchObject({ result: "done" });
+    expect((await partsOf()).map(([, index]) => index)).toEqual(["1", "2"]);
+  });
+
+  test("in parts ends at a refusal, and keeps nothing for a page that is not there", async () => {
+    const root = folder();
+    writeFileSync(join(root, "cache/film"), FILE);
+    refusals = [401];
+    const app = start(root, { listens: false });
+    await app.call("upload", inParts());
+    await until(() => !readdirSync(join(root, "state/transfers")).length);
+    expect(seen.length).toBe(1);
+    expect(existsSync(join(root, "cache/film"))).toBe(false);
+    writeFileSync(join(root, "cache/film"), FILE);
+    expect(await codeOf(app.call("upload", inParts(299)))).toBe("INVALID_ARGS");
+  });
+
   test("a file that is not there and a URL outside the scope are refused at once", async () => {
     const root = folder();
     const app = start(root);
@@ -277,6 +345,10 @@ test("a plan takes no path out of its base, no header of the connection and no s
   expect(refused("upload", { url, from: to, form: { field: "f" }, headers: { "content-type": "x" } })).toBe(
     "INVALID_ARGS",
   );
+  const form = { field: "f" };
+  expect(refused("upload", { url, from: to, parts: { size: 1, field: "i" } })).toBe("INVALID_ARGS");
+  for (const size of [0, 1.5, "8"])
+    expect(refused("upload", { url, from: to, form, parts: { size, field: "i" } })).toBe("INVALID_ARGS");
   expect(checkPlan("download", { url, to: { base: "data", path: "./b//c" }, title: "Map" })).toMatchObject({
     file: { base: "data", path: "b/c" },
     network: "any",
