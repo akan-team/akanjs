@@ -23,7 +23,7 @@ export class RecentClock {
   static #wait() {
     RecentClock.#stop();
     if (!RecentClock.#times.size) return;
-    RecentClock.#isFast = RecentClock.#times.values().some((at) => RecentClock.#isNear(at));
+    RecentClock.#isFast = [...RecentClock.#times.values()].some((at) => RecentClock.#isNear(at));
     RecentClock.#timer = setTimeout(
       () => {
         for (const onTick of [...RecentClock.#times.keys()]) onTick();
