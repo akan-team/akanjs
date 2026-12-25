@@ -15,9 +15,8 @@ export interface StoreSale {
   /** One paid sale: a restored purchase has the same one, a renewal another. Under a unique index it is given out once. */
   key: string;
   /**
-   * What all sales of one subscription share: the one with the latest `purchasedAt` counts, since an upgrade pays back the
-   * rest of what it replaced. A plan that waited for the renewal comes up to a day early: it starts at the older one's
-   * `expiresAt`. The same as `key` for any other sale.
+   * What all sales of one subscription share: of those the one with the latest `purchasedAt` that has come counts, since an
+   * upgrade pays back the rest of what it replaced. The same as `key` for any other sale.
    */
   originalKey: string;
   productId: string;
@@ -29,6 +28,7 @@ export interface StoreSale {
    * what held when it was signed.
    */
   state: "purchased" | "expired" | "revoked";
+  /** From when it holds: a renewal may come up to a day before that. */
   purchasedAt: Dayjs;
   expiresAt: Dayjs | null;
   /** `sandbox` is TestFlight, a test account or Apple's reviewer: nobody paid. */

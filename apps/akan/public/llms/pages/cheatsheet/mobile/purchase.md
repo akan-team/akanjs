@@ -41,7 +41,7 @@ Field
 
 - key: One id per paid sale, also after a restore. Keep it once, and nothing is given out twice.
 
-- originalKey: One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.
+- originalKey: One id for a whole subscription, of whose sales one counts: see below. For the rest it equals `key`.
 
 - productId, quantity: What was sold, and how many.
 
@@ -49,7 +49,7 @@ Field
 
 - state: `"purchased"`, `"expired"` for a subscription that ran out, `"revoked"` once the money went back.
 
-- purchasedAt, expiresAt: When it was bought, and when a subscription ends. `expiresAt` is `null` for the rest.
+- purchasedAt, expiresAt: From when it holds, and when a subscription ends. `expiresAt` is `null` for the rest.
 
 - environment: `"production"`, or `"sandbox"` when nobody paid.
 
@@ -291,17 +291,13 @@ The server did it in the same step. Use `onPay` to read the new balance.
 
 The module above gives coins for each sale. A subscription opens something until `expiresAt` instead, so keep `originalKey`, `purchasedAt` and `expiresAt` with its sales.
 
-The newest sale counts.
+The latest one that has begun counts.
 
-The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.
-
-A plan can start later.
-
-A plan of a lower level, or of the same level with another length, starts at the renewal and comes as a sale of its own, up to a day early. Leave the older one open until its `expiresAt`.
+Of all sales with one `originalKey`, take the latest `purchasedAt` that has come. An upgrade starts at once, and Apple pays back the rest of the older one. A smaller plan starts at the renewal, and its sale may come up to a day before its `purchasedAt`.
 
 A renewal waits for the app.
 
-Each renewal is a sale with its own `key`, sent when the app is next open. Leave a day or two to spare after `expiresAt`.
+Each renewal is a sale with its own `key`, sent when the app is next open. After `expiresAt` leave a day or two to spare, or as many days as the Billing Grace Period you set in App Store Connect.
 
 Related pages
 

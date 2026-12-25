@@ -52,8 +52,8 @@ export default page()
       {
         name: "originalKey",
         desc: l.trans({
-          en: "One id for a whole subscription, whose newest sale counts. For the rest it equals `key`.",
-          ko: "구독 하나에 하나인 id이고, 그중 가장 새 판매만 유효합니다. 구독이 아니면 `key`와 같습니다.",
+          en: "One id for a whole subscription, of whose sales one counts: see below. For the rest it equals `key`.",
+          ko: "구독 하나에 하나인 id이고, 그중 하나만 유효합니다. 아래를 보세요. 구독이 아니면 `key`와 같습니다.",
         }),
       },
       {
@@ -77,8 +77,8 @@ export default page()
       {
         name: "purchasedAt, expiresAt",
         desc: l.trans({
-          en: "When it was bought, and when a subscription ends. `expiresAt` is `null` for the rest.",
-          ko: "산 시각과 구독이 끝나는 시각입니다. 구독이 아니면 `expiresAt`은 `null`입니다.",
+          en: "From when it holds, and when a subscription ends. `expiresAt` is `null` for the rest.",
+          ko: "효력이 시작되는 시각과 구독이 끝나는 시각입니다. 구독이 아니면 `expiresAt`은 `null`입니다.",
         }),
       },
       {
@@ -191,24 +191,20 @@ export default page()
 
     const subscriptionNotes: Note[] = [
       {
-        lead: l.trans({ en: "The newest sale counts.", ko: "가장 새 판매만 유효합니다." }),
-        body: l.trans({
-          en: "The sales of one subscription share their `originalKey`. After an upgrade Apple pays back the rest of the older one, so end every sale but the one with the latest `purchasedAt`.",
-          ko: "한 구독의 판매는 `originalKey`가 같습니다. 더 비싼 구독으로 바꾸면 Apple이 이전 구독의 남은 기간을 환불하니, `purchasedAt`이 가장 늦은 판매만 남기고 나머지는 끝내세요.",
+        lead: l.trans({
+          en: "The latest one that has begun counts.",
+          ko: "이미 시작된 것 중 가장 늦은 판매만 유효합니다.",
         }),
-      },
-      {
-        lead: l.trans({ en: "A plan can start later.", ko: "나중에 시작되는 요금제도 있습니다." }),
         body: l.trans({
-          en: "A plan of a lower level, or of the same level with another length, starts at the renewal and comes as a sale of its own, up to a day early. Leave the older one open until its `expiresAt`.",
-          ko: "등급이 낮은 요금제나 등급은 같고 기간이 다른 요금제는 갱신일에 시작되며, 길게는 하루 먼저 별개의 판매로 옵니다. 이전 판매는 그 `expiresAt`까지 열어 두세요.",
+          en: "Of all sales with one `originalKey`, take the latest `purchasedAt` that has come. An upgrade starts at once, and Apple pays back the rest of the older one. A smaller plan starts at the renewal, and its sale may come up to a day before its `purchasedAt`.",
+          ko: "`originalKey`가 같은 판매 중에서 이미 지난 `purchasedAt`이 가장 늦은 것을 쓰세요. 더 비싼 요금제는 바로 시작되고, Apple이 이전 요금제의 남은 기간을 환불합니다. 더 싼 요금제는 갱신일에 시작되고, 판매는 `purchasedAt`보다 길게는 하루 먼저 옵니다.",
         }),
       },
       {
         lead: l.trans({ en: "A renewal waits for the app.", ko: "구독 갱신은 앱을 열어야 옵니다." }),
         body: l.trans({
-          en: "Each renewal is a sale with its own `key`, sent when the app is next open. Leave a day or two to spare after `expiresAt`.",
-          ko: "갱신마다 `key`가 다른 판매이고, 앱을 다시 열 때 옵니다. `expiresAt`보다 하루이틀 여유를 두고 열어 두세요.",
+          en: "Each renewal is a sale with its own `key`, sent when the app is next open. After `expiresAt` leave a day or two to spare, or as many days as the Billing Grace Period you set in App Store Connect.",
+          ko: "갱신마다 `key`가 다른 판매이고, 앱을 다시 열 때 옵니다. `expiresAt`이 지나도 하루이틀, 또는 App Store Connect에서 정한 결제 유예 기간만큼은 열어 두세요.",
         }),
       },
     ];
