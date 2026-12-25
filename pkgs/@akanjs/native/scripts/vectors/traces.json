@@ -1,0 +1,70 @@
+{
+  "about": "What the phone shells keep of a crash report (AkanNativeEndTraces, one per language; scripts/native-vectors.ts). anr: a trace the system took as an app stopped answering, and the main thread's frames in it. tombstones: a message of AOSP's tombstone.proto by its fields, the signal and the crashed thread's frames. callStacks: MXCallStackTree.jsonRepresentation() and its frames. names: exception type, signal, name. reasons: a termination reason and what is kept of it.",
+  "anr": [
+    {
+      "trace": "----- pid 4711 at 2026-12-25 10:00:00 -----\nCmd line: com.example.shop\n\nDALVIK THREADS (31):\n\"Signal Catcher\" daemon prio=10 tid=2 Runnable\n  at dalvik.system.VMDebug.idle(Native method)\n\n\"main\" prio=5 tid=1 Blocked\n  | group=\"main\" sCount=1 ucsCount=0 flags=1 obj=0x71 self=0x7b\n  native: #00 pc 000000000004c35c  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+28)\n  at com.example.shop.Cart.total(Cart.kt:42)\n  - waiting to lock <0x0f> (a com.example.shop.Cart) held by thread 19\n  at android.os.Handler.dispatchMessage(Handler.java:106)\n\n\"Thread-2\" prio=5 tid=19 Runnable\n  at com.example.shop.Sync.run(Sync.kt:9)\n",
+      "frames": "native: #00 pc 000000000004c35c  /apex/com.android.runtime/lib64/bionic/libc.so (syscall+28)\nat com.example.shop.Cart.total(Cart.kt:42)\nat android.os.Handler.dispatchMessage(Handler.java:106)"
+    },
+    { "trace": "", "frames": "" },
+    { "trace": "\"Thread-2\" prio=5 tid=19 Runnable\n  at a.b(C.kt:9)\n", "frames": "" }
+  ],
+  "tombstones": [
+    {
+      "tid": 4712,
+      "signal": "SIGSEGV",
+      "threads": [
+        { "id": 4711, "frames": [{ "pc": 16, "function": "epoll_wait", "offset": 8, "file": "/system/lib64/libc.so" }] },
+        {
+          "id": 4712,
+          "frames": [
+            { "pc": 419432, "function": "decode_frame", "offset": 24, "file": "/data/app/~~x==/com.example.shop-1/lib/arm64/libscan.so", "build": "9f3c" },
+            { "pc": 7680, "file": "/data/app/~~x==/com.example.shop-1/base.apk!libscan.so" }
+          ]
+        }
+      ],
+      "frames": "at libscan.so 0x66668 (decode_frame+24) (BuildId: 9f3c)\nat base.apk!libscan.so 0x1e00"
+    },
+    { "tid": 1, "signal": "SIGABRT", "threads": [], "frames": "" }
+  ],
+  "callStacks": [
+    {
+      "tree": {
+        "callStackTree": {
+          "callStackPerThread": true,
+          "callStacks": [
+            { "threadAttributed": false, "callStackRootFrames": [{ "binaryName": "libdyld.dylib", "binaryUUID": "77A62F2E-8212-30F3-84C1-E8497440ACF8", "offsetIntoBinaryTextSegment": 6948, "address": 7170808612, "sampleCount": 1 }] },
+            {
+              "threadAttributed": true,
+              "callStackRootFrames": [
+                {
+                  "binaryName": "Shop",
+                  "binaryUUID": "70B89F27-1634-3580-A695-57CDB41D7743",
+                  "offsetIntoBinaryTextSegment": 165304,
+                  "address": 7170766264,
+                  "sampleCount": 1,
+                  "subFrames": [{ "binaryName": "UIKitCore", "binaryUUID": "11A62F2E-8212-30F3-84C1-E8497440ACF8", "offsetIntoBinaryTextSegment": 16, "address": 7170808612, "sampleCount": 1 }]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "frames": "at Shop + 0x285b8 (70B89F27-1634-3580-A695-57CDB41D7743)\nat UIKitCore + 0x10 (11A62F2E-8212-30F3-84C1-E8497440ACF8)"
+    },
+    { "tree": {}, "frames": "" }
+  ],
+  "names": [
+    [1, 11, "EXC_BAD_ACCESS (SIGSEGV)"],
+    [10, 6, "EXC_CRASH (SIGABRT)"],
+    [6, 5, "EXC_BREAKPOINT (SIGTRAP)"],
+    [99, null, "EXC_99"],
+    [null, 9, "SIGKILL"],
+    [null, null, "Crash"]
+  ],
+  "reasons": [
+    ["Namespace SIGNAL, Code 11 Segmentation fault: 11", "(Namespace SIGNAL, Code 11)"],
+    ["Namespace SPRINGBOARD, Code 0x8badf00d scene-create watchdog transgression: exhausted 19.97 seconds", "(Namespace SPRINGBOARD, Code 0x8badf00d)"],
+    ["/Users/someone/file", null],
+    [null, null]
+  ]
+}

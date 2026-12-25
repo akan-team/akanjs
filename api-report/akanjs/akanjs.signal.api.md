@@ -210,7 +210,7 @@ export interface BrowserErrorData {
     shell: BrowserErrorShell | null;
 }
 
-export type BrowserErrorKind = "caught" | "error" | "recoverable" | "rejection" | "uncaught";
+export type BrowserErrorKind = "caught" | "crash" | "error" | "recoverable" | "rejection" | "uncaught";
 
 export type BrowserErrorShell = "android" | "ios" | "linux" | "macos" | "windows";
 

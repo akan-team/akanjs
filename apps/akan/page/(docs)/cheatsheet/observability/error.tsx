@@ -267,8 +267,8 @@ export default page()
       {
         name: "kind",
         desc: l.trans({
-          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled one.",
-          ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, 처리되지 않은 rejection의 `rejection`입니다.",
+          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection`, or `crash` for a native app's earlier run.",
+          ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, `rejection`, 네이티브 앱의 지난 실행이 죽은 `crash`입니다.",
         }),
       },
       {
@@ -295,8 +295,8 @@ export default page()
       {
         name: "shell",
         desc: l.trans({
-          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error` instead of `Browser error`.",
-          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Browser error` 대신 `Native <shell> page error`로 기록합니다.",
+          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`.",
+          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Native <shell> page error`로, 크래시는 `Native <shell> app error`로 기록합니다.",
         }),
       },
     ];
@@ -1235,6 +1235,26 @@ export const option = new AkanOption<ModulesOptions>()
                     <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. 위의
                     에러나 네이티브 plugin 호출 실패가 처음 나면 <code>GET /_akan/client-report</code>로 id를
                     요청합니다. 이 요청은 <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    That page also reports, once, an earlier run that ended badly: a native crash, an Android app ended
+                    for not answering, or a page process that ended in front. It names the version that ended and its
+                    frames, never the exception's message. The release's <code>symbols</code> folder turns them into
+                    files and lines. Declare crash data in the stores' privacy forms.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    그 페이지는 나쁘게 끝난 지난 실행도 한 번 보고합니다. 네이티브 코드의 크래시, 응답이 없어 Android가
+                    끝낸 앱, 앞에 있을 때 끝난 페이지 프로세스입니다. 보고에는 끝난 버전과 프레임이 있고 예외 메시지는
+                    없습니다. 프레임의 파일과 줄은 릴리스의 <code>symbols</code> 폴더로 찾습니다. 스토어 개인정보 양식에
+                    크래시 데이터를 적으세요.
                   </span>
                 ),
               })}

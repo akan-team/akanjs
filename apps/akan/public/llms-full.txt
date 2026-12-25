@@ -7334,7 +7334,7 @@ Start in the module's dictionary. The keys you declare in `.error({})` are the o
 
 The snippet leaves out the other stages of the chain:
 
-[Cut here. 114 more lines and 9 code samples at /llms/pages/cheatsheet/observability/error.md]
+[Cut here. 115 more lines and 9 code samples at /llms/pages/cheatsheet/observability/error.md]
 
 ## Logging
 

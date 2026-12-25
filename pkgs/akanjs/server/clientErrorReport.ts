@@ -49,6 +49,7 @@ export class ClientErrorReport {
     "recoverable",
     "error",
     "rejection",
+    "crash",
   ]);
   static readonly #shells: ReadonlySet<string> = new Set<BrowserErrorShell>([
     "ios",
@@ -148,7 +149,7 @@ export class ClientErrorReport {
     ClientErrorReport.#perPageView.fail(traceId);
     ClientErrorReport.#perServer.fail("server");
     const data = ClientErrorReport.#dataOf(body, body.kind as BrowserErrorKind, req);
-    const from = data.shell ? `Native ${data.shell} page error` : "Browser error";
+    const from = data.shell ? `Native ${data.shell} ${data.kind === "crash" ? "app" : "page"} error` : "Browser error";
     Logger.emit({
       level: "error",
       name: "ClientErrorReport",

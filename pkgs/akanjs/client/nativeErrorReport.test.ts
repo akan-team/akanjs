@@ -1,6 +1,7 @@
 import "../test/registerDom";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import path from "node:path";
+import { installMockHost, type MockHost, type MockMethod } from "@akanjs/native/core/testing";
 import { resetEnvCache } from "akanjs/base";
 import { markAnswered } from "../common/answeredFailure";
 import { until } from "../test/until";
@@ -18,11 +19,14 @@ const savedEnv = Object.fromEntries(
 );
 let answer = () => new Response(requestId, { status: 200 });
 
+let host: MockHost | null = null;
+let shellCalls: Record<string, MockMethod> = {};
 const openShell = (platform: string) => {
-  (globalThis as { __AKAN_NATIVE__?: unknown }).__AKAN_NATIVE__ = {
-    platform,
+  host = installMockHost({
+    platform: platform as NonNullable<Parameters<typeof installMockHost>[0]>["platform"],
     env: { PUBLIC_AKAN_SERVER_URL: `${server}/api` },
-  };
+    plugins: { $host: { methods: shellCalls } },
+  });
   NativeErrorReport.listen();
 };
 const asks = () => calls.filter(({ init }) => (init.method ?? "GET") === "GET");
@@ -45,7 +49,7 @@ beforeEach(() => {
       add(type, listener);
     }) as typeof window.addEventListener),
     spyOn(globalThis, "fetch").mockImplementation((async (url: string, init: RequestInit = {}) => {
-      calls.push({ url, init });
+      if (url.startsWith(server)) calls.push({ url, init });
       return init.method === "POST" ? new Response(null, { status: 204 }) : answer();
     }) as unknown as typeof fetch),
   );
@@ -54,8 +58,10 @@ afterEach(() => {
   for (const spy of spies.splice(0)) spy.mockRestore();
   for (const [type, listener] of listeners.splice(0)) window.removeEventListener(type, listener);
   calls.length = 0;
+  shellCalls = {};
+  host?.uninstall();
+  host = null;
   NativeErrorReport.reset();
-  delete (globalThis as { __AKAN_NATIVE__?: unknown }).__AKAN_NATIVE__;
   for (const [key, value] of Object.entries(savedEnv))
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -63,6 +69,80 @@ afterEach(() => {
 });
 
 describe("NativeErrorReport", () => {
+  const crash = {
+    kind: "crash",
+    name: "EXC_BAD_ACCESS (SIGSEGV)",
+    stack: "at Shop + 0x285b8 (70B89F27-1634-3580-A695-57CDB41D7743)",
+    version: "1.4.0",
+    build: "57",
+    bundle: "r-12",
+    at: Date.UTC(2026, 11, 25, 9),
+    count: 3,
+    sentAt: null,
+  };
+  const withEnds = (...kept: object[]) => {
+    const sent: number[][] = [];
+    shellCalls = { ends: () => ({ ends: kept }), endsSent: ({ at }: { at: number[] }) => void sent.push(at) };
+    return sent;
+  };
+
+  test("tells the server of a run whose native code crashed, then the shell that it is told", async () => {
+    const sent = withEnds(crash);
+    openShell("ios");
+    await until(() => sent.length > 0);
+    expect(bodies()).toEqual([
+      {
+        requestId,
+        routeId: null,
+        kind: "crash",
+        name: "EXC_BAD_ACCESS (SIGSEGV)",
+        message: "The app's native code crashed in 1.4.0 (57), web bundle r-12",
+        digest: null,
+        shell: "ios",
+        stack: `3 times, last at 2026-12-25T09:00:00.000Z\n${crash.stack}`,
+      },
+    ]);
+    expect(sent).toEqual([[crash.at]]);
+  });
+
+  test("keeps a crash the server never heard of for the next start, and drops one it wants none of", async () => {
+    answer = () => {
+      throw new TypeError("Load failed");
+    };
+    const offline = withEnds(crash);
+    openShell("android");
+    await until(() => asks().length > 0);
+
+    NativeErrorReport.reset();
+    answer = () => new Response(null, { status: 204 });
+    const refused = withEnds(crash);
+    openShell("android");
+    await until(() => refused.length > 0);
+    expect([posts(), offline, refused]).toEqual([[], [], [[crash.at]]]);
+  });
+
+  test("tells the server of its own errors alone when no run ended badly, or the shell has no such call", async () => {
+    for (const kept of [true, false]) {
+      if (kept) withEnds();
+      else shellCalls = {};
+      openShell("windows");
+      await until(() => host?.requests.some(({ method }) => method === "ends") ?? false);
+      reject(new Error(`kept ${kept}`));
+      await until(() => bodies().some(({ message }) => message === `kept ${kept}`));
+    }
+    expect(new Set(bodies().map(({ kind }) => kind))).toEqual(new Set(["rejection"]));
+  });
+
+  test("leaves room for the page's own errors beside many crashes", async () => {
+    const sent = withEnds(...[1, 2, 3, 4, 5].map((at) => ({ ...crash, version: `1.${at}.0`, at })));
+    openShell("ios");
+    await until(() => sent.length >= 3);
+    window.dispatchEvent(new ErrorEvent("error", { error: new TypeError("price was undefined") }));
+    await until(() => posts().length >= 4);
+    expect(sent).toEqual([[3], [4], [5]]);
+    expect(bodies().at(-1)).toMatchObject({ kind: "error" });
+  });
+
   test("asks the app's server for an id at a shell page's first error, then sends each error to it", async () => {
     openShell("android");
     const failure = new TypeError("price was undefined");

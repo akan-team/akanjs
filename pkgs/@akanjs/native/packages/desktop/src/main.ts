@@ -11,6 +11,7 @@ import type { AppInfo } from "../../core/src/boot.ts";
 import { renderInitScript } from "../../core/src/protocol.ts";
 import { packageEntry } from "./deeplinks.ts";
 import { GATE_TIMEOUT_MS, SETUP_TIMEOUT_MS } from "./dispatcher.ts";
+import { panicFile } from "./ends.ts";
 import { ABI_MAJOR, cstr, lastError, launchUrls, openNative, resolvePaths } from "./ffi.ts";
 import { appLocalDataDir, webviewDataDir } from "./paths.ts";
 import type { Launch, LaunchWindow } from "./plugin.ts";
@@ -201,6 +202,7 @@ export async function startMain(workerUrl: string): Promise<never> {
     ...(appId ? { appId } : {}),
     // Linux: the launcher entry the dock plugin's badge and progress go to.
     ...(appId && packagedAs === "deb" ? { launcherEntry: packageEntry(appId) } : {}),
+    ...(appId && !dev ? { panicFile: panicFile(appId) } : {}),
   };
   const code = lib.symbols.akan_native_run(cstr(JSON.stringify(config)));
   // akan_native_run only returns on failure: -1 not the main thread, -2 bad config, -3 window, -4 webview.
