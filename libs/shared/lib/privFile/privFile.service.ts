@@ -11,7 +11,8 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
   privStorageApi: plug(StorageApi),
 })) {
   override async _postRemove(privFile: db.PrivFile) {
-    if (privFile.privatePath) await this.privStorageApi.deleteDataByPath(privFile.privatePath);
+    const { privatePath } = privFile;
+    if (privatePath) await this.afterCommit(async () => await this.privStorageApi.deleteDataByPath(privatePath));
     return privFile;
   }
 

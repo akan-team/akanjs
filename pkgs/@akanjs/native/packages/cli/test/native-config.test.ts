@@ -83,12 +83,16 @@ describe("the app's languages", () => {
       },
       appDir,
     );
-  const iosInfo = (app: Partial<AkanNativeConfig["app"]>) =>
-    iosAppInfo({ project: project(app), dev: true } as BuildContext, "X", false, "iphonesimulator", {
-      dir: "",
-      splashImage: false,
-      infoPlist: {},
-    });
+  const iosInfo = async (app: Partial<AkanNativeConfig["app"]>, infoPlist: Record<string, string | string[]> = {}) => {
+    const ctx = { project: project(app, { ios: { infoPlist } }), dev: true } as BuildContext;
+    const assets = { dir: "", splashImage: false, infoPlist: {} };
+    return iosInfoPlist(
+      [],
+      {},
+      {},
+      { base: await iosAppInfo(ctx, "X", false, "iphonesimulator", assets), app: infoPlist },
+    );
+  };
 
   test("iOS and macOS are told which languages the app has: without them its system controls stay English", async () => {
     const languages = { CFBundleDevelopmentRegion: "ko", CFBundleLocalizations: ["ko", "en"] };
@@ -100,9 +104,15 @@ describe("the app's languages", () => {
     expect(macosAppInfo(project({}), false)).toMatchObject(unset);
   });
 
-  test("the app's own Info.plist entries still have the last word", () => {
-    const macos = { infoPlist: { CFBundleDevelopmentRegion: "ja", CFBundleLocalizations: ["ja"] } };
-    expect(macosAppInfo(project({ locales: ["ko", "en"] }, { macos }), false)).toMatchObject(macos.infoPlist);
+  test("the languages an app writes into its own Info.plist stand instead of its locales, not beside them", async () => {
+    for (const infoPlist of [
+      { CFBundleDevelopmentRegion: "ja", CFBundleLocalizations: ["ja"] },
+      { CFBundleDevelopmentRegion: "ko", CFBundleLocalizations: ["ko"] },
+    ]) {
+      const locales = ["en", "ko"];
+      const macos = macosAppInfo(project({ locales }, { macos: { infoPlist } }), false);
+      for (const written of [macos, await iosInfo({ locales }, infoPlist)]) expect(written).toMatchObject(infoPlist);
+    }
   });
 
   test("a list that names no language is refused", () => {

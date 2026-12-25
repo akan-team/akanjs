@@ -1,6 +1,6 @@
 import { AbortSignals } from "./abortSignals";
+import { OutsideRefusal } from "./outsideRefusal";
 import { isJsonContentType } from "./requestOrigin";
-import { RestRequestError } from "./restRequestError";
 import { trimTrailingSlashes } from "./trimSlashes";
 
 export interface RestClientOptions {
@@ -13,8 +13,6 @@ export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers"
   headers?: HeadersInit;
   timeout?: number;
 }
-
-const maxExcerpt = 200;
 
 export class RestClient {
   readonly baseUrl: string;
@@ -75,17 +73,10 @@ export class RestClient {
     return (isJsonContentType(response.headers.get("content-type")) ? JSON.parse(text) : text) as Returns;
   }
 
-  //? A 502, whatever the outside service answered: its 401 or 404 is about this app's own key and address, and as this
-  //? server's it would tell a visitor that their session is over or their page is gone. A query may hold a key.
   static async #refusalOf(method: string, address: string, response: Response) {
-    const { status } = response;
-    const body = await response.text();
-    const place = address.replace(/^https?:\/\/([^/?#]*@)?/, "").replace(/[?#].*/, "");
-    const excerpt = body && `: ${body.slice(0, maxExcerpt)}`;
-    return new RestRequestError("requestFailed", `${method} ${place} answered ${status}${excerpt}`, {
-      statusCode: 502,
-      data: { status, body },
-    });
+    //? In a browser an address may be relative, and a stand-in for `fetch` may leave the answer without one.
+    const { host } = new URL(address, response.url || "http://localhost");
+    return OutsideRefusal.of({ method, host, status: response.status, body: await response.text() });
   }
 
   #makeUrl(url: string) {

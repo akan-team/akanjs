@@ -317,21 +317,31 @@ export class CodeTuiCommandRunner {
       .then((result) => {
         if (!result) return this.#host.say("no checkpoint to undo yet");
         this.#host.note(
-          CodeTuiCommandRunner.#revertNote(`undid to ${result.checkpointId} · /redo takes this back`, result),
+          CodeTuiCommandRunner.#revertNote(
+            `undid to ${result.checkpointId} · /redo takes this back`,
+            result,
+            ` · /rewind ${result.checkpointId} tries again`,
+          ),
         );
       })
       .catch((error: unknown) => this.#host.fail(error));
   }
 
-  static #revertNote(done: string, { restored, deleted }: CodeSnapshotRevertResult) {
-    if (!restored.length && !deleted.length) return `${done}\nno file had changed`;
+  static #revertNote(done: string, { restored, deleted, leftOut, failed }: CodeSnapshotRevertResult, again = "") {
+    if (![restored, deleted, leftOut, failed].some((files) => files.length)) return `${done}\nno file had changed`;
     const listed = (label: string, files: string[]) => {
       if (!files.length) return [];
       const names = files.slice(0, CodeTuiCommandRunner.#listedFiles).map((file) => `\`${file}\``);
       const more = files.length - names.length;
       return [`${label}: ${names.join(", ")}${more ? ` and ${more} more` : ""}`];
     };
-    return [done, ...listed("restored", restored), ...listed("removed", deleted)].join("\n");
+    return [
+      done,
+      ...listed("restored", restored),
+      ...listed("removed", deleted),
+      ...listed("left alone, the checkpoint has no copy", leftOut),
+      ...listed("not taken back, the file or its folder may be locked", failed).map((line) => `${line}${again}`),
+    ].join("\n");
   }
 
   redo() {
@@ -357,7 +367,11 @@ export class CodeTuiCommandRunner {
         .then((result) => {
           if (!result) return this.#host.say(`no checkpoint named "${wanted}"`);
           this.#host.note(
-            CodeTuiCommandRunner.#revertNote(`rewound to ${result.checkpointId} · /redo takes this back`, result),
+            CodeTuiCommandRunner.#revertNote(
+              `rewound to ${result.checkpointId} · /redo takes this back`,
+              result,
+              ` · /rewind ${result.checkpointId} tries again`,
+            ),
           );
         })
         .catch((error: unknown) => this.#host.fail(error));

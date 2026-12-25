@@ -69,6 +69,7 @@ export class IgnoredLayerPaths {
   }
 
   //? `git check-ignore` exits 1 when nothing is ignored and 128 outside a git repository: neither is a failure here.
+  //? With `-v` it also lists a file that a `!` line brought back.
   static async #ignoredAmong(workspaceRoot: string, candidates: string[]): Promise<IgnoredPath[]> {
     try {
       const proc = Bun.spawn(GitRevision.argv(["check-ignore", "-v", "-z", "--stdin"]), {
@@ -84,7 +85,7 @@ export class IgnoredLayerPaths {
       return Array.from({ length: Math.floor(fields.length / 4) }, (_, idx) => {
         const [source = "", line = "", pattern = "", file = ""] = fields.slice(idx * 4, idx * 4 + 4);
         return { path: file, pattern, source: `${source}, line ${line}` };
-      });
+      }).filter(({ pattern }) => !pattern.startsWith("!"));
     } catch {
       return [];
     }

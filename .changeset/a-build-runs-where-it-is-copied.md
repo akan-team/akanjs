@@ -13,7 +13,8 @@ React. It now loads its own.
 
 Every npm package carries the MIT licence text; only `akanjs` did.
 
-New in the docs: sign-in for an app that has no accounts yet, the way from `akan build` to a running container, and
-backing up and restoring a SQLite app. The first Docker Compose example keeps the uploaded files when its container is
-replaced: an app deployed from the old one should mount a volume on `/workspace/local` too, after copying the files out
-of the running container.
+New in the docs: sign-in for an app that has no accounts yet, the way from `akan build` to a running container, backing
+up and restoring a SQLite app, and what a deploy with the Helm chart needs outside this repository. The first Docker
+Compose example keeps the uploaded files when its container is replaced: an app deployed from the old one should mount a
+volume on `/workspace/local` too, after copying the files out of the running container. Keep its `./sqlite` line, since
+the volumes the new example names start empty.

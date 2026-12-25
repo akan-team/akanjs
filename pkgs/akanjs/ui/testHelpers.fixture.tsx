@@ -73,6 +73,7 @@ interface StoreMakerOptions {
   root: string;
   calls?: Record<string, ReturnType<typeof mock>>;
   sliceArgs?: unknown[];
+  live?: { sort: string[] };
 }
 
 /** A `title` model for `refName`, and stores over a minimal signal whose fetch answers `calls` or `null`. */
@@ -87,7 +88,7 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
   const Full = via(Obj, Light, () => ({}));
   const Insight = via(Full, (f) => ({ count: f(Int, { default: 0 }) }));
   const cnst = ConstantRegistry.buildModel(refName, Input, Obj, Full, Light, Insight, {});
-  const storeMaker = ({ root, calls = {}, sliceArgs = [] }: StoreMakerOptions) => {
+  const storeMaker = ({ root, calls = {}, sliceArgs = [], live }: StoreMakerOptions) => {
     const signal = {
       refName,
       _slice: { [SLICE_META]: {} },
@@ -98,7 +99,7 @@ export const itemFixtureOf = async <RefName extends string>(refName: RefName) =>
           return target[key];
         },
       }),
-      serializedSignal: { prefix: refName, endpoint: {}, slice: { "": { args: sliceArgs } } },
+      serializedSignal: { prefix: refName, endpoint: {}, slice: { "": { args: sliceArgs, live } } },
       slices: [],
     } as unknown as ClientSignal<RefName>;
     return (state: Record<string, unknown> = {}) => {
