@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as paths from "../src/paths.ts";
-import type { DesktopServerStatus } from "../src/plugin.ts";
+import type { DesktopPlugin, DesktopServerStatus } from "../src/plugin.ts";
 
 const root = mkdtempSync(join(tmpdir(), "akan-native-host-"));
 const resources = join(root, "resources");
@@ -170,7 +170,7 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
     expect(shellOps[0]).toMatchObject({ op: "alert.show", tag: "akan-server", title: "Host Test" });
   });
 
-  test("the server and the plugins get one session, whose migration a plugin can take back", async () => {
+  test("the server migrates under the session a plugin's setup went on with, and a plugin can take that back", async () => {
     const { startHost } = await import("../src/host.ts");
     writeFileSync(
       join(resources, "server.json"),
@@ -194,13 +194,17 @@ process.send({ type: "ready" });`,
     );
     posted.length = 0;
     let server: DesktopServerStatus | null = null;
-    startHost([{ id: "updates", methods: {}, setup: (ctx) => void (server = ctx.server) }]);
+    const setup: DesktopPlugin["setup"] = (ctx) => {
+      server = ctx.server;
+      ctx.server?.resume("the trial's first start");
+    };
+    startHost([{ id: "updates", methods: {}, setup }]);
     await until(() => posted.length > 0);
     const status = server as DesktopServerStatus | null;
     expect([await status?.ready, status?.state]).toEqual([true, "up"]);
     const database = join(dataDir, "app.db");
     expect(readFileSync(database, "utf8")).toBe("newer all");
-    expect(await status?.takeBack(status.session)).toBe(true);
+    expect(await status?.takeBack("the trial's first start")).toBe(true);
     expect(status?.state).toBe("stopped");
     expect([database, `${database}.rolled-back`].map((file) => readFileSync(file, "utf8"))).toEqual([
       "older",
