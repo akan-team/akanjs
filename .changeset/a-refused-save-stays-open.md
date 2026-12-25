@@ -2,8 +2,8 @@
 "akanjs": patch
 ---
 
-`libs/shared`, what stayed as if done when the server refused it. An app that keeps its own copy of the libraries merges
-these by hand.
+`libs/shared`, what stayed as if done when the server refused it. An app that keeps its own copy of the libraries takes
+them with `akan update-library shared`.
 
 - `User.Util.SetAccountIdByAdmin`, `SetPasswordByAdmin` and `SetPhoneByAdmin`: a refused save leaves the field open with
   what was typed, so it can be corrected or tried again. The id and the phone field stayed locked until the page was
