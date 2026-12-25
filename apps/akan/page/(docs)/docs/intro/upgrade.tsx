@@ -801,6 +801,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
+        desc: l.trans({
+          en: "A search finds less until the log says `The search indexes written behind the start are whole`. Much text takes minutes.",
+          ko: "로그에 `The search indexes written behind the start are whole`가 나올 때까지 검색 결과가 덜 나옵니다. 글이 많으면 몇 분 걸립니다.",
+        }),
+      },
+      {
         name: "akan migrate <app> prune-indexes",
         desc: l.trans({
           en: "Drops the indexes that only 4.0.0 used. Run it once no server of 4.0.0 is left.",
