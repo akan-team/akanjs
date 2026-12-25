@@ -34,9 +34,12 @@ class TransferRecord private constructor(
     /** The bytes of a download so far. */
     val part get() = File(folder, "$id.part")
     private val file get() = File(folder, "$id.json")
+    private var forgotten = false
 
+    /** Nothing once it is forgotten: a page may have heard the end while the job was still about to save it. */
     @Synchronized
     fun save() {
+        if (forgotten) return
         val json = JSONObject().put("id", id).put("jobId", jobId).put("created", created).put("kind", plan.kind.json).put("options", options).put("state", state.json).put("sent", sent)
         total?.let { json.put("total", it) }
         validator?.let { json.put("validator", it) }
@@ -49,7 +52,9 @@ class TransferRecord private constructor(
         next.renameTo(file)
     }
 
+    @Synchronized
     fun forget() {
+        forgotten = true
         part.delete()
         file.delete()
     }
