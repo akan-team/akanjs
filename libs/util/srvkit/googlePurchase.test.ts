@@ -63,6 +63,9 @@ describe("a Google Play purchase", () => {
     });
     expect(sale.expiresAt?.toISOString()).toBe("2099-01-01T00:00:00.000Z");
     expect(sale.environment).toBe("sandbox");
+    expect(sale.replacesKey).toBeNull();
+    play.subscribe("dearer", { linkedPurchaseToken: "token" });
+    expect(await verify("dearer")).toMatchObject({ key: "dearer", replacesKey: "token" });
     const past = "2026-10-01T00:00:00Z";
     for (const [subscriptionState, expiryTime, state] of [
       ["IN_GRACE_PERIOD", undefined, "purchased"],
@@ -80,6 +83,15 @@ describe("a Google Play purchase", () => {
   test("tells a refunded purchase, and refuses one nobody has paid for yet", async () => {
     play.sell("refunded", { purchaseStateContext: { purchaseState: "CANCELLED" } });
     expect((await verify("refunded")).state).toBe("revoked");
+    for (const [refundableQuantity, state] of [
+      [0, "revoked"],
+      [1, "purchased"],
+      [2, "purchased"],
+    ] as const) {
+      const productOfferDetails = { quantity: 2, refundableQuantity };
+      play.sell("two", { productLineItem: [{ productId: "coins_100", productOfferDetails }] });
+      expect([refundableQuantity, (await verify("two")).state]).toEqual([refundableQuantity, state]);
+    }
     play.sell("pending", {
       purchaseStateContext: { purchaseState: "PENDING" },
       purchaseCompletionTime: undefined,
@@ -201,6 +213,7 @@ describe("telling Google Play that a sale was given out", () => {
     expect(await api.finish(sale, { consume: true })).toBe(false);
     delete process.env[PreviewMode.env];
     expect(await api.finish({ ...sale, store: "apple" })).toBe(true);
+    await expect(api.finish({ ...sale, store: "other" })).rejects.toThrow("util.error.receiptStoreUnsupported");
     expect(play.asked).toEqual([]);
   });
 });

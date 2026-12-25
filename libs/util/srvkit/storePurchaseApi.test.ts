@@ -27,10 +27,27 @@ describe("StorePurchaseApi", () => {
     expect((await verify({})).accountId).toBeNull();
   });
 
-  test("a renewal names the first sale of its subscription, and any other sale itself", async () => {
-    const renewal = await verify({ transactionId: "2000000007", expiresDate: Date.now() + 60_000 });
-    expect(renewal).toMatchObject({ key: "2000000007", originalKey: "2000000001" });
-    expect(await verify({ originalTransactionId: undefined })).toMatchObject({ originalKey: "2000000001" });
+  test("a restored product has the key it was sold under, and another purchase of it has its own", async () => {
+    const restored = await verify({ transactionId: "2000000007" });
+    expect(restored).toMatchObject({ key: "2000000001", originalKey: "2000000001" });
+    const second = await verify({ transactionId: "2000000008", originalTransactionId: "2000000008" });
+    expect(second).toMatchObject({ key: "2000000008", originalKey: "2000000008" });
+    expect(await verify({ originalTransactionId: undefined })).toMatchObject({ key: "2000000001" });
+  });
+
+  test("a restored month of a subscription has the key it was sold under, and a renewal has its own", async () => {
+    const expiresDate = Date.now() + 60_000;
+    for (const [month, next] of [
+      [{ webOrderLineItemId: "7000" }, { webOrderLineItemId: "7001" }],
+      [{ expiresDate }, { expiresDate: expiresDate + 60_000 }],
+    ]) {
+      const sold = await verify({ expiresDate, ...month });
+      const restored = await verify({ expiresDate, ...month, transactionId: "2000000007" });
+      const renewal = await verify({ expiresDate, ...next, transactionId: "2000000008" });
+      expect(restored.key).toBe(sold.key);
+      expect(renewal.key).not.toBe(sold.key);
+      expect([sold, restored, renewal].map(({ originalKey }) => originalKey)).toEqual(Array(3).fill("2000000001"));
+    }
   });
 
   test("tells a refund, a subscription that ran out and a purchase nobody paid for", async () => {

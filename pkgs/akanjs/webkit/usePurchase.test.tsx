@@ -30,7 +30,9 @@ const state = {
   sent: [] as IapPurchaseArgs[],
   accounts: [] as (string | undefined)[],
   finished: [] as string[],
+  paid: [] as string[],
   unfinished: [] as IapTransaction[],
+  verified: 0,
   purchase: null as AkanNativeError | IapTransaction | null,
   finish: null as AkanNativeError | null,
 };
@@ -87,7 +89,10 @@ const installShell = (platform: "ios" | "android" = "ios") => {
       },
     },
   });
-  globalThis.fetch = (async () => new Response("{}", { status: 200 })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => {
+    state.verified += 1;
+    return new Response("{}", { status: 200 });
+  }) as unknown as typeof fetch;
   return host;
 };
 
@@ -99,6 +104,9 @@ const hookOf = async (platform: "ios" | "android" | "all" = "all", accountId?: s
     productInfo: [{ id: "coins_100", type: "consumable" }],
     url: "https://b.example.com",
     accountId,
+    onPay: ({ id }) => {
+      state.paid.push(id);
+    },
   });
 };
 
@@ -112,7 +120,8 @@ const closeShell = () => {
 afterEach(() => {
   closeShell();
   globalThis.fetch = originalFetch;
-  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], unfinished: [], purchase: null, finish: null });
+  Object.assign(state, { calls: [], sent: [], accounts: [], finished: [], paid: [], unfinished: [], verified: 0 });
+  Object.assign(state, { purchase: null, finish: null });
 });
 
 describe("usePurchase", () => {
@@ -167,7 +176,7 @@ describe("usePurchase", () => {
     expect(state.finished).toEqual(["with-an-offer", "new-plan"]);
   });
 
-  test("a purchase the server finished first is purchased all the same, and one left unfinished can come back", async () => {
+  test("a purchase the server finished first is purchased all the same, and one left unfinished comes back only to be finished", async () => {
     const shell = installShell("android");
     const purchase = await hookOf();
     await until(() => state.calls.includes("getUnfinished"));
@@ -181,6 +190,8 @@ describe("usePurchase", () => {
     shell.emit("iap", "transaction", purchaseOf("consumed-by-the-server"));
     await until(() => state.finished.length > 0);
     expect(state.finished).toEqual(["consumed-by-the-server"]);
+    expect(state.paid).toEqual(["consumed-by-the-server"]);
+    expect(state.verified).toBe(1);
   });
 
   test("the purchase carries whose it is: as a UUID to the App Store, as it is to Google Play", async () => {

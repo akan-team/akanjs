@@ -47,6 +47,7 @@ export class NativePurchase {
   //? A transaction can reach the page twice at launch (getUnfinished and a "transaction" event), and crediting it twice
   //? is a real loss; every hook on the page shares the ids already taken.
   static readonly #claimed = new Set<string>();
+  static readonly #handedOver = new Set<string>();
 
   constructor(readonly options: NativePurchaseOptions) {}
 
@@ -99,16 +100,19 @@ export class NativePurchase {
     if (transaction.state !== "purchased" || NativePurchase.#claimed.has(transaction.id)) return "skipped";
     NativePurchase.#claimed.add(transaction.id);
     try {
-      const verified = await this.verify(transaction);
-      if (!verified.ok) {
-        NativePurchase.#claimed.delete(transaction.id);
-        return "unverified";
-      }
       const type = this.typeOf(transaction.productId);
-      await (type === "subscription" ? this.options.onSubscribe : this.options.onPay)?.(transaction, verified.body);
+      if (!NativePurchase.#handedOver.has(transaction.id)) {
+        const verified = await this.verify(transaction);
+        if (!verified.ok) {
+          NativePurchase.#claimed.delete(transaction.id);
+          return "unverified";
+        }
+        await (type === "subscription" ? this.options.onSubscribe : this.options.onPay)?.(transaction, verified.body);
+        NativePurchase.#handedOver.add(transaction.id);
+      }
       const { iap } = await loadIap();
       //? Accepted and handed over, so a store that refuses this call is no error to the buyer: the server may have told
-      //? Google Play first, and what is still unfinished comes back at the next launch.
+      //? Google Play first, and what is still unfinished comes back, only to be finished.
       await iap
         .finish({ transactionId: transaction.id, consume: type === "consumable" })
         .catch(() => NativePurchase.#claimed.delete(transaction.id));
