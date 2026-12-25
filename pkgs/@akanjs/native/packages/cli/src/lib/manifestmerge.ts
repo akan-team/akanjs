@@ -16,6 +16,7 @@
 
 import { errorMessage } from "../../../core/src/errors.ts";
 import { CliError, log } from "./log.ts";
+import { CLASS_NAME } from "./r8.ts";
 import { attr, parseXml, serializeXml, type XmlElement } from "./xml.ts";
 
 export interface LibraryManifest {
@@ -98,16 +99,24 @@ function withoutTools(element: XmlElement, isTop = true): XmlElement {
   };
 }
 
-/** The app's XML without tools:, and which elements of the libraries it takes out or replaces. */
-export function withoutRemovals(fragments: string[]): { kept: string[]; removed: Set<string> } {
+const elementsIn = (where: string, xml: string) => {
+  try {
+    return parseXml(`<fragment>${xml}</fragment>`).children;
+  } catch (error) {
+    throw new CliError(`${where}: ${errorMessage(error)}`);
+  }
+};
+
+/** The app's XML from `setting` without tools:, and which elements of the libraries it takes out or replaces. */
+export function withoutRemovals(setting: string, lines: string[]): { kept: string[]; removed: Set<string> } {
   const removed = new Set<string>();
-  const kept = fragments.flatMap((fragment) => {
-    if (!fragment.includes("tools:")) return fragment;
-    return parseXml(`<fragment>${fragment}</fragment>`).children.flatMap((element) => {
-      const node = attr(element, "tools:node");
-      if (node === "remove" || node === "replace") removed.add(named(element));
-      return node === "remove" ? [] : serializeXml(withoutTools(element));
-    });
+  // One element may run over several entries of the list.
+  const xml = lines.join("\n");
+  if (!xml.includes("tools:")) return { kept: xml ? [xml] : [], removed };
+  const kept = elementsIn(setting, xml).flatMap((element) => {
+    const node = attr(element, "tools:node");
+    if (node === "remove" || node === "replace") removed.add(named(element));
+    return node === "remove" ? [] : serializeXml(withoutTools(element));
   });
   return { kept, removed };
 }
@@ -192,9 +201,10 @@ function mergeApplications(items: { from: string; element: XmlElement }[]) {
 function mergeIntoApp(fragments: string[], applicationId: string, elements: XmlElement[]) {
   const own = new Map<string, XmlElement>();
   const taken = new Set<XmlElement>();
+  if (!elements.length) return { xml: fragments, own, rest: elements };
   const xml = fragments.map((fragment) => {
     const filled = fragment.replaceAll(`\${applicationId}`, applicationId);
-    const parsed = parseXml(`<fragment>${filled}</fragment>`).children;
+    const parsed = elementsIn("native.android.application or a plugin's android.applicationXml", filled);
     const changed = parsed.filter((element) => {
       const name = attr(element, "android:name");
       if (!name) return false;
@@ -261,7 +271,13 @@ export function mergeLibraryManifests(manifests: LibraryManifest[], app: AppMani
           const value = attr(child, a);
           if (value && !applicationAttrs.some(([n]) => n === a)) applicationAttrs.push([a, value]);
         }
-        for (const element of child.children) if (!isRemoved(element)) items.push({ from, element });
+        for (const element of child.children) {
+          if (isRemoved(element)) continue;
+          const name = attr(element, "android:name") ?? "";
+          if (COMPONENTS.has(element.name) && !CLASS_NAME.test(name))
+            throw new CliError(`${from}: <${element.name}> is named ${JSON.stringify(name)}, which is no class name`);
+          items.push({ from, element });
+        }
       }
       // uses-sdk: akan-native's manifest sets the SDK levels.
     }
