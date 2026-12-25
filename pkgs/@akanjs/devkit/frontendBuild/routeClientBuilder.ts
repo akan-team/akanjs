@@ -19,6 +19,7 @@ import type { RouteRuntimeBundle } from "../transforms/routeRuntimeGraph";
 import { type RouteRuntimeBuildReport, RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { type ClientRuntimeScope, StoreBootstrap } from "../transforms/storeBootstrap";
+import { akanjsFileOf } from "../workspace/akanjsFile";
 import { BrowserBundlePlugins } from "./browserBundlePlugins";
 import { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientBundleTarget, ClientEntryDiscovery, ClientModuleImport } from "./clientBuildTypes";
@@ -513,14 +514,17 @@ export class RouteClientBuilder {
     }
   }
 
-  static resolveSsrClientRuntimeAliases(): Record<string, string> {
-    const serverEntry = RouteClientBuilder.resolveAkanServerEntry();
+  static resolveSsrClientRuntimeAliases(workspaceRoot: string): Record<string, string> {
+    const serverEntry = RouteClientBuilder.resolveAkanServerEntry(workspaceRoot);
     return { [Bun.resolveSync("akanjs/fetch", serverEntry)]: "akanjs/fetch" };
   }
 
   // `target: "bun"` is load-bearing: a `browser` export condition can touch `document` at module scope mid-SSR, and
   // Bun's `conditions` only add to the target's defaults, so the target itself must say server.
-  static resolveSsrClientBundleOptions({ production }: Pick<BuildTarget, "production">): {
+  static resolveSsrClientBundleOptions({
+    production,
+    workspaceRoot,
+  }: Pick<BuildTarget, "production" | "workspaceRoot">): {
     target: ClientBundleTarget;
     external: readonly string[];
     externalSubpaths?: readonly string[];
@@ -531,19 +535,15 @@ export class RouteClientBuilder {
         target: "bun",
         external: SSR_CLIENT_EXTERNALS,
         externalSubpaths: ["akanjs/fetch"],
-        externalAliases: RouteClientBuilder.resolveSsrClientRuntimeAliases(),
+        externalAliases: RouteClientBuilder.resolveSsrClientRuntimeAliases(workspaceRoot),
       };
     }
 
     return { target: "bun", external: SSR_CLIENT_ALIAS_EXTERNALS };
   }
 
-  static resolveAkanServerEntry(): string {
-    try {
-      return Bun.resolveSync("akanjs/server", import.meta.dir);
-    } catch {
-      return path.resolve(import.meta.dir, "../../../server/index.ts");
-    }
+  static resolveAkanServerEntry(workspaceRoot: string): string {
+    return akanjsFileOf(workspaceRoot, "akanjs/server") ?? path.resolve(import.meta.dir, "../../../server/index.ts");
   }
 
   static createStoreBootstrapEntrySource(args: {

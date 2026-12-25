@@ -41,6 +41,10 @@ export class BuildTarget {
     this.conditions = production ? ["production"] : [];
   }
 
+  get workspaceRoot(): string {
+    return this.#app.workspace.workspaceRoot;
+  }
+
   define(renderEnv: RenderEnv): Record<string, string> {
     let define = this.#define.get(renderEnv);
     if (!define) {
