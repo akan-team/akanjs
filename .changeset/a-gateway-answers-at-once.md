@@ -13,6 +13,9 @@ A server with several replicas keeps answering as its traffic grows:
   takes a whole place, a shorter one a part. Twice as many wait for a place, and a read past those gets 503, or is cut
   where its length was not known. Shorter answers, event streams and the answers to writes never wait.
   A refused `Range` request is answered after a second and with no text, for players that ask again at once.
+- A person watching a video that your replicas send takes one such place, so 16 can watch at once on 512 MiB and 64 on
+  1 GiB. Set `AKAN_MAX_OPEN_REQUESTS` to eight times the viewers you expect for more, or better, serve videos from your
+  storage or a CDN.
 - One address, an IPv6 one by its /64, gets at most as many places as are still free, so half of them when it is alone,
   and 429 past that. Several addresses are counted each for itself. Behind a proxy that adds to `x-forwarded-for`, name
   the proxy in `AKAN_TRUSTED_PROXIES`, so that callers are told apart. `AKAN_MAX_OPEN_REQUESTS_PER_IP` sets a number, or

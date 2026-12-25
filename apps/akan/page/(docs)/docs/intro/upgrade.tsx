@@ -689,6 +689,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "A video sent by your replicas", ko: "replica가 보내는 동영상" }),
+        desc: l.trans({
+          en: "16 can watch at once on 512 MB, 64 on 1 GB. `AKAN_MAX_OPEN_REQUESTS` allows more; storage or a CDN is better.",
+          ko: "동시에 512MB에서 16명, 1GB에서 64명이 봅니다. `AKAN_MAX_OPEN_REQUESTS`로 늘립니다. 스토리지나 CDN이 더 낫습니다.",
+        }),
+      },
+      {
         name: "s3:GetObjectAcl",
         desc: l.trans({
           en: "The storage key needs it for `copyData` to keep a public file public. Without it, the copy is private.",
