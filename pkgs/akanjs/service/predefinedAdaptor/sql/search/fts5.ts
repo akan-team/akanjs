@@ -1,7 +1,7 @@
 import { type ConstantModel, textFieldRoles } from "akanjs/constant";
 import { type DatabaseModel, type SearchColumn, searchColumns } from "akanjs/document";
 import { DocumentStoreError } from "../../../documentStoreError";
-import type { SqlFrag } from "../types";
+import type { SearchFound } from "../types";
 import { descriptorHash, jsonPath, quoteIdent } from "../values";
 import { type MirrorSegment, SearchMirror } from "./mirror";
 import { SearchScope } from "./scope";
@@ -205,7 +205,7 @@ export class Fts5SearchEngine implements SearchEngine {
       ]);
   }
 
-  join({ ref, text, prefix, columns, weights, scopes = [] }: SearchQuery): SqlFrag | null {
+  join({ ref, text, prefix, columns, weights, scopes = [], isWhole }: SearchQuery): SearchFound | null {
     const words = Fts5SearchEngine.matchExpression(text, {
       prefix,
       columns: columns?.length ? columns : searchColumns,
@@ -221,17 +221,26 @@ export class Fts5SearchEngine implements SearchEngine {
     const tests = tested.map(
       (tokens) => ` AND (${tokens.map(() => `instr(' ' || d."${SCOPE_COLUMN}" || ' ', ?) > 0`).join(" OR ")})`,
     );
+    const match = this.#indexesScope ? [...scoped, words].join(" AND ") : words;
+    const matching = `FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`;
+    //* Every row of a model without a scope field has the same token, and no row of another model has it.
+    const isOneModel = this.#indexesScope && scopes.some(([value, ...others]) => value === "" && !others.length);
+    const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?`;
+    const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
     return {
       sql:
         `(SELECT d."refId" AS rid, bm25(${FTS_TABLE}, ${weights.join(", ")}, 0) AS score ` +
         `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
         `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")})`,
-      params: [
-        this.#indexesScope ? [...scoped, words].join(" AND ") : words,
-        ref,
-        ...tested.flat().map((token) => ` ${token} `),
-      ],
+      params: [match, ref, ...tested.flat().map((token) => ` ${token} `)],
+      hits: {
+        count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },
+        holds: { sql: `${fid} IN (SELECT rowid ${matching})`, params: [ref, match] },
+        ...(isWhole && {
+          live: isOneModel ? { sql: matching, params: [match] } : { sql: ofModel, params: [match, ref] },
+        }),
+      },
     };
   }
 

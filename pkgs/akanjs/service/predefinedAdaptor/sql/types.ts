@@ -312,7 +312,23 @@ export interface DuplicateKey {
   columns?: string[];
 }
 
-export interface SearchJoin extends SqlFrag {
+/** The matches of a search as a set, for rows read in another order than the search finds them in. */
+export interface SearchHits {
+  /** Counts them as `hits`, from the index alone. */
+  count: SqlFrag;
+  /** Whether a row of the model's table is one, without its score. */
+  holds: SqlFrag;
+  /** The live rows of the model among them, for a count alone; absent while the index may lack some or hold others. */
+  live?: SqlFrag;
+}
+
+/** A subquery exposing `rid` and a `score` that sorts best-first ascending. */
+export interface SearchFound extends SqlFrag {
+  /** Absent where the database chooses the order it reads in by itself. */
+  hits?: SearchHits;
+}
+
+export interface SearchJoin extends SearchFound {
   alias: string;
 }
 

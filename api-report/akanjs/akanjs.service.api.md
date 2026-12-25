@@ -1776,7 +1776,7 @@ export declare class SearchIndex {
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
-    join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SqlFrag | null;
+    join(query: Omit<SearchQuery, "scopes">, within?: DocumentQuery): import("./sql/types").SearchFound | null;
 }
 
 export interface SearchIndexOptions {
@@ -3097,7 +3097,17 @@ interface SearchEngine {
     readonly merges: boolean;
     merge(): Promise<void>;
     analyze?(): Promise<void>;
-    join(query: SearchQuery): SqlFrag | null;
+    join(query: SearchQuery): SearchFound | null;
+}
+
+interface SearchFound extends SqlFrag {
+    hits?: SearchHits;
+}
+
+interface SearchHits {
+    count: SqlFrag;
+    holds: SqlFrag;
+    live?: SqlFrag;
 }
 
 interface SearchIndexOwner {
@@ -3111,7 +3121,7 @@ interface SearchIndexOwner {
     transactionKey?(): object | undefined;
 }
 
-interface SearchJoin extends SqlFrag {
+interface SearchJoin extends SearchFound {
     alias: string;
 }
 
@@ -3122,6 +3132,7 @@ interface SearchQuery {
     columns: readonly SearchColumn[] | undefined;
     weights: readonly number[];
     scopes?: readonly (readonly string[])[];
+    isWhole?: boolean;
 }
 
 interface SentQuery {
