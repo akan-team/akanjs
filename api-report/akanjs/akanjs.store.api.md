@@ -1360,7 +1360,7 @@ type _StoreSort<S extends SliceCls> = SlceDbSort<S>;
 declare const defaultMessage: {
     type: "error" | "info" | "loading" | "success" | "warning";
     content: string;
-    duration: number;
+    duration: number | undefined;
     key: string;
 };
 ```

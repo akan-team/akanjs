@@ -255,6 +255,72 @@ describe("ClientErrorReport route", () => {
   });
 });
 
+describe("ClientErrorReport to a page whose id it takes no longer", () => {
+  const stale = { ...report, requestId: ClientReportId.sign(pageId, Date.now() - 2 * ClientReportId.bucketMs) };
+  const send = (
+    body: unknown = stale,
+    { trace = RequestTrace.fresh(), ...from }: Parameters<typeof post>[1] & { trace?: RequestTrace } = {},
+  ) => RequestTrace.run(trace, () => answerOf(post(body, from)));
+
+  test("answers a page of the app's own origin, or a shell's, with the next id, which it then takes", async () => {
+    ClientErrorReport.configure(true);
+    const trace = RequestTrace.fresh();
+    const answer = await send(stale, { trace });
+    expect([answer.status, ClientReportId.verify(answer.body)]).toEqual([200, trace.traceId]);
+    expect(answer.headers).toMatchObject({ "cache-control": "no-store" });
+    expect(answer.headers["access-control-allow-origin"]).toBeUndefined();
+    await ErrorReporting.flush();
+    expect(reported).toEqual([]);
+
+    await answerOf(post({ ...stale, requestId: answer.body, message: "ten hours in" }));
+    await ErrorReporting.flush();
+    expect(reported.map(([error, { traceId }]) => [(error as BrowserError).data.message, traceId])).toEqual([
+      ["ten hours in", trace.traceId],
+    ]);
+
+    expect((await send({})).status).toBe(200);
+    const shell = { origin: "app://localhost", "sec-fetch-site": "cross-site" };
+    expect((await send(stale, { headers: shell })).headers["access-control-allow-origin"]).toBe("app://localhost");
+    //? Safari before 16.4 names its origin and sends no `Sec-Fetch-Site`.
+    const unnamed = post(stale);
+    unnamed.headers.delete("sec-fetch-site");
+    expect((await RequestTrace.run(trace, () => answerOf(unnamed))).status).toBe(200);
+  });
+
+  test("gives none to another site's page, for a body it cannot read, or while reports are off or sampled at none", async () => {
+    expect(await send()).toEqual(constantAnswer);
+    ClientErrorReport.configure({ perAddress: 100 });
+    const elsewhere: Record<string, string>[] = [
+      { "sec-fetch-site": "cross-site", origin: "https://elsewhere.test" },
+      { "sec-fetch-site": "same-site", origin: "http://admin.shop.test" },
+      { "sec-fetch-site": "none" },
+      { origin: "null" },
+      { "content-type": "application/json" },
+    ];
+    for (const headers of elsewhere) expect(await send(stale, { headers })).toEqual(constantAnswer);
+    expect(await send("{not json")).toEqual(constantAnswer);
+    expect(await send({ ...report, message: "one it takes" })).toEqual(constantAnswer);
+    ClientErrorReport.configure({ sampleRate: 0 });
+    expect(await send()).toEqual(constantAnswer);
+    await ErrorReporting.flush();
+    expect(reported.map(([error]) => (error as BrowserError).data.message)).toEqual(["one it takes"]);
+  });
+
+  test("counts it against the address, and draws no page view a second time", async () => {
+    ClientErrorReport.configure({ perAddress: 2, sampleRate: 0.01 });
+    const trace = new RequestTrace({
+      traceId: `ffffffff${pageId.slice(8)}`,
+      parentSpanId: null,
+      sampled: false,
+      link: null,
+    });
+    const answers = [];
+    for (let i = 0; i < 3; i += 1) answers.push(await send(stale, { trace }));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 204]);
+    expect((await send(stale, { trace, address: "203.0.113.9" })).status).toBe(200);
+  });
+});
+
 describe("ClientErrorReport from a native shell's page", () => {
   const shellOrigin = "https://app.localhost";
   const ask = (origin: string | null = shellOrigin, address = "198.51.100.7", trace = RequestTrace.fresh()) => {

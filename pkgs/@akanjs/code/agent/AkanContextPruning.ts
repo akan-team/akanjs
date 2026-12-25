@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ExtensionAPI, InlineExtension } from "@earendil-works/pi-coding-agent";
+import { isRecord } from "akanjs/common";
 import { type CodeAgentMessage, codeAgentTextOf } from "./codeAgentRepair";
 
 export interface AkanContextPruningOptions {
@@ -19,12 +20,11 @@ const textPartsOf = (content: unknown) =>
     : [];
 
 const readKeyOf = (args: unknown): string | undefined => {
-  if (!args || typeof args !== "object") return undefined;
-  const record = args as Record<string, unknown>;
-  const target = typeof record.path === "string" ? record.path : undefined;
+  if (!isRecord(args)) return undefined;
+  const target = typeof args.path === "string" ? args.path : undefined;
   if (!target) return undefined;
-  const offset = typeof record.offset === "number" ? record.offset : 0;
-  const limit = typeof record.limit === "number" ? record.limit : 0;
+  const offset = typeof args.offset === "number" ? args.offset : 0;
+  const limit = typeof args.limit === "number" ? args.limit : 0;
   return `${target}:${offset}:${limit}`;
 };
 
@@ -74,7 +74,7 @@ export class AkanContextPruning {
       if (!msg) continue;
       if (msg.role === "assistant" && Array.isArray(msg.content)) {
         for (const part of msg.content) {
-          if (part && typeof part === "object" && (part as { type?: unknown }).type === "toolCall") {
+          if (part && typeof part === "object" && part.type === "toolCall") {
             const call = part as { id?: unknown; name?: unknown; arguments?: unknown };
             if (typeof call.id === "string" && typeof call.name === "string")
               callById.set(call.id, { name: call.name, args: call.arguments });

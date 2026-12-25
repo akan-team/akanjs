@@ -24,6 +24,12 @@ export const pages: PagesContext = {
       return <p>counted body</p>;
     }),
   }),
+  "./looping.tsx": async () => ({
+    default: page().render(() => {
+      while (countedRenders) {}
+      return null;
+    }),
+  }),
   "./streamed.tsx": async () => ({
     default: page().render(() => (
       <main>

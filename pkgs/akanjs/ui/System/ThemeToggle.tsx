@@ -1,6 +1,6 @@
 "use client";
 
-import { getCookie, setCookie } from "akanjs/client";
+import { getCookie, setCookie, usePage } from "akanjs/client";
 import { st } from "akanjs/store";
 import { useLayoutEffect } from "react";
 import { Dropdown } from "../Dropdown";
@@ -8,11 +8,13 @@ import { buttonRecipe } from "../recipe";
 import { Switch } from "../Switch";
 
 export const DevModeToggle = () => {
+  const { l } = usePage();
   const devMode = st.use.devMode({ agent: false });
   return (
     <div className="flex cursor-pointer items-center">
-      <span className="mr-2 text-sm whitespace-nowrap">Dev Mode</span>
+      <span className="mr-2 text-sm whitespace-nowrap">{l("base.devMode")}</span>
       <Switch
+        aria-label={l("base.devMode")}
         checked={devMode}
         onChange={(checked) => {
           st.do.setDevMode(checked);
@@ -26,6 +28,7 @@ export interface ThemeToggleProps {
   themes?: string[];
 }
 export const ThemeToggle = ({ themes }: ThemeToggleProps) => {
+  const { l } = usePage();
   const theme = st.use.theme();
   const applyTheme = st
     .tool("applyTheme")
@@ -55,7 +58,7 @@ export const ThemeToggle = ({ themes }: ThemeToggleProps) => {
   if (themes.length === 2)
     return (
       <div className="flex items-center gap-1 text-foreground">
-        <svg aria-label="sun" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-4">
+        <svg aria-hidden xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-4">
           <g strokeLinejoin="round" strokeLinecap="round" strokeWidth="2" fill="none" stroke="currentColor">
             <circle cx="12" cy="12" r="4"></circle>
             <path d="M12 2v2"></path>
@@ -69,12 +72,13 @@ export const ThemeToggle = ({ themes }: ThemeToggleProps) => {
           </g>
         </svg>
         <Switch
+          aria-label={`${l("base.theme")}: ${themes[1]}`}
           checked={theme === themes[1]}
           onChange={(checked) => {
             applyTheme(checked ? themes[1] : themes[0]);
           }}
         />
-        <svg aria-label="moon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-4">
+        <svg aria-hidden xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" className="size-4">
           <g strokeLinejoin="round" strokeLinecap="round" strokeWidth="2" fill="none" stroke="currentColor">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
           </g>
@@ -83,12 +87,12 @@ export const ThemeToggle = ({ themes }: ThemeToggleProps) => {
     );
   return (
     <Dropdown
-      className="mb-72"
       buttonClassName="m-1"
       value={
         <>
-          Theme
+          {l("base.theme")}
           <svg
+            aria-hidden
             width="12px"
             height="12px"
             className="inline-block h-2 w-2 fill-current opacity-60"

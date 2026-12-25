@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto";
 import { constants, copyFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { base64ToBytes, checkFlag, checkObject } from "../../../packages/core/src/args.ts";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { grantFile } from "../../../packages/desktop/src/grants.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
@@ -104,7 +105,7 @@ export function createDesktopFilePicker() {
     try {
       copyFileSync(src, dst, constants.COPYFILE_FICLONE);
     } catch (error) {
-      throw new AkanNativeError("INTERNAL", `could not copy ${basename(src)}: ${(error as Error).message}`);
+      throw new AkanNativeError("INTERNAL", `could not copy ${basename(src)}: ${errorMessage(error)}`);
     }
     return { path: dst, name: basename(src), mime, size: statSync(dst).size };
   }
@@ -173,10 +174,7 @@ export function createDesktopFilePicker() {
           try {
             writeFileSync(answer.path, source.encoding === "base64" ? base64ToBytes(source.data) : source.data);
           } catch (error) {
-            throw new AkanNativeError(
-              "INTERNAL",
-              `could not save ${basename(answer.path)}: ${(error as Error).message}`,
-            );
+            throw new AkanNativeError("INTERNAL", `could not save ${basename(answer.path)}: ${errorMessage(error)}`);
           }
           return { saved: true, name: basename(answer.path) };
         });

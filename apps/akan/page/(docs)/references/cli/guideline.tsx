@@ -79,7 +79,7 @@ export default page()
       {
         name: "akan agent install",
         desc: l.trans({
-          en: "Writes `conventions` as the `AGENTS.md` core, the path rules and the skills, each guideline under the skill that uses it.",
+          en: "Writes `conventions` as the `AGENTS.md` core, the path rules and the skills, each guideline under its skill.",
           ko: "`conventions`를 `AGENTS.md` 핵심과 경로 규칙, 스킬로 써 두고, 가이드라인은 그것을 쓰는 스킬 밑에 둡니다.",
         }),
       },

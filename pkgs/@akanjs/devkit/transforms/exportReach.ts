@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { getModifiers, parseSource, ts } from "../util/typescript";
 import { ObjectModule } from "./objectModule";
 
 export interface ReachedImport {
@@ -44,7 +44,7 @@ export class ExportReach {
 
   //? null for a CommonJS module: what it exports is assigned at run time.
   static read(source: string, file: string): ExportReach | null {
-    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ObjectModule.scriptKindOf(file));
+    const sourceFile = parseSource(file, source, ObjectModule.scriptKindOf(file));
     const esm = sourceFile.statements.some(
       (statement) =>
         ts.isImportDeclaration(statement) ||
@@ -303,6 +303,6 @@ export class ExportReach {
   }
 
   static #has(node: ts.Node, kind: ts.SyntaxKind) {
-    return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
+    return ts.canHaveModifiers(node) && (getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
   }
 }

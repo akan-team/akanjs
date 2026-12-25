@@ -53,7 +53,7 @@ export class StoreDispatch {
     if (typeof showMessage !== "function") return;
     showActionErrorMessage(error, (content) => {
       try {
-        showMessage({ type: "error", key: actionKey, duration: 3, content });
+        showMessage({ type: "error", key: actionKey, content });
       } catch (messageError) {
         Logger.warn(
           `Failed to show ${actionKey} action error message: ${

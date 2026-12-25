@@ -356,6 +356,13 @@ keys() · entries() · forEach(fn)`,
           ko: "캐시 상한입니다. 항목 1,000개이며, HTML은 64 MB, RSC payload는 32 MB입니다.",
         }),
       },
+      {
+        name: "…_MAX_BODY_BYTES",
+        desc: l.trans({
+          en: "The largest page a cache stores: 2 MB of HTML. RSC payload has no limit of its own unless this is set.",
+          ko: "캐시가 저장하는 페이지 하나의 최대 크기입니다. HTML은 2 MB이고, RSC payload는 이 값을 정하지 않으면 따로 제한하지 않습니다.",
+        }),
+      },
     ];
 
     const queryFormColumns = [
@@ -658,14 +665,15 @@ keys() · entries() · forEach(fn)`,
                       <strong>Expect an empty read before the first write.</strong> A single value reads its{" "}
                       <code>default</code>, or <code>null</code> without one. A <code>Map</code>'s <code>get(key)</code>{" "}
                       reads <code>undefined</code>, so guard it with <code>??</code>, as in{" "}
-                      <code>(await this.registrations.get(ip)) ?? 0</code>.
+                      <code>{'(await this.articleSummaries.get(id)) ?? ""'}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>첫 쓰기 전에는 빈 값이 나올 수 있습니다.</strong> 단일 값은 <code>default</code>를, 없으면{" "}
                       <code>null</code>을 읽습니다. <code>Map</code>의 <code>get(key)</code>는 <code>undefined</code>를
-                      읽으므로 <code>(await this.registrations.get(ip)) ?? 0</code>처럼 <code>??</code>로 감쌉니다.
+                      읽으므로 <code>{'(await this.articleSummaries.get(id)) ?? ""'}</code>처럼 <code>??</code>로
+                      감쌉니다.
                     </span>
                   ),
                 })}
@@ -834,6 +842,32 @@ keys() · entries() · forEach(fn)`,
                       <strong>Endpoint 캐시는 모두에게 같은 답에만 씁니다.</strong> <code>.with(Self)</code> 같은 내부
                       인자가 없는 <code>query</code>에서만 동작합니다. 캐시 조회는 guard 다음에 일어나므로, 캐시된 답은
                       guard를 통과한 호출자에게만 갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Give a cached public query with free arguments a <code>rateLimit</code>.
+                      </strong>{" "}
+                      Each set of arguments is stored on its own. One endpoint stores up to 1 GiB within its{" "}
+                      <code>cache</code> time and 16 MiB an answer; past that it answers uncached and logs it.{" "}
+                      <code>AKAN_ENDPOINT_CACHE_MAX_BYTES</code> and <code>AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES</code>{" "}
+                      change both.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        인자를 자유롭게 받는 공개 query를 캐시한다면 <code>rateLimit</code>도 선언하세요.
+                      </strong>{" "}
+                      인자 조합마다 답이 따로 저장됩니다. endpoint 하나는 <code>cache</code> 시간 동안 1 GiB까지, 답
+                      하나는 16 MiB까지 저장하며, 넘으면 캐시 없이 답하고 로그를 남깁니다.{" "}
+                      <code>AKAN_ENDPOINT_CACHE_MAX_BYTES</code>와 <code>AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES</code>로
+                      바꿉니다.
                     </span>
                   ),
                 })}

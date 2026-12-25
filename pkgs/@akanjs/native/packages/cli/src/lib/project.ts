@@ -159,6 +159,11 @@ function checkApp(app: AkanNativeConfig["app"], problems: string[]): void {
     problems.push(`app.version must look like "1.2.3" (got ${JSON.stringify(app?.version)})`);
   if (app.build !== undefined && (!Number.isInteger(app.build) || app.build < 1))
     problems.push("app.build must be a positive integer");
+  if (
+    app.locales !== undefined &&
+    !(Array.isArray(app.locales) && app.locales.length && app.locales.every((l) => typeof l === "string" && l.trim()))
+  )
+    problems.push(`app.locales must be a list of languages like ["en", "ko"] (got ${JSON.stringify(app.locales)})`);
 }
 
 function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]): void {
@@ -277,7 +282,7 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   const splashColor = raw.splash?.backgroundColor;
   const config: ResolvedConfig = {
     ...raw,
-    app: { build: 1, ...raw.app, fileName: raw.app.fileName ?? defaultFileName(raw.app.id) },
+    app: { build: 1, locales: ["en"], ...raw.app, fileName: raw.app.fileName ?? defaultFileName(raw.app.id) },
     web: { base: "/", ...raw.web },
     plugins: raw.plugins ?? [],
     env,
@@ -375,7 +380,16 @@ export interface NativeSubset {
   web?: boolean;
 }
 
-export interface IosManifest extends NativeSubset {
+/** A phone's native entry. */
+export interface PhoneSubset extends NativeSubset {
+  /**
+   * Methods the platform has no way to do, whose native code only refuses: `isSupported()` is false for them.
+   * They stay in `methods`, so the native API installed apps compare a web update with does not change.
+   */
+  unsupported?: string[];
+}
+
+export interface IosManifest extends PhoneSubset {
   /** Swift files, relative to the plugin folder. Globs allowed. */
   sources: string[];
   /** Swift class conforming to AkanNativePlugin. */
@@ -393,7 +407,7 @@ export interface IosManifest extends NativeSubset {
   entitlements?: Record<string, PlistValue>;
 }
 
-export interface AndroidManifest extends NativeSubset {
+export interface AndroidManifest extends PhoneSubset {
   /** Kotlin or Java files, relative to the plugin folder. Globs allowed. */
   sources: string[];
   /** Fully qualified class with a constructor (AkanNativePluginContext). */
@@ -581,6 +595,13 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
         throw new CliError(
           `plugin ${spec}: desktop.unsupported must map macos, windows or linux to methods of its desktop entry`,
         );
+    }
+    for (const platform of ["ios", "android"] as const) {
+      const entry = manifest[platform];
+      if (typeof entry !== "object" || entry?.unsupported === undefined) continue;
+      const declared = entry.methods ?? manifest.methods;
+      if (!Array.isArray(entry.unsupported) || !entry.unsupported.every((name) => declared.includes(name)))
+        throw new CliError(`plugin ${spec}: ${platform}.unsupported must list methods of its ${platform} entry`);
     }
     manifest.events ??= [];
     // Names starting with "$" are the bridge's own operations; a plugin's may not look like one.

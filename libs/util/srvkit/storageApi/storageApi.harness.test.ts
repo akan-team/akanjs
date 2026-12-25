@@ -91,11 +91,34 @@ describe("StorageApi inside the signal-test harness", () => {
       body: new Blob(["probe"]).stream(),
     });
     expect(size).toBe(5);
-    expect(url).toBe(`${storage.urlPrefix}/harness/probe.txt`);
+    expect(url).toBe("/api/localFile/getBlob/harness/probe.txt");
     expect(await new Response(await storage.readData("harness/probe.txt")).text()).toBe("probe");
     expect(await storage.getDataSize("harness/probe.txt")).toBe(5);
     expect(await storage.deleteData(url)).toBe(true);
     expect(await storage.getDataSize("harness/probe.txt")).toBeNull();
+  });
+
+  test("a file stored under the address an earlier version wrote in development is removed too", async () => {
+    await storage.uploadDataFromReadableStream({ path: "harness/old.txt", body: new Blob(["old"]).stream() });
+    expect(await storage.deleteData("http://localhost:9500/api/localFile/getBlob/harness/old.txt")).toBe(true);
+    expect(await storage.getDataSize("harness/old.txt")).toBeNull();
+  });
+
+  test("a file 4.0.0 stored under /api is removed in an app with an API prefix of its own", async () => {
+    process.env.AKAN_API_PREFIX = "/backend";
+    try {
+      const { BlobStorageApi } = await import("@libs/util/srvkit");
+      const local = await injectEnv(new BlobStorageApi(), BlobStorageApi, {});
+      const { url } = await local.uploadDataFromReadableStream({
+        path: "harness/old.txt",
+        body: new Blob(["old"]).stream(),
+      });
+      expect(url).toBe("/backend/localFile/getBlob/harness/old.txt");
+      expect(await local.deleteData("/api/localFile/getBlob/harness/old.txt")).toBe(true);
+      expect(await local.getDataSize("harness/old.txt")).toBeNull();
+    } finally {
+      delete process.env.AKAN_API_PREFIX;
+    }
   });
 
   test("a private upload lands in the scratch server-private root and is removed", async () => {

@@ -8,6 +8,7 @@ import type {
   SsrManifest,
 } from "akanjs/server/buildContract";
 import { SSR_DEV_CHUNK, SSR_DEV_ID_PREFIX } from "akanjs/server/hmr/csrDevManifest";
+import type { BunPlugin } from "bun";
 import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { ModuleParts } from "../transforms/moduleParts";
@@ -19,6 +20,7 @@ import type { RouteRuntimeBundle } from "../transforms/routeRuntimeGraph";
 import { type RouteRuntimeBuildReport, RouteRuntimeReport } from "../transforms/routeRuntimeReport";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
 import { type ClientRuntimeScope, StoreBootstrap } from "../transforms/storeBootstrap";
+import { akanjsFileOf } from "../workspace/akanjsFile";
 import { BrowserBundlePlugins } from "./browserBundlePlugins";
 import { BuildTarget } from "./buildTarget";
 import type { AskedExports, ClientBundleTarget, ClientEntryDiscovery, ClientModuleImport } from "./clientBuildTypes";
@@ -59,6 +61,8 @@ export interface BuildRouteClientOptions {
   sizedEntriesByRoute?: ReadonlyMap<string, readonly string[]>;
   /** The exports each route asks of an entry it loads first; an entry left out, or null, is asked for all of them. */
   askedByRoute?: ReadonlyMap<string, AskedExports>;
+  /** Asked before the app's own in the SSR bundle; see `RouteSignals`. */
+  ssrPlugins?: BunPlugin[];
 }
 
 export interface RouteClientBuildResult extends BuildRouteClientResult {
@@ -99,6 +103,7 @@ export class RouteClientBuilder {
   #entriesByRoute?: ReadonlyMap<string, readonly string[]>;
   #sizedEntriesByRoute?: ReadonlyMap<string, readonly string[]>;
   #askedByRoute?: ReadonlyMap<string, AskedExports>;
+  #ssrPlugins: BunPlugin[];
   #plugins: Promise<BrowserBundlePlugins> | null = null;
   readonly #exportNames = new Map<string, string[]>();
   /** By scope and entry: the files standing for it in every bundle of this build that does not keep it whole. */
@@ -116,6 +121,7 @@ export class RouteClientBuilder {
     this.#entriesByRoute = options.entriesByRoute;
     this.#sizedEntriesByRoute = options.sizedEntriesByRoute;
     this.#askedByRoute = options.askedByRoute;
+    this.#ssrPlugins = options.ssrPlugins ?? [];
   }
 
   async build(): Promise<RouteClientBuildResult> {
@@ -371,7 +377,7 @@ export class RouteClientBuilder {
     return new ClientEntriesBundler({
       app: this.#app,
       entries: bootstrapEntries.buildEntries,
-      plugins: [await createBarrelImportsPlugin(this.#app)],
+      plugins: [...this.#ssrPlugins, await createBarrelImportsPlugin(this.#app)],
       ...RouteClientBuilder.resolveSsrClientBundleOptions(this.#target),
       outputSubdir: "client-ssr",
       buildTarget: this.#target,
@@ -513,14 +519,17 @@ export class RouteClientBuilder {
     }
   }
 
-  static resolveSsrClientRuntimeAliases(): Record<string, string> {
-    const serverEntry = RouteClientBuilder.resolveAkanServerEntry();
+  static resolveSsrClientRuntimeAliases(workspaceRoot: string): Record<string, string> {
+    const serverEntry = RouteClientBuilder.resolveAkanServerEntry(workspaceRoot);
     return { [Bun.resolveSync("akanjs/fetch", serverEntry)]: "akanjs/fetch" };
   }
 
   // `target: "bun"` is load-bearing: a `browser` export condition can touch `document` at module scope mid-SSR, and
   // Bun's `conditions` only add to the target's defaults, so the target itself must say server.
-  static resolveSsrClientBundleOptions({ production }: Pick<BuildTarget, "production">): {
+  static resolveSsrClientBundleOptions({
+    production,
+    workspaceRoot,
+  }: Pick<BuildTarget, "production" | "workspaceRoot">): {
     target: ClientBundleTarget;
     external: readonly string[];
     externalSubpaths?: readonly string[];
@@ -531,19 +540,15 @@ export class RouteClientBuilder {
         target: "bun",
         external: SSR_CLIENT_EXTERNALS,
         externalSubpaths: ["akanjs/fetch"],
-        externalAliases: RouteClientBuilder.resolveSsrClientRuntimeAliases(),
+        externalAliases: RouteClientBuilder.resolveSsrClientRuntimeAliases(workspaceRoot),
       };
     }
 
     return { target: "bun", external: SSR_CLIENT_ALIAS_EXTERNALS };
   }
 
-  static resolveAkanServerEntry(): string {
-    try {
-      return Bun.resolveSync("akanjs/server", import.meta.dir);
-    } catch {
-      return path.resolve(import.meta.dir, "../../../server/index.ts");
-    }
+  static resolveAkanServerEntry(workspaceRoot: string): string {
+    return akanjsFileOf(workspaceRoot, "akanjs/server") ?? path.resolve(import.meta.dir, "../../../server/index.ts");
   }
 
   static createStoreBootstrapEntrySource(args: {

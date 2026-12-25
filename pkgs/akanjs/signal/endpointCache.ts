@@ -1,5 +1,6 @@
 import { type CacheAdaptor, CacheAdaptorRole, DatabaseUnavailableError, EndpointCacheKeys } from "akanjs/service";
 import dayjs from "dayjs";
+import { EndpointCacheBudget } from "./endpointCacheBudget";
 import type { EndpointInfo } from "./endpointInfo";
 import type { SignalContext } from "./signalContext";
 import { TaggedJson } from "./TaggedJson";
@@ -50,10 +51,10 @@ export class EndpointCache {
   }
   //? A run the Timeout middleware abandoned never settles, so one older than the deadline is no longer joined.
   static #joinable(context: SignalContext, flight: EndpointFlight) {
-    return Date.now() - flight.startedAt <= (context.endpointInfo.signalOption.timeout || FLIGHT_CAP_MS);
+    return performance.now() - flight.startedAt <= (context.endpointInfo.signalOption.timeout || FLIGHT_CAP_MS);
   }
   static #lead(context: SignalContext, cache: CacheAdaptor, key: string, ttl: number, run: () => Promise<unknown>) {
-    const flight = { startedAt: Date.now() } as EndpointFlight;
+    const flight = { startedAt: performance.now() } as EndpointFlight;
     flight.run = (async () => {
       const result = await run();
       const serialized = EndpointCache.#serialize(context, result);
@@ -134,6 +135,8 @@ export class EndpointCache {
     try {
       // Capped at the generation's life: an entry outliving its token is stored but no read can reach it.
       const lifeMs = Math.min(ttl, EndpointCacheKeys.generationTtlMs);
+      const answer = { endpoint: context.key, key, serialized, lifeMs };
+      if (!(await EndpointCacheBudget.admits(cache, answer, context.adaptor.logger))) return;
       await cache.setIfAbsent(EndpointCacheKeys.topic, key, serialized, {
         expireAt: dayjs().add(lifeMs, "millisecond"),
       });

@@ -9,8 +9,8 @@ export default page()
     const title = lang === "ko" ? "Development: 도커 | Akan.js" : "Development: Docker | Akan.js";
     const description =
       lang === "ko"
-        ? "생성되는 이미지와 compose 파일, 컨테이너 환경 변수, AKAN_REPLICA 확장."
-        : "The generated image and compose file, container env, and scaling with AKAN_REPLICA.";
+        ? "빌드에서 이미지까지, compose 파일, 컨테이너 환경 변수, AKAN_REPLICA 확장."
+        : "From build to image, the compose file, container env, and scaling with AKAN_REPLICA.";
     return (
       <>
         <title>{title}</title>
@@ -32,10 +32,17 @@ export default page()
         }),
       },
       {
-        name: "/workspace/sqlite",
+        name: ["/workspace/sqlite", "/workspace/local"],
         desc: l.trans({
-          en: "The sqlite files land here, so mount a volume on it to survive restarts.",
-          ko: "sqlite 파일이 여기 놓이므로, 재시작해도 남도록 볼륨을 마운트합니다.",
+          en: "The SQLite files and the uploads land here. Without a volume on each, both go with the container.",
+          ko: "SQLite 파일과 업로드 파일이 여기 놓입니다. 볼륨을 붙이지 않으면 둘 다 컨테이너와 함께 사라집니다.",
+        }),
+      },
+      {
+        name: "Asia/Seoul",
+        desc: l.trans({
+          en: 'Every `cron` and local date runs on Korean time, unless `docker: { env: { TZ: "UTC" } }` names another zone.',
+          ko: '`cron`과 현지 시각은 모두 한국 시간입니다. 다른 시간대는 `docker: { env: { TZ: "UTC" } }`처럼 정합니다.',
         }),
       },
       {
@@ -81,6 +88,27 @@ export default page()
         desc: l.trans({
           en: "The base domain the app derives its own origins from.",
           ko: "앱이 자기 origin을 만들어 내는 기준 도메인입니다.",
+        }),
+      },
+    ];
+
+    const secretEnvRows = [
+      {
+        key: "JWT_SECRET",
+        type: "string",
+        tags: ["libs/util"],
+        desc: l.trans({
+          en: "Signs every session of an app that uses `libs/util`. Without it that app does not start.",
+          ko: "`libs/util`을 쓰는 앱의 모든 세션에 서명합니다. 없으면 그 앱은 시작하지 않습니다.",
+        }),
+        example: "openssl rand -hex 32",
+      },
+      {
+        key: "<KEY>__<PATH>",
+        type: "string",
+        desc: l.trans({
+          en: "Each other secret of the server env, such as `MAILER__AUTH__PASS`. `akan secret-env` lists the names.",
+          ko: "`MAILER__AUTH__PASS`처럼 서버 env에 있는 나머지 비밀 값입니다. 이름은 `akan secret-env`가 알려 줍니다.",
         }),
       },
     ];
@@ -218,6 +246,51 @@ export default page()
           ko: "업로드가 쌓이는 `/workspace/local`이 모든 인스턴스가 함께 마운트한 볼륨 하나라고 알립니다.",
         }),
       },
+    ];
+
+    const imageNotes = [
+      l.trans({
+        en: (
+          <span>
+            <strong>The two variables name the deployment.</strong> A build for any environment but <code>local</code>{" "}
+            asks for them. A new workspace has both in its <code>.env</code>; put your own domain there.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>두 변수가 배포의 이름이 됩니다.</strong> <code>local</code>이 아닌 환경의 빌드는 둘을 요구합니다. 새
+            workspace에는 <code>.env</code>에 둘 다 있으니, 도메인을 자기 것으로 바꾸세요.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>An image belongs to one environment.</strong> <code>--env main</code> bundles{" "}
+            <code>env/env.server.main.ts</code>, so <code>develop</code> is a build of its own.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>이미지 하나는 환경 하나의 것입니다.</strong> <code>--env main</code>은{" "}
+            <code>env/env.server.main.ts</code>를 번들하므로 <code>develop</code>은 따로 빌드합니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>Sign-in needs HTTPS.</strong> Outside <code>local</code> the session cookie is <code>Secure</code>,
+            so put a proxy with a certificate in front, or a browser drops it.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>로그인에는 HTTPS가 필요합니다.</strong> <code>local</code> 밖에서는 세션 쿠키가 <code>Secure</code>
+            라서, 인증서를 가진 프록시를 앞에 두지 않으면 브라우저가 쿠키를 버립니다.
+          </span>
+        ),
+      }),
     ];
 
     const modeColumns = [
@@ -475,6 +548,14 @@ export default page()
 
     const nextReads = [
       {
+        href: "/cheatsheet/dev/backup",
+        title: l.trans({ en: "Back Up And Restore", ko: "백업과 복원" }),
+        desc: l.trans({
+          en: "A copy of the database and the uploads, and the drill that proves it works.",
+          ko: "데이터베이스와 업로드 파일을 뜨고, 그 사본이 쓸 만한지 확인하는 연습입니다.",
+        }),
+      },
+      {
         href: "/docs/core/runtime",
         title: l.trans({ en: "Akan Runtime", ko: "Akan 런타임" }),
         desc: l.trans({
@@ -558,6 +639,84 @@ export default page()
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="image" title={l.trans({ en: "From Build To Image", ko: "빌드에서 이미지까지" })}>
+          <Docs.Title>{l.trans({ en: "From Build To Image", ko: "빌드에서 이미지까지" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "`akan build` writes everything a server needs into `dist/apps/myapp`: `main.js`, the pages, `package.json` with its lock, and a `Dockerfile`. That folder is the whole build context.",
+                  ko: "`akan build`는 서버에 필요한 것을 모두 `dist/apps/myapp`에 씁니다. `main.js`, 페이지, 잠금 파일이 딸린 `package.json`, `Dockerfile`이 들어 있고, 이 폴더가 그대로 빌드 컨텍스트입니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="Terminal"
+            language="bash"
+            showLineNumbers={false}
+            code={`export AKAN_PUBLIC_REPO_NAME=myorg
+export AKAN_PUBLIC_SERVE_DOMAIN=example.com
+akan build myapp --env main
+
+docker build -t registry.mydomain.com/myorg/myapp:latest dist/apps/myapp
+docker push registry.mydomain.com/myorg/myapp:latest`}
+          />
+          <Docs.Description>
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              {imageNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Run it", ko: "실행하기" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Two named volumes hold the data. `JWT_SECRET` has to stay the same from one container to the next, so keep it in a file or a secret store:",
+                  ko: "데이터는 이름 있는 볼륨 두 개에 둡니다. `JWT_SECRET`은 컨테이너를 바꿔도 같아야 하므로 파일이나 비밀 저장소에 보관합니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="Terminal"
+            language="bash"
+            showLineNumbers={false}
+            code={`openssl rand -hex 32 > jwt-secret && chmod 600 jwt-secret
+
+docker run -d --name myapp --restart unless-stopped -p 8282:8282 \\
+  -v myapp-sqlite:/workspace/sqlite \\
+  -v myapp-local:/workspace/local \\
+  -e JWT_SECRET="$(cat jwt-secret)" \\
+  registry.mydomain.com/myorg/myapp:latest
+
+curl --retry 10 --retry-all-errors http://localhost:8282/_akan/app/ready`}
+          />
+          <Docs.Description>
+            <Docs.SubSubTitle>{l.trans({ en: "Without Docker", ko: "Docker 없이" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Any machine with Bun runs the same folder. Copy it there, put a `jwt-secret` made as above beside it, install its packages once and start `main.js` inside it, since the data lands there in `sqlite/` and `local/`:",
+                  ko: "Bun이 있는 컴퓨터라면 같은 폴더를 그대로 실행합니다. 폴더를 복사하고 위처럼 만든 `jwt-secret`을 그 옆에 둡니다. 패키지를 한 번 설치하고, 폴더 안에서 `main.js`를 시작합니다. 데이터는 그 안의 `sqlite/`와 `local/`에 쌓입니다:",
+                })}
+              </Docs.CodeText>
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="Terminal"
+            language="bash"
+            showLineNumbers={false}
+            code={`cd myapp
+bun install --production --frozen-lockfile
+JWT_SECRET="$(cat ../jwt-secret)" bun main.js`}
+          />
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="compose" title={l.trans({ en: "Minimal Compose", ko: "최소 compose 파일" })}>
           <Docs.Title>{l.trans({ en: "Minimal Compose", ko: "최소 compose 파일" })}</Docs.Title>
           <Docs.Description>
@@ -594,12 +753,32 @@ export default page()
       AKAN_PUBLIC_OPERATION_MODE: edge
       AKAN_DATABASE_MODE: single
       AKAN_REPLICA: "0,0,1"
-      AKAN_SQLITE_DIR: /workspace/sqlite
-      AKAN_LOG_TO_FILE: "1"
-      AKAN_LOG_DIR: /workspace/logs
+      JWT_SECRET: \${JWT_SECRET}
     volumes:
-      - ./sqlite:/workspace/sqlite
-      - ./logs:/workspace/logs`}
+      - myapp-sqlite:/workspace/sqlite
+      - myapp-local:/workspace/local
+volumes:
+  myapp-sqlite:
+    name: myapp-sqlite
+  myapp-local:
+    name: myapp-local`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Start it with the `jwt-secret` made above. A container from the `docker run` above has the same name, so remove that one first. Its data stays: Compose warns that both volumes already exist, and the app comes back with its accounts.",
+                  ko: "위에서 만든 `jwt-secret`으로 시작합니다. 앞의 `docker run`으로 띄운 컨테이너는 이름이 같으니 먼저 지웁니다. 데이터는 남습니다. Compose가 두 볼륨이 이미 있다고 경고하고, 앱은 있던 계정 그대로 다시 뜹니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              showLineNumbers={false}
+              code={`docker stop myapp && docker rm myapp
+
+JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
@@ -626,16 +805,34 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two volumes</strong> keep the sqlite files and the log files on the host. A volume the
-                      server's user cannot write stops the boot with <code>directoryNotWritable</code>, and the message
-                      gives the <code>chown</code> or <code>chmod</code> to run.
+                      <strong>Two volumes</strong> keep the SQLite files and the uploads when the container is replaced.
+                      Leave the second out and the database goes on naming files that are gone. Without{" "}
+                      <code>name:</code> Compose puts its folder's name in front, which makes two new, empty volumes.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>볼륨 두 개</strong>가 sqlite 파일과 로그 파일을 호스트에 남깁니다. 서버를 실행하는
-                      사용자가 쓸 수 없는 볼륨이면 <code>directoryNotWritable</code>로 부팅이 멈추고, 메시지가 실행할{" "}
-                      <code>chown</code> 또는 <code>chmod</code>를 알려 줍니다.
+                      <strong>볼륨 두 개</strong>가 컨테이너를 바꿔도 SQLite 파일과 업로드 파일을 지킵니다. 두 번째를
+                      빼면 데이터베이스는 사라진 파일을 계속 가리킵니다. <code>name:</code>이 없으면 Compose가 폴더
+                      이름을 앞에 붙여 새로 빈 볼륨 두 개를 만듭니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Named volumes, not host folders.</strong> A folder Docker makes belongs to root, and the
+                      server runs as uid 1000: it stops with <code>directoryNotWritable</code> until you{" "}
+                      <code>chown 1000:1000</code> the folder.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>호스트 폴더 대신 이름 있는 볼륨을 씁니다.</strong> Docker가 만든 폴더는 root의 것이고
+                      서버는 uid 1000으로 실행되므로, 그 폴더를 <code>chown 1000:1000</code>하기 전에는{" "}
+                      <code>directoryNotWritable</code>로 멈춥니다.
                     </span>
                   ),
                 })}
@@ -723,6 +920,16 @@ export default page()
               })}
             </div>
             <Docs.OptionTable items={requiredEnvRows} />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Required — only you have it", ko: "필수 — 직접 주는 값" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "No secret goes into the image, so a container is given each one. A missing one stops the start, and the message names it.",
+                ko: "비밀 값은 이미지에 들어가지 않으므로 컨테이너에 하나씩 줍니다. 빠진 값이 있으면 시작이 멈추고, 메시지가 그 이름을 알려 줍니다.",
+              })}
+            </div>
+            <Docs.OptionTable items={secretEnvRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Commonly changed", ko: "자주 바꾸는 값" })}</Docs.SubSubTitle>
             <Docs.OptionTable items={runtimeEnvRows} />
             <Docs.SubSubTitle>{l.trans({ en: "Where the data lives", ko: "데이터가 있는 곳" })}</Docs.SubSubTitle>
@@ -1039,10 +1246,10 @@ export default page()
     environment:
       AKAN_DATABASE_MODE: multiple
       REDIS_URI: redis://redis:6379
-      SQLITE_DATABASE_PATH: /data/myapp.db
       AKAN_STORAGE_SHARED: "true"
+      JWT_SECRET: \${JWT_SECRET}
     volumes:
-      - app-data:/data
+      - app-data:/workspace/sqlite
       - app-files:/workspace/local
 volumes:
   app-data:
@@ -1054,14 +1261,14 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>One database file for every replica.</strong> <code>SQLITE_DATABASE_PATH</code> points
-                      each container at the same file on the <code>app-data</code> volume.
+                      <strong>One database file for every replica.</strong> Every container mounts the{" "}
+                      <code>app-data</code> volume on <code>/workspace/sqlite</code> and opens the same file there.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>모든 replica가 데이터베이스 파일 하나를 씁니다.</strong> <code>SQLITE_DATABASE_PATH</code>
-                      가 컨테이너마다 <code>app-data</code> 볼륨의 같은 파일을 가리킵니다.
+                      <strong>모든 replica가 데이터베이스 파일 하나를 씁니다.</strong> 컨테이너마다{" "}
+                      <code>app-data</code> 볼륨을 <code>/workspace/sqlite</code>에 붙이고 그 안의 같은 파일을 엽니다.
                     </span>
                   ),
                 })}
@@ -1531,14 +1738,16 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Back up the sqlite volume before replacing edge hardware.</strong> It holds{" "}
-                      <code>{"<app>-<env>.db"}</code> and <code>{"<app>-<env>_solid.db"}</code>.
+                      <strong>Back up both volumes before replacing edge hardware.</strong> The database is copied with{" "}
+                      <code>bun main.js ops snapshot</code>, never as a file of a running server, and{" "}
+                      <code>/workspace/local</code> beside it.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>edge 장비를 바꾸기 전에 sqlite 볼륨을 백업하세요.</strong> 그 안에{" "}
-                      <code>{"<app>-<env>.db"}</code>와 <code>{"<app>-<env>_solid.db"}</code>가 있습니다.
+                      <strong>edge 장비를 바꾸기 전에 볼륨 두 개를 모두 백업하세요.</strong> 데이터베이스는 실행 중인
+                      서버의 파일을 복사하지 말고 <code>bun main.js ops snapshot</code>으로 뜨고,{" "}
+                      <code>/workspace/local</code>도 함께 복사합니다.
                     </span>
                   ),
                 })}
@@ -1547,14 +1756,12 @@ export default config;`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A restart loop shows up in stdout.</strong> Read <code>docker logs myapp</code>, not the
-                      mounted folder: file logging is off in the image unless you turned it back on.
+                      <strong>A restart loop shows up in stdout.</strong> Read <code>docker logs myapp</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>재시작이 반복되면 stdout을 보세요.</strong> 마운트한 폴더가 아니라{" "}
-                      <code>docker logs myapp</code>을 읽으세요. 직접 켜지 않았다면 이미지의 파일 로깅은 꺼져 있습니다.
+                      <strong>재시작이 반복되면 stdout을 보세요.</strong> <code>docker logs myapp</code>으로 읽습니다.
                     </span>
                   ),
                 })}

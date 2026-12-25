@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { Logger, type LogRecord } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { MemoryLimit } from "../memoryLimit";
 import { RscWorker } from "./rscWorkerHost";
@@ -121,7 +122,7 @@ const start = async ({ seconds = "1", idleMs = 0, files = [] as string[] } = {})
   cleanups.push(async () => {
     rsc.kill();
     await until(() => pids().every((pid) => !isRunning(pid)), "the stub workers' exit");
-    fs.rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   const state = () => rsc.getMetrics().rscWorkerStatus;
   const render = (pathname = "/x") => rsc.renderWithMeta(new Request(`http://localhost${pathname}`));

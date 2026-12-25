@@ -1,7 +1,8 @@
+import { claimChunkReload } from "../../client/goneChunk";
 import { RedirectCircle } from "../../client/redirectCircle";
 import { TranslatorState } from "../../client/translatorState";
 import { normalizeHref } from "./rscClientCache";
-import { chunkServedAgain, claimChunkReload, claimEmptiedPageReload } from "./rscClientChunks";
+import { chunkServedAgain, claimEmptiedPageReload } from "./rscClientChunks";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { redirectCircleAt } from "./rscMoveErrors";
 

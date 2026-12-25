@@ -5,6 +5,7 @@ import type { PageEntry } from "../artifact/implicitRootLayout";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import type { App } from "../command";
 import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
+import { DateLocales } from "../transforms/dateLocales";
 import { createExternalizeFrameworkPlugin } from "../transforms/externalizeFrameworkPlugin";
 import { transformUseClient } from "../transforms/rscUseClientTransform";
 import { ServerFetchRewrites } from "../transforms/serverFetchRewrites";
@@ -13,6 +14,7 @@ import type { BuildTarget } from "./buildTarget";
 import { CsrDevPaths } from "./csrDevPaths";
 import { NativePackageGuard } from "./nativePackageGuard";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
+import { RscReactImportGuard } from "./rscReactImportGuard";
 import { RscServerRendererGuard } from "./rscServerRendererGuard";
 import { ServerGraphFile } from "./serverGraphFile";
 
@@ -74,6 +76,7 @@ export class PagesBundleBuilder {
       plugins: [
         //? First: the use-client plugins below load every module, and an env file must be swapped before they do.
         ...(this.#serverEnv ? [this.#serverEnv] : []),
+        DateLocales.plugin(),
         PagesBundleBuilder.createPagesEntryPlugin(entrySource),
         PagesBundleBuilder.createCssStubPlugin(),
         ServerFetchRewrites.plugin(),
@@ -93,6 +96,7 @@ export class PagesBundleBuilder {
 
     if (!result.success) throw new AggregateError(result.logs, "[PagesBundleBuilder] Bun.build failed");
     RscServerRendererGuard.assert(result.metafile, workspaceRoot);
+    await RscReactImportGuard.assert(result, workspaceRoot);
     if (!dev) await NativePackageGuard.assert([result.metafile], this.#app);
 
     const entryArtifact = result.outputs.find((a) => a.kind === "entry-point");

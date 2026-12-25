@@ -37,10 +37,16 @@ export const testPkgsOption = {
   nullable: true,
 } as const;
 
+const releaseTags = ["latest", "dev", "canary", "beta", "rc", "alpha"] as const;
+
+/** The release tag a prerelease version came from: `rc` for `4.0.1-rc.10`. */
+export const releaseTagOf = (version: string) =>
+  releaseTags.find((tag) => version.split("-")[1]?.split(".")[0] === tag) ?? null;
+
 export const updateTagOption = {
-  desc: "tag of the update",
-  default: "latest",
-  enum: ["latest", "dev", "canary", "beta", "rc", "alpha"],
+  desc: "release tag to move to; only a tag named here goes to an older release (default: latest)",
+  nullable: true,
+  enum: releaseTags,
 } as const;
 
 export const updateRegistryOption = {

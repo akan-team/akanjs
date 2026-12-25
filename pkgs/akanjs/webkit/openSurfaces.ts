@@ -1,3 +1,5 @@
+import { isComposingKey } from "./composingKey";
+
 interface OpenSurface {
   close: () => void;
   takesBack: boolean;
@@ -49,7 +51,7 @@ export class OpenSurfaces {
 
   static #onKeyDown = (event: KeyboardEvent) => {
     const newest = OpenSurfaces.#stack.at(-1);
-    if (event.key !== "Escape" || event.defaultPrevented || !newest) return;
+    if (event.key !== "Escape" || isComposingKey(event) || event.defaultPrevented || !newest) return;
     event.preventDefault();
     newest.close();
   };

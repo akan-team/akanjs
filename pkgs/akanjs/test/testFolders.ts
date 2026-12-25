@@ -19,7 +19,7 @@ export class TestFolders {
     TestFolders.#left.add(dir);
     TestFolders.#isFileOver = false;
     TestFolders.#watch();
-    return { dir, remove: async () => await TestFolders.#remove(dir), removeNow: () => TestFolders.#removeNow(dir) };
+    return { dir, remove: async () => await TestFolders.remove(dir), removeNow: () => TestFolders.#tryRemoveNow(dir) };
   }
 
   /** Has `end` run as the test file ends. The returned function takes that back, and says whether it was still to come. */
@@ -53,34 +53,49 @@ export class TestFolders {
 
   static async #removeUnheld() {
     if (TestFolders.#holds > 0) return;
-    for (const dir of TestFolders.#left) await TestFolders.#remove(dir).catch(() => undefined);
+    for (const dir of TestFolders.#left) await TestFolders.remove(dir).catch(() => undefined);
   }
 
-  //? Windows keeps a stopped server's files locked for a moment after it exits, and Bun's `rm` ignores `maxRetries`.
-  static async #remove(dir: string) {
-    for (let attempt = 0; ; attempt++) {
+  /** Removes a folder that a process, a server or a database of the test used, once they let go of it. */
+  static async remove(dir: string) {
+    for (let attempt = 1; ; attempt++) {
       try {
         await rm(dir, { recursive: true, force: true });
         TestFolders.#left.delete(dir);
         return;
       } catch (error) {
-        if (attempt >= 20 || (error as NodeJS.ErrnoException).code !== "EBUSY") throw error;
+        if (!TestFolders.#isHeld(error, attempt)) throw error;
         await Bun.sleep(100);
       }
     }
   }
 
-  static #removeNow(dir: string) {
-    for (let attempt = 0; ; attempt++) {
+  /** The same for a hook that cannot wait. */
+  static removeNow(dir: string) {
+    for (let attempt = 1; ; attempt++) {
       try {
         rmSync(dir, { recursive: true, force: true });
-        break;
-      } catch {
-        if (attempt >= 20) break;
+        TestFolders.#left.delete(dir);
+        return;
+      } catch (error) {
+        if (!TestFolders.#isHeld(error, attempt)) throw error;
         Bun.sleepSync(100);
       }
     }
-    TestFolders.#left.delete(dir);
+  }
+
+  static #tryRemoveNow(dir: string) {
+    try {
+      TestFolders.removeNow(dir);
+    } catch {
+      TestFolders.#left.delete(dir);
+    }
+  }
+
+  //? Windows keeps what a stopped process had open, and the folder it ran in, for a moment after it exits, and answers
+  //? any of the three meanwhile. Bun's `rm` ignores `maxRetries`.
+  static #isHeld(error: unknown, attempt: number) {
+    return attempt < 30 && ["EBUSY", "EPERM", "ENOTEMPTY"].includes((error as NodeJS.ErrnoException).code ?? "");
   }
 
   //? `bun test` runs no `exit` listener, so a file that ends clears its folders in a hook; a script has only `exit`.
@@ -88,7 +103,7 @@ export class TestFolders {
     if (TestFolders.#isWatching) return;
     TestFolders.#isWatching = true;
     const removeAll = () => {
-      for (const dir of TestFolders.#left) TestFolders.#removeNow(dir);
+      for (const dir of TestFolders.#left) TestFolders.#tryRemoveNow(dir);
     };
     process.once("exit", removeAll);
     for (const signal of signals) {

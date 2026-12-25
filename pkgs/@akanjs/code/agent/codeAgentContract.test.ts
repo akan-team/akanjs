@@ -695,11 +695,17 @@ describe("truncation", () => {
 
   test("the terminal says so, because a cut answer looks like a finished one", () => {
     const lines: string[] = [];
-    const printer = new CodeAgentStreamPrinter({ write: (text) => lines.push(text) });
-    printer.print({ type: "turn_end", turnId: "t1", stopReason: "done", seq: 1 });
-    expect(lines.join("")).toBe("");
-    printer.print({ type: "turn_end", turnId: "t1", stopReason: "truncated", seq: 2 });
-    expect(lines.join("")).toContain("cut off");
+    const warned: string[] = [];
+    const printer = new CodeAgentStreamPrinter({
+      write: (text) => lines.push(text),
+      warn: (text) => warned.push(text),
+    });
+    printer.print({ type: "text_delta", turnId: "t1", text: "half", seq: 1 });
+    printer.print({ type: "turn_end", turnId: "t1", stopReason: "done", seq: 2 });
+    expect(warned).toEqual([]);
+    printer.print({ type: "turn_end", turnId: "t1", stopReason: "truncated", seq: 3 });
+    expect(warned.join("")).toContain("cut off");
+    expect(lines.join("")).toBe("half\n");
   });
 });
 

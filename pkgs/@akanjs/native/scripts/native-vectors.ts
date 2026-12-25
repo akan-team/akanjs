@@ -175,12 +175,74 @@ ${httpCases.map(([i, o]) => `        ${k(i)} to ${k(o)},`).join("\n")}
   );
 }
 
+/** The local-notifications plugin's repeats (ReminderSeries.kt) over plugins/local-notifications/test/vectors/series.json. */
+async function kotlinSeries(): Promise<boolean> {
+  const jdk = resolveJdk();
+  if (!jdk) return false;
+  const env = javaEnv(jdk);
+  const { kotlinc, stdlib } = await resolveKotlin({ javaEnv: env });
+  const { cases } = (await Bun.file(join(REPO, "plugins/local-notifications/test/vectors/series.json")).json()) as {
+    cases: { name: string; every: string; zone: string; at: string; steps: string[][] }[];
+  };
+  const main = join(work, "series", "SeriesMain.kt");
+  mkdirSync(join(work, "series"), { recursive: true });
+  const k = (v: string) => JSON.stringify(v).replace(/\$/g, "\\$");
+  writeFileSync(
+    main,
+    `package com.akanjs.plugins.localnotifications
+
+import java.time.Instant
+import java.util.TimeZone
+import kotlin.system.exitProcess
+
+private class Case(val name: String, val every: String, val zone: String, val at: String, val steps: List<List<String>>)
+
+fun main() {
+    val cases = listOf(
+${cases
+  .map(
+    (c) =>
+      `        Case(${k(c.name)}, ${k(c.every)}, ${k(c.zone)}, ${k(c.at)}, listOf(${c.steps.map((s) => `listOf(${s.map(k).join(", ")})`).join(", ")})),`,
+  )
+  .join("\n")}
+    )
+    var failed = 0
+    for (case in cases) {
+        TimeZone.setDefault(TimeZone.getTimeZone(case.zone))
+        var at = Instant.parse(case.at).toEpochMilli()
+        val clock = ReminderSeries.clockFor(at, case.every)
+        for (step in case.steps) {
+            if (step[0] == "zone") { TimeZone.setDefault(TimeZone.getTimeZone(step[1])); continue }
+            val now = Instant.parse(step[1]).toEpochMilli()
+            val series = ReminderSeries(at, case.every, clock)
+            at = if (step[0] == "delivered") series.afterDelivery(now) else series.stillDue(now)
+            if (at != Instant.parse(step[2]).toEpochMilli()) { println("FAIL series \${case.name}: \${step[0]} \${step[1]} gives \${Instant.ofEpochMilli(at)}, not \${step[2]}"); failed++; break }
+        }
+    }
+    println("kotlin reminder series: \${cases.size - failed}/\${cases.size}")
+    exitProcess(if (failed == 0) 0 else 1)
+}
+`,
+  );
+  const jar = join(work, "series", "series.jar");
+  return (
+    run(
+      [kotlinc, "-nowarn", join(REPO, "plugins/local-notifications/android/ReminderSeries.kt"), main, "-d", jar],
+      env,
+    ) &&
+    run(
+      [join(jdk.home, "bin", "java"), "-cp", `${jar}:${stdlib}`, "com.akanjs.plugins.localnotifications.SeriesMainKt"],
+      env,
+    )
+  );
+}
+
 const which = process.argv[2];
 let ok = true;
 try {
   if (!which || which === "ts") ok = typescript() && ok;
   if (!which || which === "swift") ok = swift() && swiftHttp() && ok;
-  if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && ok;
+  if (!which || which === "kotlin") ok = (await kotlin()) && (await kotlinHttp()) && (await kotlinSeries()) && ok;
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

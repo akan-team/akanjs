@@ -122,8 +122,10 @@ const describeDriver = (kind: SqlDriverKind) => {
     const labels = async (query: DocumentQuery) =>
       (await store.findIds(query, { limit: null })).map((id) => labelOf.get(id)).sort();
 
-    // The text every release before this one sent: a placeholder per value.
-    const writtenOut = async (path: string, values: unknown[], negated: boolean) => {
+    // The text every release before this one sent, a placeholder per value, for the values that are not null.
+    const writtenOut = async (path: string, listed: unknown[], negated: boolean) => {
+      const values = listed.filter((value) => value !== null);
+      if (!values.length) return [];
       const leaf = baseDocumentColumns.has(path) ? BASE_COLUMN_LEAF : driver.dialect;
       const kind = store.compiler.pathKind(path);
       const { sql, params } = negated ? leaf.notInList(path, values, kind) : leaf.inList(path, values, kind);
@@ -135,7 +137,7 @@ const describeDriver = (kind: SqlDriverKind) => {
     };
 
     for (const [path, values] of lists)
-      for (const negated of [false, true])
+      for (const negated of values.every((value) => value === null) ? [false] : [false, true])
         test(`${path} ${negated ? "not one of" : "one of"} ${JSON.stringify(values)} reads the rows a placeholder per value read`, async () => {
           const read = await labels({ [path]: negated ? q.notOneOf(values) : q.oneOf(values) });
           expect(read).toEqual(await writtenOut(path, values, negated));
@@ -149,7 +151,7 @@ const describeDriver = (kind: SqlDriverKind) => {
           expect(read).toEqual(await writtenOut("id", values, negated));
         }
       expect(await labels({ id: q.oneOf([plain, braces, plain]) })).toEqual(["plain", "{braces}"]);
-      expect(await labels({ id: q.notOneOf([braces, null]) })).toEqual([]);
+      expect(await labels({ id: q.notOneOf([braces, null]) })).toHaveLength(seeds.length - 1);
     });
 
     test("a list matches by value and type: quotes and non-ASCII as written, a number never as its text", async () => {
@@ -176,11 +178,43 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await labels({ note: q.oneOf(["kept", null]) })).toEqual(["NULL"]);
     });
 
-    // Postgres compares a document field with a JSON null, which only drops out of the list; SQLite's NULL unsettles
-    // every comparison a negated list makes. Each dialect answers as it did with a placeholder per value.
-    test.failingIf(onPostgres)("a null in a negated list on a document field leaves no row", async () => {
-      expect(await labels({ score: q.notOneOf([5, null]) })).toEqual([]);
-      expect(await labels({ label: q.notOneOf(["plain", null]) })).toEqual([]);
+    test("a null in a negated list is left out of it", async () => {
+      const scored = seeds.flatMap(({ label, score }) => (score === undefined || score === 5 ? [] : [label])).sort();
+      expect(await labels({ score: q.notOneOf([5, null]) })).toEqual(scored);
+      expect(await labels({ score: q.notOneOf([5]) })).toEqual(scored);
+      expect(await labels({ label: q.notOneOf(["plain", null]) })).toHaveLength(seeds.length - 1);
+    });
+
+    test("a negated list of nothing but nulls is refused, an empty one matches every row", async () => {
+      for (const query of [{ note: q.notOneOf([null]) }, { id: { notOneOf: [null, null] } }]) {
+        await expect(store.find(query)).rejects.toThrow("with: notOneOf was given null");
+        await expect(store.count(q.not(query))).rejects.toThrow("with: notOneOf was given null");
+      }
+      expect(await labels({ note: q.notOneOf([]) })).toHaveLength(seeds.length);
+    });
+
+    test("undefined in a list equals nothing, and refuses a negated one", async () => {
+      expect(await labels({ score: q.oneOf([5, undefined]) })).toEqual(["NULL", "back\\slash"]);
+      expect(await labels({ note: q.oneOf([undefined, Number.NaN]) })).toEqual([]);
+      await expect(store.find({ score: q.notOneOf([5, undefined]) })).rejects.toThrow(
+        'Nothing to compare "score" with: notOneOf was given undefined',
+      );
+    });
+
+    test("a range from or to nothing is refused, on a document field and on a base column", async () => {
+      for (const operator of ["gt", "gte", "lt", "lte"] as const)
+        for (const given of [null, undefined, Number.NaN, new Date("no date")])
+          for (const path of ["score", "label", "createdAt"]) {
+            const message = `Nothing to compare "${path}" with: ${operator} was given ${String(given)}`;
+            await expect(store.find({ [path]: q[operator](given) })).rejects.toThrow(message);
+            await expect(store.count({ [path]: { [operator]: given } })).rejects.toThrow(message);
+          }
+      await expect(store.find({ score: q.between(1, null) })).rejects.toThrow("between was given null");
+      await expect(store.find({ score: q.ne(undefined) })).rejects.toThrow("ne was given undefined");
+      await expect(store.purgeManyByQuery({ score: { gte: undefined, lt: 9 } })).rejects.toThrow(
+        "gte was given undefined",
+      );
+      expect(await store.count(q.when(null, { score: q.gt(null) }))).toBe(seeds.length);
     });
 
     test("an empty list matches no row, and negated every row", async () => {
@@ -213,6 +247,10 @@ const describeDriver = (kind: SqlDriverKind) => {
       );
       expect(await planOf({ ownerId: q.oneOf(["u1", "u2", "u3"]) })).toContain("listConf_ownerId");
       expect(await planOf({ score: q.oneOf([1, 2, 5]) })).toContain("listConf_score");
+      expect(await planOf({ score: q.oneOf([1, 2, null]) })).toContain("listConf_score");
+      expect(await planOf({ id: q.oneOf([idOf("plain"), null]) })).toContain(
+        onPostgres ? "listConf_pkey" : "sqlite_autoindex_listConf_1",
+      );
       if (onPostgres) expect(byIds).toContain("Index Cond: (id = ANY");
     });
   });
@@ -290,6 +328,9 @@ const describeDriver = (kind: SqlDriverKind) => {
         "listConf_removedAt_ownerId_createdAt (removedAt=? AND <expr>=?)",
       );
       expect(await planOf(() => store.count({ ownerId: q.oneOf(["u1", "u2"]) }))).toContain(
+        "listConf_removedAt_ownerId_createdAt (removedAt=? AND <expr>=?)",
+      );
+      expect(await planOf(() => store.count({ ownerId: q.oneOf(["u1", null]) }))).toContain(
         "listConf_removedAt_ownerId_createdAt (removedAt=? AND <expr>=?)",
       );
       expect(await planOf(() => store.findOne({ id: ids[0] }))).toContain(primaryKey);

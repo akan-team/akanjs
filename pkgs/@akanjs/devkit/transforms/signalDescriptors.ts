@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { ChildChannel } from "./childChannel";
 import { readModuleSource } from "./moduleSource";
 
 type ScopeDescriptors = Record<string, string>;
@@ -156,13 +157,15 @@ process.exit(0);
       .map((name) => literalOf(name).slice(1, -1))
       .filter(Boolean)
       .join(",")}}`;
+    const inlined = source.replace(macroImport, "").replace(macroCall, () => literal);
+    if (pieces.length === 0) return inlined;
     const loaded = pieces.map((_, index) => `__akanPiece${index}`);
     const imports = [
       'import { loadedAfter as __akanPiecesFirst } from "akanjs/base";',
       ...pieces.map((piece, index) => `import { loaded as ${loaded[index]} } from ${JSON.stringify(piece)};`),
       `__akanPiecesFirst(${loaded.join(", ")});`,
     ];
-    return `${imports.join("\n")}\n${source.replace(macroImport, "").replace(macroCall, () => literal)}`;
+    return `${imports.join("\n")}\n${inlined}`;
   }
 
   #descriptorsOf(sigFile: string): Promise<ScopeSignals | null> {
@@ -182,6 +185,8 @@ process.exit(0);
   async #read(sigFiles: string[]): Promise<Map<string, ScopeSignals>> {
     const read = new Map<string, ScopeSignals>();
     const failures = new Map<string, string>();
+    const unsentOf = () => sigFiles.filter((file) => !read.has(file) && !failures.has(file));
+    const channel = new ChildChannel();
     const child = Bun.spawn([process.execPath, "--no-env-file", "--eval", SignalDescriptors.#readScript(sigFiles)], {
       cwd: this.#workspaceRoot,
       env: { ...process.env, ...this.#env },
@@ -192,6 +197,7 @@ process.exit(0);
         if (message.read) read.set(message.file, { names: message.names ?? [], literals: message.read });
         else failures.set(message.file, message.failure ?? "");
       },
+      onDisconnect: channel.onDisconnect,
     });
     let timedOut = false;
     const kill = () => child.kill("SIGKILL");
@@ -204,9 +210,10 @@ process.exit(0);
       clearTimeout(timer);
       process.off("exit", kill);
     });
+    if (unsentOf().length > 0) await channel.drained();
     for (const [file, failure] of failures)
       this.#onUnread(`the signals of ${this.#scopeOf(file)} could not be read (${failure})`);
-    const unsent = sigFiles.filter((file) => !read.has(file) && !failures.has(file));
+    const unsent = unsentOf();
     if (unsent.length > 0) {
       const why = timedOut
         ? `they did not load within ${this.#timeoutMs / 1000}s, so the process reading them was stopped`

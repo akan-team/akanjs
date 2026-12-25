@@ -1,0 +1,67 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { makeBoot } from "../src/lib/boot.ts";
+import { nativeApi, nativeApiHash } from "../src/lib/compat.ts";
+import { androidPlugins, iosPlugins, pageDecls, pluginDecls } from "../src/lib/native-plugins.ts";
+import { loadProject, resolvePlugins } from "../src/lib/project.ts";
+import { readPluginSpec } from "../src/lib/spec.ts";
+
+const ROOT = join(import.meta.dir, "../../..");
+const plugins = readdirSync(join(ROOT, "plugins"))
+  .filter((id) => existsSync(join(ROOT, "plugins", id, "native-plugin.json")))
+  .flatMap((id) => resolvePlugins(join(ROOT, "plugins", id), ["."]));
+
+/** Methods whose whole native body is one UNSUPPORTED rejection, as "<plugin>.<method>". */
+const REFUSALS = {
+  ios: /func (\w+)\([^{]*\{\s*reply\.reject\(\.unsupported,[^\n]*\)\s*\}/g,
+  android: /override fun (\w+)\([^=]*=\s*reply\.reject\(AkanNativeErrorCode\.UNSUPPORTED,[^\n]*\)\n/g,
+};
+const refused = (platform: "ios" | "android") =>
+  (platform === "ios" ? iosPlugins(plugins) : androidPlugins(plugins)).flatMap(({ plugin, sources }) =>
+    sources.flatMap((file) =>
+      [...readFileSync(file, "utf8").matchAll(REFUSALS[platform])].map((m) => `${plugin.manifest.id}.${m[1]}`),
+    ),
+  );
+
+describe("what the page is told a phone can do (PL-4)", () => {
+  test("a method the platform only refuses is not declared to the page", () => {
+    expect(refused("ios").sort()).toEqual(["app.exit", "app.minimize", "widget.requestPin"]);
+    expect(refused("android")).toEqual(["widget.setControl"]);
+    for (const platform of ["ios", "android"] as const) {
+      const told = pageDecls(pluginDecls(plugins, platform), plugins, platform);
+      for (const name of refused(platform)) {
+        const [id, method] = name.split(".") as [string, string];
+        const decl = told[id] as { methods: string[] };
+        expect(decl.methods.length, name).toBeGreaterThan(0);
+        expect(decl.methods, name).not.toContain(method);
+      }
+    }
+  });
+
+  test("leaving it out keeps the native API, so installed apps still take web updates", async () => {
+    const project = await loadProject(join(ROOT, "examples/sample"));
+    const decls = pluginDecls(project.plugins, "ios");
+    const boot = makeBoot(project.config, "ios", decls, false, project);
+    expect((boot.plugins.app as { methods: string[] }).methods).toEqual(["getInfo", "getLaunchUrl"]);
+    expect((decls.app as { methods: string[] }).methods).toEqual(["getInfo", "getLaunchUrl", "exit", "minimize"]);
+    expect(boot.nativeApi).toBe(nativeApiHash(nativeApi(project, "ios", decls, boot.acl, boot.runtimeVersion)));
+  });
+
+  test("a permission type lists every state Android answers with", () => {
+    const shell = readFileSync(join(ROOT, "native/android/src/com/akanjs/runtime/AkanNativePlugin.kt"), "utf8");
+    const named = /object AkanNativePermission \{([^}]*)\}/.exec(shell)?.[1] ?? "";
+    const states = [...named.matchAll(/"([a-z-]+)"/g)].map((m) => m[1] ?? "");
+    expect(states).toHaveLength(4);
+    const asking = androidPlugins(plugins).filter(({ sources }) =>
+      sources.some((file) => readFileSync(file, "utf8").includes("context.permissionState(")),
+    );
+    expect(asking.map(({ plugin }) => plugin.manifest.id)).toContain("camera");
+    for (const { plugin } of asking) {
+      const { declarations } = readPluginSpec(plugin.dir);
+      const type = [...declarations.values()].find((d) => d.name.endsWith("PermissionState"));
+      const listed = type?.kind === "alias" && type.type.kind === "literal" ? [...type.type.values] : [];
+      expect(listed.sort(), plugin.manifest.id).toEqual([...states].sort());
+    }
+  });
+});

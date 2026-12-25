@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import type { BaseInsight } from "akanjs/constant";
 import type { FetchInitForm, QuerySetting, SliceMeta } from "akanjs/fetch";
 import type { ReactElement, ReactNode } from "react";
@@ -91,8 +92,8 @@ const hashFontConfig = (value: unknown) => {
 
 const stableStringify = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
+  if (isRecord(value)) {
+    const entries = Object.entries(value)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => a.localeCompare(b));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(",")}}`;
@@ -205,7 +206,7 @@ export interface ReactFont {
   subsets?: ReactFontSubset[];
   subsetText?: string;
   subsetFiles?: string[];
-  /** `"auto"` serves the letters the app's own source uses first, and the rest once a page shows one of them. */
+  /** `"auto"` serves Latin and common Hangul first, and each group of rarer letters once a page shows one of them. */
   split?: "auto";
   subset?: false;
   category?: ReactFontCategory;

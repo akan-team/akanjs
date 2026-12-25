@@ -8,10 +8,8 @@
   one. It runs ahead of the built-in, so it is also where an image is downscaled before it costs a megabyte of
   prompt. **What the provider cannot read is replaced by a note naming the file**, never dropped: an attachment the
   model never saw is one it answers about from the filename. An adaptor declares `accepts: { image, document }` and
-  `AgentService.readable` degrades the rest, so a text-only provider needs no attachment code at all — DeepSeek
-  declares none, which is why an image against the *default* provider is refused out loud while an extracted PDF
-  works, `text` being readable by every model there is. Swap in `OpenaiLlm` or `AnthropicLlm` and the same image
-  arrives as an image. `accepts.document` is one boolean over every non-image type, so an adaptor whose API has a
+  `AgentService.readable` degrades the rest, so a text-only provider needs no attachment code at all, and an
+  extracted PDF still works, `text` being readable by every model there is. `accepts.document` is one boolean over every non-image type, so an adaptor whose API has a
   block for only some of them — Anthropic's `document` is PDF and nothing else — names the rest in the text rather
   than dropping them, which is the wire's own rule applied at the one layer that knows which blocks exist. Persisting keeps each
   attachment's name, type, address and `ref` and drops only its content: web storage is a few megabytes, one

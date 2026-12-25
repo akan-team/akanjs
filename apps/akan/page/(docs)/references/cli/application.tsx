@@ -9,6 +9,7 @@ import {
 } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 import { Fragment } from "react";
 
 export default page()
@@ -221,8 +222,8 @@ export default page()
     const outputNote = (platform: string): ReferenceRow => ({
       name: l.trans({ en: "output", ko: "결과물" }),
       desc: l.trans({
-        en: `Written under \`dist/native/<app>/<target>/build/${platform}\`; the command prints each file's path.`,
-        ko: `\`dist/native/<app>/<target>/build/${platform}\` 아래에 만들어지며, 명령이 파일마다 경로를 출력합니다.`,
+        en: `Written under \`dist/native/<app>/<target>/build/${platform}\`; the command prints each file's path. A release build adds a \`symbols\` folder to keep for reading its crash reports.`,
+        ko: `\`dist/native/<app>/<target>/build/${platform}\` 아래에 만들어지며, 명령이 파일마다 경로를 출력합니다. 릴리스 빌드는 크래시 리포트를 읽을 때 쓸 \`symbols\` 폴더도 만듭니다.`,
       }),
     });
     const devOutputNote = (platform: string): ReferenceRow => ({
@@ -464,8 +465,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "App name. It is lowercased, and spaces become hyphens.",
-              ko: "앱 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다.",
+              en: "App name in letters, digits and hyphens. It is lowercased, and spaces become hyphens.",
+              ko: "영문자, 숫자, 하이픈으로 된 앱 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다.",
             }),
           },
         ],
@@ -477,6 +478,29 @@ export default page()
             desc: l.trans({
               en: "Start the dev server and open the browser once the app is created.",
               ko: "앱을 만든 직후 개발 서버를 띄우고 브라우저를 엽니다.",
+            }),
+          },
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "own module", ko: "앱의 모듈" }),
+            desc: l.trans({
+              en: "The app's own service module drops the hyphens: `my-blog` gets `lib/_myBlog/`.",
+              ko: "앱 자신의 서비스 모듈 이름에서는 하이픈이 빠집니다. `my-blog`이면 `lib/_myBlog/`입니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
+            desc: l.trans({
+              en: "A reserved word, a folder name such as `page` or `local`, or the name of a library or package here.",
+              ko: "예약어, `page`나 `local` 같은 폴더 이름, 이 워크스페이스의 라이브러리나 패키지 이름은 거절합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "existing app", ko: "이미 있는 앱" }),
+            desc: l.trans({
+              en: "Refused when `apps/<appName>` holds any file; its env files are in no commit to come back from.",
+              ko: "`apps/<appName>`에 파일이 있으면 거절합니다. env 파일은 커밋에 없어 되돌릴 수 없기 때문입니다.",
             }),
           },
         ],
@@ -512,6 +536,13 @@ akan create-application blog --start true`,
             desc: l.trans({
               en: "Each package the code imports is written into its own `package.json`, at the root's version.",
               ko: "코드가 import하는 패키지를 루트와 같은 버전으로 자기 `package.json`에 적습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "ignored by git", ko: "git이 무시하는 소스" }),
+            desc: l.trans({
+              en: "Warns about a module, page or component git ignores, with the pattern and the line that brings it back.",
+              ko: "git이 무시하는 모듈, 페이지, 컴포넌트를 경고하고, 걸린 패턴과 되돌리는 줄을 알려 줍니다.",
             }),
           },
           {
@@ -645,10 +676,24 @@ akan plan-slice myapp --format json`,
         notes: [
           aliasNote("s"),
           {
+            name: l.trans({ en: "port in use", ko: "이미 쓰는 포트" }),
+            desc: l.trans({
+              en: "Starts nothing and names the holder: exit code 4 when this app already runs there, 2 for anything else.",
+              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 이미 떠 있으면 4, 그 밖에는 2입니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "plain output", ko: "자동 전환" }),
             desc: l.trans({
               en: "A pipe, a redirect or a terminal with no size switches to `--plain` on its own.",
               ko: "파이프, 리다이렉트, 크기를 알 수 없는 터미널에서는 저절로 `--plain`이 됩니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "dev port", ko: "개발 포트" }),
+            desc: l.trans({
+              en: "8282 plus the app's place in the alphabet. `AKAN_DEV_PORT` sets it for one app; several apps count up from it.",
+              ko: "8282에 앱 이름순 순서를 더한 값입니다. `AKAN_DEV_PORT`로 정하며, 여러 앱을 띄우면 그 값부터 하나씩 올라갑니다.",
             }),
           },
           {
@@ -768,8 +813,8 @@ akan dbup --mode cluster`,
           {
             name: l.trans({ en: "deployed data", ko: "배포된 데이터" }),
             desc: l.trans({
-              en: "For a deployed `single` app, copy its SQLite file and point `SQLITE_DATABASE_PATH` at the copy.",
-              ko: "배포된 `single` 앱이라면 SQLite 파일을 복사하고 `SQLITE_DATABASE_PATH`가 그 복사본을 가리키게 합니다.",
+              en: "From a deployed `single` app, unpack an `ops snapshot`. A copy of its `.db` file lacks the newest rows.",
+              ko: "배포된 `single` 앱에서는 `ops snapshot`을 떠서 풉니다. `.db` 파일만 복사하면 가장 최근의 행이 빠집니다.",
             }),
           },
           {
@@ -781,7 +826,13 @@ akan dbup --mode cluster`,
           },
         ],
         examples: `akan db-export myapp
-SQLITE_DATABASE_PATH=$PWD/backup/myapp-main.db \\
+
+# On the server of a deployed app
+bun main.js ops snapshot --id move --allow-plaintext
+
+# Here, with sqlite/snapshots/move copied from the server
+gunzip move/myapp-main.db.gz
+SQLITE_DATABASE_PATH=$PWD/move/myapp-main.db \\
   akan db-export myapp --dir local/transfer/main`,
       },
       {
@@ -1577,8 +1628,8 @@ akan test util --coverage`,
             type: "String",
             enumOrFlag: "local | debug | develop | main",
             desc: l.trans({
-              en: "The environment the server runs in. Without it, the build takes `AKAN_PUBLIC_ENV` from the shell, or from the workspace `.env` when the shell does not set it.",
-              ko: "서버가 실행될 환경입니다. 주지 않으면 셸의 `AKAN_PUBLIC_ENV`를 따르고, 셸에 없으면 워크스페이스 `.env`의 값을 따릅니다.",
+              en: "The environment the server runs in; without it, `AKAN_PUBLIC_ENV` of the shell or the `.env`. Any but `local` needs `AKAN_PUBLIC_REPO_NAME` and `AKAN_PUBLIC_SERVE_DOMAIN` set.",
+              ko: "서버가 실행될 환경입니다. 주지 않으면 셸이나 `.env`의 `AKAN_PUBLIC_ENV`를 따릅니다. `local`이 아니면 `AKAN_PUBLIC_REPO_NAME`과 `AKAN_PUBLIC_SERVE_DOMAIN`이 있어야 합니다.",
             }),
           },
           {
@@ -1611,6 +1662,20 @@ akan test util --coverage`,
         ],
         notes: [
           aliasNote("b"),
+          {
+            name: l.trans({ en: "what to do with it", ko: "빌드한 다음" }),
+            desc: (
+              <>
+                {l.trans({
+                  en: "The folder holds a `Dockerfile` for `docker build`, and also runs with `bun main.js`.",
+                  ko: "폴더에 `docker build`용 `Dockerfile`이 들어 있고, `bun main.js`로도 실행됩니다.",
+                })}{" "}
+                <Link href="/cheatsheet/dev/docker#image" className="font-semibold text-primary hover:underline">
+                  {l.trans({ en: "From build to image", ko: "빌드에서 이미지까지" })}
+                </Link>
+              </>
+            ),
+          },
           {
             name: l.trans({ en: "server env secrets", ko: "서버 env의 비밀 값" }),
             desc: (
@@ -1684,6 +1749,7 @@ akan test util --coverage`,
           },
         ],
         examples: `akan build myapp
+akan build myapp --env main
 akan build myapp --write true --fast false --quiet false
 akan build myapp --profile edge
 akan build myapp --check-budget
@@ -1965,6 +2031,13 @@ akan build-desktop myapp --installer true --env main --sign true --notarize true
             desc: l.trans({
               en: "The certificate and profile are found among the ones Xcode keeps on this Mac: the profile must cover the app id and every capability the app asks for. The command prints the one it used.",
               ko: "이 Mac에 Xcode가 둔 인증서와 프로필 중에서 찾습니다. 프로필은 app id와 앱이 요청하는 모든 capability를 덮어야 합니다. 명령이 쓴 서명을 출력합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "naming the signing", ko: "서명 지정" }),
+            desc: l.trans({
+              en: "When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (`.mobileprovision` files, relative to the app folder), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.",
+              ko: "여럿이 맞으면 환경 변수로 정합니다. `AKAN_NATIVE_IOS_IDENTITY`(인증서 이름이나 SHA-1), `AKAN_NATIVE_IOS_PROFILE`과 `AKAN_NATIVE_IOS_WIDGETS_PROFILE`(앱 폴더 기준 `.mobileprovision` 파일), `AKAN_NATIVE_IOS_TEAM`(`--team`이 우선)입니다. iPhone에서 돌리는 `start-ios`도 읽습니다.",
             }),
           },
           outputNote("ios"),

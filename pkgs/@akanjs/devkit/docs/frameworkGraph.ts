@@ -7,7 +7,7 @@ import {
   type FrameworkSourcePackage,
 } from "@akanjs/language";
 import type { FrameworkMap } from "akanjs/common";
-import ts from "typescript";
+import { ts } from "../util/typescript";
 
 const packageSpecs: Omit<FrameworkSourcePackage, "root">[] = [
   { name: "akanjs", split: true },

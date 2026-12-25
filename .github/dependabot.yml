@@ -12,3 +12,45 @@ updates:
           - "*"
     commit-message:
       prefix: ci
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      # Six packages pinned to one version, by an override each, which Dependabot does not write.
+      - dependency-name: "@earendil-works/*"
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+      major:
+        patterns:
+          - "*"
+        update-types:
+          - major
+    commit-message:
+      prefix: chore
+  # THIRD_PARTY_NOTICES.md names each crate's version: `bun scripts/third-party-notices.ts` in pkgs/@akanjs/native.
+  - package-ecosystem: cargo
+    directory: /pkgs/@akanjs/native/native/desktop
+    schedule:
+      interval: monthly
+    groups:
+      cargo:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: chore
+  - package-ecosystem: npm
+    directory: /infra/vscode-publish
+    schedule:
+      interval: monthly
+    groups:
+      vscode-publish:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: ci

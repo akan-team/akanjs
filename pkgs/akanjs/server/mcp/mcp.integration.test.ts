@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -30,7 +30,7 @@ import { Exception } from "../../signal/exception";
 import type { Guard, GuardScope } from "../../signal/guard";
 import { None, Public } from "../../signal/guards";
 import { internal } from "../../signal/internal";
-import { MCP_APP_META, McpProgress } from "../../signal/mcp";
+import { MCP_APP_META, McpProgress, type McpTool } from "../../signal/mcp";
 import type { PagePromptEntry, PagePromptRun, PagePromptSource } from "../../signal/mcp/pagePrompt";
 import { middleware } from "../../signal/middleware";
 import { createOpenApiDocument } from "../../signal/openapi";
@@ -40,6 +40,7 @@ import type { SignalContext } from "../../signal/signalContext";
 import { SignalRegistry } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
 import { ServedMcpCatalogue } from "../../test/ServedMcpCatalogue";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { DiLifecycle } from "../di/diLifecycle";
@@ -55,6 +56,7 @@ import { RscPagePrompts } from "../shared/rscPagePrompts";
 import { RouteTreeBuilder } from "../worker/routeTreeBuilder";
 import { AgentTools } from "./AgentTools";
 import { McpRouter, type McpRouterProps } from "./McpRouter";
+import { McpSchemaCheck } from "./mcpSchema.fixture";
 
 // Signals and models live here, not in the shared resolver fixture: changing it alters every other test's output.
 
@@ -299,6 +301,14 @@ class McpItemEndpoint extends endpoint(serverResolverTestServiceModel, (builder)
     McpProgress.report(2, { total: 2 });
     return "counted";
   }),
+  lateTitle: builder.query(String, { guards: [Public], timeout: 5 }).exec(async () => {
+    await Bun.sleep(50);
+    return "late";
+  }),
+  lateCharge: builder.mutation(String, { guards: [SignedIn], timeout: 5 }).exec(async () => {
+    await Bun.sleep(50);
+    return "late";
+  }),
   renameTitle: builder
     .mutation(String, { guards: [SignedIn] })
     .param("id", ID)
@@ -346,6 +356,7 @@ let postAs: (
   headers: Record<string, string>,
   props: Partial<McpRouterProps>,
 ) => Promise<{ res: Response; json: any }>;
+let schemas: McpSchemaCheck;
 let mcpRouter: (props?: Partial<McpRouterProps>) => McpRouter;
 let mcpRoutes: (props?: Partial<McpRouterProps>) => Record<string, Record<string, (req: Request) => Promise<Response>>>;
 
@@ -390,8 +401,11 @@ beforeAll(async () => {
       rateLimit: false,
       ...props,
     });
+  schemas = await McpSchemaCheck.load();
   mcpRoutes = (props: Partial<McpRouterProps> = {}) =>
-    mcpRouter(props).createRoutes() as Record<string, Record<string, (req: Request) => Promise<Response>>>;
+    schemas.routes(
+      mcpRouter(props).createRoutes() as Record<string, Record<string, (req: Request) => Promise<Response>>>,
+    );
   const send = async (body: object, headers: Record<string, string> = {}, props: Partial<McpRouterProps> = {}) => {
     const routes = mcpRoutes(props);
     return await routes["/mcp"].POST(
@@ -413,7 +427,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await di?.destroyAll();
-  if (tmp) await rm(tmp, { recursive: true, force: true });
+  if (tmp) await TestFolders.remove(tmp);
 });
 
 const rpc = (method: string, params?: object) => ({ jsonrpc: "2.0", id: 1, method, ...(params ? { params } : {}) });
@@ -500,6 +514,8 @@ describe("MCP over a booted container", () => {
       "heldTitle",
       "joinTags",
       "junkTitle",
+      "lateCharge",
+      "lateTitle",
       "lockedTitle",
       "maybeItem",
       "nullJsonTitle",
@@ -647,10 +663,10 @@ describe("MCP over a booted container", () => {
     }
     const log = lines.join("\n");
     // The whole build, not one caller's view: per-credential hiding makes these counts exceed tools/list above.
-    expect(log).toContain("MCP catalogue: tools=33 resourceTemplates=3 · listing ");
-    expect(log).toContain("MCP catalogue cost: serverResolverTestItem 33/");
+    expect(log).toContain("MCP catalogue: tools=35 resourceTemplates=3 · listing ");
+    expect(log).toContain("MCP catalogue cost: serverResolverTestItem 35/");
     expect(lines.find((line) => line.includes('"publicRenameTitle"'))).toContain("`[Public]` is having none");
-    expect(log).toContain("MCP catalogue: tools=30 resourceTemplates=3 (read-only deployment)");
+    expect(log).toContain("MCP catalogue: tools=31 resourceTemplates=3 (read-only deployment)");
     expect(lines.find((line) => line.includes('did not expose "renameTitle"'))).toContain("read-only");
     // These signals carry no dictionary, so every entry, generated ones included, is named.
     expect(lines.find((line) => line.includes('exposed "echoTitle" with no description'))).toContain(
@@ -821,6 +837,18 @@ describe("MCP over a booted container", () => {
     expect(json.result.isError).toBe(true);
     expect(json.result.content[0].text).toBe("The server failed to complete this request.");
     expect(JSON.stringify(json)).not.toContain("boom");
+  });
+
+  test("tells a call that ran out of time from one that failed, and that a mutation may still finish", async () => {
+    const { result: query } = await call("lateTitle");
+    expect(query.content[0].text).toBe("This request ran out of time before it was answered.");
+    const late = await postAs(rpc("tools/call", { name: "lateCharge" }), { authorization: "Bearer x" }, {});
+    const { result: mutation } = late.json;
+    expect(mutation.isError).toBe(true);
+    expect(mutation.content[0].text).toBe(
+      "This request ran out of time before it was answered. It may still finish on the server, so read what it changes before you call it again.",
+    );
+    expect(mutation._meta[MCP_FAILURE_META]).toEqual({ code: "base.error.gatewayTimeout", statusCode: 504 });
   });
 
   test("reports a coded refusal by its status and code, as HTTP does, and not by its message", async () => {
@@ -2483,5 +2511,160 @@ describe("MCP shelves, search and structuredContent", () => {
       const app = await send(toolCall("showItem", { serverResolverTestItemId: itemId }), session);
       expect(app.json.result.structuredContent).toMatchObject({ href: `/en/item/${itemId}` });
     });
+  });
+});
+
+// Every answer of this file is compared with its revision's schema on the way (`McpSchemaCheck`); these ask for what no
+// other test does, each method in each era.
+describe("MCP as each published revision defines it", () => {
+  const listUri = "akan://serverResolverTestItem/list?limit=5";
+  const asked: [method: string, params?: Record<string, unknown>][] = [
+    ["tools/list"],
+    ["resources/list"],
+    ["resources/templates/list"],
+    ["prompts/list"],
+    ["resources/read", { uri: listUri }],
+    ["resources/read", { uri: "akan://nowhere/1" }],
+    ["prompts/get", { name: "briefItem", arguments: { serverResolverTestItemId: itemId } }],
+    ["tools/call", { name: "visualItem" }],
+    ["tools/call", { name: "failingTitle" }],
+    ["tools/call", { name: "shotImage" }],
+    ["tools/call", { name: "slowTitle" }],
+    ["tools/call", { name: "nothingAtAll" }],
+  ];
+  const props = { pagePrompts: pagePromptsOf(okRun()) } satisfies Partial<McpRouterProps>;
+  const modernMeta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  const ask = async (
+    method: string,
+    params: Record<string, unknown> = {},
+    { era = "modern", ...options }: Partial<McpRouterProps> & { era?: "modern" | "legacy" } = {},
+  ) => {
+    const named = params.name ?? params.uri;
+    const headers: Record<string, string> = {
+      authorization: "Bearer u1",
+      accept: "application/json, text/event-stream",
+    };
+    const progress = method === "tools/call" ? { progressToken: 1 } : {};
+    if (era === "legacy") {
+      const res = await postAsRaw(rpc(method, { ...params, _meta: progress }), headers, { ...props, ...options });
+      return await lastMessage(res);
+    }
+    Object.assign(headers, { "mcp-protocol-version": "2026-07-28", "mcp-method": method });
+    if (typeof named === "string") headers["mcp-name"] = named;
+    const body = rpc(method, { ...params, _meta: { ...modernMeta, ...progress } });
+    return await lastMessage(await postAsRaw(body, headers, { ...props, ...options }));
+  };
+  const postAsRaw = async (body: object, headers: Record<string, string>, options: Partial<McpRouterProps>) =>
+    await mcpRoutes(options)["/mcp"].POST(
+      new Request("http://127.0.0.1:8080/mcp", { method: "POST", body: JSON.stringify(body), headers }),
+    );
+  const lastMessage = async (res: Response) => {
+    const text = await res.text();
+    const events = text.split("\n").filter((line) => line.startsWith("data: "));
+    return JSON.parse(events.length ? (events.at(-1) as string).slice(6) : text);
+  };
+
+  test("answers a caller again once the clients of eight calls that never end have hung up", async () => {
+    let running = 0;
+    const hanging = {
+      ...pagePromptsOf(okRun()),
+      run: async () => {
+        running += 1;
+        return await new Promise<PagePromptRun>(() => undefined);
+      },
+    };
+    const routes = mcpRoutes({ apps: true, pagePrompts: hanging, rateLimit: { calls: 0 } });
+    const server = Bun.serve({ port: 0, hostname: "127.0.0.1", routes });
+    const send = async (body: object, signal?: AbortSignal) =>
+      await fetch(`${server.url.origin}/mcp`, {
+        method: "POST",
+        body: JSON.stringify(body),
+        ...(signal ? { signal } : {}),
+      });
+    try {
+      const client = new AbortController();
+      const args = { serverResolverTestItemId: itemId };
+      const calls = Array.from({ length: 8 }, async () => {
+        await send(rpc("tools/call", { name: "briefItem", arguments: args }), client.signal);
+      });
+      while (running < 8) await Bun.sleep(2);
+      const full = await send(rpc("tools/list"));
+      expect([full.status, (await full.json()).error.message]).toEqual([
+        429,
+        "Too many calls in flight: at most 8 at once. Retry in 1s.",
+      ]);
+      client.abort();
+      await Promise.allSettled(calls);
+      let next = await send(rpc("tools/list"));
+      for (let tries = 0; next.status === 429 && tries < 100; tries += 1) {
+        await Bun.sleep(10);
+        next = await send(rpc("tools/list"));
+      }
+      expect(next.status).toBe(200);
+      expect(running).toBe(8);
+    } finally {
+      await server.stop(true);
+    }
+  });
+
+  test("throws for an answer without a field its revision requires", async () => {
+    const answers = (body: object) =>
+      schemas.routes({ "/mcp": { POST: async () => Response.json(body) } })["/mcp"].POST(
+        new Request("http://127.0.0.1:8080/mcp", {
+          method: "POST",
+          body: JSON.stringify(rpc("tools/list", { _meta: modernMeta })),
+        }),
+      );
+    const result = { tools: [], resultType: "complete", ttlMs: 0, cacheScope: "private" };
+    expect((await answers({ jsonrpc: "2.0", id: 1, result })).status).toBe(200);
+    const { ttlMs: _, ...unhinted } = result;
+    await expect(answers({ jsonrpc: "2.0", id: 1, result: unhinted })).rejects.toThrow("ttlMs");
+  });
+
+  test("answers every method in the current revision, and in the two before it", async () => {
+    for (const [method, params] of [...asked, ["server/discover"] as const, ["ping"] as const])
+      expect((await ask(method, params)).id).toBe(1);
+    const init = { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "probe", version: "1" } };
+    for (const [method, params] of [...asked, ["initialize", init] as const, ["ping"] as const])
+      expect((await ask(method, params, { era: "legacy" })).id).toBe(1);
+    for (const version of ["2026-07-28", "2025-11-25", "2025-06-18"] as const)
+      expect(schemas.checked.get(version)).toBeGreaterThan(asked.length);
+  });
+
+  test("lets a record read in the current revision be kept by nobody, and says nothing of it to an older client", async () => {
+    const read = await ask("resources/read", { uri: listUri });
+    expect(read.result).toMatchObject({ ttlMs: 0, cacheScope: "private" });
+    const legacy = await ask("resources/read", { uri: listUri }, { era: "legacy" });
+    expect(Object.keys(legacy.result)).toEqual(["contents"]);
+  });
+
+  test("sends a client of the current revision through `initialize` while `search` grows the listing", async () => {
+    const search = { listed: ["echoTitle"] };
+    expect((await ask("server/discover", {}, { search })).error.code).toBe(-32601);
+    const refused = await ask("tools/list", {}, { search });
+    expect(refused.error).toMatchObject({ code: -32022, data: { supported: ["2025-11-25", "2025-06-18"] } });
+    expect((await ask("server/discover", {}, { search: undefined })).result.supportedVersions).toContain("2026-07-28");
+  });
+
+  test("keeps one listing for a client of the current revision, whatever it searched for, when told to speak it", async () => {
+    const options = { modern: true, search: { listed: ["echoTitle"] }, auth: { verify: () => ({}) } };
+    const names = async () => (await ask("tools/list", {}, options)).result.tools.map(({ name }: McpTool) => name);
+    expect((await ask("server/discover", {}, options)).result.capabilities.tools).toEqual({});
+    const listed = await ask("tools/list", {}, options);
+    expect(listed.result).toMatchObject({ ttlMs: 300_000, cacheScope: "private" });
+    expect(JSON.stringify(listed.result.tools)).not.toContain("from then on");
+    expect(await names()).toEqual(["echoTitle", "findTools", "readTool"]);
+    const found = await ask("tools/call", { name: "findTools", arguments: { query: "rename" } }, options);
+    expect(found.result.structuredContent.tools.map(({ name }: McpTool) => name)).toEqual(["renameTitle"]);
+    expect(await names()).toEqual(["echoTitle", "findTools", "readTool"]);
+    const renamed = { name: "renameTitle", arguments: { id: itemId, title: "x" } };
+    expect((await ask("tools/call", renamed, options)).result.content[0].text).toBe(`${itemId}:x`);
+    const older = { ...options, era: "legacy" } as const;
+    await ask("tools/call", { name: "findTools", arguments: { query: "rename" } }, older);
+    expect((await ask("tools/list", {}, older)).result.tools.map(({ name }: McpTool) => name)).toContain("renameTitle");
+    expect(await names()).toEqual(["echoTitle", "findTools", "readTool"]);
   });
 });

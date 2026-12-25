@@ -39,7 +39,7 @@ export const pathSet = <T>(obj: T, path: string | readonly PathSegment[], value:
     if (Object(child) === child) return child as Container;
     const created = Math.abs(Number(pathSegments[i + 1])) >> 0 === +pathSegments[i + 1] ? [] : {};
     writeChild(a, c, created);
-    return created as unknown as Container;
+    return created as Container;
   }, obj as Container);
   writeChild(parent, pathSegments[pathSegments.length - 1], value);
   return obj;

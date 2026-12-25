@@ -210,6 +210,40 @@ export const queryNodeProblem = (node: DocumentQueryNode): string | null => {
   return null;
 };
 
+/** `undefined`, NaN and an invalid date: SQLite binds each as NULL and Postgres as a JSON `null`, which is a value there. */
+const isMissingOperand = (value: unknown): boolean => {
+  if (value === null || typeof value !== "object") return value === undefined || Number.isNaN(value);
+  return (value instanceof Date || dayjs.isDayjs(value)) && Number.isNaN(value.valueOf());
+};
+
+/**
+ * Whether no stored value equals it. A list leaves it out, on both databases and in `DocumentQueryEvaluator`: a list built
+ * from optional values must not let in the rows without one, which `q.empty()` asks for.
+ */
+export const isNoValue = (value: unknown): boolean => value === null || isMissingOperand(value);
+
+const rangeOperators = new Set<DocumentQueryOperator>(["gt", "gte", "lt", "lte", "between"]);
+const refusalOf = (path: string, op: DocumentQueryOperator, operands: unknown[]): string | null => {
+  //? With its nulls left out such a list would be an empty one, which every row meets: a purge would empty the table.
+  const isAllNull = op === "notOneOf" && operands.every((operand) => operand === null);
+  const at = operands.findIndex(
+    (operand) => isMissingOperand(operand) || (operand === null && (isAllNull || rangeOperators.has(op))),
+  );
+  return at < 0
+    ? null
+    : `Nothing to compare "${path}" with: ${op} was given ${String(operands[at])}; leave the condition out when there is no value`;
+};
+
+/**
+ * Why nothing can be compared with the operand, or null: a null has no place in an order, and for a missing operand
+ * SQLite would find no row where Postgres finds every one that has a value.
+ */
+export const operandProblem = (path: string, op: DocumentQueryOperator, value: unknown): string | null => {
+  if (op === "between") return refusalOf(path, op, Array.isArray(value) ? [value[0], value[1]] : [value]);
+  if (op === "notOneOf") return Array.isArray(value) ? refusalOf(path, op, value) : null;
+  return op === "eq" || op === "ne" || rangeOperators.has(op) ? refusalOf(path, op, [value]) : null;
+};
+
 export const fieldValueProblem = (path: string, value: unknown): string | null => {
   // From code, `{ gte: 1 }` is a condition; from a caller it would replace the condition the code put on the field.
   if (
@@ -218,12 +252,12 @@ export const fieldValueProblem = (path: string, value: unknown): string | null =
   )
     return `The value of "${path}" arrived in a request and holds query operators; build the condition with q from checked values`;
   if (isDocumentQueryNode(value)) {
-    if (value.kind === "op") return null;
+    if (value.kind === "op") return operandProblem(path, value.op, value.value);
     if (value.kind === "raw" || value.kind === "search")
       return `q.${value.kind}() cannot be the value of "${path}"; put it beside the field's condition`;
     return `q.${value.kind}() cannot be the value of "${path}"; it combines whole conditions, as in q.${value.kind}({ ${path}: ... })`;
   }
-  return null;
+  return operandProblem(path, "eq", value);
 };
 
 export interface SqlFragment {

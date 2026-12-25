@@ -1,4 +1,4 @@
-import type ts from "typescript";
+import type { ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 import type { SignalMutationIndex } from "./signalMutationIndex";
 import { type StoreCallTarget, type StoreMethod, StoreSource } from "./storeSource";

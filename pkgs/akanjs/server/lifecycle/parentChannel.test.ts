@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
+import { TestFolders } from "../../test/testFolders";
 
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const pongOf = async (webRouter: string, ping: { idle?: boolean } = {}, setup = "") => {

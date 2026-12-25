@@ -435,14 +435,17 @@ export default page()
           <>
             <strong>The server tries both.</strong> With <code>environment</code> unset, a send goes to production first
             and, when APNs answers <code>BadDeviceToken</code> (a development build&apos;s token), to the sandbox. Set{" "}
-            <code>environment</code> to pin one.
+            <code>environment</code> to pin one. On a server that holds a copy of production&apos;s data, name{" "}
+            <code>{`apns.environment: "sandbox"`}</code>, or its pushes reach real phones.
           </>
         ),
         ko: (
           <>
             <strong>서버가 두 곳을 모두 시도합니다.</strong> <code>environment</code>를 비워 두면 production에 먼저
             보내고, APNs가 <code>BadDeviceToken</code>으로 답하면(development 빌드의 토큰) 샌드박스로 보냅니다. 하나로
-            고정하려면 <code>environment</code>를 적습니다.
+            고정하려면 <code>environment</code>를 적습니다. 운영 데이터의 사본을 가진 서버에는{" "}
+            <code>{`apns.environment: "sandbox"`}</code>를 적습니다. 그러지 않으면 푸시가 실제 사용자의 휴대폰에
+            도착합니다.
           </>
         ),
       }),
@@ -464,13 +467,15 @@ export default page()
         en: (
           <>
             <strong>A token no environment knows is dropped.</strong> A <code>410</code>, or <code>BadDeviceToken</code>{" "}
-            from the last environment tried, removes the token from its owner.
+            from both environments, removes the token from its owner. With <code>environment</code> set, only a{" "}
+            <code>410</code> does.
           </>
         ),
         ko: (
           <>
-            <strong>어느 환경도 모르는 토큰은 지웁니다.</strong> <code>410</code>이나, 마지막으로 시도한 환경의{" "}
-            <code>BadDeviceToken</code>이면 그 토큰을 주인에게서 지웁니다.
+            <strong>어느 환경도 모르는 토큰은 지웁니다.</strong> <code>410</code>이거나 두 환경이 모두{" "}
+            <code>BadDeviceToken</code>으로 답하면 그 토큰을 주인에게서 지웁니다. <code>environment</code>를 적었다면{" "}
+            <code>410</code>일 때만 지웁니다.
           </>
         ),
       }),
@@ -489,6 +494,13 @@ export default page()
         desc: l.trans({
           en: "Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.",
           ko: "같은 일을 하고 실패한 이유를 알려 줍니다. `{ pushToken }`이나, `denied`·`needsHomeScreen` 같은 `{ failure }`입니다.",
+        }),
+      },
+      {
+        name: "getBlock()",
+        desc: l.trans({
+          en: "Why push cannot be turned on here, before anyone asks: the same names as `failure`, or `null`.",
+          ko: "묻기 전에, 여기서 푸시를 켤 수 없는 이유를 알려 줍니다. `failure`와 같은 이름이거나 `null`입니다.",
         }),
       },
       {
@@ -573,14 +585,15 @@ export default page()
           <>
             <strong>Click routing.</strong> Send a <code>url</code> and a tap opens it through the CSR router. In a
             native shell the framework routes it from boot, the tap that launched the app included; in a browser the
-            service worker hands it to the open tab. Only a path inside the app is followed.
+            service worker hands it to the open tab. Only a path inside the app is followed, once, and the page checks
+            it like a link&apos;s.
           </>
         ),
         ko: (
           <>
             <strong>클릭 라우팅.</strong> <code>url</code>을 보내면 탭했을 때 CSR router로 그 경로를 엽니다. 네이티브
             셸에서는 앱을 띄운 탭까지 포함해 프레임워크가 부팅 때부터 라우팅하고, 브라우저에서는 서비스 워커가 열린 탭에
-            넘깁니다. 앱 안의 경로만 따라갑니다.
+            넘깁니다. 앱 안의 경로만 한 번 따라가며, 페이지는 이 경로를 링크로 들어온 경로처럼 확인해야 합니다.
           </>
         ),
       }),
@@ -1585,7 +1598,6 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
         const pushToken = await push.register();
         if (pushToken) await st.do.registerPushToken(pushToken);
       }}
-      type="button"
     >
       {children}
     </button>
@@ -1882,7 +1894,7 @@ export class OrderService extends serve(db.order, ({ service }) => ({
 })) {
   async shipOrder(orderId: string) {
     const order = await this.orderModel.pickById(orderId);
-    await order.ship().save();
+    await order.ship().save({ refuseOverwrite: true });
     void this.notificationService.push([order.buyerId], {
       title: order.title,
       contentKey: "order.pushShipped",

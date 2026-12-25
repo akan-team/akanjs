@@ -1,4 +1,5 @@
 "use client";
+import { usePage } from "akanjs/client";
 import { useState } from "react";
 import type { AgentSession } from "use-agentic";
 import { OverlayPortalProvider, overlayZ, useHoldsScrim } from "../overlayLayer";
@@ -9,15 +10,20 @@ import ToolCard from "./ToolCard";
 export const isAsking = (session: AgentSession) =>
   !!(session.pendingApproval || session.pendingCard || session.pendingQuestion);
 
-export const ChatPendingCards = ({ session, portal }: { session: AgentSession; portal: HTMLElement | null }) => (
-  <OverlayPortalProvider value={portal}>
-    {session.pendingApproval ? <Approval approval={session.pendingApproval} /> : null}
-    {session.pendingCard ? <ToolCard card={session.pendingCard} key={session.pendingCard.callId} /> : null}
-    {session.pendingQuestion ? (
-      <Question key={session.pendingQuestion.callId} question={session.pendingQuestion} />
-    ) : null}
-  </OverlayPortalProvider>
-);
+export const ChatPendingCards = ({ session, portal }: { session: AgentSession; portal: HTMLElement | null }) => {
+  const { l } = usePage();
+  const { pendingApproval, pendingCard, pendingQuestion } = session;
+  return (
+    <OverlayPortalProvider value={portal}>
+      <span aria-live="polite" className="sr-only">
+        {pendingApproval?.message ?? pendingQuestion?.question ?? (pendingCard ? l("base.agentToolCard") : "")}
+      </span>
+      {pendingApproval ? <Approval approval={pendingApproval} /> : null}
+      {pendingCard ? <ToolCard card={pendingCard} key={pendingCard.callId} /> : null}
+      {pendingQuestion ? <Question key={pendingQuestion.callId} question={pendingQuestion} /> : null}
+    </OverlayPortalProvider>
+  );
+};
 
 // Zero-size and untransformed, so a modal's `fixed inset-0` root inside it still covers the viewport.
 const host = "fixed top-0 left-0 size-0";

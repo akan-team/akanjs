@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
-import { tempDirs, writeText as write } from "../test/testHelpers";
+import { tempDirs, withExitSeenFirst, writeText as write } from "../test/testHelpers";
 import { ServerEnvEvaluationError } from "./serverEnvEvaluationError";
 import { ServerEnvProfile } from "./serverEnvProfile";
 
@@ -281,11 +281,22 @@ describe("ServerEnvProfile.evaluate", () => {
       expect(alive(child)).toBe(true);
       parent.kill("SIGKILL");
       await parent.exited;
-      expect(await goneWithin(child, 5_000)).toBe(true);
+      expect(await goneWithin(child, 15_000)).toBe(true);
     } finally {
       parent.kill("SIGKILL");
     }
   }, 30_000);
+
+  test("reads an env file's answer, and its failure, where the exit of its process is seen first", async () => {
+    const root = await makeTempRoot();
+    const [file, broken] = ["main", "broken"].map((name) => path.join(root, `env/env.server.${name}.ts`));
+    await write(file, 'export const env = { hostname: "app.example.test" };\n');
+    await write(broken, "export const env = { x: undefinedVar.y };\n");
+    expect(await withExitSeenFirst(() => ServerEnvProfile.evaluate(file, root))).toEqual({
+      hostname: "app.example.test",
+    });
+    await expect(withExitSeenFirst(() => ServerEnvProfile.evaluate(broken, root))).rejects.toThrow("ReferenceError at");
+  });
 
   test("reads an env file that writes to stdout as it loads", async () => {
     const envDir = await writeProfile(

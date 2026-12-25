@@ -266,15 +266,15 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    An abstract has four parts, and the last is optional. All thirty-three abstracts in this workspace
-                    open with a title, one sentence and <code>## Rules</code>, and so does the scaffold a new service
-                    module starts from.
+                    An abstract has four parts, and the last is optional. Every abstract of the shared libraries opens
+                    with a title, one sentence and <code>## Rules</code>, and so does the scaffold a new service module
+                    starts from.
                   </span>
                 ),
                 ko: (
                   <span>
-                    abstract는 네 부분으로 되어 있고 마지막은 선택입니다. 이 워크스페이스의 abstract 33개가 모두 제목,
-                    한 문장, <code>## Rules</code> 순서로 시작하고, 새 service module이 받는 스캐폴드도 같은 모양입니다.
+                    abstract는 네 부분으로 되어 있고 마지막은 선택입니다. 공유 라이브러리의 abstract는 모두 제목, 한
+                    문장, <code>## Rules</code> 순서로 시작하고, 새 service module이 받는 스캐폴드도 같은 모양입니다.
                   </span>
                 ),
               })}
@@ -302,14 +302,14 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    <code className="wrap-anywhere">libs/shared/lib/_oauth/oauth.abstract.md</code> is the best one in
-                    the workspace. Here it is in full, unedited:
+                    <code className="wrap-anywhere">libs/shared/lib/_oauth/oauth.abstract.md</code> belongs to an
+                    authorization server. Three of its rules and its chain:
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code className="wrap-anywhere">libs/shared/lib/_oauth/oauth.abstract.md</code>가 이
-                    워크스페이스에서 가장 좋은 예입니다. 손대지 않은 전문입니다:
+                    <code className="wrap-anywhere">libs/shared/lib/_oauth/oauth.abstract.md</code>는 인가 서버의
+                    abstract입니다. 그중 규칙 세 개와 화살표 줄입니다:
                   </span>
                 ),
               })}
@@ -330,19 +330,6 @@ metadata, authorization with PKCE and a consent page, client registration, token
   no scope narrows what the token may do.
 - An authorization request lives ten minutes, binds to the first signed-in account that opens it, and is decided once.
   A code lives sixty seconds and is consumed on first exchange, whether or not that exchange succeeds.
-- PKCE \`S256\` is the only method. A redirect URI must be registered and match exactly, except that a loopback address
-  may vary its port; a private-use scheme is accepted only when configuration names it.
-- Refresh tokens rotate on use through \`refreshSession\`; a token reused within thirty seconds of its rotation is answered with
-  a rotation of its own (a client that holds it twice is not a thief), one reused later revokes that grant's lineage only — never
-  the account's other sessions. A refresh presented by a client other than the one it was issued to is refused.
-- Registration is open (RFC 7591), rate-limited per address and public-client only; a \`client_id\` that is an HTTPS URL is
-  read as a Client ID Metadata Document — resolved first and refused when it points into a private range, never fetched
-  from the server's own network — unless configuration turns the feature off.
-- A grant is revoked as a whole (RFC 7009 \`/oauth/revoke\` by the client, or the account's owner disconnecting it): its
-  refresh lineage is closed and the lineage id is denylisted for an access token's lifetime, which is how a stateless
-  token dies early. Revocation answers 200 whether or not the token was live, so it cannot be used to probe tokens.
-- A token this server minted names its client and the MCP resource; a browser session names neither. That difference is
-  what \`isAgentCall\` / \`Person\` read to keep an act a person may take from being taken on a model's say-so.
 - None of these endpoints is published to MCP: they are the protocol and the account's own controls, not tools.
 
 authorize -> pending -> approved | denied -> code -> token -> refresh -> revoked`}
@@ -352,14 +339,14 @@ authorize -> pending -> approved | denied -> code -> token -> refresh -> revoked
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Eight rules and one chain.</strong> The service file runs to about five hundred lines, so
-                      it carries more than the usual two to five.
+                      <strong>As many rules as the code needs.</strong> The service file runs to over five hundred
+                      lines, so the whole abstract carries more than the usual two to five.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>규칙 여덟 개와 화살표 한 줄.</strong> service 파일이 500줄 남짓이라 보통의 2~5개보다
-                      많습니다.
+                      <strong>규칙은 코드가 필요한 만큼.</strong> service 파일이 500줄을 넘어서, 전체 abstract의 규칙은
+                      보통의 2~5개보다 많습니다.
                     </span>
                   ),
                 })}
@@ -369,14 +356,14 @@ authorize -> pending -> approved | denied -> code -> token -> refresh -> revoked
                   en: (
                     <span>
                       <strong>No field lists, types or signatures.</strong> A name such as{" "}
-                      <code>AccountMiddleware</code> or <code>refreshSession</code> appears only to say who enforces the
+                      <code>AccountMiddleware</code> or <code>McpAuth</code> appears only to say who enforces the
                       decision.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>field 목록, type, 시그니처가 없습니다.</strong> <code>AccountMiddleware</code>나{" "}
-                      <code>refreshSession</code> 같은 이름은 그 결정을 누가 집행하는지 가리킬 때만 나옵니다.
+                      <code>McpAuth</code> 같은 이름은 그 결정을 누가 집행하는지 가리킬 때만 나옵니다.
                     </span>
                   ),
                 })}
@@ -557,16 +544,16 @@ authorize -> pending -> approved | denied -> code -> token -> refresh -> revoked
               {l.trans({
                 en: (
                   <span>
-                    Korean is normal in an abstract and common here: <code>security</code>, <code>util</code>,{" "}
-                    <code>localFile</code> and <code>shared</code> are all written in it. What is never normal is a
+                    Korean is normal in an abstract: <code>security</code>, <code>util</code>, <code>localFile</code>{" "}
+                    and <code>shared</code> of the shared libraries are written in it. What is never normal is a
                     language split inside one file.
                   </span>
                 ),
                 ko: (
                   <span>
-                    abstract를 한국어로 쓰는 것은 정상이고 이 워크스페이스에서도 흔합니다. <code>security</code>,{" "}
-                    <code>util</code>, <code>localFile</code>, <code>shared</code>가 모두 한국어입니다. 정상이 아닌 것은
-                    파일 하나 안에서 언어가 갈리는 것입니다.
+                    abstract를 한국어로 쓰는 것은 정상입니다. 공유 라이브러리의 <code>security</code>, <code>util</code>
+                    , <code>localFile</code>, <code>shared</code>가 모두 한국어입니다. 정상이 아닌 것은 파일 하나 안에서
+                    언어가 갈리는 것입니다.
                   </span>
                 ),
               })}

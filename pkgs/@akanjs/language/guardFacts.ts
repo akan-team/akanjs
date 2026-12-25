@@ -1,6 +1,6 @@
-import type * as TS from "typescript";
-import type { AkanAst, Ts } from "./ast";
+import type { AkanAst } from "./ast";
 import type { AkanSpan, Extent, ImportFact, MemberFact } from "./moduleFacts";
+import { forEachChild, getModifiers, type TS, type Ts } from "./typescript";
 
 export interface GuardFact extends MemberFact {
   scope: string | null;
@@ -131,7 +131,7 @@ const guardFactoryReaderOf = (
       (member): member is TS.PropertyDeclaration =>
         ts.isPropertyDeclaration(member) &&
         ast.nodeName(member.name) === "scope" &&
-        !!ts.getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword),
+        !!getModifiers(ts, member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword),
     )?.initializer;
     const value = scope && unwrap(scope);
     return value && ts.isStringLiteralLike(value) ? value.text : null;
@@ -168,9 +168,9 @@ const guardFactoryReaderOf = (
       if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer)
         locals.set(node.name.text, node.initializer);
       if (ts.isReturnStatement(node) && node.expression) pending.push(node.expression);
-      if (!ts.isFunctionLike(node) && !ts.isClassLike(node)) ts.forEachChild(node, visit);
+      if (!ts.isFunctionLike(node) && !ts.isClassLike(node)) forEachChild(ts, node, visit);
     };
-    if (ts.isBlock(body)) ts.forEachChild(body, visit);
+    if (ts.isBlock(body)) forEachChild(ts, body, visit);
     else pending.push(body);
     let guard: TS.ClassLikeDeclaration | null = null;
     const calls: GuardVia[] = [];

@@ -4,7 +4,8 @@ import * as React from "react";
 import { AkanNativeError, definePlugin, type FileRef } from "../../../packages/core/src/index.ts";
 import { web } from "./web.ts";
 
-export type PermissionState = "granted" | "denied" | "prompt";
+/** "prompt-with-rationale" is Android's: asked and refused once, so the app should explain before asking again. */
+export type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
 /*
  * Every photo arrives as an upright JPEG (akanjs review R9: pages cannot decode HEIC, and crop steps

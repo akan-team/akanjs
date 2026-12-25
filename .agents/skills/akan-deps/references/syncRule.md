@@ -36,7 +36,7 @@ The layout `akan sync` holds an app or lib to, the files it writes, and the `pac
 ## Generated Barrels
 
 - `ui/`, `webkit/`, `srvkit/`, `common/`, `plugin/` and module `index.ts` barrels are generated
-  (`export * from "./name";` per 1-depth entry, `export {};` when empty, so a stale one heals on sync;
+  (`export * from "./name";` per file, or folder with an index; `export {};` when empty, so a stale one heals on sync;
   `akan create-library` starts `common/`, `srvkit/`, `webkit/`, `ui/` with that empty barrel) — never hand-edit or
   track them.
 - **Never hand-write an `index.tsx` / `.jsx` / `.mts` at those roots**: Bun resolves it before the generated

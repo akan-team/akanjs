@@ -39,6 +39,7 @@ export interface AkanRequestStore {
     needsBrowser?: boolean;
     renderSearch?: string;
     scriptHashes?: Set<string>;
+    dateLocale?: string;
 }
 
 export type AkanTheme = "css" | "system" | (string & {});
@@ -1251,6 +1252,7 @@ type RawBaseSliceFetchType<RefName extends string, Input, Full, Light, _Capitali
 interface RoomSubscription {
     key: string;
     data: unknown[];
+    roomId?: string;
     handleEvent: (data: unknown) => void;
     handleResync?: () => void;
     handleRefused?: (error: unknown) => void;

@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { AkanNativeTarget } from "akanjs";
 import { trimSlashes } from "akanjs/common";
@@ -14,6 +14,8 @@ export interface NativeWebDirSources {
   webOnly?: WebOnlyFiles;
   /** Subset fonts, served from `/_akan/fonts` as the page's `<FontFace>` names them. */
   fontsDir?: string;
+  /** Where the build wrote its stylesheets, and beside them the files they name. */
+  stylesDir?: string;
 }
 
 export class NativeWebDir {
@@ -53,7 +55,7 @@ export class NativeWebDir {
   /** Rebuilds the folder from scratch and answers its files as web paths: relative, `/`-separated and sorted. */
   async assemble(
     target: AkanNativeTarget,
-    { html, publicDir, webOnly, fontsDir }: NativeWebDirSources,
+    { html, publicDir, webOnly, fontsDir, stylesDir }: NativeWebDirSources,
     allowedServerOrigins: string[] = [],
   ) {
     if (!(await Bun.file(html).exists()))
@@ -73,6 +75,9 @@ export class NativeWebDir {
       path.join(this.dir, "index.html"),
       NativeWebDir.injectTarget(document, target, allowedServerOrigins),
     );
+    for (const name of stylesDir ? await readdir(stylesDir).catch(() => []) : [])
+      if (document.includes(`/_akan/styles/${name}`))
+        await cp(path.join(stylesDir ?? "", name), path.join(this.dir, "_akan", "styles", name));
     for (const chunk of await CsrChunks.reachedFrom(path.dirname(html), document))
       await cp(path.join(path.dirname(html), chunk), path.join(this.dir, chunk));
     const files = await Array.fromAsync(new Bun.Glob("**/*").scan({ cwd: this.dir, onlyFiles: true, dot: true }));

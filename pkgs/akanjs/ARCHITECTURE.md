@@ -100,8 +100,8 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 | 6 | `webkit` | `base`, `client`, `common`, `fetch`, `signal`, `store` | — |
 | 7 | `server` | `base`, `client`, `common`, `constant`, `dictionary`, `document`, `fetch`, `service`, `signal`, `store`, `webkit` | — |
 | 7 | `ui` | `base`, `client`, `common`, `constant`, `fetch`, `store`, `webkit` | `document`, `signal` |
-| 8 | `@akanjs/devkit` | `base`, `client`, `common`, `native`, `server` | — |
 | 8 | `test` | `base`, `common`, `constant`, `fetch`, `server`, `service` | `signal` |
+| 9 | `@akanjs/devkit` | `base`, `client`, `common`, `native`, `server`, `test` | — |
 
 ## Process messages
 
@@ -115,7 +115,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `ready` | `AkanServer` | `AkanApp`, `HostedApp` |
+| `ready` | `ParentChannel` | `AkanApp`, `HostedApp` |
 | `pubsub.publish` | `SolidPubSub` | `AkanApp` |
 | `pubsub.deliver` | `GatewayRooms` | `SolidPubSub` |
 | `pubsub.subscribe` | `SolidPubSub` | `AkanApp` |
@@ -187,6 +187,7 @@ Declared in [server/worker/rscWorker.tsx](server/worker/rscWorker.tsx).
 | `page-prompts.visible` | `RscWorker` | `RscRenderer` |
 | `web-manifest` | `RscWorker` | `RscRenderer` |
 | `public-routes` | `RscWorker` | `RscRenderer` |
+| `liveness` | `RscWorkerWatch` | `RscRenderer` |
 | `stop` | `RscWorkerProcess` | `RscRenderer` |
 
 ### `RscInMsg`: RSC worker → server
@@ -195,8 +196,9 @@ Declared in [server/web/rscWorkerHost.ts](server/web/rscWorkerHost.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `hello` | `RscRenderer` | `RscWorker` |
+| `hello` | `RscRenderer`, `processExit.instance` | `RscWorker` |
 | `ready` | `RscRenderer` | `RscWorker` |
+| `alive` | `RscRenderer` | `RscWorker` |
 | `reloaded` | `RscRenderer` | `RscWorker` |
 | `meta` | `RscFlightStream`, `RscRenderHandler` | `RscWorker` |
 | `theme` | `RscFlightStream` | `RscWorker` |

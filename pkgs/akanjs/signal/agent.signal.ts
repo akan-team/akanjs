@@ -1,5 +1,6 @@
 import { Any } from "akanjs/base";
 import {
+  AgentKept,
   AgentMeter,
   AgentRelayPolicy,
   type AgentWireContext,
@@ -35,7 +36,7 @@ export class AgentEndpoint extends endpoint(srv.agent, ({ mutation }) => ({
       // Before the stream opens, so a refusal answers with its own status rather than as an error event.
       const turn = await AgentRelayPolicy.apply(
         {
-          messages: messages as unknown as AgentWireMessage[],
+          messages: AgentKept.opened(messages as unknown as AgentWireMessage[]),
           tools: tools as unknown as AgentWireTool[],
           context: context as unknown as AgentWireContext[],
           ...(instructions ? { instructions } : {}),

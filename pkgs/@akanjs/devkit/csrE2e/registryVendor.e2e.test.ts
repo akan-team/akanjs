@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { CsrE2eHarness } from "./csrE2eHarness.fixture";
 
 //* Package shapes that once turned a whole dev vendor file into a SyntaxError or a startup throw, each followed by
@@ -118,11 +119,7 @@ describe.skipIf(!CsrE2eHarness.enabled)("dev registries with the package shapes 
   //? Run first too, and safe to run twice: a run killed mid-way (a timeout, SIGKILL, a Jenkins abort on a reused
   //? workspace) leaves the packages, the probe and the page behind, and `akan sync` rebuilds the barrel it joined.
   const cleanup = async () => {
-    await Promise.all([
-      rm(vendorRoot, { recursive: true, force: true }),
-      rm(probeFile, { force: true }),
-      rm(pageFile, { force: true }),
-    ]);
+    await Promise.all([TestFolders.remove(vendorRoot), rm(probeFile, { force: true }), rm(pageFile, { force: true })]);
     for (const command of [
       ["bun", path.join(workspaceRoot, "pkgs/@akanjs/cli/build.ts")],
       ["bun", cliFile, "sync", "minimal"],

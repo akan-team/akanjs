@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { AkanPlugin, AkanRouteConfig } from "akanjs";
+import { iosSigningFromEnv } from "akanjs/native/api";
 import { BASE_PLUGINS } from "akanjs/native/config";
 import type { AkanNativeTarget } from "../akanConfig";
 import type { App } from "../command";
@@ -171,6 +172,56 @@ describe("NativeApp", () => {
     });
   });
 
+  describe("the certificate and profile an iPhone build is signed with", () => {
+    const names = {
+      AKAN_NATIVE_IOS_IDENTITY: "Apple Distribution: Portal Inc. (ABCDE12345)",
+      AKAN_NATIVE_IOS_PROFILE: "secrets/portal.mobileprovision",
+      AKAN_NATIVE_IOS_WIDGETS_PROFILE: "secrets/widgets.mobileprovision",
+      AKAN_NATIVE_IOS_TEAM: "ABCDE12345",
+    };
+    const signing = async (build: (nativeApp: NativeApp) => Promise<unknown>) => {
+      const nativeApp = new NativeApp(fakeApp(), target(), "main");
+      const asked: unknown[] = [];
+      nativeApp.assembleWeb = async () => undefined as never;
+      nativeApp.prepare = async () =>
+        ({
+          config: {},
+          api: {
+            iosSigningFromEnv,
+            release: async ({ signing }: { signing?: unknown }) => {
+              asked.push(signing);
+              return {};
+            },
+            run: async ({ ios }: { ios?: { signing?: unknown } }) => asked.push(ios?.signing),
+          },
+        }) as never;
+      await build(nativeApp);
+      return asked[0];
+    };
+
+    test("the environment names them, and --team and --ad-hoc win over it", async () => {
+      Object.assign(process.env, names);
+      const named = {
+        identity: names.AKAN_NATIVE_IOS_IDENTITY,
+        provisioningProfile: names.AKAN_NATIVE_IOS_PROFILE,
+        widgetsProvisioningProfile: names.AKAN_NATIVE_IOS_WIDGETS_PROFILE,
+        teamId: "ABCDE12345",
+      };
+      try {
+        expect(await signing((app) => app.releaseIos())).toEqual(named);
+        expect(await signing((app) => app.releaseIos({ teamId: "OTHER12345", adHoc: true }))).toEqual({
+          ...named,
+          teamId: "OTHER12345",
+          distribution: "ad-hoc",
+        });
+        expect(await signing((app) => app.run("ios", { device: "Jane's iPhone" }))).toEqual(named);
+        expect(await signing((app) => app.run("android"))).toBeUndefined();
+      } finally {
+        for (const name of Object.keys(names)) delete process.env[name];
+      }
+    });
+  });
+
   describe("the public env a build inlined, recorded in its bundle.json", () => {
     const publicEnv = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_SERVE_DOMAIN: "acme.example" };
     const building = async (
@@ -204,6 +255,7 @@ describe("NativeApp", () => {
         ({
           config: { updates: { channel: "production" } },
           api: {
+            iosSigningFromEnv: () => ({}),
             packUpdate: async ({ out, env }: { out: string; env?: Record<string, string> }) => {
               built.push("pack");
               packEnv.push(env ?? {});

@@ -1,6 +1,6 @@
 import * as path from "node:path";
-import * as ts from "typescript";
 import { WithheldEnvFile } from "../lint/withheldEnvFile";
+import { diagnosticText, ts } from "../util/typescript";
 
 //? A TypeScript message quotes the literal too: `Type '"abc"' is not assignable`.
 export class WithheldDiagnostics {
@@ -15,9 +15,7 @@ export class WithheldDiagnostics {
   }
 
   static message(diagnostic: ts.Diagnostic) {
-    return WithheldDiagnostics.applies(diagnostic)
-      ? WithheldDiagnostics.note
-      : ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n");
+    return WithheldDiagnostics.applies(diagnostic) ? WithheldDiagnostics.note : diagnosticText(diagnostic);
   }
 
   static format(diagnostic: ts.Diagnostic, host: ts.FormatDiagnosticsHost) {

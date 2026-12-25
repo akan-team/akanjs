@@ -8,7 +8,7 @@
 //     resources/                 platforms/desktop.ts, plus icon.rgba (the window icon) and icon.png (the desktop
 //                                entry's, which the deep links install: packages/desktop/src/deeplinks.ts)
 
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { iconArt, windowIcon } from "../lib/icons.ts";
 import { resize } from "../lib/image.ts";
@@ -16,6 +16,7 @@ import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import { dim, log } from "../lib/log.ts";
 import { encodePng } from "../lib/png.ts";
 import type { BuildContext } from "../lib/prepare.ts";
+import { shipShell } from "../lib/symbols.ts";
 import {
   buildNativeLibrary,
   compileExecutable,
@@ -43,7 +44,7 @@ export async function buildLinux(ctx: BuildContext): Promise<string> {
   mkdirSync(join(dir, "lib"), { recursive: true });
 
   await compileExecutable(ctx, exePath(ctx, dir));
-  cpSync(lib, join(dir, "lib", NATIVE_LIB.linux));
+  await shipShell(ctx, "linux", lib, join(dir, "lib", NATIVE_LIB.linux));
 
   const resources = resourcesOf("linux", dir);
   writeDesktopResources(ctx, resources, "linux");

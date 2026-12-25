@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { makeCliTempWorkspace, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
+import { makeCliTempWorkspace, tempRoots, TestFolders, writeText } from "@akanjs/devkit/test/testHelpers";
 import { akanCodeModel } from "../agent/akanCodeModel";
 import { CodeAgent, type CodeAgentOptions } from "../agent/CodeAgent";
 import { SubagentPool } from "../agent/SubagentPool";
@@ -35,7 +35,7 @@ beforeAll(() => {
 afterAll(() => {
   if (realCodeHome === undefined) delete process.env.AKAN_CODE_HOME;
   else process.env.AKAN_CODE_HOME = realCodeHome;
-  rmSync(codeHome, { recursive: true, force: true });
+  TestFolders.removeNow(codeHome);
 });
 
 const approved = (root: string) => {
@@ -952,6 +952,25 @@ describe("WebToolPack", () => {
     } finally {
       direct.mockRestore();
       deepseekServer.stop(true);
+    }
+  });
+
+  test("a search the provider refuses is an error with its status, not an empty result", async () => {
+    const had = process.env.BRAVE_API_KEY;
+    const answered = spyOn(globalThis, "fetch");
+    try {
+      process.env.BRAVE_API_KEY = "expired";
+      const search = toolsOf(new WebToolPack({ profile: codeAgentPresets.local(root) }).extension()).get("web_search");
+      answered.mockResolvedValueOnce(Response.json({ type: "ErrorResponse", error: { status: 422 } }, { status: 422 }));
+      const refused = await search?.("1", { query: "akan" } as never);
+      expect(refused).toMatchObject({ isError: true, content: [{ text: "brave answered 422" }] });
+      answered.mockResolvedValueOnce(Response.json({ web: {} }));
+      const empty = await search?.("1", { query: "akan" } as never);
+      expect(empty?.content[0]?.text).toBe("(no results)");
+    } finally {
+      answered.mockRestore();
+      if (had === undefined) delete process.env.BRAVE_API_KEY;
+      else process.env.BRAVE_API_KEY = had;
     }
   });
 

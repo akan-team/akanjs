@@ -3,6 +3,7 @@ import { cn, usePage } from "akanjs/client";
 import { type ReactElement, useEffect, useState } from "react";
 import { FaCheck } from "react-icons/fa";
 import { MdContentCopy } from "react-icons/md";
+import { useCopyText } from "./useCopyText";
 
 export interface ClipboardProps {
   text?: string;
@@ -11,6 +12,7 @@ export interface ClipboardProps {
 }
 export const Clipboard = ({ text, className }: ClipboardProps): ReactElement => {
   const { l } = usePage();
+  const copyText = useCopyText();
   const [isCopied, setIsCopied] = useState(false);
   useEffect(() => {
     if (isCopied) {
@@ -21,9 +23,7 @@ export const Clipboard = ({ text, className }: ClipboardProps): ReactElement => 
   }, [isCopied]);
 
   const handleCopy = async () => {
-    if (!text) return;
-    await navigator.clipboard.writeText(text);
-    setIsCopied(true);
+    if (text && (await copyText(text))) setIsCopied(true);
   };
   return (
     <button

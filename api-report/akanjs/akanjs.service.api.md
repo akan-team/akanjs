@@ -21,6 +21,12 @@ export declare class AgentAccounts {
     static resolve(principal: string): Promise<unknown>;
 }
 
+export declare class AgentKept {
+    static readonly limit = 256000;
+    static seal(content: AgentWireProviderContent | undefined): string | undefined;
+    static opened(messages: AgentWireMessage[]): AgentWireMessage[];
+}
+
 export type AgentLoopApproval = "allow" | "defer" | {
     deny: string;
 };
@@ -40,12 +46,17 @@ export interface AgentLoopBudget {
 
 export type AgentLoopCallAnswer = Omit<AgentWireToolResult, "name">;
 
+export type AgentLoopClaim = (call: AgentWireToolCall, state: {
+    tool: AgentTool;
+}) => PromiseOrObject<boolean>;
+
 export type AgentLoopEvent = {
     type: "awaiting";
     call: AgentWireToolCall;
     client?: true;
     question?: true;
     connect?: string;
+    claimed?: true;
 } | {
     type: "compacted";
     replaced: number;
@@ -54,6 +65,7 @@ export type AgentLoopEvent = {
     type: "done";
     stop: AgentLoopStop;
     rounds: number;
+    noAnswer?: true;
 } | {
     type: "error";
     message: string;
@@ -74,6 +86,7 @@ export type AgentLoopEvent = {
 } | {
     type: "usage";
     usage: LlmUsage;
+    estimated?: true;
     model?: string;
     round: number;
 };
@@ -100,8 +113,11 @@ export interface AgentLoopOptions {
         keep?: number;
     };
     approve?: AgentLoopApprove;
+    claim?: AgentLoopClaim;
     untrusted?: (result: AgentWireToolResult) => boolean;
     meta?: Record<string, string>;
+    ip?: null | string;
+    headers?: HeadersInit;
     signal?: AbortSignal;
     onMessage?: (message: AgentWireMessage) => PromiseOrObject<void>;
 }
@@ -157,6 +173,7 @@ export interface AgentLoopView {
 
 export declare class AgentMeter {
     static usageTimeoutMs: number;
+    static quotaTimeoutMs: number;
     static use({ usage, quota, serial, }: {
         usage?: AgentUsageHook | null;
         quota?: AgentQuotaHook | null;
@@ -166,16 +183,19 @@ export declare class AgentMeter {
         headers?: Headers;
         ip?: null | string;
     }): AgentTurnContext;
-    static run<T extends null | {
-        usage?: LlmUsage;
-        model?: string;
-    }>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
+    static run<T extends AgentMeteredAnswer | null>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
 }
 
 export interface AgentMeterScope {
     turn?: AgentTurnContext;
     request?: LlmTurnRequest;
     signal?: AbortSignal;
+}
+
+export interface AgentMeteredAnswer {
+    usage?: LlmUsage;
+    estimate?: LlmUsage;
+    model?: string;
 }
 
 export interface AgentQuotaCheck {
@@ -203,13 +223,20 @@ export interface AgentRequestLimits {
 
 export type AgentRequestPolicy = (request: LlmTurnRequest, context: AgentTurnContext) => PromiseOrObject<LlmTurnRequest>;
 
+export declare class AgentSecret {
+    static readonly minLength = 32;
+    static use(apiKey: string | undefined): void;
+    static keyFor(label: string): Buffer;
+}
+
 export declare class AgentService extends AgentService_base {
     loop(request: AgentLoopRequest): AsyncIterable<AgentLoopEvent>;
     runTurn(request: LlmTurnRequest, options?: ((delta: string) => void) | AgentTurnOptions): Promise<{
         limits?: import("use-agentic").TurnLimits | undefined;
         providerContent?: import("./predefinedAdaptor").AgentWireProviderContent | undefined;
         model?: string | undefined;
-        usage?: import("./predefinedAdaptor").LlmUsage | undefined;
+        usage?: LlmUsage | undefined;
+        estimate?: LlmUsage | undefined;
         text: string;
         toolCalls: import("./predefinedAdaptor").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;
@@ -294,6 +321,7 @@ export interface AgentWireMessage extends WireMessage {
     tainted?: boolean;
     toolkits?: string[];
     foundTools?: string[];
+    cut?: boolean;
     providerContent?: AgentWireProviderContent;
     context?: boolean;
     listed?: string[];
@@ -303,6 +331,7 @@ export interface AgentWireMessage extends WireMessage {
 export interface AgentWireProviderContent {
     dialect: string;
     content: unknown[];
+    unbound?: true;
 }
 
 export interface AgentWireReference {
@@ -378,6 +407,7 @@ export type AkanIpcMessage = {
     wakeAt?: null | number;
 } | {
     type: "leaving";
+    killAt?: number;
 } | {
     type: "live.change";
     change: LiveChange;
@@ -473,6 +503,7 @@ export type AkanIpcMessage = {
 } | {
     type: "shutdown";
     signal?: string;
+    killAt?: number;
 } | {
     type: "ws.closed";
     socketId: string;
@@ -697,6 +728,7 @@ export interface AkanWorker {
 }
 
 export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdaptor {
+    static readonly defaultHost = "https://api.anthropic.com/v1";
     static readonly version = "2023-06-01";
     static readonly defaultMaxTokens = 8192;
     static readonly imageTypes: Set<string>;
@@ -714,14 +746,15 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
     }[]): boolean;
     static refusal(host: string, response: Response): Promise<Error>;
     static reasonOf(response: Response): Promise<string>;
-    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, maxTokens, thinking, toolChanges, }?: {
+    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, maxTokens, thinking, toolChanges, cache, }?: {
         accepts?: LlmAccepts;
         stream?: boolean;
         maxTokens?: number;
         thinking?: AnthropicThinkingReplay;
         toolChanges?: boolean;
+        cache?: boolean;
     }): {
-        tools?: import("./anthropicTools").AnthropicTool[] | undefined;
+        tools?: AnthropicTool[] | undefined;
         system: string;
         messages: AnthropicTurn[];
         thinking?: undefined | {
@@ -755,6 +788,7 @@ export declare class AnthropicLlm extends AnthropicLlm_base implements LlmAdapto
 export interface AnthropicLlmOption extends LlmOption {
     body?: (body: AnthropicRequestBody, request: LlmTurnRequest) => AnthropicSentBody;
     betas?: string[];
+    cache?: boolean;
 }
 
 export declare class BaseService extends BaseService_base {
@@ -763,13 +797,15 @@ export declare class BaseService extends BaseService_base {
 
 export declare class BlobStorage extends BlobStorage_base implements StorageAdaptor {
     static assertShared(storage: string): void;
+    static writeWhole<T>(root: string, filePath: string, write: (partPath: string) => Promise<T>): Promise<T>;
+    static copyWhole(root: string, filePath: string, sourcePath: string): Promise<void>;
     onInit(): void;
     resolveLocalPath(path: string, access?: "private" | "public"): null | string;
     readData(path: string): Promise<ReadableStream>;
     readDataAsJson<T>(path: string): Promise<T>;
     getDataList(prefix?: string): Promise<string[]>;
     uploadDataFromLocal({ path, localPath, meta, access }: UploadRequest): Promise<string>;
-    uploadDataFromStream({ path, body, mimetype, updateProgress, uploadSuccess, access, }: UploadFromStreamRequest): Promise<void>;
+    uploadDataFromStream({ path, body, mimetype, updateProgress, uploadSuccess, uploadFail, access, }: UploadFromStreamRequest): Promise<void>;
     saveData({ path, localPath, renamePath }: DownloadRequest): Promise<LocalFilePath>;
     copyData({ copyPath, pastePath, host }: CopyRequest): Promise<string>;
     deleteDataByPath(path: string): Promise<boolean>;
@@ -785,10 +821,12 @@ export interface BlobStorageOptions {
 }
 
 export declare class BullQueue extends BullQueue_base implements QueueAdaptor {
+    leaseMs: number;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    drain(budgetMs?: number): Promise<void>;
     getQueue(key: string): QueueLike;
-    registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): WorkerLike;
+    registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): WorkerLike;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     static cappedBackoff(attemptsMade: number, type?: string, _error?: Error, job?: Pick<AkanJob, "opts">): number;
     static failedForGood(job: BullJob): boolean;
@@ -1060,6 +1098,30 @@ export interface DownloadRequest {
     renamePath?: string;
 }
 
+export declare class DuplicateKeyError extends AkanError<"duplicateKey", {
+    field: string;
+}> {
+    readonly model: string;
+    readonly index?: string;
+    readonly fields: readonly string[];
+    constructor({ model, index, fields }: DuplicateKeyRefusal);
+    get forwarded(): boolean;
+    toJSON(): {
+        error: string;
+        code: "duplicateKey";
+        statusCode: number;
+        data: undefined | {
+            field: string;
+        };
+    };
+}
+
+export interface DuplicateKeyRefusal {
+    model: string;
+    index?: string;
+    fields: readonly string[];
+}
+
 export declare class EndpointCacheControl extends EndpointCacheControl_base {
     invalidate(endpoint: string, args?: unknown[]): Promise<boolean>;
 }
@@ -1246,6 +1308,7 @@ export interface LiveRoomTarget {
 export declare class LiveSyncHub {
     get roomCount(): number;
     roomCountOf(refName: string): number;
+    viewersIn(roomIds: Iterable<string>): number;
     models(): string[];
     onModelsChange(listener: (models: string[]) => void): void;
     join({ refName, roomId, query, fallback, payload, fields }: LiveRoomRegistration): LiveRoom;
@@ -1285,6 +1348,7 @@ export interface LlmOption {
     accepts?: LlmAccepts;
     maxTokens?: number;
     contextWindow?: number;
+    timeoutMs?: number;
 }
 
 export declare class LlmOverflow {
@@ -1292,8 +1356,11 @@ export declare class LlmOverflow {
     static readonly quotas: RegExp[];
     static readonly measured: RegExp[];
     static match(reason: string): LlmOverflowFacts | null;
-    static refusal(host: string, status: number, reason: string): Error;
+    static refusal(host: string, status: number, reason: string, retryAfter?: number): Error;
     static declined(host: string, category?: unknown, explanation?: unknown): Error;
+    static filled(host: string, limit?: number): Error;
+    static cut(host: string, reason: string): void;
+    static unknownEnd(host: string, reason: string): void;
     static failed(logger: Pick<Logger, "error" | "warn">, provider: string, error: unknown): void;
 }
 
@@ -1312,7 +1379,9 @@ export declare class LlmSpend {
     static estimate(counted: LlmUsage | undefined, { prompt, streamed }: {
         prompt?: unknown;
         streamed?: string;
-    }): LlmSpent;
+    }): LlmSpent & {
+        usage: LlmUsage;
+    };
     static tokensOf(text: string): number;
     static promptOf(request: unknown): number;
 }
@@ -1339,6 +1408,7 @@ export interface LlmTurnRequest {
     deferred?: AgentWireTool[];
     instructions?: string;
     model?: string;
+    until?: AbortSignal;
 }
 
 export interface LlmUsage {
@@ -1377,10 +1447,10 @@ export declare class MigrationTables {
 
 export declare class OpenaiDialect {
     static readonly imageTypes: Set<string>;
-    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream }?: {
+    static requestBody(model: string, request: LlmTurnRequest, { accepts, stream, ...replay }?: {
         accepts?: LlmAccepts;
         stream?: boolean;
-    }): {
+    } & OpenaiReplay): {
         tools?: undefined | {
             type: "function";
             function: {
@@ -1393,6 +1463,9 @@ export declare class OpenaiDialect {
         stream?: boolean | undefined;
         stream_options?: undefined | {
             include_usage: boolean;
+        };
+        thinking?: undefined | {
+            type: "disabled";
         };
         model: string;
     };
@@ -1412,7 +1485,7 @@ export declare class OpenaiDialect {
     static consumeStream(body: ReadableStream<Uint8Array>, onDelta: (delta: string) => void, host?: string, tools?: AgentWireTool[]): Promise<LlmTurnAnswer>;
     static usageOf(usage: OpenaiUsage): LlmUsage;
     static stopOf(finish: null | string | undefined, calls: number): LlmTurnAnswer["stop"];
-    static turnAnswer(answer: OpenaiAnswer): LlmTurnAnswer;
+    static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer;
     static parsedArgs(raw: string | undefined): Record<string, unknown>;
     static reasonOf(response: Response): Promise<string>;
 }
@@ -1424,6 +1497,10 @@ export declare class OpenaiLlm extends OpenaiLlm_base implements LlmAdaptor {
     static acceptsOf({ accepts, host }: LlmOption): LlmAccepts | undefined;
     chat(request: LlmTurnRequest, onDelta?: (delta: string) => void, signal?: AbortSignal): Promise<LlmTurnAnswer | null>;
     static refusal(host: string, response: Response): Promise<Error>;
+}
+
+export interface OpenaiLlmOption extends LlmOption {
+    body?: (body: OpenaiRequestBody, request: LlmTurnRequest) => OpenaiSentBody;
 }
 
 export declare class PostgresDatabase extends PostgresDatabase_base implements DatabaseAdaptor {
@@ -1491,12 +1568,14 @@ export declare class PostgresDialect implements SqlDialect {
     missing(path: string): SqlFrag;
     empty(path: string, kind?: PathKind): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
+    arrayHasAny(path: string, values: unknown[]): SqlFrag | null;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex({ name, table, unique, columns, concurrently, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    openParents(parents: string[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -1525,6 +1604,7 @@ export interface PrunedIndex extends UndeclaredIndex {
 export interface QueueAdaptor {
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
+    drain?(budgetMs?: number): Promise<void>;
 }
 
 export declare const QueueAdaptorRole: AdaptorCls<QueueAdaptor>;
@@ -1613,6 +1693,7 @@ export interface ScheduleAdaptor {
     registerCron(key: string, cronStr: string, callback: () => Promise<void>, option?: {
         lock?: boolean;
         wake?: CronWake;
+        timeZone?: string;
     }): AkanCronJob;
     unregisterCron(key: string): void;
     getInterval(key: string): NodeJS.Timeout | undefined;
@@ -1631,6 +1712,7 @@ export interface ScheduleAdaptor {
     }): void;
     unregisterInit(key: string): void;
     _runInit(): Promise<void>;
+    halt?(): void;
     getDestroy(key: string): (() => Promise<void>) | undefined;
     registerDestroy(key: string, callback: () => Promise<void>): void;
     unregisterDestroy(key: string): void;
@@ -1647,9 +1729,10 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     readonly initMap: Map<string, () => Promise<void>>;
     readonly destroyMap: Map<string, () => Promise<void>>;
     getCron(key: string): AkanCronJob | undefined;
-    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake }?: {
+    registerCron(key: string, cronStr: string, callback: () => Promise<void>, { lock, wake, timeZone }?: {
         lock?: boolean;
         wake?: CronWake;
+        timeZone?: string;
     }): Bun.CronJob;
     unregisterCron(key: string): void;
     nextWakeAt(): Promise<null | number>;
@@ -1667,6 +1750,7 @@ export declare class Scheduler extends Scheduler_base implements ScheduleAdaptor
     }): void;
     unregisterInit(key: string): void;
     _runInit(): Promise<void>;
+    halt(): void;
     getDestroy(key: string): (() => Promise<void>) | undefined;
     registerDestroy(key: string, callback: () => Promise<void>): void;
     unregisterDestroy(key: string): void;
@@ -1682,12 +1766,13 @@ export interface SearchConfig {
 }
 
 export declare class SearchIndex {
-    constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, }: SearchIndexOptions, engine?: SearchEngine);
+    constructor(owner: SearchIndexOwner, { enabled, tokenizer, maxTerms, maxLength, startWaitMs, }: SearchIndexOptions, engine?: SearchEngine);
     get enabled(): boolean;
     ensureSchema(): Promise<void>;
     ensureRef(constant: ConstantModel, database: DatabaseModel, scopePaths?: readonly string[]): Promise<boolean>;
+    close(): Promise<void>;
     retryPending(): Promise<number>;
-    reconcileRef(ref: string, columns: SearchColumns, onChunk?: () => Promise<boolean>): Promise<boolean>;
+    reconcileRef(ref: string, columns: SearchColumns, onStep?: () => Promise<boolean>): Promise<boolean>;
     optimize(): Promise<boolean>;
     suspend(database: DatabaseModel): Promise<void>;
     resume(constant: ConstantModel, database: DatabaseModel): Promise<boolean>;
@@ -1699,6 +1784,7 @@ export interface SearchIndexOptions {
     tokenizer: string;
     maxTerms?: number;
     maxLength?: number;
+    startWaitMs?: number;
 }
 
 export interface SentStatement {
@@ -1861,6 +1947,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     now: () => number;
     onInit(): Promise<void>;
     onDestroy(): Promise<void>;
+    drain(budgetMs?: number): Promise<void>;
     registerProcessWorker(key: string, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): AkanWorker;
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     wake(name?: string): void;
@@ -1891,6 +1978,7 @@ export interface SqlDialect {
     missing(path: string): SqlFrag;
     empty(path: string, kind?: PathKind): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
+    arrayHasAny?(path: string, values: unknown[]): SqlFrag | null;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
@@ -1898,6 +1986,7 @@ export interface SqlDialect {
     indexesOf(table: string): SqlFrag;
     indexDefinition?(props: CreateIndexProps): string;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    openParents?(parents: string[]): string;
     upsertRow(table: string, conflict: string): string;
     mergeDocument(set: [
         field: string,
@@ -2052,6 +2141,7 @@ export declare class SqliteDialect implements SqlDialect {
     missing(path: string): SqlFrag;
     empty(path: string): SqlFrag;
     arrayHas(path: string, value: unknown): SqlFrag;
+    arrayHasAny(path: string, values: unknown[]): SqlFrag | null;
     contains(path: string, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
@@ -2059,6 +2149,7 @@ export declare class SqliteDialect implements SqlDialect {
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
     applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+    openParents(parents: string[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -2165,6 +2256,7 @@ export interface UploadFromStreamRequest {
         part?: number;
     }) => void;
     uploadSuccess: (url: string) => void;
+    uploadFail?: (error: unknown) => void;
 }
 
 export interface UploadProgress {
@@ -2385,7 +2477,7 @@ export declare const injectionBuilder: (parentRefName: string) => {
     }, never, ValueRef>;
 };
 
-export declare const llmCallSignal: (signal?: AbortSignal) => AbortSignal;
+export declare const llmCallSignal: (signal?: AbortSignal, timeoutMs?: number) => AbortSignal;
 
 export declare const llmProviderOf: (host: string) => string;
 
@@ -2450,7 +2542,7 @@ interface AnthropicAnswerBlock {
     data?: string;
 }
 
-type AnthropicBlock = AnthropicContentBlock | AnthropicThinkingBlock | {
+type AnthropicBlock = (AnthropicContentBlock | AnthropicThinkingBlock | {
     type: "tool_result";
     tool_use_id: string;
     content: AnthropicContentBlock[] | string;
@@ -2459,9 +2551,15 @@ type AnthropicBlock = AnthropicContentBlock | AnthropicThinkingBlock | {
     id: string;
     name: string;
     input: Record<string, unknown>;
-};
+}) & AnthropicCacheMarked;
 
-type AnthropicContentBlock = {
+interface AnthropicCacheMarked {
+    cache_control?: {
+        type: "ephemeral";
+    };
+}
+
+type AnthropicContentBlock = ({
     type: "document";
     source: AnthropicSource;
 } | {
@@ -2470,7 +2568,7 @@ type AnthropicContentBlock = {
 } | {
     type: "text";
     text: string;
-};
+}) & AnthropicCacheMarked;
 
 declare const AnthropicLlm_base: import("..").AdaptorCls<{}, {
     llmOption: import("..").InjectInfo<"use", AnthropicLlmOption, never, never>;
@@ -2521,7 +2619,7 @@ type AnthropicThinkingBlock = {
 
 type AnthropicThinkingReplay = "drop" | "strip";
 
-interface AnthropicTool {
+interface AnthropicTool extends AnthropicCacheMarked {
     name: string;
     description?: string;
     input_schema: Record<string, unknown>;
@@ -2571,6 +2669,7 @@ interface BullEmitter {
 
 type BullJob = AkanJob & {
     finishedOn?: null | number;
+    stalledCounter?: number;
 };
 
 declare const BullQueue_base: import("..").AdaptorCls<{}, {
@@ -2759,6 +2858,7 @@ interface OpenaiAnswer {
     choices?: {
         message?: {
             content?: null | string;
+            reasoning_content?: null | string;
             tool_calls?: OpenaiToolCall[];
         };
         finish_reason?: string;
@@ -2779,8 +2879,10 @@ type OpenaiImagePart = {
 };
 
 declare const OpenaiLlm_base: import("..").AdaptorCls<{}, {
-    llmOption: import("..").InjectInfo<"use", LlmOption, never, never>;
+    llmOption: import("..").InjectInfo<"use", OpenaiLlmOption, never, never>;
 }>;
+
+type OpenaiMend = "bare" | "signed" | "unthought";
 
 interface OpenaiMessage {
     role: "assistant" | "system" | "tool" | "user";
@@ -2792,8 +2894,24 @@ interface OpenaiMessage {
             name: string;
             arguments: string;
         };
+        extra_content?: object;
     }[];
+    reasoning_content?: string;
     tool_call_id?: string;
+}
+
+interface OpenaiReplay {
+    host?: string;
+    mend?: OpenaiMend;
+}
+
+type OpenaiRequestBody = ReturnType<typeof OpenaiDialect.requestBody>;
+
+interface OpenaiSentBody {
+    messages: readonly {
+        role: string;
+    }[];
+    [field: string]: unknown;
 }
 
 interface OpenaiToolCall {
@@ -2802,6 +2920,7 @@ interface OpenaiToolCall {
         name?: string;
         arguments?: string;
     };
+    extra_content?: unknown;
 }
 
 interface OpenaiUsage {
@@ -2868,11 +2987,16 @@ type PostgresLink = PostgresSessionLink | {
 
 declare class PostgresPool {
     static checkMs: number;
-    constructor(props: PostgresPoolProps);
+    constructor(props: PostgresPoolProps, keeping?: {
+        count: number;
+    });
     run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
     lone(): PostgresPool;
-    end(): Promise<void>;
+    patiently<T>(work: () => Promise<T>): Promise<T>;
+    end({ atOnce }?: {
+        atOnce?: boolean | undefined;
+    }): Promise<void>;
 }
 
 interface PostgresPoolProps {
@@ -2958,11 +3082,18 @@ type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 interface SearchEngine {
     schemaDescriptor(): unknown;
     ensureSchema(current: boolean): Promise<string[]>;
-    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[]): SearchColumns | null;
+    columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
     modelTriggers(ref: string, next: SearchColumns, prev: SearchColumns | null): ModelTriggers;
-    createModelTriggers(ref: string, triggers: ModelTriggers, replace: boolean): Promise<void>;
+    holdsModelTriggers(ref: string, triggers: ModelTriggers): Promise<boolean>;
+    createModelTriggers(ref: string, triggers: ModelTriggers): Promise<void>;
     dropModelTriggers(ref: string): Promise<void>;
+    holdsScope(): Promise<boolean>;
+    indexRows?(ref: string, after: string, upTo: null | string): Promise<void>;
     readonly backfillLock: string;
+    readonly unindexed: string;
+    readonly rowSize: string;
+    readonly sizesAtOnce: number;
+    readonly backfillRestMs: number;
     readonly merges: boolean;
     merge(): Promise<void>;
     analyze?(): Promise<void>;
@@ -2976,6 +3107,8 @@ interface SearchIndexOwner {
     lockSchema?<T>(fn: () => Promise<T>): Promise<T>;
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
+    preparing?<T>(run: () => Promise<T>): Promise<T>;
+    transactionKey?(): object | undefined;
 }
 
 interface SearchJoin extends SqlFrag {
@@ -3095,6 +3228,7 @@ interface ToolCallRequest {
     id: string;
     name: string;
     args: Record<string, unknown>;
+    argsError?: string;
 }
 
 interface TransactionContext {
@@ -3113,6 +3247,10 @@ declare class UpdateCompiler {
         assignments: string[];
         params: unknown[];
         setOnInsert: Record<string, unknown>;
+    };
+    placeOf(path: string, act?: string): {
+        parents: string[];
+        isList: boolean;
     };
 }
 
@@ -3134,6 +3272,7 @@ interface WireMessage {
     toolResults?: WireToolResult[];
     error?: string;
     summary?: boolean;
+    kept?: string;
 }
 
 type WorkerLike = AkanWorker & BullEmitter & {

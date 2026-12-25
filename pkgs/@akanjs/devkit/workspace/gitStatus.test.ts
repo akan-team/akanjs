@@ -24,17 +24,21 @@ const repoOf = async () => {
 };
 
 describe("GitStatus", () => {
-  test("parses porcelain -z output, skipping the source path of a rename", () => {
+  test("parses porcelain -z output, a rename as the file it took away and the one it made", () => {
     const status = [
       " M apps/minimal/lib/memo/memo.service.ts",
       "R  libs/shared/ui/New.tsx",
-      "libs/shared/ui/Old.tsx",
+      "libs/util/ui/Old.tsx",
+      "C  apps/minimal/ui/Copy.tsx",
+      "apps/minimal/ui/Card.tsx",
       "?? pkgs/@akanjs/cli/verify/my file.ts",
       "",
     ].join("\0");
     expect(GitStatus.parse(status)).toEqual([
       { code: " M", file: "apps/minimal/lib/memo/memo.service.ts" },
+      { code: "D ", file: "libs/util/ui/Old.tsx" },
       { code: "R ", file: "libs/shared/ui/New.tsx" },
+      { code: "C ", file: "apps/minimal/ui/Copy.tsx" },
       { code: "??", file: "pkgs/@akanjs/cli/verify/my file.ts" },
     ]);
   });
@@ -42,6 +46,9 @@ describe("GitStatus", () => {
   test("keeps only paths under the workspace prefix and makes them workspace-relative", () => {
     const status = [" M repo/apps/minimal/main.ts", " M other/README.md", ""].join("\0");
     expect(GitStatus.parse(status, "repo/")).toEqual([{ code: " M", file: "apps/minimal/main.ts" }]);
+    expect(GitStatus.parse("R  other/a.ts\0repo/libs/util/a.ts\0", "repo/")).toEqual([
+      { code: "D ", file: "libs/util/a.ts" },
+    ]);
   });
 
   test("reads changes relative to a workspace below the repository root", async () => {

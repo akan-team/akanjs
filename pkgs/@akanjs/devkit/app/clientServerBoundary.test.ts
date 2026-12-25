@@ -66,6 +66,34 @@ describe("ClientServerBoundary", () => {
     ]);
   });
 
+  test("names a re-export and an import() of server code, and lets a re-export of types through", () => {
+    const found = ClientServerBoundary.serverImportsOf(
+      "apps/a/common/signing.ts",
+      [
+        'export { signWithVault } from "../srvkit/vault";',
+        'export * from "../lib/book/book.service";',
+        'export * as sig from "../lib/sig";',
+        'export type { VaultOption } from "../srvkit/vault";',
+        'export { type VaultOption as Option } from "../srvkit/vault";',
+        'export type * from "../srvkit/vault";',
+        'export { formatBytes } from "@libs/util/common";',
+        'export type Vault = typeof import("../srvkit/vault");',
+        "export const sign = async () => {",
+        '  const { signWithVault } = await import("../srvkit/vault");',
+        "  // eslint-disable-next-line akan/no-import-server-in-client -- runs in a script only",
+        '  await import(/* the server entry */ "@apps/a/server");',
+        '  const { Chart } = await import("../ui/Chart");',
+        "};",
+      ].join("\n"),
+    );
+    expect(found.map(({ line, specifier }) => [line, specifier])).toEqual([
+      [1, "../srvkit/vault"],
+      [2, "../lib/book/book.service"],
+      [3, "../lib/sig"],
+      [10, "../srvkit/vault"],
+    ]);
+  });
+
   test("honours the suppressions the lint plugin honours", () => {
     const silencedImport = [
       'import { fetch } from "@apps/a/client";',

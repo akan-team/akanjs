@@ -32,11 +32,6 @@ export class CookieSweep {
     return labels ? [labels.join("."), ...CookieSweep.#parentsOf(labels)] : [];
   }
 
-  static parentDomains(host: string): string[] {
-    const labels = CookieSweep.#labelsOf(host);
-    return labels ? CookieSweep.#parentsOf(labels) : [];
-  }
-
   //? A cookie path matches a request path equal to it, or one it prefixes up to a `/`; both spellings of each
   //? directory (`/api` and `/api/`) are distinct paths a cookie may have been written under.
   static pathPrefixes(path: string): string[] {

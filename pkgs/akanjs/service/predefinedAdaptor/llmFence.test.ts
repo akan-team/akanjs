@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
+import path from "node:path";
 import { LlmFence } from "./llmFence";
 
 const scripted = (...digests: string[]) => {
@@ -24,6 +25,26 @@ describe("LlmFence.boundaryOf", () => {
       const body = `x ab${hidden}cd${hidden}${hidden}1234 y`;
       expect([hidden, LlmFence.boundaryOf(body, scripted("abcd1234", "0f0f0f0f"))]).toEqual([hidden, "0f0f0f0f"]);
     }
+  });
+
+  test("is the same in every process that holds the app's model key, and in no other", async () => {
+    const boundaryIn = async (apiKey: string) => {
+      const script = `
+        const { AgentSecret } = await import(${JSON.stringify(path.resolve(import.meta.dir, "../agentSecret.ts"))});
+        const { LlmFence } = await import(${JSON.stringify(path.resolve(import.meta.dir, "llmFence.ts"))});
+        AgentSecret.use(process.env.MODEL_KEY);
+        process.stdout.write(LlmFence.boundaryOf("a summary"));`;
+      const run = Bun.spawn([process.execPath, "-e", script], { env: { ...process.env, MODEL_KEY: apiKey } });
+      return await new Response(run.stdout).text();
+    };
+    const shared = "a-key-the-replicas-share-0123456789";
+    const [one, two, other, short, shortAgain] = await Promise.all(
+      [shared, shared, `${shared}-rotated`, "none", "none"].map(boundaryIn),
+    );
+    expect(one).toMatch(/^[0-9a-f]{8}$/);
+    expect(two).toBe(one);
+    expect(other).not.toBe(one);
+    expect(short).not.toBe(shortAgain);
   });
 
   test("is not a digest of the body alone, so the body's writer cannot work it out ahead", () => {

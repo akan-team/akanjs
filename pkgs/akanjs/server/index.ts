@@ -152,6 +152,7 @@ export {
   type MigrationVerifyResult,
   migration,
   migrationActions,
+  type UncarriedMigration,
 } from "./migration";
 export { NativeFile, type NativeFileMode } from "./nativeFile";
 export { NativeSecret } from "./nativeSecret";
@@ -166,6 +167,7 @@ export {
   type OAuthClientCredential,
   OAuthClientIdMetadata,
   type OAuthClientIdMetadataFetchOptions,
+  type OAuthClientIdMetadataRead,
   type OAuthClientIdMetadataResult,
   type OAuthClientMetadata,
   type OAuthClientRecord,
@@ -213,6 +215,7 @@ export {
   type RemoteClient,
   RemoteError,
   type RemoteErrorCode,
+  type RemoteErrorData,
   RemoteFetch,
   type RemoteFetchOptions,
   RemoteMcp,

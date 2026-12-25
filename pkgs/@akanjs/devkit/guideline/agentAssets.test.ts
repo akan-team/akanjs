@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import fsPromise from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { AgentAssets } from "./agentAssets";
 
 describe("AgentAssets", () => {
@@ -69,7 +70,7 @@ describe("AgentAssets", () => {
       stderr: "pipe",
     });
     const [ignored, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    await fsPromise.rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
     expect({ exitCode, ignored: ignored.split("\n").filter(Boolean) }).toEqual({ exitCode: 1, ignored: [] });
   });
 });

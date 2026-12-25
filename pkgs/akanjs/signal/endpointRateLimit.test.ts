@@ -168,12 +168,12 @@ describe("EndpointRateLimit", () => {
       .pubsub(String, { guards: [Public], rateLimit: { calls: 1 } })
       .room("roomId", String)
       .exec(() => undefined);
-    const leave = () =>
-      contextOf("room", endpointInfo, { ws: { data: {} }, data: ["room-1"], eventType: "unsubscribe" } as never).init();
+    const frame = (eventType: "subscribe" | "unsubscribe") =>
+      contextOf("room", endpointInfo, { ws: { data: {} }, data: ["room-1"], eventType } as never).init();
 
-    await leave();
-    await leave();
-    await leave();
+    await frame("subscribe");
+    for (let left = 0; left < 3; left++) await frame("unsubscribe");
+    await expect(frame("subscribe")).rejects.toThrow();
   });
 
   describe("subscribe frames", () => {

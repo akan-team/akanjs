@@ -1,7 +1,16 @@
+import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { EOL } from "node:os";
 import path from "node:path";
 import { $ } from "bun";
-import ts from "typescript";
+import {
+  createProgram,
+  parseConfig,
+  parseSource,
+  preEmitDiagnosticsOf,
+  readConfigFile,
+  ts,
+} from "../@akanjs/devkit/util/typescript";
 
 const PACKAGE_DIR = import.meta.dir;
 const WORKSPACE_ROOT = process.env.WORKSPACE_ROOT ?? process.cwd();
@@ -133,7 +142,7 @@ const removalOf = (source: string, start: number, end: number) => {
 };
 
 export const stripNonJsdocCommentsFromSource = (source: string, filePath: string) => {
-  const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true);
+  const sourceFile = parseSource(filePath, source);
   let stripped = "";
   let cursor = 0;
   for (const [pos, end] of commentRangesOf(source, sourceFile)) {
@@ -145,7 +154,7 @@ export const stripNonJsdocCommentsFromSource = (source: string, filePath: string
 
   const codeOf = (file: ts.SourceFile) => leafTokensOf(file).map((token) => token.getText(file));
   const before = codeOf(sourceFile);
-  const after = codeOf(ts.createSourceFile(filePath, stripped, ts.ScriptTarget.Latest, true));
+  const after = codeOf(parseSource(filePath, stripped));
   if (before.length !== after.length || before.some((token, idx) => token !== after[idx]))
     throw new Error(`${filePath}: stripping its comments would change its code`);
   return stripped;
@@ -159,21 +168,20 @@ const stripDeclarationAssetImports = (targetDir: string) =>
     source.replace(/^import\s+["'][^"']+\.(?:css|scss|sass)["'];\r?\n/gm, ""),
   );
 
+//? TypeScript refuses a plain import of a `.d.ts` path (TS2846) and reads the declaration behind a `.js` one.
 const resolveDeclarationSpecifier = async (fromFilePath: string, specifier: string) => {
-  if (!specifier.startsWith("./") && !specifier.startsWith("../")) return specifier;
-  if (path.extname(specifier)) return specifier;
-
   const basePath = path.resolve(path.dirname(fromFilePath), specifier);
-  if (await Bun.file(`${basePath}.d.ts`).exists()) return `${specifier}.d.ts`;
-  if (await Bun.file(path.join(basePath, "index.d.ts")).exists()) return `${specifier}/index.d.ts`;
+  const namesFolder = /(?:^|\/)\.{1,2}$/.test(specifier);
+  if (!namesFolder && (await Bun.file(`${basePath}.d.ts`).exists())) return `${specifier}.js`;
+  if (await Bun.file(path.join(basePath, "index.d.ts")).exists()) return `${specifier}/index.js`;
   return specifier;
 };
 
-const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
+export const rewriteDeclarationRelativeSpecifiers = (targetDir: string) =>
   rewriteFiles(targetDir, "**/*.d.ts", async (source, filePath) => {
     let rewritten = "";
     let cursor = 0;
-    for (const match of source.matchAll(/(from\s+|import\()(["'])(\.{1,2}\/[^"']+?)\2/g)) {
+    for (const match of source.matchAll(/(from\s+|import\()(["'])(\.{1,2}(?:\/[^"']+?)?)\2/g)) {
       const index = match.index ?? 0;
       const [fullMatch, prefix, quote, specifier] = match;
       rewritten += source.slice(cursor, index);
@@ -253,7 +261,7 @@ const formatDiagnosticMessages = (diagnostics: ts.Diagnostic[]) =>
   ts.formatDiagnosticsWithColorAndContext(diagnostics, {
     getCanonicalFileName: (fileName) => fileName,
     getCurrentDirectory: () => WORKSPACE_ROOT,
-    getNewLine: () => ts.sys.newLine,
+    getNewLine: () => EOL,
   });
 
 const collectSourceFiles = async (packageDir: string, excludedEntries: string[] = [], nestedTests = false) => {
@@ -272,12 +280,11 @@ const emitDeclarations = async (
   nestedTests = false,
 ) => {
   const configPath = path.join(packageDir, "tsconfig.json");
-  const configFile = ts.readConfigFile(configPath, ts.sys.readFile);
+  const configFile = readConfigFile(configPath);
   if (configFile.error) throw new Error(formatDiagnosticMessages([configFile.error]));
 
-  const parsedConfig = ts.parseJsonConfigFileContent(
+  const parsedConfig = parseConfig(
     configFile.config,
-    ts.sys,
     packageDir,
     {
       declaration: true,
@@ -295,11 +302,13 @@ const emitDeclarations = async (
   if (parsedConfig.errors.length > 0) throw new Error(formatDiagnosticMessages(parsedConfig.errors));
 
   const fileNames = await collectSourceFiles(packageDir, excludedEntries, nestedTests);
-  const program = ts.createProgram({ rootNames: fileNames, options: parsedConfig.options });
-  const emitResult = program.emit(undefined, (fileName, text, writeByteOrderMark) => {
-    if (path.resolve(fileName).startsWith(`${typesOutDir}/`)) ts.sys.writeFile(fileName, text, writeByteOrderMark);
+  const program = createProgram(fileNames, parsedConfig.options);
+  const emitResult = program.emit(undefined, (fileName, text) => {
+    if (!path.resolve(fileName).startsWith(`${typesOutDir}/`)) return;
+    mkdirSync(path.dirname(fileName), { recursive: true });
+    writeFileSync(fileName, text);
   });
-  const diagnostics = ts.getPreEmitDiagnostics(program).concat(emitResult.diagnostics);
+  const diagnostics = preEmitDiagnosticsOf(program).concat(emitResult.diagnostics);
   const errors = diagnostics.filter((diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error);
   if (errors.length > 0) {
     const formatted = formatDiagnosticMessages(errors);

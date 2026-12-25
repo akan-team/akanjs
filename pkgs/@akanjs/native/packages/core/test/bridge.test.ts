@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createLiveValue, definePlugin, defineWebPlugin, env, isAkanNativeError, platform } from "../src/index.ts";
 import { validateRequest } from "../src/protocol.ts";
 import { installPrint, resetRuntime } from "../src/runtime.ts";
@@ -147,6 +147,123 @@ describe("native host (mock)", () => {
     await tick();
     expect(host.requests.map((r) => r.method)).toEqual(["$listen", "$unlisten"]);
     expect(host.emit("echo", "tick", { n: 3 })).toBe(false);
+  });
+
+  test("the host listens before it hears the call that causes the event", async () => {
+    host = installMockHost({ plugins: { echo: { events: ["tick"], methods: { echo: (args) => args } } } });
+    const stop = echo.listen("tick", () => undefined);
+    await echo.echo({ text: "a" });
+    stop();
+    await tick();
+    const again = echo.listen("tick", () => undefined);
+    await echo.echo({ text: "b" });
+    expect(host.requests.map((r) => r.method)).toEqual(["$listen", "echo", "$unlisten", "$listen", "echo"]);
+    again();
+  });
+});
+
+describe("a plugin's own state and refusals", () => {
+  interface Api {
+    shout(): Promise<void>;
+  }
+  const define = (web?: { shout?: () => Promise<void>; tick?: () => () => void }) =>
+    definePlugin<Api, EchoEvents>("own", {
+      methods: ["shout"],
+      events: ["tick"],
+      web: { methods: web?.shout ? { shout: web.shout } : {}, events: web?.tick ? { tick: web.tick } : {} },
+    });
+
+  test("a reserved or malformed method name is refused, and the plugin is frozen", () => {
+    for (const name of ["listen", "then", "$listen", "a b"])
+      expect(() => definePlugin("own", { methods: [name] as never })).toThrow("is reserved or not a name");
+    const plugin = define();
+    expect(Object.isFrozen(plugin)).toBe(true);
+    expect(Object.keys(plugin)).toEqual([
+      "id",
+      "methods",
+      "events",
+      "implementation",
+      "isSupported",
+      "isAllowed",
+      "eventImplementation",
+      "listen",
+      "shout",
+    ]);
+  });
+
+  test("its members work taken off the plugin", async () => {
+    const { shout, implementation, isSupported, isAllowed, eventImplementation, listen } = define({
+      shout: async () => {},
+      tick: () => () => {},
+    });
+    await shout();
+    expect([implementation("shout"), isSupported("shout"), isAllowed("shout"), eventImplementation("tick")]).toEqual([
+      "web",
+      true,
+      true,
+      "web",
+    ]);
+    listen("tick", () => {})();
+  });
+
+  test("a web method that throws at once rejects with an AkanNativeError", async () => {
+    const plugin = define({
+      shout: () => {
+        throw new TypeError("no voice");
+      },
+    });
+    const error = await plugin.shout().catch((e) => e);
+    expect(isAkanNativeError(error)).toBe(true);
+    expect(error.message).toBe("no voice");
+  });
+
+  test("a web method runs inside the call, while the click that made it still counts", () => {
+    let ran = false;
+    void define({ shout: async () => void (ran = true) }).shout();
+    expect(ran).toBe(true);
+  });
+
+  test("an event with no source, or whose source fails to start, still subscribes and leaves cleanly", async () => {
+    const errors = spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const none = define();
+      expect(none.eventImplementation("tick")).toBe("none");
+      none.listen("tick", () => {})();
+      expect(errors).not.toHaveBeenCalled();
+      let starts = 0;
+      const broken = define({
+        tick: () => {
+          starts++;
+          throw new Error("no sensor");
+        },
+      });
+      broken.listen("tick", () => {})();
+      await tick();
+      broken.listen("tick", () => {})();
+      expect(starts).toBe(2);
+      expect(String(errors.mock.calls[0]?.[0])).toBe("[akan-native] starting web event own.tick failed");
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  test("an event the app's capabilities do not allow starts no source, and says so", async () => {
+    host = installMockHost({ platform: "web", acl: { grants: [] } });
+    const warnings = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      let started = false;
+      const plugin = define({
+        tick: () => {
+          started = true;
+          return () => {};
+        },
+      });
+      plugin.listen("tick", () => {})();
+      expect(started).toBe(false);
+      expect(warnings.mock.calls).toEqual([["[akan-native] own.tick events is not allowed by the app's capabilities"]]);
+    } finally {
+      warnings.mockRestore();
+    }
   });
 });
 

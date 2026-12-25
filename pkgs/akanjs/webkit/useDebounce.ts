@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef } from "react";
+import { timerMs } from "../common/timerMs";
 
 export const useDebounce = <Args extends unknown[], Return>(callback: (...args: Args) => Return, wait = 100) => {
   const savedCallback = useRef(callback);
@@ -19,7 +20,7 @@ export const useDebounce = <Args extends unknown[], Return>(callback: (...args: 
   return useCallback(
     (...args: Args) => {
       if (pending.current) clearTimeout(pending.current.timer);
-      pending.current = { timer: setTimeout(flush, wait), args };
+      pending.current = { timer: setTimeout(flush, timerMs(wait)), args };
     },
     [wait],
   );

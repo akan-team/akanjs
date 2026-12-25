@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: "30 18 * * *"
   workflow_dispatch:
+    inputs:
+      suites:
+        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all of them"
+        required: false
+        default: ""
 
 concurrency:
   group: nightly-e2e-${{ github.ref }}
@@ -20,10 +25,32 @@ defaults:
     shell: bash
 
 # A suite's own step carries a limit below its job's: a step past its limit fails, where a job past its limit is
-# cancelled, and the report below takes a cancelled job for a run someone stopped.
+# cancelled, which the report below cannot tell from one that found no runner.
 jobs:
+  # A misspelt name would skip every suite, and a run of skipped jobs is green.
+  named-suites:
+    name: Every named suite exists
+    if: ${{ inputs.suites }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          NAMED: ${{ inputs.suites }}
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile
+        run: |
+          read -ra named <<<"$NAMED"
+          unknown=()
+          for suite in "${named[@]}"; do
+            [[ " $SUITES " == *" $suite "* ]] || unknown+=("$suite")
+          done
+          if [ "${#unknown[@]}" -gt 0 ]; then
+            echo "::error::No suite is named ${unknown[*]}. The suites: $SUITES"
+            exit 1
+          fi
+
   dev-registry-e2e:
     name: Dev registry in a browser
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' dev-registry-e2e ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -42,6 +69,7 @@ jobs:
 
   dev-stability:
     name: Dev stability
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' dev-stability ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -53,24 +81,39 @@ jobs:
 
   browser-e2e:
     name: Gestures and overlays in a browser
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' browser-e2e ') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
-      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts
+      - run: bun test --isolate ./ui/useDismissDrag.e2e.test.ts ./ui/overlayPosition.e2e.test.ts ./ui/formKeys.e2e.test.ts ./ui/touch.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
           AKAN_BROWSER_E2E: "1"
-      - run: bun test --isolate ./server/browser/rscEarlyInput.e2e.test.ts ./fetch/client/bootReads.e2e.test.ts
+      - if: ${{ !cancelled() }}
+        run: bun test --isolate ./server/browser/rscEarlyInput.e2e.test.ts ./fetch/client/bootReads.e2e.test.ts
         working-directory: pkgs/akanjs
         timeout-minutes: 10
         env:
           AKAN_BROWSER_E2E: "1"
+      # Names, contrast and an input method's keys on the lab pages of apps/minimal, over a dev server it starts itself.
+      - run: bun test --isolate ./csrE2e/uiLab.e2e.test.ts
+        working-directory: pkgs/@akanjs/devkit
+        timeout-minutes: 10
+        env:
+          AKAN_BROWSER_E2E: "1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: ui-lab-e2e-logs
+          path: local/csr-e2e/
+          if-no-files-found: ignore
 
   random-plans:
     name: Pages in random plans
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' random-plans ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -88,6 +131,7 @@ jobs:
 
   desktop-e2e:
     name: Desktop apps and their updates
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' desktop-e2e ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -106,6 +150,7 @@ jobs:
 
   gates:
     name: Type, scaling and heap gates
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' gates ') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -120,10 +165,41 @@ jobs:
       - run: bun run testGates --only=type,scaling,heap
         timeout-minutes: 20
 
+  # Tests that skip themselves in ci.yml, whose hosts have neither the age CLI nor a synced app beside devkit's tests.
+  host-bound:
+    name: Tests bound to a tool or a synced app
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' host-bound ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Backups open with the age CLI, and its files open here
+        run: |
+          printf 'Acquire::Retries "5";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-akan-ci > /dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          AKAN_TEST_AGE_BIN=$(command -v age)
+          export AKAN_TEST_AGE_BIN
+          bun test --isolate ./server/ops/ageEncryption.test.ts
+        working-directory: pkgs/akanjs
+        timeout-minutes: 15
+      - if: ${{ !cancelled() }}
+        run: bun run buildAkan
+      - name: The apps' dictionaries split into files that merge back to the whole
+        if: ${{ !cancelled() }}
+        run: |
+          bun run runAkan sync minimal
+          bun run runAkan sync akan
+          cd pkgs/@akanjs/devkit
+          REQUIRE_SYNCED_APPS=1 bun test --isolate ./frontendBuild/dictionaryAssetBuilder.test.ts
+        timeout-minutes: 10
+
   # ci.yml runs these suites on Linux and Windows only: hosted macOS runners are few enough that a job can wait past
   # GitHub's limit and be cancelled unstarted, which there would hold every pull request and every rc.
   packages-macos:
     name: Test on macOS (${{ matrix.package }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' packages-macos ') }}
     # Not macos-latest: GitHub is short of arm64 Macs and cancelled these jobs unstarted after 30 minutes.
     runs-on: macos-15-intel
     timeout-minutes: 40
@@ -142,37 +218,166 @@ jobs:
         env:
           PACKAGE: ${{ matrix.package }}
 
+  # What `akan build` writes for a deployment, built and run as one: the CPU decides what its install step fetches.
+  docker-image:
+    name: The generated image (${{ matrix.arch }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' docker-image ') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run buildAkan
+      # An image of a build for the local env refuses to be made, and any other env asks for these two names.
+      - run: bun run runAkan build minimal --fast --env debug
+        timeout-minutes: 10
+        env:
+          AKAN_PUBLIC_REPO_NAME: akanjs
+          AKAN_PUBLIC_SERVE_DOMAIN: example.com
+      - run: docker build --tag akan-minimal dist/apps/minimal
+        timeout-minutes: 15
+      - name: Run it, and ask it for two pages
+        run: |
+          docker run --detach --name minimal --publish 8282:8282 --env JWT_SECRET="$(openssl rand -hex 32)" akan-minimal
+          bun infra/test/runBuiltApp.ts http://127.0.0.1:8282 / /en/explore
+        timeout-minutes: 5
+      - name: It runs as the bun user, holds no webpack and stops when told to
+        run: |
+          test "$(docker exec minimal id -u)" = 1000
+          docker exec minimal test ! -e node_modules/webpack
+          docker stop --time 40 minimal
+          test "$(docker inspect --format '{{.State.ExitCode}}' minimal)" = 0
+        timeout-minutes: 5
+      - if: ${{ failure() }}
+        run: docker logs minimal
+
+  native-vectors:
+    name: Native vectors (Swift, Kotlin)
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-vectors ') }}
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.akan/native/toolchains
+          key: native-toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pkgs/@akanjs/native/packages/cli/src/lib/toolchains.ts') }}
+      - run: |
+          for toolchain in jdk kotlin android; do bun run akan-native toolchain install "$toolchain"; done
+        timeout-minutes: 15
+      - run: bun scripts/native-vectors.ts
+        timeout-minutes: 15
+
+  # An advisory published overnight is told here, and not first as a red check on every open pull request.
+  advisories:
+    name: Advisories of what is shipped
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' advisories ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: bun run audit:deps
+        timeout-minutes: 5
+      - if: ${{ !cancelled() }}
+        run: bun run audit:native
+        timeout-minutes: 5
+
+  # ci.yml compiles one shell, the Linux desktop's. Nothing is built or run here: a plugin or a shell that no longer
+  # compiles for the other systems is seen the next morning, not by whoever builds an app.
+  native-compile:
+    name: Native code compiles (${{ matrix.part }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' native-compile ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # An Intel Mac compiles for arm64 iPhones and Macs too, and GitHub is short of arm64 ones.
+          - part: iOS and macOS
+            os: macos-15-intel
+          - part: Android
+            os: ubuntu-latest
+          - part: Windows
+            os: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # An app is built with Xcode 26, the store's floor, and the image's default is 16.
+      - name: Select the newest Xcode 26
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - name: The iOS shell, every plugin and the widget extension
+        if: ${{ runner.os == 'macOS' }}
+        run: bun run akan-native plugin compile ios plugins
+        timeout-minutes: 20
+      # In this folder rustup installs the Rust that rust-toolchain.toml pins.
+      - name: The macOS shell and its tests
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add aarch64-apple-darwin
+          cargo test --no-run --locked --target aarch64-apple-darwin
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 25
+      - name: The Android shell and every plugin
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          bun run akan-native toolchain install kotlin
+          bun run akan-native toolchain install android
+          bun run akan-native plugin compile android plugins
+        timeout-minutes: 30
+      - name: The Windows shell and its tests
+        if: ${{ runner.os == 'Windows' }}
+        run: cargo test --no-run --locked
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 30
+
   report:
     name: Open or close the failure issue
-    needs: [dev-registry-e2e, dev-stability, browser-e2e, random-plans, desktop-e2e, gates, packages-macos]
-    # A run dispatched on a branch tells whoever dispatched it; the issue is about main.
-    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    needs:
+      - dev-registry-e2e
+      - dev-stability
+      - browser-e2e
+      - random-plans
+      - desktop-e2e
+      - gates
+      - host-bound
+      - packages-macos
+      - docker-image
+      - native-vectors
+      - advisories
+      - native-compile
+    # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
+    if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       issues: write
     steps:
-      # One issue, found by its title among the open issues this workflow's token created: a failing run opens it or
-      # adds a comment, and the first run with every suite green closes it. A run with a cancelled job and no
-      # failed one says nothing either way.
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          RESULTS: ${{ toJSON(needs) }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          TITLE: Nightly end-to-end suites are failing
-        run: |
-          failed=$(jq -r 'to_entries | map(select(.value.result == "failure") | "- `\(.key)`") | join("\n")' <<<"$RESULTS")
-          green=$(jq -r 'all(.[]; .result == "success")' <<<"$RESULTS")
-          issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" |
-            jq -rs --arg title "$TITLE" '[.[][] | select(.pull_request == null and .title == $title) | .number] | first // empty')
-          where="[this run]($RUN_URL) of \`$GITHUB_REF_NAME\` at $GITHUB_SHA"
-          if [ -n "$failed" ]; then
-            body=$(printf 'Failed in %s:\n\n%s\n\nEach job is a suite of `.github/workflows/nightly-e2e.yml`, which names the command to run it locally. This issue closes itself on the first run where every suite passes.' "$where" "$failed")
-            if [ -n "$issue" ]; then
-              gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body "$body"
-            else
-              gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$body"
-            fi
-          elif [ "$green" = true ] && [ -n "$issue" ]; then
-            gh issue close "$issue" --repo "$GITHUB_REPOSITORY" --comment "Every suite passed in $where."
-          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/failure-issue
+        with:
+          title: Nightly end-to-end suites are failing
+          workflow: nightly-e2e.yml
+          results: ${{ toJSON(needs) }}

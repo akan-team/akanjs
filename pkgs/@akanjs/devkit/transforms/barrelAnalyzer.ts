@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
 import { readModuleSource } from "./moduleSource";
-import { parseNamedList } from "./moduleSyntax";
+import type { NamedItem } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
   subpath: string;
@@ -34,16 +35,18 @@ export interface BarrelAnalyzerOptions {
   packageRoot?: string;
 }
 
-// `Transpiler.scan` gives the export names but not their sources; this regex supplies the name↔source mapping.
-const REEXPORT_RE =
-  /(?:^|\n)\s*export\s+(?:type\s+)?(?:(\*)(?:\s+as\s+(\w+))?|\{\s*([^}]*?)\s*\})\s+from\s+(["'])([^"']+)\4;?/g;
-
-// `Transpiler.scan` omits `export { A, B as C };`. The lookahead sits right after `}` so whitespace backtracking
-// cannot also match `export type { X } from "./y"`.
-const LOCAL_NAMED_RE = /(?:^|\n)\s*export\s+\{\s*([^}]*?)\s*\}(?!\s*from)/g;
+// `Transpiler.scan` gives the export names but not their sources, which takes a parse; most files behind a barrel
+// re-export nothing, and this spares them one.
+const REEXPORT_RE = /(?:^|\n)\s*export\s+(?:type\s+)?[*{]/;
 
 // `Transpiler.scan` has no file path to resolve a macro import from, so a module calling one fails as "Parse error".
 const MACRO_ATTR_RE = /\swith\s*\{\s*type\s*:\s*["']macro["']\s*\}/g;
+
+interface Reexport {
+  spec: string;
+  namespace?: string;
+  named?: NamedItem[];
+}
 
 interface BarrelWalk {
   visited: Set<string>;
@@ -133,8 +136,8 @@ export class BarrelAnalyzer {
     authoritative.delete("default");
 
     const attributed = new Set<string>();
-    const attribute = (listBody: string, subpath: string, source?: BarrelExportMap | null) => {
-      for (const item of parseNamedList(listBody)) {
+    const attribute = (items: NamedItem[], subpath: string, source?: BarrelExportMap | null) => {
+      for (const item of items) {
         if (item.isType || item.imported === "default" || !authoritative.has(item.local)) continue;
         attributed.add(item.local);
         if (map.has(item.local)) continue;
@@ -144,43 +147,30 @@ export class BarrelAnalyzer {
 
     // A module's own exports shadow the names its stars bring (ES), so every one is mapped before a star is walked.
     const starSpecs: string[] = [];
-    for (const m of source.matchAll(REEXPORT_RE)) {
-      const star = m[1];
-      const nsAs = m[2];
-      const namedList = m[3];
-      const spec = m[5] ?? "";
+    for (const { spec, namespace, named } of REEXPORT_RE.test(source) ? reexportsOf(absFile, source) : []) {
       if (!isRelative(spec)) {
-        if (namedList !== undefined && absFile === pkg.entryFile && this.#isSamePackage(spec, absFile))
-          attribute(namedList, spec);
+        if (named && absFile === pkg.entryFile && this.#isSamePackage(spec, absFile)) attribute(named, spec);
         continue;
       }
 
-      if (star) {
-        if (!nsAs) starSpecs.push(spec);
-        else if (authoritative.has(nsAs)) {
-          attributed.add(nsAs);
-          const targetAbs = await this.#resolveRel(absFile, spec);
-          const targetSubpath = targetAbs ? this.#subpathFor(pkg, targetAbs) : null;
-          if (targetSubpath && !map.has(nsAs))
-            map.set(nsAs, { subpath: targetSubpath, originalName: nsAs, namespace: true });
-        }
-        continue;
-      }
-
-      if (namedList !== undefined) {
+      if (namespace !== undefined) {
+        if (!authoritative.has(namespace)) continue;
+        attributed.add(namespace);
         const targetAbs = await this.#resolveRel(absFile, spec);
-        if (!targetAbs) continue;
-        const targetSubpath = this.#subpathFor(pkg, targetAbs);
-        if (targetSubpath) attribute(namedList, targetSubpath, await this.#exportsOf(targetAbs, pkg, walk));
+        const targetSubpath = targetAbs ? this.#subpathFor(pkg, targetAbs) : null;
+        if (targetSubpath && !map.has(namespace))
+          map.set(namespace, { subpath: targetSubpath, originalName: namespace, namespace: true });
+        continue;
       }
-    }
 
-    LOCAL_NAMED_RE.lastIndex = 0;
-    let n: RegExpExecArray | null = LOCAL_NAMED_RE.exec(source);
-    while (n !== null) {
-      const body = n[1] ?? "";
-      n = LOCAL_NAMED_RE.exec(source);
-      attribute(body, currentSubpath);
+      if (!named) {
+        starSpecs.push(spec);
+        continue;
+      }
+      const targetAbs = await this.#resolveRel(absFile, spec);
+      if (!targetAbs) continue;
+      const targetSubpath = this.#subpathFor(pkg, targetAbs);
+      if (targetSubpath) attribute(named, targetSubpath, await this.#exportsOf(targetAbs, pkg, walk));
     }
 
     for (const name of authoritative) {
@@ -247,6 +237,22 @@ export class BarrelAnalyzer {
     return resolveModuleFile(fromFile, relSpec);
   }
 }
+
+const reexportsOf = (absFile: string, source: string): Reexport[] =>
+  parseSourceWithoutParents(absFile, source).statements.flatMap((statement): Reexport[] => {
+    if (!ts.isExportDeclaration(statement) || !statement.moduleSpecifier) return [];
+    if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
+    const spec = statement.moduleSpecifier.text;
+    const clause = statement.exportClause;
+    if (!clause) return [{ spec }];
+    if (ts.isNamespaceExport(clause)) return [{ spec, namespace: clause.name.text }];
+    const named = clause.elements.map(({ name, propertyName, isTypeOnly }) => ({
+      imported: (propertyName ?? name).text,
+      local: name.text,
+      isType: isTypeOnly,
+    }));
+    return [{ spec, named }];
+  });
 
 const realDirOf = (file: string): string => {
   const dir = path.dirname(path.resolve(file));

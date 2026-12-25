@@ -8,11 +8,6 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
 import { cn } from "akanjs/client";
 import { jellyButtonRecipe } from "./Recipe";
 
-// ===== QuantityControl.tsx =====
-// Convention: ui/ folder — reusable visual components. PascalCase .tsx, "use client" directive.
-// File name = exported component name.
-// Scanned by akan sync into ui/index.ts barrel automatically.
-
 interface QuantityControlProps {
   className?: string;
   value: number;

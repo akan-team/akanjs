@@ -98,12 +98,14 @@ this is the full contract behind them.
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
   keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
-- **"Has no value" is `q.empty`, never `q.missing`.** The three absence operators are distinct: `q.exists` is the
-  key being present, `q.missing` is the key being *absent from the stored JSON*, and `q.empty` is either — absent,
-  or present and null. An optional field is written both ways over its life: an insert that omits it leaves the key
-  out, while a document read back and saved carries the explicit `null` that the read materialized. So `q.missing`
-  matches a freshly inserted row and silently stops matching that same row after its first round-trip save. Reach
-  for it only to find rows written before the field was declared.
+- **"Has no value" is `q.empty`, never `q.missing`.** `q.exists` is the key being present, `q.missing` is the key
+  being *absent from the stored JSON*, and `q.empty` is either — absent, or present and null. An optional field is
+  written both ways over its life: an insert that omits it leaves the key out, while a document read back and saved
+  carries the explicit `null` that the read materialized. So `q.missing` matches a freshly inserted row and silently
+  stops matching it after its first round-trip save. Reach for it only to find rows written before the field was declared.
+- **A comparison leaves out a row without a value**, in `q.ne`, `q.notOneOf` and `q.not` too: `q.any(q.empty("status"),
+  q.not({ status: "done" }))` keeps it. A `null` in a list is left out; `q.notOneOf([null])` and a range from `null`
+  throw.
 
 ## Soft Removal And The Facade's Writes
 
@@ -141,6 +143,7 @@ this is the full contract behind them.
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
   `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read.
+- A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
   With `{ where }` it writes over a stored row only when that row matches, in the same statement, and never over a
@@ -157,6 +160,8 @@ this is the full contract behind them.
   started outside it. A lock another process holds is waited for without stopping the server, up to
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
+  There a refused write also fails the rest of the transaction: catch it outside. A row it only read can be written
+  by another request before the save: `save({ refuseOverwrite: true })`.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.

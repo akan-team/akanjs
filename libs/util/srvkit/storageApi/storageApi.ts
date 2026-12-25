@@ -55,6 +55,11 @@ export class StorageApi
     return this.blobStorageApi;
   }
 
+  /** Whether a private file has somewhere to go: a bucket of its own, or this server's disk when no bucket is set. */
+  get hasPrivateStorage() {
+    return !!this.privateStorageOptions || !this.objectStorageOptions;
+  }
+
   #route(path: string, access?: "public" | "private") {
     return access === "private" || path.startsWith("private/") ? this.#privateBackend : this.#backend;
   }
@@ -92,8 +97,15 @@ export class StorageApi
   saveData(request: DownloadRequest) {
     return this.#route(request.path).saveData(request);
   }
-  copyData(request: CopyRequest) {
-    return this.#route(request.pastePath).copyData(request);
+  async copyData(request: CopyRequest) {
+    const { copyPath, pastePath } = request;
+    BlobStorageApi.assertStaysPrivate(request);
+    const source = this.#route(copyPath);
+    const target = this.#route(pastePath);
+    if (source === target) return await target.copyData(request);
+    const mimetype = source instanceof ObjectStorageApi ? await source.getDataType(copyPath) : undefined;
+    const body = await source.readReadyData(copyPath);
+    return (await target.uploadDataFromReadableStream({ path: pastePath, body, mimetype, access: "private" })).url;
   }
   deleteData(url: string) {
     return this.#backend.deleteData(url);

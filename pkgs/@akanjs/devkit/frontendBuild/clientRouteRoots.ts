@@ -52,7 +52,7 @@ export class ClientRouteRoots {
           .map(({ file, names }) => `${file}#${names.join(",")}`)
           .toSorted()
           .join("\n");
-        const own = isLate ? (lateRoutes.get(held[0] as ClientEntryPart) ?? []) : [route];
+        const own = isLate ? (lateRoutes.get(held[0]) ?? []) : [route];
         roots.set(key, { key, parts: held, isLate, routes: [...(roots.get(key)?.routes ?? []), ...own] });
       }
     return [...roots.values()];

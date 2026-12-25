@@ -1,7 +1,8 @@
 import { dayjs } from "akanjs/base";
+import { Err } from "akanjs/dictionary";
 import { encodeDocumentValue, sanitizeJson } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
-import type { QueryLeafOps } from "./types";
+import type { QueryLeafOps, SqlFrag } from "./types";
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value) && !(value instanceof Buffer);
@@ -48,6 +49,19 @@ export const assertStorableJson = (json: string, table: string) => {
       `Cannot store a string holding U+0000 (NUL) in "${table}": Postgres refuses it inside jsonb, so no database mode stores one`,
     );
   return json;
+};
+
+// The refused value is left out, as it may be a `field.secret`.
+export const invalidField = (field: string, table: string) =>
+  new Err.BadRequest("base.error.invalidField", { field }, { details: { model: table } });
+
+/** Whether `value` holds a number or a date that JSON writes as `null`: NaN, an infinity, an invalid date. */
+export const isLostInJson = (value: unknown): boolean => {
+  if (typeof value === "number") return !Number.isFinite(value);
+  if (!value || typeof value !== "object") return false;
+  if (dayjs.isDayjs(value) || value instanceof Date) return Number.isNaN(value.valueOf());
+  const held = value instanceof Map ? [...value.values()] : Array.isArray(value) ? value : Object.values(value);
+  return held.some(isLostInJson);
 };
 
 /** Whether nothing stored can equal `value`, as `assertStorableJson` lets no string holding U+0000 in. */
@@ -102,6 +116,27 @@ export const BASE_COLUMN_LEAF: QueryLeafOps = {
 };
 
 export const quoteIdent = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
+
+const joinedBy = (parts: SqlFrag[], join: (texts: string[]) => string): SqlFrag => ({
+  sql: `(${join(parts.map(({ sql }) => sql))})`,
+  params: parts.flatMap(({ params }) => params),
+});
+export const joinedSql = (parts: SqlFrag[], joiner: "AND" | "OR") =>
+  joinedBy(parts, (texts) => texts.join(` ${joiner} `));
+
+const flatParts = 200;
+const halvedText = (texts: string[], joiner: "AND" | "OR"): string => {
+  if (texts.length <= flatParts) return texts.join(` ${joiner} `);
+  const middle = texts.length >> 1;
+  return `(${halvedText(texts.slice(0, middle), joiner)}) ${joiner} (${halvedText(texts.slice(middle), joiner)})`;
+};
+//? SQLite alone refuses an expression 1,000 deep, and there `a OR b OR c` is as deep as it is long.
+export const halvedSql = (parts: SqlFrag[], joiner: "AND" | "OR") =>
+  joinedBy(parts, (texts) => halvedText(texts, joiner));
+
+/** The text of a Postgres array, each item quoted: an item then holds a comma, a brace or the word NULL as itself. */
+export const arrayLiteral = (items: (string | null)[]) =>
+  `{${items.map((item) => (item === null ? "NULL" : `"${item.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`)).join(",")}}`;
 
 const sqlLiteral = (value: unknown) => {
   if (value === null) return "NULL";

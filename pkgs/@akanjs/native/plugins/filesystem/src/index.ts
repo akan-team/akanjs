@@ -20,7 +20,8 @@ import { web } from "./web.ts";
  * | documents | ~/Documents                             | Documents                          | Android/data/<id>/files/Documents (external)   | /documents |
  * | temp      | $TMPDIR/<id>/files                      | tmp/files                          | cache/temp                                     | /temp      |
  *
- * - data: kept until the app is removed, included in device backups.
+ * - data: kept until the app is removed. Part of the device's backups on iOS and macOS; an Android app stays out of
+ *   Android's backup, so on a new phone it can start without its files.
  * - cache, temp: the OS may delete them when storage runs low (iOS, Android) or at any time the app
  *   is not running (iOS tmp). Not backed up.
  * - documents: user-visible documents. On macOS the first access asks the user for the Documents

@@ -1,9 +1,10 @@
 "use client";
-import { cn, usePage } from "akanjs/client";
+import { cn, ShellState, usePage } from "akanjs/client";
 import { isThenable } from "akanjs/common";
 import type React from "react";
 import { type ButtonHTMLAttributes, type ComponentType, createElement, useState } from "react";
 import { agentAttrs } from "./agentAttrs";
+import { announce } from "./announce";
 import { Icon } from "./Icon";
 import { buttonRecipe, type ButtonVariants } from "./recipe";
 import { useUiOverride, useUiRecipe } from "./UiOverride";
@@ -17,7 +18,8 @@ export type ButtonProps<Result> = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
       e: React.MouseEvent<HTMLButtonElement>,
       { onError }: { onError: (error: string) => void },
     ) => Promise<Result> | Result;
-    /** Called after the brief success state. */
+    /** Called after the brief success state, unless the page has changed by then, by the person or by `onClick` itself:
+     *  a click that navigates closes its dialog in `onClick`. */
     onSuccess?: (result: Result) => void;
     /** `hold` (default) fades a bare indicator over the children; `replace` cross-fades to a labelled one and sizes
      *  the box to the wider label. Either way the box never resizes. */
@@ -62,15 +64,22 @@ const DefaultButton = <Result = unknown,>({
         type={type}
         className={recipe(
           { variant, size, shape, outline },
-          // `relative` stays out of the recipe (raw `buttonRecipe()` calls need none); busy disables only to
-          // swallow clicks, so the recipe's dim is cancelled unless the caller disabled it.
-          cn(loadingMode === "hold" && "relative", busy && !rest.disabled && "disabled:opacity-100", className),
+          // `relative` stays out of the recipe (raw `buttonRecipe()` calls need none).
+          cn(loadingMode === "hold" && "relative", className),
         )}
+        // A `disabled` button drops the keyboard's focus to the page, so a busy one swallows its clicks instead.
+        aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
         {...rest}
         {...agentAttrs(onClick)}
-        disabled={!!rest.disabled || busy}
         onClick={(e) => {
+          if (busy) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           if (!onClick) return;
+          const { pathname } = ShellState.get();
           let errored = false;
           const result = onClick(e, {
             onError: (error) => {
@@ -79,16 +88,20 @@ const DefaultButton = <Result = unknown,>({
             },
           });
           if (!isThenable(result)) return;
-          if (!errored) setState({ mode: "loading", error: null, shown: "loading" });
+          if (!errored) {
+            setState({ mode: "loading", error: null, shown: "loading" });
+            announce(l("base.processing"));
+          }
           void (async () => {
             try {
               const awaited = (await result) as Result;
               if (errored) return;
               setState({ mode: "success", error: null, shown: "success" });
+              announce(l("base.processed"));
               setTimeout(() => {
                 // Spread so `shown` survives: the overlay keeps the check while it fades out.
                 setState((s) => ({ ...s, mode: "idle", error: null }));
-                onSuccess?.(awaited);
+                if (ShellState.get().pathname === pathname) onSuccess?.(awaited);
               }, successDwellMs);
             } catch {
               if (errored) return;

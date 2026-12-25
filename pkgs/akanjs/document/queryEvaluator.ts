@@ -7,6 +7,7 @@ import {
   encodeDocumentValue,
   fieldValueProblem,
   isDocumentQueryNode,
+  isNoValue,
   operatorShorthandOf,
   queryNodeProblem,
   sanitizeJson,
@@ -76,18 +77,24 @@ export class DocumentQueryEvaluator {
   }
 
   static #unevaluableField(path: string, value: unknown): string | null {
-    if (!value || typeof value !== "object") return null;
     const problem = fieldValueProblem(path, value);
     if (problem) return problem;
-    if (baseDocumentColumns.has(path)) return null;
-    const keyAbsence = `${path}: exists/missing asks whether the key is in the stored JSON, which a document in hand cannot answer — use q.empty()`;
+    const shorthand = operatorShorthandOf(value);
+    if (shorthand)
+      return shorthand.reduce<string | null>(
+        (found, node) => found ?? DocumentQueryEvaluator.#unevaluableField(path, node),
+        null,
+      );
+    if (!value || typeof value !== "object" || baseDocumentColumns.has(path)) return null;
     if (isDocumentQueryNode(value))
-      return value.kind === "op" && (value.op === "exists" || value.op === "missing") ? keyAbsence : null;
-    const operators = value as Record<string, unknown>;
-    // `empty: false` is the compiler's spelling of `exists`, so it asks the same unanswerable question.
-    if ("exists" in operators || "missing" in operators || ("empty" in operators && !operators.empty))
-      return keyAbsence;
-    return DocumentQueryEvaluator.unevaluableReason(value as DocumentQuery);
+      return value.kind === "op" && (value.op === "exists" || value.op === "missing")
+        ? `${path}: exists/missing asks whether the key is in the stored JSON, which a document in hand cannot answer — use q.empty()`
+        : null;
+    return Object.entries(value).reduce<string | null>(
+      (found, [key, held]) =>
+        found ?? (held && typeof held === "object" ? DocumentQueryEvaluator.#unevaluableField(key, held) : null),
+      null,
+    );
   }
 
   /** Splits a saved document into the row shape above, mirroring `DocumentRowCodec.toRow`. */
@@ -102,11 +109,20 @@ export class DocumentQueryEvaluator {
   }
 
   evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean {
-    if (!query || typeof query !== "object") return true;
-    if (isDocumentQueryNode(query)) return this.#node(query, row);
-    const entries = Object.entries(query);
-    if (!entries.length) return true;
-    return entries.every(([path, value]) => this.#field(path, value, row));
+    return this.#answers(query, row, true);
+  }
+
+  /**
+   * Whether SQL answers `query` with `answer`. A comparison with a field that has no value is neither true nor false
+   * there, and `NOT` leaves it so: the row is out of `q.not()` of the comparison as it is out of the comparison.
+   */
+  #answers(query: DocumentQuery | undefined, row: DocumentRowView, answer: boolean): boolean {
+    if (!query || typeof query !== "object") return answer;
+    if (isDocumentQueryNode(query)) return this.#nodeAnswers(query, row, answer);
+    const conditions = Object.entries(query);
+    return answer
+      ? conditions.every(([path, value]) => this.#fieldAnswers(path, value, row, answer))
+      : conditions.some(([path, value]) => this.#fieldAnswers(path, value, row, answer));
   }
 
   equalityConjuncts(query: DocumentQuery | undefined): EqualityConjunct[] {
@@ -141,17 +157,19 @@ export class DocumentQueryEvaluator {
     return kind === 0 ? null : kind === 1 ? `n:${Number(value)}` : `s:${String(value)}`;
   }
 
-  #node(node: DocumentQueryNode, row: DocumentRowView): boolean {
+  #nodeAnswers(node: DocumentQueryNode, row: DocumentRowView, answer: boolean): boolean {
     const problem = queryNodeProblem(node);
     if (problem) throw new DocumentQueryError("invalidQuery", problem);
     switch (node.kind) {
-      // An empty `all`/`any` compiles to `1 = 1`, so both are vacuously true rather than following boolean algebra.
       case "all":
-        return !node.queries.length || node.queries.every((sub) => this.evaluate(sub, row));
-      case "any":
-        return !node.queries.length || node.queries.some((sub) => this.evaluate(sub, row));
+      case "any": {
+        // An empty `all`/`any` compiles to `1 = 1`, so both are vacuously true rather than following boolean algebra.
+        if (!node.queries.length) return answer;
+        const asks = (sub: DocumentQuery) => this.#answers(sub, row, answer);
+        return (node.kind === "all") === answer ? node.queries.every(asks) : node.queries.some(asks);
+      }
       case "not":
-        return !this.evaluate(node.query, row);
+        return this.#answers(node.query, row, !answer);
       case "raw":
       case "search":
         throw new DocumentQueryError(
@@ -163,52 +181,52 @@ export class DocumentQueryEvaluator {
     }
   }
 
-  #field(path: string, value: unknown, row: DocumentRowView): boolean {
+  #fieldAnswers(path: string, value: unknown, row: DocumentRowView, answer: boolean): boolean {
     const problem = fieldValueProblem(path, value);
     if (problem) throw new DocumentQueryError("invalidQuery", problem);
-    if (isDocumentQueryNode(value) && value.kind === "op") return this.#operator(path, value.op, value.value, row);
+    if (isDocumentQueryNode(value) && value.kind === "op")
+      return this.#operator(path, value.op, value.value, row) === answer;
     const shorthand = operatorShorthandOf(value);
-    if (shorthand) return shorthand.every((node) => this.#operator(path, node.op, node.value, row));
+    if (shorthand) {
+      const asks = (node: DocumentQueryNode) => this.#fieldAnswers(path, node, row, answer);
+      return answer ? shorthand.every(asks) : shorthand.some(asks);
+    }
     // A bare value on an array field means membership, not equality — the same shorthand the compiler applies.
-    if (this.#isArrayField(path) && !Array.isArray(value)) return this.#operator(path, "has", value, row);
-    return this.#operator(path, "eq", value, row);
+    const isMember = this.#isArrayField(path) && !Array.isArray(value);
+    return this.#operator(path, isMember ? "has" : "eq", value, row) === answer;
   }
 
-  #operator(path: string, op: DocumentQueryOperator, operand: unknown, row: DocumentRowView): boolean {
+  /** What SQL answers; null, as there, for a comparison with a field that has no value. */
+  #operator(path: string, op: DocumentQueryOperator, operand: unknown, row: DocumentRowView): boolean | null {
     const isBase = baseDocumentColumns.has(path);
     const read = DocumentQueryEvaluator.#read(path, row);
+    const isEmpty = read.value === null;
     switch (op) {
       case "eq":
-        return operand === null ? read.value === null : DocumentQueryEvaluator.#equals(read.value, operand);
+        if (operand === null) return isEmpty;
+        return isEmpty ? null : DocumentQueryEvaluator.#equals(read.value, operand);
       case "ne":
-        // `x != ?` is NULL, and therefore not true, when x is NULL — only the `IS NOT NULL` form matches a null.
-        if (operand === null) return read.value !== null;
-        return read.value !== null && !DocumentQueryEvaluator.#equals(read.value, operand);
+        if (operand === null) return !isEmpty;
+        return isEmpty ? null : !DocumentQueryEvaluator.#equals(read.value, operand);
       case "gt":
       case "gte":
       case "lt":
       case "lte": {
         const order = DocumentQueryEvaluator.#compare(read.value, DocumentQueryEvaluator.#encode(operand));
-        if (order === null) return false;
+        if (order === null) return null;
         return op === "gt" ? order > 0 : op === "gte" ? order >= 0 : op === "lt" ? order < 0 : order <= 0;
       }
       case "between": {
-        const [from, to] = (operand as [unknown, unknown]) ?? [];
+        const [from, to] = operand as [unknown, unknown];
         const low = DocumentQueryEvaluator.#compare(read.value, DocumentQueryEvaluator.#encode(from));
         const high = DocumentQueryEvaluator.#compare(read.value, DocumentQueryEvaluator.#encode(to));
-        return low !== null && high !== null && low >= 0 && high <= 0;
+        return low === null || high === null ? null : low >= 0 && high <= 0;
       }
-      case "oneOf": {
-        const values = (operand as unknown[]) ?? [];
-        if (!values.length) return false;
-        if (this.#isArrayField(path)) return values.some((item) => this.#has(read, item));
-        return read.value !== null && values.some((item) => DocumentQueryEvaluator.#equals(read.value, item));
-      }
+      case "oneOf":
+        return this.#isListed(path, (operand as unknown[]) ?? [], read);
       case "notOneOf": {
-        const values = (operand as unknown[]) ?? [];
-        if (!values.length) return true;
-        if (this.#isArrayField(path)) return !values.some((item) => this.#has(read, item));
-        return read.value !== null && !values.some((item) => DocumentQueryEvaluator.#equals(read.value, item));
+        const isListed = this.#isListed(path, (operand as unknown[]) ?? [], read);
+        return isListed === null ? null : !isListed;
       }
       case "exists":
       case "missing": {
@@ -219,22 +237,26 @@ export class DocumentQueryEvaluator {
             "unevaluableQuery",
             `Query cannot be evaluated in memory: ${DocumentQueryEvaluator.#unevaluableField(path, { kind: "op", op })}`,
           );
-        return op === "exists" ? read.value !== null : read.value === null;
+        return op === "exists" ? !isEmpty : isEmpty;
       }
       case "empty":
         // A stored JSON null is present but empty, which is why this is not the same question as `missing`.
-        return isBase ? read.value === null : !read.present || read.value === null;
+        return isBase ? isEmpty : !read.present || isEmpty;
       case "has":
         return this.#has(read, operand);
       case "contains":
         // SQLite's `LIKE` folds ASCII letters only, so "É" and "é" stay apart; `%` and `_` are escaped, not wildcards.
-        return (
-          read.value !== null &&
-          DocumentQueryEvaluator.#foldAscii(String(read.value)).includes(
-            DocumentQueryEvaluator.#foldAscii(String(operand)),
-          )
+        if (isEmpty) return null;
+        return DocumentQueryEvaluator.#foldAscii(String(read.value)).includes(
+          DocumentQueryEvaluator.#foldAscii(String(operand)),
         );
     }
+  }
+
+  #isListed(path: string, values: unknown[], read: PathValue): boolean | null {
+    if (this.#isArrayField(path)) return values.some((item) => this.#has(read, item));
+    if (read.value === null) return values.every(isNoValue) ? false : null;
+    return values.some((item) => DocumentQueryEvaluator.#equals(read.value, item));
   }
 
   /**
@@ -272,7 +294,7 @@ export class DocumentQueryEvaluator {
   }
 
   #isArrayField(path: string): boolean {
-    return !!this.#fields[path.split(".")[0]]?.isArray;
+    return !!this.#fields[path]?.isArray;
   }
 
   /** What `json_extract` yields for a stored value: booleans collapse to 1/0, containers come back as one JSON text. */

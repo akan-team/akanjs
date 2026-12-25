@@ -1,6 +1,7 @@
 import { DataList } from "akanjs/base";
-import { ConstantRegistry, mask, type MaskModel } from "akanjs/constant";
+import { ConstantRegistry, mask } from "akanjs/constant";
 import type { AgentRefusal } from "akanjs/signal";
+import { isOneOf } from "../../base/isOneOf";
 import type { StoreInstance } from "../storeInstance";
 import { StoreRegistry } from "../storeRegistry";
 import { AgentSurfaceError } from "./agentSurfaceError";
@@ -48,7 +49,7 @@ export class AgentBridge {
     const entry = this.#state[key];
     if (!entry)
       throw new AgentSurfaceError("unknownStateKey", `Unknown state key: ${key}.${this.#readableInstead(viewKey)}`);
-    const route = (AgentBridge.routeKeys as readonly string[]).includes(key);
+    const route = isOneOf(AgentBridge.routeKeys, key);
     if (!route && !this.#instance.liveKeysIn(viewKey).has(key))
       throw new AgentSurfaceError(
         "stateKeyNotRead",
@@ -56,7 +57,7 @@ export class AgentBridge {
       );
     const value = AgentBridge.#unwrap(this.#instance.get()[key]);
     if (entry.refName && entry.modelType) {
-      const model = ConstantRegistry.getModelRef(entry.refName, entry.modelType) as MaskModel;
+      const model = ConstantRegistry.getModelRef(entry.refName, entry.modelType);
       return mask(model, value);
     }
     if (route || AgentBridge.#isPlainValue(value)) return value;

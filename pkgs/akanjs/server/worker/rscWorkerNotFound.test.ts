@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { RscWorker } from "../web/rscWorkerHost";
+import { renderPastFirstByte } from "./rscWorkerFirstByte.fixture";
 
 interface Rendered {
   status: number | "not-found" | "redirect";
@@ -56,6 +57,10 @@ describe("RscWorker not-found raised by a route", () => {
       expect(refused.status).toBe(404);
       expect(refused.body).toContain("root missing");
       expect(refused.body).not.toMatch(notFoundErrorRow);
+
+      const broken = await render("http://localhost/en/drawing/%E0%A4%A");
+      expect(broken.status).toBe(404);
+      expect(broken.body).toContain("root missing /en/drawing/%E0%A4%A");
 
       const accepted = await render("http://localhost/en/drawing/1234567890abcdef12345678");
       expect(accepted.status).toBe(200);
@@ -211,7 +216,7 @@ describe("RscWorker redirect raised by a route", () => {
         const result = await rsc.renderWithMeta(new Request(`http://localhost/en/${route}`));
         expect(result).toMatchObject({ type: "redirect", location, status: 307 });
       }
-      const late = await rsc.renderWithMeta(new Request("http://localhost/en/rdio"));
+      const late = await renderPastFirstByte(rsc, "rdio");
       if (late.type !== "stream") throw new Error(`expected a stream, got ${late.type}`);
       await new Response(late.stream).text();
       expect(await late.lateControl).toMatchObject({ type: "redirect", location: "/en/target" });

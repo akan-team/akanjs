@@ -11,6 +11,14 @@ export interface OAuthClientIdMetadataResult {
   ttlMs: number;
 }
 
+/**
+ * `refused`: the client's host answered, with no document or with one this server does not take. `unreachable`: it could
+ * not be asked, which says nothing about the client, so what was read before still stands.
+ */
+export type OAuthClientIdMetadataRead =
+  | ({ ok: true } & OAuthClientIdMetadataResult)
+  | { ok: false; reason: "refused" | "unreachable" };
+
 export type OAuthAddressLookup = (hostname: string) => Promise<{ address: string }[]>;
 
 export type OAuthDocumentFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -28,6 +36,8 @@ export class OAuthClientIdMetadata {
   static readonly defaultTtlMs = 3_600_000;
   static readonly minTtlMs = 60_000;
   static readonly maxTtlMs = 86_400_000;
+  //? The host says that it has no such client. Any other error status is its outage, or a firewall's in between.
+  static readonly #gone = new Set([404, 410]);
 
   /** §3: an `https` URL with a path component, and nothing a URL could smuggle credentials or a fragment in. */
   static isDocumentUrl(clientId: string): boolean {
@@ -46,25 +56,39 @@ export class OAuthClientIdMetadata {
 
   // Closes a public name parked on a private address, which `isFetchable` cannot see.
   static async resolvesPublicly(hostname: string, resolve: OAuthAddressLookup = OAuthClientIdMetadata.#lookup) {
-    return (await OAuthClientIdMetadata.#publicAddressesOf(hostname, resolve)).length > 0;
+    return !!(await OAuthClientIdMetadata.#publicAddressesOf(hostname, resolve))?.length;
   }
 
+  /** `null` for a name with a private address among its own; none for one that does not resolve just now. */
   static async #publicAddressesOf(
     hostname: string,
     resolve: OAuthAddressLookup = OAuthClientIdMetadata.#lookup,
-  ): Promise<ResolvedAddress[]> {
+  ): Promise<ResolvedAddress[] | null> {
     const addresses = await resolve(hostname).catch(() => []);
-    return addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)) ? [] : addresses;
+    return addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)) ? null : addresses;
   }
 
+  /** `read` for a caller that needs no reason. */
   static async fetch(
     clientId: string,
-    { fetchImpl = fetch as OAuthDocumentFetch, resolve, ...policy }: OAuthClientIdMetadataFetchOptions = {},
+    options: OAuthClientIdMetadataFetchOptions = {},
   ): Promise<OAuthClientIdMetadataResult | null> {
+    const read = await OAuthClientIdMetadata.read(clientId, options);
+    return read.ok ? { client: read.client, ttlMs: read.ttlMs } : null;
+  }
+
+  static async read(
+    clientId: string,
+    { fetchImpl = fetch as OAuthDocumentFetch, resolve, ...policy }: OAuthClientIdMetadataFetchOptions = {},
+  ): Promise<OAuthClientIdMetadataRead> {
+    const refused = { ok: false, reason: "refused" } as const;
+    const unreachable = { ok: false, reason: "unreachable" } as const;
     const url = OAuthRedirect.parse(clientId);
-    if (!url || !OAuthClientIdMetadata.isDocumentUrl(clientId) || !OAuthClientIdMetadata.isFetchable(url)) return null;
+    if (!url || !OAuthClientIdMetadata.isDocumentUrl(clientId) || !OAuthClientIdMetadata.isFetchable(url))
+      return refused;
     const addresses = resolve === false ? [] : await OAuthClientIdMetadata.#publicAddressesOf(url.hostname, resolve);
-    if (resolve !== false && !addresses.length) return null;
+    if (!addresses) return refused;
+    if (resolve !== false && !addresses.length) return unreachable;
     const target = PinnedTarget.of(url, addresses);
     const res = await fetchImpl(target.url, {
       headers: { accept: "application/json", ...target.headers },
@@ -73,18 +97,18 @@ export class OAuthClientIdMetadata {
       redirect: "error",
       signal: AbortSignal.timeout(OAuthClientIdMetadata.timeoutMs),
     }).catch(() => null);
-    if (!res?.ok) return null;
-    if (Number(res.headers.get("content-length")) > OAuthClientIdMetadata.maxBytes) return null;
+    if (!res?.ok) return res && OAuthClientIdMetadata.#gone.has(res.status) ? refused : unreachable;
+    if (Number(res.headers.get("content-length")) > OAuthClientIdMetadata.maxBytes) return refused;
     const text = await OAuthClientIdMetadata.#readCapped(res).catch(() => null);
-    if (!text) return null;
+    if (text === null) return unreachable;
     let json: unknown;
     try {
       json = JSON.parse(text);
     } catch {
-      return null;
+      return refused;
     }
     const client = OAuthClientIdMetadata.validate(clientId, json, policy);
-    return client ? { client, ttlMs: OAuthClientIdMetadata.#ttl(res.headers.get("cache-control")) } : null;
+    return client ? { ok: true, client, ttlMs: OAuthClientIdMetadata.#ttl(res.headers.get("cache-control")) } : refused;
   }
 
   // §4 MUSTs, plus public clients only: `private_key_jwt` needs a JWKS the token endpoint does not read.
@@ -97,7 +121,8 @@ export class OAuthClientIdMetadata {
     if (!Array.isArray(redirectUris) || !redirectUris.length) return null;
     if (!redirectUris.every((uri) => typeof uri === "string" && OAuthRedirect.isRegistrable(uri, policy))) return null;
     if ((doc.token_endpoint_auth_method ?? "none") !== "none") return null;
-    //? A document names its own grants, so it is granted only those the token endpoint serves.
+    //? A document names its own grants, so it is granted only those the token endpoint serves; one that names none gets
+    //? them all, as a client that registers does.
     const named = Array.isArray(doc.grant_types) ? (doc.grant_types as unknown[]) : [];
     const grantTypes = named.length
       ? [
@@ -105,7 +130,7 @@ export class OAuthClientIdMetadata {
             named.filter((g): g is string => typeof g === "string" && OAuthRegistration.grantTypes.includes(g)),
           ),
         ]
-      : ["authorization_code"];
+      : [...OAuthRegistration.grantTypes];
     return {
       clientId,
       clientName: doc.client_name.trim(),
@@ -116,17 +141,18 @@ export class OAuthClientIdMetadata {
     };
   }
 
-  // A chunked body states no length, so the cap is counted as it arrives and the stream cancelled past it.
-  static async #readCapped(res: Response): Promise<string | null> {
+  // A chunked body states no length, so the cap is counted as it arrives and the stream cancelled past it; what is left
+  // is no document, like a body with nothing in it.
+  static async #readCapped(res: Response): Promise<string> {
     const reader = res.body?.getReader();
-    if (!reader) return null;
+    if (!reader) return "";
     const chunks: Uint8Array[] = [];
     let bytes = 0;
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       bytes += chunk.value.byteLength;
       if (bytes > OAuthClientIdMetadata.maxBytes) {
         await reader.cancel().catch(() => undefined);
-        return null;
+        return "";
       }
       chunks.push(chunk.value);
     }

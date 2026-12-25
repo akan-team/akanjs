@@ -67,6 +67,12 @@ export interface AkanNativeConfig {
     version: string;
     /** Integer build number. Default 1. `akan-native build --build <n>` or AKAN_NATIVE_BUILD overrides it for one build. */
     build?: number;
+    /**
+     * The languages the app's pages have, its default first, e.g. ["en", "ko", "pt-BR"]. What iOS and macOS draw inside
+     * the app (the buttons of an alert, a Mac's file dialog) is in the user's language only when it is one of these,
+     * else in the first. Default ["en"].
+     */
+    locales?: string[];
   };
   web: {
     /** Folder with the built SPA: index.html (JS inlined) plus any static files such as public/ assets. */

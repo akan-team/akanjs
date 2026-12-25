@@ -37,17 +37,17 @@ const sendThenExit = async (
     [`import { BuilderChannel } from ${modulePath};`, ...build, sendLine, "process.exit(0);"].join("\n"),
   );
   const received: Array<{ type?: string }> = [];
-  const proc = Bun.spawn(["bun", entry], {
+  const closed = Promise.withResolvers<void>();
+  Bun.spawn(["bun", entry], {
     stdio: ["ignore", "inherit", "inherit"],
     // The mode the dev host actually spawns the builder with; it changes where the loss cliff sits.
     serialization: "advanced",
     ipc: (message) => {
       received.push(message as { type?: string });
     },
+    onDisconnect: () => closed.resolve(),
   });
-  await proc.exited;
-  // Messages land before the exit callback, never after, but leave room for a straggler to prove it.
-  await Bun.sleep(50);
+  await closed.promise;
   return received;
 };
 

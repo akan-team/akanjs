@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { createProgram, forEachChild, parseSource, ts } from "../util/typescript";
 
 export class BareErrorScanner {
   static readonly #builtins: ReadonlySet<string> = new Set([
@@ -20,20 +20,14 @@ export class BareErrorScanner {
     const shadows = [...BareErrorScanner.#builtins, ...BareErrorScanner.#globals].some((name) => declared.has(name));
     if (!shadows) return BareErrorScanner.#scan(sourceFile, () => true);
     const rootName = sourceFile.fileName.endsWith(".tsx") ? "/scan.tsx" : "/scan.ts";
-    const scope = ts.createSourceFile(
+    const scope = parseSource(
       rootName,
       sourceFile.text,
-      ts.ScriptTarget.Latest,
-      true,
       rootName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
     );
-    const checker = ts
-      .createProgram({
-        rootNames: [rootName],
-        options: BareErrorScanner.#options,
-        host: BareErrorScanner.#hostOf(scope),
-      })
-      .getTypeChecker();
+    const checker = createProgram([rootName], BareErrorScanner.#options, {
+      host: BareErrorScanner.#hostOf(scope),
+    }).getTypeChecker();
     return BareErrorScanner.#scan(
       scope,
       (identifier) =>
@@ -54,9 +48,9 @@ export class BareErrorScanner {
       const target = constructed ?? extended;
       if (target && BareErrorScanner.#namesBuiltin(target, isGlobal))
         lines.push(sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
-    ts.forEachChild(sourceFile, visit);
+    forEachChild(sourceFile, visit);
     return lines;
   }
 
@@ -64,9 +58,9 @@ export class BareErrorScanner {
     const names = new Set<string>();
     const visit = (node: ts.Node) => {
       if (ts.isIdentifier(node) && BareErrorScanner.#declares(node.parent, node)) names.add(node.text);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
-    ts.forEachChild(sourceFile, visit);
+    forEachChild(sourceFile, visit);
     return names;
   }
 

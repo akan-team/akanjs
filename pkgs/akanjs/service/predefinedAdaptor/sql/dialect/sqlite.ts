@@ -1,6 +1,6 @@
 import type { DocumentUpdateOperator } from "akanjs/document";
 import type { CreateIndexProps, SqlDialect, SqlFrag } from "../types";
-import { encodeSqlValue, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
+import { encodeSqlValue, halvedSql, holdsObject, jsonPath, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class SqliteDialect implements SqlDialect {
   readonly name = "sqlite" as const;
@@ -50,8 +50,9 @@ export class SqliteDialect implements SqlDialect {
   }
   #same(path: string, value: unknown, operator: "=" | "!="): SqlFrag {
     const stored = `${this.docColumn()} -> ${this.#path(path)}`;
+    //? NULL for a field without a value, as a plain comparison is: `NOT` over a false would bring the row back.
     return {
-      sql: `(${this.extract(path)} IS NOT NULL AND ${SqliteDialect.#whole(stored)} ${operator} ${SqliteDialect.#whole("?")})`,
+      sql: `CASE WHEN ${this.extract(path)} IS NOT NULL THEN ${SqliteDialect.#whole(stored)} ${operator} ${SqliteDialect.#whole("?")} END`,
       params: [jsonStr(value)],
     };
   }
@@ -84,15 +85,9 @@ export class SqliteDialect implements SqlDialect {
       params: [encodeSqlValue(from), encodeSqlValue(to)],
     };
   }
-  #each(parts: SqlFrag[], joiner: "AND" | "OR"): SqlFrag {
-    return {
-      sql: `(${parts.map(({ sql }) => sql).join(` ${joiner} `)})`,
-      params: parts.flatMap(({ params }) => params),
-    };
-  }
   inList(path: string, values: unknown[]): SqlFrag {
     if (values.some(holdsObject))
-      return this.#each(
+      return halvedSql(
         values.map((value) => this.eq(path, value)),
         "OR",
       );
@@ -103,7 +98,7 @@ export class SqliteDialect implements SqlDialect {
   }
   notInList(path: string, values: unknown[]): SqlFrag {
     if (values.some(holdsObject))
-      return this.#each(
+      return halvedSql(
         values.map((value) => this.ne(path, value)),
         "AND",
       );
@@ -124,15 +119,18 @@ export class SqliteDialect implements SqlDialect {
   // A list is held when each of its values is, as Postgres's `@>` answers it.
   arrayHas(path: string, value: unknown): SqlFrag {
     if (Array.isArray(value)) {
-      const parts = value.map((item) => this.arrayHas(path, item));
-      const isList = `json_type(${this.docColumn()}, ${this.#path(path)}) IS 'array'`;
-      return {
-        sql: `(${[isList, ...parts.map(({ sql }) => sql)].join(" AND ")})`,
-        params: parts.flatMap(({ params }) => params),
-      };
+      const isList = { sql: `json_type(${this.docColumn()}, ${this.#path(path)}) IS 'array'`, params: [] };
+      return halvedSql([isList, ...value.map((item) => this.arrayHas(path, item))], "AND");
     }
     const { sql, params } = SqliteDialect.#isElement(value);
     return { sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE ${sql})`, params };
+  }
+  arrayHasAny(path: string, values: unknown[]): SqlFrag | null {
+    if (values.some(holdsObject)) return null;
+    return {
+      sql: `EXISTS (SELECT 1 FROM json_each(${this.extract(path)}) WHERE json_each.value IN (${values.map(() => "?").join(", ")}))`,
+      params: values.map(encodeSqlValue),
+    };
   }
   contains(path: string, value: unknown): SqlFrag {
     return { sql: `${this.extract(path)} LIKE ? ESCAPE '\\'`, params: [likePattern(value)] };
@@ -199,6 +197,15 @@ export class SqliteDialect implements SqlDialect {
       case "setOnInsert":
         return { sql: acc, params: [] };
     }
+  }
+  // `json_set` makes a parent that is missing and does nothing under one that is `null`. No object has a `$[0]`.
+  openParents(parents: string[]) {
+    const doc = this.docColumn();
+    const opened = parents.map((parent) => {
+      const p = this.#path(parent);
+      return `CASE json_type(${doc}, ${p}) WHEN 'null' THEN ${p} ELSE '$[0]' END, json('{}')`;
+    });
+    return `json_replace(${doc}, ${opened.join(", ")})`;
   }
   mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {
     let sql = this.docColumn();

@@ -75,6 +75,7 @@ export const agentSessionOf = ({
     settle: () => ScreenSettle.wait(),
     onLeave: PageLeave.on,
     continueAsk: () => ({ question: l("base.agentContinue"), keep: l("base.agentKeepGoing") }),
+    noAnswer: () => l("base.agentNoAnswer"),
     ...(AgentConfirm.policy.afterScreenRead ? {} : { askAfterUntrusted: false }),
     ...(instructions ? { instructions } : {}),
     ...(maxTurns ? { maxTurns } : {}),
@@ -222,8 +223,16 @@ export const sessionHistoryOf = (
       owner ??= signedIn;
       if (signedIn !== owner) return;
       // Cap before `sanitize`: the window may open between a tool call and its result, which a provider refuses.
-      const kept = Transcript.sanitize(messages.slice(-cap)).map(withoutContent);
-      storage.setItem(keyOf(owner), JSON.stringify({ v: version, owner, messages: kept }));
+      const key = keyOf(owner);
+      const write = (rows: ChatMessage[]) =>
+        storage.setItem(key, JSON.stringify({ v: version, owner, messages: rows }));
+      const settled = Transcript.sanitize(messages.slice(-cap)).map(withoutContent);
+      try {
+        write(settled);
+      } catch {
+        //? Past the storage's few MB: the conversation is worth more than what the backend asked to have kept with it.
+        write(settled.map(({ kept: _kept, ...message }) => message));
+      }
     },
     clear: () => {
       storage.removeItem(keyOf(owner ?? DraftStore.identity()));

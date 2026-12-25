@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import ts from "typescript";
-import { loadTypescript } from "../util/loadTypescript";
+import * as typescript from "../util/typescript";
 import { SourceComments } from "./sourceComments";
 
 const sourceOf = (content: string) =>
   ts.createSourceFile("demo.tsx", content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 
 const commentsOf = (content: string) =>
-  SourceComments.of(ts, sourceOf(content)).map(({ line, body, isJsDoc }) => ({ line, body, isJsDoc }));
+  SourceComments.of(typescript, sourceOf(content)).map(({ line, body, isJsDoc }) => ({ line, body, isJsDoc }));
 
 describe("SourceComments", () => {
   test("finds leading, trailing, empty-block and end-of-file comments", () => {
@@ -45,7 +45,7 @@ describe("SourceComments", () => {
     ).toEqual([{ line: 1, body: ["", "Summary", "@deprecated use b", ""], isJsDoc: true }]);
   });
 
-  test("reports each comment's raw text, start column and last line", async () => {
+  test("reports each comment's raw text, start column and last line", () => {
     const source = [
       "// line",
       'const url = "https://example.com"; // trailing',
@@ -59,7 +59,6 @@ describe("SourceComments", () => {
       "  </div>",
       ");",
     ].join("\n");
-    const typescript = await loadTypescript();
     expect(
       SourceComments.of(typescript, sourceOf(source)).map(({ raw, line, col, lastLine }) => [raw, line, col, lastLine]),
     ).toEqual([
@@ -84,9 +83,12 @@ describe("SourceComments", () => {
       "/*\n * eslint-disable-next-line\n */",
     ];
     for (const text of directives)
-      expect([text, SourceComments.of(ts, sourceOf(text)).map(SourceComments.isDirective)]).toEqual([text, [true]]);
-    expect(SourceComments.of(ts, sourceOf("// keep the port at 8080")).map(SourceComments.isDirective)).toEqual([
-      false,
-    ]);
+      expect([text, SourceComments.of(typescript, sourceOf(text)).map(SourceComments.isDirective)]).toEqual([
+        text,
+        [true],
+      ]);
+    expect(SourceComments.of(typescript, sourceOf("// keep the port at 8080")).map(SourceComments.isDirective)).toEqual(
+      [false],
+    );
   });
 });

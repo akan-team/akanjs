@@ -169,12 +169,12 @@ describe("iOS signing", () => {
     test("several teams or several certificates: listed, not guessed; teamId and identity settle it", () => {
       const theirs = exact({ teamId: "OTHER12345", uuid: "4444", certificates: [other.hash] });
       const teams = failure(() => chooseSigning([mine, other], [exact(), theirs], query()));
-      expect(teams.message).toContain("choose one with signing.teamId");
+      expect(teams.message).toContain("choose one with --team or AKAN_NATIVE_IOS_TEAM (signing.teamId)");
       expect(teams.problems).toHaveLength(2);
       expect(chooseSigning([mine, other], [exact(), theirs], query({ teamId: "OTHER12345" })).identity).toEqual(other);
       const both = exact({ certificates: [certSha1, other.hash] });
       expect(failure(() => chooseSigning([mine, other], [both], query())).message).toContain(
-        "choose one with signing.identity",
+        "name one, or its SHA-1, in AKAN_NATIVE_IOS_IDENTITY (signing.identity)",
       );
       expect(chooseSigning([mine, other], [both], query({ identity: other.name })).identity).toEqual(other);
       expect(

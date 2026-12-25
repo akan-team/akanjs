@@ -245,9 +245,7 @@ const CSRWrapper = ({
         </TopChromeLayer>
         <TopChromeLayer
           id="topLeftActionContainer"
-          className={cn(
-            "akan-frame-chrome aspect-1 pointer-events-none fixed top-0 isolate flex items-center justify-center",
-          )}
+          className={cn("akan-frame-chrome pointer-events-none fixed top-0 isolate flex items-center justify-center")}
           style={topLeftAction?.containerStyle}
         >
           <CSRFrameSlotTargets slot="topLeftAction" />

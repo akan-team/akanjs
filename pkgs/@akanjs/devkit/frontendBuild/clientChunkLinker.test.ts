@@ -1,14 +1,15 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import type { MetafileOutput } from "./clientBuildTypes";
 import { ClientChunkLinker } from "./clientChunkLinker";
 import { ClientRouteRoots } from "./clientRouteRoots";
 
 const roots: string[] = [];
 afterAll(async () => {
-  await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.map((root) => TestFolders.remove(root)));
 });
 
 interface LinkFixture {
@@ -17,11 +18,13 @@ interface LinkFixture {
   routes: Record<string, string[]>;
   late?: string[];
   minify?: boolean;
+  /** Names left to the page's import map. */
+  external?: string[];
   /** A folder under the temporary one to build in. */
   under?: string;
 }
 
-const link = async ({ files, routes, late = [], minify = true, under = "" }: LinkFixture) => {
+const link = async ({ files, routes, late = [], minify = true, external = [], under = "" }: LinkFixture) => {
   const base = await realpath(await mkdtemp(path.join(tmpdir(), "akan-link-")));
   roots.push(base);
   const root = path.join(base, under);
@@ -47,6 +50,7 @@ const link = async ({ files, routes, late = [], minify = true, under = "" }: Lin
     target: "browser",
     splitting: true,
     minify,
+    external,
     metafile: true,
     naming: { entry: "[name]-[hash].[ext]", chunk: "chunks/[hash].[ext]" },
   });
@@ -214,6 +218,38 @@ describe("ClientChunkLinker", () => {
         ...names.map((name) => `lazy ${name} lib`),
       ]);
     });
+
+  test("a page opening a part that takes a helper loads no store of another bundle, which other pages load beside it", async () => {
+    const pages = Array.from({ length: 6 }, (_, index) => `page${index}.js#Page`);
+    const page = `import { urlOf } from "./url.js";\nimport { Notes } from "./notes.store.js";\nexport const Page = () => [urlOf, Notes];\n`;
+    const { linked } = await link({
+      files: {
+        "url.js": "export const urlOf = (path) => URL.parse(path);\n",
+        "notes.store.js": `import { store } from "pkg/store";\nexport class Notes extends store("notes") {}\n`,
+        ...Object.fromEntries(pages.map((reference) => [reference.split("#")[0], page])),
+        "part.js": `import { urlOf } from "./url.js";\nexport const Part = () => urlOf("part-marker");\n`,
+        "front.js": `export const Front = () => import("./part.js");\n`,
+      },
+      external: ["pkg/store"],
+      routes: {
+        "/front": ["front.js#Front"],
+        ...Object.fromEntries(pages.map((held, index) => [`/p${index}`, [held]])),
+      },
+    });
+    const textOf = async (file: string) => await Bun.file(file).text();
+    const files = [...linked.outputs.keys()].filter((file) => file.endsWith(".js"));
+    const texts = new Map(await Promise.all(files.map(async (file) => [file, await textOf(file)] as const)));
+    const part = files.find((file) => texts.get(file)?.includes("part-marker"));
+    if (!part) throw new Error("the part was not written");
+    const loaded = new Set([part]);
+    for (const file of loaded)
+      for (const { path: imported, kind } of linked.outputs.get(file)?.imports ?? [])
+        if (kind !== "dynamic-import" && texts.has(imported)) loaded.add(imported);
+
+    expect(loaded.size).toBeGreaterThan(1);
+    expect(files.filter((file) => texts.get(file)?.includes('"pkg/store"'))).toHaveLength(1);
+    expect([...loaded].filter((file) => texts.get(file)?.includes('"pkg/store"'))).toEqual([]);
+  });
 
   test("a joined chunk finds a chunk outside it whose path has a backslash", async () => {
     const names = ["l0", "l1", "l2", "l3"];

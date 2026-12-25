@@ -12,6 +12,8 @@ export interface McpOAuthServer {
   resource: string;
   /** Scopes the resource asked for in its own metadata, which are the ones to request. */
   resourceScopes?: string[];
+  /** Whether each authorization answer names its issuer, so one without `iss` is refused. */
+  sendsIss?: boolean;
 }
 
 export interface McpOAuthTokens {
@@ -62,7 +64,7 @@ export class McpOAuth {
       throw new Error(`No OAuth metadata was found for ${serverUrl}. Declare "oauth" for it in mcp.json.`);
     }
     const { issuer, authorizationEndpoint, tokenEndpoint, registrationEndpoint, resource } = found.server;
-    const { scopesSupported } = found.server;
+    const { scopesSupported, sendsIss } = found.server;
     const fromChallenge = McpOAuth.challengeScopes(challenge);
     const resourceScopes = fromChallenge.length ? fromChallenge : found.server.resourceScopes;
     return {
@@ -73,6 +75,7 @@ export class McpOAuth {
       ...(scopesSupported.length ? { scopesSupported } : {}),
       resource,
       ...(resourceScopes.length ? { resourceScopes } : {}),
+      ...(sendsIss ? { sendsIss } : {}),
     };
   }
 
@@ -131,8 +134,10 @@ export class McpOAuth {
     if (params.get("state") !== state) throw new Error("The authorization response carried the wrong state.");
     const iss = params.get("iss");
     // Without the iss check a response from one authorization server can be replayed at another.
-    if (iss && iss !== options.server.issuer)
-      throw new Error(`The authorization response came from ${iss}, not ${options.server.issuer}.`);
+    if (!McpOAuthClient.isAnswerOf(options.server, iss))
+      throw new Error(
+        `The authorization response came from ${iss ?? "no named issuer"}, not ${options.server.issuer}.`,
+      );
     const code = params.get("code");
     if (!code) throw new Error("The authorization response carried no code.");
     return await McpOAuth.#token(options.server, {

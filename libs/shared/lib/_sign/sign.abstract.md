@@ -1,18 +1,32 @@
 # sign Service Abstract
 
-가입·로그인 절차(아이디·비밀번호, 휴대폰·이메일 인증번호, 서명 토큰, 비밀번호 재설정, SSO)를 실행한다. 계정 상태와 저장은
-user 모듈이 갖고, 코드·토큰·잠금 규칙은 `user.abstract.md`를 따른다.
+Runs the steps of signing up and in: account id and password, codes by phone and email, sign tokens, password reset, SSO.
+The user module owns an account's status and storage; the rules for codes, tokens and locks are in `user.abstract.md`.
 
 ## Rules
 
-- 묶음 엔드포인트(`generatePrepareUserWithAccountId`, `startPhoneSign`, `signinWithPhoneCode`)는 따로 부르던 단계의 검사를
-  그대로 지난다: accountId·phone 중복과 재가입 제한, 번호별 발송 한도, 인증번호 확인, 서명 토큰 한 번 사용. 각 단계가
-  `[Public]`이거나 이 호출이 만든 signup token에 묶였던 단계라 `[Public]`이고, 따로일 때 가장 빡빡한 `rateLimit`을 쓴다.
-- draft와 그 accountId·phone은 한 트랜잭션으로 생겨, 이미 쓰는 값이면 draft도 남지 않는다. 인증번호 발송은 커밋 뒤라 메일·문자
-  실패가 그대로 호출자에게 간다.
-- `startPhoneSign`은 가입된 번호에는 로그인 코드만 보내고 null로 답해 누구의 계정인지 드러내지 않는다. 새 번호는 signup
-  token이 이어 주는 draft(없으면 새 draft)에 담긴다.
-- `MASTER_PHONES`의 번호가 문자 없이 `MASTER_PHONECODE`를 받는 것은 local 실행이나 testing 환경에서뿐이다. 그 밖에서는
-  그 번호도 새 코드를 문자로 받고, 값이 설정돼 있으면 부팅 때 경고 한 줄을 남긴다.
-- SignService는 user·setting·admin 서비스를 주입받기만 한다. user 쪽이 SignService를 주입하면 상호 주입이 되므로, 앱이
-  부르는 가입·로그인 단계는 user signal이 `srv.user.with(srv.sign)`로 직접 부른다.
+- A combined endpoint (`generatePrepareUserWithAccountId`, `startPhoneSign`, `signinWithPhoneCode`) passes the same checks as
+  the steps it joins: a taken accountId or phone, the limit on signing up again, the texts per number, the code itself, a sign
+  token used once. Each of those steps was `[Public]` or bound to the signup token this call makes, so it is `[Public]`, with
+  the tightest of their `rateLimit`s.
+- A draft and its accountId or phone are made in one transaction, so a value already taken leaves no draft. The code is sent
+  after the commit, so a mail or text that failed reaches the caller.
+- The answer of `startPhoneSign` decides the next page and carries the signup token of a new number. So a failure that leaves
+  open whether the text went out (`util.error.textUnanswered`) is answered as if it had, and a code that comes late can still
+  be entered. Sending again on that page tells the same failure.
+- `startPhoneSign` sends a known number a sign-in code only and answers null, which does not tell whose account it is. A new
+  number goes onto the draft the signup token resumes, or onto a new one.
+- A number of `MASTER_PHONES` takes `MASTER_PHONECODE` without a text in a local run or a testing environment only. Anywhere
+  else it is texted a fresh code like any other, and a value that is set there leaves one warning at boot.
+- One number, `STORE_REVIEW_PHONE`, takes `STORE_REVIEW_PHONECODE` without a text in every environment, for a store's review;
+  both have to be set. It signs in, and signs up while no account holds the number; changing a phone or resetting a password
+  never takes it. It must be a number no SIM holds. The limits on texts and wrong codes stay, and boot says that it is on.
+- The addresses of `STORE_REVIEW_EMAILS` (comma separated) take `STORE_REVIEW_EMAILCODE` without a mail in the same way, for a
+  sign-up by email only: a password reset and an added address are always mailed a fresh code. They must be mailboxes we hold.
+- A native app's SSO comes back to the host the app called. The providers named in `nativeSso.primaryHostFor` come back to the
+  app's first hostname instead, whose callback address must be registered with each of them. A web SSO always comes back to the
+  host it was asked on, since its state cookie is bound to that host.
+- A local start warns when the policy asks for a proven email and neither `mailer` nor `MASTER_EMAILCODE` is set: a sign-up by
+  email would be refused at its last step.
+- SignService is only ever the one that injects user, setting and admin services. A user service injecting it would close a
+  circle, so the user signal calls the sign-up and sign-in steps through `srv.user.with(srv.sign)`.

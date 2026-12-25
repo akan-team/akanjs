@@ -256,7 +256,9 @@ export class QueryScope {
   //? time the parameter is bound, so only the offset, which it leaves a parameter, keeps one prepared statement.
   #page(limit: number, skip: number): SqlFrag {
     if (!limit && !skip) return { sql: "", params: [] };
-    return { sql: `${limit ? ` LIMIT ${limit}` : ""} OFFSET ?`, params: [this.#offset(skip)] };
+    //? SQLite reads an OFFSET after a LIMIT alone, and -1 there is no limit.
+    const all = this.#dialect.name === "sqlite" ? " LIMIT -1" : "";
+    return { sql: `${limit ? ` LIMIT ${limit}` : all} OFFSET ?`, params: [this.#offset(skip)] };
   }
 
   //? What the offset written into the text read as: none when it is not a number, and on Postgres a fraction rounded

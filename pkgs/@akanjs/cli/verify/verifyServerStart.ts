@@ -1,14 +1,13 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
-import { CommandExecutionError } from "@akanjs/devkit/executors";
 import type { VerifyDiagnostic } from "@akanjs/devkit/verify/verifyDiagnostics";
 import type { StartProblem } from "akanjs/server";
+import { VerifyAppProbe } from "./verifyAppProbe";
 
 /** Loads an app's server in a process of its own and asks what its start would refuse, without starting it. */
 export class VerifyServerStart {
   static readonly timeoutMs = 60_000;
-  static readonly #mark = "akan-start-problems:";
 
   static async check(app: App, { timeoutMs = VerifyServerStart.timeoutMs } = {}): Promise<VerifyDiagnostic[]> {
     if (!(await app.exists("server.ts"))) return [];
@@ -27,7 +26,6 @@ export class VerifyServerStart {
 
   static async #problems(app: App, timeoutMs: number): Promise<StartProblem[]> {
     const code = `
-const report = (problems) => process.stdout.write("\\n${VerifyServerStart.#mark}" + JSON.stringify(problems) + "\\n", () => process.exit(0));
 try {
   const { server } = await import(${JSON.stringify(`${app.cwdPath}/server.ts`)});
   report(await server.startProblems());
@@ -35,27 +33,8 @@ try {
   report([{ message: error instanceof Error ? error.message : String(error) }]);
 }
 `;
-    const output = await VerifyServerStart.#run(app, code, timeoutMs);
-    const line = output.split("\n").findLast((entry) => entry.startsWith(VerifyServerStart.#mark));
-    if (!line) return [{ message: "loading server.ts ended the process before it could be read" }];
-    return JSON.parse(line.slice(VerifyServerStart.#mark.length)) as StartProblem[];
-  }
-
-  static async #run(app: App, code: string, timeoutMs: number) {
-    try {
-      return await app.spawn("bun", ["-e", code], {
-        cwd: app.workspace.workspaceRoot,
-        env: app.getCommandEnv({ AKAN_COMMAND_TYPE: "script", ...(await app.getDatabaseModeEnv()) }),
-        stdio: ["ignore", "pipe", "pipe"],
-        timeout: timeoutMs,
-      });
-    } catch (error) {
-      if (!(error instanceof CommandExecutionError)) throw error;
-      const reason = error.signal
-        ? `loading server.ts took over ${timeoutMs / 1000} seconds`
-        : `loading server.ts failed: ${error.stderr.trim() || `exit code ${error.code ?? "unknown"}`}`;
-      return `${VerifyServerStart.#mark}${JSON.stringify([{ message: reason }] satisfies StartProblem[])}`;
-    }
+    const outcome = await VerifyAppProbe.run<StartProblem[]>(app, code, { loading: "server.ts", timeoutMs });
+    return "report" in outcome ? outcome.report : [{ message: outcome.failure }];
   }
 
   static #fileOf(root: string, app: string, libs: string[], { refName, layer }: NonNullable<StartProblem["source"]>) {

@@ -1417,13 +1417,30 @@ export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
                   en: (
                     <span>
                       <strong>It works in a server component.</strong> The View above carries no{" "}
-                      <code>{'"use client"'}</code>.
+                      <code>{'"use client"'}</code>. A <code>relative</code> function given there runs once, on the
+                      server.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>서버 컴포넌트에서 그대로 씁니다.</strong> 위 View에는 <code>{'"use client"'}</code>가
-                      없습니다.
+                      없습니다. 거기서 준 <code>relative</code> 함수는 서버에서 한 번만 실행됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It shows the visitor's time.</strong> A server's text is in the server's time zone until
+                      the page hydrates; from then on it is in the visitor's, and the label goes on counting.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>방문자의 시간으로 보여 줍니다.</strong> 서버가 그린 문구는 hydration 전까지 서버의
+                      시간대이고, 그 뒤로는 방문자의 시간대로 바뀌며 상대 표기도 계속 갱신됩니다.
                     </span>
                   ),
                 })}

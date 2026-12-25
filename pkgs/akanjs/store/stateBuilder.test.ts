@@ -98,6 +98,8 @@ describe("state builder declarations", () => {
         modes: builder.search("mode", [StateBuilderTestMode], { default: ["list"] }),
         addresses: builder.search("address", [StateBuilderTestAddress], { default: [] }),
         enabled: builder.search("enabled", Boolean, { default: false }),
+        mode: builder.search("view", StateBuilderTestMode, { default: "grid" }),
+        since: builder.search("since", Date, { nullable: true }),
       },
       new Set(["searchParams"]),
     );
@@ -123,6 +125,15 @@ describe("state builder declarations", () => {
     const warn = spyOn(console, "warn").mockImplementation(() => {});
     expect(resolved.meta.search.ids.parseSearch({ id: "not-number" })).toEqual([1]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to parse search param id"));
+    const { mode, modes, since } = resolved.meta.search;
+    expect(mode.parseSearch({ view: "list" })).toBe("list");
+    expect(mode.parseSearch({ view: "bogus" })).toBe("grid");
+    expect(modes.parseSearch({ mode: ["grid", "bogus"] })).toEqual(["list"]);
+    expect((since.parseSearch({ since: "2026-01-02T00:00:00.000Z" }) as Date).toISOString()).toBe(
+      "2026-01-02T00:00:00.000Z",
+    );
+    expect(since.parseSearch({ since: "garbage" })).toBeNull();
+    expect(since.parseSearch({})).toBeNull();
     warn.mockRestore();
   });
 

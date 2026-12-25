@@ -16,6 +16,8 @@ export class VerifyComments {
     "keep only a fact the code cannot say (vendor quirk, constraint, security, domain meaning, rejected alternative); delete the rest";
   static readonly #codeFile = /\.[cm]?[jt]sx?$/;
   static readonly #trackedTodo = /^(\/\/|\/\*+)\s*TODO:?\s*https?:\/\/\S[^\n]*$/;
+  static readonly #transition =
+    /^\/\/[?*]?\s*[\w*]+(?:\s*[|,/]\s*\w+)*(?:\s*(?:<?->|→|↔)\s*\w+(?:\s*[|,/]\s*\w+)*)+(?::\s[^\n]*)?$/;
   static #templateCommentsLoad: Promise<Set<string>> | undefined;
 
   static async added(root: string, files: string[]): Promise<VerifyDiagnostic[]> {
@@ -37,11 +39,11 @@ export class VerifyComments {
       const lines = changed.get(file);
       if (lines?.size === 0) continue;
       const text = await Bun.file(path.join(root, file)).text();
-      const kind = file.endsWith("x") ? typescript.ScriptKind.TSX : typescript.ScriptKind.TS;
-      const source = typescript.createSourceFile(file, text, typescript.ScriptTarget.Latest, true, kind);
+      const { TS, TSX } = typescript.ts.ScriptKind;
+      const source = typescript.parseSource(file, text, file.endsWith("x") ? TSX : TS);
       for (const comment of SourceComments.of(typescript, source)) {
         if (SourceComments.isDirective(comment)) continue;
-        if (VerifyComments.#trackedTodo.test(comment.raw)) continue;
+        if (VerifyComments.#trackedTodo.test(comment.raw) || VerifyComments.#transition.test(comment.raw)) continue;
         if (VerifyComments.#scaffolded(comment, templateComments)) continue;
         if (lines && !VerifyComments.#touches(comment, lines)) continue;
         found.push({

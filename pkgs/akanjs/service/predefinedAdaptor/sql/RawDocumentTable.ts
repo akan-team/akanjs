@@ -1,5 +1,7 @@
+import { type DocumentQueryOperator, operandProblem } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { BoundList } from "./BoundList";
+import { listCondition } from "./listCondition";
 import {
   type AkanSqlClient,
   type QueryLeafOps,
@@ -10,7 +12,16 @@ import {
   type SqliteDocumentRow,
   type TransferRow,
 } from "./types";
-import { assertStorableJson, BASE_COLUMN_LEAF, decodeDateValue, isPlainObject, jsonStr, quoteIdent } from "./values";
+import {
+  assertStorableJson,
+  BASE_COLUMN_LEAF,
+  decodeDateValue,
+  invalidField,
+  isLostInJson,
+  isPlainObject,
+  jsonStr,
+  quoteIdent,
+} from "./values";
 
 export interface RawFilterOperators {
   $ne?: unknown;
@@ -42,6 +53,14 @@ export interface RawFindOptions {
  */
 export class RawDocumentTable {
   static readonly #baseColumns = new Set(["id", "createdAt", "updatedAt", "removedAt"]);
+  static readonly #comparisons: Record<string, DocumentQueryOperator | undefined> = {
+    $ne: "ne",
+    $nin: "notOneOf",
+    $gt: "gt",
+    $gte: "gte",
+    $lt: "lt",
+    $lte: "lte",
+  };
   static readonly #columns = `"id", "createdAt", "updatedAt", "removedAt", "_doc"`;
   readonly name: string;
   readonly #connection: () => AkanSqlClient;
@@ -139,6 +158,8 @@ export class RawDocumentTable {
   }
 
   #json(doc: Record<string, unknown>) {
+    const lost = Object.keys(doc).find((key) => isLostInJson(doc[key]));
+    if (lost) throw invalidField(lost, this.name);
     return assertStorableJson(jsonStr(doc), this.name);
   }
 
@@ -169,6 +190,9 @@ export class RawDocumentTable {
         `Filter "${path}" compares an object; match its leaves by their own paths`,
       );
     return operators.map(([operator, operand]) => {
+      const compared = RawDocumentTable.#comparisons[operator];
+      const problem = compared && operandProblem(path, compared, operand);
+      if (problem) throw new DocumentStoreError("invalidQuery", `${problem} (on "${this.name}")`);
       switch (operator) {
         case "$ne":
           return leaf.ne(path, operand);
@@ -176,11 +200,13 @@ export class RawDocumentTable {
         case "$nin": {
           if (!Array.isArray(operand))
             throw new DocumentStoreError("invalidQuery", `Filter "${path}" ${operator} takes an array`);
-          if (!operand.length) return { sql: operator === "$in" ? "0 = 1" : "1 = 1", params: [] };
-          return (
-            this.#lists.compare(path, operand, { negated: operator === "$nin" }) ??
-            (operator === "$in" ? leaf.inList(path, operand) : leaf.notInList(path, operand))
-          );
+          const negated = operator === "$nin";
+          return listCondition(leaf, path, operand, {
+            negated,
+            holds: (values) =>
+              this.#lists.compare(path, values, { negated }) ??
+              (negated ? leaf.notInList(path, values) : leaf.inList(path, values)),
+          });
         }
         case "$exists":
           return operand ? leaf.exists(path) : leaf.missing(path);

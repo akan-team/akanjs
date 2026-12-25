@@ -71,8 +71,7 @@ export class TaggedJson {
         ? value.map((item) => TaggedJson.#rebuild(item, { ref, arrDepth: arrDepth - 1 }, instances))
         : value;
     if (!TaggedJson.#isModelCls(ref)) return value;
-    if (instances.has(value))
-      return TaggedJson.#restoreRelations(new (ref as unknown as new (obj: object) => object)(value), value, ref);
+    if (instances.has(value)) return TaggedJson.#restoreRelations(new ref(value), value, ref);
     const record = value as Record<string, unknown>;
     for (const [key, field] of Object.entries(ref[FIELD_META])) {
       if (!field.isClass || !(key in record)) continue;

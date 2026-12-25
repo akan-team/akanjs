@@ -1,7 +1,7 @@
 import { hostOnlyCookieKey, safeRedirectPath, withRedirectQuery } from "@libs/shared/common";
 import type { option as utilOption } from "@libs/util/server";
 import { createOpaqueToken } from "@libs/util/srvkit";
-import { CookieJar } from "akanjs/common";
+import { CookieJar, Logger } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 
 import { Err } from "../lib/dict";
@@ -21,6 +21,7 @@ type NativeHandoff = NativeSsoStart & { ssoType: SsoType };
 export interface SsoFlowService {
   readonly host?: string | readonly string[];
   readonly hosts?: readonly string[];
+  nativeSsoOrigin?(ssoType: SsoType): string | null;
   startNativeSso(ssoType: SsoType, start: NativeSsoStart): Promise<string>;
   takeNativeSso(state: string | null): Promise<NativeHandoff | null>;
   handOffNativeSso(start: NativeHandoff, identify: () => Promise<NativeSsoIdentity>): Promise<NativeSsoResult>;
@@ -33,6 +34,7 @@ export interface SsoFlowService {
 }
 
 export class SsoFlow {
+  static readonly #logger = new Logger("SsoFlow");
   static readonly #stateSeconds = 600;
   static readonly #errorKeyPattern = /^[a-z][A-Za-z]*\.error\.[A-Za-z]+$/;
 
@@ -40,9 +42,12 @@ export class SsoFlow {
   // finished in an attacker's browser could be opened in the victim's and sign them in as the attacker (RFC 6749 §10.12).
   static async start(type: SsoType, req: Bun.BunRequest, service: SsoFlowService): Promise<Response> {
     const origin = SsoOrigin.of(req, SsoFlow.#allowedHosts(service));
-    const native = NativeSso.parseStart(req, origin);
+    const native = NativeSso.parseStart(req, service.nativeSsoOrigin?.(type) ?? origin);
     if (native)
-      return Response.redirect(SsoProvider.authorizeUrl(type, origin, await service.startNativeSso(type, native)), 302);
+      return Response.redirect(
+        SsoProvider.authorizeUrl(type, native.origin, await service.startNativeSso(type, native)),
+        302,
+      );
     const { ssoFor, errorRedirect } = SsoFlow.#hintsOf(CookieJar.parse(req.headers.get("cookie")));
     if (ssoFor === "user" && !(await MemberPolicy.admitsSso(type)))
       return makeSsoRedirectResponse(
@@ -88,8 +93,10 @@ export class SsoFlow {
       return makeSsoRedirectResponse(redirect, sessionCookie, clearState);
     } catch (error) {
       //? The error travels in the URL, so it is a dictionary key the page translates, never the raw message.
-      const key = error instanceof Error ? error.message : "";
-      return fail(SsoFlow.#errorKeyPattern.test(key) ? key : "user.error.ssoProviderFailed");
+      const key = error instanceof Error ? error.message : String(error);
+      if (SsoFlow.#errorKeyPattern.test(key)) return fail(key);
+      SsoFlow.#logger.error(`${type} sign-in failed on this server, not at the provider: ${key}`);
+      return fail("user.error.ssoProviderFailed");
     }
   }
 

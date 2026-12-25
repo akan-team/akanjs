@@ -95,14 +95,11 @@ export async function exec(cmd: string[], options: ExecOptions = {}): Promise<Ex
   if (options.inherit && stream === "pipe") {
     const tool = options.tool ?? basename(cmd[0] ?? "");
     await Promise.all([
-      pipeLines(proc.stdout as ReadableStream, (line) => log.tool(tool, line)),
-      pipeLines(proc.stderr as ReadableStream, (line) => log.tool(tool, line)),
+      pipeLines(proc.stdout, (line) => log.tool(tool, line)),
+      pipeLines(proc.stderr, (line) => log.tool(tool, line)),
     ]);
   } else if (stream === "pipe") {
-    [stdout, stderr] = await Promise.all([
-      new Response(proc.stdout as ReadableStream).text(),
-      new Response(proc.stderr as ReadableStream).text(),
-    ]);
+    [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
   }
   const code = await proc.exited;
   throwIfCancelled();

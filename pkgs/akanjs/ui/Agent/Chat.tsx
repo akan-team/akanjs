@@ -24,7 +24,7 @@ import {
   SessionContext,
   type SessionHistory,
 } from "use-agentic";
-import { isEnterPress } from "../enterPress";
+import { isEnterPress, isEscapePress } from "../enterPress";
 import { holdsScrim, OVERLAY_LAYER_ATTR, OverlayPortalProvider, overlayZ, useOverlayPortal } from "../overlayLayer";
 import { createOverridable } from "../UiOverride";
 import { agentSessionOf, type BuiltinOption, type PersistOption } from "./agentSessionOf";
@@ -311,6 +311,7 @@ const useChatComposer = ({
       question.answer(question.multiple ? [text] : text);
       return;
     }
+    if (files.pending) return;
     const byVoice = speech.lift();
     if (!dispatch({ text, attachments: files.attached, references: refs.references, byVoice })) {
       speech.hold(byVoice);
@@ -322,6 +323,7 @@ const useChatComposer = ({
     if (text) recall.remember(text);
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return;
     const area = event.currentTarget;
     const onEdgeLine = (up: boolean) =>
       area.selectionStart === area.selectionEnd &&
@@ -339,7 +341,7 @@ const useChatComposer = ({
         else row.pick();
         return;
       }
-      if (event.key === "Escape") {
+      if (isEscapePress(event)) {
         event.preventDefault();
         list.hide();
         return;
@@ -350,7 +352,7 @@ const useChatComposer = ({
         return;
       }
     }
-    if (event.key === "Escape") {
+    if (isEscapePress(event)) {
       //? Left to the escape stack: closing the panel would unmount what it opened, past that overlay's `confirmClose`.
       if (overlaid()) return;
       event.preventDefault();
@@ -544,7 +546,7 @@ const ChatPanel = ({
             ref={listRef}
           >
             <div
-              aria-busy={session.isRunning}
+              aria-busy={session.isRunning && !isAsking(session)}
               aria-live="polite"
               className="flex flex-col gap-2"
               data-akan-keyboard-ride="inset"
@@ -586,6 +588,7 @@ const ChatPanel = ({
               onFiles={(picked) => void files.add(picked)}
               onKeyDown={composer.onKeyDown}
               onRemoveFile={files.remove}
+              onRemovePending={files.removePending}
               onRemoveReference={refs.remove}
               onSend={composer.send}
               references={refs.references}

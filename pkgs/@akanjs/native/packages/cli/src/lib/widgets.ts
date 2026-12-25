@@ -153,6 +153,7 @@ export interface WidgetExtensionPlistInput {
   displayName: string;
   version: string;
   build: string;
+  languages: Record<string, PlistValue>;
   minimumOs: string;
   device: boolean;
   buildEnvironment: Record<string, string>;
@@ -162,7 +163,7 @@ export interface WidgetExtensionPlistInput {
 //? App Store Connect refuses an extension whose versions differ from the app's.
 export function widgetExtensionInfoPlist(input: WidgetExtensionPlistInput): Record<string, PlistValue> {
   return {
-    CFBundleDevelopmentRegion: "en",
+    ...input.languages,
     CFBundleExecutable: WIDGET_EXTENSION.module,
     CFBundleIdentifier: widgetExtensionId(input.appId),
     CFBundleName: WIDGET_EXTENSION.module,

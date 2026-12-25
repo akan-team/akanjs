@@ -25,6 +25,9 @@ crosses its ceiling is replaced when it is next idle — never mid-work.
 | incremental builder | `AKAN_BUILDER_MAX_RSS_MB` | `AKAN_BUILDER_MAX_RSS` | **0.35** | 2048MB (dev) |
 | RSC worker | `AKAN_RSC_WORKER_MAX_RSS_MB` | `AKAN_RSC_WORKER_MAX_RSS` | **0.55** | 768MB (dev), unbounded (production) |
 
+Several replicas that serve pages (`AKAN_REPLICA`) have an RSC worker each and divide the 0.55 among them, down
+to 256MB each. An explicit value is per worker.
+
 `AKAN_BUILDER_MAX_RSS_MB=0` leaves the builder unbounded, which is the escape hatch for an app whose
 boot build simply does not fit under the derived share.
 

@@ -81,11 +81,11 @@ export class PreviewView {
   }
 
   static isAvailable(engine: PreviewEngine = PreviewChrome.backend) {
-    return typeof (Bun as unknown as { WebView?: unknown }).WebView === "function" && PreviewChrome.isAvailable(engine);
+    return typeof (Bun as { WebView?: unknown }).WebView === "function" && PreviewChrome.isAvailable(engine);
   }
 
   static unavailableReason(engine: PreviewEngine = PreviewChrome.backend) {
-    if (typeof (Bun as unknown as { WebView?: unknown }).WebView !== "function")
+    if (typeof (Bun as { WebView?: unknown }).WebView !== "function")
       return "This Bun build has no WebView, so the page preview is off.";
     return PreviewChrome.unavailableReason(engine);
   }
@@ -198,7 +198,7 @@ export class PreviewView {
   ): Promise<PageRead> {
     await within(view.navigate(url), "loading");
     if (settleMs > 0) await Bun.sleep(settleMs);
-    if (waitFor) await PreviewView.#waitForSelector(view, url, waitFor, within);
+    if (waitFor) await PreviewView.#waitForSelector(view, waitFor, within);
     return await PreviewView.#read(view, url, within);
   }
 
@@ -222,7 +222,6 @@ export class PreviewView {
 
   static async #waitForSelector(
     view: WebViewLike,
-    url: string,
     selector: string,
     within: <T>(work: Promise<T>, what: string) => Promise<T>,
   ) {
@@ -270,7 +269,7 @@ export class PreviewView {
     engine: PreviewEngine;
     onConsole: (line: string) => void;
   }) {
-    const Ctor = (Bun as unknown as { WebView: new (options: unknown) => WebViewLike }).WebView;
+    const Ctor = (Bun as { WebView: new (options: unknown) => WebViewLike }).WebView;
     return new Ctor({
       width,
       height,

@@ -1,13 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { applyBuildEnv, BUILD_ENV_FILE } from "./buildEnv";
 
 const tempRoots: string[] = [];
 
 afterAll(() => {
-  for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
+  for (const root of tempRoots) TestFolders.removeNow(root);
 });
 
 const makeBuild = (env: Record<string, string>) => {

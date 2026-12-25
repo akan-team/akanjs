@@ -123,6 +123,25 @@ describe("WorkspaceIndexHost", () => {
     expect(errors).toEqual([page]);
   });
 
+  it("finds the files a folder's one event is about: the indexed ones, the ones on disk, and none for a skipped folder", async () => {
+    const host = hostOf();
+    const { entry } = recorderOf(root);
+    await host.fill(entry.index, await host.sourcesOf(root));
+    host.use([entry]);
+    const page = at("apps/demo/page/memo.tsx");
+    expect(host.sourcesAt(page)).toEqual([page]);
+    expect(host.sourcesAt(at("apps/demo/page"))).toEqual([page]);
+    expect(host.sourcesAt(at("apps/demo")).toSorted()).toEqual(
+      [at("apps/demo/akan.config.ts"), at("apps/demo/lib/memo/memo.signal.ts"), page].toSorted(),
+    );
+    const gone = at("apps/demo/lib/gone/gone.signal.ts");
+    host.update(gone, "text");
+    expect(host.sourcesAt(at("apps/demo/lib/gone"))).toEqual([gone]);
+    host.update(gone, undefined);
+    for (const other of ["apps/demo/lib/gone", "apps/demo/dist", "apps/demo/page/notes.md", "pkgs/tool", "apps/dem"])
+      expect(host.sourcesAt(at(other))).toEqual([]);
+  });
+
   it("holds an edit until flushed, runs one update for a burst, and drops a cancelled edit", () => {
     let text = "first";
     const host = hostOf({ readText: () => text });

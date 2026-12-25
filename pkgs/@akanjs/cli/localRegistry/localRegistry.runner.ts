@@ -27,6 +27,12 @@ export class LocalRegistryRunner extends runner("localRegistry") {
     return { host: ipv4Pattern.test(hostname) ? hostname : "127.0.0.1", port: port || "4873" };
   }
 
+  //? On Linux a mounted folder keeps its owner, and the image's own user may not write into this one's. The image runs
+  //? under any user of group 0, which it enters into its passwd file.
+  static ownerArgs(platform: NodeJS.Platform = process.platform) {
+    return platform === "linux" ? ["--user", `${process.getuid?.()}:0`] : [];
+  }
+
   static #listensEverywhere(inspectOutput: string) {
     try {
       const [container] = JSON.parse(inspectOutput) as ContainerPortBindings[];
@@ -64,6 +70,7 @@ export class LocalRegistryRunner extends runner("localRegistry") {
         "-d",
         "--name",
         containerName,
+        ...LocalRegistryRunner.ownerArgs(),
         "-p",
         `${address.host}:${address.port}:4873`,
         "-v",

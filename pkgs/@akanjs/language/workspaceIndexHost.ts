@@ -31,6 +31,8 @@ const yieldToLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export class WorkspaceIndexHost<Entry extends IndexedRoot = IndexedRoot> {
   static readonly sourceGlob = "{apps,libs}/**/*.{ts,tsx}";
+  //? A folder that is deleted, renamed or moved in may be one event for the folder and none for its files.
+  static readonly folderGlob = "{apps,libs}/**";
   static readonly excludeGlob = "**/{node_modules,dist,.*}/**";
   static readonly editDelayMs = 150;
   static readonly filesPerYield = 200;
@@ -70,7 +72,7 @@ export class WorkspaceIndexHost<Entry extends IndexedRoot = IndexedRoot> {
     return parent === dir ? null : WorkspaceIndexHost.workspaceRootOf(parent);
   }
 
-  static listSources(root: string) {
+  static listSources(root: string, dirs = systemKinds.map((kind) => path.join(root, kind))) {
     const found: string[] = [];
     const visited = new Set<string>();
     const walk = (dir: string) => {
@@ -90,12 +92,14 @@ export class WorkspaceIndexHost<Entry extends IndexedRoot = IndexedRoot> {
         else if (!isDir && /\.tsx?$/.test(entry.name)) found.push(at);
       }
     };
-    for (const kind of systemKinds) walk(path.join(root, kind));
+    for (const dir of dirs) walk(dir);
     return found;
   }
 
   readonly #options: WorkspaceIndexHostOptions;
   readonly #pendingEdits = new Map<string, ReturnType<typeof setTimeout>>();
+  //? Kept here, not asked of the index: the editor extension may run on a workspace's older `@akanjs/language`.
+  readonly #indexed = new WeakMap<IndexedSources, Set<string>>();
   #entries: Entry[] = [];
 
   constructor(options: WorkspaceIndexHostOptions) {
@@ -118,6 +122,20 @@ export class WorkspaceIndexHost<Entry extends IndexedRoot = IndexedRoot> {
     return entry && WorkspaceIndexHost.isIndexed(entry.root, fileName) ? entry : undefined;
   }
 
+  sourcesAt(target: string, entry = this.entryOf(target)) {
+    if (!entry) return [];
+    if (WorkspaceIndexHost.isIndexed(entry.root, target)) return [target];
+    const relative = WorkspaceIndexHost.relativeIn(entry.root, target);
+    if (relative === null || relative.split("/").some((name) => WorkspaceIndexHost.isSkippedDir(name))) return [];
+    const indexed = [...(this.#indexed.get(entry.index) ?? [])].filter((fileName) =>
+      fileName.startsWith(`${target}${path.sep}`),
+    );
+    const listed = isDirectory(target) ? WorkspaceIndexHost.listSources(entry.root, [target]) : [];
+    return [
+      ...new Set([...indexed, ...listed.filter((fileName) => WorkspaceIndexHost.isIndexed(entry.root, fileName))]),
+    ];
+  }
+
   async sourcesOf(root: string) {
     return (await this.#options.list(root)).filter((fileName) => WorkspaceIndexHost.isIndexed(root, fileName));
   }
@@ -131,7 +149,7 @@ export class WorkspaceIndexHost<Entry extends IndexedRoot = IndexedRoot> {
       }
       const text = this.#options.readText(fileName);
       try {
-        if (text !== undefined) index.setFile(fileName, text);
+        if (text !== undefined) this.#set(index, fileName, text);
       } catch (error) {
         failures.push(error);
       }
@@ -142,12 +160,20 @@ export class WorkspaceIndexHost<Entry extends IndexedRoot = IndexedRoot> {
   update(fileName: string, text: string | undefined, entry = this.indexedEntryOf(fileName)) {
     if (!entry) return false;
     try {
-      if (text === undefined) entry.index.removeFile(fileName);
-      else entry.index.setFile(fileName, text);
+      if (text === undefined) {
+        this.#indexed.get(entry.index)?.delete(fileName);
+        entry.index.removeFile(fileName);
+      } else this.#set(entry.index, fileName, text);
     } catch (error) {
       this.#options.onError(fileName, error);
     }
     return true;
+  }
+
+  #set(index: IndexedSources, fileName: string, text: string) {
+    const indexed = this.#indexed.get(index) ?? new Set();
+    this.#indexed.set(index, indexed.add(fileName));
+    index.setFile(fileName, text);
   }
 
   refresh(fileName: string) {

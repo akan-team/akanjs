@@ -6,7 +6,7 @@ import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
-import { createTempApp, createTempPackage, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
+import { createTempApp, createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
 import { ApplicationRunner } from "../application/application.runner";
@@ -22,7 +22,7 @@ const spies: { mockRestore: () => void }[] = [];
 
 afterEach(async () => {
   for (const spy of spies.splice(0)) spy.mockRestore();
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 //? The repository's node_modules holds `@akanjs/devkit`, which the lint config imports.
@@ -187,6 +187,29 @@ describe("VerifyPipeline", () => {
     expect(await linesOf()).toEqual([listed]);
   }, 60_000);
 
+  test("says that types went unchecked after a sync that failed, with a line for each page it refused", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    await linted(root);
+    for (const name of ["about", "team"])
+      await writeText(
+        path.join(root, `apps/demo/page/${name}.tsx`),
+        "export default function Page() {\n  return null;\n}\n",
+      );
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/page/about.tsx" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+
+    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), new ApplicationRunner()).run(scope);
+
+    const [header, ...lines] = VerifyReport.text(result).split("\n");
+    expect(header).toMatch(/sync 2 errors .* typecheck skipped · server skipped · build skipped/);
+    expect(lines[0]).toStartWith("apps/demo/page/about.tsx ");
+    expect(lines[1]).toStartWith("apps/demo/page/team.tsx ");
+    expect(lines[1]).toContain(" route-convention apps/demo/page/team.tsx has no route chain as its default export");
+  }, 60_000);
+
   test("renames a module file's #private methods and drops a legacy-class warning the app's CSS defines", async () => {
     const { root, workspace } = await createTempApp("demo");
     await linted(root);
@@ -237,6 +260,7 @@ describe("VerifyPipeline", () => {
       build: async (_app: unknown, options: unknown) => {
         builds.push(options);
         return {
+          artifactDir: root,
           routeJsWarnings: warnings,
           runtimeWarnings: [
             {
@@ -263,6 +287,28 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test("warns of a changed component's class that the app's stylesheet makes no CSS of", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/page/styles.css"), '@import "tailwindcss";\n');
+    const changed = "apps/demo/ui/Photo.tsx";
+    const source = 'export const Photo = () => <img alt="" className="aspect-1 w-full" />;\n';
+    await writeText(path.join(root, changed), source);
+    await writeText(path.join(root, "apps/demo/ui/Untouched.tsx"), source.replace("Photo", "Untouched"));
+    const applicationRunner = {
+      typecheck: async () => undefined,
+      build: async () => ({ artifactDir: path.join(root, "dist/none") }),
+    } as unknown as ApplicationRunner;
+    const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
+
+    const result = await new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner).run(scope);
+
+    expect(VerifyReport.text(result).split("\n").slice(1)).toEqual([
+      'apps/demo/ui/Photo.tsx:1:50 warning akan.style.no-css "aspect-1" reads as a Tailwind class, but apps/demo makes no CSS of it fix: correct the name, declare its token in page/styles.css, or drop it',
+    ]);
+  }, 60_000);
+
   test("names a changed signal file no build can read the names of once, whether or not a build says it too", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
@@ -278,7 +324,7 @@ describe("VerifyPipeline", () => {
     });
     const applicationRunner = {
       typecheck: async () => undefined,
-      build: async () => ({ runtimeWarnings: [warning] }),
+      build: async () => ({ artifactDir: root, runtimeWarnings: [warning] }),
     } as unknown as ApplicationRunner;
     const scope = VerifyScope.resolve([{ code: "??", file: changed }], { apps: ["demo"], libs: [], pkgs: [] });
 

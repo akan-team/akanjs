@@ -983,8 +983,8 @@ describe("ContextRunner", () => {
       workspace,
       "plan_workflow",
       {
-        workflow: "add-field",
-        inputs: { app: "demo", module: "task", field: "priority", type: "String" },
+        workflow: "add-slice",
+        inputs: { app: "demo", module: "task", slice: "inParty" },
       },
       { mode: "plan" },
     )) as { planPath: string };
@@ -1131,9 +1131,7 @@ describe("ContextRunner", () => {
     )) as { command: string; kind: string; repairActions: { command: string }[] };
 
     expect(report).toMatchObject({ command: "repair module-shape", kind: "module-shape" });
-    expect(report.repairActions.map((action) => action.command)).toContain(
-      "akan create-module post --app demo --format json",
-    );
+    expect(report.repairActions.map((action) => action.command)).toContain("akan guideline show moduleOverview");
   });
 });
 

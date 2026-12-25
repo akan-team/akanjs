@@ -190,6 +190,17 @@ export default page()
         }),
       },
       {
+        name: ["duplicateKey"],
+        desc: l.trans({
+          en: "A write repeats a value a `unique` index allows once. `data.field` names the field.",
+          ko: "`unique` 인덱스가 하나만 허용하는 값을 다시 쓰려 했습니다. `data.field`가 그 필드입니다.",
+        }),
+        does: l.trans({
+          en: "Ask for another value. Its `error` is `base.error.duplicate`, which already names the field.",
+          ko: "다른 값을 받습니다. `error`는 `base.error.duplicate`이고, 문구에 필드 이름이 들어 있습니다.",
+        }),
+      },
+      {
         name: ["invalidFilter"],
         desc: l.trans({
           en: "A list query whose filter argument is missing, has the wrong shape or too many items, or names no filter.",
@@ -280,8 +291,8 @@ export default page()
       {
         name: ["invalidInsightQuery", "insightTimeout"],
         desc: l.trans({
-          en: "An insight query that is not one statement the database accepts, or one that ran past its time limit.",
-          ko: "insight query가 database가 받는 한 개의 문장이 아니거나, 제한 시간을 넘겨 실행됐습니다.",
+          en: "An insight query the database refuses, or one stopped at its time limit. It runs beside the server on both databases.",
+          ko: "database가 insight query를 거부했거나, 제한 시간에 멈췄습니다. 두 database 모두 server 옆에서 실행합니다.",
         }),
         does: l.trans({
           en: "Send one statement without `;`, and narrow a query that times out.",

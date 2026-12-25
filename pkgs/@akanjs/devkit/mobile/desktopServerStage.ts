@@ -5,6 +5,7 @@ import type { ServerPolicy } from "akanjs/native/api";
 import { BUILD_ENV_FILE } from "akanjs/server/lifecycle/buildEnv";
 import type { AkanAppConfig, NativeEnv } from "../akanConfig";
 import { DOCKER_VARIANT_FILE_PREFIX } from "../akanConfig/dockerImage";
+import { ImageLibs } from "../akanConfig/imageLibs";
 import type { App } from "../command";
 import type { PackageJson } from "../workspace/types";
 import { DesktopBin } from "./desktopBin";
@@ -86,7 +87,7 @@ export class DesktopServerStage {
 
   //? The image's steps install into a Linux image the desktop app never runs in, so its server has none of it.
   static imageStepsNotice(
-    config: Pick<AkanAppConfig, "app" | "docker">,
+    config: { app: Pick<App, "name">; docker: AkanAppConfig["docker"] },
     carried: string[],
   ): { level: "warn" | "info"; message: string } | null {
     const steps =
@@ -195,7 +196,8 @@ export class DesktopServerStage {
         await cp(path.join(dist, name), path.join(this.dir, name), { recursive: true });
     const scanInfo = this.app.getScanInfo({ allowEmpty: true }) ?? (await this.app.scan({ write: false }));
     const carried = [...DesktopBin.select(config, scanInfo.getLibs()).keys()];
-    const notice = DesktopServerStage.imageStepsNotice(config, carried);
+    const { docker } = (await ImageLibs.of(this.app, config)).parts;
+    const notice = DesktopServerStage.imageStepsNotice({ app: this.app, docker }, carried);
     if (notice) this.app.logger[notice.level](notice.message);
     return {
       dir: this.dir,

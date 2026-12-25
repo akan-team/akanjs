@@ -105,11 +105,6 @@ export class ChildOutputReader {
     this.#onBlock(block);
   }
 
-  close() {
-    this.flush("stdout");
-    this.flush("stderr");
-  }
-
   #line(type: ChildOutputType, line: string) {
     if (type === "stdout") {
       this.#onLine(line);

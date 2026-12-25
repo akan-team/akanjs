@@ -55,6 +55,16 @@ interface Resolved {
   key: string;
 }
 
+export interface LibraryManifest {
+  name: string;
+  dependencies?: Record<string, string>;
+}
+
+interface WalkStep {
+  resolved: Resolved;
+  via: string[];
+}
+
 const failingSeverities: ReadonlySet<Severity> = new Set(["high", "critical"]);
 const severityOrder: Severity[] = ["critical", "high", "moderate", "low"];
 
@@ -69,12 +79,17 @@ export class DependencyAudit {
   ];
   // Never published on their own: PackageRunner bundles them into the akanjs and @akanjs/cli dists.
   static readonly bundledWorkspaces = ["pkgs/@akanjs/native", "pkgs/use-agentic"];
+  // Copied into apps, which install what their package.json names; outside the workspaces, so the root resolves them.
+  static readonly copiedLibraries = ["libs/shared", "libs/util"];
   readonly #lock: Lockfile;
   readonly #runtime = new Map<string, string[]>();
 
-  constructor(lockText: string, publishedWorkspaces: string[]) {
+  constructor(lockText: string, publishedWorkspaces: string[], libraries: LibraryManifest[] = []) {
     this.#lock = Bun.JSONC.parse(lockText) as Lockfile;
-    this.#walk(publishedWorkspaces);
+    this.#walk([
+      ...publishedWorkspaces.flatMap((dir) => this.#workspaceRoots(dir)),
+      ...libraries.flatMap((library) => this.#libraryRoots(library)),
+    ]);
   }
 
   get runtimePackages(): ReadonlyMap<string, string[]> {
@@ -193,22 +208,33 @@ export class DependencyAudit {
     return Bun.semver.satisfies(version, range) || (!!prerelease && Bun.semver.satisfies(core, range));
   }
 
-  #walk(publishedWorkspaces: string[]) {
-    const queue: { resolved: Resolved; via: string[] }[] = [];
+  #workspaceRoots(dir: string): WalkStep[] {
+    const workspace = this.#lock.workspaces[dir];
+    const from = workspace?.name;
+    if (!from) throw new Error(`bun.lock has no workspace ${dir}`);
+    const names = [
+      ...Object.keys(workspace.dependencies ?? {}),
+      ...Object.keys(workspace.optionalDependencies ?? {}),
+      ...Object.keys(workspace.peerDependencies ?? {}),
+    ];
+    return names.flatMap((name) => {
+      const resolved = this.#resolve(from, name);
+      return resolved ? [{ resolved, via: [from, name] }] : [];
+    });
+  }
+
+  #libraryRoots({ name: from, dependencies = {} }: LibraryManifest): WalkStep[] {
+    return Object.keys(dependencies).map((name) => {
+      const resolved = this.#resolve(from, name);
+      if (!resolved)
+        throw new Error(`bun.lock has no ${name}, which ${from} depends on; add it to the root package.json`);
+      return { resolved, via: [from, name] };
+    });
+  }
+
+  #walk(roots: WalkStep[]) {
+    const queue = [...roots];
     const seen = new Set<string>();
-    for (const dir of publishedWorkspaces) {
-      const workspace = this.#lock.workspaces[dir];
-      if (!workspace?.name) throw new Error(`bun.lock has no workspace ${dir}`);
-      const names = [
-        ...Object.keys(workspace.dependencies ?? {}),
-        ...Object.keys(workspace.optionalDependencies ?? {}),
-        ...Object.keys(workspace.peerDependencies ?? {}),
-      ];
-      for (const name of names) {
-        const resolved = this.#resolve(workspace.name, name);
-        if (resolved) queue.push({ resolved, via: [workspace.name, name] });
-      }
-    }
     while (queue.length) {
       const next = queue.shift();
       if (!next || seen.has(next.resolved.key)) continue;

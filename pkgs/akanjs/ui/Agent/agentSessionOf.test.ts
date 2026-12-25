@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
+import { DictionaryLookup } from "akanjs/dictionary";
 import { createElement } from "react";
 import {
   AgenticSurface,
@@ -185,6 +186,37 @@ describe("sessionHistoryOf", () => {
     expect(loaded).toHaveLength(50);
     expect(loaded?.[0]?.text).toBe("m10");
     history?.clear();
+  });
+
+  test("a storage too small for what the backend had kept with the messages still takes the messages", () => {
+    const messages: ChatMessage[] = [
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "Hello.", kept: "A".repeat(2_000) },
+    ];
+    const roomy = sessionHistoryOf(true, "full");
+    roomy?.save(messages);
+    expect(stored(roomy)).toEqual(messages);
+    const { sessionStorage } = window;
+    const small = {
+      length: 0,
+      getItem: (key: string) => sessionStorage.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (value.length > 1_000) throw new DOMException("full", "QuotaExceededError");
+        sessionStorage.setItem(key, value);
+      },
+    };
+    Object.defineProperty(window, "sessionStorage", { value: small, configurable: true });
+    try {
+      sessionHistoryOf(true, "full")?.save([...messages, { role: "user", text: "more" }]);
+    } finally {
+      Object.defineProperty(window, "sessionStorage", { value: sessionStorage, configurable: true });
+    }
+    expect(stored(roomy)).toEqual([
+      { role: "user", text: "hi" },
+      { role: "assistant", text: "Hello." },
+      { role: "user", text: "more" },
+    ]);
+    roomy?.clear();
   });
 
   test("attachment content is left out of storage while the name and a url stay", () => {
@@ -446,5 +478,28 @@ describe("agentSessionOf page leave", () => {
     goOn();
     await turn;
     signIn(null);
+  });
+});
+
+describe("agentSessionOf", () => {
+  test("a model that gave no answer is told of in the app's language, read when it happens", async () => {
+    let lang = "en";
+    const session = agentSessionOf({
+      l: (key) => new DictionaryLookup(lang).text(key) ?? key,
+      persist: false,
+      runner: {
+        async *run() {
+          yield { type: "done", stop: "end" };
+        },
+      },
+    });
+    await session.send("hi");
+    lang = "ko";
+    await session.send("again");
+    const told = session.messages.flatMap(({ error, errorCode }) => (error ? [[error, errorCode]] : []));
+    expect(told).toEqual([
+      ["The model gave no answer. Send a message to go on.", "noAnswer"],
+      ["모델이 답하지 않았습니다. 메시지를 보내면 이어서 진행합니다.", "noAnswer"],
+    ]);
   });
 });

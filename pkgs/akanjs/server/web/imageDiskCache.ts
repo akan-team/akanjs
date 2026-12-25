@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { FileMemo } from "./fileMemo";
 
 /** The folder optimized images are kept in, which the processes and pods of an app may share. */
 export class ImageDiskCache {
@@ -10,6 +11,7 @@ export class ImageDiskCache {
   readonly #dir: string;
   readonly #maxBytes: number;
   readonly #logger = new Logger("ImageDiskCache");
+  readonly #whole = new FileMemo<boolean>();
   #bytes: number | null = null;
   #bytesSinceListed = 0;
   #pruning: Promise<void> | null = null;
@@ -29,13 +31,22 @@ export class ImageDiskCache {
   }
 
   // A file another process pruned between the check and the read is a miss, not a failed request.
-  async read(file: string): Promise<Buffer | null> {
+  async read(file: string): Promise<{ buffer: Buffer; etag: string } | null> {
     try {
       const entry = Bun.file(file);
       if (!(await entry.exists())) return null;
-      const stored = Buffer.from(await entry.arrayBuffer());
-      const data = stored.subarray(ImageDiskCache.#digestBytes);
-      return ImageDiskCache.#seal(data).equals(stored) ? data : null;
+      let bytes: Promise<Buffer> | null = null;
+      const read = () => (bytes ??= entry.arrayBuffer().then((data) => Buffer.from(data)));
+      const isWhole = await this.#whole.of(file, async () => {
+        const stored = await read();
+        return ImageDiskCache.#seal(stored.subarray(ImageDiskCache.#digestBytes)).equals(stored);
+      });
+      if (!isWhole) return null;
+      const stored = await read();
+      return {
+        buffer: stored.subarray(ImageDiskCache.#digestBytes),
+        etag: `"${stored.toString("base64url", 0, ImageDiskCache.#digestBytes)}"`,
+      };
     } catch {
       return null;
     }

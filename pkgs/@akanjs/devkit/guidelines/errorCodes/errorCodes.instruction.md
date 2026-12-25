@@ -18,9 +18,9 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `acceptBeforeLoad`, `entryMissing`, `helpersMissing`, `moduleMissing` | 500 | `CsrDevRuntimeError` | no | yes | `server/hmr/browser/csrDevRuntimeError.ts` |
 | `alreadyApplied`, `failed`, `invalidParam`, `irreversible`, `locked`, `notApplied`, `notFound`, `planChanged`, `usage`, `verifyFailed` | 500 | `MigrationError` | no | yes | `server/migration/migrationError.ts` |
 | `alreadyExists`, `captureFailed`, `databaseMissing`, `invalidId`, `noUploadUrl`, `unsupportedDatabaseMode`, `uploadFailed` | 500 | `SnapshotCaptureError` | no | yes | `server/ops/snapshotCaptureError.ts` |
-| `alreadyInitialized`, `artifactMissing`, `buildFailed`, `circularDependency`, `clientComponentOnServer`, `compressorNotInitialized`, `consoleDisabled`, `desktopAppRequired`, `duplicateRegistration`, `envProfileUnbuilt`, `invalidArtifact`, `invalidCascade`, `invalidConfig`, `invalidIdentity`, `invalidKey`, `invalidMetric`, `invalidRoute`, `invalidRscResponse`, `invalidSignal`, `ipcRequired`, `jobStalled`, `listFailed`, `liveRoomTaken`, `missingFilterQuery`, `nonErrorThrown`, `notInitialized`, `notRegistered`, `redirectCircle`, `redisUriMissing`, `routeConflict`, `routerNotReady`, `rpcDisposed`, `rscQueueOverflow`, `rscWorkerFailed`, `rscWorkerStopped`, `secretEnvInvalid`, `secretEnvMissing`, `secretRefused`, `shutdownTimeout`, `storageNotShared`, `transferUnsupported`, `unencodableValue`, `unguardedEndpoint`, `unroutableLiveQuery` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
+| `alreadyInitialized`, `artifactMissing`, `buildFailed`, `cacheValueNotNumber`, `circularDependency`, `clientComponentOnServer`, `compressorNotInitialized`, `consoleDisabled`, `desktopAppRequired`, `duplicateRegistration`, `envProfileUnbuilt`, `invalidArtifact`, `invalidCascade`, `invalidConfig`, `invalidIdentity`, `invalidKey`, `invalidMetric`, `invalidRoute`, `invalidRscResponse`, `invalidSignal`, `ipcRequired`, `jobStalled`, `jobTimeout`, `listFailed`, `liveRoomTaken`, `missingFilterQuery`, `nonErrorThrown`, `notInitialized`, `notRegistered`, `redirectCircle`, `redisUriMissing`, `routeConflict`, `routerNotReady`, `rpcDisposed`, `rscQueueOverflow`, `rscWorkerFailed`, `rscWorkerStopped`, `secretEnvInvalid`, `secretEnvMissing`, `secretRefused`, `shutdownTimeout`, `storageNotShared`, `transferUnsupported`, `unencodableValue`, `unguardedEndpoint`, `unroutableLiveQuery` | 500 | `AkanError` | no | yes | `base/akanError.ts` |
 | `appNotStarted`, `downloadUnsupported`, `guardNotBuilt`, `hostDeclined`, `hostFailed`, `hostTimeout`, `invalidAppModule`, `invalidPath`, `invalidRouteModule`, `invalidToolCall`, `noRootElement`, `noRootLayout`, `noRootRoute`, `purchaseNotConfigured`, `redirectCircle`, `routeNotFound`, `toolFailed` | 500 | `WebkitError` | no | yes | `webkit/webkitError.ts` |
-| `appRunning`, `manifestRequired`, `noIdentity`, `noMigrateResult`, `noMigrations`, `notInMainJs`, `plaintextRefused`, `serverNotExported` | 500 | `OpsCommandError` | no | yes | `server/ops/opsCommandError.ts` |
+| `appRunning`, `manifestRequired`, `noIdentity`, `noMigrateResult`, `noMigrations`, `notInMainJs`, `plaintextRefused`, `serverNotExported`, `unsupportedDatabaseMode` | 500 | `OpsCommandError` | no | yes | `server/ops/opsCommandError.ts` |
 | `authRequired` | 401 | `McpAuthRequiredError` | no | yes | `server/mcp/McpDispatcher.ts` |
 | `badGateway` | 502 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `badRequest` | 400 | `Exception.BadRequest` | yes | no | `signal/exception.ts` |
@@ -40,6 +40,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `derivedStateWrite`, `fieldNotReady`, `invalidStateValue` | 500 | `StoreStateError` | no | yes | `store/storeStateError.ts` |
 | `directoryNotWritable` | 500 | `DirectoryNotWritableError` | no | yes | `service/predefinedAdaptor/directoryNotWritableError.ts` |
 | `documentNotFound` | 404 | `NoDocumentError` | yes | no | `document/noDocumentError.ts` |
+| `duplicateKey` | 409 | `DuplicateKeyError` | yes | yes | `service/duplicateKeyError.ts` |
 | `emptyEnum`, `notInEnum`, `notInList`, `undefinedItem` | 500 | `EnumLookupError` | no | yes | `base/enumLookupError.ts` |
 | `fileGrantRefused` | 403 | `AkanError` | no | yes | `base/akanError.ts` |
 | `filterShadowsCrud`, `handlerAlreadySet`, `notRegistered`, `nullableLastArg`, `untypedFilterArg` | 500 | `DocumentDeclarationError` | no | yes | `document/documentDeclarationError.ts` |
@@ -91,6 +92,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `renderAborted` | 499 | `AkanError` | no | yes | `base/akanError.ts` |
 | `requestFailed` | set when thrown | `RestRequestError` | no | yes | `common/restRequestError.ts` |
 | `requestFailed`, `socketClosed`, `socketInUse`, `unexpectedReply` | 500 | `LogControlError` | no | yes | `server/logging/logControlError.ts` |
+| `requestFailed` | 502 | `AkanError` | no | yes | `base/akanError.ts` |
 | `requiredArgument`, `streamNotReplayable` | 400 | `FetchClientError` | no | yes | `fetch/client/fetchClientError.ts` |
 | `routeArgInvalid` | 500 | `RouteArgError` | no | yes | `client/route/routeArgs.ts` |
 | `routeArgPending` | 500 | `RouteArgPending` | no | yes | `client/route/routeArgs.ts` |

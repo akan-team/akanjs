@@ -1,7 +1,7 @@
 import { tryParseRouteModuleKey } from "akanjs/common";
-import ts from "typescript";
 import type { PageEntry } from "../artifact/implicitRootLayout";
 import { type RouteChainStage, RouteSourceValidator } from "../routeAnalysis/routeSourceValidator";
+import { getModifiers, parseSource, ts } from "../util/typescript";
 
 type LiteralValue = string | number | boolean | LiteralObject;
 interface LiteralObject {
@@ -36,7 +36,7 @@ export class CsrRouteDeclarationReader {
   }
 
   static read(source: string, filePath: string, kind: "page" | "layout"): CsrRouteDeclaration | null {
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(filePath, source, ts.ScriptKind.TSX);
     if (!CsrRouteDeclarationReader.#exportsDefaultAlone(sourceFile)) return null;
     const chain = RouteSourceValidator.inlineChainOf(sourceFile);
     if (!chain || chain.kind !== kind || !CsrRouteDeclarationReader.#imports(sourceFile, kind)) return null;
@@ -76,7 +76,7 @@ export class CsrRouteDeclarationReader {
         if (statement.isTypeOnly) return true;
         return !!clause && ts.isNamedExports(clause) && clause.elements.every((element) => element.isTypeOnly);
       }
-      const modifiers = ts.canHaveModifiers(statement) ? ts.getModifiers(statement) : undefined;
+      const modifiers = ts.canHaveModifiers(statement) ? getModifiers(statement) : undefined;
       return !modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
     });
   }

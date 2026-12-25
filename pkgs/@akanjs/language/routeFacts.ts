@@ -1,7 +1,6 @@
 import { normalizeRoutePattern, tryParseRouteModuleKey } from "akanjs/common/routeConvention.ts";
-import type * as TS from "typescript";
-import type { Ts } from "./ast";
 import type { AkanFactReader, AkanSpan, Extent, ImportFact } from "./moduleFacts";
+import { forEachChild, getModifiers, type TS, type Ts } from "./typescript";
 
 export interface RouteGuardCall {
   name: string;
@@ -89,7 +88,7 @@ export class RouteFactReader {
         (statement) =>
           ts.isExportAssignment(statement) ||
           (ts.canHaveModifiers(statement) &&
-            !!ts.getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)),
+            !!getModifiers(ts, statement)?.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)),
       ) ?? null
     );
   }
@@ -165,7 +164,7 @@ export class RouteFactReader {
     const visit = (node: TS.Node, outer: ReadonlySet<string>): void => {
       const shadowed = this.#scopeOf(node, outer);
       if (ts.isCallExpression(node) && callOf(node.expression, shadowed)) return;
-      ts.forEachChild(node, (child) => visit(child, shadowed));
+      forEachChild(ts, node, (child) => visit(child, shadowed));
     };
     if (ts.isIdentifier(stage)) callOf(stage, new Set());
     else visit(stage, new Set());
@@ -189,12 +188,12 @@ export class RouteFactReader {
       if (ts.isFunctionLike(child) || ts.isClassLike(child)) return;
       if (ts.isVariableDeclarationList(child) && !(child.flags & ts.NodeFlags.BlockScoped))
         for (const declaration of child.declarations) bind(declaration.name);
-      ts.forEachChild(child, hoist);
+      forEachChild(ts, child, hoist);
     };
     if (ts.isFunctionLike(node)) {
       for (const parameter of node.parameters) bind(parameter.name);
       if (ts.isFunctionExpression(node) && node.name) names.push(node.name.text);
-      if ("body" in node && node.body) ts.forEachChild(node.body, hoist);
+      if ("body" in node && node.body) forEachChild(ts, node.body, hoist);
     } else if (ts.isClassExpression(node) && node.name) names.push(node.name.text);
     else if (ts.isBlock(node)) node.statements.forEach(declare);
     else if (ts.isCaseBlock(node)) for (const clause of node.clauses) clause.statements.forEach(declare);

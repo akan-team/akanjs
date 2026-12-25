@@ -1,10 +1,8 @@
-import type ts from "typescript";
-
-export type TypeScript = typeof ts;
+export type TypeScript = typeof import("./typescript");
 
 let typescriptLoad: Promise<TypeScript> | undefined;
 
 export const loadTypescript = (): Promise<TypeScript> => {
-  typescriptLoad ??= import("typescript").then((mod) => (mod.default ?? mod) as TypeScript);
+  typescriptLoad ??= import("./typescript");
   return typescriptLoad;
 };

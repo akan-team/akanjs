@@ -1,12 +1,13 @@
-import { beforeAll, describe, expect, it, setSystemTime } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { RevokedSessions } from "@libs/shared/srvkit";
+import { RevokedSessions, type SerAccount } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
-import { OAuthPkce } from "akanjs/server";
-import { getOrSetupSignalTestFetch } from "akanjs/test";
+import { OAuthClientIdMetadata, OAuthPkce } from "akanjs/server";
+import { getLiveService, getOrSetupSignalTestFetch } from "akanjs/test";
 
+import type * as srv from "../srv";
 import type { fetch as sharedFetch } from "../useServer";
 import { OauthService } from "./oauth.service";
 
@@ -116,11 +117,11 @@ describe("Oauth Signal", () => {
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(fields).toString(),
     });
-  const grant = async (asClient = clientId, jwt = owner.accessToken.jwt) =>
+  const grant = async (asClient = clientId, jwt = owner.accessToken.jwt, params: Record<string, string> = {}) =>
     await json<TokenResponse>(
       await token({
         grant_type: "authorization_code",
-        code: await approvedCode(asClient, jwt),
+        code: await approvedCode(asClient, jwt, params),
         code_verifier: verifier,
         redirect_uri: redirectUri,
         client_id: asClient,
@@ -389,6 +390,29 @@ describe("Oauth Signal", () => {
     }
   });
 
+  it("refreshes a connected app for the resource the server has now, and one on another resource for its own", async () => {
+    const { oauthOption } = await liveOauthService();
+    const before = { resource: oauthOption.resource, extraResourcePaths: oauthOption.extraResourcePaths };
+    const extra = `${base}/files/mcp`;
+    const refreshed = async ({ refresh_token }: TokenResponse, named: Record<string, string> = {}) =>
+      await token({ grant_type: "refresh_token", refresh_token, client_id: clientId, ...named });
+    try {
+      oauthOption.extraResourcePaths = ["/files/mcp"];
+      const main = await grant();
+      const onExtra = await grant(clientId, owner.accessToken.jwt, { resource: extra });
+      expect([main, onExtra].map(({ access_token }) => decode(access_token).aud)).toEqual([resource, extra]);
+
+      Object.assign(oauthOption, { resource: `${base}/tools/mcp`, extraResourcePaths: [] });
+      const moved = await json<TokenResponse>(await refreshed(main, { resource: `${base}/tools/mcp` }));
+      expect(decode(moved.access_token).aud).toBe(`${base}/tools/mcp`);
+      const kept = await json<TokenResponse>(await refreshed(onExtra));
+      expect(decode(kept.access_token).aud).toBe(extra);
+      expect((await json(await refreshed(kept, { resource: `${base}/tools/mcp` }))).error).toBe("invalid_target");
+    } finally {
+      Object.assign(oauthOption, before);
+    }
+  });
+
   it("refuses a refresh token presented by another client, and an unknown client outright", async () => {
     const fresh = await json<TokenResponse>(
       await token({
@@ -412,6 +436,281 @@ describe("Oauth Signal", () => {
     const unknown = await token({ grant_type: "refresh_token", refresh_token: "r", client_id: "dcr_nobody" });
     expect(unknown.status).toBe(401);
     expect((await json(unknown)).error).toBe("invalid_client");
+  });
+
+  it("answers 503 while the account cannot be read, and the same refresh token or code works once it can", async () => {
+    const fresh = await grant();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const code = await approvedCode();
+    const requests: Record<string, string>[] = [
+      { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId },
+      {
+        grant_type: "authorization_code",
+        code,
+        code_verifier: verifier,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+      },
+    ];
+    const reads = spyOn(userModel.User, "pickById").mockImplementation(async () => {
+      throw new Error("Connection terminated unexpectedly");
+    });
+    try {
+      for (const request of requests) {
+        const away = await token(request);
+        expect([away.status, (await json(away)).error]).toEqual([503, "temporarily_unavailable"]);
+        expect(Number(away.headers.get("retry-after"))).toBeGreaterThan(0);
+      }
+    } finally {
+      reads.mockRestore();
+    }
+    setSystemTime(dayjs().add(40, "second").toDate());
+    try {
+      for (const request of requests) expect((await token(request)).status).toBe(200);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it("answers 503 while the token's session cannot be rotated, and tells no client to drop its tokens", async () => {
+    const fresh = await grant();
+    const { userModel } = getLiveService<srv.UserService>("user");
+    const writes = spyOn(userModel.userCache, "set").mockImplementation(async () => {
+      throw new Error("Connection is closed");
+    });
+    const request = { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId };
+    try {
+      expect((await token(request)).status).toBe(503);
+    } finally {
+      writes.mockRestore();
+    }
+    expect((await token(request)).status).toBe(200);
+  });
+
+  it("answers a member who left or was restricted with invalid_grant", async () => {
+    const leaving = await userSpec.getUserAgentWithPassword();
+    const fresh = await grant(clientId, leaving.accessToken.jwt);
+    const code = await approvedCode(clientId, leaving.accessToken.jwt);
+    const { userModel } = getLiveService<srv.UserService>("user");
+    await userModel.User.updateById(leaving.user.id, { status: "restricted" });
+    const request = { grant_type: "refresh_token", refresh_token: fresh.refresh_token, client_id: clientId };
+    const refused = await token(request);
+    expect([refused.status, (await json(refused)).error]).toEqual([400, "invalid_grant"]);
+    await userModel.User.removeById(leaving.user.id);
+    expect((await json(await token(request))).error).toBe("invalid_grant");
+    const exchanged = await token({
+      grant_type: "authorization_code",
+      code,
+      code_verifier: verifier,
+      redirect_uri: redirectUri,
+      client_id: clientId,
+    });
+    expect((await json(exchanged)).error).toBe("invalid_grant");
+  });
+
+  it("keeps a registration for as long as its tokens are refreshed, and drops one nobody uses after ninety days", async () => {
+    const used = (await json(await register({ redirect_uris: [redirectUri] }))).client_id;
+    const unused = (await json(await register({ redirect_uris: [redirectUri] }))).client_id;
+    const start = dayjs();
+    let live = (await grant(used)).refresh_token;
+    try {
+      for (let day = 15; day <= 180; day += 15) {
+        setSystemTime(start.add(day, "day").toDate());
+        const refreshed = await token({ grant_type: "refresh_token", refresh_token: live, client_id: used });
+        expect([day, refreshed.status]).toEqual([day, 200]);
+        live = (await json<TokenResponse>(refreshed)).refresh_token;
+      }
+      const forgotten = await token({ grant_type: "refresh_token", refresh_token: "r", client_id: unused });
+      expect([forgotten.status, (await json(forgotten)).error]).toEqual([401, "invalid_client"]);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  describe("a client known by its metadata document", () => {
+    const documentUrl = "https://claude.example.com/oauth/client-metadata";
+    const described = {
+      client_id: documentUrl,
+      client_name: "Hosted",
+      redirect_uris: [redirectUri],
+      grant_types: ["authorization_code", "refresh_token"],
+      token_endpoint_auth_method: "none",
+    };
+    const served = (body: object) => () => Response.json(body, { headers: { "cache-control": "max-age=300" } });
+    const host = { answer: served(described) as () => Response, asked: 0 };
+    const start = dayjs();
+    const refreshing = async (refreshToken: string) =>
+      await token({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: documentUrl });
+    const { read } = OAuthClientIdMetadata;
+    let live: TokenResponse;
+
+    const later = (amount: number, unit: "minute" | "day") => {
+      setSystemTime(dayjs().add(amount, unit).toDate());
+    };
+
+    beforeAll(() => {
+      OAuthClientIdMetadata.read = async (id, options) =>
+        await read.call(OAuthClientIdMetadata, id, {
+          ...options,
+          resolve: async () => [{ address: "93.184.216.34" }],
+          fetchImpl: async () => {
+            host.asked += 1;
+            return host.answer();
+          },
+        });
+    });
+    beforeEach(async () => {
+      setSystemTime(start.toDate());
+      host.answer = served(described);
+      const service = await liveOauthService();
+      for (const map of [service.clients, service.documentCopies, service.documentFailures])
+        await map.delete(documentUrl);
+      live = await grant(documentUrl);
+      host.asked = 0;
+    });
+    afterAll(() => {
+      OAuthClientIdMetadata.read = read;
+      setSystemTime();
+    });
+
+    it("keeps its people connected while the document cannot be read, asking for it twice a minute at most", async () => {
+      for (const answer of [
+        () => new Response("upstream error", { status: 503 }),
+        () => {
+          throw new Error("ECONNREFUSED");
+        },
+      ]) {
+        later(6, "minute");
+        host.answer = answer;
+        host.asked = 0;
+        for (let nth = 0; nth < 3; nth += 1) {
+          const refreshed = await refreshing(live.refresh_token);
+          expect(refreshed.status).toBe(200);
+          live = await json<TokenResponse>(refreshed);
+        }
+        expect(host.asked).toBe(1);
+        later(1, "minute");
+        const together = await Promise.all([1, 2, 3].map(async () => await refreshing(live.refresh_token)));
+        expect(together.map(({ status }) => status)).toEqual([200, 200, 200]);
+        expect(host.asked).toBe(2);
+        live = await json<TokenResponse>(together[0] as Response);
+      }
+      expect((await revoke({ token: live.refresh_token, client_id: documentUrl })).status).toBe(200);
+      expect((await json(await refreshing(live.refresh_token))).error).toBe("invalid_grant");
+    });
+
+    it("starts no new sign-in from the copy, and says to try again", async () => {
+      later(6, "minute");
+      host.answer = () => new Response("upstream error", { status: 503 });
+      const asked = await authorize(owner.accessToken.jwt, { client_id: documentUrl });
+      expect([asked.status, asked.headers.get("location")]).toEqual([503, null]);
+      expect(await asked.text()).toContain("Try again in a minute");
+    });
+
+    it("answers 503 to a client it holds no copy of, and keeps a copy for as long as a refresh token lives", async () => {
+      const service = await liveOauthService();
+      await service.documentCopies.delete(documentUrl);
+      later(6, "minute");
+      host.answer = () => new Response("upstream error", { status: 503 });
+      const away = await refreshing(live.refresh_token);
+      expect([away.status, (await json(away)).error, away.headers.get("retry-after")]).toEqual([
+        503,
+        "temporarily_unavailable",
+        "30",
+      ]);
+      later(1, "minute");
+      host.answer = served(described);
+      expect((await refreshing(live.refresh_token)).status).toBe(200);
+      expect(await service.documentCopies.get(documentUrl)).toBeDefined();
+      later(service.securityService.refreshTokenDays, "day");
+      expect(await service.documentCopies.get(documentUrl)).toBeUndefined();
+    });
+
+    it("takes from a client at once what its document no longer gives, and no later outage brings it back", async () => {
+      const service = await liveOauthService();
+      const moved = ["http://localhost:51234/moved"];
+      later(6, "minute");
+      host.answer = served({ ...described, redirect_uris: moved });
+      const former = await authorize(owner.accessToken.jwt, { client_id: documentUrl });
+      expect([former.status, former.headers.get("location")]).toEqual([400, null]);
+      expect((await service.documentCopies.get(documentUrl))?.redirectUris).toEqual(moved);
+
+      later(6, "minute");
+      host.answer = () => new Response("gone", { status: 404 });
+      const refused = await refreshing(live.refresh_token);
+      expect([refused.status, (await json(refused)).error]).toEqual([401, "invalid_client"]);
+      host.answer = () => new Response("upstream error", { status: 503 });
+      expect((await refreshing(live.refresh_token)).status).toBe(503);
+    });
+
+    it("gets a refresh token unless its document names grants that leave it out", async () => {
+      for (const [grant_types, isGiven] of [
+        [undefined, true],
+        [["authorization_code"], false],
+      ] as const) {
+        later(6, "minute");
+        host.answer = served({ ...described, grant_types });
+        expect(typeof (await grant(documentUrl)).refresh_token).toBe(isGiven ? "string" : "undefined");
+      }
+    });
+
+    it("is named in the account's list of apps after its document's own lifetime", async () => {
+      later(6, "minute");
+      const listed = (await connections(owner.accessToken.jwt)).filter((app) => app.clientId === documentUrl);
+      expect(listed.map((app) => app.clientName)).toContain("Hosted");
+    });
+  });
+
+  it("hands a refresh token to a client that names no grants, and to one an earlier version kept as naming only the code", async () => {
+    const registered = await json<{ client_id: string; grant_types: string[] }>(
+      await register({ redirect_uris: [redirectUri] }),
+    );
+    expect(registered.grant_types).toEqual(["authorization_code", "refresh_token"]);
+    const refreshed = async () => {
+      const { refresh_token } = await grant(registered.client_id);
+      return (await token({ grant_type: "refresh_token", refresh_token, client_id: registered.client_id })).status;
+    };
+    expect(await refreshed()).toBe(200);
+
+    const { clients } = await liveOauthService();
+    const kept = await clients.get(registered.client_id);
+    if (!kept) throw new Error("the registration is missing");
+    await clients.set(
+      registered.client_id,
+      Object.assign(kept, { grantTypes: ["authorization_code"], grantsKnown: false }),
+    );
+    expect(await refreshed()).toBe(200);
+  });
+
+  it("hands no refresh token to a client whose grants leave it out, whose connection ends with its token", async () => {
+    const plain = await json<{ client_id: string; grant_types: string[] }>(
+      await register({ redirect_uris: [redirectUri], client_name: "Plain", grant_types: ["authorization_code"] }),
+    );
+    expect(plain.grant_types).toEqual(["authorization_code"]);
+    const granted = await grant(plain.client_id);
+    expect(granted.refresh_token).toBeUndefined();
+    const { sid } = decode(granted.access_token);
+    const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    expect((await mcp(list, granted.access_token)).status).toBe(200);
+    const sessionIds = async () => (await connections(owner.accessToken.jwt)).map(({ sessionId }) => sessionId);
+    expect(await sessionIds()).toContain(sid);
+    setSystemTime(
+      dayjs()
+        .add(granted.expires_in - 60, "second")
+        .toDate(),
+    );
+    try {
+      expect(await sessionIds()).toContain(sid);
+      setSystemTime(dayjs().add(2, "minute").toDate());
+      const signedIn = { self: { id: owner.user.id } } as unknown as SerAccount;
+      const later = await (await liveOauthService()).listConnections(signedIn);
+      expect(later.map(({ sessionId }) => sessionId)).not.toContain(sid);
+    } finally {
+      setSystemTime();
+    }
+    const second = await grant(plain.client_id);
+    expect((await revoke({ token: second.access_token, client_id: plain.client_id })).status).toBe(200);
+    expect((await mcp(list, second.access_token)).status).toBe(401);
   });
 
   it("answers its refresh token at refreshJwt as an unknown one, and the client keeps refreshing with it", async () => {

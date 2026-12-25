@@ -1,10 +1,11 @@
 import "react-dom/server.browser";
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AkanError } from "akanjs/base";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { RouteClientCache } from "../artifact";
 import { outletClientManifest, outletSsrModuleMap } from "../browser/rscOutletManifest.fixture";
 import type { BaseBuildArtifact } from "../buildArtifact";
@@ -42,10 +43,12 @@ const workerEnv: Record<string, string> = {
 };
 const savedEnv = Object.fromEntries(Object.keys(workerEnv).map((key) => [key, process.env[key]]));
 
+const isDrawing = (name: string) => fs.existsSync(path.join(dir, `${name}.drawing`));
+const endWorkerOf = (name: string) => fs.writeFileSync(path.join(dir, `${name}.end`), "");
 const drawn = (name: string) => (fs.existsSync(path.join(dir, name)) ? fs.statSync(path.join(dir, name)).size : 0);
 
 /** What of the body arrived, whether it ended or was cut. */
-const sentOf = async (response: Response) => {
+const sentOf = async (response: Response, onPart?: (text: string) => void) => {
   const reader = response.body?.getReader();
   const decoder = new TextDecoder();
   let text = "";
@@ -53,6 +56,7 @@ const sentOf = async (response: Response) => {
     const chunk = await reader?.read().catch(() => undefined);
     if (!chunk || chunk.done) return text;
     text += decoder.decode(chunk.value, { stream: true });
+    onPart?.(text);
   }
 };
 
@@ -61,10 +65,10 @@ describe("a page whose worker ends while it draws", () => {
   let documents: WebDocumentRoute;
   let navigations: Record<string, (req: Request) => Promise<Response>>;
 
-  const open = async (pathname: string, init?: RequestInit) => {
+  const open = async (pathname: string, init?: RequestInit, onPart?: (text: string) => void) => {
     const request = new Request(`http://localhost${pathname}`, init);
     const response = await documents.render(request, new URL(request.url));
-    return { status: response.status, text: await sentOf(response) };
+    return { status: response.status, text: await sentOf(response, onPart) };
   };
   const navigate = async (pathname: string) => {
     const request = new Request(`http://localhost/__rsc?url=${encodeURIComponent(pathname)}`);
@@ -72,6 +76,13 @@ describe("a page whose worker ends while it draws", () => {
     return { status: response.status, text: await sentOf(response) };
   };
   const again = (name: string) => fs.rmSync(path.join(dir, name), { force: true });
+  const spawned: Bun.Subprocess[] = [];
+  const { spawn } = Bun;
+  const spawns = spyOn(Bun, "spawn").mockImplementation(((...args: Parameters<typeof spawn>) => {
+    const proc = spawn(...args);
+    spawned.push(proc);
+    return proc;
+  }) as typeof spawn);
 
   beforeAll(async () => {
     Object.assign(process.env, workerEnv);
@@ -98,7 +109,8 @@ describe("a page whose worker ends while it draws", () => {
 
   afterAll(() => {
     rsc.kill();
-    fs.rmSync(dir, { recursive: true, force: true });
+    spawns.mockRestore();
+    TestFolders.removeNow(dir);
     for (const [key, value] of Object.entries(savedEnv)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
@@ -115,6 +127,30 @@ describe("a page whose worker ends while it draws", () => {
     expect(moved.text).toContain("whole page");
     expect(drawn("unsent-move")).toBe(2);
   });
+
+  //? Stopped, the worker cannot exit, so its exit is heard of only once the page has met the closed channel.
+  test.skipIf(process.platform === "win32")(
+    "is drawn by the next worker when it is asked for between the end of the channel and the exit",
+    async () => {
+      const ending = spawned.at(-1);
+      ending?.kill("SIGSTOP");
+      ending?.disconnect();
+      try {
+        const loading = open("/en/plain");
+        const moving = navigate("/en/plain");
+        const answered = Promise.race([loading, moving]);
+        while (rsc.status === "ready" && Bun.peek.status(answered) === "pending") await Bun.sleep(1);
+        ending?.kill("SIGCONT");
+        for (const { status, text } of await Promise.all([loading, moving])) {
+          expect(status).toBe(200);
+          expect(text).toContain("whole page");
+        }
+      } finally {
+        ending?.kill("SIGCONT");
+      }
+      expect(spawned.at(-1)).not.toBe(ending);
+    },
+  );
 
   test("is drawn again for a load whose shell was not ready", async () => {
     const loaded = await open("/en/shell");
@@ -137,7 +173,9 @@ describe("a page whose worker ends while it draws", () => {
   });
 
   test("is not drawn again once a part of it was sent", async () => {
-    const { status, text } = await open("/en/streamed");
+    const { status, text } = await open("/en/streamed", undefined, (sent) => {
+      if (sent.includes("page loading")) endWorkerOf("streamed");
+    });
     expect(status).toBe(200);
     expect(text).toContain("page loading");
     expect(drawn("streamed")).toBe(1);
@@ -146,13 +184,17 @@ describe("a page whose worker ends while it draws", () => {
   test("is not drawn again for a caller who has left, or for a request that is not a read", async () => {
     expect((await open("/en/unsent-post", { method: "POST" })).status).toBe(500);
     expect(drawn("unsent-post")).toBe(1);
-    again("shell");
     const left = new AbortController();
-    const leaving = open("/en/shell", { signal: left.signal });
-    await Bun.sleep(30);
+    const leaving = open("/en/left", { signal: left.signal });
+    while (!isDrawing("left")) await Bun.sleep(5);
     left.abort();
     expect((await leaving).status).toBe(499);
-    await Bun.sleep(300);
-    expect(drawn("shell")).toBeLessThan(2);
+    const restarts = () => rsc.getMetrics().rscWorkerRestartCount;
+    const before = restarts();
+    endWorkerOf("left");
+    while (restarts() === before) await Bun.sleep(5);
+    //? A page drawn again goes to the next worker ahead of one asked for later.
+    expect((await open("/en/unsent")).status).toBe(200);
+    expect(drawn("left")).toBe(1);
   });
 });

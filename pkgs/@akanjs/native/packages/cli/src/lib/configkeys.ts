@@ -6,7 +6,7 @@
 type Shape = true | { readonly [key: string]: Shape };
 
 const KNOWN: Shape = {
-  app: { id: true, name: true, fileName: true, version: true, build: true },
+  app: { id: true, name: true, fileName: true, version: true, build: true, locales: true },
   web: { dir: true, build: true, base: true, devEntry: true },
   plugins: true,
   capabilities: {

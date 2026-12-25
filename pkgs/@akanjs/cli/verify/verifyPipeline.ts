@@ -14,12 +14,14 @@ import type { RouteRuntimeWarning } from "@akanjs/devkit/transforms/routeRuntime
 import { ProjectTypecheck } from "@akanjs/devkit/typecheck/projectTypecheck";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { type AddedComment, VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { VerifyDeadClasses } from "@akanjs/devkit/verify/verifyDeadClasses";
 import { type VerifyDiagnostic, VerifyDiagnostics, type VerifyStepName } from "@akanjs/devkit/verify/verifyDiagnostics";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
+import { VerifyPagesLoad } from "./verifyPagesLoad";
 import type { VerifyResult, VerifyStepResult } from "./verifyReport";
 import { VerifyScope, type VerifyTarget } from "./verifyScope";
 import { VerifyServerStart } from "./verifyServerStart";
@@ -87,6 +89,7 @@ export class VerifyPipeline {
         ? null
         : this.#each("typecheck", scope.targets, (target) => this.#typecheck(target), VerifyPipeline.#concurrency),
     ]);
+    if (!lintOnly && !synced) this.#skip("typecheck");
     if (!lintOnly)
       this.#diagnostics.push(
         ...(await VerifyCommentLedger.settle(
@@ -105,7 +108,7 @@ export class VerifyPipeline {
     }
     const apps = edited.filter((target) => target.type === "app");
     if (!lintOnly && build && apps.length) {
-      if (this.#clean) await this.#each("build", apps, (target) => this.#build(target));
+      if (this.#clean) await this.#each("build", apps, (target) => this.#build(target, scope));
       else this.#skip("build");
     }
     if (!lintOnly && scope.touchesTsx) await this.#each("ssr", [null], () => this.#ssr(scope));
@@ -136,7 +139,7 @@ export class VerifyPipeline {
       while (next < items.length) {
         const idx = next++;
         outcomes[idx] = await step(items[idx] as T).catch((error: unknown): StepOutcome => ({
-          diagnostics: [VerifyDiagnostics.fromMessage(name, ApplicationBuildReporter.formatError(error, this.#root))],
+          diagnostics: VerifyDiagnostics.fromMessages(name, ApplicationBuildReporter.formatError(error, this.#root)),
         }));
       }
     };
@@ -280,21 +283,33 @@ export class VerifyPipeline {
     return { diagnostics: await VerifyServerStart.check(AppExecutor.from(this.#workspace, target.name)) };
   }
 
-  async #build(target: VerifyTarget): Promise<StepOutcome> {
-    const { routeJsWarnings = [], runtimeWarnings = [] } = await this.#applicationRunner.build(
-      AppExecutor.from(this.#workspace, target.name),
-      { verify: true },
-    );
+  async #build(target: VerifyTarget, scope: VerifyScope): Promise<StepOutcome> {
+    const app = AppExecutor.from(this.#workspace, target.name);
+    const {
+      routeJsWarnings = [],
+      runtimeWarnings = [],
+      artifactDir,
+    } = await this.#applicationRunner.build(app, {
+      verify: true,
+    });
+    const libs = app.getScanInfo({ allowEmpty: true })?.getLibs() ?? [];
+    const dirs = [target.dir, ...libs.map((lib) => `libs/${lib}`)];
+    //? None of its own files changed: the whole app is asked for.
+    const files = target.files.length
+      ? [...scope.changedFiles].filter((file) => dirs.some((dir) => file.startsWith(`${dir}/`)))
+      : [];
     const isSaid = ({ file, line }: RouteRuntimeWarning) =>
       this.#diagnostics.some(
         (said) => said.code === VerifyDiagnostics.wholeRuntime && said.file === file && said.line === line,
       );
     return {
       diagnostics: [
+        ...(await VerifyPagesLoad.check(app, artifactDir)),
         ...routeJsWarnings.map((warning) => VerifyDiagnostics.fromRouteJsBudget(warning)),
         ...runtimeWarnings
           .filter((warning) => !isSaid(warning))
           .map((warning) => VerifyDiagnostics.fromRouteRuntime(warning)),
+        ...(await VerifyDeadClasses.found(app, files)),
       ],
     };
   }

@@ -27,11 +27,9 @@ const renderContent = async (path: string, clientPath: string = dict.clientPath)
 
 describe("crud page scaffolds", () => {
   for (const { name, path } of templates) {
-    test(`${name}: a render callback that awaits is declared async`, async () => {
+    test(`${name}: parses, so a render callback that awaits is declared async`, async () => {
       const content = await renderContent(path);
-      if (content.includes("await ")) {
-        expect(content).toContain(".render(async (");
-      }
+      expect(() => new Bun.Transpiler({ loader: "tsx" }).transformSync(content)).not.toThrow();
     });
 
     test(`${name}: app client imports use the @apps/* alias`, async () => {

@@ -262,8 +262,8 @@ export default page()
           {
             name: l.trans({ en: "existing file", ko: "기존 파일" }),
             desc: l.trans({
-              en: "A file already at the path is overwritten with the scaffold, so commit first.",
-              ko: "같은 경로에 파일이 있으면 스캐폴드로 덮어쓰므로, 실행 전에 커밋해 둡니다.",
+              en: "Refused when a page it writes is already there; edit that page, or pick another folder.",
+              ko: "만들 페이지가 이미 있으면 거절합니다. 그 페이지를 고치거나 다른 폴더를 고릅니다.",
             }),
           },
         ],

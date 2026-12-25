@@ -26,6 +26,10 @@ export const dictionary = serviceDictionary(["en", "ko"])
     uploadFilesClick: ["Choose files", "파일 선택"],
     uploadFilesDrop: ["or drop them here", "끌어다 놓아도 됩니다"],
     uploadTypeNotAllowed: ["This file type is not allowed", "허용되지 않는 파일 형식입니다."],
+    photoPickFailed: [
+      "The photo could not be brought in. Please try again.",
+      "사진을 가져오지 못했습니다. 다시 시도해 주세요.",
+    ],
     uploadFileName: ["File Name", "파일 이름"],
     uploadFileSize: ["Size", "크기"],
     uploadFileStatus: ["Status", "상태"],
@@ -38,6 +42,48 @@ export const dictionary = serviceDictionary(["en", "ko"])
     signatureUpload: ["Upload", "업로드"],
     signatureClear: ["Clear", "지우기"],
     signatureImageUnreadable: ["This image could not be read", "이미지를 읽을 수 없습니다."],
+    mailLinkHint: [
+      "If the button does not open, paste this address into your browser.",
+      "버튼이 열리지 않으면 아래 주소를 브라우저에 붙여 넣으세요.",
+    ],
+    codeMailSubject: ["[{brand}] Your verification code {code}", "[{brand}] 인증번호 {code}"],
+    codeMailTitle: ["Your verification code", "이메일 인증번호"],
+    codeMailBody: [
+      "Use this code to confirm this email address on {brand}.",
+      "{brand}에서 이 이메일 주소를 확인하기 위한 인증번호입니다. 인증번호를 묻는 화면에 아래 숫자를 입력하세요.",
+    ],
+    codeMailExpiry: [
+      "The code expires in 10 minutes. Do not share it with anyone.",
+      "인증번호는 10분 뒤 만료됩니다. 누구에게도 알려 주지 마세요.",
+    ],
+    codeMailIgnore: [
+      "If you did not ask for it, ignore this mail. Nothing changes on any account.",
+      "직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다. 어떤 계정에도 변화가 생기지 않습니다.",
+    ],
+    codeMailFooter: [
+      "{brand} sent this mail because this address was entered there.",
+      "{brand}에 이 이메일 주소가 입력되어 자동으로 보낸 메일입니다.",
+    ],
+    resetMailSubject: ["[{brand}] Your temporary password", "[{brand}] 임시 비밀번호 안내"],
+    resetMailTitle: ["Your temporary password", "임시 비밀번호"],
+    resetMailBody: [
+      "A password reset was asked for your {brand} account. Sign in once with the password below.",
+      "{brand} 계정의 비밀번호 재설정 요청이 있어 임시 비밀번호를 보냅니다. 아래 비밀번호로 한 번 로그인할 수 있습니다.",
+    ],
+    resetMailAccount: ["Account", "계정"],
+    resetMailButton: ["Sign in to {brand}", "{brand} 로그인"],
+    resetMailExpiry: [
+      "The password works once and expires in 30 minutes. Change your password right after you sign in.",
+      "임시 비밀번호는 한 번만 쓸 수 있고 30분 뒤 만료됩니다. 로그인한 뒤 바로 비밀번호를 바꿔 주세요.",
+    ],
+    resetMailIgnore: [
+      "If you did not ask for it, ignore this mail. Your current password keeps working.",
+      "직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다. 지금 쓰는 비밀번호는 그대로 쓸 수 있습니다.",
+    ],
+    resetMailFooter: [
+      "{brand} sent this mail because a password reset was asked for this address.",
+      "{brand}에서 이 주소로 비밀번호 재설정을 요청해 자동으로 보낸 메일입니다.",
+    ],
   })
   .error({
     jwtSecretRequired: [
@@ -54,6 +100,14 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "An e-mail address holds at most 64 characters before the @ and 254 in all",
       "이메일 주소는 @ 앞 64자, 전체 254자까지 쓸 수 있습니다.",
     ],
+    textNotSent: [
+      "The text message could not be sent. Try again later",
+      "문자를 보내지 못했습니다. 잠시 후 다시 시도하면 됩니다.",
+    ],
+    textUnanswered: [
+      "The text service did not answer, so the text may or may not be on its way. If none arrives, ask for a new one",
+      "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
+    ],
     tooManyRecipients: ["A mail goes to at most {max} addresses", "메일은 {max}곳까지 보낼 수 있습니다."],
     untrustedUrlRejected: ["This URL cannot be fetched: {reason}", "이 주소는 가져올 수 없습니다: {reason}"],
     untrustedFetchFailed: ["The download failed with status {status}", "상태 {status}로 다운로드에 실패했습니다."],
@@ -63,6 +117,15 @@ export const dictionary = serviceDictionary(["en", "ko"])
     streamStalled: [
       "Stream stalled for {seconds}s: {localPath}",
       "{seconds}초 동안 응답이 없어 전송을 중단했습니다: {localPath}",
+    ],
+    storageUnanswered: [
+      "File storage did not answer within {seconds} seconds",
+      "파일 저장소가 {seconds}초 안에 응답하지 않았습니다.",
+    ],
+    storageRequestFailed: ["File storage refused the request: {reason}", "파일 저장소가 요청을 거절했습니다: {reason}"],
+    privateCopyToPublic: [
+      "A private file cannot be copied to a public path",
+      "비공개 파일은 공개 경로로 복사할 수 없습니다.",
     ],
     filenameRequired: [
       "Filename is required for local path: {localPath}",

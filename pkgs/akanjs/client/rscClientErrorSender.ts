@@ -9,9 +9,9 @@ export interface ClientErrorTarget {
 export class RscClientErrorSender {
   static readonly path = "/_akan/client-report";
   static readonly maxBytes = 8_192;
-  static readonly #pageLimit = 5;
+  static readonly #idLimit = 5;
   static readonly #limits = { name: 100, message: 1_000, stack: 4_000, digest: 64 } as const;
-  readonly #requestId: string;
+  #requestId: string;
   readonly #target: ClientErrorTarget | null;
   readonly #sent = new Set<string>();
   readonly #seen = new WeakSet<object>();
@@ -22,35 +22,48 @@ export class RscClientErrorSender {
   }
 
   send(error: unknown, kind: BrowserErrorKind, routeId: string | null) {
-    if (RscClientErrorSender.#reportedByServer(error, kind)) return;
     if (typeof error === "object" && error !== null) {
       if (this.#seen.has(error)) return;
       this.#seen.add(error);
     }
     const { name, message, stack, digest } = RscClientErrorSender.#fields(error);
     const signature = `${kind}\n${name}\n${message}`;
-    if (this.#sent.size >= RscClientErrorSender.#pageLimit || this.#sent.has(signature)) return;
+    if (this.#sent.size >= RscClientErrorSender.#idLimit || this.#sent.has(signature)) return;
     this.#sent.add(signature);
     const shell = this.#target ? { shell: this.#target.shell } : {};
-    const report = { requestId: this.#requestId, routeId, kind, name, message, digest, ...shell };
+    const report = { routeId, kind, name, message, digest, ...shell };
+    this.#deliver(report, stack).catch(() => undefined);
+  }
+
+  async #deliver(report: object, stack: string | null) {
+    const res = await this.#post(report, stack);
+    //? The server takes this id no longer: signed too long ago, or before it was started again. It answers with one it
+    //? takes, and the report goes once more, never a third time.
+    const requestId = res?.status === 200 ? await res.text() : "";
+    if (!requestId) return;
+    this.#requestId = requestId;
+    await this.#post(report, stack);
+  }
+
+  async #post(report: object, stack: string | null): Promise<Response | null> {
     const body = [stack, stack?.slice(0, 1_000), null]
-      .map((cut) => JSON.stringify({ ...report, stack: cut ?? null }))
+      .map((cut) => JSON.stringify({ requestId: this.#requestId, ...report, stack: cut ?? null }))
       .find((text) => new TextEncoder().encode(text).byteLength <= RscClientErrorSender.maxBytes);
-    if (!body) return;
+    if (!body) return null;
     //? A string body goes as `text/plain`, which a page sends with no preflight and the server takes alone.
     //? Never `no-cors` to a shell's server: under `no-referrer` WebKit then sends `Origin: null`, which the route refuses.
-    fetch(this.#target?.url ?? RscClientErrorSender.path, {
+    return await fetch(this.#target?.url ?? RscClientErrorSender.path, {
       method: "POST",
       body,
       keepalive: true,
       credentials: "omit",
       cache: "no-store",
       referrerPolicy: "no-referrer",
-    }).catch(() => undefined);
+    });
   }
 
   //? A digest marks a route control or a server error streamed into the page, which the server already reported.
-  static #reportedByServer(error: unknown, kind: BrowserErrorKind): boolean {
+  static isReportedByServer(error: unknown, kind: BrowserErrorKind): boolean {
     const digest = (error as { digest?: unknown } | null)?.digest;
     return typeof digest === "string" && (kind !== "recoverable" || digest.startsWith("AKAN_"));
   }

@@ -8,8 +8,6 @@ describe("CookieSweep.domains", () => {
     expect(CookieSweep.domains("App.Example.COM.")).toEqual(["app.example.com", "example.com"]);
     expect(CookieSweep.domains("example.com")).toEqual(["example.com"]);
     expect(CookieSweep.domains("app.localhost")).toEqual(["app.localhost"]);
-    expect(CookieSweep.parentDomains("app.example.com")).toEqual(["example.com"]);
-    expect(CookieSweep.parentDomains("example.com")).toEqual([]);
   });
 
   test("keeps the four parents nearest the root, the registrable domain among them", () => {

@@ -3,6 +3,7 @@
 // encodes 8-bit RGBA with a per-row filter choice, as libpng's heuristic does.
 
 import { deflateSync, inflateSync } from "node:zlib";
+import { errorMessage } from "../../../core/src/errors.ts";
 
 /** 8-bit RGBA, not premultiplied, rows top to bottom. */
 export interface Image {
@@ -82,7 +83,7 @@ export function decodePng(bytes: Uint8Array): Image {
   try {
     raw = new Uint8Array(inflateSync(compressed));
   } catch (error) {
-    throw new PngError(`corrupt PNG image data: ${(error as Error).message}`);
+    throw new PngError(`corrupt PNG image data: ${errorMessage(error)}`);
   }
 
   const channels = CHANNELS[colorType]!;

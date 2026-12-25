@@ -1,6 +1,6 @@
 //? Registered here, beside the instance the client import map serves: a locale imported from a route chunk lands on
 //? that chunk's own dayjs copy.
-import "dayjs/locale/ko";
+import "./dateLocales";
 import dayjsLib, { type Dayjs } from "dayjs";
 import { ScalarError } from "./scalarError";
 import { BYTE_STREAM, CLIENT_VALUE, DEFAULT_VALUE, EXAMPLE_VALUE, PURIFIED_VALUE, SERVER_VALUE } from "./symbols";
@@ -220,7 +220,15 @@ export class Binary extends PrimitiveScalar {
     return value instanceof Uint8Array || typeof value === "string";
   }
   static override parseValue(input: Uint8Array | string): Uint8Array {
-    return typeof input === "string" ? Binary.fromBase64(input) : input;
+    if (typeof input !== "string") return input;
+    const text = input.replace(/[\r\n]+/g, "");
+    if (!Binary.#isBase64(text)) throw new ScalarError("invalidValue", "Invalid Binary value: the text is not base64");
+    return Binary.fromBase64(text);
+  }
+  //? `Buffer` reads the URL-safe alphabet and a text without padding right, and skips over anything else it does not know.
+  static #isBase64(text: string): boolean {
+    if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(text)) return false;
+    return text.endsWith("=") ? text.length % 4 === 0 : text.length % 4 !== 1;
   }
   static override serializeValue(value: Uint8Array | string): string {
     return typeof value === "string" ? value : Binary.toBase64(value);

@@ -285,7 +285,7 @@ export class LruTtlCache<T> {
   get(key: string): T | null {
     const entry = this.#entries.get(key);
     if (!entry) return null;
-    if (entry.expiresAt <= Date.now()) {
+    if (entry.expiresAt <= performance.now()) {
       this.#remove(key);
       return null;
     }
@@ -306,13 +306,13 @@ export class LruTtlCache<T> {
     while (this.#maxBytes > 0 && this.#entries.size > 0 && this.#byteLength + byteLength > this.#maxBytes) {
       if (!this.#removeOldest()) break;
     }
-    this.#entries.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000, byteLength });
+    this.#entries.set(key, { value, expiresAt: performance.now() + ttlSeconds * 1000, byteLength });
     this.#byteLength += byteLength;
     return true;
   }
 
   // A full scan on purpose: map order is LRU (`get` reinserts) and TTLs differ, so expiry is not monotonic in it.
-  sweepExpired(now = Date.now()): number {
+  sweepExpired(now = performance.now()): number {
     let removed = 0;
     for (const [key, entry] of this.#entries) {
       if (entry.expiresAt > now) continue;

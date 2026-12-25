@@ -305,6 +305,13 @@ export interface SqlFrag {
   params: unknown[];
 }
 
+/** What a driver tells of a value a unique index refused: the index, or the columns of a key without one. */
+export interface DuplicateKey {
+  table?: string;
+  index?: string;
+  columns?: string[];
+}
+
 export interface SearchJoin extends SqlFrag {
   alias: string;
 }
@@ -386,6 +393,8 @@ export interface SqlDialect {
   missing(path: string): SqlFrag;
   empty(path: string, kind?: PathKind): SqlFrag;
   arrayHas(path: string, value: unknown): SqlFrag;
+  /** `arrayHas` of any of `values`, all plain or all objects, in one test; null where each is a test of its own. */
+  arrayHasAny?(path: string, values: unknown[]): SqlFrag | null;
   contains(path: string, value: unknown): SqlFrag;
   orderTerm(expr: string, direction: 1 | -1): string;
   indexName(name: string): string;
@@ -398,6 +407,11 @@ export interface SqlDialect {
   /** The `definition` `indexesOf` reads back for `createIndex(props)`; absent where only the database can tell. */
   indexDefinition?(props: CreateIndexProps): string;
   applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
+  /**
+   * The stored document with an empty object for each `null` at `parents`, outermost first; it binds nothing. Absent
+   * where `applyUpdate` writes below a `null` itself.
+   */
+  openParents?(parents: string[]): string;
   /**
    * One row's `INSERT … ON CONFLICT("id") <conflict>`, binding the id, `createdAt`, `updatedAt`, `removedAt` and
    * `_doc` before the conflict clause's own values. Each row it wrote returns `"inserted"`, true when no row held the id.

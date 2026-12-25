@@ -80,12 +80,18 @@ export default page()
         }),
       },
       {
-        name: "apps/akan/lib/_akan",
-        desc: l.trans({ en: "The empty scaffold.", ko: "빈 스캐폴드 그대로입니다." }),
+        name: "libs/shared/lib/_sign",
+        desc: l.trans({
+          en: "The SSO attempt under way, and the action that starts one.",
+          ko: "진행 중인 SSO 로그인과, 그것을 시작하는 액션입니다.",
+        }),
       },
       {
-        name: "apps/minimal/lib/_minimal",
-        desc: l.trans({ en: "The empty scaffold.", ko: "빈 스캐폴드 그대로입니다." }),
+        name: "libs/shared/lib/_remote",
+        desc: l.trans({
+          en: "The callback of a connection to another server, and the actions that make and end one.",
+          ko: "다른 서버로의 연결 결과와, 연결하고 끊는 액션입니다.",
+        }),
       },
     ];
 
@@ -374,12 +380,12 @@ export default page()
             <Docs.IntroTable type={l.trans({ en: "Term", ko: "용어" })} items={termRows} />
 
             <Docs.SubSubTitle>
-              {l.trans({ en: "How many service modules have one", ko: "store를 가진 service module은 몇 개인가" })}
+              {l.trans({ en: "What the shipped ones hold", ko: "공유 라이브러리의 store에 든 것" })}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "Four of the eight service modules in this workspace have a store, and two of those four are still the empty scaffold:",
-                ko: "이 워크스페이스의 service module 여덟 개 중 store가 있는 것은 넷이고, 그중 둘은 아직 빈 스캐폴드입니다:",
+                en: "These service modules of the shared libraries have a store:",
+                ko: "공유 라이브러리에서 store가 있는 service module입니다:",
               })}
             </div>
             <Docs.IntroTable
@@ -391,14 +397,14 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    The other four — <code>_doc</code>, <code>_localFile</code>, <code>_security</code> and{" "}
-                    <code>_oauth</code> — have no store file at all.
+                    The other three, <code>_localFile</code>, <code>_security</code> and <code>_oauth</code>, have no
+                    store file at all.
                   </span>
                 ),
                 ko: (
                   <span>
-                    나머지 넷인 <code>_doc</code>, <code>_localFile</code>, <code>_security</code>, <code>_oauth</code>
-                    에는 store 파일이 아예 없습니다.
+                    나머지 셋인 <code>_localFile</code>, <code>_security</code>, <code>_oauth</code>에는 store 파일이
+                    아예 없습니다.
                   </span>
                 ),
               })}
@@ -617,20 +623,23 @@ export class UtilStore extends store("util" as const, () => ({
             </div>
             <div>
               {l.trans({
-                en: "The first action below shows the mistake and its fix. The second is a real action from the same store:",
-                ko: "아래 첫 번째 액션은 흔한 실수와 그 수정이고, 두 번째는 같은 store의 실제 액션입니다:",
+                en: "The first action below shows the mistake and its fix. The second is a real one:",
+                ko: "아래 첫 번째 액션은 흔한 실수와 그 수정이고, 두 번째는 실제로 쓰는 액션입니다:",
               })}
             </div>
             <Code.Snippet
               className="w-full"
-              title="libs/util/lib/_util/util.store.ts"
-              code={`async refreshNotiPermission() {
+              title="apps/koyo/lib/_koyo/koyo.store.ts"
+              code={`async askNotiPermission() {
   const notiPermission = await Notification.requestPermission();
   this.set({ notiPermission }); // [!code ++]
   return notiPermission; // [!code --]
-}
-
-fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: number) {
+}`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="libs/util/lib/_util/util.store.ts"
+              code={`fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: number) {
   const result = cnst.Coordinate.computeCenterAndZoomFromLocations(locations);
   if (!result) return;
   this.set({ mapCenter: result.center, mapZoom: explicitZoom ?? result.zoom });
@@ -783,7 +792,9 @@ fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: num
             <Code.Snippet
               className="w-full"
               title="libs/shared/lib/_shared/shared.store.ts"
-              code={`import { router, setAuth } from "akanjs/client";
+              code={`import { saveRefreshToken } from "@libs/shared/webkit";
+import { loadPushDeviceId } from "@libs/util/webkit";
+import { router, setAuth } from "akanjs/client";
 import { store } from "akanjs/store";
 
 import * as cnst from "../cnst";
@@ -794,8 +805,9 @@ export class SharedStore extends store("shared" as const, () => ({
   // state
 })) {
   async logout() {
-    const { jwt } = await fetch.signoutUser();
+    const { jwt } = await fetch.signoutUser(await loadPushDeviceId());
     setAuth({ jwt });
+    await saveRefreshToken("user", null);
     (this as unknown as RootStore).set({ me: new cnst.Admin(), self: new cnst.User() });
     void (this as unknown as RootStore).getSelf({ jwt });
     router.refresh();

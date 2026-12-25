@@ -126,6 +126,7 @@ export class NativeConfig {
         fileName: target.fileName ?? folderFileName(path.basename(appPath)),
         version: target.version,
         build: target.buildNum,
+        locales: [...new Set([...(i18n?.defaultLocale ? [i18n.defaultLocale] : []), ...locales])],
       },
       web: { dir: webDir },
       plugins,

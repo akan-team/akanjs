@@ -1,4 +1,5 @@
 import { type AkanI18nConfig, trimSlashes, trimTrailingSlashes } from "akanjs/common";
+import { encodeRouteSegment } from "../../common/routeConvention";
 import type { RouteSeedEntry } from "../artifact";
 import { localeAlternatePaths } from "../shared/localeAlternates";
 import { isClosedToCrawlers } from "./robots";
@@ -73,7 +74,7 @@ function staticPathOf(pattern: string, basePath: string): string | null {
   const [lang, ...segments] = pattern.split("/").filter(Boolean);
   if (lang !== ":lang" || segments.some((segment) => segment.startsWith(":"))) return null;
   if (basePath && segments[0] !== basePath) return null;
-  return `/${(basePath ? segments.slice(1) : segments).map(encodePathSegment).join("/")}`;
+  return `/${(basePath ? segments.slice(1) : segments).map(encodeRouteSegment).join("/")}`;
 }
 
 function normalizePathname(pathname: string): string {
@@ -83,10 +84,6 @@ function normalizePathname(pathname: string): string {
 
 function normalizeSegment(value: string): string {
   return trimSlashes(value.trim());
-}
-
-function encodePathSegment(value: string): string {
-  return encodeURIComponent(value).replace(/%2F/gi, "/");
 }
 
 function escapeXml(value: string): string {

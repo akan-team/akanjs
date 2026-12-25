@@ -15,6 +15,7 @@ import { AkanAppConfig, AkanWorkers } from "../akanConfig";
 import { getRootBoundarySegments, isRootBoundarySegments } from "../artifact/implicitRootLayout";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import type { RouteSourceInfo } from "../routeAnalysis/routeSourceValidator";
+import { DateLocales } from "../transforms/dateLocales";
 import { FileSys } from "../util/fileSys";
 import { BuildLock } from "../workspace/buildLock";
 import { DevEnv } from "../workspace/devEnv";
@@ -198,6 +199,8 @@ export class AppExecutor extends SysExecutor {
     const akanConfig = await this.getConfig();
     const { env } = published ?? (await this.publishCommandEnv(type));
     if (this.hasScanInfo()) AkanWorkers.publish(await this.selectWorkers());
+    const dateNotice = DateLocales.notice(akanConfig.i18n.locales);
+    if (dateNotice) this.logger.warn(dateNotice);
     if (type === "build") {
       //* `scanSync` read the route set unfiltered; drop the cache so build phases re-read it without dev-only routes.
       this.#excludeDevOnlyPages = true;
@@ -249,6 +252,7 @@ export class AppExecutor extends SysExecutor {
     const devOnlyDirs: string[] = [];
     const pageRoots = await this.getPageRoots();
     const routeSources: AppRouteSource[] = [];
+    const refused: string[] = [];
     const libKeyPrefixes = pageRoots.map((root) => root.keyPrefix).filter(Boolean);
     for (const root of pageRoots) {
       if (!(await FileSys.dirExists(root.dir))) continue;
@@ -290,10 +294,16 @@ export class AppExecutor extends SysExecutor {
         const validator = await AppExecutor.#getRouteSourceValidator();
         if (parsed.kind === "overrides") validator.validateOverridesSourceExports(routeSource, absPath);
         else {
-          const info = validator.validateRouteSourceExports(routeSource, absPath, parsed.kind, {
+          const read = validator.tryRouteSourceExports(routeSource, absPath, parsed.kind, {
             rootLayout: isRootLayout,
             pattern: parsed.pattern,
           });
+          if ("refusal" in read) {
+            const shown = path.relative(this.workspace.workspaceRoot, absPath).split(path.sep).join("/");
+            refused.push(read.refusal.replaceAll(absPath, () => shown));
+            continue;
+          }
+          const { info } = read;
           routeSources.push({ key, absPath, info });
           if (info.devOnly) {
             devOnlyKeys.add(key);
@@ -304,6 +314,8 @@ export class AppExecutor extends SysExecutor {
         pageKeys.push(key);
       }
     }
+    //? All at once: an app that moves its pages to a new convention would otherwise learn of them one sync at a time.
+    if (refused.length) throw new Error(refused.sort().join("\n"));
     pageKeys.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     this.#routeSources = routeSources.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     this.#pageKeys = this.#excludeDevOnlyPages ? this.#dropDevOnlyPages(pageKeys, devOnlyKeys, devOnlyDirs) : pageKeys;

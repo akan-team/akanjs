@@ -1,6 +1,6 @@
 import { type Exec, script, type Workspace } from "@akanjs/devkit/command";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
-import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
+import { NewName } from "@akanjs/devkit/workflow/newName";
 import { Logger } from "akanjs/common";
 import { keepsModeBits } from "akanjs/server/lifecycle/hostPlatform";
 
@@ -53,9 +53,10 @@ export class WorkspaceScript extends script("workspace", [
       bunDependency?: string;
     },
   ) {
-    assertPlainName("app", appName);
-    const akanVersion = await this.packageScript.version(null, { log: false });
     const libs = installLibs ? ["util", "shared"] : [];
+    const taken = new Map([...NewName.sysNames("lib", libs), ...(sample ? await NewName.sampleModules() : [])]);
+    NewName.assert(NewName.appProblem(appName, taken));
+    const akanVersion = await this.packageScript.version(null, { log: false });
     const workspace = await this.workspaceRunner.createWorkspace(repoName, appName, {
       dirname,
       inPlace,
@@ -67,8 +68,8 @@ export class WorkspaceScript extends script("workspace", [
       ...(bunDependency ? { bunDependency } : {}),
     });
     if (installLibs) {
-      await this.libraryScript.installLibrary(workspace, "util");
-      await this.libraryScript.installLibrary(workspace, "shared");
+      await this.libraryScript.installLibrary(workspace, "util", { commit: false });
+      await this.libraryScript.installLibrary(workspace, "shared", { commit: false });
     }
     await this.applicationScript.createApplication(appName, workspace, { libs });
     if (sample)
@@ -77,9 +78,11 @@ export class WorkspaceScript extends script("workspace", [
         template: "appSample",
         dict: { appName },
         options: { libs },
+        overwrite: true,
       });
     if (agentInstall) await this.agentScript.agent(workspace, "install", "all", { force: true });
     if (mcpInstall) await this.contextScript.mcpInstall(workspace, "all", { force: true });
+    await this.workspaceRunner.finishWorkspace(workspace);
     const gitSpinner = workspace.spinning("Initializing git repository and commit...");
     try {
       const commit = await this.workspaceRunner.commitWorkspace(workspace);

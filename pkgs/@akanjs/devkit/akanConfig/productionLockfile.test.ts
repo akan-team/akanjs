@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { BoundedChild } from "../util/boundedChild";
 import { CliError } from "../util/cliError";
 import { ProductionLockfile } from "./productionLockfile";
@@ -42,7 +43,7 @@ const withWorkspace = async (lock: string | null, run: (root: string) => Promise
     if (lock !== null) await writeFile(path.join(root, "bun.lock"), lock);
     await run(root);
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
   }
 };
 
@@ -118,6 +119,52 @@ describe("ProductionLockfile", () => {
         overrides: { "js-tokens": "2.0.0" },
       });
       expect(lock).toContain('"js-tokens": ["js-tokens@2.0.0"');
+    });
+  });
+
+  describe("webpack, a peer of the server renderer that no server loads", () => {
+    const rendererLock = `{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "repo",
+      "dependencies": {
+        "react-server-dom-webpack": "^19.3.1",
+      },
+    },
+  },
+  "packages": {
+    "react-server-dom-webpack": ["react-server-dom-webpack@19.3.1", "", { "dependencies": { "neo-async": "^2.6.1" }, "peerDependencies": { "webpack": "^5.59.0" } }, "sha512-I1Smf6Yc+389rFWPwyYjvCQVK1XFWpb2M9gvgYgfpbZ+LPqkZtb0tT9Fwdk0K+wknK2E+ns82lC0DCYLnXCVGA=="],
+
+    "neo-async": ["neo-async@2.6.2", "", {}, "sha512-Yd3UES5mWCSqR+qNT93S3UoYUkqAZ9lLg8a7g9rimsWmYGK8cVToA4/sF3RrshdyV3sAGMXVUmpMYOw+dLpOuw=="],
+
+    "webpack": ["webpack@5.104.1", "", {}, "sha512-Qphch25abbMNtekmEGJmeRUhLDbe+QfiWTiqpKYkpCOWY64v9eyl+KRRLmqOFA2AvKPpc9DC6+u2n76tQLBoaA=="],
+  }
+}
+`;
+    const renderer = { ...productionPackageJson, dependencies: { "react-server-dom-webpack": "^19.3.1" } };
+
+    test("is left out of the lockfile", async () => {
+      await withWorkspace(rendererLock, async (root) => {
+        const lock = await ProductionLockfile.prune(root, renderer);
+        expect(lock).toContain("react-server-dom-webpack@19.3.1");
+        expect(lock).toContain("neo-async@2.6.2");
+        expect(lock).not.toContain("webpack@5.104.1");
+      });
+    });
+
+    test("stays where the app itself depends on it", async () => {
+      await withWorkspace(
+        rendererLock.replace('^19.3.1",\n      }', '^19.3.1",\n        "webpack": "^5.0.0",\n      }'),
+        async (root) => {
+          const lock = await ProductionLockfile.prune(root, {
+            ...renderer,
+            dependencies: { ...renderer.dependencies, webpack: "^5.0.0" },
+          });
+          expect(lock).toContain("webpack@5.104.1");
+        },
+      );
     });
   });
 

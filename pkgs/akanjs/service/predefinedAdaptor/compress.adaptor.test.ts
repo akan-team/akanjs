@@ -22,6 +22,29 @@ const TestScalar = via((f) => ({
 }));
 ConstantRegistry.buildScalar("ServiceCompressTestScalar", TestScalar, { TestScalar });
 
+const WholeScalar = via((f) => ({
+  price: f(Float),
+  views: f(Int),
+  owed: f(Int),
+  at: f(Date),
+  rates: f(Map, { of: Float }),
+  grid: f([[Int]]),
+  hours: f(Map, { of: [Int] }),
+  places: f([[NestedScalar]]),
+}));
+ConstantRegistry.buildScalar("ServiceCompressWholeScalar", WholeScalar, { WholeScalar });
+const wholeOf = () =>
+  new WholeScalar({
+    price: 1234567.89,
+    views: 3_000_000_000,
+    owed: Number.MIN_SAFE_INTEGER,
+    at: dayjs("2026-01-02T03:04:05.678Z"),
+    rates: new Map([["a.b", 0.1]]),
+    grid: [[1], [2, 3], []],
+    hours: new Map([["mon", [9, 18]]]),
+    places: [[{ label: "x", point: 1 }]],
+  } as never);
+
 const Compressor = new ProtobufCompressor();
 
 beforeAll(async () => {
@@ -51,7 +74,7 @@ describe("Compressor", () => {
     test("Float", () => {
       const buf = expectBuffer(Compressor.encode(Float, 0, 3.14));
       const decoded = Compressor.decode<number>(Float, 0, buf);
-      expect(decoded).toBeCloseTo(3.14, 2);
+      expect(decoded).toBe(3.14);
     });
 
     test("Boolean", () => {
@@ -151,6 +174,37 @@ describe("Compressor", () => {
       expect(decoded.nestedList[1]?.point).toBe(3);
       expect(decoded.meta.get("locale")).toBe("ko");
       expect(nestedMapHome?.point).toBe(4);
+    });
+  });
+
+  describe.each([
+    ["ProtobufCompressor", Compressor],
+    ["JsonCompressor", new JsonCompressor()],
+  ])("%s gives back what it took", (_name, compressor) => {
+    test("a number of any size", () => {
+      for (const value of [0, -1, 0.1, 1234567.89, Number.MAX_VALUE, 5e-324])
+        expect(compressor.decode<number>(Float, 0, expectBuffer(compressor.encode(Float, 0, value)))).toBe(value);
+      for (const value of [0, -1, 3_000_000_000, Number.MAX_SAFE_INTEGER, Number.MIN_SAFE_INTEGER])
+        expect(compressor.decode<number>(Int, 0, expectBuffer(compressor.encode(Int, 0, value)))).toBe(value);
+    });
+
+    test("a list of lists", () => {
+      for (const value of [[[1], [2, 3]], [[]], []])
+        expect(compressor.decode<number[][]>(Int, 2, expectBuffer(compressor.encode(Int, 2, value)))).toEqual(value);
+    });
+
+    test("a model with maps and lists of lists", () => {
+      const decoded = compressor.decode<InstanceType<typeof WholeScalar>>(
+        WholeScalar,
+        0,
+        expectBuffer(compressor.encode(WholeScalar, 0, wholeOf())),
+      );
+      expect(decoded).toMatchObject({ price: 1234567.89, views: 3_000_000_000, owed: Number.MIN_SAFE_INTEGER });
+      expect(decoded.at.toISOString()).toBe("2026-01-02T03:04:05.678Z");
+      expect(decoded.rates as unknown).toEqual(new Map([["a.b", 0.1]]));
+      expect(decoded.grid).toEqual([[1], [2, 3], []]);
+      expect(decoded.hours as unknown).toEqual(new Map([["mon", [9, 18]]]));
+      expect(decoded.places[0]?.[0]).toMatchObject({ label: "x", point: 1 });
     });
   });
 

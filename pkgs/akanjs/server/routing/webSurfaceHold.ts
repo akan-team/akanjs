@@ -57,7 +57,7 @@ export class WebSurfaceHold {
       };
     return Object.fromEntries(
       Object.entries(routes).map(([path, route]) => [path, WebSurfaceHold.#mapRoute(route, guarded)]),
-    ) as NonNullHttpRoutes;
+    );
   }
 
   //? Bun's order: exact path, then the longest `/*` prefix; a method map missing the method falls through to the next.
@@ -68,7 +68,7 @@ export class WebSurfaceHold {
       .sort((a, b) => b.length - a.length);
     const candidates = Object.hasOwn(routes, pathname) ? [pathname, ...wildcards] : wildcards;
     for (const key of candidates) {
-      const handler = WebSurfaceHold.#handlerOf(routes[key as keyof NonNullHttpRoutes], req.method);
+      const handler = WebSurfaceHold.#handlerOf(routes[key], req.method);
       if (handler) return handler(req, server);
     }
     return new Response("Not Found", { status: 404 });
@@ -84,8 +84,8 @@ export class WebSurfaceHold {
   }
 
   static #mapRoute(route: RouteValue, wrap: (handler: HoldHandler) => HoldHandler): RouteValue {
-    if (route instanceof Response) return wrap(() => route.clone()) as RouteValue;
-    if (typeof route === "function") return wrap(route as HoldHandler) as RouteValue;
+    if (route instanceof Response) return wrap(() => route.clone());
+    if (typeof route === "function") return wrap(route as HoldHandler);
     if (!route || typeof route !== "object") return route;
     return Object.fromEntries(
       Object.entries(route).map(([method, handler]) => [

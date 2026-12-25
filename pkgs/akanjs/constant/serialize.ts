@@ -103,8 +103,7 @@ export const serialize = (
   { nullable = false, key }: { nullable?: boolean; key?: string },
 ) => {
   if (nullable && (value === null || value === undefined)) return null;
-  else if (!nullable && (value === null || value === undefined) && argRef !== Any)
-    throw missingValueError(argRef, value, key);
+  else if (!nullable && (value === null || value === undefined) && argRef !== Any) throw missingValueError(argRef, key);
   return serializeInput(value, argRef, arrDepth, serializeType, nullable) as object[];
 };
 
@@ -117,16 +116,19 @@ const serializePrimitive = (
 ) => {
   if (value === null || value === undefined) {
     if (nullable) return null;
-    if ((primitive as unknown) !== Any) throw missingValueError(primitive, value, key);
+    if ((primitive as unknown) !== Any) throw missingValueError(primitive, key);
   }
   if (keepsBlank(primitive, value, serializeType)) return value;
   return primitive._serialize(value as never, nullable ? optionalSerialize : requiredSerialize);
 };
-const missingValueError = (argRef: unknown, value: unknown, key?: string) =>
-  new ConstantValueError(
-    "missingValue",
-    `Invalid Value (Nullable) in ${argRef} for value ${value}${key ? ` in ${key}` : ""}`,
-  );
+//? A template literal writes a class out as its whole source.
+const typeNameOf = (ref: unknown): string => {
+  if (Array.isArray(ref)) return `[${typeNameOf(ref[0])}]`;
+  const cls = ref as Cls;
+  return PrimitiveRegistry.has(cls) || ConstantRegistry.has(cls) ? ConstantRegistry.getModelName(cls) : cls.name;
+};
+const missingValueError = (argRef: unknown, key?: string) =>
+  new ConstantValueError("missingValue", `Missing value${key ? ` for "${key}"` : ""} (${typeNameOf(argRef)})`);
 
 const getDeserializeFn = (inputRef: ConstantModelRef | PrimitiveScalar) =>
   PrimitiveRegistry.has(inputRef as Cls)
@@ -204,8 +206,7 @@ export const deserialize = (
   { key, nullable = false, convertFn, enum: enumRef }: DeserializeOption,
 ) => {
   if (nullable && (value === null || value === undefined)) return null;
-  else if (!nullable && (value === null || value === undefined) && argRef !== Any)
-    throw new ConstantValueError("missingValue", `Invalid Value (Nullable) in ${key} ${argRef} for value ${value}`);
+  else if (!nullable && (value === null || value === undefined) && argRef !== Any) throw missingValueError(argRef, key);
   // One response is one pass, so a relation repeated across its rows is built once. Nested `deserialize` calls
   // join the pass their caller opened rather than starting one of their own.
   const result = withSharedInstances(() => deserializeInput(value, argRef, arrDepth, convertFn)) as object[];
@@ -232,7 +233,7 @@ export const serializeValue = <Value>(
     return (modelRef as typeof PrimitiveScalar)._serialize(value as PrimitiveValue) as unknown as Value;
   } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
     return serialize(modelRef as ConstantCls, 0, value, "object", { nullable }) as unknown as Value;
-  } else throw new ConstantValueError("unserializableValue", `No serialize function for modelRef: ${modelRef}`);
+  } else throw new ConstantValueError("unserializableValue", `No serialize function for ${typeNameOf(modelRef)}`);
 };
 
 export const deserializeValue = <Value>(
@@ -253,5 +254,5 @@ export const deserializeValue = <Value>(
     return (modelRef as typeof PrimitiveScalar)._parse(value as PrimitiveValue) as unknown as Value;
   } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
     return deserialize(modelRef as ConstantCls, 0, value, { nullable }) as unknown as Value;
-  } else throw new ConstantValueError("unserializableValue", `No deserialize function for modelRef: ${modelRef}`);
+  } else throw new ConstantValueError("unserializableValue", `No deserialize function for ${typeNameOf(modelRef)}`);
 };

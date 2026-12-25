@@ -90,6 +90,28 @@ describe("VerifyReport", () => {
     expect(new TextEncoder().encode(text).length).toBeLessThan(6_500);
   });
 
+  test("ends a type error with its cause, and shortens the message rather than lose it", () => {
+    const types = `{ ${"title: string; ".repeat(12)} }`;
+    const diagnostics = ["note", "place"].map((field) =>
+      diagnosticOf({
+        code: "TS2345",
+        message: `Argument of type '${types}' is not assignable to parameter of type 'DataInputOf<ItemInput, Item>'.`,
+        detail: `  Types are incompatible.\n    Property '${field}' is missing in type '${types}' but required in type 'Item'.`,
+      }),
+    );
+    const [, note = "", place = "", ...rest] = VerifyReport.text(resultOf({ ok: false, diagnostics })).split("\n");
+    expect(note).toContain("memo.constant.ts:21:14 TS2345 Argument of type '{ title: string;");
+    expect(note).toContain("… · Property 'note' is missing in type");
+    expect(place).toContain("… · Property 'place' is missing in type");
+    expect(note.length).toBe(VerifyReport.lineMax);
+    expect(rest).toEqual([]);
+
+    const short = diagnosticOf({ detail: "  Types of property 'a' are incompatible.\n    Type 'x' is not 'y'." });
+    expect(VerifyReport.text(resultOf({ ok: false, diagnostics: [short] })).split("\n")[1]).toBe(
+      "apps/minimal/lib/memo/memo.constant.ts:21:14 TS2322 Type 'string' is not assignable to type 'number'. · Type 'x' is not 'y'.",
+    );
+  });
+
   test("prints each diagnostic's fix", () => {
     const barrels = ["@apps/pokedex/common", "@libs/shared/srvkit"];
     const diagnostics = barrels.map((barrel, idx) =>

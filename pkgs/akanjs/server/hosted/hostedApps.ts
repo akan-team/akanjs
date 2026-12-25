@@ -95,7 +95,7 @@ export class HostedApps {
   routes(upgrade: HostedWsUpgrade): NonNullable<HttpRoutes> {
     return Object.fromEntries(
       this.#groups.map((group) => [`${group.path}/*`, (req: Request) => this.#handle(group, req, upgrade)]),
-    ) as NonNullable<HttpRoutes>;
+    );
   }
 
   //* The wake times apps left behind when they were stopped, so a host that restarts still starts them for their jobs.
@@ -122,8 +122,9 @@ export class HostedApps {
     }
   }
 
-  leaving() {
-    for (const { apps } of this.#groups) for (const app of apps.values()) app.leaving();
+  /** `killAfterMs`: how long the apps have at the least, counted from now. */
+  leaving(killAfterMs: number) {
+    for (const { apps } of this.#groups) for (const app of apps.values()) app.leaving(killAfterMs);
   }
 
   async stop(killAfterMs?: number) {

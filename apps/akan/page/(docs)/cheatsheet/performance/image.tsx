@@ -730,6 +730,34 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>A private address needs one more setting.</strong> A host that resolves to a loopback or private
+            address is refused, with a message that says so, unless <code>dangerouslyAllowLocalIP</code> is on.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>사설 주소는 설정이 하나 더 필요합니다.</strong> 루프백이나 사설 주소로 해석되는 호스트는 그 이유를
+            알리며 거절됩니다. 받으려면 <code>dangerouslyAllowLocalIP</code>를 켭니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A file in the default storage needs no entry.</strong> The optimizer asks the route that serves it,
+            without a login. What that route refuses, the browser asks for itself.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>기본 스토리지의 파일은 항목이 필요 없습니다.</strong> 최적화기는 그 파일을 내주는 라우트에 로그인
+            없이 묻고, 라우트가 거절한 파일은 브라우저가 직접 요청합니다.
+          </>
+        ),
+      }),
     ];
 
     const cacheColumns = [

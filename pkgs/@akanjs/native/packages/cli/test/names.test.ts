@@ -151,6 +151,18 @@ describe("plugin manifests", () => {
       );
   });
 
+  test("a phone's unsupported lists methods of its entry", () => {
+    const ios = (unsupported: unknown) => ({ ios: { sources: [], class: "Lacks", methods: ["go"], unsupported } });
+    expect(resolvePlugins(dir, [plugin("phone-lacks", ios(["go"]))])[0]?.manifest.id).toBe("phone-lacks");
+    for (const [id, unsupported] of [
+      ["phone-name", ["went"]],
+      ["phone-list", "go"],
+    ] as const)
+      expect(() => resolvePlugins(dir, [plugin(id, ios(unsupported))])).toThrow(
+        /ios.unsupported must list methods of its ios entry/,
+      );
+  });
+
   test("dependencies: listed in the app, and native wherever the dependent is", () => {
     const base = plugin("base", { ios: { sources: [], class: "Base" }, android: "web" });
     const user = plugin("user", {

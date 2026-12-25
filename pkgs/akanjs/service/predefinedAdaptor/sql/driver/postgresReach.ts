@@ -18,7 +18,7 @@ export class PostgresReach {
       return await pool.run(async (sql) => {
         const rows = await sql.unsafe<Answer[]>(`SELECT current_schema() AS "schema", pg_backend_pid() AS "pid"`);
         const [{ schema, pid }] = rows as unknown as [Answer];
-        const told = (rows as unknown as { state?: PostgresBackend }).state?.pid;
+        const told = (rows as { state?: PostgresBackend }).state?.pid;
         return { schema, pooled: !!told && told !== pid, arrays: PostgresReach.#arraysOf(sql) };
       });
     } catch (error) {
@@ -29,10 +29,7 @@ export class PostgresReach {
   //? postgres.js asks for these on every connection it opens, and one that ends while it asks rejects a promise nobody
   //? holds, which ends the process. The ones opened later are told instead.
   static #arraysOf(sql: Sql) {
-    const { parsers, serializers } = sql.options as unknown as Record<
-      "parsers" | "serializers",
-      Record<string, Convert>
-    >;
+    const { parsers, serializers } = sql.options as Record<"parsers" | "serializers", Record<string, Convert>>;
     return Object.fromEntries(
       Object.entries(parsers)
         .filter(([, parse]) => parse.array)

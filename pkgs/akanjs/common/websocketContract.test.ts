@@ -60,7 +60,7 @@ describe("websocketBinaryFrameContract", () => {
 });
 
 describe("websocketRoomContract", () => {
-  const { roomOf, tokenOf, jsonTokenOf, idOf } = websocketRoomContract;
+  const { roomOf, tokenOf, jsonTokenOf, idOf, liveOf, baseOf } = websocketRoomContract;
 
   test("keeps argument lists apart that the joined label spells alike", () => {
     expect(idOf("chat", ["a-b", "c"])).toBe(idOf("chat", ["a", "b-c"]));
@@ -72,6 +72,12 @@ describe("websocketRoomContract", () => {
   test("spells an id-like argument as the label does, so most rooms need no alias", () => {
     expect(roomOf("roomFeed", ["507f1f77bcf86cd799439011"].map(tokenOf))).toBe("roomFeed-507f1f77bcf86cd799439011");
     expect(roomOf("tick", [])).toBe("tick");
+  });
+
+  test("reads the room's arguments back out of a live room's id, whatever colons an argument holds", () => {
+    const roomId = roomOf("logsLiveOf", ["a::b", "2026-01-01T00:00:00.000Z"].map(tokenOf));
+    expect(baseOf(liveOf(roomId, "digest"))).toBe(roomId);
+    expect(baseOf(roomId)).toBe(roomId);
   });
 
   test("gives objects with different fields different tokens, and equal ones the same", () => {

@@ -42,7 +42,7 @@ async function precompressRoot(root: string, result: PrecompressArtifactsResult)
   for await (const filePath of glob.scan({ cwd: root, absolute: true })) {
     if (!(await shouldPrecompress(filePath))) continue;
     const bytes = await Bun.file(filePath).bytes();
-    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     const gz = Bun.gzipSync(buffer, { level: GZIP_LEVEL });
     const br = brotliCompress(buffer);
     //? No 1 KB floor, unlike a response compressed as it is sent: serving a sidecar costs nothing per request.
@@ -63,7 +63,7 @@ export async function servedBrotliBytesOf(artifactDir: string, filePath: string)
   const root = path.relative(artifactDir, filePath).split(path.sep)[0] ?? "";
   if (!SERVED_ROOTS.includes(root) || !(await shouldPrecompress(filePath))) return Bun.file(filePath).size;
   const bytes = await Bun.file(filePath).bytes();
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   return Math.min(bytes.byteLength, brotliCompress(buffer).byteLength);
 }
 
@@ -74,7 +74,7 @@ export function chunkBrotliBytesOf(bytes: Uint8Array): number {
 
 export function dictionaryBrotliBytesOf(source: string): number {
   const bytes = new TextEncoder().encode(source);
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
   return brotliCompress(buffer).byteLength;
 }
 

@@ -187,10 +187,9 @@ export async function buildFromArgs(
   args: ParsedArgs,
   defaults: BuildDefaults,
   platformOverride?: TargetPlatform,
-  extra: { devServer?: string; startPath?: string } = {},
 ): Promise<{ ctx: BuildContext; artifact: string; platform: TargetPlatform }> {
   const build = await buildOptionsFromArgs(args, defaults, platformOverride);
-  const targets = { ...build.targets, ...(await iphoneBuild(args, build.task.platform)), ...extra };
+  const targets = { ...build.targets, ...(await iphoneBuild(args, build.task.platform)) };
   const { ctx, artifact, result } = await cli(
     task(build.task, (warnings) => buildIn(build.task, build.profile, build.mode, warnings, targets)),
   );

@@ -1,5 +1,6 @@
 import { type Lib, script, type Workspace } from "@akanjs/devkit/command";
-import { assertPlainName } from "@akanjs/devkit/workflow/plainName";
+import { NewName } from "@akanjs/devkit/workflow/newName";
+import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatLibStatuses } from "@akanjs/devkit/workspace/libSource";
 import { Logger } from "akanjs/common";
 import { LibraryRunner } from "./library.runner";
@@ -13,7 +14,8 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
   }
 
   async createLibrary(libName: string, workspace: Workspace) {
-    assertPlainName("lib", libName);
+    NewName.assert(NewName.libProblem(libName, await NewName.takenBeside(workspace, "lib")));
+    NewName.assert(await ScaffoldTarget.sysProblem(workspace, "lib", libName));
     const spinner = workspace.spinning(`Creating ${libName} library`);
     const lib = await this.libraryRunner.createLibrary(libName, workspace);
     spinner.succeed(`${libName} library (libs/${libName}) is created`);
@@ -32,13 +34,18 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     spinner.succeed(`Checked ${statuses.length} libraries (${drifted} drifted)`);
     Logger.rawLog(format === "json" ? JSON.stringify(statuses, null, 2) : formatLibStatuses(statuses));
   }
-  async installLibrary(workspace: Workspace, libName: string) {
-    assertPlainName("lib", libName);
+  async installLibrary(workspace: Workspace, libName: string, { commit = true }: { commit?: boolean } = {}) {
+    NewName.assert(NewName.libProblem(libName, await NewName.takenBeside(workspace, "lib")));
     const installSpinner = workspace.spinning(`Installing ${libName} library`);
     const lib = await this.libraryRunner.installLibrary(workspace, libName);
     installSpinner.succeed(`${libName} library (libs/${libName}) is installed`);
+    const leftLibrary = commit ? await this.libraryRunner.commitLibrary(lib) : null;
+    const changedBefore = commit ? await this.libraryRunner.rootPackageChanges(workspace) : [];
     const mergeSpinner = lib.spinning("Merging library dependencies...");
     await this.libraryRunner.mergeLibraryDependencies(lib);
     mergeSpinner.succeed(`${libName} library (libs/${libName}) dependencies merged to root package.json`);
+    const leftPackages = commit ? await this.libraryRunner.commitDependencies(lib, changedBefore) : null;
+    for (const left of [leftLibrary, leftPackages])
+      if (left) Logger.rawLog(`Not committed: ${left.paths.join(", ")}, since ${left.reason}. Commit them yourself.`);
   }
 }

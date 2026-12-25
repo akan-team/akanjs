@@ -19,6 +19,7 @@ interface ServerFileEntry {
   type?: string;
   disabled?: boolean;
   headers?: Record<string, string>;
+  timeout?: unknown;
   oauth?: { clientId?: string; clientSecret?: string; scope?: string };
 }
 
@@ -94,8 +95,14 @@ export class McpServerConfig {
       ...(entry.url ? { url: entry.url } : {}),
       ...(entry.env ? { env: entry.env } : {}),
       ...(entry.headers ? { headers: entry.headers } : {}),
+      ...McpServerConfig.#timeoutOf(entry.timeout),
       ...(entry.oauth ? { oauth: entry.oauth } : {}),
     };
+  }
+
+  //? A timer past 2^31-1 ms fires at once.
+  static #timeoutOf(timeout: unknown) {
+    return typeof timeout === "number" && timeout > 0 ? { timeout: Math.min(timeout, 2 ** 31 - 1) } : {};
   }
 
   static targetOf(ref: CodeAgentMcpServerRef) {

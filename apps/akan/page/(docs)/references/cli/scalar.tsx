@@ -90,8 +90,8 @@ export default page()
           {
             name: "<scalar>.dictionary.ts",
             desc: l.trans({
-              en: "English and Korean labels, written with `scalarDictionary`.",
-              ko: "`scalarDictionary`로 쓰는 영어·한국어 라벨입니다.",
+              en: "Labels in the app's languages, written with `scalarDictionary`.",
+              ko: "`scalarDictionary`로 쓰는, 앱의 언어로 된 라벨입니다.",
             }),
             marks: { create: true, remove: true },
           },
@@ -162,7 +162,7 @@ export default page()
             <strong>
               <code>create-scalar</code> never overwrites.
             </strong>{" "}
-            A file already at the path keeps its content, so running it again only restores missing files.
+            A scalar whose folder already holds files is refused, and the message names them.
           </>
         ),
         ko: (
@@ -170,7 +170,7 @@ export default page()
             <strong>
               <code>create-scalar</code>는 덮어쓰지 않습니다.
             </strong>{" "}
-            같은 경로에 파일이 있으면 내용을 바꾸지 않으므로, 다시 실행하면 빠진 파일만 새로 생깁니다.
+            폴더에 이미 파일이 있는 스칼라는 거절하고, 어떤 파일인지 알려 줍니다.
           </>
         ),
       }),

@@ -1,13 +1,4 @@
-import {
-  type CLIENT_VALUE,
-  type Cls,
-  dayjs,
-  type EnumInstance,
-  Int,
-  isEnum,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-} from "akanjs/base";
+import { type CLIENT_VALUE, dayjs, type EnumInstance, Int, PrimitiveRegistry, type PrimitiveScalar } from "akanjs/base";
 import type { ParamFieldType } from "akanjs/constant";
 import type { ReactNode } from "react";
 import {
@@ -19,6 +10,8 @@ import {
   useScopePath,
   useSurface,
 } from "use-agentic";
+import { isOneOf } from "../../base/isOneOf";
+import { isEnumRef, isScalarRef } from "../../constant/refKind";
 import { tagAction } from "../actionTag";
 // Through the `"use client"` shim: a raw `react` import resolves to react-server in the RSC bundle, which has no hooks.
 import { useEffect, useRef } from "../hooks";
@@ -244,23 +237,21 @@ export class StToolBuilder<Args extends unknown[] = []> {
 
   /** Scalars and enums only (a value arrives as JSON); throws for anything else. */
   static schemaOf(type: ParamFieldType): JsonSchema {
-    if (isEnum(type as Cls)) {
-      const enumRef = type as EnumInstance;
-      const kind = enumRef.type === String ? "string" : enumRef.type === Int ? "integer" : "number";
-      return { type: kind, enum: [...enumRef.values] };
+    if (isEnumRef(type)) {
+      const kind = type.type === String ? "string" : type.type === Int ? "integer" : "number";
+      return { type: kind, enum: [...type.values] };
     }
-    const scalar = type as typeof PrimitiveScalar;
-    if (!PrimitiveRegistry.has(scalar as unknown as Cls))
+    if (!isScalarRef(type))
       throw new AgentToolError(
         "unsupportedType",
         `${StToolBuilder.#typeName(type)}, and st.tool takes a scalar, an enum, or one array of either.`,
       );
-    if (!scalar.jsonSchema || !scalar.isWireValue)
+    if (!type.jsonSchema || !type.isWireValue)
       throw new AgentToolError(
         "unsupportedType",
-        `the scalar ${PrimitiveRegistry.getName(scalar)}, which st.tool cannot describe.`,
+        `the scalar ${PrimitiveRegistry.getName(type)}, which st.tool cannot describe.`,
       );
-    return { ...scalar.jsonSchema };
+    return { ...type.jsonSchema };
   }
 
   static #typeName(type: StToolArgType): string {
@@ -295,7 +286,7 @@ export class StToolBuilder<Args extends unknown[] = []> {
       return value.map((item, idx) => StToolBuilder.checkedValue(toolName, `${argName}[${idx}]`, element, item, oneOf));
     }
     const checked = StToolBuilder.#checkedScalar(toolName, argName, type as ParamFieldType, value);
-    if (oneOf && !oneOf.includes(checked as string | number))
+    if (oneOf && !isOneOf(oneOf, checked))
       throw new AgentToolError(
         "invalidArgument",
         `Argument "${argName}" of ${toolName} must be one of: ${oneOf.join(", ")}.`,
@@ -304,19 +295,18 @@ export class StToolBuilder<Args extends unknown[] = []> {
   }
 
   static #checkedScalar(toolName: string, argName: string, type: ParamFieldType, value: unknown): unknown {
-    if (isEnum(type as Cls)) {
-      const enumRef = type as EnumInstance;
-      if (!enumRef.values.includes(value as never))
+    if (isEnumRef(type)) {
+      if (!isOneOf(type.values, value))
         throw new AgentToolError(
           "invalidArgument",
-          `Argument "${argName}" of ${toolName} must be one of: ${[...enumRef.values].join(", ")}.`,
+          `Argument "${argName}" of ${toolName} must be one of: ${[...type.values].join(", ")}.`,
         );
       return value;
     }
     const scalar = type as typeof PrimitiveScalar;
     const refuse = (expected: string) =>
       new AgentToolError("invalidArgument", `Argument "${argName}" of ${toolName} must be ${expected}.`);
-    if ((scalar as unknown) === Date) {
+    if (scalar === Date) {
       const parsed = dayjs(value as string | number | Date);
       if (!parsed.isValid()) throw refuse("an ISO 8601 date string");
       return parsed;

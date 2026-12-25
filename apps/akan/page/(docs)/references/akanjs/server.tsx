@@ -25,6 +25,7 @@ export default page()
     const chip = "mt-2 block overflow-x-auto whitespace-nowrap rounded-md bg-muted/60 px-2.5 py-1.5 font-mono text-xs";
     const card = panelRecipe({ radius: "lg", padding: "sm" }, "min-w-0");
     const surfacesTitle = l.trans({ en: "AkanServer Web Surfaces", ko: "AkanServer 웹 표면" });
+    const operatorTitle = l.trans({ en: "Operator Variables", ko: "운영 환경변수" });
 
     const termRows = [
       {
@@ -371,6 +372,263 @@ export default page()
       },
     ];
 
+    const connectionEnvRows = [
+      {
+        key: "AKAN_IDLE_TIMEOUT",
+        type: "0–255 seconds",
+        default: "120",
+        desc: l.trans({
+          en: "Closes a connection on which nothing was sent this long, an open stream too. `0` never closes one.",
+          ko: "이 시간 동안 아무것도 오가지 않은 연결을 닫습니다. 열려 있는 스트림도 닫습니다. `0`이면 닫지 않습니다.",
+        }),
+      },
+      {
+        key: "AKAN_WS_IDLE_TIMEOUT",
+        type: "0–255 seconds",
+        default: "120",
+        desc: l.trans({
+          en: "Closes a WebSocket whose other end has not even answered a ping this long.",
+          ko: "상대가 이 시간 동안 ping에도 답하지 않은 WebSocket을 닫습니다.",
+        }),
+      },
+      {
+        key: "AKAN_MAX_WEBSOCKETS",
+        type: "number",
+        desc: l.trans({
+          en: "Most WebSockets a gateway holds at once. The next one gets 503.",
+          ko: "gateway가 동시에 유지하는 WebSocket의 최대 수입니다. 넘으면 503으로 답합니다.",
+        }),
+      },
+      {
+        key: "AKAN_MAX_WEBSOCKETS_PER_IP",
+        type: "number",
+        desc: l.trans({
+          en: "The same for one address. The next one gets 429.",
+          ko: "주소 하나에 적용하는 최대 수입니다. 넘으면 429로 답합니다.",
+        }),
+      },
+      {
+        key: "AKAN_LIVE_ROOMS_PER_SOCKET",
+        type: "number | off",
+        default: "256",
+        desc: l.trans({
+          en: "Most rooms one WebSocket may join. The next subscribe is refused with 429, as for the two below.",
+          ko: "WebSocket 하나가 참여할 수 있는 room의 최대 수입니다. 넘으면 아래 두 값과 마찬가지로 구독을 429로 거절합니다.",
+        }),
+      },
+      {
+        key: "AKAN_LIVE_ROOMS_PER_CALLER",
+        type: "number | off",
+        default: "2000",
+        desc: l.trans({
+          en: "Most rooms one account, or one address without an account, may join on a server.",
+          ko: "계정 하나, 계정이 없으면 주소 하나가 서버 하나에서 참여할 수 있는 room의 최대 수입니다.",
+        }),
+      },
+      {
+        key: "AKAN_LIVE_ROOMS_PER_MODEL",
+        type: "number | off",
+        default: "50000",
+        desc: l.trans({
+          en: "Most live rooms of one model that every write has to be tested against, on a server.",
+          ko: "서버 하나에서 write마다 검사해야 하는, 모델 하나의 live room 최대 수입니다.",
+        }),
+      },
+      {
+        key: "AKAN_RATE_LIMIT",
+        type: "on | off | calls/seconds",
+        default: "on, off in local",
+        desc: l.trans({
+          en: "`off` lifts every endpoint budget. `300/60` is the budget of endpoints that declare none.",
+          ko: "`off`는 모든 엔드포인트의 호출 한도를 없앱니다. `300/60`은 한도를 선언하지 않은 엔드포인트의 한도가 됩니다.",
+        }),
+      },
+      {
+        key: "AKAN_HTTP_COMPRESS",
+        type: "true | false",
+        default: "true",
+        desc: l.trans({
+          en: "`false` leaves compression to the proxy in front.",
+          ko: "`false`이면 압축을 앞단 프록시에 맡깁니다.",
+        }),
+      },
+      {
+        key: "AKAN_HSTS",
+        type: "string | off",
+        default: "max-age=31536000",
+        desc: l.trans({
+          en: "The `Strict-Transport-Security` header. `off` leaves it out.",
+          ko: "`Strict-Transport-Security` 헤더의 값입니다. `off`이면 헤더를 넣지 않습니다.",
+        }),
+      },
+    ];
+
+    const gatewayEnvRows = [
+      {
+        key: "AKAN_HEALTH_TIMEOUT_MS",
+        type: "number",
+        default: "5000",
+        desc: l.trans({
+          en: "Restarts a replica that has not answered the gateway this long.",
+          ko: "이 시간 동안 gateway에 답하지 않은 replica를 재시작합니다.",
+        }),
+      },
+      {
+        key: "AKAN_UPSTREAM_WAIT_MS",
+        type: "number",
+        default: "5000",
+        desc: l.trans({
+          en: "How long a request waits for a replica to be ready before it gets 503.",
+          ko: "준비된 replica가 없을 때 요청이 503을 받기 전까지 기다리는 시간입니다.",
+        }),
+      },
+      {
+        key: "AKAN_CHILD_SHUTDOWN_WAIT_MS",
+        type: "number",
+        default: "30000",
+        desc: l.trans({
+          en: "How long the gateway waits for its replicas to stop, their queue jobs included, before it kills them.",
+          ko: "gateway가 replica의 종료를 기다리는 시간입니다. 큐 작업도 이 안에 끝나야 하고, 지나면 강제로 끝냅니다.",
+        }),
+      },
+      {
+        key: "AKAN_FATAL_UNHANDLED_REJECTION",
+        type: "0 | 1",
+        default: "0",
+        desc: l.trans({
+          en: "`1` ends the process on an unhandled rejection. Otherwise it is only logged and reported.",
+          ko: "`1`이면 처리되지 않은 rejection에서 프로세스를 끝냅니다. 아니면 로그와 보고만 남깁니다.",
+        }),
+      },
+    ];
+
+    const pageWorkerEnvRows = [
+      {
+        key: "AKAN_RSC_WORKER_HUNG_SECONDS",
+        type: "number",
+        default: "60",
+        desc: l.trans({
+          en: "Replaces a page worker that has answered nothing this long, such as one stuck in a loop. `0` never does.",
+          ko: "무한 루프에 빠진 경우처럼 이 시간 동안 아무 답이 없는 page worker를 교체합니다. `0`이면 교체하지 않습니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_MAX_RSS_MB",
+        type: "number",
+        default: "55% of the container",
+        tags: ["AKAN_RSC_WORKER_MAX_RSS=512mb"],
+        desc: l.trans({
+          en: "Replaces a page worker at this memory. The default is shared by the workers of all replicas, 256 MB each at least.",
+          ko: "page worker의 메모리가 이 값에 닿으면 교체합니다. 기본값은 모든 replica의 worker가 나눠 쓰고, 하나에 최소 256MB입니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_MAX_RENDER_COUNT",
+        type: "number",
+        desc: l.trans({
+          en: "Replaces a page worker after this many renders.",
+          ko: "page worker가 이만큼 렌더링하면 교체합니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_MAX_ROUTE_MODULES",
+        type: "number",
+        desc: l.trans({
+          en: "Replaces a page worker once it has loaded this many route files.",
+          ko: "page worker가 라우트 파일을 이만큼 불러오면 교체합니다.",
+        }),
+      },
+      {
+        key: "AKAN_RSC_WORKER_RECYCLE_GRACE_MS",
+        type: "number",
+        default: "5000",
+        desc: l.trans({
+          en: "How long a busy worker over a limit goes on before its replacement starts.",
+          ko: "한도를 넘은 worker가 일하는 중이면, 이 시간이 지난 뒤 교체를 시작합니다.",
+        }),
+      },
+      {
+        key: "AKAN_SSR_WAIT_FOR_ALL_READY",
+        type: "0 | 1",
+        default: "0",
+        desc: l.trans({
+          en: "`1` sends a page once all of it is rendered instead of streaming it.",
+          ko: "`1`이면 페이지를 스트리밍하지 않고 전부 렌더링한 뒤에 보냅니다.",
+        }),
+      },
+    ];
+
+    const opsEnvRows = [
+      {
+        key: "AKAN_OPS_PUBLIC_KEY",
+        type: "Ed25519 public key",
+        desc: l.trans({
+          en: "Opens `/_akan/ops/*` for snapshots and migrations to calls signed with its private key. Unset, it is closed.",
+          ko: "스냅샷과 마이그레이션을 위한 `/_akan/ops/*`를, 짝이 되는 개인키로 서명한 호출에 엽니다. 없으면 닫혀 있습니다.",
+        }),
+      },
+      {
+        key: "AKAN_OPS_INSTANCE",
+        type: "string",
+        desc: l.trans({
+          en: "Names this instance, so a token made for it works on no other instance of the app.",
+          ko: "이 인스턴스의 이름입니다. 여기에 맞춰 만든 토큰은 같은 앱의 다른 인스턴스에서 쓸 수 없습니다.",
+        }),
+      },
+      {
+        key: "AKAN_OPS_SNAPSHOT_DIR",
+        type: "string",
+        default: "snapshots/ beside the database",
+        desc: l.trans({
+          en: "Where snapshots are written.",
+          ko: "스냅샷을 쓰는 폴더입니다.",
+        }),
+      },
+      {
+        key: "AKAN_OPS_SNAPSHOT_KEEP",
+        type: "number",
+        default: "2",
+        desc: l.trans({
+          en: "How many snapshots stay in that folder.",
+          ko: "그 폴더에 남겨 두는 스냅샷의 수입니다.",
+        }),
+      },
+      {
+        key: "AKAN_OPS_SNAPSHOT_FILE_MODE",
+        type: "octal",
+        default: "600",
+        desc: l.trans({
+          en: "The file mode of a snapshot.",
+          ko: "스냅샷 파일의 권한입니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_RECIPIENT",
+        type: "age recipient",
+        desc: l.trans({
+          en: "Encrypts each snapshot for this key. Without it a snapshot is refused outside `local`.",
+          ko: "스냅샷을 이 키로 암호화합니다. 없으면 `local`이 아닌 환경에서는 스냅샷을 거절합니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_PLAINTEXT",
+        type: "0 | 1",
+        default: "0",
+        desc: l.trans({
+          en: "`1` allows a snapshot that is not encrypted.",
+          ko: "`1`이면 암호화하지 않은 스냅샷을 허용합니다.",
+        }),
+      },
+      {
+        key: "AKAN_BACKUP_IDENTITY_FILE",
+        type: "string",
+        desc: l.trans({
+          en: "The age identity file `bun main.js ops restore` decrypts with.",
+          ko: "`bun main.js ops restore`가 복호화에 쓰는 age identity 파일입니다.",
+        }),
+      },
+    ];
+
     const replicaRows = [
       {
         name: ["1", "federation"],
@@ -553,15 +811,15 @@ export default page()
       {
         name: "setErrorReporter(fn)",
         desc: l.trans({
-          en: "Gets each server 5xx, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.",
-          ko: "서버 5xx, 렌더 에러, 잡히지 않은 예외와 처리되지 않은 rejection, 브라우저 보고를 응답이 나간 뒤 한 번씩 요청 id와 함께 `Error`로 받습니다. 프로세스마다 1분에 600개까지입니다.",
+          en: "Gets each server 5xx, failed job, render error, uncaught exception and unhandled rejection, and each browser report, once, after the response, as an `Error` with its request id: at most 600 a minute per process.",
+          ko: "서버 5xx, 실패한 작업, 렌더 에러, 잡히지 않은 예외와 처리되지 않은 rejection, 브라우저 보고를 응답이 나간 뒤 한 번씩 요청 id와 함께 `Error`로 받습니다. 프로세스마다 1분에 600개까지입니다.",
         }),
       },
       {
         name: "setClientReport(setting?)",
         desc: l.trans({
-          en: "Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with the signed id the server gave its page view; a native app's page asks the route for its id. Off unless set.",
-          ko: "`/_akan/client-report`를 열고, 페이지가 브라우저에서 난 에러를 서버가 그 페이지 뷰에 준 서명된 id와 함께 보내 `setErrorReporter`로 전하게 합니다. 네이티브 앱의 페이지는 그 id를 route에 요청해 받습니다. 설정하지 않으면 꺼져 있습니다.",
+          en: "Opens `/_akan/client-report` and has pages send the errors their browser hit to `setErrorReporter`, each with a signed id the server gave that page. A native app's page asks the route for its first, and a page whose id is too old is answered with the next. Off unless set.",
+          ko: "`/_akan/client-report`를 열고, 페이지가 브라우저에서 난 에러를 서버가 그 페이지에 준 서명된 id와 함께 보내 `setErrorReporter`로 전하게 합니다. 네이티브 앱의 페이지는 첫 id를 route에 요청하고, id가 오래된 페이지는 응답으로 새 id를 받습니다. 설정하지 않으면 꺼져 있습니다.",
         }),
       },
     ];
@@ -1172,6 +1430,63 @@ void run();`}
                   desc: l.trans({
                     en: "What `openapi: true` serves at `/openapi.json`.",
                     ko: "`openapi: true`가 `/openapi.json`에서 제공하는 문서입니다.",
+                  }),
+                },
+              ]}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="operator-variables" title={operatorTitle}>
+          <Docs.Title>{operatorTitle}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "What an operator turns when a server is under load or in trouble. Each is read when the process starts, so a change needs a restart.",
+                ko: "서버에 부하가 몰리거나 문제가 생겼을 때 운영자가 조정하는 값입니다. 프로세스가 시작할 때 읽으므로 바꾸면 재시작해야 합니다.",
+              })}
+            </div>
+            <Docs.SubSubTitle>{l.trans({ en: "Connections And Limits", ko: "연결과 한도" })}</Docs.SubSubTitle>
+            <Docs.OptionTable items={connectionEnvRows} />
+            <Docs.SubSubTitle>{l.trans({ en: "Gateway And Shutdown", ko: "gateway와 종료" })}</Docs.SubSubTitle>
+            <Docs.OptionTable items={gatewayEnvRows} />
+            <Docs.SubSubTitle>{l.trans({ en: "Page Worker", ko: "page worker" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "The RSC worker of a replica. A replaced one finishes its renders first, unless it no longer answers.",
+                ko: "replica마다 하나씩 있는 RSC worker입니다. 교체할 때는 하던 렌더링을 먼저 끝내지만, 답이 없는 worker는 바로 끝냅니다.",
+              })}
+            </div>
+            <Docs.OptionTable items={pageWorkerEnvRows} />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Snapshots And The Ops Channel", ko: "스냅샷과 ops 채널" })}
+            </Docs.SubSubTitle>
+            <Docs.OptionTable items={opsEnvRows} />
+            <Docs.LinkGrid
+              items={[
+                {
+                  href: "/docs/core/runtime#env-logging",
+                  title: l.trans({ en: "Logging Variables", ko: "로깅 환경변수" }),
+                  desc: l.trans({
+                    en: "Levels, formats, files and the log stream.",
+                    ko: "로그 레벨, 형식, 파일, 로그 스트림을 정합니다.",
+                  }),
+                },
+                {
+                  href: "/cheatsheet/performance/caching#page-cache",
+                  title: l.trans({ en: "Page Cache", ko: "페이지 캐시" }),
+                  desc: l.trans({
+                    en: "How long pages are kept, which ones, and how much memory they take.",
+                    ko: "페이지를 얼마나 오래, 무엇을, 메모리를 얼마나 써서 보관할지 정합니다.",
+                  }),
+                },
+                {
+                  href: "/docs/core/runtime#memory",
+                  title: l.trans({ en: "Memory And Replicas", ko: "메모리와 replica" }),
+                  desc: l.trans({
+                    en: "How much memory a container needs.",
+                    ko: "컨테이너에 메모리가 얼마나 필요한지 다룹니다.",
                   }),
                 },
               ]}

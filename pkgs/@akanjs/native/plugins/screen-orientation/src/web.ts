@@ -1,6 +1,8 @@
+import { isOneOf } from "../../../packages/core/src/args.ts";
+import { errorMessage, errorName } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import type { OrientationState, ScreenOrientationApi, ScreenOrientationEvents } from "./index.ts";
-import { checkLock, ORIENTATION_TYPES, type OrientationType } from "./types.ts";
+import { checkLock, ORIENTATION_TYPES } from "./types.ts";
 
 // Web: the Screen Orientation API (screen.orientation). lock() exists only in some browsers and
 // works only in fullscreen or installed web apps; TypeScript's DOM types dropped it
@@ -22,7 +24,7 @@ function orientation(): Orientation | undefined {
 
 export function readWebOrientation(): OrientationState {
   const type = orientation()?.type;
-  if (type && (ORIENTATION_TYPES as readonly string[]).includes(type)) return { type: type as OrientationType };
+  if (isOneOf(ORIENTATION_TYPES, type)) return { type };
   const portrait = typeof matchMedia === "function" ? matchMedia("(orientation: portrait)").matches : true;
   return { type: portrait ? "portrait-primary" : "landscape-primary" };
 }
@@ -37,8 +39,8 @@ export const web = defineWebPlugin<ScreenOrientationApi, ScreenOrientationEvents
         return Promise.reject(new AkanNativeError("UNSUPPORTED", "this browser cannot lock the screen orientation"));
       // Synchronous up to lock(): requestFullscreen() + lock() in one click keeps the user activation.
       return o.lock(wanted).catch((error: unknown) => {
-        const name = (error as { name?: string })?.name;
-        const message = (error as Error)?.message ?? String(error);
+        const name = errorName(error);
+        const message = errorMessage(error);
         if (name === "NotSupportedError") throw new AkanNativeError("UNSUPPORTED", message);
         if (name === "SecurityError" || name === "NotAllowedError") {
           throw new AkanNativeError(

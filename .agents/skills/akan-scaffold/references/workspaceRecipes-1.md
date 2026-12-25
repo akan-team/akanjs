@@ -92,8 +92,10 @@ export class EmailClient {
   async send(opts: { to: string; subject: string; body: string }) { /* ... */ }
 }
 
-// 2. Register in apps/<app>/lib/option.ts
-export const option = new AkanOption()
+// 2. Register in apps/<app>/lib/option.ts, and set mailerApiKey in each env/env.server.*.ts
+export type ModulesOptions = LibOptions & { mailerApiKey: string };
+
+export const option = new AkanOption<ModulesOptions>()
   .use((options) => ({
     emailClient: new EmailClient(options.mailerApiKey),
   }));
@@ -102,8 +104,9 @@ export const option = new AkanOption()
 export class TaskService extends serve(db.task, ({ use }) => ({
   emailClient: use<EmailClient>(),
 })) {
-  async _postCreate(task: cnst.Task) {
+  override async _postCreate(task: db.Task) {
     await this.emailClient.send({ to: "...", subject: "Task Created", body: `Task "${task.title}" created.` });
+    return task;
   }
 }
 ```
@@ -117,8 +120,9 @@ import * as srv from "../srv";
 export class TaskService extends serve(db.task, ({ service }) => ({
   notiService: service<srv.NotiService>(),
 })) {
-  async _postCreate(task: cnst.Task) {
+  override async _postCreate(task: db.Task) {
     await this.notiService.send("info", `Task "${task.title}" created`);
+    return task;
   }
 }
 ```
@@ -132,7 +136,7 @@ default `StorageAdaptor` binding is `BlobStorage`). `plug()` also accepts a conc
 
 ```typescript
 // In <model>.service.ts — inject the framework storage adapter by role
-import { plug, serve, StorageAdaptorRole } from "akanjs/service";
+import { serve, StorageAdaptorRole } from "akanjs/service";
 
 export class TaskService extends serve(db.task, ({ plug }) => ({
   storage: plug(StorageAdaptorRole),
@@ -230,8 +234,9 @@ export class TaskFilter extends from(cnst.Task, (filter) => ({
   query: {
     byStatuses: filter()
       .arg("statuses", [cnst.TaskStatus])
-      .query((statuses) => ({ status: { $in: statuses } })),
+      .query((statuses, q) => ({ status: q.oneOf(statuses) })),
   },
+  sort: {},
 })) {}
 
 // 3. apps/<app>/lib/<model>/<model>.dictionary.ts — Slice labels
@@ -244,11 +249,11 @@ export class TaskFilter extends from(cnst.Task, (filter) => ({
 // 4. In page — init the slice inside the page chain's render and hand the init to a Zone.
 export default page().render(() => {
   const { taskInitInTodo } = fetch.initTaskInTodo();
-  return <Task.Zone.Card init={taskInitInTodo} sliceName="taskInTodo" />;
+  return <Task.Zone.Card init={taskInitInTodo} />;
 });
 ```
 
-The slice name in code uses camelCase (`inTodo`). In dictionary and components it becomes `"taskInTodo"`.
+The slice is `inTodo` in the signal and its dictionary, `taskInTodo` in the store and in `fetch.slice.taskInTodo`.
 
 ---
 
@@ -258,18 +263,18 @@ The slice name in code uses camelCase (`inTodo`). In dictionary and components i
 
 ```typescript
 // 1. <model>.document.ts — Document chain method with state validation
-export class TaskDocument extends by(cnst.Task) {
+export class Task extends by(cnst.Task) {
   start() {
     if (this.status !== "todo") throw new Err("task.error.cannotStartFromNonTodo");
     this.status = "inProgress";
-    return this;  // Return this for chaining: task.start().save()
+    return this;  // Return this for chaining
   }
 }
 
 // 2. <model>.service.ts — Service method wrapping document
 async startTask(taskId: string) {
   const task = await this.getTask(taskId);
-  return task.start().save();
+  return await task.start().save({ refuseOverwrite: true });
 }
 
 // 3. <model>.signal.ts — Mutation endpoint
@@ -330,23 +335,21 @@ export class TaskInternal extends internal(srv.task, ({ interval, cron }) => ({
 
 // 2. <model>.service.ts — Implement the logic
 async cleanupStaleTasks() {
-  const weekAgo = dayjs().subtract(7, "day").toDate();
-  const stale = await this.taskModel.listDueBefore(weekAgo);
-  for (const task of stale) {
-    await task.remove();
-  }
+  // One statement, and no remove hook runs. A model with one calls `this.removeTask(id)` for each `listIdsDueBefore`.
+  await this.taskModel.removeDueBefore(dayjs().subtract(7, "day"));
 }
 ```
 
 **Available trigger types:**
 - `interval(ms)` — runs repeatedly at the given interval
-- `cron("min hour dom month dow")` — runs on a schedule
+- `cron("min hour dom month dow")` — runs on a schedule, in the server's time zone unless `{ timeZone: "Asia/Seoul" }`
 - `initialize()` — runs once on service startup
 - `process(Return).msg(Type)` — message queue consumer
 
 A `process` job's `backoff: { type: "exponential", delay, maxDelay }` caps the wait between attempts, and the
-internal's `onFailed(job, error)` runs once a job has failed for good — its last attempt, or bullmq's stall limit —
-the dead letter, on either queue.
+internal's `onFailed(job, error)` runs once a job has failed for good, on its last attempt: the dead letter, on either
+queue. `attempts` counts every run, one whose process was killed too; `job.attemptsMade` is `1` during the first. A
+stopping server waits for its running job, up to 15 seconds, and puts a longer one back without spending the attempt.
 
 ---
 
@@ -371,21 +374,23 @@ export class TaskInsight extends via(Task, (field) => ({
 export const Stats = ({ taskInsight }: { taskInsight: cnst.TaskInsight }) => (
   <div className="grid grid-cols-2 gap-4">
     <div className="rounded-lg border border-border bg-card p-4">
-      <div className="text-muted-foreground text-sm">{l("task.totalCount")}</div>
+      <div className="text-muted-foreground text-sm">{l("task.insight.totalCount")}</div>
       <div className="font-bold text-2xl text-primary">{taskInsight.totalCount}</div>
     </div>
     <div className="rounded-lg border border-border bg-card p-4">
-      <div className="text-muted-foreground text-sm">{l("task.completedCount")}</div>
+      <div className="text-muted-foreground text-sm">{l("task.insight.completedCount")}</div>
       <div className="font-bold text-2xl text-success">{taskInsight.completedCount}</div>
     </div>
   </div>
 );
 
-// 4. <Model>.Zone.tsx — Mount in page via Load.Insight bound to a slice
-export const Insight = ({ sliceName }: { sliceName: string }) => {
-  const insight = st.slice[sliceName].use.taskInsight();
-  if (!insight) return null;
-  return <Task.View.Stats taskInsight={insight} />;
+// 4. <Model>.Zone.tsx — Reads the insight of one slice; the page passes `slice={fetch.slice.taskInTodo}`
+interface InsightProps {
+  slice?: SliceMeta;
+}
+export const Insight = ({ slice = fetch.slice.task }: InsightProps) => {
+  const taskInsight = st.slice[slice.sliceName as "task"].use.taskInsight();
+  return <Task.View.Stats taskInsight={taskInsight} />;
 };
 ```
 
@@ -481,7 +486,7 @@ export const env: ModulesOptions = {
 // after — the default model and host are gone, so name both
 export const env: ModulesOptions = {
   ...libEnv,
-  llm: { apiKey: process.env.DEEPSEEK_KEY, model: "deepseek-v4-flash", host: "https://api.deepseek.com" },
+  llm: { apiKey: process.env.DEEPSEEK_KEY, model: "deepseek-flash", host: "https://api.deepseek.com" },
 };
 ```
 

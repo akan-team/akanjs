@@ -34,12 +34,15 @@ export class WebAssetRoutes {
       [`${stylesServePrefix}/*`]: (req) => {
         stats.staticAsset += 1;
         const url = new URL(req.url);
-        if (prodMode) {
+        const isStylesheet = url.pathname.endsWith(".css");
+        if (prodMode || !isStylesheet) {
           const filePath = resolveStaticPath(stylesOutputDir, url.pathname.slice(`${stylesServePrefix}/`.length));
           if (filePath) {
+            const contentType = isStylesheet ? "text/css; charset=utf-8" : Bun.file(filePath).type;
             return WebRouteContext.fileResponse(req, filePath, {
-              contentType: "text/css; charset=utf-8",
-              cacheControl: "public, max-age=31536000, immutable",
+              contentType,
+              cacheControl: prodMode ? "public, max-age=31536000, immutable" : "no-store",
+              anyOrigin: contentType.startsWith("font/"),
             });
           }
         }

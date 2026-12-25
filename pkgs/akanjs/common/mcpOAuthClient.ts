@@ -10,6 +10,8 @@ export interface McpOAuthMetadata {
   resourceScopes: string[];
   scopesSupported: string[];
   tokenAuthMethods: string[];
+  /** RFC 9207: it names itself as `iss` in every authorization answer, so one without it is refused. */
+  sendsIss?: boolean;
 }
 
 export type McpOAuthRefusal = "otherResource" | "noPkceS256" | "noMetadata";
@@ -76,6 +78,7 @@ export class McpOAuthClient {
           resourceScopes: McpOAuthClient.#strings(resourceDoc?.scopes_supported),
           scopesSupported: McpOAuthClient.#strings(doc.scopes_supported),
           tokenAuthMethods: McpOAuthClient.#strings(doc.token_endpoint_auth_methods_supported),
+          ...(doc.authorization_response_iss_parameter_supported === true ? { sendsIss: true } : {}),
         },
       };
     }
@@ -105,6 +108,11 @@ export class McpOAuthClient {
       new URL(`${path}${McpOAuthClient.openidWellKnown}`, url.origin).href,
       new URL(McpOAuthClient.serverWellKnown, url.origin).href,
     ];
+  }
+
+  /** RFC 9207 §2.4: whether an authorization answer came from the server that was asked, by its `iss`. */
+  static isAnswerOf(server: Pick<McpOAuthMetadata, "issuer" | "sendsIss">, iss: string | null | undefined): boolean {
+    return iss ? iss === server.issuer : !server.sendsIss;
   }
 
   /** RFC 7591. */

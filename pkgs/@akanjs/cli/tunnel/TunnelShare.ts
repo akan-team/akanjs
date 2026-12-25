@@ -10,6 +10,8 @@ export interface TunnelShareOptions {
   ttlMinutes?: number;
   devRoutes?: boolean;
   onLost?: (reason: string) => void;
+  /** The gateway ended a share that was open, and the URL no longer reaches the app. */
+  onEnded?: (reason: string) => void;
 }
 
 // The agent lives in this process, not in a binary the user installs, so nothing stands between `akan tunnel` and a URL.
@@ -27,12 +29,16 @@ export class TunnelShare {
     this.#gate = gate;
   }
 
-  static async open(app: App, { workspace, host, port, ttlMinutes, devRoutes = false, onLost }: TunnelShareOptions) {
+  static async open(
+    app: App,
+    { workspace, host, port, ttlMinutes, devRoutes = false, onLost, onEnded }: TunnelShareOptions,
+  ) {
     const api = await CloudApi.fromHost(workspace, await GlobalConfig.hostFor(workspace, host));
     const grant = await api.requestTunnel({ name: app.name, ...(ttlMinutes ? { ttlMinutes } : {}) });
     const appOrigin = `http://localhost:${port ?? (await app.getDevPort())}`;
     // A dev server serves devtools, the HMR socket and source maps to whoever asks, so a share passes a gate first.
     const gate = devRoutes ? null : new TunnelGate(appOrigin);
+    let share: TunnelShare | null = null;
     const agent = new TunnelAgent({
       gatewayUrl: grant.gatewayUrl,
       token: grant.token,
@@ -40,6 +46,10 @@ export class TunnelShare {
       origin: gate?.origin ?? appOrigin,
       name: app.name,
       ...(onLost ? { onLost } : {}),
+      //? Before the share is open the same error is what `start()` throws.
+      onFatal: (error) => {
+        if (share && share.#end()) onEnded?.(error.message);
+      },
     });
     try {
       await agent.start();
@@ -47,7 +57,8 @@ export class TunnelShare {
       gate?.stop();
       throw error;
     }
-    return new TunnelShare(api, agent, grant, gate);
+    share = new TunnelShare(api, agent, grant, gate);
+    return share;
   }
 
   static exposureNotice(appName: string, devRoutes: boolean) {
@@ -59,6 +70,14 @@ export class TunnelShare {
 
   get url() {
     return this.grant.url;
+  }
+
+  //* Nothing is handed back: a session that took the hostname over may hold the same grant.
+  #end() {
+    if (this.#closed) return false;
+    this.#closed = true;
+    this.#gate?.stop();
+    return true;
   }
 
   /** Stops the agent and hands the hostname back, so a share does not outlive the process that opened it. */

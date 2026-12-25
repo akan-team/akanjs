@@ -109,6 +109,7 @@ export class NativeApp {
         publicDir,
         webOnly,
         fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
+        stylesDir: path.join(dist, ".akan", "artifact", "styles"),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
@@ -272,7 +273,7 @@ export class NativeApp {
       profile,
       onLine: this.#appLine,
       ...(device ? { device } : {}),
-      ...(teamId ? { ios: { signing: { teamId } } } : {}),
+      ...(platform === "ios" ? { ios: { signing: NativeApp.#iosSigning(api, teamId) } } : {}),
     });
   }
 
@@ -296,7 +297,7 @@ export class NativeApp {
         onLine: this.#appLine,
         startPath: this.startPath(lang, platform),
         ...(device ? { device } : {}),
-        ...(teamId ? { ios: { signing: { teamId } } } : {}),
+        ...(platform === "ios" ? { ios: { signing: NativeApp.#iosSigning(api, teamId) } } : {}),
       });
       this.#boot = null;
       this.app.logger.info(this.readyLine(platform, { upstream, device: session.device, startedAt }));
@@ -336,7 +337,7 @@ export class NativeApp {
       api.release({
         ...this.#task("ios", config, { env: NativeServerUrl.runtimeEnv(calls) }),
         platform: "ios",
-        signing: { ...(teamId ? { teamId } : {}), ...(adHoc ? { distribution: "ad-hoc" as const } : {}) },
+        signing: { ...NativeApp.#iosSigning(api, teamId), ...(adHoc ? { distribution: "ad-hoc" as const } : {}) },
       }),
     );
   }
@@ -719,6 +720,11 @@ export class NativeApp {
 
   static async compareBundles(appDir: string, shipped: string, bundle: string) {
     return (await NativeApi.load(appDir)).compareBundles(shipped, bundle);
+  }
+
+  //? A Mac may hold several certificates of one team, which nothing but a name tells apart.
+  static #iosSigning(api: NativeBuildApiModule, teamId: string | undefined) {
+    return { ...api.iosSigningFromEnv(), ...(teamId ? { teamId } : {}) };
   }
 
   //* The names the Gradle build read, so a CI that already holds these secrets keeps working.

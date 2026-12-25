@@ -42,6 +42,7 @@ const { AkanAppHost } = await import("./akanApp.host");
 type Boot = "ready" | "exit" | "hold" | "starting";
 
 interface BuilderStartOptions {
+  announceBootState?: boolean;
   onExit?: () => void;
   onReady?: () => void;
   onBaseBuilt?: (phaseMs: Record<string, number>) => void;
@@ -51,6 +52,7 @@ interface BuilderStartOptions {
 
 interface FakeBuilder {
   status: string;
+  announcesBoot: boolean;
   sent: BuilderMessage[];
   recycled: string[];
   stopped: number;
@@ -64,6 +66,7 @@ interface FakeBuilder {
 
 interface FakeBackend {
   awaitsArtifact: boolean;
+  awaitsReplay: boolean;
   sent: BuilderMessage[];
   signals: string[];
   lingers: boolean;
@@ -101,6 +104,7 @@ const fakeBuilder = (toHost: (message: BuilderMessage) => void, boot: Boot) => {
   let options: BuilderStartOptions = {};
   const builder: FakeBuilder = {
     status: "stopped",
+    announcesBoot: false,
     sent: [],
     recycled: [],
     stopped: 0,
@@ -131,6 +135,7 @@ const fakeBuilder = (toHost: (message: BuilderMessage) => void, boot: Boot) => {
     },
     start: (startOptions: BuilderStartOptions) => {
       options = startOptions;
+      builder.announcesBoot = !!startOptions.announceBootState;
       if (boot === "exit") {
         builder.status = "stopped";
         options.onExit?.();
@@ -176,6 +181,7 @@ const fakeBackends = () => {
     };
     const backend: FakeBackend = {
       awaitsArtifact: options.env?.AKAN_DEV_AWAIT_ARTIFACT === "1",
+      awaitsReplay: options.env?.AKAN_DEV_AWAIT_REPLAY === "1",
       sent: [],
       signals: [],
       lingers: false,
@@ -373,17 +379,39 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(dev.builders).toHaveLength(1);
   });
 
+  test("a config that does not load stops nothing and says why, and the save that fixes it restarts both", async () => {
+    const dev = await startedHost();
+    const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
+    await writeText(configPath, "export default { api: \n");
+
+    dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
+
+    const refused = () => statusesOf(dev.backend().sent).find((sent) => sent.phase === "scan" && !sent.ok);
+    expect(await until(() => refused() !== undefined)).toBe(true);
+    expect(refused()?.message).toContain("(apps/demo/akan.config.ts:");
+    expect(refused()?.message).toContain("The dev server keeps running on the previous config");
+    expect([dev.backends.length, dev.builders.length, dev.builder().stopped]).toEqual([1, 1, 0]);
+    expect(dev.backend().signals).toEqual([]);
+
+    await writeText(configPath, "export default {};\n");
+    dev.builder().toHost(invalidate(3, ["restart-dev-host"], [configPath]));
+
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
+    expect(dev.builders).toHaveLength(2);
+  });
+
   test("retries a config restart that failed to apply once a green build touches its file", async () => {
     const dev = await startedHost();
     const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
-    spyOn(dev.app, "getConfig").mockRejectedValue(new Error("akan.config.ts does not load"));
+    spyOn(dev.app, "getConfig").mockRejectedValueOnce(new Error("akan.config.ts does not load"));
     dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
-    expect(await until(() => dev.backends.length === 2)).toBe(true);
-    readyBackend(dev);
+    expect(await until(() => dev.logged("Config change failed to apply"))).toBe(true);
+    expect(dev.backends).toHaveLength(1);
 
     dev.builder().toHost({ type: "build-status", data: status(3, true, [configPath]) });
 
-    expect(await until(() => dev.backends[1].signals.length > 0)).toBe(true);
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
   });
 
   test("restarts the backend for an invalidate whose plan restarts it", async () => {
@@ -394,6 +422,59 @@ describe("AkanAppHost relays the builder to the backend", () => {
     expect(await until(() => dev.backends.length === 2)).toBe(true);
     expect(dev.backends[0].signals).toEqual(["SIGTERM"]);
   });
+
+  test("tells a backend it starts to wait for a replay only once there is a pages build to replay", async () => {
+    const dev = await startedHost();
+    dev.builder().toHost(invalidate(1, ["restart-backend"], [mainFileOf(dev)]));
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+    readyBackend(dev);
+
+    dev.builder().toHost(pages(2));
+    dev.builder().toHost(invalidate(3, ["restart-backend"], [mainFileOf(dev)]));
+    expect(await until(() => dev.backends.length === 3)).toBe(true);
+    readyBackend(dev);
+
+    expect(dev.backends.map((backend) => backend.awaitsReplay)).toEqual([false, false, true]);
+    expect(sentOf(dev.backend().sent, "pages-updated")).toEqual([pages(2)]);
+  });
+
+  test.each([
+    ["the save that fixes the pages", ["ready", "starting"] as Boot[], true],
+    ["the return of a builder that had not come up", ["ready", "exit", "exit", "exit", "ready"] as Boot[], false],
+  ])(
+    "a backend a config save restarted while no pages built gets them with %s",
+    async (_how, boots, isFixed) => {
+      const dev = await startedHost(boots);
+      const artifact = path.join(dev.root, "apps/demo/.akan/artifact/base-artifact.json");
+      if (!isFixed) {
+        const create = IncrementalBuilderHost.create;
+        //? The builder that comes back built its pages before it says so; a save would report them, and here is none.
+        IncrementalBuilderHost.create = (async (...args: Parameters<typeof create>) => {
+          if (dev.builders.length === 4) await writeText(artifact, "{}\n");
+          return await create(...args);
+        }) as typeof create;
+      }
+      dev.builder().toHost(invalidate(2, ["restart-dev-host"], [path.join(dev.root, "apps/demo/akan.config.ts")]));
+      expect(await until(() => dev.backends.length === 2)).toBe(true);
+      readyBackend(dev);
+
+      if (isFixed) {
+        dev.builder().toHost({ type: "build-status", data: { ...status(3, true), phase: "css" } });
+        expect(await until(() => statusesOf(dev.backend().sent).some(({ generation }) => generation === 3))).toBe(true);
+        expect(dev.backends).toHaveLength(2);
+        await writeText(artifact, "{}\n");
+        for (const generation of [4, 5]) dev.builder().toHost({ type: "build-status", data: status(generation, true) });
+      }
+
+      expect(await until(() => dev.backends.length === 3)).toBe(true);
+      readyBackend(dev);
+      dev.builder().toHost({ type: "build-status", data: status(6, true) });
+      expect(await until(() => statusesOf(dev.backend().sent).some(({ generation }) => generation === 6))).toBe(true);
+      await Bun.sleep(200);
+      expect(dev.backends.map((backend) => backend.signals.length)).toEqual([1, 1, 0]);
+    },
+    20_000,
+  );
 
   test("brings a backend that gave up back on the next green build", async () => {
     const policy = { ...backendRecoveryPolicy };
@@ -564,6 +645,16 @@ describe("AkanAppHost through a builder's own restart", () => {
     ).toBe(true);
   });
 
+  test("restarts the backend for a backend file whose batch died with the builder", async () => {
+    const dev = await startedHost();
+
+    await writeText(dev.mainPath, "export const version = 22;\n");
+    dev.builder().away();
+    dev.builder().restartReady();
+
+    expect(await until(() => dev.backends.length === 2)).toBe(true);
+  });
+
   test("drops the requests a restarted backend's predecessor left held for the builder", async () => {
     const dev = await startedHost();
     dev.builder().away();
@@ -667,6 +758,7 @@ describe("AkanAppHost through an idle suspend", () => {
     ]);
 
     expect(await until(() => dev.builders.length === 5)).toBe(true);
+    expect(dev.builders.map((builder) => builder.announcesBoot)).toEqual([false, true, true, true, true]);
     backend.say({ type: "build-graph", id: 8 });
     expect(dev.builder().sent).toEqual([]);
     dev.builder().ready();
@@ -735,7 +827,7 @@ describe("AkanAppHost through an idle suspend", () => {
     const configPath = path.join(dev.root, "apps/demo/akan.config.ts");
     spyOn(dev.app, "getConfig").mockRejectedValue(new Error("akan.config.ts does not load"));
     dev.builder().toHost(invalidate(2, ["restart-dev-host"], [configPath]));
-    expect(await until(() => dev.logged("[builder-recovery] builder recovered"))).toBe(true);
+    expect(await until(() => dev.logged("Config change failed to apply"))).toBe(true);
     readyBackend(dev);
     const greenAt = dev.logs.length;
 
@@ -851,6 +943,51 @@ describe("AkanAppHost start and stop", () => {
   });
 });
 
+describe("AkanAppHost on a port that is held", () => {
+  isolateEnv({
+    AKAN_PUBLIC_REPO_NAME: "repo",
+    AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+    AKAN_PUBLIC_ENV: "local",
+    AKAN_COMMAND_TYPE: "start",
+  });
+
+  const holder = () =>
+    Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ status: "running", pid: 4242, appName: "blog" }),
+    });
+
+  test("ends the start before anything is built", async () => {
+    using held = holder();
+    process.env.PORT = String(held.port);
+    const dev = await devHost();
+
+    await expect(dev.host.start()).rejects.toThrow(`Port ${held.port} is held by the dev server of blog (pid 4242)`);
+
+    expect(dev.builders).toEqual([]);
+    expect(dev.backends).toEqual([]);
+  });
+
+  test("ends the start, and its builder, when another start took the port while this one built", async () => {
+    const free = holder();
+    const { port } = free;
+    free.stop(true);
+    process.env.PORT = String(port);
+    const dev = await devHost(["hold"]);
+    await writeText(path.join(dev.root, "apps/demo/.akan/artifact/base-artifact.json"), "{}\n");
+    const starting = dev.host.start();
+    expect(await until(() => dev.builders.length === 1)).toBe(true);
+    using _held = Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ status: "running", pid: 7 }) });
+    dev.builder().ready();
+
+    await expect(starting).rejects.toThrow(`Port ${port} is held by an akan dev server (pid 7)`);
+
+    expect(dev.backends).toEqual([]);
+    expect(dev.builder().stopped).toBe(1);
+  });
+});
+
 describe("AkanAppHost boots the backend beside the first base build", () => {
   isolateEnv({ AKAN_PUBLIC_REPO_NAME: "repo", AKAN_PUBLIC_SERVE_DOMAIN: "localhost", AKAN_PUBLIC_ENV: "local" });
 
@@ -939,6 +1076,23 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
 
     expect(dev.backends.map((backend) => backend.signals)).toEqual([["SIGTERM"], []]);
     expect(dev.backends.map((backend) => backend.awaitsArtifact)).toEqual([true, false]);
+  });
+
+  test("the save that fixes a failed boot build restarts the backend that came up without pages, once", async () => {
+    const { dev, starting } = await building();
+    expect(await until(() => dev.backends.length === 1)).toBe(true);
+    dev.builder().ready();
+    await starting;
+    readyBackend(dev);
+
+    dev.builder().baseBuilt();
+
+    expect(await until(() => dev.backends.length === 3)).toBe(true);
+    expect(dev.backends.map((backend) => backend.awaitsArtifact)).toEqual([true, false, false]);
+    readyBackend(dev);
+    dev.builder().baseBuilt();
+    await quiet();
+    expect(dev.backends).toHaveLength(3);
   });
 
   test("a builder that never comes up takes the waiting backend down with the failed start", async () => {

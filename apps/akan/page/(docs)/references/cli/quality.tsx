@@ -519,6 +519,13 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.style.no-css",
+        desc: l.trans({
+          en: "`akan verify`: a class in a `className` reads as Tailwind's, and the app's stylesheet makes no CSS of it.",
+          ko: "`akan verify`: `className`의 클래스가 Tailwind 클래스처럼 보이지만, 앱의 스타일시트가 만드는 CSS가 없습니다.",
+        }),
+      },
+      {
         name: "akan.ssr.*",
         href: "#server-share",
         desc: l.trans({

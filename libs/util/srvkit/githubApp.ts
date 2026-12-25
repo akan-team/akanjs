@@ -15,10 +15,16 @@ import type {
   GithubAccessTokenDto,
   GithubApiError,
   GithubAppBot,
+  GithubBranchDto,
   GithubCollaboratorPermission,
+  GithubCommitDto,
   GithubCommitStatus,
+  GithubCommitSummary,
+  GithubCompareDiffDto,
   GithubCompareDto,
   GithubContentDto,
+  GithubDiff,
+  GithubFileDiffDto,
   GithubInfo,
   GithubInfoDto,
   GithubInstallation,
@@ -32,6 +38,8 @@ import type {
   GithubRepository,
   GithubRepositoryDto,
   GithubRepositoryInstallation,
+  GithubTree,
+  GithubTreeDto,
   GithubUserInstallationsDto,
   GithubWebhookDto,
 } from "./githubTypes";
@@ -86,8 +94,20 @@ interface GithubUserDto {
 interface GithubRepositoryAccessDto {
   id: number;
   name?: string;
+  description?: string | null;
   owner?: { login?: string };
   permissions?: { admin?: boolean; maintain?: boolean; push?: boolean; triage?: boolean; pull?: boolean };
+}
+
+interface GithubRepositoryInvitationDto {
+  expired?: boolean;
+  invitee?: { id?: number } | null;
+}
+
+export interface GithubRulesetInput {
+  name: string;
+  conditions: { ref_name: { include: string[]; exclude: string[] } };
+  rules: { type: string; parameters?: object }[];
 }
 
 interface GithubWebhookTarget extends GithubRepoRef {
@@ -204,6 +224,8 @@ export interface GithubBranchProtection {
 export class GithubApp extends adapt("githubApp", ({ env }) => ({
   options: env((options: ModulesOptions) => options.githubAppInfo),
 })) {
+  //? GitHub names the last day of each version; without the header a call gets whichever is the default that day.
+  static readonly apiVersion = { name: "2022-11-28", supportedUntil: "2028-03-10" };
   static readonly #baseUrl = "https://api.github.com";
   static readonly #pageSize = 100;
   static readonly #compareFilesLimit = 300;
@@ -242,6 +264,7 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
       method,
       headers: {
         Accept: "application/json",
+        "X-GitHub-Api-Version": GithubApp.apiVersion.name,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
@@ -290,17 +313,26 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
   }
 
   async getAccessToken(code: string): Promise<GithubAccessToken> {
+    return await this.#requestAccessToken({ code });
+  }
+
+  //? GitHub voids the old pair as it answers: keep the new refresh token, and refresh one pair from one place at a time.
+  async refreshAccessToken(refreshToken: string): Promise<GithubAccessToken> {
+    return await this.#requestAccessToken({ grant_type: "refresh_token", refresh_token: refreshToken });
+  }
+
+  async #requestAccessToken(grant: Record<string, string>): Promise<GithubAccessToken> {
     const { clientId, clientSecret } = this.#requireOptions();
     const data = await this.#api<GithubAccessTokenDto | GithubOAuthErrorDto | null>(
       "https://github.com/login/oauth/access_token",
       {
         method: "POST",
-        body: { client_id: clientId, client_secret: clientSecret, code },
+        body: { client_id: clientId, client_secret: clientSecret, ...grant },
         failure: "util.error.githubAccessTokenExchangeFailed",
         isTokenRequest: true,
       },
     );
-    //? A rejected code is still answered with 200, carrying an `error` body instead of a token.
+    //? A rejected code or refresh token is still answered with 200, carrying an `error` body instead of a token.
     if (!isGithubAccessTokenDto(data))
       throw new Err("util.error.githubAccessTokenExchangeFailed", {
         reason: data?.error_description ?? data?.error ?? "no access token in the response",
@@ -330,6 +362,57 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
         throw new Err("util.error.githubRepositoryCreateForbidden", error.data);
       throw error;
     }
+  }
+
+  //? Unlike `createRepository`, one already at that name is never handed back: an organization's names are shared.
+  async createOrgRepository({ owner, repo, accessToken, description }: GithubRepoRef & { description: string }) {
+    GithubApp.#repoPath(owner, repo);
+    return await this.#api<GithubRepositoryAccessDto>(`${GithubApp.#orgPath(owner)}/repos`, {
+      token: accessToken,
+      method: "POST",
+      body: { name: repo, private: true, description },
+      failure: "util.error.githubRepositoryCreateFailed",
+    });
+  }
+
+  //? A repository ruleset binds everyone it names no bypass for, the App that makes it included.
+  async createBranchRuleset({ owner, repo, accessToken, ruleset }: GithubRepoRef & { ruleset: GithubRulesetInput }) {
+    return await this.#api<GithubRuleset>(`${GithubApp.#repoPath(owner, repo)}/rulesets`, {
+      token: accessToken,
+      method: "POST",
+      body: { target: "branch", enforcement: "active", bypass_actors: [], ...ruleset },
+    });
+  }
+
+  //? GitHub answers 201 with an invitation the person accepts, or 204 for someone who already has the access.
+  async addRepositoryAdmin({ owner, repo, accessToken, username }: GithubRepoRef & { username: string }) {
+    if (!GithubApp.#accountName.test(username)) throw new Err("util.error.githubInvalidName", { name: username });
+    const invitation = await this.#api<{ id?: number } | null>(
+      `${GithubApp.#repoPath(owner, repo)}/collaborators/${username}`,
+      { token: accessToken, method: "PUT", body: { permission: "admin" } },
+    );
+    return { isInvited: !!invitation?.id };
+  }
+
+  async listRepositoryInvitees({ owner, repo, accessToken }: GithubRepoRef) {
+    const invitations = await this.#paginate(`${GithubApp.#repoPath(owner, repo)}/invitations`, {
+      token: accessToken,
+      itemsOf: (page: GithubRepositoryInvitationDto[]) => page,
+    });
+    return invitations
+      .filter(({ expired }) => !expired)
+      .map(({ invitee }) => invitee?.id?.toString() ?? "")
+      .filter(Boolean);
+  }
+
+  //? GitHub refuses an installation token here (403) and takes only a user token of the repository's admin.
+  async transferRepository({ owner, repo, accessToken, newOwner }: GithubRepoRef & { newOwner: string }) {
+    if (!GithubApp.#accountName.test(newOwner)) throw new Err("util.error.githubInvalidName", { name: newOwner });
+    await this.#api(`${GithubApp.#repoPath(owner, repo)}/transfer`, {
+      token: accessToken,
+      method: "POST",
+      body: { new_owner: newOwner },
+    });
   }
 
   async getRepository({ owner, repo, accessToken }: GithubRepoRef) {
@@ -501,6 +584,7 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
     return {
       id: installation.id.toString(),
       accountLogin: installation.account?.login ?? "",
+      accountId: installation.account?.id?.toString() ?? "",
       accountType: installation.account?.type ?? installation.target_type ?? "",
     };
   }
@@ -609,6 +693,127 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
     );
     if (!comparison?.status) return null;
     return { status: comparison.status, aheadBy: comparison.ahead_by ?? 0, behindBy: comparison.behind_by ?? 0 };
+  }
+
+  //? Text of a file at a path an agent chose: the path is checked and encoded segment by segment, never concatenated.
+  async readRepositoryFile({ owner, repo, accessToken, path, ref }: GithubRepoRef & { path: string; ref?: string }) {
+    const file = await this.#api<GithubContentDto | GithubContentDto[], true>(
+      `${GithubApp.#repoPath(owner, repo)}/contents/${GithubApp.#filePath(path)}${GithubApp.#refQuery(ref && GithubApp.#refName(ref))}`,
+      { token: accessToken, allowNotFound: true },
+    );
+    if (!file || Array.isArray(file) || file.type !== "file") return null;
+    if (!file.content || (file.encoding && file.encoding !== "base64")) return { text: null };
+    return { text: Buffer.from(file.content, "base64").toString("utf8") };
+  }
+
+  async getRepositoryTree({
+    owner,
+    repo,
+    accessToken,
+    ref,
+  }: GithubRepoRef & { ref: string }): Promise<GithubTree | null> {
+    const tree = await this.#api<GithubTreeDto, true>(
+      `${GithubApp.#repoPath(owner, repo)}/git/trees/${GithubApp.#refName(ref)}?recursive=1`,
+      { token: accessToken, allowNotFound: true },
+    );
+    if (!tree) return null;
+    const typeOf = { blob: "file", tree: "dir", commit: "submodule" } as const;
+    return {
+      isTruncated: !!tree.truncated,
+      entries: (tree.tree ?? []).map(({ path, type, size }) => ({
+        path,
+        type: typeOf[type],
+        ...(size === undefined ? {} : { size }),
+      })),
+    };
+  }
+
+  async listBranches({ owner, repo, accessToken, limit = 100 }: GithubRepoRef & { limit?: number }) {
+    const branches = await this.#paginate<GithubBranchDto[], GithubBranchDto>(
+      `${GithubApp.#repoPath(owner, repo)}/branches`,
+      { token: accessToken, itemsOf: (page) => page, limit },
+    );
+    return branches.map(({ name, commit, protected: isProtected }) => ({
+      name,
+      sha: commit.sha,
+      isProtected: !!isProtected,
+    }));
+  }
+
+  async listCommits({
+    owner,
+    repo,
+    accessToken,
+    ref,
+    path,
+    limit = 30,
+  }: GithubRepoRef & { ref?: string; path?: string; limit?: number }): Promise<GithubCommitSummary[] | null> {
+    const query = new URLSearchParams({ per_page: String(Math.min(Math.max(limit, 1), GithubApp.#pageSize)) });
+    if (ref) query.set("sha", GithubApp.#refName(ref));
+    if (path) query.set("path", decodeURIComponent(GithubApp.#filePath(path)));
+    const commits = await this.#api<GithubCommitDto[], true>(`${GithubApp.#repoPath(owner, repo)}/commits?${query}`, {
+      token: accessToken,
+      allowNotFound: true,
+    });
+    return commits?.map(GithubApp.#commitOf) ?? null;
+  }
+
+  async getCommitDiff({ owner, repo, accessToken, sha }: GithubRepoRef & { sha: string }): Promise<GithubDiff | null> {
+    const commit = await this.#api<GithubCommitDto, true>(
+      `${GithubApp.#repoPath(owner, repo)}/commits/${GithubApp.#refName(sha)}`,
+      { token: accessToken, allowNotFound: true },
+    );
+    if (!commit) return null;
+    const files = commit.files ?? [];
+    return {
+      status: "commit",
+      commits: [GithubApp.#commitOf(commit)],
+      files: files.map(GithubApp.#fileDiffOf),
+      isCut: files.length >= GithubApp.#compareFilesLimit,
+    };
+  }
+
+  //? Three dots: what head changed since its merge base with base, so a pull request's own diff even once base moved on.
+  async compareDiff({
+    owner,
+    repo,
+    accessToken,
+    base,
+    head,
+  }: GithubRepoRef & { base: string; head: string }): Promise<GithubDiff | null> {
+    const comparison = await this.#api<GithubCompareDiffDto, true>(
+      `${GithubApp.#repoPath(owner, repo)}/compare/${encodeURIComponent(GithubApp.#refName(base))}...${encodeURIComponent(GithubApp.#refName(head))}`,
+      { token: accessToken, allowNotFound: true },
+    );
+    if (!comparison?.status) return null;
+    const files = comparison.files ?? [];
+    const commits = comparison.commits ?? [];
+    return {
+      status: comparison.status,
+      commits: commits.map(GithubApp.#commitOf),
+      files: files.map(GithubApp.#fileDiffOf),
+      isCut: files.length >= GithubApp.#compareFilesLimit || (comparison.total_commits ?? 0) > commits.length,
+    };
+  }
+
+  static #commitOf({ sha, commit, author }: GithubCommitDto): GithubCommitSummary {
+    return {
+      sha,
+      message: commit.message,
+      author: commit.author?.name || author?.login || "",
+      at: commit.author?.date ?? null,
+    };
+  }
+
+  static #fileDiffOf({ filename, previous_filename, status, additions, deletions, patch }: GithubFileDiffDto) {
+    return {
+      path: filename,
+      ...(previous_filename ? { previousPath: previous_filename } : {}),
+      status,
+      additions: additions ?? 0,
+      deletions: deletions ?? 0,
+      ...(patch === undefined ? {} : { patch }),
+    };
   }
 
   async getBranchHead({ owner, repo, accessToken, branch }: GithubRepoRef & { branch: string }) {
@@ -998,6 +1203,23 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
   static #sha(sha: string) {
     if (!GithubApp.#commitSha.test(sha)) throw new Err("util.error.githubInvalidCommitSha", { sha });
     return sha;
+  }
+
+  static #filePath(path: string) {
+    const named = path.length <= 1000 ? path.trim().split("/") : [];
+    const segments = named.slice(named.findIndex(Boolean), named.findLastIndex(Boolean) + 1);
+    const valid =
+      segments.length > 0 &&
+      segments.every(
+        (segment) =>
+          !!segment &&
+          segment !== "." &&
+          segment !== ".." &&
+          !/[\\?#%]/.test(segment) &&
+          ![...segment].some((char) => char.charCodeAt(0) < 32),
+      );
+    if (!valid) throw new Err("util.error.githubInvalidName", { name: path });
+    return segments.map(encodeURIComponent).join("/");
   }
 
   static #refName(ref: string) {

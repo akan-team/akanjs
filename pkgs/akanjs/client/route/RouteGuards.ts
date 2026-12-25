@@ -1,8 +1,9 @@
 import { isGuardRefusal } from "akanjs/common";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import { ClientRuntimeError } from "../clientRuntimeError";
 import type { RouteGuard, RouteGuardProps, RouteRender } from "../csrTypes";
 import { AkanNotFoundError } from "../router";
-import { routeArgsMarker } from "./routeArgs";
+import { declaredArgsOf, routeArgsMarker } from "./routeArgs";
 
 /** Runs a route's `.guard()` stages: the root layout's first, the page's last, each before any layout body. */
 export class RouteGuards {
@@ -15,7 +16,7 @@ export class RouteGuards {
       try {
         await render.guard(props);
       } catch (error) {
-        const refusal = RouteGuards.refusalOf(error);
+        const refusal = OutsideRefusal.is(error) ? error : RouteGuards.refusalOf(error);
         //? Kept by identity, so a thrown string is wrapped: its index still keeps the refused layouts off the fallback.
         const thrown =
           typeof refusal === "object" && refusal !== null
@@ -66,7 +67,7 @@ export class RouteGuards {
       for (const guard of chain) await guard(props);
     };
     //? Reads what each of them reads; one that names nothing is taken to read everything, so the union is left off.
-    const reads = chain.map((guard) => (guard as { [routeArgsMarker]?: unknown[] })[routeArgsMarker]);
+    const reads = chain.map(declaredArgsOf);
     if (reads.every(Array.isArray)) Object.defineProperty(composed, routeArgsMarker, { value: reads.flat() });
     return composed;
   }

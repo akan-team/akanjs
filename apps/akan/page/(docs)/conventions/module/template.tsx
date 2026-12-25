@@ -879,31 +879,30 @@ export const General = ({ className }: GeneralProps) => {
               {l.trans({
                 en: (
                   <span>
-                    The <code>user</code> module in <code>libs/shared</code> splits phone sign-up into an input and the
-                    button that sends the code. Here it is, trimmed:
+                    A <code>member</code> module can split phone verification into an input and the button that sends
+                    the code:
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>libs/shared</code>의 <code>user</code> 모듈은 휴대폰 가입 단계를 입력칸과 인증번호를 보내는
-                    버튼으로 나눕니다. 핵심만 간추리면 다음과 같습니다:
+                    <code>member</code> 모듈이라면 휴대폰 인증 단계를 입력칸과 인증번호를 보내는 버튼으로 나눌 수
+                    있습니다:
                   </span>
                 ),
               })}
             </div>
             <Code.Snippet
               className="w-full"
-              title="libs/shared/lib/user/User.Template.tsx"
+              title="apps/koyo/lib/member/Member.Template.tsx"
               code={`"use client";
-import { st, usePage } from "@libs/shared/client";
+import { st, usePage } from "@apps/koyo/client";
 import { isPhoneNumber } from "akanjs/common";
 import { buttonRecipe, Input } from "akanjs/ui";
 
 interface PhoneProps {
-  userId?: string;
-  redirect?: string;
+  memberId: string;
 }
-export const Phone = ({ userId, redirect }: PhoneProps) => {
+export const Phone = ({ memberId }: PhoneProps) => {
   const phone = st.use.phone();
   return (
     <Input
@@ -911,18 +910,16 @@ export const Phone = ({ userId, redirect }: PhoneProps) => {
       value={phone}
       onChange={st.do.setPhone}
       onPressEnter={() => {
-        if (!userId || !isPhoneNumber(phone)) return;
-        void st.do.setPhoneInPrepareUser(userId, phone, { redirect });
+        if (isPhoneNumber(phone)) void st.do.sendPhoneCode(memberId, phone);
       }}
     />
   );
 };
 
 interface SubmitPhoneProps {
-  userId: string;
-  redirect: string;
+  memberId: string;
 }
-export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
+export const SubmitPhone = ({ memberId }: SubmitPhoneProps) => {
   const { l } = usePage();
   const phone = st.use.phone();
   return (
@@ -931,10 +928,10 @@ export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
       className={buttonRecipe({ variant: "primary" })}
       disabled={!isPhoneNumber(phone)}
       onClick={() => {
-        void st.do.setPhoneInPrepareUser(userId, phone, { redirect });
+        void st.do.sendPhoneCode(memberId, phone);
       }}
     >
-      {l("user.sendPhoneCode")}
+      {l("member.sendPhoneCode")}
     </button>
   );
 };`}
@@ -944,14 +941,15 @@ export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>One export per piece.</strong> A page places <code>{"<User.Template.Phone />"}</code> and{" "}
-                      <code>{"<User.Template.SubmitPhone />"}</code> wherever its layout needs them.
+                      <strong>One export per piece.</strong> A page places <code>{"<Member.Template.Phone />"}</code>{" "}
+                      and <code>{"<Member.Template.SubmitPhone />"}</code> wherever its layout needs them.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>조각마다 export를 하나씩 둡니다.</strong> page는 <code>{"<User.Template.Phone />"}</code>
-                      과 <code>{"<User.Template.SubmitPhone />"}</code>을 레이아웃에 맞는 자리에 따로 놓습니다.
+                      <strong>조각마다 export를 하나씩 둡니다.</strong> page는{" "}
+                      <code>{"<Member.Template.Phone />"}</code>과 <code>{"<Member.Template.SubmitPhone />"}</code>을
+                      레이아웃에 맞는 자리에 따로 놓습니다.
                     </span>
                   ),
                 })}
@@ -976,14 +974,14 @@ export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The setter still goes by reference.</strong> The store's <code>setPhone</code> formats the
-                      number itself, so the input needs no wrapper.
+                      <strong>The setter still goes by reference.</strong> <code>phone</code> is a key of the store, so{" "}
+                      <code>setPhone</code> already exists and the input needs no wrapper.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>setter는 여기서도 참조로 넘깁니다.</strong> store의 <code>setPhone</code>이 번호 형식을
-                      직접 맞추므로 입력칸에 래퍼가 필요 없습니다.
+                      <strong>setter는 여기서도 참조로 넘깁니다.</strong> <code>phone</code>은 store의 key라서{" "}
+                      <code>setPhone</code>이 이미 있고, 입력칸에 래퍼가 필요 없습니다.
                     </span>
                   ),
                 })}
@@ -993,14 +991,14 @@ export const SubmitPhone = ({ userId, redirect }: SubmitPhoneProps) => {
                   en: (
                     <span>
                       <strong>A call with arguments goes in an arrow.</strong> <code>onPressEnter</code> and{" "}
-                      <code>onClick</code> hand <code>userId</code> and <code>phone</code> to a store action, called
+                      <code>onClick</code> hand <code>memberId</code> and <code>phone</code> to a store action, called
                       with <code>void</code>.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>인자가 필요한 호출은 화살표 함수로 씁니다.</strong> <code>onPressEnter</code>와{" "}
-                      <code>onClick</code>은 <code>userId</code>와 <code>phone</code>을 store 액션에 넘기고, 결과를
+                      <code>onClick</code>은 <code>memberId</code>와 <code>phone</code>을 store 액션에 넘기고, 결과를
                       기다리지 않도록 <code>void</code>를 붙입니다.
                     </span>
                   ),

@@ -52,7 +52,7 @@ export class ServerListener {
   readonly #logger: Logger;
   readonly #di: DiLifecycle;
   readonly #solo: boolean;
-  readonly #hosted: HostedApps | null;
+  readonly hosted: HostedApps | null;
   readonly #binaryPubsub = new BinaryPubsub();
   #server: AppServer | null = null;
   #wsServer: AppServer | null = null;
@@ -71,7 +71,7 @@ export class ServerListener {
     this.#logger = owner.logger;
     this.#di = di;
     this.#solo = solo;
-    this.#hosted = hosted;
+    this.hosted = hosted;
   }
 
   get port() {
@@ -101,10 +101,7 @@ export class ServerListener {
   //? Bun throws when `upgrade()` runs on a server that did not receive the request, and behind the gateway an HMR
   //? socket arrives at the TCP ws server, the one of the two that knows its peer.
   upgradeHmrWs(req: Request, data: HmrWsData) {
-    return (
-      (this.#wsServer?.requestIP(req as Bun.BunRequest) ? this.#wsServer : this.#server)?.upgrade(req, { data }) ??
-      false
-    );
+    return (this.#wsServer?.requestIP(req) ? this.#wsServer : this.#server)?.upgrade(req, { data }) ?? false;
   }
 
   publishLocal(roomId: string, data: Parameters<LocalPublish>[1]) {
@@ -132,8 +129,7 @@ export class ServerListener {
     const hostname = ServerLimits.listenHostname();
     const routes = this.#routeTable(site, prepared, "main");
     const options = { idleTimeout: site.idleTimeout, maxRequestBodySize: limits.uploadBodyBytes, websocket };
-    const serve = () =>
-      Bun.serve({ ...options, ...(unix ? { unix } : { port, hostname }), routes } as Parameters<typeof Bun.serve>[0]);
+    const serve = () => Bun.serve({ ...options, ...(unix ? { unix } : { port, hostname }), routes });
     this.#server = unix ? ServerLimits.serveOwnerOnly(unix, serve) : serve();
     if (unix && process.env.AKAN_CHILD_WS_PORT) this.#serveWsFallback(site, prepared, websocket);
 
@@ -146,19 +142,16 @@ export class ServerListener {
         const at = { port: ownPort, hostname: ServerLimits.loopbackHost };
         //? Bound before its routes load, in one tick: loading them first leaves the port closed to a page's call.
         const own: AppServer = Bun.serve({ ...options, ...at, fetch: () => new Response(null, { status: 503 }) });
-        own.reload({ routes: this.#attached?.main ?? routes, websocket } as Parameters<AppServer["reload"]>[0]);
+        own.reload({ routes: this.#attached?.main ?? routes, websocket });
         this.#own = own;
         return own;
       };
     this.#announce = (notice, bound) => {
       const main = notice.routes(this.#attached?.main ?? routes);
-      bound.reload({ routes: main, websocket } as Parameters<AppServer["reload"]>[0]);
+      bound.reload({ routes: main, websocket });
     };
     SignalContext.setHttpPeerResolver(
-      (req) =>
-        server?.requestIP(req as Bun.BunRequest) ??
-        this.#own?.requestIP(req as Bun.BunRequest) ??
-        (unix ? null : undefined),
+      (req) => server?.requestIP(req) ?? this.#own?.requestIP(req) ?? (unix ? null : undefined),
     );
     HttpPeer.hangUp = (req) => {
       for (const bound of [server, wsServer, this.#own]) bound?.timeout(req, 1);
@@ -178,8 +171,8 @@ export class ServerListener {
     const main = this.#routeTable(site, prepared, "main");
     const ws = this.#wsServer ? this.#routeTable(site, prepared, "ws") : null;
     this.#attached = { main, ws };
-    this.#server?.reload({ routes: main, websocket } as Parameters<AppServer["reload"]>[0]);
-    if (ws) this.#wsServer?.reload({ routes: ws, websocket } as Parameters<AppServer["reload"]>[0]);
+    this.#server?.reload({ routes: main, websocket });
+    if (ws) this.#wsServer?.reload({ routes: ws, websocket });
     this.#publishHmr(prepared.hmrHub);
   }
 
@@ -223,6 +216,7 @@ export class ServerListener {
         hmrState: webRouter
           ? {
               state: webRouter.renderState,
+              replay: () => webRouter.hmrReplay,
               refresh: () => webRouter.refreshHmrState(),
               errors: () => webRouter.hmrBuildErrors(),
               hmrRuntime: webRouter.hmrRuntime,
@@ -251,7 +245,7 @@ export class ServerListener {
       builtinRoutes: prepared.builtinRoutes,
       routeOptions: prepared.routeOptions,
       renderEnvRoutes: prepared.renderEnvRoutes,
-      hostedRoutes: this.#hosted?.routes(
+      hostedRoutes: this.hosted?.routes(
         (req, data) => (kind === "main" ? this.#server : this.#wsServer)?.upgrade(req, { data }) ?? false,
       ),
       upgradeAppWs,
@@ -263,7 +257,7 @@ export class ServerListener {
     });
     if (!hold) return routes;
     const held = hold.route(() => this.#attached?.[kind] ?? null);
-    return hold.guard({ ...routes, "/*": held } as NonNullHttpRoutes, allowlist, held);
+    return hold.guard({ ...routes, "/*": held }, allowlist, held);
   }
 
   #serveWsFallback(

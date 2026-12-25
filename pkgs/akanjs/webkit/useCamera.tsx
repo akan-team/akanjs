@@ -5,7 +5,7 @@ import type { Photo } from "akanjs/client/native";
 import { useEffect, useState } from "react";
 import { pageLocale } from "../client/makePageProto";
 
-type PermissionState = "granted" | "denied" | "prompt";
+type PermissionState = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
 /** The four strings the camera-or-library sheet shows. Omitted ones come from the `base` dictionary. */
 export interface CameraPromptLabels {

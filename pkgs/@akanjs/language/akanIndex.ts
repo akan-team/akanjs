@@ -1,11 +1,11 @@
 import type { AkanGraph } from "akanjs/common";
 import { moduleRoleOf, ownerOf } from "akanjs/common/moduleConvention.ts";
-import type * as TS from "typescript";
 import { GraphBuilder } from "./akanGraph";
-import { type AkanAst, createAst, type Ts } from "./ast";
+import { type AkanAst, createAst } from "./ast";
 import { escapeRegExp } from "./escapeRegExp";
 import { type AkanFactReader, type AkanSpan, createFactReader, type FileFacts, testFilePattern } from "./moduleFacts";
 import { type AkanEntry, type AkanFamily, type AkanTarget, NameTable } from "./nameTable";
+import { forEachChild, type TS, type Ts } from "./typescript";
 
 export interface AkanIndexOptions {
   ts: Ts;
@@ -235,7 +235,7 @@ export class AkanIndex {
           const shorthand = ts.isBindingElement(parent) && !parent.propertyName;
           found.push({ span: this.#reader.spanOf(source, site.identifier), entry, shorthand });
         }
-        ts.forEachChild(node, visit);
+        forEachChild(ts, node, visit);
       };
       visit(source);
     }
@@ -280,7 +280,7 @@ export class AkanIndex {
               span: this.#reader.spanOf(parsed, property.name),
               quote: ts.isStringLiteral(property.name) ? parsed.text.charAt(property.name.getStart(parsed)) : "",
             });
-        ts.forEachChild(node, visit);
+        forEachChild(ts, node, visit);
       };
       visit(parsed);
     }
@@ -330,7 +330,7 @@ export class AkanIndex {
     const visit = (node: TS.Node) => {
       if (offset < node.getStart(source) || offset > node.getEnd()) return;
       if (ts.isIdentifier(node)) found = node;
-      ts.forEachChild(node, visit);
+      forEachChild(ts, node, visit);
     };
     visit(source);
     return found ? this.#siteOf(found) : null;

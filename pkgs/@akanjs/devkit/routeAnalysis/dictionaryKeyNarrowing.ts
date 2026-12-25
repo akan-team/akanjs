@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { DictionaryKeyTypes } from "./dictionaryKeyTypes";
 import { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import { uncast } from "./runtimeSyntax";
@@ -190,14 +190,14 @@ export class DictionaryKeyNarrowing {
         if (declared) assigned.add(declared);
         return;
       }
-      ts.forEachChild(target, add);
+      forEachChild(target, add);
     };
     const visit = (node: ts.Node) => {
       if (ts.isBinaryExpression(node)) {
         const operator = node.operatorToken.kind;
         if (operator >= ts.SyntaxKind.FirstAssignment && operator <= ts.SyntaxKind.LastAssignment) add(node.left);
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(this.#sourceFile);
     return assigned;

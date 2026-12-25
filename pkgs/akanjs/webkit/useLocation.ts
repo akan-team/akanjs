@@ -1,7 +1,8 @@
 "use client";
 import { csrLocation, Href, type Location, type PathRoute, type RouteGuide } from "akanjs/client";
-import { parseSearchParams } from "akanjs/common";
+import { isSameRouteSegment, parseSearchParams } from "akanjs/common";
 import { useCallback, useRef } from "react";
+import { decodeRouteParam } from "../common/routeConvention";
 import { CsrStack } from "./CsrStack";
 import { WebkitError } from "./webkitError";
 
@@ -20,14 +21,16 @@ const pathnameOf = (href: string) => Href.split(csrLocation.strip(href)).pathnam
 const reach = (root: RouteGuide, pathname: string) => {
   let target: RouteGuide | null = root;
   let notFoundRouteOf = root.notFoundRouteOf;
-  for (const pathSegment of getPathSegments(pathname)) {
+  for (const requested of getPathSegments(pathname)) {
     const parent: RouteGuide = target;
     const childrenSegments = Object.keys(parent.children);
+    const pathSegment =
+      childrenSegments.find((segment) => isSameRouteSegment(segment.slice(1), requested.slice(1))) ?? requested;
     const matchingPathSegment = childrenSegments.find((segment) => segment === pathSegment);
     const paramSegment = childrenSegments.find((segment) => segment.startsWith("/:"));
     const child = matchingPathSegment
       ? parent.children[pathSegment]
-      : paramSegment
+      : paramSegment && decodeRouteParam(pathSegment.slice(1)) !== null
         ? parent.children[paramSegment]
         : undefined;
     if (!child) {
@@ -61,7 +64,8 @@ export const useLocation = ({ rootRouteGuide }: UseLocationOptions) => {
     const getParams = (pathname: string, pathRoute: PathRoute) => {
       const pathSegments = getPathSegments(pathname);
       return pathRoute.pathSegments.reduce<{ [key: string]: string }>((params, pathSegment, idx) => {
-        if (pathSegment.startsWith("/:")) params[pathSegment.slice(2)] = pathSegments[idx - 1].slice(1);
+        const param = pathSegment.startsWith("/:") ? decodeRouteParam(pathSegments[idx - 1].slice(1)) : null;
+        if (param !== null) params[pathSegment.slice(2)] = param;
         return params;
       }, {});
     };

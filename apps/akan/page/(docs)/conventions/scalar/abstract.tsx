@@ -275,8 +275,8 @@ export default page()
           {
             name: <span className="font-sans">{l.trans({ en: "Reuse rules", ko: "재사용 규칙" })}</span>,
             desc: l.trans({
-              en: "How it combines with other scalars, as `accessLog` stores its location as a `coordinate`.",
-              ko: "`accessLog`가 위치를 `coordinate`로 담는 것처럼, 다른 scalar와 어떻게 함께 쓰는지입니다.",
+              en: "How it combines with other scalars, as `notiInfo` keeps its devices as `deviceToken`s.",
+              ko: "`notiInfo`가 기기를 `deviceToken`으로 담는 것처럼, 다른 scalar와 어떻게 함께 쓰는지입니다.",
             }),
             marks: update,
           },

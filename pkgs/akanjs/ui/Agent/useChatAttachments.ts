@@ -20,10 +20,13 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
   const count = limits.perMessageCount ?? maxMessageAttachments;
   const messageBytes = limits.perMessageBytes ?? maxMessageAttachmentBytes;
   const [attached, setAttached] = useState<MessageAttachment[]>([]);
-  const [pending, setPending] = useState(0);
+  // One per file being read, and calling it gives that read up: an app's own upload may never settle.
+  const [reads, setReads] = useState<(() => void)[]>([]);
   const [dragging, setDragging] = useState(false);
   // A multi-file drop reads one file at a time, and state inside that loop is still the render's value.
   const staged = useRef<MessageAttachment[]>([]);
+  // What a cleared composer was still reading belonged to the message before.
+  const batch = useRef(0);
   // Counted, not a boolean: dragging over a child fires leave on the parent, and one flag flickers the highlight.
   const depth = useRef(0);
   const stage = (next: MessageAttachment[]) => {
@@ -36,14 +39,22 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
     setDragging(false);
   };
   const add = async (files: File[]) => {
+    const own = batch.current;
+    const isDropped = () => own !== batch.current;
     for (const file of files) {
+      if (isDropped()) return;
       if (staged.current.length >= count) {
         session.note(l("base.agentAttachTooMany", { count }));
         return;
       }
-      setPending((waiting) => waiting + 1);
+      let giveUp = () => {};
+      const givenUp = new Promise<null>((resolve) => {
+        giveUp = () => resolve(null);
+      });
+      setReads((others) => [...others, giveUp]);
       try {
-        const read = await Attachment.read(file, attach, limits);
+        const read = await Promise.race([Attachment.read(file, attach, limits), givenUp]);
+        if (!read || isDropped()) continue;
         if (Attachment.failure(read))
           session.note(
             l(read === "tooLarge" ? "base.agentAttachTooLarge" : "base.agentAttachUnsupported", { name: file.name }),
@@ -54,9 +65,9 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
           session.note(l("base.agentAttachTooMuch", { name: read.name }));
         else stage([...staged.current, read]);
       } catch (error) {
-        session.report(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
+        if (!isDropped()) session.report(`${file.name}: ${error instanceof Error ? error.message : String(error)}`);
       } finally {
-        setPending((waiting) => Math.max(0, waiting - 1));
+        setReads((others) => others.filter((one) => one !== giveUp));
       }
     }
   };
@@ -92,12 +103,17 @@ export const useChatAttachments = ({ session, attach, limits = {}, l }: ChatAtta
   };
   return {
     attached,
-    pending,
+    pending: reads.length,
     dragging,
     dropProps,
     add,
-    clear: () => stage([]),
+    clear: () => {
+      batch.current += 1;
+      setReads([]);
+      stage([]);
+    },
     remove: (idx: number) => stage(staged.current.filter((_, at) => at !== idx)),
+    removePending: (idx: number) => reads[idx]?.(),
     restore,
   };
 };

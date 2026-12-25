@@ -1,4 +1,4 @@
-import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { dayjs, FIELD_META } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { via } from "akanjs/constant";
@@ -35,8 +35,9 @@ describe("LiveSyncHub room ceiling", () => {
   test("refuses a room every write evaluates past a model's ceiling with 429 liveRoomLimit, warning once a minute, and never counts an indexed one", () => {
     LiveRoomLimit.configure({ roomsPerModel: 2 });
     const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+    const clock = spyOn(performance, "now");
     try {
-      setSystemTime(new Date(1_000_000));
+      clock.mockReturnValue(1_000_000);
       const hub = hubWith([
         { roomId: "inOrg-o1", query: { org: "o1" } },
         { roomId: "inOrg-o2", query: { org: "o2" } },
@@ -61,7 +62,7 @@ describe("LiveSyncHub room ceiling", () => {
         data: { limit: 2, per: "model" },
       });
       expect(warn).toHaveBeenCalledTimes(1);
-      setSystemTime(new Date(1_060_000));
+      clock.mockReturnValue(1_060_000);
       expect(() => scan("all-3")).toThrow(LiveRoomLimitError);
       expect(warn).toHaveBeenCalledTimes(2);
 
@@ -77,7 +78,7 @@ describe("LiveSyncHub room ceiling", () => {
       scan("all-4");
       expect(hub.roomCountOf("task")).toBe(6);
     } finally {
-      setSystemTime();
+      clock.mockRestore();
       warn.mockRestore();
       LiveRoomLimit.reset();
     }
@@ -296,6 +297,24 @@ describe("LiveSyncHub index", () => {
     expect(routed.map(({ roomId }) => roomId)).toEqual(["since", "flagged", "kind"]);
   });
 
+  test("a document without a value enters no list by a null in it, nor by q.not()", () => {
+    const hub = hubWith([
+      { roomId: "one-of", query: { org: q.oneOf(["o1", null]) } },
+      { roomId: "none-of", query: { org: q.notOneOf(["o2", null]) } },
+      { roomId: "not-o2", query: q.not({ org: "o2" }) },
+      { roomId: "empty", query: q.empty("org") },
+    ]);
+    const told = (org: string | null) => hub.route("task", doc({ org })).map(({ roomId }) => roomId);
+    expect(told(null)).toEqual(["empty"]);
+    expect(told("o1")).toEqual(["one-of", "none-of", "not-o2"]);
+    expect(told("o2")).toEqual([]);
+  });
+
+  test("a query the database refuses holds no room", () => {
+    for (const query of [{ priority: q.gt(null) }, { createdAt: { gte: undefined } }, { org: undefined }])
+      expect(() => hubWith([{ roomId: "r", query }])).toThrow("cannot be routed in memory");
+  });
+
   test("a room is found again through the bucket it was filed under after others leave", () => {
     const hub = hubWith(roomsOf(300));
     for (let idx = 0; idx < 300; idx += 1) if (idx % 3) hub.leave(`r${idx}`);
@@ -326,7 +345,7 @@ describe("LiveSyncHub index", () => {
           () => ({ [path]: { eq: value, ne: pick(values[path]) } }),
           () => ({ [path]: q.oneOf(values[path].filter(() => random() < 0.5)) }),
           () => ({ [path]: { oneOf: [value, pick(values[path])] } }),
-          () => ({ [path]: q.gte(value) }),
+          () => (value === null ? q.not({ [path]: "open" }) : { [path]: q.gte(value) }),
           () => ({ [path]: q.ne(value) }),
           () => ({ tags: pick([q.has("t1"), "t2", q.oneOf(["t1", "t3"])]) }),
           () => ({ id: pick(["a".repeat(24), "b".repeat(24)]) }),

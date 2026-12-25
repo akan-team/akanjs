@@ -16,6 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { appLauncher } from "../../../packages/desktop/src/relaunch.ts";
@@ -133,9 +134,7 @@ export function linuxAutostart(
   const read = (ctx: DesktopContext) => (existsSync(file(ctx)) ? readFileSync(file(ctx), "utf8") : null);
   const answer = (status: AutostartStatus, error?: unknown): ShellAnswer => ({
     status,
-    error: error
-      ? { reason: "other", code: 0, domain: "filesystem", message: (error as Error).message ?? String(error) }
-      : null,
+    error: error ? { reason: "other", code: 0, domain: "filesystem", message: errorMessage(error) } : null,
   });
   return {
     status: (ctx: DesktopContext): ShellAnswer => ({ status: entryStatus(read(ctx)) }),

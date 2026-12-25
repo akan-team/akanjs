@@ -8,6 +8,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip } from "node:zlib";
 import { getEnv } from "../../base/baseEnv";
+import { errorCodeOf } from "../../common/errorCodeOf";
 import { envOctalMode } from "../serverEnv";
 import { AppInfo } from "./appInfo";
 import { OpsJobs } from "./opsJobs";
@@ -61,6 +62,17 @@ export class SqliteSnapshot {
     return `${SqliteSnapshot.stagingPrefix}${hostKey}.${pid}.${Math.floor(startedAt).toString(36)}`;
   }
 
+  /** Answers the app's database mode, and refuses one a snapshot cannot be made in. */
+  static assertSqliteMode() {
+    const { databaseMode } = getEnv();
+    if (databaseMode === "cluster" || !databaseMode)
+      throw new SnapshotCaptureError(
+        "unsupportedDatabaseMode",
+        `Snapshots support SQLite database modes only, not "${databaseMode ?? "unknown"}"`,
+      );
+    return databaseMode;
+  }
+
   //* Staged privately and renamed whole, so an `<id>/` is always complete; a killed capture's copy is left for `sweep`.
   static async capture({
     id,
@@ -71,12 +83,8 @@ export class SqliteSnapshot {
     fileMode = SqliteSnapshot.fileMode(),
   }: SnapshotCaptureOptions): Promise<SnapshotCapture> {
     if (!OpsJobs.idPattern.test(id)) throw new SnapshotCaptureError("invalidId", `Invalid snapshot id "${id}"`);
-    const { appName, environment, databaseMode } = getEnv();
-    if (databaseMode === "cluster" || !databaseMode)
-      throw new SnapshotCaptureError(
-        "unsupportedDatabaseMode",
-        `Snapshots support SQLite database modes only, not "${databaseMode ?? "unknown"}"`,
-      );
+    const { appName, environment } = getEnv();
+    const databaseMode = SqliteSnapshot.assertSqliteMode();
     const targetDir = path.join(dir, id);
     if (existsSync(targetDir))
       throw new SnapshotCaptureError("alreadyExists", `Snapshot ${id} already exists at ${targetDir}`);
@@ -160,7 +168,7 @@ export class SqliteSnapshot {
       process.kill(pid, 0);
       return true;
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "EPERM";
+      return errorCodeOf(error) === "EPERM";
     }
   }
 

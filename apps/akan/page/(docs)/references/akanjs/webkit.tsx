@@ -143,8 +143,8 @@ export default page()
       {
         name: "usePageLocation()",
         desc: l.trans({
-          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.searchParams()` moves at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
-          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
+          en: "This page's `{ pathname, params, searchParams }`, as it was drawn. `st.use.pathname()` and `st.use.searchParams()` move at the press to the page still loading; an SSR page keeps its own query here until the next page draws, and follows a shallow `router.push` or `router.replace` at once.",
+          ko: "그려진 그대로의 이 페이지 `{ pathname, params, searchParams }`입니다. `st.use.pathname()`과 `st.use.searchParams()`는 누르는 순간 아직 불러오는 페이지의 값으로 바뀌지만, SSR 페이지는 다음 페이지가 그려질 때까지 여기서 자기 쿼리를 유지하고, shallow `router.push`나 `router.replace`는 바로 따라갑니다.",
         }),
       },
       {
@@ -157,7 +157,7 @@ export default page()
       {
         name: "useNavigationGuard(guard)",
         desc: l.trans({
-          en: "Holds `router.addNavigationGuard(guard)` only while this page is current, so a page kept under the next one stops asking.",
+          en: "Holds `router.addNavigationGuard(guard)` only while this page is current: a page kept under the next one stops asking.",
           ko: "이 페이지가 현재 페이지인 동안만 `router.addNavigationGuard(guard)`를 걸어 두므로, 다음 페이지 아래 남은 페이지는 묻지 않습니다.",
         }),
       },
@@ -776,6 +776,22 @@ export const Globe = lazy(() => import("./Globe"), {
                 {l.trans({
                   en: (
                     <span>
+                      <strong>Fetch it before it is drawn.</strong> <code>Globe.preload()</code> loads the code, on
+                      hover for example. It never rejects: a failed load is tried again when the piece is drawn.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>그리기 전에 미리 받습니다.</strong> 예를 들어 hover할 때 <code>Globe.preload()</code>로
+                      코드를 불러옵니다. reject하지 않으며, 실패하면 그릴 때 다시 시도합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
                       <strong>
                         Use <code>suspense: true</code> only for what opens later.
                       </strong>{" "}
@@ -1317,7 +1333,6 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
           const photo = await getPhoto("camera");
           setPreview(photo?.dataUrl ?? null);
         }}
-        type="button"
       >
         {l("base.cameraPromptPicture")}
       </button>
@@ -1552,7 +1567,6 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
         const pushToken: PushToken | undefined = await push.register();
         if (pushToken) await st.do.registerPushToken(pushToken);
       }}
-      type="button"
     >
       {children}
     </button>
@@ -1702,7 +1716,6 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
       type="button"
       className={buttonRecipe({ variant: "primary" }, className)}
       onClick={() => void purchaseProduct(coins)}
-      type="button"
     >
       {coins.title} · {coins.displayPrice}
     </button>

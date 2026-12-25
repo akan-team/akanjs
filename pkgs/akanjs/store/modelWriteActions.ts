@@ -1,21 +1,16 @@
 import { DataList, type Dayjs, type GetStateObject } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
-import { type BaseInsight, type BaseObject, type DefaultOf, immerify } from "akanjs/constant";
+import { type BaseObject, immerify } from "akanjs/constant";
 import type { CreateOption } from "./actionOption";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
-import type { DraftState } from "./state";
+import { modelStateAt } from "./modelState";
 import type { SetGet } from "./types";
 
-type StateRecord = { [key: string]: unknown };
 type Input = BaseObject;
 type Full = BaseObject;
-type Light = BaseObject;
-interface Insight {
-  count: number;
-}
 
 export const formSaveActionsOf = (ctx: ModelActionContext) => {
-  const { cnst, modelRef, names, isUploadingIn, defaultKeyOf, staleAtOfSlices, servedFetch } = ctx;
+  const { modelRef, names, isUploadingIn, defaultModelOf, purified, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, isSavedFormOpen, withFlag, openModelPatchOf } = ctx;
   const { clearDraft, savingDraft, namingChanges, createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
   return {
@@ -23,14 +18,14 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       this: SetGet,
       { path, modal, sliceName = names.model, onError, onSuccess }: CreateOption<Full> = {},
     ) {
-      const currentState = this.get() as { [key: string]: any };
-      const modelForm = currentState[names.modelForm] as Input;
-      const defaultModel = currentState[defaultKeyOf(sliceName)] as Full;
-      const modelInput = (cnst.input.purify as (form: any) => DefaultOf<Input> | null)(modelForm);
+      const currentState = this.get();
+      const modelForm = modelStateAt(currentState, names, "modelForm");
+      const defaultModel = defaultModelOf(currentState, sliceName);
+      const modelInput = purified(modelForm);
 
       if (!modelInput || isUploadingIn(currentState)) return;
       const openSeq = openSeqOf(this);
-      const draft = currentState[names.modelDraft] as DraftState | null;
+      const draft = modelStateAt(currentState, names, "modelDraft");
       const model = await withFlag(this, {
         flag: { key: names.modelLoading, value: true },
         onError,
@@ -57,14 +52,14 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       this: SetGet,
       { path, modal, sliceName = names.model, refuseOverwrite, onError, onSuccess }: CreateOption<Full> = {},
     ) {
-      const currentState = this.get() as { [key: string]: any };
-      const model = currentState[names.model] as Full | null;
-      const modelForm = currentState[names.modelForm] as Input & { id: string };
-      const defaultModel = currentState[defaultKeyOf(sliceName)] as Full;
-      const modelInput = (cnst.input.purify as (form: any) => DefaultOf<Input> | null)(modelForm);
+      const currentState = this.get();
+      const model = modelStateAt(currentState, names, "model");
+      const modelForm = modelStateAt(currentState, names, "modelForm");
+      const defaultModel = defaultModelOf(currentState, sliceName);
+      const modelInput = purified(modelForm);
       if (!modelInput || isUploadingIn(currentState)) return;
       const openSeq = openSeqOf(this);
-      const draft = currentState[names.modelDraft] as DraftState | null;
+      const draft = modelStateAt(currentState, names, "modelDraft");
       const updatedModel = await withFlag(this, {
         flag: model?.id === modelForm.id ? { key: names.modelLoading, value: modelForm.id } : null,
         onError,
@@ -75,7 +70,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
             ),
           ),
         land: (updatedModel, ownsFlag) => {
-          const latest = this.get() as StateRecord;
+          const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
             ...(isSavedFormOpen(this, openSeq, modelForm)
@@ -91,19 +86,18 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
       await onSuccess?.(updatedModel);
     },
     [names.checkModelSubmitable]: function (this: SetGet, disabled?: boolean) {
-      const currentState = this.get() as { [key: string]: any };
-      const modelForm = currentState[names.modelForm] as Input;
-      const modelSubmit = currentState[names.modelSubmit] as { disabled: boolean };
-      const modelInput = (cnst.input.purify as (obj: any) => DefaultOf<Input> | null)(modelForm);
+      const currentState = this.get();
+      const modelSubmit = modelStateAt(currentState, names, "modelSubmit");
+      const modelInput = purified(modelStateAt(currentState, names, "modelForm"));
       const isDisabled = !modelInput || isUploadingIn(currentState) || disabled;
       this.set({ [names.modelSubmit]: { ...modelSubmit, disabled: isDisabled } });
     },
     [names.submitModel]: async function (this: SetGet, option?: CreateOption<Full>) {
       const submitting = (patch: (submit: { times: number }) => object) => {
-        const modelSubmit = (this.get() as StateRecord)[names.modelSubmit] as { times: number };
+        const modelSubmit = modelStateAt(this.get(), names, "modelSubmit");
         this.set({ [names.modelSubmit]: { ...modelSubmit, ...patch(modelSubmit) } });
       };
-      const modelForm = (this.get() as StateRecord)[names.modelForm] as Input & { id: string };
+      const modelForm = modelStateAt(this.get(), names, "modelForm");
       const save = (this as unknown as DynamicRecord)[
         modelForm.id ? names.updateModelInForm : names.createModelInForm
       ] as (option?: CreateOption<Full>) => Promise<void>;
@@ -120,7 +114,7 @@ export const formSaveActionsOf = (ctx: ModelActionContext) => {
 };
 
 export const modelWriteActionsOf = (ctx: ModelActionContext) => {
-  const { cnst, slices, names, staleAtOfSlices, servedFetch } = ctx;
+  const { cnst, slices, names, purified, staleAtOfSlices, servedFetch } = ctx;
   const { openSeqOf, isOvertaken, withFlag, openModelPatchOf } = ctx;
   const { createdListPatchOf, applyLiveCreate, updatedListPatchOf } = ctx;
   return {
@@ -129,7 +123,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
       data: GetStateObject<Input>,
       { path, modal, sliceName = names.model, onError, onSuccess }: CreateOption<Full> = {},
     ) {
-      const modelInput = (cnst.input.purify as (data: any) => Input | null)(data);
+      const modelInput = purified(data);
       if (!modelInput) return;
       const openSeq = openSeqOf(this);
       const model = await withFlag(this, {
@@ -157,9 +151,8 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
       data: GetStateObject<Input>,
       { path, modal, onError, onSuccess }: CreateOption<Full> = {},
     ) {
-      const currentState = this.get() as { [key: string]: any };
-      const model = currentState[names.model] as Full | null;
-      const modelInput = (cnst.input.purify as (data: any) => DefaultOf<Input> | null)(data);
+      const model = modelStateAt(this.get(), names, "model");
+      const modelInput = purified(data);
       if (!modelInput) return;
       const openSeq = openSeqOf(this);
       const updatedModel = await withFlag(this, {
@@ -167,7 +160,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         onError,
         request: () => servedFetch<Full>(names.updateModel)(id, modelInput),
         land: (updatedModel, ownsFlag) => {
-          const latest = this.get() as StateRecord;
+          const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag, { [names.modelViewAt]: new Date() }),
             ...(isOvertaken(this, openSeq) ? {} : { [names.modelModal]: modal ?? null }),
@@ -190,7 +183,7 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
         onError,
         request: () => servedFetch<Full & { removedAt: Dayjs | null }>(names.removeModel)(id, fetchPolicyOptions),
         land: (model) => {
-          const currentState = this.get() as { [key: string]: unknown };
+          const currentState = this.get();
           if (!model.removedAt) {
             const listPatch = updatedListPatchOf(currentState, model);
             this.set({
@@ -203,9 +196,9 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
           const removedPatch: { [key: string]: unknown } = {};
           for (const { keys } of slices) {
             const namesOfSlice = keys.state;
-            const modelList = currentState[namesOfSlice.modelList] as DataList<Light>;
-            const modelSelection = currentState[namesOfSlice.modelSelection] as DataList<Light>;
-            const modelInsight = currentState[namesOfSlice.modelInsight] as Insight & BaseInsight;
+            const modelList = modelStateAt(currentState, namesOfSlice, "modelList");
+            const modelSelection = modelStateAt(currentState, namesOfSlice, "modelSelection");
+            const modelInsight = modelStateAt(currentState, namesOfSlice, "modelInsight");
             if (currentState[namesOfSlice.modelListLoading] || !modelList.has(model.id)) continue;
             removedPatch[namesOfSlice.modelList] = new DataList(modelList).delete(id);
             removedPatch[namesOfSlice.modelInsight] = new cnst.insight().set({
@@ -228,13 +221,13 @@ export const modelWriteActionsOf = (ctx: ModelActionContext) => {
     ) {
       const { onError, ...fetchPolicyOptions } = options ?? {};
       const id = typeof modelOrId === "string" ? modelOrId : modelOrId.id;
-      const model = (this.get() as StateRecord)[names.model] as Full | null;
+      const model = modelStateAt(this.get(), names, "model");
       await withFlag(this, {
         flag: id === model?.id ? { key: names.modelLoading, value: id } : null,
         onError,
         request: () => servedFetch<Full>(names.mergeModel)(modelOrId, data, fetchPolicyOptions),
         land: (updatedModel, ownsFlag) => {
-          const latest = this.get() as StateRecord;
+          const latest = this.get();
           this.set({
             ...openModelPatchOf(latest, updatedModel, ownsFlag),
             ...staleAtOfSlices(),

@@ -26,3 +26,15 @@ export const deserializeArg = (arg: ArgInfo, value: unknown) => {
     throw new Err.BadRequest("base.error.invalidArgument", { name: error.path, expected: error.expected });
   }
 };
+
+export const admitUpload = (arg: ArgInfo, value: unknown) => {
+  admitArgItems(arg, value);
+  if (value === null || value === undefined) {
+    if (arg.option?.nullable) return value;
+    throw new Err.BadRequest("base.error.requiredArgument", { name: arg.name });
+  }
+  const files = arg.arrDepth && Array.isArray(value) ? value : [value];
+  if (!files.every((file) => file instanceof Blob))
+    throw new Err.BadRequest("base.error.invalidArgument", { name: arg.name, expected: "File" });
+  return value;
+};

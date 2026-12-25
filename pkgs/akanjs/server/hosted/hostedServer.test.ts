@@ -4,6 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
 import { ConformanceEnv } from "../../test/conformance";
+import { TestPort } from "../../test/testPort";
 import type { HostedAppSpec } from "./hostedApp";
 
 interface Received {
@@ -111,9 +112,7 @@ describe("a server hosting another server", () => {
         },
       },
     };
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const port = probe.port as number;
-    await probe.stop(true);
+    const port = TestPort.next();
     const logPath = path.join(temp.dir, "host.log");
     host = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {
       cwd: packageDir,
@@ -263,9 +262,7 @@ describe("a server hosting another server", () => {
 
   test("as a gateway's replica, names its app paths and relays a socket that reaches its socket port", async () => {
     const temp = await ConformanceEnv.tempDir("akan-hosted-replica");
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const wsPort = probe.port as number;
-    await probe.stop(true);
+    const wsPort = TestPort.next();
     const socketPath = path.join(temp.dir, "replica.sock");
     const ready = Promise.withResolvers<Extract<AkanIpcMessage, { type: "ready" }>>();
     const replica = Bun.spawn(["bun", path.join(import.meta.dir, "hostedHost.instance.ts")], {

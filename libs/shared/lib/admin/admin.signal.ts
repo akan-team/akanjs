@@ -3,9 +3,10 @@ import {
   Admin as AdminGuard,
   adminRolePolicy,
   browserRefreshGraceMs,
+  heldRefreshTokens,
   makeAdminAccessTokenResponse as makeAccessTokenResponse,
   makeAdminSessionEndResponse as makeSessionEndResponse,
-  makeAdminSignoutResponse as makeSignoutResponse,
+  makeSignoutResponse,
   Me,
   Person,
   PlatformAdminList,
@@ -89,15 +90,23 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
   })
     .body("accountId", String)
     .body("password", String)
+    .with(Account)
     .with(Ip, { nullable: true })
     .with(Req)
-    .exec(async function (accountId, password, ip, req) {
-      return makeAccessTokenResponse(await this.adminService.signinAdmin(accountId, password, ip), { req }) as never;
+    .exec(async function (accountId, password, account, ip, req) {
+      return makeAccessTokenResponse(await this.adminService.signinAdmin(accountId, password, ip, account), {
+        req,
+      }) as never;
     }),
-  signoutAdmin: mutation(cnst.util.AccessToken, { guards: [Staff], mcp: false })
+  signoutAdmin: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
+    .body("pushDeviceId", String, { nullable: true })
+    .body("refreshToken", String, { nullable: true })
+    .body("userRefreshToken", String, { nullable: true })
     .with(Account)
-    .exec(async function (account) {
-      return makeSignoutResponse(await this.adminService.signoutAdmin(account)) as never;
+    .with(Req)
+    .exec(async function (pushDeviceId, refreshToken, userRefreshToken, account, req) {
+      const held = heldRefreshTokens(req, userRefreshToken, refreshToken);
+      return makeSignoutResponse(await this.userService.signoutBoth(account, held, pushDeviceId)) as never;
     }),
   refreshAdminJwt: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("refreshToken", String, { nullable: true })
@@ -107,11 +116,7 @@ export class AdminEndpoint extends endpoint(srv.admin.with(srv.user), ({ query, 
     .exec(async function (refreshToken, attemptId, account, req) {
       const token = refreshToken ?? readRefreshTokenCookie(req, "admin");
       if (!token) throw new Err("admin.error.noRefreshToken");
-      const readSelf = async (userId: string) => {
-        const user = await this.userService.getUser(userId).catch(() => null);
-        const signable = user ? await this.userService._assertSignable(user).catch(() => null) : null;
-        return signable ? await this.userService.makeSelf(signable) : null;
-      };
+      const readSelf = async (userId: string) => await this.userService.findSignableSelf(userId);
       try {
         const options = { graceMs: browserRefreshGraceMs, attemptId: attemptId ?? undefined };
         return makeAccessTokenResponse(await this.adminService.refreshAdminToken(token, account, readSelf, options), {

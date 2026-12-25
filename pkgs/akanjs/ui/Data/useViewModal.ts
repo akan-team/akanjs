@@ -7,6 +7,7 @@ import { usePageLocation } from "akanjs/webkit";
 import { useEffect, useRef, useState } from "react";
 
 import { openSeqIn, seedOpen } from "../../store/openSeq";
+import { namedStore, useModelState } from "../namedStore";
 
 type SearchParams = Record<string, string | string[] | undefined>;
 const firstOf = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
@@ -26,15 +27,13 @@ const hrefWithView = (searchParams: SearchParams, modelId: string | null) => {
 };
 
 export const useViewModal = (slice: SliceMeta, { inUrl }: { inUrl: boolean }) => {
-  const storeUse = st.use as unknown as { [key: string]: (option?: { agent: false }) => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: unknown[]) => Promise<void> | void };
   const { refName } = slice;
   const names = modelNames(refName);
   const returnToView = () => seedOpen(st, names.model, "view", { [names.modelModal]: "view" });
-  const { searchParams } = usePageLocation() as { searchParams: SearchParams };
-  const model = storeUse[names.model]({ agent: false }) as { id: string } | null;
-  const modelModal = storeUse[names.modelModal]({ agent: false }) as string | null;
-  const modelLoading = storeUse[names.modelLoading]({ agent: false }) as string | boolean;
+  const { searchParams } = usePageLocation();
+  const model = useModelState(names, "model", { agent: false });
+  const modelModal = useModelState(names, "modelModal", { agent: false });
+  const modelLoading = useModelState(names, "modelLoading", { agent: false });
   const [editedFrom, setEditedFrom] = useState<string | null>(null);
   //? An edit opened from the view goes back to it once closed, so until then the URL keeps naming the view.
   const isReturning = !!editedFrom && (modelModal === "edit" || (modelModal === null && model?.id === editedFrom));
@@ -63,9 +62,9 @@ export const useViewModal = (slice: SliceMeta, { inUrl }: { inUrl: boolean }) =>
     }
     if (agreed.current === undefined || urlId !== agreed.current) {
       agreed.current = urlId;
-      if (!urlId) void storeDo[names.resetModel]();
+      if (!urlId) void namedStore.do[names.resetModel]();
       //? The action has already shown the error; closing writes the failed id out of the URL.
-      else void Promise.resolve(storeDo[names.viewModel](urlId)).catch(() => storeDo[names.resetModel]());
+      else void Promise.resolve(namedStore.do[names.viewModel](urlId)).catch(() => namedStore.do[names.resetModel]());
       return;
     }
     agreed.current = storeId;
@@ -73,7 +72,7 @@ export const useViewModal = (slice: SliceMeta, { inUrl }: { inUrl: boolean }) =>
   }, [inUrl, urlId, storeId]);
   const editInView = (id: string) => {
     setEditedFrom(id);
-    const editing = Promise.resolve(storeDo[names.editModel](id));
+    const editing = Promise.resolve(namedStore.do[names.editModel](id));
     const opened = openSeqIn(st, names.model).open;
     //? A form that failed to load never opened, so the view it was asked from comes back, unless a later open took over.
     void editing.catch(() => {

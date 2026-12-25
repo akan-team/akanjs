@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "bun:test";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
+import { setMemberPolicy, SignCode, type SignupCandidate } from "@libs/shared/srvkit";
 import { getLiveService, getOrSetupSignalTestFetch, sample } from "akanjs/test";
 
 import type { UserService } from "../user/user.service";
@@ -19,6 +19,38 @@ describe("Sign Signal", () => {
     await fetch.verifyEmailInPrepareUser(userId, userSpec.testEmailCode, signupToken);
     await fetch.setPasswordInPrepareUser(userId, accountId, sample.string({ length: 12 }), signupToken);
     expect((await fetch.activateUser(userId, signupToken)).jwt).toBeTruthy();
+  });
+
+  it("goes on by the address and the number the draft holds, when the page lost them in a reload", async () => {
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    const { userId, signupToken } = await fetch.generatePrepareUserWithAccountId(accountId, true);
+    await fetch.verifyEmailInPrepareUser(userId, userSpec.testEmailCode, signupToken);
+    await expect(fetch.setPasswordInPrepareUser(userId, `other-${accountId}`, password, signupToken)).rejects.toThrow(
+      /invalidAccountId/,
+    );
+    await expect(fetch.setPasswordInPrepareUser(userId, null, password, "forged")).rejects.toThrow();
+    expect(await fetch.setPasswordInPrepareUser(userId, null, password, signupToken)).toBe(true);
+    await fetch.activateUser(userId, signupToken);
+    expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
+
+    const [, , , , , phone = ""] = userSpec.testPhones;
+    const ticket = await fetch.startPhoneSign(phone, "dummy", null);
+    if (!ticket) throw new Error("a new number opened no draft");
+    await expect(fetch.verifyPhoneInPrepareUser(ticket.userId, null, "000000", ticket.signupToken)).rejects.toThrow(
+      /invalidPhoneCode/,
+    );
+    const { signupToken: phoneToken } = ticket;
+    expect(await fetch.verifyPhoneInPrepareUser(ticket.userId, null, userSpec.testPhoneCode, phoneToken)).toBe(true);
+    expect((await getLiveService<UserService>("user").getUser(ticket.userId)).verifies).toContain("phone");
+
+    const empty = await fetch.generatePrepareUser(null);
+    await expect(fetch.setPasswordInPrepareUser(empty.userId, null, password, empty.signupToken)).rejects.toThrow(
+      /noAccountId/,
+    );
+    await expect(
+      fetch.verifyPhoneInPrepareUser(empty.userId, null, userSpec.testPhoneCode, empty.signupToken),
+    ).rejects.toThrow(/invalidPhoneNumber/);
   });
 
   it("opens no sign-up for an id that is not an email address, or that is shaped like an SSO id", async () => {
@@ -56,6 +88,33 @@ describe("Sign Signal", () => {
     const accountId = await agent.fetch.myAccountId();
     if (!accountId) throw new Error("the agent has no account id");
     await expect(fetch.generatePrepareUserWithAccountId(accountId, false)).rejects.toThrow();
+  });
+
+  it("answers a password reset the same whether or not the address has an account, up to its limits", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const known = (await agent.fetch.myAccountId()) ?? "";
+    const answerOf = async (call: Promise<unknown>) =>
+      await call.then(String, (error: unknown) => (error instanceof Error ? error.message : String(error)));
+    const resetOf = async (accountId: string) => {
+      const answers = [await answerOf(fetch.resetPasswordWithSignToken(accountId, "a-new-password", "none"))];
+      for (let sendNum = 0; sendNum < 6; sendNum++)
+        answers.push(await answerOf(fetch.requestEmailCodeForResetPassword(accountId)));
+      for (let missNum = 0; missNum < 4; missNum++)
+        answers.push(await answerOf(fetch.verifyEmailCodeForResetPassword(accountId, "000000")));
+      return answers;
+    };
+    SignCode.setLimits({ dailyMisses: 3 });
+    try {
+      const answers = await resetOf(known);
+      expect(answers[0]).toMatch(/invalidSignToken/);
+      expect(answers.slice(1, 6)).toEqual(Array.from({ length: 5 }, () => "true"));
+      expect(answers[6]).toMatch(/tooManyEmailCodes/);
+      for (const answer of answers.slice(7, 10)) expect(answer).toMatch(/invalidEmailCode/);
+      expect(answers[10]).toMatch(/tooManyCodeFailures/);
+      expect(await resetOf(userSpec.testEmail())).toEqual(answers);
+    } finally {
+      SignCode.setLimits({ dailyMisses: SignCode.maxDailyCodeMisses });
+    }
   });
 
   it("opens a draft for a new number, then texts a known one a sign-in code that the right code alone spends", async () => {

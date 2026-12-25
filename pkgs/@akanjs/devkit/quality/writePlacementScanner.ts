@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { StoreAccessScanner } from "./storeAccessScanner";
 import type { WritingActionIndex } from "./writingActionIndex";
 
@@ -24,7 +24,7 @@ export class WritePlacementScanner {
     const visit = (node: ts.Node) => {
       if (ts.isPropertyAccessExpression(node) && this.#isWrite(node, workspaceFile, fetchNames, stNames))
         sites.push(node);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     const first = sites[0];

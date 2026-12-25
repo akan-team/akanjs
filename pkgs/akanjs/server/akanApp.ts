@@ -4,6 +4,7 @@ import { AkanError } from "akanjs/base";
 import { Logger, TrustedProxy } from "akanjs/common";
 import type { AkanIpcMessage } from "akanjs/service";
 import { resetEnvCache } from "../base/baseEnv";
+import { timerMs } from "../common/timerMs";
 import type { BuilderMessage } from "./artifact";
 import { ChildSupervisor } from "./gateway/childSupervisor";
 import { DevHostChannel } from "./gateway/devHostChannel";
@@ -15,6 +16,7 @@ import { GatewayRooms } from "./gateway/gatewayRooms";
 import { GatewayStatus } from "./gateway/gatewayStatus";
 import { GatewayWebSocketRelay, type GatewayWsData } from "./gateway/gatewayWebSocketRelay";
 import { ListeningPort } from "./gateway/listeningPort";
+import { LocalhostHolder } from "./gateway/localhostHolder";
 import { EnvProfile } from "./lifecycle/envProfile";
 import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
@@ -25,6 +27,7 @@ import type { OpsRoute } from "./ops/opsRoute";
 import { StatusAccess } from "./ops/statusAccess";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { ProcessMetricsCollector } from "./processMetricsCollector";
+import { isDevHosted } from "./routing/devBuild";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { DevSurfaces } from "./routing/devSurfaces";
 import { HostAllowlist } from "./routing/hostAllowlist";
@@ -173,7 +176,7 @@ export class AkanApp {
   async stop(signal = "SIGTERM") {
     if (this.#children.stopping) return;
     this.#children.markStopping();
-    this.#children.fanoutToAll({ type: "leaving" });
+    this.#children.fanoutToAll({ type: "leaving", killAt: Date.now() + GatewayConfig.childShutdownWaitMs() });
     for (const timer of [this.#snapshotTimer, this.#healthTimer, this.#metricsTimer]) if (timer) clearInterval(timer);
     this.#snapshotTimer = null;
     this.#healthTimer = null;
@@ -224,7 +227,7 @@ export class AkanApp {
     if (this.#children.stopping) return;
     this.logger.warn("Host IPC channel closed; shutting down gateway and children");
     this.#exitAfterStop = true;
-    setTimeout(() => process.exit(1), GatewayConfig.childShutdownWaitMs() + 5_000);
+    setTimeout(() => process.exit(1), timerMs(GatewayConfig.childShutdownWaitMs() + 5_000));
     void this.stop("ipc-disconnect").catch(() => process.exit(1));
   }
 
@@ -245,6 +248,8 @@ export class AkanApp {
     this.#server = this.#serve({ port: this.#config.port, hostname: ServerLimits.listenHostname() });
     ListeningPort.record(this, this.#server.port);
     this.logger.info(`AkanApp gateway is running on port http://localhost:${this.#server.port}`);
+    if (isDevHosted() && ServerLimits.listenHostname() === ServerLimits.loopbackHost)
+      void LocalhostHolder.tell(Number(this.#server.port), this.logger);
   }
 
   #serve(at: { port: number | undefined; hostname: string | undefined }) {
@@ -387,10 +392,14 @@ export class AkanApp {
   #handleHostMessage(message: BuilderMessage) {
     if (!message || typeof message !== "object") return;
     switch (message.type) {
+      case "pages-updated":
+        //? A replica respawned from here on boots without it, and has it replayed once it is ready.
+        process.env.AKAN_DEV_AWAIT_REPLAY = "1";
+        this.#children.fanoutToFederation(message);
+        return;
       case "builder-ready":
       case "invalidate":
       case "css-updated":
-      case "pages-updated":
       case "csr-updated":
       case "ssr-updated":
       case "build-status":

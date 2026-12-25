@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, getModifiers, parseSourceWithoutParents, ts } from "../util/typescript";
 import { ObjectModule } from "./objectModule";
 
 const OWN_THIS = new Set([
@@ -15,13 +15,7 @@ const OWN_THIS = new Set([
 //* a re-export, a class, a `let`) may read `this`, so it is never one of them.
 export class ThisFreeExports {
   static read(source: string, file: string): Set<string> {
-    const sourceFile = ts.createSourceFile(
-      file,
-      source,
-      ts.ScriptTarget.Latest,
-      false,
-      ObjectModule.scriptKindOf(file),
-    );
+    const sourceFile = parseSourceWithoutParents(file, source, ObjectModule.scriptKindOf(file));
     const free = new Map<string, boolean>();
     const exported = new Map<string, string>();
     const names = new Set<string>();
@@ -64,7 +58,7 @@ export class ThisFreeExports {
     const visit = (node: ts.Node): boolean => {
       if (node.kind === ts.SyntaxKind.ThisKeyword) return true;
       if (OWN_THIS.has(node.kind)) return false;
-      return ts.forEachChild(node, visit) ?? false;
+      return forEachChild(node, visit) ?? false;
     };
     return [...fn.parameters, ...(fn.body ? [fn.body] : [])].some(visit);
   }
@@ -82,6 +76,6 @@ export class ThisFreeExports {
   }
 
   static #hasModifier(node: ts.Node, kind: ts.SyntaxKind) {
-    return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
+    return ts.canHaveModifiers(node) && (getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
   }
 }

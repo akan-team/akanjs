@@ -206,6 +206,33 @@ const relationRequiredDatabase = DatabaseRegistry.buildModel(
   RelationRequiredFilter,
 );
 
+class ResolvedInput extends via((f) => ({ unitPrice: f(Int), quantity: f(Int) })) {}
+class ResolvedObject extends via(ResolvedInput, () => ({})) {}
+class ResolvedLight extends via(ResolvedObject, ["unitPrice"] as const, (r) => ({ like: r(Int) })) {}
+class ResolvedFull extends via(ResolvedObject, ResolvedLight, (r) => ({ totalPrice: r(Int) })) {}
+class ResolvedInsight extends via(ResolvedFull, (f) => ({ count: f(Int, { default: 0, accumulate: {} }) })) {}
+const resolvedConstant = ConstantRegistry.buildModel(
+  "sqliteResolvedTest",
+  ResolvedInput,
+  ResolvedObject,
+  ResolvedFull,
+  ResolvedLight,
+  ResolvedInsight,
+  { ResolvedInput, ResolvedObject, ResolvedFull, ResolvedLight, ResolvedInsight },
+);
+class ResolvedFilter extends from(ResolvedFull, () => ({ query: {}, sort: {} })) {}
+class ResolvedDoc extends by(ResolvedFull) {}
+class ResolvedModel extends into(ResolvedDoc, ResolvedFilter, resolvedConstant, () => ({})) {}
+const resolvedDatabase = DatabaseRegistry.buildModel(
+  "sqliteResolvedTest",
+  ResolvedInput as unknown as DatabaseCls<InstanceType<typeof ResolvedInput>>,
+  ResolvedDoc,
+  ResolvedModel,
+  ResolvedObject,
+  ResolvedInsight as unknown as Parameters<typeof DatabaseRegistry.buildModel>[5],
+  ResolvedFilter,
+);
+
 class ImmutableTestInput extends via((f) => ({
   title: f(String),
   ownerId: f(ID, { immutable: true }),
@@ -617,6 +644,20 @@ describe("solid sqlite utilities", () => {
   test("still refuses a missing required relation", async () => {
     await withStore(relationRequiredConstant, relationRequiredDatabase, async ({ store }) => {
       await expect(store.create({})).rejects.toThrow("Missing required field: owner");
+    });
+  });
+
+  test("writes a row without the resolve fields its answers compute, required or not", async () => {
+    await withStore(resolvedConstant, resolvedDatabase, async ({ client, store }) => {
+      const created = await store.create({ unitPrice: 3, quantity: 2 });
+      const row = await client
+        .prepare(`SELECT json("_doc") AS "_doc" FROM "sqliteResolvedTest"`)
+        .get<{ _doc: string }>();
+      expect(JSON.parse(row?._doc ?? "")).toEqual({ unitPrice: 3, quantity: 2 });
+
+      expect(await store.update(created.id, { quantity: 5 })).toMatchObject({ unitPrice: 3, quantity: 5 });
+      expect(await store.upsertById({ id: created.id, unitPrice: 4, quantity: 1 })).toMatchObject({ unitPrice: 4 });
+      await expect(store.create({ quantity: 2 })).rejects.toThrow("Missing required field: unitPrice");
     });
   });
 

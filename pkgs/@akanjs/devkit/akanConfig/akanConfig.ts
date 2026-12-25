@@ -6,13 +6,16 @@ import { DatabaseModes, normalizeRoutePrefix } from "akanjs/base";
 import { type AkanI18nConfig, resolveAkanI18nConfig, trimSlashes } from "akanjs/common";
 import type { AkanImageConfig } from "akanjs/server/buildContract";
 import type { App, Lib } from "../command";
+import { akanjsFileOf } from "../workspace/akanjsFile";
 import { DevEnv } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
+import { AkanConfigKeys } from "./akanConfigKeys";
 import { AkanPreview } from "./akanPreview";
 import { AkanWorkers, type LibWorkers } from "./akanWorkers";
 import { DesktopServerConfig } from "./desktopServerConfig";
-import { dockerfileOf, resolveDocker, resolveDockerVariants } from "./dockerImage";
+import { dockerfileOf } from "./dockerImage";
+import { AppImageParts, type ImageParts, imagePartsOf, type LibImageParts, mergeLibImageParts } from "./imageParts";
 import { NativeFileSettings } from "./nativeFileSettings";
 import { nativeKeys } from "./nativeKeys";
 import type {
@@ -125,6 +128,8 @@ export interface LibContributions {
   bin?: { lib: string; bin: AkanBinConfig }[];
   workers?: LibWorkers[];
   docker: LibDockerConfig;
+  /** The three above by lib, so the image can leave out those of a lib the app does not use. */
+  byLib?: LibImageParts[];
   /** Both rewritten to the app's own `public/`, where `akan sync` mounts each lib's assets. */
   keepFonts?: string[];
   webOnly?: string[];
@@ -193,6 +198,8 @@ export class AkanAppConfig implements AppConfigResult {
   domains = new Set<string>();
   subRoutes = new Map<string, Set<string>>();
   basePaths = new Set<string>();
+  /** Live-only: `ImageLibs` takes the image's parts from it. */
+  imageParts: AppImageParts;
   branches = new Set<string>(["debug", "develop", "main"]);
   constructor(
     app: App,
@@ -211,14 +218,18 @@ export class AkanAppConfig implements AppConfigResult {
     this.routes = config?.routes ?? [];
     this.#applyRoutes(this.routes);
     this.database = AkanAppConfig.#database(app, config);
-    this.externalLibs = [...new Set([...(config?.externalLibs ?? []), ...libContributions.externalLibs])];
     const owner = `apps/${app.name}/akan.config.ts`;
-    this.trustedDependencies = [
-      ...new Set([
-        ...normalizePackageNames(config?.trustedDependencies, owner),
-        ...(libContributions.trustedDependencies ?? []),
-      ]),
-    ];
+    const own = {
+      externalLibs: config?.externalLibs ?? [],
+      trustedDependencies: normalizePackageNames(config?.trustedDependencies, owner),
+      docker: config?.docker,
+    };
+    this.imageParts = new AppImageParts(own, libContributions.byLib ?? []);
+    const { externalLibs, trustedDependencies, docker, dockerVariants } = imagePartsOf(own, libContributions);
+    this.externalLibs = externalLibs;
+    this.trustedDependencies = trustedDependencies;
+    this.docker = docker;
+    this.dockerVariants = dockerVariants;
     this.bin = AkanBin.parse(config?.bin, owner, app.cwdPath);
     this.libBins = libContributions.bin ?? [];
     this.workers = AkanWorkers.parse(config?.workers, owner, app.cwdPath);
@@ -257,11 +268,11 @@ export class AkanAppConfig implements AppConfigResult {
       throw new Error(
         `apps/${this.app.name}/akan.config.ts declares \`mobile\`, which is now \`native\`: the platform settings sit in native.ios, native.android and native.desktop, and a target overrides them under native.targets.<name>.`,
       );
+    const stray = AkanConfigKeys.problemInApp(config, owner);
+    if (stray) throw new Error(stray);
     this.hasNativeConfig = Boolean(config.native);
     this.native = this.#resolveNativeConfig(config.native);
     this.web = this.#resolveWebConfig(config.web);
-    this.docker = resolveDocker(config.docker, libContributions.docker);
-    this.dockerVariants = resolveDockerVariants(config.docker, libContributions.docker);
     this.dockerfile = this.#makeDockerfile();
   }
   #resolveWebConfig(web: AkanWebOption | undefined): AkanWebConfig {
@@ -479,18 +490,19 @@ export class AkanAppConfig implements AppConfigResult {
   ].join("\n");
   dockerfileFor(
     environment: string,
-    options: { lockfile?: boolean; env?: Record<string, string>; variant?: string } = {},
+    options: { lockfile?: boolean; env?: Record<string, string>; variant?: string; parts?: ImageParts } = {},
   ): string {
-    return this.#makeDockerfile(environment, options.lockfile ?? true, options.env, options.variant);
+    return this.#makeDockerfile(environment, options.lockfile ?? true, options.env, options.variant, options.parts);
   }
   #makeDockerfile(
     environment?: string,
     lockfile = true,
     env = this.getProductionEnv(environment),
     variant?: string,
+    parts: ImageParts = this,
   ): string {
-    if (typeof this.docker === "string") return this.docker;
-    const docker = variant === undefined ? this.docker : this.dockerVariants[variant];
+    if (typeof parts.docker === "string") return parts.docker;
+    const docker = variant === undefined ? parts.docker : parts.dockerVariants[variant];
     if (!docker)
       throw new Error(`[docker] apps/${this.app.name}/akan.config.ts declares no docker variant "${variant}"`);
     const isLocal = (environment ?? this.baseDevEnv.env) === "local";
@@ -546,7 +558,7 @@ export class AkanAppConfig implements AppConfigResult {
     return appConfig;
   }
   //* Every workspace lib is read, not just this app's lib deps: narrowing the set needs the dependency
-  //* scan, and the incremental page rebundle re-reads this config on every file change.
+  //* scan, and the incremental page rebundle re-reads this config on every file change. `ImageLibs` narrows the image.
   static async #collectLibContributions(app: App, libs: string[], bustImportCache: boolean): Promise<LibContributions> {
     //? Imported on use: sysExecutor.ts imports this file, so a static import would load a SysExecutor subclass first.
     const { LibExecutor } = await import("../executors/libExecutor");
@@ -560,9 +572,14 @@ export class AkanAppConfig implements AppConfigResult {
         }),
       ),
     );
+    const byLib = libConfigs.flatMap((libConfig) => {
+      if (!libConfig) return [];
+      const { externalLibs, trustedDependencies, docker } = libConfig;
+      return [{ lib: libConfig.lib.name, externalLibs, trustedDependencies, docker }];
+    });
     return {
-      externalLibs: libConfigs.flatMap((libConfig) => libConfig?.externalLibs ?? []),
-      trustedDependencies: libConfigs.flatMap((libConfig) => libConfig?.trustedDependencies ?? []),
+      ...mergeLibImageParts(byLib),
+      byLib,
       bin: libConfigs.flatMap((libConfig) =>
         libConfig && Object.keys(libConfig.bin).length ? [{ lib: libConfig.lib.name, bin: libConfig.bin }] : [],
       ),
@@ -571,11 +588,6 @@ export class AkanAppConfig implements AppConfigResult {
           ? [{ lib: libConfig.lib.name, workers: libConfig.workers }]
           : [],
       ),
-      docker: {
-        preRuns: libConfigs.flatMap((libConfig) => libConfig?.docker.preRuns ?? []),
-        installRuns: libConfigs.flatMap((libConfig) => libConfig?.docker.installRuns ?? []),
-        postRuns: libConfigs.flatMap((libConfig) => libConfig?.docker.postRuns ?? []),
-      },
       //* A lib writes the glob against its own `public/`; `akan sync` mounts that at `public/libs/<lib>`.
       keepFonts: libConfigs.flatMap((libConfig) =>
         (libConfig?.assets.keepFonts ?? []).map((glob) => `libs/${libConfig?.lib.name}/${glob}`),
@@ -589,14 +601,14 @@ export class AkanAppConfig implements AppConfigResult {
     const rootVersion = this.rootPackageJson.dependencies?.[lib] ?? this.rootPackageJson.devDependencies?.[lib];
     if (rootVersion) return rootVersion;
     // The framework's own (peer)dependencies resolve plugin runtime packages without a hardcoded list.
-    const akanPackageJson = getAkanPackageJson();
+    const akanPackageJson = getInstalledAkanjs(this.baseDevEnv);
     const version = akanPackageJson.dependencies?.[lib] ?? akanPackageJson.peerDependencies?.[lib];
     if (!version) throw new Error(`Dependency ${lib} not found in package.json`);
     return version;
   }
-  #getProductionRuntimePackages() {
+  #getProductionRuntimePackages({ externalLibs }: ImageParts) {
     return [
-      ...this.externalLibs,
+      ...externalLibs,
       ...SSR_RUNTIME_PACKAGES,
       ...this.database.modes.flatMap((mode) => this.getDatabaseModeRuntimePackages(mode)),
     ];
@@ -605,7 +617,13 @@ export class AkanAppConfig implements AppConfigResult {
     return [...DatabaseModes.drivers[databaseMode]];
   }
   getMissingDatabaseModeDependencySpecs(databaseMode: DatabaseMode) {
-    return this.#getMissingDependencySpecs(this.getDatabaseModeRuntimePackages(databaseMode));
+    const rootDependencies = {
+      ...this.rootPackageJson.dependencies,
+      ...this.rootPackageJson.devDependencies,
+    };
+    return this.getDatabaseModeRuntimePackages(databaseMode)
+      .filter((lib) => !rootDependencies[lib])
+      .map((lib) => `${lib}@${this.#resolveProductionDependencyVersion(lib)}`);
   }
   /** The mode a CLI command runs this app in: the shell's `AKAN_DATABASE_MODE` if the app declares it, else the first. */
   resolveDatabaseMode() {
@@ -620,17 +638,9 @@ export class AkanAppConfig implements AppConfigResult {
     const modes = declared?.length ? declared : ["single"];
     return { modes: DatabaseModes.parseList(modes.join(","), `database.modes in apps/${app.name}/akan.config.ts`) };
   }
-  #getMissingDependencySpecs(libs: readonly string[]) {
-    const rootDependencies = {
-      ...this.rootPackageJson.dependencies,
-      ...this.rootPackageJson.devDependencies,
-    };
-    return libs
-      .filter((lib) => !rootDependencies[lib])
-      .map((lib) => `${lib}@${this.#resolveProductionDependencyVersion(lib)}`);
-  }
+  //? What a build bundles, where the static one below is the akanjs beside this CLI.
   get akanVersion() {
-    return AkanAppConfig.akanVersion;
+    return getInstalledAkanjs(this.baseDevEnv).version;
   }
   static get akanVersion() {
     return getAkanPackageJson().version;
@@ -641,7 +651,7 @@ export class AkanAppConfig implements AppConfigResult {
     const kept = Object.entries(pins).filter(([, spec]) => !/^(?:file:|link:|workspace:|portal:|[./~])/.test(spec));
     return kept.length ? Object.fromEntries(kept) : undefined;
   }
-  getProductionPackageJson(data: Partial<PackageJson> = {}): PackageJson {
+  getProductionPackageJson(data: Partial<PackageJson> = {}, parts: ImageParts = this): PackageJson {
     const overrides = AkanAppConfig.#registryPins(this.rootPackageJson.overrides);
     const resolutions = AkanAppConfig.#registryPins(this.rootPackageJson.resolutions);
     return {
@@ -650,12 +660,12 @@ export class AkanAppConfig implements AppConfigResult {
       version: "1.0.0",
       main: "./main.js",
       dependencies: Object.fromEntries(
-        [...new Set(this.#getProductionRuntimePackages())].map((lib) => [
+        [...new Set(this.#getProductionRuntimePackages(parts))].map((lib) => [
           lib,
           this.#resolveProductionDependencyVersion(lib),
         ]),
       ),
-      ...(this.trustedDependencies.length ? { trustedDependencies: this.trustedDependencies } : {}),
+      ...(parts.trustedDependencies.length ? { trustedDependencies: parts.trustedDependencies } : {}),
       ...(overrides ? { overrides } : {}),
       ...(resolutions ? { resolutions } : {}),
       ...data,
@@ -664,6 +674,11 @@ export class AkanAppConfig implements AppConfigResult {
 }
 
 let akanPackageJson: PackageJson | null = null;
+
+function getInstalledAkanjs({ workspaceRoot = process.cwd() }: BaseDevEnv): PackageJson {
+  const file = akanjsFileOf(workspaceRoot, "akanjs/package.json");
+  return file ? (JSON.parse(fs.readFileSync(file, "utf8")) as PackageJson) : getAkanPackageJson();
+}
 
 function getAkanPackageJson() {
   if (akanPackageJson) return akanPackageJson;
@@ -748,6 +763,8 @@ export class AkanLibConfig implements LibConfigResult {
       throw new LibConfigRefusal(
         `libs/${lib.name}/akan.config.ts declares \`subspace\`, a workspace setting: it belongs in the workspace root akan.config.ts.`,
       );
+    const stray = AkanConfigKeys.problemInLib(config, `libs/${lib.name}/akan.config.ts`);
+    if (stray) throw new LibConfigRefusal(stray);
     return new AkanLibConfig(lib, config, plugins ?? []);
   }
 }

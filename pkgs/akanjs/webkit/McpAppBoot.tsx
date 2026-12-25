@@ -1,4 +1,5 @@
 "use client";
+import { dayjs } from "akanjs/base";
 import {
   csrLocation,
   type PageDefinition,
@@ -71,6 +72,7 @@ export class McpAppBoot {
       },
     });
     Translator.setActiveLocale(lang);
+    dayjs.locale(lang);
     document.documentElement.lang = lang;
     st.set({
       params: { ...start.route.params, lang },

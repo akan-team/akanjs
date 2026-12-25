@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import type { AgentWireTool, AgentWireToolCall } from "./llm.adaptor";
 
 export const eachSseData = async (body: ReadableStream<Uint8Array>, onData: (payload: string) => void) => {
@@ -58,7 +59,7 @@ export const parseToolArgs = (raw: string | undefined): Record<string, unknown> 
   if (!raw) return {};
   try {
     const parsed: unknown = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }

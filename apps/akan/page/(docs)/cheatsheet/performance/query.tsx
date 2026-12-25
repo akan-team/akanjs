@@ -143,22 +143,25 @@ export default page()
       },
       {
         name: "q.ne",
-        desc: l.trans({ en: "Not equal.", ko: "같지 않습니다." }),
+        desc: l.trans({
+          en: "Not equal. A row without a value is left out.",
+          ko: "같지 않습니다. 값이 없는 행은 빠집니다.",
+        }),
         example: sqlOf(`{ status: q.ne("archived") }`, `json_extract(_doc, '$.status') != ?`),
       },
       {
         name: "q.oneOf",
         desc: l.trans({
-          en: "Equals any value in the list. An empty list matches nothing.",
-          ko: "목록의 값 중 하나와 같습니다. 빈 목록은 아무것도 찾지 않습니다.",
+          en: "Equals any value in the list; a `null` in it is left out. An empty list matches nothing.",
+          ko: "목록의 값 중 하나와 같습니다. 목록 안의 `null`은 빼고 보며, 빈 목록은 아무것도 찾지 않습니다.",
         }),
         example: sqlOf(`{ status: q.oneOf(["done", "reviewing"]) }`, `json_extract(_doc, '$.status') IN (?, ?)`),
       },
       {
         name: "q.notOneOf",
         desc: l.trans({
-          en: "Equals none of the values. An empty list matches everything.",
-          ko: "목록의 어떤 값과도 같지 않습니다. 빈 목록은 모두 찾습니다.",
+          en: "Equals none of the values; a row without a value is left out. An empty list matches everything.",
+          ko: "목록의 어떤 값과도 같지 않습니다. 값이 없는 행은 빠지고, 빈 목록은 모두 찾습니다.",
         }),
         example: sqlOf(
           `{ status: q.notOneOf(["archived", "deleted"]) }`,
@@ -288,7 +291,10 @@ export default page()
       },
       {
         name: "q.not",
-        desc: l.trans({ en: "The condition does not hold.", ko: "조건이 거짓입니다." }),
+        desc: l.trans({
+          en: "The condition is false. Where it compares a field without a value, it is neither, and the row is left out.",
+          ko: "조건이 거짓입니다. 값이 없는 field와 비교한 조건은 참도 거짓도 아니어서, 그 행은 빠집니다.",
+        }),
         example: sqlOf(`q.not({ status: "archived" })`, `NOT (json_extract(_doc, '$.status') = ?)`),
       },
       {
@@ -636,7 +642,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                         An <code>undefined</code> value throws.
                       </strong>{" "}
                       <code>{"{ assignee: assigneeId }"}</code> with no <code>assigneeId</code> is refused, so wrap it
-                      in <code>q.when</code>.
+                      in <code>q.when</code>. A range from <code>null</code>, such as <code>q.gt(null)</code>, and{" "}
+                      <code>q.notOneOf([null])</code> throw too.
                     </span>
                   ),
                   ko: (
@@ -645,7 +652,8 @@ export class TaskService extends serve(db.task, () => ({})) {
                         <code>undefined</code> 값은 에러입니다.
                       </strong>{" "}
                       <code>assigneeId</code>가 없으면 <code>{"{ assignee: assigneeId }"}</code>는 거절되므로{" "}
-                      <code>q.when</code>으로 감쌉니다.
+                      <code>q.when</code>으로 감쌉니다. <code>q.gt(null)</code>처럼 <code>null</code>로 범위를 잡거나{" "}
+                      <code>q.notOneOf([null])</code>을 써도 에러입니다.
                     </span>
                   ),
                 })}
@@ -691,6 +699,24 @@ export class TaskService extends serve(db.task, () => ({})) {
                     <code>q.missing</code>은 저장된 JSON에 key 자체가 없다는 뜻입니다. 한 번 읽고 다시 저장한
                     document에는 읽을 때 생긴 명시적 <code>null</code>이 들어가서, 그때부터 key가 있습니다.{" "}
                     <code>q.missing</code>은 그 field를 선언하기 전에 쓰인 행을 찾을 때만 씁니다.
+                  </span>
+                ),
+              })}
+            </Docs.Alert>
+            <Docs.Alert type="warning">
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>“Not done” is not “everything but done”.</strong> <code>q.ne</code>, <code>q.notOneOf</code>{" "}
+                    and <code>q.not</code> leave out the rows without a value. Ask for those as well:{" "}
+                    <code>{'q.any(q.empty("status"), q.not({ status: "done" }))'}</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>“완료가 아닌 것”은 “완료를 뺀 나머지 전부”가 아닙니다.</strong> <code>q.ne</code>,{" "}
+                    <code>q.notOneOf</code>, <code>q.not</code>은 값이 없는 행을 뺍니다. 그런 행도 필요하면 함께
+                    찾습니다: <code>{'q.any(q.empty("status"), q.not({ status: "done" }))'}</code>.
                   </span>
                 ),
               })}

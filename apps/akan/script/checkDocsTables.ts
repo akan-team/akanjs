@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { enOf, textOf } from "./docsText";
 
 const appRoot = path.resolve(import.meta.dir, "..");
@@ -55,7 +55,7 @@ const run = async () => {
   for await (const file of new Bun.Glob(`${options.dir}/**/*.tsx`).scan({ cwd: appRoot })) {
     const sourceText = await Bun.file(path.join(appRoot, file)).text();
     if (![...tableTags, "Reference"].some((tag) => sourceText.includes(tag))) continue;
-    const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(file, sourceText, ts.ScriptKind.TSX);
     const where = (node: ts.Node) =>
       `${file}:${sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1}`;
 

@@ -43,8 +43,8 @@ export interface FetchPolicy<_Returns = unknown> {
   onRefused?: (error: unknown) => void;
   /**
    * Tries again when the server is unreachable, restarting (502/503), too slow (504) or limiting (429, after its
-   * Retry-After). A mutation retries under one `Idempotency-Key`, which the server runs once; `false` turns a client's
-   * default off.
+   * Retry-After). A mutation retries under one `Idempotency-Key`, which the server runs once; a caller with no session is
+   * sent once, since the server keeps no key for one it cannot name. `false` turns a client's default off.
    */
   retry?: RetryPolicy | false;
   /**
@@ -64,7 +64,10 @@ export interface FetchPolicy<_Returns = unknown> {
    * else has changed one of them since.
    */
   changed?: ChangedFields;
-  /** Sent as `Idempotency-Key` on a mutation: a server that already ran it with this key answers that run's result. */
+  /**
+   * Sent as `Idempotency-Key` on a mutation, in 256 characters at most: a server that already ran it with this key for
+   * this caller answers that run's result. A signed-out call runs every time.
+   */
   idempotencyKey?: string;
   /**
    * Lets this mutation run while a page renders, where it is otherwise refused: opening a link to the page performs

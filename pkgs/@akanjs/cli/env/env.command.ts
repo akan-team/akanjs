@@ -29,7 +29,7 @@ export class EnvCommand extends command("env", [EnvScript], ({ public: target })
       await this.envScript.secretEnv(app, {
         env: env ?? undefined,
         out: out ?? undefined,
-        format: format as (typeof SecretEnvFile.formats)[number],
+        format,
         name: name ?? undefined,
         force,
       });

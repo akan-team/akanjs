@@ -92,7 +92,7 @@ export class GroupedQuery {
     };
   }
 
-  latestPer(query: DocumentQuery | undefined, { by, at = "createdAt" as never }: LatestPerOptions): SqlFrag {
+  latestPer(query: DocumentQuery | undefined, { by, at = "createdAt" }: LatestPerOptions): SqlFrag {
     this.#assertKey(by);
     if (!this.#isDate(at)) throw this.#refused(`"${String(at)}" is not a date the latest row can be told by`);
     const { where, params, joins } = this.#scope.safeQuery(query, "latestPer", {});

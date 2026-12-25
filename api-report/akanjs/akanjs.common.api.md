@@ -627,6 +627,7 @@ export declare class McpOAuthClient {
     static discover(reader: McpOAuthReader, mcpUrl: string, challenge?: null | string): Promise<McpOAuthDiscovery>;
     static resourceUrls(mcpUrl: string, challenge?: null | string): string[];
     static serverUrls(issuer: string): string[];
+    static isAnswerOf(server: Pick<McpOAuthMetadata, "issuer" | "sendsIss">, iss: null | string | undefined): boolean;
     static registrationBody(registration: McpOAuthRegistration): Record<string, unknown>;
     static authorizeUrl(server: Pick<McpOAuthMetadata, "authorizationEndpoint" | "resource">, request: McpOAuthAuthorization): string;
     static pkce(): Promise<{
@@ -656,6 +657,7 @@ export interface McpOAuthMetadata {
     resourceScopes: string[];
     scopesSupported: string[];
     tokenAuthMethods: string[];
+    sendsIss?: boolean;
 }
 
 export interface McpOAuthReader {
@@ -783,7 +785,14 @@ export interface RestClientOptions {
     timeout?: number;
 }
 
-export declare class RestRequestError extends AkanError<"requestFailed"> {
+export interface RestRefusal {
+    method: string;
+    host: string;
+    status: number;
+    body: string;
+}
+
+export declare class RestRequestError extends AkanError<"requestFailed", RestRefusal> {
 }
 
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {
@@ -862,6 +871,11 @@ export type SnakeCaseObj<T> = {
 };
 
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
+
+export declare class StoredFileUrl {
+    static get prefix(): string;
+    static pathOf(url: string): null | string;
+}
 
 export interface TableBlock {
     kind: "table";
@@ -996,6 +1010,8 @@ export declare const decodeJwtPayload: <T = unknown>(jwt: string) => T;
 
 export declare const deepObjectify: <T = unknown>(obj: T | null | undefined, option?: DeepObjectifyOption) => T;
 
+export declare const encodeRoutePath: (path: string) => string;
+
 export declare const endpointNames: (key: string) => {
     subscribe: string;
     listen: string;
@@ -1117,6 +1133,8 @@ export declare const isQueryEqual: (value1: unknown, value2: unknown) => boolean
 export declare const isRecord: (value: unknown) => value is Record<string, unknown>;
 
 export declare function isRouteSourceFile(filePath: string): boolean;
+
+export declare const isSameRouteSegment: (segment: string, requested: string) => boolean;
 
 export declare const isThenable: (value: unknown) => value is PromiseLike<unknown>;
 

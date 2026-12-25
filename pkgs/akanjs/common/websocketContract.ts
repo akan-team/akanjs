@@ -104,9 +104,15 @@ const escapeRoomToken = (text: string) =>
   });
 
 export const websocketRoomContract = {
-  /** The label a client files a subscription under; the server joins `roomOf`, and the ack names both. */
+  /**
+   * The label a page before 4.0.1 files a subscription under and looks an ack up by. Two argument lists can share it, so
+   * the server joins `roomOf`, and a newer page matches an ack by its token.
+   */
   idOf: (key: string, args: unknown[]) => `${key}${args.length ? "-" : ""}${args.join("-")}`,
   roomOf: (key: string, tokens: string[]) => (tokens.length ? `${key}-${tokens.join("-")}` : key),
+  //? A token escapes `:`, so the first `::` is where a live room's digest starts.
+  liveOf: (roomId: string, digest: string) => `${roomId}::${digest}`,
+  baseOf: (roomId: string) => roomId.split("::", 1)[0],
   /** For an argument of one declared type; `~` is never an escape's output, so it can stand for an absent value. */
   tokenOf: (value: unknown): string => {
     if (value === null || value === undefined) return "~";

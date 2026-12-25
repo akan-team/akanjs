@@ -78,7 +78,7 @@ export interface LinuxBuild {
 export interface IosSigning {
   /** A certificate name ("Apple Development: …") or its SHA-1. Default: found (docs/api.md §3). */
   identity?: string;
-  /** A .mobileprovision file. Default: the fitting local profile (docs/api.md §3). */
+  /** A .mobileprovision file, from the app folder. Default: the fitting local profile (docs/api.md §3). */
   provisioningProfile?: string;
   /** The widget extension's own .mobileprovision ("<bundle id>.widgets"). */
   widgetsProvisioningProfile?: string;
@@ -166,6 +166,8 @@ export interface BuildContext {
   signedAs?: "adhoc" | "debug" | "development" | "distribution";
   /** Android builds with pinned libraries: the license notices file written next to the app (BuildResult.licenses). */
   licenses?: string;
+  /** Release builds: the folder of the native code's debug symbols (BuildResult.symbols). */
+  symbols?: string;
   /** iPhone builds: the identity and profile they were signed with. */
   iosSigning?: IosSigningResult;
 }

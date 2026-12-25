@@ -193,8 +193,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "Library name. It is lowercased and spaces become `-`; asked for if left out.",
-              ko: "라이브러리 이름입니다. 소문자로 바꾸고 공백은 `-`로 바꾸며, 생략하면 입력을 받습니다.",
+              en: "Library name. It is lowercased and spaces are removed; asked for if left out.",
+              ko: "라이브러리 이름입니다. 소문자로 바꾸고 공백은 없애며, 생략하면 입력을 받습니다.",
             }),
           },
         ],
@@ -216,8 +216,15 @@ export default page()
           {
             name: l.trans({ en: "one word", ko: "한 단어" }),
             desc: l.trans({
-              en: "Use one lowercase word. A hyphen lands in the sample module's class names and breaks them.",
-              ko: "소문자 한 단어로 짓습니다. 하이픈을 넣으면 예시 모듈의 클래스 이름에 그대로 들어가 코드가 깨집니다.",
+              en: "Letters and digits only, since each app that uses it declares a variable of that name; `my-lib` is refused.",
+              ko: "영문자와 숫자만 씁니다. 이 라이브러리를 쓰는 앱마다 같은 이름의 변수가 생기므로 `my-lib`은 거절합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "existing folder", ko: "이미 있는 폴더" }),
+            desc: l.trans({
+              en: "Refused when `libs/<lib-name>` already holds files, or an app or package has the name.",
+              ko: "`libs/<lib-name>`에 이미 파일이 있거나 같은 이름의 앱이나 패키지가 있으면 거절합니다.",
             }),
           },
           {
@@ -296,8 +303,8 @@ akan sync-library`,
         name: "install-library",
         signature: "akan install-library <lib-name>",
         desc: l.trans({
-          en: "Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`.\nYou can run it again: the copy overwrites the library source and leaves your testing env alone.",
-          ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리 템플릿을 `libs/<lib-name>/`에 설치합니다.\n다시 실행해도 됩니다. 라이브러리 소스는 새로 덮어쓰고, 테스트 환경 파일은 그대로 둡니다.",
+          en: "Install a ready-made library template such as `shared` or `util` into `libs/<lib-name>/`.\nYou can run it again: the copy replaces the library source, and is refused while that source has uncommitted edits.",
+          ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리 템플릿을 `libs/<lib-name>/`에 설치합니다.\n다시 실행해도 됩니다. 라이브러리 소스를 새로 바꾸며, 커밋하지 않은 수정이 있으면 거절합니다.",
         }),
         args: [
           {
@@ -335,15 +342,22 @@ akan sync-library`,
           {
             name: l.trans({ en: "packages", ko: "패키지" }),
             desc: l.trans({
-              en: "Merges its packages into the root `package.json`, newer version wins, then runs `bun install`.",
-              ko: "라이브러리의 패키지를 루트 `package.json`에 합치되 버전이 더 높은 쪽을 남기고, `bun install`을 실행합니다.",
+              en: "Adds the packages the root `package.json` lacks, keeps the versions it has, and runs `bun install`.",
+              ko: "루트 `package.json`에 없는 패키지만 더하고, 이미 있는 버전은 그대로 둔 채 `bun install`을 실행합니다.",
             }),
           },
           {
             name: l.trans({ en: "git commits", ko: "git 커밋" }),
             desc: l.trans({
-              en: "Commits the copy if anything changed, then the merge; each runs `git add .` on the whole tree.",
-              ko: "바뀐 것이 있으면 복사본을, 이어서 패키지 병합을 커밋하며, 둘 다 작업 트리 전체를 `git add .`로 올립니다.",
+              en: "Commits `libs/<lib-name>`, then `package.json` and `bun.lock`. Your other changes stay as they are.",
+              ko: "`libs/<lib-name>`을, 이어서 `package.json`과 `bun.lock`을 커밋합니다. 다른 변경은 그대로 둡니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "no commit", ko: "커밋하지 않을 때" }),
+            desc: l.trans({
+              en: "With no git name and email, or edits of yours in `package.json`, it says what is left to commit.",
+              ko: "git 이름과 이메일이 없거나 `package.json`에 고친 것이 있으면, 커밋하지 않은 파일을 알려 줍니다.",
             }),
           },
           {

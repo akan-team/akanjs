@@ -450,7 +450,7 @@ export async function signingKey(
   }
   if (!ctx.dev) {
     log.warn(
-      "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (pass signing to release(), or set AKAN_NATIVE_ANDROID_KEYSTORE, AKAN_NATIVE_ANDROID_KEY_ALIAS and AKAN_NATIVE_ANDROID_KEYSTORE_PASSWORD for akan-native)",
+      "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (`akan release-android` signs with the upload key its environment names)",
     );
   }
   return {

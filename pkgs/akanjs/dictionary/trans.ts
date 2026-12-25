@@ -99,7 +99,7 @@ export const makeTrans = <
   const translate = (lang: Language, key: _DictKey, data?: TranslationData) => {
     const [modelName = "", ...msgKeys] = key.split(".");
     const msgKey = msgKeys.join(".");
-    const message = lookup(lang, modelName, msgKey) ?? lookupDefault(lang, modelName, msgKey) ?? (key as string);
+    const message = lookup(lang, modelName, msgKey) ?? lookupDefault(lang, modelName, msgKey) ?? key;
     return interpolateTranslation(message, data);
   };
   return {

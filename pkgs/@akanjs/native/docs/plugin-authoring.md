@@ -35,7 +35,7 @@ plugins/<id>/
 }
 ```
 - 플랫폼 값이 `null`이거나 없으면 그 플랫폼에서 `UNSUPPORTED`다. `"web"`이면 WebView 안에서 web 구현을 쓴다.
-- 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다.
+- 네이티브 구현이 manifest의 메서드 일부만 지원하면 플랫폼 항목에 `"methods": [...]`를 적는다. 데스크톱은 `"desktop": { "module": "./src/desktop.ts", "methods": [...] }` 형식을 쓴다. 적지 않은 메서드는 그 플랫폼에서 `UNSUPPORTED`이고 `isSupported()`도 false다. 데스크톱 OS 하나만 갖추지 못한 메서드는 `"unsupported": { "macos": ["sendKey"] }`처럼 그 OS의 선언에서만 뺀다. 이미 나간 폰 앱의 `methods`에 있던 메서드가 사실 그 OS에서 불가능하면 `methods`에서 지우지 말고 `"ios": { …, "unsupported": ["exit"] }`에 적는다. 페이지에는 없는 것으로 알리고(`isSupported()` false), 지문 `nativeApi`는 그대로라 설치된 앱이 웹 업데이트를 계속 받는다.
 - 일부만 네이티브이고 나머지는 web 구현으로 충분하면 `"web": true`를 더한다. 예: macOS camera는 `"desktop": { "module": "./src/desktop.ts", "methods": ["checkPermission", "requestPermission"], "events": [], "web": true }` — 권한 상태는 셸(AVFoundation), 촬영은 getUserMedia. manifest에 `web` 항목이 있어야 한다.
 - macOS에서 셸이 실행 직후 `UNUserNotificationCenter`의 delegate가 되어야 하는 플러그인(알림 클릭으로 앱이 켜져도 받으려면)은 `"macos": { "infoPlist": { "AkanNativeUserNotifications": true } }`를 둔다(`plugins/local-notifications`).
 - 빌드가 거절하는 것(아키텍처 검토 6단계, 2026-09-27)
@@ -201,7 +201,7 @@ class PreferencesPlugin(context: AkanNativePluginContext) : PreferencesPluginSpe
 
 네이티브 구현이 있는 모든 플러그인이 `codegen: true`다. 타입이 없는 메서드는 filesystem `readFile`(오버로드)·`writeFile`(객체 유니언과의 교차)과 local-notifications `schedule`(`string | number`)의 세 개다. 스펙과 manifest가 맞는지는 CLI 테스트가 모든 플러그인에 대해 확인한다.
 
-`akan-native plugin compile <ios|android> [dir] [--only a,b]`는 셸, 고른 플러그인, 그 생성 코드만 임시 폴더에서 컴파일한다(iOS는 `-typecheck`). 앱 전체를 빌드하지 않고 플러그인을 확인할 때 쓰고, 여러 개를 동시에 돌려도 서로 방해하지 않는다.
+`akan-native plugin compile <ios|android> [dir] [--only a,b]`는 셸, 고른 플러그인, 그 생성 코드만 임시 폴더에서 컴파일한다(iOS는 링크 없이 `-emit-sil`까지, 위젯을 그리는 플러그인이 있으면 위젯 확장도). 앱 전체를 빌드하지 않고 플러그인을 확인할 때 쓰고, 여러 개를 동시에 돌려도 서로 방해하지 않는다.
 
 ## 6. iOS (Swift 6, `@MainActor`)
 
@@ -247,7 +247,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
 ```
 - 모든 진입점은 main 스레드에서 불린다. 오래 걸리는 일은 스레드로 옮기고 `call.resolve`는 아무 스레드에서나 부른다.
 - 결과는 `JSONObject`/`JSONArray`/기본 값. `context.activity`, `context.webView`, `context.startActivityForResult(key, intent, cb)`, `context.requestPermissions(perms, cb)`, `context.permissionState(perm)`, `context.captureTarget(name)`(다른 앱에 넘길 content:// URI), `context.registerFile(file, mime)`, `context.file(ref)`(FileRef → 파일), `context.insets`/`onInsetsChanged`, `context.setBackInterceptor(cb)`, `context.hideSplash(fadeOutMs)`(시스템 스플래시를 놓는다, 이미 걷혔으면 아무 일도 없음).
-- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과), `destroy`.
+- 셸이 넘겨주는 Activity 콜백: `onNewIntent`, `onConfigurationChanged`, `onRestoredActivityResult`(프로세스가 다시 만들어진 뒤 도착한 결과), `destroy`. 처음 띄운 인텐트는 `context.activity.intent`로 읽되 `context.isReplay(intent)`가 true면 하지 않는다. 백그라운드에서 끝난 앱이 다시 열리면 Android가 예전 인텐트를 한 번 더 준다.
 - 취소와 문서 범위: `call.onCancel { }`(main 스레드), `call.isCancelled`, `call.document?.own { }` / `disown(token)`, 플러그인의 `documentEnded(document)`. `reject(code, message, data, retryable)`.
 - manifest의 `android.applicationXml`은 `<application>` 안에, `android.manifestXml`은 `<manifest>` 바로 아래(예: `<queries>`)에 들어간다. `${applicationId}`는 앱 id로 바뀐다. `applicationXml`에 적은 컴포넌트 클래스(receiver 등)는 release(R8)에서 자동으로 keep된다. 리플렉션처럼 추가 규칙이 필요하면 `android.proguard: ["-keep ..."]`.
 - 매니페스트에 권한을 선언하면 앱 매니페스트에 합쳐진다. 선언이 동작을 바꾸는 경우가 있다(예: CAMERA를 선언하면 캡처 intent가 권한을 요구한다).
@@ -260,7 +260,7 @@ class ClipboardPlugin(private val context: AkanNativePluginContext) : AkanNative
   - 검사가 보지 못하는 것은 직접 확인한다: 인라인 상수(`RECEIVER_*`, 새 권한 이름, `FLAG_MUTABLE`), 나중에 붙은 인터페이스(`TypedArray.use {}`는 31), 문자열로 고르는 알고리즘과 인텐트 액션.
   - 공용 분기는 `AkanNativeCompat`(`display`, `parcelableExtra`)에 있다.
   - Google의 Maven 라이브러리가 꼭 필요하면(FCM, Play Billing, ML Kit 문서 스캐너) manifest의 `"android": { "maven": ["group:artifact:version"] }`에 루트를 적는다. 폐포는 `native/android/maven.lock.json`에 고정되어 있어야 하고(루트 조합마다 하나, SHA-256), 그 플러그인을 쓰는 앱에만 들어간다. AndroidX·kotlinx 금지의 예외는 이 고정 폐포뿐이다(architecture.md "고정 Maven 라이브러리").
-  - 플러그인 전체가 더 새 Android를 요구하면 manifest에 `"android": { "minSdk": 35 }`. 그 아래에서는 플러그인이 만들어지지 않고 모든 호출이 `UNSUPPORTED`다.
+  - 플러그인 전체가 더 새 Android를 요구하면 manifest에 `"android": { "minSdk": 35 }`. 그 아래에서는 플러그인이 만들어지지 않고, 페이지의 `isSupported()`가 false이며, 모든 호출이 `UNSUPPORTED`다.
 - 검사: `akan-native plugin compile android`(셸과 함께 컴파일하고 API 수준까지 검사), 직접이라면 `kotlinc native/android/src plugins/*/android <registry stub> -d /tmp/x.jar -classpath $ANDROID_HOME/platforms/android-36/android.jar:<kotlin-stdlib.jar> -jvm-target 17 -no-jdk -no-stdlib -no-reflect`
 
 ## 8. 테스트

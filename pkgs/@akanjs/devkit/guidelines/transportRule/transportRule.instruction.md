@@ -70,7 +70,15 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   From a `pubsub` subscribe it belongs to that room — `unsubscribe` runs when the client leaves it or a credential
   change revokes it, `disconnect` when the socket closes while still subscribed — so a room already left runs
   neither again, and cleanup that must happen either way registers for both. From a `message` handler it belongs to
-  the socket and runs at close. A handler that throws is logged and never blocks the rest of the teardown.
+  the socket and runs at close, one for each call: a handler called over and over names a key,
+  ``ws.on("disconnect", fn, `typing:${chatId}`)``, which replaces what that endpoint registered under it before. A
+  socket holding more than 10,000 is closed, which runs them. A handler that throws is logged and never blocks the
+  rest of the teardown.
+- **Events keep the order of the writes behind them**, however long each takes to resolve: those of one document in
+  the order its writes finished on that server, post hooks included, and the frames of one `pubsub` room as they were
+  published. One still resolving after ten seconds is passed by those behind it: a live list is then read again, and a
+  `pubsub` frame goes out late. Two servers that write one document at almost the same time may be heard in either
+  order, until its next write or read.
 - **A subscribe the client leaves before it finishes joins nothing.** When an `unsubscribe` for the room, or the
   socket's close, arrives while the subscribe is still running, the subscribe answers `subscribe: false` and runs its
   `unsubscribe` cleanup (and its `disconnect` one when the socket closed) instead of joining the room.
@@ -112,10 +120,7 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   serialized endpoint and `fetch.<endpoint>()` uses it as that call's deadline — every retry of the call and every
   wait between them included — so the browser does not abandon a call the server is still allowed to be working on.
 - **The middleware is registered by default and has no default of its own.** An endpoint that declares no
-  `timeout` is passed straight through — a default here would put a deadline on every endpoint in the app that
-  nobody asked for, which is why the middleware used to be opt-in and, being opt-in, made the declared value
-  dead. It clears its timer in a `finally`: the race's loser is a pending timer per call otherwise, and with a
-  five-minute budget that is a five-minute hold on the event loop for a call that answered in a millisecond.
+  `timeout` is passed straight through.
 - **Without a declaration the client's own default applies — 30 seconds** (`DEFAULT_TIMEOUT_MS`,
   `fetch/client/httpClient.ts`), and the server imposes nothing. Nothing else bounds a request: `Bun.serve` runs
   with `idleTimeout: 0`, so a long call is only ever ended by one of these two. An endpoint whose real work runs
@@ -130,27 +135,25 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **The deadline answers the caller; it does not undo the call.** `Promise.race` cannot cancel `next()`, so a
   handler that timed out keeps running and keeps writing. Reach for a `timeout` to bound what a *caller* waits
   for, not to bound an effect — make a write that may land after the 504 idempotent, or check the clock inside
-  long work.
+  long work. What it throws after the 504 is logged and reported under the call's trace id.
+- **On an `internal` the same option fails the run**: a cron, interval or queue job past it lets go of its lease or
+  its worker, is logged and reported as `jobTimeout`, and spends its attempt. Without one, a call that never returns
+  stops the schedule or the queue behind it. The handler goes on here too, so the next run may find it still at work.
 - The failure is the same `base.error.gatewayTimeout` key whichever side gave up, so the user reads one sentence
   in their own language either way. What differs is the status code — 504 from the server's middleware, 408 from
   the client's own abort — and nothing downstream branches on that.
 
 ## Cached Answers
 
-- **`{ cache: <ms> }` in an endpoint's signal option is the whole cache surface.** The lookup is a step of every
-  call and stands aside unless an endpoint declares one.
-- **Only a `query` that takes no internal argument may carry one.** The handler's inputs are its declared
-  arguments plus its internal ones, so an endpoint with none of the latter answers the same thing to everyone who
-  may read it — which is the only answer a shared entry can hold. An endpoint that takes `.with(Self)` answers
-  per caller, and one entry would be one caller's answer handed to the next; that endpoint and every `mutation`
-  are named once in the log and left uncached rather than silently ignored.
-- **The guards run before every hit.** The lookup sits after the guards and the internal arguments, inside the
-  call, so every middleware — the account resolution a lib registers among them — has already run and a hit
-  reaches only a caller the guards admitted. It used to be a middleware ahead of the lib's, and a guard reading
-  the account refused a signed-in caller on every hit. Shared is not public.
+- **`{ cache: <ms> }` in an endpoint's signal option is the whole cache surface.**
+- **Only a `query` that takes no internal argument may carry one.** It answers the same thing to everyone who may
+  read it, which is the only answer a shared entry can hold. One that takes `.with(Self)` answers per caller, so it
+  and every `mutation` are named once in the log and left uncached.
+- **The guards run before every hit.** The lookup sits after every middleware, the guards and the internal arguments,
+  so a hit reaches only a caller the guards admitted. Shared is not public.
 - **The entry is the handler's result, not the response.** The lookup wraps the handler only, so `resolveReturn`
   still runs per call on the cached value — field masking, `hidden`/`secret` stripping and relation resolution are
-  never cached, and a relation still costs its own load. The cache saves the handler, not the serialization.
+  never cached, and a relation still costs its own load.
 - **A hit hands `resolveReturn` an instance of the declared return model**, rebuilt from an entry that keeps its
   `Map`s, bytes and dates, so a `resolveField` reads the same methods and `Dayjs` values on a hit as on a miss. It is
   the declared model, not the service's document: a method only the document has is not there on a hit, and a return
@@ -177,29 +180,28 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   stored as `null`). A slice list also carries `skip` / `limit` / `sort`, so drop it with the endpoint-wide form.
   A mismatched list misses silently and still answers `true`.
 - **How it is keyed:** every entry key carries its endpoint's generation, a random token the endpoint-wide form
-  replaces in one write. Nothing is scanned, and a miss already running when you invalidate writes under the old
-  token, where nobody reads it. A token is never reused, so a generation that expires (after a day) or is evicted
-  starts a fresh one instead of reviving dropped answers, and an endpoint name nothing serves leaves no key behind for
-  good. **A `{ cache }` TTL is capped at one day**, the generation's life: an entry outliving its token could never be
-  read, so a longer TTL is written as a day. Entries under an old token stay in the cache until their own TTL, and a
-  Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an endpoint you invalidate often
-  a short TTL. The one-call form leaves a marker in the entry's place for ten minutes, so a miss for those arguments
-  already running, on any instance, finds the place taken and writes nothing. It answers `false` (logged as an error)
-  when the cache failed. A cached call reads the generation before its entry.
+  replaces in one write, so a miss already running when you invalidate writes under the old token, where nobody reads
+  it. **A `{ cache }` TTL is capped at one day**, the generation's life. Entries under an old token stay in the cache
+  until their own TTL, and a Redis that BullMQ shares has to run `noeviction`, so nothing frees them early: give an
+  endpoint you invalidate often a short TTL. The one-call form leaves a marker for ten minutes, so a miss already
+  running for those arguments writes nothing. It answers `false` (logged as an error) when the cache failed.
+- **What one endpoint stores is bounded**: 1 GiB within one lifetime of its answers, dropped ones included, and 16 MiB
+  an answer (`AKAN_ENDPOINT_CACHE_MAX_BYTES`, `AKAN_ENDPOINT_CACHE_MAX_ANSWER_BYTES`). Past either the handler answers
+  each call and the log says so. Every set of arguments is its own entry, so a cached query whose arguments anybody
+  may choose also declares a `rateLimit`.
 - **A cache backend that is down does not take the endpoint down.** A failed read is warned and the call runs
   uncached; a failed write is warned and dropped.
 - A call runs the cross-site check and an `ip` rate limit, then the body read, then the default middleware chain
   `Logging → Timeout → <lib middlewares>`, and inside it an `account` rate limit → account guards → argument
   parse → resource guards → internal arguments → cache → handler: a hung cache backend is bounded by the same
-  deadline as the handler it stands in for. **`Retry` was removed** — an automatic re-run of an endpoint
-  whose failure it cannot classify replays whatever the first attempt already did.
+  deadline as the handler it stands in for.
 
 ## Repeated Mutations
 
 - **A mutation sent again under the same `Idempotency-Key` header runs once.** The key is checked after the
   resource guards and the internal arguments, and it is scoped to the endpoint, the caller and a digest of the
   arguments, so one caller's key never hands another caller its answer. A repeat while the first run is still going
-  answers 409 `base.error.idempotencyInFlight`.
+  answers 409 `base.error.idempotencyInFlight`, and a key of more than 256 characters 400.
 - **A repeat answers the first response as it was sent** — resolved, masked and serialized — for 24 hours. What
   is kept is that wire form, never the handler's result, so no `hidden` or `secret` field reaches the cache.
 - A handler that throws frees the key, so a repeat runs it again. A failure after the handler returned is kept and
@@ -223,7 +225,8 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
 - **Keys and addresses.** The address is `context.getClientIp()` — the trusted-proxy answer, never a raw header
   from an untrusted peer. Callers whose address is unknown share one `unknown` budget (fail closed), and the first
   such call is warned about, since it usually means the proxy in front records no `X-Real-IP`/`X-Forwarded-For`
-  or is not trusted (`AKAN_TRUSTED_PROXIES`). A page's server-side fetches carry the visitor's address: the page
+  or is not trusted (`AKAN_TRUSTED_PROXIES`). An in-process agent call that names no
+  `ip` is counted by its account. A page's server-side fetches carry the visitor's address: the page
   renderer hands the RSC worker the address it resolved as `x-real-ip`, and the server-side fetch client forwards
   it on same-origin calls.
 - **Counters live in the cache** (`CacheAdaptor.incr`, epoch-aligned windows), so replicas draw on one budget; a
@@ -286,9 +289,9 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   own `{ retry }`) tries again on an unreachable server, a 408/502/503/504, a 429 after its Retry-After and a 409
   `idempotencyInFlight`, backing off with jitter until the call's one deadline runs out. A mutation retries under
   one `Idempotency-Key` it mints, or the `idempotencyKey` you name, and the server runs it once per key, caller and
-  arguments (Repeated Mutations above); a signed-out call, one whose handler returns a `Response`, and a call
-  through MCP run every time. No other error is retried, nor a mutation whose handler had begun when the database went
-  away. `retry.tryTimeout` ends a try whose answer has not begun, or a query's whose body stops that long, and sends the
+  arguments (Repeated Mutations above); one whose handler returns a `Response` and a call through MCP run every time. A
+  mutation without a token or a session is sent once. No other error is retried, nor a mutation whose handler had begun
+  when the database went away. `retry.tryTimeout` ends a try whose answer has not begun, or a query's whose body stops that long, and sends the
   next: 15 seconds for a query unless named, no limit for a mutation unless named. A query slower than that declares its
   `timeout`, which a try then waits out.
 - **What a screen reads by itself** (a badge, a poll) **passes `{ untilAnswered: true }`** as its policy: the query is
@@ -349,6 +352,17 @@ HTTP verb a mutation is mounted under. `conventions` carries the invariants — 
   `Binary`.
 - The federation gateway relays a binary frame unchanged, and Bun IPC carries bytes as bytes, so the only hop
   that needed teaching was the socket itself. A cross-server (Redis) fan-out encodes it as protobuf `bytes`.
+
+## Calls From Another Service
+
+- **A webhook's signature covers the raw body**, so its mutation declares no `.body()`, which would have read it:
+  `.with(Req)`, `await req.text()`, then a `srvkit/` adapter checks the signature (`timingSafeEqual`), the time and that
+  the secret is set before anything is parsed.
+- **It is delivered twice, at once and out of order**: one row whose id derives from the event's id
+  (`upsertById(row, { where: { status: "received" } })`), then a queued job closes the row and does the work in one
+  `this.transaction`.
+- **`{ crossSite: true }` lets another site's page post a form to one mutation**, a payment page's return. No cookie
+  reaches it from any caller, so what it changes rests on a signature. `option.setCrossSite` trusts an origin app-wide.
 
 ## Mutation HTTP Verb
 

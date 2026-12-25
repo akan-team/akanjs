@@ -303,13 +303,13 @@ export default page()
         en: (
           <span>
             <strong>Saving is enough for the list.</strong> Every document create, update and remove reaches each open
-            list, so <code>messageAdded</code> is only for other listeners.
+            list, whatever it is sorted by, so <code>messageAdded</code> is only for other listeners.
           </span>
         ),
         ko: (
           <span>
-            <strong>목록은 저장만으로 갱신됩니다.</strong> 문서 단위의 생성·수정·삭제는 열린 목록마다 전달되므로,{" "}
-            <code>messageAdded</code>는 목록이 아닌 다른 곳에서 들을 때만 필요합니다.
+            <strong>목록은 저장만으로 갱신됩니다.</strong> 문서 단위의 생성·수정·삭제는 정렬 기준과 상관없이 열린
+            목록마다 전달되므로, <code>messageAdded</code>는 목록이 아닌 다른 곳에서 들을 때만 필요합니다.
           </span>
         ),
       }),
@@ -324,6 +324,20 @@ export default page()
           <span>
             <strong>순서도 따라갑니다.</strong> 정렬에 쓰는 값이 바뀐 행은 새 자리로 옮겨 가고, 뒤쪽 페이지에 있던 행도
             보이는 마지막 행보다 앞설 차례가 되면 들어옵니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>The last write shows.</strong> Changes to one document arrive in the order its writes finished on a
+            server. When two servers write it at almost the same time, either may show until its next write or read.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>마지막에 쓴 값이 보입니다.</strong> 한 문서의 변경은 한 서버에서 쓰기가 끝난 순서대로 도착합니다. 두
+            서버가 거의 동시에 쓰면 다음 쓰기나 읽기 전까지는 어느 쪽이든 보일 수 있습니다.
           </span>
         ),
       }),
@@ -357,6 +371,63 @@ export default page()
           </span>
         ),
       }),
+      l.trans({
+        en: (
+          <span>
+            <strong>
+              Of the insight, only <code>count</code> follows.
+            </strong>{" "}
+            Any other counter keeps its value until the list is read again.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>
+              insight에서는 <code>count</code>만 따라갑니다.
+            </strong>{" "}
+            다른 집계는 목록을 다시 읽을 때까지 값이 그대로입니다.
+          </span>
+        ),
+      }),
+    ];
+
+    const liveOptions = [
+      {
+        key: "sort",
+        type: "string[]",
+        default: '["latest"]',
+        desc: l.trans({
+          en: "The sorts a new row is placed under at once. Under any other, the list reads itself again.",
+          ko: "새 행을 바로 제자리에 넣을 정렬입니다. 그 밖의 정렬에서는 목록을 다시 읽습니다.",
+        }),
+        example: 'sort: ["latest", "byName"]',
+      },
+      {
+        key: "fallback",
+        type: '"invalidate"',
+        desc: l.trans({
+          en: "Sends no row, only that something changed. Needed for `q.search()` and `q.raw()`, or the room is refused.",
+          ko: "행 대신 바뀌었다는 사실만 보냅니다. `q.search()`와 `q.raw()`에는 꼭 필요하며, 없으면 room이 거절됩니다.",
+        }),
+      },
+      {
+        key: "payload",
+        type: '"light" | "id"',
+        default: '"light"',
+        desc: l.trans({
+          en: "`id` sends the id instead of the row, for rows too big to send to everybody.",
+          ko: "`id`면 행 대신 id만 보냅니다. 모두에게 보내기엔 행이 클 때 씁니다.",
+        }),
+      },
+      {
+        key: "pauseOn",
+        type: "string[]",
+        desc: l.trans({
+          en: "Optional arguments, such as a search text, that turn live updates off while they hold a value.",
+          ko: "검색어처럼, 값이 있는 동안 실시간 갱신을 끌 선택 인자입니다.",
+        }),
+        example: 'pauseOn: ["text"]',
+      },
     ];
 
     const zoneNotes = [
@@ -434,14 +505,61 @@ export default page()
       l.trans({
         en: (
           <span>
-            <strong>Guards run again when the login changes.</strong> Each subscribed room is re-checked and dropped if
-            it now fails, so keep guards free of side effects.
+            <strong>Guards run on joining and when the login changes.</strong> Each subscribed room is re-checked and
+            dropped if it now fails, so keep guards free of side effects.
           </span>
         ),
         ko: (
           <span>
-            <strong>로그인 상태가 바뀌면 가드가 다시 실행됩니다.</strong> 구독 중인 room을 다시 검사해 통과하지 못하면
-            끊으므로, 가드에는 부수 효과를 두지 않습니다.
+            <strong>가드는 room에 들어갈 때와 로그인 상태가 바뀔 때 실행됩니다.</strong> 구독 중인 room을 다시 검사해
+            통과하지 못하면 끊으므로, 가드에는 부수 효과를 두지 않습니다.
+          </span>
+        ),
+      }),
+    ];
+
+    const leaveNotes = [
+      l.trans({
+        en: (
+          <span>
+            <strong>It asks the rooms that person has joined, on every server.</strong> The refused ones are dropped,
+            and the connection stays.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>그 사람이 들어간 room을 모든 서버에서 다시 묻습니다.</strong> 거절된 room만 끊기고 연결은
+            그대로입니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>Live lists are rooms too,</strong> so the same line ends those the guard now refuses.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>live 목록도 room입니다.</strong> 가드가 이제 거절하는 목록도 같은 한 줄로 끊깁니다.
+          </span>
+        ),
+      }),
+      l.trans({
+        en: (
+          <span>
+            <strong>
+              <code>self.id</code> is where <code>libs/shared</code> keeps a member's id
+            </strong>{" "}
+            in the token. Inside a transaction, call it through <code>this.afterCommit</code>.
+          </span>
+        ),
+        ko: (
+          <span>
+            <strong>
+              <code>self.id</code>는 <code>libs/shared</code>가 토큰에 회원 id를 담는 자리입니다.
+            </strong>{" "}
+            transaction 안에서는 <code>this.afterCommit</code>으로 부릅니다.
           </span>
         ),
       }),
@@ -816,6 +934,27 @@ export class ChatMessageSlice extends slice(
                 <li key={idx}>{note}</li>
               ))}
             </ul>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>.live()</code> takes these options:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>.live()</code>가 받는 옵션입니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.OptionTable items={liveOptions} />
+            <div>
+              {l.trans({
+                en: "Where a list reads itself again, it does so about a second after the change, once for everything that came meanwhile. The rows stay on screen, and it waits while the person scrolls or types.",
+                ko: "목록을 다시 읽을 때는 변경 약 1초 뒤에, 그사이 온 변경을 모아 한 번만 읽습니다. 읽는 동안에도 행은 화면에 남아 있고, 사용자가 스크롤하거나 입력하는 중이면 기다립니다.",
+              })}
+            </div>
             <Docs.SubSubTitle>
               {l.trans({ en: "3. Load the Snapshot in the Route", ko: "3. route에서 스냅샷 불러오기" })}
             </Docs.SubSubTitle>
@@ -919,6 +1058,37 @@ export const List = ({ className, init }: ListProps) => {
             <ul className={bulletList}>
               {roomRules.map((rule, idx) => (
                 <li key={idx}>{rule}</li>
+              ))}
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "When Somebody Leaves", ko: "누군가 나갔을 때" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A guard is not asked again when the data it reads changes. Whoever was taken out of a chat keeps receiving it for as long as their page is open, unless one line follows the write:",
+                ko: "가드가 읽는 데이터가 바뀌어도 가드는 다시 실행되지 않습니다. 저장한 뒤에 한 줄을 더 부르지 않으면, 채팅에서 내보낸 사람도 페이지를 닫을 때까지 계속 받습니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/chat/chat.service.ts"
+            code={`import { WsCredentialRevocation } from "akanjs/server"; // [!code highlight]
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class ChatService extends serve(db.chat, () => ({})) {
+  async removeMember(chatId: string, userId: string) {
+    const chat = await this.getChat(chatId);
+    const left = await chat.subMember(userId).save({ refuseOverwrite: true });
+    WsCredentialRevocation.recheckRooms({ "self.id": [userId] }); // [!code highlight]
+    return left;
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {leaveNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
               ))}
             </ul>
           </Docs.Description>

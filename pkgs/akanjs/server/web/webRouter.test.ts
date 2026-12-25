@@ -6,6 +6,7 @@ import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { AkanError } from "akanjs/base";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { createRequestStore } from "akanjs/fetch";
+import { TestFolders } from "../../test/testFolders";
 import type { RouteSeedIndex, RoutesManifest } from "../artifact";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { encodeBody } from "../contentEncoding";
@@ -1006,7 +1007,7 @@ const withArtifactFiles = async <T>(files: Record<string, string | Uint8Array>, 
     return await run();
   } finally {
     process.chdir(cwd);
-    fs.rmSync(root, { recursive: true, force: true });
+    TestFolders.removeNow(root);
   }
 };
 
@@ -1250,7 +1251,7 @@ describe("WebRouter public files and the web manifest", () => {
         { appDir },
       );
     } finally {
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
   });
 
@@ -1274,7 +1275,7 @@ describe("WebRouter public files and the web manifest", () => {
         { appDir },
       );
     } finally {
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
   });
 
@@ -1400,7 +1401,7 @@ describe("WebRouter page request metrics", () => {
       );
     } finally {
       process.chdir(cwd);
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
 
     expect(countOf("/docs") - docsBefore).toBe(1);
@@ -2638,8 +2639,8 @@ describe("WebRouter full SSR cache orchestration", () => {
       await response.text();
       return [response.headers.get("X-Akan-Cache"), response.headers.get("X-Akan-Cache-Reason")];
     };
-    const startedAt = Date.now();
-    const now = spyOn(Date, "now");
+    const startedAt = performance.now();
+    const now = spyOn(performance, "now");
     try {
       await withFullSsrCacheHarness(
         async ({ fullSsr }) => {

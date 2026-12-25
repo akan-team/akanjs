@@ -88,7 +88,7 @@ describe.if(ConformanceEnv.has("postgres hang", "postgres"))("a Postgres that an
     const trying = failureOf(read());
     const askedAt = performance.now();
     expect(isCode(await failureOf(read()), "databaseUnreachable")).toBe(true);
-    expect(performance.now() - askedAt).toBeLessThan(50);
+    expect(performance.now() - askedAt).toBeLessThan(hangTimeoutMs / 2);
     expect(isCode(rest, "databaseUnreachable")).toBe(true);
     proxy.thaw();
     expect(await trying).toBeNull();

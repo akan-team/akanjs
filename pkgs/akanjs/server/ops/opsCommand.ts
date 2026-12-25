@@ -53,6 +53,7 @@ export class OpsCommand {
         json: { type: "boolean", default: false },
       },
     });
+    SqliteSnapshot.assertSqliteMode();
     const sources = OpsCommand.#sources(values.db, values["solid-db"]);
     const capture = await SqliteSnapshot.capture({
       id: values.id ?? `snap-${new Date().toISOString().replace(/[:.]/g, "-")}`,
@@ -80,6 +81,11 @@ export class OpsCommand {
     const manifestPath = positionals[0];
     if (!manifestPath)
       throw new OpsCommandError("manifestRequired", `a manifest path is required\n${OpsCommand.usage}`);
+    if (!values.db && SqliteFiles.modeOfData() === "cluster")
+      throw new OpsCommandError(
+        "unsupportedDatabaseMode",
+        `a snapshot is a SQLite database, and this app keeps its data in Postgres ("cluster"), which a restore does not reach: use the tools of your Postgres, or name a file with --db`,
+      );
     const running = values.force ? null : await OpsCommand.#runningApp();
     if (running)
       throw new OpsCommandError(
@@ -92,8 +98,10 @@ export class OpsCommand {
       decryptor: await OpsCommand.#decryptor(values.identity),
       allowPlaintext: values["allow-plaintext"],
     });
-    for (const { role, target, preservedAs } of restored)
+    for (const { role, target, preservedAs, moved } of restored) {
       process.stdout.write(`restored ${role} → ${target}${preservedAs ? ` (previous kept at ${preservedAs})` : ""}\n`);
+      for (const { from, to } of moved) process.stdout.write(`moved ${from} → ${to}\n`);
+    }
     return 0;
   }
 
@@ -164,7 +172,10 @@ export class OpsCommand {
     const { AgeEncryption } = await import("./ageEncryption");
     const identities = AgeEncryption.identitiesIn(await readFile(path.resolve(identityFile), "utf8"));
     if (!identities.length)
-      throw new OpsCommandError("noIdentity", `${identityFile} holds no AGE-SECRET-KEY-1 identity`);
+      throw new OpsCommandError(
+        "noIdentity",
+        `${identityFile} holds no AGE-SECRET-KEY-… line, as age-keygen writes it`,
+      );
     return await AgeEncryption.decryptor(identities);
   }
 }

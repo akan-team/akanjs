@@ -9,6 +9,7 @@
 // - application meta-data once per name; of the application's attributes only appComponentFactory
 //   (androidx.core's), which Gradle would add as well
 
+import { errorMessage } from "../../../core/src/errors.ts";
 import { attr, parseXml, serializeXml, type XmlElement } from "./xml.ts";
 
 export interface LibraryManifest {
@@ -72,7 +73,7 @@ export function mergeLibraryManifests(manifests: LibraryManifest[], applicationI
     try {
       root = clean(parseXml(xml), applicationId);
     } catch (error) {
-      throw new Error(`${from}: ${(error as Error).message}`);
+      throw new Error(`${from}: ${errorMessage(error)}`);
     }
     for (const child of root.children) {
       const name = attr(child, "android:name");

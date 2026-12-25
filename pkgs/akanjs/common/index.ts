@@ -183,15 +183,17 @@ export { RequestLocale, type RequestLocaleInput } from "./requestLocale";
 export { hostFromRequest, isJsonContentType, originFromRequest } from "./requestOrigin";
 export { type RestartPolicy, RestartSchedule } from "./restartSchedule";
 export { RestClient, type RestClientOptions, type RestRequestOptions } from "./restClient";
-export { RestRequestError } from "./restRequestError";
+export { type RestRefusal, RestRequestError } from "./restRequestError";
 export { round } from "./round";
 export {
   assertUniqueRoutePatterns,
   compareRouteSpecificity,
+  encodeRoutePath,
   GENERATED_ROOT_LAYOUT_EXPORTS,
   getPageSourceFileViolation,
   getRouteExports,
   isRouteSourceFile,
+  isSameRouteSegment,
   LAYOUT_ROUTE_EXPORTS,
   matchRoutePattern,
   normalizeRoutePattern,
@@ -213,6 +215,7 @@ export { RouteConventionError, type RouteConventionErrorCode } from "./routeConv
 export { type SessionCookieDuplicate, SessionCookies } from "./sessionCookies";
 export { sessionTokenContract } from "./sessionTokenContract";
 export { sleep } from "./sleep";
+export { StoredFileUrl } from "./storedFileUrl";
 export { getBasePathFromPathname, parseBasePaths, parseSubRouteHosts, resolveSubRouteHosts } from "./subRoute";
 export { TrustedProxy } from "./TrustedProxy";
 export { toError } from "./toError";

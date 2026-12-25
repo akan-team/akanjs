@@ -5,6 +5,7 @@ import { capitalize } from "akanjs/common";
 import { type ConstantCls, ConstantRegistry } from "akanjs/constant";
 import { useState } from "react";
 import { buttonRecipe } from "../Button";
+import { pressableProps } from "../focusables";
 import { Modal } from "../Modal";
 import { dictText, docPill, DocTable, docUi } from "../Reference";
 import { Tooltip } from "../Tooltip";
@@ -24,6 +25,7 @@ export const ObjectType = ({ objRef, arrDepth, nullable }: ObjectTypeProps) => {
   return (
     <>
       <span
+        {...(isModelType ? pressableProps : null)}
         className={
           isModelType
             ? docPill("info", "cursor-pointer font-mono transition-colors hover:ring-info/60")

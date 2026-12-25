@@ -29,6 +29,7 @@ import { desktopModuleProblems, pluginFile } from "../lib/native-plugins.ts";
 import { writeAppPayload } from "../lib/payload.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
+import { SHELL_SYMBOL_ARGS } from "../lib/symbols.ts";
 import { akanNativeHome } from "../lib/toolchains.ts";
 import { type DesktopArch, hostArch } from "../lib/updates.ts";
 
@@ -126,7 +127,7 @@ export async function buildNativeLibrary(os: DesktopOs, release: boolean, arch =
   }
   //? npm gives every packaged file one fixed mtime, so after an upgrade cargo finds the previous release's build fresh,
   //? and a build script's own rerun checks come from that old build. `cargo rustc` args are part of the fingerprint.
-  args.push("--", "--cfg", `akan_native_shell="${shellSourceDigest()}"`);
+  args.push("--", "--cfg", `akan_native_shell="${shellSourceDigest()}"`, ...(release ? SHELL_SYMBOL_ARGS[os] : []));
   await execOrThrow(args, {
     // rustup picks the toolchain from native/desktop/rust-toolchain.toml by working directory (CLI-10).
     cwd: NATIVE_DIR,

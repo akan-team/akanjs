@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cpuClock } from "./cpuClock.spec";
 import { validate } from "./validate";
 
 describe("validate.phone", () => {
@@ -35,9 +36,9 @@ describe("validate.email", () => {
   );
 
   test("refuses a long hostile address as fast as a short one", () => {
-    const hostile = `a@${".".repeat(32_000)}@`;
-    const startedAt = performance.now();
+    const hostile = `a@${".".repeat(200_000)}@`;
+    const cpuMs = cpuClock();
     expect(validate.email(hostile)).toBe(false);
-    expect(performance.now() - startedAt).toBeLessThan(100);
+    expect(cpuMs()).toBeLessThan(1_000);
   });
 });

@@ -263,6 +263,11 @@ export class CsrE2eHarness {
     return await this.#view.evaluate<Awaited<Result>>(`(${fn.toString()})(...${JSON.stringify(args)})`);
   }
 
+  /** A DevTools command to the page, on the Chrome backend. */
+  async cdp<Result>(method: string, params: Record<string, unknown> = {}) {
+    return await this.#view.cdp<Result>(method, params);
+  }
+
   //? A poll that lands while the page reloads rejects; it is retried, so a wait spans a reload.
   async waitFor<Args extends unknown[]>(
     predicate: (...args: Args) => unknown,

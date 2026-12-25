@@ -20,8 +20,12 @@ const project = async () => {
 };
 
 describe("ProjectTypecheck", () => {
-  test("checks a test or a script file nothing imports only when asked, and leaves .akan out", async () => {
+  test("checks a test, a script file or akan.config.ts nothing imports only when asked, and leaves .akan out", async () => {
     const { root, dir } = await project();
+    await write(
+      path.join(dir, "akan.config.ts"),
+      "const config: { publicEnv?: string[] } = { publicEnvs: [] };\nexport default config;\n",
+    );
     await write(path.join(dir, "script/rknn/convert.ts"), 'export const port: number = "8282";\n');
     const typecheck = new ProjectTypecheck(dir, root, { ...process.env });
 
@@ -30,6 +34,7 @@ describe("ProjectTypecheck", () => {
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain("lib/user/user.signal.test.ts");
     expect((error as Error).message).toContain("script/rknn/convert.ts");
+    expect((error as Error).message).toContain("akan.config.ts");
     expect((error as Error).message).not.toContain("old.test.ts");
   }, 60_000);
 

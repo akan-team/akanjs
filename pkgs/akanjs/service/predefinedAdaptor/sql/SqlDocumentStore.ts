@@ -17,6 +17,7 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
+import { DeclaredIndexes } from "./DeclaredIndexes";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
 import { DocumentRowCodec } from "./DocumentRowCodec";
@@ -54,6 +55,7 @@ import type {
   UpsertByIdOptions,
   WriteHookOptions,
 } from "./types";
+import { UniqueKeys } from "./UniqueKeys";
 import { UpdateCompiler } from "./UpdateCompiler";
 import { assertStorableJson, decodeDateValue, quoteIdent } from "./values";
 import { WholeRead } from "./WholeRead";
@@ -130,6 +132,8 @@ export class SqlDocumentStore {
     this.#rows = new StoredRows(owner, this, this.#codec, logger);
     this.#hydrator = new DocumentHydrator(this, this.#codec, this.#rows);
     this.#wires = new RowWires(database, dialect, (key) => this.#hydrator.inherits(key));
+    const declared = new DeclaredIndexes({ table: this.table, schema, dialect, compiler: this.compiler });
+    const unique = new UniqueKeys({ table: this.table, dialect, declared });
     this.#writer = new DocumentWriter({
       owner,
       store: this,
@@ -137,6 +141,7 @@ export class SqlDocumentStore {
       codec: this.#codec,
       rows: this.#rows,
       scope: this.#scope,
+      unique,
       prepare: (sql) => this.#statements.of(sql, { isForWrite: true }),
       written: (doc, previous) => this.#writes.tell({ doc, previous }),
     });
@@ -162,6 +167,7 @@ export class SqlDocumentStore {
       scope: this.#scope,
       referee: writeReferee,
       members: membersBy(writeReferee),
+      unique,
     });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope);
     this.#groups = new GroupedQuery({

@@ -25,6 +25,16 @@ describe("RateLimiter", () => {
     expect(await limiter.consume("a", perSecond, 1_000)).toEqual({ ok: true });
   });
 
+  test("begins a new window when the machine's clock was set back into the time before the one it holds", async () => {
+    const limiter = new RateLimiter();
+    const budget = { calls: 1, windowMs: 1_000 };
+    const hour = 3_600_000;
+    expect(await limiter.consume("a", budget, hour)).toEqual({ ok: true });
+    expect((await limiter.consume("a", budget, hour + 1)).ok).toBe(false);
+    expect(await limiter.consume("a", budget, 0)).toEqual({ ok: true });
+    expect(await limiter.consume("a", budget, 1)).toEqual({ ok: false, retryAfterMs: 999 });
+  });
+
   test("instances sharing a counter draw on one budget, and each topic counts apart", async () => {
     const counter = makeCounter();
     const [one, two] = [0, 1].map(() => new RateLimiter(counter, { topic: "otp" }));

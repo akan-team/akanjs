@@ -9,51 +9,62 @@ export interface FontSubset {
 
 type SubsetFont = typeof import("subset-font");
 
-/** Subsets one source font to woff2, its weight axis cut to the range its face declares. */
+export interface FontSubsetterOptions {
+  /** WOFF holds the same letters a quarter larger and packs forty times faster: its zlib against Brotli's best. */
+  format?: "woff2" | "woff";
+  subsetFont?: SubsetFont;
+}
+
+/** Subsets one source font, its weight axis cut to the range its face declares. */
 export class FontSubsetter {
   readonly tables: FontTables | null;
   readonly #source: Buffer;
   readonly #weightRange: FontAxisRange | null;
+  readonly #format: "woff2" | "woff";
   readonly #subsetFont: SubsetFont;
 
   private constructor(
     source: Buffer,
     tables: FontTables | null,
     weightRange: FontAxisRange | null,
-    subsetFont: SubsetFont,
+    { format, subsetFont }: Required<FontSubsetterOptions>,
   ) {
     this.#source = source;
     this.tables = tables;
     this.#weightRange = weightRange;
+    this.#format = format;
     this.#subsetFont = subsetFont;
   }
 
   // The font libraries are imported lazily so a cache hit loads none of them.
-  static async open(source: Buffer, weight: number | string, subsetFont?: SubsetFont): Promise<FontSubsetter> {
+  static async open(
+    source: Buffer,
+    weight: number | string,
+    { format = "woff2", subsetFont }: FontSubsetterOptions = {},
+  ): Promise<FontSubsetter> {
     const tables = await FontTables.read(source);
-    return new FontSubsetter(
-      source,
-      tables,
-      FontSubsetter.#narrowerRange(weight, tables?.axisRange("wght") ?? null),
-      subsetFont ?? (await import("subset-font")).default,
-    );
+    const weightRange = FontSubsetter.#narrowerRange(weight, tables?.axisRange("wght") ?? null);
+    return new FontSubsetter(source, tables, weightRange, {
+      format,
+      subsetFont: subsetFont ?? (await import("subset-font")).default,
+    });
   }
 
   async subset(text: string): Promise<FontSubset> {
     if (this.#weightRange) {
       const limited = await this.#subsetFont(this.#source, text, {
-        targetFormat: "woff2",
+        targetFormat: this.#format,
         variationAxes: { wght: this.#weightRange },
       }).catch(() => null);
       if (limited && (await this.#keepsVariations(limited))) return { bytes: limited, isAxisKept: false };
     }
-    const bytes = await this.#subsetFont(this.#source, text, { targetFormat: "woff2" });
+    const bytes = await this.#subsetFont(this.#source, text, { targetFormat: this.#format });
     return { bytes: (await this.#keepsVariations(bytes)) ? bytes : null, isAxisKept: !!this.#weightRange };
   }
 
-  async toWoff2(): Promise<Buffer> {
+  async whole(): Promise<Buffer> {
     const { convert } = await import("fontverter");
-    return convert(this.#source, "woff2");
+    return convert(this.#source, this.#format);
   }
 
   //? harfbuzz drops `gvar` from a subset it finds too large and reports no error: `fvar` stays, so the file still

@@ -1,7 +1,7 @@
 import { getEnv } from "akanjs/base";
 import type { Logger } from "akanjs/common";
 import { DictionaryLookup, DictionaryRegistry } from "akanjs/dictionary";
-import { createOpenApiDocument } from "../../signal/openapi";
+import { addressOpenApiDocument, createOpenApiDocument } from "../../signal/openapi";
 import { FetchSerializer } from "../../signal/serializer";
 import type { AkanServer } from "../akanServer";
 import { ClientErrorReport } from "../clientErrorReport";
@@ -17,6 +17,7 @@ import type { HttpRoutes } from "../routeTypes";
 import { ScriptPolicyReport } from "../scriptPolicyReport";
 import type { ServerMetrics } from "../serverMetrics";
 import type { WebRouter } from "../web/webRouter";
+import { PublicAddress } from "./publicAddress";
 import type { ServerListener } from "./serverListener";
 import { createSoloAppRoutes } from "./soloAppRoutes";
 
@@ -82,7 +83,10 @@ export class BuiltinRoutes {
     const { appName } = getEnv();
     const openapiRoutes: HttpRoutes = this.#owner.openapi
       ? {
-          "/openapi.json": { GET: () => Response.json(this.#getOpenApiDocument(appName)) },
+          "/openapi.json": {
+            GET: (req: Request) =>
+              Response.json(this.#getOpenApiDocument(appName, req), { headers: { vary: PublicAddress.vary } }),
+          },
         }
       : {};
     // Mounted at the root, not under the prefix: its URL is the OAuth resource URI clients authenticate against.
@@ -184,14 +188,16 @@ export class BuiltinRoutes {
     };
   }
 
-  #getOpenApiDocument(appName: string) {
+  #getOpenApiDocument(appName: string, req: Request) {
     this.#openApiDocument ??= createOpenApiDocument(FetchSerializer.serializeRegistry(this.#di.live).signal, {
       title: `${appName} API`,
       version: "0.0.0",
-      servers: this.#getOpenApiServers(),
+      ...this.#openApiServersAt("."),
       resolveDescription: BuiltinRoutes.#createDescriptionResolver(),
     });
-    return this.#openApiDocument;
+    const root = this.#namedRoot ?? PublicAddress.of(req);
+    //? Addressed for each request and never kept: the address is the caller's to write, and so are all its spellings.
+    return root ? addressOpenApiDocument(this.#openApiDocument, this.#openApiServersAt(root)) : this.#openApiDocument;
   }
 
   static #createDescriptionResolver() {
@@ -199,11 +205,13 @@ export class BuiltinRoutes {
     return (key: string) => lookup.text(key);
   }
 
-  #getOpenApiServers() {
-    const serverHttpUri = (this.#owner.env as { serverHttpUri?: string }).serverHttpUri;
-    if (!serverHttpUri) return undefined;
-    const withoutPrefix = serverHttpUri.replace(/\/$/, "");
-    const prefix = this.#owner.prefix;
-    return [{ url: withoutPrefix.endsWith(prefix) ? withoutPrefix.slice(0, -prefix.length) : withoutPrefix }];
+  get #namedRoot(): string | undefined {
+    const { env, prefix } = this.#owner;
+    const named = (env as { serverHttpUri?: string }).serverHttpUri?.replace(/\/$/, "");
+    return named?.endsWith(prefix) ? named.slice(0, -prefix.length) : named;
+  }
+
+  #openApiServersAt(root: string) {
+    return { servers: [{ url: `${root}${this.#owner.prefix}` }], rootServers: [{ url: root }] };
   }
 }

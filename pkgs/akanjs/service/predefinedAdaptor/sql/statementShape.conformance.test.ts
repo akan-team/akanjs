@@ -160,6 +160,7 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
       expect(await page("2")).toEqual(sorted.slice(2, 4));
       expect(await page(198)).toEqual(sorted.slice(198));
+      expect(await page(198, null)).toEqual(sorted.slice(198));
       expect(await page(500)).toEqual([]);
       expect(await ids(Number.NaN)).toBe(2);
       if (kind === "postgres") {
@@ -179,7 +180,6 @@ const describeDriver = (kind: SqlDriverKind) => {
         for (const fraction of [0.4, 0.5, 1.5, -0.4, -1.5])
           await expect(page(fraction)).rejects.toThrow("datatype mismatch");
         expect(await page(-1)).toEqual(sorted.slice(0, 2));
-        await expect(page(2, null)).rejects.toThrow("syntax error");
       }
       for (const beyond of [Number.POSITIVE_INFINITY, 1e21]) await expect(page(beyond)).rejects.toThrow();
     });

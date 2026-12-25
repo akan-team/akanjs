@@ -21,7 +21,15 @@ const fixture: Record<string, string> = {
     },
   }),
   "tsconfig.json": JSON.stringify({
-    compilerOptions: { target: "ESNext", module: "esnext", moduleResolution: "bundler", strict: true, noEmit: true },
+    compilerOptions: {
+      target: "ESNext",
+      lib: ["ESNext"],
+      types: [],
+      module: "esnext",
+      moduleResolution: "bundler",
+      strict: true,
+      noEmit: true,
+    },
   }),
   "node_modules/thirdparty/package.json": JSON.stringify({ name: "thirdparty", types: "./index.d.ts" }),
   "node_modules/thirdparty/index.d.ts": "export declare class Clock { now(): number; }\n",
@@ -104,6 +112,10 @@ setDefaultTimeout(90_000);
 const generate = async (overrides: Record<string, string> = {}) =>
   await ApiReport.generate(await writeFixture(overrides));
 
+let unchanged: ReturnType<typeof generate> | null = null;
+/** The report of the fixture as it stands, made once for the tests that compare with it. */
+const generated = async () => await (unchanged ??= generate());
+
 describe("ApiReport", () => {
   test("reads named TS entry points and lists wildcards apart", () => {
     const { entries, wildcards } = ApiReport.entriesOf(JSON.parse(fixture["package.json"] ?? "{}"), "/pkg");
@@ -115,7 +127,7 @@ describe("ApiReport", () => {
   });
 
   test("renders each export, then what the exports name that no entry exports", async () => {
-    const files = await generate();
+    const files = await generated();
     expect([...files.keys()]).toEqual(["demo.api.md", "demo.sub.api.md", "demo.wildcards.api.md"]);
     expect(files.get("demo.api.md")).toBe(`# \`demo\`
 
@@ -198,7 +210,7 @@ interface Options {
   });
 
   test("shows a change to a mixin's fields as a break of its emitted base", async () => {
-    const before = await generate();
+    const before = await generated();
     const after = await generate({
       "index.ts": (fixture["index.ts"] ?? "").replace("ping: (id: string)", "pong: (id: string)"),
     });
@@ -208,7 +220,7 @@ interface Options {
   });
 
   test("shows a change to a type only an export's type names", async () => {
-    const before = await generate();
+    const before = await generated();
     const after = await generate({
       "hidden.ts": (fixture["hidden.ts"] ?? "").replace("depth: number", "depth: string"),
     });
@@ -223,7 +235,7 @@ interface Options {
       [from]: `export type { Inner } from "${from === "index.ts" ? "." : ".."}/hidden";\n${fixture[from] ?? ""}`,
       "hidden.ts": source.replace("interface Inner", "export interface Inner"),
     });
-    const before = await generate();
+    const before = await generated();
     expect(ApiReportDiff.breaks(before, await generate(exportingInner("index.ts", hidden)))).toEqual([]);
     expect(
       ApiReportDiff.breaks(
@@ -262,7 +274,7 @@ export const makeExtra = (): Extra => ({ inner: { size: 0 } });
 `,
       "hidden.ts": source,
     });
-    const before = await generate();
+    const before = await generated();
     expect(ApiReportDiff.breaks(before, await generate(withOtherInner(hidden)))).toEqual([]);
     expect(
       ApiReportDiff.breaks(
@@ -273,7 +285,7 @@ export const makeExtra = (): Extra => ({ inner: { size: 0 } });
   });
 
   test("shows a removed wildcard subpath as a break, and not an added one", async () => {
-    const before = await generate();
+    const before = await generated();
     const after = await generate({
       "package.json": (fixture["package.json"] ?? "").replace('"./parts/*":"./parts/*"', '"./more/*":"./more/*"'),
     });
@@ -340,7 +352,7 @@ export enum Level {
   });
 
   test("gives the same text on a second run", async () => {
-    expect(await generate()).toEqual(await generate());
+    expect(await generate()).toEqual(await generated());
   });
 });
 

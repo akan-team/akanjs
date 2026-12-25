@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import type { App } from "../command";
-import { RscServerRendererGuard } from "./rscServerRendererGuard";
+import { RscImportGraph } from "./rscImportGraph";
 
 interface PackageManifest {
   optionalDependencies?: Record<string, string>;
@@ -60,10 +60,11 @@ export class NativePackageGuard {
         if (dir) inputsByPackage.set(dir, [...(inputsByPackage.get(dir) ?? []), input]);
       }
     const root = realpathSync(workspaceRoot);
+    const graph = new RscImportGraph(metafile, workspaceRoot);
     return [...inputsByPackage].flatMap(([dir, inputs]): MissingNative[] => {
       const native = NativePackageGuard.#uncopiedOf(dir, inputs, inputsByPackage);
       if (!native) return [];
-      const chain = RscServerRendererGuard.chain(metafile, inputs[0]).map(({ input }) => path.resolve(input));
+      const chain = graph.chain(inputs[0]).map(({ input }) => path.resolve(input));
       const first = chain.findIndex((input) => PACKAGE_DIR_RE.test(input));
       const importer = path.relative(root, chain[Math.max(first - 1, 0)]);
       const packages = [

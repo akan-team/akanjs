@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import ts from "typescript";
 import { RuntimeConstantGraph } from "../routeAnalysis/runtimeConstantGraph";
 import { RuntimeImports } from "../routeAnalysis/runtimeImports";
 import { RuntimeNameTable } from "../routeAnalysis/runtimeNameTable";
 import { RuntimeSource } from "../routeAnalysis/runtimeSource";
 import { RuntimeUse, type RuntimeUseVerdict } from "../routeAnalysis/runtimeUse";
+import { parseSource, syntaxErrorsOf, ts } from "../util/typescript";
 import { ModelReference } from "./modelReference";
 import { hasMacroImport } from "./moduleSyntax";
 import { type ConstantRewrite, RouteConstants } from "./routeConstants";
@@ -72,8 +72,8 @@ const saidOf = (why: RouteRuntimeWhy | undefined) =>
 
 const parsed = (fileName: string, source: string): ts.SourceFile | null => {
   const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
-  return (sourceFile as unknown as { parseDiagnostics: unknown[] }).parseDiagnostics.length ? null : sourceFile;
+  const sourceFile = parseSource(fileName, source, kind);
+  return syntaxErrorsOf(sourceFile).length ? null : sourceFile;
 };
 
 //* What a client module imports where pages load per module: the page runtime's handles plus the pieces of the

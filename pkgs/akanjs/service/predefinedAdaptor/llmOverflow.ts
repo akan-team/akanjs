@@ -50,14 +50,21 @@ export class LlmOverflow {
     return {};
   }
 
-  /** `contextOverflow` when the prompt did not fit (the chat compacts and asks again), else `llmRequestFailed`. */
-  static refusal(host: string, status: number, reason: string): Error {
+  /**
+   * `contextOverflow` when the prompt did not fit (the chat compacts and asks again), else `llmRequestFailed`, whose
+   * data carries `retryAfter` when the provider named a wait, in seconds.
+   */
+  static refusal(host: string, status: number, reason: string, retryAfter?: number): Error {
     const provider = llmProviderOf(host);
     const overflow = LlmOverflow.match(reason);
     if (overflow) return new Err("agent.error.contextOverflow", { provider, ...overflow });
     // A provider's sentence can quote part of the API key or an account id, so only the server log carries it.
     LlmOverflow.#logger.warn(`${provider} refused a turn with status ${status}: ${reason}`);
-    return new Err("agent.error.llmRequestFailed", { provider, status: String(status) });
+    return new Err("agent.error.llmRequestFailed", {
+      provider,
+      status: String(status),
+      ...(retryAfter === undefined ? {} : { retryAfter }),
+    });
   }
 
   /**
@@ -70,6 +77,21 @@ export class LlmOverflow {
       `${provider} declined a turn${typeof category === "string" ? ` (${category})` : ""}${typeof explanation === "string" && explanation ? `: ${explanation}` : ""}`,
     );
     return new Err("agent.error.llmDeclined", { provider, ...(typeof category === "string" ? { category } : {}) });
+  }
+
+  /** An answer that filled the window before a word of it was written: the prompt left no room, so it did not fit. */
+  static filled(host: string, limit?: number): Error {
+    return new Err("agent.error.contextOverflow", { provider: llmProviderOf(host), ...(limit ? { limit } : {}) });
+  }
+
+  /** Names why a provider ended an answer early, which the turn itself only calls `"length"`. */
+  static cut(host: string, reason: string) {
+    LlmOverflow.#logger.warn(`${llmProviderOf(host)} cut an answer short (${reason})`);
+  }
+
+  /** An answer taken for a finished one, whose provider ended it with a word no list here has. */
+  static unknownEnd(host: string, reason: string) {
+    LlmOverflow.#logger.info(`${llmProviderOf(host)} ended an answer with "${reason}", taken as finished`);
   }
 
   //? Once per failed turn: `refusal` and `declined` logged theirs with the provider's sentence, and an overflow is the

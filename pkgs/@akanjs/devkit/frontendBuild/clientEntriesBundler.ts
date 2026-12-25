@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { SsrManifest, SsrManifestEntry } from "akanjs/server/buildContract";
 import type { BunPlugin } from "bun";
+import { DateLocales } from "../transforms/dateLocales";
 import { ModuleParts } from "../transforms/moduleParts";
 import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
@@ -104,10 +105,15 @@ export class ClientEntriesBundler {
         this.#outputSubdir === "client" &&
         this.#reactFastRefresh &&
         allowsFastRefresh(define),
-      plugins:
-        this.#external.length > 0 || this.#externalSubpaths.length > 0 || Object.keys(this.#externalAliases).length > 0
-          ? [...this.#plugins, this.#createExternalSpecifiersPlugin()]
-          : this.#plugins,
+      plugins: [
+        DateLocales.plugin(),
+        ...this.#plugins,
+        ...(this.#external.length > 0 ||
+        this.#externalSubpaths.length > 0 ||
+        Object.keys(this.#externalAliases).length > 0
+          ? [this.#createExternalSpecifiersPlugin()]
+          : []),
+      ],
     });
     if (!result.success) throw new AggregateError(result.logs, "[ClientEntriesBundler] Bun.build failed");
     await this.#rewriteExternalImportSpecifiers(result.outputs);

@@ -10,6 +10,18 @@ interface RotatingLogWriterState {
   sizeBytes: number;
 }
 
+interface WaitingChunk {
+  date: string;
+  text: string;
+  bytes: number;
+}
+
+interface ProcessLines {
+  waiting: WaitingChunk[];
+  bytes: number;
+  writing: Promise<void> | null;
+}
+
 interface RotatingLogWriterFile {
   fileName: string;
   date: string;
@@ -23,6 +35,8 @@ export interface RotatingLogWriterOptions {
   operationMode: string;
   maxSizeBytes?: number;
   maxFiles?: number;
+  /** Text one process may have waiting for the disk; what comes past it is lost and counted. */
+  maxWaitingBytes?: number;
   fileMode?: number;
   now?: () => Date;
   warn?: (message: string) => void;
@@ -31,19 +45,24 @@ export interface RotatingLogWriterOptions {
 export class RotatingLogWriter {
   static readonly defaultMaxSizeBytes = 50 * 1024 * 1024;
   static readonly defaultMaxFiles = 100;
+  static readonly defaultMaxWaitingBytes = 16 * 1024 * 1024;
+  static readonly warnEveryMs = 60_000;
   static readonly defaultFileMode = 0o600;
 
   readonly #logDir: string;
   readonly #basePrefix: string;
   readonly #maxSizeBytes: number;
   readonly #maxFiles: number;
+  readonly #maxWaitingBytes: number;
   readonly #fileMode: number;
   readonly #now: () => Date;
   readonly #warn: (message: string) => void;
   readonly #states = new Map<string, RotatingLogWriterState>();
-  readonly #queues = new Map<string, Promise<void>>();
-  readonly #encoder = new TextEncoder();
+  readonly #lines = new Map<string, ProcessLines>();
   #ready: Promise<void> | null = null;
+  #lost = 0;
+  #lostTo = "";
+  #warnedAt = Number.NEGATIVE_INFINITY;
 
   constructor(options: RotatingLogWriterOptions) {
     this.#logDir = options.logDir;
@@ -54,6 +73,7 @@ export class RotatingLogWriter {
     ].join("-");
     this.#maxSizeBytes = options.maxSizeBytes ?? RotatingLogWriter.defaultMaxSizeBytes;
     this.#maxFiles = options.maxFiles ?? RotatingLogWriter.defaultMaxFiles;
+    this.#maxWaitingBytes = options.maxWaitingBytes ?? RotatingLogWriter.defaultMaxWaitingBytes;
     this.#fileMode = options.fileMode ?? RotatingLogWriter.defaultFileMode;
     this.#now = options.now ?? (() => new Date());
     this.#warn = options.warn ?? RotatingLogWriter.#defaultWarn;
@@ -89,40 +109,95 @@ export class RotatingLogWriter {
   write(processKey: string, chunk: string) {
     if (!chunk) return;
     const safeProcessKey = RotatingLogWriter.sanitizeFilePart(processKey);
-    const date = dayjs(this.#now()).format("YYYY-MM-DD");
-    const queue = (this.#queues.get(safeProcessKey) ?? Promise.resolve())
-      .then(() => this.#writeQueued(safeProcessKey, date, chunk))
-      .catch((error) => {
-        this.#warn(`Failed to write Akan log file: ${error instanceof Error ? error.message : String(error)}`);
-      });
-    this.#queues.set(safeProcessKey, queue);
+    const lines = this.#lines.get(safeProcessKey) ?? { waiting: [], bytes: 0, writing: null };
+    this.#lines.set(safeProcessKey, lines);
+    const bytes = Buffer.byteLength(chunk);
+    if (lines.waiting.length && lines.bytes + bytes > this.#maxWaitingBytes) {
+      this.#lose(1, "they come faster than the disk takes them");
+      return;
+    }
+    lines.waiting.push({ date: dayjs(this.#now()).format("YYYY-MM-DD"), text: chunk, bytes });
+    lines.bytes += bytes;
+    lines.writing ??= this.#writeWaiting(safeProcessKey, lines);
   }
 
   async close() {
-    await Promise.all([...this.#queues.values()].map((queue) => queue.catch(() => undefined)));
+    await Promise.all([...this.#lines.values()].map((lines) => lines.writing));
+    this.#warnedAt = Number.NEGATIVE_INFINITY;
+    this.#tellLost();
   }
 
-  async #writeQueued(processKey: string, date: string, chunk: string) {
-    await this.#ensureReady();
-    const byteLength = this.#encoder.encode(chunk).byteLength;
+  async #writeWaiting(processKey: string, lines: ProcessLines) {
+    while (lines.waiting.length) {
+      try {
+        await this.#writeBatch(processKey, lines);
+        this.#tellLost();
+      } catch (error) {
+        //? Forgotten, so a folder that was removed or could not be made is made for the next lines.
+        this.#ready = null;
+        this.#lose(lines.waiting.length, error instanceof Error ? error.message : String(error));
+        lines.waiting = [];
+        lines.bytes = 0;
+      }
+    }
+    lines.writing = null;
+  }
+
+  //? One append for all that waits: each opens the file anew, which costs more than the line it writes.
+  async #writeBatch(processKey: string, lines: ProcessLines) {
+    this.#ready ??= mkdir(this.#logDir, { recursive: true }).then(() => undefined);
+    await this.#ready;
+    const [first] = lines.waiting;
     let state = this.#states.get(processKey);
     let createdState = false;
 
-    if (!state || state.date !== date || (state.sizeBytes > 0 && state.sizeBytes + byteLength > this.#maxSizeBytes)) {
-      state = await this.#createState(processKey, date);
+    if (
+      !state ||
+      state.date !== first.date ||
+      (state.sizeBytes > 0 && state.sizeBytes + first.bytes > this.#maxSizeBytes)
+    ) {
+      state = await this.#createState(processKey, first.date);
       this.#states.set(processKey, state);
       createdState = true;
     }
 
+    const fits = this.#fitting(lines.waiting, state);
     const filePath = this.#getFilePath(processKey, state.date, state.sequence);
-    await appendFile(filePath, chunk, { mode: this.#fileMode });
-    state.sizeBytes += byteLength;
-    if (createdState) await this.#cleanupRetention(processKey);
+    await appendFile(filePath, fits.map(({ text }) => text).join(""), { mode: this.#fileMode });
+    const bytes = fits.reduce((sum, chunk) => sum + chunk.bytes, 0);
+    state.sizeBytes += bytes;
+    lines.bytes -= bytes;
+    lines.waiting.splice(0, fits.length);
+    if (!createdState) return;
+    await this.#cleanupRetention(processKey).catch((error: unknown) =>
+      this.#warn(`Old Akan log files were not removed: ${error instanceof Error ? error.message : String(error)}`),
+    );
   }
 
-  async #ensureReady() {
-    this.#ready ??= mkdir(this.#logDir, { recursive: true }).then(() => undefined);
-    await this.#ready;
+  #fitting(waiting: WaitingChunk[], { date, sizeBytes }: RotatingLogWriterState) {
+    let size = sizeBytes;
+    const end = waiting.findIndex((chunk, index) => {
+      if (index > 0 && (chunk.date !== date || size + chunk.bytes > this.#maxSizeBytes)) return true;
+      size += chunk.bytes;
+      return false;
+    });
+    return end < 0 ? [...waiting] : waiting.slice(0, end);
+  }
+
+  #lose(count: number, to: string) {
+    this.#lost += count;
+    this.#lostTo = to;
+    this.#tellLost();
+  }
+
+  #tellLost() {
+    const now = performance.now();
+    if (!this.#lost || now - this.#warnedAt < RotatingLogWriter.warnEveryMs) return;
+    this.#warn(
+      `${this.#lost} log ${this.#lost === 1 ? "line is" : "lines are"} missing from the files in ${this.#logDir}: ${this.#lostTo}`,
+    );
+    this.#lost = 0;
+    this.#warnedAt = now;
   }
 
   async #createState(processKey: string, date: string): Promise<RotatingLogWriterState> {
@@ -181,7 +256,10 @@ export class RotatingLogWriter {
     return mb ? Math.floor(mb * 1024 * 1024) : RotatingLogWriter.defaultMaxSizeBytes;
   }
 
-  static fileMode(value = process.env.AKAN_LOG_FILE_MODE, warn = RotatingLogWriter.#defaultWarn) {
+  static fileMode(
+    value = process.env.AKAN_LOG_FILE_MODE,
+    warn: (message: string) => void = RotatingLogWriter.#defaultWarn,
+  ) {
     return envOctalMode("AKAN_LOG_FILE_MODE", { value, fallback: RotatingLogWriter.defaultFileMode, warn });
   }
 

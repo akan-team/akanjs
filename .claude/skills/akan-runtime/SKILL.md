@@ -17,7 +17,7 @@ the agent guide's Path Rules table.
 | --- | --- |
 | API only, or no CSR bundle for native apps | `web: false`, `web: { csr: false }` |
 | Move the API or websocket mount | `new AkanApp({ prefix, websocketPrefix })` in `main.ts`, mirrored in `api: { … }`; read with `getApiPrefix()` / `getWsPrefix()` |
-| The production image | `docker: string \| { image, preRuns, installRuns, postRuns, command, crossBuild, baseSetup, env, variants }` |
+| The production image | `docker: string \| { image, preRuns, installRuns, postRuns, command, crossBuild, baseSetup, env, libs, variants }` |
 | iOS, Android, desktop | the `native` section; `desktop: { server: true }` carries the server |
 | SQLite, several databases, a cluster | `database: { modes: [...] }` (`single`, `multiple`, `cluster`), picked by `AKAN_DATABASE_MODE` |
 | A secret of `env/env.server.<env>.ts` in a deployed server | nothing to declare: `akan build` leaves it out and the server reads it from a variable named after its key path; `akan secret-env <app> --env <env>` lists them |
@@ -73,8 +73,8 @@ server in a test, native targets and updates).
 
 The full guidelines, split where each part fits one read; `akan guideline show <name>` prints the same text.
 
-- `.agents/skills/akan-runtime/references/runtimeRule-1.md` — Web Surfaces — Building And Serving Without SSR/CSR · Route Prefixes — Where The API Is Mounted · The Process Model — Gateway And Solo · The Dev Server And Local Runs — `akan start` · Logging — Records, Request Context And Live Tail
-- `.agents/skills/akan-runtime/references/runtimeRule-2.md` — The Generated Image — `docker` In `akan.config.ts` · An Image On A Device — A LAN Host With No Domain · Server Env Secrets — Read From The Process Env · Worker Processes — `workers` In `akan.config.ts`
-- `.agents/skills/akan-runtime/references/runtimeRule-3.md` — Native Apps — The `native` Section
+- `.agents/skills/akan-runtime/references/runtimeRule-1.md` — Web Surfaces — Building And Serving Without SSR/CSR · Route Prefixes — Where The API Is Mounted · The Process Model — Gateway And Solo · The Dev Server And Local Runs — `akan start`
+- `.agents/skills/akan-runtime/references/runtimeRule-2.md` — Logging — Records, Request Context And Live Tail · The Generated Image — `docker` In `akan.config.ts` · An Image On A Device — A LAN Host With No Domain · Server Env Secrets — Read From The Process Env
+- `.agents/skills/akan-runtime/references/runtimeRule-3.md` — Worker Processes — `workers` In `akan.config.ts` · Native Apps — The `native` Section
 - `.agents/skills/akan-runtime/references/runtimeRule-4.md` — A Desktop App's Server — `bin` And `trustedDependencies` · Database Modes — `database` In `akan.config.ts` · Operations — Snapshots, Restore And The `/_akan/ops` Channel
 - `.agents/skills/akan-runtime/references/runtimeRule-5.md` — Shipped Assets — `assets` In `akan.config.ts` · The Build Pipeline — `pipeline` In `akan.config.ts`

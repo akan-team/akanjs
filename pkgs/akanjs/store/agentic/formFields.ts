@@ -1,5 +1,5 @@
 import { type Cls, FIELD_META, PrimitiveRegistry } from "akanjs/base";
-import { capitalize, formSetterNames } from "akanjs/common";
+import { capitalize, formSetterNames, isRecord } from "akanjs/common";
 import { type ConstantField, ConstantRegistry, type ParamFieldType } from "akanjs/constant";
 import type { JsonSchema } from "use-agentic";
 import { AgentToolError } from "./agentToolError";
@@ -31,9 +31,7 @@ export class FormFields {
     const index = new Map<string, FormFieldRef>();
     for (const refName of ConstantRegistry.database.keys()) {
       const className = capitalize(refName);
-      for (const [key, field] of Object.entries(
-        ConstantRegistry.getDatabase(refName).full[FIELD_META] as { [key: string]: ConstantField },
-      ))
+      for (const [key, field] of Object.entries(ConstantRegistry.getDatabase(refName).full[FIELD_META]))
         index.set(formSetterNames(className, key).setFieldOnModel, { refName, key, field });
     }
     return index;
@@ -42,8 +40,8 @@ export class FormFields {
   static patchable(refName: string): { key: string; action: string; field: ConstantField; schema: JsonSchema }[] {
     const className = capitalize(refName);
     const model = ConstantRegistry.getDatabase(refName);
-    const inputFields = model.input[FIELD_META] as { [key: string]: ConstantField };
-    return Object.entries(model.full[FIELD_META] as { [key: string]: ConstantField })
+    const inputFields = model.input[FIELD_META];
+    return Object.entries(model.full[FIELD_META])
       .filter(([key]) => key in inputFields && !baseFields.has(key))
       .flatMap(([key, field]) => {
         const schema = FormFields.schema(field);
@@ -62,9 +60,9 @@ export class FormFields {
   }
 
   static #leafSchema(field: ConstantField, depth: number): JsonSchema | null {
-    const modelRef = field.modelRef as unknown as Cls;
-    if (field.enum) return StToolBuilder.schemaOf(field.enum as unknown as ParamFieldType);
-    if ((modelRef as unknown) === Map) {
+    const modelRef = field.modelRef;
+    if (field.enum) return StToolBuilder.schemaOf(field.enum);
+    if (modelRef === Map) {
       const value = field.of ? FormFields.#ofSchema(field) : null;
       return value ? { type: "object", additionalProperties: value } : null;
     }
@@ -111,10 +109,10 @@ export class FormFields {
       return null;
     }
     if (field.arrDepth > 0) return FormFields.#checkedArray(action, path, field, value, depth);
-    const modelRef = field.modelRef as unknown as Cls;
-    if ((modelRef as unknown) === Map) return FormFields.#checkedMap(action, path, field, value);
+    const modelRef = field.modelRef;
+    if (modelRef === Map) return FormFields.#checkedMap(action, path, field, value);
     if (field.enum || PrimitiveRegistry.has(modelRef))
-      return StToolBuilder.checkedValue(action, path, (field.enum ?? modelRef) as unknown as ParamFieldType, value);
+      return StToolBuilder.checkedValue(action, path, (field.enum ?? modelRef) as ParamFieldType, value);
     return FormFields.#checkedObject(action, path, modelRef, value, depth);
   }
 
@@ -128,8 +126,7 @@ export class FormFields {
   }
 
   static #checkedMap(action: string, path: string, field: ConstantField, value: unknown) {
-    if (!FormFields.#isPlainObject(value))
-      throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
+    if (!isRecord(value)) throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
@@ -139,8 +136,7 @@ export class FormFields {
   }
 
   static #checkedObject(action: string, path: string, modelRef: Cls, value: unknown, depth: number) {
-    if (!FormFields.#isPlainObject(value))
-      throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
+    if (!isRecord(value)) throw new AgentToolError("invalidArgument", `"${path}" of ${action} must be an object.`);
     const fields = (modelRef as unknown as { [key: symbol]: unknown })[FIELD_META] as {
       [key: string]: ConstantField;
     };
@@ -153,10 +149,6 @@ export class FormFields {
     return Object.fromEntries(entries);
   }
 
-  static #isPlainObject(value: unknown): value is { [key: string]: unknown } {
-    return !!value && typeof value === "object" && !Array.isArray(value);
-  }
-
   /** Shared by both picker hooks on purpose, so a model that learned it on one field spells it the same on the next. */
   static optionsToolName(refName: string, key: string): string {
     return `load${capitalize(key)}OptionsOn${capitalize(refName)}`;
@@ -164,7 +156,7 @@ export class FormFields {
 
   /** The database model a relation field points at, else null. */
   static relationOf(field: ConstantField): string | null {
-    const modelRef = field.modelRef as unknown as Cls;
+    const modelRef = field.modelRef;
     if (field.fieldType !== "property" || field.enum || !modelRef || PrimitiveRegistry.has(modelRef)) return null;
     const refName = ConstantRegistry.getRefName(modelRef, { allowEmpty: true });
     return refName && ConstantRegistry.database.has(refName) ? refName : null;
@@ -172,7 +164,7 @@ export class FormFields {
 
   /** A field no annotated control can ever name: its rows are written through `writeOn<Model>(path, value)`. */
   static isComposite(field: ConstantField) {
-    return field.arrDepth > 0 || (field.modelRef as unknown) === Map || !!FormFields.#scalarModel(field);
+    return field.arrDepth > 0 || field.modelRef === Map || !!FormFields.#scalarModel(field);
   }
 
   /** The embedded model of an array field's rows, else null — relation and primitive arrays included. */
@@ -181,7 +173,7 @@ export class FormFields {
   }
 
   static #scalarModel(field: ConstantField) {
-    const modelRef = field.modelRef as unknown as Cls;
+    const modelRef = field.modelRef as Cls;
     if (field.enum || PrimitiveRegistry.has(modelRef)) return null;
     return ConstantRegistry.isScalar(modelRef) ? modelRef : null;
   }

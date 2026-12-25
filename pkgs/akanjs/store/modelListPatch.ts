@@ -30,9 +30,10 @@ export const makeModelListPatches = ({ cnst, names, slices }: ListPatchSource) =
     const target = slices.find((entry) => entry.sliceName === sliceName);
     if (!target?.slice.live) return;
     const applyLive = (this as unknown as DynamicRecord)[target.keys.action.applyLiveModel] as
-      | ((event: LiveEventPayload) => void)
+      | ((event: LiveEventPayload, option: { isOwn: boolean }) => void)
       | undefined;
-    applyLive?.({ op: "enter", id: model.id, light: new cnst.light().set(model) as unknown as object });
+    const light = new cnst.light().set(model) as unknown as object;
+    applyLive?.({ op: "enter", id: model.id, light }, { isOwn: true });
   }
   const updatedListPatchOf = (state: { [key: string]: unknown }, ...updatedModels: ModelRow[]) => {
     const lightModels = withSharedInstances(() =>

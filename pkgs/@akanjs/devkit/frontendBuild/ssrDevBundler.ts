@@ -5,6 +5,7 @@ import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex } from "../artifact/routeSeedIndex";
 import type { App } from "../command";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { isOneOf } from "../util/isOneOf";
 import { BuildTarget } from "./buildTarget";
 import type { ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
@@ -46,7 +47,7 @@ export class SsrDevBundler extends DevRegistryBundler {
     //? The framework barrels narrow as in a route build: `akanjs/ui` whole names every model runtime marker, which
     //? would load every module's store on every page.
     const barrelImports = [...new Set(akanConfig.barrelImports)].filter(
-      (barrel) => barrel && !(externals as readonly string[]).includes(barrel),
+      (barrel) => barrel && !isOneOf(externals, barrel),
     );
     const route = await this.#routeRuntime();
     const routeRuntime = typeof route === "string" ? null : route;

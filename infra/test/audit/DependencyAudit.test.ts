@@ -63,6 +63,16 @@ describe("DependencyAudit", () => {
     });
   });
 
+  it("walks a library apps copy from the root's own versions, and refuses one whose dependency the root lacks", () => {
+    const report: AuditReport = { "app-only": [advisory("GHSA-app", "critical", "<2.0.0")] };
+    const library = { name: "@shared", dependencies: { "app-only": "^1.0.0" } };
+    const [finding] = new DependencyAudit(lock, ["pkgs/pub"], [library]).findings(report);
+    expect([finding?.side, finding?.via]).toEqual(["runtime", ["@shared", "app-only"]]);
+    expect(() => new DependencyAudit(lock, [], [{ name: "@shared", dependencies: { absent: "^1.0.0" } }])).toThrow(
+      "bun.lock has no absent, which @shared depends on",
+    );
+  });
+
   it("merges the advisory entries one GHSA id has for several version lines", () => {
     const findings = audit.findings({
       shared: [advisory("GHSA-two", "high", ">=2.0.0 <2.0.1", 1), advisory("GHSA-two", "high", "<1.0.1", 2)],

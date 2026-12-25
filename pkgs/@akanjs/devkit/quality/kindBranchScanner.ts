@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 
 interface EnumDeclaration {
@@ -98,7 +98,7 @@ export class KindBranchScanner {
         record(node.right, node.left);
       } else if (ts.isCaseClause(node) && ts.isSwitchStatement(node.parent.parent))
         record(node.expression, node.parent.parent.expression);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     return sites;

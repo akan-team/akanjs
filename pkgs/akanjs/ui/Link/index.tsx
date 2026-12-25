@@ -9,7 +9,7 @@ export const Link = ({ className, href, disabled = false, children, ...props }: 
     const { scrollToTop, replace, activeClassName, activeExact, activeMatch, pendingClassName, prefetch, ...divProps } =
       props;
     return (
-      <div className={className} {...(divProps as unknown as HTMLAttributes<HTMLDivElement>)}>
+      <div className={className} {...(divProps as HTMLAttributes<HTMLDivElement>)}>
         {children}
       </div>
     );

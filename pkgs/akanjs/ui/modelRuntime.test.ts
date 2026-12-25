@@ -46,7 +46,7 @@ const isHandle = (expr: ts.Expression, handles: Set<string>): boolean => {
 const registryLookups = new Set(["getDatabase", "getScalar", "getModelRef", "getOrigin"]);
 const registryMaps = new Set(["database", "scalar", "enum", "value", "origin"]);
 
-const constantImportsOf = (parsed: Parsed, isSource: (spec: string) => boolean) =>
+const namedImportsOf = (parsed: Parsed, isSource: (spec: string) => boolean) =>
   importsOf(parsed)
     .filter((stmt) => isSource(stmt.moduleSpecifier.text) && !stmt.importClause?.isTypeOnly)
     .flatMap((stmt) => {
@@ -57,7 +57,7 @@ const constantImportsOf = (parsed: Parsed, isSource: (spec: string) => boolean) 
 
 const registriesOf = (parsed: Parsed) =>
   new Set(
-    constantImportsOf(parsed, (spec) => spec === "akanjs/constant" || path.basename(spec) === "constantRegistry")
+    namedImportsOf(parsed, (spec) => spec === "akanjs/constant" || path.basename(spec) === "constantRegistry")
       .filter((el) => (el.propertyName ?? el.name).text === "ConstantRegistry")
       .map((el) => el.name.text),
   );
@@ -74,21 +74,32 @@ const isRegistryMember = (expr: ts.Expression, members: Set<string>, registries:
 
 const literalOnly = (args: readonly ts.Expression[]) => args.every((arg) => ts.isStringLiteralLike(strip(arg)));
 
+const exportedFunctionsOf = (parsed: Parsed) =>
+  parsed.sf.statements
+    .filter(
+      (stmt): stmt is ts.VariableStatement =>
+        ts.isVariableStatement(stmt) && !!stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
+    )
+    .flatMap((stmt) => stmt.declarationList.declarations)
+    .flatMap(({ name, initializer }) =>
+      ts.isIdentifier(name) && initializer && ts.isArrowFunction(initializer)
+        ? [
+            {
+              name: name.text,
+              body: initializer.body,
+              parameters: initializer.parameters.map((param) => (ts.isIdentifier(param.name) ? param.name.text : "")),
+            },
+          ]
+        : [],
+    );
+
 //? The functions `akanjs/constant` exports that look a model up by a name they are given, each with the parameters
 //? that carry the name: a UI file calling one reaches the registry as surely as one calling `ConstantRegistry` itself.
 const namedLookupsOf = (files: Parsed[]) => {
   const lookups = new Map<string, number[]>();
   for (const parsed of files) {
     const registries = registriesOf(parsed);
-    const declarations = parsed.sf.statements
-      .filter(
-        (stmt): stmt is ts.VariableStatement =>
-          ts.isVariableStatement(stmt) && !!stmt.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword),
-      )
-      .flatMap((stmt) => stmt.declarationList.declarations);
-    for (const { name, initializer } of declarations) {
-      if (!ts.isIdentifier(name) || !initializer || !ts.isArrowFunction(initializer)) continue;
-      const parameters = initializer.parameters.map((param) => (ts.isIdentifier(param.name) ? param.name.text : ""));
+    for (const { name, body, parameters } of exportedFunctionsOf(parsed)) {
       const carrying = new Set<number>();
       const visit = (node: ts.Node) => {
         if (
@@ -101,11 +112,40 @@ const namedLookupsOf = (files: Parsed[]) => {
               carrying.add(ts.isIdentifier(arg) ? parameters.indexOf(arg.text) : -1);
         ts.forEachChild(node, visit);
       };
-      visit(initializer.body);
-      if (carrying.size > 0) lookups.set(name.text, [...carrying]);
+      visit(body);
+      if (carrying.size > 0) lookups.set(name, [...carrying]);
     }
   }
   return lookups;
+};
+
+//? What a handle's `get()` answers, given on whole: the store helper it goes to reads it by the names beside it.
+const isSnapshot = (expr: ts.Expression, handles: Set<string>) =>
+  ts.isCallExpression(strip(expr)) && isHandle(expr, handles);
+
+const storeModule = "namedStore";
+//? The functions `namedStore.ts` exports that read a slot of the store by the names they are given, each with the
+//? parameters that make its key: the model is the caller's choice, so the reach is the caller's too.
+const storeReadersOf = (parsed: Parsed) => {
+  const handles = handlesOf(parsed, new Map());
+  const readers = new Map<string, number[]>();
+  for (const { name, body, parameters } of exportedFunctionsOf(parsed)) {
+    const carrying = new Set<number>();
+    const carry = (node: ts.Node) => {
+      if (ts.isIdentifier(node)) carrying.add(parameters.indexOf(node.text));
+      else if (ts.isPropertyAccessExpression(node)) carry(node.expression);
+      else ts.forEachChild(node, carry);
+    };
+    const visit = (node: ts.Node) => {
+      if (ts.isElementAccessExpression(node) && isHandle(node.expression, handles)) carry(node.argumentExpression);
+      if (ts.isCallExpression(node) && node.arguments.some((arg) => isSnapshot(arg, handles)))
+        node.arguments.filter((arg) => !isSnapshot(arg, handles)).forEach(carry);
+      ts.forEachChild(node, visit);
+    };
+    visit(body);
+    if (carrying.size > 0) readers.set(name, [...carrying]);
+  }
+  return readers;
 };
 
 const isFetchProxyType = (type: ts.TypeNode | undefined) =>
@@ -420,15 +460,26 @@ const reachesOf = (parsed: Parsed, handles: Set<string>): Reach[] => {
     reaches.push({ line: parsed.sf.getLineAndCharacterOfPosition(node.getStart(parsed.sf)).line + 1, handedOver });
   const isWholeHandle = (expr: ts.Expression) => {
     const bare = strip(expr);
-    return ts.isIdentifier(bare) && handles.has(bare.text);
+    return (ts.isIdentifier(bare) && handles.has(bare.text)) || isSnapshot(bare, handles);
   };
-  const lookups = new Map(
-    constantImportsOf(parsed, (spec) => spec === "akanjs/constant").flatMap((el): [string, number[]][] => {
-      const carrying = namedLookups.get((el.propertyName ?? el.name).text);
+  const namesStoreModule = (spec: string) =>
+    spec.startsWith(".") && path.join(path.dirname(parsed.rel), spec) === storeModule;
+  const callsFrom = (isSource: (spec: string) => boolean, functions: Map<string, number[]>) =>
+    namedImportsOf(parsed, isSource).flatMap((el): [string, number[]][] => {
+      const carrying = functions.get((el.propertyName ?? el.name).text);
       return carrying ? [[el.name.text, carrying]] : [];
-    }),
-  );
+    });
+  const lookups = new Map([
+    ...callsFrom((spec) => spec === "akanjs/constant", namedLookups),
+    ...callsFrom(namesStoreModule, storeReaders),
+  ]);
+  const isStoreReader = (node: ts.Node) =>
+    parsed.rel === `${storeModule}.ts` &&
+    ts.isVariableDeclaration(node) &&
+    ts.isIdentifier(node.name) &&
+    storeReaders.has(node.name.text);
   const visit = (node: ts.Node) => {
+    if (isStoreReader(node)) return;
     if (
       ts.isCallExpression(node) &&
       isRegistryMember(node.expression, registryLookups, registries) &&
@@ -523,6 +574,7 @@ const sourcesIn = (dir: string) =>
 
 const sources = sourcesIn(".").map((rel) => parse(rel));
 const namedLookups = namedLookupsOf(sourcesIn("../constant").map((rel) => parse(rel)));
+const storeReaders = storeReadersOf(parse(`${storeModule}.ts`));
 
 describe("akanjs/ui/modelRuntime", () => {
   //? A page's chunks load a model's runtime only where a module imports it or a handoff
@@ -556,6 +608,38 @@ describe("akanjs/ui/modelRuntime", () => {
       true,
     );
     expect(reaches(`${imports}export const a = () => [st.use.me(), fetch.ws.connected, st.do["reset"]];`)).toBe(false);
+  });
+
+  test("takes a call of a `namedStore` function that reads a slot by the names it is given as that access", () => {
+    const probe = (body: string) => {
+      const parsed = parse(
+        "Data/Probe.tsx",
+        'import { modelNames } from "akanjs/common";\nimport type { SliceMeta } from "akanjs/fetch";\n' +
+          'import { modelStateAt } from "../../store/modelState";\n' +
+          `import { modelStateNow, namedStore, useModelState as useSlot } from "../namedStore";\n${body}`,
+      );
+      const handles = handlesOf(parsed, new Map([[storeModule, new Set(["namedStore"])]]));
+      return reachesOf(parsed, handles).map(({ handedOver }) => handedOver);
+    };
+    const byName = (read: string) =>
+      `export const a = (refName: string) => ${read.replace("NAMES", "modelNames(refName)")};`;
+    const bySlice = (read: string) =>
+      `export const a = (slice: SliceMeta) => ${read.replace("NAMES", "modelNames(slice.refName)")};`;
+
+    expect([...storeReaders]).toEqual([
+      ["useModelState", [0, 1]],
+      ["modelStateNow", [0, 1]],
+    ]);
+    for (const read of [
+      'useSlot(NAMES, "model")',
+      'modelStateNow(NAMES, "modelForm")',
+      'modelStateAt(namedStore.get(), NAMES, "model")',
+      "namedStore.do[NAMES.resetModel]()",
+    ]) {
+      expect(probe(byName(read))).toEqual([false]);
+      expect(probe(bySlice(read))).toEqual([true]);
+    }
+    expect(probe("export const a = () => namedStore.sel((state) => state.summary);")).toEqual([]);
   });
 
   test("tells a constant looked up or listed by name from one read off a class in hand", () => {

@@ -30,6 +30,7 @@ rule's diagnostic carries its reasoning. `bun lint` runs them; `bun fmt` formats
 - Browser APIs a WebView lacks (`navigator.share`, `serviceWorker`, `Notification`, `geolocation`, `vibrate`) live
   in a `webkit/` hook behind `isNativeApp()` (`no-web-only-api-outside-webkit`, a warning). In full: `runtimeRule`.
 - **No deep imports past a barrel** (`no-deep-internal-import`), except cross-module constants (`../map/map.constant`).
+  A library's model is `import { cnst as shared } from "@libs/shared"`, then `field(shared.File)`.
 
 ## What `akan sync` Refuses And Owns
 

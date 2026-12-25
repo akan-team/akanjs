@@ -1,4 +1,6 @@
+import { Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
+import { imageTypeOf } from "../common/imageTypeOf";
 import { AgentLoop } from "./agentLoop/agentLoop";
 import type { AgentLoopEvent, AgentLoopRequest } from "./agentLoop/agentLoopTypes";
 import { MentionToken } from "./mentionToken";
@@ -9,11 +11,13 @@ import {
   type AgentWireToolResult,
   type LlmAccepts,
   type LlmAdaptor,
+  type LlmTurnAnswer,
   type LlmTurnRequest,
+  type LlmUsage,
   pageContentInstruction,
 } from "./predefinedAdaptor/llm.adaptor";
 import { LlmFence } from "./predefinedAdaptor/llmFence";
-import { LlmSpend } from "./predefinedAdaptor/llmSpend";
+import { LlmSpend, type LlmSpent } from "./predefinedAdaptor/llmSpend";
 import { AgentToolsRole, LlmAdaptorRole } from "./predefinedAdaptor/role.adaptor";
 import { serve } from "./serve";
 import { ToolNames } from "./toolNames";
@@ -45,11 +49,14 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
     );
     const answer = await AgentService.answered(this.llm, prepared, onDelta, signal);
     if (!answer) throw new Err("agent.error.llmUnavailable");
+    const spent = AgentService.spentOf(prepared, answer);
     return {
       text: answer.text ?? "",
       toolCalls: names.decode(answer.toolCalls ?? []),
       stop: answer.stop,
-      ...(answer.usage ? { usage: answer.usage } : {}),
+      //? Apart from `usage`, which the page sizes its context by: an estimate that errs high would compact it early.
+      ...(spent.estimated ? { estimate: spent.usage } : {}),
+      ...(spent.estimated ? {} : { usage: spent.usage }),
       ...(answer.model ? { model: answer.model } : {}),
       ...(answer.providerContent ? { providerContent: answer.providerContent } : {}),
       ...(this.llm.limits ? { limits: this.llm.limits } : {}),
@@ -80,10 +87,9 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
     signal: AbortSignal | undefined,
   ) {
     if (signal && !onDelta)
-      return await LlmSpend.outlast(llm.chat(prepared), signal, (answer) => ({
-        ...(answer?.usage ? { usage: answer.usage } : {}),
-        ...(answer?.model ? { model: answer.model } : {}),
-      }));
+      return await LlmSpend.outlast(llm.chat({ ...prepared, until: signal }), signal, (answer) =>
+        answer ? AgentService.spentOf(prepared, answer) : {},
+      );
     let streamed = "";
     const forward =
       onDelta &&
@@ -101,9 +107,40 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
       //? shared by every run on the same controller would mix them.
       const ownError = error && typeof error === "object" && error !== signal?.reason;
       const carrier = ownError ? error : new DOMException("The caller stopped this turn.", "AbortError");
-      const estimate = LlmSpend.estimate(spent?.usage, { prompt: prepared, streamed: own });
+      const estimate = LlmSpend.estimate(spent?.usage, { prompt: AgentService.billed(prepared), streamed: own });
       throw LlmSpend.attach(carrier, { ...spent, ...estimate });
     }
+  }
+
+  private static readonly logger = new Logger("AgentService");
+  private static readonly uncounted = new Set<string>();
+
+  //? A gateway may ignore `include_usage`, or send zeros. Taken as they come, such a turn costs nothing, and neither a
+  //? quota nor `budget.tokens` ever ends.
+  private static spentOf(prepared: LlmTurnRequest, answer: LlmTurnAnswer): LlmSpent & { usage: LlmUsage } {
+    const { usage, model, text = "", toolCalls = [], providerContent } = answer;
+    const named = model ? { model } : {};
+    if (usage && usage.inputTokens + usage.outputTokens > 0) return { usage, ...named };
+    AgentService.warnUncounted(model ?? "the model");
+    const written = [text, ...[...toolCalls, ...(providerContent?.content ?? [])].map((part) => JSON.stringify(part))];
+    const estimate = LlmSpend.estimate(undefined, {
+      prompt: AgentService.billed(prepared),
+      streamed: written.join(""),
+    });
+    return { ...estimate, ...named };
+  }
+
+  private static warnUncounted(model: string) {
+    if (AgentService.uncounted.has(model)) return;
+    AgentService.uncounted.add(model);
+    AgentService.logger.warn(
+      `An answer of ${model} came without token counts, so its turns are metered at an estimate, marked \`estimated\`.`,
+    );
+  }
+
+  //? A deferred tool's definition is not sent, or sent and not counted, until a later turn lists it.
+  private static billed({ deferred: _deferred, ...sent }: LlmTurnRequest): LlmTurnRequest {
+    return sent;
   }
 
   static instructed(request: LlmTurnRequest, preamble: string | false = AgentService.preamble): LlmTurnRequest {
@@ -113,16 +150,19 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
     return rest;
   }
 
+  private static readonly cutNote = "[This answer was cut off here, before it was finished.]";
+
   /** Provider mappings read `text` and drop `error`, so a failed turn is folded into its text or retried blind. */
   static explained(request: LlmTurnRequest): LlmTurnRequest {
-    if (!request.messages.some((message) => message.error)) return request;
+    if (!request.messages.some((message) => message.error || message.cut)) return request;
     return { ...request, messages: request.messages.map((message) => AgentService.explainedMessage(message)) };
   }
 
   private static explainedMessage(message: AgentWireMessage): AgentWireMessage {
-    const { error, ...rest } = message;
-    if (!error) return message;
-    return { ...rest, text: [message.text, `[The turn failed: ${error}]`].filter(Boolean).join("\n\n") };
+    const { error, cut, ...rest } = message;
+    if (!error && !cut) return message;
+    const told = error ? `[The turn failed: ${error}]` : AgentService.cutNote;
+    return { ...rest, text: [message.text, told].filter(Boolean).join("\n\n") };
   }
 
   /** Mirrors the client's clip where nothing routes around it: a hand-built wire or an older client passes here too. */
@@ -213,10 +253,11 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
         ...message,
         toolResults: (message.toolResults ?? []).map((result) => AgentService.readableResult(result, accepts)),
       };
-    const { attachments = [], ...rest } = message;
-    if (!attachments.length) return message;
+    const { attachments: sent, ...rest } = message;
+    if (!sent?.length) return message;
+    const attachments = sent.map(AgentService.typed);
     const kept = attachments.filter((attachment) => AgentService.isReadable(attachment, accepts));
-    if (kept.length === attachments.length) return message;
+    if (kept.length === attachments.length) return { ...message, attachments };
     const notes = attachments.filter((attachment) => !kept.includes(attachment)).map(AgentService.note);
     return {
       ...rest,
@@ -228,12 +269,21 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
   //* A tool message has no text a provider mapping reads, so the note stands where the file stood, as a `text` one.
   private static readableResult(result: AgentWireToolResult, accepts: LlmAccepts): AgentWireToolResult {
     if (!result.attachments?.length) return result;
-    const attachments = result.attachments.map((attachment) =>
+    const sent = result.attachments.map(AgentService.typed);
+    const attachments = sent.map((attachment) =>
       AgentService.isReadable(attachment, accepts)
         ? attachment
         : { name: attachment.name, mimeType: attachment.mimeType, text: AgentService.note(attachment) },
     );
     return { ...result, attachments };
+  }
+
+  //? A provider refuses a picture sent under another type than its bytes have, and with it every later turn.
+  private static typed(attachment: AgentWireAttachment): AgentWireAttachment {
+    const { mimeType, data } = attachment;
+    if (typeof data !== "string" || typeof mimeType !== "string" || !mimeType.startsWith("image/")) return attachment;
+    const type = imageTypeOf(Buffer.from(data.slice(0, 16), "base64"));
+    return type ? { ...attachment, mimeType: type } : attachment;
   }
 
   private static isReadable(attachment: AgentWireAttachment, accepts: LlmAccepts): boolean {

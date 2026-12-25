@@ -5,6 +5,7 @@ import path from "node:path";
 import { AkanError } from "akanjs/base";
 import type { AkanMetricsReport } from "akanjs/service";
 import { RouteHead } from "../../client/route/RouteHead";
+import { TestFolders } from "../../test/testFolders";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { LruTtlCache } from "../shared/cachePolicy";
 import {
@@ -865,7 +866,7 @@ describe("RscWorker route head", () => {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   };
 
@@ -1024,6 +1025,20 @@ describe("RscWorker route head", () => {
     });
   }, 20_000);
 
+  test("renders whole when a group's layout directly under page/ declares the query value that moved", async () => {
+    await withHeadWorker({ AKAN_RSC_RESULT_CACHE: "0" }, async ({ render }) => {
+      const opened = await render("http://localhost/en/desk?window=files", stateOf("desk", "http://localhost/en/desk"));
+      expect(opened.trace).toMatchObject({ partial: "full", partialReason: "search-changed" });
+      expect(opened.body).toContain('"data-window":"files"');
+
+      const paged = await render(
+        "http://localhost/en/desk?window=files&page=2",
+        stateOf("desk", "http://localhost/en/desk?window=files"),
+      );
+      expect(paged.trace).toMatchObject({ partial: "patch" });
+    });
+  }, 20_000);
+
   test("names the layouts head in the router state of a page that shows a route head, a patch onto it and a replay", async () => {
     await withHeadWorker(
       { AKAN_RSC_RESULT_CACHE: "1", AKAN_RSC_RESULT_CACHE_PATHS: "/en/cached" },
@@ -1173,7 +1188,7 @@ export const pages = {
       else process.env.AKAN_RSC_WORKER_MAX_RELOADS = saved.maxReloads;
       if (saved.minRecycleInterval === undefined) delete process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS;
       else process.env.AKAN_RSC_WORKER_MIN_RECYCLE_INTERVAL_MS = saved.minRecycleInterval;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   };
 
@@ -1444,7 +1459,7 @@ export const pages = {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 
@@ -1463,7 +1478,7 @@ export const pages = {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;
       else process.env.AKAN_RSC_WORKER_PATH = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 
@@ -1593,7 +1608,7 @@ process.send?.({ type: "hello" });
       else process.env.AKAN_RSC_WORKER_PATH = saved.workerPath;
       if (saved.spawns === undefined) delete process.env.AKAN_TEST_RSC_SPAWNS;
       else process.env.AKAN_TEST_RSC_SPAWNS = saved.spawns;
-      fs.rmSync(dir, { recursive: true, force: true });
+      TestFolders.removeNow(dir);
     }
   }, 20_000);
 });
@@ -1725,6 +1740,11 @@ describe("RscWorker late theme", () => {
       if (result.type !== "stream") throw new Error(`expected a stream, got ${result.type}`);
       expect(result.theme).toBe("light");
       await result.stream.cancel();
+      //? The default 404 is drawn without the layouts, so it has to be told the theme they declare.
+      const missing = await rsc.renderWithMeta(new Request("http://localhost/en/nope"));
+      if (missing.type !== "stream") throw new Error(`expected a stream, got ${missing.type}`);
+      expect([missing.status, missing.theme]).toEqual([404, "light"]);
+      await missing.stream.cancel();
     } finally {
       rsc.kill();
       if (saved === undefined) delete process.env.AKAN_RSC_WORKER_PATH;

@@ -9,6 +9,7 @@ import {
   moduleUiIndexOf,
   scalarLibDir,
 } from "akanjs/common";
+import { facetBarrelOf, isFacetFolderIndex } from "akanjs/common/facetBarrel.ts";
 
 export interface ModuleFolder {
   kind: ModuleKind;
@@ -42,6 +43,18 @@ export class ModuleLayout {
 
   static async isDir(...segments: string[]) {
     return !!(await stat(path.join(...segments)).catch(() => null))?.isDirectory();
+  }
+
+  static async facetIndexOf(facetDir: string) {
+    const { files, dirs } = await ModuleLayout.entriesOf(facetDir);
+    const holdsIndex = await Promise.all(
+      dirs.map(async (dir) => (await ModuleLayout.entriesOf(path.join(facetDir, dir))).files.some(isFacetFolderIndex)),
+    );
+    return facetBarrelOf(
+      path.basename(facetDir),
+      files,
+      dirs.filter((_, idx) => holdsIndex[idx]),
+    );
   }
 
   static async foldersOf(sysRoot: string): Promise<ModuleFolder[]> {

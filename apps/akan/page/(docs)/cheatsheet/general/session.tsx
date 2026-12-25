@@ -136,6 +136,13 @@ export default page()
         }),
       },
       {
+        lead: l.trans({ en: "A socket renews first too.", ko: "소켓도 먼저 갱신합니다." }),
+        body: l.trans({
+          en: "The server closes one whose token ended, and `fetch.ws` asks `onCredentialExpired` before it opens again. `Auth.TokenRefresh` answers it; a handler you set later takes its place and renews the session itself.",
+          ko: "서버는 토큰이 끝난 소켓을 닫고, `fetch.ws`는 다시 열기 전에 `onCredentialExpired`를 부릅니다. `Auth.TokenRefresh`가 여기에 답합니다. 나중에 직접 정한 handler는 그 자리를 대신하므로 세션도 직접 갱신합니다.",
+        }),
+      },
+      {
         lead: l.trans({ en: "An app that mounts neither", ko: "둘 다 마운트하지 않는 앱은" }),
         body: l.trans({
           en: "calls `refreshSession(scope, refresh)` from `@libs/shared/webkit` itself. Otherwise its open tabs turn anonymous an hour after sign-in, until the next navigation.",
@@ -373,10 +380,10 @@ export default page()
         }),
       },
       {
-        lead: l.trans({ en: "One live code, ten misses a day.", ko: "살아 있는 코드는 하나, 하루 10번까지 틀립니다." }),
+        lead: l.trans({ en: "One live code, five tries.", ko: "살아 있는 코드는 하나, 다섯 번까지 입력합니다." }),
         body: l.trans({
-          en: "A phone code lives 3 minutes and an email code 10. A new request replaces the old code and never resets the misses.",
-          ko: "휴대폰 코드는 3분, 이메일 코드는 10분입니다. 새로 요청하면 이전 코드를 대체하고, 틀린 횟수는 초기화되지 않습니다.",
+          en: "A phone code lives 3 minutes and an email code 10; a new request replaces the old one. An account takes 50 misses a day over all its codes, which `signup.codeLimits` changes along with how many are sent.",
+          ko: "휴대폰 코드는 3분, 이메일 코드는 10분이고, 새로 요청하면 이전 코드를 대체합니다. 계정은 모든 코드를 합쳐 하루 50번까지 틀릴 수 있습니다. 이 횟수와 발송 횟수는 `signup.codeLimits`로 바꿉니다.",
         }),
       },
       {
@@ -384,6 +391,13 @@ export default page()
         body: l.trans({
           en: "Per account and caller address in 15 minutes, or fifty for the account from anywhere. Code and SSO sign-in stay open.",
           ko: "15분 안에 계정과 호출 주소별로 10번, 주소와 무관하게 계정당 50번입니다. 인증번호와 SSO 로그인은 계속 열려 있습니다.",
+        }),
+      },
+      {
+        lead: l.trans({ en: "A deleted account leaves a hash.", ko: "삭제된 계정은 hash를 남깁니다." }),
+        body: l.trans({
+          en: "Its phone and address are remembered for the re-signup limit: a year, or `signup.leaveRecordDays` (`0` keeps none). `signup.leaveHashKey` keys the hash; without it the key follows the JWT secret.",
+          ko: "재가입 제한을 위해 전화번호와 주소를 1년 동안, 또는 `signup.leaveRecordDays`만큼 기억합니다(`0`이면 남기지 않음). hash의 키는 `signup.leaveHashKey`이고, 없으면 JWT secret에서 뽑습니다.",
         }),
       },
     ];
@@ -423,8 +437,8 @@ export default page()
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "An hour is short, so something has to renew the token while a tab stays open. Mount `Auth.User` and `Auth.Admin` in the root layout: each renews its own identity, the user's `self` or the admin's `me`. A new app's layout already has both.",
-                  ko: "1시간은 짧아서, 탭이 열려 있는 동안 누군가 토큰을 갱신해야 합니다. 루트 레이아웃에 `Auth.User`와 `Auth.Admin`을 마운트하세요. 각각 자기 신원, 즉 사용자의 `self`와 관리자의 `me`를 갱신합니다. 새로 만든 앱의 레이아웃에는 둘 다 들어 있습니다.",
+                  en: "An hour is short, so something has to renew the token while a tab stays open. Mount `Auth.User` and `Auth.Admin` in the root layout: each renews its own identity, the user's `self` or the admin's `me`. An app created with `--libs true` has both already.",
+                  ko: "1시간은 짧아서, 탭이 열려 있는 동안 누군가 토큰을 갱신해야 합니다. 루트 레이아웃에 `Auth.User`와 `Auth.Admin`을 마운트하세요. 각각 자기 신원, 즉 사용자의 `self`와 관리자의 `me`를 갱신합니다. `--libs true`로 만든 앱에는 둘 다 이미 들어 있습니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -553,8 +567,8 @@ const { jwt, refreshToken } = await response.json();`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: 'When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped.',
-                  ko: '팀에서 나간 경우처럼 세션은 그대로이고 권한만 잃었다면, 저장한 뒤 `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`를 부릅니다. 모든 서버에서 그 사람이 들어간 방의 guard를 다시 실행하고, 거부된 방만 내보냅니다.',
+                  en: 'When a person loses a right but keeps the session, as when they leave a team, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })` after the write. The guards of the rooms they joined run again on every server, and only the refused rooms are dropped, which their client hears as `onRevoked`.',
+                  ko: '팀에서 나간 경우처럼 세션은 그대로이고 권한만 잃었다면, 저장한 뒤 `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`를 부릅니다. 모든 서버에서 그 사람이 들어간 방의 guard를 다시 실행하고, 거부된 방만 내보내며, 클라이언트는 `onRevoked`로 압니다.',
                 })}
               </Docs.CodeText>
             </div>

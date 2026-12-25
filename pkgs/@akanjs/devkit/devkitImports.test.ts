@@ -14,7 +14,7 @@ const reachesCli = (file: string, specifier: string) => {
 const cliReferences = async () => {
   const found: string[] = [];
   for await (const relative of new Bun.Glob("**/*.{ts,tsx,mts,js}").scan({ cwd: devkitDir })) {
-    if (relative.includes("node_modules/") || relative === path.basename(import.meta.path)) continue;
+    if (/^(node_modules|local)[\\/]/.test(relative) || relative === path.basename(import.meta.path)) continue;
     const file = path.join(devkitDir, relative);
     const source = await Bun.file(file).text();
     const imports = source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^import\s*)["']([^"']+)["']/gm);

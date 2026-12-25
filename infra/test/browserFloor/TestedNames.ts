@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 
 /** Which names each function asks about before it uses them, so a use behind a feature test can be told from a bare one. */
 export class TestedNames {
@@ -61,7 +61,7 @@ export class TestedNames {
     const visit = (node: ts.Node) => {
       const name = TestedNames.#askedBy(node, isFile);
       if (name) names.add(name);
-      ts.forEachChild(node, (child) => {
+      forEachChild(node, (child) => {
         if (!TestedNames.#isScope(child)) visit(child);
       });
     };

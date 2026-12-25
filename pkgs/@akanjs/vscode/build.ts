@@ -59,10 +59,16 @@ await Promise.all([
 
 if (process.argv.includes("--vsix")) {
   const vsix = path.join(outdir, "..", `akan-${version}.vsix`);
+  const tools = `${workspaceRoot}/infra/vscode-publish`;
+  const install = Bun.spawnSync(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], {
+    cwd: tools,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  if (install.exitCode !== 0) process.exit(install.exitCode ?? 1);
   const pack = Bun.spawnSync(
     [
-      "bunx",
-      "@vscode/vsce@4.1.0",
+      `${tools}/node_modules/.bin/vsce`,
       "package",
       "--no-dependencies",
       ...(preRelease === undefined ? [] : ["--pre-release"]),

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 import { McpRateLimiter, type McpSharedCounter } from "./McpRateLimiter";
 
 const makeCounter = () => {
@@ -35,6 +35,54 @@ describe("McpRateLimiter", () => {
     const next = await limiter.acquire("a");
     expect(next.ok).toBe(true);
     expect(await limiter.acquire("a")).toMatchObject({ ok: false, reason: "concurrent" });
+  });
+
+  test("a client that hangs up gives its place back, once, while its handler still counts as running", async () => {
+    const limiter = new McpRateLimiter({ calls: 0, concurrent: 1 });
+    const { signal, abort } = (() => {
+      const client = new AbortController();
+      return { signal: client.signal, abort: () => client.abort() };
+    })();
+    const left = await limiter.acquire("a", 0, signal);
+    expect(await limiter.acquire("a")).toMatchObject({ ok: false, reason: "concurrent" });
+    abort();
+    const next = await limiter.acquire("a");
+    if (!left.ok || !next.ok) throw new Error("expected a slot");
+    left.release();
+    expect(await limiter.acquire("a")).toMatchObject({ ok: false, reason: "concurrent" });
+    next.release();
+    expect((await limiter.acquire("a")).ok).toBe(true);
+  });
+
+  test("a caller who hangs up at once starts no more than four times its places, until a handler ends", async () => {
+    const limiter = new McpRateLimiter({ calls: 0, concurrent: 2 });
+    const started: (() => void)[] = [];
+    for (let nth = 0; nth < 8; nth += 1) {
+      const slot = await limiter.acquire("a", 0, nth % 2 ? AbortSignal.abort() : AbortSignal.timeout(0));
+      if (!slot.ok) throw new Error(`refused the ${nth + 1}th: ${slot.reason}`);
+      started.push(slot.release);
+      await Bun.sleep(2);
+    }
+    expect(limiter.running).toBe(8);
+    expect(await limiter.acquire("a")).toEqual({ ok: false, reason: "running", retryAfterMs: 10_000 });
+    expect((await limiter.acquire("b")).ok).toBe(true);
+    started[0]?.();
+    expect((await limiter.acquire("a")).ok).toBe(true);
+    expect(await limiter.acquire("a")).toMatchObject({ ok: false, reason: "running" });
+  });
+
+  test("a handler that never ends stops counting after five minutes, so it shuts nobody out", async () => {
+    jest.useFakeTimers();
+    try {
+      const limiter = new McpRateLimiter({ calls: 0, concurrent: 1 });
+      for (let nth = 0; nth < 4; nth += 1) await limiter.acquire("a", 0, AbortSignal.abort());
+      jest.advanceTimersByTime(McpRateLimiter.abandonedMs - 1);
+      expect(await limiter.acquire("a")).toMatchObject({ ok: false, reason: "running" });
+      jest.advanceTimersByTime(1);
+      expect((await limiter.acquire("a")).ok).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("a slot held across the window boundary is still counted as in flight", async () => {

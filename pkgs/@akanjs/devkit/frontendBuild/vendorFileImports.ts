@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
 import { VendorNarrowing } from "./vendorNarrowing";
 import { VENDOR_SPECIFIERS, type VendorSpecifier } from "./vendorSpecifiers";
 
@@ -103,7 +103,7 @@ export class VendorFileImports {
 
   static wholeReexports(barrel: string): string[] {
     const text = fs.readFileSync(barrel, "utf8");
-    const source = ts.createSourceFile(barrel, text, ts.ScriptTarget.Latest, false);
+    const source = parseSourceWithoutParents(barrel, text);
     const sourceOfName = new Map<string, string | null>();
     const starred = new Map<string, string | null>();
     const files = new Set<string>();

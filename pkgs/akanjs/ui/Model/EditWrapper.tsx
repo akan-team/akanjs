@@ -3,9 +3,10 @@ import { cn } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { agentAttrs } from "../agentAttrs";
+import { classOfPressable, usePressable } from "../focusables";
 import { type DraftProp, editDraftScope } from "./draftScope";
 import { resetModels } from "./resetModels";
 import { useRowVerbTool } from "./useRowVerbTool";
@@ -39,9 +40,14 @@ export default function EditWrapper({
     void storeDo[names.editModel](id, { modal, draftScope: editDraftScope(draft, id) });
     resetModels(resets);
   });
+  const ref = useRef<HTMLDivElement>(null);
+  const bare = usePressable(ref);
+  const pressable = disabled ? null : bare;
   return (
     <div
-      className={cn("cursor-pointer", className)}
+      {...pressable}
+      ref={ref}
+      className={cn("cursor-pointer", classOfPressable(className, !!pressable))}
       onClick={(e) => {
         if (disabled) return;
         e.stopPropagation();

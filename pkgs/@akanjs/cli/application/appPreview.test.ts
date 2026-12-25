@@ -1,12 +1,17 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { App } from "@akanjs/devkit/command";
 import type { AppRouteSource } from "@akanjs/devkit/executors";
 import { PreviewView } from "@akanjs/devkit/preview";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { AkanLocalePrefix, LogRecord } from "akanjs/common";
-import { AppPreview, type AppPreviewPage, type AppPreviewReport } from "./appPreview";
+import { AppPreview } from "./appPreview";
+import { PreviewPlan } from "./previewPlan";
+import { type AppPreviewPage, type AppPreviewReport, PreviewReport } from "./previewReport";
+import { PreviewServer } from "./previewServer";
+import { PreviewSignIn } from "./previewSignIn";
 
 const routeInfo: AppRouteSource["info"] = {
   devOnly: false,
@@ -28,7 +33,7 @@ const appOf = (cwdPath: string, config: I18n = i18n, prefix = "/api") =>
 const pathsOf = async (
   paths: string[],
   { csr = false, config = i18n, prefix = "/api", root = "/nowhere", pages = [] as string[] } = {},
-) => (await AppPreview.planOf(appOf(root, config, prefix), { paths, csr }, { paths: pages, skipped: [] }, dev)).paths;
+) => (await PreviewPlan.planOf(appOf(root, config, prefix), { paths, csr }, { paths: pages, skipped: [] }, dev)).paths;
 
 const pageOf = (overrides: Partial<AppPreviewPage> = {}): AppPreviewPage => ({
   path: "/en/board",
@@ -56,7 +61,7 @@ const pageOf = (overrides: Partial<AppPreviewPage> = {}): AppPreviewPage => ({
 const recordOf = (name: string, message: string, attrs: Record<string, unknown> = {}) =>
   ({ name, message, attrs, level: "error" }) as unknown as LogRecord;
 
-describe("AppPreview path rules", () => {
+describe("PreviewPlan path rules", () => {
   test("adds the default locale where a path has none and keeps one that does", async () => {
     expect(await pathsOf([])).toEqual(["/en/"]);
     expect(await pathsOf(["/board", "ko/board", "/en/board?tab=2", "/board"])).toEqual([
@@ -89,8 +94,8 @@ describe("AppPreview path rules", () => {
       "/example.com/x?a=1",
       "/en/example.com/board",
     ]);
-    expect(AppPreview.probeUrlOf("http://localhost:8282", "//example.com/x").origin).toBe("http://localhost:8282");
-    expect(AppPreview.probeUrlOf("http://localhost:8282", "board").href).toBe("http://localhost:8282/board");
+    expect(PreviewPlan.probeUrlOf("http://localhost:8282", "//example.com/x").origin).toBe("http://localhost:8282");
+    expect(PreviewPlan.probeUrlOf("http://localhost:8282", "board").href).toBe("http://localhost:8282/board");
   });
 
   test("gives every route-derived page the locale, even one that shares a server route's path", async () => {
@@ -142,7 +147,7 @@ describe("AppPreview path rules", () => {
         "/en/board?csr=true&akanMobileTarget=preview",
       ]);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
     expect(await pathsOf(["/api/memo", "/apidocs"])).toEqual(["/api/memo", "/en/apidocs"]);
   });
@@ -175,7 +180,7 @@ describe("AppPreview path rules", () => {
         `/en/board/${boot}`,
       ]);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -192,39 +197,39 @@ describe("AppPreview path rules", () => {
   });
 
   test("names a screenshot after the page, its query and its boot, one name per page", () => {
-    expect(AppPreview.screenshotName("/en/")).toBe("en.png");
-    expect(AppPreview.screenshotName("/")).toBe("_index.png");
-    expect(AppPreview.screenshotName("/en/board/[id]?csr=true&akanMobileTarget=preview")).toMatch(
+    expect(PreviewPlan.screenshotName("/en/")).toBe("en.png");
+    expect(PreviewPlan.screenshotName("/")).toBe("_index.png");
+    expect(PreviewPlan.screenshotName("/en/board/[id]?csr=true&akanMobileTarget=preview")).toMatch(
       /^en-board-_id__\w{1,6}\.csr\.png$/,
     );
-    expect(AppPreview.screenshotName("/_akan/studio?view=runtime")).toMatch(
+    expect(PreviewPlan.screenshotName("/_akan/studio?view=runtime")).toMatch(
       /^_akan-studio_\w{1,6}\.view-runtime-\w{1,6}\.png$/,
     );
-    expect(AppPreview.screenshotName("/en/board?tab=a/b&csr=true&akanMobileTarget=preview")).toMatch(
+    expect(PreviewPlan.screenshotName("/en/board?tab=a/b&csr=true&akanMobileTarget=preview")).toMatch(
       /^en-board\.tab-a_b-\w{1,6}\.csr\.png$/,
     );
     const boot = ["?csr=true&akanMobileTarget=preview", "?akanMobileTarget=preview", "?csr=true", "?csr=1"];
     const queries = ["", ...boot, "?a=b+c", "?a=b%20c", "?view=runtime", "?view=signals", "?a=b&c=d"];
     const names = [...queries, "?a=b-c-d", "?a-b=c-d", "?q=사과", "?q=포도"].map((query) =>
-      AppPreview.screenshotName(`/x${query}`),
+      PreviewPlan.screenshotName(`/x${query}`),
     );
     expect(new Set(names).size).toBe(names.length);
     const pages = ["/a/b", "/a-b", "/a_b", "/a/b-c", "/a-b/c", "/", "/index", "/_index", "/a", "/A", "/a//b", "/사과"];
-    const pageNames = pages.map((page) => AppPreview.screenshotName(page).toLowerCase());
+    const pageNames = pages.map((page) => PreviewPlan.screenshotName(page).toLowerCase());
     expect(new Set(pageNames).size).toBe(pages.length);
-    const long = AppPreview.screenshotName(`/${"p".repeat(300)}?q=${"v".repeat(300)}&csr=true`);
+    const long = PreviewPlan.screenshotName(`/${"p".repeat(300)}?q=${"v".repeat(300)}&csr=true`);
     expect(long.length).toBeLessThan(160);
-    expect(long).not.toBe(AppPreview.screenshotName(`/${"p".repeat(299)}?q=${"v".repeat(300)}&csr=true`));
+    expect(long).not.toBe(PreviewPlan.screenshotName(`/${"p".repeat(299)}?q=${"v".repeat(300)}&csr=true`));
   });
 });
 
-describe("AppPreview.planOf", () => {
+describe("PreviewPlan.planOf", () => {
   const none = { paths: [] as string[], skipped: [] as string[] };
   const planOf = (
-    options: Parameters<typeof AppPreview.planOf>[1],
+    options: Parameters<typeof PreviewPlan.planOf>[1],
     changed = none,
     app = appOf("/nowhere", i18n, "/backend"),
-  ) => AppPreview.planOf(app, options, changed, dev);
+  ) => PreviewPlan.planOf(app, options, changed, dev);
 
   test("reads the app's API prefix and public/ for the paths it opens as written", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "akan-preview-app-"));
@@ -240,7 +245,7 @@ describe("AppPreview.planOf", () => {
         notes: [],
       });
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -355,7 +360,7 @@ describe("AppPreview.planOf", () => {
   });
 });
 
-describe("AppPreview.changedPages", () => {
+describe("PreviewPlan.changedPages", () => {
   const pageDir = "/repo/apps/demo/page";
   const sourcesOf = (files: string[]): AppRouteSource[] =>
     files.map((file) => ({ key: `./${file}`, absPath: `${pageDir}/${file}`, info: routeInfo }));
@@ -369,8 +374,8 @@ describe("AppPreview.changedPages", () => {
   ]);
 
   test("opens a changed page, and every page under a changed layout but one it cannot fill a param of", () => {
-    expect(AppPreview.changedPages(sources, [`${pageDir}/about.tsx`])).toEqual({ paths: ["/about"], skipped: [] });
-    expect(AppPreview.changedPages(sources, [`${pageDir}/admin/_layout.tsx`])).toEqual({
+    expect(PreviewPlan.changedPages(sources, [`${pageDir}/about.tsx`])).toEqual({ paths: ["/about"], skipped: [] });
+    expect(PreviewPlan.changedPages(sources, [`${pageDir}/admin/_layout.tsx`])).toEqual({
       paths: ["/admin/users"],
       skipped: ["/admin/:userId needs a concrete path, typed or declared in preview.examples"],
     });
@@ -378,32 +383,32 @@ describe("AppPreview.changedPages", () => {
 
   test("opens a route with a param at the first declared example that fits it, query kept", () => {
     const examples = ["/users/7", "/admin/7?tab=roles", "/admin/8", "/admin/7/more"];
-    expect(AppPreview.changedPages(sources, [`${pageDir}/admin/[userId].tsx`], examples)).toEqual({
+    expect(PreviewPlan.changedPages(sources, [`${pageDir}/admin/[userId].tsx`], examples)).toEqual({
       paths: ["/admin/7?tab=roles"],
       skipped: [],
     });
-    expect(AppPreview.changedPages(sources, [`${pageDir}/admin/[userId].tsx`], ["/users/7"]).paths).toEqual([]);
+    expect(PreviewPlan.changedPages(sources, [`${pageDir}/admin/[userId].tsx`], ["/users/7"]).paths).toEqual([]);
   });
 
   test("falls back to the home page when no route file changed", () => {
-    expect(AppPreview.changedPages(sources, ["/repo/apps/demo/ui/Card.tsx"])).toEqual({ paths: ["/"], skipped: [] });
+    expect(PreviewPlan.changedPages(sources, ["/repo/apps/demo/ui/Card.tsx"])).toEqual({ paths: ["/"], skipped: [] });
   });
 
   test("opens only the first few pages a root layout change reaches", () => {
     const many = sourcesOf([
       "_layout.tsx",
-      ...Array.from({ length: AppPreview.changedPageLimit + 2 }, (_, idx) => `page${idx}.tsx`),
+      ...Array.from({ length: PreviewPlan.changedPageLimit + 2 }, (_, idx) => `page${idx}.tsx`),
     ]);
-    const { paths, skipped } = AppPreview.changedPages(many, [`${pageDir}/_layout.tsx`]);
-    expect(paths).toHaveLength(AppPreview.changedPageLimit);
+    const { paths, skipped } = PreviewPlan.changedPages(many, [`${pageDir}/_layout.tsx`]);
+    expect(paths).toHaveLength(PreviewPlan.changedPageLimit);
     expect(skipped).toEqual(["2 more page(s) under a changed layout"]);
   });
 });
 
-describe("AppPreview.attribute", () => {
+describe("PreviewReport.attribute", () => {
   test("fails the page on a client report for it or a server error, and skips a report from another page", () => {
     const page = pageOf();
-    AppPreview.attribute(page, [
+    PreviewReport.attribute(page, [
       recordOf("ClientReport", "Uncaught error on /en/board (ssr): TypeError: x", { href: "/en/board?tab=2" }),
       recordOf("ClientReport", "Uncaught error on /en/other (ssr): boom", { href: "/en/other" }),
       recordOf("WebRouter", "[SSR] render failed scope=/en/board: boom\n    at a\n    at b"),
@@ -414,7 +419,7 @@ describe("AppPreview.attribute", () => {
   });
 });
 
-describe("AppPreview.sessionOf", () => {
+describe("PreviewSignIn.sessionOf", () => {
   const appWith = (signIn?: unknown) =>
     ({ name: "demo", getConfig: async () => ({ preview: signIn ? { signIn } : {} }) }) as unknown as App;
   const answerOf = (cookies: string[], status = 200) => {
@@ -429,10 +434,10 @@ describe("AppPreview.sessionOf", () => {
       asked += 1;
       return answerOf(["jwt=abc"]);
     });
-    expect(await AppPreview.sessionOf(appWith(), {}, dev)).toBeNull();
-    expect(await AppPreview.sessionOf(counted, { anonymous: true, as: "admin" }, dev)).toBeNull();
+    expect(await PreviewSignIn.sessionOf(appWith(), {}, dev)).toBeNull();
+    expect(await PreviewSignIn.sessionOf(counted, { anonymous: true, as: "admin" }, dev)).toBeNull();
     expect(asked).toBe(0);
-    await expect(AppPreview.sessionOf(appWith(), { as: "admin" }, dev)).rejects.toThrow(
+    await expect(PreviewSignIn.sessionOf(appWith(), { as: "admin" }, dev)).rejects.toThrow(
       "--as admin needs preview.signIn in apps/demo/akan.config.ts",
     );
   });
@@ -448,7 +453,7 @@ describe("AppPreview.sessionOf", () => {
       ]);
     });
 
-    expect(await AppPreview.sessionOf(app, { as: "admin" }, dev)).toEqual({
+    expect(await PreviewSignIn.sessionOf(app, { as: "admin" }, dev)).toEqual({
       url: `${dev}/_akan/app/health`,
       cookies: ["jwt=abc.def", "jwt.claims=abc"],
     });
@@ -456,14 +461,14 @@ describe("AppPreview.sessionOf", () => {
   });
 
   test("takes cookies returned by name, for a session the app's own client writes", async () => {
-    const session = await AppPreview.sessionOf(
+    const session = await PreviewSignIn.sessionOf(
       appWith(async () => ({ jwt: "a b", empty: "" })),
       {},
       dev,
     );
     expect(session?.cookies).toEqual(["jwt=a%20b"]);
     await expect(
-      AppPreview.sessionOf(
+      PreviewSignIn.sessionOf(
         appWith(async () => ({ "bad name": "x" })),
         {},
         dev,
@@ -472,7 +477,7 @@ describe("AppPreview.sessionOf", () => {
   });
 
   test("stops on a refused sign-in, one that set nothing and one that threw, never naming a cookie's value", async () => {
-    const refused = AppPreview.sessionOf(
+    const refused = PreviewSignIn.sessionOf(
       appWith(async () => answerOf(["jwt=secret-token"], 401)),
       {},
       dev,
@@ -480,14 +485,14 @@ describe("AppPreview.sessionOf", () => {
     await expect(refused).rejects.toThrow("preview.signIn in apps/demo/akan.config.ts was answered 401");
     expect(await refused.catch((error: Error) => error.message)).not.toContain("secret-token");
     await expect(
-      AppPreview.sessionOf(
+      PreviewSignIn.sessionOf(
         appWith(async () => answerOf([])),
         {},
         dev,
       ),
     ).rejects.toThrow("opened no session");
     await expect(
-      AppPreview.sessionOf(
+      PreviewSignIn.sessionOf(
         appWith(async () => {
           throw new Error("DEV_ACCOUNT_ID is not set");
         }),
@@ -498,7 +503,7 @@ describe("AppPreview.sessionOf", () => {
   });
 });
 
-describe("AppPreview.render", () => {
+describe("PreviewReport.render", () => {
   const report: AppPreviewReport = {
     app: "demo",
     origin: "http://localhost:8282",
@@ -519,11 +524,11 @@ describe("AppPreview.render", () => {
   };
 
   test("prints a verdict per page, the redirect, each finding and how to stop a kept server", () => {
-    const text = AppPreview.render(report);
-    expect(text).toContain(`left running (pid 4242; stop it with \`${AppPreview.stopArgvOf(4242).join(" ")}\`)`);
+    const text = PreviewReport.render(report);
+    expect(text).toContain(`left running (pid 4242; stop it with \`${PreviewServer.stopArgvOf(4242).join(" ")}\`)`);
     expect(text).toContain("client and server errors are not shown");
     expect(text).toContain("Signed in through preview.signIn as admin.");
-    expect(AppPreview.render({ ...report, signedIn: null })).not.toContain("Signed in");
+    expect(PreviewReport.render({ ...report, signedIn: null })).not.toContain("Signed in");
     expect(text).toContain("Not opened: /admin/:userId needs a concrete path.");
     expect(text).toContain("Note: --csr does not apply to /openapi.json: it opens without the CSR boot.");
     expect(text).toContain('ok    /en/ -> /en/explore  200  "Board"  1.2s');
@@ -540,36 +545,36 @@ describe("AppPreview.render", () => {
         pageOf({ domFindings: ["2 element(s) render text in the same colour as their background."] }),
       ],
     };
-    const text = AppPreview.render(walled);
+    const text = PreviewReport.render(walled);
     expect(text).toContain('auth  /en/desk -> /en/signin  200  "Sign in"  1.2s');
     expect(text).toContain(
       "  auth: It stopped at a sign-in form, so its own content was not checked. Declare preview.signIn in apps/demo/akan.config.ts",
     );
     expect(text).toContain('warn  /en/board  200  "Board"');
     expect(text.trim().endsWith("2 page(s) rendered. 1 stopped at a sign-in form.")).toBe(true);
-    expect(AppPreview.render({ ...walled, anonymous: true })).toContain("opened under --anonymous");
-    expect(AppPreview.render({ ...walled, signedIn: "preview.signIn" })).toContain(
+    expect(PreviewReport.render({ ...walled, anonymous: true })).toContain("opened under --anonymous");
+    expect(PreviewReport.render({ ...walled, signedIn: "preview.signIn" })).toContain(
       "although preview.signIn opened a session",
     );
-    expect(AppPreview.render(report)).not.toContain("sign-in form");
+    expect(PreviewReport.render(report)).not.toContain("sign-in form");
   });
 
   test("takes a sign-in form or a sign-in landing for a wall, except on a page that is itself a sign-in page", () => {
     const at = (pathname: string) => `http://localhost:8282${pathname}`;
-    expect(AppPreview.stoppedAtSignIn(at("/en/desk"), at("/en/desk"), true)).toBe(true);
-    expect(AppPreview.stoppedAtSignIn(at("/en/desk"), at("/en/login?next=/en/desk"), false)).toBe(true);
-    expect(AppPreview.stoppedAtSignIn(at("/en/desk"), at("/en/desk"), false)).toBe(false);
-    expect(AppPreview.stoppedAtSignIn(at("/en/admin/sign-in"), at("/en/admin/sign-in"), true)).toBe(false);
+    expect(PreviewReport.stoppedAtSignIn(at("/en/desk"), at("/en/desk"), true)).toBe(true);
+    expect(PreviewReport.stoppedAtSignIn(at("/en/desk"), at("/en/login?next=/en/desk"), false)).toBe(true);
+    expect(PreviewReport.stoppedAtSignIn(at("/en/desk"), at("/en/desk"), false)).toBe(false);
+    expect(PreviewReport.stoppedAtSignIn(at("/en/admin/sign-in"), at("/en/admin/sign-in"), true)).toBe(false);
     expect(
-      AppPreview.stoppedAtSignIn(at("/en/settings/change-password"), at("/en/settings/change-password"), true),
+      PreviewReport.stoppedAtSignIn(at("/en/settings/change-password"), at("/en/settings/change-password"), true),
     ).toBe(false);
-    expect(AppPreview.stoppedAtSignIn(at("/en/authors"), at("/en/authors"), false)).toBe(false);
+    expect(PreviewReport.stoppedAtSignIn(at("/en/authors"), at("/en/authors"), false)).toBe(false);
   });
 
   test("stops a server's process group, and on Windows, which has none, its process tree", () => {
-    expect(AppPreview.stopArgvOf(4242, "linux")).toEqual(["kill", "-INT", "-4242"]);
-    expect(AppPreview.stopArgvOf(4242, "darwin")).toEqual(["kill", "-INT", "-4242"]);
-    expect(AppPreview.stopArgvOf(4242, "win32")).toEqual([
+    expect(PreviewServer.stopArgvOf(4242, "linux")).toEqual(["kill", "-INT", "-4242"]);
+    expect(PreviewServer.stopArgvOf(4242, "darwin")).toEqual(["kill", "-INT", "-4242"]);
+    expect(PreviewServer.stopArgvOf(4242, "win32")).toEqual([
       expect.stringMatching(/System32\\taskkill\.exe$/),
       "/PID",
       "4242",
@@ -639,7 +644,7 @@ describe("AppPreview.run", () => {
       unavailable.mockRestore();
       probe.mockRestore();
       server.stop(true);
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -660,7 +665,7 @@ describe("AppPreview.run", () => {
     for (const pair of ["#title", "input[name=title]", "#title=", "=Hello"])
       expect(() => AppPreview.stepsOf([], [{ at: 0, value: pair }])).toThrow("--type takes <selector>=<text>");
     const page = pageOf({ visited: ["http://localhost:8282/en/board/new"] });
-    AppPreview.attribute(page, [
+    PreviewReport.attribute(page, [
       recordOf("ClientReport", "thrown after the step", { href: "/en/board/new" }),
       recordOf("ClientReport", "another tab", { href: "/en/other" }),
     ]);
@@ -728,7 +733,7 @@ describe("AppPreview.run", () => {
       unavailable.mockRestore();
       probe.mockRestore();
       server.stop(true);
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -778,7 +783,7 @@ describe("AppPreview.run", () => {
         ]);
       } finally {
         server.stop(true);
-        await rm(root, { recursive: true, force: true });
+        await TestFolders.remove(root);
       }
     },
     PreviewView.startTimeoutMs + 60_000,
@@ -830,7 +835,7 @@ describe("AppPreview.run", () => {
         expect(anonymous.signedIn).toBeNull();
         expect(landingOf(anonymous)[0]?.[0]).toBe("/en/signin");
         expect(anonymous.pages[0]?.signInWall).toBe(true);
-        expect(AppPreview.render(anonymous)).toContain("auth  /en/desk -> /en/signin");
+        expect(PreviewReport.render(anonymous)).toContain("auth  /en/desk -> /en/signin");
 
         const signedIn = await AppPreview.run(app, { paths: ["/desk"], as: "admin", timeoutMs: 20_000 });
         expect(signedIn.signedIn).toBe("preview.signIn as admin");
@@ -839,7 +844,7 @@ describe("AppPreview.run", () => {
         expect(JSON.stringify(signedIn)).not.toContain("token-of-admin");
       } finally {
         server.stop(true);
-        await rm(root, { recursive: true, force: true });
+        await TestFolders.remove(root);
       }
     },
     PreviewView.startTimeoutMs + 60_000,

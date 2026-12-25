@@ -1,6 +1,6 @@
 // The widget extension is signed before the app: the app's signature seals the nested bundle as it is then.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
@@ -13,12 +13,14 @@ import {
 } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
+import { languagePlist } from "../lib/nativeconfig.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
 import type { IosManifest, ResolvedConfig } from "../lib/project.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import type { SigningIdentity } from "../lib/signing.ts";
+import { stripSwift } from "../lib/symbols.ts";
 import {
   appWidgetInfoPlist,
   swiftWidgetBundle,
@@ -57,6 +59,27 @@ export function appIosEntitlements(config: ResolvedConfig, appId: string): Recor
 export const appWidgetEntries = (config: ResolvedConfig, appId: string): Record<string, PlistValue> =>
   config.widgets ? appWidgetInfoPlist(config.widgets, appId) : {};
 
+const extensionSources = () => [...new Bun.Glob("*.swift").scanSync({ cwd: WIDGETS_SRC, absolute: true })].sort();
+
+/** The extension's sources with a bundle of one of each thing it can hold, for a compile that builds no app. */
+export function widgetCheckSources(dir: string): string[] {
+  const generated = join(dir, "AkanNativeGeneratedWidgets.swift");
+  const control = { name: "Control", symbol: "lightbulb" };
+  writeFileSync(
+    generated,
+    swiftWidgetBundle({
+      kinds: [{ id: "kind", name: "Kind", description: "Kind" }],
+      liveActivities: { kinds: ["activity"] },
+      controls: [
+        { ...control, id: "button" },
+        { ...control, id: "toggle", toggle: true },
+        { ...control, id: "link", url: "app://link" },
+      ],
+    }),
+  );
+  return [...extensionSources(), generated];
+}
+
 export interface WidgetExtensionInput {
   ctx: BuildContext;
   appPath: string;
@@ -69,6 +92,8 @@ export interface WidgetExtensionInput {
   plugins: NativePlugin<IosManifest>[];
   /** The app's Info.plist base: the extension takes its build environment keys (DT*) from it. */
   appInfo: Record<string, PlistValue>;
+  /** Where a release keeps its debug symbols. */
+  symbols: string | null;
 }
 
 export async function embedWidgetExtension(input: WidgetExtensionInput): Promise<string | null> {
@@ -96,7 +121,7 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
       ...widgetGroupEntitlements(widgetAppGroup(widgets, appId)),
     }),
   );
-  const sources = [...[...new Bun.Glob("*.swift").scanSync({ cwd: WIDGETS_SRC, absolute: true })].sort(), generated];
+  const sources = [...extensionSources(), generated];
   const protocols = join(gen, "const_extract_protocols.json");
   writeFileSync(protocols, JSON.stringify(INTENT_PROTOCOLS));
   const constValues = join(obj, `${WIDGET_EXTENSION.module}.swiftconstvalues`);
@@ -111,7 +136,8 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     "-application-extension",
     "-module-name",
     WIDGET_EXTENSION.module,
-    ...(ctx.dev ? ["-Onone", "-g"] : ["-Osize"]),
+    "-g",
+    ctx.dev ? "-Onone" : "-Osize",
     "-whole-module-optimization",
     "-emit-const-values-path",
     constValues,
@@ -137,7 +163,9 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
     );
     await execOrThrow(["xcrun", "-sdk", input.platformName, "swiftc", ...flags, ...sources, "-o", exe], {
       echo: false,
+      cwd: obj,
     });
+    if (!ctx.dev) await stripSwift(exe);
     writeFileSync(stamp, fingerprint);
   } else log.info(dim("widget extension: unchanged, reusing the executable"));
 
@@ -145,6 +173,8 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
   rmSync(appex, { recursive: true, force: true });
   mkdirSync(appex, { recursive: true });
   copyFileSync(exe, join(appex, WIDGET_EXTENSION.module));
+  if (input.symbols)
+    cpSync(`${exe}.dSYM`, join(input.symbols, `${WIDGET_EXTENSION.name}.appex.dSYM`), { recursive: true });
   const buildEnvironment = Object.fromEntries(
     Object.entries(input.appInfo).filter(([k, v]) => /^(DT|BuildMachineOSBuild)/.test(k) && typeof v === "string"),
   ) as Record<string, string>;
@@ -156,6 +186,7 @@ export async function embedWidgetExtension(input: WidgetExtensionInput): Promise
         displayName: nativeAppName(ctx, "ios"),
         version: config.app.version,
         build: String(config.app.build),
+        languages: languagePlist(config.app.locales, config.native?.ios?.infoPlist),
         minimumOs: String(input.appInfo.MinimumOSVersion),
         device,
         buildEnvironment,

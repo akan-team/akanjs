@@ -89,7 +89,7 @@ const config: AppConfig = {
 - **A package that builds itself at install goes in `trustedDependencies`.** `bun install --production` runs no
   dependency's install or postinstall script unless the package is trusted, so an addon with no prebuild arrives
   unbuilt and fails at its first call. The list lands in the built `package.json`, so it applies to the image and to
-  the desktop server alike, and a lib's list reaches every app, like its `externalLibs`.
+  the desktop server alike, and a lib's list reaches the apps that use it.
 
 **Carry an LGPL ffmpeg.** A build configured with `--enable-nonfree` may not be redistributed at all — the macOS
 binary npm's `ffmpeg-static` downloads is one — and a `--enable-gpl` build obliges you to offer its source. An LGPL
@@ -214,7 +214,8 @@ since a plugin's web part is where those APIs belong.
 - **`akan dbup`** starts what the workspace's apps declare (`--mode multiple` is Redis, `cluster` adds Postgres).
   **`akan db-export <app>` / `akan db-import <app>`** move every model table as stored rows through NDJSON files
   (`--dir`, default `local/transfer`) between whatever the shell's `AKAN_DATABASE_MODE` points at; a rerun
-  replaces rows, search is rebuilt after, and sessions, queued jobs and uploaded files do not move.
+  replaces rows, search is rebuilt after, and sessions, queued jobs and uploaded files do not move. Out of a deployed
+  SQLite app take `ops snapshot` and gunzip it: a copied `.db` lacks the rows still in its `-wal`.
 - **`q.raw(sql)` is the dialect's own SQL** — `json_extract("_doc", '$.f')` on SQLite, `("_doc" #>> '{f}')` on
   Postgres. An app that runs in both modes avoids it.
 
@@ -227,7 +228,7 @@ serving without a key. Everything else is behind the ops channel.
 | surface | what it does |
 |---|---|
 | `bun main.js ops snapshot [--id] [--out] [--include-solid] [--allow-plaintext] [--json]` | `VACUUM INTO` a consistent copy, `integrity_check`, sha256, gzip, age encryption, `manifest.json` |
-| `bun main.js ops restore <manifest.json> [--identity <file>] [--allow-plaintext]` | offline only: verify, stage, keep the old file as `<db>.pre-restore-<ts>` (its `-wal`/`-shm` beside it), swap |
+| `bun main.js ops restore <manifest.json> [--identity <file>] [--allow-plaintext]` | offline only: verify, stage, keep the old file as `<db>.pre-restore-<ts>`, its log folded in or beside it, swap in one rename |
 | `GET /_akan/ops/info` | the public info plus `akanVersion`, `buildId`, `serverMode`, `databaseMode`, `solo`, `startedAt`, `replicaIdx` |
 | `POST /_akan/ops/snapshot` `{ id, includeSolid?, uploadUrls: { main, solid?, manifest } }` | 202; a child process snapshots, then PUTs each file and the manifest **last** |
 | `GET /_akan/ops/snapshot/:id` | `running` → `uploading` → `done` \| `failed`; kept in memory, so a restart answers 404 |
@@ -260,11 +261,12 @@ serving without a key. Everything else is behind the ops channel.
   `multiple` copies the main file; `cluster` is refused. Paths follow the adaptors' env precedence
   (`SQLITE_DATABASE_PATH`, `AKAN_SOLID_DB_PATH`, `AKAN_SQLITE_DIR`); a solo process uses the path its adaptor
   actually opened, so a gateway deployment that moved the file in `env.server.ts` names it in the env too.
-- **`AKAN_BACKUP_RECIPIENT=age1…[,age1…]` encrypts before upload** — age v1 X25519, so `age -d -i key.txt` opens
-  it. Outside local operation a snapshot refuses to run without it, the ops channel's job included, unless
-  `--allow-plaintext` or `AKAN_BACKUP_PLAINTEXT=1` allows an unencrypted one. Restore takes `--identity` /
-  `AKAN_BACKUP_IDENTITY_FILE`, or a file an operator already decrypted with `age -d -o <name without .age>`; given
-  an identity, it refuses a manifest recording no encryption without `--allow-plaintext`.
+- **`AKAN_BACKUP_RECIPIENT=age1…[,age1…]` encrypts before upload** — age v1, by either key `age-keygen` makes
+  (`age1…`, `age1pq1…`; not both in one list), so `age -d -i key.txt` opens it. Outside local operation a snapshot
+  refuses to run without it, the ops channel's job included, unless `--allow-plaintext` or `AKAN_BACKUP_PLAINTEXT=1`
+  allows an unencrypted one. Restore takes `--identity` / `AKAN_BACKUP_IDENTITY_FILE`, or a file an operator already
+  decrypted with `age -d -o <name without .age>`; given an identity, it refuses a manifest recording no encryption
+  without `--allow-plaintext`.
 - **The host keeps the newest `AKAN_OPS_SNAPSHOT_KEEP` (default 2) snapshots** under `AKAN_OPS_SNAPSHOT_DIR`
   (default `<db dir>/snapshots/<id>/`) — the copy an edge still has while its uplink or the bucket is down. Files are
   0600 and each `<id>/` 0700; `AKAN_OPS_SNAPSHOT_FILE_MODE` (octal, e.g. `640`) sets another mode.

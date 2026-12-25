@@ -4,6 +4,7 @@ import type { PostgresLine } from "./driver/postgresLine";
 import type { PostgresPool, PostgresWork } from "./driver/postgresPool";
 import { StatementProbe } from "./statementProbe";
 import type { TransactionContext } from "./types";
+import { UniqueKeys } from "./UniqueKeys";
 
 /** Sends a statement on a session's own connection, or refuses it once that connection is over. */
 export type PostgresSend = (text: string, params?: string[]) => Promise<Record<string, unknown>[]>;
@@ -12,7 +13,6 @@ export type PostgresSend = (text: string, params?: string[]) => Promise<Record<s
 export class PostgresTransaction {
   static readonly #begin = StatementProbe.fixed("BEGIN");
   static readonly #commit = StatementProbe.fixed("COMMIT");
-  static readonly #lockRetryMs = { least: 50, most: 250 };
 
   static async run<T>(
     pool: PostgresPool,
@@ -59,7 +59,9 @@ export class PostgresTransaction {
       if (thrown.includes(error)) throw error;
       const failure = PostgresFailure.of(error, committedFrom > 0);
       if (PostgresFailure.isCut(error)) context.failure ??= failure;
-      throw failure;
+      context.closed = true;
+      //? postgres.js ends work that caught a refusal with the driver's error of it, whose `detail` quotes the value.
+      throw await UniqueKeys.told(failure);
     } finally {
       context.closed = true;
     }
@@ -78,60 +80,8 @@ export class PostgresTransaction {
     return await new Promise<never>(() => undefined);
   }
 
-  /** Runs `work` on one connection while no other process runs work under `key`. */
-  static async underLock(pool: PostgresPool, key: string, work: (send: PostgresSend) => Promise<void>) {
-    const lock = `hashtext(current_schema() || '${key.replaceAll("'", "''")}')`;
-    const holder = pool.pooled ? pool.lone() : null;
-    const { least, most } = PostgresTransaction.#lockRetryMs;
-    try {
-      //? Asked for again rather than waited for: a statement that waits keeps its snapshot, and the holder's
-      //? `CREATE INDEX CONCURRENTLY` waits for that. Postgres ends one of the two as a deadlock, or neither when a
-      //? pooled transaction holds the lock, which waits for nothing Postgres knows of.
-      for (let wait = least; ; wait = Math.min(wait * 2, most)) {
-        const held = holder
-          ? await PostgresTransaction.#besideLock(pool, holder, lock, work)
-          : await PostgresTransaction.#withLock(pool, lock, work);
-        if (held) return;
-        await Bun.sleep(wait);
-      }
-    } finally {
-      await holder?.end();
-    }
-  }
-
-  /** False, with nothing done, when another holds the lock. */
-  static async #withLock(pool: PostgresPool, lock: string, work: (send: PostgresSend) => Promise<void>) {
-    return await PostgresTransaction.#onOne(pool, async (send, isCut) => {
-      const [answer] = await send(`SELECT pg_try_advisory_lock(${lock}) AS "held"`);
-      if (!answer?.held) return false;
-      try {
-        await work(send);
-      } finally {
-        if (!isCut()) await send(`SELECT pg_advisory_unlock(${lock})`);
-      }
-      return true;
-    });
-  }
-
-  //? A pooler gives each statement any connection to Postgres, so a session's lock would stay on one nobody has. A
-  //? transaction keeps its own. Sent without parameters, as one with them keeps its snapshot until the next statement
-  //? and `CREATE INDEX CONCURRENTLY` waits for it.
-  static async #besideLock(
-    pool: PostgresPool,
-    holder: PostgresPool,
-    lock: string,
-    work: (send: PostgresSend) => Promise<void>,
-  ) {
-    return await PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
-      const [answer] = await transaction.unsafe(`SELECT pg_try_advisory_xact_lock(${lock}) AS "held"`);
-      if (!answer?.held) return false;
-      await PostgresTransaction.#onOne(pool, work);
-      return true;
-    });
-  }
-
   /** A connection that ends takes its session's locks with it and is not given back. */
-  static async #onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
+  static async onOne<T>(pool: PostgresPool, work: (send: PostgresSend, isCut: () => boolean) => Promise<T>) {
     const reserving: PostgresWork<T> = async (sql, taken, line) => {
       //? postgres.js never settles a reservation that has to open the connection when `fetch_types` is off.
       await sql.unsafe("SELECT 1");

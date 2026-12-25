@@ -46,9 +46,20 @@ export type DockerConfig = string | DockerImageConfig;
  */
 export type DockerVariantOption = Partial<DockerImageConfig> & { profile?: string };
 
-export type DockerOption = string | (Partial<DockerImageConfig> & { variants?: Record<string, DockerVariantOption> });
+export type DockerOption =
+  | string
+  | (Partial<DockerImageConfig> & {
+      /**
+       * Whose `externalLibs`, `trustedDependencies` and docker steps the image carries: every lib's of the workspace
+       * (`"all"`, the default), or only those of the libs the app uses. Nothing sees a program the app spawns, so check
+       * before `"used"` that it runs none another lib installs. It holds for the variants too, which share one
+       * `package.json`; a Dockerfile written as a string gets every lib's packages.
+       */
+      libs?: "all" | "used";
+      variants?: Record<string, DockerVariantOption>;
+    });
 
-/** Steps every app mounting the lib inherits; a lib never picks the base image or the command. */
+/** Steps the apps of the workspace inherit (`docker.libs`); a lib never picks the base image or the command. */
 export interface LibDockerConfig {
   preRuns: DockerRun[];
   installRuns: DockerRun[];

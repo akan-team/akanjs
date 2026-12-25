@@ -192,10 +192,6 @@ const renderTarget = async (workspace: Workspace, target: AgentTarget, existing:
 };
 
 export class AgentRunner extends runner("agent") {
-  async renderBlock(workspace: Workspace) {
-    return await renderManagedBlock(workspace);
-  }
-
   async install(workspace: Workspace, targets: AgentTarget[], { force = false }: { force?: boolean } = {}) {
     return await this.#apply(workspace, targets, force, null);
   }

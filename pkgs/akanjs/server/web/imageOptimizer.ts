@@ -2,7 +2,9 @@ import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import path from "node:path";
-import { Logger, TrustedProxy } from "akanjs/common";
+import { Logger, StoredFileUrl, TrustedProxy } from "akanjs/common";
+import { imageTypeOf } from "../../common/imageTypeOf";
+import { timerMs } from "../../common/timerMs";
 import { assetHeaders } from "../assetHeaders";
 import { matchesIfNoneMatch } from "../contentEncoding";
 import {
@@ -17,8 +19,10 @@ import { type PinnedFetchTarget, PinnedTarget, type ResolvedAddress } from "../p
 import { Semaphore } from "../semaphore";
 import { resolveStaticPath } from "../staticPath";
 import { isAnimatedImage } from "./animatedImage";
+import { FileMemo } from "./fileMemo";
 import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
+import { StoredFiles } from "./storedFiles";
 
 export interface ImageOptimizerOptions {
   publicDir: string;
@@ -26,6 +30,7 @@ export interface ImageOptimizerOptions {
   prodMode: boolean;
   config?: Partial<AkanImageConfig>;
   resolveHost?: (hostname: string) => Promise<{ address: string }[]>;
+  storedFiles?: StoredFiles | null;
 }
 
 interface ParsedImageRequest {
@@ -36,11 +41,15 @@ interface ParsedImageRequest {
   isRemote: boolean;
 }
 
-interface ImageSource {
-  buffer: Buffer;
+interface ImageFacts {
   contentType: string;
-  cacheControl?: string | null;
+  animated: boolean;
   upstreamTag: string;
+}
+
+interface ImageSource extends ImageFacts {
+  cacheControl?: string | null;
+  read: () => Promise<Buffer>;
 }
 
 interface OptimizedImage {
@@ -63,7 +72,6 @@ export class ImageOptimizer {
   //? In every entry's file name: an akanjs that wrote the bare bytes may share the folder and must not read these.
   static readonly #entryFormat = "v2";
   static readonly #svg = "image/svg+xml";
-  static readonly #jpeg = "image/jpeg";
   static readonly #png = "image/png";
   static readonly #webp = "image/webp";
   static readonly #gif = "image/gif";
@@ -76,17 +84,20 @@ export class ImageOptimizer {
 
   #publicDir: string;
   readonly #cache: ImageDiskCache;
+  readonly #localFacts = new FileMemo<ImageFacts>();
   #prodMode: boolean;
   #config: ResolvedAkanImageConfig;
   #semaphore: Semaphore;
   readonly #resolveHost: (hostname: string) => Promise<{ address: string }[]>;
   readonly #encodeSlots: number;
   #encoding = 0;
+  readonly #storedFiles: StoredFiles | null;
   readonly #inflight = new Map<string, Promise<OptimizedImage>>();
   #logger = new Logger("ImageOptimizer");
 
-  constructor({ publicDir, cacheDir, prodMode, config, resolveHost }: ImageOptimizerOptions) {
+  constructor({ publicDir, cacheDir, prodMode, config, resolveHost, storedFiles = null }: ImageOptimizerOptions) {
     this.#publicDir = publicDir;
+    this.#storedFiles = storedFiles;
     this.#prodMode = prodMode;
     const merged = mergeAkanImageConfig(config);
     const formats = merged.formats.filter((format) => ImageOptimizer.#isCodecAvailable(format));
@@ -107,7 +118,7 @@ export class ImageOptimizer {
           new Promise<never>((_resolve, reject) =>
             setTimeout(
               () => reject(new ImageOptimizerError(502, "DNS lookup timed out")),
-              this.#config.fetchTimeoutMs,
+              timerMs(this.#config.fetchTimeoutMs),
             ).unref(),
           ),
         ]));
@@ -130,7 +141,9 @@ export class ImageOptimizer {
     if ("error" in parsed) return ImageOptimizer.#errorResponse(parsed.error, 400);
 
     try {
-      return this.#imageResponse(req, parsed.href, await this.#loadOptimizedImage(parsed));
+      const stored = await this.#readStoredImage(req, parsed);
+      if (stored instanceof Response) return stored;
+      return this.#imageResponse(req, parsed.href, await this.#loadOptimizedImage(parsed, stored));
     } catch (error) {
       const message = error instanceof ImageOptimizerError ? error.message : "Unable to optimize image";
       const status = error instanceof ImageOptimizerError ? error.statusCode : 500;
@@ -151,12 +164,12 @@ export class ImageOptimizer {
   }
 
   // A cold srcSet requests one width several times before its cache file exists: identical requests join one run.
-  async #loadOptimizedImage(parsed: ParsedImageRequest): Promise<OptimizedImage> {
-    const key = `${parsed.href}|${parsed.width}|${parsed.quality}|${parsed.outputType}`;
+  async #loadOptimizedImage(parsed: ParsedImageRequest, stored: ImageSource | null): Promise<OptimizedImage> {
+    const key = `${parsed.href}|${parsed.width}|${parsed.quality}|${parsed.outputType}|${stored?.upstreamTag ?? ""}`;
     const joined = this.#inflight.get(key);
     if (joined) return await joined;
 
-    const pending = this.#optimizeRequest(parsed);
+    const pending = this.#optimizeRequest(parsed, stored);
     this.#inflight.set(key, pending);
     try {
       return await pending;
@@ -165,15 +178,14 @@ export class ImageOptimizer {
     }
   }
 
-  async #optimizeRequest(parsed: ParsedImageRequest): Promise<OptimizedImage> {
+  async #optimizeRequest(parsed: ParsedImageRequest, stored: ImageSource | null): Promise<OptimizedImage> {
     const usePointer = parsed.isRemote && this.#prodMode;
     if (usePointer) {
       const fresh = await this.#readRemotePointer(parsed);
       if (fresh) return fresh;
     }
-    const source = parsed.isRemote
-      ? await this.#fetchRemoteImage(parsed.href)
-      : await this.#readLocalImage(parsed.href);
+    const source =
+      stored ?? (parsed.isRemote ? await this.#fetchRemoteImage(parsed.href) : await this.#readLocalImage(parsed.href));
     const optimized = await this.#getOptimizedImage(source, parsed);
     if (usePointer) await this.#writeRemotePointer(parsed, optimized);
     return optimized;
@@ -190,15 +202,9 @@ export class ImageOptimizer {
     }
     if (!pointer.file || pointer.expireAt <= Date.now()) return null;
     const file = this.#cache.pathOf(pointer.file);
-    const buffer = await this.#cache.read(file);
-    if (!buffer) return null;
-    return {
-      buffer,
-      contentType: pointer.contentType,
-      etag: ImageOptimizer.#hashBuffer(buffer),
-      maxAge: pointer.maxAge,
-      cacheFile: file,
-    };
+    const cached = await this.#cache.read(file);
+    if (!cached) return null;
+    return { ...cached, contentType: pointer.contentType, maxAge: pointer.maxAge, cacheFile: file };
   }
 
   async #writeRemotePointer(parsed: ParsedImageRequest, optimized: OptimizedImage) {
@@ -224,7 +230,8 @@ export class ImageOptimizer {
 
   #parseRequest(req: Request): ParsedImageRequest | { error: string } {
     const reqUrl = new URL(req.url);
-    const url = reqUrl.searchParams.get("url");
+    const asked = reqUrl.searchParams.get("url");
+    const url = asked && (StoredFileUrl.pathOf(asked) ?? asked);
     const widthParam = reqUrl.searchParams.get("w");
     const qualityParam = reqUrl.searchParams.get("q");
 
@@ -286,19 +293,45 @@ export class ImageOptimizer {
     };
   }
 
+  //? Asked on every request, ahead of the cache: a file removed or closed off since is not served from it. What the
+  //? route does not answer everybody, or is too large to work on, the browser asks for itself, with its own login.
+  async #readStoredImage(req: Request, { href, isRemote }: ParsedImageRequest): Promise<ImageSource | Response | null> {
+    const { pathname } = new URL(href, "http://local.akan");
+    if (!this.#storedFiles || isRemote || !StoredFiles.holds(pathname)) return null;
+    const answer = await this.#storedFiles.read(pathname, req);
+    if (answer?.status === 404) throw new ImageOptimizerError(404, "Image not found");
+    const buffer = answer && (await ImageOptimizer.#bufferWithin(answer, this.#config.maxRemoteBytes));
+    if (!buffer)
+      return new Response(null, { status: 307, headers: { location: pathname, "cache-control": "no-store" } });
+    return {
+      ...ImageOptimizer.#factsOf(buffer, Bun.file(pathname).type, ImageOptimizer.#hashBuffer(buffer)),
+      read: async () => buffer,
+    };
+  }
+
   async #readLocalImage(href: string): Promise<ImageSource> {
     const url = new URL(href, "http://local.akan");
     const filePath = resolveStaticPath(this.#publicDir, url.pathname);
     if (!filePath) throw new ImageOptimizerError(400, '"url" parameter is not allowed');
     const file = Bun.file(filePath);
     if (!(await file.exists())) throw new ImageOptimizerError(404, "Image not found");
-    const buffer = Buffer.from(await file.arrayBuffer());
-    return {
-      buffer,
-      contentType: file.type || ImageOptimizer.#detectContentType(buffer) || "application/octet-stream",
-      // By content, not mtime: a rebuilt image ships the same file under a new mtime.
-      upstreamTag: ImageOptimizer.#hashBuffer(buffer),
-    };
+    let bytes: Promise<Buffer> | null = null;
+    const read = () => (bytes ??= file.arrayBuffer().then((data) => Buffer.from(data)));
+    // By content, not mtime: a rebuilt image ships the same file under a new mtime.
+    const facts = await this.#localFacts.of(filePath, async () => {
+      const buffer = await read();
+      return ImageOptimizer.#factsOf(
+        buffer,
+        file.type || "application/octet-stream",
+        ImageOptimizer.#hashBuffer(buffer),
+      );
+    });
+    return { ...facts, read };
+  }
+
+  static #factsOf(buffer: Buffer, declaredType: string, upstreamTag: string): ImageFacts {
+    const contentType = imageTypeOf(buffer) || declaredType;
+    return { contentType, animated: isAnimatedImage(buffer, contentType), upstreamTag };
   }
 
   async #fetchRemoteImage(href: string): Promise<ImageSource> {
@@ -309,7 +342,7 @@ export class ImageOptimizer {
       }
       const targets = PinnedTarget.perFamily(current, await this.#publicAddressesOf(current));
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), this.#config.fetchTimeoutMs);
+      const timeout = setTimeout(() => controller.abort(), timerMs(this.#config.fetchTimeoutMs));
       try {
         const res = await ImageOptimizer.#fetchFrom(targets, controller.signal);
         if (res.status >= 300 && res.status < 400) {
@@ -320,12 +353,12 @@ export class ImageOptimizer {
         }
         if (!res.ok) throw new ImageOptimizerError(502, "Remote image request failed");
         const buffer = await ImageOptimizer.#readResponseBuffer(res, this.#config.maxRemoteBytes);
+        const declaredType = res.headers.get("content-type")?.split(";")[0]?.trim() ?? "";
+        const upstreamTag = res.headers.get("etag") ?? ImageOptimizer.#hashBuffer(buffer);
         return {
-          buffer,
-          contentType:
-            res.headers.get("content-type")?.split(";")[0]?.trim() || ImageOptimizer.#detectContentType(buffer) || "",
+          ...ImageOptimizer.#factsOf(buffer, declaredType, upstreamTag),
           cacheControl: res.headers.get("cache-control"),
-          upstreamTag: res.headers.get("etag") ?? ImageOptimizer.#hashBuffer(buffer),
+          read: async () => buffer,
         };
       } finally {
         clearTimeout(timeout);
@@ -364,12 +397,15 @@ export class ImageOptimizer {
       }
     }
     if (!addresses.length || addresses.some(({ address }) => TrustedProxy.isPrivateAddress(address)))
-      throw new ImageOptimizerError(400, '"url" parameter is not allowed');
+      throw new ImageOptimizerError(
+        400,
+        '"url" parameter names a private or loopback address, which images.dangerouslyAllowLocalIP allows',
+      );
     return isLiteral ? [] : addresses;
   }
 
   async #getOptimizedImage(source: ImageSource, params: ParsedImageRequest): Promise<OptimizedImage> {
-    const inputType = ImageOptimizer.#detectContentType(source.buffer) || source.contentType;
+    const { contentType: inputType } = source;
     if (!inputType.startsWith("image/") || inputType.includes(",")) {
       throw new ImageOptimizerError(400, "The requested resource is not a valid image");
     }
@@ -382,7 +418,7 @@ export class ImageOptimizer {
       inputType === ImageOptimizer.#svg ||
       ImageOptimizer.#bypassTypes.has(inputType) ||
       !ImageOptimizer.#isCodecAvailable(inputType) ||
-      isAnimatedImage(source.buffer, inputType);
+      source.animated;
     const outputType =
       shouldBypass || !params.outputType || inputType === ImageOptimizer.#webp || inputType === ImageOptimizer.#avif
         ? inputType
@@ -396,17 +432,10 @@ export class ImageOptimizer {
       upstreamTag: source.upstreamTag,
     });
     const cached = await this.#cache.read(cachePath);
-    if (cached) {
-      return {
-        buffer: cached,
-        contentType: outputType,
-        etag: ImageOptimizer.#hashBuffer(cached),
-        maxAge,
-        cacheFile: cachePath,
-      };
-    }
+    if (cached) return { ...cached, contentType: outputType, maxAge, cacheFile: cachePath };
 
-    let buffer = source.buffer;
+    const original = await source.read();
+    let buffer = original;
     let contentType = inputType;
     let cacheable = true;
     if (shouldEncode) {
@@ -414,7 +443,7 @@ export class ImageOptimizer {
       this.#encoding += 1;
       try {
         buffer = await this.#semaphore.run(() =>
-          ImageOptimizer.#optimize(source.buffer, {
+          ImageOptimizer.#optimize(original, {
             width: params.width,
             quality: params.quality,
             contentType: outputType,
@@ -423,7 +452,7 @@ export class ImageOptimizer {
         );
         contentType = outputType;
       } catch {
-        buffer = source.buffer;
+        buffer = original;
         contentType = inputType;
         cacheable = false;
       } finally {
@@ -531,6 +560,15 @@ export class ImageOptimizer {
     }
   }
 
+  static async #bufferWithin(res: Response, maxBytes: number): Promise<Buffer | null> {
+    try {
+      return await ImageOptimizer.#readResponseBuffer(res, maxBytes);
+    } catch (error) {
+      if (error instanceof ImageOptimizerError) return null;
+      throw error;
+    }
+  }
+
   static async #readResponseBuffer(res: Response, maxBytes: number): Promise<Buffer> {
     const contentLength = Number.parseInt(res.headers.get("content-length") ?? "0", 10);
     if (contentLength > maxBytes) throw new ImageOptimizerError(413, "Remote image is too large");
@@ -546,20 +584,6 @@ export class ImageOptimizer {
       chunks.push(value);
     }
     return Buffer.concat(chunks);
-  }
-
-  static #detectContentType(buffer: Buffer): string | null {
-    if (buffer.length < 12) return null;
-    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return ImageOptimizer.#jpeg;
-    if (buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47)
-      return ImageOptimizer.#png;
-    if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46) return ImageOptimizer.#gif;
-    if (buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP")
-      return ImageOptimizer.#webp;
-    if (buffer.toString("ascii", 4, 12).includes("ftypavif")) return ImageOptimizer.#avif;
-    const prefix = buffer.toString("utf8", 0, Math.min(buffer.length, 256)).trimStart().toLowerCase();
-    if (prefix.startsWith("<svg") || prefix.startsWith("<?xml")) return ImageOptimizer.#svg;
-    return null;
   }
 
   static #getMaxAge(cacheControl: string | null | undefined): number {

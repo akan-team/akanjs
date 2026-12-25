@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Logger } from "akanjs/common";
 import { createLocalJWKSet, exportJWK, exportPKCS8, generateKeyPair, type JWK, jwtVerify, SignJWT } from "jose";
 
 import { SsoProvider } from "./ssoProvider";
@@ -13,6 +14,7 @@ const providers = {
   google: { clientID: "google-client", clientSecret: "google-secret" },
   github: { clientID: "github-client", clientSecret: "github-secret" },
   kakao: { clientID: "kakao-client" },
+  facebook: { clientID: "facebook-client", clientSecret: "facebook-secret" },
   apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY", keyFilePath: "/dev/null" },
 };
 
@@ -120,6 +122,33 @@ describe("SsoProvider", () => {
     expect((await SsoProvider.identify("github", "code", origin)).verifiedEmails).toEqual([]);
   });
 
+  test("Facebook is called at one version from the dialog to the profile, and GitHub's API at a named one", async () => {
+    const calls: { url: string; githubVersion: string | null }[] = [];
+    const queue = [
+      { access_token: "t" },
+      { email: "ann@example.com", first_name: "Ann" },
+      { access_token: "t" },
+      { id: 42, login: "ann" },
+      [],
+    ];
+    spyOn(globalThis, "fetch").mockImplementation((async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), githubVersion: new Headers(init?.headers).get("x-github-api-version") });
+      return Response.json(queue.shift());
+    }) as unknown as typeof fetch);
+    await SsoProvider.identify("facebook", "code", origin);
+    await SsoProvider.identify("github", "code", origin);
+
+    const { facebook, github } = SsoProvider.apiVersions;
+    const facebookUrls = [SsoProvider.authorizeUrl("facebook", origin, "state-1"), ...calls.map(({ url }) => url)];
+    expect(facebookUrls.slice(0, 3).map((url) => new URL(url).pathname)).toEqual([
+      `/${facebook.name}/dialog/oauth`,
+      `/${facebook.name}/oauth/access_token`,
+      `/${facebook.name}/me`,
+    ]);
+    const githubCalls = calls.filter(({ url }) => url.startsWith("https://api.github.com/"));
+    expect(githubCalls.map(({ githubVersion }) => githubVersion)).toEqual([github.name, github.name]);
+  });
+
   test("an email the provider has not verified does not sign anyone in", async () => {
     answer([{ access_token: "t" }, { email: "ann@example.com", verified_email: false, name: "Ann" }]);
     await expect(SsoProvider.identify("google", "code", origin)).rejects.toThrow(/ssoEmailNotVerified/);
@@ -137,6 +166,92 @@ describe("SsoProvider", () => {
       (async () => new Response("{}", { status: 401 })) as unknown as typeof fetch,
     );
     await expect(SsoProvider.identify("google", "code", origin)).rejects.toThrow(/ssoProviderFailed/);
+  });
+
+  describe("what the server log says of a sign-in that failed", () => {
+    const code = "4/0Af_code-of-this-sign-in";
+    const secrets = [code, encodeURIComponent(code), "google-secret", "github-secret", "the-access-token"];
+    const linesOf = async (type: "google" | "github" | "kakao" | "apple", replies: (() => Response)[]) => {
+      const warn = spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+      const queue = [...replies];
+      spyOn(globalThis, "fetch").mockImplementation(
+        (async () => queue.shift()?.() ?? new Response("{}")) as unknown as typeof fetch,
+      );
+      try {
+        const key = await SsoProvider.identify(type, code, origin).catch((error: Error) => error.message);
+        const lines = warn.mock.calls.map(([line]) => String(line));
+        for (const secret of secrets) expect(lines.join("\n")).not.toContain(secret);
+        return { key, lines };
+      } finally {
+        warn.mockRestore();
+      }
+    };
+    const json = (body: unknown, status = 200) => Response.json(body, { status });
+    const token = () => json({ access_token: "the-access-token" });
+
+    test("names the provider, the step, the status and the provider's own words", async () => {
+      const error = { error: "invalid_client", error_description: "The provided client secret is invalid." };
+      const { key, lines } = await linesOf("google", [() => json(error, 401)]);
+      expect(key).toBe("user.error.ssoProviderFailed");
+      expect(lines).toEqual([
+        "google sign-in failed: https://oauth2.googleapis.com/token answered 401 (invalid_client: The provided client secret is invalid.)",
+      ]);
+      const profile = await linesOf("google", [
+        token,
+        () => json({ error: { code: 403, message: "API is off" } }, 403),
+      ]);
+      expect(profile.lines).toEqual([
+        "google sign-in failed: https://www.googleapis.com/oauth2/v2/userinfo answered 403 (API is off)",
+      ]);
+    });
+
+    test("reads a refusal that comes with status 200, as GitHub's does", async () => {
+      const { key, lines } = await linesOf("github", [
+        () => json({ error: "bad_verification_code", error_description: "The code passed is incorrect or expired." }),
+      ]);
+      expect(key).toBe("shared.error.failedToGetAccessToken");
+      expect(lines).toEqual([
+        "github sign-in failed: https://github.com/login/oauth/access_token answered 200 (bad_verification_code: The code passed is incorrect or expired.)",
+      ]);
+    });
+
+    test("leaves out a code or a token the provider repeats, and any line break", async () => {
+      const kakao = await linesOf("kakao", [
+        () => json({ error: "invalid_grant", error_description: `code not found for\ncode=${code}` }, 400),
+      ]);
+      expect(kakao.lines).toEqual([
+        "kakao sign-in failed: https://kauth.kakao.com/oauth/token answered 400 (invalid_grant: code not found for code=***)",
+      ]);
+      const google = await linesOf("google", [
+        token,
+        () => json({ error: { message: "Malformed access token the-access-token" } }, 401),
+      ]);
+      expect(google.lines[0]).toEndWith("answered 401 (Malformed access token ***)");
+    });
+
+    test("tells a network failure, an answer that is no JSON and a missing address", async () => {
+      const refused = await linesOf("google", [
+        () => {
+          throw new Error("getaddrinfo ENOTFOUND oauth2.googleapis.com");
+        },
+      ]);
+      expect(refused).toEqual({
+        key: "user.error.ssoProviderFailed",
+        lines: [
+          "google sign-in failed: https://oauth2.googleapis.com/token did not answer (getaddrinfo ENOTFOUND oauth2.googleapis.com)",
+        ],
+      });
+      const page = await linesOf("google", [() => new Response("<html>", { status: 502 })]);
+      expect(page.lines).toEqual(["google sign-in failed: https://oauth2.googleapis.com/token answered 502"]);
+      const nameless = await linesOf("kakao", [token, () => json({ kakao_account: {} })]);
+      expect(nameless.lines).toEqual(["kakao sign-in failed: the profile holds no email address"]);
+    });
+
+    test("tells an Apple key that signs nothing", async () => {
+      const { key, lines } = await linesOf("apple", []);
+      expect(key).toBe("shared.error.ssoNotConfigured");
+      expect(lines).toEqual(["apple sign-in failed: shared.error.ssoNotConfigured"]);
+    });
   });
 
   describe("Sign in with Apple, from its token to its end", () => {
@@ -193,6 +308,30 @@ describe("SsoProvider", () => {
       expect(await SsoProvider.revokeApple("apple-refresh")).toBe(false);
       SsoProvider.configure({ google: providers.google });
       expect(await SsoProvider.revokeApple("apple-refresh")).toBe(false);
+    });
+  });
+
+  describe("provider availability", () => {
+    afterEach(() => SsoProvider.configure(providers));
+
+    test("reports only providers with complete credentials as configured", () => {
+      SsoProvider.configure({
+        google: { clientID: "google-id", clientSecret: "" },
+        apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY" },
+      });
+      expect(SsoProvider.isConfigured("google")).toBe(false);
+      expect(SsoProvider.isConfigured("apple")).toBe(false);
+      expect(SsoProvider.configuredTypes()).toEqual([]);
+      expect(() => SsoProvider.assertConfigured("google")).toThrow(/ssoNotConfigured/);
+      expect(() => SsoProvider.assertConfigured("apple")).toThrow(/ssoNotConfigured/);
+
+      SsoProvider.configure({
+        google: { clientID: "google-id", clientSecret: "google-secret" },
+        apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY", privateKey: "pem" },
+      });
+      expect(SsoProvider.isConfigured("google")).toBe(true);
+      expect(SsoProvider.isConfigured("apple")).toBe(true);
+      expect(SsoProvider.configuredTypes()).toEqual(["google", "apple"]);
     });
   });
 });

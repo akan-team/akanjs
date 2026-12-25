@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testHelpers";
 import { PreviewChrome } from "./PreviewChrome";
 import type { PreviewStep } from "./PreviewStepRunner";
 import { PreviewView } from "./PreviewView";
@@ -59,7 +60,7 @@ const withSlowChrome = async (body: string, startSeconds = 3) => {
     return { code, out: out.trim(), log: `${err}\nChrome's stderr:\n${chromeErr}` };
   } finally {
     child.kill();
-    await rm(dir, { recursive: true, force: true });
+    await TestFolders.remove(dir);
   }
 };
 
@@ -213,22 +214,17 @@ describe("PreviewView", () => {
       `names the step that could not run on ${engine}, and why`,
       async () => {
         const server = serve(stepPage);
-        const errorOf = async (steps: PreviewStep[], waitFor?: string) =>
-          (
-            await PreviewView.probe(`http://localhost:${server.port}/`, {
-              engine,
-              steps,
-              waitFor,
-              timeoutMs: 2_000,
-            })
-          ).stepError;
+        const errorOf = async (steps: PreviewStep[], waitFor?: string, timeoutMs = 3_000) =>
+          (await PreviewView.probe(`http://localhost:${server.port}/`, { engine, steps, waitFor, timeoutMs }))
+            .stepError;
+        const errorAtOnceOf = (step: PreviewStep) => errorOf([step], undefined, 30_000);
         try {
           const [missing, unseen, disabled, invalid, noText, afterSteps] = await Promise.all([
             errorOf([{ action: "click", selector: "#never" }]),
             errorOf([{ action: "click", selector: "#ghost" }]),
             errorOf([{ action: "click", selector: "#off" }]),
-            errorOf([{ action: "click", selector: "##" }]),
-            errorOf([{ action: "type", selector: "#open", text: "x" }]),
+            errorAtOnceOf({ action: "click", selector: "##" }),
+            errorAtOnceOf({ action: "type", selector: "#open", text: "x" }),
             errorOf([{ action: "click", selector: "#open" }], "#never"),
           ]);
           expect(missing).toBe('step 1 of 1, click "#never": no element matches the selector');

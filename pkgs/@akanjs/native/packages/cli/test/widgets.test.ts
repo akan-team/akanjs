@@ -143,12 +143,15 @@ describe("widget extension inputs", () => {
       displayName: "W Dev",
       version: "1.2.0",
       build: "7",
+      languages: { CFBundleDevelopmentRegion: "ko", CFBundleLocalizations: ["ko", "en"] },
       minimumOs: "18.4",
       device: true,
       buildEnvironment: { DTSDKName: "iphoneos26.5" },
       widgets: { kinds },
     });
     expect(plist).toMatchObject({
+      CFBundleDevelopmentRegion: "ko",
+      CFBundleLocalizations: ["ko", "en"],
       CFBundleIdentifier: "com.akanjs.w.debug.widgets",
       CFBundleExecutable: "AkanNativeWidgets",
       CFBundlePackageType: "XPC!",

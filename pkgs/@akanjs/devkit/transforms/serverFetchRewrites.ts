@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
+import { createScanner, ts } from "../util/typescript";
 import { readModuleSource } from "./moduleSource";
 import { hasMacroImport, loaderFor } from "./moduleSyntax";
 import { SignalDescriptors } from "./signalDescriptors";
@@ -147,7 +147,7 @@ export class ServerFetchRewrites {
 
   //? The scanner, not the parser: parsing recurses per nesting level and overflows the stack on a deep `{` run.
   static #tokenize(source: string): Token[] {
-    const scanner = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, source);
+    const scanner = createScanner(true, source);
     const tokens: Token[] = [];
     for (let kind = scanner.scan(); kind !== ts.SyntaxKind.EndOfFileToken; kind = scanner.scan()) {
       const text =

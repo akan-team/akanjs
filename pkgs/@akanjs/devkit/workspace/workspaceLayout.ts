@@ -68,6 +68,9 @@ export const libRootAllowedDirs = new Set([
 export const rootAllowedFiles = { app: appRootAllowedFiles, lib: libRootAllowedFiles } as const;
 export const rootAllowedDirs = { app: appRootAllowedDirs, lib: libRootAllowedDirs } as const;
 
+//? `local/` is gitignored scratch: a test's temporary workspace there has a package.json of its own.
+export const unsearchedDirs: readonly string[] = ["node_modules", "dist", "public", "webkit", "local"];
+
 //? `option.ts` is the one file there a person writes: sync scaffolds nothing over it.
 export const libFacetRootAllowedFiles = new Set<string>([...generatedLibFacetFiles, "option.ts"]);
 

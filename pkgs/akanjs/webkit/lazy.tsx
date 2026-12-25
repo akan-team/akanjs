@@ -45,7 +45,7 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
 
   if (!ssrFalse) {
     if (!option?.suspense) {
-      const Bare = forwardRef<unknown, LazyProps>((props, ref) => <LazyInner {...props} ref={ref as never} />);
+      const Bare = forwardRef<unknown, LazyProps>((props, ref) => <LazyInner {...props} ref={ref} />);
       Bare.displayName = "LazyWrapper";
       return piece(Bare, code.preload);
     }
@@ -72,7 +72,7 @@ export const lazy = <Loaded,>(loader: () => Promise<Loaded>, option?: LazyOption
       return <>{renderFallback()}</>;
     return (
       <React.Suspense fallback={renderFallback()}>
-        <LazyInner {...props} ref={ref as never} />
+        <LazyInner {...props} ref={ref} />
       </React.Suspense>
     );
   });

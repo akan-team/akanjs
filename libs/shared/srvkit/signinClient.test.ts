@@ -14,8 +14,25 @@ describe("SigninClient", () => {
     expect(SigninClient.networkOf("2001:db8:85a3:8d3:1319:8a2e:370:7348")).toBe("2001:db8:85a3::/48");
     expect(SigninClient.networkOf("2001:DB8::1")).toBe("2001:db8:0::/48");
     expect(SigninClient.networkOf("fe80::1%en0")).toBe("fe80:0:0::/48");
+    expect(SigninClient.networkOf("203.0.113.0/24")).toBe("203.0.113.0/24");
+    expect(SigninClient.networkOf("2001:db8:85a3::/48")).toBe("2001:db8:85a3::/48");
     expect(SigninClient.networkOf(null)).toBeUndefined();
     expect(SigninClient.networkOf("unknown")).toBeUndefined();
+  });
+
+  test("extracts device metadata from headers and ip, and merges overrides without dropping network or ua", () => {
+    expect(SigninClient.deviceOf(new Headers({ "user-agent": chromeOnWindows }), "203.0.113.42")).toEqual({
+      kind: "browser",
+      userAgent: chromeOnWindows,
+      network: "203.0.113.0/24",
+    });
+    expect(
+      SigninClient.merge({ kind: "browser", userAgent: chromeOnWindows, network: "203.0.113.0/24" }, { kind: "cli" }),
+    ).toEqual({
+      kind: "cli",
+      userAgent: chromeOnWindows,
+      network: "203.0.113.0/24",
+    });
   });
 
   test("remembers the device beside the account object it was resolved with, a native shell by its origin", () => {

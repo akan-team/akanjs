@@ -283,26 +283,32 @@ fn remove_delivered(app: &App, ids: &[String]) -> Result<String, String> {
   Ok("null".into())
 }
 
-/// Local calendar days: UTC → local wall-clock time, plus the days, back to UTC (the time zone's
-/// offset for the new date), so 09:00 stays 09:00 across DST.
-fn add_days(ms: f64, days: i64) -> f64 {
+type Convert = unsafe fn(&SYSTEMTIME, &mut SYSTEMTIME) -> windows::core::Result<()>;
+
+/// `ms` (epoch) through a conversion between UTC and the local time of the zone Windows is in now, both ways of which
+/// take a SYSTEMTIME. As it is when Windows refuses it.
+fn converted(ms: f64, convert: Convert) -> f64 {
   // FILETIME: 100 ns units since 1601; the Unix epoch is this far in.
   const EPOCH: i64 = 116_444_736_000_000_000;
-  let to_ft = |t: i64| FILETIME { dwLowDateTime: t as u32, dwHighDateTime: (t >> 32) as u32 };
-  let from_ft = |f: FILETIME| ((f.dwHighDateTime as i64) << 32) | f.dwLowDateTime as i64;
-  let local = || -> Option<f64> {
-    let (mut utc, mut local, mut ft) = (SYSTEMTIME::default(), SYSTEMTIME::default(), FILETIME::default());
+  let read = || -> windows::core::Result<f64> {
+    let (mut from, mut to, mut ft) = (SYSTEMTIME::default(), SYSTEMTIME::default(), FILETIME::default());
+    let ticks = ms.round() as i64 * 10_000 + EPOCH;
     unsafe {
-      FileTimeToSystemTime(&to_ft((ms * 10_000.0) as i64 + EPOCH), &mut utc).ok()?;
-      SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).ok()?;
-      SystemTimeToFileTime(&local, &mut ft).ok()?;
-      FileTimeToSystemTime(&to_ft(from_ft(ft) + days * 864_000_000_000), &mut local).ok()?;
-      TzSpecificLocalTimeToSystemTime(None, &local, &mut utc).ok()?;
-      SystemTimeToFileTime(&utc, &mut ft).ok()?;
+      FileTimeToSystemTime(&FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 }, &mut from)?;
+      convert(&from, &mut to)?;
+      SystemTimeToFileTime(&to, &mut ft)?;
     }
-    Some((from_ft(ft) - EPOCH) as f64 / 10_000.0)
+    Ok(((((ft.dwHighDateTime as i64) << 32) | ft.dwLowDateTime as i64) - EPOCH) as f64 / 10_000.0)
   };
-  local().unwrap_or(ms + days as f64 * 86_400_000.0)
+  read().unwrap_or(ms)
+}
+
+fn clock_of(ms: f64) -> f64 {
+  converted(ms, |utc, local| unsafe { SystemTimeToTzSpecificLocalTime(None, utc, local) })
+}
+
+fn at_clock(clock: f64) -> f64 {
+  converted(clock, |local, utc| unsafe { TzSpecificLocalTimeToSystemTime(None, local, utc) })
 }
 
 fn run(op: &str, cmd: &json::V, resources: Option<&Path>) -> Result<String, String> {
@@ -327,7 +333,7 @@ pub fn async_op(id: u64, json_text: &str, app_dir: &Path) -> bool {
   }
   let Ok(cmd) = json::parse(json_text) else { return false };
   let Some(op) = cmd.get("op").and_then(|v| v.as_str()).filter(|op| op.starts_with("notify.")).map(str::to_string) else { return false };
-  schedule::start(schedule::Host { show, add_days });
+  schedule::start(schedule::Host { show, zone: schedule::Zone { clock_of, at_clock } });
   let resources = app_dir.parent().map(Path::to_path_buf);
   std::thread::spawn(move || crate::reply(id, run(&op, &cmd, resources.as_deref())));
   true

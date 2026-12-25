@@ -25,7 +25,7 @@ export class FilterParts {
       return query.kind === "all" ? query.queries.flatMap((part) => FilterParts.of(part)) : [{ query }];
     return Object.entries(query).flatMap(([path, value]): Conjunct[] => {
       const nodes = isDocumentQueryNode(value) ? [value] : operatorShorthandOf(value);
-      if (!nodes) return [{ path, node: { kind: "op", op: "eq", value }, query: { [path]: value } as DocumentQuery }];
+      if (!nodes) return [{ path, node: { kind: "op", op: "eq", value }, query: { [path]: value } }];
       return nodes.map((node) => ({ ...(node.kind === "op" && { path, node }), query: { [path]: node } }));
     });
   }

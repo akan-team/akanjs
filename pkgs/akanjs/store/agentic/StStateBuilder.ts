@@ -69,7 +69,7 @@ export class StStateBuilder<T extends AgentFieldType> {
   }
 
   static #writable(name: string, type: AgentFieldType): StStateDeclaration["set"] {
-    const scalar = type as unknown as ParamFieldType;
+    const scalar = type as ParamFieldType;
     try {
       return { schema: StToolBuilder.schemaOf(scalar), type: scalar };
     } catch (error) {

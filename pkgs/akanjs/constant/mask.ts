@@ -1,4 +1,5 @@
 import { type Cls, FIELD_META, getNonArrayModel, type PrimitiveAgentFace, PrimitiveRegistry } from "akanjs/base";
+import { isRecord } from "akanjs/common";
 import type { FieldObject } from "./fieldInfo";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 
@@ -23,15 +24,14 @@ export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>
  * class, so a spread or JSON copy masks the same; unlike `resolveReturn` it loads no relation.
  */
 export const mask = (model: MaskModel, value: unknown): unknown => {
-  if (value === null || value === undefined || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item: unknown) => mask(model, item));
+  if (!isRecord(value)) return value;
   const plan = FieldPlan.find(model);
   if (!plan) return value;
-  const source = value as Record<string, unknown>;
   const masked: Record<string, unknown> = {};
   for (const entry of plan.entries) {
-    if (entry.kind === "masked" || entry.visual || !(entry.key in source)) continue;
-    masked[entry.key] = maskField(entry, source[entry.key]);
+    if (entry.kind === "masked" || entry.visual || !(entry.key in value)) continue;
+    masked[entry.key] = maskField(entry, value[entry.key]);
   }
   return masked;
 };
@@ -67,16 +67,15 @@ const maskMapValues = (of: unknown, value: unknown): unknown => {
  * name (`id`) must survive. `for...in` because Date fields are enumerable prototype accessors.
  */
 export const stripSecrets = (model: MaskModel, value: unknown): unknown => {
-  if (value === null || value === undefined || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item: unknown) => stripSecrets(model, item));
+  if (!isRecord(value)) return value;
   const plan = FieldPlan.find(model);
   if (!plan) return value;
-  const source = value as Record<string, unknown>;
   const stripped: Record<string, unknown> = {};
-  for (const key in source) {
+  for (const key in value) {
     const entry = plan.entryOf(key);
     if (entry?.kind === "masked") continue;
-    stripped[key] = entry?.isClass ? stripSecrets(entry.field.modelRef, source[key]) : source[key];
+    stripped[key] = entry?.isClass ? stripSecrets(entry.field.modelRef, value[key]) : value[key];
   }
   return stripped;
 };

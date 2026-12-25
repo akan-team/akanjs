@@ -28,11 +28,15 @@ visible without anyone remembering it.**
 
 ```ts
 requestPhoneCodeForSignin: mutation(Boolean, { guards: [Every], mcp: false }),
-inTodo: init({ guards: [SignedIn], mcp: false }),           // the slice's list and insight together
-export class FileSlice extends slice(srv.file, {
-  guards: { root: Admin, get: SignedIn, cru: SignedIn },
-  mcp: { cru: false },                                       // reads yes, generated writes no
-}) {}
+inTodo: init({ guards: [SignedIn], mcp: false }), // the slice's list and insight together
+```
+
+```ts
+export class FileSlice extends slice(
+  srv.file,
+  { guards: { root: Admin, get: SignedIn, cru: SignedIn }, mcp: { cru: false } }, // reads yes, generated writes no
+  () => ({}),
+) {}
 ```
 
 - **It is curation, not authorization.** HTTP serves the endpoint exactly as before and the guards are still the
@@ -257,7 +261,8 @@ export default page()
   many connections it opens; a credential-less caller is the address the proxy recorded, and callers with none share
   one bucket. Defaults are 120 calls a minute and 8 in flight, counted per process (N replicas grant N budgets); past
   either the answer is HTTP 429 with JSON-RPC `-32010` and a `Retry-After`, and an unknown tool name is counted like
-  any other call. `option.setMcp({ rateLimit: { calls, windowMs, concurrent } })`, `rateLimit: false` to turn it off;
+  any other call. A client that hangs up gives its place back at once. Its handler runs on, and until it ends, five
+  minutes at most, counts against four times `concurrent`, the most one caller may have running. `option.setMcp({ rateLimit: { calls, windowMs, concurrent } })`, `rateLimit: false` to turn it off;
   `AKAN_MCP_RATE_LIMIT=<calls>` or `<calls>/<seconds>` (`off` disables) and `AKAN_MCP_CONCURRENT`. The boot log says
   which is in force, and warns when it is off.
 - **A `resources/read` uri that does not decode** — a stray `%` — is `Unknown resource`, not a server failure.
@@ -287,8 +292,9 @@ export default page()
   method answers `404` to a modern client but `200` to a legacy one, whose era spends `404` on "your session is
   gone". **While an `.app()` may show as a view only the legacy pair is spoken**: `server/discover` answers
   `-32601` and `initialize` settles on `2025-11-25`, because claude.ai renders a view only for a server it reached
-  through `initialize`. An app that renders no view, or whose RSC worker lists no `.app()`, speaks all three.
-  `modern: true` / `AKAN_MCP_MODERN=true` offers `2026-07-28` anyway; `false` withholds it everywhere.
+  through `initialize`. **So is it under `search`**, whose growing listing `2026-07-28` forbids. Any other app, or one
+  whose RSC worker lists no `.app()`, speaks all three. `modern: true` / `AKAN_MCP_MODERN=true` offers `2026-07-28`
+  anyway; `false` withholds it everywhere.
 - **A modern-era request mirrors `MCP-Protocol-Version` and `Mcp-Method` into headers** (plus `Mcp-Name` when the
   body names one), and one that leaves a mirror out is refused just like one that contradicts the body: a gateway
   rule keyed on a header never fires for the request that omitted it. Legacy requests are not checked. Capabilities

@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import type { RuntimeUseProblem, RuntimeUseReason } from "./runtimeUse";
 
@@ -60,9 +60,9 @@ export const returnsOf = (body: ts.Block) => {
   const visit = (node: ts.Node) => {
     if (ts.isFunctionLike(node)) return;
     if (ts.isReturnStatement(node) && node.expression) returned.push(node.expression);
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(body, visit);
+  forEachChild(body, visit);
   return returned;
 };
 
@@ -71,9 +71,9 @@ export const ownArguments = (body: ts.Node) => {
   const visit = (node: ts.Node) => {
     if (found || (ts.isFunctionLike(node) && !ts.isArrowFunction(node))) return;
     if (ts.isIdentifier(node) && node.text === "arguments" && RuntimeLexicalScope.isReference(node)) found = node;
-    ts.forEachChild(node, visit);
+    forEachChild(node, visit);
   };
-  ts.forEachChild(body, visit);
+  forEachChild(body, visit);
   return found as ts.Identifier | null;
 };
 

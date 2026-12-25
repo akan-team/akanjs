@@ -1,4 +1,6 @@
-import { RestRequestError } from "./restRequestError";
+import { AbortSignals } from "./abortSignals";
+import { OutsideRefusal } from "./outsideRefusal";
+import { isJsonContentType } from "./requestOrigin";
 import { trimTrailingSlashes } from "./trimSlashes";
 
 export interface RestClientOptions {
@@ -46,31 +48,35 @@ export class RestClient {
     data?: unknown,
     options: RestRequestOptions = {},
   ): Promise<Returns> {
-    const { body, headers } = this.#makeBody(data);
+    const { headers, ...body } = this.#makeBody(data);
+    const address = this.#makeUrl(url);
     const timeout = options.timeout ?? this.timeout;
-    const response = await fetch(this.#makeUrl(url), {
-      ...options,
-      method,
-      body,
-      headers: this.#makeHeaders(headers, options.headers),
-      signal: timeout ? AbortSignal.timeout(timeout) : undefined,
-    });
-
-    if (!response.ok) {
-      throw new RestRequestError("requestFailed", await response.text(), { statusCode: response.status });
+    const { signal, dispose } = AbortSignals.join([options.signal, timeout ? AbortSignal.timeout(timeout) : undefined]);
+    try {
+      const response = await fetch(address, {
+        ...options,
+        method,
+        ...body,
+        headers: this.#makeHeaders(headers, options.headers),
+        signal,
+      });
+      if (!response.ok) throw await RestClient.#refusalOf(method, address, response);
+      return await RestClient.#answerOf<Returns>(response);
+    } finally {
+      dispose();
     }
+  }
 
-    if (response.status === 204) {
-      return undefined as Returns;
-    }
-
-    const contentType = response.headers.get("content-type") ?? "";
-    if (contentType.includes("application/json")) {
-      return (await response.json()) as Returns;
-    }
-
+  static async #answerOf<Returns>(response: Response): Promise<Returns> {
     const text = await response.text();
-    return (text.length > 0 ? text : undefined) as Returns;
+    if (!text) return undefined as Returns;
+    return (isJsonContentType(response.headers.get("content-type")) ? JSON.parse(text) : text) as Returns;
+  }
+
+  static async #refusalOf(method: string, address: string, response: Response) {
+    //? In a browser an address may be relative, and a stand-in for `fetch` may leave the answer without one.
+    const { host } = new URL(address, response.url || "http://localhost");
+    return OutsideRefusal.of({ method, host, status: response.status, body: await response.text() });
   }
 
   #makeUrl(url: string) {
@@ -88,16 +94,19 @@ export class RestClient {
     return headers;
   }
 
-  #makeBody(data: unknown): { body?: BodyInit; headers?: HeadersInit } {
+  #makeBody(data: unknown): { body?: BodyInit; headers?: HeadersInit; duplex?: "half" } {
     if (data === undefined) return {};
+    //? Browsers refuse a stream as a body without `duplex`.
+    if (data instanceof ReadableStream) return { body: data, duplex: "half" };
     if (
       typeof data === "string" ||
       data instanceof FormData ||
       data instanceof URLSearchParams ||
       data instanceof Blob ||
-      data instanceof ArrayBuffer
+      data instanceof ArrayBuffer ||
+      ArrayBuffer.isView(data)
     )
-      return { body: data };
+      return { body: data as BodyInit };
     return {
       body: JSON.stringify(data),
       headers: { "Content-Type": "application/json" },

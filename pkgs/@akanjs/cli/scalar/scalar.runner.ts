@@ -1,4 +1,5 @@
 import { runner, type Sys } from "@akanjs/devkit/command";
+import { languagesOfNewDictionary } from "@akanjs/devkit/workflow";
 import { pluralizeName } from "../pluralizeName";
 
 export class ScalarRunner extends runner("scalar") {
@@ -7,7 +8,7 @@ export class ScalarRunner extends runner("scalar") {
       basePath: "./lib/__scalar",
       template: "__scalar",
       dict: { model: scalarName, models: pluralizeName(scalarName), sysName: sys.name },
-      overwrite: false,
+      options: { languages: await languagesOfNewDictionary(sys) },
     });
     const read = async (suffix: string) => {
       const filename = `${scalarName}.${suffix}`;

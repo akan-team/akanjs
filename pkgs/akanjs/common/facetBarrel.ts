@@ -21,6 +21,9 @@ export const compareExportNames = (a: string, b: string) => {
   return a.length - b.length;
 };
 
+//? `export * from "./<folder>"` takes the folder's index, so `dirs` below are the folders that hold one.
+export const isFacetFolderIndex = (file: string) => /^index\.[jt]sx?$/.test(file);
+
 export const facetBarrelNamesOf = (facet: string, files: string[], dirs: string[]) => {
   const nameCasePattern = facet === "ui" ? pascalCasePattern : camelCasePattern;
   return [

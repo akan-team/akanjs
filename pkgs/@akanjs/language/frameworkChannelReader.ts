@@ -1,6 +1,5 @@
 import type { AkanGraphLocation, FrameworkChannel, FrameworkMessage, FrameworkSite } from "akanjs/common";
-import type * as TS from "typescript";
-import type { Ts } from "./ast";
+import { forEachChild, type TS, type Ts } from "./typescript";
 
 export interface FrameworkChannelSpec {
   file: string;
@@ -281,7 +280,7 @@ export class FrameworkChannelReader {
     const visit = (node: TS.Node) => {
       if (ts.isTypeReferenceNode(node))
         names.add(ts.isIdentifier(node.typeName) ? node.typeName.text : node.typeName.right.text);
-      if (!ts.isTypeLiteralNode(node)) ts.forEachChild(node, visit);
+      if (!ts.isTypeLiteralNode(node)) forEachChild(ts, node, visit);
     };
     if (type) visit(type);
     return names;
@@ -292,7 +291,7 @@ export class FrameworkChannelReader {
     const literals = new Set<string>();
     const visit = (node: TS.Node) => {
       if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) literals.add(node.literal.text);
-      ts.forEachChild(node, visit);
+      forEachChild(ts, node, visit);
     };
     if (type) visit(type);
     return literals;
@@ -336,7 +335,7 @@ export class FrameworkChannelReader {
           comparisons.set(key, chain);
         }
       }
-      ts.forEachChild(node, visit);
+      forEachChild(ts, node, visit);
     };
     visit(source);
     for (const { object, fn, index } of templates)

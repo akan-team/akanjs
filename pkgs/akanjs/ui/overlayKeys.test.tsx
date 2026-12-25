@@ -10,6 +10,7 @@ let Dialog: typeof import("./Dialog").Dialog;
 let Field: typeof import("./Field").Field;
 let Input: typeof import("./Input").Input;
 let BottomSheet: typeof import("./BottomSheet").BottomSheet;
+let Sider: typeof import("./Layout/Sider").Sider;
 
 beforeAll(async () => {
   setTestEnv("overlaykeystest");
@@ -22,6 +23,7 @@ beforeAll(async () => {
   ({ Field } = await import("./Field"));
   ({ Input } = await import("./Input"));
   ({ BottomSheet } = await import("./BottomSheet"));
+  ({ Sider } = await import("./Layout/Sider"));
 });
 
 const frames = async () => {
@@ -161,6 +163,27 @@ describe("a dialog with a keyboard", () => {
     });
   });
 
+  test("a Tab that picks an input method's candidate is left to it", async () => {
+    await shown(
+      <Modal open title="Edit">
+        <input aria-label="Name" />
+      </Modal>,
+      async () => {
+        const field = byRole("textbox", "Name");
+        const isTaken = (isComposing: boolean) => {
+          const event = new KeyboardEvent("keydown", { key: "Tab", isComposing, bubbles: true, cancelable: true });
+          act(() => {
+            field.focus();
+            field.dispatchEvent(event);
+          });
+          return event.defaultPrevented;
+        };
+        expect(isTaken(true)).toBe(false);
+        expect(isTaken(false)).toBe(true);
+      },
+    );
+  });
+
   test("opened out of a field, it is no part of the field: what it holds keeps its own name", async () => {
     await shown(
       <Field label="owner">
@@ -212,5 +235,40 @@ describe("a dialog with a keyboard", () => {
       expect(allByRole("dialog")).toHaveLength(0);
       expect(document.activeElement).toBe(opener);
     });
+  });
+
+  test("a sheet opens with a key from a trigger of plain text, and closes with one from a bare icon", async () => {
+    await shown(
+      <BottomSheet type="full" trigger={<span>Filter</span>} close={<i>x</i>} aria-label="Filter">
+        body
+      </BottomSheet>,
+      async () => {
+        const trigger = byRole("button", "Filter");
+        expect(trigger.classList.contains("contents")).toBe(false);
+        await press(trigger, "Enter");
+        const sheet = byRole("dialog", "Filter");
+        await press(byRole("button", "base.close", sheet), " ");
+        expect(allByRole("dialog")).toHaveLength(0);
+      },
+    );
+  });
+
+  test("an open drawer is a named dialog that keeps Tab inside", async () => {
+    await shown(
+      <>
+        <Sider>
+          <button type="button">Orders</button>
+        </Sider>
+        <button type="button">Under the drawer</button>
+      </>,
+      async () => {
+        await press(byRole("button", "base.openMenu"), "Enter");
+        const drawer = byRole("dialog", "base.menu");
+        await press(byRole("button", "Orders"), "Tab");
+        expect(document.activeElement).toBe(byRole("button", "base.closeMenu", drawer));
+        await press(document.activeElement, "Escape");
+        expect(allByRole("dialog")).toHaveLength(0);
+      },
+    );
   });
 });

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { chmod, mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
+import { TestFolders } from "../test/testHelpers";
 import { type ChangeBatch, HmrWatcher } from "./hmrWatcher";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
@@ -52,7 +53,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   for (const watcher of started) watcher.stop();
-  await rm(parent, { recursive: true, force: true });
+  await TestFolders.remove(parent);
 });
 
 describe("HmrWatcher", () => {
@@ -133,7 +134,9 @@ describe("HmrWatcher", () => {
       await mkdir(artifactDir, { recursive: true });
       for (let i = 0; i < 60; i++) await writeFile(path.join(artifactDir, `chunk-${i}.js`), "x".repeat(8192));
       await writeFile(path.join(artifactDir, "pages.js"), "y".repeat(4 * 1024 * 1024));
-      await writeFile(source, "export const x = 999;\n");
+      //? In one step: a slow disk can show a file emptied and then written as two saves.
+      await writeFile(path.join(artifactDir, "a.ts"), "export const x = 999;\n");
+      await rename(path.join(artifactDir, "a.ts"), source);
       await sleep(SETTLE_MS);
 
       expect([...seen()]).toContain(source);
@@ -259,24 +262,6 @@ describe("HmrWatcher", () => {
     TEST_TIMEOUT_MS,
   );
 
-  test.concurrent(
-    "stops reporting after stop()",
-    async () => {
-      const root = await makeRoot();
-      const source = await seed(root, "lib/a.ts");
-      const { watcher, batches } = await watch(root);
-
-      watcher.stop();
-      //? FSEvents on a busy machine delivers the seed's creation after the stream is up, as a batch of its own.
-      const reportedBeforeStop = batches.length;
-      await writeFile(source, "export const x = 5;\n");
-      await sleep(SETTLE_MS);
-
-      expect(batches).toHaveLength(reportedBeforeStop);
-    },
-    TEST_TIMEOUT_MS,
-  );
-
   test.concurrent.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
     "warns at startup when part of the tree cannot be read",
     async () => {
@@ -298,6 +283,26 @@ describe("HmrWatcher", () => {
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain("will not rebuild");
       expect(warnings[0]).toContain("EACCES");
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  //? Alone and last: a `fs.watch` that closes makes Bun restart the one FSEvents stream of the process, and what the
+  //? other tests save in that moment reaches no watcher.
+  test(
+    "stops reporting after stop()",
+    async () => {
+      const root = await makeRoot();
+      const source = await seed(root, "lib/a.ts");
+      const { watcher, batches } = await watch(root);
+
+      watcher.stop();
+      //? FSEvents on a busy machine delivers the seed's creation after the stream is up, as a batch of its own.
+      const reportedBeforeStop = batches.length;
+      await writeFile(source, "export const x = 5;\n");
+      await sleep(SETTLE_MS);
+
+      expect(batches).toHaveLength(reportedBeforeStop);
     },
     TEST_TIMEOUT_MS,
   );

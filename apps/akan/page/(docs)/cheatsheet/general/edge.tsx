@@ -584,6 +584,26 @@ await fetch.startJob(jobId, { origin: edgeOrigin });`}
               ]}
               rows={errorRows}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>isUnreachable(error)</code> from <code>akanjs/common</code> is true for a call that failed on
+                    its way, not by an answer. <code>new LineReturn(run)</code> tries again for you: after{" "}
+                    <code>owe()</code> it calls <code>run</code> with a growing wait, and at once when a browser's line
+                    is back. <code>settle()</code> ends it.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>akanjs/common</code>의 <code>isUnreachable(error)</code>는 응답이 아니라 가는 길에 실패한
+                    호출이면 true입니다. 다시 시도하는 일은 <code>new LineReturn(run)</code>에 맡길 수 있습니다.{" "}
+                    <code>owe()</code>를 부르면 점점 긴 간격으로, 브라우저의 연결이 돌아오면 바로 <code>run</code>을
+                    부르고, <code>settle()</code>로 끝냅니다.
+                  </span>
+                ),
+              })}
+            </div>
             <Docs.Alert type="error">
               {l.trans({
                 en: (

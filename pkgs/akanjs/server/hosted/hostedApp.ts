@@ -100,7 +100,7 @@ export class HostedApp {
         filePath: path.join(runtimeDir, `akan-hosted-${this.#mountId}.wake`),
         start: async (lingerMs) => (await this.enter(lingerMs)).release,
         ask: async () => await this.#wakeTimeNow(),
-        retryInMs: () => Math.max(this.#retryAt - Date.now(), HostedApp.minRetryMs),
+        retryInMs: () => Math.max(this.#retryAt - performance.now(), HostedApp.minRetryMs),
       },
       logger,
     );
@@ -136,8 +136,8 @@ export class HostedApp {
     }
   }
 
-  leaving() {
-    this.#child?.send({ type: "leaving" } satisfies AkanIpcMessage);
+  leaving(killAfterMs: number) {
+    this.#child?.send({ type: "leaving", killAt: Date.now() + killAfterMs } satisfies AkanIpcMessage);
   }
 
   async stop(killAfterMs?: number) {
@@ -145,15 +145,17 @@ export class HostedApp {
     this.#wake.close();
     //? A start in progress would hold the stop for as long as the app takes to listen.
     if (this.#booting) ChildProcess.forceKill(this.#booting);
-    const since = Date.now();
+    const since = performance.now();
     await this.#starting?.catch(() => undefined);
     const child = this.#child;
     //? Asked on the way down, so the host that starts next knows when this app has work without having run it. An
     //? app the same signal is already stopping answers nothing or "no work", so what it said while running stands.
     const known = this.#wake.at ?? this.#wake.known;
-    const said = child ? (await this.#idleStateOf(child))?.wakeAt : undefined;
+    //? An app too busy to answer needs what is left for its own stop.
+    const askMs = Math.min(HostedApp.pongWaitMs, (killAfterMs ?? Number.POSITIVE_INFINITY) / 4);
+    const said = child ? (await this.#idleStateOf(child, askMs))?.wakeAt : undefined;
     const wakeAt = said === undefined ? known : said;
-    await this.#halt(killAfterMs === undefined ? undefined : Math.max(killAfterMs - (Date.now() - since), 0));
+    await this.#halt(killAfterMs === undefined ? undefined : Math.max(killAfterMs - (performance.now() - since), 0));
     this.#wake.set(wakeAt);
     await this.#wake.saved;
   }
@@ -182,9 +184,9 @@ export class HostedApp {
         if (released) return;
         released = true;
         this.#open -= 1;
-        this.#idleDueAt = Math.max(this.#idleDueAt, Date.now() + idleAfterMs);
+        this.#idleDueAt = Math.max(this.#idleDueAt, performance.now() + idleAfterMs);
         if (this.#open) return;
-        this.#armIdle(this.#idleDueAt - Date.now());
+        this.#armIdle(this.#idleDueAt - performance.now());
         this.#wake.refreshSoon();
       },
     };
@@ -231,12 +233,12 @@ export class HostedApp {
     this.#wake.rested(wakeAt);
   }
 
-  async #idleStateOf(child: Child): Promise<IdleState | null> {
+  async #idleStateOf(child: Child, waitMs = HostedApp.pongWaitMs): Promise<IdleState | null> {
     const nonce = Bun.randomUUIDv7();
     const answered = new Promise<IdleState | null>((resolve) => {
       this.#pongs.set(nonce, resolve);
     });
-    const timer = setTimeout(() => this.#pongs.get(nonce)?.(null), HostedApp.pongWaitMs);
+    const timer = setTimeout(() => this.#pongs.get(nonce)?.(null), waitMs);
     try {
       child.send({ type: "health.ping", nonce, sentAt: Date.now(), idle: true } satisfies AkanIpcMessage);
       return await answered;
@@ -249,7 +251,7 @@ export class HostedApp {
   }
 
   async #start() {
-    const wait = this.#retryAt - Date.now();
+    const wait = this.#retryAt - performance.now();
     if (wait > 0)
       throw new HostedAppError(
         "hostedAppStartFailed",
@@ -282,7 +284,7 @@ export class HostedApp {
     } catch (error) {
       if (child) ChildProcess.forceKill(child);
       if (!this.#closed) {
-        this.#retryAt = Date.now() + this.#retry.next();
+        this.#retryAt = performance.now() + this.#retry.next();
         //? Security: the caller gets a fixed sentence, as the reason names folders and sockets of this machine.
         this.#logger.error(error instanceof Error ? error.message : String(error));
       }
@@ -369,16 +371,17 @@ export class HostedApp {
   #halt(killAfterMs?: number): Promise<void> {
     const child = this.#child;
     if (this.#stopping) {
-      //? An idle stop under way waits longer than a stopping host has left.
+      //? An idle stop under way waits longer than a stopping host has left, which `leaving` has told the app.
       if (child && killAfterMs !== undefined) ChildProcess.killAfter(child, killAfterMs);
       return this.#stopping;
     }
     if (!child) return Promise.resolve();
     this.#socketPath = null;
     this.#disarmIdle();
+    const waitMs = killAfterMs ?? GatewayConfig.childShutdownWaitMs();
     const stopping = ChildProcess.stop(child, {
-      ask: () => child.send({ type: "shutdown" } satisfies AkanIpcMessage),
-      killAfterMs: killAfterMs ?? GatewayConfig.childShutdownWaitMs(),
+      ask: () => child.send({ type: "shutdown", killAt: Date.now() + waitMs } satisfies AkanIpcMessage),
+      killAfterMs: waitMs,
     }).finally(() => {
       if (this.#stopping === stopping) this.#stopping = null;
     });

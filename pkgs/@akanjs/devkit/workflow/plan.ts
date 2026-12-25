@@ -7,7 +7,9 @@ import { InteractionScaffold } from "./interactionScaffold";
 import { KeyRename } from "./keyRename";
 import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import { MutationScaffold } from "./mutationScaffold";
-import { identifierPattern, sysNamePattern } from "./plainName";
+import { NewName } from "./newName";
+import { identifierPattern, keyNameProblem, sysNamePattern } from "./plainName";
+import { ScaffoldTarget } from "./scaffoldTarget";
 import { resolveWorkflowSys } from "./stepRun";
 import type {
   WorkflowDiagnostic,
@@ -30,13 +32,8 @@ const nameInputPatterns: Record<string, RegExp> = {
   app: sysNamePattern,
   module: identifierPattern,
   scalar: identifierPattern,
-  field: identifierPattern,
-  slice: identifierPattern,
-  query: identifierPattern,
-  to: identifierPattern,
-  mutation: identifierPattern,
-  interaction: identifierPattern,
 };
+const keyNameInputs = new Set(["field", "slice", "query", "to", "mutation", "interaction"]);
 
 const parseStringList = (value: unknown) => {
   if (Array.isArray(value)) {
@@ -398,6 +395,16 @@ export const createWorkflowPlan = (spec: WorkflowSpec, rawInputs: Record<string,
       });
       continue;
     }
+    const keyProblem = keyNameInputs.has(name) && typeof value === "string" ? keyNameProblem(value) : null;
+    if (keyProblem) {
+      diagnostics.push({
+        severity: "error",
+        code: "workflow-input-invalid",
+        input: name,
+        message: `Workflow ${spec.name} input "${name}" ${keyProblem}.`,
+      });
+      continue;
+    }
     if (inputSpec.allowedValues && typeof value === "string" && !inputSpec.allowedValues.includes(value)) {
       diagnostics.push({
         severity: "error",
@@ -573,6 +580,14 @@ export const workflowTargetDiagnostics = async (
         message: `No app or library named ${app}. Apps: ${apps.join(", ") || "none"}. Libraries: ${libs.join(", ") || "none"}.`,
       },
     ];
+  }
+  const created = spec.name === "create-module" ? "module" : spec.name === "create-scalar" ? "scalar" : null;
+  const newName = created && planString(inputs, created);
+  if (created && newName) {
+    const invalid = NewName.moduleProblem(created, newName, await NewName.takenIn(sys, created, newName));
+    if (invalid) return [{ severity: "error", code: "workflow-input-invalid", input: created, message: invalid }];
+    const exists = await ScaffoldTarget.moduleProblem(sys, created, newName);
+    return exists ? [{ severity: "error", code: "workflow-scaffold-exists", input: created, message: exists }] : [];
   }
   const module = planString(inputs, "module");
   const moduleSpec: WorkflowInputSpec | undefined = spec.inputs.module;

@@ -9,6 +9,7 @@ import { followTabAccount } from "../client/cookie";
 import { quietAnswered } from "../common/answeredFailure";
 import { EarlyReadsSlot } from "../fetch/client/earlyReads";
 import { CsrDictionary } from "./CsrDictionary";
+import { CsrPageErrors } from "./CsrPageErrors";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { CsrStack } from "./CsrStack";
 import { NativeSplash } from "./nativeSplash";
@@ -16,12 +17,6 @@ import { RenderFailure } from "./RenderFailure";
 import { RenderLayer } from "./RenderLayer";
 import { useCsrValues } from "./useCsrValues";
 import { WebkitError } from "./webkitError";
-
-declare global {
-  interface Window {
-    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string; allowedServerOrigins?: string[] };
-  }
-}
 
 //* Set by the devkit's NativeApp.startPath.
 const deviceLangParam = "akanMobileLang";
@@ -49,6 +44,7 @@ export const bootCsr = async (context: CsrRouteContext, { dictionaries, bootRead
 
 const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootCsrOptions) => {
   quietAnswered();
+  CsrPageErrors.listen();
   const i18n = parseAkanI18nEnv();
   window.document.body.style.overflow = "hidden";
   initializeMobileTargetFromSearch();
@@ -102,6 +98,7 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
     const lang = location.params.lang;
     //? In render, not an effect: the pages below format their dates as they draw, before any effect runs.
     if (lang && dayjs.locale() !== lang) dayjs.locale(lang);
+    CsrPageErrors.routeId = location.pathRoute.path;
     //? A layout effect, so a page's own effect that reads it already sees the page's locale.
     useLayoutEffect(() => {
       if (lang) document.documentElement.lang = lang;
@@ -141,7 +138,12 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
     setTimeout(() => root.render(<RenderFailure error={error} onRetry={() => root.render(<RouterProvider />)} />), 0);
     NativeSplash.hide();
   };
-  const root = ReactDOM.createRoot(el, { onUncaughtError });
+  //? It drops React's own log, so `akan start` keeps that one, which names the component.
+  const isBuilt = process.env.AKAN_BUNDLE_COMMAND === "build";
+  const root = ReactDOM.createRoot(el, {
+    onUncaughtError,
+    ...(isBuilt ? { onCaughtError: CsrPageErrors.caught } : {}),
+  });
   root.render(<RouterProvider />);
 };
 

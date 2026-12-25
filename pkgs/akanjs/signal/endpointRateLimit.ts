@@ -1,5 +1,6 @@
 import { addressBlockOf, Logger } from "akanjs/common";
 import { CacheAdaptorRole, type RateCounter, RateLimiter } from "akanjs/service";
+import { carriedClientIps } from "./carriedClientIps";
 import type { EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
 import type { SignalContext } from "./signalContext";
@@ -8,7 +9,10 @@ export interface RateLimitBudget {
   calls: number;
   /** 60_000 when unset. */
   windowMs?: number;
-  /** `ip` (default) counts the caller's address, an IPv6 one by its /64; `account` counts `accountKey(account)`, else the address. */
+  /**
+   * `ip` (default) counts the caller's address, an IPv6 one by its /64, and an in-process agent call that names none
+   * by `accountKey(account)`; `account` counts `accountKey(account)`, else the address.
+   */
   by?: "ip" | "account";
 }
 
@@ -201,7 +205,11 @@ export class EndpointRateLimit {
   }
 
   static #accountOf(context: SignalContext) {
-    const key = EndpointRateLimit.#accountKey(context.get("account"));
+    return EndpointRateLimit.#keyOf(context.get("account"));
+  }
+
+  static #keyOf(account: unknown) {
+    const key = EndpointRateLimit.#accountKey(account);
     return typeof key === "string" && key ? `account:${key}` : null;
   }
 
@@ -209,6 +217,16 @@ export class EndpointRateLimit {
   static #ipOf(context: SignalContext) {
     const address = EndpointRateLimit.#addressOf(context);
     if (address) return address;
+    const agent = context.transport === "http" ? carriedClientIps.get(context.getHttpContext().req)?.agent : undefined;
+    if (agent) {
+      const account = EndpointRateLimit.#keyOf(agent.account);
+      if (account) return account;
+      EndpointRateLimit.#warnOnce(
+        "unknown-agent",
+        `An in-process agent call (first on "${context.key}") named no \`ip\`, and its account has no key to count it by, so every such call shares one rate limit budget.`,
+      );
+      return "ip:unknown";
+    }
     EndpointRateLimit.#warnOnce(
       "unknown-ip",
       `Rate limit cannot resolve the caller's address (first on "${context.key}"), so every such caller shares one budget. Check that the proxy in front records X-Real-IP or X-Forwarded-For and is trusted (AKAN_TRUSTED_PROXIES).`,

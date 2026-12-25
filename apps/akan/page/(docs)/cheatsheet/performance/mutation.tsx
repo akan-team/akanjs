@@ -376,8 +376,8 @@ export default page()
       {
         part: `{ key: "daily-visits" }`,
         result: l.trans({
-          en: "Plain values in the filter are copied in. Conditions such as `q.oneOf()` are not.",
-          ko: "필터에 값으로 쓴 조건은 새 행에 그대로 들어갑니다. `q.oneOf()` 같은 조건은 빠집니다.",
+          en: "Values the filter compares with are copied in, also by `q.eq()`. Conditions such as `q.oneOf()` are not.",
+          ko: "필터가 같은지 비교한 값은 `q.eq()`로 쓴 것도 새 행에 들어갑니다. `q.oneOf()` 같은 조건은 빠집니다.",
         }),
       },
       {

@@ -1,5 +1,6 @@
 import type { AppInfo, LibInfo } from "akanjs";
 import { FmtForm } from "../fmtForm";
+import { ownImportOf } from "../ownImport";
 
 interface Dict {
   Model: string;
@@ -8,9 +9,10 @@ interface Dict {
   clientPath: string;
 }
 export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: Dict) {
+  const { own, specifier } = ownImportOf(dict.Model, ["Model"]);
   return {
     filename: "_index.tsx",
-    content: `${FmtForm.importFrom([dict.Model, "fetch", "usePage"], dict.clientPath)}
+    content: `${FmtForm.importFrom([specifier, "fetch", "usePage"], dict.clientPath)}
 import { page } from "akanjs/client";
 import { buttonRecipe, Model } from "akanjs/ui";
 
@@ -32,10 +34,10 @@ ${FmtForm.wrap("          ", '<div className="text-lg font-bold md:text-4xl">', 
             slice={fetch.slice.${dict.model}InPublic}
             renderTitle="id"
           >
-            <${dict.Model}.Template.General />
+            <${own}.Template.General />
           </Model.New>
         </div>
-        <${dict.Model}.Zone.Card
+        <${own}.Zone.Card
           className="mt-2 grid w-full animate-fadeIn grid-cols-1 justify-center gap-4 md:grid-cols-2 xl:grid-cols-3"
           init={${dict.model}InitInPublic}
         />

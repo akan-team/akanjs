@@ -123,7 +123,7 @@ interface ToolProps {
 export function Tool({ className, surface, tool, onRun }: ToolProps) {
   const [args, setArgs] = useState("{}");
   const [error, setError] = useState("");
-  const properties = (tool.parameters as { properties?: unknown } | undefined)?.properties ?? {};
+  const properties = tool.parameters?.properties ?? {};
   const run = async () => {
     setError("");
     try {

@@ -8,8 +8,8 @@ import {
   type AkanGraphNode,
   AkanIndex,
 } from "@akanjs/language";
-import ts from "typescript";
 import type { Workspace } from "../command";
+import { ts } from "../util/typescript";
 import { GitRevision } from "./gitRevision";
 
 export interface GraphScope {

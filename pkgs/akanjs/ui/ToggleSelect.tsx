@@ -158,9 +158,7 @@ const DefaultMulti = ({
                 isSelected
                   ? (value.filter((i) => i !== option.value) as string[])
                   : ([...value, option.value].sort(
-                      (a, b) =>
-                        options.findIndex((o) => o.value === a) -
-                        items.findIndex((o) => (o as { label: string; value: string }).value === b),
+                      (a, b) => options.findIndex((o) => o.value === a) - options.findIndex((o) => o.value === b),
                     ) as string[]),
               );
             }}

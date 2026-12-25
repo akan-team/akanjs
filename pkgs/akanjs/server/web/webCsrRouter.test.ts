@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import { HttpPeer } from "../../signal/httpPeer";
+import { TestFolders } from "../../test/testFolders";
 import { ROUTE_SEED_INDEX_JSON } from "../artifact";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { defaultAkanImageConfig } from "../imageConfig";
@@ -74,7 +75,7 @@ describe("WebCsrRouter", () => {
 
   afterAll(async () => {
     await server?.stop(true);
-    await rm(root, { recursive: true, force: true });
+    await TestFolders.remove(root);
   });
 
   test("answers every page path with the built document, under a nonce of the response", async () => {
@@ -182,6 +183,13 @@ describe("WebCsrRouter", () => {
     expect((await get("/en/user/jane.doe", { "sec-fetch-dest": "script" })).status).toBe(404);
     for (const probe of ["/missing.js", "/.env", "/wp-login.php", "/en/user/a/b.png"])
       expect([probe, (await get(probe)).status]).toEqual([probe, 404]);
+  });
+
+  test("answers an address whose escapes are no text as any other no route matches", async () => {
+    for (const address of ["/en/user/%E0%A4%A", "/en/user/%", "/%E0%A4%A"])
+      expect([address, (await get(address, { "sec-fetch-dest": "document" })).status]).toEqual([address, 200]);
+    expect((await get("/en/user/%E0%A4%A.png")).status).toBe(404);
+    expect((await get("/_akan/csr/%E0%A4%A.js")).status).toBe(404);
   });
 
   test("tells the locale proxy that every page here is a CSR page", async () => {

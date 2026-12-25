@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import { DatabaseUnavailableError } from "../../../databaseUnavailableError";
 import { DocumentStoreError } from "../../../documentStoreError";
+import type { DuplicateKey } from "../types";
 
 //* Ours, for a Postgres that answers nothing: no connection can be made, and those open are as good as cut.
 const silent = "postgresSilent";
@@ -44,6 +45,14 @@ export class PostgresFailure {
   static readonly #unwritable = new Set(["53100", "58030", "25006"]);
   //* lock_not_available: a `lock_timeout` the connection URL sets.
   static readonly #lockTimeout = "55P03";
+
+  //* deadlock_detected.
+  static readonly #deadlock = "40P01";
+  //* query_canceled.
+  static readonly #canceled = "57014";
+
+  //* unique_violation. Security: its `detail` quotes the value.
+  static readonly #duplicate = "23505";
 
   //* character_not_in_repertoire and untranslatable_character: a NUL bound as text, or written `\u0000` in jsonb.
   static readonly #unstorableText = new Set(["22021", "22P05"]);
@@ -89,6 +98,15 @@ export class PostgresFailure {
     return new DatabaseUnavailableError("databaseUnwritable", text, { cause, seconds: 5 });
   }
 
+  /** Postgres ended the statement as one of several that waited for each other. */
+  static isDeadlock(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#deadlock;
+  }
+
+  static isCanceled(error: unknown) {
+    return PostgresFailure.#codeOf(error) === PostgresFailure.#canceled;
+  }
+
   /** It came from Postgres, not from the way there. */
   static isAnswer(error: unknown) {
     return (error as { name?: unknown } | null)?.name === "PostgresError";
@@ -123,6 +141,14 @@ export class PostgresFailure {
         cause: error,
       });
     return error;
+  }
+
+  /** What a unique index or the primary key refused, or `null` for any other error. */
+  static duplicateOf(error: unknown): DuplicateKey | null {
+    if (PostgresFailure.#codeOf(error) !== PostgresFailure.#duplicate) return null;
+    const { table_name: table, constraint_name: index } = error as { table_name?: string; constraint_name?: string };
+    //* The constraint a `PRIMARY KEY` column makes, however much of the table's name was cut.
+    return index?.endsWith("_pkey") ? { table, columns: ["id"] } : { table, index };
   }
 
   static #codeOf(error: unknown) {

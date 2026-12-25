@@ -1,6 +1,7 @@
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { getEnv } from "../../base/baseEnv";
+import { decodeRouteParam } from "../../common/routeConvention";
 import { Ed25519Key } from "../ed25519Key";
 import { MachineToken } from "../machine/machineToken";
 import { SelfExec } from "../selfExec";
@@ -157,7 +158,7 @@ export class OpsRoute {
     if (route === "migrate" && req.method === "POST") return await this.#startMigrate(req, verdict.claims);
     const [kind, jobId, ...extra] = route.split("/");
     if ((kind === "snapshot" || kind === "migrate") && jobId && !extra.length && req.method === "GET") {
-      const id = decodeURIComponent(jobId);
+      const id = decodeRouteParam(jobId) ?? jobId;
       const job = kind === "snapshot" ? this.#jobs.get(id) : this.#migrateJobs.get(id);
       if (job) return OpsRoute.#json(job, 200);
       return OpsRoute.#json({ error: kind === "snapshot" ? "unknown snapshot" : "unknown migrate job" }, 404);
@@ -210,7 +211,7 @@ export class OpsRoute {
   }
 
   #admit() {
-    const now = Date.now();
+    const now = performance.now();
     this.#window = this.#window.filter((at) => now - at < 60_000);
     if (this.#window.length >= this.#rateLimit) return false;
     this.#window.push(now);
@@ -218,7 +219,7 @@ export class OpsRoute {
   }
 
   #noteRefusal(pathname: string, reason: string) {
-    const now = Date.now();
+    const now = performance.now();
     if (now - this.#refusalWindowAt >= 60_000) {
       this.#refusalWindowAt = now;
       this.#refusalCount = 0;

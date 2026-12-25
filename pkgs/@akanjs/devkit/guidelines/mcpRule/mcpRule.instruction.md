@@ -26,11 +26,15 @@ visible without anyone remembering it.**
 
 ```ts
 requestPhoneCodeForSignin: mutation(Boolean, { guards: [Every], mcp: false }),
-inTodo: init({ guards: [SignedIn], mcp: false }),           // the slice's list and insight together
-export class FileSlice extends slice(srv.file, {
-  guards: { root: Admin, get: SignedIn, cru: SignedIn },
-  mcp: { cru: false },                                       // reads yes, generated writes no
-}) {}
+inTodo: init({ guards: [SignedIn], mcp: false }), // the slice's list and insight together
+```
+
+```ts
+export class FileSlice extends slice(
+  srv.file,
+  { guards: { root: Admin, get: SignedIn, cru: SignedIn }, mcp: { cru: false } }, // reads yes, generated writes no
+  () => ({}),
+) {}
 ```
 
 - **It is curation, not authorization.** HTTP serves the endpoint exactly as before and the guards are still the
@@ -255,7 +259,8 @@ export default page()
   many connections it opens; a credential-less caller is the address the proxy recorded, and callers with none share
   one bucket. Defaults are 120 calls a minute and 8 in flight, counted per process (N replicas grant N budgets); past
   either the answer is HTTP 429 with JSON-RPC `-32010` and a `Retry-After`, and an unknown tool name is counted like
-  any other call. `option.setMcp({ rateLimit: { calls, windowMs, concurrent } })`, `rateLimit: false` to turn it off;
+  any other call. A client that hangs up gives its place back at once. Its handler runs on, and until it ends, five
+  minutes at most, counts against four times `concurrent`, the most one caller may have running. `option.setMcp({ rateLimit: { calls, windowMs, concurrent } })`, `rateLimit: false` to turn it off;
   `AKAN_MCP_RATE_LIMIT=<calls>` or `<calls>/<seconds>` (`off` disables) and `AKAN_MCP_CONCURRENT`. The boot log says
   which is in force, and warns when it is off.
 - **A `resources/read` uri that does not decode** — a stray `%` — is `Unknown resource`, not a server failure.
@@ -285,8 +290,9 @@ export default page()
   method answers `404` to a modern client but `200` to a legacy one, whose era spends `404` on "your session is
   gone". **While an `.app()` may show as a view only the legacy pair is spoken**: `server/discover` answers
   `-32601` and `initialize` settles on `2025-11-25`, because claude.ai renders a view only for a server it reached
-  through `initialize`. An app that renders no view, or whose RSC worker lists no `.app()`, speaks all three.
-  `modern: true` / `AKAN_MCP_MODERN=true` offers `2026-07-28` anyway; `false` withholds it everywhere.
+  through `initialize`. **So is it under `search`**, whose growing listing `2026-07-28` forbids. Any other app, or one
+  whose RSC worker lists no `.app()`, speaks all three. `modern: true` / `AKAN_MCP_MODERN=true` offers `2026-07-28`
+  anyway; `false` withholds it everywhere.
 - **A modern-era request mirrors `MCP-Protocol-Version` and `Mcp-Method` into headers** (plus `Mcp-Name` when the
   body names one), and one that leaves a mirror out is refused just like one that contradicts the body: a gateway
   rule keyed on a header never fires for the request that omitted it. Legacy requests are not checked. Capabilities
@@ -349,7 +355,7 @@ delegates to lives in `akanjs/server` (`OAuthAuthorize`, `OAuthToken`, `OAuthReg
   server parks the request and redirects to the consent page (via `signinPath?redirect=` when anonymous) → the user
   allows → `redirect_uri?code&state&iss` → the client posts the code and its PKCE verifier to `/oauth/token` → an
   access token (1h, `aud` = the MCP resource, `iss`, `client_id`, `sub`, and the account's `self`/`me`) plus a
-  rotating refresh token (30d; reuse revokes the family). The token is the app's own access JWT, so
+  rotating refresh token (30d; reuse revokes the family), unless the client's `grant_types` leave `refresh_token` out. The token is the app's own access JWT, so
   `AccountMiddleware` and every guard read it exactly as a browser session; nothing is scoped.
 - **Invariants:** an authorization request lives ten minutes, binds to the first signed-in account that opens it,
   and is decided once; a code lives sixty seconds and is consumed on first exchange even if that exchange fails; a
@@ -357,19 +363,20 @@ delegates to lives in `akanjs/server` (`OAuthAuthorize`, `OAuthToken`, `OAuthReg
   bound to the client it was issued to. A `client_id` that is an HTTPS URL with a path is fetched as a metadata
   document: the name is judged first (no address literal, no reserved suffix, no port), then resolved, and refused
   when any address is private, loopback, link-local, CGNAT or multicast; the fetch then connects to the address that was
-  checked, or by name through `HTTPS_PROXY`, which has to refuse private addresses itself.
+  checked, or by name through `HTTPS_PROXY`, which has to refuse private addresses itself. While the document cannot be
+  read, grants that exist go on with the copy last read, for 30 days, and a new sign-in is answered 503.
 - **Per-app configuration** goes in `env.server.*` under `oauth`: `consentPath` and `signinPath` (with the basePath
   when the app has one — `/office/oauth/consent`), `clients` (pre-registered, with an optional `clientSecret`),
-  `dynamicRegistration` (on by default: Claude Code and claude.ai register themselves), `allowedRedirectSchemes`
+  `dynamicRegistration` (on by default, for clients without a metadata document), `allowedRedirectSchemes`
   (`["cursor"]` by default, for Cursor's desktop callback), `accessTokenSeconds` (3600, also how long a revoked
   access token can outlive its grant), `clientIdMetadata: { enabled, refusePrivateAddresses }` (both on; `enabled:
-  false` turns Client ID Metadata Documents off and the metadata stops advertising them — Claude Code then registers
+  false` turns Client ID Metadata Documents off and the metadata stops advertising them — Claude then registers
   dynamically instead), `issuer` and `resource` (only when a tunnel or an edge makes the derived origin wrong, since
   an MCP client compares the issuer byte for byte), `enabled: false` to take the server and the `/mcp` credential
   requirement away together. The signin page must honour `?redirect=` to return the user to the consent page.
-- **Clients:** Claude Code — `claude mcp add --transport http <name> <origin>/mcp` and nothing else; it registers,
-  opens the browser to `http://localhost:<port>/callback`, refreshes on 401. claude.ai — a custom connector by URL
-  (needs public HTTPS; DCR or the Advanced-settings client id/secret; callback
+- **Clients:** Claude Code — `claude mcp add --transport http <name> <origin>/mcp` and nothing else; it names its
+  metadata document, opens the browser to `http://localhost:<port>/callback`, refreshes on 401. claude.ai — a custom connector by URL
+  (needs public HTTPS; its metadata document, or the client id/secret entered with the connector; callback
   `https://claude.ai/api/mcp/auth_callback`). Cursor — the URL alone (DCR with a `cursor://` redirect), or a
   pre-registered client in `mcp.json` `auth` with `http://localhost:8787/callback` /
   `https://www.cursor.com/agents/mcp/oauth/callback` registered. A first-party browser token no longer opens `/mcp`
@@ -395,6 +402,8 @@ call what, since guards, `Person` and the rate limit apply as at the root.
   asks before each write; `readTool` runs a published query at once and refuses a mutation (`notReadOnly`).
   `keywords` adds words a tool is found by — the users' language, Korean included. The found set lives in the app's
   cache for 24 hours per credential (per address without `auth.verify`), and in the process when there is no cache.
+  With `modern: true` a client of `2026-07-28` keeps the listing it was first given: put every write it needs in
+  `listed` or on a shelf.
 
 ## Page Prompts — `page().prompt()`
 **A prompt is a screen.** There is no `prompt()` on `endpoint()`: the page file declares it —
@@ -563,7 +572,7 @@ schedule. A page's `page().app()` tools are left out: `/mcp` `tools/list` shows 
   resolved, never client input, and resolve a stored one again before reusing it: a revoked session is not noticed.
   Its `machine` field is removed, since only a verified machine token may set one.
 - **`headers` are forwarded without `authorization`, `cookie` and `origin`**; `ip` is what `getClientIp()` and an
-  ip-scoped `rateLimit` read, unknown by default.
+  ip-scoped `rateLimit` read. Without it that limit counts the call by its account.
 
 ## A Server Agent Loop — `agentService.loop`
 
@@ -660,30 +669,41 @@ at every event.
   was given with, and one whose name the page lends taints. Trailing calls nothing answered go to `approve` again before any model call, and the taint is rebuilt from
   the `tainted` marks on stored messages and by re-applying `untrusted`, which sees a result whole during the run
   and clipped on a resume; with no `untrusted` every stored tool result taints, a refusal included, as a resume
-  cannot tell one from a result. Store every message whole, marks, `listed`, `lent` and `providerContent` (Anthropic's signed
+  cannot tell one from a result. Store every message whole, marks, `listed`, `lent` and `providerContent` (the model's
   thinking, replayed verbatim) included, and the `context: true` user messages: the run stores its `context` once,
   where it was first sent, and again only when it changes. Such a message is the app's data, not the member's words. `compacted` says the first `replaced`
   messages are now `summary`; its `tainted` marker stands in for the results it replaced, and a summary with no
   marker counts as tainted. A batch's results reach `onMessage` one tool message a call, as each call finishes, so a
   resume runs only the calls that had not finished, even after a crash mid-batch. It cannot tell a call that was
   running when the run died from one that never started: both go to `approve` again and run again, so a write that
-  must not land twice needs an idempotent endpoint or an `approve` that defers it. A stored result of that batch
+  must not land twice needs an idempotent endpoint, an `approve` that defers it, or a `claim`. An answer that was
+  stopped or broke off is stored with what had arrived and `cut: true`: the next ask sends it with a note, and a run
+  repeated with nothing said after it asks for that answer again. A stored result of that batch
   which `untrusted` marks taints them too: a resume judges on everything stored, where an uninterrupted run judges a
   batch before any of it runs.
-- **Metering.** Each model call, compactions included, is its own turn for the request policy, the quota and the
-  usage hook. It gets a fresh `id`, `loop { id, round }`, a copy of the request's `meta` — server-set, so it may key
-  billing — empty headers and no ip. The relay's default size caps skip loop rounds, except in a run that lists
-  `clientTools` or names `remotes`: its turns carry `loop.client` or `loop.remote`, and one past
-  `AgentRelayPolicy.defaultLimits` ends the run with `agent.error.requestRefused`. A refused quota ends the run as
-  `"quota"`.
+- **Resuming once.** The loop knows of no other run, so two resumes from the same messages, a double click on an
+  approval, both run the call. Pass `claim(call, { tool })`, awaited right before a call runs, where only `true` runs
+  it: insert a row per conversation and call id under a unique index and answer whether this run wrote it. The other
+  run runs nothing and ends `awaiting` with `claimed: true`. A run that died after its claim left a row and no result:
+  once the row is old, have `approve` answer `{ deny }`. An `answer` is not claimed; take it once in your own
+  endpoint.
+- **Metering.** Each model call, compactions included, is its own turn for the request policy, the quota and the usage
+  hook. It gets a fresh `id`, `loop { id, round }`, a copy of the request's `meta` — server-set, so it may key billing
+  — and the request's `ip` and `headers`, empty unless given. A provider that sends no token counts is metered at an
+  estimate, `estimated: true` on the report and the `usage` event. The relay's default size caps skip loop rounds,
+  except in a run that lists `clientTools` or names `remotes`: its turns carry `loop.client` or `loop.remote`, and one
+  past `AgentRelayPolicy.defaultLimits` ends the run with `agent.error.requestRefused`. A refused quota ends the run
+  as `"quota"`; a quota hook with no answer in 30 seconds, as the error `base.error.gatewayTimeout`.
 - **Limits.** `maxRounds` (12), `budget { tokens, toolCalls, wallMs }` (`"budget"`), `signal` (`"aborted"`) and a
-  provider cut (`"length"`). A limit that is not a valid number is an `error` before any model call. `wallMs` and
-  `signal` also end a run waiting on a tool or on `approve`. `callAs` cannot cancel a call, so the run stops waiting
-  and answers it with an error saying it may still finish; a resume does not run it again, and the endpoint runs on
-  with its outcome unreported. There is no preamble unless `preamble` gives one; with no `instructions` either, a
-  short neutral prompt stands in, as each adaptor's own fallback is about a screen. `compact { at, keep }` summarizes
-  the head, and a tool result is capped at 20,000 characters as the browser caps it. Its calls carry no ip, so an
-  ip-scoped `rateLimit` counts them under one unknown address.
+  provider cut (`"length"`). A model that wrote neither text nor a call ends the run as `"end"` with `noAnswer: true`
+  on `done`: tell the person (`l("base.agentNoAnswer")`); a new message of theirs goes on. A limit that is not a valid
+  number is an `error` before any model call. `wallMs` and `signal` also end a run waiting for its turn, on a tool or
+  on a hook; `onMessage` alone is always waited for. `callAs` cannot cancel a call, so the run stops waiting and
+  answers it with an error saying it may still finish; a resume does not run it again, and the endpoint runs on with
+  its outcome unreported. There is no preamble unless `preamble` gives one; with no `instructions` either, a short
+  neutral prompt stands in, as each adaptor's own fallback is about a screen. `compact { at, keep }` summarizes the
+  head, and a tool result is capped at 20,000 characters as the browser caps it. Without `ip`, an ip-scoped
+  `rateLimit` counts its calls by the account.
 - **A refusal for length.** With `compact` set, a round whose call fails as `agent.error.contextOverflow` compacts
   regardless of `at` and asks once more, as one round; a second refusal, or nothing to cut, ends the run with the
   error. An adaptor with its own size cap throws that error with `{ limit, requested }` in its own unit, bytes
@@ -691,8 +711,8 @@ at every event.
 
 ## Calling Another Server — `remotes`
 
-The other direction: an agent running here calls another server's `/mcp` as the signed-in user. The other server needs
-no change; any akan app is one already, and so is any MCP server that speaks OAuth 2.1 with dynamic registration.
+The other direction: an agent running here calls another server's `/mcp` as the signed-in user. Any akan app is such a
+server already, and so is any MCP server that speaks OAuth 2.1 with dynamic registration.
 
 ```ts
 // lib/option.ts — off by default, since it lets a signed-in user make this server call an address they name
@@ -738,13 +758,14 @@ for await (const event of this.agentService.loop({ account, allow, messages, rem
   at most 120 tools from one remote, a description to 1,000 characters and a parameter schema to 8,000, and stops
   listing at 120,000 characters in all; the open's result counts the tools left out as `omitted`. Pass `allow` in
   the remote's entry to choose which tools those are. A run keeps at most four remotes open, as each listing rides
-  every later round: the open of a fifth is answered with an error and that server is not contacted. Of a call's
-  result the run keeps `result`, `error`, `code`, `changes` and `attachments`, each bounded as the parts of an
-  `answer` are, and nothing else the remote sent; the run's rounds meet the relay's size caps (see Metering).
+  every later round: the open of a fifth is answered with an error and that server is not contacted. The run's rounds
+  meet the relay's size caps (see Metering).
+- **A call's answer.** The run keeps `result`, `error`, `code`, `changes` and `attachments`, bounded as an `answer`'s
+  are. `result` is the remote's `structuredContent`, as `{ text, structuredContent }` when its text says something else;
+  an app's is its text. A write not answered in two minutes (`remote.callTimeoutMs`) says that it may have been made.
 - **Addresses.** `url` is the server's address or its MCP endpoint; a bare origin means `/mcp`. Every request goes
   through `RemoteFetch`: https only, no private address, no redirect, the checked address pinned. A local run
-  (`operationMode: "local"`) reaches loopback over http, so two dev servers can connect; `remote.allowUrl` narrows
-  the addresses an app accepts.
+  (`operationMode: "local"`) reaches loopback over http; `remote.allowUrl` narrows the addresses an app accepts.
 - **A screen in the result.** When the called tool is a `page().app()`, the `toolResult` event carries `view`
   (`{ remote, tool, args, href?, static?, resourceUri? }`) beside the result, without an `href` or `resourceUri`
   longer than 2,048 characters. It never reaches the model or `onMessage`; store it yourself and draw `<Remote.Zone.Screen url tool={view.tool} args={view.args} href={view.href}
@@ -753,11 +774,10 @@ for await (const event of this.agentService.loop({ account, allow, messages, rem
   app, draw `<Remote.Zone.View url tool args uri={view.resourceUri} href />`: it frames that server's view (its
   client bundle) with scripts on but no origin, under a policy that lets it load only from that server and connect
   nowhere, and relays the view's own calls to that one server through `McpAppHost` (`akanjs/webkit`). A view cannot
-  write into the model's context, and a link it opens must stay on its server. Neither card stores what it drew: the
-  HTML and the view's data are fetched again on every draw, since what the user may see there can change. A view
-  weighs over a megabyte, so prefer `{ static: true }` on the other server for anything a person only reads.
+  write into the model's context, and a link it opens must stay on its server. Both cards fetch again on every draw,
+  as what the user may see can change. A view weighs over a megabyte, so prefer `{ static: true }` on the other server for anything a person only reads.
 - **Not published onward.** The connection endpoints take `Person` and are `mcp: false`, and remote tools exist only
-  inside the run: an outside agent connected to this app's `/mcp` never reaches a user's other servers through it.
+  inside the run, so an agent on this app's `/mcp` never reaches a user's other servers.
 
 Without `libs/shared`, build each entry from `RemoteSource` (`akanjs/server`) with your own `access { token, renew }`.
 

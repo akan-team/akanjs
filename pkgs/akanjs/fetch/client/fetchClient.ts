@@ -49,8 +49,15 @@ import { InflightQueries } from "./inflightQueries";
 import type { LiveSubscribePolicy } from "./liveReads";
 import { ModelRuntimes } from "./modelRuntimes";
 import { type ErrorConstructor, type RestoredError, restoreRemoteError } from "./remoteError";
-import { deepCopy, forwardedVisitorHeaders, makeRequestQueryCacheKey, originFromEnv, sameOrigin } from "./requestScope";
-import { roomHandlersOf } from "./roomHandlers";
+import {
+  deepCopy,
+  forwardedVisitorHeaders,
+  makeRequestQueryCacheKey,
+  namesCaller,
+  originFromEnv,
+  sameOrigin,
+} from "./requestScope";
+import { roomHandlersOf, roomIdOf } from "./roomHandlers";
 import {
   helpersOf,
   makeArgSerializer,
@@ -265,7 +272,7 @@ export class FetchClient {
     clientIp?: string | null;
     /** Over this client's own: reconnect backoff, upgrade headers and TLS, and state, revocation and error hooks. */
     ws?: WsClientOptions;
-    /** This client's unless given; every call's unless it names one. A mutation retries under one Idempotency-Key. */
+    /** This client's unless given; every call's unless it names one. A mutation retries only with a token or a session. */
     retry?: RetryPolicy | false;
   } = {}) {
     const instance = new FetchClient(origin ?? this.origin, {}, {}, this.ErrorCls);
@@ -431,12 +438,13 @@ export class FetchClient {
           }
           const whole = HttpClient.makeBody(bodyArgs, uploadArgs, argMap);
           const body = changed && !(whole instanceof FormData) ? changed.named(whole) : whole;
+          const headers = this.#makeRequestHeaders(option);
           const response = await this.http.send(endpoint.method ?? "POST", url, body, {
-            headers: this.#makeRequestHeaders(option),
+            headers,
             baseUrl: this.#baseUrlOf(endpoint, option?.origin),
             timeout: option?.timeout ?? endpoint.timeout,
             declaredTimeout: endpoint.timeout,
-            retry: option?.retry,
+            retry: namesCaller(headers, this.#ownOrigin(option)) ? option?.retry : false,
             idempotencyKey: option?.idempotencyKey,
             keepalive: option?.keepalive,
           });
@@ -486,7 +494,8 @@ export class FetchClient {
             };
             const ws = this.#target.wsOf(fetchPolicy?.origin);
             const detach = () => this.#inflight.detach();
-            const room = { key, data, handleEvent: wrapped, ...roomHandlersOf(fetchPolicy, detach) };
+            const roomId = roomIdOf(key, roomArgs, data);
+            const room = { key, data, roomId, handleEvent: wrapped, ...roomHandlersOf(fetchPolicy, detach) };
             ws.subscribe(room);
             return () => ws.unsubscribe(room);
           };

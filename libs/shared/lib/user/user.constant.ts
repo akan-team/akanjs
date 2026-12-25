@@ -45,6 +45,7 @@ export class UserObject extends via(UserInput, (field) => ({
   agreePolicies: field.secret([String]),
   discord: field.secret<{ nickname?: string; user?: { username: string } }>(Any, { default: {} }),
   accountId: field.secret(String).optional(),
+  foldedAccountId: field.secret(String).optional(), // `foldAccountId` of accountId, one per mailbox; older rows lack it
   password: field.secret(String).optional(),
   phone: field.secret(String).optional(),
   notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
@@ -52,6 +53,7 @@ export class UserObject extends via(UserInput, (field) => ({
   encourageInfo: field.secret(EncourageInfo, { default: () => new EncourageInfo() }),
   restrictInfo: field.secret(RestrictInfo).optional(),
   leaveInfo: field.secret(LeaveInfo).optional(),
+  signupEndsAt: field.secret(Date).optional(), // when a sign-up draft's last token ends; other rows have none
   verifies: field([Verify]),
   verifiedEmails: field.secret([String]), // addresses proven after sign-up, lowercased; none of them signs in
   appleRefreshToken: field.secret(String).optional(), // from the latest Sign in with Apple, revoked at Apple on removal

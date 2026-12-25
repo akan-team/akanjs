@@ -15,6 +15,7 @@ import type {
 import { AppExecutor, WorkspaceExecutor } from "../executors";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import { NativeConfig } from "../mobile/nativeConfig";
+import { TestFolders } from "../test/testHelpers";
 import type { PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
 import { AkanAppConfig, AkanLibConfig, deriveDefaultAppId } from "./akanConfig";
@@ -43,12 +44,12 @@ const rootPackageJson = JSON.parse(
 ) as { engines: { bun: string } };
 const writeDirsStep =
   "RUN mkdir -p /workspace/sqlite /workspace/local /workspace/runtime /workspace/data /workspace/.akan/artifact/image-cache && chown 1000:1000 /workspace/sqlite /workspace/local /workspace/runtime /workspace/data /workspace/.akan/artifact/image-cache";
-const setupActionBunVersion = /bun-version:\s*(\S+)/.exec(
+const setupAction = Bun.YAML.parse(
   fs.readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../../.github/actions/setup/action.yml"),
     "utf8",
   ),
-)?.[1];
+) as { inputs: { bun: { default: string } }; runs: { steps: { with?: { "bun-version"?: string } }[] } };
 
 const packageJson: PackageJson = {
   name: "repo",
@@ -83,7 +84,7 @@ const loadExtAppConfig = async (tmpPrefix: string, appConfig: string, libConfig:
     const workspace = WorkspaceExecutor.fromRoot({ workspaceRoot: root, repoName: "extrepo" });
     return await AppExecutor.from(workspace, "extapp").getConfig();
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    TestFolders.removeNow(root);
   }
 };
 
@@ -361,7 +362,8 @@ describe("AkanAppConfig", () => {
 
   test("pins the default image to the Bun release the repo runs, by the digest kept beside that version", () => {
     expect(rootPackageJson.engines.bun).toBe(BUN_IMAGE_PIN.version);
-    expect(setupActionBunVersion).toBe(rootPackageJson.engines.bun);
+    expect(setupAction.inputs.bun.default).toBe(rootPackageJson.engines.bun);
+    expect(setupAction.runs.steps[0]?.with?.["bun-version"]).toBe(`$\{{ inputs.bun }}`);
     expect(BUN_IMAGE_PIN.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(DEFAULT_DOCKER_IMAGE).toBe(`oven/bun:${BUN_IMAGE_PIN.version}-slim@${BUN_IMAGE_PIN.digest}`);
   });
@@ -1479,7 +1481,7 @@ describe("AkanAppConfig.importConfigModule", () => {
       });
       expect(busted.basePaths).toEqual(["second"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      TestFolders.removeNow(root);
     }
   });
 });
@@ -1508,7 +1510,7 @@ describe("AkanAppConfig.from", () => {
       fs.writeFileSync(libConfigPath, "export default { externalLibs: ['second'] };\n");
       expect((await AkanAppConfig.from(app, { bustImportCache: true })).externalLibs).toEqual(["second"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      TestFolders.removeNow(root);
     }
   });
 });
@@ -1543,7 +1545,7 @@ describe("pipeline and workspace keys in app and lib configs", () => {
       fs.writeFileSync(path.join(root, "akan.config.ts"), "export default { subspace: { subspaces: [] } };\n");
       await expect(AkanLibConfig.from(lib, { bustImportCache: true })).rejects.toThrow("a workspace setting");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      TestFolders.removeNow(root);
     }
   });
 

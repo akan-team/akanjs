@@ -125,9 +125,10 @@ export class SqlTableSchema {
         if (index.exists) kept.push(index);
         else await this.#owner.deleteMeta(index.metaKey);
       await this.members.tables.make();
-      return { concurrent, kept };
+      //? Read here: outside, SQLite may answer from the second connection, which parses the whole schema after a change.
+      return { concurrent, undeclared: [...kept, ...(await this.members.tables.undeclared())] };
     };
-    const { concurrent, kept } = this.#owner.lockSchema
+    const { concurrent, undeclared } = this.#owner.lockSchema
       ? await this.#owner.lockSchema(createSchema)
       : await createSchema();
     for (const { name, next, create, replace, metaKey, hash } of concurrent) {
@@ -135,7 +136,7 @@ export class SqlTableSchema {
       await this.#owner.setMeta(metaKey, hash);
     }
     await this.members.tables.fill();
-    for (const index of [...kept, ...(await this.members.tables.undeclared())]) this.#warnUndeclared(index);
+    for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
   }
 

@@ -10,13 +10,13 @@ export class SelfExec {
   static readonly #key = Symbol.for("akan.selfExec.beBun");
 
   static get #beBun(): string | undefined {
-    return (globalThis as unknown as SelfExecGlobal)[SelfExec.#key];
+    return (globalThis as SelfExecGlobal)[SelfExec.#key];
   }
 
   static adopt() {
     const value = process.env.BUN_BE_BUN;
     if (value === undefined) return;
-    (globalThis as unknown as SelfExecGlobal)[SelfExec.#key] = value;
+    (globalThis as SelfExecGlobal)[SelfExec.#key] = value;
     delete process.env.BUN_BE_BUN;
   }
 

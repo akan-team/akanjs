@@ -1,7 +1,10 @@
-import { afterEach, beforeEach } from "bun:test";
+import { afterEach, beforeEach, spyOn } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../../akanjs/test/testFolders";
+
+export { TestFolders };
 
 // Executors are imported on first use: they load akanjs/base, which patches the String/Boolean/Date globals.
 const executors = () => import("@akanjs/devkit/executors");
@@ -76,6 +79,34 @@ export const createFakeExecutor = <Extra extends object = object>(
     scanSync: (...args: unknown[]) => Promise<{ name: string }>;
   };
 
+//? Windows can show a child's exit before the last message it sent and before its channel closes.
+export const withExitSeenFirst = async <T>(run: () => Promise<T>): Promise<T> => {
+  type Callback = (...args: never[]) => unknown;
+  const spawn = Bun.spawn;
+  const after = (callback?: Callback) =>
+    callback && ((...args: never[]) => void setTimeout(() => callback(...args), 50));
+  const late = spyOn(Bun, "spawn").mockImplementation(((
+    command: string[],
+    options: { ipc?: Callback; onDisconnect?: Callback },
+  ) =>
+    spawn(command, {
+      ...options,
+      ipc: after(options.ipc),
+      onDisconnect: after(options.onDisconnect),
+    } as Parameters<typeof Bun.spawn>[1])) as typeof Bun.spawn);
+  try {
+    return await run();
+  } finally {
+    late.mockRestore();
+  }
+};
+
+/**
+ * For temporary apps that need this package's `node_modules` above them. A glob passes over a folder whose name begins
+ * with a dot, so the tests beside them that read the package's sources never meet an app that is being removed.
+ */
+export const checkoutTempDir = path.join(import.meta.dir, "../local/.apps");
+
 const killedRunMs = 60 * 60_000;
 
 //? A run that was killed removed nothing, and what it left in a package's own folder is there for every later run.
@@ -103,21 +134,8 @@ export const makeCliTempWorkspace = async (parentDir = os.tmpdir()) => {
   return { root, workspace };
 };
 
-//? Windows refuses to delete the folder a process ended in, or a file it held open, until a moment after that process
-//? exits, and Bun's `rm` ignores `maxRetries` there.
-const removeOnceReleased = async (root: string) => {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await rm(root, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
-      await Bun.sleep(100);
-    }
-  }
-};
-
 // Registers the afterEach that removes the root of every value the returned tracker was handed.
-export const tempRoots = (remove = removeOnceReleased) => {
+export const tempRoots = (remove = TestFolders.remove) => {
   const roots: string[] = [];
   afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => remove(root)));

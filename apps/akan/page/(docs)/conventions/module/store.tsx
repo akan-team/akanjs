@@ -195,8 +195,8 @@ export default page()
       {
         name: "persist(Type, options?)",
         desc: l.trans({
-          en: "Kept in `localStorage` and the same in every open tab. For values that must survive a reload.",
-          ko: "`localStorage`에 보관하고 열린 모든 탭이 같은 값을 봅니다. 새로고침 후에도 남아야 하는 값에 씁니다.",
+          en: "Kept in `localStorage`: the same in every open tab, and still there at the next visit.",
+          ko: "`localStorage`에 보관합니다. 열린 모든 탭이 같은 값을 보고, 다음에 방문해도 남아 있습니다.",
         }),
       },
       {
@@ -704,8 +704,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "setQueryArgsOf<Model><Suffix>(...args)",
         desc: l.trans({
-          en: "Changes the query args and reloads. Also takes `(prev) => next`.",
-          ko: "쿼리 인자를 바꾸고 다시 불러옵니다. `(prev) => next` 함수도 받습니다.",
+          en: "Changes the query args and reloads. Also takes `(arg1, arg2) => [next1, next2]`.",
+          ko: "쿼리 인자를 바꾸고 다시 불러옵니다. `(arg1, arg2) => [next1, next2]` 함수도 받습니다.",
         }),
       },
       {
@@ -1203,6 +1203,24 @@ export class UserStore extends store(
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Persisted keys are written as the page is left.</strong> For something of your own, use{" "}
+                      <code>PageLeave.on(write)</code> from <code>akanjs/store</code>. Nothing waits for{" "}
+                      <code>write</code>, so it may not await.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>persist한 값은 페이지를 떠날 때 저장됩니다.</strong> 직접 저장할 것이 있으면{" "}
+                      <code>akanjs/store</code>의 <code>PageLeave.on(write)</code>를 씁니다. 아무도 <code>write</code>를
+                      기다리지 않으므로 안에서 await하지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.Alert type="warning">
               {l.trans({
@@ -1324,8 +1342,8 @@ export class UserStore extends store(
             </div>
             <div>
               {l.trans({
-                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedMeanwhile`, which names the field.",
-                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedMeanwhile`로 한 번 거절합니다.",
+                en: "When two people change the same field, the later save stays. With `refuseOverwrite` it is refused once instead, with `base.error.changedWhileEditing`, which names the field.",
+                ko: "두 사람이 같은 필드를 바꾸면 나중 저장이 남습니다. `refuseOverwrite`를 주면 필드 이름이 담긴 `base.error.changedWhileEditing`으로 한 번 거절합니다.",
               })}
             </div>
             <div>
@@ -1900,24 +1918,17 @@ st.set({ ticketModal: null });`}
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/shared/lib/user/user.store.ts"
-            code={`import { router } from "akanjs/client";
-import { store } from "akanjs/store";
+            title="apps/koyo/lib/icecreamOrder/icecreamOrder.store.ts"
+            code={`import { store } from "akanjs/store";
 
-import * as cnst from "../cnst";
 import type { RootStore } from "../st";
 import { fetch, sig } from "../useClient";
 
-export class UserStore extends store(sig.user, () => ({
-  self: new cnst.User(),
-})) {
-  async removeSelf({ redirect }: { redirect?: string }) {
-    const { self } = this.get();
-    if (!self.id) return;
-    await fetch.removeUser(self.id);
-    await (this as unknown as RootStore).logout();
-    if (redirect) router.push(redirect);
-    else router.refresh();
+export class IcecreamOrderStore extends store(sig.icecreamOrder, () => ({})) {
+  async processIcecreamOrder(icecreamOrderId: string) {
+    const icecreamOrder = await fetch.processIcecreamOrder(icecreamOrderId);
+    this.setIcecreamOrder(icecreamOrder);
+    await (this as unknown as RootStore).refreshInventory();
   }
 }`}
           />

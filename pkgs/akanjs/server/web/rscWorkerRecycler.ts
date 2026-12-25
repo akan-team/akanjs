@@ -18,10 +18,13 @@ export class RscWorkerRecycler {
   static readonly #drainMs = 30_000;
   //? `LogForwarder` sends a line up to 20 ms after it was written, and the last render's error may be one.
   static readonly #lastLinesMs = 100;
+  //? A new worker back at its share this soon needs that memory, and so would each one after it.
+  static readonly #outgrownWithinMs = 60 * 60 * 1_000;
   rollingRecycle: RscRollingRecycle | null = null;
   #recycleCount = 0;
   #lastRecycleAtMono: number | null = null;
   #lastRecycleReason: string | undefined;
+  #grantedRssBytes = 0;
   #recycleTimer: ReturnType<typeof setTimeout> | null = null;
   //? Workers already replaced that still render what they were sent.
   readonly #draining = new Map<RscProcess, ReturnType<typeof setTimeout>>();
@@ -136,8 +139,10 @@ export class RscWorkerRecycler {
   }
 
   maybeRecycleFromMetrics(metrics: AkanMetricsReport): void {
-    const maxRssBytes = RscWorkerRecycler.#getRscMaxRssBytes();
-    if (maxRssBytes && metrics.rssBytes && metrics.rssBytes >= maxRssBytes) {
+    const { rssBytes = 0 } = metrics;
+    const shareBytes = RscWorkerRecycler.#getRscMaxRssBytes(RscWorkerRecycler.#workersInContainer());
+    const maxRssBytes = shareBytes && Math.max(shareBytes, this.#grantedRssBytes);
+    if (maxRssBytes && rssBytes >= maxRssBytes && !this.#outgrows(maxRssBytes, rssBytes)) {
       this.restartWhenIdle(`rss>${Math.round(maxRssBytes / 1024 / 1024)}MiB`);
       return;
     }
@@ -152,6 +157,25 @@ export class RscWorkerRecycler {
     }
   }
 
+  //? Half as much again as it uses, not all the workers may take together: the others need their part of the container.
+  #outgrows(maxRssBytes: number, rssBytes: number): boolean {
+    const togetherBytes = RscWorkerRecycler.#getRscMaxRssBytes(1) ?? 0;
+    const isNew =
+      this.#lastRecycleAtMono !== null &&
+      performance.now() - this.#lastRecycleAtMono < RscWorkerRecycler.#outgrownWithinMs;
+    if (!isNew || rssBytes >= togetherBytes) return false;
+    const isFirst = this.#grantedRssBytes === 0;
+    this.#grantedRssBytes = Math.min(togetherBytes, Math.ceil(rssBytes * 1.5));
+    const [reached, share, granted] = [rssBytes, maxRssBytes, this.#grantedRssBytes].map((bytes) =>
+      Math.round(bytes / 1024 / 1024),
+    );
+    if (isFirst)
+      this.#logger.warn(
+        `[rsc] a new page worker is back at ${reached} MiB, above its share of ${share} MiB, so it may take up to ${granted} MiB from now on. Set AKAN_RSC_WORKER_MAX_RSS_MB to what one worker may take, or run fewer replicas in this container`,
+      );
+    return true;
+  }
+
   // Production imports the pages bundle once at boot and never reloads, so only dev gets a threshold.
   static #getRscMaxReloads(): number | null {
     if (process.env.AKAN_RSC_WORKER_MAX_RELOADS !== undefined)
@@ -159,13 +183,20 @@ export class RscWorkerRecycler {
     return isDevBuild() ? RscWorkerRecycler.#devMaxReloads : null;
   }
 
-  static #getRscMaxRssBytes(): number | null {
+  static #getRscMaxRssBytes(sharers: number): number | null {
     return MemoryLimit.resolveMaxRssBytes({
       megabytesEnv: "AKAN_RSC_WORKER_MAX_RSS_MB",
       bytesEnv: "AKAN_RSC_WORKER_MAX_RSS",
       limitFraction: 0.55,
       // Dev has no limit to derive from, yet should recycle before swapping; well above the ~142MB post-boot baseline.
       fallbackBytes: isDevBuild() ? RscWorkerRecycler.#devMaxRssBytes : null,
+      sharers,
     });
+  }
+
+  //? Each replica of one container has a page worker of its own, but a batch replica, which serves no pages.
+  static #workersInContainer(): number {
+    const [federation, , all] = (process.env.AKAN_REPLICA ?? "").split(",").map((count) => Number.parseInt(count, 10));
+    return Math.max(1, (federation || 0) + (all || 0));
   }
 }

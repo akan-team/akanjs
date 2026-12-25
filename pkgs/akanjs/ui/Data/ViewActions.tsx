@@ -2,10 +2,10 @@
 import { type DataAction, usePage } from "akanjs/client";
 import { modelNames } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { Fragment } from "react";
 import { AiOutlineDelete, AiOutlineEdit } from "react-icons/ai";
 import { buttonRecipe } from "../Button";
+import { namedStore } from "../namedStore";
 import { Popconfirm } from "../Popconfirm";
 
 interface ViewActionsProps {
@@ -16,12 +16,11 @@ interface ViewActionsProps {
 }
 export default function ViewActions({ model, slice, actions, onEdit }: ViewActionsProps) {
   const { l } = usePage();
-  const storeDo = st.do as unknown as { [key: string]: (...args: unknown[]) => Promise<void> };
   const names = modelNames(slice.refName);
   const remove = () => {
     //? The action has already shown the error; the view stays open on the record it failed to remove.
-    void storeDo[names.removeModel](model.id).then(
-      () => storeDo[names.resetModel](),
+    void namedStore.do[names.removeModel](model.id).then(
+      () => namedStore.do[names.resetModel](),
       () => null,
     );
   };

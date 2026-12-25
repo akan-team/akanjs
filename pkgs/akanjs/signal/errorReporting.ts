@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { OutsideRefusal } from "../common/outsideRefusal";
 
 export type ErrorReportSource = "server" | "render" | "client" | "process";
 
@@ -8,7 +9,7 @@ export interface ErrorReportContext {
   source: ErrorReportSource;
   /** The request id `x-request-id` names; for a browser report, the id of the page view it came from. */
   traceId: string | null;
-  /** `<type>:<key>` of the endpoint that answered 5xx. */
+  /** `<type>:<key>` of the endpoint that answered 5xx, `internal:<key>` of the job that failed. */
   endpoint: string | null;
   /** The route pattern, such as `/:lang/orders/:orderId`, never the URL with its values. */
   routeId: string | null;
@@ -69,9 +70,10 @@ export class ErrorReporting {
       ErrorReporting.#reported.add(error);
     }
     if (!ErrorReporting.#admitted(input.source, input.traceId ?? null)) return;
+    const served = OutsideRefusal.served(error);
     const reported =
-      error instanceof Error
-        ? error
+      served instanceof Error
+        ? served
         : new AkanError("nonErrorThrown", ErrorReporting.#describe(error), { cause: error });
     const context: ErrorReportContext = {
       source: input.source,
@@ -105,7 +107,7 @@ export class ErrorReporting {
     const request = source === "render" ? traceId : null;
     const renders = request ? (ErrorReporting.#renders.get(request) ?? 0) : 0;
     if (renders >= ErrorReporting.renderPerRequest) return false;
-    const now = Date.now();
+    const now = performance.now();
     const caps =
       source === "process" ? [ErrorReporting.#caps.process, ErrorReporting.#caps.all] : [ErrorReporting.#caps.all];
     if (!caps.every((cap) => ErrorReporting.#hasRoom(cap, now))) return false;

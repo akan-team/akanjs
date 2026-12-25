@@ -75,6 +75,30 @@ const sse = (frames: string[], contentType?: string) =>
   (async () => sseResponse(frames, contentType)) as unknown as typeof fetch;
 
 describe("httpRunner streaming", () => {
+  test("reads a stream whose lines end in CRLF or CR, wherever the network cuts it", async () => {
+    const wire = (end: string) =>
+      [
+        ": ping",
+        "",
+        "event: message",
+        'data: {"type":"text",',
+        'data: "delta":"hello"}',
+        "",
+        'data: {"type":"done","stop":"end"}',
+        "",
+        "",
+      ].join(end);
+    const heard = [
+      { type: "text", delta: "hello" },
+      { type: "done", stop: "end" },
+    ];
+    for (const end of ["\n", "\r\n", "\r"]) {
+      const text = wire(end);
+      expect(await collect(httpRunner({ url: "/x", fetcher: sse([text]) }).run(request()))).toEqual(heard as never);
+      expect(await collect(httpRunner({ url: "/x", fetcher: sse([...text]) }).run(request()))).toEqual(heard as never);
+    }
+  });
+
   test("negotiates via accept and consumes one RunnerEvent per data line", async () => {
     let accept = "";
     const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {

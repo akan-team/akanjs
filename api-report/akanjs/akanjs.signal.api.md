@@ -50,6 +50,7 @@ export declare class AgentInternal extends AgentInternal_base {
 
 export declare class AgentMeter {
     static usageTimeoutMs: number;
+    static quotaTimeoutMs: number;
     static use({ usage, quota, serial, }: {
         usage?: AgentUsageHook | null;
         quota?: AgentQuotaHook | null;
@@ -59,10 +60,7 @@ export declare class AgentMeter {
         headers?: Headers;
         ip?: null | string;
     }): AgentTurnContext;
-    static run<T extends null | {
-        usage?: LlmUsage;
-        model?: string;
-    }>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
+    static run<T extends AgentMeteredAnswer | null>(account: unknown, turn: () => Promise<T>, scope?: AgentMeterScope): Promise<T>;
 }
 
 export interface AgentMeterScope {
@@ -308,6 +306,7 @@ export declare class CrossSiteGuard {
     static reset(): void;
     static assertJsonBody(contentType: null | string): void;
     static assertOrigin(req: Request, url: URL, key: string): void;
+    static leaveSession(req: Request): void;
     static isFromOwnHost(req: Request, url: URL): boolean;
     static corsOrigin(req: Request): null | string;
     static preflight(req: Request, methods: string[]): Response;
@@ -809,7 +808,8 @@ export interface JsonSchemaBuilderOptions {
 export type JsonSchemaFace = "agent" | "wire";
 
 export interface JsonSchemaModelOptions {
-    readable?: boolean;
+    readable?: "http" | boolean;
+    writable?: boolean;
     relations?: JsonSchemaRelations;
     idPattern?: boolean;
     constraints?: boolean;
@@ -830,6 +830,7 @@ export interface LiveEventPayload {
     op: "enter" | "invalidate" | "leave" | "update";
     id: string;
     light?: null | object;
+    viewers?: number;
 }
 
 export interface LiveSliceOption<ArgName extends string = string> {
@@ -1174,6 +1175,10 @@ export interface OpenApiDocumentOptions {
     title?: string;
     version?: string;
     servers?: {
+        url: string;
+        description?: string;
+    }[];
+    rootServers?: {
         url: string;
         description?: string;
     }[];
@@ -1631,6 +1636,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     prefix?: false | string;
     globalPrefix?: false;
     method?: HttpMutationMethod;
+    crossSite?: true;
     fileUpload?: boolean;
     mcp?: McpShelf;
     destructive?: boolean;
@@ -1912,15 +1918,16 @@ export declare class WebSocketExecutionContext<Appended = unknown> {
     data: unknown[];
     roomId: string;
     eventType: WebSocketEventType;
-    onDisconnect: Set<() => PromiseOrObject<void>>;
-    onUnsubscribe: Set<() => PromiseOrObject<void>>;
-    constructor(wsReq: WebSocketRequest);
+    cleanups: WsCleanups;
+    constructor(wsReq: WebSocketRequest, endpointKey?: string);
     getArgs(endpointInfo: EndpointInfo): Promise<unknown[]>;
     readArgs(endpointInfo: EndpointInfo): Promise<unknown[]>;
     parseArg(arg: ArgInfo, raw: unknown): unknown;
     makeResponse(result: unknown, endpointInfo: EndpointInfo): Response;
-    on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+    on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>, key?: string) => void;
     off: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+    get onDisconnect(): Set<() => PromiseOrObject<void>>;
+    get onUnsubscribe(): Set<() => PromiseOrObject<void>>;
     succeed(before: WebSocketExecutionContext): void;
 }
 
@@ -1983,7 +1990,7 @@ export declare class Ws implements InternalArg {
         }>;
         socketId: string;
         subscribe: boolean;
-        on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
+        on: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>, key?: string) => void;
         off: (event: "disconnect" | "unsubscribe", handler: () => PromiseOrObject<void>) => void;
     };
 }
@@ -2157,6 +2164,7 @@ declare const AgentEndpoint_base: import("./endpoint").EndpointCls<import("akanj
         providerContent?: import("akanjs/service").AgentWireProviderContent | undefined;
         model?: string | undefined;
         usage?: import("akanjs/service").LlmUsage | undefined;
+        estimate?: import("akanjs/service").LlmUsage | undefined;
         text: string;
         toolCalls: import("akanjs/service").AgentWireToolCall[];
         stop: import("use-agentic").TurnStop;
@@ -2981,6 +2989,7 @@ interface StreamedTurn {
     stop?: "end" | "length" | "toolUse";
     usage?: LlmUsage;
     limits?: LlmLimits;
+    providerContent?: AgentWireProviderContent;
 }
 
 declare const Timeout_base: {
@@ -2995,6 +3004,7 @@ interface TimerOption {
     operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
     lock?: boolean;
     wake?: ((this: any) => Date | Promise<Date | null> | null) | false;
+    timeZone?: string;
     enabled?: InternalEnabled;
 }
 
@@ -3041,4 +3051,18 @@ interface WebSocketRequest {
 type WindowBudget = Omit<ResolvedBudget, "by">;
 
 type WsArg = ReturnType<Ws["getArg"]>;
+
+type WsCleanup = () => PromiseOrObject<void>;
+
+type WsCleanupEvent = "disconnect" | "unsubscribe";
+
+declare class WsCleanups {
+    static readonly max = 10000;
+    readonly disconnect: Set<WsCleanup>;
+    readonly unsubscribe: Set<WsCleanup>;
+    get size(): number;
+    add(event: WsCleanupEvent, handler: WsCleanup, key?: string): void;
+    delete(event: WsCleanupEvent, handler: WsCleanup): void;
+    adopt(later: WsCleanups): this;
+}
 ```

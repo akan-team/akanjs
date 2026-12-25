@@ -3,6 +3,7 @@ import path from "node:path";
 import type { AkanChildRole, AkanUpstream } from "akanjs/service";
 import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/baseEnv";
 import type { RestartPolicy } from "../../common/restartSchedule";
+import { timerMs } from "../../common/timerMs";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { ClientReportId } from "../clientReportId";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
@@ -153,10 +154,10 @@ export class GatewayConfig {
     return isDevHosted() ? 15_000 : 5_000;
   }
 
-  // Must exceed `AkanServer.#defaultShutdownTimeoutMs` so children exit on their own before the gateway stops waiting.
+  // A replica is told of it (`killAt`) and ends within it: a longer `AKAN_SHUTDOWN_TIMEOUT_MS` alone gives it no more.
   static childShutdownWaitMs() {
     const configured = Number(process.env.AKAN_CHILD_SHUTDOWN_WAIT_MS);
-    if (Number.isFinite(configured) && configured > 0) return configured;
+    if (Number.isFinite(configured) && configured > 0) return timerMs(configured);
     return isDevHosted() ? 5_000 : 30_000;
   }
 

@@ -1,7 +1,7 @@
 import { render } from "ink";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
-import { CodeTranscript } from "../wire";
+import { codeAgentEventLabel, CodeTranscript } from "../wire";
 import { CodeTuiApp, type CodeTuiSnapshot, promptMarkWidth } from "./CodeTuiApp";
 import { CodeTuiCommandRunner } from "./CodeTuiCommandRunner";
 import { CodeTuiCommands } from "./CodeTuiCommands";
@@ -55,6 +55,7 @@ export class CodeTui {
   readonly #question: CodeTuiQuestion;
   readonly #runner: CodeTuiCommandRunner;
   readonly #snapshots: CodeSnapshotStore;
+  readonly #closed = new AbortController();
   readonly #listeners = new Set<() => void>();
   readonly #instance: ReturnType<typeof render>;
   readonly #stdout: NodeJS.WriteStream;
@@ -86,25 +87,23 @@ export class CodeTui {
       say,
       fail,
       command: (line) => this.#command(line),
-      beforeSend: async (text) => {
+      beforeSend: (text) => {
         if (!text.trim() || this.#transcript.streaming) return;
         void this.#snapshots.commitRevert();
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([
-          this.#snapshots.captureAsync(text.trim()),
-          new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, 4_000);
-            timer.unref?.();
-          }),
-        ]).finally(() => {
-          if (timer) clearTimeout(timer);
-        });
+        const taken = this.#snapshots.captureAsync(text.trim());
+        agent.holdTools(taken);
+        const slow = setTimeout(() => say("taking the checkpoint /undo goes back to; tools wait for it"), 4_000);
+        void taken.catch(() => undefined).finally(() => clearTimeout(slow));
       },
     });
     this.#question = new CodeTuiQuestion(agent, this.#transcript, this.#editor, renderNow);
     this.#snapshots = new CodeSnapshotStore(agent.profile.paths.root);
     this.#runner = new CodeTuiCommandRunner(agent, this.#transcript, this.#overlay, {
       say,
+      note: (text) => {
+        this.#transcript.note("info", text);
+        this.#renderNow();
+      },
       fail,
       openBrowser,
       costUsd: () => this.#frame.costUsd,
@@ -163,15 +162,21 @@ export class CodeTui {
       this.#transcript.apply(event);
       if (event.type === "question") this.#question.open(event.question);
       if (event.type === "turn_end" && event.usage) this.#frame.addCost(event.usage.cost);
+      if (event.type === "turn_end" && event.error) this.#transcript.note("error", codeAgentEventLabel(event));
       if (event.type === "tasks") this.#frame.setBackgroundTasks(event.tasks.length);
       this.#scheduleFrame();
     });
     this.#agent.announce();
+    void this.#snapshots
+      .prepare()
+      .catch(() => undefined)
+      .then(() => CodeSnapshotStore.sweep(undefined, this.#closed.signal));
     void this.#prompt.load().then(() => this.#renderNow());
     this.#prompt.watchClipboard();
     if (seed?.trim()) this.#prompt.send(seed.trim());
     await this.#instance.waitUntilExit();
     this.#close();
+    await this.#snapshots.dispose();
     return this.#switchTo;
   }
 
@@ -180,6 +185,7 @@ export class CodeTui {
   }
 
   #close() {
+    this.#closed.abort();
     this.#prompt.unwatchClipboard();
     if (this.#frameTimer) clearTimeout(this.#frameTimer);
     if (this.#noticeTimer) clearTimeout(this.#noticeTimer);

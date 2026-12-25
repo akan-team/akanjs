@@ -30,6 +30,7 @@ The camera, contacts, location, push-notification and speech plugins in `plugin/
 | `security.jwtSecret` | access-token secret; required outside `local` |
 | `security.sso` | SSO provider credentials, read by `@libs/shared` |
 | `objectStorage`, `privateStorage` | public and private object storage |
-| `mailer`, `message`, `pushNoti`, `discord` | SMTP, SMS, push (FCM/APNs) and Discord webhook settings |
+| `mailer` | an SMTP server: `address`, `auth`, `from`, and `port` (587 unless set), `secure` (`true` on 465), `requireTLS` (`false` only for a mail catcher on your machine); or Amazon SES: `region`, `accessKeyId`, `secretAccessKey`, `from`. Either takes `fromName`, `logoPath` and `lang` for the code and password mails |
+| `message`, `pushNoti`, `discord` | SMS, push (FCM/APNs) and Discord webhook settings |
 | `githubAppInfo`, `ipfs`, `iapVerify` | GitHub App, IPFS gateway, in-app purchase verification |
 | `hostname` | public host name; unset, derived from the app and environment |

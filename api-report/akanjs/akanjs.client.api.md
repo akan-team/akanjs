@@ -1124,7 +1124,7 @@ export declare class ShellState {
     static subscribe(listener: () => void): () => void;
     static use<Key extends keyof ShellStateValue>(key: Key): ShellStateValue[Key];
     static useSelect<Value>(pick: (state: ShellStateValue) => Value): Value;
-    static messagesWith(messages: ShellMessage[], message: ShellMessage): ShellMessage[];
+    static messagesWith(messages: ShellMessage[], sent: UntimedMessage): ShellMessage[];
     static showMessage(message: Omit<Partial<ShellMessage>, "content"> & {
         content: string | string[];
     }): void;
@@ -1732,4 +1732,8 @@ interface ToastProps {
     root?: string;
     duration?: number;
 }
+
+type UntimedMessage = Omit<ShellMessage, "duration"> & {
+    duration?: number;
+};
 ```

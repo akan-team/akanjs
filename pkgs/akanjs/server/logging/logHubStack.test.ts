@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { LogHubStack } from "./logHubStack";
 import { LogStreamRoute } from "./logStreamRoute";
 
@@ -22,7 +23,7 @@ afterEach(() => {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) TestFolders.removeNow(dir);
 });
 
 describe("LogHubStack", () => {

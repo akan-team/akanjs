@@ -3,6 +3,8 @@ import { hydrateRoot } from "react-dom/client";
 import { createFromReadableStream } from "react-server-dom-webpack/client.browser";
 import { AkanError } from "../../base/akanError";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { claimChunkReload } from "../../client/goneChunk";
+import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
@@ -31,7 +33,6 @@ import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClie
 import {
   type ChunkNavigation,
   chunkRecorderOf,
-  claimChunkReload,
   ifLazyChunkGone,
   isBuildBundle,
   isLinkFailure,
@@ -40,7 +41,6 @@ import {
   noteChunkLoadFailure,
   reportingRootErrors,
 } from "./rscClientChunks";
-import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import {
   commitRscPatch,

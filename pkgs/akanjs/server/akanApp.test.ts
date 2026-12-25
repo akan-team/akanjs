@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,6 +7,8 @@ import { brotliCompressSync, brotliDecompressSync, constants, gunzipSync } from 
 import { AkanError } from "../base/akanError";
 import { resetEnvCache } from "../base/baseEnv";
 import { TrustedProxy } from "../common/TrustedProxy";
+import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanApp } from "./akanApp";
 import { AKAN_CHILD_HOST, makeAkanChildProxyHeaders } from "./akanAppHeaders";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -424,7 +426,7 @@ const writeWebSocketRelayChild = async (serverPath: string, observedPath: string
 };
 
 afterEach(async () => {
-  await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(tempRoots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 describe("makeAkanChildProxyHeaders", () => {
@@ -736,6 +738,48 @@ describe("AkanApp", () => {
       expect(health.children[0]?.restartCount).toBeGreaterThanOrEqual(1);
       expect(await Bun.file(counterPath).text()).toBe("2");
     });
+  });
+
+  test("a replica that crashes after a dev pages build comes back waiting for its replay", async () => {
+    const { root, serverPath, runtimeDir } = await makeRoot("akan-app-replay-");
+    const bootsPath = path.join(root, "boots.txt");
+    await Bun.write(
+      serverPath,
+      `
+        import { appendFileSync } from "node:fs";
+        export const server = {
+          async start() {
+            appendFileSync(${JSON.stringify(bootsPath)}, (process.env.AKAN_DEV_AWAIT_REPLAY ?? "none") + ",");
+            const http = Bun.serve({
+              unix: process.env.AKAN_CHILD_SOCKET,
+              fetch() { return new Response("ok"); },
+            });
+            process.on("message", (message) => {
+              if (!message || typeof message !== "object") return;
+              ${answerHealthPing}
+              if (message.type === "pages-updated") process.exit(1);
+              if (message.type === "shutdown") {
+                http.stop(true);
+                process.exit(0);
+              }
+            });
+            ${sendReady()}
+          },
+        };
+      `,
+    );
+
+    try {
+      await withApp(serverPath, { replica: 1, runtimeDir }, async (port) => {
+        await waitForReady(port);
+        process.emit("message", { type: "pages-updated", data: { bundlePath: "/pages-2.js", buildId: 2 } } as never);
+        await waitForRestart(port);
+
+        expect(await Bun.file(bootsPath).text()).toBe("none,1,");
+      });
+    } finally {
+      delete process.env.AKAN_DEV_AWAIT_REPLAY;
+    }
   });
 
   test("restarts a replica that stops answering health pings, and leaves one that answers", async () => {
@@ -2766,9 +2810,7 @@ describe("AkanApp solo", () => {
   test("publishes the resolved port to a spawned child, which proxies its own fetches back here", async () => {
     const { serverPath, reportPath, runtimeDir } = await makeSoloRoot("akan-app-child-port-");
     //? Replicas spawn before the gateway listens and are handed the configured port, so this one needs a free port by number.
-    const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-    const port = Number(probe.url.port);
-    probe.stop(true);
+    const port = TestPort.next();
     await withSoloEnv({ AKAN_SOLO: "false", AKAN_REPLICA: undefined, PORT: "8282" }, async () => {
       const app = new AkanApp(serverPath, { runtimeDir, port });
       const running = app.start();

@@ -9,7 +9,7 @@ import { adapt } from "../../adapt";
 import { LoopTurn } from "../../loopTurn";
 import { DirectoryNotWritableError } from "../directoryNotWritableError";
 import { ScheduleAdaptorRole } from "../role.adaptor";
-import { OPTIMIZE_CRON, OPTIMIZE_CRON_KEY, RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, SearchIndex } from "../searchIndex";
+import { OPTIMIZE_CRON, OPTIMIZE_CRON_KEY, SearchIndex } from "../searchIndex";
 import { defaultSqliteFile } from "../sqlitePath";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentStores } from "./DocumentStores";
@@ -21,7 +21,9 @@ import { MigrationTables } from "./MigrationTables";
 import { SearchLayouts } from "./search/searchLayouts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
+import { isWal, mainFileOf } from "./sqliteMain";
 import type { SqliteIndex } from "./SqliteSampler";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
@@ -77,10 +79,12 @@ export class SqliteDatabase
   readonly #searchLayouts = new SearchLayouts();
   readonly #stores = new DocumentStores();
   readonly #statistics = new SqliteStatistics();
+  #insights = new SqliteInsightProcesses();
   #transaction = new AsyncLocalStorage<TransactionContext>();
   readonly #meta = new MetaTable(
     () => this.#client,
     () => "?",
+    "BINARY",
   );
   #searchIndex!: SearchIndex;
   // A transaction and a write that waits for another process's lock hold the line, and other contexts' writes queue
@@ -115,8 +119,7 @@ export class SqliteDatabase
       },
       { wake: false },
     );
-    this.scheduler.registerInterval(RETRY_INTERVAL_KEY, RETRY_INTERVAL_MS, async () => {
-      await this.#searchIndex.retryPending();
+    this.scheduler.registerInterval(SqliteStatistics.intervalKey, SqliteStatistics.intervalMs, async () => {
       await this.#gather(await this.#readInTurn((db) => this.#statistics.filledOf(db)));
     });
   }
@@ -124,7 +127,7 @@ export class SqliteDatabase
   async #open() {
     const db = new Database(this.config.filePath, { strict: true, create: true });
     this.#db = db;
-    const file = await this.#line.outwaitRead(() => this.#mainFile());
+    const file = await this.#line.outwaitRead(() => mainFileOf(this.#db));
     this.#inMemory = !file;
     this.#plans = new SqlitePlans(file || db, this.#stores.byRefName);
     this.#client = new BunSqliteClient(
@@ -148,11 +151,15 @@ export class SqliteDatabase
     this.#steadyCounts = new SteadyCounts(db);
     await this.#analyzeAtBoot();
     this.#reader = await this.#line.outwaitRead(() => this.#openReader());
+    if (file && !isWal(this.#db))
+      this.#insights = new SqliteInsightProcesses({ writePatienceMs: this.config.busyTimeoutMs ?? 5000 });
   }
 
   override async onDestroy() {
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
-    this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
+    this.scheduler.unregisterInterval(SqliteStatistics.intervalKey);
+    await this.#insights.stop();
+    await this.#searchIndex?.close();
     await this.#stores.settle();
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();
@@ -213,7 +220,7 @@ export class SqliteDatabase
     this.#isReaderBehind = false;
     this.#reader?.close();
     this.#reader = fresh;
-    this.#plans?.close();
+    this.#plans?.forget();
   }
 
   async #analyzeAtBoot() {
@@ -239,20 +246,13 @@ export class SqliteDatabase
   // Under a rollback journal a second connection reads while the writer holds only RESERVED, which spilling its dirty
   // pages mid-transaction would raise to EXCLUSIVE.
   #openReader() {
-    const file = this.#mainFile();
+    const file = mainFileOf(this.#db);
     if (!file) return null;
-    if (this.#db.query("PRAGMA journal_mode").values().at(0)?.at(0) !== "wal") this.#db.run("PRAGMA cache_spill = OFF");
+    if (!isWal(this.#db)) this.#db.run("PRAGMA cache_spill = OFF");
     const reader = new Database(file, { readonly: true, strict: true });
     if (this.config.cacheSize) reader.run(`PRAGMA cache_size = ${this.config.cacheSize}`);
     if (this.config.tempStore) reader.run(`PRAGMA temp_store = ${this.config.tempStore}`);
     return reader;
-  }
-
-  #mainFile() {
-    const main = this.#db.query(`SELECT "file" FROM pragma_database_list WHERE "name" = 'main'`).get() as {
-      file: string;
-    } | null;
-    return main?.file;
   }
 
   getConnection() {
@@ -268,9 +268,9 @@ export class SqliteDatabase
   }
 
   async openInsight(): Promise<InsightSession> {
-    const file = this.#mainFile();
-    if (file) return SqliteInsightSession.open(file);
-    return await SqliteInsightSession.openSnapshot((this.#readerOf() ?? this.#db).serialize());
+    const file = mainFileOf(this.#db);
+    if (file) return SqliteInsightSession.open(file, this.#insights);
+    return await SqliteInsightSession.openSnapshot((this.#readerOf() ?? this.#db).serialize(), this.#insights);
   }
 
   stores() {

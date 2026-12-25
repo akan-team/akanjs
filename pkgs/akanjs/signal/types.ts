@@ -70,6 +70,8 @@ interface TimerOption {
    * the job next has work (`null` for none), and the app is started for the first tick at or after it.
    */
   wake?: false | ((this: any) => Promise<Date | null> | Date | null);
+  /** The IANA zone a `cron` runs in (`Asia/Seoul`); unset, the server's. */
+  timeZone?: string;
   enabled?: InternalEnabled;
 }
 
@@ -101,7 +103,8 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   serverMode?: "federation" | "batch" | "all";
   /**
    * Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from
-   * it. Losing the race does not stop the handler, which runs to completion with nobody holding its result.
+   * it. An internal's run fails with `jobTimeout`: its lease is let go, a queue job spends the attempt, and the next run
+   * starts. Neither stops the handler, which runs to completion, beside that next run if need be.
    */
   timeout?: number;
   /**
@@ -126,6 +129,12 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   globalPrefix?: false;
   /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
   method?: HttpMutationMethod;
+  /**
+   * Lets another site's page post a form to a `mutation`, also one whose browser names no origin, as a payment page's
+   * return is. No cookie reaches it, from any caller, so there is no session to ride: what it does must rest on a
+   * signature in the call, not on who the browser belongs to or where it calls from. Other endpoint types ignore it.
+   */
+  crossSite?: true;
   fileUpload?: boolean;
   /**
    * `false` keeps it out of the MCP catalogue (default `true`), and `"agent"` keeps it off `/mcp` while the in-process
@@ -279,11 +288,13 @@ export interface LiveEventPayload {
   op: "enter" | "update" | "leave" | "invalidate";
   id: string;
   light?: object | null;
+  /** How many browsers were told at once, given from a hundred on: a list read again for it waits longer for each. */
+  viewers?: number;
 }
 
 /**
- * `roomId` is the room the server joined, `requestRoomId` the one the client built; they differ only for a live room,
- * whose id also carries the caller's internal arguments. The client re-keys on the pair.
+ * `roomId` is the room the server joined, and every frame of the room carries it. `requestRoomId` is the joined label of
+ * the arguments the client sent, which two rooms can share, so a client matches an ack by its `token`.
  */
 export type WebsocketSubscribeAck = {
   type: "sub";

@@ -73,6 +73,18 @@ describe("resolveServerUrl", () => {
     expect(resolveServerUrl("/api/localFile/getBlob/a.png")).toBe("/api/localFile/getBlob/a.png");
   });
 
+  test("a file stored under a development server's own address is found on the server the page talks to", () => {
+    const stored = "http://localhost:8282/api/localFile/getBlob/a.png";
+    holder.__AKAN_NATIVE__ = { platform: "macos", env: { PUBLIC_AKAN_SERVER_URL: "http://127.0.0.1:52345" } };
+    onPage("app://localhost/en", { AKAN_PUBLIC_ENV: "main" });
+    expect(resolveServerUrl(stored)).toBe("http://127.0.0.1:52345/api/localFile/getBlob/a.png");
+    expect(resolveServerUrl("http://localhost:9000/bucket/a.png")).toBe("http://localhost:9000/bucket/a.png");
+
+    delete holder.__AKAN_NATIVE__;
+    onPage("http://192.168.0.4:9500/en", { AKAN_PUBLIC_ENV: "local", AKAN_PUBLIC_RENDER_ENV: "ssr" });
+    expect(resolveServerUrl(stored)).toBe("/api/localFile/getBlob/a.png");
+  });
+
   test("an SSR render and the server keep the relative URL", () => {
     onPage("https://minimal.example.com/en", { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_RENDER_ENV: "ssr" });
     expect(resolveServerUrl("/api/localFile/getBlob/a.png")).toBe("/api/localFile/getBlob/a.png");

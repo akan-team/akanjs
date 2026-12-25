@@ -6,6 +6,7 @@ import {
   type DocumentQueryNode,
   fieldValueProblem,
   isDocumentQueryNode,
+  isNoValue,
   operatorShorthandOf,
   queryNodeProblem,
   searchColumns,
@@ -13,9 +14,10 @@ import {
 import { DocumentStoreError } from "../../documentStoreError";
 import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
+import { listCondition } from "./listCondition";
 import { nestedListOf } from "./nestedList";
 import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
-import { BASE_COLUMN_LEAF, holdsObject, isJsonRecord, isUnstorable, quoteIdent } from "./values";
+import { BASE_COLUMN_LEAF, halvedSql, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
 
@@ -152,11 +154,7 @@ export class QueryCompiler {
         const subCtx = query.kind === "all" ? ctx : { ...ctx, conjunctive: false };
         const parts = query.queries.map((sub) => this.compileNode(sub, subCtx)).filter((part) => part.sql);
         if (!parts.length) return { sql: "1 = 1", params: [] };
-        const joiner = query.kind === "all" ? " AND " : " OR ";
-        return {
-          sql: `(${parts.map((part) => part.sql).join(joiner)})`,
-          params: parts.flatMap((part) => part.params),
-        };
+        return this.#joined(parts, query.kind === "all" ? "AND" : "OR");
       }
       if (query.kind === "not") {
         const part = this.compileNode(query.query, { ...ctx, conjunctive: false });
@@ -235,32 +233,20 @@ export class QueryCompiler {
           return isUnstorable(value.value) ? { sql: "0 = 1", params: [] } : leaf.eq(path, value.value, kind);
         case "ne":
           return leaf.ne(path, isUnstorable(value.value) ? null : value.value, kind);
-        case "oneOf": {
-          //? Dropped, not refused: a loader asks for the keys of many callers in one list.
-          const values = ((value.value as unknown[]) ?? []).filter((item) => !isUnstorable(item));
-          if (!values.length) return { sql: "0 = 1", params: [] };
-          if (field?.isArray) {
-            const parts = values.map((item) => this.#arrayHas(leaf, path, item, ctx));
-            return {
-              sql: `(${parts.map((part) => part.sql).join(" OR ")})`,
-              params: parts.flatMap((part) => part.params),
-            };
-          }
-          return this.#inList(leaf, path, values, kind, ctx, false);
-        }
+        case "oneOf":
         case "notOneOf": {
-          const listed = (value.value as unknown[]) ?? [];
-          const values = listed.filter((item) => !isUnstorable(item));
-          if (!values.length)
-            return listed.length && !field?.isArray ? leaf.ne(path, null, kind) : { sql: "1 = 1", params: [] };
-          if (field?.isArray) {
-            const parts = values.map((item) => this.#arrayHas(leaf, path, item, ctx));
-            return {
-              sql: `NOT (${parts.map((part) => part.sql).join(" OR ")})`,
-              params: parts.flatMap((part) => part.params),
-            };
-          }
-          return this.#inList(leaf, path, values, kind, ctx, true);
+          const negated = value.op === "notOneOf";
+          const isList = !!field?.isArray;
+          return listCondition(leaf, path, (value.value as unknown[]) ?? [], {
+            kind,
+            negated,
+            isList,
+            holds: (values) => {
+              if (!isList) return this.#inList(leaf, path, values, kind, ctx, negated);
+              const { sql, params } = this.#arrayHasAny(leaf, path, values, ctx);
+              return { sql: negated ? `NOT ${sql}` : sql, params };
+            },
+          });
         }
         case "gt":
         case "gte":
@@ -358,8 +344,30 @@ export class QueryCompiler {
     return { sql: `(${leaf.empty(path, kind).sql} AND ${missing.sql})`, params: [] };
   }
 
+  #joined(parts: SqlFrag[], joiner: "AND" | "OR") {
+    return this.dialect.name === "sqlite" ? halvedSql(parts, joiner) : joinedSql(parts, joiner);
+  }
+
+  #arrayHasAny(leaf: QueryLeafOps, path: string, values: unknown[], ctx: CompileContext): SqlFrag {
+    const alone = (value: unknown) => this.#arrayHas(leaf, path, value, ctx);
+    if (ctx.writtenLists) return this.#joined(values.map(alone), "OR");
+    const single = values.filter((value) => !Array.isArray(value));
+    const parts = [
+      single.filter((value) => !holdsObject(value)),
+      single.filter(holdsObject),
+      ...values.filter(Array.isArray).map((value) => [value]),
+    ].flatMap((asked) => {
+      const together = asked.length > 1 ? this.dialect.arrayHasAny?.(path, asked) : null;
+      if (together && !ctx.memberTests.includes(path)) ctx.memberTests.push(path);
+      return together ? [together] : asked.map(alone);
+    });
+    return this.#joined(parts, "OR");
+  }
+
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {
-    if (isUnstorable(value)) return { sql: "0 = 1", params: [] };
+    //? No element equals a null, which on Postgres a stored one would: `@>` compares it as a value.
+    const items = Array.isArray(value) ? value : [value];
+    if (isUnstorable(value) || items.some(isNoValue)) return { sql: "0 = 1", params: [] };
     if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
     return leaf.arrayHas(path, value);
   }

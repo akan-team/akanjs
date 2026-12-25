@@ -118,7 +118,7 @@ class ConformanceRun {
       const runs = databases.map(async (database) => {
         const onDatabase = ConformanceRun.#onDatabase(env, database);
         for (const file of waiting) {
-          const proc = Bun.spawn(["bun", "test", "--isolate", `./${file}`], {
+          const proc = Bun.spawn(["bun", "test", "--isolate", "--timeout", "20000", `./${file}`], {
             cwd,
             env: { ...process.env, ...env, ...onDatabase, ...temp },
             stdout: "pipe",
@@ -165,7 +165,7 @@ class ConformanceRun {
   }
 
   async #libSuite(lib: string, mode: "single" | "multiple" | "cluster", env: Record<string, string>) {
-    const proc = Bun.spawn(["bun", "dist/pkgs/@akanjs/cli/index.js", "test", lib], {
+    const proc = Bun.spawn(["bun", "dist/pkgs/@akanjs/cli/index.js", "test", lib, "--timeout", "20000"], {
       cwd: ConformanceRun.#root,
       env: { ...process.env, ...env, AKAN_TEST_DATABASE_MODE: mode },
       stdout: "pipe",

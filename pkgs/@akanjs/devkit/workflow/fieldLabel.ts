@@ -1,4 +1,5 @@
 import { lowerlize } from "akanjs/common";
+import { FmtForm } from "../templates/fmtForm";
 
 export const titleize = (value: string) =>
   value
@@ -51,6 +52,9 @@ export const bilingualLabelForField = (fieldName: string) => {
   const en = titleize(fieldName);
   return { en, ko: koLabelForField(fieldName) ?? en };
 };
+
+export const textsIn = (languages: readonly string[], { en, ko }: { en: string; ko: string }) =>
+  FmtForm.list(FmtForm.texts(languages, en, ko));
 
 export const bilingualDescriptionForField = (fieldName: string) => {
   const label = bilingualLabelForField(fieldName);

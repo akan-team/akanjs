@@ -65,12 +65,15 @@ export interface PushApi {
 export interface PushEvents {
   /**
    * The token changed (FCM refreshes it; APNs after a restore). Send it to the server again. A change
-   * while no page listened is kept (the latest) and goes to the first listener.
+   * while no page listened is kept (the latest, on Android across restarts too) and goes to the first listener.
    */
   token: PushToken;
   /** A push arrived while the app runs (shown or not, per setForegroundPresentation). */
   received: PushMessage;
-  /** The user tapped a push. The tap that launched the app is kept until the first listener. */
+  /**
+   * The user tapped a push. The tap that launched the app is kept until the first listener, and each tap arrives once.
+   * Its data is input, like a link's: a page it opens checks what it may do.
+   */
   action: PushAction;
 }
 

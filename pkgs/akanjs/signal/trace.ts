@@ -10,6 +10,7 @@ import {
   round,
 } from "akanjs/common";
 import { markFailureLogged } from "../common/loggedFailure";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { TraceContext } from "../common/TraceContext";
 import { type ErrorReportContext, ErrorReporting } from "./errorReporting";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
@@ -438,8 +439,7 @@ export class SignalTrace {
   }
 
   static #describeError(error: unknown): string {
-    const text = error instanceof Error ? error.message : String(error);
-    const line = text.split("\n")[0] ?? "";
+    const line = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
     return line.length > CANONICAL_ERROR_CHARS ? `${line.slice(0, CANONICAL_ERROR_CHARS)}…` : line;
   }
 }
@@ -481,7 +481,7 @@ interface CrashLine {
 export const logCrash = (trace: SignalTrace | null, { name, type, key, error, status }: CrashLine): void => {
   ErrorReporting.report(error, { source: "server", ...reportedTraceOf(trace), endpoint: `${type}:${key}` });
   if (trace && getCanonicalLineMode() !== "off") return;
-  const message = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  const message = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
   Logger.emit({
     level: "error",
     name,
@@ -651,12 +651,12 @@ export const getTraceSnapshot = () => traceAggregator.snapshot();
 
 // `AKAN_TRACE_FILE` flushes the snapshot (throttled) for a reader in a realm that cannot reach this aggregator.
 const traceFilePath = process.env.AKAN_TRACE_FILE;
-let lastTraceFlushAt = 0;
+let lastTraceFlushAt = Number.NEGATIVE_INFINITY;
 const TRACE_FLUSH_INTERVAL_MS = 1_000;
 
 const maybeFlushTraceFile = (): void => {
   if (!traceFilePath) return;
-  const now = Date.now();
+  const now = performance.now();
   if (now - lastTraceFlushAt < TRACE_FLUSH_INTERVAL_MS) return;
   lastTraceFlushAt = now;
   void Bun.write(traceFilePath, JSON.stringify(traceAggregator.snapshot())).catch(() => {});

@@ -119,7 +119,7 @@ export const makePurify = <I>(modelRef: ConstantModelRef<I>): PurifyFunc<I> =>
     try {
       if (isChild && !ConstantRegistry.isScalar(modelRef)) {
         const id = self.id as string;
-        if (!id) throw new ConstantValueError("missingValue", `Invalid Value (No ID) for id ${modelRef}`);
+        if (!id) throw new ConstantValueError("missingValue", `Invalid Value (No ID) for id ${modelRef.name}`);
         return id;
       }
       const result: Record<string, unknown> = {};

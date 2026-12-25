@@ -325,6 +325,25 @@ describe("EndpointIdempotency", () => {
     expect(cache.size).toBe(0);
   });
 
+  test("refuses a key it would have to drop, whoever sends it", async () => {
+    let runs = 0;
+    const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => `run-${++runs}`);
+    const cache = new ExpiringCache();
+    const longest = "k".repeat(256);
+    const callOf = async (headers: Record<string, string>) => await callWith(info, cache, { headers });
+    for (const headers of [{ authorization: device.authorization }, {} as Record<string, string>]) {
+      const refused = await callOf({ ...headers, "idempotency-key": `${longest}k` });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toMatchObject({
+        error: "base.error.invalidArgument",
+        data: { name: "Idempotency-Key", expected: "at most 256 characters" },
+      });
+    }
+    expect(runs).toBe(0);
+    const kept = { ...device, "idempotency-key": longest };
+    expect([await (await callOf(kept)).json(), await (await callOf(kept)).json()]).toEqual(["run-1", "run-1"]);
+  });
+
   test("keys a signed-in caller on its account: a re-issued token keeps the key, another account does not share it", async () => {
     let runs = 0;
     const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => `run-${++runs}`);

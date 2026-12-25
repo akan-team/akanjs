@@ -151,7 +151,7 @@ export class InputParser {
       ]),
     );
     RequestValue.admit(parsed, path);
-    return parsed;
+    return new Map(Object.entries(parsed));
   }
 
   // The rule `prepareDocument` fills from: a default, an empty array, a constructible scalar, or an open `Any`.

@@ -5,7 +5,7 @@ import type { SolidQueue } from "./solidQueue.adaptor";
 /** Runs the jobs of one name, one after another: on a poll, and at once when told that one came. */
 export class SolidWorker implements AkanWorker {
   #timer: Timer | null = null;
-  #running = false;
+  #pumping: Promise<void> | null = null;
   #closed = false;
 
   constructor(
@@ -24,8 +24,12 @@ export class SolidWorker implements AkanWorker {
   }
 
   async pump() {
-    if (this.#closed || this.#running) return;
-    this.#running = true;
+    if (this.#closed || this.#pumping) return;
+    this.#pumping = this.#run();
+    await this.#pumping;
+  }
+
+  async #run() {
     try {
       await this.queue.failStalled(this.name, this.options);
       while (!this.#closed) {
@@ -38,13 +42,13 @@ export class SolidWorker implements AkanWorker {
         `Solid worker ${this.name} could not take jobs: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
-      this.#running = false;
+      this.#pumping = null;
     }
   }
 
   async close() {
     this.#closed = true;
     if (this.#timer) clearInterval(this.#timer);
-    while (this.#running) await new Promise((resolve) => setTimeout(resolve, 25));
+    await this.#pumping;
   }
 }

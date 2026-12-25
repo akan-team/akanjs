@@ -1161,17 +1161,17 @@ await this.updateInProject(projectId).set({ status: "archived" });`}
               {l.trans({
                 en: (
                   <span>
-                    <strong>The four query-level writes run no hooks.</strong> No <code>_postRemove</code>, no cascade:
-                    on a model whose removal deletes a stored file or closes a child, <code>remove&lt;Filter&gt;</code>{" "}
-                    leaves all of that undone and still reports a count that looks like success. Use them only on models
-                    with no removal side effect; otherwise remove one at a time with the service's{" "}
+                    <strong>These writes run no hooks.</strong> No <code>_postRemove</code>, no cascade: on a model
+                    whose removal deletes a stored file or closes a child, <code>remove&lt;Filter&gt;</code> leaves all
+                    of that undone and still reports a count that looks like success. Use them only on models with no
+                    removal side effect; otherwise remove one at a time with the service's{" "}
                     <code>remove&lt;Model&gt;(id)</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>쿼리 단위 쓰기 네 개는 훅을 실행하지 않습니다.</strong> <code>_postRemove</code>도
-                    캐스케이드도 없습니다. 삭제할 때 저장된 파일을 지우거나 자식을 닫는 model이라면,{" "}
+                    <strong>이 쓰기들은 훅을 실행하지 않습니다.</strong> <code>_postRemove</code>도 캐스케이드도
+                    없습니다. 삭제할 때 저장된 파일을 지우거나 자식을 닫는 model이라면,{" "}
                     <code>remove&lt;Filter&gt;</code>는 그 일을 하나도 하지 않고 성공처럼 보이는 개수를 돌려줍니다. 삭제
                     부수효과가 없는 model에만 쓰고, 그렇지 않으면 service의 <code>remove&lt;Model&gt;(id)</code>로
                     하나씩 지웁니다.
@@ -1434,10 +1434,7 @@ const count = await this.countBySearch(text, statuses);`}
       .opt("text", String)
       .opt("roles", [cnst.AdminRole])
       .query((text, roles, q) =>
-        q.all(
-          text ? q.search(text, { prefix: true }) : {},
-          roles?.length ? { roles: q.oneOf(roles) } : {},
-        ),
+        q.all(text ? q.search(text, { prefix: true }) : {}, roles?.length ? { roles: q.oneOf(roles) } : {}),
       ),
   },
   sort: {},
@@ -1503,7 +1500,7 @@ export class Ticket extends by(cnst.Ticket) {
             title="apps/koyo/lib/ticket/ticket.service.ts"
             code={`async open(ticketId: string, userId: string) {
   const ticket = await this.getTicket(ticketId);
-  return await ticket.open().assign(userId).save();
+  return await ticket.open().assign(userId).save({ refuseOverwrite: true });
 }`}
           />
           <Docs.Description>
@@ -1536,7 +1533,7 @@ export class Ticket extends by(cnst.Ticket) {
                         Never <code>save()</code> inside.
                       </strong>{" "}
                       The caller saves once, so chains compose:{" "}
-                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id).save()</code>.
+                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id)</code>.
                     </span>
                   ),
                   ko: (
@@ -1545,7 +1542,7 @@ export class Ticket extends by(cnst.Ticket) {
                         메서드 안에서 <code>save()</code>하지 않습니다.
                       </strong>{" "}
                       저장은 호출한 쪽이 한 번만 하므로{" "}
-                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id).save()</code>처럼 이어 붙일 수
+                      <code className="wrap-anywhere">org.removeUser(id).removeInvite(id)</code>처럼 이어 붙일 수
                       있습니다.
                     </span>
                   ),
@@ -1555,8 +1552,8 @@ export class Ticket extends by(cnst.Ticket) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One made from its
-                      old value, a list with one more, still undoes another save of it.{" "}
+                      <strong>Two saves at once.</strong> A save writes only the fields it changed. One that hangs on
+                      its old value, a status checked first or a list with one more, still undoes another save of it.{" "}
                       <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code> throws{" "}
                       <code className="wrap-anywhere">base.error.changedMeanwhile</code> instead: call{" "}
                       <code>refresh()</code>, change it again and save.
@@ -1564,8 +1561,8 @@ export class Ticket extends by(cnst.Ticket) {
                   ),
                   ko: (
                     <span>
-                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 배열에 하나를 더하듯 이전
-                      값으로 만든 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
+                      <strong>동시에 저장할 때.</strong> 저장은 바뀐 필드만 씁니다. 하지만 먼저 검사한 상태나 하나를
+                      더한 배열처럼 이전 값에 기대는 필드는 그 사이의 다른 저장을 되돌립니다.{" "}
                       <code className="wrap-anywhere">{"save({ refuseOverwrite: true })"}</code>는 덮어쓰는 대신{" "}
                       <code className="wrap-anywhere">base.error.changedMeanwhile</code>을 던집니다.{" "}
                       <code>refresh()</code>
@@ -1590,6 +1587,28 @@ export class Ticket extends by(cnst.Ticket) {
                         여러 필드를 한 번에 바꿀 때는 <code>{"this.set({ … })"}</code>를 씁니다.
                       </strong>{" "}
                       <code>this</code>를 반환하므로 그대로 메서드의 반환값이 됩니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        Clear an optional field with <code>undefined</code>:
+                      </strong>{" "}
+                      <code>this.closedAt = undefined</code>. Its type here has no <code>null</code>, but a stored empty
+                      field reads back as <code>null</code>, so test it by <code>if (this.closedAt)</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        선택 필드는 <code>undefined</code>로 비웁니다.
+                      </strong>{" "}
+                      <code>this.closedAt = undefined</code>처럼 씁니다. document 타입에는 <code>null</code>이 없지만
+                      저장된 빈 필드는 <code>null</code>로 읽히므로, <code>if (this.closedAt)</code>로 확인합니다.
                     </span>
                   ),
                 })}
@@ -2281,6 +2300,24 @@ export class StoryModel extends into(
                       <code>{"schema.index({ removedAt: 1, members: 1, createdAt: -1 })"}</code>은 <code>members</code>
                       에 어떤 사람이 든 행을 다른 행은 읽지 않고 최신순으로 찾습니다. 인덱스 하나에는 일반 값이나 id의
                       리스트를 하나만 넣고, 그 앞에는 필터가 항상 지정하는 필드만 둡니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A refused duplicate is a 409.</strong> The write throws <code>base.error.duplicate</code>{" "}
+                      with the field's name. For a text of your own, catch it where you write:{" "}
+                      <code>{'if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");'}</code>
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>거부된 중복은 409입니다.</strong> 쓰기는 필드 이름과 함께{" "}
+                      <code>base.error.duplicate</code>를 던집니다. 직접 정한 문구를 보여 주려면 쓰는 곳에서 잡습니다:{" "}
+                      <code>{'if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");'}</code>
                     </span>
                   ),
                 })}

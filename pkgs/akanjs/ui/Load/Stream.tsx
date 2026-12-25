@@ -1,6 +1,6 @@
 import type { PromiseOrObject } from "akanjs/base";
 import { isThenable } from "akanjs/common";
-import { type ReactNode, Suspense, type Usable, use } from "react";
+import { type ReactNode, Suspense, use } from "react";
 import { LoadingMark } from "./LoadingMark";
 import { StreamBoundary, type StreamError } from "./StreamBoundary";
 import { StreamDeferred } from "./StreamDeferred";
@@ -40,18 +40,18 @@ export default function Stream<Value>({ of, fallback: shown = null, error, child
   //? for the same read; what was drawn stays until that promise settles instead of dropping to the fallback.
   if (isThenable(of) && process.env.AKAN_PUBLIC_RENDER_ENV === "csr")
     return (
-      <StreamDeferred of={of as PromiseLike<Value>} fallback={fallback} error={error} keyOf={resetKeyOf}>
+      <StreamDeferred of={of} fallback={fallback} error={error} keyOf={resetKeyOf}>
         {children}
       </StreamDeferred>
     );
   return isThenable(of) ? (
     <StreamBoundary resetKey={resetKeyOf(of)} error={error}>
       <Suspense fallback={fallback}>
-        <Resolve of={of as PromiseLike<Value>}>{children}</Resolve>
+        <Resolve of={of}>{children}</Resolve>
       </Suspense>
     </StreamBoundary>
   ) : (
-    children(of as Value)
+    children(of)
   );
 }
 
@@ -59,4 +59,4 @@ interface ResolveProps<Value> {
   of: PromiseLike<Value>;
   children: (value: Value) => ReactNode;
 }
-const Resolve = <Value,>({ of, children }: ResolveProps<Value>) => children(use(of as Usable<Value>));
+const Resolve = <Value,>({ of, children }: ResolveProps<Value>) => children(use(of));

@@ -3,13 +3,12 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { installerScript, STOP_SCRIPT } from "../src/platforms/windows-installer-script.ts";
 import {
   deepestPath,
   findMakensis,
   folderSize,
   installedPathLength,
-  installerScript,
-  STOP_SCRIPT,
   WINDOWS_MAX_PATH,
 } from "../src/platforms/windows-installer.ts";
 

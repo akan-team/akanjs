@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 
 export const diagramImageSizes = ["1024x1024", "1536x1024", "1024x1536"] as const;
 export type DiagramImageSize = (typeof diagramImageSizes)[number];
@@ -146,7 +146,7 @@ export const loadDiagramPrompts = async (appRoot: string) => {
   for await (const file of new Bun.Glob("page/**/*.tsx").scan({ cwd: appRoot })) {
     const sourceText = await Bun.file(path.join(appRoot, file)).text();
     if (!sourceText.includes(figureTag)) continue;
-    const sourceFile = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(file, sourceText, ts.ScriptKind.TSX);
 
     const visit = (node: ts.Node) => {
       node.forEachChild(visit);

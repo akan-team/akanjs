@@ -1,7 +1,7 @@
 import path from "node:path";
-import ts from "typescript";
 import { importsHead } from "../transforms/moduleSyntax";
 import { CliError } from "../util/cliError";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 
 export interface ServerImport {
   file: string;
@@ -32,6 +32,8 @@ export class ClientServerBoundary {
   static readonly #silencedFile = new RegExp(String.raw`\/\*\s*eslint-disable\s${ClientServerBoundary.#ruleList}`);
   static readonly #silencedImport = new RegExp(String.raw`eslint-disable-next-line\s${ClientServerBoundary.#ruleList}`);
 
+  static readonly #dynamicImport = /\bimport\s*\(\s*(?:\/\*[^]*?\*\/\s*)?["']([^"'\n]+)["']/g;
+
   static isClientFile(relativePath: string) {
     if (/\.(?:test|spec)\.tsx?$/.test(relativePath)) return false;
     return (
@@ -44,19 +46,60 @@ export class ClientServerBoundary {
 
   static serverImportsOf(file: string, text: string): ServerImport[] {
     if (ClientServerBoundary.#silencedFile.test(text)) return [];
+    //? An `import()` stands anywhere in the text, so only a file with one of a server module is read whole.
+    const whole = [...text.matchAll(ClientServerBoundary.#dynamicImport)].some(([, specifier = ""]) =>
+      ClientServerBoundary.#ruleOf(specifier),
+    );
     const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = ts.createSourceFile(file, importsHead(text), ts.ScriptTarget.Latest, false, kind);
-    return source.statements.flatMap((statement) => {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) return [];
-      if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
-      const specifier = statement.moduleSpecifier.text;
-      const found = ClientServerBoundary.rules.find(({ pattern }) => pattern.test(specifier));
-      const comments = ts.getLeadingCommentRanges(text, statement.pos) ?? [];
-      if (!found || comments.some(({ pos, end }) => ClientServerBoundary.#silencedImport.test(text.slice(pos, end))))
-        return [];
-      const { line } = source.getLineAndCharacterOfPosition(statement.getStart(source));
-      return [{ file, line: line + 1, specifier, hint: found.hint }];
+    const source = parseSourceWithoutParents(file, whole ? text : importsHead(text), kind);
+    const imports = source.statements.flatMap((statement) => {
+      const specifier = ClientServerBoundary.#loadedBy(statement);
+      const comments = specifier === null ? [] : (ts.getLeadingCommentRanges(text, statement.pos) ?? []);
+      const silenced = comments.some(({ pos, end }) => ClientServerBoundary.#silencedImport.test(text.slice(pos, end)));
+      return specifier === null || silenced ? [] : [{ specifier, pos: statement.getStart(source) }];
     });
+    return [...imports, ...(whole ? ClientServerBoundary.#dynamicImportsOf(source, text) : [])].flatMap(
+      ({ specifier, pos }) => {
+        const found = ClientServerBoundary.#ruleOf(specifier);
+        const line = source.getLineAndCharacterOfPosition(pos).line + 1;
+        return found ? [{ file, line, specifier, hint: found.hint }] : [];
+      },
+    );
+  }
+
+  static #ruleOf(specifier: string) {
+    return ClientServerBoundary.rules.find(({ pattern }) => pattern.test(specifier));
+  }
+
+  static #loadedBy(statement: ts.Statement): string | null {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return null;
+    if (ts.isImportDeclaration(statement) ? statement.importClause?.isTypeOnly : statement.isTypeOnly) return null;
+    const { moduleSpecifier } = statement;
+    if (!moduleSpecifier || !ts.isStringLiteral(moduleSpecifier)) return null;
+    const names = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+    const isTypesOnly =
+      !!names &&
+      ts.isNamedExports(names) &&
+      names.elements.length > 0 &&
+      names.elements.every((name) => name.isTypeOnly);
+    return isTypesOnly ? null : moduleSpecifier.text;
+  }
+
+  static #dynamicImportsOf(source: ts.SourceFile, text: string) {
+    const found: { specifier: string; pos: number }[] = [];
+    const visit = (node: ts.Node) => {
+      const specifier =
+        ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : null;
+      if (specifier && ts.isStringLiteral(specifier)) {
+        const pos = specifier.getStart(source);
+        const lineStart = text.lastIndexOf("\n", pos);
+        const lineAbove = text.slice(text.lastIndexOf("\n", lineStart - 1) + 1, Math.max(lineStart, 0));
+        if (!ClientServerBoundary.#silencedImport.test(lineAbove)) found.push({ specifier: specifier.text, pos });
+      }
+      forEachChild(node, visit);
+    };
+    visit(source);
+    return found;
   }
 
   static async find(dirs: string[], workspaceRoot: string): Promise<{ files: number; found: ServerImport[] }> {

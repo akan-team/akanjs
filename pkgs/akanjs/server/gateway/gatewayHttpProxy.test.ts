@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord, TrustedProxy } from "akanjs/common";
 import { RestartSchedule } from "../../common/restartSchedule";
+import { TestFolders } from "../../test/testFolders";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
@@ -18,7 +19,7 @@ const upstreams: { stop: (closeActive?: boolean) => void }[] = [];
 
 afterEach(async () => {
   for (const upstream of upstreams.splice(0)) upstream.stop(true);
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const server = { requestIP: () => null } as unknown as Bun.Server<GatewayWsData>;
@@ -64,7 +65,7 @@ const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) 
   } as unknown as ChildSupervisor;
   const status = { recordProxyHop: () => undefined } as unknown as GatewayStatus;
   const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits: new ServerLimits(), logger });
-  return { proxy, warnings, restarts };
+  return { proxy, warnings, restarts, artifactDir: config.artifactDir };
 };
 
 describe("GatewayHttpProxy", () => {
@@ -88,6 +89,20 @@ describe("GatewayHttpProxy", () => {
       "Child 0/all closed the connection mid-request (GET /orders)",
       "Child 0/all closed the connection mid-request (GET /api/orders)",
     ]);
+  });
+
+  test("serves the files beside a stylesheet as what they are, and a font to any origin", async () => {
+    const { proxy, artifactDir } = await proxyToReplicas([]);
+    for (const name of ["root-abc.css", "layers-abc.png", "icons-abc.woff2"])
+      await Bun.write(path.join(artifactDir, "styles", name), name);
+    const headersOf = async (name: string) => {
+      const url = new URL(`http://localhost/_akan/styles/${name}`);
+      const res = await proxy.serveImmutableArtifact(new Request(url), url);
+      return [res?.headers.get("Content-Type"), res?.headers.get("Access-Control-Allow-Origin")];
+    };
+    expect(await headersOf("root-abc.css")).toEqual(["text/css;charset=utf-8", null]);
+    expect(await headersOf("layers-abc.png")).toEqual(["image/png", null]);
+    expect(await headersOf("icons-abc.woff2")).toEqual(["font/woff2", "*"]);
   });
 
   describe("with a second replica", () => {

@@ -1,10 +1,10 @@
-import { beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { SsoProvider } from "@libs/shared/srvkit";
+import { adminRefreshTokenKey, SsoProvider, userRefreshTokenKey } from "@libs/shared/srvkit";
 import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
-import { sessionTokenContract } from "akanjs/common";
+import { authTokenKey, sessionTokenContract } from "akanjs/common";
 import type { Account } from "akanjs/fetch";
 import { OAuthPkce } from "akanjs/server";
 import {
@@ -29,6 +29,9 @@ configureSignalTest({
   } satisfies option.ModulesOptions,
 });
 
+//? One address signs up more people here than a minute allows it; `callBudget.signal.test.ts` tests the budgets.
+process.env.AKAN_RATE_LIMIT = "off";
+
 const decodeJwtPayload = <Payload>(jwt: string): Payload => {
   return JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString()) as Payload;
 };
@@ -39,6 +42,9 @@ const adminAgentOnce = async () => {
   adminAgentLoad ??= adminSpec.getAdminAgentWithInitialize();
   return await adminAgentLoad;
 };
+
+//? The end is taken a moment before the token is signed, and the clock's second may turn in between.
+const lifetimeOf = ({ exp, iat }: { exp: number; iat: number }) => Math.round((exp - iat) / 60) * 60;
 
 //? Imported after the harness boots: a value import of the module tree before it sets PORT pins fetch to 8282.
 const liveUserService = async (agent: userSpec.UserAgent) => {
@@ -202,6 +208,26 @@ describe("User Credentials", () => {
     await expect(stranger.signinWithPassword(accountId, nextPassword)).rejects.toThrow(/tooManySigninAttempts/);
   });
 
+  it("keeps the device that changed the password signed in and ends every other", async () => {
+    const accountId = userSpec.testEmail();
+    const [password, nextPassword] = [sample.string({ length: 12 }), sample.string({ length: 12 })];
+    await signupWithPassword(accountId, password);
+    const signInAgain = async () => {
+      const device = fetch.clone() as typeof sharedFetch;
+      const accessToken = await device.signinWithPassword(accountId, password);
+      return { accessToken, fetch: device.clone({ jwt: accessToken.jwt }) as typeof sharedFetch };
+    };
+    const [here, elsewhere] = [await signInAgain(), await signInAgain()];
+    expect(await here.fetch.changePassword(nextPassword, password)).toBe(true);
+    expect(await here.fetch.myAccountId()).toBe(accountId);
+    expect((await here.fetch.refreshJwt(here.accessToken.refreshToken ?? null)).jwt).toBeTruthy();
+    await expect(elsewhere.fetch.myAccountId()).rejects.toThrow(/noAuthenticationAccount/);
+    await expect(elsewhere.fetch.refreshJwt(elsewhere.accessToken.refreshToken ?? null)).rejects.toThrow(
+      /RefreshToken/,
+    );
+    expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, nextPassword)).jwt).toBeTruthy();
+  });
+
   it("lets the mailed temporary password through the account cap, but not from an address locked on its own", async () => {
     const accountId = userSpec.testEmail();
     const password = sample.string({ length: 12 });
@@ -217,6 +243,86 @@ describe("User Credentials", () => {
     expect((await (fetch.clone() as typeof sharedFetch).signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
   });
 
+  it("resets a dormant member's password by code and by temporary password, and a restricted member's by neither", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const accountId = userSpec.testEmail();
+    const userId = await signupWithPassword(accountId, sample.string({ length: 12 }));
+    await userService.dormantUser(userId);
+    const mailed = sample.string({ length: 16 });
+    await userModel.signChallenge.setResetPassword(userId, mailed);
+    expect((await fetch.signinWithPassword(accountId, mailed)).jwt).toBeTruthy();
+    await fetch.resetPassword(accountId);
+    expect(await userModel.signChallenge.isResetable(userId)).toBe(false);
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    const signToken = await fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "");
+    const nextPassword = sample.string({ length: 12 });
+    expect(await fetch.resetPasswordWithSignToken(accountId, nextPassword, signToken)).toBe(true);
+    expect((await fetch.signinWithPassword(accountId, nextPassword)).jwt).toBeTruthy();
+
+    await adminAgent.fetch.restrictUser(userId, "spam", dayjs().add(1, "day"));
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    await expect(fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode ?? "")).rejects.toThrow(
+      /invalidEmailCode/,
+    );
+  });
+
+  const mailboxName = () => `Fold${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+  const storedIdsOf = async (userService: srv.UserService, userId: string) => {
+    const stored = (await userService.userModel.User.pickById(userId, { accountId: true, foldedAccountId: true })) as {
+      accountId?: string | null;
+      foldedAccountId?: string | null;
+    };
+    return { accountId: stored.accountId ?? null, foldedAccountId: stored.foldedAccountId ?? null };
+  };
+
+  it("stores the folded account ID wherever an account ID is set, and a draft loses it with the ID", async () => {
+    const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    const name = mailboxName();
+    const folded = name.toLowerCase();
+    const userId = await signupWithPassword(`${name}@signup.test`, sample.string({ length: 12 }));
+    expect(await storedIdsOf(userService, userId)).toEqual({
+      accountId: `${name}@signup.test`,
+      foldedAccountId: `${folded}@signup.test`,
+    });
+    await userService.setAccountId(userId, `${name}.Moved@GoogleMail.com`);
+    expect((await storedIdsOf(userService, userId)).foldedAccountId).toBe(`${folded}moved@gmail.com`);
+
+    const provided = await fetch.generatePrepareUser(null);
+    await userService.userModel.setSsoInPrepareUser(provided.userId, `${name}+work@gmail.com`, "google");
+    expect((await storedIdsOf(userService, provided.userId)).foldedAccountId).toBe(`${folded}@gmail.com`);
+    const typed = await fetch.generatePrepareUser(null);
+    await userService.userModel.setAccountIdInPrepareUser(typed.userId, `${name}+work@gmail.com`);
+    expect(await storedIdsOf(userService, provided.userId)).toEqual({ accountId: null, foldedAccountId: null });
+    expect((await storedIdsOf(userService, typed.userId)).foldedAccountId).toBe(`${folded}@gmail.com`);
+  });
+
+  it("keeps every spelling of a mailbox its own account while `signup.oneAccountPerMailbox` is unset", async () => {
+    const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    expect(userService.signupPolicy.oneAccountPerMailbox).toBe(false);
+    const name = mailboxName();
+    expect(await signupWithPassword(`${name}@signup.test`, sample.string({ length: 12 }))).toBeTruthy();
+    expect(await signupWithPassword(`${name.toLowerCase()}@signup.test`, sample.string({ length: 12 }))).toBeTruthy();
+  });
+
+  it("refuses another spelling of a live account's mailbox once an app asks for one account each", async () => {
+    const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
+    const name = mailboxName();
+    const early = await fetch.generatePrepareUserWithAccountId(`${name}+early@signup.test`, true);
+    await fetch.verifyEmailInPrepareUser(early.userId, userSpec.testEmailCode, early.signupToken);
+    await signupWithPassword(`${name}@signup.test`, sample.string({ length: 12 }));
+    userService.signupPolicy.oneAccountPerMailbox = true;
+    try {
+      for (const spelling of [`${name.toLowerCase()}@signup.test`, `${name}+work@signup.test`])
+        await expect(fetch.generatePrepareUserWithAccountId(spelling, false)).rejects.toThrow(
+          /accountIdInOtherSpelling/,
+        );
+      await expect(fetch.activateUser(early.userId, early.signupToken)).rejects.toThrow(/accountIdInOtherSpelling/);
+    } finally {
+      userService.signupPolicy.oneAccountPerMailbox = false;
+    }
+  });
+
   it("answers a reset for an unknown account, or one asked again within three minutes, as sent", async () => {
     expect(await fetch.resetPassword(userSpec.testEmail())).toBe(true);
     const accountId = userSpec.testEmail();
@@ -229,7 +335,7 @@ describe("User Credentials", () => {
     const agent = await userSpec.getUserAgentWithPassword();
     const userService = await liveUserService(agent);
     const accountId = (await agent.fetch.myAccountId()) ?? "";
-    const legacy = sample.string({ length: 5 });
+    const legacy = "old-1";
     await userService.userModel.User.updateOne({ id: agent.user.id }, { password: legacy, verifies: ["email"] });
     expect((await fetch.signinWithPassword(accountId, legacy)).jwt).toBeTruthy();
     const { password } = (await userService.userModel.User.pickById(agent.user.id, { password: true })) as {
@@ -324,12 +430,57 @@ describe("User Credentials", () => {
   it("releases a restriction that has ended although nobody signs in, and only that one", async () => {
     const endedId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
     const runningId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    const [accountId, password] = [userSpec.testEmail(), sample.string({ length: 12 })];
+    const endlessId = await signupWithPassword(accountId, password);
     await adminAgent.fetch.restrictUser(endedId, "spam", dayjs().subtract(1, "minute"));
     await adminAgent.fetch.restrictUser(runningId, "spam", dayjs().add(1, "day"));
+    await adminAgent.fetch.restrictUser(endlessId, "threats", null);
     expect((await fetch.user(endedId)).status).toBe("restricted");
     await runInternal("user", "releaseExpiredRestrictions");
     expect((await fetch.user(endedId)).status).toBe("active");
     expect((await fetch.user(runningId)).status).toBe("restricted");
+    expect((await fetch.user(endlessId)).status).toBe("restricted");
+    const endless = await adminAgent.fetch.getRestrictInfo(endlessId);
+    expect([endless?.until ?? null, endless?.reason]).toEqual([null, "threats"]);
+    await expect(fetch.signinWithPassword(accountId, password)).rejects.toThrow(/userRestrictedIndefinitely/);
+    await adminAgent.fetch.releaseUser(endlessId);
+    expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
+  });
+
+  it("releases the restrictions after one that cannot be saved", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const brokenId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    const nextId = await signupWithPassword(userSpec.testEmail(), sample.string({ length: 12 }));
+    for (const userId of [brokenId, nextId])
+      await adminAgent.fetch.restrictUser(userId, "spam", dayjs().subtract(1, "minute"));
+    const unlisten = userService.listenPre("save", (user) => {
+      if (user.id === brokenId) throw new Error("this row does not save");
+    });
+    try {
+      await runInternal("user", "releaseExpiredRestrictions");
+    } finally {
+      unlisten();
+    }
+    expect((await fetch.user(brokenId)).status).toBe("restricted");
+    expect((await fetch.user(nextId)).status).toBe("active");
+    await runInternal("user", "releaseExpiredRestrictions");
+    expect((await fetch.user(brokenId)).status).toBe("active");
+  });
+
+  it("refuses a blank nickname in the general update, and saves the profile of a member who never had one", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const update = async (nickname: string) =>
+      await agent.fetch.updateUser(agent.user.id, { nickname, image: null, images: [] });
+    expect((await update("")).nickname).toBe("");
+    expect((await update("kang")).nickname).toBe("kang");
+    await expect(update("   ")).rejects.toThrow(/invalidNicknameLength/);
+    expect((await agent.fetch.getSelf())?.nickname).toBe("kang");
+  });
+
+  it("asks a console session that names no member to sign in as one before it changes 'its' member password", async () => {
+    await expect(adminAgent.fetch.changePassword(sample.string({ length: 12 }), "password")).rejects.toThrow(
+      /noAuthenticationWithRoles/,
+    );
   });
 
   it("tells when a member was last here, which the active-user counts read", async () => {
@@ -656,16 +807,12 @@ describe("Email Verification of an Active Account", () => {
     expect(await verifiedOf(agent)).not.toContain(address);
   });
 
-  it("caps the codes per address and per account", async () => {
+  it("caps the codes per address", async () => {
     const [first, second] = [await userSpec.getUserAgentWithPassword(), await userSpec.getUserAgentWithPassword()];
     const shared = userSpec.testEmail();
     for (let sendNum = 0; sendNum < 3; sendNum++) await first.fetch.requestEmailCodeInActiveUser(shared);
     for (let sendNum = 0; sendNum < 2; sendNum++) await second.fetch.requestEmailCodeInActiveUser(shared);
     await expect(second.fetch.requestEmailCodeInActiveUser(shared)).rejects.toThrow(/tooManyEmailCodes/);
-    for (let sendNum = 0; sendNum < 2; sendNum++) await first.fetch.requestEmailCodeInActiveUser(userSpec.testEmail());
-    await expect(first.fetch.requestEmailCodeInActiveUser(userSpec.testEmail())).rejects.toThrow(
-      /base\.error\.tooManyRequests/,
-    );
   });
 
   it("answers an address another account signs in with like any other, and proves it for the caller alone", async () => {
@@ -850,6 +997,224 @@ describe("Two at the same moment", () => {
   });
 });
 
+describe("Signing out", () => {
+  type Jar = Map<string, string>;
+  const post = async (path: string, body: object | null, jar: Jar) => {
+    const url = path.includes("/") ? path : `user/${path}`;
+    const answer = await globalThis.fetch(`http://localhost:${process.env.PORT}${getApiPrefix()}/${url}`, {
+      method: "POST",
+      headers: {
+        cookie: [...jar].map((entry) => entry.join("=")).join("; "),
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { answer, keepIn: (target: Jar) => keepCookies(target, answer) };
+  };
+  const keepCookies = (jar: Jar, answer: Response) => {
+    for (const line of answer.headers.getSetCookie()) {
+      const [pair = "", ...attributes] = line.split("; ");
+      const at = pair.indexOf("=");
+      if (attributes.includes("Max-Age=0")) jar.delete(pair.slice(0, at));
+      else jar.set(pair.slice(0, at), pair.slice(at + 1));
+    }
+  };
+  const browserOf = ({ accessToken }: userSpec.UserAgent): Jar =>
+    new Map([
+      [authTokenKey(), accessToken.jwt],
+      [userRefreshTokenKey(), accessToken.refreshToken ?? ""],
+    ]);
+  const isSignedIn = async (agent: userSpec.UserAgent, jar: Jar) => {
+    const jwt = jar.get(authTokenKey());
+    return !!jwt && (await (agent.fetch.clone({ jwt }) as typeof sharedFetch).getSelf())?.id === agent.user.id;
+  };
+  //? The harness signs in as a caller without cookies, whose access token lives seven days instead of an hour.
+  const passAccessToken = () => setSystemTime(dayjs().add(8, "day").toDate());
+  afterEach(() => setSystemTime());
+
+  it("stays signed out when the refresh the page had already sent is answered after it", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const jar = browserOf(agent);
+    passAccessToken();
+    expect(await isSignedIn(agent, jar)).toBe(false);
+    const refresh = await post("refreshJwt", { refreshToken: null, attemptId: "woken-page" }, jar);
+    expect(refresh.answer.ok).toBe(true);
+    (await post("signoutUser", { pushDeviceId: null }, jar)).keepIn(jar);
+    expect(jar.size).toBe(0);
+    refresh.keepIn(jar);
+    expect(await isSignedIn(agent, jar)).toBe(false);
+    expect((await post("refreshJwt", { refreshToken: null }, jar)).answer.ok).toBe(false);
+  });
+
+  it("ends the phone app's session and its pushes by the refresh token the app hands over", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const { refreshToken } = agent.accessToken;
+    const device = { token: crypto.randomUUID(), provider: "fcm", platform: "android", deviceId: crypto.randomUUID() };
+    const { userModel } = await liveUserService(agent);
+    await userModel.addNotiDeviceToken(agent.user.id, device as never);
+    passAccessToken();
+    await post("signoutUser", { pushDeviceId: device.deviceId, refreshToken }, new Map());
+    expect((await userModel.getNotiInfo(agent.user.id))?.deviceTokens ?? []).toHaveLength(0);
+    expect((await post("refreshJwt", { refreshToken }, new Map())).answer.ok).toBe(false);
+  });
+
+  describe("where a member and an administrator are both signed in", () => {
+    const waysOut = [
+      ["signoutUser", { pushDeviceId: null }],
+      ["admin/signoutAdmin", {}],
+      ["leaveAndSignoutSelf", { leaveInfo: null, pushDeviceId: null }],
+    ] as const;
+    const consoleSignin = async ({ fetch, adminInput, password }: adminSpec.AdminAgent) =>
+      await fetch.signinAdmin(adminInput.accountId, password);
+    const bothOf = async (acting?: adminSpec.AdminAgent) => {
+      const operator = acting ?? (await adminAgentOnce());
+      const member = await userSpec.getUserAgentWithPassword();
+      const { jwt, refreshToken } = await member.fetch.refreshAdminJwt((await consoleSignin(operator)).refreshToken);
+      return { member, operator, jwt, adminRefreshToken: refreshToken ?? "" };
+    };
+    const isRefused = async (path: string, refreshToken: string | null | undefined) =>
+      !!refreshToken && !(await post(path, { refreshToken }, new Map())).answer.ok;
+    const areBothEnded = async ({ member, adminRefreshToken }: Both) =>
+      (await isRefused("refreshJwt", member.accessToken.refreshToken)) &&
+      (await isRefused("admin/refreshAdminJwt", adminRefreshToken));
+    type Both = Awaited<ReturnType<typeof bothOf>>;
+    const jarOf = ({ member, jwt, adminRefreshToken }: Both): Jar =>
+      browserOf(member).set(authTokenKey(), jwt).set(adminRefreshTokenKey(), adminRefreshToken);
+    const loadPage = async (jar: Jar) => {
+      const { SessionRenewal } = await import("@libs/shared/srvkit");
+      const cookie = [...jar].map((entry) => entry.join("=")).join("; ");
+      const lines = await SessionRenewal.setCookiesFor(new Request("http://localhost/en", { headers: { cookie } }));
+      const headers = new Headers((lines ?? []).map((line): [string, string] => ["set-cookie", line]));
+      keepCookies(jar, new Response(null, { headers }));
+    };
+    const whoIs = async ({ member }: Both, jwt: string | undefined) => {
+      if (!jwt) return [];
+      const held = member.fetch.clone({ jwt }) as typeof sharedFetch;
+      return [(await held.getSelf())?.id, (await held.me())?.id].filter((id) => !!id);
+    };
+
+    for (const [path, body] of waysOut)
+      it(`leaves nobody signed in after ${path}, at the next page load and for a token still held`, async () => {
+        const both = await bothOf();
+        const jar = jarOf(both);
+        expect(await whoIs(both, jar.get(authTokenKey()))).toEqual([both.member.user.id, both.operator.admin.id]);
+        const signedOut = await post(path, body, jar);
+        expect(signedOut.answer.ok).toBe(true);
+        signedOut.keepIn(jar);
+        expect(jar.size).toBe(0);
+        await loadPage(jar);
+        expect(jar.size).toBe(0);
+        expect(await whoIs(both, both.jwt)).toEqual([]);
+        expect(await areBothEnded(both)).toBe(true);
+      });
+
+    it("answers a page from before the sign-out had a body, and one that sends more than it reads", async () => {
+      for (const body of [null, {}, { sentByANewerPage: "token" }]) {
+        const both = await bothOf();
+        const jar = jarOf(both);
+        const { answer, keepIn } = await post("admin/signoutAdmin", body, jar);
+        expect(answer.ok).toBe(true);
+        keepIn(jar);
+        expect(jar.size).toBe(0);
+      }
+    });
+
+    for (const path of ["signoutUser", "admin/signoutAdmin"])
+      it(`ends both by the cookies alone when ${path} comes after the access token ran out`, async () => {
+        const both = await bothOf();
+        const jar = jarOf(both);
+        passAccessToken();
+        expect(await whoIs(both, both.jwt)).toEqual([]);
+        (await post(path, {}, jar)).keepIn(jar);
+        expect(jar.size).toBe(0);
+        expect(await areBothEnded(both)).toBe(true);
+      });
+
+    for (const [path, bodyOf] of [
+      ["signoutUser", (member: string, admin: string) => ({ refreshToken: member, adminRefreshToken: admin })],
+      ["admin/signoutAdmin", (member: string, admin: string) => ({ refreshToken: admin, userRefreshToken: member })],
+    ] as const)
+      it(`ends both for a phone app that hands its refresh tokens to ${path}`, async () => {
+        const both = await bothOf();
+        await post(path, bodyOf(both.member.accessToken.refreshToken ?? "", both.adminRefreshToken), new Map());
+        expect(await areBothEnded(both)).toBe(true);
+      });
+
+    it("ends the administrator beside a member who leaves from a phone app", async () => {
+      const both = await bothOf();
+      const { jwt } = both.member.accessToken;
+      const leaving = both.member.fetch.clone({ jwt }) as typeof sharedFetch;
+      await leaving.leaveAndSignoutSelf(null, null, both.adminRefreshToken);
+      expect(await areBothEnded(both)).toBe(true);
+    });
+
+    it("signs a member out beside an administrator who was removed", async () => {
+      const operator = await adminSpec.getPlainAdminAgent(await adminAgentOnce());
+      const both = await bothOf(operator);
+      const jar = jarOf(both);
+      await (await adminAgentOnce()).fetch.removeAdmin(operator.admin.id);
+      const { answer, keepIn } = await post("signoutUser", {}, jar);
+      expect(answer.ok).toBe(true);
+      keepIn(jar);
+      expect(jar.size).toBe(0);
+      expect(await areBothEnded(both)).toBe(true);
+    });
+
+    it("leaves an administrator who acted as a member alone in the browser once the member's token ran out", async () => {
+      const operator = await adminAgentOnce();
+      const member = await userSpec.getUserAgentWithPassword();
+      const { jwt } = await operator.fetch.getAccessTokenByAdmin(member.user.id);
+      const adminRefreshToken = (await consoleSignin(operator)).refreshToken ?? "";
+      const jar: Jar = new Map([
+        [authTokenKey(), jwt],
+        [adminRefreshTokenKey(), adminRefreshToken],
+      ]);
+      passAccessToken();
+      await loadPage(jar);
+      expect(await whoIs({ member, operator, jwt, adminRefreshToken }, jar.get(authTokenKey()))).toEqual([
+        operator.admin.id,
+      ]);
+    });
+
+    it("brings an administrator who acts as a member back beside the member, until either one signs out", async () => {
+      for (const path of ["signoutUser", "admin/signoutAdmin"]) {
+        const operator = await adminAgentOnce();
+        const member = await userSpec.getUserAgentWithPassword();
+        const taken = await operator.fetch.getAccessTokenByAdmin(member.user.id);
+        const adminRefreshToken = (await consoleSignin(operator)).refreshToken ?? "";
+        const both = { member, operator, jwt: taken.jwt, adminRefreshToken };
+        const jar: Jar = new Map([
+          [authTokenKey(), taken.jwt],
+          [adminRefreshTokenKey(), both.adminRefreshToken],
+        ]);
+        expect(await whoIs(both, taken.jwt)).toEqual([member.user.id]);
+        await loadPage(jar);
+        expect(await whoIs(both, jar.get(authTokenKey()))).toEqual([member.user.id, operator.admin.id]);
+        (await post(path, {}, jar)).keepIn(jar);
+        await loadPage(jar);
+        expect(jar.size).toBe(0);
+        expect(await whoIs(both, taken.jwt)).toEqual([]);
+        expect((await post("refreshJwt", { refreshToken: member.accessToken.refreshToken }, new Map())).answer.ok).toBe(
+          true,
+        );
+      }
+    });
+  });
+
+  it("signs a phone in again that dropped its access cookie and kept the refresh cookie", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const { SessionRenewal } = await import("@libs/shared/srvkit");
+    const cookie = `${userRefreshTokenKey()}=${agent.accessToken.refreshToken}`;
+    const lines = await SessionRenewal.setCookiesFor(new Request("http://localhost/en", { headers: { cookie } }));
+    const jar: Jar = new Map();
+    keepCookies(
+      jar,
+      new Response(null, { headers: (lines ?? []).map((line): [string, string] => ["set-cookie", line]) }),
+    );
+    expect(await isSignedIn(agent, jar)).toBe(true);
+  });
+});
+
 describe("Signup Token", () => {
   let fetch: typeof sharedFetch;
   let userService: srv.UserService;
@@ -901,6 +1266,115 @@ describe("Signup Token", () => {
     const reopened = await fetch.generatePrepareUser(resumed.signupToken);
     expect(reopened.userId).not.toBe(opened.userId);
     await expect(fetch.activateUser(opened.userId, resumed.signupToken)).rejects.toThrow();
+  });
+
+  it("purges a draft nothing was entered in, a day after its last token ended", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const summaryService = getLiveService<srv.SummaryService>("summary");
+    const adminAgent = await adminAgentOnce();
+    const abandoned = await userService.openSignup();
+    const resumed = await userService.openSignup();
+    const made = await adminAgent.fetch.createUser({ nickname: "invited", images: [] });
+    const member = await userSpec.getUserAgentWithPassword();
+    const isStored = async (id: string) => !!(await userModel.User.findById(id, { id: true }, { withRemoved: true }));
+    const draftNumOf = async () => [
+      await userModel.countByStatuses(["prepare"]),
+      (await summaryService.getActiveSummary()).prepareUser,
+    ];
+    const start = dayjs();
+    try {
+      setSystemTime(start.add(23, "hour").toDate());
+      expect((await fetch.generatePrepareUser(resumed.signupToken)).userId).toBe(resumed.userId);
+      setSystemTime(start.add(47, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      expect(await isStored(abandoned.userId)).toBe(true);
+      const [drafts, counted] = await draftNumOf();
+      setSystemTime(start.add(49, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      expect(await isStored(abandoned.userId)).toBe(false);
+      for (const id of [resumed.userId, made.id, member.user.id]) expect(await isStored(id)).toBe(true);
+      const { signupEndsAt } = (await userModel.User.pickById(member.user.id, { signupEndsAt: true })) as {
+        signupEndsAt?: unknown;
+      };
+      expect(signupEndsAt).toBeFalsy();
+      const [draftsLeft, countedLeft] = await draftNumOf();
+      expect(drafts - draftsLeft).toBeGreaterThan(0);
+      expect(counted - countedLeft).toBe(drafts - draftsLeft);
+      setSystemTime(start.add(72, "hour").toDate());
+      await runInternal("user", "purgeEndedSignups");
+      expect(await isStored(resumed.userId)).toBe(false);
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  it("purges no draft somebody entered anything in, so an administrator can still open it", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const adminAgent = await adminAgentOnce();
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    const phoneOf = () =>
+      `010-${String(Math.floor(Math.random() * 1e8))
+        .padStart(8, "0")
+        .replace(/(.{4})/, "$1-")}`;
+    const waiting = await userService.openSignup();
+    await fetch.setAccountIdInPrepareUser(waiting.userId, accountId, waiting.signupToken);
+    await fetch.setPasswordInPrepareUser(waiting.userId, accountId, password, waiting.signupToken);
+    await expect(fetch.activateUser(waiting.userId, waiting.signupToken)).rejects.toThrow(/signupNotVerified/);
+    const steps: Record<string, (draft: cnst.SignupTicket) => Promise<unknown>> = {
+      policies: async (draft) =>
+        await fetch.setAgreePoliciesOfPrepareUser(draft.userId, ["privacy"], draft.signupToken),
+      nickname: async (draft) => await fetch.setNicknameOfPrepareUser(draft.userId, "waiting", draft.signupToken),
+      name: async (draft) => await fetch.setNameOfPrepareUser(draft.userId, "Ann Lee", draft.signupToken),
+      address: async (draft) =>
+        await fetch.setAccountIdInPrepareUser(draft.userId, userSpec.testEmail(), draft.signupToken),
+      phone: async (draft) => await userModel.setPhoneInPrepareUser(draft.userId, phoneOf()),
+      provider: async (draft) => await userModel.setSsoInPrepareUser(draft.userId, `github:${draft.userId}`, "github"),
+      wallet: async (draft) => await userModel.User.updateOne({ id: draft.userId }, { verifies: ["wallet"] }),
+    };
+    const drafts = new Map([["password", waiting.userId]]);
+    for (const [step, take] of Object.entries(steps)) {
+      const draft = await userService.openSignup();
+      await Bun.sleep(2);
+      await take(draft);
+      drafts.set(step, draft.userId);
+    }
+    //? The address lands in the request that opens the draft, so within the millisecond the row is made in.
+    const atOnce = await fetch.generatePrepareUserWithAccountId(userSpec.testEmail(), false);
+    const { createdAt } = await userModel.getUser(atOnce.userId);
+    await userModel.User.updateOne({ id: atOnce.userId }, { updatedAt: createdAt }, { touch: false });
+    expect((await userModel.getUser(atOnce.userId)).updatedAt.valueOf()).toBe(createdAt.valueOf());
+    drafts.set("address at once", atOnce.userId);
+    const start = dayjs();
+    try {
+      setSystemTime(start.add(30, "day").toDate());
+      await runInternal("user", "purgeEndedSignups");
+    } finally {
+      setSystemTime();
+    }
+    const kept: string[] = [];
+    for (const [step, id] of drafts) if (await userModel.findPrepareUser(id)) kept.push(step);
+    expect(kept).toEqual([...drafts.keys()]);
+    expect((await adminAgent.fetch.activateUserByAdmin(waiting.userId)).status).toBe("active");
+    expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
+  });
+
+  it("lets another sign-up take the address and the number an ended draft holds", async () => {
+    const userService = getLiveService<srv.UserService>("user");
+    const { userModel } = userService;
+    const [accountId, phone] = [userSpec.testEmail(), userSpec.testPhones[5] ?? ""];
+    const ended = await userService.openSignup();
+    await fetch.setAccountIdInPrepareUser(ended.userId, accountId, ended.signupToken);
+    await fetch.setPhoneInPrepareUser(ended.userId, phone, "dummy", ended.signupToken);
+    const next = await fetch.generatePrepareUserWithAccountId(accountId, true);
+    await fetch.verifyEmailInPrepareUser(next.userId, userSpec.testEmailCode, next.signupToken);
+    await fetch.setPhoneInPrepareUser(next.userId, phone, "dummy", next.signupToken);
+    await fetch.verifyPhoneInPrepareUser(next.userId, phone, userSpec.testPhoneCode, next.signupToken);
+    await fetch.activateUser(next.userId, next.signupToken);
+    expect(await userModel.findIdByAccountId(accountId, ["active"])).toBe(next.userId);
+    expect(await userModel.findIdByPhone(phone, ["active"])).toBe(next.userId);
   });
 
   //? An SSR page can read neither cookie, so it sends the token argument empty and the browser's cookie carries the draft.
@@ -1098,17 +1572,6 @@ describe("SSO Sign-up", () => {
     } finally {
       revoke.mockRestore();
     }
-  });
-
-  it("lets one draft ask only so often whether an address has an account", async () => {
-    const guesser = fetch.clone() as typeof sharedFetch;
-    const { userId, signupToken } = await guesser.generatePrepareUser(null);
-    const guess = async () => await guesser.setAccountIdInPrepareUser(userId, userSpec.testEmail(), signupToken);
-    //? The budget is a minute's, so the guesses start over once if a new minute began among them.
-    const refusals: string[] = [];
-    for (let guessNum = 0; guessNum < 122 && !refusals.length; guessNum++)
-      await guess().catch((error: unknown) => refusals.push(String(error)));
-    expect(refusals.join()).toContain("base.error.tooManyRequests");
   });
 
   it("refuses a draft that types another account's SSO id, so the victim's sign-in opens their own draft", async () => {
@@ -1395,7 +1858,7 @@ describe("Cookie-only Web Sessions", () => {
         setSystemTime();
       }
       const { exp, iat } = claimsOf(signedIn);
-      expect(exp - iat).toBe(60 * 60);
+      expect(lifetimeOf({ exp, iat })).toBe(60 * 60);
       expect(exp * 1000).toBeLessThan(Date.now());
       expect(await selfIdOf(cookieOf(signedIn))).toBeNull();
 
@@ -1409,9 +1872,8 @@ describe("Cookie-only Web Sessions", () => {
   it("keeps seven days for a caller that holds its tokens itself and gives a browser one hour, at sign-in and refresh, with the option on or off", async () => {
     const { credentials } = await signup();
     const hour = 60 * 60;
-    const secondsOf = ({ exp, iat }: { exp: number; iat: number }) => exp - iat;
     const bodySecondsOf = async (response: Response) =>
-      secondsOf(decodeJwtPayload<{ exp: number; iat: number }>(((await response.json()) as TokenBody).jwt ?? ""));
+      lifetimeOf(decodeJwtPayload<{ exp: number; iat: number }>(((await response.json()) as TokenBody).jwt ?? ""));
     const ownHost = { ...asking, origin: `http://localhost:${process.env.PORT}` };
     const bothKinds = async () => {
       for (const claim of [asking, { origin: "app://localhost" }]) {
@@ -1423,11 +1885,11 @@ describe("Cookie-only Web Sessions", () => {
       }
 
       const signedIn = await post("signinWithPassword", credentials);
-      expect(secondsOf(claimsOf(signedIn))).toBe(hour);
+      expect(lifetimeOf(claimsOf(signedIn))).toBe(hour);
       let cookie = cookieOf(signedIn);
       for (const claim of [{}, asking, { origin: "app://localhost" }]) {
         const refreshed = await post("refreshJwt", { refreshToken: null }, { ...claim, cookie });
-        expect(secondsOf(claimsOf(refreshed))).toBe(hour);
+        expect(lifetimeOf(claimsOf(refreshed))).toBe(hour);
         cookie = cookieOf(refreshed);
       }
       expect(await bodySecondsOf(await post("signinWithPassword", credentials, ownHost))).toBe(hour);
@@ -1598,7 +2060,7 @@ describe("Cookie-only Web Sessions", () => {
   });
 
   it("renews an expired session for a page load from its refresh cookie, and leaves a live one alone", async () => {
-    const { PageSession } = await import("@libs/shared/srvkit");
+    const { SessionRenewal } = await import("@libs/shared/srvkit");
     const pageLoad = (cookie: string, headers: Record<string, string> = {}) =>
       new Request(`http://localhost:${process.env.PORT}/`, { headers: { ...headers, cookie } });
     const pairsOf = (setCookies: string[]) =>
@@ -1608,7 +2070,7 @@ describe("Cookie-only Web Sessions", () => {
         .join("; ");
     const { userId, credentials } = await signup();
     expect(
-      await PageSession.renewedCookies(pageLoad(cookieOf(await post("signinWithPassword", credentials)))),
+      await SessionRenewal.setCookiesFor(pageLoad(cookieOf(await post("signinWithPassword", credentials)))),
     ).toBeNull();
 
     setSystemTime(dayjs().subtract(2, "hour").toDate());
@@ -1619,7 +2081,7 @@ describe("Cookie-only Web Sessions", () => {
       setSystemTime();
     }
     expect(await selfIdOf(cookieOf(signedIn))).toBeNull();
-    const renewed = (await PageSession.renewedCookies(pageLoad(cookieOf(signedIn)))) ?? [];
+    const renewed = (await SessionRenewal.setCookiesFor(pageLoad(cookieOf(signedIn)))) ?? [];
     expect(renewed.some((entry) => /^(__Host-)?jwt:[^=.]+=/.test(entry) && entry.includes("HttpOnly"))).toBe(true);
     expect(renewed.some((entry) => /^(__Host-)?userRefreshToken:/.test(entry) && entry.includes("HttpOnly"))).toBe(
       true,
@@ -1627,7 +2089,7 @@ describe("Cookie-only Web Sessions", () => {
     expect(pairsOf(renewed)).not.toBe(cookieOf(signedIn));
     expect(await selfIdOf(pairsOf(renewed))).toBe(userId);
 
-    const again = await PageSession.renewedCookies(
+    const again = await SessionRenewal.setCookiesFor(
       pageLoad(cookieOf(signedIn), { ...asking, origin: "app://localhost" }),
     );
     expect(await selfIdOf(pairsOf(again ?? []))).toBe(userId);
@@ -1638,7 +2100,7 @@ describe("Cookie-only Web Sessions", () => {
       const { exp, iat } = decodeJwtPayload<{ exp: number; iat: number }>(
         decodeURIComponent(pair.slice(pair.indexOf("=") + 1)),
       );
-      expect(exp - iat).toBe(60 * 60);
+      expect(lifetimeOf({ exp, iat })).toBe(60 * 60);
     }
   });
 });

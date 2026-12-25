@@ -1,15 +1,20 @@
 # summary Abstract
-여러 도메인의 집계값을 active 문서와 시간별 archive로 유지한다.
+Keeps figures over several domains, as one active document and an archive over time.
 
 ## Rules
-- active summary는 type이 `active`인 한 행이다. 중복 active 문서는 가장 최근 것만 남기고 제거한다.
-- active summary가 없으면 0이 아니라 실제 집계(`makeSummary`)로 만든다. cron이 꺼진 edge/local에서도 증감이 실제 값에서 출발한다.
-- periodic archive는 (period type, 정시) 하나당 한 행이다. id가 그 정시와 type에서 나오므로 같은 시간을 두 번 쓰면 기본키에서 막힌다.
-- 집계 필드는 getQueryMeta로 셀 모델과 쿼리를 선언하고, 그 쿼리로 직접 count하거나 증감/이동 연산으로 갱신한다.
-- 필드가 많아지므로 archive는 필드별 update가 아니라 문서 전체를 다시 쓴다.
-- 활성 요약과 기간 이력은 Admin만 조회한다. 활성 요약은 1초 캐시한다.
-- 기간 목록 요청 하나는 최대 `MAX_PAGE_SIZE`(500)행이라, 화면의 기간은 시간별 500시간, 일별 500일로 잘린다.
+- The active summary is the one row whose type is `active`. Of several, only the latest is kept and the others are removed.
+- Without an active summary, it is made from a real count (`makeSummary`), not from zeros, so that a change is added to a true
+  value also in edge and local, where the cron is off.
+- A period's archive is one row per period type and hour. Its id is made from both, so writing an hour twice stops at the primary
+  key.
+- A figure names the model and query it counts with getQueryMeta, and is counted by that query or changed by adding, taking away
+  and moving.
+- The figures of active users (hau, dau, wau, mau) count only accounts that finished signing up (active, dormant, restricted):
+  a sign-up's draft has a `lastLoginAt` from the moment it is made.
+- The number of fields grows, so an archive is written as a whole document, not field by field.
+- Only an Admin reads the active summary and the periods. The active one is cached for a second.
+- One request for periods answers at most `MAX_PAGE_SIZE` (500) rows, so a screen shows up to 500 hours or 500 days.
 
 ## Workflow
-- batch cron이 주기적으로 summarize 결과를 archive한다.
-- admin은 recountSummary로 지금 즉시 다시 집계할 수 있다.
+- A batch cron archives the result of summarize at intervals.
+- An administrator can count everything again at once with recountSummary.

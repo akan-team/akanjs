@@ -1,3 +1,6 @@
+import { Any } from "akanjs/base";
+import type { SerializedArg } from "akanjs/signal";
+import { websocketRoomContract } from "../../common/websocketContract";
 import type { LiveRoomReads, LiveSubscribePolicy } from "./liveReads";
 
 interface RoomHandlers {
@@ -5,6 +8,16 @@ interface RoomHandlers {
   handleRefused?: (error: unknown) => void;
   reads?: LiveRoomReads;
 }
+
+export const roomIdOf = (key: string, args: SerializedArg[], data: unknown[]) =>
+  websocketRoomContract.roomOf(
+    key,
+    args.map(({ refName, modelType }, idx) =>
+      refName === Any.refName && !modelType
+        ? websocketRoomContract.jsonTokenOf(data[idx])
+        : websocketRoomContract.tokenOf(data[idx]),
+    ),
+  );
 
 //? `detach` first in each: a query still running was sent before what the room reports, so a refetch must not join it.
 export const roomHandlersOf = (policy: LiveSubscribePolicy | undefined, detach: () => void): RoomHandlers => {

@@ -142,9 +142,12 @@
 }
 
 /* html and body both paint a background color, so body's background is not propagated to the canvas: the sky
-   sits on body, and isolation keeps the grain layer above body's own background. */
+   sits on body, and isolation keeps the grain layer above body's own background. body fills the window and keeps its
+   children's margins inside, or the sky would end in an edge around a short page. */
 @layer base {
   body {
+    display: flow-root;
+    min-height: 100dvh;
     isolation: isolate;
     background-image:
       radial-gradient(120% 60% at 50% -14%, var(--sky-top), transparent 64%),

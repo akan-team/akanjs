@@ -18,6 +18,7 @@
     ".": "./index.ts",
     "./package.json": "./package.json",
     "./base": "./base/index.ts",
+    "./base/dateLocaleName": "./base/dateLocaleName.ts",
     "./common": "./common/index.ts",
     "./common/akanNames.ts": "./common/akanNames.ts",
     "./common/facetBarrel.ts": "./common/facetBarrel.ts",
@@ -116,6 +117,11 @@
       "import": "./server/memoryLimit.ts",
       "types": "./server/memoryLimit.ts",
       "default": "./server/memoryLimit.ts"
+    },
+    "./server/routing/serverLimits": {
+      "import": "./server/routing/serverLimits.ts",
+      "types": "./server/routing/serverLimits.ts",
+      "default": "./server/routing/serverLimits.ts"
     },
     "./server/csrChunks": {
       "import": "./server/csrChunks.ts",

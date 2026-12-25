@@ -68,6 +68,23 @@ describe("OTLP exporter settings", () => {
     expect(warnings).toEqual(["OTEL_EXPORTER_OTLP_HEADERS is not a list of name=value pairs; it is ignored"]);
   });
 
+  test('a compression the exporter does not apply is named in a warning, per signal, and "none" is not', () => {
+    const gzip = read({ ...base, OTEL_LOGS_EXPORTER: "otlp", OTEL_EXPORTER_OTLP_COMPRESSION: "gzip" });
+    const oneSignal = read({
+      ...base,
+      OTEL_LOGS_EXPORTER: "otlp",
+      OTEL_EXPORTER_OTLP_COMPRESSION: "gzip",
+      OTEL_EXPORTER_OTLP_TRACES_COMPRESSION: "none",
+    });
+
+    expect(gzip.config?.traces?.url).toBe("http://collector:4318/v1/traces");
+    expect(gzip.warnings).toEqual([
+      "OTLP traces are sent uncompressed; the gzip compression setting is ignored",
+      "OTLP logs are sent uncompressed; the gzip compression setting is ignored",
+    ]);
+    expect(oneSignal.warnings).toEqual(["OTLP logs are sent uncompressed; the gzip compression setting is ignored"]);
+  });
+
   test("gRPC is refused, http/protobuf is sent as JSON with a warning, and the timeout and batch settings are read", () => {
     const grpc = read({ ...base, OTEL_EXPORTER_OTLP_PROTOCOL: "grpc" });
     const protobuf = read({ ...base, OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: "http/protobuf", OTEL_LOGS_EXPORTER: "none" });

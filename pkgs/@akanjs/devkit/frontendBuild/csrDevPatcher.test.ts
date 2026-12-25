@@ -228,6 +228,21 @@ describe("CsrDevPatcher", () => {
     expect(app).not.toContain('__akan.define("apps/demo/ui/util.ts"');
   });
 
+  test("a saved data file recompiles the modules that import it, and no other", async () => {
+    const { patcher, file, app, changedIds } = await movedRegistry({
+      "common/cities.json": '["Seoul"]\n',
+      "ui/Cities.tsx": 'import cities from "../common/cities.json";\nexport const names = () => cities.join();\n',
+      "ui/Other.tsx": 'export const other = () => "other";\n',
+      "entry.ts":
+        'import { names } from "./ui/Cities";\nimport { other } from "./ui/Other";\nexport const run = [names, other];\n',
+    });
+    expect(await app()).toContain('"Seoul"');
+    await Bun.write(file("common/cities.json"), '["Seoul", "Busan"]\n');
+    expect(changedIds(await patcher.update([file("common/cities.json")]))).toEqual(["apps/demo/ui/Cities.tsx"]);
+    expect(await app()).toContain('"Busan"');
+    expect(await patcher.update([])).toEqual({ kind: "unchanged" });
+  });
+
   test.skipIf(!foldsCase)(
     "a rename that changes only the case moves the module to its new id, and later saves leave it alone",
     async () => {

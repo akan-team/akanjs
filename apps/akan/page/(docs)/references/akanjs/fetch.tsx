@@ -449,6 +449,13 @@ export default page()
         }),
       },
       {
+        name: "{ idempotencyKey }",
+        desc: l.trans({
+          en: "Runs a mutation once per key and signed-in caller, however often it is sent. With no session, it is never retried.",
+          ko: "로그인한 호출자가 같은 키로 보낸 mutation은 몇 번을 보내도 한 번만 실행됩니다. 세션이 없으면 재시도하지 않습니다.",
+        }),
+      },
+      {
         name: "{ untilAnswered: true }",
         desc: l.trans({
           en: "For what a page reads by itself: sent until the server is reached, given up after three late answers.",

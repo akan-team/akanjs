@@ -391,7 +391,10 @@ akan logout --host https://cloud.example.com`,
             type: "String",
             defaultValue: "latest",
             enumOrFlag: "latest | dev | canary | beta | rc | alpha",
-            desc: l.trans({ en: "Release channel to install from.", ko: "설치할 릴리스 채널입니다." }),
+            desc: l.trans({
+              en: "Release channel to install from. Only a channel named here goes to an older version.",
+              ko: "설치할 릴리스 채널입니다. 더 오래된 버전으로는 채널을 직접 적을 때만 내려갑니다.",
+            }),
           },
           {
             name: "--registry",
@@ -420,10 +423,24 @@ akan logout --host https://cloud.example.com`,
             }),
           },
           {
+            name: l.trans({ en: "older release", ko: "더 오래된 릴리스" }),
+            desc: l.trans({
+              en: "Without `--tag`, a workspace newer than `latest` (on an `rc`) stays as it is, and its tag is named.",
+              ko: "`--tag`가 없고 워크스페이스가 `latest`보다 새 버전이면(예: `rc`) 그대로 두고, 지금 쓰는 태그를 알려 줍니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "global install", ko: "전역 설치" }),
             desc: l.trans({
-              en: "Installs `@akanjs/cli@<tag>` globally with `bun add -g`, and prints `akan --version` at the end.",
-              ko: "`@akanjs/cli@<tag>`를 `bun add -g`로 전역 설치하고, 끝에 `akan --version`을 출력합니다.",
+              en: "Follows the workspace, with `bun add -g`. If either fails, the message says what moved and how to finish.",
+              ko: "워크스페이스 다음에 `bun add -g`로 설치합니다. 한쪽이 실패하면 무엇이 옮겨졌고 어떻게 마치는지 알려 줍니다.",
+            }),
+          },
+          {
+            name: "akan agent install",
+            desc: l.trans({
+              en: "Run it next: it brings the agent guide to the new release.",
+              ko: "이어서 실행합니다. 에이전트 가이드를 새 릴리스에 맞춥니다.",
             }),
           },
           {

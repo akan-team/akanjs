@@ -1,6 +1,7 @@
 import type { KeyboardEvent } from "react";
+import { isComposingKey } from "../webkit/composingKey";
 
-//? The Enter that ends an input method's composition is one keydown and the Enter after it another. Safari has already
-//? ended the composition by the first, which only its legacy key code still tells apart.
-export const isEnterPress = ({ key, nativeEvent }: KeyboardEvent) =>
-  key === "Enter" && !nativeEvent.isComposing && nativeEvent.keyCode !== 229;
+//? The Enter that ends an input method's composition is one keydown and the Enter after it another.
+export const isEnterPress = ({ key, nativeEvent }: KeyboardEvent) => key === "Enter" && !isComposingKey(nativeEvent);
+
+export const isEscapePress = ({ key, nativeEvent }: KeyboardEvent) => key === "Escape" && !isComposingKey(nativeEvent);

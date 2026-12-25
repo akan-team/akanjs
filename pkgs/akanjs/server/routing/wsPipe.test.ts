@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { dialWebSocket } from "../dialWebSocket";
 import { WsPipe, type WsPipeData } from "./wsPipe";
 
 describe("WsPipe", () => {
@@ -17,7 +18,7 @@ describe("WsPipe", () => {
     const gateway = Bun.serve<WsPipeData>({
       port: 0,
       fetch: (req, server) => {
-        const upstream = new WebSocket(`ws://localhost:${replica.port}/`);
+        const upstream = dialWebSocket(`ws://localhost:${replica.port}/`, {});
         return server.upgrade(req, { data: { upstream, pending: [], pendingBytes: 0 } })
           ? undefined
           : new Response("no");
@@ -34,13 +35,13 @@ describe("WsPipe", () => {
         },
       },
     });
-    const client = new WebSocket(`ws://localhost:${gateway.port}/`);
+    const client = dialWebSocket(`ws://localhost:${gateway.port}/`, {});
     client.binaryType = "arraybuffer";
     const received: number[] = [];
     client.addEventListener("message", (event) => received.push(new DataView(event.data as ArrayBuffer).getUint16(0)));
     await new Promise((resolve) => client.addEventListener("open", resolve));
     for (let waited = 0; !replica.subscriberCount("room") && waited < 2000; waited += 10) await Bun.sleep(10);
-    (client as unknown as Bun.WebSocket).pause();
+    client.pause();
 
     let published = 0;
     let replicaHeldBack = false;
@@ -51,7 +52,7 @@ describe("WsPipe", () => {
       replicaHeldBack = replica.publish("room", frame) === -1;
       await Bun.sleep(1);
     }
-    (client as unknown as Bun.WebSocket).resume();
+    client.resume();
     for (let waited = 0; received.length < published && waited < 5000; waited += 20) await Bun.sleep(20);
 
     expect(replicaHeldBack).toBe(true);

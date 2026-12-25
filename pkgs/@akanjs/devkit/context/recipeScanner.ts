@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import ts from "typescript";
+import { parseSource, ts } from "../util/typescript";
 
 /** `variants` maps each key to its option names (`{}` for a base-only recipe); `importFrom` is the consumer's module. */
 export interface RecipeInfo {
@@ -47,13 +47,7 @@ export const collectRecipeSources = async (
 export const scanRecipes = (sources: RecipeSource[]): RecipeInfo[] => {
   const recipes: RecipeInfo[] = [];
   for (const source of sources) {
-    const sourceFile = ts.createSourceFile(
-      source.path,
-      source.content,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TSX,
-    );
+    const sourceFile = parseSource(source.path, source.content, ts.ScriptKind.TSX);
     for (const statement of sourceFile.statements) {
       if (!ts.isVariableStatement(statement) || !isExported(statement)) continue;
       for (const declaration of statement.declarationList.declarations) {
@@ -153,7 +147,7 @@ export const findInlineRecipeDuplicates = (
   if (fingerprints.length === 0) return [];
   const duplicates: RecipeDuplicate[] = [];
   for (const file of files) {
-    const sourceFile = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const sourceFile = parseSource(file.path, file.content, ts.ScriptKind.TSX);
     const visit = (node: ts.Node) => {
       if (ts.isJsxAttribute(node) && node.name.getText(sourceFile) === "className" && node.initializer) {
         for (const value of stringValuesIn(node.initializer)) {

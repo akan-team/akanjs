@@ -140,6 +140,14 @@ describe("LocalRegistryRunner", () => {
     expect(await runWith("http://0.0.0.0:4873")).toBe("0.0.0.0:4873:4873");
   });
 
+  test.skipIf(!process.getuid)(
+    "runs the registry as this user on Linux, where the mounted storage keeps its owner",
+    () => {
+      expect(LocalRegistryRunner.ownerArgs("linux")).toEqual(["--user", `${process.getuid?.()}:0`]);
+      expect(LocalRegistryRunner.ownerArgs("darwin")).toEqual([]);
+    },
+  );
+
   test("warns when the running registry container listens on every interface", async () => {
     const warn = spyOn(Logger, "warn");
     const inspected = JSON.stringify([

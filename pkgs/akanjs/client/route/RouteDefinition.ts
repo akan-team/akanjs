@@ -1,15 +1,9 @@
-import {
-  type Cls,
-  type EnumInstance,
-  isEnum,
-  PrimitiveRegistry,
-  type PrimitiveScalar,
-  type PromiseOrObject,
-} from "akanjs/base";
+import { PrimitiveRegistry, type PromiseOrObject } from "akanjs/base";
 import { parseAkanI18nEnv } from "akanjs/common";
 import { deserialize } from "akanjs/constant";
 import { RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
+import { isEnumRef, isScalarRef } from "../../constant/refKind";
 import { ClientRouteError } from "../clientRouteError";
 import type { Head, LayoutModule, PageConfig, PageModule, RouteGuardProps } from "../csrTypes";
 import type { TailwindBreakpoint } from "../frameConfig";
@@ -18,6 +12,7 @@ import { AkanNotFoundError, getRequestRoutePath } from "../router";
 import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
 import {
+  declaredArgsOf,
   RouteArgError,
   type RouteArgInfo,
   type RouteArgInput,
@@ -83,7 +78,7 @@ export abstract class RouteDefinition<
     return this;
   }
   head(head: HeadStage<RouteBaseArgs & Args>) {
-    this.#head = head as HeadStage<never>;
+    this.#head = head;
     return this;
   }
   /** Runs before any layout body; refuses with `router.redirect()` or `router.notFound()`. */
@@ -93,7 +88,7 @@ export abstract class RouteDefinition<
         "invalidRouteChain",
         `[route-convention] ${this.kind}() declares .guard() twice; run every check from one guard`,
       );
-    this.#guard = guard as GuardStage<never>;
+    this.#guard = guard;
     return this;
   }
   loading(
@@ -111,12 +106,12 @@ export abstract class RouteDefinition<
         "invalidRouteChain",
         `[route-convention] .loading(…, { atPress }) takes a delayMs of 0 or more, not ${delayMs}`,
       );
-    this.#loading = render as (args: never) => PromiseOrObject<ReactNode>;
+    this.#loading = render;
     this.#loadingAtPressMs = delayMs;
     return this;
   }
   render(render: (args: RouteBaseArgs & Args & Extra) => PromiseOrObject<ReactNode>) {
-    this.#render = render as (args: never) => PromiseOrObject<ReactNode>;
+    this.#render = render;
     return this;
   }
 
@@ -193,7 +188,7 @@ export abstract class RouteDefinition<
     const guard = this.#guard;
     const loading = this.#loading;
     const module: PageModule & LayoutModule = {
-      default: this.#renderRouteOf(render) as never,
+      default: this.#renderRouteOf(render),
       ...(this.#config ? { pageConfig: this.#config } : {}),
       ...(guard ? { guard: this.#guardRouteOf(guard) } : {}),
       ...(head === undefined
@@ -204,7 +199,7 @@ export abstract class RouteDefinition<
                 await RenderScope.run(() => head(this.#argsOf(props) as never)),
             }
           : { head }),
-      ...(loading ? { Loading: this.#loadingRouteOf(loading) as never } : {}),
+      ...(loading ? { Loading: this.#loadingRouteOf(loading) } : {}),
     };
     return this.extendModule(module);
   }
@@ -272,9 +267,7 @@ export abstract class RouteDefinition<
     props: { params: Record<string, string>; searchParams?: Record<string, string | string[]> },
     { isPage, paramNames }: { isPage: boolean; paramNames?: string[] },
   ): string {
-    const declared = (render as { [routeArgsMarker]?: Pick<RouteArgInfo, "kind" | "name">[] } | null)?.[
-      routeArgsMarker
-    ];
+    const declared = declaredArgsOf(render);
     const searchParams = props.searchParams ?? {};
     if (!declared) {
       const params = paramNames ? paramNames.map((name) => props.params[name]) : props.params;
@@ -292,7 +285,7 @@ export abstract class RouteDefinition<
 
   /** Declares that `wrapper`, which only draws `render`, reads what `render` does. */
   static carryArgs(wrapper: object, render: unknown) {
-    const declared = (render as { [routeArgsMarker]?: unknown } | null | undefined)?.[routeArgsMarker];
+    const declared = declaredArgsOf(render);
     if (declared) Object.defineProperty(wrapper, routeArgsMarker, { value: declared });
   }
 
@@ -328,17 +321,16 @@ export abstract class RouteDefinition<
   }
 
   static #parse(arg: RouteArgInfo, value: unknown): unknown {
-    const enumRef = isEnum(arg.type as Cls) ? (arg.type as EnumInstance) : undefined;
-    const scalar = (enumRef ? enumRef.type : arg.type) as typeof PrimitiveScalar;
-    return deserialize(scalar as never, arg.list ? 1 : 0, value, { key: arg.name, enum: enumRef });
+    const { type } = arg;
+    const arrDepth = arg.list ? 1 : 0;
+    return isEnumRef(type)
+      ? deserialize(type.type, arrDepth, value, { key: arg.name, enum: type })
+      : deserialize(type, arrDepth, value, { key: arg.name });
   }
 
   static #invalidMessage(arg: RouteArgInfo): string {
-    if (isEnum(arg.type as Cls))
-      return `Invalid argument "${arg.name}": expected one of ${(arg.type as EnumInstance).values.join(", ")}.`;
-    const name = PrimitiveRegistry.has(arg.type as Cls)
-      ? PrimitiveRegistry.getName(arg.type as typeof PrimitiveScalar)
-      : "a value";
+    if (isEnumRef(arg.type)) return `Invalid argument "${arg.name}": expected one of ${arg.type.values.join(", ")}.`;
+    const name = isScalarRef(arg.type) ? PrimitiveRegistry.getName(arg.type) : "a value";
     return `Invalid argument "${arg.name}": expected ${name}${arg.list ? "[]" : ""}.`;
   }
 }

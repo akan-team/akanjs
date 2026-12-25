@@ -1,4 +1,5 @@
 import { FailureCode } from "./failureCode";
+import { isRecord } from "./isRecord";
 import { MCP_LEGACY_PRIOR_VERSION } from "./mcpVersions";
 
 export interface McpWireRequest {
@@ -54,7 +55,7 @@ export class McpWire {
     const sse = contentType?.split(";")[0]?.trim().toLowerCase() === "text/event-stream";
     const unmarked = text.replace(/^﻿/, "");
     const messages = (sse ? McpWire.#eventsOf(unmarked) : [unmarked]).map(McpWire.#parse);
-    return messages.find((message) => McpWire.#answers(message, id)) as McpWireAnswer | undefined;
+    return messages.find((message) => McpWire.#answers(message, id));
   }
 
   //? Only a code shaped as an akan server names one: the server is a third party, and its value reaches the transcript.
@@ -64,7 +65,7 @@ export class McpWire {
   }
 
   static record(value: unknown): Record<string, unknown> | undefined {
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+    return isRecord(value) ? value : undefined;
   }
 
   //? Matched by id, as a stream may carry other messages first; a request the server could not read errs under id null.
