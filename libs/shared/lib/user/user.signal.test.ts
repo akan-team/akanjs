@@ -44,6 +44,9 @@ const adminAgentOnce = async () => {
   return await adminAgentLoad;
 };
 
+//? The end is taken a moment before the token is signed, and the clock's second may turn in between.
+const lifetimeOf = ({ exp, iat }: { exp: number; iat: number }) => Math.round((exp - iat) / 60) * 60;
+
 //? Imported after the harness boots: a value import of the module tree before it sets PORT pins fetch to 8282.
 const liveUserService = async (agent: userSpec.UserAgent) => {
   const { UserService } = await import("./user.service");
@@ -1947,7 +1950,7 @@ describe("Cookie-only Web Sessions", () => {
         setSystemTime();
       }
       const { exp, iat } = claimsOf(signedIn);
-      expect(exp - iat).toBe(60 * 60);
+      expect(lifetimeOf({ exp, iat })).toBe(60 * 60);
       expect(exp * 1000).toBeLessThan(Date.now());
       expect(await selfIdOf(cookieOf(signedIn))).toBeNull();
 
@@ -1961,9 +1964,8 @@ describe("Cookie-only Web Sessions", () => {
   it("keeps seven days for a caller that holds its tokens itself and gives a browser one hour, at sign-in and refresh, with the option on or off", async () => {
     const { credentials } = await signup();
     const hour = 60 * 60;
-    const secondsOf = ({ exp, iat }: { exp: number; iat: number }) => exp - iat;
     const bodySecondsOf = async (response: Response) =>
-      secondsOf(decodeJwtPayload<{ exp: number; iat: number }>(((await response.json()) as TokenBody).jwt ?? ""));
+      lifetimeOf(decodeJwtPayload<{ exp: number; iat: number }>(((await response.json()) as TokenBody).jwt ?? ""));
     const ownHost = { ...asking, origin: `http://localhost:${process.env.PORT}` };
     const bothKinds = async () => {
       for (const claim of [asking, { origin: "app://localhost" }]) {
@@ -1975,11 +1977,11 @@ describe("Cookie-only Web Sessions", () => {
       }
 
       const signedIn = await post("signinWithPassword", credentials);
-      expect(secondsOf(claimsOf(signedIn))).toBe(hour);
+      expect(lifetimeOf(claimsOf(signedIn))).toBe(hour);
       let cookie = cookieOf(signedIn);
       for (const claim of [{}, asking, { origin: "app://localhost" }]) {
         const refreshed = await post("refreshJwt", { refreshToken: null }, { ...claim, cookie });
-        expect(secondsOf(claimsOf(refreshed))).toBe(hour);
+        expect(lifetimeOf(claimsOf(refreshed))).toBe(hour);
         cookie = cookieOf(refreshed);
       }
       expect(await bodySecondsOf(await post("signinWithPassword", credentials, ownHost))).toBe(hour);
@@ -2190,7 +2192,7 @@ describe("Cookie-only Web Sessions", () => {
       const { exp, iat } = decodeJwtPayload<{ exp: number; iat: number }>(
         decodeURIComponent(pair.slice(pair.indexOf("=") + 1)),
       );
-      expect(exp - iat).toBe(60 * 60);
+      expect(lifetimeOf({ exp, iat })).toBe(60 * 60);
     }
   });
 });
