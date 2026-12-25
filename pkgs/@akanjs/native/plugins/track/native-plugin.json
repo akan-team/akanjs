@@ -1,0 +1,30 @@
+{
+  "id": "track",
+  "apiVersion": 1,
+  "methods": ["start", "stop", "getState", "points"],
+  "events": ["point"],
+  "windowless": true,
+  "codegen": true,
+  "dependencies": ["geolocation"],
+  "web": null,
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "TrackPlugin",
+    "frameworks": ["CoreLocation"],
+    "infoPlist": { "UIBackgroundModes": ["location"] }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.track.TrackPlugin",
+    "permissions": [
+      "android.permission.ACCESS_COARSE_LOCATION",
+      "android.permission.ACCESS_FINE_LOCATION",
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_LOCATION",
+      "android.permission.POST_NOTIFICATIONS",
+      "android.permission.WAKE_LOCK"
+    ],
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.track.TrackService\" android:exported=\"false\" android:foregroundServiceType=\"location\" />"
+  }
+}

@@ -79,6 +79,7 @@
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
     "./client/native/toast": "./client/native/toast.ts",
+    "./client/native/track": "./client/native/track.ts",
     "./client/native/transfers": "./client/native/transfers.ts",
     "./client/native/tray": "./client/native/tray.ts",
     "./client/native/updates": "./client/native/updates.ts",
