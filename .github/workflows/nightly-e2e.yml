@@ -36,7 +36,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile
+          SUITES: dev-registry-e2e dev-stability browser-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile macos-15-app
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -351,6 +351,40 @@ jobs:
         working-directory: pkgs/@akanjs/native/native/desktop
         timeout-minutes: 30
 
+  # The earliest macOS an app opens on, which no other job and no developer's Mac runs: a call that came later than it
+  # ends the app here and nowhere else.
+  macos-15-app:
+    name: A Mac app on macOS 15
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' macos-15-app ') }}
+    # arm64 only, as the apps are: an Intel runner cannot stand in when GitHub is short of these.
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: pkgs/@akanjs/native
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - name: Select the newest Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 5
+      - name: Build the sample app, open it and run its self-test
+        run: |
+          sw_vers
+          bun run akan-native test macos --app examples/sample --timeout 300
+        timeout-minutes: 30
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: macos-15-app-crash-reports
+          path: ~/Library/Logs/DiagnosticReports/
+          if-no-files-found: ignore
+
   report:
     name: Open or close the failure issue
     needs:
@@ -366,6 +400,7 @@ jobs:
       - native-vectors
       - advisories
       - native-compile
+      - macos-15-app
     # A run started by hand, on main or on a branch, tells whoever started it: only the schedule speaks for main.
     if: ${{ always() && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest

@@ -111,3 +111,10 @@ test("reads clang's tree: a member is as new as its class, and a name as old as 
     symbols: { CGGlassCreate: "26.4" },
   });
 });
+
+test("the nightly starts the sample app on the floor's macOS", async () => {
+  const workflow = new URL("../../../../../.github/workflows/nightly-e2e.yml", import.meta.url);
+  const { jobs } = Bun.YAML.parse(await Bun.file(workflow).text()) as { jobs: Record<string, { "runs-on"?: string }> };
+  const floor = `macos-${parseInt(MACOS_MIN, 10)}`;
+  expect(jobs[`${floor}-app`]?.["runs-on"]).toBe(floor);
+});

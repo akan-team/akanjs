@@ -943,8 +943,8 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
 - 업데이트: macOS 릴리스의 매니페스트에 `minimumOs`가 있고, 그보다 오래된 Mac의 업데이터는 그 릴리스를 내밀지 않는다. LaunchServices가 열지
   않는 앱이 잘 돌던 앱을 대신하는 일을 막는다. macOS를 올리면 같은 릴리스가 나온다. 풀어 본 앱의 `LSMinimumSystemVersion`도 비교한다.
 - 서버 애드온과 `bin`이 바닥보다 늦은 macOS용으로 빌드됐으면 빌드가 경고한다. clang은 말하지 않으면 빌드한 Mac의 버전을 적는다.
-- 확인하지 못한 것: 26보다 낮은 macOS에서 앱을 실행해 보지 않았다. macOS 15의 Apple silicon VM이나 `macos-15` 러너에서
-  `akan-native test macos --app examples/sample`을 돌리면 된다.
+- 밤마다 `nightly-e2e.yml`의 `macos-15-app`이 GitHub의 `macos-15` 러너(arm64)에서 샘플 앱을 빌드하고 셀프 테스트를 돌린다. 러너는 15의
+  최신 패치라서, 15.4 바로 그 버전에서 여는 것은 아무도 확인하지 않는다.
 
 ### 최소 OS 변경: iOS 18.4 (2026-12-05)
 - `IOS_MIN`을 16.0에서 18.4로 올렸다. 사용자 결정.
