@@ -1290,13 +1290,15 @@ export class UserInput extends via((field) => ({
                 en: (
                   <span>
                     The cascade calls the File service, not the File model, so <code>FileService._postRemove</code>{" "}
-                    runs. Put the storage delete there and there is nothing else to wire:
+                    runs. Put the storage delete there, in <code>this.afterCommit</code> so that a removal taken back
+                    keeps the bytes:
                   </span>
                 ),
                 ko: (
                   <span>
                     캐스케이드는 File 모델이 아니라 File 서비스를 부르므로 <code>FileService._postRemove</code>가
-                    실행됩니다. 스토리지 삭제를 거기에 두면 따로 연결할 것이 없습니다:
+                    실행됩니다. 스토리지 삭제는 거기에 두되, 되돌린 삭제가 파일을 잃지 않도록{" "}
+                    <code>this.afterCommit</code>에 넘깁니다:
                   </span>
                 ),
               })}
@@ -1309,7 +1311,7 @@ export class UserInput extends via((field) => ({
   storage: plug(StorageAdaptorRole),
 })) {
   override async _postRemove(file: db.File) {
-    await this.storage.deleteData(file.url);
+    await this.afterCommit(async () => await this.storage.deleteData(file.url));
     return file;
   }
 }`}

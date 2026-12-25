@@ -3,6 +3,7 @@ import type { LayoutFallbackRoute, PathRoute } from "akanjs/client";
 import { type AkanI18nConfig, DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { RenderScope, requestStorage, setRequestSplitFontSrcs } from "akanjs/fetch";
 import { toManifestJson } from "../../client/webManifest";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import type { PagePromptRunInput, PagePromptVisibleInput } from "../../signal/mcp/pagePrompt";
 import type { TraceParentRef } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
@@ -352,7 +353,7 @@ export class RscRenderer {
     try {
       this.#send({ type, requestId, result: await fn() });
     } catch (error) {
-      this.#send({ type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
+      this.#send({ type: "error", requestId, message: OutsideRefusal.messageOf(error) });
     }
   }
 

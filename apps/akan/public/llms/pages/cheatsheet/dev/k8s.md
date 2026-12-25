@@ -179,7 +179,7 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m
 
 **`-n` picks the branch.** `myapp-main` selects the `main:` block.
 
-**`image.tag` brings in the new build.** With a tag for every build, `helm rollback app -n myapp-main` starts the one before.
+**`image.tag` brings in the new build.** The pipeline pushes each build as `<branch>-<build>` and keeps a branch's newest five, so `helm rollback app -n myapp-main` starts the one before. A release without such a tag runs `<branch>-live`, which moves to a build once its pods are ready.
 
 **`rollout status` ends with `successfully rolled out`.** While it waits, `kubectl get pods -n myapp-main` says why: `ImagePullBackOff` is the tag or `regcred`, `CreateContainerConfigError` a missing `app-env`, `Pending` no room or no storage.
 
@@ -347,7 +347,7 @@ What it does
 
 **Under systemd, set KillMode=mixed.** Its default signals every process at once, the page renderer too, which cuts the pages under way. `mixed` signals the main process and leaves the others to it.
 
-**A 40-second grace period.** On shutdown the server finishes the requests and jobs it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (`AKAN_SHUTDOWN_TIMEOUT_MS`). The extra 10 seconds keep SIGKILL from landing the moment that drain ends.
+**A 40-second grace period.** On shutdown the server finishes the requests and jobs it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (`AKAN_SHUTDOWN_TIMEOUT_MS`). The extra 10 seconds keep SIGKILL from landing the moment that drain ends. For longer jobs raise both, and with several processes the gateway's own wait (`AKAN_CHILD_SHUTDOWN_WAIT_MS`, 30 seconds) too.
 
 **A gateway restarts its own children.** With several processes, such as `2,1,0`, the gateway restarts a crashed one, and the probes still watch the pod.
 
