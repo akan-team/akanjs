@@ -221,9 +221,23 @@ describe("native hosts", () => {
     expect(isAkanNativeError(await rejection(geolocation.getCurrentPosition()), "UNSUPPORTED")).toBe(true);
   });
 
-  test("manifest: native on iOS and Android, nothing on macOS, permissions and usage text", () => {
+  test("Windows and Linux: the page's own navigator.geolocation answers", async () => {
+    for (const platform of ["windows", "linux"] as const) {
+      host = installMockHost({ platform, plugins: { geolocation: "web" } });
+      stubNavigator("geolocation", {
+        getCurrentPosition: (done: PositionCallback) => done(browserPosition(null)),
+      });
+      expect(geolocation.isSupported("getCurrentPosition")).toBe(true);
+      expect(await geolocation.getCurrentPosition()).toEqual(seoul);
+      host.uninstall();
+    }
+  });
+
+  test("manifest: native on iOS and Android, web on Windows and Linux, nothing on macOS, permissions and usage text", () => {
     const plugin = { spec: "geolocation", dir: `${import.meta.dir}/..`, manifest: manifest as never };
     expect(pluginDecls([plugin], "macos")).toEqual({});
+    for (const platform of ["windows", "linux"] as const)
+      expect(pluginDecls([plugin], platform)).toEqual({ geolocation: "web" });
     for (const platform of ["ios", "android"] as const) {
       expect(pluginDecls([plugin], platform)).toEqual({
         // Positions are snapshots: only the latest of a burst reaches the page (coalesce).

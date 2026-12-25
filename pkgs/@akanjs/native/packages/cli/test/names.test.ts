@@ -136,19 +136,23 @@ describe("plugin manifests", () => {
       /unknown keys in native-plugin.json: android.minSDK/,
     );
     expect(() => resolvePlugins(dir, [plugin("future", { apiVersion: 2 })])).toThrow(/needs a newer akan-native/);
+    expect(
+      unknownManifestKeys({ desktop: { windows: { module: "./d.ts", event: [] }, linux: "web", android: "web" } }),
+    ).toEqual(["desktop.android", "desktop.windows.event"]);
   });
 
   test("desktop.unsupported names desktop OSes and methods of the desktop entry", () => {
     const desktop = (unsupported: unknown) => ({ desktop: { module: "./d.ts", unsupported } });
     expect(resolvePlugins(dir, [plugin("lacks", desktop({ linux: ["go"] }))])[0]?.manifest.id).toBe("lacks");
+    const refused = /desktop.unsupported must map macos, windows or linux to methods of its desktop entry/;
     for (const [id, unsupported] of [
       ["os", { ios: ["go"] }],
       ["name", { linux: ["went"] }],
       ["list", { linux: "go" }],
     ] as const)
-      expect(() => resolvePlugins(dir, [plugin(id, desktop(unsupported))])).toThrow(
-        /desktop.unsupported must map macos, windows or linux to methods of its desktop entry/,
-      );
+      expect(() => resolvePlugins(dir, [plugin(id, desktop(unsupported))])).toThrow(refused);
+    const oneSystem = { desktop: { linux: desktop({ linux: ["went"] }).desktop, macos: "./d.ts" } };
+    expect(() => resolvePlugins(dir, [plugin("one-system", oneSystem)])).toThrow(refused);
   });
 
   test("a phone's unsupported lists methods of its entry", () => {

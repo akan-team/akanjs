@@ -57,7 +57,7 @@ export interface PositionOptions {
  * getCurrentPosition() asks for permission first when it was never asked, like the W3C API.
  * It rejects with
  * - PERMISSION_DENIED: the user denied location (or turned it off, on iOS)
- * - NOT_FOUND: no position: timeout, location turned off (Android, web), no provider
+ * - NOT_FOUND: no position: timeout, location turned off (Android, web), no provider (Linux without a working GeoClue)
  * - INTERNAL: NSLocationWhenInUseUsageDescription missing (iOS) and other failures
  * - UNSUPPORTED: macOS (WKWebView has no public geolocation permission hook and CoreLocation
  *   would need native desktop code) and browsers without navigator.geolocation (insecure context)

@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { DESKTOP_OSES, type DesktopOs } from "../../../core/src/boot.ts";
+import type { DesktopOs } from "../../../core/src/boot.ts";
 import { MEMBER_NAME, RESERVED_MEMBERS } from "../../../core/src/protocol.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import { manifestPermissionProblems, type PermissionSet, resolveAcl } from "./acl.ts";
@@ -10,6 +10,7 @@ import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
 import { type DesktopServerConfig, validateDesktopServer } from "./desktop-server.ts";
+import { desktopEntryProblems } from "./desktopentry.ts";
 import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
@@ -442,6 +443,8 @@ export interface DesktopManifest extends NativeSubset {
   unsupported?: Partial<Record<DesktopOs, string[]>>;
 }
 
+export type DesktopEntry = "web" | string | DesktopManifest | null;
+
 export interface PluginManifest {
   id: string;
   apiVersion: 1;
@@ -452,9 +455,10 @@ export interface PluginManifest {
   /**
    * Per platform: "web" = the web implementation runs in the app's WebView,
    * native description = native implementation, null or missing = unsupported.
-   * desktop takes a path to a Bun module (run in the desktop Worker) as its native form.
+   * desktop takes a path to a Bun module (run in the desktop Worker) as its native form, and either one entry
+   * for macOS, Windows and Linux or one for each (`{ "windows": "web", "linux": "web" }`: macOS has none).
    */
-  desktop?: "web" | string | DesktopManifest | null;
+  desktop?: DesktopEntry | Partial<Record<DesktopOs, DesktopEntry>>;
   /** macOS packaging extras, e.g. usage descriptions needed by a "web" desktop implementation. */
   macos?: { infoPlist?: Record<string, PlistValue> };
   ios?: IosManifest | "web" | null;
@@ -577,25 +581,8 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     }
     if (!Array.isArray(manifest.methods) || !Array.isArray(manifest.events ?? []))
       throw new CliError(`plugin ${spec}: methods and events must be arrays`);
-    const desktop = typeof manifest.desktop === "object" && manifest.desktop ? manifest.desktop : undefined;
-    if (desktop?.unsupported !== undefined) {
-      const declared = desktop.methods ?? manifest.methods;
-      const lists = desktop.unsupported as Record<string, unknown> | null;
-      const valid =
-        !!lists &&
-        typeof lists === "object" &&
-        !Array.isArray(lists) &&
-        Object.entries(lists).every(
-          ([os, names]) =>
-            (DESKTOP_OSES as readonly string[]).includes(os) &&
-            Array.isArray(names) &&
-            names.every((name) => typeof name === "string" && declared.includes(name)),
-        );
-      if (!valid)
-        throw new CliError(
-          `plugin ${spec}: desktop.unsupported must map macos, windows or linux to methods of its desktop entry`,
-        );
-    }
+    const [desktopProblem] = desktopEntryProblems(manifest);
+    if (desktopProblem) throw new CliError(`plugin ${spec}: ${desktopProblem}`);
     for (const platform of ["ios", "android"] as const) {
       const entry = manifest[platform];
       if (typeof entry !== "object" || entry?.unsupported === undefined) continue;

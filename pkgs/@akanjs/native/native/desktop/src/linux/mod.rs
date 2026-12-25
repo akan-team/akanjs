@@ -61,6 +61,17 @@ pub fn app_icon(resources: &Path, side: u32) -> Option<(u32, Vec<u8>)> {
   Some((side, out))
 }
 
+/// `navigator.mediaDevices` is off by default before WebKitGTK 2.46 (Ubuntu 24.04 began with 2.44), and WebRTC wherever
+/// the engine was built with it.
+pub fn enable_media(webview: &wry::WebView) {
+  use webkit2gtk::{SettingsExt, WebViewExt};
+  use wry::WebViewExtUnix;
+  if let Some(settings) = WebViewExt::settings(&webview.webview()) {
+    settings.set_enable_media_stream(true);
+    settings.set_enable_webrtc(true);
+  }
+}
+
 /// App-wide ops. None: not one of this OS's ops.
 pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEvent>, shell: &Shell) -> Option<Result<String, String>> {
   let _ = (target, shell);

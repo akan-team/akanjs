@@ -558,6 +558,8 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     // Linux has no camera permission for unsandboxed apps; on Windows WebView2 asks at getUserMedia.
     if (platform === "linux") assert(permission === "granted", `permission ${permission}`);
     if (platform === "windows") assert(permission !== "granted", `permission ${permission}`);
+    //? WebKitGTK before 2.46 has navigator.mediaDevices only where the shell turned it on.
+    if (platform !== "web") assert(!!navigator.mediaDevices?.getUserMedia, "no navigator.mediaDevices");
     return `${impl}, permission ${permission}`;
   });
   await check("public asset", async () => {
