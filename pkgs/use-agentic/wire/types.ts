@@ -22,6 +22,11 @@ export interface ToolCallRequest {
   id: string;
   name: string;
   args: Record<string, unknown>;
+  /**
+   * The arguments the model wrote were not JSON: the call is answered with this text as its error, never run, and the
+   * model writes it again. Such a turn arrives as `length`, which ends it for a client from before this field.
+   */
+  argsError?: string;
 }
 
 export interface WireToolResult {
@@ -190,7 +195,7 @@ export interface ContextBlock {
 
 export type RunnerEvent =
   | { type: "text"; delta: string }
-  | { type: "toolCall"; id: string; name: string; args: Record<string, unknown> }
+  | ({ type: "toolCall" } & ToolCallRequest)
   | { type: "done"; stop: TurnStop; usage?: TurnUsage; limits?: TurnLimits }
   /**
    * `data` accompanies a message that is a code rather than a sentence — the values whoever resolves the code

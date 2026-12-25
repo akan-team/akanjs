@@ -115,6 +115,11 @@ turn it rides.
 }
 ```
 
+A `toolCalls` entry whose arguments the model wrote as broken JSON may carry `"argsError"`, the text for the model to
+read: the client runs nothing for it, answers the call with that text as its `error`, and goes on, so the model writes
+the call again. Send `args: {}` with it, and end such a turn with `"stop": "length"`: a client from before `argsError`
+would run the call with no arguments, and closes every call of a turn that ends so.
+
 `usage` is what the provider counted for this turn — `input` the whole prompt, cached part included. `limits` is
 what the backend knows about its model: `window` the context window, `output` the answer ceiling it requests. Send
 each only when it is known; a guessed window is worse than none. With them the session compacts before the prompt
@@ -155,7 +160,7 @@ limit flagged as overflow compacts a conversation that fit.
 
 The same endpoint may answer `text/event-stream` instead when the request's `accept` names it: one `RunnerEvent`
 (`types.ts`) JSON object per SSE `data:` line, ending with the `done` event. A failure after the stream opened
-travels as one `error` event — the status line is already gone by then. `usage` and `limits` ride the `done` event
-and `overflow` and `code` the `error` event, in the same shapes and bounds as above, `code` named by the rule above.
+travels as one `error` event — the status line is already gone by then. `usage` and `limits` ride the `done`
+event, `argsError` its `toolCall` event, and `overflow` and `code` the `error` event, in the same shapes and bounds as above, `code` named by the rule above.
 `httpRunner` sends `accept: text/event-stream, application/json` and branches on the response's content type, so a
 server that never streams keeps answering the single JSON object above unchanged.

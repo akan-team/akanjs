@@ -775,9 +775,9 @@ export class AgentSession {
       if (event.type === "text") {
         text += event.delta;
         this.#patchLast({ text });
-      } else if (event.type === "toolCall") toolCalls.push({ id: event.id, name: event.name, args: event.args });
+      } else if (event.type === "toolCall") toolCalls.push(ToolRunner.requested(event));
       else if (event.type === "done") {
-        stop = event.stop;
+        stop = toolCalls.some((call) => call.argsError) ? "toolUse" : event.stop;
         usage = event.usage;
         if (event.limits) this.#limits = { ...this.#limits, ...event.limits };
       } else return { toolCalls: [], stop: "end", failure: event };
