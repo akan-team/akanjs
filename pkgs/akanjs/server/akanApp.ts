@@ -16,6 +16,7 @@ import { GatewayRooms } from "./gateway/gatewayRooms";
 import { GatewayStatus } from "./gateway/gatewayStatus";
 import { GatewayWebSocketRelay, type GatewayWsData } from "./gateway/gatewayWebSocketRelay";
 import { ListeningPort } from "./gateway/listeningPort";
+import { LocalhostHolder } from "./gateway/localhostHolder";
 import { EnvProfile } from "./lifecycle/envProfile";
 import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { isPortInUseError } from "./lifecycle/portInUse";
@@ -26,6 +27,7 @@ import type { OpsRoute } from "./ops/opsRoute";
 import { StatusAccess } from "./ops/statusAccess";
 import { OtlpExporter } from "./otlp/otlpExporter";
 import { ProcessMetricsCollector } from "./processMetricsCollector";
+import { isDevHosted } from "./routing/devBuild";
 import { DevSurfacePolicy } from "./routing/devSurfacePolicy";
 import { DevSurfaces } from "./routing/devSurfaces";
 import { HostAllowlist } from "./routing/hostAllowlist";
@@ -246,6 +248,8 @@ export class AkanApp {
     this.#server = this.#serve({ port: this.#config.port, hostname: ServerLimits.listenHostname() });
     ListeningPort.record(this, this.#server.port);
     this.logger.info(`AkanApp gateway is running on port http://localhost:${this.#server.port}`);
+    if (isDevHosted() && ServerLimits.listenHostname() === ServerLimits.loopbackHost)
+      void LocalhostHolder.tell(Number(this.#server.port), this.logger);
   }
 
   #serve(at: { port: number | undefined; hostname: string | undefined }) {

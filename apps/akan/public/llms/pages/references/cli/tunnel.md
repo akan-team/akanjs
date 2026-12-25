@@ -59,6 +59,8 @@ Share an app running on this machine on a public URL. The connection runs inside
 
 - reconnect: A dropped link is reported and reconnected. The share stays open.
 
+- end of the share: When it expires, is stopped or another session takes it over, the command says so and exits with 1.
+
 - before the app: The share can open before the app listens. Requests are refused until the port opens.
 
 - account: A share belongs to the account `akan login` signed in to on that `--host`. `--list` shows them.
