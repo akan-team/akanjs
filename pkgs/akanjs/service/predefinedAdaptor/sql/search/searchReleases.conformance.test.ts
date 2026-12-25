@@ -129,6 +129,34 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await back.found("hidden")).toEqual([]);
     });
 
+    test.if(kind === "sqlite")("another process sees all of a ref's triggers replaced at once", async () => {
+      const first = await start(byHeadline);
+      const { server, store } = await serverOf(bySummary);
+      const owner = server.database as Pick<SearchIndexOwner, "getConnection">;
+      const connection = owner.getConnection();
+      const outside = driver.database
+        .getConnection()
+        .prepare(`SELECT "sql" FROM "sqlite_master" WHERE "type" = 'trigger' AND "tbl_name" = 'releaseConf'`);
+      const seen = new Set<string>();
+      const statements = spyOn(owner, "getConnection").mockReturnValue({
+        prepare: (sql) => connection.prepare(sql),
+        close: () => connection.close(),
+        execute: async (sql, params) => {
+          const done = await connection.execute(sql, params);
+          seen.add(JSON.stringify(await outside.all()));
+          return done;
+        },
+      });
+      try {
+        await store.ensure();
+      } finally {
+        statements.mockRestore();
+      }
+      expect(seen.size).toBe(2);
+      const made = await first.make("three", "Newcomer");
+      expect(await store.findIds(q.search("newcomer"))).toEqual([made]);
+    });
+
     describe("and leaves its hash as it was, as 4.0.0 does,", () => {
       const markOf = async () => (await driver.database.getMeta("search:ref:releaseConf")) ?? "";
       const leaveMark = async (mark: string) => {

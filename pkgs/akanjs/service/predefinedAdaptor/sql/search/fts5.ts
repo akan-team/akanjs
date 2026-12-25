@@ -186,15 +186,32 @@ export class Fts5SearchEngine implements SearchEngine {
   }
 
   async createModelTriggers(ref: string, triggers: ModelTriggers) {
-    await this.dropModelTriggers(ref);
-    await this.#createTriggers(triggers);
+    if (await this.holdsModelTriggers(ref, triggers)) return;
+    await this.#atOnce(async () => {
+      await this.dropModelTriggers(ref);
+      await this.#createTriggers(triggers);
+    });
   }
 
   async dropModelTriggers(ref: string) {
-    const conn = this.#owner.getConnection();
-    for (const suffix of ["ai", "au", "soft", "ad"]) {
-      await conn.execute(`DROP TRIGGER IF EXISTS ${quoteIdent(`${ref}_search_${suffix}`)}`);
-    }
+    const names = ["ai", "au", "soft", "ad"].map((suffix) => `${ref}_search_${suffix}`);
+    const held = await this.#owner
+      .getConnection()
+      .prepare(
+        `SELECT "name" FROM "sqlite_master" WHERE "type" = 'trigger' AND "name" IN (${names.map(() => "?").join(", ")})`,
+      )
+      .all<{ name: string }>(...names);
+    if (!held.length) return;
+    await this.#atOnce(async () => {
+      for (const { name } of held)
+        await this.#owner.getConnection().execute(`DROP TRIGGER IF EXISTS ${quoteIdent(name)}`);
+    });
+  }
+
+  //? A write of another process is refused with "vtable constructor failed" where the schema changes again while its
+  //? connection reads the last change, which several changes one by one bring about.
+  async #atOnce(change: () => Promise<void>) {
+    await (this.#owner.lockSchema?.(change) ?? change());
   }
 
   async merge() {
