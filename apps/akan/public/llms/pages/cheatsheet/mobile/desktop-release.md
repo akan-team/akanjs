@@ -64,7 +64,7 @@ An update release must be signed the same way: the updater checks the installed 
 
 - Linux — <fileName>-<version>-<arch>.tar.gz — The app folder with `install.sh`, which installs it for the user in `~/.local/opt/<app id>` with its launcher entry, no root needed. This install takes `updates`; `uninstall.sh --purge` removes its data too.
 
-- Debian · Ubuntu — <fileName>-<version>-<arch>.deb — With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server there and `app.getInfo().packagedAs` is `deb`. Remove a tar.gz install first.
+- Debian · Ubuntu — <fileName>-<version>-<arch>.deb — With `--package deb`: a package for every user of the computer, which brings WebKitGTK and GTK. Its package manager updates it, so `updates` asks no server and supports no `download` there, and `app.getInfo().packagedAs` is `deb`. An app open during an upgrade asks to be restarted once it needs a file that is gone (`replacedBy`). Remove a tar.gz install first.
 
 `--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app opens on macOS 15.4 and later, on Apple silicon (arm64) only; Intel Macs are not a target.
 

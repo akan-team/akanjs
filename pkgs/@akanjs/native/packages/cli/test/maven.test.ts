@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileEntry, writeZip } from "../src/lib/apk.ts";
@@ -13,6 +13,7 @@ import {
   type MavenArtifact,
   unpackLibrary,
 } from "../src/lib/maven.ts";
+import { pinFile, pinnedFile } from "../src/lib/pinned-files.ts";
 
 // akanjs readiness O8: the pinned closures and what a build does with them.
 
@@ -148,6 +149,36 @@ describe("fetching and unpacking", () => {
     ]);
   });
 
+  test("an address on the way that is not https stops a download", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const route: Record<string, string> = {
+      [artifact.url]: "http://example.invalid/b",
+      "http://example.invalid/b": "https://example.invalid/c",
+    };
+    const through = (steps: Record<string, string>) =>
+      (async (url: string) => {
+        const to = steps[url];
+        return to ? new Response(null, { status: 302, headers: { location: to } }) : new Response(Buffer.from(aar));
+      }) as never;
+    await expect(fetchArtifact(artifact, home, through(route))).rejects.toThrow(
+      "it leads to http://example.invalid/b, which is not https",
+    );
+    await expect(fetchArtifact(artifact, home, through({ [artifact.url]: artifact.url }))).rejects.toThrow("an end");
+    expect(existsSync(await fetchArtifact(artifact, home, through({ [artifact.url]: "/moved.aar" })))).toBe(true);
+  });
+
+  test("a file is kept only under its hash, by a name that is no path", async () => {
+    const cache = join(mkdtempSync(join(tmpdir(), "akan-cache-")), "maven");
+    const served = (async () => new Response("a library")) as unknown as typeof fetch;
+    const file = { label: "a library", url: "https://maven.example.com/x", fileName: "x.jar" };
+    for (const fileName of ["../../../x.jar", "a/x.jar", "a\\x.jar", "..", ""])
+      await expect(pinFile({ ...file, fileName }, cache, served)).rejects.toThrow("cannot be kept");
+    await expect(pinnedFile({ ...file, sha256: "../../..", earlier: "x" }, cache, served)).rejects.toThrow(
+      "cannot be kept",
+    );
+    expect(readdirSync(dirname(cache), { recursive: true })).toEqual([]);
+  });
+
   test("a file that cannot be downloaded is named with its address", async () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
     const offline = await fetchArtifact(artifact, home, (async () => {
@@ -162,9 +193,9 @@ describe("fetching and unpacking", () => {
     const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
     const file = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
     const lib = unpackLibrary(artifact, file, home);
-    const so = join(home, "unpacked", artifact.sha256, "jni", "arm64-v8a", "libx.so");
-    const planted = join(home, "unpacked", artifact.sha256, "res", "values", "planted.xml");
-    expect(lib.nativeLibs.map((n) => n.path)).toEqual([so]);
+    const so = lib.nativeLibs[0]?.path ?? "";
+    const planted = join(lib.res ?? "", "values", "planted.xml");
+    expect(so).toEndWith(join(artifact.sha256, "jni", "arm64-v8a", "libx.so"));
     writeFileSync(so, enc("another ELF"));
     writeFileSync(planted, enc("<resources />"));
     writeFileSync(join(so, "..", "libplanted.so"), enc("ELF"));
@@ -210,7 +241,7 @@ describe("fetching and unpacking", () => {
     const file = await fetchArtifact(artifact, cache, (async () => new Response(Buffer.from(aar))) as never);
     const lib = unpackLibrary(artifact, file, cache);
     expect(lib.package).toBe("com.example.lib");
-    expect(lib.hasResources).toBe(true);
+    expect(existsSync(lib.symbols ?? "")).toBe(true);
     expect(lib.jars.map((jar) => basename(jar))).toEqual(["classes.jar", "repackaged.jar"]);
     expect(lib.jars.every((jar) => existsSync(jar)) && existsSync(lib.res!) && existsSync(lib.proguard!)).toBe(true);
     expect(lib.nativeLibs.map((n) => `${n.abi}/${n.name}`)).toEqual(["arm64-v8a/libx.so"]);

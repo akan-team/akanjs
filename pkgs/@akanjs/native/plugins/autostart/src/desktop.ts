@@ -149,6 +149,14 @@ export function linuxAutostart(
       }
       return answer(entryStatus(read(ctx)));
     },
+    /** The entry an AppImage of this app left starts this one from now on, switched on or off as it was. */
+    adopt(ctx: DesktopContext): void {
+      const entry = read(ctx);
+      const adopted = entry?.replace(/^Exec=.*$/m, () => `Exec=${desktopExec(executable())}`);
+      if (!adopted || adopted === entry) return;
+      writeFileSync(`${file(ctx)}.tmp`, adopted);
+      renameSync(`${file(ctx)}.tmp`, file(ctx));
+    },
     disable(ctx: DesktopContext): ShellAnswer {
       try {
         rmSync(file(ctx), { force: true });
@@ -188,6 +196,9 @@ export function createDesktopAutostart(platform: NodeJS.Platform = process.platf
   };
   return defineDesktopPlugin<AutostartApi>({
     id: "autostart",
+    setup(ctx) {
+      if (platform === "linux" && ctx.app.packagedAs) linux.adopt(ctx);
+    },
     methods: {
       enable: (_args, ctx) => change("enable", ctx),
       disable: (_args, ctx) => change("disable", ctx),

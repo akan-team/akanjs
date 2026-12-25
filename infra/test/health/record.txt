@@ -28,6 +28,10 @@ libs/shared/lib/admin/admin.store.ts
   casts 1
 libs/shared/lib/file/file.service.ts
   casts 2
+libs/shared/lib/passkey/passkey.signal.ts
+  casts 1 -- the passkey module answers a sign-in and calls another store the way every sign-in module does: the endpoint's type knows no Response, and a store's this knows only itself
+libs/shared/lib/passkey/passkey.store.ts
+  casts 1 -- the passkey module answers a sign-in and calls another store the way every sign-in module does: the endpoint's type knows no Response, and a store's this knows only itself
 libs/shared/lib/user/user.document.ts
   casts 4 -- held when the record came in
 libs/shared/lib/user/user.signal.ts
@@ -269,7 +273,6 @@ pkgs/@akanjs/native/packages/cli/src/lib/iossigning.ts
 pkgs/@akanjs/native/packages/cli/src/lib/manifestkeys.ts
   casts 2
 pkgs/@akanjs/native/packages/cli/src/lib/manifestmerge.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/maven.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/names.ts
@@ -289,7 +292,7 @@ pkgs/@akanjs/native/packages/cli/src/lib/vectors.ts
 pkgs/@akanjs/native/packages/cli/src/lib/xml.ts
   casts 5
 pkgs/@akanjs/native/packages/cli/src/platforms/android-build.ts
-  casts 3
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/android-devices.ts
   casts 4
 pkgs/@akanjs/native/packages/cli/src/platforms/android.ts

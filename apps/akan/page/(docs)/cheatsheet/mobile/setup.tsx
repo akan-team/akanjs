@@ -1081,6 +1081,24 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated
+            by its package, so <code>updates.check()</code> finds nothing there and{" "}
+            <code>updates.isSupported("download")</code> is false, as it is for <code>apply</code> and{" "}
+            <code>setChannel</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>업데이트 버튼은 지원하는지 물어보고 그리세요.</strong> <code>--package</code>로 만든 앱은 패키지가
+            업데이트하므로, <code>updates.check()</code>는 아무것도 찾지 않고{" "}
+            <code>updates.isSupported("download")</code>는 false입니다. <code>apply</code>와 <code>setChannel</code>도
+            같습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>
               Pass the same <code>--env</code> to build and publish.
             </strong>{" "}
@@ -1791,6 +1809,33 @@ android/KioskPlugin.kt`}
                 })}
               </Docs.CodeText>
             </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: 'A library also brings its permissions, components, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component, use `native.android.application`. A component of the library that you declare there yourself, such as an activity with your own scheme, is merged with the library\'s, and your values win.',
+                  ko: '라이브러리의 권한, 컴포넌트, 리소스, asset, R8 규칙도 함께 들어옵니다. 권한을 빼려면 `native.android.manifest`에 `tools:node="remove"`와 함께 적고, 컴포넌트는 `native.android.application`에 적습니다. 자기 스킴을 단 액티비티처럼 라이브러리의 컴포넌트를 그곳에 직접 선언하면 라이브러리의 선언과 합쳐지며, 직접 적은 값이 이깁니다.',
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.",
+                  ko: "회사 안내서에 있는 R8 규칙은 플러그인의 `android.proguard`에 적습니다. 빠뜨리면 릴리스가 빌드되고도 라이브러리를 부를 때 실패할 수 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/akan.config.ts"
+              code={`native: {
+  android: {
+    manifest: [
+      '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />',
+    ],
+  },
+}`}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

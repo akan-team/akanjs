@@ -40,6 +40,12 @@ export type SSOOptions = {
   [key in SSOType]?: SSOCredential | AppleCredential;
 };
 
+export interface PasskeyOptions {
+  //? The domain passkeys belong to ("example.com" serves "app.example.com" too); changing it orphans every passkey made.
+  rpId: string;
+  name?: string; // the service name a device shows beside the passkey; the app's name unless set
+}
+
 export interface SecurityOptions {
   //? Optional: JWT_SECRET may carry it instead, and outside local boot refuses when neither is set.
   jwtSecret?: string;
@@ -47,6 +53,7 @@ export interface SecurityOptions {
 
   verifies: ("wallet" | "password" | "phone" | "kakao" | "naver" | "email")[][];
   sso: SSOOptions;
+  passkey?: PasskeyOptions;
 }
 
 export interface MongoOptions {

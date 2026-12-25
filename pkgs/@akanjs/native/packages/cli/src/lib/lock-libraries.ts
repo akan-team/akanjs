@@ -4,14 +4,15 @@
 import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { MIN_SDK } from "../platforms/android.ts";
-import { readZip } from "./apk.ts";
 import { atMost } from "./at-most.ts";
+import { exposedBy, featuresNeededBy } from "./library-exposes.ts";
+import { abiProblem } from "./library-files.ts";
 import { CliError } from "./log.ts";
 import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
 import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
 import { compareVersions } from "./maven-version.ts";
-import { contentOf, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
+import { contentOf, libraryEntries, loadMavenLock, mavenCache, type MavenLock, pinned } from "./maven.ts";
 import {
   keyOf,
   loadNativeLock,
@@ -23,7 +24,7 @@ import {
   rootKey,
   versionOf,
 } from "./native-lock.ts";
-import { pinFile, pinnedFile } from "./pinned-files.ts";
+import { confirmedFile, pinFile, pinnedFile } from "./pinned-files.ts";
 import type { AndroidManifest, ResolvedPlugin } from "./project.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { attr, parseXml } from "./xml.ts";
@@ -43,6 +44,10 @@ export interface LockReport {
   changed: string[];
   /** Permissions that neither the lock there was nor akanjs's own libraries asked for. */
   permissions: { name: string; libraries: string[] }[];
+  /** New in the same way: components other apps can call, and providers with a name that no other app may have. */
+  exposes: { name: string; libraries: string[] }[];
+  /** New in the same way: what a phone must have for Google Play to offer it the app. */
+  features: { name: string; libraries: string[] }[];
   /** Libraries akanjs pins for its own plugins, which the app now uses in a newer version. */
   raised: { library: string; from: string; to: string }[];
   licenses: { name: string; libraries: number }[];
@@ -65,6 +70,8 @@ const androidOf = ({ manifest }: ResolvedPlugin): Partial<AndroidManifest> =>
 interface KnownPin {
   sha256: string;
   pomSha256?: string;
+  /** akanjs's own lock names it, not the app's. */
+  shipped?: boolean;
 }
 
 class LibraryPins {
@@ -89,9 +96,14 @@ class LibraryPins {
       throw new CliError(
         `${pom.url} is not the file that was locked for ${coordinate}\n  locked ${known.pomSha256}\n  now    ${pom.sha256}`,
       );
+    if (known && file.sha256 && known.sha256 !== file.sha256)
+      throw new CliError(
+        `${file.url} is not the file that was locked for ${coordinate}\n  locked ${known.sha256}\n  now    ${file.sha256}`,
+      );
     const wanted = pinned({ ...file, coordinate, sha256: known?.sha256 ?? file.sha256 ?? "" });
+    const take = known && !known.shipped ? confirmedFile : pinnedFile;
     const { path, sha256 } = wanted.sha256
-      ? { path: await pinnedFile(wanted, this.cache, this.fetcher), sha256: wanted.sha256 }
+      ? { path: await take(wanted, this.cache, this.fetcher), sha256: wanted.sha256 }
       : await pinFile(wanted, this.cache, this.fetcher);
     return {
       url: file.url,
@@ -106,15 +118,18 @@ class LibraryPins {
   }
 }
 
+type AarNeeds = Pick<LockedArtifact, "permissions" | "exposes" | "features" | "abis">;
+
 /** What an AAR asks of the app, and whether akanjs can build with it. */
-function readAar(coordinate: string, archive: Uint8Array): Pick<LockedArtifact, "permissions" | "abis"> {
-  const entries = readZip(archive);
+function readAar(coordinate: string, archive: Uint8Array): AarNeeds {
+  const entries = libraryEntries(coordinate, archive);
   const text = (name: string) => {
     const entry = entries.find((e) => e.name === name);
     return entry ? new TextDecoder().decode(contentOf(entry)) : "";
   };
-  const manifest = text("AndroidManifest.xml");
-  const elements = manifest ? parseXml(manifest).children : [];
+  const source = text("AndroidManifest.xml");
+  const manifest = source ? parseXml(source) : NOTHING;
+  const elements = manifest.children;
   const minSdk = Number(attr(elements.find((e) => e.name === "uses-sdk") ?? NOTHING, "android:minSdkVersion") ?? 1);
   const compileSdk = Number(
     /^minCompileSdk=(\d+)/m.exec(text("META-INF/com/android/build/gradle/aar-metadata.properties"))?.[1] ?? 1,
@@ -129,10 +144,15 @@ function readAar(coordinate: string, archive: Uint8Array): Pick<LockedArtifact, 
     .filter((e) => e.name === "uses-permission" || e.name === "uses-permission-sdk-23")
     .flatMap((e) => attr(e, "android:name") ?? [])
     .filter((name) => !/^\$\{applicationId\}/.test(name));
-  const abis = entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []);
+  const abis = [...new Set(entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []))].sort();
+  const lacking = abiProblem(coordinate, abis);
+  if (lacking) throw new CliError(lacking);
+  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)];
   return {
     ...(permissions.length ? { permissions: [...new Set(permissions)].sort() } : {}),
-    ...(abis.length ? { abis: [...new Set(abis)].sort() } : {}),
+    ...(exposes.length ? { exposes } : {}),
+    ...(features.length ? { features } : {}),
+    ...(abis.length ? { abis } : {}),
   };
 }
 
@@ -180,11 +200,13 @@ function reportOf(
   const closures = lock?.android.closures ?? [];
   const shipped = new Set(closures.flatMap(({ roots }) => pinnedByFramework(roots, framework).map(keyOf)));
   const before = [...Object.values(old), ...all.flatMap(([c, a]) => (shipped.has(keyOf(c)) ? a : []))];
-  const known = new Set(before.flatMap((a) => a.permissions ?? []));
-  const asked = Map.groupBy(
-    all.flatMap(([coordinate, a]) => (a.permissions ?? []).map((name) => ({ name, coordinate }))),
-    ({ name }) => name,
-  );
+  const news = (part: "permissions" | "exposes" | "features") => {
+    const known = new Set(before.flatMap((a) => a[part] ?? []));
+    const asked = all.flatMap(([coordinate, a]) => (a[part] ?? []).map((name) => ({ name, coordinate })));
+    return [...Map.groupBy(asked, ({ name }) => name)]
+      .filter(([name]) => !known.has(name))
+      .map(([name, by]) => ({ name, libraries: by.map(({ coordinate }) => coordinate) }));
+  };
   const raised = closures.flatMap(({ roots, artifacts }) => {
     const versions = new Map(artifacts.map((coordinate) => [keyOf(coordinate), versionOf(coordinate)]));
     return pinnedByFramework(roots, framework).flatMap((coordinate) => {
@@ -202,9 +224,9 @@ function reportOf(
     added: Object.keys(now).filter((coordinate) => !old[coordinate]),
     removed: Object.keys(old).filter((coordinate) => !now[coordinate]),
     changed: Object.keys(now).filter((c) => old[c] && JSON.stringify(old[c]) !== JSON.stringify(now[c])),
-    permissions: [...asked]
-      .filter(([name]) => !known.has(name))
-      .map(([name, by]) => ({ name, libraries: by.map((b) => b.coordinate) })),
+    permissions: news("permissions"),
+    exposes: news("exposes"),
+    features: news("features"),
     raised: [...new Map(raised.map((r) => [`${r.library} ${r.from} ${r.to}`, r])).values()],
     licenses: count(all.flatMap(([, a]) => (a.licenses ?? []).map((l) => l.name))),
     unlicensed: all.filter(([, a]) => !a.licenses?.length).map(([coordinate]) => coordinate),
@@ -224,7 +246,7 @@ export async function lockNativeLibraries({
   const pins = new LibraryPins(
     (coordinate) => {
       const own = framework.artifacts[coordinate];
-      return own ? { ...own, pomSha256: own.pom?.sha256 } : before?.android.artifacts[coordinate];
+      return own ? { ...own, pomSha256: own.pom?.sha256, shipped: true } : before?.android.artifacts[coordinate];
     },
     cache,
     fetcher,

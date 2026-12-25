@@ -315,6 +315,22 @@ A plugin names its Android libraries under `android.maven`, each with one exact 
 
 A library that neither Google's repository nor Maven Central has needs the vendor's own, beside `maven`: `"mavenRepositories": [{ "url": "https://maven.example.com/", "groups": ["com.example"] }]`. Those groups are looked for only there.
 
+A library also brings its permissions, components, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component, use `native.android.application`. A component of the library that you declare there yourself, such as an activity with your own scheme, is merged with the library's, and your values win.
+
+R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.
+
+**apps/myapp/akan.config.ts**
+
+```ts
+native: {
+  android: {
+    manifest: [
+      '<uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />',
+    ],
+  },
+}
+```
+
 ### Android Setup
 
 This gets the Android app running on an emulator or a phone. Keep one value consistent: `native.appId` becomes the Android `applicationId`.
@@ -653,6 +669,8 @@ export const useAppUpdates = () => {
 ```
 
 **`updates.automatic: false` leaves a desktop app's timing to the app.** It then neither looks for releases nor installs one at quit: a kiosk that applies at night calls `updates` itself.
+
+**Ask before you draw an update button.** An app built with `--package` is updated by its package, so `updates.check()` finds nothing there and `updates.isSupported("download")` is false, as it is for `apply` and `setChannel`.
 
 **Pass the same `--env` to build and publish.** An app takes only its channel's releases, `updates.channel` or else the `--env` it was built with, and `build-desktop` defaults to `debug` while `publish-update` defaults to `main`.
 

@@ -381,10 +381,10 @@ export class CodeTuiCommandRunner {
 
   static #revertNote(
     done: string,
-    { restored, deleted, leftOut, failed, kept }: CodeSnapshotRevertResult,
+    { restored, deleted, putBack, leftOut, failed, kept }: CodeSnapshotRevertResult,
     say: { kept: string; all?: string; again?: string },
   ) {
-    if (![restored, deleted, leftOut, failed, kept].some((files) => files.length))
+    if (![restored, deleted, putBack, leftOut, failed, kept].some((files) => files.length))
       return `${done}\nno file had changed`;
     const listed = (label: string, files: string[], hint = "") => {
       if (!files.length) return [];
@@ -396,6 +396,7 @@ export class CodeTuiCommandRunner {
       done,
       ...listed("restored", restored),
       ...listed("removed", deleted),
+      ...listed("put back as you or another program left it", putBack, say.all),
       ...listed(say.kept, kept, say.all),
       ...listed("left alone, the checkpoint has no copy", leftOut),
       ...listed("not taken back, the file or its folder may be locked", failed, say.again),

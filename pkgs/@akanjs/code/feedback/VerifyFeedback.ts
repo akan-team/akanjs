@@ -29,7 +29,7 @@ export class VerifyFeedback implements TurnFeedbackSource {
     if (!scope.apps.length && !scope.libs.length && !scope.pkgs.length) return undefined;
     if (this.#options.readOnly) return VerifyFeedback.#readOnlyNotice(scope.needsSync, [...scope.apps, ...scope.libs]);
     const verify = async () => await this.#verifier.verify(scope.paths);
-    const report = await (this.#options.changes?.during(verify) ?? verify());
+    const report = await (this.#options.changes?.duringCheck(verify) ?? verify());
     return report.ok ? undefined : report.text;
   }
 

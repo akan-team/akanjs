@@ -98,6 +98,14 @@ jobs:
         timeout-minutes: 10
         env:
           AKAN_BROWSER_E2E: "1"
+      # Passkeys from the first to a lost one, with Chrome's virtual authenticator and the shared library's own server.
+      - if: ${{ !cancelled() }}
+        run: |
+          for lib in util shared; do cp "libs/$lib/env/env.server.example.ts" "libs/$lib/env/env.server.testing.ts"; done
+          bun run akan test shared ./srvkit/passkeyBrowser.signal.test.ts
+        timeout-minutes: 10
+        env:
+          AKAN_BROWSER_E2E: "1"
       # Names, contrast and an input method's keys on the lab pages of apps/minimal, over a dev server it starts itself.
       - run: bun test --isolate ./csrE2e/uiLab.e2e.test.ts
         working-directory: pkgs/@akanjs/devkit
@@ -368,6 +376,10 @@ jobs:
           bun run akan-native toolchain install android
           bun run akan-native plugin compile android plugins
         timeout-minutes: 30
+      - name: An Android app with a library of its own
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: bun scripts/outside-library.ts
+        timeout-minutes: 10
       - name: The Windows shell and its tests
         if: ${{ runner.os == 'Windows' }}
         run: cargo test --no-run --locked

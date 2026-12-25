@@ -23,6 +23,13 @@ export type SecuritySignal =
       subjectId: string;
       sessionId: string;
       device: SigninDevice;
+    }
+  | {
+      //? `passkeyCounter`: the device's count of uses did not grow, so a copy of the key may exist; the sign-in was refused.
+      kind: "passkeyAdded" | "passkeyRemoved" | "passkeyCounter";
+      subject: "user";
+      subjectId: string;
+      passkeyId: string;
     };
 
 export interface SecuritySignalHook {

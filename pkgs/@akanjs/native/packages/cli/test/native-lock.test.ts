@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lockNativeLibraries } from "../src/lib/lock-libraries.ts";
 import { loadMavenLock, type MavenLock, prepareLibraries } from "../src/lib/maven.ts";
 import { lockedLibraries, nativeLockPath, parseNativeLock } from "../src/lib/native-lock.ts";
+import { pinnedFile } from "../src/lib/pinned-files.ts";
 import type { AndroidManifest, ResolvedPlugin } from "../src/lib/project.ts";
 import { type MadeUpLibrary, madeUpMaven, NO_FRAMEWORK, REPOSITORY } from "./fixtures/made-up-maven.ts";
 
@@ -115,12 +117,67 @@ describe("akan lock-native", () => {
     const swapped = { ...LIBRARIES, "org.example:net:1.0": { files: { "classes.jar": "something else" } } };
     const cache = join(appDir, "another cache");
     const refused = await lock([LOGIN], swapped, { cache }).then(String, String);
-    expect(refused).toContain("checksum mismatch for org.example:net:1.0");
+    expect(refused).toContain("net-1.0.aar is not the file that was locked for org.example:net:1.0");
     const rewritten = { ...LIBRARIES, "org.example:net:1.0": { licenses: ["Another"] } };
     expect(await lock([LOGIN], rewritten).then(String, String)).toContain(
       "net-1.0.pom is not the file that was locked",
     );
     expect(text()).toBe(written);
+  });
+
+  test("a hash somebody changed in the lock is not taken over, though a build put its file into the cache", async () => {
+    const { appDir, cache, lock, text } = app();
+    await lock([LOGIN]);
+    const other = new Uint8Array([1, 2, 3]);
+    const sha256 = createHash("sha256").update(other).digest("hex");
+    const changed = JSON.parse(text()) as ReturnType<typeof parseNativeLock>;
+    const net = changed.android.artifacts["org.example:net:1.0"];
+    for (const url of ["https://elsewhere.example/net-1.0.aar", net?.url ?? ""]) {
+      Object.assign(net ?? {}, { url: "https://elsewhere.example/net-1.0.aar", sha256 });
+      const served = (async () => new Response(other)) as unknown as typeof fetch;
+      const file = { label: "", fileName: "net-1.0.aar", url: net?.url ?? "", sha256, earlier: "none" };
+      await pinnedFile(file, cache, served);
+      Object.assign(net ?? {}, { url });
+      writeFileSync(nativeLockPath(appDir), JSON.stringify(changed));
+      for (const check of [true, false])
+        expect(await lock([LOGIN], LIBRARIES, { check }).then(String, String)).toContain(
+          `net-1.0.aar is not the file that was locked for org.example:net:1.0\n  locked ${sha256}`,
+        );
+    }
+  });
+
+  test("a name in a library's description writes nothing outside the cache, with --check too", async () => {
+    const { appDir, lock } = app();
+    const libraries = { ...LIBRARIES, "org.example:login:1.0": { dependencies: ["org.example:x:/../../../../tool"] } };
+    for (const check of [true, false])
+      expect(await lock([LOGIN], libraries, { check }).then(String, String)).toContain(
+        'is not "group:artifact:version"',
+      );
+    expect(existsSync(appDir)).toBe(false);
+  });
+
+  test("names what other apps can reach and what a phone must have, once", async () => {
+    const { lock, text } = app();
+    const manifest = `<manifest xmlns:android="a" package="org.example.login">
+<uses-feature android:name="android.hardware.nfc" /><uses-feature android:name="android.hardware.camera" android:required="false" />
+<application>
+<activity android:name=".Link"><intent-filter /></activity><activity android:name=".Inner" android:exported="false" />
+<service android:name="org.example.Sync" android:exported="true" android:permission="android.permission.BIND_JOB_SERVICE" />
+<provider android:name=".Files" android:exported="false" android:authorities="\${applicationId}.files;org.example.files" />
+</application></manifest>`;
+    const libraries = { ...LIBRARIES, "org.example:login:1.0": { files: { "AndroidManifest.xml": manifest } } };
+    const exposes = [
+      "activity org.example.login.Link",
+      "provider org.example.login.Files at org.example.files",
+      "service org.example.Sync (android.permission.BIND_JOB_SERVICE)",
+    ];
+    const by = ["org.example:login:1.0"];
+    expect(await lock([LOGIN], libraries)).toMatchObject({
+      exposes: exposes.map((name) => ({ name, libraries: by })),
+      features: [{ name: "android.hardware.nfc", libraries: by }],
+    });
+    expect(parseNativeLock(text(), "the lock").android.artifacts["org.example:login:1.0"]).toMatchObject({ exposes });
+    expect(await lock([LOGIN], libraries)).toMatchObject({ state: "current", exposes: [], features: [] });
   });
 
   test("one set for each target, and the file goes when no plugin needs it", async () => {

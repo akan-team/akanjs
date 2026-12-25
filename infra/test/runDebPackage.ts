@@ -2,7 +2,8 @@ import path from "node:path";
 
 /**
  * Builds the native sample app as a `.deb`, and installs, runs and removes it in clean containers of the systems it is
- * for: they have no WebKitGTK, which the package has to bring. The app's own self-test runs from the installed package.
+ * for: they have no WebKitGTK, which the package has to bring. The app's own self-test runs from the installed package,
+ * after an AppImage of it left its entries, and the package is upgraded while the app is open.
  *
  *   bun infra/test/runDebPackage.ts     Linux with Docker and what a desktop build needs (infra/test/desktop/packages.txt)
  *

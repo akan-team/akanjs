@@ -7,12 +7,21 @@ export interface CalledEndpoint {
   verb: string | null;
   call: CallShapeFact;
   address: EndpointAddress;
+  /** A slice whose list tells of each change: `.live()`. */
+  isLive: boolean;
   file: string;
   line: number;
 }
 
 const isPositional = ({ kind }: ArgFact) => kind === "param" || kind === "room" || kind === "msg";
 const isSameArg = (arg: ArgFact) => (other: ArgFact) => other.name === arg.name && other.kind === arg.kind;
+
+//? A written path holds the values where it names them, in whatever order they are declared.
+const placesOf = ({ args, route: { options } }: CallShapeFact) => {
+  const places = args.filter(isPositional);
+  const named = [...(options.path || "").matchAll(/:(\w+)/g)].map(([, name]) => name);
+  return named.length ? places.sort((a, b) => named.indexOf(a.name) - named.indexOf(b.name)) : places;
+};
 
 /** What a build made before a change meets where an endpoint of it answers another way. */
 export class CallChange {
@@ -27,14 +36,21 @@ export class CallChange {
   }
 
   /** `problem` is read after "which", and null where the call is answered as before. */
-  read(): { problem: string | null; isMoved: boolean } {
+  read(): { problem: string | null; kind: "moved" | "reshaped" } {
     const [was, now] = [this.#was.call, this.#now.call];
-    const reshaped =
-      this.#verbProblem() ?? this.#positionProblem(was.args.filter(isPositional), now.args.filter(isPositional));
+    const reshaped = this.#verbProblem() ?? this.#positionProblem(placesOf(was), placesOf(now));
     const moved = reshaped ? null : this.#addressProblem();
     const problem =
-      reshaped ?? moved ?? this.#namedProblem(was.args, now.args) ?? this.#answerProblem(was.returns, now.returns);
-    return { problem, isMoved: moved !== null };
+      reshaped ??
+      moved ??
+      this.#namedProblem(was.args, now.args) ??
+      this.#answerProblem(was.returns, now.returns) ??
+      this.#liveProblem();
+    return { problem, kind: moved === null ? "reshaped" : "moved" };
+  }
+
+  #liveProblem(): string | null {
+    return this.#was.isLive && !this.#now.isLive ? "no longer tells of changes, since it lost its `.live()`" : null;
   }
 
   #verbProblem(): string | null {
@@ -43,9 +59,13 @@ export class CallChange {
   }
 
   #addressProblem(): string | null {
-    if (this.#was.address.isSameAs(this.#now.address)) return null;
-    const [was, now] = [this.#was.address.text, this.#now.address.text];
-    return was && now && was !== now ? `was at ${was} and is at ${now}` : "has another address";
+    const [was, now] = [this.#was.address, this.#now.address];
+    if (was.isSameAs(now)) return null;
+    if (!was.text || !now.text) return "has another address";
+    const isSameSide = was.isOutside === null || now.isOutside === null || was.isOutside === now.isOutside;
+    const sideOf = ({ isOutside }: EndpointAddress) =>
+      isSameSide ? "" : ` ${isOutside ? "outside" : "under"} the app's API prefix`;
+    return `was at ${was.text}${sideOf(was)} and is at ${now.text}${sideOf(now)}`;
   }
 
   //? The wire holds these by their place, so another name for one is no change, and one more or less is.

@@ -127,6 +127,10 @@ const unloadEvents = ["beforeunload", "pagehide"] as const;
 export const namedChunkOf = (message: string): string | null =>
   namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 
+/** Whether a failure reads as a script's failed fetch, wherever the script lies. */
+export const isFailedScript = (error: unknown): error is TypeError =>
+  error instanceof TypeError && (namedFetchFailure.test(error.message) || error.message === unnamedFetchFailure);
+
 /** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
 export const mayBeGoneChunk = (error: unknown): error is TypeError =>
   error instanceof TypeError &&

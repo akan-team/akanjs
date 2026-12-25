@@ -33,7 +33,14 @@ const hrefOf = (element: Element | null) =>
 const linkTo = (href: string | undefined, root: ParentNode = document) =>
   href ? [...root.querySelectorAll("a")].find((a) => hrefOf(a) === href && isLive(a)) : undefined;
 
-const pageHeading = () => firstLive("main h1") ?? firstLive("h1");
+//? The header of an article holds the article's own heading, one outside any holds the frame's, such as a logo.
+const isOfFrame = (heading: Element) =>
+  heading.closest("header, footer, nav")?.closest("main, article, section") === null;
+
+const headingOf = (selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(selector)].find((heading) => isLive(heading) && !isOfFrame(heading));
+
+const pageHeading = () => headingOf("main h1") ?? headingOf("h1");
 
 /** Takes the keyboard and a screen reader along to a page that comes without a document load. */
 export class PageArrival {
@@ -86,12 +93,16 @@ export class PageArrival {
   /** Told once the document has the title of the page drawn. */
   static say() {
     const from = PageArrival.#from;
-    PageArrival.#from = null;
+    //? The page being left may have its own title only now, as its head waited for data.
     if (!from?.isMoved) return;
+    PageArrival.#from = null;
     setTimeout(() => {
-      const { title } = document;
+      const { title, activeElement } = document;
       if (PageArrival.#from || !PageArrival.#region) return;
-      PageArrival.#region.text.textContent = (title === from.title && pageHeading()?.textContent) || title;
+      const heading = pageHeading();
+      const words = (title === from.title && heading?.textContent) || title;
+      const isRead = !!heading && heading === activeElement && heading.textContent?.trim() === words.trim();
+      if (!isRead) PageArrival.#region.text.textContent = words;
     }, SETTLE_MS);
   }
 
@@ -121,7 +132,7 @@ export class PageArrival {
   }
 
   static #startOfPage() {
-    const start = pageHeading() ?? firstLive("main") ?? firstLive("h2, h3");
+    const start = pageHeading() ?? firstLive("main") ?? headingOf("h2, h3");
     //? Above the view, where a scroll was put back, it would take a screen reader and the page with it to the top.
     return start && start.getBoundingClientRect().top >= -1 ? start : undefined;
   }

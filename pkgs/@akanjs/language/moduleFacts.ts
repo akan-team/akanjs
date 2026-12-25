@@ -83,6 +83,8 @@ export interface ModuleClassFact extends NamedFact {
 interface CallableClassFact extends ModuleClassFact {
   /** Some of its keys cannot be read here: a spread, a computed key, a builder that returns no literal. */
   partial: boolean;
+  /** It takes over what the module of its name in a library declares: `...user.endpoints`. */
+  extendsLibs: boolean;
 }
 
 export interface SliceClassFact extends CallableClassFact {
@@ -706,6 +708,7 @@ export const createFactReader = (ts: Ts, ast: AkanAst) => {
           guards: guardsIn(source, call.arguments.find(ts.isObjectLiteralExpression), madeInPlace, member),
           keys: sliceKeysOf(source, builder, madeInPlace, member),
           partial: isPartial(builder),
+          extendsLibs: call.arguments.some(ts.isSpreadElement),
         });
       } else if (callee === "internal")
         facts.internals.push({
@@ -729,6 +732,7 @@ export const createFactReader = (ts: Ts, ast: AkanAst) => {
           model,
           keys: endpointKeysOf(source, builder, madeInPlace, model ?? name.name),
           partial: isPartial(builder),
+          extendsLibs: call.arguments.some(ts.isSpreadElement),
         });
       } else if (callee === "store")
         facts.stores.push({

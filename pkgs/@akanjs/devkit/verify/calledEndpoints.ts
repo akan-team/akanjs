@@ -12,12 +12,22 @@ export interface CalledEndpointChange {
   name: string;
   /** What happened to it, read after "which"; null for one that is gone. */
   problem: string | null;
-  isMoved: boolean;
+  /** `covered`: a library still declares it, and the app's module of that name took the library's place. */
+  kind: "gone" | "covered" | "moved" | "reshaped";
   file: string;
   /** 0 once the file is gone too. */
   line: number;
 }
 
+type Family = "endpoints" | "slices";
+
+interface MountedEndpoint extends CalledEndpoint {
+  family: Family;
+  /** Its folder under `lib/`, by which the server takes an app's module for a library's. */
+  module: string;
+}
+
+const families = ["endpoints", "slices"] as const;
 const factReader = createFactReader(ts, createAst(ts));
 
 /** The endpoints one side of a change answers, read from its signal files alone. */
@@ -35,54 +45,90 @@ export class CalledEndpoints {
     }
   }
 
-  /** `owners` hold the code of one app, its own folder first and then the libs it uses. */
+  /** `owners` hold the code of one app: its own folder first, then the libs, each after those it uses. */
   static changesBetween(
     before: CalledEndpoints,
     after: CalledEndpoints,
     owners: string[],
     renamed = RenamedClasses.none,
   ): CalledEndpointChange[] {
-    const answered = after.#answeredBy(owners);
+    const answered = after.#mountedFor(owners);
     const byName = new Map(answered.map((endpoint) => [endpoint.name, endpoint]));
     const byAddress = new Map(answered.map((endpoint) => [endpoint.address.key, endpoint]));
     byAddress.delete(null);
-    const called = new Map(before.#answeredBy(owners).map((endpoint) => [endpoint.name, endpoint]));
-    return [...called.values()].flatMap((was): CalledEndpointChange[] => {
-      const { name, file, line } = was;
-      const now = byAddress.get(was.address.key) ?? byName.get(name);
-      if (now) {
-        const change = new CallChange(was, now, renamed).read();
-        return change.problem ? [{ name, ...change, file: now.file, line: now.line }] : [];
-      }
-      //? Marked in an earlier change, so whoever removes it has let the older builds go.
-      if (was.call.deprecated || after.#isPartial(file)) return [];
-      return [{ name, problem: null, isMoved: false, file, line: after.#texts.has(file) ? line : 0 }];
+    return before.#mountedFor(owners).flatMap((was): CalledEndpointChange[] => {
+      const now = byAddress.get(was.address.key) ?? byName.get(was.name);
+      if (!now) return after.#lossOf(was, owners);
+      const { problem, kind } = new CallChange(was, now, renamed).read();
+      return problem ? [{ name: was.name, problem, kind, file: now.file, line: now.line }] : [];
     });
   }
 
-  //? An app's own come last: `fetch.<name>` is the app's where a lib has the name too.
-  #answeredBy(owners: string[]): CalledEndpoint[] {
-    return [...owners].reverse().flatMap((owner) =>
-      [...this.#files].flatMap(([file, { endpoints, slices }]) => {
-        if (ownerOf(file) !== owner) return [];
-        const module = modulePathOf(file);
-        const prefixOf = (model: string | null) => (module?.kind === "service" ? "" : (model ?? module?.name ?? ""));
-        return [
-          ...endpoints.flatMap(({ model, keys }) =>
-            keys.map(({ name, verb, call, span }): CalledEndpoint => {
-              const address = new EndpointAddress(name, verb, call, prefixOf(model));
-              return { name, verb, call, address, file, line: span.line + 1 };
-            }),
-          ),
-          ...slices.flatMap(({ model, keys }) =>
-            (model ? keys : []).map(({ name: suffix, call: written, span }): CalledEndpoint => {
-              const name = sliceNames(model ?? "", suffix).endpoint.list;
-              const call = { ...written, route: { options: {}, partial: false } };
-              const address = new EndpointAddress(name, "query", call, prefixOf(model));
-              return { name, verb: "query", call, address, file, line: span.line + 1 };
-            }),
-          ),
-        ];
+  #lossOf({ name, call, family, module, file, line }: MountedEndpoint, owners: string[]): CalledEndpointChange[] {
+    const reach = this.#reachOf(this.#modulesOf(owners).get(module) ?? [], family);
+    const cover = reach.at(-1);
+    const isCovered =
+      !reach.includes(file) && this.#declaredIn(file, family).some((declared) => declared.name === name);
+    //? Marked in an earlier change, so whoever removes it has let the older builds go.
+    if (call.deprecated || [file, ...reach].some((read) => this.#isPartial(read))) return [];
+    if (!cover || !isCovered)
+      return [{ name, problem: null, kind: "gone", file, line: this.#texts.has(file) ? line : 0 }];
+    const problem = `the ${modulePathOf(file)?.name} module of ${ownerOf(cover)} does not take over from ${ownerOf(file)}`;
+    const covering = this.#files.get(cover)?.[family][0]?.span.line ?? 0;
+    return [{ name, problem, kind: "covered", file: cover, line: covering + 1 }];
+  }
+
+  /** The files of each module, the one the server mounts first. */
+  #modulesOf([app, ...libs]: string[]): Map<string, string[]> {
+    const modules = new Map<string, string[]>();
+    for (const owner of [app, ...libs.toReversed()])
+      for (const file of this.#files.keys())
+        if (ownerOf(file) === owner) {
+          const module = modulePathOf(file)?.folder ?? file;
+          modules.set(module, [...(modules.get(module) ?? []), file]);
+        }
+    return modules;
+  }
+
+  //? The server keeps one module of a name. A library's own stays reachable only as long as each one above spreads it.
+  #reachOf(files: string[], family: Family): string[] {
+    const end = files.findIndex((file) => {
+      const classes = this.#files.get(file)?.[family] ?? [];
+      return classes.length > 0 && !classes.some(({ extendsLibs }) => extendsLibs);
+    });
+    return end < 0 ? files : files.slice(0, end + 1);
+  }
+
+  #mountedFor(owners: string[]): MountedEndpoint[] {
+    return [...this.#modulesOf(owners)].flatMap(([module, files]) =>
+      families.flatMap((family) => {
+        const taken = new Set<string>();
+        return this.#reachOf(files, family).flatMap((file) => {
+          const own = this.#declaredIn(file, family).filter(({ name }) => !taken.has(name));
+          for (const { name } of own) taken.add(name);
+          return own.map((endpoint) => ({ ...endpoint, family, module }));
+        });
+      }),
+    );
+  }
+
+  #declaredIn(file: string, family: Family): CalledEndpoint[] {
+    const { endpoints = [], slices = [] } = this.#files.get(file) ?? {};
+    const module = modulePathOf(file);
+    const prefixOf = (model: string | null) => (module?.kind === "service" ? "" : (model ?? module?.name ?? ""));
+    if (family === "endpoints")
+      return endpoints.flatMap(({ model, keys }) =>
+        keys.map(({ name, verb, call, span }) => {
+          const address = new EndpointAddress(name, verb, call, prefixOf(model));
+          return { name, verb, call, address, isLive: false, file, line: span.line + 1 };
+        }),
+      );
+    return slices.flatMap(({ model, keys }) =>
+      (model ? keys : []).map(({ name: suffix, live, call: written, span }) => {
+        const name = sliceNames(model ?? "", suffix).endpoint.list;
+        const call = { ...written, route: { options: {}, partial: false } };
+        const address = new EndpointAddress(name, "query", call, prefixOf(model));
+        return { name, verb: "query", call, address, isLive: live, file, line: span.line + 1 };
       }),
     );
   }

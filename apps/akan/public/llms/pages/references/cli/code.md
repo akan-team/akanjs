@@ -67,7 +67,9 @@ What you get
 
 **One run is the shape for scripts.** It exits `0` when the turn finished and `1` when the model call failed or the answer was cut off, with the reason on stderr. `--json` makes its output machine-readable.
 
-**`/undo` takes back what this session changed since your last prompt,** its commands included. Files you or another program changed are named and stay; `/undo all` takes them back too. `/rewind` picks an earlier prompt, and `/redo` returns until you send the next. Closing the full-screen session deletes its checkpoints.
+**`/undo` takes back what this session changed since your last prompt,** its commands included. What you or another program wrote stays: a file the agent changed after you goes back to how you left it, and is named. What you save while a command of the agent runs counts as the command's. `/undo all` takes your changes back too.
+
+**`/rewind` goes back to an earlier prompt,** and `/redo` takes an undo back until you send the next prompt. Closing the full-screen session deletes its checkpoints.
 
 `akan code [prompt] [--app <app>] [--profile <local|pod|review|web>] [--model <provider/id>] [--compact-at <10..100>] [--json <boolean>] [--thinking <boolean>] [--rpc <boolean>] [--resume <id>] [--interactive <boolean>] [--sandbox <mode>] [--add-dir <dir>]`
 
