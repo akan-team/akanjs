@@ -50,7 +50,7 @@ const DrawnOptionRow = <T,>({
         data-active={isActive}
         className={cn(
           "relative mx-1 my-0.5 cursor-pointer rounded-field p-2 transition-colors last:border-b-0 hover:bg-muted data-[active=true]:bg-muted",
-          !row && "text-foreground/50",
+          !row && "text-foreground/60",
           className,
           isSelected && "bg-primary/10 text-popover-foreground",
         )}
@@ -185,7 +185,7 @@ export const SelectListbox = <T,>({
         </div>
       ) : (
         (empty ?? (
-          <div className="flex size-full flex-col items-center justify-center gap-2 p-2 text-center text-5xl text-foreground/50">
+          <div className="flex size-full flex-col items-center justify-center gap-2 p-2 text-center text-5xl text-foreground/60">
             <BsQuestionCircleFill />
             <div className="text-sm">{l("base.noOptions")}</div>
           </div>
