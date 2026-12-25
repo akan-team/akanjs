@@ -148,7 +148,7 @@ export class LibSource {
     return stamp;
   }
 
-  //? A commit id of twelve characters is of a CLI before 4.0.1, which stamped no version.
+  //? A commit id of twelve characters is of a CLI before 4.0.2, which stamped no version.
   static #isOlder({ version, sha }: LibSourceStamp, akan: string) {
     return version ? compareSemver(akan, version) > 0 : /^[0-9a-f]{12}$/.test(sha);
   }
