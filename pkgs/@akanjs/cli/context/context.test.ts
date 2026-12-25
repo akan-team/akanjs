@@ -1131,9 +1131,7 @@ describe("ContextRunner", () => {
     )) as { command: string; kind: string; repairActions: { command: string }[] };
 
     expect(report).toMatchObject({ command: "repair module-shape", kind: "module-shape" });
-    expect(report.repairActions.map((action) => action.command)).toContain(
-      "akan create-module post --app demo --format json",
-    );
+    expect(report.repairActions.map((action) => action.command)).toContain("akan guideline show moduleOverview");
   });
 });
 

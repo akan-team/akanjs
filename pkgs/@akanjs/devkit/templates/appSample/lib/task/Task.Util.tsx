@@ -8,13 +8,6 @@ import { fetch, st, usePage } from "@apps/${dict.appName}/client";
 import { jellyButtonRecipe } from "@apps/${dict.appName}/ui";
 import { Dropdown, Model } from "akanjs/ui";
 
-// ===== Task.Util.tsx =====
-// Convention: lib/<module>/ — PascalCase .tsx, Util suffix = action buttons/utility components.
-// "use client" directive required for onClick handlers.
-// Dispatches to store actions via st.do.xxx() — the Akan.js convention for invoking client-side operations.
-// Uses usePage().l() for i18n — the framework convention for dictionary-based translations.
-// Wraps destructive actions in Model.Remove from akanjs/ui — the framework convention for confirmation dialogs.
-
 interface StartProps {
   taskId: string;
 }
@@ -93,25 +86,6 @@ export const Toolbox = ({ taskId, status }: ToolboxProps) => {
     />
   );
 };
-
-// ---- Expandable additional fields: ----
-// Both open the form in a modal. Add Task to the client import above, for its Template.
-// Edit button:
-// interface EditProps {
-//   taskId: string;
-// }
-// export const Edit = ({ taskId }: EditProps) => (
-//   <Model.Edit slice={fetch.slice.task} modelId={taskId} renderTitle="title">
-//     <Task.Template.General />
-//   </Model.Edit>
-// );
-//
-// New task button:
-// export const New = () => (
-//   <Model.New slice={fetch.slice.task} partial={{ title: "" }}>
-//     <Task.Template.General />
-//   </Model.New>
-// );
 `,
   };
 }

@@ -503,6 +503,13 @@ export default page()
           ko: "카메라 권한에 새로 생긴 값입니다. 직접 만든 타입이나 모든 값을 다루는 `switch`에 추가합니다.",
         }),
       },
+      {
+        name: "akan create-*",
+        desc: l.trans({
+          en: "Refused over files that are there, which it used to replace. Edit them, or delete them first to start over.",
+          ko: "이미 있는 파일은 바꾸지 않고 거절합니다. 그 파일을 고치거나, 새로 만들려면 먼저 지웁니다.",
+        }),
+      },
     ];
 
     const verifyRows = [

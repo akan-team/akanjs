@@ -7,13 +7,6 @@ import type { Task, TaskStatus } from "./task.constant";
 import type { TaskFilter } from "./task.document";
 import type { TaskEndpoint, TaskSlice } from "./task.signal";
 
-// ===== task.dictionary.ts =====
-// Convention: <module>.dictionary.ts — i18n labels and messages for a database module.
-// Uses modelDictionary(["en", "ko"]) from akanjs/dictionary — the framework convention for bilingual module dictionaries.
-// Sections: .of() module name, .model() field labels, .lightModel() list-view labels, .query() filter labels,
-// .sort() labels, .slice() and .endpoint() names (an MCP agent reads their .desc()), .enum() value labels, .error() messages (thrown via Err()), .translate() UI messages (used in store via msg.xxx).
-// Registered by akan sync into dict.ts barrel.
-
 export const dictionary = modelDictionary(["en", "ko"])
   .of((t) => t(["Task", "할 일"]).desc(["A unit of work to be completed", "완료해야 할 작업 단위"]))
   .model<Task>((t) => ({

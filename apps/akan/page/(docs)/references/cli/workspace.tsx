@@ -422,6 +422,13 @@ export default page()
             }),
           },
           {
+            name: l.trans({ en: "if it stops halfway", ko: "중간에 멈추면" }),
+            desc: l.trans({
+              en: "Run the same command again, with another `--registry` if need be. It goes on from there.",
+              ko: "같은 명령을 다시 실행하면 멈춘 곳부터 이어집니다. 필요하면 다른 `--registry`를 줍니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "MCP config files", ko: "MCP 설정 파일" }),
             desc: l.trans({
               en: "Cursor reads `.cursor/mcp.json`, Claude Code `.mcp.json`, and Codex `.codex/config.toml`.",

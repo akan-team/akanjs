@@ -1,8 +1,9 @@
 import path from "node:path";
-import { capitalize, lowerlize } from "akanjs/common";
-import type { Sys } from "../command";
+import { capitalize, lowerlize, moduleUiRoles } from "akanjs/common";
+import type { Sys, Workspace } from "../command";
 import { devkitAssetDir } from "../util/devkitAssets";
 import { ModuleLayout } from "../workspace/moduleLayout";
+import { libFacetRootAllowedFiles, rootAllowedDirs, unsearchedDirs } from "../workspace/workspaceLayout";
 
 export type NewModuleKind = "module" | "service" | "scalar";
 
@@ -25,6 +26,8 @@ const generatedNames = new Set(
   ).split(" "),
 );
 const generatedLibNames = new Set("env lib migrations option server sig srv".split(" "));
+const scaffoldedProps = new Set("className href key slice".split(" "));
+const moduleParts = new Set(moduleUiRoles.map((role) => lowerlize(role)));
 
 export class NewName {
   static readonly #modulePattern = /^[a-z][a-zA-Z0-9]+$/;
@@ -40,18 +43,22 @@ export class NewName {
   }
 
   static moduleProblem(kind: NewModuleKind, name: string, taken: ReadonlyMap<string, string> = new Map()) {
-    if (NewName.#modulePattern.test(name)) return NewName.#refusal(kind, name, NewName.#moduleClash(name, taken));
+    const clashOf = (moduleName: string) =>
+      NewName.#moduleClash(moduleName, taken) ?? (kind === "module" ? NewName.#scaffoldClash(moduleName) : null);
+    if (NewName.#modulePattern.test(name)) return NewName.#refusal(kind, name, clashOf(name));
     const form = NewName.ownModuleOf(name);
     return NewName.#refusal(
       kind,
       name,
       "it becomes part of file, class and variable names, so it takes two or more letters and digits, starting with a lowercase letter",
-      NewName.#modulePattern.test(form) && !NewName.#moduleClash(form, taken) ? form : null,
+      NewName.#modulePattern.test(form) && !clashOf(form) ? form : null,
     );
   }
 
   static appProblem(name: string, taken: ReadonlyMap<string, string> = new Map()) {
     const clashOf = (appName: string) => {
+      const folder = NewName.#folderClash("app", appName);
+      if (folder) return folder;
       const module = NewName.ownModuleOf(appName);
       const clash = NewName.#moduleClash(module, taken);
       return clash && `its own module would be lib/_${module}, and ${clash}`;
@@ -71,7 +78,9 @@ export class NewName {
 
   static libProblem(name: string, taken: ReadonlyMap<string, string> = new Map()) {
     const clashOf = (libName: string) =>
-      generatedLibNames.has(libName) ? NewName.#generatedClash(libName) : NewName.#moduleClash(libName, taken);
+      generatedLibNames.has(libName)
+        ? NewName.#generatedClash(libName)
+        : (NewName.#moduleClash(libName, taken) ?? NewName.#folderClash("lib", libName));
     if (NewName.#modulePattern.test(name)) return NewName.#refusal("lib", name, clashOf(name));
     const form = name.toLowerCase().replace(/^[^a-z]+|[^a-z0-9]/g, "");
     return NewName.#refusal(
@@ -86,11 +95,27 @@ export class NewName {
     if (problem) throw new Error(problem);
   }
 
-  static sysNames(type: "app" | "lib", names: readonly string[]) {
+  static sysNames(type: "app" | "lib" | "pkg", names: readonly string[]) {
     return new Map(names.map((name) => [name.toLowerCase(), `${type}s/${name}`]));
   }
 
-  //? The module already of this kind and name is left out: creating it again writes over it, as the CLI reference says.
+  //? A command takes an app, a library or a package by its bare name, and of two with one name only the first is reached.
+  static async takenBeside(workspace: Workspace, type: "app" | "lib" | "pkg"): Promise<Map<string, string>> {
+    const [apps, libs, pkgs] = await workspace.getExecs();
+    const names = { app: apps, lib: libs, pkg: pkgs };
+    return new Map(
+      (["pkg", "lib", "app"] as const)
+        .filter((other) => other !== type)
+        .flatMap((other) => [...NewName.sysNames(other, names[other])]),
+    );
+  }
+
+  static pkgProblem(name: string, taken: ReadonlyMap<string, string>) {
+    const holder = taken.get(name);
+    return holder ? `${JSON.stringify(name)} is no package name: "${name}" is the name of ${holder}` : null;
+  }
+
+  //? The module already of this kind and name is left out: `ScaffoldTarget` refuses it and names its files.
   static async takenIn(sys: Sys, kind: NewModuleKind, name: string): Promise<Map<string, string>> {
     const root = `${sys.type}s/${sys.name}`;
     const manifest = `akan.${sys.type}.json`;
@@ -119,9 +144,26 @@ export class NewName {
   static #moduleClash(name: string, taken: ReadonlyMap<string, string>) {
     if (reservedWords.has(name)) return `"${name}" is a reserved word of JavaScript`;
     if (generatedNames.has(name)) return NewName.#generatedClash(name);
+    if (name in Object.prototype) return `every object already has a member "${name}"`;
     //? Without case: two folders that differ only in it are one on macOS and Windows.
     const holder = taken.get(name.toLowerCase());
     return holder ? `"${name}" is the name of ${holder}` : null;
+  }
+
+  static #scaffoldClash(name: string) {
+    if (libFacetRootAllowedFiles.has(`${name}.ts`))
+      return `lib/${name}.ts is a file of the app or library, and an import of the module would reach that file`;
+    if (moduleParts.has(name)) return `a module calls its own components ${moduleUiRoles.join(", ")}`;
+    if (scaffoldedProps.has(name)) return `the components of a new module already take a prop "${name}"`;
+    return null;
+  }
+
+  //? An executor takes a path that begins with the name of the folder it works in as one that repeats that folder.
+  static #folderClash(type: "app" | "lib", name: string) {
+    if (rootAllowedDirs[type].has(name))
+      return `${type === "app" ? "an app" : "a library"} has a folder "${name}" inside, and the two would be mixed up`;
+    if (unsearchedDirs.includes(name)) return `a folder "${name}" is never searched for apps and libraries`;
+    return null;
   }
 
   static #generatedClash(name: string) {

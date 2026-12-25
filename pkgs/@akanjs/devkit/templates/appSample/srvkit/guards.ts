@@ -5,12 +5,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
     filename: "guards.ts",
     content: `import type { Guard, GuardScope, SignalContext } from "akanjs/signal";
 
-// ===== guards.ts =====
-// Convention: srvkit/ folder — server-only helpers, cannot import from client code.
-// Implements the Guard interface from akanjs/signal.
-// Guards are applied at endpoint/slice declaration: { guards: { root: SignedIn } }.
-// Naming: camelCase file, PascalCase classes; each static name matches its guard identifier.
-// Scanned by akan sync into srvkit/index.ts barrel automatically.
+import { CurrentUserId } from "./internalArgs";
 
 export class SignedIn implements Guard {
   static name = "SignedIn";
@@ -20,11 +15,9 @@ export class SignedIn implements Guard {
   static scope: GuardScope = "account";
 
   canPass(context: SignalContext): boolean {
-    // Reads the account the middleware resolved, so the same guard answers over HTTP, a websocket and MCP alike.
     // A guest still has an account — libs/shared resolves one to \`{ appName, environment }\` — so only an
-    // identity on it proves a sign-in: your own middleware's \`id\`, or libs/shared's \`self\` (user) / \`me\` (admin).
-    const account = context.get<{ id?: string; self?: { id?: string }; me?: { id?: string } }>("account");
-    return !!(account?.id ?? account?.self?.id ?? account?.me?.id);
+    // identity on it proves a sign-in.
+    return !!new CurrentUserId().getArg(context);
   }
 }
 
@@ -38,16 +31,6 @@ export class LocalOrSignedIn implements Guard {
     return environment === "local" || environment === "testing" || new SignedIn().canPass(context);
   }
 }
-
-// ---- Expandable additional fields: ----
-// Role-based guard: only allow users with a specific role
-// export class IsAdmin implements Guard {
-//   static name = "IsAdmin";
-//   static scope: GuardScope = "account";
-//   canPass(context: SignalContext): boolean {
-//     return context.get<{ role?: string }>("account")?.role === "admin";
-//   }
-// }
 `,
   };
 }

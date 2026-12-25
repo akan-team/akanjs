@@ -9,7 +9,6 @@ export class ScalarRunner extends runner("scalar") {
       template: "__scalar",
       dict: { model: scalarName, models: pluralizeName(scalarName), sysName: sys.name },
       options: { languages: await languagesOfNewDictionary(sys) },
-      overwrite: false,
     });
     const read = async (suffix: string) => {
       const filename = `${scalarName}.${suffix}`;

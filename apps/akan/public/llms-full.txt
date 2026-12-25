@@ -3184,7 +3184,7 @@ Rules to Know
 
 **Name the target, or pick it from a list.** The second argument is the app or library. Leave it out, or give a name that does not exist, and the CLI shows a list. A missing scalar name is asked for.
 
-**`create-scalar` never overwrites.** A file already at the path keeps its content, so running it again only restores missing files.
+**`create-scalar` never overwrites.** A scalar whose folder already holds files is refused, and the message names them.
 
 **`create-scalar` ends with a report.** It lists the files written and the next steps, `akan sync <sys>` and `akan lint <sys>`. Add `-o json` for the same report as one JSON object.
 

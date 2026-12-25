@@ -38,6 +38,14 @@ export const npmRegistryEnv = (registryUrl?: string) =>
       }
     : process.env;
 
+const fetchFrom = async (registry: string, url: string, init?: RequestInit) => {
+  try {
+    return await fetch(url, init);
+  } catch (error) {
+    throw new Error(`Could not reach the npm registry ${registry}`, { cause: error });
+  }
+};
+
 const packageUrl = (registry: string, packageName: string) =>
   `${registry}/${encodeURIComponent(packageName).replace(/^%40/, "@")}`;
 
@@ -46,7 +54,7 @@ export async function getPublishedVersions(
   registryUrl?: string,
 ): Promise<PublishedVersions | null> {
   const registry = getNpmRegistryUrl(registryUrl);
-  const res = await fetch(packageUrl(registry, packageName), {
+  const res = await fetchFrom(registry, packageUrl(registry, packageName), {
     headers: { Accept: "application/vnd.npm.install-v1+json" },
   });
   if (res.status === 404) return null;
@@ -61,7 +69,7 @@ export async function getLatestPackageVersion(
   registryUrl?: string,
 ): Promise<string> {
   const registry = getNpmRegistryUrl(registryUrl);
-  const res = await fetch(packageUrl(registry, packageName));
+  const res = await fetchFrom(registry, packageUrl(registry, packageName));
   if (!res.ok) throw new Error(`Failed to fetch ${packageName} metadata from ${registry}`);
   const metadata = (await res.json()) as NpmPackageMetadata;
   const version = metadata["dist-tags"]?.[tag];
@@ -75,7 +83,7 @@ export async function getPublishedPeerDependencies(
   registryUrl?: string,
 ): Promise<Record<string, string>> {
   const registry = getNpmRegistryUrl(registryUrl);
-  const res = await fetch(`${packageUrl(registry, packageName)}/${encodeURIComponent(version)}`);
+  const res = await fetchFrom(registry, `${packageUrl(registry, packageName)}/${encodeURIComponent(version)}`);
   if (!res.ok) throw new Error(`Failed to fetch ${packageName}@${version} metadata from ${registry} (${res.status})`);
   return ((await res.json()) as { peerDependencies?: Record<string, string> }).peerDependencies ?? {};
 }
@@ -102,11 +110,11 @@ export async function getServedReleasePeers(
   const registry = getNpmRegistryUrl(registryUrl);
   const served = await Promise.all(
     packages.map(async (name) => {
-      const res = await fetch(`${packageUrl(registry, name)}/${encodeURIComponent(version)}`);
+      const res = await fetchFrom(registry, `${packageUrl(registry, name)}/${encodeURIComponent(version)}`);
       if (res.status === 404) return false;
       if (!res.ok) throw new Error(`Failed to fetch ${name}@${version} metadata from ${registry} (${res.status})`);
       const tarball = ((await res.json()) as { dist?: { tarball?: string } }).dist?.tarball;
-      if (!tarball || !(await fetch(tarball, { method: "HEAD" })).ok) return false;
+      if (!tarball || !(await fetchFrom(registry, tarball, { method: "HEAD" })).ok) return false;
       return !!(await getPublishedVersions(name, registry))?.versions.includes(version);
     }),
   );

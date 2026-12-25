@@ -12,9 +12,9 @@ const track = tempRoots();
 test("a fresh sample draws no warning, the render rules and one that reads the app's own generated types included", async () => {
   const { root, workspace } = track(await makeCliTempWorkspace());
   const dict = { repoName: "repo", appName: "myapp", serveDomain: "localhost", owner: "" };
-  await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict });
+  await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict, overwrite: true });
   for (const template of ["app", "appSample"])
-    await workspace.applyTemplate({ basePath: "apps/myapp", template, dict, options: { libs: [] } });
+    await workspace.applyTemplate({ basePath: "apps/myapp", template, dict, options: { libs: [] }, overwrite: true });
   await symlink(path.join(repoRoot, "node_modules"), path.join(root, "node_modules"), "junction");
   //? Windows resolves the repo's relative `node_modules/@akanjs/devkit` link against the junction it is met through.
   if (process.platform === "win32") {

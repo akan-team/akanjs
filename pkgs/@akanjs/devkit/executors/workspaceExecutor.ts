@@ -2,9 +2,11 @@ import path from "node:path";
 import { AkanWorkspaceConfig } from "../akanConfig";
 import { FileSys } from "../util/fileSys";
 import { DevEnv } from "../workspace/devEnv";
+import { GitStatus } from "../workspace/gitStatus";
 import { resolveRepoName } from "../workspace/repoIdentity";
 import { WorkspaceInfo } from "../workspace/scanInfo";
 import type { TsConfigJson } from "../workspace/types";
+import { unsearchedDirs } from "../workspace/workspaceLayout";
 import { CommandExecutionError } from "./commandExecutionError";
 import { execEmoji, Executor } from "./executor";
 
@@ -117,14 +119,28 @@ export class WorkspaceExecutor extends Executor {
     {
       init = false,
       add = true,
+      paths,
       identity,
-    }: { init?: boolean; add?: boolean; identity?: { name: string; email: string } } = {},
+    }: { init?: boolean; add?: boolean; paths?: string[]; identity?: { name: string; email: string } } = {},
   ) {
+    const pathspec = paths ? ["--", ...paths] : [];
     if (init) await this.spawn("git", ["init", "--quiet"]);
-    if (add) await this.spawn("git", ["add", "."]);
+    if (add) await this.spawn("git", ["add", ...(paths ? pathspec : ["."])]);
     const author = identity ? ["-c", `user.name=${identity.name}`, "-c", `user.email=${identity.email}`] : [];
     // Argument vector, not a shell string: a message carrying a double quote breaks the interpolated form.
-    await this.spawn("git", [...author, "commit", "--quiet", "-m", message]);
+    await this.spawn("git", [...author, "commit", "--quiet", "-m", message, ...pathspec]);
+  }
+  //? `git var` fails exactly where `git commit` would stop on "Please tell me who you are": a container, a CI image.
+  async knowsGitAuthor() {
+    const known = await Promise.all(
+      ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map((ident) =>
+        this.spawn("git", ["var", ident]).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    );
+    return known.every(Boolean);
   }
   /** `git commit` exits non-zero on an empty index, so a re-runnable caller has to ask first. */
   async hasChanges() {
@@ -159,12 +175,15 @@ export class WorkspaceExecutor extends Executor {
     if (!(error instanceof CommandExecutionError) || error.code !== 128) return false;
     return !(await this.isInsideGitWorkTree());
   }
-  /** Like `hasChanges`, returning `false` when the workspace is outside a git work tree. */
-  async tryHasChanges() {
+  /** Workspace-relative files under `paths` that differ from the last commit, or `null` outside a git work tree. */
+  async tryChangedFiles(paths: string[]) {
     try {
-      return await this.hasChanges();
+      const prefix = await this.spawn("git", ["rev-parse", "--show-prefix"]);
+      const status = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths];
+      const changes = GitStatus.parse(await this.spawn("git", status), prefix.trim());
+      return changes.map(({ file }) => file).sort();
     } catch (error) {
-      if (await this.#outsideGitWorkTree(error)) return false;
+      if (await this.#outsideGitWorkTree(error)) return null;
       throw error;
     }
   }
@@ -179,13 +198,11 @@ export class WorkspaceExecutor extends Executor {
   }
   async #getDirHasFile(basePath: string, targetFilename: string) {
     if (!(await FileSys.dirExists(basePath))) return [];
-    //? `local/` is gitignored scratch: a test's temporary workspace there has a package.json of its own.
-    const AVOID_DIRS = ["node_modules", "dist", "public", "webkit", "local"];
     const getDirs = async (dirname: string, maxDepth = 3, results: string[] = [], prefix = "") => {
       const dirs = await this.readdir(dirname);
       await Promise.all(
         dirs.map(async (dir) => {
-          if (AVOID_DIRS.includes(dir)) return;
+          if (unsearchedDirs.includes(dir)) return;
           const dirPath = path.join(dirname, dir);
           //* Not `stat`: a dangling symlink would throw, and this walk backs `getApps`, i.e. every command.
           if (await FileSys.dirExists(dirPath)) {

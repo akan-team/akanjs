@@ -22,8 +22,11 @@ export class FmtMigration {
   static readonly extension = "akanjs.akan";
   static readonly bulkFormat = "bun fmt --no-script";
   static readonly hookFile = ".husky/pre-commit";
+  static readonly #hookPath = `# A host with only Node has Bun among the workspace's dependencies, and nowhere else.
+PATH="$PWD/node_modules/.bin:$PATH"
+`;
   static readonly hook = `set -e
-
+${FmtMigration.#hookPath}
 echo "Formatting commit files..."
 # bun fmt lays the staged files out, orders their imports and sorts their classes, then stages them again. A file
 # with unstaged changes as well is checked, not written.
@@ -77,7 +80,9 @@ fi
     await FmtMigration.#removeBiomeConfig(root, biome, report);
     await FmtMigration.#dropDependency(root, report);
     await FmtMigration.#moveHook(root, report);
+    await FmtMigration.#pathInHook(root, report);
     for (const file of FmtMigration.#editorFiles) await FmtMigration.#moveEditor(root, file, report);
+    await FmtMigration.#nestDevcontainer(root, report);
     await FmtMigration.#noteWorkflows(root, report);
   }
 
@@ -245,6 +250,24 @@ fi
     });
   }
 
+  static async #pathInHook(root: string, report: LintMigrationReport) {
+    const [hookPath, manifestPath] = [path.join(root, FmtMigration.hookFile), path.join(root, "package.json")];
+    if (!existsSync(hookPath) || !existsSync(manifestPath)) return;
+    const text = await Bun.file(hookPath).text();
+    const manifest = (await Bun.file(manifestPath).json()) as Record<string, Record<string, string> | undefined>;
+    if (!manifest.dependencies?.bun && !manifest.devDependencies?.bun) return;
+    if (!/^\s*bun (?:fmt|lint)\b/m.test(text) || text.includes("node_modules/.bin") || !/^set -e$/m.test(text)) return;
+    await Bun.write(
+      hookPath,
+      text.replace(/^set -e\n/m, (line) => line + FmtMigration.#hookPath),
+    );
+    report.changes.push({
+      path: FmtMigration.hookFile,
+      action: "modify",
+      reason: "the hook finds the Bun that package.json lists, on a host with none of its own",
+    });
+  }
+
   static #isTemplateHook(text: string) {
     const code = text
       .split("\n")
@@ -291,6 +314,47 @@ fi
       path: file,
       action: "modify",
       reason: `the editor formats with the Akan.js extension (${FmtMigration.extension}), not Biome's`,
+    });
+  }
+
+  //* The devcontainer specification puts an editor's extensions and settings under `customizations.<editor>`; right
+  //* under `customizations`, where workspaces were created with them, no editor reads them.
+  static async #nestDevcontainer(root: string, report: LintMigrationReport) {
+    const file = ".devcontainer/devcontainer.json";
+    const filePath = path.join(root, file);
+    if (!existsSync(filePath)) return;
+    const text = await Bun.file(filePath).text();
+    const objectOf = (value: Json | undefined): JsonObject =>
+      typeof value === "object" && value !== null && !Array.isArray(value) ? value : {};
+    const listOf = (value: Json | undefined) => (Array.isArray(value) ? value : []);
+    let devcontainer: JsonObject;
+    try {
+      devcontainer = objectOf(Bun.JSONC.parse(text) as Json);
+    } catch {
+      return;
+    }
+    const { extensions, settings, vscode, ...others } = objectOf(devcontainer.customizations);
+    if (extensions === undefined && settings === undefined) return;
+    const own = objectOf(vscode);
+    const nested = {
+      ...own,
+      extensions: [...new Set([...listOf(own.extensions), ...listOf(extensions)])],
+      settings: { ...objectOf(settings), ...objectOf(own.settings) },
+    };
+    try {
+      JSON.parse(text);
+    } catch {
+      report.manual.push(
+        `${file} is not plain JSON, so it was left as it is: put "extensions" and "settings" under "customizations.vscode", since the editor reads them nowhere else.`,
+      );
+      return;
+    }
+    const moved = { ...devcontainer, customizations: { ...others, vscode: nested } };
+    await Bun.write(filePath, JsonFormatter.stringify(moved, file));
+    report.changes.push({
+      path: file,
+      action: "modify",
+      reason: "its extensions and settings are under customizations.vscode, where VS Code and Codespaces read them",
     });
   }
 

@@ -259,8 +259,8 @@ export default page()
           {
             name: l.trans({ en: "existing file", ko: "기존 파일" }),
             desc: l.trans({
-              en: "A file already at that path is overwritten with the scaffold, so commit first.",
-              ko: "같은 경로에 파일이 있으면 스캐폴드로 덮어쓰므로, 실행 전에 커밋해 둡니다.",
+              en: "Refused when the file is already there; edit it, or remove it first to scaffold it again.",
+              ko: "파일이 이미 있으면 거절합니다. 그 파일을 고치거나, 새로 만들려면 먼저 지웁니다.",
             }),
           },
           afterNote,

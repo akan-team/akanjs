@@ -4,16 +4,9 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
   return {
     filename: "Task.Unit.tsx",
     content: `import { type cnst, usePage } from "@apps/${dict.appName}/client";
+import { jellyButtonRecipe } from "@apps/${dict.appName}/ui";
 import { cn, type ModelProps } from "akanjs/client";
-import { badgeRecipe, Layout } from "akanjs/ui";
-
-// ===== Task.Unit.tsx =====
-// Convention: lib/<module>/ — PascalCase .tsx, Unit suffix = card/list-item component.
-// Unit receives LightModel as props via the ModelProps<modelName, LightModelType> generic from akanjs/client.
-// Wraps content in Layout.Unit — Akan.js convention for navigable cards in a list.
-// Uses usePage().l() for i18n — the framework convention for dictionary-based translations.
-// Enum values are accessed via l("taskStatus.todo") — dotted path to dictionary enum keys.
-// Invoked by Akan's data-loading zone chain: Task.Zone → Load.Units → Task.Unit.
+import { badgeRecipe, Layout, Link } from "akanjs/ui";
 
 interface CardProps extends ModelProps<"task", cnst.LightTask> {
   className?: string;
@@ -48,17 +41,19 @@ export const Card = ({ task, className, href }: CardProps) => {
   );
 };
 
-// ---- Expandable additional fields: ----
-// Mini: smaller inline display (tag, chip style)
-// export const Mini = ({ task, className }: CardProps) => {
-//   const { l } = usePage();
-//   return (
-//     <span className={cn("inline-flex items-center gap-1 text-sm", className)}>
-//       <span className={badgeRecipe({ size: "xs" })}>{l(\`taskStatus.\${task.status}\`)}</span>
-//       {task.title}
-//     </span>
-//   );
-// };
+export const Empty = () => {
+  const { l } = usePage();
+  return (
+    <div className="flex flex-col items-center gap-4 py-16 text-center">
+      <div className="text-lg text-foreground/40">{l("task.taskNoTasks")}</div>
+      <Link href="/task/new">
+        <button type="button" className={jellyButtonRecipe({ variant: "primary", size: "sm" })}>
+          {l("task.taskCreateFirst")}
+        </button>
+      </Link>
+    </div>
+  );
+};
 `,
   };
 }

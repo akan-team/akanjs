@@ -81,7 +81,7 @@ Write one UI file into `lib/<module>/` of an existing module: a View, a Unit or 
 
 - name field: The scaffold renders only the module's `name` field; swap in the fields you need.
 
-- existing file: A file already at that path is overwritten with the scaffold, so commit first.
+- existing file: Refused when the file is already there; edit it, or remove it first to scaffold it again.
 
 - afterwards: Run `akan sync <app>` and then `akan lint <app>`.
 

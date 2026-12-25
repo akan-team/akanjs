@@ -1,4 +1,6 @@
 set -e
+# A host with only Node has Bun among the workspace's dependencies, and nowhere else.
+PATH="$PWD/node_modules/.bin:$PATH"
 
 echo "Formatting commit files..."
 # bun fmt lays the staged files out, orders their imports and sorts their classes, then stages them again. A file

@@ -68,8 +68,8 @@ export class WorkspaceScript extends script("workspace", [
       ...(bunDependency ? { bunDependency } : {}),
     });
     if (installLibs) {
-      await this.libraryScript.installLibrary(workspace, "util");
-      await this.libraryScript.installLibrary(workspace, "shared");
+      await this.libraryScript.installLibrary(workspace, "util", { commit: false });
+      await this.libraryScript.installLibrary(workspace, "shared", { commit: false });
     }
     await this.applicationScript.createApplication(appName, workspace, { libs });
     if (sample)
@@ -78,9 +78,11 @@ export class WorkspaceScript extends script("workspace", [
         template: "appSample",
         dict: { appName },
         options: { libs },
+        overwrite: true,
       });
     if (agentInstall) await this.agentScript.agent(workspace, "install", "all", { force: true });
     if (mcpInstall) await this.contextScript.mcpInstall(workspace, "all", { force: true });
+    await this.workspaceRunner.finishWorkspace(workspace);
     const gitSpinner = workspace.spinning("Initializing git repository and commit...");
     try {
       const commit = await this.workspaceRunner.commitWorkspace(workspace);

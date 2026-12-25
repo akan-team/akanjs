@@ -5,10 +5,6 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
 
 import type { WorkHistory, WorkHistoryAction } from "./workHistory.constant";
 
-// ===== workHistory.dictionary.ts =====
-// Convention: scalarDictionary() for scalar module i18n — fewer layers than modelDictionary().
-// Scalar dictionaries define field labels and enum value labels only; no model/insight/query/sort layers.
-
 export const dictionary = scalarDictionary(["en", "ko"])
   .model<WorkHistory>((t) => ({
     action: t(["Action", "작업"]).desc(["Type of work history event", "작업 이력 이벤트 유형"]),

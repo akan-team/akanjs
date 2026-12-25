@@ -171,13 +171,14 @@ describe("ModuleScript", () => {
       recorder.record("createModuleTemplate", module.name);
       return {} as never;
     };
+    script.pageScript.assertNoCrudPage = async (module) => recorder.record("assertNoCrudPage", module.name);
     script.pageScript.createCrudPage = async (module, options) =>
       recorder.record("createCrudPage", module.name, options);
 
     const report = await script.createModuleTemplate(sys as never, "post", { page: true });
 
-    expect(recorder.names()).toEqual(["createModuleTemplate", "createCrudPage", "scan"]);
-    expect(recorder.calls[1]?.args[1]).toMatchObject({ basePath: null, single: false });
+    expect(recorder.names()).toEqual(["assertNoCrudPage", "createModuleTemplate", "createCrudPage", "scan"]);
+    expect(recorder.calls[2]?.args[1]).toMatchObject({ basePath: null, single: false });
     expect(report).toMatchObject({
       schemaVersion: 1,
       command: "create-module",
@@ -251,6 +252,5 @@ describe("ModuleScript", () => {
     await expect(script.createModuleTemplate(app, "meMo")).rejects.toThrow("is the name of apps/demo/lib/memo");
 
     expect(await filesOf()).toEqual(before);
-    expect((await script.createModuleTemplate(app, "memo")).status).toBe("passed");
   });
 });

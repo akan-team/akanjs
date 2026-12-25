@@ -25,21 +25,23 @@
     "8290": { "label": "Akan dev server#9", "onAutoForward": "openPreview" }
   },
   "customizations": {
-    "extensions": ["oven.bun-vscode", "akanjs.akan"],
-    "settings": {
-      "typescript.tsdk": "node_modules/typescript/lib",
-      "editor.formatOnSave": true,
-      "[typescript]": {
-        "editor.defaultFormatter": "akanjs.akan"
-      },
-      "[typescriptreact]": {
-        "editor.defaultFormatter": "akanjs.akan"
-      },
-      "[json]": {
-        "editor.defaultFormatter": "akanjs.akan"
-      },
-      "[jsonc]": {
-        "editor.defaultFormatter": "akanjs.akan"
+    "vscode": {
+      "extensions": ["oven.bun-vscode", "akanjs.akan"],
+      "settings": {
+        "typescript.tsdk": "node_modules/typescript/lib",
+        "editor.formatOnSave": true,
+        "[typescript]": {
+          "editor.defaultFormatter": "akanjs.akan"
+        },
+        "[typescriptreact]": {
+          "editor.defaultFormatter": "akanjs.akan"
+        },
+        "[json]": {
+          "editor.defaultFormatter": "akanjs.akan"
+        },
+        "[jsonc]": {
+          "editor.defaultFormatter": "akanjs.akan"
+        }
       }
     }
   }

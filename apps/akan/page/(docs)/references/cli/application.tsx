@@ -489,6 +489,20 @@ export default page()
               ko: "앱 자신의 서비스 모듈 이름에서는 하이픈이 빠집니다. `my-blog`이면 `lib/_myBlog/`입니다.",
             }),
           },
+          {
+            name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
+            desc: l.trans({
+              en: "A reserved word, a folder name such as `page` or `local`, or the name of a library or package here.",
+              ko: "예약어, `page`나 `local` 같은 폴더 이름, 이 워크스페이스의 라이브러리나 패키지 이름은 거절합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "existing app", ko: "이미 있는 앱" }),
+            desc: l.trans({
+              en: "Refused when `apps/<appName>` holds any file; its env files are in no commit to come back from.",
+              ko: "`apps/<appName>`에 파일이 있으면 거절합니다. env 파일은 커밋에 없어 되돌릴 수 없기 때문입니다.",
+            }),
+          },
         ],
         examples: `akan create-application blog
 akan create-application blog --start true`,
@@ -522,6 +536,13 @@ akan create-application blog --start true`,
             desc: l.trans({
               en: "Each package the code imports is written into its own `package.json`, at the root's version.",
               ko: "코드가 import하는 패키지를 루트와 같은 버전으로 자기 `package.json`에 적습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "ignored by git", ko: "git이 무시하는 소스" }),
+            desc: l.trans({
+              en: "Warns about a module, page or component git ignores, with the pattern and the line that brings it back.",
+              ko: "git이 무시하는 모듈, 페이지, 컴포넌트를 경고하고, 걸린 패턴과 되돌리는 줄을 알려 줍니다.",
             }),
           },
           {

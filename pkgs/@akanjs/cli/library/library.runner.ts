@@ -68,13 +68,35 @@ export class LibraryRunner extends runner("library") {
     const source =
       cloned && (await workspace.exists(LibraryRunner.#cloneDir)) ? cloned : await this.#cloneRepository(workspace);
     this.#clones.set(workspace.workspaceRoot, source);
+    if (!(await workspace.exists(`${LibraryRunner.#cloneDir}/libs/${libName}/package.json`))) {
+      const names = (await workspace.readdir(`${LibraryRunner.#cloneDir}/libs`)).join(" and ");
+      throw new Error(`Akan.js has no library ${JSON.stringify(libName)}; it has ${names}.`);
+    }
     await workspace.cp(`${LibraryRunner.#cloneDir}/libs/${libName}`, `libs/${libName}`);
     return source;
   }
 
-  // Re-runnable: the source is overwritten, the testing env (the installer's own values) is kept, and an empty
-  // index skips the commit.
+  async #refuseOwnEdits(workspace: Workspace, libName: string) {
+    const folder = `libs/${libName}`;
+    const changed = await workspace.tryChangedFiles([folder]);
+    if (changed?.length) {
+      const names = changed.map((file) => file.slice(folder.length + 1));
+      const shown =
+        names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", ");
+      throw new Error(
+        `${folder} has changes that are in no commit (${shown}), and installing writes over the library's files. Commit them, or set them aside, then run this again.`,
+      );
+    }
+    if (changed || !(await workspace.exists(`${folder}/package.json`))) return;
+    if ((await new LibSource(LibExecutor.from(workspace, libName)).status()).drift !== "clean")
+      throw new Error(
+        `${folder} differs from the library that was installed, there is no git repository to keep those edits in, and installing writes over them. Move the folder away, then run this again.`,
+      );
+  }
+
+  // Re-runnable: the source is overwritten, and the testing env (the installer's own values) is kept.
   async installLibrary(workspace: Workspace, libName: string) {
+    await this.#refuseOwnEdits(workspace, libName);
     const source =
       (await this.#copyInstalledLibrary(workspace, libName)) ??
       (await this.#copyLibraryFromRepository(workspace, libName));
@@ -82,9 +104,38 @@ export class LibraryRunner extends runner("library") {
     if (!(await workspace.exists(testingEnv)))
       await workspace.cp(`libs/${libName}/env/env.server.example.ts`, testingEnv);
     const lib = LibExecutor.from(workspace, libName);
-    const stamp = await new LibSource(lib).write(source);
-    if (await workspace.tryHasChanges()) await workspace.commit(`Install ${libName} library from ${stamp.origin}`);
+    await new LibSource(lib).write(source);
     return lib;
+  }
+
+  async commitLibrary(lib: Lib) {
+    const folder = `libs/${lib.name}`;
+    if (!(await lib.workspace.tryChangedFiles([folder]))?.length) return null;
+    const stamp = await new LibSource(lib).read();
+    return await this.#commitPaths(lib.workspace, `Install ${lib.name} library from ${stamp?.origin}`, [folder]);
+  }
+
+  async rootPackageChanges(workspace: Workspace) {
+    return (await workspace.tryChangedFiles(["package.json", "bun.lock"])) ?? [];
+  }
+
+  async commitDependencies(lib: Lib, changedBefore: string[]) {
+    const paths = await this.rootPackageChanges(lib.workspace);
+    if (!paths.length) return null;
+    if (changedBefore.length) return { paths, reason: `${changedBefore.join(" and ")} already had changes of its own` };
+    return await this.#commitPaths(lib.workspace, `Merge ${lib.name} library dependencies`, paths);
+  }
+
+  //? Only the paths named: what a person has staged or in progress is theirs to commit.
+  async #commitPaths(workspace: Workspace, message: string, paths: string[]) {
+    if (!(await workspace.knowsGitAuthor())) return { paths, reason: "git has no user.name and user.email here" };
+    try {
+      await workspace.commit(message, { paths });
+      return null;
+    } catch (error) {
+      if (!(error instanceof CommandExecutionError)) throw error;
+      return { paths, reason: `git commit failed: ${(error.stderr || error.stdout || error.message).trim()}` };
+    }
   }
 
   async libraryStatuses(workspace: Workspace) {
@@ -120,7 +171,6 @@ export class LibraryRunner extends runner("library") {
       });
       await lib.workspace.spawn("bun", ["install"]);
     }
-    if (await lib.workspace.tryHasChanges()) await lib.workspace.commit(`Merge ${lib.name} library dependencies`);
   }
   #withAdded(deps: Record<string, string> | undefined, added: [string, string][]) {
     if (!added.length) return deps;

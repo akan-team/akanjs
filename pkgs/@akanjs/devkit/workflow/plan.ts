@@ -9,6 +9,7 @@ import { getSysRoot, moduleSourcePaths } from "./modulePaths";
 import { MutationScaffold } from "./mutationScaffold";
 import { NewName } from "./newName";
 import { identifierPattern, keyNameProblem, sysNamePattern } from "./plainName";
+import { ScaffoldTarget } from "./scaffoldTarget";
 import { resolveWorkflowSys } from "./stepRun";
 import type {
   WorkflowDiagnostic,
@@ -583,8 +584,10 @@ export const workflowTargetDiagnostics = async (
   const created = spec.name === "create-module" ? "module" : spec.name === "create-scalar" ? "scalar" : null;
   const newName = created && planString(inputs, created);
   if (created && newName) {
-    const message = NewName.moduleProblem(created, newName, await NewName.takenIn(sys, created, newName));
-    return message ? [{ severity: "error", code: "workflow-input-invalid", input: created, message }] : [];
+    const invalid = NewName.moduleProblem(created, newName, await NewName.takenIn(sys, created, newName));
+    if (invalid) return [{ severity: "error", code: "workflow-input-invalid", input: created, message: invalid }];
+    const exists = await ScaffoldTarget.moduleProblem(sys, created, newName);
+    return exists ? [{ severity: "error", code: "workflow-scaffold-exists", input: created, message: exists }] : [];
   }
   const module = planString(inputs, "module");
   const moduleSpec: WorkflowInputSpec | undefined = spec.inputs.module;

@@ -80,6 +80,8 @@ Registers the Akan MCP server in the project config of Cursor, Claude Code and C
 
 - Codex: Writes `.codex/config.toml`. Start Codex from the workspace root, since the entry does not move.
 
+- which CLI: The workspace's own, from `node_modules/.bin`; one on `PATH` only when the workspace has none.
+
 - New workspaces: `akan create-workspace` runs this for all three with `--force`, so it starts in `apply` mode.
 
 `akan mcp-call <tool> [--mode <readonly|plan|apply>] [--args <json>] [--format json]`

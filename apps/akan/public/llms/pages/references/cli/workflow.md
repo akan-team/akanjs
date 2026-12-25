@@ -280,9 +280,11 @@ Run one narrow repair and print a structured report. Each kind is a known remedy
 
 - lint: Moves a workspace that ran Biome onto `bun lint` and `bun fmt`, and lists what it left for you. It formats nothing unless `--reformat` is given.
 
+- lint, on any workspace: Also mends the commit hook, and a devcontainer whose extensions and settings no editor reads.
+
 - dictionary: Report only: finds missing dictionary labels and points at `akan add-field`.
 
-- module-shape: Report only: finds a malformed module or a missing abstract and points at `akan create-module`.
+- module-shape: Report only: names the files a module lacks and points at `akan guideline show moduleOverview`.
 
 - afterwards: Every repair is recorded as a run and names the command to run next.
 
