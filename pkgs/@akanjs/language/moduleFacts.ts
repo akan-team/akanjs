@@ -57,9 +57,11 @@ export interface FieldFact extends NamedFact {
 export interface ConstantClassFact extends NamedFact {
   fields: FieldFact[];
   parents: string[];
+  /** It takes the class of its own name from each library the app uses: `...user.inputs`. */
+  extendsLibs: boolean;
   /** Its own fields are a light or full model's `resolve(…)`, which no row stores. */
   derived: boolean;
-  /** Some of its own fields cannot be read here: a spread, a computed key, a builder that returns no literal. */
+  /** Some of its fields cannot be read here: a spread, a computed key, a builder that returns no literal. */
   partial: boolean;
 }
 
@@ -169,6 +171,8 @@ const intervalUnits = [
   [1000, "s"],
 ] as const;
 const argMethods = new Set(["param", "body", "search", "room", "msg"]);
+//? What the generated `lib/__lib/lib.constant.ts` calls the libraries' classes of one model.
+const libClassLists = new Set(["inputs", "objects", "lights", "models", "insights"]);
 
 //? Typed here, not re-exported: the published declarations may import nothing but `akanjs/common`.
 export const ownerOf: (relativePath: string) => string | null = sysOwnerOf;
@@ -587,6 +591,11 @@ const constantReaderOf = (
       ];
     });
 
+  const isLibSpread = ({ expression }: TS.SpreadElement) => {
+    const list = unwrap(expression);
+    return ts.isPropertyAccessExpression(list) && libClassLists.has(list.name.text);
+  };
+
   const constantOf = (source: TS.SourceFile, name: NamedFact, call: TS.CallExpression): ConstantClassFact => {
     const parents = call.arguments
       .map(unwrap)
@@ -595,12 +604,15 @@ const constantReaderOf = (
       .filter((parent) => parent !== null);
     const builder = call.arguments.findIndex((arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg));
     const object = call.arguments[builder] ? ast.firstObjectReturnedByArrow(call.arguments[builder]) : null;
+    const spreads = call.arguments.filter(ts.isSpreadElement);
+    const isWhole = object?.properties.every((property) => ast.propertyName(property) !== null);
     return {
       ...name,
       parents,
+      extendsLibs: spreads.some(isLibSpread),
       fields: fieldsOf(source, object),
       derived: builder === 2,
-      partial: !object?.properties.every((property) => ast.propertyName(property) !== null),
+      partial: !isWhole || !spreads.every(isLibSpread),
     };
   };
 

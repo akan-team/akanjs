@@ -24,14 +24,28 @@ export class TaskStatus extends enumOf("taskStatus", ["open", "done"] as const) 
 };
 type Files = Record<string, string>;
 
-const between = (before: Files, after: Files) => {
+const between = (before: Files, after: Files, of = owners) => {
   const base = new StoredFields(new Map(Object.entries(before)));
-  return StoredFields.changesBetween(base, new StoredFields(new Map(Object.entries(after)), base), owners);
+  return StoredFields.changesBetween(base, new StoredFields(new Map(Object.entries(after)), base), of);
 };
 const told = (changes: ReturnType<typeof between>) =>
   changes.map(({ kind, holder, field, was, type }) => `${kind} ${holder}.${was ? `${was} > ` : ""}${field} ${type}`);
 const task = (before: string, after: string) =>
   told(between({ ...shared, [taskFile]: model("Task", before) }, { ...shared, [taskFile]: model("Task", after) }));
+
+const spread = { input: "...task.inputs", object: "...task.objects", light: "...task.lights", full: "...task.models" };
+const named = {
+  input: "shared.TaskInput",
+  object: "shared.TaskObject",
+  light: "shared.LightTask",
+  full: "shared.Task",
+};
+const extending = (from: typeof spread, input = "", object = "") => `
+import { task } from "../__lib/lib.constant";
+export class TaskInput extends via((field) => ({ ${input} }), ${from.input}) {}
+export class TaskObject extends via(TaskInput, (field) => ({ ${object} }), ${from.object}) {}
+export class LightTask extends via(TaskObject, ["id"] as const, (resolve) => ({}), ${from.light}) {}
+export class Task extends via(TaskObject, LightTask, (resolve) => ({}), ${from.full}) {}`;
 
 describe("StoredFields", () => {
   test.each([
@@ -109,27 +123,62 @@ describe("StoredFields", () => {
     expect(task(before, after)).toEqual([]);
   });
 
-  test("says nothing of a field that moves between the classes a model is made of, a library's included", () => {
-    const lib = (fields: string) => ({
-      "libs/shared/lib/task/task.constant.ts": model("Task", fields),
+  describe.each([
+    ["spreads its classes", spread],
+    ["names its classes", named],
+  ])("with an app that extends a library's model and %s", (_, from) => {
+    const lib = (fields: string) => ({ "libs/shared/lib/task/task.constant.ts": model("Task", fields) });
+    const own = (input: string, object = "") => ({ [taskFile]: extending(from, input, object) });
+
+    test("says nothing of a field that moves between the classes a model is made of, the library's included", () => {
+      expect(
+        between(
+          { ...lib("a: field(Int)"), ...own("b: field(Int)") },
+          { ...lib("a: field(Int), b: field(Int)"), ...own("") },
+        ),
+      ).toEqual([]);
+      expect(
+        between(
+          { ...lib("a: field(Int), b: field(Int)"), ...own("") },
+          { ...lib("a: field(Int)"), ...own("", "b: field(Int)") },
+        ),
+      ).toEqual([]);
+      expect(between({ ...lib(""), ...own("b: field(Int)") }, { ...lib(""), ...own("", "b: field(Int)") })).toEqual([]);
     });
-    const own = (fields: string, object = "") => ({
-      [taskFile]: `
-export class TaskInput extends via((field) => ({ ${fields} }), shared.TaskInput) {}
-export class TaskObject extends via(TaskInput, (field) => ({ ${object} }), shared.TaskObject) {}
-export class LightTask extends via(TaskObject, ["id"] as const, (resolve) => ({}), shared.LightTask) {}
-export class Task extends via(TaskObject, LightTask, (resolve) => ({}), shared.Task) {}`,
+
+    test("names what the library changes, once and in the library's file", () => {
+      const changes = between(
+        { ...lib("a: field(Int), n: field(Int)"), ...own("b: field(Date)") },
+        { ...lib("z: field(Int), n: field(String), org: field(ID)"), ...own("b: field(Date)") },
+      );
+      expect(told(changes)).toEqual(["retyped Task.Int > n String", "renamed Task.a > z Int", "required Task.org ID"]);
+      expect(new Set(changes.map(({ file }) => file))).toEqual(new Set(["libs/shared/lib/task/task.constant.ts"]));
     });
-    expect(
-      between(
-        { ...lib("a: field(Int)"), ...own("b: field(Int)") },
-        { ...lib("a: field(Int), b: field(Int)"), ...own("") },
-      ),
-    ).toEqual([]);
-    expect(between({ ...lib(""), ...own("b: field(Int)") }, { ...lib(""), ...own("", "b: field(Int)") })).toEqual([]);
-    expect(told(between({ ...lib("a: field(Int)"), ...own("") }, { ...lib("z: field(Int)"), ...own("") }))).toEqual([
-      "renamed Task.a > z Int",
-    ]);
+
+    test("names the required field an app adds as it begins to extend the model", () => {
+      const before = lib("title: field(String)");
+      expect(told(between(before, { ...before, ...own("org: field(ID)") }))).toEqual(["required Task.org ID"]);
+    });
+  });
+
+  test("reads every library a spread takes the model from, and one library that extends another's", () => {
+    const util = (fields: string) => ({ "libs/util/lib/task/task.constant.ts": model("Task", fields) });
+    const above = (input: string) => ({ "libs/shared/lib/task/task.constant.ts": extending(spread, input) });
+    const [before, after] = [
+      { ...util("a: field(Int)"), ...above("b: field(Date)") },
+      { ...util("z: field(Int)"), ...above("c: field(Date)") },
+    ];
+    const renames = ["renamed Task.a > z Int", "renamed Task.b > c Date"];
+    for (const libs of [
+      ["libs/shared", "libs/util"],
+      ["libs/util", "libs/shared"],
+    ]) {
+      const app = { [taskFile]: extending(spread, "") };
+      expect(told(between(before, after, ["apps/shop", ...libs])).toSorted()).toEqual(renames);
+      expect(told(between({ ...before, ...app }, { ...after, ...app }, ["apps/shop", ...libs])).toSorted()).toEqual(
+        renames,
+      );
+    }
   });
 
   test("proves nothing from a class it cannot read whole, but still names a field that changed its type", () => {
@@ -141,6 +190,8 @@ export class Task extends via(TaskObject, LightTask, (resolve) => ({}), shared.T
 export class Task extends via(TaskObject, (field) => ({})) {}`,
     });
     expect(between(partly("elsewhere.Base", "a: field(Int)"), partly("elsewhere.Base", "b: field(Int)"))).toEqual([]);
+    const unread = (fields: string) => ({ [taskFile]: extending(spread, fields) });
+    expect(between(unread("a: field(Int)"), unread("b: field(Int)"))).toEqual([]);
   });
 
   test("names a scalar's field once, with every model that stores it, and none that no model does", () => {
@@ -158,15 +209,9 @@ export class Task extends via(TaskObject, (field) => ({})) {}`,
     expect(changes[0]?.file).toBe("apps/shop/lib/__scalar/address/address.constant.ts");
   });
 
-  test("tells a library's model from an app's own of the same name, unless the app's extends it", () => {
+  test("tells a library's model from an app's own of the same name", () => {
     const lib = { "libs/shared/lib/task/task.constant.ts": model("Task", "title: field(String)") };
-    const extending = `
-export class TaskInput extends via((field) => ({ org: field(ID) }), shared.TaskInput) {}
-export class TaskObject extends via(TaskInput, (field) => ({}), shared.TaskObject) {}
-export class LightTask extends via(TaskObject, ["id"] as const, (resolve) => ({}), shared.LightTask) {}
-export class Task extends via(TaskObject, LightTask, (resolve) => ({}), shared.Task) {}`;
     expect(between(lib, { ...lib, [taskFile]: model("Task", "heading: field(String), org: field(ID)") })).toEqual([]);
-    expect(told(between(lib, { ...lib, [taskFile]: extending }))).toEqual(["required Task.org ID"]);
   });
 
   test("says nothing of a model that is new, gone or renamed, nor of what refers to one", () => {
