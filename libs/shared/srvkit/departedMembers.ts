@@ -8,6 +8,7 @@ import type { UserModel } from "../lib/user/user.document";
 export interface LeaveOptions {
   // Days after which a removed member's row is deleted. Setting it also empties, within the hour, what the row says of who
   // the member was, and deletes their profile pictures; that reaches the members who left before it was set. Unset keeps all.
+  // A picture another record names in a `File` field stays, but an id or address kept as plain text saves none.
   purgeAfterDays?: number;
 }
 
@@ -23,16 +24,23 @@ interface DepartedMember {
 }
 
 interface DepartureHooks {
+  /** Those of the pictures another record shows, each with the field that names it. They stay. */
+  fieldsNaming: (fileIds: string[]) => Promise<Map<string, string>>;
   /** Answers false for a picture that is not the member's own upload, which stays. */
   erasePicture: (fileId: string, userId: string) => Promise<boolean>;
   revokeApple: (userId: string, appleRefreshToken: string) => Promise<void>;
 }
 
+interface KeptPicture {
+  fileId: string;
+  /** The field of another record that names it; none for a picture no record says the member uploaded. */
+  shownIn?: string;
+}
+
 interface EmptiedRun {
   emptiedNum: number;
   failures: { userId: string; error: unknown }[];
-  /** Pictures left in place, as no record says the member uploaded them. */
-  keptPictures: string[];
+  keptPictures: KeptPicture[];
 }
 
 /** The rows of removed members. Each step may run again, so the next run finishes what one before it could not. */
@@ -66,15 +74,23 @@ export class DepartedMembers {
   }
   async empty(hooks: DepartureHooks): Promise<EmptiedRun> {
     const run: EmptiedRun = { emptiedNum: 0, failures: [], keptPictures: [] };
-    for await (const members of this.#unemptied().batches(DepartedMembers.#batchSize))
-      for (const member of members as DepartedMember[])
+    for await (const batch of this.#unemptied().batches(DepartedMembers.#batchSize)) {
+      const members = batch as DepartedMember[];
+      let asked: Promise<Map<string, string>> | undefined;
+      //? Asked at the first picture and not before the loop: a question that fails must not keep a row from being emptied.
+      const fieldsNaming = () => (asked ??= hooks.fieldsNaming(members.flatMap(DepartedMembers.#picturesOf)));
+      for (const member of members)
         try {
-          run.keptPictures.push(...(await this.#emptyOne(member, hooks)));
+          run.keptPictures.push(...(await this.#emptyOne(member, { ...hooks, fieldsNaming })));
           run.emptiedNum++;
         } catch (error) {
           run.failures.push({ userId: member.id, error });
         }
+    }
     return run;
+  }
+  static #picturesOf({ image, images }: DepartedMember) {
+    return [...new Set([...(image ? [image] : []), ...images])];
   }
   //? A row not yet emptied stays: with it would go the only trace of the pictures it names.
   async purgeRemovedBefore(at: Dayjs) {
@@ -94,7 +110,8 @@ export class DepartedMembers {
       .sort({ updatedAt: 1 })
       .limit(this.#maxPerRun);
   }
-  async #emptyOne({ id, image, images, appleRefreshToken }: DepartedMember, hooks: DepartureHooks) {
+  async #emptyOne(member: DepartedMember, hooks: DepartureHooks) {
+    const { id, appleRefreshToken } = member;
     const removedToo = { withRemoved: true } as const;
     await this.#users.updateById(
       id,
@@ -105,9 +122,12 @@ export class DepartedMembers {
       removedToo,
     );
     if (appleRefreshToken) await hooks.revokeApple(id, appleRefreshToken);
-    const kept: string[] = [];
-    for (const fileId of new Set([...(image ? [image] : []), ...images]))
-      if (!(await hooks.erasePicture(fileId, id))) kept.push(fileId);
+    const kept: KeptPicture[] = [];
+    const pictures = DepartedMembers.#picturesOf(member);
+    const shownIn = pictures.length ? await hooks.fieldsNaming(pictures) : new Map<string, string>();
+    for (const fileId of pictures)
+      if (shownIn.has(fileId)) kept.push({ fileId, shownIn: shownIn.get(fileId) });
+      else if (!(await hooks.erasePicture(fileId, id))) kept.push({ fileId });
     await this.#users.updateById(id, ({ unset }) => ({ image: unset(), images: [], emptiedAt: dayjs() }), removedToo);
     return kept;
   }
