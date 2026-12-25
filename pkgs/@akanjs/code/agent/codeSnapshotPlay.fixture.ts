@@ -90,15 +90,17 @@ export class UndoPlay {
     return new Map(files.toSorted().map((file) => [file, this.#session.read(file) ?? ""]));
   }
 
-  //? No two of one size: git on Windows takes two files of one size and second for unchanged when they change places.
+  //? All of one size: git on Windows must still see it when two of them change places.
   #text(author: string) {
-    return this.#line(author, 400 + 50 * this.#texts);
+    return this.#line(author)
+      .padEnd(400, ".")
+      .replace(/\n(\.*)$/, "$1\n");
   }
 
   //? Small beside a text, as an edit is: git finds a file that moved and changed at once by what is left of it.
-  #line(author: string, length = this.#texts) {
+  #line(author: string) {
     this.#texts += 1;
-    return `${author} ${this.#texts}${".".repeat(length)}\n`;
+    return `${author} ${this.#texts}\n`;
   }
 
   #byPerson(kind: string, file: string, to: string): undefined {

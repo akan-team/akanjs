@@ -1,4 +1,4 @@
-import { readdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import path from "node:path";
 import { type CodeSnapshotChange, isHeldContent, leftOutContent } from "./CodeSnapshotChanges";
 import type { CodeSnapshotEntry } from "./CodeSnapshotPlan";
@@ -19,11 +19,33 @@ export class CodeSnapshotTrees {
   readonly #git: CodeSnapshotGit;
   readonly #workTree: string;
   readonly #borrowed: () => CodeSnapshotGitRun;
+  readonly #openedMs = Date.now();
 
   constructor(git: CodeSnapshotGit, workTree: string, borrowed: () => CodeSnapshotGitRun) {
     this.#git = git;
     this.#workTree = workTree;
     this.#borrowed = borrowed;
+  }
+
+  //? git on Windows has no file ids, so two files of one size and second can change places unseen. It reads a file that is
+  //? not older than the index, and with this that is every file written since the session began.
+  #backdate(indexFile: string) {
+    try {
+      const { atimeMs, mtimeMs } = statSync(indexFile);
+      if (mtimeMs > this.#openedMs) utimesSync(indexFile, atimeMs / 1000, this.#openedMs / 1000);
+    } catch {
+      // Another program holds it: git then compares by size and time alone.
+    }
+  }
+
+  //? An entry `git add` could not renew still has the content git read before, which is not what the file holds.
+  async renewIndexAsync(indexFile: string): Promise<boolean> {
+    if (!existsSync(indexFile)) return true;
+    if (process.platform === "win32") this.#backdate(indexFile);
+    if ((await this.#git(["add", "--update", "--ignore-errors"])).ok) return true;
+    const stale = await this.#git(["diff-files", "-z", "--name-only"]);
+    if (!stale.ok) return false;
+    return (await this.#git(["update-index", "-z", "--force-remove", "--stdin"], { stdin: stale.stdout })).ok;
   }
 
   async contentsAsync(tree: string): Promise<Map<string, { content: string; mode: string }>> {
@@ -45,8 +67,9 @@ export class CodeSnapshotTrees {
   async textsInNoneAsync(texts: Set<string>, trees: string[]): Promise<Set<string>> {
     if (!texts.size || !trees.length) return texts;
     const stdin = trees.map((tree) => `${tree}\n`).join("");
-    const listed = await this.#git(["rev-list", "--objects", "--stdin"], { stdin });
-    const held = new Set(listed.stdout.split("\n").map((line) => line.split(" ", 1)[0]));
+    //? `print`: a file nobody changed is in the workspace's git alone, and git stops at one that is missing here.
+    const listed = await this.#git(["rev-list", "--objects", "--missing=print", "--stdin"], { stdin });
+    const held = new Set(listed.stdout.split("\n").map((line) => line.replace(/^\?| .*$/g, "")));
     return new Set([...texts].filter((text) => !held.has(text)));
   }
 

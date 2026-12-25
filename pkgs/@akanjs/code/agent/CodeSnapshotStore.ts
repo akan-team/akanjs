@@ -207,15 +207,6 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
     }
   }
 
-  //? An entry `git add` could not renew still has the content git read before, which is not what the file holds.
-  async #updateAsync(): Promise<boolean> {
-    if (!existsSync(this.#indexFile)) return true;
-    if ((await this.#git(["add", "--update", "--ignore-errors"])).ok) return true;
-    const stale = await this.#git(["diff-files", "-z", "--name-only"]);
-    if (!stale.ok) return false;
-    return (await this.#git(["update-index", "-z", "--force-remove", "--stdin"], { stdin: stale.stdout })).ok;
-  }
-
   //? One file that is gone by now makes `git add` take none of its list, also with `--ignore-errors`.
   async #refusedAsync(files: string[]): Promise<string[]> {
     const add = (names: string[]) => this.#git(["add", "--force", "--ignore-errors", "--", ...names]);
@@ -230,7 +221,7 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
   // Keep the shadow index between captures so git's stat cache avoids re-hashing unchanged files on large repos.
   //? `--missing-ok`: a committed file is in the workspace's git alone, which `add` and `write-tree` must not write to.
   async #stageCurrentTreeAsync(): Promise<CodeSnapshotState | undefined> {
-    if (!(await this.#ensureInitAsync()) || !(await this.#updateAsync())) return undefined;
+    if (!(await this.#ensureInitAsync()) || !(await this.#trees.renewIndexAsync(this.#indexFile))) return undefined;
     const seenAt = Date.now();
     const listing = ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching"];
     const listed = await this.#git(listing);
