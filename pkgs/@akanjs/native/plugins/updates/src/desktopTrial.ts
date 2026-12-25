@@ -348,6 +348,8 @@ export const setup = async (u: Updater, ctx: DesktopContext) => {
     );
   trial.pid = process.pid;
   trial.boot = boot;
+  //? One trial, however many starts: its server keeps the copy of the first, from before the release wrote anything.
+  ctx.server?.resume(trial.session);
   trial.session = ctx.server?.session;
   writeState(u, state);
   u.reports.record("applied", trial);

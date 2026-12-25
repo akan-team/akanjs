@@ -115,7 +115,7 @@ export default defineDesktopPlugin<ClipboardApi>({ id: "clipboard", methods: { a
   - `"gaveUp"`: 이 세션에는 다시 띄우지 않는다
   - `"stopped"`: 앱이 끝나는 중
   - 페이지는 `app` 플러그인의 `serverState` 이벤트로 같은 값을 받는다(첫 페이지가 들을 때 지금 값, 그 뒤 바뀔 때마다).
-  - `session`: 앱의 이번 실행. `takeBack(session)`은 서버를 끝내고, 그 실행이 마이그레이션하기 전의 DB를 되돌린다(architecture.md의 "마이그레이션"). updates가 롤백에 쓴다.
+  - `session`: 앱의 이번 실행. setup에서 부르는 `resume(session)`은 앞선 그 실행을 이어 간다(updates의 trial). `takeBack(session)`은 서버를 끝내고, 그 실행이 마이그레이션하기 전의 DB를 되돌린다(architecture.md의 "마이그레이션"). updates가 롤백에 쓴다.
 - 네이티브 셸: `ctx.shell("window.setTitle", { title })`(main 스레드에서 실행, 결과는 Promise), `ctx.onNativeEvent("window" | "opened" | "pageLoad", cb)`. 새 창 op가 필요하면 `native/desktop/src/lib.rs`의 `window_op`에 추가한다. 나중에 답하는 op(시트, 권한 요청)는 모듈 파일에 두고 요청 id로 `reply`한다(`panels.rs`: `panel.open`·`panel.save`·`alert.show`, 부른 창의 시트). macOS UI는 새 crate 없이 objc2·objc2-app-kit·block2, 그 밖의 Apple 프레임워크는 objc2 런타임(`msg_send!`)으로 부른다(plugins.md Q-P6).
 - 다중 창(SH-6): 앱에는 창이 여러 개일 수 있다(창 id, 1은 앱이 연 창).
   - 메서드 호출의 `ctx.window`는 부른 페이지의 창이다(setup·이벤트 소스에서는 undefined). 그 호출 안의 `ctx.shell`은 `args.window`가 없으면 그 창에 적용되므로, 창 op를 부르는 기존 플러그인은 부른 창을 대상으로 한다. 다른 창은 `ctx.shell(op, { window: 2 })`.
