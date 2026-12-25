@@ -5,13 +5,14 @@
   "events": ["place"],
   "windowless": true,
   "codegen": true,
-  "dependencies": ["background"],
+  "dependencies": ["account", "background"],
   "web": null,
   "desktop": null,
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "PlacesPlugin",
-    "frameworks": ["CoreLocation"]
+    "frameworks": ["CoreLocation"],
+    "privacyApis": { "UserDefaults": ["CA92.1"] }
   },
   "android": {
     "sources": ["android/*.kt"],

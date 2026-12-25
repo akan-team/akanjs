@@ -5,11 +5,13 @@
   "events": [],
   "windowless": true,
   "codegen": true,
+  "dependencies": ["account"],
   "web": null,
   "desktop": "./src/desktop.ts",
   "ios": {
     "sources": ["ios/*.swift"],
-    "class": "BackgroundPlugin"
+    "class": "BackgroundPlugin",
+    "privacyApis": { "UserDefaults": ["CA92.1"] }
   },
   "android": {
     "sources": ["android/*.kt"],

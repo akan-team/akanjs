@@ -5,6 +5,7 @@ import Foundation
 
 /// One thing that happened, for the handler of its kind in the app's background.ts.
 struct AkanNativeBackgroundWork {
+    let id = UUID()
     let kind: String
     var name: String?
     let data: [String: Any]
@@ -24,8 +25,8 @@ protocol AkanNativeBackgroundPage: AnyObject {
     func schedule() -> [String: [String: Any]]
     /// Runs it once the work before it is done. `done` is called in any case.
     func run(_ work: AkanNativeBackgroundWork, _ done: @escaping @MainActor (AkanNativeBackgroundOutcome) -> Void)
-    /// The system wants the app to rest now: what is running or waiting fails.
-    func giveUp()
+    /// The system wants back the time it gave for `work`, running or waiting: it fails, and nothing else with it.
+    func giveUp(_ work: AkanNativeBackgroundWork)
     /// Keeps what no handler could take, the last twenty of a kind, for the next page that listens.
     func keep(_ kind: String, _ data: [String: Any])
     func takeKept(_ kind: String) -> [[String: Any]]

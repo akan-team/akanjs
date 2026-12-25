@@ -12,6 +12,7 @@
     "sources": ["ios/*.swift"],
     "class": "SchedulePlugin",
     "frameworks": ["BackgroundTasks"],
+    "privacyApis": { "UserDefaults": ["CA92.1"] },
     "infoPlist": {
       "UIBackgroundModes": ["fetch", "processing"],
       "BGTaskSchedulerPermittedIdentifiers": ["com.akanjs.schedule.refresh", "com.akanjs.schedule.charging"]

@@ -4,7 +4,7 @@ import UIKit
 /// The places the app watches, as regions of the system, which starts the app for them. Region monitoring rather than
 /// CLMonitor: the oldest iOS here has only that, and one way serves all.
 @MainActor
-final class PlaceCenter: NSObject, CLLocationManagerDelegate {
+final class PlaceCenter: NSObject, CLLocationManagerDelegate, AccountKeeper {
     static let shared = PlaceCenter()
     static let kind = "place"
     private static let key = "akan-native.places"
@@ -23,6 +23,7 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate {
 
     override private init() {
         super.init()
+        AccountOwner.keeps(self)
         manager.delegate = self // the events of a start in the background come to it
     }
 
@@ -74,6 +75,11 @@ final class PlaceCenter: NSObject, CLLocationManagerDelegate {
             manager.startMonitoring(for: CLCircularRegion(center: center, radius: min(place.radius, manager.maximumRegionMonitoringDistance), identifier: id))
         }
     }
+
+    /// Nothing: what no handler took of them waits with the hidden page.
+    func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) { answer([:]) }
+
+    func forget() { set([]) }
 
     private func crossed(_ id: String, _ entered: Bool) {
         guard var place = watched[id], place.inside != entered else { return } // told twice: as a crossing and as a state

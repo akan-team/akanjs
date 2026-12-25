@@ -43,7 +43,10 @@ export interface PlacesApi {
    * the second. iOS asks it once, Android opens the app's page in the settings.
    */
   requestPermission(): Promise<PlacesPermission>;
-  /** Watches these and no others, at most 20. Rejects with PERMISSION_DENIED unless `always` is granted and the location precise. */
+  /**
+   * Watches these and no others, at most 20, until the user signs out. Rejects with PERMISSION_DENIED unless `always` is
+   * granted and the location precise.
+   */
   set(args: { places: Place[] }): Promise<void>;
   list(): Promise<{ places: Place[] }>;
 }

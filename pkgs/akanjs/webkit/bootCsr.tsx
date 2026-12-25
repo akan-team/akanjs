@@ -13,6 +13,7 @@ import { CsrHead } from "./CsrHead";
 import { CsrPageErrors } from "./CsrPageErrors";
 import { type CsrRouteContext, CsrRouteTable } from "./CsrRouteTable";
 import { CsrStack } from "./CsrStack";
+import { NativeAccount } from "./nativeAccount";
 import { NativeSplash } from "./nativeSplash";
 import { RenderFailure } from "./RenderFailure";
 import { RenderLayer } from "./RenderLayer";
@@ -72,6 +73,7 @@ const boot = async (context: CsrRouteContext, { dictionaries, bootReads }: BootC
   CsrDictionary.install(dictionaries ?? {});
   const texts = CsrDictionary.pending(device.lang);
 
+  NativeAccount.listen();
   //? With nothing stored, a web CSR page still adopts a session cookie an SSR page on its origin wrote at sign-in.
   initAuth(jwt ? { jwt } : {});
   followTabAccount(() => router.refresh());

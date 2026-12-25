@@ -5,6 +5,7 @@ import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { desktopBackgroundFor } from "../../../packages/desktop/src/background.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import type { DesktopAccountKeeper } from "../../account/src/desktopAccount.ts";
 import { createScopedPaths, type Dirs } from "../../filesystem/src/desktopPath.ts";
 import { checkScope } from "../../http/src/common.ts";
 import { checkPlan, MAX_PARTS, PATIENCE } from "./common.ts";
@@ -24,7 +25,7 @@ export interface DesktopTransfersOptions {
   pageStarts: number;
 }
 
-export class DesktopTransfers {
+export class DesktopTransfers implements DesktopAccountKeeper {
   readonly #ctx: DesktopContext;
   readonly #options: DesktopTransfersOptions;
   readonly #records: DesktopRecords;
@@ -69,6 +70,10 @@ export class DesktopTransfers {
       throw invalidArgs(`parts of ${plan.parts.size} bytes make more than ${MAX_PARTS} parts of ${plan.file.path}`);
     const record = this.#records.add(plan, ctx.scope);
     if (!plan.parts) await writeForm(record, this.#records.bodyOf(record), path);
+    if (!this.#records.get(record.id)) {
+      this.#records.dropBody(record);
+      throw new AkanNativeError("CANCELLED", "who asked for it has signed out");
+    }
     this.#records.save(record);
     void this.#run(record);
     return { id: record.id };
@@ -106,6 +111,19 @@ export class DesktopTransfers {
     const record = this.#named(args);
     this.#stop(record);
     this.#finish(record, { result: "cancelled" });
+  }
+
+  left() {
+    return { transfer: this.#records.all().length };
+  }
+
+  /** No page is told of it: whom an end was for has left. */
+  forget() {
+    for (const record of this.#records.all()) {
+      this.#stop(record);
+      if (!record.end && record.forget) void this.#dropSource(record);
+      this.#records.forget(record);
+    }
   }
 
   /** Hands every kept end to the pages that listen. What no page took goes to the background page, or stays. */

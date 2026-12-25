@@ -42,15 +42,15 @@ export interface TrackPointsOptions {
 /**
  * Records where the phone goes, also while the app is not on the screen. The user starts it on the screen and sees that
  * it runs: the location mark of iOS, a notification on Android. "While in use" is permission enough. The points are in
- * a file of the app until the next track, and go to the `positions` handler of the app's background.ts about once a
- * minute.
+ * a file of the app until the next track or a sign-out, which ends the track as well, and go to the `positions` handler
+ * of the app's background.ts about once a minute.
  *
  * iOS ends it when the user swipes the app away, Android goes on until `stop()`.
  */
 export interface TrackApi {
   /** Asks for the location permission when it was never asked. Rejects with PERMISSION_DENIED without it. */
   start(options: TrackOptions): Promise<void>;
-  /** The points stay until the next track begins. What `positions` then fails to take goes when the app is opened next. */
+  /** The points stay until the next track begins or the user signs out. What `positions` then fails to take goes when the app is opened next. */
   stop(): Promise<void>;
   getState(): Promise<TrackState>;
   points(options?: TrackPointsOptions): Promise<{ points: TrackPoint[] }>;

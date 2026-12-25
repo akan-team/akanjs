@@ -170,6 +170,7 @@ for what came without the page, `stop()`. The `positions` handler gets the new o
 own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
 `native.background: ["recording"]` beside `permissions: ["microphone"]` lets a `getUserMedia` recording that began on the
 screen go on behind other apps; write the `MediaRecorder` pieces to a file as they come. The camera stops.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
