@@ -644,7 +644,7 @@ function installNavigate(
 ): void {
   globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
     const target = normalizeHref(href);
-    if (RscDocumentLoad.leavesFor(target, asked.replace)) return;
+    if (RscDocumentLoad.leavesFor(target, asked.replace)) return void supersedeNavigation();
     if (
       asked.shallow &&
       !isOverLoadingMove(asked, entries.renderedHref) &&

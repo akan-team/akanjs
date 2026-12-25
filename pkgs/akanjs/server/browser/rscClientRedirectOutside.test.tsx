@@ -78,11 +78,14 @@ describe("rscClient move to a page that redirects outside", () => {
   test("one that redirects late leaves once, for the address as it was written", async () => {
     pages.set("/late", lateRedirectTo("https://sign-in.example/start"));
     await move("/late");
-    expect([left.map(([, href]) => href), asked]).toEqual([["https://sign-in.example/start"], ["/late"]]);
-    await move("/home");
+    expect([left, asked]).toEqual([[["assign", "https://sign-in.example/start"]], ["/late"]]);
+    //? An entry of its own, under the other site's, would lead Back into the redirect again.
+    expect(shown()).toEqual(["/home", "/home"]);
+    expect(PendingNavigation.target()).toBeNull();
   });
 
   test("one that is refreshed gives its place in the history to where it redirects", async () => {
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
     pages.set("/home", redirectTo("https://sign-in.example/start"));
     await act(async () => await globalThis.__AKAN_RSC_REFRESH__?.());
     pages.delete("/home");
