@@ -1,6 +1,5 @@
 "use client";
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
-import { OVERLAY_LAYER_ATTR } from "./overlayLayer";
 
 const controlSelector =
   "a[href], button, input:not([type='hidden']), select, textarea, summary, [contenteditable]:not([contenteditable='false']), [tabindex]";
@@ -54,15 +53,11 @@ interface Surface {
   from: Element | null;
   under?: Surface;
 }
-//? Kept on the page: a build inlines this file into each client chunk, and a sheet of one may follow a dialog of another.
-const openSurfaces = () => {
-  const page = window as typeof window & { [slot: symbol]: Set<Surface> | undefined };
-  return (page[Symbol.for("akanjs.openSurfaces")] ??= new Set<Surface>());
-};
+const openSurfaces = new Set<Surface>();
 
 /** What to go back to: one that has closed took its buttons along, so the focus goes to what that one was opened from. */
 const openerOf = (surface: Surface) => {
-  while (surface.under && !openSurfaces().has(surface.under)) {
+  while (surface.under && !openSurfaces.has(surface.under)) {
     const { from, under } = surface.under;
     Object.assign(surface, { from, under });
   }
@@ -75,21 +70,21 @@ export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | 
   // Read while rendering: by the time an effect runs, an `autoFocus` field in the surface already has the focus.
   if (open !== !!surface.current && typeof document !== "undefined") {
     const from = document.activeElement;
-    const under = [...openSurfaces()].reverse().find((other) => other.panelRef.current?.contains(from));
+    const under = [...openSurfaces].reverse().find((other) => other.panelRef.current?.contains(from));
     surface.current = open ? { panelRef, from, under } : null;
   }
   useEffect(() => {
     const own = surface.current;
     if (!open || !own) return;
-    openSurfaces().add(own);
+    openSurfaces.add(own);
     openerOf(own);
     const cancel = panelRef.current?.contains(document.activeElement) ? null : focusOnceShown(() => panelRef.current);
     return () => {
       cancel?.();
-      openSurfaces().delete(own);
+      openSurfaces.delete(own);
       const from = openerOf(own);
       const at = document.activeElement;
-      const layer = panelRef.current?.closest(`[${OVERLAY_LAYER_ATTR}]`) ?? panelRef.current;
+      const layer = panelRef.current?.closest("[data-akan-overlay]") ?? panelRef.current;
       const isLeftBehind = !at || at === document.body || !!layer?.contains(at);
       if (isLeftBehind && from instanceof HTMLElement && document.contains(from)) from.focus({ preventScroll: true });
     };
