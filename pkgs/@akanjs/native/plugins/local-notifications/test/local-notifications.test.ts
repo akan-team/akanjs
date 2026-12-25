@@ -337,11 +337,15 @@ describe("web", () => {
 describe("desktop implementation (the shell's notify.* ops)", () => {
   /** What every op carries besides its own arguments (Windows and Linux use it). */
   const app = { id: "dev.test", name: "Test" };
-  /** A fake notify.rs: an in-memory center. */
-  function setup(initialStatus = 2) {
+  /**
+   * A fake notify.rs: an in-memory center. `holdPrompt`: as on macOS 26, a prompt waits for `answer`, the status is
+   * denied from the moment it shows, and a second request meanwhile fails.
+   */
+  function setup(initialStatus = 2, holdPrompt = false) {
     const ops: { op: string; args?: Record<string, unknown> }[] = [];
     const emitted: { event: string; data: unknown }[] = [];
     let status = initialStatus;
+    let prompt: ((status: number) => void) | null = null;
     const pending = new Map<string, NativeRequest>();
     const delivered = new Map<string, NativeRequest>();
     const native = new Map<string, (e: NativeEvent) => void>();
@@ -365,6 +369,15 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
           case "notify.status":
             return { status };
           case "notify.request":
+            if (holdPrompt && !args?.provisional) {
+              if (prompt || status === 1) throw new Error("Notifications are not allowed for this application");
+              status = 1;
+              status = await new Promise<number>((resolve) => {
+                prompt = resolve;
+              });
+              prompt = null;
+              return { status };
+            }
             status = args?.provisional ? 3 : 2;
             return { status };
           case "notify.add":
@@ -424,7 +437,7 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
       if (!r.every) pending.delete(id);
       return r;
     };
-    return { ops, emitted, call, native, deliver, delivered, target };
+    return { ops, emitted, call, native, deliver, delivered, target, answer: (value: number) => prompt?.(value) };
   }
 
   test("schedule → pending → cancel, the iOS layout (id, data as JSON text, repeat)", async () => {
@@ -514,6 +527,43 @@ describe("desktop implementation (the shell's notify.* ops)", () => {
       const line = String(warn.mock.calls[0]?.[0]);
       expect(line).toContain(process.platform === "darwin" ? "dev.test" : "Test");
       expect(line).toContain("without a prompt");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("an open prompt is still a prompt: the status says so, and every request gets its one answer", async () => {
+    const { call, ops, answer } = setup(0, true);
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const together = [call("requestPermission"), call("requestPermission")];
+      await Bun.sleep(1);
+      const later = call("requestPermission", { provisional: true });
+      expect(await call("checkPermission")).toMatchObject({ result: { display: "prompt" } });
+      answer(2);
+      for (const asked of [...together, later])
+        expect(await asked).toMatchObject({ ok: true, result: { display: "granted" } });
+      expect(ops.filter((o) => o.op === "notify.request")).toHaveLength(1);
+      expect(await call("checkPermission")).toMatchObject({ result: { display: "granted" } });
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a refused prompt is denied for its requests and for the next one, which asks nothing", async () => {
+    const { call, ops, answer } = setup(0, true);
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const asked = call("requestPermission");
+      await Bun.sleep(1);
+      answer(1);
+      expect(await asked).toMatchObject({ ok: true, result: { display: "denied" } });
+      expect(warn).not.toHaveBeenCalled();
+      expect(await call("checkPermission")).toMatchObject({ result: { display: "denied" } });
+      expect(await call("requestPermission")).toMatchObject({ result: { display: "denied" } });
+      expect(ops.filter((o) => o.op === "notify.request")).toHaveLength(1);
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       warn.mockRestore();
     }

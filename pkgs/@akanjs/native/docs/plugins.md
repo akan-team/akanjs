@@ -387,6 +387,9 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 반복 간격은 60초 이상이어야 한다.
     - foreground에서는 `willPresent`에서 표시를 결정한다 (C5).
   - macOS: 번들된 앱에서만 `UNUserNotificationCenter`가 동작한다. Electrobun은 dev에서 deprecated API로 대신한다 (`electrobun/package/src/native/macos/nativeWrapper.mm:8438-8470`).
+    - 권한은 번들 id마다 한 번만 묻는다(macOS 26.5에서 확인, #1049). 프롬프트가 뜬 순간부터 `authorizationStatus`는 1(denied)이고, 답하지 않은 채 앱이 끝나면 프롬프트가 사라지고 1로 남는다. 다시 빌드해도, ad-hoc을 Developer ID로 바꿔 서명해도, 앱을 지우고 바로 다시 만들어도 다시 묻지 않는다. 새 번들 id는 ad-hoc 서명이든 Developer ID 서명이든 묻는다.
+    - 답을 기다리는 동안의 두 번째 `requestAuthorization`은 `UNErrorDomain` 1로 바로 실패한다. 그래서 플러그인은 열린 프롬프트를 `prompt`로 답하고, 요청들이 그 답 하나를 함께 기다린다.
+    - `/private/tmp`(ad-hoc·Developer ID 서명 모두)와 `$TMPDIR`(ad-hoc) 아래의 앱은 상태가 0이고, 요청은 같은 오류로 실패한다(`usernoted`: "Failed to find or validate client").
 - **push** (akanjs 준비 O6-2, 2026-09-27)
   - iOS는 APNs를 직접 쓴다(Firebase SDK 없음).
     - `register()`는 `registerForRemoteNotifications`를 부르고, 앱 delegate가 결과를 셸의 `AkanNativeRemoteNotifications`에 넘긴다. 토큰은 소문자 hex(`%02x`)이고 `provider: "apns"`다. 나중에 토큰이 바뀌면 `token` 이벤트.
