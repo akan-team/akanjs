@@ -24,6 +24,7 @@ pub mod open;
 pub mod power;
 pub mod registry;
 mod screen;
+mod toast_activator;
 mod volume;
 mod tray;
 
@@ -88,6 +89,8 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
   open::async_op(id, json)
     // notify.*: local-notifications (toasts)
     || notify::async_op(id, json, &windows.shell.app_dir)
+    // autostart.* of an app from an .msix (its StartupTask)
+    || autostart::async_op(id, json)
     // alert.* and panel.*: dialog and file-picker plugins
     || dialogs::async_op(id, json, windows)
 }

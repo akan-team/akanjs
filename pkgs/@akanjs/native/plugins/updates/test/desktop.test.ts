@@ -39,7 +39,11 @@ afterEach(() => {
 const writeApp = (
   dir: string,
   marker: string,
-  { server = false, packagedAs, mac = false }: { server?: boolean; packagedAs?: "deb" | "pkg"; mac?: boolean } = {},
+  {
+    server = false,
+    packagedAs,
+    mac = false,
+  }: { server?: boolean; packagedAs?: HarnessOptions["packagedAs"]; mac?: boolean } = {},
 ) => {
   mkdirSync(join(dir, "resources"), { recursive: true });
   const boot = JSON.stringify({ app: { id: APP_ID, packagedAs }, marker });
@@ -69,7 +73,7 @@ interface HarnessOptions {
   /** The installed app carries a server (resources/server.json). */
   carries?: boolean;
   /** The app was installed from a package (boot.json `app.packagedAs`). */
-  packagedAs?: "deb" | "pkg";
+  packagedAs?: "deb" | "pkg" | "msix";
   platform?: NodeJS.Platform;
   embeddedSequence?: number;
   dev?: boolean;
@@ -305,6 +309,7 @@ describe("desktop updates: an app the next package updates", () => {
   test.each([
     ["deb", "linux"],
     ["pkg", "darwin"],
+    ["msix", "win32"],
   ] as const)("a .%s asks no server, takes nothing up and refuses to replace itself", async (packagedAs, platform) => {
     const asked: string[] = [];
     using server = Bun.serve({
