@@ -299,6 +299,8 @@ no · AKAN_SOLO=false · akan start
 
 **Solo skips the gateway.** With one request-serving replica there is nothing to balance, so the replica runs in the container's only process with no proxy hop.
 
+**What the gateway costs.** A small API call typically takes 0.07 ms longer. One gateway passes on some 12,000 of them a second, so past that add pods, not replicas.
+
 **Bringing the gateway back.** Set `AKAN_SOLO=false` (or `0`); `true` does nothing. `akan start` and a `replica` passed to `new AkanApp(...)` keep it too.
 
 **Solo answers probes itself.** `/_akan/app/health`, `/_akan/app/ready`, `/_akan/app/metrics` and `/_akan/bench/ping` come back in the gateway's shape.

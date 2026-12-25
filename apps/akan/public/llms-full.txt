@@ -5636,7 +5636,7 @@ What it means for you
 
 **Why file logging is off:** a container's writable layer is thrown away with the container, so the files would only fill the disk. stdout is the collection path.
 
-[Cut here. 157 more lines and 9 code samples at /llms/pages/cheatsheet/dev/docker.md]
+[Cut here. 158 more lines and 9 code samples at /llms/pages/cheatsheet/dev/docker.md]
 
 ## Documentation
 
