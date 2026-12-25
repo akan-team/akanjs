@@ -6,10 +6,13 @@ import type { MigrationScope } from "./migrationScope";
 
 /** Edits that wait for each other where a statement is slow to send: until `settle`, or anything else is asked. */
 export class MigrationBatch {
+  //? A server may end a transaction that asks nothing for some time, and a function may take its time for each row.
+  static readonly #quietMs = 500;
   readonly #edits: MigrationEdits;
   readonly #scope: MigrationScope;
   #held: (MigrationEdit & { doc: string | null })[] = [];
   #chars = 0;
+  #storedAt = performance.now();
   #send: (() => Promise<void>) | null = null;
 
   constructor(edits: MigrationEdits, scope: MigrationScope) {
@@ -25,7 +28,8 @@ export class MigrationBatch {
     if (!this.#held.length) this.#send = database.holdWrite(async () => await this.#store());
     this.#held.push({ ...edit, doc });
     this.#chars += doc?.length ?? 0;
-    if (this.#chars >= RawRowWrites.maxChars) await this.settle();
+    const quietMs = performance.now() - this.#storedAt;
+    if (this.#chars >= RawRowWrites.maxChars || quietMs > MigrationBatch.#quietMs) await this.settle();
   }
 
   /** Has every edit added stored. */
@@ -37,6 +41,7 @@ export class MigrationBatch {
     const held = this.#held;
     this.#held = [];
     this.#chars = 0;
+    this.#storedAt = performance.now();
     if (held.length > 1) {
       const rows = held.map(({ doc, write: { id, removedAt } }) => ({ id, doc, removedAt }));
       await this.#edits.writes.write(rows, MigrationRow.fieldsOf(held));

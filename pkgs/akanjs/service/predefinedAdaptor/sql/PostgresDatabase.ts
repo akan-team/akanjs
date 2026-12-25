@@ -291,7 +291,7 @@ export class PostgresDatabase
   async afterCommit(fn: () => PromiseOrObject<void>, options: AfterCommitOptions = {}) {
     const active = TransactionScope.live(this.#transaction);
     if (!active) return await fn();
-    TransactionScope.queue(active, fn, options);
+    TransactionScope.queue(active.root ?? active, fn, options);
   }
 
   transactionKey(): object | undefined {

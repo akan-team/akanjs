@@ -226,6 +226,21 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
     }, 60_000);
 
+    test("a function that takes its time does not leave the transaction quiet for a whole batch", async () => {
+      const { table, runnerOf } = await open(Array.from({ length: 6 }, (_, idx) => ({ rank: idx })));
+      const runner = runnerOf(
+        migration("Asks somebody else about each").apply(async ({ table }) => {
+          await table(tableName).rewrite(async ({ _doc }) => {
+            if (_doc.rank === 2) await Bun.sleep(600);
+            return { tier: 1 };
+          });
+        }),
+      );
+      const sent = await sentBy(async () => await runner.apply("m1"));
+      expect(sent.find(({ sql }) => sql.startsWith(`UPDATE "${tableName}"`))?.rows).toBeLessThanOrEqual(3);
+      expect(await table.count({ tier: 1 })).toBe(6);
+    });
+
     test("a script that goes on after a refused value has a line for every row it changed", async () => {
       const large = "x".repeat(RawRowWrites.maxChars / 3);
       for (const { uniqueRank = false, text = "" } of [{}, { uniqueRank: true }, { text: large }]) {

@@ -78,6 +78,18 @@ const describeDriver = (kind: "postgres") => {
       });
     });
 
+    test("what one leaves for after the commit runs then, in its place", async () => {
+      const done: string[] = [];
+      await driver.database.transaction(async () => {
+        await holdWrite(async () => {
+          await driver.database.afterCommit(() => void done.push("second"));
+          await driver.database.afterCommit(() => void done.push("first"), { first: true });
+        })();
+        expect(done).toEqual([]);
+      });
+      expect(done).toEqual(["first", "second"]);
+    });
+
     test("outside a transaction it is done when its function is called", async () => {
       const send = holdWrite(async () => void (await add(30, "alone")));
       expect(await idsOf()).not.toContain(30);
