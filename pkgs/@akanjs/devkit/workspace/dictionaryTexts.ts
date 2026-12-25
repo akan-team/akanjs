@@ -109,6 +109,20 @@ await Bun.write(Bun.stdout, "\\n" + JSON.stringify(root));`;
     return ["Check these dictionary texts:", ...listed].join("\n  ");
   }
 
+  //? A locale that lacks API descriptions alone is not named: few apps translate them, and each sync would say so.
+  lacking(
+    { locales, defaultLocale }: { locales: readonly string[]; defaultLocale: string },
+    appName: string,
+  ): string[] {
+    return this.coverage(locales).flatMap(({ locale, texts, api }) => {
+      if (texts.written === texts.total) return [];
+      const shown = locale === defaultLocale ? "another language" : `"${defaultLocale}"`;
+      return [
+        `Locale "${locale}" has ${texts.written} of ${texts.total} texts and ${api.written} of ${api.total} API descriptions; the others are shown in ${shown}. \`akan export-locale ${appName} --lang ${locale}\` writes them out to be translated.`,
+      ];
+    });
+  }
+
   coverage(locales: readonly string[]): LocaleCoverage[] {
     return DictionaryTree.coverage(this.#all, locales);
   }

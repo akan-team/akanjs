@@ -87,7 +87,7 @@ describe("an app's own texts over its dictionaries", () => {
       left: { t: "{n, plural, one {# task} other {# tasks}}", "@lang": "en" },
       "tab.all": { t: "All" },
     });
-    expect(DictionaryRegistry.getLocaleCoverage(["ja"])[0]?.texts.written).toBe(1);
+    expect(DictionaryTree.coverage(DictionaryRegistry.getRoot(), ["ja"])[0]?.texts.written).toBe(1);
   });
 
   test("pass over a key no dictionary has, one every object inherits included", () => {
@@ -108,7 +108,7 @@ describe("DictionaryTree", () => {
     expect(api.map(({ key }) => key)).toContain("task.signal.openTask.desc");
     expect(api.map(({ key }) => key)).not.toContain("task.signal.openTask");
     const total = { texts: every.length - api.length, api: api.length };
-    expect(DictionaryRegistry.getLocaleCoverage(["en", "ko", "ja", "fr"])).toEqual([
+    expect(DictionaryTree.coverage(DictionaryRegistry.getRoot(), ["en", "ko", "ja", "fr"])).toEqual([
       {
         locale: "en",
         texts: { written: total.texts, total: total.texts },

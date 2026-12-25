@@ -48,7 +48,6 @@ export declare class DictionaryRegistry {
     static getLanguages(): string[];
     static getModules(): Record<string, DictionaryModuleInfo>;
     static getLocaleGaps(locales?: string[]): LocaleGap[];
-    static getLocaleCoverage(locales?: string[]): LocaleCoverage[];
     static getKeys(root?: RootDictionary): string[];
     static hasKey(key: string): boolean;
     static clear(): void;
