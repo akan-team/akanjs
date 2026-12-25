@@ -591,6 +591,15 @@ export const errorCodes: ErrorCodeData = {
       file: "constant/constantDeclarationError.ts",
     },
     {
+      codes: ["invalidDate", "unknownTimeZone"],
+      byStatus: false,
+      statusCode: 500,
+      error: "TimeZoneError",
+      forwarded: false,
+      wire: true,
+      file: "base/timeZoneError.ts",
+    },
+    {
       codes: [
         "invalidDocument",
         "invalidQuery",

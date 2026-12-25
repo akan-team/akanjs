@@ -88,9 +88,11 @@ this is the full contract behind them.
   counting as nothing — the same answer on SQLite and Postgres.
 - **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
   by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
-  live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
-  { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
-  `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
+  live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"`, and
+  `TimeZone.of(name).range("month", "2026-03")` of `akanjs/base` is the `{ from, to }` to filter by.
+  `this.<Model>.latestPer(query, { by: "room", at: "createdAt" })` is the newest document of each value, one row read
+  per value when an index holds `by` and then `at` after the fields the query pins. Pass a filter's own query:
+  `this.queryInOrg(orgId)`.
 - **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
   members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or

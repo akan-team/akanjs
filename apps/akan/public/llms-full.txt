@@ -1419,6 +1419,7 @@ Headings:
 - ImageResult
 - Upload
 - dayjs / Dayjs
+- TimeZone
 - enumOf
 - getEnv
 - getApiPrefix / getWsPrefix
@@ -1445,6 +1446,8 @@ Export
 - Upload: A file in the body of the upload mutation.
 
 - dayjs, Dayjs: The date library and its type. Every `Date` field holds a `Dayjs`.
+
+- TimeZone: The days, weeks, months and years of a place, by its own clocks.
 
 - enumOf: Turns a fixed list of values into an enum class.
 
@@ -1482,9 +1485,7 @@ Signal return — query() mutation()
 
 - JavaScript globals, no import
 
-  - String: Plain text.
-
-[Cut here. 137 more lines and 15 code samples at /llms/pages/references/akanjs/base.md]
+[Cut here. 146 more lines and 16 code samples at /llms/pages/references/akanjs/base.md]
 
 ## akanjs/client
 
@@ -1805,7 +1806,7 @@ What the caller does
 
 - moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
-[Cut here. 154 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
+[Cut here. 155 more lines and 1 code samples at /llms/pages/references/akanjs/errors.md]
 
 ## akanjs/fetch
 
@@ -7272,7 +7273,7 @@ Basic Filter
 
 Start from the list your screen needs. A project page, for example, shows the tasks of one project that are not archived.
 
-[Cut here. 105 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
+[Cut here. 106 more lines and 32 code samples at /llms/pages/cheatsheet/performance/query.md]
 
 ## Queueing
 
