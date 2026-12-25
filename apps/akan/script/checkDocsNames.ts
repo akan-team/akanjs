@@ -1,4 +1,5 @@
 import path from "node:path";
+import { ForeignNames } from "./foreignNames";
 
 const appRoot = path.resolve(import.meta.dir, "..");
 const repoRoot = path.resolve(appRoot, "../..");
@@ -115,14 +116,10 @@ export class CheckDocsNames {
     for (const source of sources)
       for (const name of CheckDocsNames.namesIn(source)) if (!origin.has(name)) origin.set(name, source.file);
 
-    let documented = 0;
-    let allowed = 0;
-    const missing: string[] = [];
-    for (const [name, file] of origin) {
-      if (corpus.includes(name)) documented++;
-      else if (name in allowlist) allowed++;
-      else missing.push(`${file}  ${name}`);
-    }
+    const undocumented = [...origin].filter(([name]) => !corpus.includes(name));
+    const unlisted = undocumented.filter(([name]) => !(name in allowlist));
+    const foreign = ForeignNames.in(unlisted.map(([name]) => name));
+    const missing = unlisted.filter(([name]) => !foreign.has(name)).map(([name, file]) => `${file}  ${name}`);
     const unexplained = sources.flatMap((source) =>
       CheckDocsNames.brokenNamesIn(source)
         .filter((name) => !upgrade.includes(name))
@@ -142,7 +139,7 @@ export class CheckDocsNames {
     }
     const scope = options.changelog ? "newest changelog entry" : `${sources.length} changeset(s)`;
     console.info(
-      `\n${origin.size} names, ${documented} documented, ${allowed} allowed, ${missing.length} missing, ${unexplained.length} breaking without an upgrade row (${scope})`,
+      `\n${origin.size} names, ${origin.size - undocumented.length} documented, ${undocumented.length - unlisted.length} allowed, ${foreign.size} not Akan's, ${missing.length} missing, ${unexplained.length} breaking without an upgrade row (${scope})`,
     );
     if (options.strict && missing.length + unexplained.length > 0) process.exit(1);
   }

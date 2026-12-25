@@ -58,6 +58,18 @@ const serviceOn = ({ deleteFails = false } = {}) => {
   return { service, deleted, warned, uploadedTypes, stored };
 };
 
+describe("FileService._postRemove", () => {
+  test("deletes the stored object once the removal is committed, and not of one taken back", async () => {
+    const { service, deleted, stored } = serviceOn();
+    const queued: (() => unknown)[] = [];
+    Object.defineProperty(service, "afterCommit", { value: async (fn: () => unknown) => queued.push(fn) });
+    await service._postRemove(stored.get("f1") as db.File);
+    expect([deleted.length, queued.length]).toEqual([0, 1]);
+    for (const fn of queued) await fn();
+    expect(deleted).toEqual([oldUrl]);
+  });
+});
+
 describe("FileService.addFileFromLocal under a given id", () => {
   let dir: string;
   let localFile: LocalFile;
@@ -88,6 +100,22 @@ describe("FileService.addFileFromLocal under a given id", () => {
     const file = await service.addFileFromLocal(localFile, "test", "default", { fileId: "f1" });
     expect(file.url.startsWith(`${bucket}/test/default/f1-`)).toBe(true);
     expect(warned.length).toBe(1);
+  });
+});
+
+describe("FileService.readFileBuffer", () => {
+  test("reads a file 4.0.0 stored under /api in an app with an API prefix of its own", async () => {
+    process.env.AKAN_API_PREFIX = "/backend";
+    try {
+      const service = new FileService();
+      Object.defineProperty(service, "storageApi", {
+        value: { urlPrefix: "/backend/localFile/getBlob", readReadyData: async (path: string) => new Blob([path]) },
+      });
+      const file = docOf({ filename: "a.txt", url: "/api/localFile/getBlob/test/default/f1.txt" });
+      expect((await service.readFileBuffer(file)).toString()).toBe("test/default/f1.txt");
+    } finally {
+      delete process.env.AKAN_API_PREFIX;
+    }
   });
 });
 

@@ -77,6 +77,11 @@ describe.each<WireName>(["deepseek", "gemini", "anthropic"])("the wire of %s", (
       "Still done.",
     ]);
     expect(provider.seen).toHaveLength(5);
+    const asked = JSON.stringify(provider.seen.at(-1)?.body);
+    for (const stored of wire === "gemini"
+      ? ["signed-c1", "signed-c2"]
+      : ["I read the page first.", "Now both titles."])
+      expect(asked).toContain(stored);
   });
 
   test("answers a history whose reasoning was never kept, or is another provider's", async () => {
@@ -141,6 +146,101 @@ test("a chat-completions model that refuses the reasoning it wrote is asked with
     [undefined, false],
     [undefined, false],
   ]);
+});
+
+describe("what a refusal taught of the reasoning kept with a conversation", () => {
+  const signed = (id: string) => ({
+    type: "tool_call",
+    id,
+    extra_content: { google: { thought_signature: `signed-${id}` } },
+  });
+  const round = (id: string, ...content: object[]): AgentWireMessage[] => [
+    {
+      role: "assistant",
+      toolCalls: [{ id, name: "readPage", args: {} }],
+      providerContent: { dialect: "openai", content },
+    },
+    { role: "tool", toolResults: [{ id, name: "readPage", result: "read" }] },
+  ];
+  // Takes no `reasoning_content`, as a host that never sends any, and asks the calls of the open turn to be signed.
+  const signedHost = () => {
+    const seen: { status: number; signatures: string[] }[] = [];
+    const server = Bun.serve({
+      port: 0,
+      fetch: async (request) => {
+        const { messages } = (await request.json()) as {
+          messages: { role: string; tool_calls?: { extra_content?: { google: { thought_signature: string } } }[] }[];
+        };
+        const signatures = messages.flatMap((message) =>
+          (message.tool_calls ?? []).map((made) => made.extra_content?.google.thought_signature ?? "none"),
+        );
+        const open = messages.slice(messages.findLastIndex(({ role }) => role === "user") + 1);
+        const refusal = messages.some((message) => "reasoning_content" in message)
+          ? 'Unknown name "reasoning_content": Cannot find field.'
+          : open.some(({ tool_calls: made }) => made && !made[0]?.extra_content)
+            ? "Function call is missing a thought_signature in functionCall parts."
+            : null;
+        seen.push({ status: refusal ? 400 : 200, signatures });
+        if (refusal) return Response.json({ error: { message: refusal } }, { status: 400 });
+        return Response.json({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }] });
+      },
+    });
+    return {
+      host: `http://127.0.0.1:${server.port}`,
+      taken: () => seen.splice(0),
+      [Symbol.asyncDispose]: async () => await server.stop(true),
+    };
+  };
+  const reasoning = { type: "reasoning", reasoning_content: "another host's" };
+
+  test("holds for that conversation, and each other one is sent as it was before", async () => {
+    await using provider = signedHost();
+    const llm = llmOf("gemini", provider.host);
+    const ask = async (messages: AgentWireMessage[]) => {
+      expect((await llm.chat({ messages, tools: [], context: [] }))?.text).toBe("ok");
+      return provider.taken();
+    };
+    const one = [user("find it"), ...round("c1", signed("c1"))];
+    const other: AgentWireMessage[] = [
+      user("hi"),
+      { role: "assistant", text: "Hello.", providerContent: { dialect: "openai", content: [reasoning] } },
+      user("again"),
+    ];
+    expect(await ask(one)).toEqual([{ status: 200, signatures: ["signed-c1"] }]);
+    expect((await ask(other)).map(({ status }) => status)).toEqual([400, 200]);
+    expect((await ask(other)).map(({ status }) => status)).toEqual([200]);
+    expect(await ask(one)).toEqual([{ status: 200, signatures: ["signed-c1"] }]);
+    expect(await ask([...one, { role: "assistant", text: "Found." }, user("sure?")])).toEqual([
+      { status: 200, signatures: ["signed-c1"] },
+    ]);
+  });
+
+  test("gives way in that conversation too, once the host asks for what was left out", async () => {
+    await using provider = signedHost();
+    const llm = llmOf("gemini", provider.host);
+    const history: AgentWireMessage[] = [
+      user("hi"),
+      { role: "assistant", text: "Hello.", providerContent: { dialect: "openai", content: [reasoning] } },
+      user("find it"),
+    ];
+    await llm.chat({ messages: history, tools: [], context: [] });
+    for (const messages of [
+      [...history, ...round("c1", signed("c1"))],
+      [user("find it"), ...round("c2", reasoning, signed("c2"))],
+    ])
+      expect((await llm.chat({ messages, tools: [], context: [] }))?.text).toBe("ok");
+  });
+
+  test("is known again as the conversation goes on, and asked anew of one that lost its reasoning elsewhere", async () => {
+    await using provider = fakeProvider("deepseek", [{ text: "Yes." }, { text: "Yes." }, { text: "Yes." }]);
+    const llm = llmOf("deepseek", provider.host);
+    const history = [user("hi"), { role: "assistant" as const, text: "Hello." }, user("still there?")];
+    const first = await runOf(llm, { messages: history });
+    await runOf(llm, { messages: [...history, ...first.stored, user("sure?")] });
+    expect(provider.refusals()).toHaveLength(1);
+    await runOf(llm, { messages: [user("hey"), { role: "assistant", text: "Hey." }, user("there?")] });
+    expect(provider.refusals()).toHaveLength(2);
+  });
 });
 
 test("the last word on a chat-completions body is the option's own", async () => {
@@ -298,11 +398,24 @@ describe("an answer cut short", () => {
     return await runOf(llmOf(wire, provider.host), { messages: [user("the dose?")] });
   };
 
-  test("by a filter, a full context or a reason nobody knows yet is not a finished one, and its text is kept", async () => {
+  test("by its ceiling, a filter, a full context or its host is not a finished one, and its text is kept", async () => {
     const cuts: [WireName, string][] = [
       ["deepseek", "length"],
       ["deepseek", "content_filter"],
       ["deepseek", "insufficient_system_resource"],
+      ["deepseek", "aborted"],
+      ["deepseek", "abort"],
+      ["deepseek", "repetition"],
+      ["deepseek", "model_length"],
+      ["deepseek", "max_tokens"],
+      ["deepseek", "MAX_TOKENS"],
+      ["deepseek", "SAFETY"],
+      ["deepseek", "MALFORMED_FUNCTION_CALL"],
+      ["deepseek", "function_call_filter: MALFORMED_FUNCTION_CALL"],
+      ["deepseek", "guardrail_intervened"],
+      ["deepseek", "sensitive"],
+      ["deepseek", "network_error"],
+      ["deepseek", "model_context_window_exceeded"],
       ["anthropic", "max_tokens"],
       ["anthropic", "model_context_window_exceeded"],
       ["anthropic", "pause_turn"],
@@ -319,10 +432,26 @@ describe("an answer cut short", () => {
     for (const [wire, stop] of [
       ["deepseek", "stop"],
       ["deepseek", "end_turn"],
+      ["deepseek", "eos"],
+      ["deepseek", "eos_token"],
       ["anthropic", "end_turn"],
       ["anthropic", "stop_sequence"],
     ] as const)
       expect((await ended(wire, { text: "5 ml.", stop })).last).toMatchObject({ stop: "end" });
+    expect(quiet.mock.calls.filter(([line]) => String(line).includes("(eos"))).toEqual([]);
+  });
+
+  test("is not what a word of a chat-completions host's own says: its answer is whole and its calls run", async () => {
+    for (const stop of ["complete", "normal", "STOP"])
+      expect((await ended("deepseek", { text: "5 ml.", stop })).last).toMatchObject({ stop: "end" });
+    await using provider = fakeProvider("deepseek", [
+      { calls: [call("c1")], stop: "tool" },
+      { text: "Read.", stop: "eos" },
+    ]);
+    const { last } = await runOf(llmOf("deepseek", provider.host), { messages: [user("read it")] });
+    expect(last).toEqual({ type: "done", stop: "end", rounds: 2 });
+    const broken = { calls: [{ ...call("c1"), args: '{"title": "a' }], stop: "complete" };
+    expect((await ended("deepseek", broken)).last).toMatchObject({ stop: "length" });
   });
 
   test("by a full context before a word was written is an overflow, which a run compacts and asks again", async () => {

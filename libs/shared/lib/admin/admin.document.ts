@@ -68,13 +68,14 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
     return await new CacheLock(this.adminCache, "adminSignupLock").hold(["admin"], create);
   }
   //? The claim is not given back: it outlives the write that follows, so of two made at the same moment one is refused.
+  //? A claim without its row is waited out, since that administrator may be gone or was never saved.
   async claimAccountId(accountId: string) {
-    const isFree =
-      !(await this.existsByAccountId(accountId)) &&
-      (await this.adminCache.setIfAbsent("adminAccountIdClaim", accountId, "claimed", {
-        expireAt: dayjs().add(3, "second"),
-      }));
-    if (!isFree) throw new Err("admin.error.accountIdAlreadyExists");
+    while (!(await this.existsByAccountId(accountId))) {
+      const expireAt = dayjs().add(3, "second");
+      if (await this.adminCache.setIfAbsent("adminAccountIdClaim", accountId, "claimed", { expireAt })) return;
+      await Bun.sleep(100);
+    }
+    throw new Err("admin.error.accountIdAlreadyExists");
   }
   async hasAnotherAdmin(accountId: string) {
     const q = documentQueryHelper;

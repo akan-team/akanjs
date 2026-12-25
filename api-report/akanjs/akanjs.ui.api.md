@@ -21,7 +21,7 @@ export declare const Agent: {
     }) => import("./useScreenActions").ScreenAction[];
 };
 
-export declare const AgentAttachments: ({ className, attachments, onRemove, removeLabel, pending, pendingLabel }: ChipsProps) => import("react").JSX.Element;
+export declare const AgentAttachments: ({ className, attachments, onRemove, removeLabel, pending, pendingLabel, onRemovePending, }: ChipsProps) => import("react").JSX.Element;
 
 export interface AgentAttachmentsProps {
     className?: string;
@@ -30,6 +30,7 @@ export interface AgentAttachmentsProps {
     removeLabel?: string;
     pending?: number;
     pendingLabel?: string;
+    onRemovePending?: (index: number) => void;
 }
 
 export type AgentBuiltin = (typeof StoreSurfaceSource.builtins)[number];
@@ -362,6 +363,7 @@ export interface ComposerProps {
     onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
     onFiles: (files: File[]) => void;
     onRemoveFile: (idx: number) => void;
+    onRemovePending?: (idx: number) => void;
     onRemoveReference?: (key: string) => void;
     onSend: () => void;
     onStop: () => void;
@@ -450,7 +452,7 @@ export declare const DefaultBubble: import("react").MemoExoticComponent<({ class
 
 export declare const DefaultCode: ({ className, lang, text }: CodeProps) => import("react").JSX.Element;
 
-export declare const DefaultComposer: ({ className, session, draft, attached, references, pending, mic, onDraft, onKeyDown, onFiles, onRemoveFile, onRemoveReference, onSend, onStop, inputRef, mentions, handleRef, }: ComposerProps) => import("react").JSX.Element;
+export declare const DefaultComposer: ({ className, session, draft, attached, references, pending, mic, onDraft, onKeyDown, onFiles, onRemoveFile, onRemovePending, onRemoveReference, onSend, onStop, inputRef, mentions, handleRef, }: ComposerProps) => import("react").JSX.Element;
 
 export declare const DefaultLauncher: ({ className, style, label, hotkey, unread, onOpen, buttonRef }: LauncherProps) => import("react").JSX.Element;
 

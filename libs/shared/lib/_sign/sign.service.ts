@@ -342,7 +342,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   }
   async startPhoneSign(phone: string, hash: string, signupToken?: string | null) {
     if (await this.userExistsHasPhone(phone)) {
-      await this.requestPhoneCodeForSignin(phone, hash);
+      await this.passUnanswered(this.requestPhoneCodeForSignin(phone, hash));
       return null;
     }
     await MemberPolicy.assertSignup({ phone: spellPhone(phone) });
@@ -352,8 +352,14 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       await this.userModel.setPhoneInPrepareUser(opened.userId, phone, setting.resignupDays);
       return opened;
     });
-    await this.registerPhoneCode(ticket.userId, phone, "setPhoneInPrepareUser", hash);
+    await this.passUnanswered(this.registerPhoneCode(ticket.userId, phone, "setPhoneInPrepareUser", hash));
     return ticket;
+  }
+  //? A failure would drop the signup token with the answer, and the late text would bring a code no page takes.
+  private async passUnanswered(texting: Promise<void>) {
+    await texting.catch((error: unknown) => {
+      if (!Err.is(error, "util.error.textUnanswered")) throw error;
+    });
   }
   async verifyPhoneInPrepareUser(
     userId: string,
