@@ -211,6 +211,12 @@ describe("WorkspaceScript", () => {
         "demo",
         { dirname: "local", inPlace: false, init: false, akanVersion: "2.0.0-beta.0", libs: ["util", "shared"] },
       ]);
+      expect(recorder.calls.filter((call) => call.name === "installLibrary").map((call) => call.args.slice(1))).toEqual(
+        [
+          ["util", { commit: false }],
+          ["shared", { commit: false }],
+        ],
+      );
       expect(recorder.calls.find((call) => call.name === "createApplication")?.args).toEqual([
         "demo",
         workspace,

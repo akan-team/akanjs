@@ -221,11 +221,7 @@ export class WorkspaceRunner extends runner("workspace") {
     //? An outer `app/*` ignores every file in the folder but not the folder, so ask about a file the scaffold writes.
     if (outer && (await WorkspaceRunner.#git(root, ["check-ignore", "-q", path.join(root, "package.json")])) === null)
       return { committed: false, repository: path.resolve(outer) };
-    //? `git var` fails exactly where `git commit` would stop on "Please tell me who you are": a container, a CI image.
-    const known = await Promise.all(
-      ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map((ident) => WorkspaceRunner.#git(root, ["var", ident])),
-    );
-    const identity = known.every((ident) => ident !== null) ? undefined : WorkspaceRunner.fallbackGitIdentity;
+    const identity = (await workspace.knowsGitAuthor()) ? undefined : WorkspaceRunner.fallbackGitIdentity;
     const created = !existsSync(path.join(root, ".git"));
     if (created) await GitHooks.makeExecutable(root);
     await workspace.commit("Initial commit", { init: true, ...(identity ? { identity } : {}) });

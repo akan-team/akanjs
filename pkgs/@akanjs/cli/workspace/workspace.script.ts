@@ -68,8 +68,8 @@ export class WorkspaceScript extends script("workspace", [
       ...(bunDependency ? { bunDependency } : {}),
     });
     if (installLibs) {
-      await this.libraryScript.installLibrary(workspace, "util");
-      await this.libraryScript.installLibrary(workspace, "shared");
+      await this.libraryScript.installLibrary(workspace, "util", { commit: false });
+      await this.libraryScript.installLibrary(workspace, "shared", { commit: false });
     }
     await this.applicationScript.createApplication(appName, workspace, { libs });
     if (sample)

@@ -59,6 +59,9 @@ describe("LibraryScript", () => {
     };
     script.libraryRunner.mergeLibraryDependencies = async (...args) =>
       recorder.record("mergeLibraryDependencies", ...args);
+    script.libraryRunner.commitLibrary = async () => null;
+    script.libraryRunner.rootPackageChanges = async () => [];
+    script.libraryRunner.commitDependencies = async () => null;
 
     await script.createLibrary("shared", workspace as never);
     await script.installLibrary(workspace as never, "shared");
@@ -118,7 +121,7 @@ describe("LibraryScript.createLibrary", () => {
 });
 
 describe("LibraryRunner", () => {
-  const mergeFixture = async (libName: string, { changed }: { changed: boolean }) => {
+  const mergeFixture = async (libName: string) => {
     const { root, workspace, lib } = track(await createTempLib(libName));
     await writeJson(`${root}/package.json`, {
       name: "repo",
@@ -128,8 +131,6 @@ describe("LibraryRunner", () => {
       devDependencies: { typescript: "5.0.0" },
     });
     workspace.spawn = mock(async () => "") as never;
-    workspace.hasChanges = mock(async () => changed) as never;
-    workspace.commit = mock(async () => undefined) as never;
     const warn = spyOn(lib.logger, "warn").mockImplementation(() => undefined);
     const readRoot = async () => (await Bun.file(`${root}/package.json`).json()) as PackageJson;
     const writeLibManifest = (deps: Pick<PackageJson, "dependencies" | "devDependencies">) =>
@@ -143,7 +144,7 @@ describe("LibraryRunner", () => {
   };
 
   test("adds what the root lacks into the matching map, and keeps the root's versions and maps", async () => {
-    const { workspace, lib, warn, readRoot, writeLibManifest } = await mergeFixture("merged", { changed: true });
+    const { workspace, lib, warn, readRoot, writeLibManifest } = await mergeFixture("merged");
     await writeLibManifest({
       dependencies: { "react-spring": "^10.0.4", typescript: "5.5.0", swiper: "^12.1.4" },
       devDependencies: { lodash: "4.17.0", vite: "5.0.0" },
@@ -157,11 +158,10 @@ describe("LibraryRunner", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls[0]?.[0]).toContain("react-spring ^9.7.5 (lib: ^10.0.4), typescript 5.0.0 (lib: 5.5.0)");
     expect(workspace.spawn).toHaveBeenCalledWith("bun", ["install"]);
-    expect(workspace.commit).toHaveBeenCalledWith("Merge merged library dependencies");
   });
 
-  test("leaves a root that already has every package alone and commits nothing", async () => {
-    const { root, workspace, lib, warn, writeLibManifest } = await mergeFixture("unmerged", { changed: false });
+  test("leaves a root that already has every package alone and installs nothing", async () => {
+    const { root, workspace, lib, warn, writeLibManifest } = await mergeFixture("unmerged");
     await writeLibManifest({ dependencies: { lodash: "4.17.0" }, devDependencies: { typescript: "5.0.0" } });
     const before = await Bun.file(`${root}/package.json`).text();
 
@@ -170,13 +170,12 @@ describe("LibraryRunner", () => {
     expect(await Bun.file(`${root}/package.json`).text()).toBe(before);
     expect(warn).not.toHaveBeenCalled();
     expect(workspace.spawn).not.toHaveBeenCalled();
-    expect(workspace.commit).not.toHaveBeenCalled();
   });
 
   test("brings the type package the shipped shared library compiles against into the root", async () => {
     const repoPackageJson = (await Bun.file(path.join(repoRoot, "package.json")).json()) as PackageJson;
     for (const [libName, typesPackage] of [["shared", "@types/react-dom"]] as const) {
-      const { root, lib, readRoot } = await mergeFixture(libName, { changed: true });
+      const { root, lib, readRoot } = await mergeFixture(libName);
       await Bun.write(
         `${root}/libs/${libName}/package.json`,
         Bun.file(path.join(repoRoot, "libs", libName, "package.json")),
@@ -230,9 +229,9 @@ describe("LibraryRunner", () => {
     return clones;
   };
 
-  // `installLibrary` commits and hashes via git when inside a repo (`gitInit`), `commit` mocked.
+  // `installLibrary` hashes via git when inside a repo (`gitInit`).
   const createInstallableLib = async (libName: string, { gitInit = true }: { gitInit?: boolean } = {}) => {
-    const { root, workspace } = track(await createTempLib(libName));
+    const { root, workspace } = track(await makeCliTempWorkspace());
     await mkdir(`${root}/node_modules/akanjs/libs/${libName}/env`, { recursive: true });
     await Bun.write(`${root}/node_modules/akanjs/libs/${libName}/package.json`, `{ "name": "@${libName}" }\n`);
     await Bun.write(`${root}/node_modules/akanjs/package.json`, '{ "version": "3.0.0" }\n');
@@ -240,7 +239,6 @@ describe("LibraryRunner", () => {
     await Bun.write(`${root}/.gitignore`, "node_modules\n");
     if (gitInit) await workspace.spawn("git", ["init", "--quiet"]);
     const clones = stubRemoteGit(root, workspace, async () => "");
-    workspace.commit = mock(async () => undefined) as never;
     return { root, workspace, clones };
   };
 
@@ -252,7 +250,6 @@ describe("LibraryRunner", () => {
     expect(await Bun.file(path.join(root, "libs/shared/package.json")).exists()).toBe(true);
     expect(await Bun.file(path.join(root, "libs/shared/env/env.server.testing.ts")).exists()).toBe(true);
     expect(clones).toEqual([]);
-    expect(workspace.commit).toHaveBeenCalledWith("Install shared library from akanjs");
   });
 
   test("stamps the installed source and stays re-runnable", async () => {
@@ -261,6 +258,7 @@ describe("LibraryRunner", () => {
     const runner = new LibraryRunner();
 
     const lib = await runner.installLibrary(workspace, "stamped");
+    await workspace.commit("stamped", { paths: ["libs/stamped"], identity: { name: "a", email: "a@b.c" } });
     const stamp = await new LibSource(lib).read();
     expect(stamp?.origin).toBe("akanjs");
     expect(stamp?.sha).toBe("3.0.0");
@@ -274,12 +272,11 @@ describe("LibraryRunner", () => {
   });
 
   const createRepositoryInstall = async (version: string | null, lsRemote: (args: string[]) => Promise<string>) => {
-    const { root, workspace } = track(await createTempLib("util"));
+    const { root, workspace } = track(await makeCliTempWorkspace());
     if (version) await Bun.write(`${root}/node_modules/akanjs/package.json`, JSON.stringify({ version }));
     await Bun.write(`${root}/.gitignore`, "node_modules\n");
     await workspace.spawn("git", ["init", "--quiet"]);
     const clones = stubRemoteGit(root, workspace, lsRemote);
-    workspace.commit = mock(async () => undefined) as never;
     const warn = spyOn(workspace.logger, "warn").mockImplementation(() => undefined);
     return { workspace, clones, warn };
   };
@@ -340,12 +337,14 @@ describe("LibraryRunner", () => {
     const runner = new LibraryRunner();
 
     const lib = await runner.installLibrary(workspace, "nogit");
+    const left = [await runner.commitLibrary(lib)];
     await runner.mergeLibraryDependencies(lib);
+    left.push(await runner.commitDependencies(lib, await runner.rootPackageChanges(workspace)));
 
     expect(await Bun.file(path.join(root, "libs/nogit/package.json")).exists()).toBe(true);
     expect(await Bun.file(path.join(root, "libs/nogit/env/env.server.testing.ts")).exists()).toBe(true);
     expect(existsSync(path.join(root, ".git"))).toBe(false);
-    expect(workspace.commit).not.toHaveBeenCalled();
+    expect(left).toEqual([null, null]);
     expect((await new LibSource(lib).status()).drift).toBe("clean");
 
     await workspace.spawn("git", ["init", "--quiet"]);
@@ -362,7 +361,7 @@ describe("LibraryRunner", () => {
       signal: null,
       stderr: "fatal: corrupt index",
     });
-    workspace.hasChanges = async () => {
+    workspace.tryChangedFiles = async () => {
       throw failure;
     };
 

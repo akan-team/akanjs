@@ -34,13 +34,18 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     spinner.succeed(`Checked ${statuses.length} libraries (${drifted} drifted)`);
     Logger.rawLog(format === "json" ? JSON.stringify(statuses, null, 2) : formatLibStatuses(statuses));
   }
-  async installLibrary(workspace: Workspace, libName: string) {
+  async installLibrary(workspace: Workspace, libName: string, { commit = true }: { commit?: boolean } = {}) {
     NewName.assert(NewName.libProblem(libName, await NewName.takenBeside(workspace, "lib")));
     const installSpinner = workspace.spinning(`Installing ${libName} library`);
     const lib = await this.libraryRunner.installLibrary(workspace, libName);
     installSpinner.succeed(`${libName} library (libs/${libName}) is installed`);
+    const leftLibrary = commit ? await this.libraryRunner.commitLibrary(lib) : null;
+    const changedBefore = commit ? await this.libraryRunner.rootPackageChanges(workspace) : [];
     const mergeSpinner = lib.spinning("Merging library dependencies...");
     await this.libraryRunner.mergeLibraryDependencies(lib);
     mergeSpinner.succeed(`${libName} library (libs/${libName}) dependencies merged to root package.json`);
+    const leftPackages = commit ? await this.libraryRunner.commitDependencies(lib, changedBefore) : null;
+    for (const left of [leftLibrary, leftPackages])
+      if (left) Logger.rawLog(`Not committed: ${left.paths.join(", ")}, since ${left.reason}. Commit them yourself.`);
   }
 }
