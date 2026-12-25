@@ -344,45 +344,52 @@ for (const kind of kinds) {
         expect(started).toEqual([["first"], ["second"], ["third"]]);
       }, 30_000);
 
-      test("puts a job back that runs on past the budget, ahead of the others and its attempt not spent", async () => {
-        const location = await backend();
-        const { queue, lines } = await openHeard(location);
-        const seen: string[] = [];
-        const running = Promise.withResolvers<void>();
-        const late = Promise.withResolvers<void>();
-        const onFailed = (job: AkanJob) => void seen.push(`${(job.data as string[])[0]} failed`);
-        queue.registerProcessWorker(
-          "mail",
-          async (job) => {
-            seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
-            running.resolve();
-            await late.promise;
-            throw new Error("the database is closed by now");
-          },
-          { onFailed },
-        );
-        const { id } = await queue.registerProcessQueue("mail", ["long"]);
-        await queue.registerProcessQueue("mail", ["next"]);
-        await running.promise;
-        const since = performance.now();
-        await queue.drain(400);
-        expect(performance.now() - since).toBeWithin(250, 1_000);
-        expect(lines).toEqual([`warn Stopping with jobs still running, which go back to the queue: mail/${id}`]);
+      test.each([
+        ["the budget", [400]],
+        ["the least budget it was given", [20_000, 400]],
+      ])(
+        "puts a job back that runs on past %s, ahead of the others and its attempt not spent",
+        async (_, budgets) => {
+          const location = await backend();
+          const { queue, lines } = await openHeard(location);
+          const seen: string[] = [];
+          const running = Promise.withResolvers<void>();
+          const late = Promise.withResolvers<void>();
+          const onFailed = (job: AkanJob) => void seen.push(`${(job.data as string[])[0]} failed`);
+          queue.registerProcessWorker(
+            "mail",
+            async (job) => {
+              seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
+              running.resolve();
+              await late.promise;
+              throw new Error("the database is closed by now");
+            },
+            { onFailed },
+          );
+          const { id } = await queue.registerProcessQueue("mail", ["long"]);
+          await queue.registerProcessQueue("mail", ["next"]);
+          await running.promise;
+          const since = performance.now();
+          await Promise.all(budgets.map((budgetMs) => queue.drain(budgetMs)));
+          expect(performance.now() - since).toBeWithin(250, 1_000);
+          expect(lines).toEqual([`warn Stopping with jobs still running, which go back to the queue: mail/${id}`]);
 
-        const next = await open(location);
-        next.registerProcessWorker(
-          "mail",
-          async (job) => {
-            seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
-          },
-          { onFailed },
-        );
-        await until(() => seen.length === 3);
-        late.resolve();
-        await Bun.sleep(100);
-        expect(seen).toEqual(["long 1", "long 1", "next 1"]);
-        expect(lines).toHaveLength(1);
-      }, 30_000);
+          const next = await open(location);
+          next.registerProcessWorker(
+            "mail",
+            async (job) => {
+              seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
+            },
+            { onFailed },
+          );
+          await until(() => seen.length === 3);
+          late.resolve();
+          await Bun.sleep(100);
+          expect(seen).toEqual(["long 1", "long 1", "next 1"]);
+          expect(lines).toHaveLength(1);
+        },
+        30_000,
+      );
 
       test("waits for the onFailed of its last job", async () => {
         const queue = await open(await backend());
