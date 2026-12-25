@@ -1,7 +1,8 @@
-import { readdir, rmdir } from "node:fs/promises";
+import { readdir, realpath, rmdir } from "node:fs/promises";
 import path from "node:path";
 import type { Workspace } from "@akanjs/devkit/command";
 import { LibExecutor } from "@akanjs/devkit/executors";
+import { FileSys } from "@akanjs/devkit/util/fileSys";
 import { listIgnoredFiles } from "@akanjs/devkit/util/ignoredFiles";
 import { LibSource, type LibSourceStamp } from "@akanjs/devkit/workspace/libSource";
 
@@ -39,7 +40,7 @@ export class OutgrownFiles {
     const earlier = stamp && (await this.#earlierRelease(stamp));
     if (!earlier) return { removed: [], edited: [], unknown: (await this.#held()).filter(isLeft) };
     const gone: string[] = [];
-    for (const file of [...earlier.keys()].filter(isLeft)) if (await this.#workspace.exists(file)) gone.push(file);
+    for (const file of [...earlier.keys()].filter(isLeft)) if (await this.#holds(file)) gone.push(file);
     const now = await this.#blobsOf(gone);
     const isEdited = (file: string, idx: number) => now[idx] !== earlier.get(file);
     return {
@@ -56,17 +57,21 @@ export class OutgrownFiles {
   //? The stamp keeps 12 characters of a commit and a server hands one out by all 40, so the history comes, without files.
   async #earlierRelease({ origin, sha }: LibSourceStamp) {
     const commit = origin === "akanjs" ? `v${sha}` : sha;
+    const isShallow = (await this.#git(["rev-parse", "--is-shallow-repository"])).trim() === "true";
+    const fetch = ["fetch", "--quiet", "--tags", "--filter=tree:0", ...(isShallow ? ["--unshallow"] : [])];
     try {
-      const isShallow = (await this.#git(["rev-parse", "--is-shallow-repository"])).trim() === "true";
-      await this.#git([
-        ...["fetch", "--quiet", "--tags", "--filter=tree:0"],
-        ...(isShallow ? ["--unshallow"] : []),
-        ...["origin", "HEAD"],
-      ]);
-      return await this.#filesOf(commit);
-    } catch {
-      return null;
+      await this.#git([...fetch, "origin", "HEAD"]);
+    } catch (error) {
+      throw new Error(
+        `The release ${this.#folder} came from could not be read, so nothing in it was changed. Run this again once the network is there.`,
+        { cause: error },
+      );
     }
+    const isKnown = await this.#git(["rev-parse", "--verify", "--quiet", `${commit}^{commit}`]).then(
+      () => true,
+      () => false,
+    );
+    return isKnown ? await this.#filesOf(commit) : null;
   }
 
   async #filesOf(commit: string) {
@@ -77,6 +82,16 @@ export class OutgrownFiles {
       if (blob && file) files.set(file, blob);
     }
     return files;
+  }
+
+  //? A folder linked in from elsewhere holds files that this repository cannot bring back.
+  async #holds(file: string) {
+    const root = this.#workspace.workspaceRoot;
+    if (!(await FileSys.fileExists(path.join(root, file)))) return false;
+    const [library, folder] = await Promise.all(
+      [this.#folder, path.dirname(file)].map((place) => realpath(path.join(root, place))),
+    );
+    return `${folder}${path.sep}`.startsWith(`${library}${path.sep}`);
   }
 
   async #held() {
@@ -93,8 +108,9 @@ export class OutgrownFiles {
     return blobs;
   }
 
+  //? A git hook hands its `GIT_DIR` to what it starts, and `-C` does not win over that one.
   async #git(args: string[]) {
-    return await this.#workspace.spawn("git", ["-C", this.#clone, ...args]);
+    return await this.#workspace.spawn("git", [`--git-dir=${this.#clone}/.git`, ...args]);
   }
 
   static async remove(workspace: Workspace, files: string[]) {

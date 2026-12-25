@@ -61,7 +61,7 @@ export class LibraryRunner extends runner("library") {
     }
     if (await workspace.exists(LibraryRunner.#cloneDir)) await workspace.removeDir(LibraryRunner.#cloneDir);
     await workspace.spawn("git", ["clone", "--depth", "1", ...branch, repository, LibraryRunner.#cloneDir]);
-    const sha = await workspace.spawn("git", ["-C", LibraryRunner.#cloneDir, "rev-parse", "HEAD"]);
+    const sha = await workspace.spawn("git", [`--git-dir=${LibraryRunner.#cloneDir}/.git`, "rev-parse", "HEAD"]);
     return { origin: repository, sha: sha.trim().slice(0, 12) };
   }
 

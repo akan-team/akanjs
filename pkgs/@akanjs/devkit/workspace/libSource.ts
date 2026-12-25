@@ -1,4 +1,5 @@
 import type { LibExecutor } from "../executors";
+import { FileSys } from "../util/fileSys";
 import { listIgnoredFiles } from "../util/ignoredFiles";
 import type { PackageJson } from "./types";
 
@@ -68,7 +69,7 @@ export class LibSource {
       (await this.#lib.workspace.tryListGitFiles([dir])) ??
       (await listIgnoredFiles(this.#lib.workspace.workspaceRoot, dir));
     //? Git lists a file that is deleted and not committed yet.
-    const isThere = await Promise.all(listed.map((file) => this.#lib.workspace.exists(file)));
+    const isThere = await Promise.all(listed.map((file) => FileSys.fileExists(this.#lib.workspace.getPath(file))));
     const files = listed.filter((file, idx) => isThere[idx] && this.#isHashed(file));
     return await LibSource.hashFiles(files, `${this.#prefix}package.json`, (file) =>
       this.#lib.workspace.readFile(file),
