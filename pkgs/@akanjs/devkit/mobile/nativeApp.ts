@@ -22,7 +22,7 @@ import { NativePublicEnv, type PublicEnv } from "./nativePublicEnv";
 import { type NativeServer, NativeServerUrl } from "./nativeServerUrl";
 import { NativeWebDir } from "./nativeWebDir";
 import { ServerBundleSecrets } from "./serverBundleSecrets";
-import { type DesktopUpdatePack, type NativeUpdatePack, UpdatePackFolder } from "./updatePackFolder";
+import { type DesktopUpdatePack, UpdatePackFolder } from "./updatePackFolder";
 import { WebOnlyFiles } from "./webOnlyFiles";
 
 type TaskOptions = Parameters<NativeBuildApiModule["build"]>[0];
@@ -165,17 +165,13 @@ export class NativeApp {
         ...(server ? { desktopServer: server } : {}),
         ...(carried.length ? { desktopBin: this.binDir } : {}),
       });
-    //? By platform: a lib's plugin that names Maven libraries is part of the app's other builds as it always was.
-    const { shipped, unnamed } =
-      platform === "android" || platform === "ios"
-        ? await NativePluginFolders.forPlatform(
-            this.app,
-            platform,
-            folders,
-            this.target.config.plugins ?? [],
-            (sure) => built(sure).config.plugins ?? [],
-          )
-        : { shipped: folders, unnamed: [] };
+    const { shipped, unnamed } = await NativePluginFolders.forPlatform(
+      this.app,
+      platform,
+      folders,
+      this.target.config.plugins ?? [],
+      (sure) => built(sure).config.plugins ?? [],
+    );
     return { ...built(shipped), unnamed };
   }
 
@@ -521,41 +517,13 @@ export class NativeApp {
       ...(distribution.windows ? { windows: distribution.windows } : {}),
       ...(previous ? { previous } : {}),
     });
-    const { manifest } = packed;
-    const { archive } = manifest;
-    const [file] = manifest.files;
-    if (!archive || !file || !manifest.arch || manifest.build === undefined)
-      throw new Error(`The native build API packed no app archive for '${this.target.name}'.`);
-    const [patch] = manifest.patches ?? [];
-    const tool = (await Bun.file(path.join(import.meta.dir, "..", "package.json"))
-      .json()
-      .catch(() => null)) as { version?: string } | null;
-    const pack: DesktopUpdatePack = {
-      schema: 2,
-      kind: "app",
-      ...(tool?.version ? { cli: tool.version } : {}),
-      builtAt: new Date().toISOString(),
+    const pack = await UpdatePackFolder.appPack(packed, {
       app: this.app.name,
       target: this.target.name,
       platform,
-      arch: manifest.arch,
       env: this.env ?? "main",
       channel: config.updates?.channel ?? "production",
-      appId: manifest.app,
-      appVersion: manifest.version,
-      build: manifest.build,
-      server: manifest.server === true,
-      signer: packed.signer,
-      archive: {
-        url: archive.url,
-        tarSha256: archive.sha256,
-        tarSize: file.size,
-        gzSha256: archive.gzSha256,
-        gzSize: archive.size,
-      },
-      ...(patch ? { patch } : {}),
-      out: packed.out,
-    };
+    });
     await UpdatePackFolder.write(pack);
     return { ...packed, pack };
   }
@@ -690,23 +658,13 @@ export class NativeApp {
       }),
     );
     const channel = config.updates.channel ?? "production";
-    const bundle = await UpdatePackFolder.readBundle(path.join(packed.out, UpdatePackFolder.bundleFile));
-    const pack: NativeUpdatePack = {
-      schema: 1,
+    const pack = await UpdatePackFolder.phonePack(packed, {
       app: this.app.name,
       target: this.target.name,
       platform,
       env: this.env ?? "main",
       channel,
-      appId: packed.manifest.app,
-      appVersion: packed.manifest.version,
-      nativeApi: packed.manifest.nativeApi ?? "",
-      webHash: bundle.web.hash,
-      ...(bundle.web.publicEnvHash ? { publicEnvHash: bundle.web.publicEnvHash } : {}),
-      files: packed.manifest.files.length,
-      size: packed.manifest.files.reduce((sum, file) => sum + file.size, 0),
-      out: packed.out,
-    };
+    });
     return { ...packed, channel, pack };
   }
 

@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import type { PluginLibraries, SwiftNeeds } from "akanjs/native/api";
 import type { App } from "../command";
+import type { NativePlatform } from "./mobileTarget";
 import { NativeApi } from "./nativeApi";
 
 export type LibraryPlatform = "android" | "ios";
@@ -92,12 +93,13 @@ export class NativePluginFolders {
   }
 
   /**
-   * What the Android or iOS app of a target with these `native.plugins` ships. `pluginsWith` is every plugin of its
-   * config when the given folders are shipped.
+   * What the app of a target with these `native.plugins` ships: all of the folders, but on Android and iOS a lib's with
+   * outside libraries for that platform only when it is named. `pluginsWith` is every plugin of its config when the
+   * given folders are shipped.
    */
   static async forPlatform(
     app: App,
-    platform: LibraryPlatform,
+    platform: NativePlatform,
     folders: NativePluginFolder[],
     named: string[],
     pluginsWith: (shipped: NativePluginFolder[]) => string[],
@@ -111,7 +113,7 @@ export class NativePluginFolders {
     const asking = folders.filter(
       (plugin) => plugin.owner.startsWith("libs/") && asksFor(plugin).length && !isNamed(plugin),
     );
-    if (!asking.length) return { shipped: folders, unnamed: [] };
+    if ((platform !== "android" && platform !== "ios") || !asking.length) return { shipped: folders, unnamed: [] };
     if (platform === "ios")
       return {
         shipped: folders.filter((plugin) => !asking.includes(plugin)),
