@@ -308,9 +308,9 @@ The `userId` in the address opens nothing by itself.
 
 Every step also needs the sign-up token, an HttpOnly cookie that lives 24 hours. So a sign-up is finished in the browser that began it.
 
-The password step needs the address typed in the first one.
+A step may be reloaded.
 
-It is kept in the page's memory. After a reload the button stays off, and the person starts again at `/signup`.
+The draft keeps the address and the number, so the person goes on. In screens of your own, pass `null` for them to `setPasswordInPrepareUser` and `verifyPhoneInPrepareUser`.
 
 An email address has to be proven before the account opens.
 

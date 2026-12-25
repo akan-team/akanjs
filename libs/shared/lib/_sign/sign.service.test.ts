@@ -430,3 +430,49 @@ describe("SignService master phones", () => {
     }
   });
 });
+
+describe("SignService without a mailer", () => {
+  const warningsOf = ({
+    operationMode = "local",
+    environment = "local",
+    activateVerifies = ["email", "google"],
+    mailer = false,
+    code,
+  }: {
+    operationMode?: string;
+    environment?: string;
+    activateVerifies?: string[];
+    mailer?: boolean;
+    code?: string;
+  } = {}) => {
+    const warnings: string[] = [];
+    const service = signServiceOf(new UserModel());
+    const env = { ...base.getEnv(), operationMode, environment } as ReturnType<typeof base.getEnv>;
+    const getEnv = spyOn(base, "getEnv").mockReturnValue(env);
+    Object.defineProperty(service, "masterPhones", { value: [] });
+    Object.defineProperty(service, "masterEmailCode", { value: code });
+    Object.defineProperty(service, "signupPolicy", { value: { activateVerifies, idlessActivateVerifies: [] } });
+    Object.defineProperty(service, "emailApi", { value: { configured: mailer } });
+    Object.defineProperty(service, "logger", { value: { warn: (text: string) => void warnings.push(text) } });
+    try {
+      service.onInit();
+    } finally {
+      getEnv.mockRestore();
+    }
+    return warnings;
+  };
+
+  test("says at a local start that a sign-up by email cannot be finished, and how it can", () => {
+    const [warning = ""] = warningsOf();
+    for (const way of ["mailer", "MASTER_EMAILCODE", "signup.activateVerifies"]) expect(warning).toContain(way);
+  });
+
+  test("stays quiet where a code can reach the person, where none is asked for, and on a deployed server", () => {
+    expect(warningsOf({ mailer: true })).toEqual([]);
+    expect(warningsOf({ code: "135790" })).toEqual([]);
+    expect(warningsOf({ activateVerifies: [] })).toEqual([]);
+    expect(warningsOf({ activateVerifies: ["google"] })).toEqual([]);
+    expect(warningsOf({ environment: "testing" })).toEqual([]);
+    expect(warningsOf({ operationMode: "cloud", environment: "main" })).toEqual([]);
+  });
+});

@@ -195,12 +195,12 @@ export default page()
       },
       {
         lead: l.trans({
-          en: "The password step needs the address typed in the first one.",
-          ko: "비밀번호 단계는 첫 단계에서 입력한 주소가 필요합니다.",
+          en: "A step may be reloaded.",
+          ko: "중간에 새로고침해도 됩니다.",
         }),
         body: l.trans({
-          en: "It is kept in the page's memory. After a reload the button stays off, and the person starts again at `/signup`.",
-          ko: "주소는 페이지 메모리에 있으므로, 새로고침하면 버튼이 꺼진 채로 남고 `/signup`부터 다시 시작해야 합니다.",
+          en: "The draft keeps the address and the number, so the person goes on. In screens of your own, pass `null` for them to `setPasswordInPrepareUser` and `verifyPhoneInPrepareUser`.",
+          ko: "주소와 번호는 draft에 남아 있어 그대로 이어 갑니다. 화면을 직접 만든다면 `setPasswordInPrepareUser`와 `verifyPhoneInPrepareUser`에 그 자리를 `null`로 넘깁니다.",
         }),
       },
       {

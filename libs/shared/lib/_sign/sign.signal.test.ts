@@ -21,6 +21,38 @@ describe("Sign Signal", () => {
     expect((await fetch.activateUser(userId, signupToken)).jwt).toBeTruthy();
   });
 
+  it("goes on by the address and the number the draft holds, when the page lost them in a reload", async () => {
+    const accountId = userSpec.testEmail();
+    const password = sample.string({ length: 12 });
+    const { userId, signupToken } = await fetch.generatePrepareUserWithAccountId(accountId, true);
+    await fetch.verifyEmailInPrepareUser(userId, userSpec.testEmailCode, signupToken);
+    await expect(fetch.setPasswordInPrepareUser(userId, `other-${accountId}`, password, signupToken)).rejects.toThrow(
+      /invalidAccountId/,
+    );
+    await expect(fetch.setPasswordInPrepareUser(userId, null, password, "forged")).rejects.toThrow();
+    expect(await fetch.setPasswordInPrepareUser(userId, null, password, signupToken)).toBe(true);
+    await fetch.activateUser(userId, signupToken);
+    expect((await fetch.signinWithPassword(accountId, password)).jwt).toBeTruthy();
+
+    const [, , , , , phone = ""] = userSpec.testPhones;
+    const ticket = await fetch.startPhoneSign(phone, "dummy", null);
+    if (!ticket) throw new Error("a new number opened no draft");
+    await expect(fetch.verifyPhoneInPrepareUser(ticket.userId, null, "000000", ticket.signupToken)).rejects.toThrow(
+      /invalidPhoneCode/,
+    );
+    const { signupToken: phoneToken } = ticket;
+    expect(await fetch.verifyPhoneInPrepareUser(ticket.userId, null, userSpec.testPhoneCode, phoneToken)).toBe(true);
+    expect((await getLiveService<UserService>("user").getUser(ticket.userId)).verifies).toContain("phone");
+
+    const empty = await fetch.generatePrepareUser(null);
+    await expect(fetch.setPasswordInPrepareUser(empty.userId, null, password, empty.signupToken)).rejects.toThrow(
+      /noAccountId/,
+    );
+    await expect(
+      fetch.verifyPhoneInPrepareUser(empty.userId, null, userSpec.testPhoneCode, empty.signupToken),
+    ).rejects.toThrow(/invalidPhoneNumber/);
+  });
+
   it("opens no sign-up for an id that is not an email address, or that is shaped like an SSO id", async () => {
     for (const accountId of ["plain-name", `github:${Date.now()}`])
       await expect(fetch.generatePrepareUserWithAccountId(accountId, false)).rejects.toThrow(/signupAccountIdNotEmail/);

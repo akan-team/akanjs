@@ -37,6 +37,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   emailApi: plug(EmailApi),
   purpleApi: plug(PurpleApi),
   nativeSsoPolicy: use<option.NativeSsoPolicy>(),
+  signupPolicy: use<option.SignupPolicy>(),
   ssoStarts: memory(Map, { of: cnst.SsoHandoff }),
   ssoCodes: memory(Map, { of: cnst.SsoHandoff }),
   masterPhones: env(() => process.env.MASTER_PHONES?.split(",").map(spellPhone) ?? []),
@@ -52,6 +53,18 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
   override onInit() {
     if (!SignService.honoursMasterPhones() && (this.masterPhones.some(Boolean) || this.masterPhoneCode))
       this.logger.warn("MASTER_PHONES and MASTER_PHONECODE are set but ignored outside a local or testing run");
+    this.warnOfUnfinishableSignup();
+  }
+  private warnOfUnfinishableSignup() {
+    const { operationMode, environment } = getEnv();
+    if (operationMode !== "local" || environment === "testing") return;
+    if (this.emailApi.configured || this.masterEmailCode) return;
+    if (!this.signupPolicy.activateVerifies.includes("email")) return;
+    this.logger.warn(
+      "A sign-up by email ends in a refusal here: the address has to be proven by a mailed code, and no mailer is set. " +
+        "Set `mailer` in env/env.server.local.ts, or start with MASTER_EMAILCODE=<six digits>, the code every address " +
+        "ending in .test takes without a mail. `signup.activateVerifies` names what a sign-up has to prove",
+    );
   }
   private get userModel() {
     return this.userService.userModel;
@@ -86,9 +99,11 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (requestEmailCode) await this.requestEmailCodeInPrepareUser(ticket.userId);
     return ticket;
   }
-  async setPasswordInPrepareUser(userId: string, accountId: string, password: string) {
+  // A page that was reloaded no longer knows what an earlier step took, so an unnamed id or number is the draft's own.
+  async setPasswordInPrepareUser(userId: string, accountId: string | undefined, password: string) {
     const user = await this.userService.getPrepareUser(userId);
-    await this.userModel.setPasswordInPrepareUser(user.id, accountId, password);
+    const draftId = accountId ?? (await this.userModel.getAccountId(user.id));
+    await this.userModel.setPasswordInPrepareUser(user.id, draftId, password);
   }
   async signinWithPassword(
     accountId: string,
@@ -156,9 +171,14 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     if (!isValid) throw new Err("user.error.invalidPhoneCode");
     return await this.challenge.setSignToken(user.id, "password");
   }
+  private async getPhoneOfUser(userId: string) {
+    const { phone } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
+    if (!phone) throw new Err("user.error.invalidPhoneNumber");
+    return phone;
+  }
   private async assertPhoneOfUser(userId: string, phone: string) {
-    const { phone: storedPhone } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
-    if (!storedPhone || spellPhone(storedPhone) !== spellPhone(phone)) throw new Err("user.error.invalidPhoneNumber");
+    if (spellPhone(await this.getPhoneOfUser(userId)) !== spellPhone(phone))
+      throw new Err("user.error.invalidPhoneNumber");
   }
   async setPasswordWithSignToken(userId: string, password: string, signToken: string) {
     if ((await this.challenge.consumeSignToken("password", signToken)) !== userId)
@@ -326,8 +346,14 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.registerPhoneCode(ticket.userId, phone, "setPhoneInPrepareUser", hash);
     return ticket;
   }
-  async verifyPhoneInPrepareUser(userId: string, phone: string, phoneCode: string, ip: string | null = null) {
+  async verifyPhoneInPrepareUser(
+    userId: string,
+    typedPhone: string | undefined,
+    phoneCode: string,
+    ip: string | null = null,
+  ) {
     const user = await this.userService.getPrepareUser(userId);
+    const phone = typedPhone ?? (await this.getPhoneOfUser(user.id));
     const isValid = await this.codes.isPhoneCodeValid(userId, phone, "setPhoneInPrepareUser", phoneCode, ip);
     if (!isValid) throw new Err("user.error.invalidPhoneCode");
     return await this.userModel.verifyPhoneInPrepareUser(user.id, phone);

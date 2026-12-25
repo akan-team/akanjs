@@ -225,8 +225,8 @@ export class UserStore extends store(sig.user, () => ({
   }
   async setPasswordInPrepareUser(userId: string, { redirect }: { redirect: string }) {
     const { accountId, password, passwordConfirm } = this.get();
-    if (!accountId || !password || password !== passwordConfirm) return;
-    await fetch.setPasswordInPrepareUser(userId, accountId, password, loadSignupToken());
+    if (!password || password !== passwordConfirm) return;
+    await fetch.setPasswordInPrepareUser(userId, accountId || null, password, loadSignupToken());
     this.set({ password: "", passwordConfirm: "" });
     router.push(withRedirectQuery(redirect, { userId }));
   }
@@ -290,9 +290,9 @@ export class UserStore extends store(sig.user, () => ({
     if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
   }
   async verifyPhoneInPrepareUser(userId: string, { redirect }: { redirect?: string } = {}) {
-    const { phone, phoneCode } = this.pick("phone", "phoneCode");
-    if (!phone || !phoneCode) return;
-    await fetch.verifyPhoneInPrepareUser(userId, phone, phoneCode, loadSignupToken());
+    const { phone, phoneCode } = this.get();
+    if (!phoneCode) return;
+    await fetch.verifyPhoneInPrepareUser(userId, phone || null, phoneCode, loadSignupToken());
     this.set({ phoneCode: "" });
     if (redirect) router.push(withRedirectQuery(redirect, { userId }));
   }
