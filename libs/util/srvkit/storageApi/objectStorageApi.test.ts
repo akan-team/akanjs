@@ -266,17 +266,46 @@ describe("ObjectStorageApi", () => {
     });
 
     test("is asked for again under one name while CloudFront is busy, and once when it is refused", async () => {
-      refusals.push([503, "ServiceUnavailable"], [429, "Throttling"]);
-      await storageOfEdge().invalidateObjects(["img/a.png"]);
-      expect(sent).toHaveLength(3);
-      expect(new Set(sent.map(({ reference }) => reference)).size).toBe(1);
-      sent.length = 0;
-      refusals.push([403, "AccessDenied"]);
-      await expect(storageOfEdge().invalidateObjects(["img/a.png"])).rejects.toMatchObject({
-        message: "util.error.storageRequestFailed",
-        data: { status: 403, reason: "AccessDenied" },
-      });
-      expect(sent).toHaveLength(1);
+      for (const passing of [
+        [503, "ServiceUnavailable"],
+        [429, "TooManyRequests"],
+        [400, "ThrottlingException"],
+        [400, "Throttling"],
+        [400, "RequestTimeout"],
+      ] as [number, string][]) {
+        sent.length = 0;
+        refusals.push(passing, passing);
+        await storageOfEdge().invalidateObjects(["img/a.png"]);
+        expect([passing, sent.length, new Set(sent.map(({ reference }) => reference)).size]).toEqual([passing, 3, 1]);
+      }
+      for (const [status, reason] of [
+        [403, "AccessDenied"],
+        [400, "TooManyInvalidationsInProgress"],
+      ] as [number, string][]) {
+        sent.length = 0;
+        refusals.push([status, reason]);
+        await expect(storageOfEdge().invalidateObjects(["img/a.png"])).rejects.toMatchObject({
+          message: "util.error.storageRequestFailed",
+          data: { status, reason },
+        });
+        expect(sent).toHaveLength(1);
+      }
+    });
+
+    test("is signed for the region its part of AWS answers in", async () => {
+      for (const [region, edgeRegion] of [
+        ["ap-northeast-2", "us-east-1"],
+        ["cn-north-1", "cn-northwest-1"],
+        ["eusc-de-east-1", "eusc-de-east-1"],
+      ]) {
+        sent.length = 0;
+        await new ObjectStorageApi("shop", {
+          ...optionsOf("s3"),
+          region: region ?? "",
+          distributionId: "D1",
+        }).invalidateObjects(["img/a.png"]);
+        expect(sent[0]?.authorization).toContain(`/${edgeRegion}/cloudfront/aws4_request`);
+      }
     });
   });
 

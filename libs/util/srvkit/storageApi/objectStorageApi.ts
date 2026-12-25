@@ -23,12 +23,33 @@ export class ObjectStorageApi implements StorageBackend {
   static readonly #quietMs = 20_000;
   //? The server copies up to 5 GB before it answers, and some of them say nothing until then.
   static readonly #copyMs = 300_000;
-  //? CloudFront belongs to no region: one address and one signing region serve the world, and another pair serves China.
+  //? CloudFront belongs to no region: one address and one signing region serve all of a part of AWS.
   static readonly #edges = {
     world: { origin: "https://cloudfront.amazonaws.com", region: "us-east-1" },
     china: { origin: "https://cloudfront.cn-northwest-1.amazonaws.com.cn", region: "cn-northwest-1" },
+    sovereignEurope: { origin: "https://cloudfront.amazonaws.eu", region: "eusc-de-east-1" },
   };
   static readonly #edgeRetryDelaysMs = [100, 500];
+  //? CloudFront throttles with a 400, told by its code alone. These are the codes AWS's own client tries again.
+  static readonly #passingReasons = [
+    "BandwidthLimitExceeded",
+    "EC2ThrottledException",
+    "LimitExceededException",
+    "PriorRequestNotComplete",
+    "ProvisionedThroughputExceededException",
+    "RequestLimitExceeded",
+    "RequestThrottled",
+    "RequestThrottledException",
+    "RequestTimeout",
+    "RequestTimeoutException",
+    "SlowDown",
+    "ThrottledException",
+    "Throttling",
+    "ThrottlingException",
+    "TimeoutError",
+    "TooManyRequestsException",
+    "TransactionInProgressException",
+  ];
   readonly logger = new Logger("ObjectStorageApi");
   readonly root: string;
   readonly bucket: string;
@@ -62,7 +83,7 @@ export class ObjectStorageApi implements StorageBackend {
     const region = this.service === "r2" ? "auto" : options.region;
     this.#signer = new AwsSigner({ ...options, region });
     if (options.distributionId) {
-      const edge = options.region.startsWith("cn-") ? ObjectStorageApi.#edges.china : ObjectStorageApi.#edges.world;
+      const edge = ObjectStorageApi.#edgeOf(options.region);
       this.#edge = {
         origin: process.env.AWS_ENDPOINT_URL_CLOUDFRONT ?? process.env.AWS_ENDPOINT_URL ?? edge.origin,
         signer: new AwsSigner({ ...options, region: edge.region }, "cloudfront"),
@@ -446,6 +467,10 @@ export class ObjectStorageApi implements StorageBackend {
     ].join("");
     await outsideCall("cloudfront", async () => await ObjectStorageApi.#askEdge(url, signer, body));
   }
+  static #edgeOf(region: string) {
+    if (region.startsWith("cn-")) return ObjectStorageApi.#edges.china;
+    return region.startsWith("eusc-") ? ObjectStorageApi.#edges.sovereignEurope : ObjectStorageApi.#edges.world;
+  }
   //? CloudFront answers a CallerReference it knows with the invalidation it already made, so a second try adds none.
   static async #askEdge(url: URL, signer: AwsSigner, body: string) {
     for (const delayMs of [...ObjectStorageApi.#edgeRetryDelaysMs, null]) {
@@ -461,8 +486,8 @@ export class ObjectStorageApi implements StorageBackend {
   }
   static #isPassing(error: unknown) {
     if (!(error instanceof Err)) return true;
-    const { status } = (error.data ?? {}) as { status?: number };
-    return status === 429 || (status ?? 0) >= 500;
+    const { status = 0, reason = "" } = (error.data ?? {}) as { status?: number; reason?: string };
+    return status === 429 || status >= 500 || ObjectStorageApi.#passingReasons.includes(reason);
   }
   async makePublic(path: string) {
     return await this.#setAcl(path, "public-read");
