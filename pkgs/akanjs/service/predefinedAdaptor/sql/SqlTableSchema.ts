@@ -249,7 +249,8 @@ export class SqlTableSchema {
   }
 
   #warnUndeclared({ name, unique }: Pick<StaleIndex, "name" | "unique">) {
-    const prune = "`akan migrate <app> prune-indexes` (`bun main.js ops migrate prune-indexes` in a built image)";
+    const app = process.env.AKAN_PUBLIC_APP_NAME || "<app>";
+    const prune = `\`akan migrate ${app} prune-indexes\` (\`bun main.js ops migrate prune-indexes\` in a built image)`;
     this.#logger.warn(
       unique
         ? `Unique index ${name} on ${this.#table} is no longer declared but still refuses a duplicate of its key, so a write this release allows can fail; once no instance runs an earlier release, drop it with ${prune}`

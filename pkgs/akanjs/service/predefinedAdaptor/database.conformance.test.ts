@@ -923,6 +923,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       const warnings: string[] = [];
       const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "info" });
       const textIndexes = () => new DocumentSchema().index({ note: "text" }).index({ title: "text" });
+      const appName = process.env.AKAN_PUBLIC_APP_NAME;
+      process.env.AKAN_PUBLIC_APP_NAME = "probe";
       try {
         const booted = await storeOf(await sibling(), confConstant, confDatabase, textIndexes());
         expect((await validIndexNamesOf(driver, "dialectConf")).sort()).toEqual([
@@ -934,6 +936,7 @@ const describeDriver = (kind: SqlDriverKind) => {
             message.includes("dialectConf_note_0 on dialectConf is no longer built by a declaration"),
           ),
         ).toHaveLength(1);
+        expect(warnings.join("\n")).toContain("`akan migrate probe prune-indexes`");
         expect(warnings.filter((message) => message.includes("dialectConf_title_1"))).toHaveLength(0);
 
         expect(await booted.pruneUndeclaredIndexes()).toEqual([
@@ -955,6 +958,8 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(warnings.filter((message) => message.includes("changed its descriptor"))).toHaveLength(0);
       } finally {
         removeSink();
+        if (appName === undefined) delete process.env.AKAN_PUBLIC_APP_NAME;
+        else process.env.AKAN_PUBLIC_APP_NAME = appName;
       }
     });
 
