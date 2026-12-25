@@ -25,6 +25,7 @@ import {
   DataLoader,
   DocumentQueryEvaluator,
   documentQueryHelper,
+  type DocumentSaveOptions,
   DocumentSchema,
   encodeDocumentValue,
   fieldValueProblem,
@@ -201,6 +202,15 @@ class DocumentTestModel extends into(
 ) {}
 
 class DocumentTestScalar extends by(DocumentTestItemInput) {}
+
+export const savesByNamedFields = async (doc: DocumentTestDoc, handedOn: DocumentSaveOptions) => {
+  await doc.save(handedOn);
+  await doc.set({ memo: "read" }).save({ refuseOverwrite: ["title", "archived"] });
+  // @ts-expect-error a field the model has not
+  await doc.save({ refuseOverwrite: ["nowhere"] });
+  // @ts-expect-error every write moves it, so no save would be let through
+  await doc.save({ refuseOverwrite: ["updatedAt"] });
+};
 
 class DocumentParentClassUserInput extends via((f) => ({
   nickname: f(String),
