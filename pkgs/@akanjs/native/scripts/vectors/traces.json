@@ -13,11 +13,20 @@
       "tid": 4712,
       "signal": "SIGSEGV",
       "threads": [
-        { "id": 4711, "frames": [{ "pc": 16, "function": "epoll_wait", "offset": 8, "file": "/system/lib64/libc.so" }] },
+        {
+          "id": 4711,
+          "frames": [{ "pc": 16, "function": "epoll_wait", "offset": 8, "file": "/system/lib64/libc.so" }]
+        },
         {
           "id": 4712,
           "frames": [
-            { "pc": 419432, "function": "decode_frame", "offset": 24, "file": "/data/app/~~x==/com.example.shop-1/lib/arm64/libscan.so", "build": "9f3c" },
+            {
+              "pc": 419432,
+              "function": "decode_frame",
+              "offset": 24,
+              "file": "/data/app/~~x==/com.example.shop-1/lib/arm64/libscan.so",
+              "build": "9f3c"
+            },
             { "pc": 7680, "file": "/data/app/~~x==/com.example.shop-1/base.apk!libscan.so" }
           ]
         }
@@ -32,7 +41,18 @@
         "callStackTree": {
           "callStackPerThread": true,
           "callStacks": [
-            { "threadAttributed": false, "callStackRootFrames": [{ "binaryName": "libdyld.dylib", "binaryUUID": "77A62F2E-8212-30F3-84C1-E8497440ACF8", "offsetIntoBinaryTextSegment": 6948, "address": 7170808612, "sampleCount": 1 }] },
+            {
+              "threadAttributed": false,
+              "callStackRootFrames": [
+                {
+                  "binaryName": "libdyld.dylib",
+                  "binaryUUID": "77A62F2E-8212-30F3-84C1-E8497440ACF8",
+                  "offsetIntoBinaryTextSegment": 6948,
+                  "address": 7170808612,
+                  "sampleCount": 1
+                }
+              ]
+            },
             {
               "threadAttributed": true,
               "callStackRootFrames": [
@@ -42,7 +62,15 @@
                   "offsetIntoBinaryTextSegment": 165304,
                   "address": 7170766264,
                   "sampleCount": 1,
-                  "subFrames": [{ "binaryName": "UIKitCore", "binaryUUID": "11A62F2E-8212-30F3-84C1-E8497440ACF8", "offsetIntoBinaryTextSegment": 16, "address": 7170808612, "sampleCount": 1 }]
+                  "subFrames": [
+                    {
+                      "binaryName": "UIKitCore",
+                      "binaryUUID": "11A62F2E-8212-30F3-84C1-E8497440ACF8",
+                      "offsetIntoBinaryTextSegment": 16,
+                      "address": 7170808612,
+                      "sampleCount": 1
+                    }
+                  ]
                 }
               ]
             }
@@ -63,7 +91,10 @@
   ],
   "reasons": [
     ["Namespace SIGNAL, Code 11 Segmentation fault: 11", "(Namespace SIGNAL, Code 11)"],
-    ["Namespace SPRINGBOARD, Code 0x8badf00d scene-create watchdog transgression: exhausted 19.97 seconds", "(Namespace SPRINGBOARD, Code 0x8badf00d)"],
+    [
+      "Namespace SPRINGBOARD, Code 0x8badf00d scene-create watchdog transgression: exhausted 19.97 seconds",
+      "(Namespace SPRINGBOARD, Code 0x8badf00d)"
+    ],
     ["/Users/someone/file", null],
     [null, null]
   ]
