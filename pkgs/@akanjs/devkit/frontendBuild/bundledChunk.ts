@@ -14,6 +14,7 @@ export interface ChunkImport {
 /** One file Bun wrote, taken apart: what it takes from other chunks, the code left, and what it exports. */
 export class BundledChunk {
   static readonly #importStatement = /\bimport\s*(?:\{([^{}]*)\}\s*from\s*)?"([^"\n]+)"\s*;?/g;
+  static readonly #importOutside = /\bimport\b[\w$*\s,]*(?:\{[^{}]*\}\s*)?from\s*"[^"\n]+"/g;
   static readonly #exportStatement = /\bexport\s*\{([^{}]*)\}\s*;?\s*$/;
   //? Bun registers here, for `import()`, the files each lazy chunk imports, so they are asked for together.
   static readonly #preloadTable =
@@ -23,6 +24,7 @@ export class BundledChunk {
   readonly code: string;
   readonly exports: ChunkBinding[];
   readonly preloadTable: string | null;
+  #ownCode?: string;
 
   private constructor(imports: ChunkImport[], code: string, exports: ChunkBinding[], preloadTable: string | null) {
     this.imports = imports;
@@ -54,7 +56,9 @@ export class BundledChunk {
 
   /** Whether the code may name the variable: a property or a string of that name only keeps an import too many. */
   uses(local: string): boolean {
-    return new RegExp(`(?<![\\w$])${local.replaceAll("$", "\\$")}(?![\\w$])`).test(this.code);
+    //? A minified variable can be called `as`, a word every import the bundle left as it was may hold.
+    this.#ownCode ??= this.code.replace(BundledChunk.#importOutside, "");
+    return new RegExp(`(?<![\\w$])${local.replaceAll("$", "\\$")}(?![\\w$])`).test(this.#ownCode);
   }
 
   //? Bun writes a specifier as a string literal, so a Windows path comes with each backslash doubled.

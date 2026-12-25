@@ -76,6 +76,15 @@ describe("BundledChunk", () => {
     expect(read("var ar=1,r1=2,$r=3;").uses("r")).toBe(false);
   });
 
+  test("a variable called `as` is not used by an import of an outside package, and is by the code around one", () => {
+    for (const clause of ["{useState as s}", "* as s ", "s,{useState as t}", "s,* as t "])
+      expect(read(`import ${clause}from"react";s();`).uses("as")).toBe(false);
+    expect(read('import{useState as s}from"react";as(s);').uses("as")).toBe(true);
+    expect(read('var a=import.meta.url,b=as;import s from"react";s(a,b);').uses("as")).toBe(true);
+    // eslint-disable-next-line no-template-curly-in-string
+    expect(read('var a=`import{${as}}from"react"`;').uses("as")).toBe(true);
+  });
+
   test("writes imports, exports and a specifier back", () => {
     expect(
       BundledChunk.importOf("./x.js", [
