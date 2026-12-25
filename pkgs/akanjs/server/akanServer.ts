@@ -451,7 +451,7 @@ export class AkanServer {
     if (listen) this.#logging.startFileLogging(this.serverMode);
     const bound = listen ? this.#listener.listen(listen, this.#webRouter, this.#webHold?.hold ?? null) : null;
     this.status = "running";
-    this.#metrics.start();
+    this.#metrics.start(this.#di.jobQueue());
     if (this.#schedules) this.#di.registerSchedule(this.serverMode);
     if (bound)
       this.logger.verbose(

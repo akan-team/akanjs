@@ -2,6 +2,7 @@ import type { Redis, RedisOptions } from "ioredis";
 import { adapt } from "../adapt";
 import type { AkanJob, AkanJobOptions, AkanWorker } from "../ipcTypes";
 import { ServerHold } from "../serverHold";
+import { BullJobReport, type ReportedJob, type ReportedQueue } from "./bullJobReport";
 import { RedisCache } from "./cache.adaptor";
 import { JobRuns } from "./jobRuns";
 import { OnceAMinute } from "./onceAMinute";
@@ -13,7 +14,7 @@ interface BullEmitter {
   waitUntilReady(): Promise<unknown>;
   close(): Promise<void>;
 }
-interface QueueLike extends BullEmitter {
+interface QueueLike extends BullEmitter, ReportedQueue {
   add(name: string, args: unknown[], options?: AkanJobOptions & { jobId: string }): Promise<unknown>;
 }
 type BullJob = AkanJob & { finishedOn?: number | null; stalledCounter?: number };
@@ -57,6 +58,20 @@ export interface ProcessWorkerOptions {
   onFailed?: (job: AkanJob, error: unknown) => Promise<void> | void;
 }
 
+export interface QueueStats {
+  /** The name of the `process` that runs these jobs. */
+  name: string;
+  /** Due, and not running yet. */
+  waiting: number;
+  /** Not due yet: a `delay`, or a `backoff` before the next run. */
+  delayed: number;
+  running: number;
+  /** Failed for good and still kept. */
+  failed: number;
+  /** How long the job that waits longest has been due. */
+  oldestWaitingMs: number;
+}
+
 export interface QueueAdaptor {
   registerProcessWorker(
     key: string,
@@ -70,6 +85,8 @@ export interface QueueAdaptor {
    * turns out to have less time: the least counts. Jobs may be queued on.
    */
   drain?(budgetMs?: number): Promise<void>;
+  /** The jobs of these names as every server sees them. Without it the app's metrics hold no numbers of its queue. */
+  stats?(names: string[]): Promise<QueueStats[]>;
 }
 
 export class BullQueue
@@ -206,6 +223,18 @@ export class BullQueue
     return new Proxy(job, {
       get: (target, key) => (key === "attemptsMade" ? attemptsMade : Reflect.get(target, key)),
     });
+  }
+  #reportOf(key: string) {
+    const backoffOf = (job: ReportedJob) => {
+      const { backoff } = job.opts ?? {};
+      return BullQueue.cappedBackoff(job.attemptsMade, typeof backoff === "object" ? backoff.type : "", undefined, job);
+    };
+    return new BullJobReport(this.getQueue(key), backoffOf);
+  }
+  async stats(names: string[]) {
+    return await Promise.all(
+      names.map(async (name) => await this.link.read(async () => await this.#reportOf(name).stats(name))),
+    );
   }
   async registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob> {
     //? A connection lost before Redis's answer has ioredis send the job again, and bullmq stores one id only once.
