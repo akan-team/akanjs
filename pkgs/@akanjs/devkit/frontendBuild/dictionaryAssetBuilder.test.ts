@@ -435,9 +435,9 @@ describe("DictionaryAssetBuilder", () => {
             for (const [group, text] of Object.entries(shown)) expect(text).toEqual(page.default[group]);
           }
         }
-        const current = path.join(lateDir, currentTextsUrlOf(lang).replace(/^\/_akan\//, ""));
-        expect(await Bun.file(current).json()).toEqual(page.default);
-        expect(existsSync(current.replace("/late/", "/plain/"))).toBe(false);
+        const current = currentTextsUrlOf(lang).replace(/^\/_akan\//, "");
+        expect(await Bun.file(path.join(lateDir, current)).json()).toEqual(page.default);
+        expect(existsSync(path.join(artifactDir, "plain", current))).toBe(false);
       }
     });
 
