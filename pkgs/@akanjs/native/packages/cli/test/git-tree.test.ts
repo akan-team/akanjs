@@ -95,7 +95,7 @@ test("kept files that were changed stop with the package's name, and none is fet
   const locked = commit(hashOf(packed));
   await keepTree(locked, packed, cache);
   const path = await pinnedCommit(locked, cache);
-  expect(new Uint8Array(readFileSync(path))).toEqual(packed);
+  expect(hashOf(readFileSync(path))).toBe(locked.sha256);
   writeFileSync(path, packTree([file("Package.swift", "// 2\n")]));
   expect(String(await pinnedCommit(locked, cache).catch(String))).toContain(
     "https://git.example/Sdk.git 1.0.0 changed in the cache",
