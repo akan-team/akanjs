@@ -6538,7 +6538,7 @@ Term
 
 - service: The server class in `<model>.service.ts` that loads, checks and saves.
 
-[Cut here. 100 more lines and 8 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
+[Cut here. 101 more lines and 8 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
 
 ## Form
 

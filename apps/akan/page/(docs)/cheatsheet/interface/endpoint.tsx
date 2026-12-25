@@ -299,6 +299,13 @@ export default page()
         }),
       },
       {
+        name: l.trans({ en: "Breaks: address", ko: "깨짐: 주소" }),
+        desc: l.trans({
+          en: "An endpoint moved to another model's module. Its `prefix` option can keep the old address.",
+          ko: "다른 모델의 모듈로 옮긴 endpoint입니다. `prefix` 옵션으로 옛 주소를 지킬 수 있습니다.",
+        }),
+      },
+      {
         name: l.trans({ en: "Breaks: shape", ko: "깨짐: 모양" }),
         desc: l.trans({
           en: "A new required argument, a `.param()` more or less, another type, a `query` turned into a `mutation`.",

@@ -377,6 +377,8 @@ An old build
 
 - Breaks: names: A renamed or removed endpoint or named slice, a renamed `.body()` or `.search()` argument.
 
+- Breaks: address: An endpoint moved to another model's module. Its `prefix` option can keep the old address.
+
 - Breaks: shape: A new required argument, a `.param()` more or less, another type, a `query` turned into a `mutation`.
 
 In an app that declares `native`, `akan verify` warns of each break as `akan.endpoint.old-build`. It compares your branch with the one it left, and is silent for an endpoint that was marked `@deprecated` there.
