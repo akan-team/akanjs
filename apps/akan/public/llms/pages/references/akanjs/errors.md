@@ -155,7 +155,7 @@ by status
 
 - base.error.gatewayTimeout: The server took too long to answer. Please try again in a moment.
 
-- base.error.tooManyRequests: Too many requests. Please try again in {seconds} seconds.
+- base.error.tooManyRequests: Too many requests. Please try again in {seconds, plural, one {# second} other {# seconds}}.
 
 - base.error.liveRoomLimit: This list stopped updating live: the server follows as many live lists as it allows. Reload to see the latest.
 
@@ -175,7 +175,7 @@ by status
 
 - base.error.requiredArgument: {name} is required.
 
-- base.error.tooManyItems: {name} takes at most {max} items.
+- base.error.tooManyItems: {name} takes at most {max, plural, one {# item} other {# items}}.
 
 - base.error.invalidField: {field} has an invalid value.
 

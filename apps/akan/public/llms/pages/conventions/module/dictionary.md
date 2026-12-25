@@ -391,7 +391,7 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
 
 `.error()` holds messages about something that went wrong, and `.translate()` holds every other phrase the module shows. Both take plain language tuples, with no `t()` and no `.desc()`.
 
-A word in braces is a placeholder, filled from the data passed along with the key:
+A word in braces is a placeholder, filled from the data passed along with the key. Where the wording depends on a number, write its forms; each language brings its own:
 
 **apps/koyo/lib/ticket/ticket.dictionary.ts**
 
@@ -402,7 +402,7 @@ A word in braces is a placeholder, filled from the data passed along with the ke
     "활성 상태인 티켓만 열 수 있습니다.",
   ],
   overdue: [
-    "The ticket is {days} days overdue",
+    "The ticket is {days, plural, one {# day} other {# days}} overdue",
     "티켓 기한이 {days}일 지났습니다.",
   ],
 })
@@ -413,6 +413,8 @@ A word in braces is a placeholder, filled from the data passed along with the ke
 ```
 
 **Where the keys land:** an error under `error`, as `ticket.error.overdue`; a phrase right under the module, as `ticket.openTicketLoading`.
+
+**Numbers:** `#` is the count, `other` is required, and `=0 {…}` matches one number. The other forms are `zero`, `one`, `two`, `few` and `many`, as the language counts. `{price, number}` writes 1,234.5 the way the language does.
 
 **How labels are written:** English in Title Case, Korean as the plain domain term, and every Korean `.error()` sentence ends in `다.`
 

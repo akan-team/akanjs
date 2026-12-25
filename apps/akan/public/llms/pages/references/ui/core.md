@@ -416,7 +416,7 @@ export const View = ({ className, view }: ViewProps) => {
 
 Form drafts
 
-`Load.Edit`, `Model.EditModal`, `Model.New` and `Model.Edit` save the form as the user types and offer it back the next time it opens.
+`Load.Edit`, `Model.EditModal`, `Model.New` and `Model.Edit` save the form as the user types and offer it back the next time it opens. For a stored record only the fields the user changed come back. A session that ends by itself keeps the drafts for the same person; signing out clears them.
 
 - draft (boolean | string, default true): `false` turns recovery off; a string names the scope yourself.
 
