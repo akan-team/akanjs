@@ -18,6 +18,7 @@
   "SignalTestOptions": "type of configureSignalTest's argument, which the test page documents by its fields",
   "--pack-to": "maintainer-only: releasing the framework itself, documented in CONTRIBUTING.md",
   "--yes": "maintainer-only: releasing the framework itself, documented in CONTRIBUTING.md",
+  "--replace": "a flag of akan subspace push, named by the refusal it answers and by --help",
   "--prerelease": "maintainer-only: releasing the framework itself, documented in CONTRIBUTING.md",
   "akan check-release": "maintainer-only: releasing the framework itself, documented in CONTRIBUTING.md",
   "__fixtures__": "a folder name the package build leaves out, not an API",
@@ -173,8 +174,9 @@
   "User.Util.SetAccountIdByAdmin": "component of libs/shared, whose source the workspace holds",
   "--overwrite": "option of akan subspace push, printed by the refusal that asks for it",
   "web_search": "tool of akan code, named to the model and not to a person",
+  "privFile": "model of libs/shared, whose source the workspace holds",
   "copyWhole": "static of BlobStorage, called by the util library's BlobStorageApi, whose source the workspace holds",
   "onRemovePending": "prop the chat hands to its own composer; an app replaces neither alone",
   "st.do.setPhoneInPrepareUser": "action of libs/shared, whose source the workspace holds",
-  "privFile": "model of libs/shared, whose source the workspace holds"
+  "journalMode": "option of the SQLite adaptor that an app sets only to leave WAL; the changeset says what then changes"
 }
