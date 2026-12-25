@@ -1262,8 +1262,8 @@ export const PeriodFilter = ({ period, onChange }: PeriodFilterProps) => {
             name: "useBarcode().scan",
             type: "({ formats? }?) => Promise<Barcode | null>",
             desc: l.trans({
-              en: "Opens the camera over the whole page and resolves the first code, or `null` when it is closed.",
-              ko: "카메라를 전체 화면으로 열어 첫 코드를 돌려주고, 닫으면 `null`을 돌려줍니다.",
+              en: "Opens the camera over the whole page and resolves the first code, or `null` once it is closed or another page opens.",
+              ko: "카메라를 전체 화면으로 열어 첫 코드를 돌려주고, 닫거나 다른 페이지로 넘어가면 `null`을 돌려줍니다.",
             }),
           },
           {

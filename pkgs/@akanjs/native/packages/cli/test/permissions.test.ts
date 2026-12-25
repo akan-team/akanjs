@@ -91,6 +91,18 @@ describe("app permissions (plugins.md C8)", () => {
       permissions: { camera: true },
       warnings: [],
     });
+    const cameraTexts = (["barcode camera", "camera barcode"] as const).map(
+      (names) =>
+        appPermissionSettings({
+          permissions: names.split(" ") as ("barcode" | "camera")[],
+          contributions: [],
+          appName: "Notes",
+        }).usageDescriptions.NSCameraUsageDescription,
+    );
+    for (const text of cameraTexts) {
+      expect(text).toContain("to take photos.");
+      expect(text).toContain("to scan codes.");
+    }
     const claimed = appPermissionSettings({
       permissions: ["camera", "contacts"],
       contributions: [

@@ -167,7 +167,12 @@ export function appPermissionSettings(input: {
       warnings.push(`Permission '${permission}' has no native plugin yet; the app ships without it.`);
     return used;
   });
-  const descriptions: Record<string, string> = Object.assign({}, ...applied.map((c) => c.usageDescriptions ?? {}));
+  // Two permissions may use one device, and Apple asks that its text names every use.
+  const descriptions: Record<string, string> = {};
+  for (const [name, text] of applied.flatMap((c) => Object.entries(c.usageDescriptions ?? {}))) {
+    const told = descriptions[name];
+    if (!told?.includes(text)) descriptions[name] = told ? `${told} ${text}` : text;
+  }
   const web = input.permissions.flatMap((permission): readonly PermissionName[] => APP_PERMISSIONS[permission].web);
   return {
     plugins: applied.flatMap((contribution) => contribution.plugins ?? []),

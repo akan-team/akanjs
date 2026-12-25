@@ -115,7 +115,7 @@ Plugin
 
 - barcode — None: `Scanner` and `useBarcode` use the page's camera — Camera usage text, on macOS too — `CAMERA`
 
-- camera — `camera` — Camera and photo library usage texts — None: the system camera and photo picker need no permission
+- camera — `camera` — Camera and photo library usage texts — None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`
 
 - contacts — `contacts` (read-only) — Contacts usage text — `READ_CONTACTS`
 
