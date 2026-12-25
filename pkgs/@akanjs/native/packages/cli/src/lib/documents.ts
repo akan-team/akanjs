@@ -1,11 +1,13 @@
-import { type FileType, isUsual, usualExtensions } from "../../../core/src/fileTypes.ts";
+import { type FileType, unusualExtensions, usualExtensions } from "../../../core/src/fileTypes.ts";
 import type { IncomingDocumentConfig } from "../config.ts";
 import type { PlistValue } from "./plist.ts";
 import { appleType, knowsAppleType } from "./uti.ts";
 import { escapeXml } from "./xml.ts";
 
 const TYPE = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/([a-z0-9][a-z0-9!#$&^_.+-]*|\*)$/;
-const EXTENSION = /^[a-z0-9][a-z0-9_-]{0,15}$/;
+const EXTENSION = /^[a-z0-9][a-z0-9-]{0,15}$/;
+const UTI = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+const APPLES = /^(public|dyn|com\.apple)\./;
 
 export function documentProblems(documents: unknown): string[] {
   if (documents === undefined) return [];
@@ -14,7 +16,7 @@ export function documentProblems(documents: unknown): string[] {
   return documents.flatMap((entry: Partial<IncomingDocumentConfig> | null, i) => {
     const at = `incoming.documents[${i}]`;
     if (!entry || typeof entry !== "object") return [`${at} must be an object`];
-    const { name, mime, extensions, role } = entry;
+    const { name, mime, extensions, role, uti } = entry;
     const problems: string[] = [];
     if (typeof name !== "string" || !name.trim() || /[\r\n]/.test(name))
       problems.push(`${at}.name must be what a person calls such a file, e.g. "Board"`);
@@ -29,6 +31,8 @@ export function documentProblems(documents: unknown): string[] {
         problems.push(`${at}.extensions: ${JSON.stringify(extension)} must be lower case and without its dot`);
     if (role !== undefined && role !== "owner" && role !== "viewer")
       problems.push(`${at}.role must be "owner" or "viewer"`);
+    if (uti !== undefined && (typeof uti !== "string" || !UTI.test(uti) || (role === "owner" && APPLES.test(uti))))
+      problems.push(`${at}.uti: ${JSON.stringify(uti)} is not an identifier such as "com.example.board"`);
     if (role === "owner" && mime.endsWith("/*")) problems.push(`${at}: an app owns one type, not the family ${mime}`);
     if (role === "owner" ? !extensions?.length : !(extensions?.length || usualExtensions(mime).length))
       problems.push(`${at}.extensions are needed: ${mime} has none of its own`);
@@ -43,12 +47,34 @@ export function documentProblems(documents: unknown): string[] {
 }
 
 export const documentTypes = (documents: readonly IncomingDocumentConfig[] = []): FileType[] =>
-  documents.map(({ name, mime, extensions, role }) => ({
+  documents.map(({ name, mime, extensions, role, uti }) => ({
     name: name.trim(),
     mime,
     extensions: extensions?.length ? [...new Set(extensions)] : usualExtensions(mime),
     own: role === "owner",
+    ...(uti ? { uti } : {}),
   }));
+
+/** The type as Apple's systems know it, and what they have to be told of it. */
+function appleNames(type: FileType, appId: string): { identifiers: string[]; declaration: PlistValue | null } {
+  const known = type.own || type.uti ? undefined : knowsAppleType(type.mime) ? appleType(type.mime) : undefined;
+  const extensions = known ? unusualExtensions(type) : type.extensions;
+  if (!extensions.length || (type.uti && APPLES.test(type.uti)))
+    return { identifiers: [known ?? type.uti ?? ""], declaration: null };
+  const own = type.uti ?? `${appId}.${extensions[0]}`;
+  return {
+    identifiers: known ? [known, own] : [own],
+    declaration: {
+      UTTypeIdentifier: own,
+      UTTypeDescription: type.name,
+      UTTypeConformsTo: known ? [known] : ["public.data", "public.content"],
+      UTTypeTagSpecification: {
+        "public.filename-extension": extensions,
+        ...(known ? {} : { "public.mime-type": [type.mime] }),
+      },
+    },
+  };
+}
 
 /** What an Info.plist says of the files the app opens. */
 export function appleDocuments(
@@ -57,26 +83,19 @@ export function appleDocuments(
   os: "ios" | "macos",
 ): Record<string, PlistValue> {
   if (!types.length) return {};
-  const isApples = (type: FileType) => isUsual(type) && knowsAppleType(type.mime);
-  const identifier = (type: FileType) =>
-    isApples(type) ? appleType(type.mime) : `${appId}.${type.extensions[0] ?? "document"}`;
-  const declaration = (type: FileType): PlistValue => ({
-    UTTypeIdentifier: identifier(type),
-    UTTypeDescription: type.name,
-    UTTypeConformsTo: ["public.data", "public.content"],
-    UTTypeTagSpecification: { "public.filename-extension": type.extensions, "public.mime-type": [type.mime] },
-  });
-  const exported = types.filter(({ own }) => own);
-  const imported = types.filter((type) => !type.own && !isApples(type));
+  const named = types.map((type) => ({ type, ...appleNames(type, appId) }));
+  const declared = (own: boolean) =>
+    named.flatMap(({ type, declaration }) => (declaration && type.own === own ? [declaration] : []));
+  const [exported, imported] = [declared(true), declared(false)];
   return {
-    CFBundleDocumentTypes: types.map((type) => ({
+    CFBundleDocumentTypes: named.map(({ type, identifiers }) => ({
       CFBundleTypeName: type.name,
       CFBundleTypeRole: "Viewer",
       LSHandlerRank: type.own ? "Owner" : "Alternate",
-      LSItemContentTypes: [identifier(type)],
+      LSItemContentTypes: identifiers,
     })),
-    ...(exported.length ? { UTExportedTypeDeclarations: exported.map(declaration) } : {}),
-    ...(imported.length ? { UTImportedTypeDeclarations: imported.map(declaration) } : {}),
+    ...(exported.length ? { UTExportedTypeDeclarations: exported } : {}),
+    ...(imported.length ? { UTImportedTypeDeclarations: imported } : {}),
     //? false: iOS hands over a copy. The App Store refuses an app with document types that does not say.
     ...(os === "ios"
       ? {
@@ -104,7 +123,7 @@ export function androidDocuments(types: readonly FileType[]): { activity: string
       "</intent-filter>",
     ].join("\n            ");
   const mimes = types.flatMap(({ mime }) => (mime === "text/csv" ? [mime, "text/comma-separated-values"] : [mime]));
-  const unknown = types.filter((type) => !isUsual(type));
+  const unknown = types.flatMap(unusualExtensions);
   return {
     activity: [
       filter([
@@ -115,9 +134,7 @@ export function androidDocuments(types: readonly FileType[]): { activity: string
         ? [
             filter([
               `android:scheme="content" android:host="*" android:mimeType="*/*"`,
-              ...endings(unknown.flatMap(({ extensions }) => extensions)).map(
-                (path) => `android:pathPattern="${path}"`,
-              ),
+              ...endings(unknown).map((path) => `android:pathPattern="${path}"`),
             ]),
           ]
         : []),

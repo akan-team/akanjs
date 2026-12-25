@@ -63,7 +63,7 @@ export const nativeKeys = {
   widgets: ["kinds", "liveActivities", "controls", "appGroup", "images"],
   incoming: ["page", "share", "documents"],
   incomingShare: ["text", "links", "files", "maxFiles"],
-  incomingDocument: ["name", "mime", "extensions", "role"],
+  incomingDocument: ["name", "mime", "extensions", "role", "uti"],
   serverUrl: ["debug", "develop", "main"],
   allowedServerOrigins: ["debug", "develop", "main"],
 } as const;

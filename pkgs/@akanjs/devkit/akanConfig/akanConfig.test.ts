@@ -1254,7 +1254,7 @@ describe("AkanAppConfig", () => {
     expect(make({ page: "/incoming" })).toThrow("native.incoming in apps/portal/akan.config.ts takes nothing");
     const board = { name: "Board", mime: "application/vnd.acme.board", extensions: ["board"], role: "owner" };
     expect(make({ page: "/incoming", documents: [{ ...board, icon: "x.png" }] })).toThrow(
-      "native.incoming.documents[0].icon in apps/portal/akan.config.ts is not a native setting. Known: name, mime, extensions, role.",
+      "native.incoming.documents[0].icon in apps/portal/akan.config.ts is not a native setting. Known: name, mime, extensions, role, uti.",
     );
     expect(make({ page: "/incoming", documents: [board] })).not.toThrow();
     expect(make({ page: "/incoming", share: { text: true } })).not.toThrow();

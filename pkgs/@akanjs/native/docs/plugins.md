@@ -358,7 +358,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
   - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
   - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).
-  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. iOS는 복사본을 `Documents/Inbox`에 두고 앱을 열며, 플러그인이 그것을 보관함으로 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
+  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS는 복사본을 `Documents/Inbox`에 두고 앱을 열며, 플러그인이 그것을 보관함으로 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
   - Android: BROWSABLE이 없는 `ACTION_VIEW` 필터다. 시스템이 모르는 타입에는 주소의 끝을 보는 필터가 하나 더 붙는다. `pathPattern`은 되돌아가지 않으므로 이름 안의 점 개수마다(셋까지) 하나씩 쓴다.
   - 데스크톱: 보관함은 앱 데이터 폴더의 JSON 하나이고, 파일은 복사하지 않고 경로만 둔다. macOS는 `Event::Opened`로, Windows·Linux는 실행 인자로 받는다. 등록은 딥링크와 같이 앱이 시작할 때 하고(`packages/desktop/src/fileTypes.ts`), 다른 앱의 기본 연결은 바꾸지 않는다. App Store용 샌드박스 앱은 다시 시작하면 전에 연 파일을 읽지 못한다.
   - 웹: 매니페스트의 `file_handlers`로 열리면 `launchQueue`가 준 파일을 IndexedDB에 복사한다.

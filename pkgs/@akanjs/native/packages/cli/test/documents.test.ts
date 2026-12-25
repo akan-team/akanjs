@@ -42,6 +42,17 @@ describe("incoming.documents", () => {
       "incoming.documents[4].extensions are needed: image/* has none of its own",
       'incoming.documents[5].role must be "owner" or "viewer"',
     ]);
+    expect(
+      incomingConfigProblems({
+        documents: [
+          { ...board, uti: "public.board" },
+          { ...pdf, uti: "a_b.c" },
+        ],
+      }),
+    ).toEqual([
+      'incoming.documents[0].uti: "public.board" is not an identifier such as "com.example.board"',
+      'incoming.documents[1].uti: "a_b.c" is not an identifier such as "com.example.board"',
+    ]);
     expect(incomingConfigProblems({ documents: [image, { name: "PNG", mime: "image/png" }] })).toEqual([
       "incoming.documents[1]: .png is already image/*",
     ]);
@@ -94,9 +105,35 @@ describe("incoming.documents", () => {
     ]);
     expect(entries.UTImportedTypeDeclarations).toMatchObject([{ UTTypeIdentifier: "com.acme.board.kml" }]);
     expect(entries.LSSupportsOpeningDocumentsInPlace).toBe(false);
+    expect(entries.UTImportedTypeDeclarations).toHaveLength(1);
     const mac = appleDocuments(documentTypes([pdf]), "com.acme.board", "macos");
     expect(Object.keys(mac)).toEqual(["CFBundleDocumentTypes"]);
     expect(appleDocuments([], "com.acme.board", "ios")).toEqual({});
+  });
+
+  test("Apple: another app's type keeps that app's identifier, and an ending of its own joins a known type", () => {
+    const entries = appleDocuments(
+      documentTypes([
+        { ...kml, uti: "com.google.earth.kml" },
+        { name: "Log", mime: "text/plain", extensions: ["txt", "trace"] },
+        { name: "Script", mime: "text/x-shellscript", extensions: ["sh"], uti: "public.shell-script" },
+      ]),
+      "com.acme.board",
+      "macos",
+    );
+    expect(entries.CFBundleDocumentTypes).toMatchObject([
+      { LSItemContentTypes: ["com.google.earth.kml"] },
+      { LSItemContentTypes: ["public.plain-text", "com.acme.board.trace"] },
+      { LSItemContentTypes: ["public.shell-script"] },
+    ]);
+    expect(entries.UTImportedTypeDeclarations).toMatchObject([
+      { UTTypeIdentifier: "com.google.earth.kml" },
+      {
+        UTTypeIdentifier: "com.acme.board.trace",
+        UTTypeConformsTo: ["public.plain-text"],
+        UTTypeTagSpecification: { "public.filename-extension": ["trace"] },
+      },
+    ]);
   });
 
   const filters = (activity: string[]) =>

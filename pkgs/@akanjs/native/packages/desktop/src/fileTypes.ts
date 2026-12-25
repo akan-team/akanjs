@@ -8,7 +8,7 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MIME } from "../../core/src/contract.ts";
-import { type FileType, isUsual } from "../../core/src/fileTypes.ts";
+import { type FileType, unusualExtensions } from "../../core/src/fileTypes.ts";
 
 const isFile = (path: string) => existsSync(path) && statSync(path).isFile();
 
@@ -42,7 +42,9 @@ export function entryMimeTypes(schemes: readonly string[], types: readonly FileT
 
 /** The shared MIME database's file on the types no system knows by itself, or null when the app has none. */
 export function mimePackage(types: readonly FileType[]): string | null {
-  const unknown = types.filter((type) => !isUsual(type) && !type.mime.endsWith("/*"));
+  const unknown = types
+    .map((type) => ({ ...type, extensions: unusualExtensions(type) }))
+    .filter(({ mime, extensions }) => extensions.length && !mime.endsWith("/*"));
   if (!unknown.length) return null;
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

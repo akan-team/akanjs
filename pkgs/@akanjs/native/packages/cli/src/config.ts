@@ -502,6 +502,11 @@ export interface IncomingDocumentConfig {
   extensions?: string[];
   /** `owner`: the app makes these files, so the systems learn the type from it. Default `viewer`. */
   role?: "owner" | "viewer";
+  /**
+   * Apple's identifier of the type. Give it for a type another app defines (`com.google.earth.kml`): beside that app an
+   * iPhone and a Mac know its files by no other name. Default "<app id>.<first ending>" where Apple has none.
+   */
+  uti?: string;
 }
 
 export interface IncomingShareConfig {

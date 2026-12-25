@@ -91,6 +91,14 @@ export default page()
             }),
             marks: { phone: true, desktop: true },
           },
+          {
+            name: "uti",
+            desc: l.trans({
+              en: "Apple's identifier of a type another app defines, such as `com.google.earth.kml`.",
+              ko: "다른 앱이 정한 타입의 Apple 식별자입니다. 예: `com.google.earth.kml`.",
+            }),
+            marks: { phone: true, desktop: true },
+          },
         ],
       },
     ];

@@ -11,6 +11,8 @@ export interface FileType {
   extensions: string[];
   /** The app makes these files, so the systems learn the type from it. */
   own: boolean;
+  /** Apple's identifier, where the app names it. */
+  uti?: string;
 }
 
 const extensionOf = (name: string) => /[^/\\]\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase();
@@ -22,10 +24,10 @@ export const usualExtensions = (wanted: string): string[] =>
     .filter(([, mime]) => mime === wanted || inFamily(wanted, mime))
     .map(([extension]) => extension);
 
-/** @internal Whether a system knows the type without being told by the app. */
-export const isUsual = ({ mime, extensions, own }: FileType): boolean => {
-  const usual = usualExtensions(mime);
-  return !own && extensions.every((extension) => usual.includes(extension));
+/** @internal The endings no system connects with the type without being told by the app. */
+export const unusualExtensions = ({ mime, extensions, own }: FileType): string[] => {
+  const usual = own ? [] : usualExtensions(mime);
+  return extensions.filter((extension) => !usual.includes(extension));
 };
 
 /**
