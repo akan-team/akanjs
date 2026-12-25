@@ -720,6 +720,7 @@ export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log
     check?: boolean;
 }): Promise<LockReport>;
 
+/** @internal */
 export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
 }): Promise<null | string>;
@@ -733,6 +734,7 @@ export declare function openEnvelope(text: string, publicKeys: readonly string[]
     keyId: string;
 };
 
+/** @internal */
 export declare function outsideLibraries(dir: string): string[];
 
 export declare function packAppUpdate(options: TaskOptions & {

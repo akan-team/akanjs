@@ -384,7 +384,7 @@ That page also reports, once, an earlier run that ended badly: a native crash, a
 
 The reporter gets a `BrowserError`, with `source: "client"`, whose `data` holds:
 
-- kind: `uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection`, or `crash` for a native app's earlier run.
+- kind: React's `uncaught`, `caught` and `recoverable`, `window.onerror`'s `error`, `rejection`, or a native app's last `crash`.
 
 - name, message, stack: What the browser's `Error` held, cleaned as below and cut to 100, 1,000 and 4,000 characters.
 

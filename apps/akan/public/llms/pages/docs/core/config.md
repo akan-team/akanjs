@@ -383,7 +383,7 @@ const config: AppConfig = {
 
 - permissions (camera | contacts | location | push | speech, default []): Native permission hints; each activates the matching plugin's native configuration.
 
-- plugins (string[], default []): Runtime plugins beyond the ones the permissions bring: a builtin id (iap), a folder, or the id of a lib's plugin with an outside library.
+- plugins (string[], default []): Plugins beyond the ones permissions bring: a builtin id (iap), a folder, or a lib's plugin that has an outside library.
 
 - values (Record<string, string>, default {}): Texts for the placeholders in your plugins and their libraries, such as a vendor's key.
 
