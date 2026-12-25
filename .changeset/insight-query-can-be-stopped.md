@@ -2,9 +2,9 @@
 "akanjs": patch
 ---
 
-An insight query on SQLite runs in a small process of its own, and is stopped at `timeoutMs`. Before, it ran on the
-thread that answers every request, so a heavy one held all of them, one without an end held them until the server was
-killed, and the time limit could not fire.
+An `InsightQuery`, the SQL you write yourself, runs in a small process of its own on SQLite, and is stopped at
+`timeoutMs`. Before, it ran on the thread that answers every request, so a heavy one held all of them, one without an
+end held them until the server was killed, and the time limit could not fire.
 
 - A query past its limit now ends in `insightTimeout` (504) at that limit, where it used to answer late.
 - What SQLite refuses about the statement is an `invalidInsightQuery` (400) that says why, where it was a plain 500.

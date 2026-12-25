@@ -40,7 +40,8 @@ export const executeCommandStream = (
               logger?.warn(`Failed to kill the process group of a timed-out command: ${String(error)}`);
           }
           const late = new Error(`Command timed out after ${timeoutMs}ms: ${programOf(command)}`);
-          reject(Object.assign(late, { stdout, stderr }));
+          const printed = capture ? { stdout: capture.stdout.text, stderr: capture.stderr.text } : { stdout, stderr };
+          reject(Object.assign(late, printed));
         }, timeoutMs)
       : null;
 

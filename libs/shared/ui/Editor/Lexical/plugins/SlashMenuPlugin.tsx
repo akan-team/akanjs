@@ -109,10 +109,13 @@ export const SlashMenuList = ({ options, selectedIndex, onSelect, onHighlight }:
     .filter((section) => section.items.length > 0);
 
   return (
-    <TypeaheadPopover className="w-64">
+    <TypeaheadPopover className="w-72">
       {grouped.map((section) => (
         <div key={section.group}>
-          <div className="px-2 py-1 text-xs font-medium tracking-wide text-foreground/40 uppercase">
+          <div
+            data-editor-menu-group=""
+            className="px-2 py-1 text-xs font-medium tracking-wide text-foreground/40 uppercase"
+          >
             {l(groupLabels[section.group])}
           </div>
           {section.items.map(({ option, index }) => (
@@ -120,7 +123,9 @@ export const SlashMenuList = ({ options, selectedIndex, onSelect, onHighlight }:
               key={option.key}
               type="button"
               ref={(el) => option.setRefElement(el)}
-              className={`flex w-full flex-col items-start rounded px-2 py-1.5 text-left transition-colors ${
+              data-editor-menu-row=""
+              data-active={index === selectedIndex ? "" : undefined}
+              className={`flex w-full items-center gap-2.5 rounded px-2 py-1.5 text-left transition-colors ${
                 index === selectedIndex ? "bg-muted" : "hover:bg-muted/60"
               }`}
               // Keep editor selection intact while clicking the menu.
@@ -128,8 +133,22 @@ export const SlashMenuList = ({ options, selectedIndex, onSelect, onHighlight }:
               onMouseEnter={() => onHighlight(index)}
               onClick={() => onSelect(option)}
             >
-              <span className="text-sm font-medium">{option.label}</span>
-              <span className="text-xs text-foreground/50">{option.description}</span>
+              {option.glyph ? (
+                <span
+                  data-editor-menu-icon=""
+                  className="grid size-8 shrink-0 place-items-center rounded-md border border-foreground/10 bg-background text-base text-foreground/70"
+                >
+                  {option.glyph}
+                </span>
+              ) : null}
+              <span data-editor-menu-text="" className="flex min-w-0 flex-col items-start">
+                <span data-editor-menu-label="" className="text-sm font-medium">
+                  {option.label}
+                </span>
+                <span data-editor-menu-desc="" className="text-xs text-foreground/50">
+                  {option.description}
+                </span>
+              </span>
             </button>
           ))}
         </div>

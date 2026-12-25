@@ -74,7 +74,7 @@ export class QueryWriter {
     const race = raws.length ? null : this.#scope.raceOf(query, { ...options, limit: 1 });
     const newest = (await this.#members.list(query, { withRemoved: options.withRemoved, limit: 1 })) ??
       (await race?.settle(this.#referee)) ?? {
-        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#store.compiler.orderBy()} LIMIT 1`,
+        tail: `FROM ${quoteIdent(this.#store.table)} WHERE ${where} ORDER BY ${this.#scope.newestOrder(query, options)} LIMIT 1`,
         args: whereParams,
       };
     const subquery = `SELECT ${quoteIdent("id")} ${newest.tail}`;

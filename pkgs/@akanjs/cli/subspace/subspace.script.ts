@@ -21,10 +21,10 @@ export class SubspaceScript extends script("subspace", [SubspaceRunner]) {
   async push(
     workspace: Workspace,
     names: string[],
-    { verify, overwrite, format }: { verify?: boolean; overwrite?: string | null; format?: "text" | "json" },
+    { verify, replace, format }: { verify?: boolean; replace?: string | null; format?: "text" | "json" },
   ) {
     const spinner = workspace.spinning("Pushing to subspaces...");
-    const results = await this.subspaceRunner.push(workspace, names, { verify, overwrite });
+    const results = await this.subspaceRunner.push(workspace, names, { verify, replace });
     const pushed = results.filter((result) => result.outcome === "pushed").length;
     spinner.succeed(`Pushed ${pushed} of ${results.length} subspace(s)`);
     Logger.rawLog(format === "json" ? JSON.stringify(results, null, 2) : SubspaceReport.pushResults(results));

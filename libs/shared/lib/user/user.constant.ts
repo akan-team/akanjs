@@ -45,6 +45,7 @@ export class UserObject extends via(UserInput, (field) => ({
   agreePolicies: field.secret([String]),
   discord: field.secret<{ nickname?: string; user?: { username: string } }>(Any, { default: {} }),
   accountId: field.secret(String).optional(),
+  foldedAccountId: field.secret(String).optional(), // `foldAccountId` of accountId, one per mailbox; older rows lack it
   password: field.secret(String).optional(),
   phone: field.secret(String).optional(),
   notiInfo: field.secret(NotiInfo, { default: () => new NotiInfo() }),
