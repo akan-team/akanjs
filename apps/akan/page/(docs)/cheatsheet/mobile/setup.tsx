@@ -948,8 +948,8 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated by
-            its package, so <code>updates.check()</code> finds nothing there and{" "}
+            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated
+            by its package, so <code>updates.check()</code> finds nothing there and{" "}
             <code>updates.isSupported("download")</code> is false, as it is for <code>apply</code> and{" "}
             <code>setChannel</code>.
           </>
