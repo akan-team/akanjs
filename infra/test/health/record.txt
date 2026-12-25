@@ -469,7 +469,6 @@ pkgs/akanjs/constant/mask.ts
 pkgs/akanjs/constant/purify.ts
   casts 6
 pkgs/akanjs/constant/refNameClaims.ts
-  casts 1
 pkgs/akanjs/constant/refNameClashes.ts
   casts 1 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/requestValue.ts
@@ -479,7 +478,6 @@ pkgs/akanjs/constant/serialize.ts
 pkgs/akanjs/constant/textFieldChecks.ts
   casts 2 -- came with rc.13, held when the record came in
 pkgs/akanjs/constant/textFieldPaths.ts
-  casts 2
 pkgs/akanjs/constant/via.ts
   casts 3 -- came with rc.13, held when the record came in
 pkgs/akanjs/dictionary/dictInfo.ts
