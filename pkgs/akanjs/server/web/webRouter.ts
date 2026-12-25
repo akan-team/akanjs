@@ -143,7 +143,11 @@ export class WebRouter {
         devShell: this.#dev?.csrShell ?? null,
         builderRpc: () => this.#builderRpc,
       });
-      htmlCache = new HtmlResultCache({ prodMode: this.#prodMode, devRegistry: this.#dev !== null });
+      htmlCache = new HtmlResultCache({
+        prodMode: this.#prodMode,
+        devRegistry: this.#dev !== null,
+        site: () => ({ locales: artifact.i18n.locales, basePaths: artifact.basePaths }),
+      });
       this.#htmlCache = htmlCache;
       this.#rscRoute = new WebRscRoute(this.#context, { rsc, importMapKey });
       this.#document = new WebDocumentRoute(this.#context, {

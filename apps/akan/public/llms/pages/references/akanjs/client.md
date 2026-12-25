@@ -462,6 +462,8 @@ export default layout()
 
 - prefetch (boolean, default true): `false` answers a Link's prefetch of the page without rendering it; the click renders it. On a layout, it covers every page below.
 
+- pageCache ({ ttl?, tags? }): Seconds the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.
+
 - canonicalQuery (boolean, default true): `false` keys the page in the RSC and HTML result caches on its query exactly as requested, instead of sorted and without the `AKAN_ROUTE_CACHE_TRACKING_PARAMS`. On a layout, it covers every page below.
 
 - rscPatchHeadSafe (boolean, default false): `true` renders the page alone, keeping the layouts above it as drawn, on a move from a sibling page or another param or query of itself. Its `.head()` must be plain `title`, `meta` and `link` tags, and the layouts above must draw on the server only from args they declare with `.param()` or `.search()`. Otherwise it is fetched whole.
