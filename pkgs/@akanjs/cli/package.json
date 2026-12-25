@@ -50,7 +50,7 @@
   },
   "peerDependencies": {
     "@akanjs/code": "^4.0.0",
-    "ssh2": "^1.17.0"
+    "ssh2": "^1.17.0 || ^2.0.0"
   },
   "peerDependenciesMeta": {
     "@akanjs/code": {
