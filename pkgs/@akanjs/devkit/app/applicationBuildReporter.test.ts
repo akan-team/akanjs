@@ -143,3 +143,29 @@ describe("ApplicationBuildReporter.create", () => {
     ]);
   });
 });
+
+describe("ApplicationBuildReporter.formatError", () => {
+  test("an error in a generated file whose module a checkout took away says which sync to run, and no other error does", async () => {
+    const root = await tempRoot();
+    const libDir = path.join(root, "apps/shop/lib");
+    const dict = path.join(libDir, "dict.ts");
+    const messages = [
+      `Cannot find module './book/book.dictionary' imported from ${dict}`,
+      'Bundle failed\n  Could not resolve: "./book/book.store" (apps/shop/lib/st.ts:7:27)',
+      "Bundle failed\n  The macro failed: MacroLoadError (apps/shop/lib/usePage.ts:9:97)",
+    ];
+    const formatted = () => messages.map((message) => ApplicationBuildReporter.formatError(new Error(message), root));
+    await mkdir(path.join(libDir, "note"), { recursive: true });
+    await writeFile(path.join(libDir, "note/note.dictionary.ts"), "export const dictionary = {};\n");
+    await writeFile(dict, 'export * as note from "./note/note.dictionary";\n');
+    expect(formatted()).toEqual(messages);
+
+    await writeFile(
+      dict,
+      'export * as book from "./book/book.dictionary";\nexport * as note from "./note/note.dictionary";\n',
+    );
+    const hint =
+      "apps/shop/lib/dict.ts is generated and still names ./book/book.dictionary, which is gone: run `akan sync shop`.";
+    expect(formatted()).toEqual(messages.map((message) => `${message}\n${hint}`));
+  });
+});

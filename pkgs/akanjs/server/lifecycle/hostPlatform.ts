@@ -10,10 +10,6 @@ export const system32Path = (...parts: string[]): string =>
 export const tarCommand = (platform: NodeJS.Platform = process.platform): string =>
   platform === "win32" ? system32Path("tar.exe") : "tar";
 
-//? `git archive` writes a UTF-8 name with no header that says so, and Windows' tar reads such a name in the OEM code page.
-export const gitTarOptions = (platform: NodeJS.Platform = process.platform): string[] =>
-  platform === "win32" ? ["--options", "hdrcharset=UTF-8"] : [];
-
 export const treeKillCommand = (pid: number): string[] => [
   system32Path("taskkill.exe"),
   "/PID",

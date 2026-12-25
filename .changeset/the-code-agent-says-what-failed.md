@@ -21,5 +21,9 @@
   good. The copies made before this version go after 14 days without use. An undo no longer changes a file's line endings.
 - **`/undo`, `/redo` and `/rewind`** list the files they changed. An undo takes back every change since your prompt, your
   own edits too. The agent's first tool call waits for the checkpoint, which no longer holds edits it already made.
+- **An undo deletes only what is new since the checkpoint.** It also deleted files the checkpoint had left out: one
+  over 2 MB that got smaller, an ignored `.env` once its line in `.gitignore` was gone, and every new file listed beside
+  one that could not be read. These now stay, and the undo names those that changed. It also names a file it could not
+  write, which it called restored. Files git ignores are in no checkpoint, so a change to one is not taken back or named.
 - **Editor:** after a module folder is deleted or renamed, go to definition and the names derived from it follow without
   "Akan: Reindex", in the VS Code extension and in the language server.

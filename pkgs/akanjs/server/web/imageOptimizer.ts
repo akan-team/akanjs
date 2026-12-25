@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import path from "node:path";
 import { Logger, StoredFileUrl, TrustedProxy } from "akanjs/common";
+import { imageTypeOf } from "../../common/imageTypeOf";
 import { timerMs } from "../../common/timerMs";
 import { assetHeaders } from "../assetHeaders";
 import { matchesIfNoneMatch } from "../contentEncoding";
@@ -21,7 +22,6 @@ import { isAnimatedImage } from "./animatedImage";
 import { FileMemo } from "./fileMemo";
 import { ImageDiskCache } from "./imageDiskCache";
 import { ImageOptimizerError } from "./imageOptimizerError";
-import { imageTypeOf } from "./imageTypeOf";
 import { StoredFiles } from "./storedFiles";
 
 export interface ImageOptimizerOptions {

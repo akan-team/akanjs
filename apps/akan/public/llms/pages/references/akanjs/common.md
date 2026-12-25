@@ -221,7 +221,7 @@ Result
 
 **A dash can be deleted.** A number left with one dash, as `010-12345678`, comes back unchanged, so a person can delete past it.
 
-**Seoul's `02` numbers keep the dashes they are typed with.** Without any, `formatPhone("0212345678")` gives `021-234-5678`.
+**Seoul's `02` and the relay numbers of `050x` are the exception.** They split after the area code: `formatPhone("0212345678")` gives `02-1234-5678`, and `0507` numbers end as `0507-1234-5678`.
 
 In a form, bind `Field.Phone`. It formats while the user types and shows an error for an invalid number:
 
@@ -343,7 +343,7 @@ await api.post(
 
 **Response.** A JSON content type is parsed, and anything else resolves as text. `204` and an empty body resolve `undefined`.
 
-**Failure.** A non-2xx status rejects with a `RestRequestError`. Its `data.status` and `data.body` are what the service answered, and its own `statusCode` is 502: an endpoint that lets it pass never tells a visitor 401 for a key of yours. In an adapter, catch it, `logger.error` it and return `null`.
+**Failure.** A non-2xx status rejects with a `RestRequestError`: `statusCode` is what the service answered, `message` its body, and `data` has both with the `method` and `host`. An endpoint that lets it pass answers 502, never the 401 for a key of yours, and the log names method, host and status. In an adapter, catch it, `logger.error` it and return `null`.
 
 **Four verbs only.** There is no `patch`. `options` also takes other `fetch` settings such as `credentials`, `cache` or `signal`, which ends the request beside `timeout`.
 

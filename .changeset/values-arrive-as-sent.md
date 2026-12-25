@@ -20,12 +20,13 @@ What a page or a server sends arrives as it was sent, and a call that failed is 
   502 to its own caller. It answered the 200 it had got, and the page took the error for the record. In code that catches
   `base.error.unexpectedResponse`, `error.statusCode` is 502 where it was the odd answer's 2xx or 3xx; that one is in
   `error.data.status`, as before. Any other error thrown with a status outside 400 to 599 answers 500.
-- **`RestClient`: an outside service that refuses the app** is this server's 502 and reaches `setErrorReporter`. Its own 401
-  told a signed-in visitor that the session was over, and its 404 that the page was gone. Three things to change where you
-  catch it: `error.statusCode === 404` becomes `error.data?.status === 404`; the body, which was `error.message`, is
-  `error.data?.body`; and an endpoint that should go on answering the outside status throws an `Err` of its own with it.
-  The message is now `GET api.example.com/v1/users answered 404: <200 characters of the body>`. Every JSON type is parsed
-  (`application/vnd.api+json` came as text), and an empty JSON body is `undefined`.
+- **`RestClient`: an outside service that refuses the app**, when nothing caught it, is this server's 502 and reaches
+  `setErrorReporter`. Its own 401 told a signed-in visitor that the session was over, and its 404 that the page was gone.
+  What your code catches is the same: `error.statusCode` is the outside status and `error.message` the body. `error.data`
+  is new and holds both, with the `method` and the `host`. An endpoint that should go on answering the outside status
+  throws an `Err` of its own with it. The log line and the report name the method, the host and the status, as in
+  `GET api.example.com answered 404`; where the body is wanted there too, catch the error and log its `message`. Every JSON
+  type is parsed (`application/vnd.api+json` came as text), and an empty JSON body is `undefined`.
 - **A mutation of a visitor with no session is sent once**, whatever `retry` says: a server keeps no `Idempotency-Key` for a
   caller it cannot name, so a second try could run the handler twice. A server that calls another one gives its clone a
   `jwt`, or the call a `token`, to have its mutations retried. A key of more than 256 characters answers 400; it was

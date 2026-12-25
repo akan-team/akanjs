@@ -114,6 +114,17 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
     });
 
+    test("a filter below a list, an id or a single value is refused by its path", async () => {
+      const refusals = {
+        "tags.x": '"tags.x" goes through the list "tags"',
+        "user.x": 'Cannot upsert by a filter on "user.x": "user" holds',
+        "place.city.x": 'Cannot upsert by a filter on "place.city.x": "place.city" holds',
+      };
+      for (const [path, refusal] of Object.entries(refusals))
+        await expect(upsert({ day, [path]: "a" })).rejects.toThrow(refusal);
+      expect(await rows()).toEqual([]);
+    });
+
     test("the update is applied over the filter, and the filter is left as it was given", async () => {
       const place = { ...seoul };
       const labels = new Map([["x", 1]]);

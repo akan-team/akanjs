@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
 import { mkdir, readdir, utimes } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resetEnvCache } from "akanjs/base";
@@ -188,6 +189,45 @@ describe("BlobStorage keeps a key whole", () => {
       "success /api/localFile/getBlob/memo/a.txt",
     ]);
     expect(await stored()).toBe("better");
+  });
+
+  test("the file a key holds stays when an upload from disk or a copy breaks off", async () => {
+    const { storage, root, privateRoot } = openStorage();
+    await Bun.write(`${root}/next.txt`, "better");
+    for (const kept of [`${root}/memo/a.txt`, `${root}/memo/a.txt.meta`, `${privateRoot}/memo/a.txt`])
+      await Bun.write(kept, "good");
+    const localPath = `${root}/next.txt`;
+    const uploads = {
+      public: () => storage.uploadDataFromLocal({ path: "memo/a.txt", localPath, meta: { by: "me" } }),
+      private: () => storage.uploadDataFromLocal({ path: "memo/a.txt", localPath, access: "private" }),
+      copy: () => storage.copyData({ bucket: "", copyPath: "next.txt", pastePath: "memo/a.txt", filename: "" }),
+    };
+    const real = { ...fs };
+    const write = Bun.write;
+    const breakOff = async (path: string) => {
+      await write(path, "cut");
+      throw new Error("the disk is full");
+    };
+    const diskFull = spyOn(Bun, "write").mockImplementation(breakOff as never);
+    mock.module("node:fs/promises", () => ({ ...real, copyFile: (_: string, path: string) => breakOff(path) }));
+    try {
+      for (const store of Object.values(uploads)) await expect(store()).rejects.toThrow("the disk is full");
+    } finally {
+      diskFull.mockRestore();
+      mock.module("node:fs/promises", () => real);
+    }
+    const stored = async () =>
+      await Promise.all([root, privateRoot].map(async (dir) => await Bun.file(`${dir}/memo/a.txt`).text()));
+    expect(await stored()).toEqual(["good", "good"]);
+    expect([await readdir(`${root}/.uploading`), await readdir(`${privateRoot}/.uploading`)]).toEqual([[], []]);
+
+    expect(await uploads.private()).toBe("/api/localFile/getBlob/memo/a.txt");
+    expect(await stored()).toEqual(["good", "better"]);
+    expect(await uploads.copy()).toBe("memo/a.txt");
+    expect(await stored()).toEqual(["better", "better"]);
+    expect(await Bun.file(`${root}/memo/a.txt.meta`).text()).toBe("good");
+    expect(await uploads.public()).toBe("/api/localFile/getBlob/memo/a.txt");
+    expect(await Bun.file(`${root}/memo/a.txt.meta`).json()).toEqual({ by: "me" });
   });
 
   test("bytes on their way are in no listing, and a private file's stay under the private root", async () => {
