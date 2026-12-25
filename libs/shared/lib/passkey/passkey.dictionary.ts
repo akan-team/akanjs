@@ -63,6 +63,18 @@ export const dictionary = modelDictionary(["en", "ko"])
         ticket: t(["Ticket", "티켓"]).desc(["The ticket of the start", "시작할 때 받은 티켓"]),
         answer: t(["Answer", "응답"]).desc(["What the browser answered", "브라우저의 응답"]),
       })),
+    removePasskeyOfSelf: fn(["Remove My Passkey", "내 패스키 삭제"])
+      .desc([
+        "Removes a passkey of the member, or answers the proof still missing",
+        "회원의 패스키를 삭제하거나 먼저 필요한 확인을 돌려줍니다",
+      ])
+      .arg((t) => ({
+        passkeyId: t(["Passkey ID", "패스키 ID"]).desc(["The passkey to remove", "삭제할 패스키"]),
+        password: t(["Password", "비밀번호"]).desc([
+          "The account's password, when the sign-in is not recent",
+          "로그인한 지 오래됐을 때 필요한 계정 비밀번호",
+        ]),
+      })),
     startPasskeySignin: fn(["Start Passkey Sign-in", "패스키 로그인 시작"])
       .desc([
         "Answers the options a sign-in needs, or nothing where passkeys are off",
@@ -85,8 +97,12 @@ export const dictionary = modelDictionary(["en", "ko"])
     ],
     alreadyAdded: ["This passkey was added before", "이미 추가한 적이 있는 패스키입니다."],
     notOwnSession: [
-      "Only the member can add a passkey. Please sign in again",
-      "패스키는 본인만 추가할 수 있어 다시 로그인해야 합니다.",
+      "Only the member can add or remove a passkey. Please sign in again",
+      "패스키는 본인만 추가하고 삭제할 수 있어 다시 로그인해야 합니다.",
+    ],
+    rpIdNotDomain: [
+      "`security.passkey.rpId` is a domain alone, such as example.com, without https://, a port or a path: {rpId}",
+      "`security.passkey.rpId`에는 https://, 포트, 경로 없이 example.com 같은 도메인만 적어야 합니다: {rpId}.",
     ],
     noOtherWayIn: [
       "Add an email or a phone number first, so a lost passkey does not lock you out",
@@ -111,8 +127,8 @@ export const dictionary = modelDictionary(["en", "ko"])
       "로그인한 지 오래됐습니다. 계속하려면 비밀번호를 입력해주세요.",
     ],
     askSignin: [
-      "You signed in a while ago. Sign out and in again, then add the passkey.",
-      "로그인한 지 오래됐습니다. 로그아웃했다가 다시 로그인한 뒤 패스키를 추가해주세요.",
+      "You signed in a while ago. Sign out and in again, then come back here.",
+      "로그인한 지 오래됐습니다. 로그아웃했다가 다시 로그인한 뒤 다시 시도해주세요.",
     ],
     continue: ["Continue", "계속"],
     rename: ["Rename", "이름 변경"],
@@ -125,6 +141,11 @@ export const dictionary = modelDictionary(["en", "ko"])
     removeDesc: [
       "It will no longer sign in here. Delete it on the device too, or the device keeps offering it.",
       "삭제하면 이 패스키로 로그인할 수 없습니다. 기기에서도 삭제해야 로그인할 때 목록에 나오지 않습니다.",
+    ],
+    removeSuccess: ["The passkey was removed", "패스키를 삭제했습니다"],
+    removedByMove: [
+      "If the account already has one, replacing it removes this member's passkeys ({num}): whoever used the account before could still sign in with them.",
+      "이미 등록된 값을 바꾸면 이 회원의 패스키 {num}개가 삭제됩니다. 그대로 두면 이전에 계정을 쓰던 사람이 계속 로그인할 수 있기 때문입니다.",
     ],
     empty: ["No passkeys yet", "아직 패스키가 없습니다"],
   });

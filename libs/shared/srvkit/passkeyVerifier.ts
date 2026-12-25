@@ -1,7 +1,10 @@
+import { passkeyPromptMinutes } from "@libs/shared/common";
 import type { PasskeyOptions } from "@libs/util/lib/option";
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simplewebauthn/server";
 import { getEnv } from "akanjs/base";
 import { AppHosts, Logger } from "akanjs/common";
+
+import { Err } from "../lib/dict";
 
 type PasskeyLibrary = typeof import("@simplewebauthn/server");
 
@@ -39,8 +42,10 @@ export interface PasskeyExpectation {
 }
 
 export class PasskeyVerifier {
-  static readonly attemptMinutes = 10;
-  static readonly #timeout = PasskeyVerifier.attemptMinutes * 60_000;
+  static readonly attemptMinutes = 2 * passkeyPromptMinutes;
+  static readonly #timeout = passkeyPromptMinutes * 60_000;
+  //? A browser refuses an address, a port, an IP or a pattern here, and only once somebody presses the button.
+  static readonly #domain = /^(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)*[a-z](?:[a-z\d-]*[a-z\d])?$/;
   //? ES256, EdDSA, RS256: named here, since the library's own list follows the runtime and a replica may run another one.
   static readonly #algorithms = [-7, -8, -257];
   static readonly #logger = new Logger("Passkey");
@@ -48,7 +53,9 @@ export class PasskeyVerifier {
   static #library: Promise<PasskeyLibrary> | null = null;
 
   static configure(options?: PasskeyOptions | null) {
-    PasskeyVerifier.#options = options?.rpId ? options : null;
+    const rpId = options?.rpId;
+    if (rpId && !PasskeyVerifier.#domain.test(rpId)) throw new Err("passkey.error.rpIdNotDomain", { rpId });
+    PasskeyVerifier.#options = rpId ? options : null;
   }
 
   static get isOn() {

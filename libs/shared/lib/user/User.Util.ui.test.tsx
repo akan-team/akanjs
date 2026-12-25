@@ -40,8 +40,11 @@ const editors = [
 
 const userId = "0123456789abcdef01234567";
 
-const open = async (node: (typeof editors)[number]["show"], action = "", answer: unknown = true) => {
-  const screen = await mount(node, { state: { user: { id: userId } }, answers: { [action]: answer } });
+const open = async (node: (typeof editors)[number]["show"], action = "", answer: unknown = true, passkeyNum = 0) => {
+  const screen = await mount(node, {
+    state: { user: { id: userId } },
+    answers: { passkeyInsightInUser: { count: passkeyNum }, [action]: answer },
+  });
   const field = () => screen.byRole("textbox");
   //? The three buttons are icons with no name: edit alone, then save beside cancel.
   const buttons = () => screen.allByRole("button", "");
@@ -115,4 +118,31 @@ test("an account with no phone number yet opens an empty field, which cannot be 
   await edit();
   expect(field()).toHaveProperty("value", "");
   expect(buttons()[0]).toHaveProperty("disabled", true);
+});
+
+describe("the console before it moves an account", () => {
+  const note = /replacing it removes this member's passkeys \(\d+\)/;
+  //? Both fields are secret, so a console is never given what the account has and shows neither.
+  const consoles = {
+    address: <User.SetAccountIdByAdmin accountId={null} />,
+    number: <User.SetPhoneByAdmin phone={null} />,
+  };
+
+  for (const [moved, show] of Object.entries(consoles))
+    test(`says that the member's passkeys go with another ${moved}, once it is edited`, async () => {
+      const { screen, edit, cancel } = await open(show, "", true, 2);
+      expect(() => screen.byText(note)).toThrow("No element");
+      await edit();
+      expect(screen.byText(note).textContent).toContain("(2)");
+      expect(screen.calls("passkeyInsightInUser")[0]).toContain(userId);
+      await cancel();
+      expect(() => screen.byText(note)).toThrow("No element");
+    });
+
+  test("says nothing of passkeys a member does not have", async () => {
+    const { screen, edit } = await open(consoles.address);
+    await edit();
+    expect(screen.calls("passkeyInsightInUser")).toHaveLength(1);
+    expect(() => screen.byText(note)).toThrow("No element");
+  });
 });
