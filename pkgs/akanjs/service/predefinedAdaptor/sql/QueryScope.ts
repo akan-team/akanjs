@@ -146,7 +146,9 @@ export class QueryScope {
     const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
     if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
     const keys = QueryScope.#keysOf(options.sort);
-    const routes = this.#listRoutes?.of(query, keys);
+    const routes =
+      this.#listRoutes?.of(query, keys) ??
+      (this.#dialect.name === "postgres" ? this.#listRoutes?.unserved(query, keys) : null);
     if (!routes) return null;
     const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
