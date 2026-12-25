@@ -81,7 +81,7 @@ export class OpsCommand {
     const manifestPath = positionals[0];
     if (!manifestPath)
       throw new OpsCommandError("manifestRequired", `a manifest path is required\n${OpsCommand.usage}`);
-    if (!values.db && !SqliteFiles.holdTheData())
+    if (!values.db && SqliteFiles.modeOfData() === "cluster")
       throw new OpsCommandError(
         "unsupportedDatabaseMode",
         `a snapshot is a SQLite database, and this app keeps its data in Postgres ("cluster"), which a restore does not reach: use the tools of your Postgres, or name a file with --db`,
