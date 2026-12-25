@@ -3,6 +3,7 @@ import { Any } from "akanjs/base";
 import { RestClient } from "akanjs/common";
 import { AkanOption } from "akanjs/server";
 import { Public } from "akanjs/signal";
+import { ErrorReporting } from "./errorReporting";
 import { wireServerOf } from "./wireServer.fixture";
 
 const outside = Bun.serve({
@@ -33,6 +34,7 @@ test("an outside service that refuses the app is this server's 502, and is repor
       statusCode: 502,
       code: "requestFailed",
     });
+    await ErrorReporting.flush();
     expect(reported).toHaveLength(1);
     expect(reported[0]).toMatchObject({
       message: `GET ${outside.url.host}/${status} answered ${status}: their own words`,
