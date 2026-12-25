@@ -1,4 +1,3 @@
-import path from "node:path";
 import { Logger } from "akanjs/common";
 import { type DatabaseAdaptor, DatabaseAdaptorRole } from "akanjs/service";
 import type { AkanServer } from "../akanServer";
@@ -19,6 +18,9 @@ import { type MigrationEntry, MigrationRunner } from "./migrationRunner";
 export class Migrations {
   static readonly #actor = "desktop";
   static readonly #logger = new Logger("Migrations");
+  static get #dataDir() {
+    return process.env.AKAN_WORKSPACE_ROOT ?? process.cwd();
+  }
   readonly entries: MigrationEntry[];
 
   constructor(entries: MigrationEntry[]) {
@@ -57,10 +59,20 @@ export class Migrations {
   async beforeServing(server: AkanServer) {
     const from = SelfExec.carried ? process.env.AKAN_MIGRATE_AT_START?.trim() : undefined;
     if (!from) return;
+    const { ServerTurn } = await import("./serverTurn");
+    const endTurn = await ServerTurn.take(Migrations.#dataDir);
+    try {
+      await this.#migrateAlone(server, from === "all" ? null : from);
+    } finally {
+      endTurn();
+    }
+  }
+
+  async #migrateAlone(server: AkanServer, from: string | null) {
     const { pending, copy } = await Migrations.#within(
       server,
       async () => await server.openDatabase(),
-      async () => await this.#prepare(server, from === "all" ? null : from),
+      async () => await this.#prepare(server, from),
     );
     if (!pending.length) return;
     await Migrations.#within(
@@ -84,11 +96,7 @@ export class Migrations {
     const { filePath } = (database as { config?: { filePath?: string } }).config ?? {};
     const { DatabaseCopy } = await import("./databaseCopy");
     const copy = filePath
-      ? new DatabaseCopy(
-          filePath,
-          process.env.AKAN_WORKSPACE_ROOT ?? path.dirname(filePath),
-          process.env.AKAN_SHELL_SESSION ?? crypto.randomUUID(),
-        )
+      ? new DatabaseCopy(filePath, Migrations.#dataDir, process.env.AKAN_SHELL_SESSION ?? crypto.randomUUID())
       : undefined;
     if (pending.length) await copy?.take();
     else await copy?.drop();

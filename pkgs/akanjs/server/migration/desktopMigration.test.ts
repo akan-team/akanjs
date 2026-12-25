@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { DesktopServerStatus } from "../../../@akanjs/native/packages/desktop/src/plugin.ts";
@@ -9,6 +9,7 @@ import {
   createServerStatus,
   type DesktopServer,
 } from "../../../@akanjs/native/packages/desktop/src/server.ts";
+import { takeBackDatabase } from "../../../@akanjs/native/packages/desktop/src/serverData.ts";
 import { TestFolders } from "../../test/testFolders";
 
 const FIRST = "202601010000_first";
@@ -37,6 +38,11 @@ afterEach(async () => {
   TestFolders.removeNow(home);
 });
 
+//? The shell hands its server none of its own variables, and CI measures what a child runs through these two.
+const coverage = Object.fromEntries(
+  ["BUN_OPTIONS", "CHILD_COVERAGE_DIR"].flatMap((name) => (process.env[name] ? [[name, process.env[name]]] : [])),
+);
+
 interface LaunchOptions {
   migrate?: string | null;
   cut?: string;
@@ -57,6 +63,7 @@ const launch = async (migrations: string[], { migrate = "all", cut, setup }: Lau
     manifest: {
       entry: "main.js",
       env: {
+        ...coverage,
         AKAN_PUBLIC_APP_NAME: "desktopApp",
         AKAN_PUBLIC_REPO_NAME: "akan",
         AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
@@ -111,11 +118,22 @@ const titles = (file = database) =>
 
 /** An app of an older release that has been used: `migrate` as that release had it. */
 const usedApp = async (migrations: string[], migrate: string | null = "all") => {
+  await openedApp(migrations, migrate);
+  write("one", "two");
+};
+/** The same, opened and closed without a row saved. */
+const openedApp = async (migrations: string[], migrate: string | null = "all") => {
   const app = await launch(migrations, { migrate });
   expect(app.ready).toBe(true);
   await app.stop();
-  write("one", "two");
 };
+/** What the copies of the database hold, by the end of their names. */
+const copies = () =>
+  Object.fromEntries(
+    readdirSync(path.dirname(database))
+      .filter((file) => /\.pre-[a-z-]+(\..+)?$/.test(file) && !/-(wal|shm)$/.test(file))
+      .map((file) => [file.slice(path.basename(database).length + 1), titles(path.join(path.dirname(database), file))]),
+  );
 
 describe("the server a desktop app carries migrates its own database", () => {
   test("what an update left to run is applied once, before the server answers, after a copy", async () => {
@@ -148,6 +166,48 @@ describe("the server a desktop app carries migrates its own database", () => {
     const all = await launch([FIRST, SECOND]);
     expect(all.ready).toBe(true);
     expect(titles()).toEqual(["oneb", "twob"]);
+  }, 60_000);
+
+  test("nothing is copied while nothing is left to migrate, on a new computer or a later start", async () => {
+    await openedApp([FIRST, SECOND]);
+    expect([copies(), existsSync(record)]).toEqual([{}, false]);
+    write("one");
+    const update = await launch([FIRST, SECOND, "202601030000_reports"]);
+    expect(update.ready).toBe(true);
+    expect(titles()).toEqual(["one"]);
+    expect([copies(), existsSync(record)]).toEqual([{}, false]);
+  }, 60_000);
+
+  test("{ from } on a computer without a row: a new one has nothing to migrate, an opened one is on record", async () => {
+    await openedApp([FIRST, SECOND], SECOND);
+    write("new");
+    await openedApp([FIRST, SECOND]);
+    expect(titles()).toEqual(["new"]);
+
+    rmSync(path.join(home, "data"), { recursive: true });
+    await openedApp([], null);
+    await openedApp([FIRST, SECOND], SECOND);
+    expect(copies()).toEqual({ "pre-migration": [] });
+    write("late");
+    await openedApp([FIRST, SECOND]);
+    expect(titles()).toEqual(["late"]);
+  }, 90_000);
+
+  test("a copy that cannot be made leaves the rows as they are, and the next start that can makes it", async () => {
+    await usedApp([]);
+    mkdirSync(path.join(copy, "in the way"), { recursive: true });
+    const update = await launch([FIRST]);
+    expect(update.ready).toBe(false);
+    expect(update.gaveUp).toHaveLength(1);
+    await update.stop();
+    expect(titles()).toEqual(["one", "two"]);
+    expect(existsSync(record)).toBe(false);
+
+    rmSync(copy, { recursive: true });
+    const next = await launch([FIRST]);
+    expect(next.ready).toBe(true);
+    expect(titles()).toEqual(["onea", "twoa"]);
+    expect(copies()).toEqual({ "pre-migration": ["one", "two"] });
   }, 60_000);
 
   test("an update that is taken back finds the rows it had, and the newer ones are kept beside them", async () => {
@@ -247,6 +307,16 @@ describe("the server a desktop app carries migrates its own database", () => {
     expect([copy, beforeFailure, record].map((file) => existsSync(file))).toEqual([false, false, false]);
   }, 90_000);
 
+  test("an older release put back by hand after a failure halfway keeps the copy it could be mended from", async () => {
+    await usedApp([]);
+    const update = await launch([FIRST, "202601030000_fails"]);
+    expect(update.ready).toBe(false);
+    await update.stop();
+    await openedApp([]);
+    expect(titles()).toEqual(["onea", "twoa"]);
+    expect(copies()).toEqual({ "pre-migration": ["one", "two"] });
+  }, 60_000);
+
   test("a server cut off in the middle goes on where it was, with the copy from before its first try", async () => {
     await usedApp([]);
     const update = await launch(["202601030000_cut"], { cut: path.join(home, "cut") });
@@ -261,5 +331,17 @@ describe("the server a desktop app carries migrates its own database", () => {
     const both = await Promise.all([launch([FIRST, SECOND]), launch([FIRST, SECOND])]);
     expect(both.map(({ ready }) => ready)).toEqual([true, true]);
     expect(titles()).toEqual(["oneab", "twoab"]);
+  }, 60_000);
+
+  test("two servers of one trial leave the copy from before either, whole", async () => {
+    await usedApp([]);
+    const setup = async (status: DesktopServerStatus) => status.resume("trial");
+    const both = await Promise.all([launch([FIRST, SECOND], { setup }), launch([FIRST, SECOND], { setup })]);
+    expect(both.map(({ ready }) => ready)).toEqual([true, true]);
+    await Promise.all(both.map(async ({ stop }) => await stop()));
+    expect(titles()).toEqual(["oneab", "twoab"]);
+    expect(copies()).toEqual({ "pre-migration": ["one", "two"] });
+    expect(await takeBackDatabase(path.join(home, "data"), "trial")).toBe(true);
+    expect(titles()).toEqual(["one", "two"]);
   }, 60_000);
 });

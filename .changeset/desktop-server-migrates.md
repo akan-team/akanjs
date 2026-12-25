@@ -16,7 +16,8 @@ version is in place, so that version never opens rows a newer one wrote. However
 it was taken back, the copy is the one from before its first start. What was saved meanwhile stays beside it as
 `<database>.pre-rollback`, until the next rollback replaces it or a later version that migrates is kept. A migration that
 fails, or whose verify finds a problem, undoes its transaction and keeps the server from starting; the copy from before the
-first failure stays beside the database as `<database>.pre-failed-migration` until a start applies them all. A new
+first failure stays beside the database as `<database>.pre-failed-migration` until a start applies them all. A server the
+last run left behind and a new one take turns, so neither copies a database the other has migrated in part. A new
 installation starts with every migration recorded as applied. An app without the setting starts, updates and rolls back as
 before.
 
