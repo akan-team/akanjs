@@ -30,4 +30,4 @@ that it says it keeps back. The one exception is a wrong type in `akan.config.ts
 - **A page file named in Korean, or with a space** (`page/소개.tsx`, `page/about us/_index.tsx`), was built and always
   answered 404. It now opens, on the server and in a CSR app, and links to it light up as active.
 
-API-compatible: only names marked `@internal` changed.
+API-compatible: `akanjs/common` gains `encodeRoutePath` and `isSameRouteSegment`; nothing that was there changes.
