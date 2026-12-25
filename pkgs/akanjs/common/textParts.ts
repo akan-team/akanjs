@@ -1,4 +1,4 @@
-/** A placeholder of a text: `{name}`, `{name, number}` or `{name, plural, one {# item} other {# items}}`. */
+/** @internal A placeholder of a text: `{name}`, `{name, number}` or `{name, plural, one {# item} other {# items}}`. */
 export interface TextPlaceholder {
   name: string;
   /** The placeholder as it was written, shown when no value is given for it. */
@@ -7,6 +7,7 @@ export interface TextPlaceholder {
   forms?: Record<string, TextPart[]>;
 }
 
+/** @internal */
 export type TextPart = string | TextPlaceholder;
 
 const head = /\{\s*([^\s{},]+)\s*,\s*(?:(number)\s*\}|plural\s*,)/y;
@@ -81,4 +82,5 @@ function partsBetween(text: string, start: number, end: number, closers?: Readon
 
 //? A small part of ICU MessageFormat, which translators' tools write. What cannot be read stays the text it is, so a
 //? brace in prose needs no quoting, and an apostrophe, which ICU quotes with, is an apostrophe.
+/** @internal */
 export const textPartsOf = (text: string): TextPart[] => partsBetween(text, 0, text.length);

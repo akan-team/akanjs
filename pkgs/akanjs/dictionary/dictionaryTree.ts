@@ -5,11 +5,13 @@ import type { DictionaryNode, RootDictionary } from "./trans";
 /** One language's texts by dotted key, as an app's `lib/__locale/<lang>.json` holds them. */
 export type LocaleTexts = Readonly<Record<string, string>>;
 
+/** @internal */
 export interface TextCount {
   written: number;
   total: number;
 }
 
+/** @internal */
 export interface LocaleCoverage {
   locale: string;
   /** What a visitor or an administrator can meet. */
@@ -27,7 +29,7 @@ interface TreeText {
   text: string;
 }
 
-//* The texts of a dictionary tree by key, and an app's own written over them.
+/** @internal The texts of a dictionary tree by key, and an app's own written over them. */
 export class DictionaryTree {
   static texts(models: Record<string, unknown>): TreeText[] {
     const texts: TreeText[] = [];
