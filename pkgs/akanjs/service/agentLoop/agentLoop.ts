@@ -89,6 +89,7 @@ export class AgentLoop {
   readonly #caller: AgentToolsCaller;
   #account: unknown = null;
   #round = 0;
+  #said = "";
   #tokens = 0;
   #toolCalls = 0;
   #tainted: boolean = false;
@@ -159,14 +160,19 @@ export class AgentLoop {
     const listed = await this.#listTools();
     await this.#pinContext();
     const compacted = yield* this.#compact(listed);
-    const { answer, tools } = yield* this.#ask(compacted ?? listed);
-    //? Security: what the model wrote after reading untrusted text is stored with the mark, which a resume reads back.
-    const mark = this.#tainted ? { tainted: true } : {};
-    const tracks = this.#toolkits.tracksListing || this.#lent.tracks(this.#messages);
-    const shown = tracks ? this.#lent.listingOf(tools, this.#messages) : {};
+    this.#said = "";
+    let asked: { answer: AgentLoopAnswer; tools: AgentTool[] } | null = null;
+    try {
+      asked = yield* this.#ask(compacted ?? listed);
+    } finally {
+      //? Also reached when the consumer stops iterating: it was shown this text, and the account paid for it.
+      if (!asked) await this.#keepSaid(compacted ?? listed);
+    }
+    const { answer, tools } = asked;
+    const marks = this.#marksOf(tools);
     if (answer.stop === "length") {
       //? Calls in an answer the provider cut off may be cut mid-argument, so only its text is kept.
-      if (answer.text) await this.#append({ role: "assistant", text: answer.text, ...shown, ...mark });
+      if (answer.text) await this.#append({ role: "assistant", text: answer.text, ...marks });
       return "length";
     }
     const message: AgentWireMessage = {
@@ -174,12 +180,30 @@ export class AgentLoop {
       ...(answer.text ? { text: answer.text } : {}),
       ...(answer.toolCalls.length ? { toolCalls: answer.toolCalls } : {}),
       ...(answer.providerContent ? { providerContent: answer.providerContent } : {}),
-      ...shown,
-      ...mark,
+      ...marks,
     };
     if (Transcript.carries(message)) await this.#append(message);
     if (!answer.toolCalls.length) return "end";
     return yield* this.#runCalls(answer.toolCalls, tools);
+  }
+
+  #marksOf(tools: AgentTool[]): Partial<AgentWireMessage> {
+    const tracks = this.#toolkits.tracksListing || this.#lent.tracks(this.#messages);
+    const shown = tracks ? this.#lent.listingOf(tools, this.#messages) : {};
+    //? Security: what the model wrote after reading untrusted text is stored with the mark, which a resume reads back.
+    return { ...shown, ...(this.#tainted ? { tainted: true } : {}) };
+  }
+
+  //? Its text alone: a call may be cut in the middle of its arguments, and thinking has no signature yet.
+  async #keepSaid(tools: AgentTool[]) {
+    if (!this.#said.trim()) return;
+    try {
+      await this.#append({ role: "assistant", text: this.#said, cut: true, ...this.#marksOf(tools) });
+    } catch (error) {
+      AgentLoop.#logger.error(
+        `agent loop could not store an answer that was cut: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   async #authorize() {
@@ -320,6 +344,7 @@ export class AgentLoop {
     let deltas = 0;
     const toText = (delta: string): AgentLoopEvent => {
       deltas += 1;
+      this.#said += delta;
       return { type: "text", delta, round };
     };
     const answer = yield* DeltaStream.of(
@@ -331,7 +356,7 @@ export class AgentLoop {
         ),
       streamed ? toText : null,
     );
-    if (streamed && !deltas && answer.text) yield { type: "text", delta: answer.text, round };
+    if (streamed && !deltas && answer.text) yield toText(answer.text);
     const usage = answer.estimate ?? answer.usage;
     if (usage) {
       this.#tokens += usage.inputTokens + usage.outputTokens;
@@ -612,7 +637,7 @@ export class AgentLoop {
 
   #idleStop(): AgentLoopStop | null {
     const last = this.#messages.at(-1);
-    return !last || (last.role === "assistant" && !last.toolCalls?.length) ? "end" : null;
+    return !last || (last.role === "assistant" && !last.toolCalls?.length && !last.cut) ? "end" : null;
   }
 
   #budgetStop(): AgentLoopStop | null {

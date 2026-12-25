@@ -149,16 +149,19 @@ export class AgentService extends serve("agent" as const, ({ plug }) => ({
     return rest;
   }
 
+  private static readonly cutNote = "[This answer was cut off here, before it was finished.]";
+
   /** Provider mappings read `text` and drop `error`, so a failed turn is folded into its text or retried blind. */
   static explained(request: LlmTurnRequest): LlmTurnRequest {
-    if (!request.messages.some((message) => message.error)) return request;
+    if (!request.messages.some((message) => message.error || message.cut)) return request;
     return { ...request, messages: request.messages.map((message) => AgentService.explainedMessage(message)) };
   }
 
   private static explainedMessage(message: AgentWireMessage): AgentWireMessage {
-    const { error, ...rest } = message;
-    if (!error) return message;
-    return { ...rest, text: [message.text, `[The turn failed: ${error}]`].filter(Boolean).join("\n\n") };
+    const { error, cut, ...rest } = message;
+    if (!error && !cut) return message;
+    const told = error ? `[The turn failed: ${error}]` : AgentService.cutNote;
+    return { ...rest, text: [message.text, told].filter(Boolean).join("\n\n") };
   }
 
   /** Mirrors the client's clip where nothing routes around it: a hand-built wire or an older client passes here too. */

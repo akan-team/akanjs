@@ -253,7 +253,8 @@ export interface AgentLoopOptions {
   signal?: AbortSignal;
   /**
    * Awaited for each message the run appends, before it acts on it; a retried run may hand one over twice. A batch's
-   * results arrive one tool message a call, as each call finishes: a run that dies mid-batch has stored those.
+   * results arrive one tool message a call, as each call finishes: a run that dies mid-batch has stored those. An
+   * answer that was stopped or broke off is handed over with what had arrived of it, marked `cut`, before the last event.
    */
   onMessage?: (message: AgentWireMessage) => PromiseOrObject<void>;
 }
