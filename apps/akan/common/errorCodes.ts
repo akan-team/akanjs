@@ -156,6 +156,7 @@ export const errorCodes: ErrorCodeData = {
         "notInMainJs",
         "plaintextRefused",
         "serverNotExported",
+        "unsupportedDatabaseMode",
       ],
       byStatus: false,
       statusCode: 500,
