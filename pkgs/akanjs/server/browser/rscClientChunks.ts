@@ -29,14 +29,11 @@ export interface ChunkNavigation {
 //? RSDW asks the global loader for a chunk without naming the response that wants it, so a navigation's `I` rows
 //? record the chunks they name; a chunk no navigation named is the document's own.
 const chunkNavigations = new Map<string, ChunkNavigation>();
-const heldChunks = new Map<string, (navigation: ChunkNavigation) => void>();
-/**
- * What the Flight client gets for a chunk whose page was given up: a load that never ends, where a failed one would empty
- * the document. It asks for a chunk once, so `onNamed` is how a later page that names it is heard of.
- */
-export const heldChunk = (chunkId: string, onNamed: (navigation: ChunkNavigation) => void): Promise<never> => {
-  heldChunks.set(chunkId, onNamed);
-  return new Promise(() => {});
+const chunkListeners = new Map<string, (navigation: ChunkNavigation) => void>();
+/** The Flight client asks for a chunk once, so this is how a later page that names it is heard of; `null` ends it. */
+export const onChunkNamed = (chunkId: string, listener: ((navigation: ChunkNavigation) => void) | null): void => {
+  if (listener) chunkListeners.set(chunkId, listener);
+  else chunkListeners.delete(chunkId);
 };
 const quotedString = /"([^"\\]*)"/g;
 const maxScriptRowBytes = 1024;
@@ -59,7 +56,7 @@ export function chunkRecorderOf(navigation: ChunkNavigation): FlightLineRowHandl
       const chunkId = (named.startsWith("$") ? scriptRows.get(named.slice(1)) : undefined) ?? named;
       if (!chunkId.endsWith(".js")) continue;
       chunkNavigations.set(chunkId, navigation);
-      heldChunks.get(chunkId)?.(navigation);
+      chunkListeners.get(chunkId)?.(navigation);
     }
     return row;
   };

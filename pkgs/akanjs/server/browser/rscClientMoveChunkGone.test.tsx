@@ -19,6 +19,7 @@ const failures: { [pathname: string]: () => Response } = {
   "/missing": () => new Response("0:null", { status: 404 }),
 };
 const loads = new Map<string, (error: Error) => void>();
+const arrivals = new Map<string, () => void>();
 const reloadedAt: string[] = [];
 const assigned: string[] = [];
 const asked: (() => void)[] = [];
@@ -44,7 +45,10 @@ beforeAll(async () => {
     TransformStream,
     __webpack_get_script_filename__: (chunkId: string) => chunkId,
     __webpack_chunk_load__: (chunkId: string) =>
-      new Promise<void>((_resolve, reject) => void loads.set(chunkId, reject)),
+      new Promise<void>((resolve, reject) => {
+        loads.set(chunkId, reject);
+        arrivals.set(chunkId, resolve);
+      }),
     __webpack_require__: Object.assign(() => ({ Host: () => "host" }), { u: () => "" }),
     __RSC_CHUNKS__: [[1, htmlOf("/writing")]],
     __RSC_CLOSED__: true,
@@ -54,7 +58,8 @@ beforeAll(async () => {
         return new Response(null, { status });
       }
       const { pathname } = new URL(new URL(String(input)).searchParams.get("url") ?? "/", origin);
-      const names = [pathname.slice(1), ...(pathname.startsWith("/gone-both") ? [`${pathname.slice(1)}-too`] : [])];
+      const name = pathname.slice(1).replace(/-of-.*$/, "");
+      const names = [name, ...(name.startsWith("gone-both") ? [`${name}-too`] : [])];
       const page = pathname.startsWith("/gone")
         ? `1:I${JSON.stringify([chunkOf(names[0]), names.flatMap((name) => [chunkOf(name), chunkOf(name)]), "Host", 1])}\n${htmlOf(["$", "$L1", null, {}])}`
         : htmlOf(pathname);
@@ -119,8 +124,8 @@ const fail = (name: string) => {
   loads.get(chunk)?.(new TypeError(`Failed to fetch dynamically imported module: ${origin}${chunk}`));
 };
 //? A browser goes back in its history a task later, and React draws by itself meanwhile.
-const asBrowser = async (run: () => Promise<void>) => {
-  const goes = spyOn(window.history, "go").mockImplementation((delta) => void setTimeout(() => go(delta), 40));
+const asBrowser = async (run: () => Promise<void>, backAfterMs = 40) => {
+  const goes = spyOn(window.history, "go").mockImplementation((delta) => void setTimeout(() => go(delta), backAfterMs));
   reactEnv.IS_REACT_ACT_ENVIRONMENT = false;
   try {
     await run();
@@ -197,6 +202,146 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
     }
   });
 
+  test("a page waited for is asked about, whether its link was pressed again, another page named its file first, or it was refreshed", async () => {
+    await move("/writing");
+    for (const [first, second, isRefresh] of [
+      ["/gone-again", "/gone-again", false],
+      ["/gone-shared-of-one", "/gone-shared-of-two", false],
+      ["/gone-refreshed", "/gone-refreshed", true],
+    ] as const) {
+      asked.splice(0);
+      await asBrowser(async () => {
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(first);
+        const file = first.slice(1).replace(/-of-.*$/, "");
+        await until(() => loads.has(chunkOf(file)) && window.location.pathname === first);
+        if (isRefresh) void globalThis.__AKAN_RSC_REFRESH__?.();
+        else void globalThis.__AKAN_RSC_NAVIGATE__?.(second);
+        await until(() => window.location.pathname === second && PendingNavigation.target()?.endsWith(second) === true);
+        await sleep(40);
+        fail(file);
+        await until(() => asked.length > 0 && window.location.pathname !== second);
+      });
+      asked[0]?.();
+      expect([asked.length, assigned.splice(0)]).toEqual([1, [`${origin}${second}`]]);
+      window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      await move("/elsewhere");
+      await move("/writing");
+    }
+  });
+
+  test("a link pressed before the one before it is through is asked about once its answer names the file", async () => {
+    for (const [first, second, file, isWhole] of [
+      ["/gone-hurried", "/gone-hurried", "gone-hurried", false],
+      ["/gone-rushed-of-one", "/gone-rushed-of-two", "gone-rushed", true],
+    ] as const) {
+      await move("/writing");
+      asked.splice(0);
+      await asBrowser(async () => {
+        let arrive = () => {};
+        const later = new Promise<void>((resolve) => void (arrive = resolve));
+        if (!isWhole) rest = later;
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(first);
+        await until(() => loads.has(chunkOf(file)));
+        if (isWhole) await until(() => window.location.pathname === first);
+        const answers = globalThis.fetch;
+        globalThis.fetch = Object.assign(async (...asking: Parameters<typeof fetch>) => {
+          if (asking[1]?.method !== "HEAD") await later;
+          return await answers(...asking);
+        }, answers);
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(second);
+        fail(file);
+        await sleep(40);
+        arrive();
+        await until(() => asked.length > 0);
+        globalThis.fetch = answers;
+        await sleep(80);
+      });
+      expect([first, shown(), asked.length]).toEqual([first, ["/writing", "/writing"], 1]);
+    }
+  });
+
+  test("a page given up for its first file leaves the page before it alone as well when its next file fails otherwise", async () => {
+    await move("/writing");
+    await asBrowser(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/gone-both-otherwise");
+      await until(() => loads.has(chunkOf("gone-both-otherwise-too")));
+      await sleep(30);
+      fail("gone-both-otherwise");
+      await until(() => asked.length > 0);
+      status = 503;
+      fail("gone-both-otherwise-too");
+      await until(() => window.location.pathname === "/writing");
+      await sleep(20);
+    }, 400);
+    status = 404;
+    expect([shown(), asked.length]).toEqual([["/writing", "/writing"], 1]);
+  });
+
+  for (const [order, other] of [
+    [["one", "two", "two"], "one"],
+    [["one", "two", "one"], "two"],
+    [["one", "two", "three", "two"], "three"],
+  ] as const)
+    test(`links whose pages share the file, pressed ${order.join(", ")}: the last one is asked about, and ${other} later`, async () => {
+      const file = `gone-turns-${order.join("")}`;
+      await move("/writing");
+      await asBrowser(async () => {
+        for (const page of order) {
+          void globalThis.__AKAN_RSC_NAVIGATE__?.(`/${file}-of-${page}`);
+          await until(() => loads.has(chunkOf(file)) && window.location.pathname.endsWith(`-of-${page}`));
+          await sleep(20);
+        }
+        fail(file);
+        await until(() => asked.length > 0 && window.location.pathname === "/writing" && !PendingNavigation.target());
+        expect([asked.length, shown()]).toEqual([1, ["/writing", "/writing"]]);
+        void globalThis.__AKAN_RSC_NAVIGATE__?.(`/${file}-of-${other}`);
+        await until(() => asked.length > 1);
+        await until(() => window.location.pathname === "/writing");
+        await sleep(20);
+      });
+      expect([asked.length, shown(), PendingNavigation.target()]).toEqual([2, ["/writing", "/writing"], null]);
+      for (const reload of asked) {
+        reload();
+        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+      }
+      expect(assigned).toEqual([order.at(-1), other].map((page) => `${origin}/${file}-of-${page}`));
+    });
+
+  test("a second link that is asked about gives back the address the first one took the place of", async () => {
+    await move("/writing");
+    await asBrowser(async () => {
+      let arrive = () => {};
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/gone-placed-of-one", { replace: true });
+      await until(() => loads.has(chunkOf("gone-placed")) && window.location.pathname === "/gone-placed-of-one");
+      rest = new Promise<void>((resolve) => void (arrive = resolve));
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/slow");
+      fail("gone-placed");
+      await sleep(40);
+      const meanwhile = [window.location.pathname, asked.length];
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/gone-placed-of-two");
+      await sleep(20);
+      arrive();
+      await until(() => asked.length > 0 && window.location.pathname === "/writing" && !PendingNavigation.target());
+      expect(meanwhile).toEqual(["/gone-placed-of-one", 0]);
+    });
+    expect([shown(), asked.length]).toEqual([["/writing", "/writing"], 1]);
+  });
+
+  test("a page whose file is only slow is drawn under its own address, though a later link failed meanwhile", async () => {
+    await move("/writing");
+    await asBrowser(async () => {
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/gone-not-but-slow");
+      await until(() => loads.has(chunkOf("gone-not-but-slow")) && window.location.pathname === "/gone-not-but-slow");
+      void globalThis.__AKAN_RSC_NAVIGATE__?.("/breaks");
+      await until(() => asked.length > 0);
+      await sleep(80);
+      arrivals.get(chunkOf("gone-not-but-slow"))?.();
+      await until(() => shown()[0] === "host");
+      await sleep(20);
+    });
+    expect([shown(), asked.length]).toEqual([["host", "/gone-not-but-slow"], 1]);
+  });
+
   test("a file that is gone after another link was pressed leaves that one alone, and its own link asks later", async () => {
     await move("/writing");
     await move("/gone-left");
@@ -206,7 +351,6 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
       const moving = globalThis.__AKAN_RSC_NAVIGATE__?.("/slow");
       await until(() => PendingNavigation.target()?.endsWith("/slow") === true);
       fail("gone-left");
-      await until(() => probed.some((url) => url.endsWith(chunkOf("gone-left"))));
       await sleep(20);
       arrive();
       await moving;

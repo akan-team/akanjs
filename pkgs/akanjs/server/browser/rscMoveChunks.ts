@@ -1,11 +1,11 @@
 import { goneChunkKeyOf } from "../../client/goneChunk";
 import {
   type ChunkNavigation,
-  heldChunk,
   isBuildBundle,
   isLinkFailure,
   navigationOfChunk,
   noteChunkLoadFailure,
+  onChunkNamed,
 } from "./rscClientChunks";
 import { RscDocumentLoad } from "./rscDocumentLoad";
 import { RscMoveLine } from "./rscMoveLine";
@@ -21,8 +21,10 @@ interface MoveChunkOptions {
   /** Whether the address on screen is that page's, drawn or not. */
   isShown: (navigation: ChunkNavigation) => boolean;
   isLatest: (navId: number) => boolean;
-  /** Drops the kept page: replayed, it names its held chunk to nobody. */
-  forget: (href: string) => void;
+  /** Whether the move in flight leads to that page, by this request for it or another. */
+  isWaitedFor: (navigation: ChunkNavigation) => boolean;
+  /** A page that is never drawn: its kept copy, which names its chunk to nobody, goes, and so does its address. */
+  lose: (href: string) => void;
   /** Ends a move whose reader is asked first, and which has written no entry. */
   keepPage: () => void;
   /** Ends one that has: its kept page, which names the chunk again, goes, and the address goes back. */
@@ -35,7 +37,7 @@ interface MoveChunkOptions {
  * client keeps a failed load; one reload per chunk keeps a chunk that always fails from looping.
  */
 export const watchMoveChunks = (options: MoveChunkOptions): void => {
-  const { isCurrent, isAwaited, isShown, isLatest, forget, keepPage, giveUp } = options;
+  const { isCurrent, isAwaited, isShown, isLatest, isWaitedFor, lose, keepPage, giveUp } = options;
   const load = globalThis.__webpack_chunk_load__;
   if (!load) return;
 
@@ -45,20 +47,19 @@ export const watchMoveChunks = (options: MoveChunkOptions): void => {
     else if (isAsked) keepPage();
     return isAsked || RscDocumentLoad.isUnderWay;
   };
-  /** Whether the page of a move is given up for its failed chunk: its document is loading, or its reader is asked. */
-  const isGivenUp = async (chunkId: string, navigation: ChunkNavigation, error: unknown): Promise<boolean> => {
+  /**
+   * Whether the pages that name a failed chunk are given up: a document is loading, the reader is asked, or nobody waits
+   * for them. React may hold a page that is over all the same, and one more failure would empty the document.
+   */
+  const isGivenUp = (chunkId: string, pages: ChunkNavigation[], error: unknown, isGone: boolean): boolean => {
     if (!isBuildBundle()) return false;
     if (RscDocumentLoad.isUnderWay) return true;
-    if (isAwaited(navigation)) return asksFor(navigation, false, error, chunkId);
-    //? A page names several files, and the first one that is gone gives it up; a later move replaces one that is still
-    //? undrawn. React may hold that page all the same, and the failure of its next file would empty the document.
-    const isOver = () => !isCurrent(navigation.navId) && (RscMoveLine.isUndrawn() || !isShown(navigation));
-    if (isOver() || RscMoveLine.isUndrawn()) {
-      const isGone = isLinkFailure(error) || !!(await goneChunkKeyOf(error));
-      if (!isGone || isOver()) return isGone;
-      if (RscMoveLine.isUndrawn()) return asksFor(navigation, true, error, chunkId);
-    }
-    if (isLatest(navigation.navId) && isShown(navigation) && navigator.onLine && isLinkFailure(error))
+    //? A page pressed again is replayed and names no chunk, so what is waited for may be any of them, and not the last.
+    const page = pages.findLast(isWaitedFor) ?? pages[0];
+    if (isAwaited(page)) return asksFor(page, false, error, chunkId);
+    if (!isCurrent(page.navId) && !(RscMoveLine.isUndrawn() ? isWaitedFor(page) : isShown(page))) return true;
+    if (RscMoveLine.isUndrawn()) return isGone && asksFor(page, true, error, chunkId);
+    if (isLatest(page.navId) && isShown(page) && navigator.onLine && isLinkFailure(error))
       RscDocumentLoad.start(null, true, error, chunkId);
     return false;
   };
@@ -75,10 +76,21 @@ export const watchMoveChunks = (options: MoveChunkOptions): void => {
     const navigation = navigationOfChunk(chunkId);
     loading.catch(noteChunkLoadFailure);
     if (!navigation) return loading;
+    const pages = [navigation];
+    onChunkNamed(chunkId, (page) => void pages.push(page));
+    void loading.then(
+      () => onChunkNamed(chunkId, null),
+      () => undefined,
+    );
     return loading.catch(async (error: unknown) => {
-      if (!(await isGivenUp(chunkId, navigation, error))) throw error;
-      forget(navigation.href);
-      return heldChunk(chunkId, (again) => onNamedAgain(again, error));
+      const needsAnswer = isBuildBundle() && RscMoveLine.isUndrawn();
+      const isGone = needsAnswer && (isLinkFailure(error) || !!(await goneChunkKeyOf(error)));
+      const isHeld = isGivenUp(chunkId, pages, error, isGone);
+      onChunkNamed(chunkId, isHeld ? (page) => onNamedAgain(page, error) : null);
+      if (!isHeld) throw error;
+      for (const { href } of pages) lose(href);
+      //? A load that never ends, where a failed one would empty the document.
+      return new Promise(() => {});
     });
   };
 };

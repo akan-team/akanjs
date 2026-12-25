@@ -21,6 +21,8 @@ export class RscMoveLine {
   readonly #pending: PendingNavigationEntry;
   readonly #options: RscMoveLineOptions;
   #isDrawn = false;
+  #isLost = false;
+  #isLeft = false;
   #entryIdx: number | null = null;
 
   constructor(pending: PendingNavigationEntry, options: RscMoveLineOptions) {
@@ -55,7 +57,22 @@ export class RscMoveLine {
   /** Gives up the page a move laid and React has not drawn: the address goes back to the page still on screen. */
   static giveUp() {
     const undrawn = RscMoveLine.#undrawn;
-    if (undrawn) undrawn.#leave();
+    if (!undrawn || undrawn.#isLeft) return;
+    undrawn.#isLeft = true;
+    undrawn.#leave();
+  }
+
+  /** The page of `href` is never drawn; its address stays while another move, which writes its own, is in flight. */
+  static lose(href: string) {
+    const undrawn = RscMoveLine.#undrawn;
+    if (undrawn && undrawn.#pending.href === href) undrawn.#isLost = true;
+    RscMoveLine.leaveLost();
+  }
+
+  /** One that is only slow keeps its address: it is drawn once its files are in. */
+  static leaveLost() {
+    const undrawn = RscMoveLine.#undrawn;
+    if (undrawn && undrawn.#isLost && !PendingNavigation.entry()) RscMoveLine.giveUp();
   }
 
   drawnWith(page: object) {

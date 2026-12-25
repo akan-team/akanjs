@@ -367,8 +367,9 @@ function supersedeKeepingPage(): void {
 
 /** For a move whose page needs another document, which the person was asked about: the page on screen stays theirs. */
 function keepAskedPage(): void {
-  if (PendingNavigation.entry()?.traversal) scrollRestoration.returnToShown();
+  const isBack = !!PendingNavigation.entry()?.traversal && scrollRestoration.returnToShown();
   supersedeKeepingPage();
+  if (!isBack) RscMoveLine.leaveLost();
 }
 
 function requestSignalOf(navId: number, target: string): AbortSignal {
@@ -403,7 +404,11 @@ watchMoveChunks({
   isAwaited: (navigation) => pendingRequest?.navId === navigation.navId && !showsPageOf(navigation),
   isShown: showsPageOf,
   isLatest: (navId) => navId === latestPageNavId,
-  forget: forgetKeptPage,
+  isWaitedFor: ({ href }) => pageKeyOf(PendingNavigation.target() ?? "") === pageKeyOf(href),
+  lose: (href) => {
+    forgetKeptPage(href);
+    RscMoveLine.lose(href);
+  },
   keepPage: keepAskedPage,
   giveUp: (href) => {
     forgetKeptPage(href);
