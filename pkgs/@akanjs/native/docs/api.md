@@ -286,7 +286,7 @@ interface LiveDevSession {
 ```
 
 - `upstream`이 없으면 `akan-native dev --hmr`처럼 Bun dev 서버를 akan-native가 띄운다. web 플랫폼은 gateway를 `localhost`에 열고 `headless`이면 headless Chrome으로 연다.
-- `akan-native dev`는 명령줄을 이 옵션으로 바꿀 뿐이다(`watch`, `envTypes`, `reloadConfig`를 켠다). `upstream`이 있으면 `hmr`이다. `watch`가 다시 빌드할 때의 줄(`changed: …`, `updated in … ms`, `relaunched`)은 호출의 로그 싱크로 간다.
+- `akan-native dev`는 명령줄을 이 옵션으로 바꿀 뿐이다(`watch`, `envTypes`, `reloadConfig`를 켠다). `upstream`이 있으면 `hmr`이다. `watch`가 다시 빌드할 때의 줄(`changed: …`, `updated in … ms`, `relaunched`)은 호출의 로그 싱크로 간다. 무엇이 바뀌었는지는 파일의 수정 시각과 크기로 정하고, 시스템의 알림은 바로 살펴보게 할 뿐이다(알림이 없어도 2초마다 본다). 첫 빌드 중에 저장한 파일도 빌드가 끝나면 다시 빌드한다.
 - dev 빌드의 플러그인은 `ctx.devServer`(`{ url, startPath }`)를 받는다. 번들에는 index.html만 있어서, tray 아이콘 경로는 dev 서버에서 받아 FileRef로 넘기고, 새 창의 `path`에는 첫 페이지 쿼리(`?csr=true…`) 중 없는 것을 붙인다.
 - 페이지를 dev 서버에서 받으므로 `web.dir`에 index.html이 없어도 된다(W3). 그때 앱에 들어가는 페이지는 "dev 서버에 닿지 않는다"는 안내뿐이다. release 빌드는 여전히 index.html이 있어야 한다.
 - dev 빌드에만 들어가는 것: iOS ATS의 LAN 예외(O4-3), Android cleartext 허용 목록, gateway 주소. release 빌드에는 들어가지 않는다.
