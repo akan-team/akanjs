@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import type { AkanIpcMessage } from "akanjs/service";
 import { ConformanceEnv } from "../test/conformance";
+import { TestPort } from "../test/testPort";
 import { hasPosixSignals } from "./lifecycle/hostPlatform";
 
 const packageDir = path.join(import.meta.dir, "..");
@@ -24,12 +25,6 @@ const storageIn = (dir: string) => ({
   }),
   AKAN_RUNTIME_DIR: path.join(dir, "runtime"),
 });
-const freePort = async () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  await probe.stop(true);
-  return String(port);
-};
 const until = async (met: () => boolean | Promise<boolean>, ms = 45_000) => {
   const deadline = Date.now() + ms;
   while (!(await met())) {
@@ -107,7 +102,7 @@ describe("a server whose job outlasts its stop puts it back, cleans up and ends 
   };
   const hostOver = async (app: Awaited<ReturnType<typeof place>>, appEnv: Record<string, string> = {}) => {
     const { env } = await place();
-    const port = await freePort();
+    const port = String(TestPort.next());
     const apps = {
       cross: { dir: packageDir, entry: instance, startTimeoutMs: 45_000, env: { ...app.env, ...appEnv } },
     };

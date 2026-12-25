@@ -160,6 +160,7 @@ export class SqliteDatabase
     this.scheduler.unregisterCron(OPTIMIZE_CRON_KEY);
     this.scheduler.unregisterInterval(RETRY_INTERVAL_KEY);
     await this.#insights.stop();
+    await this.#searchIndex?.close();
     await this.#stores.settle();
     await LoopTurn.quiet(SqliteDatabase.#closeWaitMs, () => !!this.#line?.turn());
     this.#reader?.close();

@@ -7,6 +7,7 @@ import type { DatabaseService } from "akanjs/service";
 import type { WsClient } from "../fetch/client/wsClient";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 
 setTestEnv("roomArguments");
 const { FetchClient } = await import("akanjs/fetch");
@@ -20,13 +21,6 @@ interface LiveEvent {
   id: string;
 }
 type RoomArgService = DatabaseService & { createRoomArg: (data: object) => Promise<{ id: string }> };
-
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
 
 const until = async (done: () => boolean) => {
   for (let waited = 0; waited < 200 && !done(); waited += 1) await Bun.sleep(5);
@@ -87,7 +81,7 @@ describe("a room's arguments, over a real socket", () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), "akan-room-arguments-"));
-    const port = freePort();
+    const port = TestPort.next();
     process.env.PORT = String(port);
     const env = {
       workspaceRoot: dir,

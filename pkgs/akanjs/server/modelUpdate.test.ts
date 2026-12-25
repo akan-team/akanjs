@@ -8,6 +8,7 @@ import { type AgentToolsAdaptor, AgentToolsRole, type DatabaseService } from "ak
 import { changedFieldsKey } from "../common/changedFields";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import type { Sheet, SheetData } from "./modelUpdate.fixture";
 
 setTestEnv("sheetTest");
@@ -25,13 +26,6 @@ type SheetService = DatabaseService & {
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 type Body = { data: Record<string, unknown> } & Record<string, unknown>;
 
-const portOf = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
-
 let dir: string;
 let server: InstanceType<typeof AkanServer>;
 let service: SheetService;
@@ -47,7 +41,7 @@ const wire = {
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-model-update-"));
-  const port = portOf();
+  const port = TestPort.next();
   process.env.PORT = String(port);
   const env = {
     workspaceRoot: dir,
