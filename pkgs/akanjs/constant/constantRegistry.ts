@@ -55,7 +55,7 @@ export class ConstantRegistry {
   static #ownerOf(origin: string | undefined, modulePath: string): RefNameOwner {
     if (origin) return { key: origin, label: `"${origin}" (${modulePath})` };
     const probe: { stack?: string } = {};
-    Error.captureStackTrace(probe);
+    Error.captureStackTrace?.(probe);
     const frames = (probe.stack ?? "").split("\n").flatMap((line) => {
       const [, file, row] = /([^\s(]+):(\d+):\d+\)?$/.exec(line) ?? [];
       return file && row ? [{ file, row }] : [];

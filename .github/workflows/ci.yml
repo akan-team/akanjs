@@ -82,7 +82,7 @@ jobs:
         run: bun lint --no-script --type-aware --quiet -f github .
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor && bun run audit:deps
       - name: Helm chart
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart
@@ -410,6 +410,9 @@ jobs:
         run: bun run testGates --only=bundle
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: Browser floor
+        if: ${{ !cancelled() }}
+        run: bun run testBrowserFloor
 
   browser:
     name: Tab turns and form keys in a browser

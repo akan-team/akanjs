@@ -350,9 +350,10 @@ export class FetchClient {
       const option = argData[argLength] as FetchPolicy | undefined;
       const changed = ChangedInput.of(endpoint, option);
       const argMap = new Map(
-        serializerMap
-          .entries()
-          .map(([name, serializer], idx) => [name, changed?.serialize(name, args[idx]) ?? serializer(args[idx])]),
+        [...serializerMap].map(([name, serializer], idx) => [
+          name,
+          changed?.serialize(name, args[idx]) ?? serializer(args[idx]),
+        ]),
       );
       return { option, argMap, changed, url: FetchClient.makeHttpUrl(key, endpoint, prefix, argMap) };
     };

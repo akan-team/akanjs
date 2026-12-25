@@ -6,6 +6,8 @@ import { usePage } from "@libs/util/client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 
+import { fillPdfBuiltIns } from "./pdfViewer.util";
+
 //? Served from libs/util/public: the bundler emits no worker file, and pdf.js refuses a worker of another version.
 const pdfWorkerSrc = "/libs/util/pdf.worker.min.mjs";
 
@@ -29,6 +31,7 @@ export const PdfViewer = ({ className, file, navigation, loadSuccess, renderSucc
   } | null>(null);
 
   useEffect(() => {
+    fillPdfBuiltIns();
     import("react-pdf").then(({ Document, Page, pdfjs }) => {
       pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
       setPdfComponents({ Document, Page });

@@ -57,7 +57,12 @@ export const rscBodyOf = (
   { silence, signal, isHeld }: { silence?: RscSilence; signal?: AbortSignal; isHeld?: () => boolean },
 ): RscBody => {
   const reader = source.getReader();
-  const { promise: whole, resolve, reject } = Promise.withResolvers<void>();
+  let resolve: () => void = () => undefined;
+  let reject: (error: unknown) => void = () => undefined;
+  const whole = new Promise<void>((settle, fail) => {
+    resolve = settle;
+    reject = fail;
+  });
   void whole.catch(() => undefined);
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
