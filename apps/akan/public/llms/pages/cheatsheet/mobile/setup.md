@@ -115,7 +115,7 @@ Plugin
 
 - camera — `camera` — Camera and photo library usage texts — None: the system camera and photo picker need no permission
 
-- contacts — `contacts` (read-only) — Contacts usage text — `READ_CONTACTS`
+- contacts — `contacts`: the whole address book, read-only — Contacts usage text — `READ_CONTACTS`
 
 - location — `geolocation` — Location usage texts, for always and while in use — `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`
 
@@ -209,6 +209,8 @@ By name — native.plugins
   - geolocation: Current and watched location. Brought by `location`.
 
   - push: APNs on iOS, FCM on Android. Brought by `push`.
+
+  - contact-picker: Lets the user pick or add a contact, with no permission.
 
   - iap: In-app purchase: StoreKit 2 and Play Billing.
 

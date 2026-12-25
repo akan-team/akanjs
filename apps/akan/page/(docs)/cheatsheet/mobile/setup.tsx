@@ -253,7 +253,10 @@ export default page()
       },
       {
         permission: "contacts",
-        plugin: l.trans({ en: "`contacts` (read-only)", ko: "`contacts` (읽기 전용)" }),
+        plugin: l.trans({
+          en: "`contacts`: the whole address book, read-only",
+          ko: "`contacts`. 주소록 전체 읽기 전용",
+        }),
         ios: l.trans({ en: "Contacts usage text", ko: "연락처 사용 안내 문구" }),
         android: "`READ_CONTACTS`",
       },
@@ -444,6 +447,14 @@ export default page()
               ko: "iOS는 APNs, Android는 FCM입니다. `push`가 가져옵니다.",
             }),
             marks: byPermission,
+          },
+          {
+            name: "contact-picker",
+            desc: l.trans({
+              en: "Lets the user pick or add a contact, with no permission.",
+              ko: "권한 없이 사용자가 연락처를 고르거나 추가하게 합니다.",
+            }),
+            marks: byName,
           },
           {
             name: "iap",
