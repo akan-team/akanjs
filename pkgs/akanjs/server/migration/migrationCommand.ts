@@ -2,9 +2,18 @@ import { parseArgs } from "node:util";
 import type { UndeclaredIndex } from "akanjs/service";
 import { isOneOf } from "../../base/isOneOf";
 import { MigrationError, type MigrationErrorCode } from "./migrationError";
-import type { MigrationListItem, MigrationRunner, UncarriedMigration } from "./migrationRunner";
+import type { MigrationListItem, MigrationMissingField, MigrationRunner, UncarriedMigration } from "./migrationRunner";
 
-export const migrationActions = ["list", "plan", "apply", "verify", "rollback", "indexes", "prune-indexes"] as const;
+export const migrationActions = [
+  "list",
+  "plan",
+  "apply",
+  "verify",
+  "rollback",
+  "check",
+  "indexes",
+  "prune-indexes",
+] as const;
 export type MigrationAction = (typeof migrationActions)[number];
 const migrationOptions = ["param", "expect", "actor", "items"] as const;
 type MigrationOption = (typeof migrationOptions)[number];
@@ -37,10 +46,11 @@ export class MigrationCommand {
     apply: ["param", "expect", "actor"],
     verify: ["param", "actor"],
     rollback: ["actor"],
+    check: [],
     indexes: [],
     "prune-indexes": ["actor"],
   };
-  static readonly #untargeted = new Set<MigrationAction>(["list", "indexes", "prune-indexes"]);
+  static readonly #untargeted = new Set<MigrationAction>(["list", "check", "indexes", "prune-indexes"]);
 
   static usageOf(invokedAs = "ops migrate") {
     return [
@@ -50,6 +60,7 @@ export class MigrationCommand {
       `  ${invokedAs} apply <id> [--param <name>=<value>]... [--expect <planHash>] [--actor <id>] [--json]`,
       `  ${invokedAs} verify <id> [--param <name>=<value>]... [--actor <id>] [--json]`,
       `  ${invokedAs} rollback <applyRunId|id> [--actor <id>] [--json]`,
+      `  ${invokedAs} check [--json]`,
       `  ${invokedAs} indexes [--json]`,
       `  ${invokedAs} prune-indexes [--actor <id>] [--json]`,
     ].join("\n");
@@ -91,6 +102,7 @@ export class MigrationCommand {
         return { ok: true, action, migrations: await runner.list(), uncarried: await runner.uncarried() };
       if (action === "plan") return { ok: true, action, ...(await runner.plan(target, params, { actor, items })) };
       if (action === "rollback") return { ok: true, action, ...(await runner.rollback(target, { actor })) };
+      if (action === "check") return { ok: true, action, fields: await runner.missingFields() };
       if (action === "indexes") return { ok: true, action, indexes: await runner.undeclaredIndexes() };
       if (action === "prune-indexes") {
         const { dropped, failed } = await runner.pruneIndexes({ actor });
@@ -151,6 +163,8 @@ export class MigrationCommand {
         MigrationCommand.#renderList(result.migrations as MigrationListItem[]),
         ...MigrationCommand.#renderUncarried(result.uncarried as UncarriedMigration[] | undefined),
       ].join("\n");
+    if (result.ok && result.action === "check")
+      return MigrationCommand.#renderMissing(result.fields as MigrationMissingField[]);
     if (result.ok && result.action === "indexes")
       return MigrationCommand.#renderIndexes(result.indexes as UndeclaredIndex[]);
     return JSON.stringify(result, null, 2);
@@ -172,6 +186,14 @@ export class MigrationCommand {
         return [head, ...params.map((line) => `         ${line}`)].join("\n");
       })
       .join("\n");
+  }
+
+  static #renderMissing(fields: MigrationMissingField[]) {
+    if (!fields.length) return "Every stored row holds a value in each field this release requires";
+    return [
+      "Rows with no value in a field this release requires, which it reads as empty:",
+      ...fields.map(({ table, field, missing, rows }) => `${table}.${field}  ${missing} of ${rows}`),
+    ].join("\n");
   }
 
   static #renderUncarried(uncarried: UncarriedMigration[] = []) {

@@ -9,18 +9,22 @@ describe("ChunkMergePlan", () => {
     later?: Record<string, string[]>;
     joins?: boolean;
     imports?: string[];
+    outside?: string[];
   }
   const { pieceBytes, joinedBytes, requestBytes, unusedShare } = ChunkMergePlan;
   const plan = (chunks: Record<string, Chunk>): string[][] =>
     ChunkMergePlan.of(
-      Object.entries(chunks).map(([chunk, { bytes = 100, first = ["/a"], later = {}, joins = true }]) => ({
-        chunk,
-        key: chunk,
-        bytes,
-        joins,
-        first: new Set(first),
-        later: new Map(Object.entries(later).map(([part, pages]) => [part, new Set(pages)])),
-      })),
+      Object.entries(chunks).map(
+        ([chunk, { bytes = 100, first = ["/a"], later = {}, joins = true, outside = [] }]) => ({
+          chunk,
+          key: chunk,
+          bytes,
+          joins,
+          outside,
+          first: new Set(first),
+          later: new Map(Object.entries(later).map(([part, pages]) => [part, new Set(pages)])),
+        }),
+      ),
       (chunk) => chunks[chunk]?.imports ?? [],
     )
       .map((members) => members.toSorted())
@@ -71,6 +75,31 @@ describe("ChunkMergePlan", () => {
 
     expect(plan({ heavy, shared, page: page((2048 / unusedShare) * 2) })).toEqual([["heavy", "shared"]]);
     expect(plan({ heavy, shared, page: page(2048 / unusedShare / 2) })).toEqual([]);
+  });
+
+  test("never brings a file of another bundle to a page or a part that loads none of it", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/r${index}`);
+    const page = { bytes: 400 * 1024, first: [...routes, "/front"], joins: false };
+    const helper = { first: [...routes, "/front"] };
+    const opened = { first: routes, later: { part: ["/front"] } };
+    const store = { first: routes, outside: ["pkg/store"] };
+
+    expect(plan({ page, helper, store: { first: routes } })).toEqual([["helper", "store"]]);
+    expect(plan({ page, helper, store })).toEqual([]);
+    expect(plan({ page, opened, store: { first: routes } })).toEqual([["opened", "store"]]);
+    expect(plan({ page, opened, store })).toEqual([]);
+    expect(
+      plan({ page, helper, through: { first: routes, imports: ["store"] }, store: { ...store, ...large } }),
+    ).toEqual([]);
+  });
+
+  test("joins a chunk asking for a file of another bundle with one whose pages all load that file anyway", () => {
+    const routes = Array.from({ length: 40 }, (_, index) => `/r${index}`);
+    const page = { bytes: 400 * 1024, first: [...routes, "/front"], joins: false, outside: ["pkg/view"] };
+    const helper = { first: [...routes, "/front"] };
+
+    expect(plan({ page, helper, view: { first: routes, outside: ["pkg/view"] } })).toEqual([["helper", "view"]]);
+    expect(plan({ store: { outside: ["pkg/store"] }, helper: {} })).toEqual([["helper", "store"]]);
   });
 
   test("a small change to a chunk joins the same files as before", () => {

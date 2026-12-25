@@ -124,6 +124,20 @@ export class RawDocumentTable {
     return Number(row?.count ?? 0);
   }
 
+  /** How many rows there are, removed ones too, and of them how many lack each path or hold `null` there. */
+  async countMissing(paths: string[]): Promise<{ rows: number; missing: Record<string, number> }> {
+    if (!(await this.exists())) return { rows: 0, missing: {} };
+    const wheres = paths.map((path) => this.#where({ [path]: null }, {}));
+    const counts = wheres.map(({ sql }, idx) => `, COUNT(CASE WHEN ${sql} THEN 1 END) AS "m${idx}"`).join("");
+    const row = await this.#connection()
+      .prepare(`SELECT COUNT(*) AS "count"${counts} FROM ${quoteIdent(this.name)}`)
+      .get<Record<string, unknown>>(...wheres.flatMap(({ params }) => params));
+    return {
+      rows: Number(row?.count ?? 0),
+      missing: Object.fromEntries(paths.map((path, idx) => [path, Number(row?.[`m${idx}`] ?? 0)])),
+    };
+  }
+
   async get(id: string, { lock = false }: Pick<RawFindOptions, "lock"> = {}) {
     if (!(await this.exists())) return null;
     const row = await this.#connection()

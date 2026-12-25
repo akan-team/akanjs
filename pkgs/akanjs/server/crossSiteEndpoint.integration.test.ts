@@ -16,6 +16,7 @@ import type { SignalContext } from "../signal/signalContext";
 import { ServiceSignal } from "../signal/signalRegistry";
 import { setTestEnv } from "../store/store.fixture";
 import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { makeSqliteEnv } from "./resolver/resolver.contract.fixture";
@@ -73,10 +74,9 @@ const warn = spyOn(CrossSiteGuard.logger, "warn").mockImplementation(() => undef
 
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-cross-site-"));
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  origin = `http://localhost:${probe.port}`;
-  process.env.PORT = String(probe.port);
-  await probe.stop(true);
+  const port = TestPort.next();
+  origin = `http://localhost:${port}`;
+  process.env.PORT = String(port);
   const service = { service: payService, signal: new ServiceSignal(PayInternal, PayEndpoint, PaySignal) };
   const lib = new AkanLib("crossSiteTest", {
     databases: [],

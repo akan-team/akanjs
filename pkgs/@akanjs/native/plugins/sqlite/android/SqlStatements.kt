@@ -83,6 +83,40 @@ object SqlStatements {
         return if (state > 1) count + 1 else count
     }
 
+    /** [sql] from its first word on: SQLite passes over white space, comments and empty statements before it. */
+    fun fromFirstWord(sql: String): String {
+        val n = sql.length
+        var i = 0
+        while (i < n) {
+            i = when {
+                sql[i] == ';' || sql[i] == ' ' || sql[i] == '\r' || sql[i] == '\t' || sql[i] == '\n' || sql[i] == '\u000c' -> i + 1
+                sql.startsWith("/*", i) -> sql.indexOf("*/", i + 2).let { if (it < 0) n else it + 2 }
+                sql.startsWith("--", i) -> sql.indexOf('\n', i + 2).let { if (it < 0) n else it + 1 }
+                else -> return sql.substring(i)
+            }
+        }
+        return ""
+    }
+
+    /** OUTSIDE is what SQLite refuses or ignores inside a transaction. */
+    enum class Kind { BEGIN, COMMIT, ROLLBACK, OUTSIDE, OTHER }
+
+    /**
+     * What [sql] is, by its words. DatabaseUtils.getSqlStatementType() goes by the first three letters: those of a
+     * comment before Android 15 (from 15 on it misses the end of one closed with two stars), and it knows
+     * ROLLBACK TO only by single spaces.
+     */
+    fun kind(sql: String): Kind {
+        val w = words(sql)
+        return when (w.firstOrNull()) {
+            "begin" -> Kind.BEGIN
+            "commit", "end" -> Kind.COMMIT
+            "rollback" -> if ("to" in w) Kind.OTHER else Kind.ROLLBACK
+            "pragma", "vacuum", "detach", "analyze" -> Kind.OUTSIDE
+            else -> Kind.OTHER
+        }
+    }
+
     /** The bare words of [sql] (keywords and unquoted names), lowercase, skipping quotes and comments. */
     private fun words(sql: String): List<String> {
         val out = ArrayList<String>()

@@ -929,6 +929,13 @@ export declare class MigrationLock {
     release(): Promise<void>;
 }
 
+export interface MigrationMissingField {
+    table: string;
+    field: string;
+    missing: number;
+    rows: number;
+}
+
 export interface MigrationParamInfo extends MigrationParamOption {
     name: string;
     type: ParamFieldType;
@@ -1044,19 +1051,25 @@ export declare class MigrationRunner {
     static readonly defaultItemNum = 100;
     constructor(entries: MigrationEntry[], { database, get, buildId, logger }: MigrationRunnerOption);
     list(): Promise<MigrationListItem[]>;
-    pending(): Promise<string[]>;
+    pending(from?: null | string): Promise<string[]>;
+    baseline({ actor, before }?: {
+        actor?: null | string;
+        before?: null | string;
+    }): Promise<void>;
     uncarried(): Promise<UncarriedMigration[]>;
     undeclaredIndexes(): Promise<UndeclaredIndex[]>;
     pruneIndexes({ actor }?: {
         actor?: null | string;
     }): Promise<MigrationPruneResult>;
+    missingFields(): Promise<MigrationMissingField[]>;
     plan(id: string, raw?: Record<string, string>, { actor, items }?: {
         actor?: null | string;
         items?: number;
     }): Promise<MigrationPlanResult>;
-    apply(id: string, raw?: Record<string, string>, { expect, actor }?: {
+    apply(id: string, raw?: Record<string, string>, { expect, actor, strict, }?: {
         expect?: null | string;
         actor?: null | string;
+        strict?: boolean;
     }): Promise<MigrationApplyResult>;
     verify(id: string, raw?: Record<string, string>, { actor }?: {
         actor?: null | string;
@@ -1164,6 +1177,7 @@ export declare class Migrations {
     runner(server: AkanServer): MigrationRunner;
     tellPending(server: AkanServer): Promise<void>;
     command(server: AkanServer, argv: string[], invokedAs?: string): Promise<0 | 1 | 2 | 3>;
+    beforeServing(server: AkanServer): Promise<void>;
 }
 
 export interface MobileDeepLinkAssociation {
@@ -1820,6 +1834,7 @@ export interface StartProblem {
         refName: string;
         layer: "constant" | "document" | "service" | "signal";
     };
+    isWarning?: boolean;
 }
 
 export interface UncarriedMigration {
@@ -1940,6 +1955,7 @@ export declare const migrationActions: readonly [
     "apply",
     "verify",
     "rollback",
+    "check",
     "indexes",
     "prune-indexes"
 ];

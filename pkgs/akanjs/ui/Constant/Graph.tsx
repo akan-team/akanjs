@@ -42,7 +42,7 @@ export const Graph = ({ className, title, nodes, edges, selectedId, onSelect }: 
       className={className}
       label={title}
       meta={
-        <span className="text-xs text-foreground/40">{l.trans({ en: "Click a node", ko: "노드를 눌러 보세요" })}</span>
+        <span className="text-xs text-foreground/60">{l.trans({ en: "Click a node", ko: "노드를 눌러 보세요" })}</span>
       }
     >
       <svg

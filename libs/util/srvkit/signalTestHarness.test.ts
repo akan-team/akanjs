@@ -9,11 +9,13 @@ import { PushNotificationServer } from "./pushNotificationServer";
 const createTransport = mock(() => ({ sendMail: async () => ({ accepted: ["standin"] }) }));
 mock.module("nodemailer", () => ({ createTransport }));
 const firebaseCalls: string[] = [];
-mock.module("firebase-admin", () => ({
-  apps: [],
-  credential: { cert: () => firebaseCalls.push("credential.cert") },
+mock.module("firebase-admin/app", () => ({
+  getApps: () => [],
+  cert: () => firebaseCalls.push("cert"),
   initializeApp: () => firebaseCalls.push("initializeApp"),
-  messaging: () => ({
+}));
+mock.module("firebase-admin/messaging", () => ({
+  getMessaging: () => ({
     sendEachForMulticast: async () => {
       firebaseCalls.push("sendEachForMulticast");
       return { successCount: 1, failureCount: 0, responses: [{ success: true }] };

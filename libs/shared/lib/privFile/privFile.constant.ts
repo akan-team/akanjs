@@ -17,6 +17,8 @@ export class PrivFileObject extends via(PrivFileInput, (field) => ({
   lastModifiedAt: field(Date, { default: () => dayjs() }),
   progress: field(Int).optional(),
   status: field(FileStatus, { default: "uploading" }),
+  purpose: field.hidden(String).optional(), // as its uploader named it; empty for a file from before it was kept
+  group: field.hidden(String).optional(),
 })) {}
 
 export class LightPrivFile extends via(
