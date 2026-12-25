@@ -85,12 +85,14 @@ export const useEpisode = () => ({
   play: async (episode: Episode, onNext: () => void) => {
     if (!audio) return;
     audio.src = episode.url;
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: episode.title,
-      artist: episode.show,
-      artwork: [{ src: episode.cover, sizes: "512x512" }],
-    });
-    navigator.mediaSession.setActionHandler("nexttrack", onNext);
+    if ("mediaSession" in navigator) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: episode.title,
+        artist: episode.show,
+        artwork: [{ src: episode.cover, sizes: "512x512" }],
+      });
+      navigator.mediaSession.setActionHandler("nexttrack", onNext);
+    }
     audio.onended = onNext;
     await audio.play();
   },
