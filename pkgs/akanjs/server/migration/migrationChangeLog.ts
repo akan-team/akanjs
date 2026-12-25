@@ -37,6 +37,8 @@ interface HeldLines {
 
 export interface MigrationChangeLogOption {
   keepBefore?: boolean;
+  /** A rollback's log: the line of an undone change has that change's seq, negated, so a later run finds it. */
+  namesUndone?: boolean;
   /** The Postgres transaction the caller runs in, whose lines are sent many at a time; `undefined` for one by one. */
   transactionKey?: () => object | undefined;
 }
@@ -48,6 +50,8 @@ export class MigrationChangeLog {
   readonly runId: string;
   readonly #connection: () => AkanSqlClient;
   readonly #keepBefore: boolean;
+  readonly #namesUndone: boolean;
+  readonly #onConflict: string;
   readonly #transactionKey: () => object | undefined;
   readonly #held = new WeakMap<object, HeldLines>();
   #seq = 0;
@@ -55,24 +59,27 @@ export class MigrationChangeLog {
   constructor(
     runId: string,
     connection: () => AkanSqlClient,
-    { keepBefore = true, transactionKey = () => undefined }: MigrationChangeLogOption = {},
+    { keepBefore = true, namesUndone = false, transactionKey = () => undefined }: MigrationChangeLogOption = {},
   ) {
     this.runId = runId;
     this.#connection = connection;
     this.#keepBefore = keepBefore;
+    this.#namesUndone = namesUndone;
+    //? A script may write a row again and undo the same change twice, which one line says.
+    this.#onConflict = namesUndone ? " ON CONFLICT DO NOTHING" : "";
     this.#transactionKey = transactionKey;
   }
 
   /**
    * Written on the caller's connection, so inside its transaction the entry commits or rolls back with the row. Within
-   * `together` it may be sent with later ones, before the transaction is over.
+   * `together` it may be sent with later ones, before the transaction is over. `undoes`: the seq of the change undone.
    */
-  async append(change: Omit<MigrationChange, "runId" | "seq">) {
+  async append(change: Omit<MigrationChange, "runId" | "seq">, undoes?: number) {
     //? Taken before the line is sent: two writes at once would get the same, and one of them stay without its line.
-    this.#seq++;
+    const seq = this.#namesUndone && undoes ? -undoes : ++this.#seq;
     const row: MigrationChangeRow = {
       runId: this.runId,
-      seq: this.#seq,
+      seq,
       tableName: change.table,
       docId: change.id,
       op: change.op,
@@ -89,7 +96,7 @@ export class MigrationChangeLog {
     }
     await this.#connection()
       .prepare(
-        `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) VALUES (${MigrationChangeLog.#columns.map(() => "?").join(", ")})`,
+        `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) VALUES (${MigrationChangeLog.#columns.map(() => "?").join(", ")})${this.#onConflict}`,
       )
       .run(...MigrationChangeLog.#columns.map((column) => row[column]));
   }
@@ -125,7 +132,7 @@ export class MigrationChangeLog {
       held.chars = 0;
       await this.#connection()
         .prepare(
-          `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) SELECT * FROM unnest(${columns.map((column) => (column === "seq" ? "?::int[]" : "?::text[]")).join(", ")})`,
+          `INSERT INTO "${MigrationTables.change}" (${MigrationChangeLog.#columnList}) SELECT * FROM unnest(${columns.map((column) => (column === "seq" ? "?::int[]" : "?::text[]")).join(", ")})${this.#onConflict}`,
         )
         .run(...columns.map((column) => arrayLiteral(rows.map((row) => String(row[column])))));
     }
