@@ -1,7 +1,8 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
 import { memo } from "react";
-import { type AgentProgressReport, AgentSession, type ChatMessage, type ToolCallResult } from "use-agentic";
+import type { AgentProgressReport, ChatMessage, ToolCallResult } from "use-agentic";
+import { askUserTool } from "use-agentic/wire";
 import { createOverridable } from "../UiOverride";
 import { Chips } from "./Attach";
 import Markdown from "./Markdown";
@@ -75,7 +76,7 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
       {message.text ? <Markdown className="text-sm">{message.text}</Markdown> : null}
       {(message.toolCalls ?? []).flatMap((call) => {
         const result = results?.get(call.id);
-        if (call.name !== AgentSession.askUserTool.name)
+        if (call.name !== askUserTool.name)
           return [
             <ToolRow
               key={call.id}

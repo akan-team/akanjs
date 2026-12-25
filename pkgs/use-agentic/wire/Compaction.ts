@@ -1,7 +1,7 @@
+import { TokenEstimate } from "./TokenEstimate";
 import { type SeenOptions, Transcript } from "./Transcript";
 import type {
   ChatMessage,
-  MessageAttachment,
   TranscriptMessage,
   TurnLimits,
   TurnOverflow,
@@ -66,12 +66,9 @@ export class Compaction {
   /** The answer ceiling assumed when the backend did not report one — the one most relays request when they do. */
   static readonly answerTokens = 8_192;
 
-  /**
-   * What one inlined picture costs a turn. A provider bills a picture by its pixels after its own downscale, not by
-   * its bytes — Anthropic lands near 1,600 tokens and OpenAI's high-detail tiles under that — so counted as base64
-   * a 300KB screenshot reads as 100k tokens and compacts itself out of the very task it was attached to.
-   */
-  static readonly imageTokens = 1_600;
+  static get imageTokens(): number {
+    return TokenEstimate.image;
+  }
 
   static readonly instruction =
     "Summarize the conversation below so you can carry it on with the summary in place of the messages themselves. " +
@@ -94,9 +91,7 @@ export class Compaction {
 
   /** One tool result as it rides the wire, by the same rule. */
   static resultTokensOf(result: WireToolResult): number {
-    const { attachments, images } = Compaction.#blanked(result.attachments);
-    const chars = JSON.stringify(images ? { ...result, attachments } : result).length;
-    return Math.ceil(chars / 4) + images * Compaction.imageTokens;
+    return TokenEstimate.ofResult(result);
   }
 
   static frameTokensOf(frame: object): number {
@@ -136,37 +131,18 @@ export class Compaction {
   static #charsOf(message: TranscriptMessage): number {
     const posted =
       message.usage || message.errorCode ? { ...message, usage: undefined, errorCode: undefined } : message;
-    const own = Compaction.#blanked(message.attachments);
+    const own = TokenEstimate.blanked(message.attachments);
     let images = own.images;
     const toolResults = message.toolResults?.map((result) => {
-      const blanked = Compaction.#blanked(result.attachments);
+      const blanked = TokenEstimate.blanked(result.attachments);
       images += blanked.images;
       return blanked.images ? { ...result, attachments: blanked.attachments } : result;
     });
     if (!images) return JSON.stringify(posted).length;
     return (
       JSON.stringify({ ...posted, attachments: own.attachments, toolResults }).length +
-      images * Compaction.imageTokens * 4
+      images * TokenEstimate.image * 4
     );
-  }
-
-  static #blanked(attachments: MessageAttachment[] | undefined): {
-    attachments: MessageAttachment[] | undefined;
-    images: number;
-  } {
-    const images = attachments?.filter(Compaction.#isInlinedImage).length ?? 0;
-    if (!images) return { attachments, images };
-    return {
-      attachments: attachments?.map((attachment) =>
-        Compaction.#isInlinedImage(attachment) ? { ...attachment, data: "" } : attachment,
-      ),
-      images,
-    };
-  }
-
-  static #isInlinedImage(attachment: MessageAttachment): boolean {
-    // eslint-disable-next-line typescript/no-unnecessary-condition -- a restored or host-built attachment can arrive untyped
-    return !!attachment.data && !!attachment.mimeType?.startsWith("image/");
   }
 
   /**
