@@ -34,7 +34,15 @@ export const SignInPassword = ({
     };
   }, []);
   return (
-    <>
+    //? Security: a password manager may send the form past `onSubmit`, and a GET would write the password into the address.
+    <form
+      className="w-full"
+      method="post"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (isSubmitable) void st.do.signinWithPassword({ redirect, replace });
+      }}
+    >
       <div className="mb-2 flex w-full items-baseline">
         <Input
           id="accountId"
@@ -42,6 +50,9 @@ export const SignInPassword = ({
           className="w-full"
           inputClassName="w-full font-sans rounded-md placeholder:text-lg"
           placeholder={l("user.accountIdPlaceholder")}
+          aria-label={l("user.accountIdPlaceholder")}
+          name="username"
+          autoComplete="username"
           value={accountId}
           onChange={st.do.setAccountId}
           validate={(value: string) => true}
@@ -54,10 +65,10 @@ export const SignInPassword = ({
           inputClassName="w-full font-sans rounded-md placeholder:text-lg"
           value={password}
           placeholder={l("user.passwordPlaceholder")}
+          aria-label={l("user.passwordPlaceholder")}
+          name="password"
+          autoComplete="current-password"
           onChange={st.do.setPassword}
-          onPressEnter={() => {
-            if (isSubmitable) void st.do.signinWithPassword({ redirect, replace });
-          }}
           validate={(value: string) => true}
         />
       </div>
@@ -67,21 +78,22 @@ export const SignInPassword = ({
             {l("user.forgotPassword")}
           </Link>
         ) : null}
+        {forgotPasswordHref && signupHref ? (
+          <div aria-hidden className="text-muted-foreground">
+            |
+          </div>
+        ) : null}
         {signupHref ? (
-          <>
-            <div className="text-muted-foreground">|</div>
-            <Link href={signupHref} className="cursor-pointer bg-none duration-300 hover:opacity-50">
-              {l("user.signup")}
-            </Link>
-          </>
+          <Link href={signupHref} className="cursor-pointer bg-none duration-300 hover:opacity-50">
+            {l("user.signup")}
+          </Link>
         ) : null}
       </div>
       <button
-        type="button"
+        type="submit"
         id="signin-button"
         className={buttonRecipe({ variant: "primary" }, "w-full gap-2 text-background md:mt-5")}
         disabled={!isSubmitable}
-        onClick={() => void st.do.signinWithPassword({ redirect, replace })}
       >
         {l("shared.signin")}
         <div className="w-4">
@@ -90,7 +102,7 @@ export const SignInPassword = ({
           </div>
         </div>
       </button>
-    </>
+    </form>
   );
 };
 
@@ -114,8 +126,17 @@ export const ForgotPassword = () => {
       await st.do.resetPassword(address);
       setFinished(true);
     });
+  const isSubmitable = isEmail(accountId) && !finished;
   return (
-    <div className="flex w-full flex-col gap-2">
+    <form
+      className="flex w-full flex-col gap-2"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!isSubmitable) return;
+        await st.do.resetPassword(accountId);
+        setFinished(true);
+      }}
+    >
       <div className="mb-4 text-center text-3xl font-bold">{l("user.forgotPassword")}</div>
       <div className="mb-6 text-center text-sm">{l("user.forgotPasswordDesc")}</div>
       <div className="mb-2 flex w-full items-baseline">
@@ -123,6 +144,9 @@ export const ForgotPassword = () => {
           className="w-full"
           inputClassName="w-full"
           placeholder={l("user.accountIdPlaceholder")}
+          aria-label={l("user.accountIdPlaceholder")}
+          name="username"
+          autoComplete="username"
           value={accountId}
           onChange={(accountId) => {
             setAccountId(accountId);
@@ -134,17 +158,13 @@ export const ForgotPassword = () => {
         />
       </div>
       <button
-        type="button"
+        type="submit"
         className={buttonRecipe({ variant: "primary" }, "w-full text-background")}
-        disabled={!isEmail(accountId) || finished}
-        onClick={async () => {
-          await st.do.resetPassword(accountId);
-          setFinished(true);
-        }}
+        disabled={!isSubmitable}
       >
         {l("user.sendResetEmail")}
       </button>
-    </div>
+    </form>
   );
 };
 
@@ -172,7 +192,10 @@ export const SetPasswordWithPhone = ({ disabled, hash = "verify" }: SetPasswordW
         <Input
           className="w-full"
           inputClassName="w-full"
+          type="tel"
+          autoComplete="tel"
           placeholder={l("user.phonePlaceholder")}
+          aria-label={l("user.phonePlaceholder")}
           value={phone}
           onChange={st.do.setPhone}
           disabled={!!disabled || isPhoneVerified}
@@ -191,7 +214,10 @@ export const SetPasswordWithPhone = ({ disabled, hash = "verify" }: SetPasswordW
         <Input
           className="w-full"
           inputClassName="w-full"
+          inputMode="numeric"
+          autoComplete="one-time-code"
           placeholder={l("user.phoneCodePlaceholder")}
+          aria-label={l("user.phoneCodePlaceholder")}
           value={phoneCode}
           onChange={st.do.setPhoneCode}
           disabled={!phoneCodeAt || isPhoneVerified}
@@ -214,13 +240,17 @@ export const SetPasswordWithPhone = ({ disabled, hash = "verify" }: SetPasswordW
       {isPhoneVerified ? (
         <>
           <Input.Password
+            autoComplete="new-password"
             placeholder={l("user.newPassword")}
+            aria-label={l("user.newPassword")}
             value={password}
             onChange={st.do.setPassword}
             validate={(value) => true}
           />
           <Input.Password
+            autoComplete="new-password"
             placeholder={l("user.passwordConfirm")}
+            aria-label={l("user.passwordConfirm")}
             value={passwordConfirm}
             onChange={st.do.setPasswordConfirm}
             validate={(value) => true}
