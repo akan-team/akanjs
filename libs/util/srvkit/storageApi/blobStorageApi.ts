@@ -100,8 +100,10 @@ export class BlobStorageApi
   }
   async uploadDataFromLocal({ path, localPath, meta, access = "public" }: UploadRequest) {
     const filePath = this.#resolveFilePath(path, access);
-    await Bun.write(filePath, Bun.file(localPath));
-    if (meta) await Bun.write(`${filePath}.meta`, JSON.stringify(meta));
+    const root = this.#rootOf(path, access);
+    await BlobStorage.copyWhole(root, filePath, localPath);
+    if (meta)
+      await BlobStorage.writeWhole(root, `${filePath}.meta`, (partPath) => Bun.write(partPath, JSON.stringify(meta)));
     return this.#localPathToUrl(path);
   }
   async uploadDataFromStream({
@@ -136,10 +138,8 @@ export class BlobStorageApi
     return { localPath: renamePath ?? localPath };
   }
   async copyData({ copyPath, pastePath, host }: CopyRequest) {
-    await Bun.write(
-      BlobStorageApi.#within(this.root, pastePath),
-      Bun.file(BlobStorageApi.#within(this.root, copyPath)),
-    );
+    const sourcePath = BlobStorageApi.#within(this.root, copyPath);
+    await BlobStorage.copyWhole(this.root, BlobStorageApi.#within(this.root, pastePath), sourcePath);
     return pastePath;
   }
   async deleteDataByPath(path: string) {
