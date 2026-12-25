@@ -545,6 +545,8 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
 
 **A range beside another sort needs only its own index.** With `schema.index({ removedAt: 1, dueAt: 1 })`, a list of `dueAt` up to now sorted by `createdAt` is read through the shorter of the two indexes, whether no row matches or every row does.
 
+**A sum reads an index that holds its field.** For an insight with `accumulate: { $sum: "price" }`, put every field it names into one index, the added one last: with `schema.index({ removedAt: 1, status: 1, price: 1 })` SQLite adds up without opening a document.
+
 Indexes And Hooks
 
 The full `_onSchema` API, including unique indexes.

@@ -335,7 +335,7 @@ In local dev and signal tests, the server asks how the database ran each new sta
 # memo.list statement b37549d5817e, sent by query:memoListByOwner, reads every live row of "memo" to filter on ownerId: SELECT * FROM "memo" WHERE … [plan: SEARCH memo USING INDEX memo_removedAt_createdAt (removedAt=?)]. Add to the _onSchema of "memo": schema.index({ removedAt: 1, ownerId: 1, createdAt: -1 }); or list b37549d5817e in AKAN_QUERY_PLAN_IGNORE to accept it.
 ```
 
-A missing filter index is reported at any table size; a full scan or sort only from 1,000 rows. Inserts, a `count` with no filter and migrations are skipped. List a deliberate one in `AKAN_QUERY_PLAN_IGNORE`.
+A missing filter index is reported at any table size, a full scan or sort only from 1,000 rows, and on SQLite the index that would hold a sum once that sum is slow. Inserts, a `count` with no filter and migrations are skipped. List a deliberate one in `AKAN_QUERY_PLAN_IGNORE`.
 
 ### Dashboard And Alerts
 

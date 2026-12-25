@@ -175,7 +175,7 @@ Samples And Counters
 
 - type ("email" | "password" | "url"): Makes `sampleOf()` produce a realistic email, password or URL. It does not validate.
 
-- accumulate (query object): Insight fields only: the condition this counter counts. `{}` counts every match.
+- accumulate (query object): Insight fields only: the condition this counter counts. `{}` counts every match, `{ $sum: "price" }` adds a field up.
 
 Not In The Options Object
 

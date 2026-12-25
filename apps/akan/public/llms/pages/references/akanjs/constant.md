@@ -209,7 +209,7 @@ Value and Checks
 
 - visual (boolean, default false): The same as declaring it with `field.visual`.
 
-- accumulate (query object): Insight fields only: the condition this counter counts. `{}` counts every match.
+- accumulate (query object): Insight fields only: the condition this counter counts. `{}` counts every match, `{ $sum: "price" }` adds a field up.
 
 Search and Relations
 
