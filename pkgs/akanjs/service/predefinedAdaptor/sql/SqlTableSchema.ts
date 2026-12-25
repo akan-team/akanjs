@@ -154,7 +154,7 @@ export class SqlTableSchema {
         if (holds(index.name, index)) await this.#owner.setMeta(index.metaKey, index.hash);
         else await this.#buildConcurrently(index, names, true);
       });
-    for (const index of spare) await this.#dropStaleIndex(index);
+    for (const index of spare) await this.#dropStaleIndex(index, names);
     await this.members.tables.fill();
     for (const index of undeclared) this.#warnUndeclared(index);
     await this.#owner.getSearchIndex()?.ensureRef(this.#constant, this.#database, this.#searchScope());
@@ -198,11 +198,12 @@ export class SqlTableSchema {
   async pruneUndeclaredIndexes(): Promise<PrunedIndex[]> {
     await this.ensure();
     const declared = await this.#declared.read();
+    const names = declared.map(({ name }) => name);
     const reconcile = async () => (await this.#reconcileIndexes(declared)).stale;
     const stale = this.#owner.lockSchema ? await this.#owner.lockSchema(reconcile) : await reconcile();
     const pruned: PrunedIndex[] = [];
     for (const index of stale)
-      if (index.exists) pruned.push(await this.#dropStaleIndex(index));
+      if (index.exists) pruned.push(await this.#dropStaleIndex(index, names));
       else await this.#owner.deleteMeta(index.metaKey);
     return [...pruned, ...(await this.members.tables.prune())];
   }
@@ -300,10 +301,10 @@ export class SqlTableSchema {
     };
   }
 
-  async #dropStaleIndex({ name, metaKey, unique }: StaleIndex): Promise<PrunedIndex> {
+  async #dropStaleIndex({ name, metaKey, unique }: StaleIndex, declared: string[]): Promise<PrunedIndex> {
     const index = { table: this.#table, name, unique };
     try {
-      if (this.#owner.dropIndexConcurrently) await this.#owner.dropIndexConcurrently(name, this.#table);
+      if (this.#owner.dropIndexConcurrently) await this.#owner.dropIndexConcurrently(name, this.#table, declared);
       else await this.#owner.getConnection().execute(`DROP INDEX IF EXISTS ${quoteIdent(name)}`);
       await this.#owner.deleteMeta(metaKey);
       this.#logger.info(`Dropped index ${name} on ${this.#table}, which no declaration builds any more`);
