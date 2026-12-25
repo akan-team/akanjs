@@ -272,17 +272,23 @@ $akan$`,
   //? Postgres keeps a function's body as it was sent, but prints a trigger in its own words: of those the names must do.
   async holdsModelTriggers(ref: string, triggers: ModelTriggers) {
     const [[upsert, definition], ...rest] = triggers;
-    const row = await this.#owner
-      .getConnection()
+    const conn = this.#owner.getConnection();
+    const held = await conn
       .prepare(
-        `SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])) AS "count", (SELECT prosrc FROM pg_proc WHERE oid = to_regprocedure(?)) AS "body"`,
+        `SELECT (SELECT count(*) FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])) AS "count", to_regprocedure(?) IS NOT NULL AS "upsert", has_column_privilege('pg_catalog.pg_proc', 'prosrc', 'SELECT') AS "isReadable"`,
       )
-      .get<{ count: number; body: string | null }>(
+      .get<{ count: number; upsert: boolean; isReadable: boolean }>(
         `${this.#schemaIdent}.${quoteIdent(ref)}`,
         rest.map(([name]) => name),
         `${upsert}()`,
       );
-    return row?.count === rest.length && definition.split("$akan$")[1] === row.body;
+    if (!held?.upsert || held.count !== rest.length) return false;
+    //? An operator may keep `prosrc` from the app's role, and Postgres refuses any statement that names it then.
+    if (!held.isReadable) return true;
+    const row = await conn
+      .prepare(`SELECT prosrc AS "body" FROM pg_catalog.pg_proc WHERE oid = to_regprocedure(?)`)
+      .get<{ body: string }>(`${upsert}()`);
+    return row?.body === definition.split("$akan$")[1];
   }
 
   async createModelTriggers(_: string, triggers: ModelTriggers) {
