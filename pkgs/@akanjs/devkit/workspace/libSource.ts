@@ -50,6 +50,13 @@ export class LibSource {
     return JSON.stringify(manifest);
   }
 
+  //* `akan sync` writes the root's versions into a library's manifest: a package more or less is an edit, its version is
+  //* none.
+  static unversioned(manifestContent: string) {
+    const { dependencies, devDependencies, ...rest } = JSON.parse(LibSource.unstamped(manifestContent)) as PackageJson;
+    return JSON.stringify([rest, ...[dependencies, devDependencies].map((deps) => Object.keys(deps ?? {}).sort())]);
+  }
+
   static isKept(relative: string) {
     return LibSource.unhashedDirs.includes(relative.split("/")[0] ?? "");
   }
@@ -65,13 +72,14 @@ export class LibSource {
     manifestFile: string,
     read: (file: string) => Promise<string>,
     textOf = LibSource.asCommitted,
+    manifestOf = LibSource.unversioned,
   ) {
     const hasher = new Bun.CryptoHasher("sha256");
     for (const file of files) {
       const content = await read(file);
       hasher.update(file);
       hasher.update("\0");
-      hasher.update(file === manifestFile ? LibSource.unstamped(content) : textOf(content));
+      hasher.update(file === manifestFile ? manifestOf(content) : textOf(content));
       hasher.update("\0");
     }
     return hasher.digest("hex").slice(0, 32);
@@ -89,16 +97,19 @@ export class LibSource {
     return listed.filter((file, idx) => isThere[idx] && !LibSource.isKept(file.slice(this.#prefix.length)));
   }
 
-  async computeHash(textOf = LibSource.asCommitted) {
+  async computeHash(textOf = LibSource.asCommitted, manifestOf = LibSource.unversioned) {
     const files = await this.ownFiles();
     const read = async (file: string) => await this.#lib.workspace.readFile(file);
-    return await LibSource.hashFiles(files, `${this.#prefix}package.json`, read, textOf);
+    return await LibSource.hashFiles(files, `${this.#prefix}package.json`, read, textOf, manifestOf);
   }
 
   async #isAsStamped(stamp: LibSourceStamp, hash: string) {
     if (stamp.hash === hash) return true;
-    //? Before 4.0.1 a stamp was the hash of the files as they lay on disk, CRLF included.
-    return !stamp.version && stamp.hash === (await this.computeHash((content) => content));
+    //? Before 4.0.1 a stamp was the hash of the files as they lay on disk, CRLF and the packages' versions included.
+    const asItLay = (content: string) => content;
+    for (const textOf of [asItLay, LibSource.asCommitted])
+      if (stamp.hash === (await this.computeHash(textOf, LibSource.unstamped))) return true;
+    return false;
   }
 
   async read(): Promise<LibSourceStamp | null> {
@@ -119,10 +130,15 @@ export class LibSource {
     return stamp;
   }
 
+  //? A commit id of twelve characters is of a CLI before 4.0.1, which stamped no version.
+  static #isOlder({ version, sha }: LibSourceStamp, akan: string) {
+    return version ? compareSemver(akan, version) > 0 : /^[0-9a-f]{12}$/.test(sha);
+  }
+
   async status(installedAkan?: string): Promise<LibStatus> {
     const [stamp, hash] = await Promise.all([this.read(), this.computeHash()]);
     const drift = !stamp ? "unstamped" : (await this.#isAsStamped(stamp, hash)) ? "clean" : "drifted";
-    const isBehind = !!installedAkan && !!stamp?.version && compareSemver(installedAkan, stamp.version) > 0;
+    const isBehind = !!installedAkan && !!stamp && LibSource.#isOlder(stamp, installedAkan);
     return { lib: this.#lib.name, drift, stamp, hash, ...(isBehind ? { behind: installedAkan } : {}) };
   }
 }

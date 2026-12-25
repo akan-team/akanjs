@@ -70,6 +70,20 @@ describe("LibSource", () => {
     expect((await source.status()).drift).toBe("drifted");
   });
 
+  test("a package's version, which sync takes from the root, is no edit", async () => {
+    const { root, lib, source } = await makeLib("synced-lib");
+    const manifestFile = path.join(root, "libs/synced-lib/package.json");
+    const manifest = { name: "@synced-lib", version: "0.0.1", dependencies: { mermaid: "^11.17.2" } };
+    await write(manifestFile, JSON.stringify(manifest));
+    await source.write({ origin: "akanjs", sha: "4.0.1", version: "4.0.1" });
+    const stamped = await lib.getPackageJson({ refresh: true });
+
+    await lib.setPackageJson({ ...stamped, dependencies: { mermaid: "^11.15.0" }, devDependencies: {} });
+    expect((await source.status()).drift).toBe("clean");
+    await lib.setPackageJson({ ...stamped, devDependencies: { vite: "8.0.0" } });
+    expect((await source.status()).drift).toBe("drifted");
+  });
+
   test("leaves env values out of the hash — they belong to the installing workspace", async () => {
     const { root, source } = await makeLib("env-lib");
     await source.write({ origin: "akanjs", sha: "3.0.0" });
@@ -86,7 +100,7 @@ describe("LibSource", () => {
     expect((await source.status()).drift).toBe("clean");
 
     const { version: _version, ...stamp } = await source.write({ origin: "akanjs", sha: "4.0.0" });
-    const older = { ...stamp, hash: await source.computeHash((content) => content) };
+    const older = { ...stamp, hash: await source.computeHash((content) => content, LibSource.unstamped) };
     expect(older.hash).not.toBe(stamp.hash);
     await lib.setPackageJson({ ...(await lib.getPackageJson()), akan: { source: older } });
     expect((await source.status()).drift).toBe("clean");
@@ -103,6 +117,16 @@ describe("LibSource", () => {
     expect(status).toMatchObject({ drift: "drifted", behind: "4.0.1" });
     expect(formatLibStatuses([status])).toContain("4.0.0, behind akanjs 4.0.1: akan update-library behind-lib");
     expect((await source.status("4.0.0")).behind).toBeUndefined();
+  });
+
+  test("a stamp of twelve characters is of a CLI before 4.0.1, so behind; one of a default branch is not known to be", async () => {
+    const { source } = await makeLib("short-lib");
+    const behindOf = async (sha: string) => {
+      await source.write({ origin: "https://github.com/akan-team/akanjs.git", sha });
+      return (await source.status("4.0.1")).behind;
+    };
+    expect(await behindOf("81ab8063996a")).toBe("4.0.1");
+    expect(await behindOf("81ab8063996a4e4cc1b5eaaae4cb167ceb43af44")).toBeUndefined();
   });
 
   test("hashes and stamps outside a git repository, matching git ls-files once git init runs", async () => {

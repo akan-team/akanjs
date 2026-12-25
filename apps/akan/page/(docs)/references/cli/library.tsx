@@ -498,15 +498,15 @@ akan update-library shared --from 4.0.0`,
           {
             name: "clean",
             desc: l.trans({
-              en: "The library's files hash to the value in its `akan.source` stamp.",
-              ko: "라이브러리 파일의 해시가 `akan.source` 스탬프의 값과 같습니다.",
+              en: "The library's files hash to the value in its `akan.source` stamp. `akan verify` then reports only errors in it.",
+              ko: "라이브러리 파일의 해시가 `akan.source` 스탬프의 값과 같습니다. 이때 `akan verify`는 이 라이브러리의 오류만 알려 줍니다.",
             }),
           },
           {
             name: "drifted",
             desc: l.trans({
-              en: "A file changed since the library was installed.",
-              ko: "라이브러리를 설치한 뒤로 파일이 바뀌었습니다.",
+              en: "A file changed since the library was installed. The package versions `akan sync` writes do not count.",
+              ko: "라이브러리를 설치한 뒤로 파일이 바뀌었습니다. `akan sync`가 적는 패키지 버전은 세지 않습니다.",
             }),
           },
           {

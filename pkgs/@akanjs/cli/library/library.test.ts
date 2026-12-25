@@ -156,7 +156,9 @@ describe("LibraryRunner", () => {
     expect(merged.dependencies).toEqual({ lodash: "4.17.0", "react-spring": "^9.7.5", swiper: "^12.1.4" });
     expect(merged.devDependencies).toEqual({ typescript: "5.0.0", vite: "5.0.0" });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain("react-spring ^9.7.5 (lib: ^10.0.4), typescript 5.0.0 (lib: 5.5.0)");
+    expect(warn.mock.calls[0]?.[0]).toContain(
+      'react-spring ^9.7.5 (lib: ^10.0.4), typescript 5.0.0 (lib: 5.5.0). To take the library\'s: bun add "react-spring@^10.0.4" && bun add -d "typescript@5.5.0"',
+    );
     expect(workspace.spawn).toHaveBeenCalledWith("bun", ["install"]);
   });
 

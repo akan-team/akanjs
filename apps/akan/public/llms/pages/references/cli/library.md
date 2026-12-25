@@ -213,9 +213,9 @@ Report whether each library still matches the source it was installed from. It c
 
 - --format (String, default text, text | json · -f): `text` is a list for a person to read; `json` is an array with each library's stamp and hash.
 
-- clean: The library's files hash to the value in its `akan.source` stamp.
+- clean: The library's files hash to the value in its `akan.source` stamp. `akan verify` then reports only errors in it.
 
-- drifted: A file changed since the library was installed.
+- drifted: A file changed since the library was installed. The package versions `akan sync` writes do not count.
 
 - behind: The copy is of an older release than the installed `akanjs`; `update-library` brings it up.
 
