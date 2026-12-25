@@ -47,6 +47,6 @@ export class MailRecipient {
   }
   //? A server's refusal repeats the address it refused.
   static maskText(text: string) {
-    return text.replace(/[^\s@<>"'(),;:]+@/g, "***@");
+    return text.replace(/[^\s@<>"'(),;:]+@?/g, (run) => (run.endsWith("@") ? "***@" : run));
   }
 }
