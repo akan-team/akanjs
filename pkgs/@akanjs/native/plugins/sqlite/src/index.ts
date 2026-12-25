@@ -42,6 +42,7 @@ export interface ExecuteResult {
   /**
    * sqlite3_last_insert_rowid() of the connection after the statement: the rowid of the most recent successful INSERT, 0 if
    * none. Android writes a row of its own into a new file (android_metadata), so it is 1 there before the app's first INSERT.
+   * On Android 10 a VACUUM changes it, as SQLite 3.22 does.
    */
   lastInsertId: number;
 }
