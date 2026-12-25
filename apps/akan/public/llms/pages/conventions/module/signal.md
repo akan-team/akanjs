@@ -117,6 +117,8 @@ Every builder except `resolveField` takes these in its last argument:
 
 - enabled (boolean | () => boolean, default true): `false` turns the job off and keeps its code; a function is asked when a server registers its jobs.
 
+A `cron` reads the clock of the machine: your own zone under `akan start`, Korean time (`Asia/Seoul`) in the image `akan build` describes, until `docker: { env: { TZ: "UTC" } }` in `akan.config.ts` names another.
+
 **Servers that share a cache take turns.** One of them runs each `cron` tick and each `interval` period, and the others skip it. Servers without a cache in common each run their own copy, and `initialize` and `timeout` run on every one: for work that must run once, set `serverMode: "batch"` and run a single batch server.
 
 Defining APIs With endpoint()
