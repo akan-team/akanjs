@@ -30,6 +30,7 @@ export const pages: PagesContext = {
   "./unsent/_index.tsx": unsent("unsent"),
   "./unsent-move/_index.tsx": unsent("unsent-move"),
   "./unsent-post/_index.tsx": unsent("unsent-post"),
+  "./plain/_index.tsx": async () => whole,
   "./shell/_layout.tsx": async () => ({
     default: layout().render(({ children }) => late("shell", 1, children)),
   }),
