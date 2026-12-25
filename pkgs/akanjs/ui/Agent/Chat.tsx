@@ -588,6 +588,7 @@ const ChatPanel = ({
               onFiles={(picked) => void files.add(picked)}
               onKeyDown={composer.onKeyDown}
               onRemoveFile={files.remove}
+              onRemovePending={files.removePending}
               onRemoveReference={refs.remove}
               onSend={composer.send}
               references={refs.references}

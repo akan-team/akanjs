@@ -10,8 +10,8 @@ not bring them.
 
 - **iPhone and Mac apps speak the app's languages.** What the system draws inside the app, such as the buttons of `alert()`,
   `confirm()` and `dialog.confirm()` and a Mac's file dialog, was in English on every device. The build now tells the system
-  the app's `i18n.locales`, its default first, so these follow the device's language. An Info.plist entry you set yourself
-  still wins.
+  the app's `i18n.locales`, its default first, so these follow the device's language. Languages you name yourself in the
+  app's Info.plist entries stand instead of that list.
 - **A daily or weekly reminder keeps its hour in another time zone.** On Android, Windows, Linux and the web, nine in the
   morning in Seoul became five in the afternoon in Los Angeles, on every day after. Android sets the reminder again as soon
   as the zone or the clock changes, a desktop app within ten seconds and a page within a minute. Reminders an earlier

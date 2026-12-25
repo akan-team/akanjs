@@ -692,15 +692,15 @@ docker run -d --name myapp --restart unless-stopped -p 8282:8282 \\
   -e JWT_SECRET="$(cat jwt-secret)" \\
   registry.mydomain.com/myorg/myapp:latest
 
-curl http://localhost:8282/_akan/app/ready`}
+curl --retry 10 --retry-all-errors http://localhost:8282/_akan/app/ready`}
           />
           <Docs.Description>
             <Docs.SubSubTitle>{l.trans({ en: "Without Docker", ko: "Docker 없이" })}</Docs.SubSubTitle>
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "Any machine with Bun runs the same folder. Copy it there, install its packages once and start `main.js` inside it, since the data lands beside it in `sqlite/` and `local/`:",
-                  ko: "Bun이 있는 컴퓨터라면 같은 폴더를 그대로 실행합니다. 폴더를 복사해 패키지를 한 번 설치하고, 그 안에서 `main.js`를 시작합니다. 데이터는 그 옆의 `sqlite/`와 `local/`에 쌓입니다:",
+                  en: "Any machine with Bun runs the same folder. Copy it there, put a `jwt-secret` made as above beside it, install its packages once and start `main.js` inside it, since the data lands there in `sqlite/` and `local/`:",
+                  ko: "Bun이 있는 컴퓨터라면 같은 폴더를 그대로 실행합니다. 폴더를 복사하고 위처럼 만든 `jwt-secret`을 그 옆에 둡니다. 패키지를 한 번 설치하고, 폴더 안에서 `main.js`를 시작합니다. 데이터는 그 안의 `sqlite/`와 `local/`에 쌓입니다:",
                 })}
               </Docs.CodeText>
             </div>
@@ -759,7 +759,26 @@ JWT_SECRET="$(cat ../jwt-secret)" bun main.js`}
       - myapp-local:/workspace/local
 volumes:
   myapp-sqlite:
-  myapp-local:`}
+    name: myapp-sqlite
+  myapp-local:
+    name: myapp-local`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Start it with the `jwt-secret` made above. A container from the `docker run` above has the same name, so remove that one first. Its data stays: Compose warns that both volumes already exist, and the app comes back with its accounts.",
+                  ko: "위에서 만든 `jwt-secret`으로 시작합니다. 앞의 `docker run`으로 띄운 컨테이너는 이름이 같으니 먼저 지웁니다. 데이터는 남습니다. Compose가 두 볼륨이 이미 있다고 경고하고, 앱은 있던 계정 그대로 다시 뜹니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              showLineNumbers={false}
+              code={`docker stop myapp && docker rm myapp
+
+JWT_SECRET="$(cat jwt-secret)" docker compose up -d`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
               <li>
@@ -787,13 +806,15 @@ volumes:
                   en: (
                     <span>
                       <strong>Two volumes</strong> keep the SQLite files and the uploads when the container is replaced.
-                      Leave the second out and the database goes on naming files that are gone.
+                      Leave the second out and the database goes on naming files that are gone. Without{" "}
+                      <code>name:</code> Compose puts its folder's name in front, which makes two new, empty volumes.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>볼륨 두 개</strong>가 컨테이너를 바꿔도 SQLite 파일과 업로드 파일을 지킵니다. 두 번째를
-                      빼면 데이터베이스는 사라진 파일을 계속 가리킵니다.
+                      빼면 데이터베이스는 사라진 파일을 계속 가리킵니다. <code>name:</code>이 없으면 Compose가 폴더
+                      이름을 앞에 붙여 새로 빈 볼륨 두 개를 만듭니다.
                     </span>
                   ),
                 })}

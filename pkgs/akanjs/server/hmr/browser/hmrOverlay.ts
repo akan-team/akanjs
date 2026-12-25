@@ -75,6 +75,10 @@ export class HmrOverlay {
 
   end(token: number) {
     this.#jobs.delete(token);
+    this.#settle();
+  }
+
+  #settle() {
     if (this.#hasBuildErrors()) {
       this.#renderBuildErrors();
       return;
@@ -138,6 +142,11 @@ export class HmrOverlay {
   clearRenderError() {
     if (!this.#buildErrors.delete("build")) return;
     this.#showRecovered({});
+  }
+
+  /** The page it was about left the screen. */
+  forgetRenderError() {
+    if (this.#buildErrors.delete("build")) this.#settle();
   }
 
   #hasBuildErrors() {

@@ -3,7 +3,6 @@ import { AkanError, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
   by,
-  createDocumentId,
   createDocumentUpdateHelper,
   type DatabaseCls,
   DatabaseRegistry,
@@ -176,6 +175,28 @@ const describeDriver = (kind: SqlDriverKind) => {
       await connection.execute(`DROP TRIGGER "beside_add"${kind === "postgres" ? ` ON "takenConf"` : ""}`);
       expect(beside).toBeInstanceOf(Error);
       expect(AkanError.is(beside)).toBe(false);
+    });
+
+    test("leaves a transaction as the same refusal, also where the work in it caught it", async () => {
+      await store.create({ email: taken });
+      const again = async () => await store.create({ email: taken });
+      const other = async () => await store.create({ email: "other@example.com" });
+      const failing = [again, async () => await Promise.all([again(), other()])];
+      //? A transaction of SQLite goes on after a refusal and stores the rest.
+      const caught = [
+        async () => await refusalOf(again()),
+        async () => await refusalOf(driver.database.transaction(again)),
+        async () => {
+          await refusalOf(again());
+          await other();
+        },
+      ];
+      for (const work of kind === "postgres" ? [...failing, ...caught] : failing) {
+        const error = await refusalOf(driver.database.transaction<unknown>(work));
+        expect(error).toMatchObject({ model: "takenConf", index: "takenConf_email_unique", fields: ["email"] });
+        expect(Bun.inspect(error)).not.toContain(taken);
+      }
+      expect((await store.find({})).map(({ email }) => email)).toEqual([taken]);
     });
 
     test("two writes at the same moment are one row and one refusal", async () => {

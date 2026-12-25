@@ -13,6 +13,7 @@ import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
 import { type OpenaiAnswer, OpenaiDialect } from "./openaiDialect";
 import { OpenaiKept, type OpenaiMend } from "./openaiKept";
+import { OpenaiLessons } from "./openaiLessons";
 
 export type OpenaiRequestBody = ReturnType<typeof OpenaiDialect.requestBody>;
 
@@ -42,8 +43,7 @@ export class OpenaiLlm
 {
   static readonly defaultHost = "https://api.openai.com/v1";
 
-  //? What a refusal taught of each model: DeepSeek R1 takes no reasoning back, its successors miss any that is gone.
-  readonly #learned = new Map<string, OpenaiMend>();
+  readonly #lessons = new OpenaiLessons();
 
   get #host() {
     return this.llmOption.host ?? OpenaiLlm.defaultHost;
@@ -98,12 +98,13 @@ export class OpenaiLlm
   }
 
   //? A host that asks for reasoning this history does not hold (stored before it was kept, stopped halfway, another
-  //? model's), or that refuses the one it holds, would refuse the conversation for good, so it is asked once more in a
-  //? form its documentation allows.
+  //? model's), or that refuses the one it holds, as DeepSeek R1 does, would refuse the conversation for good, so it is
+  //? asked again in a form its documentation allows, once in each.
   async #send(model: string, request: LlmTurnRequest, streamed: boolean, signal?: AbortSignal) {
     const { accepts } = this;
     const { apiKey, body, timeoutMs } = this.llmOption;
-    const learned = this.#learned.get(model);
+    const learned = this.#lessons.of(model, request.messages);
+    const tried = new Set<OpenaiMend>();
     let mend: OpenaiMend | undefined = learned === "bare" ? learned : undefined;
     for (;;) {
       const built = OpenaiDialect.requestBody(model, request, { accepts, stream: streamed, host: this.#host, mend });
@@ -123,13 +124,14 @@ export class OpenaiLlm
         logger: this.logger,
       });
       if (response.ok && response.body) {
-        if (mend && mend !== "signed") this.#learned.set(model, mend);
+        if (mend && mend !== "signed" && mend !== learned) this.#lessons.learn(model, request.messages, mend);
         return { response, stream: response.body, call };
       }
       const reason = await OpenaiDialect.reasonOf(response);
       call.end();
-      const retry: OpenaiMend | null = mend || response.status !== 400 ? null : OpenaiKept.mendOf(reason);
-      if (!retry)
+      if (mend) tried.add(mend);
+      const retry: OpenaiMend | null = response.status === 400 ? OpenaiKept.mendOf(reason) : null;
+      if (!retry || tried.has(retry))
         throw LlmOverflow.refusal(this.#host, response.status, reason, LlmCall.retryAfterOf(response.headers));
       this.logger.warn(
         `${llmProviderOf(this.#host)} refused this conversation for its reasoning (${reason}); asking once more, ${OpenaiKept.mends[retry]}`,
