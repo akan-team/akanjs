@@ -282,7 +282,7 @@ describe("User Credentials", () => {
     const folded = name.toLowerCase();
     const userId = await signupWithPassword(`${name}@signup.test`, sample.string({ length: 12 }));
     expect(await storedIdsOf(userService, userId)).toEqual({
-      accountId: `${name}@signup.test`,
+      accountId: `${folded}@signup.test`,
       foldedAccountId: `${folded}@signup.test`,
     });
     await userService.setAccountId(userId, `${name}.Moved@GoogleMail.com`);
@@ -297,12 +297,15 @@ describe("User Credentials", () => {
     expect((await storedIdsOf(userService, typed.userId)).foldedAccountId).toBe(`${folded}@gmail.com`);
   });
 
-  it("keeps every spelling of a mailbox its own account while `signup.oneAccountPerMailbox` is unset", async () => {
+  it("keeps a `+tag` its own account while `signup.oneAccountPerMailbox` is unset, but never a capital", async () => {
     const userService = await liveUserService(await userSpec.getUserAgentWithPassword());
     expect(userService.signupPolicy.oneAccountPerMailbox).toBe(false);
     const name = mailboxName();
     expect(await signupWithPassword(`${name}@signup.test`, sample.string({ length: 12 }))).toBeTruthy();
-    expect(await signupWithPassword(`${name.toLowerCase()}@signup.test`, sample.string({ length: 12 }))).toBeTruthy();
+    expect(await signupWithPassword(`${name}+work@signup.test`, sample.string({ length: 12 }))).toBeTruthy();
+    await expect(fetch.generatePrepareUserWithAccountId(`${name.toLowerCase()}@signup.test`, false)).rejects.toThrow(
+      /accountIdAlreadyExists/,
+    );
   });
 
   it("refuses another spelling of a live account's mailbox once an app asks for one account each", async () => {
@@ -313,10 +316,9 @@ describe("User Credentials", () => {
     await signupWithPassword(`${name}@signup.test`, sample.string({ length: 12 }));
     userService.signupPolicy.oneAccountPerMailbox = true;
     try {
-      for (const spelling of [`${name.toLowerCase()}@signup.test`, `${name}+work@signup.test`])
-        await expect(fetch.generatePrepareUserWithAccountId(spelling, false)).rejects.toThrow(
-          /accountIdInOtherSpelling/,
-        );
+      await expect(fetch.generatePrepareUserWithAccountId(`${name}+work@signup.test`, false)).rejects.toThrow(
+        /accountIdInOtherSpelling/,
+      );
       await expect(fetch.activateUser(early.userId, early.signupToken)).rejects.toThrow(/accountIdInOtherSpelling/);
     } finally {
       userService.signupPolicy.oneAccountPerMailbox = false;
