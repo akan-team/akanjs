@@ -286,10 +286,10 @@ export class PostgresIndexLock {
     };
   }
 
-  #tellGivingWay({ name }: Wait, { isWanted }: PostgresWaits) {
-    if (isWanted)
+  #tellGivingWay({ name }: Wait, { isWanted, isOwnLock }: PostgresWaits) {
+    if (isWanted || !isOwnLock)
       return this.#props.warn(
-        `Index ${name} gives way to a server that waits for its lock and that its build has to wait for; it is built after that one`,
+        `Index ${name} gives way to a server that waits for it and that its build has to wait for; it is built after that one`,
       );
     this.#abreast = 0;
     this.#props.warn(

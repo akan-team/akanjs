@@ -1206,12 +1206,10 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
   }
 
   static #filePath(path: string) {
-    const segments = path
-      .trim()
-      .replace(/^\/+|\/+$/g, "")
-      .split("/");
+    const named = path.length <= 1000 ? path.trim().split("/") : [];
+    const segments = named.slice(named.findIndex(Boolean), named.findLastIndex(Boolean) + 1);
     const valid =
-      path.length <= 1000 &&
+      segments.length > 0 &&
       segments.every(
         (segment) =>
           !!segment &&

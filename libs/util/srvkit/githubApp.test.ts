@@ -985,9 +985,15 @@ describe("code reads", () => {
     expect(await app.readRepositoryFile({ ...repoRef, path: "apps/web/a b.ts", ref: "main" })).toEqual({ text: "x" });
     expect(calls[0]?.url.pathname).toBe("/repos/o/r/contents/apps/web/a%20b.ts");
     expect(calls[0]?.url.searchParams.get("ref")).toBe("main");
-    for (const path of ["apps/../../orgs/x", "a/./b", "a?ref=x", "a#b", "a%2e%2e/b", ""])
+    for (const path of ["apps/../../orgs/x", "a/./b", "a//b", "a?ref=x", "a#b", "a%2e%2e/b", "", " ", "//"])
       await expect(app.readRepositoryFile({ ...repoRef, path })).rejects.toThrow("util.error.githubInvalidName");
+    const startedAt = performance.now();
+    for (const path of [`x${"/".repeat(100_000)}a`, `x${"/".repeat(997)}a`, "/".repeat(1_000)])
+      await expect(app.readRepositoryFile({ ...repoRef, path })).rejects.toThrow("util.error.githubInvalidName");
+    expect(performance.now() - startedAt).toBeLessThan(500);
     expect(calls).toHaveLength(1);
+    await app.readRepositoryFile({ ...repoRef, path: " //apps/web/a.ts/ " });
+    expect(calls[1]?.url.pathname).toBe("/repos/o/r/contents/apps/web/a.ts");
   });
 
   test("maps a recursive tree and a commit's diff, a missing patch left out", async () => {

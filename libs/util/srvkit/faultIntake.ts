@@ -57,11 +57,13 @@ export class FaultIntake {
   static readonly numPerFact = 1_000;
   static readonly sendersHeld = 50;
   static readonly buildsHeld = 5;
+  static readonly platformsHeld = 10;
   static readonly #sharesHeld = 5_000;
   static readonly #hourMs = 3_600_000;
   static readonly #placeless: readonly FaultKindName[] = ["circle", "chunk"];
   static readonly #callShape = /^\/[\w:/-]{1,130}$/;
   static readonly #loggerShape = /^[\w.$-]{1,60}$/;
+  static readonly #fromShape = /^[\w.:+@/-]{1,80}$/;
   //? The framework hands these to the reporter as errors, so their lines would count each of them twice.
   static readonly #reportedLine = /^(?:Uncaught exception:|Unhandled rejection:|\[SSR\] )/;
   //? An ended session refuses what its page was reading, and an error the page's renderer forwards has lost its status.
@@ -75,7 +77,7 @@ export class FaultIntake {
     this.#secret = secret;
   }
 
-  note(fact: FaultFact, { sender, platform = "server", build = "", ...from }: FaultFrom, now = Date.now()) {
+  note(fact: FaultFact, { sender, ...from }: FaultFrom, now = Date.now()) {
     if (typeof fact.message === "string" && FaultIntake.#signedOut.test(fact.message)) return false;
     const isPage = FaultIntake.isPageKind(fact.kind);
     const isStranger = from.isStranger ?? isPage;
@@ -100,7 +102,8 @@ export class FaultIntake {
     if (place) held.place = place;
     if (frames.length) held.frames = frames;
     if (sender && held.senders.size < FaultIntake.sendersHeld) held.senders.add(this.#seal(key, sender));
-    held.platforms.add(platform);
+    const [platform, build] = [FaultIntake.#fromOf(from.platform ?? "server"), FaultIntake.#fromOf(from.build ?? "")];
+    if (platform && held.platforms.size < FaultIntake.platformsHeld) held.platforms.add(platform);
     if (build && (held.builds.has(build) || held.builds.size < FaultIntake.buildsHeld))
       held.builds.set(build, (held.builds.get(build) ?? 0) + num);
     return true;
@@ -180,6 +183,10 @@ export class FaultIntake {
 
   static #keyOf(...parts: string[]) {
     return new Bun.CryptoHasher("sha256").update(JSON.stringify(parts)).digest("hex").slice(0, 24);
+  }
+
+  static #fromOf(text: string) {
+    return FaultIntake.#fromShape.test(text) ? text : "";
   }
 
   static #callOf(message: unknown) {

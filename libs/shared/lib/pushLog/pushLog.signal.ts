@@ -1,6 +1,6 @@
-import { Admin, Self, User } from "@libs/shared/srvkit";
+import { Self, User } from "@libs/shared/srvkit";
 import { ID, Int } from "akanjs/base";
-import { endpoint, internal, slice } from "akanjs/signal";
+import { endpoint, internal, None, slice } from "akanjs/signal";
 
 import * as cnst from "../cnst";
 import * as srv from "../srv";
@@ -12,10 +12,11 @@ export class PushLogInternal extends internal(srv.pushLog, ({ cron }) => ({
   }),
 })) {}
 
-// `cru: false`: a row is written only by the push it records, for the person it was addressed to.
+// `cru: false`: a row is written only by the push it records, for the person it was addressed to. `None`: a chat
+// message's row holds its first lines, which are for nobody else, an administrator included.
 export class PushLogSlice extends slice(
   srv.pushLog,
-  { guards: { root: Admin, get: Admin, cru: false }, mcp: false },
+  { guards: { root: None, get: None, cru: false }, mcp: false },
   (init) => ({
     inSelf: init({ guards: [User], mcp: false })
       .with(Self)
