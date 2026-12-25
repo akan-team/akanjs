@@ -366,6 +366,27 @@ export default page()
         }),
       },
       {
+        name: "User.Util.VerifyPhoneInPrepareUser",
+        desc: l.trans({
+          en: "Takes a new prop, `phone`: the number the code was texted to.",
+          ko: "새 prop `phone`을 받습니다. 인증 코드를 문자로 받은 번호입니다.",
+        }),
+      },
+      {
+        name: "refreshBeforeMs",
+        desc: l.trans({
+          en: "Import it from `@libs/shared/common`. It was in `@libs/shared/webkit`.",
+          ko: "`@libs/shared/webkit`이 아니라 `@libs/shared/common`에서 가져옵니다.",
+        }),
+      },
+      {
+        name: ["SsoMainButton", "SsoSubButton"],
+        desc: l.trans({
+          en: '`type="submit"` now. Give each a `<form>` of its own, or a press submits the form around it.',
+          ko: '이제 `type="submit"`입니다. 버튼마다 `<form>`을 따로 둡니다. 다른 form 안에 있으면 그 form이 제출됩니다.',
+        }),
+      },
+      {
         name: "RestrictInfo.until",
         desc: l.trans({
           en: "Empty for a restriction without an end. Ask `RestrictInfo.isOver(info)` instead of comparing the date.",
@@ -405,6 +426,13 @@ export default page()
         desc: l.trans({
           en: "For `useYjsRelay`, pass on the third argument, `events`, so an editor catches up after a lost line.",
           ko: "`useYjsRelay`에 주는 함수라면 세 번째 인자 `events`도 넘깁니다. 그래야 끊겼던 편집기가 따라잡습니다.",
+        }),
+      },
+      {
+        name: "useYjsRelay().providerFactory",
+        desc: l.trans({
+          en: "`null` until the document is joined. Draw the editor once it is there.",
+          ko: "문서에 연결될 때까지 `null`입니다. 값이 생긴 뒤에 편집기를 그립니다.",
         }),
       },
       {
