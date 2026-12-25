@@ -618,7 +618,7 @@ The second argument of `schema.index()`:
 
 **Search is not an index.** `schema.index()` builds plain lookup indexes. The value `"text"` builds nothing; declare a `text` role on the field instead.
 
-**Named sorts are indexed for you.** Each order in the filter's `sort` already has an index, so declare one only for a lookup you run often.
+**Named sorts are indexed for you.** Each order in the filter's `sort` already has an index, and one that mixes directions gets it in those directions. Declare your own only for a lookup you run often, in the directions of its sort.
 
 **A list field is indexed by what it holds.** `schema.index({ removedAt: 1, members: 1, createdAt: -1 })` finds the rows whose `members` hold a person, newest first, without reading the others. Name one list of plain values or ids per index, and put before it only fields the filter always names.
 

@@ -3,11 +3,11 @@
 ---
 
 A declared sort that mixes directions, as `board: { pinned: -1, order: 1 }`, is read off its index. Until now its index was
-written in one direction, so every page read and sorted all rows: 20 of 300,000 took @BEFORE@ on SQLite and take @AFTER@
-now. The same sort the other way round uses the same index.
+written in one direction, so every page read and sorted all rows: 20 of 300,000 took 4.3 ms on SQLite and take 0.04 ms
+now. The same sort the other way round, which took 59 ms, uses the same index.
 
 - **The first start replaces that index and logs it**, under the name it has. No other index changes. On SQLite the start
-  waits for it, about @BUILD@ for 300,000 rows; on Postgres it is built beside the old one, which serves on until then. If a
+  waits for it, about 0.8 seconds for 300,000 rows; on Postgres it is built beside the old one, which serves on until then. If a
   server of an earlier version starts after that, it builds the old index back, and the next new one replaces it again.
 - A second sort over the same fields, `{ pinned: -1, order: -1 }` beside the one above, has an index of its own now. It had
   none.

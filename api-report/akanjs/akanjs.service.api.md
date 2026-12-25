@@ -2785,6 +2785,7 @@ interface IndexColumn {
     path: string;
     expr: string;
     isArray: boolean;
+    descending?: boolean;
 }
 
 interface InjectBuilderOptions<ReturnType> {
