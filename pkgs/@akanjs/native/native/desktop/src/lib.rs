@@ -658,9 +658,9 @@ fn window_state(window: &tao::window::Window, webview: Option<&WebView>) -> Stri
 /// The window's minimum inner size, logical points.
 const MIN_INNER: (f64, f64) = (320.0, 240.0);
 
-/// What a shell op just asked for. On macOS tao applies titles, sizes, positions, zoom and full
-/// screen asynchronously on the main queue (tao/src/platform_impl/macos/util/async.rs), so the
-/// window still reports the old values right after the call; the reply shows the requested ones.
+/// What a shell op just asked for. On macOS tao applies zoom and full screen asynchronously on the
+/// main queue (tao/src/platform_impl/macos/util/async.rs), so the window still reports the old
+/// values right after the call; the reply shows the requested ones.
 /// (A maximize reports maximized: true; the zoomed frame is only known once it happened.)
 #[derive(Default)]
 struct Requested<'a> {
@@ -1579,6 +1579,17 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
     use tao::platform::unix::WindowBuilderExtUnix;
     builder = builder.with_skip_taskbar(true);
   }
+  #[cfg(target_os = "macos")]
+  let window = if opts.nonactivating {
+    let (window, nonactivating) = overlay::build_nonactivating(builder, target).map_err(|e| format!("window: {e}"))?;
+    if let Err(e) = nonactivating {
+      log!("window {id}: a click activates the app: {e}");
+    }
+    window
+  } else {
+    builder.build(target).map_err(|e| format!("window: {e}"))?
+  };
+  #[cfg(not(target_os = "macos"))]
   let window = builder.build(target).map_err(|e| format!("window: {e}"))?;
   #[cfg(target_os = "windows")]
   if !opts.fullscreen {
@@ -1603,17 +1614,12 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[cfg(target_os = "macos")]
   {
     overlay::set_level(&window, level);
-    if opts.nonactivating {
-      if let Err(e) = overlay::make_nonactivating(&window) {
-        log!("window {id}: a click activates the app: {e}");
-      }
-    }
     if opts.over_full_screen {
       overlay::show_over_full_screen(&window);
     }
   }
-  // Still hidden (D2), so nothing visibly moves. Both calls are queued on the main queue in
-  // this order: the window zooms on the saved display, and un-zooming returns to these bounds.
+  // Still hidden (D2), so nothing visibly moves. In this order the window zooms on the saved
+  // display, and un-zooming returns to these bounds.
   if let Some(position) = outer_position {
     window.set_outer_position(position);
   }

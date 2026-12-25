@@ -8,12 +8,16 @@ description = "akan-native desktop shell: TAO window + WRY webview behind a C AB
 [lib]
 crate-type = ["cdylib"]
 
+[[test]]
+name = "overlay"
+harness = false
+
 [dependencies]
 # macOS: wry's default features (os-webview, x11) only enable Linux dependencies.
 # devtools: allow Web Inspector in release builds too (isInspectable).
 wry = { version = "=0.57.0", default-features = false, features = ["devtools"] }
 # tao defaults = rwh_06 + x11 + dbus. macOS needs only rwh_06 (wry uses raw-window-handle 0.6).
-tao = { version = "=0.37.0", default-features = false, features = ["rwh_06"] }
+tao = { version = "=0.37.3", default-features = false, features = ["rwh_06"] }
 # The WHATWG URL parser, already in the tao tree: an external view's origins compared as a browser reads them.
 url = "2.5"
 
