@@ -4,7 +4,8 @@
 
 Lists, pagers and tabs keep the reader's place.
 
-- `Data.ListContainer` shows "Try again" when its first load failed. It said that there is no data.
+- `Data.ListContainer` shows "Try again" when its first load failed, and asks for the filter on screen then. It said
+  that there is no data.
 - Its "more" menu stays open while the list is read again, and the sort and the menu keep the keyboard focus. The
   toolbar built both anew whenever the list changed.
 - A row of `Data.TableList` with `onItemClick` opened when its own edit or remove button was pressed, and again from

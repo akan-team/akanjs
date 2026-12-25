@@ -14,7 +14,7 @@ import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { FetchInitForm, QuerySetting, SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageLocation, useScreenScope } from "akanjs/webkit";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AiOutlineAppstore,
   AiOutlineFileExcel,
@@ -39,7 +39,14 @@ import { UiError } from "../uiError";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
-import { QueryMakerArgs, QueryMakerKey, type QueryMakerState, resolveQuerySetting, useQueryMaker } from "./QueryMaker";
+import {
+  QueryMakerArgs,
+  QueryMakerKey,
+  type QueryMakerState,
+  type ResolvedQuerySetting,
+  resolveQuerySetting,
+  useQueryMaker,
+} from "./QueryMaker";
 import SliceEditModal from "./SliceEditModal";
 import DataTableList from "./TableList";
 import { useViewModal } from "./useViewModal";
@@ -127,17 +134,24 @@ const useListQuery = <Input,>({ slice, namesOfSlice, query, queryMap, sort, init
   const { searchParams } = usePageLocation();
   const filter = Array.isArray(searchParams.filter) ? searchParams.filter[0] : searchParams.filter;
   const initQuery = query ?? (filter ? queryMap?.[filter] : undefined);
-  const queryState = useQueryMaker({ slice, query: initQuery });
+  // Kept here as well, since a filter whose load failed is nowhere in the store.
+  const applied = useRef<ResolvedQuerySetting | null>(null);
+  const queryState = useQueryMaker({
+    slice,
+    query: initQuery,
+    onApply: (setting) => {
+      applied.current = setting;
+      void namedStore.do[namesOfSlice.setQueryArgsOfModel](setting.queryKey, setting.args);
+    },
+  });
   const modelList = useModelState(namesOfSlice, "modelList", { agent: false });
   const modelListLoading = useModelState(namesOfSlice, "modelListLoading", { agent: false });
   const [failed, setFailed] = useState<{ error: unknown; list: unknown } | null>(null);
   const load = () => {
     // The init form rides the argument after the slice's own, so every positional slot has to be filled first.
     const queryArgs = new Array(slice.argLength).fill(null) as unknown[];
-    if (initQuery) {
-      const { queryKey, args } = resolveQuerySetting(initQuery);
-      [queryArgs[0], queryArgs[1]] = [queryKey, args];
-    }
+    const setting = applied.current ?? (initQuery ? resolveQuerySetting(initQuery) : null);
+    if (setting) [queryArgs[0], queryArgs[1]] = [setting.queryKey, setting.args];
     void namedStore.do[namesOfSlice.initModel](...queryArgs, { sort, ...init }).catch((error: unknown) => {
       setFailed({ error, list: modelStateNow(namesOfSlice, "modelList") });
       // One nobody was told of is a bug, and the page's error reports hear of it only uncaught.
