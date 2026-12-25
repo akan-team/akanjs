@@ -159,6 +159,40 @@ describe("Data.ListContainer", () => {
     unmount();
   });
 
+  test("trying again asks for the filter on screen, and not for the one the list opened with", async () => {
+    makeStore({ summary: { total: 5 }, summaryLoading: false });
+    st.set({ listContainerTestItemOperation: "sleep" } as never);
+    const list = calls.listContainerTestItemList;
+    list?.mockImplementation(async () => {
+      throw new Err("base.error.serverUnreachable");
+    });
+    const { container, unmount } = await mountSuspense(
+      <ListContainer
+        slice={slice}
+        renderDashboard={({ onSelect }) => (
+          <button type="button" onClick={() => onSelect({ queryKey: "byTitle", args: ["Ada"] })}>
+            pick
+          </button>
+        )}
+      />,
+    );
+    const retry = () => container.querySelector<HTMLElement>('[role="alert"] button');
+    await waitFor(() => retry() !== null);
+    await act(async () => retry()?.click());
+    await waitFor(() => retry() !== null);
+    expect(list?.mock.lastCall?.slice(0, 2)).toEqual([undefined, undefined]);
+
+    list?.mockClear();
+    await act(async () => byRole("button", "pick", container).click());
+    await waitFor(() => list?.mock.calls.length === 1);
+    list?.mockImplementation(async () => []);
+    await waitFor(() => retry() !== null);
+    await act(async () => retry()?.click());
+    await waitFor(() => list?.mock.calls.length === 2);
+    expect(list?.mock.lastCall?.slice(0, 2)).toEqual(["byTitle", ["Ada"]]);
+    unmount();
+  });
+
   test("a row that opens on a click is not opened by its own actions, nor by their confirmation", async () => {
     const row = { id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Ada" };
     await act(async () => st.set({ listContainerTestItemList: new DataList([row]) } as never));
