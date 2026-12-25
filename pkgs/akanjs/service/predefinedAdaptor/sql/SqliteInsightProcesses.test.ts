@@ -140,6 +140,25 @@ describe("SqliteInsightProcesses", () => {
     expect(spawn.mock.calls).toHaveLength(3);
   });
 
+  test("without WAL ends before a write that waits for it gives up", async () => {
+    await driver.close();
+    driver = await ConformanceEnv.openSqlDriver("sqlite", { sqlite: { journalMode: "DELETE", busyTimeoutMs: 1_500 } });
+    insight = new InsightQuery(driver.database);
+    const connection = driver.database.getConnection();
+    await connection.execute(`CREATE TABLE "visit" ("id" INTEGER, "note" TEXT)`);
+    const asked = Promise.all([failureOf(endless), failureOf(endless)]);
+    let written = 0;
+    for (let waitedMs = 0; waitedMs < 100; await Bun.sleep(0)) {
+      const at = performance.now();
+      await connection.prepare(`INSERT INTO "visit" VALUES (?, 'x')`).run(written);
+      written += 1;
+      waitedMs = performance.now() - at;
+    }
+
+    expect(await asked).toMatchObject([{ code: "insightTimeout" }, { code: "insightTimeout" }]);
+    expect(await connection.prepare(`SELECT count(*) AS n FROM "visit"`).get<{ n: number }>()).toEqual({ n: written });
+  });
+
   test("answers what SQLite refuses about the statement as a 400 that says why", async () => {
     const refused = await failureOf(`SELECT "id", missing_column FROM "visit"`);
 

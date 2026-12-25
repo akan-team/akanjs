@@ -276,7 +276,7 @@ shape, so `cascade` never means "related" — it means one of exactly these:
   `_postRemove`, where a module puts the side effect the removal has to carry, outside work in `this.afterCommit`.
 - **A step that fails does not stop the others**: the first error is thrown at the end and the rest are logged; inside
   a transaction the first one ends it. `remove<Model>(id)` called again removes what is left, runs no hook of that
-  document twice and throws `NoDocumentError`, since the row itself is gone: a caller's next line runs once.
+  document and throws `NoDocumentError`, since the row itself is gone: a caller's next line runs once.
 - **Bulk is decided at boot, per target model, for both directions.** A target with no `remove` schema hook, no
   `_pre`/`_postRemove`, no cascade of its own, and no children takes one `removeManyByQuery`. Adding a
   `_postRemove` flips it back to one document at a time, which only the boot log shows.
