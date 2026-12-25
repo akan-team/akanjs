@@ -448,7 +448,6 @@ pkgs/@akanjs/native/plugins/sqlite/src/index.ts
 pkgs/@akanjs/native/plugins/toast/src/web.ts
   casts 1
 pkgs/@akanjs/native/plugins/updates/test/desktop.test.ts
-  waits 1 -- held when the count came in
 pkgs/@akanjs/native/plugins/widget/src/index.ts
   casts 1
 pkgs/@akanjs/native/scripts/contract.ts
