@@ -5,6 +5,7 @@ export class FaultText {
   static readonly maxPlace = 100;
   static readonly gap = "…";
   static readonly #maxRead = 2_000;
+  static readonly #maxLine = 300;
   static readonly #errorName = /^[A-Z][A-Za-z]{2,39}$/;
   static readonly #errorKey = /^[a-z][A-Za-z0-9]{0,39}\.error\.[A-Za-z0-9]{1,59}$/;
   static readonly #placeShape = /^[\w:/?&=.\-@[\]()*]{1,100}$/;
@@ -59,6 +60,7 @@ export class FaultText {
     if (typeof stack !== "string") return [];
     const frames: string[] = [];
     for (const line of stack.slice(0, 8_000).split("\n")) {
+      if (line.length > FaultText.#maxLine) continue;
       const [, name = "", file = "", row = "", column = ""] = FaultText.#frame.exec(line) ?? [];
       if (!file) continue;
       const called = FaultText.#functionName.test(name) ? `${name} ` : "";
