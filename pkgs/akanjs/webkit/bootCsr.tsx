@@ -15,12 +15,6 @@ import { RenderLayer } from "./RenderLayer";
 import { useCsrValues } from "./useCsrValues";
 import { WebkitError } from "./webkitError";
 
-declare global {
-  interface Window {
-    __AKAN_MOBILE_TARGET__?: { name: string; basePath?: string; indexPath?: string; allowedServerOrigins?: string[] };
-  }
-}
-
 //* Set by the devkit's NativeApp.startPath.
 const deviceLangParam = "akanMobileLang";
 
