@@ -159,9 +159,10 @@ export class MigrationRunner {
     return pending;
   }
 
-  /** Records every migration as applied, for a database this release is the first to write: no row has an older shape. */
-  async baseline({ actor = null }: { actor?: string | null } = {}) {
-    const unapplied = await this.#unapplied();
+  /** Records migrations as applied without running them, all or those before `before`: no row has the older shape. */
+  async baseline({ actor = null, before = null }: { actor?: string | null; before?: string | null } = {}) {
+    const unapplied = (await this.#unapplied()).filter(({ id }) => before === null || id < before);
+    if (!unapplied.length) return;
     await this.#database.transaction(async () => {
       for (const entry of unapplied) {
         const run = await this.#begin("apply", entry, { params: {}, actor });

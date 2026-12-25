@@ -8,12 +8,14 @@
 A desktop app that carries its server can migrate the data on its user's computer (#1423). Before, no migration of
 `script/migration` ever ran there, so new code had to read every older shape for good. With
 `native.desktop.server.migrate: true` the server applies what that computer has not run before it answers, oldest first
-and with each param at its default. `{ from: "<id>" }` leaves out the older ones, for an app users have already.
+and with each param at its default. `{ from: "<id>" }` records the older ones as applied and leaves them out, for an app
+users have already.
 
 The database is copied before the first of them, and an update that is rolled back puts the copy back before the older
 version is in place, so that version never opens rows a newer one wrote. What was saved meanwhile stays beside it as
 `<database>.rolled-back`. A migration that fails, or whose verify finds a problem, undoes its transaction and keeps the
-server from starting. A new installation starts with every migration recorded as applied. An app without the setting
+server from starting; the copy from before the first failure stays beside the database as `<database>.before-failed-migration`
+until a start applies them all. A new installation starts with every migration recorded as applied. An app without the setting
 starts, updates and rolls back as before.
 
 API-compatible: `native.desktop.server` gains the optional `migrate`, `Migrations` gains `beforeServing`,

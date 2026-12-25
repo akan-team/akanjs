@@ -143,6 +143,11 @@ describe("the server a desktop app carries migrates its own database", () => {
     const opted = await launch([FIRST, SECOND], { migrate: SECOND });
     expect(opted.ready).toBe(true);
     expect(titles()).toEqual(["oneb", "twob"]);
+    await opted.stop();
+
+    const all = await launch([FIRST, SECOND]);
+    expect(all.ready).toBe(true);
+    expect(titles()).toEqual(["oneb", "twob"]);
   }, 60_000);
 
   test("an update that is taken back finds the rows it had, and the newer ones are kept beside them", async () => {
@@ -193,6 +198,28 @@ describe("the server a desktop app carries migrates its own database", () => {
     const fixed = await launch([FIRST, "202601030000_reports"]);
     expect(fixed.ready).toBe(true);
     expect(titles()).toEqual(["onea", "twoa"]);
+  }, 90_000);
+
+  test("the copy from before a migration that failed halfway outlives the starts after it, until one succeeds", async () => {
+    const beforeFailure = `${database}.before-failed-migration`;
+    await usedApp([]);
+    for (const _start of [1, 2, 3]) {
+      const update = await launch([FIRST, "202601030000_fails"]);
+      expect(update.ready).toBe(false);
+      await update.stop();
+      expect(titles()).toEqual(["onea", "twoa"]);
+    }
+    expect(titles(beforeFailure)).toEqual(["one", "two"]);
+    expect(titles(copy)).toEqual(["onea", "twoa"]);
+
+    const fixed = await launch([FIRST, SECOND]);
+    expect(fixed.ready).toBe(true);
+    expect(titles()).toEqual(["oneab", "twoab"]);
+    expect(titles(beforeFailure)).toEqual(["one", "two"]);
+    await fixed.stop();
+    const next = await launch([FIRST, SECOND]);
+    expect(next.ready).toBe(true);
+    expect([copy, beforeFailure, record].map((file) => existsSync(file))).toEqual([false, false, false]);
   }, 90_000);
 
   test("a server cut off in the middle goes on where it was, with the copy from before its first try", async () => {

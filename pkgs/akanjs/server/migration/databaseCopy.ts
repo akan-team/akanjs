@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { SqliteSnapshot } from "../ops/sqliteSnapshot";
@@ -7,6 +8,8 @@ interface CopyRecord {
   session: string;
   database: string;
   copy: string;
+  /** Every migration that run had left was applied. */
+  finished?: boolean;
 }
 
 /**
@@ -29,19 +32,30 @@ export class DatabaseCopy {
     return `${this.#database}.before-migration`;
   }
 
+  /** The copy from before a run that failed halfway. No shell puts it back: rows may have been written since. */
+  get beforeFailure() {
+    return `${this.#database}.before-failed-migration`;
+  }
+
   /** Keeps the copy this run of the app took already: a server its shell restarted may have migrated a part since. */
   async take() {
-    if ((await this.#recorded())?.session === this.#session) return;
+    const recorded = await this.#recorded();
+    if (recorded?.session === this.#session) return;
     //? First, so that no record ever names a copy another run took.
     await rm(this.#record, { force: true });
     await this.#removeStaged();
+    if (recorded?.finished) await rm(this.beforeFailure, { force: true });
+    else if (recorded) await this.#setAside();
     //? Named after this run: a server the last one left behind may still be at its own.
     const staged = `${this.path}.${this.#session}.tmp`;
     SqliteSnapshot.vacuumInto(this.#database, staged);
     await DatabaseCopy.#place(staged, this.path);
-    const record: CopyRecord = { session: this.#session, database: this.#database, copy: this.path };
-    await writeFile(`${this.#record}.tmp`, JSON.stringify(record));
-    await DatabaseCopy.#place(`${this.#record}.tmp`, this.#record);
+    await this.#write({ session: this.#session, database: this.#database, copy: this.path });
+  }
+
+  async finish() {
+    const recorded = await this.#recorded();
+    if (recorded?.session === this.#session) await this.#write({ ...recorded, finished: true });
   }
 
   /** Once a later run of the app has nothing left to migrate, the release that migrated was kept. */
@@ -49,7 +63,20 @@ export class DatabaseCopy {
     await this.#removeStaged();
     const recorded = await this.#recorded();
     if (!recorded || recorded.session === this.#session) return;
-    for (const file of [this.path, `${this.#database}.rolled-back`, this.#record]) await rm(file, { force: true });
+    for (const file of [this.path, this.beforeFailure, `${this.#database}.rolled-back`, this.#record])
+      await rm(file, { force: true });
+  }
+
+  //? The first one stays: each later start copies a database that is migrated in part already.
+  async #setAside() {
+    if (!existsSync(this.path)) return;
+    if (existsSync(this.beforeFailure)) await rm(this.path);
+    else await rename(this.path, this.beforeFailure);
+  }
+
+  async #write(record: CopyRecord) {
+    await writeFile(`${this.#record}.tmp`, JSON.stringify(record));
+    await DatabaseCopy.#place(`${this.#record}.tmp`, this.#record);
   }
 
   /** What a copy cut short left behind, as large as the database. */

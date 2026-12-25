@@ -273,7 +273,7 @@ export default config;
 
 **A failure, or a problem its verify finds, stops the start.** The run's transaction is undone and an update is rolled back. So is one whose server is not up within two minutes.
 
-**For an app users already have, name the first one to run: `{ from: "<id>" }`.** The ones before it would rewrite rows that never had the older shape.
+**For an app users already have, name the first one to run: `{ from: "<id>" }`.** The ones before it are recorded as applied and never run: they would rewrite rows that never had the older shape.
 
 ### Writing Rules
 
