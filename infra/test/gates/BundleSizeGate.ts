@@ -12,7 +12,14 @@ export class BundleSizeGate implements Gate {
   readonly recordsBaseline = true;
   static readonly #relativeSlack = 0.01;
   static readonly #absoluteSlack = 4096;
-  static readonly #entries = ["main.js", "main.bundle.js", "server.js", "rscWorker.js", "console-runtime.js"];
+  static readonly #entries = [
+    "main.js",
+    "main.bundle.js",
+    "ops.bundle.js",
+    "server.js",
+    "rscWorker.js",
+    "console-runtime.js",
+  ];
   static readonly #chunkPattern = /^chunk-.+\.js$/;
   static readonly #fileCounts = { median: "page files (median)", most: "page files (most)" };
   readonly #distDir: string;
