@@ -346,17 +346,22 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `share` | P1 ✓ | `share({ title, text, url, files: [url] }) → { completed, target? }`, `canShare()` | ✓ | `web` | ✓ | ✓ |
-| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `setAccount`·`takeArrived`는 akanjs가 부른다. 설정은 `incoming.share` | ✓ (GET) | – | ✓ | ✓ |
+| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `setAccount`·`takeArrived`는 akanjs가 부른다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (파일) | ✓ | ✓ |
 | `opener` | P1 ✓ | `openUrl(url)`, `canOpenUrl(url)`, `openSettings()`. 데스크톱은 `openPath`, `revealInFolder`, `moveToTrash` 추가(이후) | ✓ | ✓ | ✓ | △ (`canOpenUrl` UNSUPPORTED) |
 | `browser` (인앱 브라우저) | P2 ✓ | `open({ url, toolbarColor })`, `close()`, 이벤트 `finished` | ✓ | – | ✓ | ✓ |
 | `auth-session`† | P2 ✓ | `start({ url, callbackScheme }) → { url }` | △ | ✓ | ✓ | ✓ |
 
-- **incoming** (다른 앱이 보낸 것)
-  - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다.
+- **incoming** (다른 앱이 보낸 것과 앱으로 연 파일)
+  - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다. 항목마다 스레드가 따로라서, 답하지 않는 앱이 다른 항목을 막지 않는다.
   - 이 앱 자신의 provider를 가리키는 URI(`0@authority` 꼴 포함)와 `file:`은 받지 않는다. 다른 앱이 이 앱의 비공개 파일을 끌어내는 길이 된다.
   - iOS: 공유 확장(`native/ios/Share`, `<bundle id>.share`)이 App Group의 `akan-native-inbox/<id>/`에 같은 형식으로 쓰고, 앱이 앞으로 나올 때 읽는다. 확장은 메모리 한도가 작으므로 `loadFileRepresentation`이 준 파일을 그대로 복사한다. 확장이 앱을 여는 공개 API는 없어서, 앱이 알림 권한을 이미 받은 경우에만 알림으로 이어 준다.
   - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
   - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
+  - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).
+  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS에서는 `LSSupportsOpeningDocumentsInPlace`를 켠다. 꺼 두면 파일 앱이 탭에 미리 보기만 띄운다. 받은 원본은 플러그인이 보관함에 복사하고(공유 확장과 같은 한도: 500 MB, 빈 공간 100 MB), iOS가 `Documents/Inbox`에 만들어 준 복사본은 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
+  - Android: BROWSABLE이 없는 `ACTION_VIEW` 필터다. 시스템이 모르는 타입에는 주소의 끝을 보는 필터가 하나 더 붙는다. `pathPattern`은 되돌아가지 않으므로 이름 안의 점 개수마다(셋까지) 하나씩 쓴다.
+  - 데스크톱: 보관함은 앱 데이터 폴더의 JSON 하나이고, 파일은 복사하지 않고 경로만 둔다. macOS는 `Event::Opened`로, Windows·Linux는 실행 인자로 받는다. 등록은 딥링크와 같이 앱이 시작할 때 한다(`packages/desktop/src/fileTypes.ts`). Windows에서는 여는 앱이 없는 자기 타입만 기본으로 삼는다. Linux의 GLib은 사용자 폴더의 항목을 먼저 고르므로, 등록 전에 열던 앱을 `gio mime`으로 적어 되돌린다(`install.sh`도 같다). `gio`가 없으면 적지 않는다. macOS는 순위와 상관없이 타입을 정확히 적은 앱을 고르므로, 그런 앱이 없던 타입은 이 앱이 기본이 될 수 있다. 심볼릭 링크는 실제 파일의 이름으로 타입을 본다. 3초 안에 답하지 않는 파일은 그 목록에서만 `unreadable`이다. App Store용 샌드박스 앱은 다시 시작하면 전에 연 파일을 읽지 못한다.
+  - 웹: 매니페스트의 `file_handlers`로 열리면 `launchQueue`가 준 파일을 IndexedDB에 복사한다.
 - **share**
   - 플랫폼별 구현
     - iOS: `UIActivityViewController`

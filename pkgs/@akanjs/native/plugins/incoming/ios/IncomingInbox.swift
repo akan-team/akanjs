@@ -35,6 +35,8 @@ struct IncomingInbox {
     private static let keptFor: TimeInterval = 7 * 24 * 60 * 60
     //? The extension copies in a process of its own, so a tmp- folder is a leftover only once no copy can still be at it.
     private static let copiesFor: TimeInterval = 60 * 60
+    private static let maxBytes: Int64 = 500 * 1024 * 1024
+    private static let keptFree: Int64 = 100 * 1024 * 1024
 
     let root: URL
     private let files = FileManager.default
@@ -45,6 +47,18 @@ struct IncomingInbox {
               let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)
         else { return nil }
         self.init(root: container.appendingPathComponent(Self.folder, isDirectory: true))
+    }
+
+    /// The app's own, which an app that only opens files keeps in its own container. An app that has the App Group since
+    /// a later version takes along what waits there.
+    static func ofApp(opensFiles: Bool) -> IncomingInbox? {
+        let own = URL.applicationSupportDirectory.appendingPathComponent(folder, isDirectory: true)
+        guard let shared = IncomingInbox() else { return opensFiles ? IncomingInbox(root: own) : nil }
+        for item in (try? FileManager.default.contentsOfDirectory(at: own, includingPropertiesForKeys: nil)) ?? [] {
+            try? FileManager.default.moveItem(at: item, to: shared.root.appendingPathComponent(item.lastPathComponent))
+        }
+        try? FileManager.default.removeItem(at: own)
+        return shared
     }
 
     init(root: URL) {
@@ -113,11 +127,78 @@ struct IncomingInbox {
         }
     }
 
-    /// Moves a finished tmp- folder in, for whoever is signed in.
-    func add(_ folder: URL, id: String, item: [String: Any]) throws {
+    /// Bytes a file may have to be taken in: the app and the share extension fill one inbox.
+    func room() -> Int64 {
+        let kept = files.enumerator(at: root, includingPropertiesForKeys: [.fileSizeKey])?.allObjects as? [URL] ?? []
+        let free = (try? root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
+        return min(Self.maxBytes - kept.reduce(0) { $0 + Self.size($1) }, free - Self.keptFree)
+    }
+
+    static func size(_ file: URL) -> Int64 {
+        Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+
+    static func isFull(_ error: any Error) -> Bool {
+        let error = error as NSError
+        return error.domain == NSCocoaErrorDomain && error.code == NSFileWriteOutOfSpaceError
+    }
+
+    /// Takes in a file the system opened the app with, as `mime`; nil: the app takes none like it. `account`: who was
+    /// signed in then, a file from iCloud may take minutes.
+    func open(_ url: URL, as mime: String?, for account: String?) throws {
+        let id = UUID().uuidString.lowercased()
+        let folder = root.appendingPathComponent(Self.tmp + id, isDirectory: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = url.lastPathComponent
+        var item: [String: Any] = ["v": 1, "kind": "open", "at": Date().timeIntervalSince1970 * 1000, "files": [], "skipped": []]
+        if let mime {
+            let ending = url.pathExtension.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8)
+            let file = ending.isEmpty ? "0" : "0.\(ending)"
+            do {
+                try take(url, to: folder.appendingPathComponent(file), within: room())
+                item["files"] = [["file": file, "name": name, "mime": mime]]
+            } catch {
+                if Self.isHandedOver(url) { try? files.removeItem(at: url) }
+                item["skipped"] = [["name": name, "reason": Self.isFull(error) ? "size" : "unreadable"]]
+            }
+        } else {
+            if Self.isHandedOver(url) { try? files.removeItem(at: url) }
+            item["skipped"] = [["name": name, "reason": "type"]]
+        }
+        try add(folder, id: id, item: item, for: account)
+    }
+
+    //? iOS hands over the sender's own file, readable between these two calls, or a copy it puts into the app's
+    //? Documents/Inbox, which only the app empties.
+    private func take(_ url: URL, to target: URL, within room: Int64) throws {
+        let fits = { (file: URL) in if Self.size(file) > room { throw CocoaError(.fileWriteOutOfSpace) } }
+        if Self.isHandedOver(url) {
+            try fits(url)
+            return try files.moveItem(at: url, to: target)
+        }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var refused: NSError?
+        var failure: (any Error)?
+        NSFileCoordinator().coordinate(readingItemAt: url, error: &refused) { readable in
+            do {
+                try fits(readable)
+                try files.copyItem(at: readable, to: target)
+            } catch { failure = error }
+        }
+        if let error = failure ?? refused { throw error }
+    }
+
+    private static func isHandedOver(_ url: URL) -> Bool {
+        let handed = URL.documentsDirectory.appendingPathComponent("Inbox", isDirectory: true).resolvingSymlinksInPath().path + "/"
+        return url.resolvingSymlinksInPath().path.hasPrefix(handed)
+    }
+
+    /// Moves a finished tmp- folder in, for `account` or, when nobody was signed in, for who is now.
+    func add(_ folder: URL, id: String, item: [String: Any], for account: String?) throws {
         try JSONSerialization.data(withJSONObject: item).write(to: folder.appendingPathComponent(Self.item))
         try Data().write(to: folder.appendingPathComponent(Self.new))
-        if let account = signedIn { try Data(account.utf8).write(to: folder.appendingPathComponent(Self.account)) }
+        if let owner = account ?? signedIn { try Data(owner.utf8).write(to: folder.appendingPathComponent(Self.account)) }
         try files.moveItem(at: folder, to: root.appendingPathComponent(id, isDirectory: true))
     }
 

@@ -12,9 +12,6 @@ final class AkanShareIntake {
         case nothingTaken
     }
 
-    private static let maxBytes: Int64 = 500 * 1024 * 1024
-    private static let keptFree: Int64 = 100 * 1024 * 1024
-
     private let inbox: IncomingInbox
     private let rules: AkanShareRules
     private let id = UUID().uuidString.lowercased()
@@ -33,10 +30,11 @@ final class AkanShareIntake {
 
     func save(_ items: [NSExtensionItem]) async throws -> Outcome {
         inbox.clean()
+        let account = inbox.signedIn
         let folder = inbox.root.appendingPathComponent(IncomingInbox.tmp + id, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
-            let outcome = try await fill(folder, items)
+            let outcome = try await fill(folder, items, for: account)
             if case .nothingTaken = outcome { try? FileManager.default.removeItem(at: folder) }
             return outcome
         } catch {
@@ -45,7 +43,7 @@ final class AkanShareIntake {
         }
     }
 
-    private func fill(_ folder: URL, _ items: [NSExtensionItem]) async throws -> Outcome {
+    private func fill(_ folder: URL, _ items: [NSExtensionItem], for account: String?) async throws -> Outcome {
         var texts: [String] = []
         var links: [String] = []
         var files: [[String: String]] = []
@@ -85,7 +83,7 @@ final class AkanShareIntake {
         item["title"] = words.title
         item["text"] = words.text
         item["url"] = words.url
-        try inbox.add(folder, id: id, item: item)
+        try inbox.add(folder, id: id, item: item, for: account)
         return .saved(left: skipped.compactMap { $0["name"] })
     }
 
@@ -113,7 +111,7 @@ final class AkanShareIntake {
 
     private func copy(_ provider: NSItemProvider, _ type: String, _ mime: String?, to folder: URL, number: Int) async -> Result<[String: String], Refusal> {
         let accepts = rules.files
-        let room = room()
+        let room = inbox.room()
         let fallback = Self.name(provider.suggestedName)
         return await withCheckedContinuation { next in
             //? The file lives only until this handler returns, so it is copied in it.
@@ -128,8 +126,7 @@ final class AkanShareIntake {
         let name = name(source.lastPathComponent)
         let mime = known ?? mime(of: source)
         guard SharedText.takesType(accepts, mime) else { return .failure(Refusal(name: name, reason: "type")) }
-        let size = (try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-        guard size <= room else { return .failure(Refusal(name: name, reason: "size")) }
+        guard IncomingInbox.size(source) <= room else { return .failure(Refusal(name: name, reason: "size")) }
         let ext = String(source.pathExtension.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }.prefix(8))
         let stored = "\(number)" + (ext.isEmpty ? UTType(mimeType: mime)?.preferredFilenameExtension.map { ".\($0)" } ?? "" : ".\(ext)")
         do {
@@ -137,7 +134,7 @@ final class AkanShareIntake {
             return .success(["file": stored, "name": name, "mime": mime])
         } catch {
             NSLog("[akan-native] share: %@ cannot be copied: %@", name, error.localizedDescription)
-            return .failure(Refusal(name: name, reason: "unreadable"))
+            return .failure(Refusal(name: name, reason: IncomingInbox.isFull(error) ? "size" : "unreadable"))
         }
     }
 
@@ -152,14 +149,5 @@ final class AkanShareIntake {
         let last = raw?.split(separator: "/").last.map(String.init) ?? ""
         let name = String(String.UnicodeScalarView(last.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7f })).trimmingCharacters(in: .whitespaces)
         return name.isEmpty || name == "." || name == ".." ? "file" : String(name.prefix(255))
-    }
-
-    private func room() -> Int64 {
-        let files = FileManager.default.enumerator(at: inbox.root, includingPropertiesForKeys: [.fileSizeKey])
-        let used = (files?.allObjects as? [URL] ?? []).reduce(Int64(0)) { sum, file in
-            sum + Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        }
-        let free = (try? inbox.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage) ?? 0
-        return min(Self.maxBytes - used, free - Self.keptFree)
     }
 }

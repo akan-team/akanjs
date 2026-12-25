@@ -18,6 +18,16 @@ object SharedText {
         return text.dropLast(last.length).trimEnd().ifEmpty { null } to last
     }
 
+    /** openedType of packages/core/src/fileTypes.ts: the type the app takes an opened file as, null when it takes none like it. */
+    fun openedType(types: List<Pair<String, List<String>>>, name: String, reported: String): String? {
+        val mime = reported.substringBefore(';').trim().lowercase()
+        val ending = if (name.lastIndexOf('.') > 0) name.substringAfterLast('.').lowercase() else ""
+        val named = if (ending.isEmpty()) null else types.firstOrNull { ending in it.second }?.first
+        if (named == null) return if (takesType(types.map { it.first }, mime)) mime else null
+        if (!named.endsWith("/*")) return named
+        return if (takesType(listOf(named), mime)) mime else "application/octet-stream"
+    }
+
     fun takesType(accepts: List<String>, mime: String): Boolean {
         val type = mime.substringBefore(';').trim().lowercase()
         return accepts.any { accept ->

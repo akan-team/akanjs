@@ -1,4 +1,5 @@
 import type { IncomingConfig, IncomingShareConfig } from "../config.ts";
+import { androidDocuments, documentProblems, documentTypes } from "./documents.ts";
 import { escapeXml } from "./xml.ts";
 
 export const DEFAULT_MAX_FILES = 10;
@@ -8,7 +9,10 @@ const MIME = /^(\*\/\*|[a-z0-9][a-z0-9!#$&^_.+-]*\/([a-z0-9][a-z0-9!#$&^_.+-]*|\
 export function incomingConfigProblems(incoming: IncomingConfig | undefined): string[] {
   if (incoming === undefined) return [];
   if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return ["incoming must be an object"];
-  const { share } = incoming;
+  return [...shareProblems(incoming.share), ...documentProblems(incoming.documents)];
+}
+
+function shareProblems(share: IncomingShareConfig | undefined): string[] {
   if (share === undefined) return [];
   if (!share || typeof share !== "object" || Array.isArray(share)) return ["incoming.share must be an object"];
   const problems: string[] = [];
@@ -38,8 +42,19 @@ export const shareRules = (share: IncomingShareConfig) => ({
   maxFiles: share.maxFiles ?? DEFAULT_MAX_FILES,
 });
 
-/** The share sheet entries of the Android activity, and the rules the incoming plugin checks a share against. */
-export function androidIncoming(share: IncomingShareConfig | undefined): { activity: string[]; application: string[] } {
+/** What the Android manifest says of `incoming`: the filters of the activity, and the rules the plugin checks against. */
+export function androidIncoming({ share, documents }: IncomingConfig = {}): {
+  activity: string[];
+  application: string[];
+} {
+  const [shared, opened] = [androidShare(share), androidDocuments(documentTypes(documents))];
+  return {
+    activity: [...shared.activity, ...opened.activity],
+    application: [...shared.application, ...opened.application],
+  };
+}
+
+function androidShare(share: IncomingShareConfig | undefined): { activity: string[]; application: string[] } {
   if (!share) return { activity: [], application: [] };
   const files = (share.files ?? []).flatMap((type) =>
     type === "text/csv" ? [type, "text/comma-separated-values"] : [type],
