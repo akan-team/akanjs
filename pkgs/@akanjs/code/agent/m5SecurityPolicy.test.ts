@@ -560,4 +560,47 @@ describe("sandboxed processes", () => {
     },
     30_000,
   );
+
+  test.skipIf(process.platform !== "darwin")(
+    "Seatbelt lets a command open no app, ask no other service and signal no process outside",
+    async () => {
+      const repo = await makeTempRoot();
+      const script = path.join(repo, "policy.ts");
+      //? `sandbox_check` asks the kernel what this process may do, so nothing is opened, sent or started to find out.
+      writeFileSync(
+        script,
+        `import { dlopen, FFIType } from "bun:ffi";
+        const { symbols } = dlopen("/usr/lib/libSystem.B.dylib", {
+          sandbox_check: { args: [FFIType.i32, FFIType.cstring, FFIType.i32], returns: FFIType.i32 },
+        });
+        const may = (name) => symbols.sandbox_check(process.pid, Buffer.from(name + "\\0"), 0) === 0;
+        console.log(JSON.stringify(Object.fromEntries(
+          ["lsopen", "appleevent-send", "job-creation", "process-fork"].map((name) => [name, may(name)]),
+        )));`,
+      );
+      const read = (command: string, mode?: CodeSandboxMode) => {
+        const argv = mode ? OsSandbox.wrap(command, { mode, workspaceRoot: repo }).argv : ["bash", "-c", command];
+        return Bun.spawnSync(argv, { cwd: repo, stdout: "pipe", stderr: "ignore" }).stdout.toString().trim();
+      };
+      const policy = `"${process.execPath}" "${script}"`;
+      const outside = Bun.spawn(["sleep", "30"]);
+      const signals = `kill -0 ${outside.pid} && echo outside; sleep 5 & kill $! && echo own`;
+      const open = { lsopen: true, "appleevent-send": true, "job-creation": true, "process-fork": true };
+      expect(JSON.parse(read(policy))).toEqual(open);
+      expect(read(signals)).toBe("outside\nown");
+      for (const mode of ["read-only", "workspace-write"] as const) {
+        expect(JSON.parse(read(policy, mode))).toEqual({
+          lsopen: false,
+          "appleevent-send": false,
+          "job-creation": false,
+          "process-fork": true,
+        });
+        expect(read("security list-keychains", mode)).toBe("");
+        expect(read(signals, mode)).toBe("own");
+        expect(read("id -un && date +%Y", mode).split("\n")).toHaveLength(2);
+      }
+      outside.kill();
+    },
+    30_000,
+  );
 });
