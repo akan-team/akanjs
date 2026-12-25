@@ -610,6 +610,47 @@ describe("Leaving", () => {
       for (const picture of stayed.pictures) expect(await sizeOf(picture)).toBeGreaterThan(0);
     });
 
+    it("keeps a picture another record shows, and says in which field, but not for a record itself removed", async () => {
+      const { bannerModel } = getLiveService<srv.BannerService>("banner");
+      const left = await memberWithPictures();
+      const [shown, unseen] = left.pictures;
+      const bannerWith = async (image?: string) =>
+        await bannerModel.createBanner({ image, href: "/", target: "_self", from: dayjs() });
+      const banner = await bannerWith(shown?.id);
+      await bannerModel.removeBanner((await bannerWith(unseen?.id)).id);
+      await left.agent.fetch.leaveSelf(null);
+      setPurgeAfterDays(1);
+      const warn = spyOn(userService.logger, "warn");
+      try {
+        await runInternal("user", "purgeDepartures");
+        expect(warn.mock.calls.flat().join()).toContain(`${shown?.id} (shown in banner.image)`);
+      } finally {
+        warn.mockRestore();
+      }
+      expect(await fieldsOf(left.userId)).toMatchObject({ nickname: "", images: [] });
+      expect((await fieldsOf(left.userId)).emptiedAt).toBeTruthy();
+      expect((await bannerModel.getBanner(banner.id)).image).toBe(shown?.id ?? "");
+      if (shown && unseen) expect([await sizeOf(shown), await sizeOf(unseen)]).toEqual([expect.any(Number), null]);
+      expect(await fileService.fileModel.findWithRemoved(shown?.id ?? "")).toMatchObject({ status: "active" });
+    });
+
+    it("empties the row though the other records cannot be asked, and keeps its pictures for a later run", async () => {
+      const { agent, userId, pictures } = await memberWithPictures();
+      await agent.fetch.leaveSelf(null);
+      setPurgeAfterDays(1);
+      const asking = spyOn(fileService, "fieldsNaming").mockRejectedValue(new Error("the statement timed out"));
+      try {
+        await runInternal("user", "purgeDepartures");
+        const row = await fieldsOf(userId);
+        for (const field of ["accountId", "phone", "emptiedAt"]) expect(row[field] ?? null).toBeNull();
+        for (const picture of pictures) expect(await sizeOf(picture)).toBeGreaterThan(0);
+      } finally {
+        asking.mockRestore();
+      }
+      await runInternal("user", "purgeDepartures");
+      for (const picture of pictures) expect(await sizeOf(picture)).toBeNull();
+    });
+
     it("deletes no row while the storage keeps its picture, and goes on with it in a later run", async () => {
       const stuck = await memberWithPictures();
       const next = await memberWithPictures();
@@ -648,7 +689,9 @@ describe("Leaving", () => {
       };
       const runs = [];
       for (let run = 0; run < 3; run++)
-        runs.push(await oneAtATime.empty({ erasePicture, revokeApple: async () => {} }));
+        runs.push(
+          await oneAtATime.empty({ erasePicture, fieldsNaming: async () => new Map(), revokeApple: async () => {} }),
+        );
       expect(runs.map(({ emptiedNum, failures }) => [emptiedNum, failures.map(({ userId }) => userId)])).toEqual([
         [0, [stuck.userId]],
         [1, []],

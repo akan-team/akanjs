@@ -289,7 +289,7 @@ Per account and caller address in 15 minutes, or fifty for the account from anyw
 
 A deleted account keeps its row.
 
-To delete it for good, set `leave: { purgeAfterDays: 30 }` in the server env. Within the hour the row loses its secret fields and nickname, and the member's own profile pictures are deleted. After 30 days the row goes too. Members who left earlier are included.
+`leave: { purgeAfterDays: 30 }` in the server env deletes it, for earlier leavers too. Within the hour the row loses its secret fields and nickname, and the member's own profile pictures are deleted. Only a `File` field of another record keeps one, not an `ID` field or a text. After 30 days the row goes too.
 
 A deleted account leaves a hash.
 

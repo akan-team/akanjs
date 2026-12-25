@@ -13,7 +13,9 @@ Tracks public file uploads, files fetched from elsewhere, and how far each has g
 - A file of the same origin is not made twice: the active one is used again.
 - Removing a file removes its public data from storage too, once the removal is committed.
 - `eraseUpload` deletes an upload for good, bytes and row, once its `uploader` is the one named; anybody else's stays. When the
-  storage does not delete the bytes, the removed row stays and the same call finishes it later.
+  storage does not delete the bytes, the removed row stays and the same call finishes it later. It does not ask who still shows
+  the file: `fieldsNaming` does, over the live rows of every model with a `File` field, one inside an embedded value included. A
+  model of a module this server does not run cannot be asked and counts as one that names the file, unless its table is empty.
 - Only a signed-in account (`Every`) may upload (`addFiles`).
 - An upload by a user's session (`addFiles`, and `addFilesByTicket` with a ticket of theirs) records who made it in `uploader`,
   which no answer shows. It is empty for an administrator, a copy the server made and a file from before this rule. When a user

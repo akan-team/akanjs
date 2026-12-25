@@ -256,6 +256,7 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     if (purgeAfterDays === null) return;
     const departed = new DepartedMembers(this.userModel.User);
     const { emptiedNum, failures, keptPictures } = await departed.empty({
+      fieldsNaming: async (fileIds) => await this.fileService.fieldsNaming(fileIds),
       erasePicture: async (fileId, userId) => await this.fileService.eraseUpload(fileId, userId),
       revokeApple: async (userId, appleRefreshToken) => await this.revokeAppleSignin(userId, appleRefreshToken),
     });
@@ -264,7 +265,9 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
       this.logger.info(`Emptied ${emptiedNum} rows of members who left, and purged ${purgedNum}`);
     if (keptPictures.length)
       this.logger.warn(
-        `Pictures of members who left stay, as no record says they uploaded them: ${keptPictures.join(", ")}`,
+        `Pictures of members who left stay: ${keptPictures
+          .map(({ fileId, shownIn }) => `${fileId} (${shownIn ? `shown in ${shownIn}` : "no upload of theirs"})`)
+          .join(", ")}`,
       );
     const [first] = failures;
     if (first)
