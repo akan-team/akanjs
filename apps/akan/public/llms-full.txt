@@ -2481,7 +2481,7 @@ Prints the workspace structure in a form an agent can read. Use it when an exter
 
 - What it prints: Apps, libraries and packages, each module's files, generated-file patterns, validation commands.
 
-[Cut here. 92 more lines and 5 code samples at /llms/pages/references/cli/context.md]
+[Cut here. 93 more lines and 5 code samples at /llms/pages/references/cli/context.md]
 
 ## Guideline
 
