@@ -2,6 +2,7 @@ import { PendingNavigation, type PendingNavigationEntry } from "../../client/pen
 import { RedirectCircle } from "../../client/redirectCircle";
 import { RscSilence } from "./rscBody";
 import { isBuildBundle } from "./rscClientChunks";
+import { RscDocumentLoad } from "./rscDocumentLoad";
 import type { RscRefreshRetry } from "./rscRefreshRetry";
 import type { RscScrollRestoration } from "./rscScrollRestoration";
 
@@ -51,6 +52,12 @@ export class RscMoveLine {
     if (RscMoveLine.#undrawn) RscMoveLine.#awaited = { line: RscMoveLine.#undrawn, page };
   }
 
+  /** Gives up the page a move laid and React has not drawn: the address goes back to the page still on screen. */
+  static giveUp() {
+    const undrawn = RscMoveLine.#undrawn;
+    if (undrawn) undrawn.#leave();
+  }
+
   drawnWith(page: object) {
     RscMoveLine.#awaited = { line: this, page };
   }
@@ -69,6 +76,7 @@ export class RscMoveLine {
     this.#isDrawn = true;
     if (RscMoveLine.#undrawn === this) RscMoveLine.#undrawn = null;
     RedirectCircle.drawn();
+    RscDocumentLoad.pageDrawn(this.#pending.href);
     if (this.#entryIdx !== null) this.#options.scroll.shownAt(this.#entryIdx);
     this.#options.scroll.arrived();
     PendingNavigation.end(this.#pending);
@@ -81,8 +89,12 @@ export class RscMoveLine {
   /** Answers whether a refresh is owed instead: another press is on its way over this one. */
   #undo(): boolean {
     if (PendingNavigation.entry() !== this.#pending) return true;
-    PendingNavigation.end(this.#pending);
     globalThis.__AKAN_RSC_MOVE_UNANSWERED__?.();
+    return this.#leave();
+  }
+
+  #leave(): boolean {
+    PendingNavigation.end(this.#pending);
     if (this.#options.scroll.returnToShown()) return false;
     const { from } = this.#pending;
     if (!from) return true;

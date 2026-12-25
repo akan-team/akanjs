@@ -11,10 +11,20 @@ const htmlOf = (main: unknown) =>
 const chunkOf = (name: string) => `/_akan/client/${name}-a1.js`;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const failures: { [pathname: string]: () => Response } = {
+  "/breaks": () => new Response("no", { status: 500 }),
+  "/refused": () => new Response("no", { status: 403 }),
+  "/signed-out": () => new Response("<html></html>", { headers: { "Content-Type": "text/html" } }),
+  "/other-build": () => new Response("Conflict", { status: 409 }),
+  "/missing": () => new Response("0:null", { status: 404 }),
+};
 const loads = new Map<string, (error: Error) => void>();
 const reloadedAt: string[] = [];
 const assigned: string[] = [];
 const asked: (() => void)[] = [];
+const words: string[] = [];
+let takenBack = 0;
+let rest: Promise<unknown> = Promise.resolve();
 const restorers: (() => void)[] = [];
 let status = 404;
 let isTyped = true;
@@ -42,7 +52,18 @@ beforeAll(async () => {
       const page = pathname.startsWith("/gone")
         ? `1:I${JSON.stringify([chunk, [chunk, chunk], "Host", 1])}\n${htmlOf(["$", "$L1", null, {}])}`
         : htmlOf(pathname);
-      return new Response(page, { headers: { "Content-Type": "text/x-component" } });
+      const failed = failures[pathname];
+      if (failed) return failed();
+      const cut = page.indexOf("\n") + 1;
+      const body = new ReadableStream<Uint8Array>({
+        start: async (controller) => {
+          controller.enqueue(new TextEncoder().encode(page.slice(0, cut)));
+          await rest;
+          controller.enqueue(new TextEncoder().encode(page.slice(cut)));
+          controller.close();
+        },
+      });
+      return new Response(body, { headers: { "Content-Type": "text/x-component" } });
     },
   });
   document.documentElement.innerHTML = "<head></head><body><main>/writing</main></body>";
@@ -62,10 +83,17 @@ beforeAll(async () => {
 beforeEach(() => {
   sessionStorage.clear();
   window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
-  globalThis.__AKAN_ASK_RELOAD__ = (reload) => !!reload && isTyped && !!asked.push(reload);
+  isTyped = true;
+  globalThis.__AKAN_ASK_RELOAD__ = (reload, _isUnsure, said) => {
+    if (!reload) takenBack++;
+    if (!reload || !isTyped) return false;
+    words.push(said);
+    return !!asked.push(reload);
+  };
 });
 afterEach(() => {
-  for (const list of [reloadedAt, assigned, asked]) list.splice(0);
+  for (const list of [reloadedAt, assigned, asked, words]) list.splice(0);
+  takenBack = 0;
 });
 afterAll(() => {
   globalThis.__AKAN_ASK_RELOAD__ = undefined;
@@ -74,8 +102,11 @@ afterAll(() => {
 });
 
 const shown = () => [document.querySelector("main")?.textContent, window.location.pathname];
-const move = async (href: string) => {
-  await act(async () => void (await globalThis.__AKAN_RSC_NAVIGATE__?.(href)));
+const move = async (href: string, replace = false) => {
+  await act(async () => {
+    await globalThis.__AKAN_RSC_NAVIGATE__?.(href, { replace });
+    await sleep(20);
+  });
 };
 const fail = (name: string) => {
   const chunk = chunkOf(name);
@@ -92,13 +123,80 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
     await move("/gone-typed");
     expect(shown()).toEqual(["/writing", "/gone-typed"]);
     await lose("gone-typed");
-    expect([shown(), asked.length, reloadedAt]).toEqual([["/writing", "/gone-typed"], 1, []]);
+    expect([shown(), asked.length, reloadedAt]).toEqual([["/writing", "/writing"], 1, []]);
     expect(PendingNavigation.target()).toBeNull();
 
     asked[0]?.();
-    expect(reloadedAt).toEqual([`${origin}/gone-typed`]);
+    expect([assigned, reloadedAt]).toEqual([[`${origin}/gone-typed`], []]);
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
     await move("/elsewhere");
     expect(shown()).toEqual(["/elsewhere", "/elsewhere"]);
+  });
+
+  test("the same link pressed again asks again, and loads the document once nothing is typed", async () => {
+    await move("/writing");
+    await move("/gone-twice");
+    await lose("gone-twice");
+    expect([shown(), asked.length]).toEqual([["/writing", "/writing"], 1]);
+    await move("/gone-twice");
+    expect([shown(), asked.length, assigned]).toEqual([["/writing", "/writing"], 2, []]);
+    expect(PendingNavigation.target()).toBeNull();
+
+    isTyped = false;
+    await move("/elsewhere");
+    await move("/gone-twice");
+    expect([shown()[0], asked.length, assigned]).toEqual(["/elsewhere", 2, [`${origin}/gone-twice`]]);
+  });
+
+  test("one gone before the page's last row is in leaves the page before it alone as well, however often it is pressed", async () => {
+    await move("/writing");
+    for (const times of [1, 2]) {
+      let arrive = () => {};
+      rest = new Promise<void>((resolve) => void (arrive = resolve));
+      const moving = move("/gone-early");
+      await until(() => loads.has(chunkOf("gone-early")));
+      if (times === 1) await lose("gone-early");
+      arrive();
+      await moving;
+      expect([shown(), asked.length, PendingNavigation.target()]).toEqual([["/writing", "/writing"], times, null]);
+    }
+  });
+
+  test("a move that took the place of its entry gives the address back too", async () => {
+    await move("/writing");
+    await move("/gone-replacing", true);
+    await lose("gone-replacing");
+    await until(() => window.location.pathname === "/writing");
+    expect([shown(), asked.length, takenBack]).toEqual([["/writing", "/writing"], 1, 0]);
+  });
+
+  test("a page brought back after its refresh, whose one reload is spent, still asks about the link", async () => {
+    await move("/writing");
+    await move("/gone-back");
+    await lose("gone-back");
+    asked[0]?.();
+    window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    await move("/gone-back");
+    expect([shown(), asked.length, PendingNavigation.target()]).toEqual([["/writing", "/writing"], 2, null]);
+  });
+
+  test("a chunk whose one reload is spent is asked about where something is typed", async () => {
+    sessionStorage.setItem("akan.rsc.chunkReloads", JSON.stringify([chunkOf("gone-spent")]));
+    await move("/writing");
+    await move("/gone-spent");
+    await lose("gone-spent");
+    expect([shown(), asked.length, assigned, reloadedAt]).toEqual([["/writing", "/writing"], 1, [], []]);
+  });
+
+  test("the question goes once another page is drawn, and stays while the page it was put on does", async () => {
+    await move("/writing");
+    await move("/gone-asked");
+    await lose("gone-asked");
+    await until(() => window.location.pathname === "/writing" && PendingNavigation.target() === null);
+    expect([shown(), asked.length, takenBack]).toEqual([["/writing", "/writing"], 1, 0]);
+    await move("/elsewhere");
+    await move("/writing");
+    expect(takenBack).toBe(1);
   });
 
   test("with nothing typed its document is loaded at once, over the page before it", async () => {
@@ -108,8 +206,40 @@ describe("rscClient move to a page whose chunk is gone once its answer is in", (
     await lose("gone-free");
     expect([shown(), reloadedAt, assigned]).toEqual([["/writing", "/gone-free"], [`${origin}/gone-free`], []]);
   });
+});
 
-  test("a chunk the server still has fails as it is, and the page is emptied until it loads", async () => {
+describe("rscClient move to a page that fails, with something typed on the page before it", () => {
+  test("says that the page could not be loaded, and of a newer version only where another build answers", async () => {
+    for (const [href, said] of [
+      ["/breaks", "base.pageLoadFailed"],
+      ["/refused", "base.pageLoadFailed"],
+      ["/signed-out", "base.pageLoadFailed"],
+      ["/other-build", "base.newVersion"],
+    ] as const) {
+      await move("/writing");
+      words.splice(0);
+      await move(href);
+      expect([href, shown(), words, assigned]).toEqual([href, ["/writing", "/writing"], [said], []]);
+    }
+  });
+
+  test("says the same of a page that Back leads to and that is no longer there", async () => {
+    await move("/writing");
+    await act(async () => {
+      window.history.pushState(null, "", "/missing");
+      window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+      await until(() => words.length > 0);
+    });
+    expect([document.querySelector("main")?.textContent, words, assigned]).toEqual([
+      "/writing",
+      ["base.pageLoadFailed"],
+      [],
+    ]);
+  });
+});
+
+describe("rscClient move to a page whose chunk is served, and failed all the same", () => {
+  test("the page is emptied until it loads", async () => {
     status = 200;
     await move("/writing");
     await move("/gone-served");

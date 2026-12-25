@@ -1,72 +1,90 @@
 "use client";
 import { msg, ShellState, type usePage } from "akanjs/client";
 import { csrLocation } from "../../client/csrLocation";
-import type { PageNotices } from "../../client/pageNotices";
+import type { AwaitedPart, GonePartError, PageNotices, ReloadWords } from "../../client/pageNotices";
 import { Button } from "../Button";
 import { LoadFailed } from "../Load/LoadFailed";
 import type { ToastMessage } from "../Toast";
-import { watchPart } from "./overdueParts";
+import { tellLineLost, watchPart } from "./overdueParts";
 
 type Field = Element & { value?: string };
 
-/** The text and the toast's key, by which an app's own `Toast` tells it from the rest. */
-const newVersion = "base.newVersion";
-
-//? Whoever typed before this file was in is most likely still at it.
-const typed = new WeakSet<Element>(document.querySelectorAll(":focus:read-write"));
-const note = ({ target }: Event) => void typed.add(target as Element);
+let typed = new WeakSet<EventTarget>();
 //? A sent message leaves its field empty.
 const isFilled = (field: Field) => typed.has(field) && !!(field.value ?? field.textContent);
 const wouldLose = () =>
   [...document.querySelectorAll("*")].some(isFilled) || !!globalThis.__AKAN_SHELL_MIRROR__?.hasChangedForm();
 
-let reloadAsked: (() => void) | undefined;
+let asked: { reload: () => void; words: ReloadWords } | undefined;
 //? A page that loads itself anew for a part that is gone has left by then.
 const stayedMs = 1_000;
 
 const askBeforeReload = (asks: PageNotices["newVersion"]) => {
-  window.addEventListener("input", note, true);
   if (asks === "never") return;
-  globalThis.__AKAN_ASK_RELOAD__ = (reload, isUnsure) => {
-    if (!reload) ShellState.hideMessage(newVersion);
+  globalThis.__AKAN_ASK_RELOAD__ = (reload, isUnsure, words) => {
+    if (asked && (!reload || asked.words !== words)) ShellState.hideMessage(asked.words);
     if (!reload || (asks !== "always" && !isUnsure && !wouldLose())) return false;
-    reloadAsked = reload;
-    msg.info(newVersion, { key: newVersion, duration: 0 });
+    asked = { reload, words };
+    msg[words === "base.newVersion" ? "info" : "error"](words, { key: words, duration: 0 });
     return true;
   };
+};
+
+const lineDeadlineMs = 5_000;
+//? Without a line a reload ends on the browser's own error page. Any answer but a server's failure will do, a proxy's
+//? redirect to its sign-in page too.
+const reloadOnLine = async (reload: () => void) => {
+  const isAnswered = await Promise.race([
+    fetch(import.meta.url, { method: "HEAD", cache: "no-store", redirect: "manual" }).then(
+      ({ status }) => status < 500,
+      () => false,
+    ),
+    new Promise<boolean>((resolve) => setTimeout(resolve, lineDeadlineMs, false)),
+  ]);
+  if (isAnswered) reload();
+  else tellLineLost();
 };
 
 const serveParts = ({ newVersion: asks, lineLost = true }: PageNotices) => {
   const early = globalThis.__AKAN_PART_NOTICES__;
   const add = lineLost ? watchPart : () => undefined;
-  globalThis.__AKAN_PART_NOTICES__ = {
-    add,
-    gone: (part, error) => {
-      if (asks === "never" && wouldLose()) error.isGone = false;
-      setTimeout(() => {
-        part.missing = () => <LoadFailed error={error} onRetry={() => csrLocation.reload()} retryText="base.refresh" />;
-        part.redraw();
-      }, stayedMs);
-    },
+  const gone = (part: AwaitedPart, error: GonePartError) => {
+    if (asks === "never" && wouldLose()) error.isGone = false;
+    setTimeout(() => {
+      part.missing = () => (
+        <LoadFailed
+          error={error}
+          onRetry={() => void reloadOnLine(() => csrLocation.reload())}
+          retryText="base.refresh"
+        />
+      );
+      part.redraw();
+    }, stayedMs);
   };
-  if (early instanceof Set) early.forEach(add);
+  globalThis.__AKAN_PART_NOTICES__ = { add, gone };
+  if (!(early instanceof Set)) return;
+  for (const part of early as Set<AwaitedPart>) {
+    add(part);
+    if (part.goneWith) gone(part, part.goneWith);
+  }
 };
 
 /** Has the page tell from now on of a newer version and of a lost line. */
-export const giveNotices = (notices: PageNotices = {}) => {
+export const giveNotices = (typedSoFar: WeakSet<EventTarget>, notices: PageNotices = {}) => {
+  typed = typedSoFar;
   serveParts(notices);
   askBeforeReload(notices.newVersion);
 };
 
-/** What a toast shows: its text, and for a newer version the button that loads it. */
+/** What a toast shows: its text, and where the person is asked what a reload costs and the button for it. */
 export const contentOf = (
   { key, content }: Pick<ToastMessage, "key" | "content">,
   l: ReturnType<typeof usePage>["l"],
 ) =>
-  key === newVersion ? (
+  asked && key === asked.words ? (
     <>
-      {content}
-      <Button size="sm" className="mt-2 flex" onClick={() => reloadAsked?.()}>
+      {content} {l("base.refreshClears")}
+      <Button size="sm" className="mt-2 flex" onClick={() => asked && void reloadOnLine(asked.reload)}>
         {l("base.refresh")}
       </Button>
     </>

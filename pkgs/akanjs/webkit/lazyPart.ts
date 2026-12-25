@@ -1,6 +1,6 @@
 import * as React from "react";
 import { lostChunkOf, servedAgain, statusOf } from "../client/goneChunk";
-import { asksReload, awaitPart } from "../client/pageNotices";
+import { asksReload, awaitPart, type GonePartError } from "../client/pageNotices";
 import type { LazyCode, LazyFailure } from "./lazyCode";
 import { isTakenByApp } from "./partBoundary";
 import { ServedPlaces } from "./servedPlaces";
@@ -39,6 +39,7 @@ export class LazyPart {
   readonly Part: React.LazyExoticComponent<React.ComponentType<PartProps>>;
   /** None in a CSR bundle, which has no HTML of the server's to hydrate. */
   readonly served: ServedPlaces | null;
+  goneWith?: GonePartError;
   #isPursued = false;
   #told: "lost" | "gone" | null = null;
 
@@ -76,13 +77,17 @@ export class LazyPart {
       if (!this.#told || (isGone && this.#told === "lost")) {
         this.#told = isGone ? "gone" : "lost";
         const said = Object.assign(error as Error, isGone && { isGone });
-        if (isGone) globalThis.__AKAN_PART_NOTICES__?.gone?.(this, said);
+        if (isGone) {
+          this.goneWith = said;
+          globalThis.__AKAN_PART_NOTICES__?.gone?.(this, said);
+        }
         LazyPart.tell(said);
       }
       if (!(await servedAgain(() => (this.code.isWanted(this.served?.idleListeners ?? 0) ? [url] : []), turn, isGone)))
         break;
       await this.code.preload();
     }
+    if (this.code.module) this.goneWith = undefined;
     if (this.#told === "gone" && this.code.module) asksReload(null);
     this.#isPursued = false;
   }

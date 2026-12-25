@@ -1,8 +1,8 @@
 import "../../test/registerDom";
-import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { act, type ReactNode } from "react";
 import { csrLocation } from "../../client/csrLocation";
-import type { AwaitedPart, PageNotices } from "../../client/pageNotices";
+import type { AwaitedPart, PageNotices, ReloadWords } from "../../client/pageNotices";
 import { pass, useFakeClock } from "../../test/fakeClock.fixture";
 import { l, mountAsync, setTestEnv } from "../testHelpers.fixture";
 import { type AkanUiOverrides, UiOverrideProvider } from "../UiOverride";
@@ -11,9 +11,13 @@ let Messages: typeof import("./Messages").Messages;
 let st: typeof import("akanjs/store").st;
 const shell = globalThis as { __AKAN_NATIVE__?: unknown; __AKAN_SHELL_MIRROR__?: unknown };
 
+const answer = { probe: async (): Promise<Response> => new Response(null) };
+const realFetch = globalThis.fetch;
+
 useFakeClock();
 
 beforeAll(async () => {
+  globalThis.fetch = Object.assign(() => answer.probe(), realFetch);
   setTestEnv("noticestest");
   const { registerClientRuntime } = await import("akanjs/client");
   registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), fetch: {}, msg: {} } as never);
@@ -21,6 +25,8 @@ beforeAll(async () => {
   ({ st } = await import("akanjs/store"));
   await import("./PageNotices");
 });
+
+afterAll(() => void (globalThis.fetch = realFetch));
 
 let unmount: () => void = () => undefined;
 let field: HTMLInputElement;
@@ -33,6 +39,7 @@ const mount = async (notices?: PageNotices, overrides?: Partial<AkanUiOverrides>
 };
 
 beforeEach(() => {
+  answer.probe = async () => new Response(null);
   field = document.body.appendChild(document.createElement("input"));
 });
 afterEach(async () => {
@@ -49,9 +56,13 @@ const type = (value: string, element: HTMLElement = field) => {
   else element.textContent = value;
   element.dispatchEvent(new Event("input", { bubbles: true }));
 };
-const ask = async (reload: (() => void) | null = () => undefined, isUnsure = false) => {
+const ask = async (
+  reload: (() => void) | null = () => undefined,
+  isUnsure = false,
+  words: ReloadWords = "base.newVersion",
+) => {
   let isAsked: boolean | undefined;
-  await act(async () => void (isAsked = globalThis.__AKAN_ASK_RELOAD__?.(reload, isUnsure)));
+  await act(async () => void (isAsked = globalThis.__AKAN_ASK_RELOAD__?.(reload, isUnsure, words)));
   return isAsked;
 };
 const gone = () => {
@@ -69,6 +80,12 @@ const press = async (name: string) =>
   );
 
 describe("the notice of a newer version", () => {
+  test("counts what was typed and left before its own file was in", async () => {
+    type("Weekend");
+    await mount();
+    expect(await ask()).toBe(true);
+  });
+
   test("asks only where something typed still stands on the page, and its button runs the reload", async () => {
     await mount();
     const reload = mock(() => undefined);
@@ -81,6 +98,39 @@ describe("the notice of a newer version", () => {
     await wait(60_000);
     expect([toldKeys(), reload.mock.calls.length, field.value]).toEqual([["base.newVersion"], 0, "Weekend"]);
 
+    await press("base.refresh");
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  test("a page that failed is said to have, in the place of the other question, and what a reload costs with it", async () => {
+    await mount();
+    type("Weekend");
+    await ask();
+    expect(await ask(undefined, false, "base.pageLoadFailed")).toBe(true);
+    await wait(2_100);
+    expect(toldKeys()).toEqual(["base.pageLoadFailed"]);
+    expect(document.querySelector("#toast")?.textContent).toBe("base.pageLoadFailed base.refreshClearsbase.refresh");
+    await ask(null);
+    expect(toldKeys()).toEqual([]);
+  });
+
+  test("its button loads nothing without a line and says so, and works once there is one", async () => {
+    await mount();
+    type("Weekend");
+    const reload = mock(() => undefined);
+    await ask(reload);
+    for (const [probe, givenUpAfterMs] of [
+      [() => Promise.reject(new TypeError("no line")), 10],
+      [async () => new Response(null, { status: 503 }), 10],
+      [() => new Promise<Response>(() => {}), 5_010],
+    ] as const) {
+      answer.probe = probe;
+      await press("base.refresh");
+      await wait(givenUpAfterMs);
+      expect([reload.mock.calls.length, toldKeys()]).toEqual([0, ["base.newVersion", "base.lineLost"]]);
+      await act(async () => st.do.hideMessage("base.lineLost"));
+    }
+    answer.probe = async () => new Response(null, { status: 404 });
     await press("base.refresh");
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -149,6 +199,17 @@ describe("the notice of a newer version", () => {
     place.unmount();
   });
 
+  test("a part whose file was gone before the notices were in offers the reload as well", async () => {
+    const part = { isAwaited: false, goneWith: new Error("lost"), missing: (): ReactNode => "loading", redraw: mock() };
+    globalThis.__AKAN_PART_NOTICES__ = new Set<AwaitedPart>([part]);
+    await mount();
+    await wait(1_100);
+    expect(part.redraw).toHaveBeenCalledTimes(1);
+    const place = await mountAsync(part.missing());
+    expect(place.container.querySelector("button")?.textContent).toBe("base.refresh");
+    place.unmount();
+  });
+
   test("an app's own toast tells it by its key and gets the button with the text", async () => {
     const Toast: AkanUiOverrides["Toast"] = ({ messages }) => (
       <div id="toast">
@@ -162,7 +223,9 @@ describe("the notice of a newer version", () => {
     await mount({ newVersion: "always" }, { Toast });
     const reload = mock(() => undefined);
     await ask(reload);
-    expect(document.querySelector('[data-key="base.newVersion"]')?.textContent).toBe("base.newVersionbase.refresh");
+    expect(document.querySelector('[data-key="base.newVersion"]')?.textContent).toBe(
+      "base.newVersion base.refreshClearsbase.refresh",
+    );
 
     await press("base.refresh");
     expect(reload).toHaveBeenCalledTimes(1);

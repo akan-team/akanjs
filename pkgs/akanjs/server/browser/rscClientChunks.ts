@@ -29,6 +29,15 @@ export interface ChunkNavigation {
 //? RSDW asks the global loader for a chunk without naming the response that wants it, so a navigation's `I` rows
 //? record the chunks they name; a chunk no navigation named is the document's own.
 const chunkNavigations = new Map<string, ChunkNavigation>();
+const heldChunks = new Map<string, (navigation: ChunkNavigation) => void>();
+/**
+ * What the Flight client gets for a chunk whose page was given up: a load that never ends, where a failed one would empty
+ * the document. It asks for a chunk once, so `onNamed` is how a later page that names it is heard of.
+ */
+export const heldChunk = (chunkId: string, onNamed: (navigation: ChunkNavigation) => void): Promise<never> => {
+  heldChunks.set(chunkId, onNamed);
+  return new Promise(() => {});
+};
 const quotedString = /"([^"\\]*)"/g;
 const maxScriptRowBytes = 1024;
 const rowDecoder = new TextDecoder();
@@ -48,7 +57,9 @@ export function chunkRecorderOf(navigation: ChunkNavigation): FlightLineRowHandl
     }
     for (const [, named] of value.matchAll(quotedString)) {
       const chunkId = (named.startsWith("$") ? scriptRows.get(named.slice(1)) : undefined) ?? named;
-      if (chunkId.endsWith(".js")) chunkNavigations.set(chunkId, navigation);
+      if (!chunkId.endsWith(".js")) continue;
+      chunkNavigations.set(chunkId, navigation);
+      heldChunks.get(chunkId)?.(navigation);
     }
     return row;
   };
@@ -71,7 +82,7 @@ export const noteChunkLoadFailure = (error: unknown): void => {
 export const lazyLinkFailureKeyOf = (error: unknown): string | null =>
   error instanceof Error && isLinkFailure(error) && !chunkLoadFailures.has(error) ? `import() ${error.message}` : null;
 
-//? A chunk the Flight client loaded is `loadDocumentForChunkFailure`'s, even when its element throws.
+//? A chunk the Flight client loaded is `watchMoveChunks`'s, even when its element throws.
 export const ifLazyChunkGone = (error: unknown, then: (key: string) => void): void => {
   if (!chunkLoadFailures.has(error as object)) void goneChunkKeyOf(error).then((key) => key && then(key));
 };
@@ -114,8 +125,8 @@ export const reportingRootErrors = (
   onUncaughtError: (error: unknown) => {
     report?.(error, "uncaught");
     reportGlobalError(error);
-    onError(error);
     onEmptied?.(error);
+    onError(error);
   },
   onRecoverableError: (error: unknown) => {
     if (isDocumentCutShort()) return;
