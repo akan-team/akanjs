@@ -40,7 +40,8 @@ import org.json.JSONObject
  * - In front, onMessageReceived gets every message: "received", and with setForegroundPresentation a
  *   notification of our own whose tap works the same way.
  * - With no page in front a message goes to the app's background page, if that has a handler for it, in a job: Firebase
- *   leaves its service only seconds. What the handler could not take is told to the next listener as `late`.
+ *   leaves its service only seconds. What the handler could not take is told as `late` to the next page in front
+ *   that listens.
  * - POST_NOTIFICATIONS is asked for on Android 13+; before, notifications are allowed unless turned off.
  */
 class PushPlugin(private val context: AkanNativePluginContext) : PushPluginSpec {
