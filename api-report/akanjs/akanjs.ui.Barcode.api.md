@@ -25,7 +25,7 @@ export interface ScannerProps {
 }
 
 export declare const useBarcode: () => {
-    isSupported: () => Promise<boolean>;
+    hasCamera: () => Promise<boolean>;
     scan: ({ formats }?: BarcodeOptions) => Promise<Barcode | null>;
     read: (picture: Blob, { formats }?: BarcodeOptions) => Promise<Barcode[]>;
 };

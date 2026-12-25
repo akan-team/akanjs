@@ -481,7 +481,7 @@ export const TicketGate = ({ onTicket }: TicketGateProps) => {
 
   - useBarcode().read ((picture: Blob, { formats? }?) => Promise<Barcode[]>): Every code in a picture, such as one chosen from the album. It needs no camera and no permission.
 
-  - useBarcode().isSupported (() => Promise<boolean>): Whether this device has a camera the page can ask for, to hide a scan button that could not work.
+  - useBarcode().hasCamera (() => Promise<boolean>): Whether this device has a camera the page can ask for, to hide a scan button that could not work.
 
   - **A code is a stranger's text.** Nothing is opened for you. Check that a scanned address is your own before you go to it, and let the server judge a ticket.
 

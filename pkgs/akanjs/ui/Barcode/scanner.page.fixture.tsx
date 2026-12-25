@@ -10,7 +10,7 @@ interface ScanState {
   scanned: string[];
   answers: (string | null)[];
   denials: number;
-  isSupported: boolean | null;
+  hasCamera: boolean | null;
   cameras: string[];
 }
 
@@ -22,7 +22,7 @@ declare global {
 const l = Object.assign((key: string) => key, { trans: (translation: Record<string, string>) => translation.en });
 registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }), msg: {}, fetch: {} } as never);
 
-globalThis.scanState = { scanned: [], answers: [], denials: 0, isSupported: null, cameras: [] };
+globalThis.scanState = { scanned: [], answers: [], denials: 0, hasCamera: null, cameras: [] };
 const tracks: MediaStreamTrack[] = [];
 const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
 navigator.mediaDevices.getUserMedia = async (constraints) => {
@@ -36,7 +36,7 @@ Object.defineProperty(scanState, "cameras", { enumerable: true, get: () => track
 
 const Page = () => {
   const [isOpen, setOpen] = useState(false);
-  const { isSupported, scan, read } = useBarcode();
+  const { hasCamera, scan, read } = useBarcode();
   globalThis.readPicture = async (dataUrl) =>
     await read(await (await fetch(dataUrl)).blob()).catch((error: { code: string }) => error.code);
   return (
@@ -46,7 +46,7 @@ const Page = () => {
         id="toggle"
         onClick={() => {
           setOpen(!isOpen);
-          void isSupported().then((answer) => Object.assign(scanState, { isSupported: answer }));
+          void hasCamera().then((answer) => Object.assign(scanState, { hasCamera: answer }));
         }}
       >
         camera

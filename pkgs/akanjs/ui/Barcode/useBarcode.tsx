@@ -29,7 +29,7 @@ export const useBarcode = () => {
   }, [page]);
 
   /** Whether this device has a camera the page can ask for. */
-  const isSupported = async () => await CameraScan.isSupported();
+  const hasCamera = async () => await CameraScan.hasCamera();
 
   /** The first code the camera sees, or `null` when the person closed the screen or another page came. */
   const scan = async ({ formats }: BarcodeOptions = {}): Promise<Barcode | null> => {
@@ -56,5 +56,5 @@ export const useBarcode = () => {
   const read = async (picture: Blob, { formats = barcodeFormats }: BarcodeOptions = {}) =>
     await new BarcodeReader(formats).readPicture(picture);
 
-  return { isSupported, scan, read };
+  return { hasCamera, scan, read };
 };
