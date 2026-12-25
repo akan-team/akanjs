@@ -150,6 +150,7 @@ describe("module test target", () => {
     expect(moduleTestTargetOf("chatMessage.signal.test.ts")).toBe("chatMessage.signal.ts");
     expect(moduleTestTargetOf("chatMessage.signal.spec.ts")).toBe("chatMessage.signal.ts");
     expect(moduleTestTargetOf("ChatMessage.Zone.test.tsx")).toBe("ChatMessage.Zone.tsx");
+    expect(moduleTestTargetOf("ChatMessage.Zone.ui.test.tsx")).toBe("ChatMessage.Zone.tsx");
     expect(moduleTestTargetOf("chatMessage.trim.signal.test.ts")).toBe("chatMessage.trim.signal.ts");
   });
 

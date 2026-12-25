@@ -51,7 +51,8 @@ export const reportsNoTestFile = (exec: Exec) => {
   if (hasTestFile(exec.cwdPath)) return false;
   const hint =
     exec instanceof AppExecutor || exec instanceof LibExecutor
-      ? " A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts."
+      ? " A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts, and one that draws a component" +
+        " beside that component, as <Component>.ui.test.tsx."
       : "";
   Logger.rawLog(`No *.test.ts or *.spec.ts file in ${testTargetOf(exec).target}, so no test ran.${hint}`);
   return true;

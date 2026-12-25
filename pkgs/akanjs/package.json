@@ -97,6 +97,7 @@
     "./constant": "./constant/index.ts",
     "./dictionary": "./dictionary/index.ts",
     "./test": "./test/index.ts",
+    "./test/ui": "./test/ui/index.ts",
     "./ui/styles.css": "./ui/styles.css",
     "./server/rsc-worker": {
       "import": "./server/worker/rscWorker.tsx",
