@@ -55,6 +55,8 @@ export interface ApiRouteInputs {
   routeOptions?: Record<string, SignalRouteOptions>;
   renderEnvRoutes: HttpRoutes;
   hostedRoutes?: HttpRoutes;
+  /** What a socket over the server's caps is answered instead of its upgrade. */
+  refuseAppWs?: (req: Request) => Response | null;
   upgradeAppWs: (req: Request, data: AppWsData) => boolean;
   webProxyRunner?: WebProxyRunner | null;
   hostAllowlist?: HostAllowlist | null;
@@ -89,6 +91,7 @@ export class ApiRouter {
     routeOptions,
     renderEnvRoutes,
     hostedRoutes,
+    refuseAppWs,
     upgradeAppWs,
     webProxyRunner,
     hostAllowlist,
@@ -124,6 +127,8 @@ export class ApiRouter {
         } catch {
           return new Response("Forbidden", { status: 403 });
         }
+        const refused = WsUpgrade.isRequested(req) ? refuseAppWs?.(req) : null;
+        if (refused) return refused;
         const upgraded = upgradeAppWs(req, AppWsData.fromRequest(req));
         if (upgraded) return;
         if (!WsUpgrade.isRequested(req)) return WsUpgrade.required();

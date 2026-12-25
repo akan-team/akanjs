@@ -9,7 +9,7 @@ import { WsUpgrade } from "../routing/wsUpgrade";
 import { HostedApp, type HostedAppSpec } from "./hostedApp";
 import { HostedAppFrame } from "./hostedAppFrame";
 import { type HostedAdmission, HostedAppRelay } from "./hostedAppRelay";
-import { HostedAppSocket, type HostedWsUpgrade } from "./hostedAppSocket";
+import { HostedAppSocket, type HostedWsSite } from "./hostedAppSocket";
 import { HostedAppWake } from "./hostedAppWake";
 
 export interface HostedAppsOption {
@@ -92,9 +92,9 @@ export class HostedApps {
     return this.#groups.flatMap(({ apps }) => [...apps.values()].filter((app) => app.running).map(({ name }) => name));
   }
 
-  routes(upgrade: HostedWsUpgrade): NonNullable<HttpRoutes> {
+  routes(sockets: HostedWsSite): NonNullable<HttpRoutes> {
     return Object.fromEntries(
-      this.#groups.map((group) => [`${group.path}/*`, (req: Request) => this.#handle(group, req, upgrade)]),
+      this.#groups.map((group) => [`${group.path}/*`, (req: Request) => this.#handle(group, req, sockets)]),
     ) as NonNullable<HttpRoutes>;
   }
 
@@ -131,7 +131,7 @@ export class HostedApps {
     await Promise.all(this.#groups.flatMap(({ apps }) => [...apps.values()].map((app) => app.stop(killAfterMs))));
   }
 
-  async #handle(group: HostedGroup, req: Request, upgrade: HostedWsUpgrade): Promise<Response | undefined> {
+  async #handle(group: HostedGroup, req: Request, sockets: HostedWsSite): Promise<Response | undefined> {
     const url = new URL(req.url);
     //? Security: the route matched the path as it was sent, and `req.url` is that path with its dot segments
     //? resolved. `/apps/../x/admin` would reach an app as `/admin` while `admit` read a URL outside the mount.
@@ -167,7 +167,7 @@ export class HostedApps {
     const app = this.#appOf(group, name, tenant);
     if (!app) return new Response("Not Found", { status: 404 });
     const headers = HostedAppRelay.headers(req, app, mount, admitted);
-    if (WsUpgrade.isRequested(req)) return await HostedAppSocket.upgrade(req, app, target, headers, upgrade);
+    if (WsUpgrade.isRequested(req)) return await HostedAppSocket.upgrade(req, app, target, headers, sockets);
     const { frameAncestors } = admitted ?? {};
     return await HostedAppRelay.http(req, { app, target, headers, mount, frameAncestors });
   }

@@ -40,7 +40,7 @@ const host = (
   if (!hosted) throw new Error("no hosted apps");
   const server: Bun.Server<HostedWsData> = Bun.serve<HostedWsData>({
     port: 0,
-    routes: hosted.routes((req, data) => server.upgrade(req, { data })),
+    routes: hosted.routes({ upgrade: (req, data) => server.upgrade(req, { data }) }),
     fetch: () => new Response("host", { status: 404 }),
     websocket: {
       open: (ws) => HostedAppSocket.open(ws),
