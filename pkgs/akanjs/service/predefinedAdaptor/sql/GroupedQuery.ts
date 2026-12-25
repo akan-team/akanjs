@@ -4,6 +4,7 @@ import {
   baseDocumentColumns,
   type DocumentQuery,
   type DocumentSchema,
+  type GroupDay,
   type GroupOptions,
   isDocumentQueryNode,
   type LatestPerOptions,
@@ -16,6 +17,7 @@ import type { QueryCompiler } from "./QueryCompiler";
 import type { QueryScope } from "./QueryScope";
 import type { DocumentRecord, SqlDialect, SqlFrag } from "./types";
 import { jsonStr, quoteIdent } from "./values";
+import { ZoneOffsets } from "./ZoneOffsets";
 
 interface GroupColumn {
   sql: string;
@@ -67,10 +69,7 @@ export class GroupedQuery {
     found: FoundMatches | null = null,
   ): GroupedSql {
     if (!by.length && !day) throw this.#refused("group needs a field in `by`, or a `day`");
-    const groups: GroupColumn[] = [
-      ...(day ? [this.#day(day.of, day.utcOffset ?? 0)] : []),
-      ...by.map((path) => this.#key(path)),
-    ];
+    const groups: GroupColumn[] = [...(day ? [this.#day(day)] : []), ...by.map((path) => this.#key(path))];
     const totals: GroupColumn[] = [
       { sql: "count(*)", into: (row, value) => Object.assign(row, { count: Number(value) }) },
       ...sum.map((path) => ({ sql: this.#total(path), into: GroupedQuery.#within("sum", path, Number) })),
@@ -79,9 +78,10 @@ export class GroupedQuery {
     ];
     const columns = [...groups, ...totals];
     const { where, params, joins } = this.#scope.safeQuery(query, "group", { found });
-    const expressions = groups.map(({ sql }) => sql);
+    //? By place, as a zone's days take 20 KB of SQL, which naming each group again would write three times.
+    const places = groups.map((_, idx) => `${idx + 1}`);
     return {
-      sql: `SELECT ${columns.map(({ sql }, idx) => `${sql} AS "g${idx}"`).join(", ")} FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where} GROUP BY ${expressions.join(", ")} ORDER BY ${expressions.map((sql) => this.#dialect.orderTerm(sql, 1)).join(", ")}`,
+      sql: `SELECT ${columns.map(({ sql }, idx) => `${sql} AS "g${idx}"`).join(", ")} FROM ${quoteIdent(this.#table)}${this.#scope.joinSql(joins)} WHERE ${where} GROUP BY ${places.join(", ")} ORDER BY ${places.map((place) => this.#dialect.orderTerm(place, 1)).join(", ")}`,
       params: [...this.#scope.joinParams(joins), ...params],
       rowOf: (stored) => {
         const row: DocumentRecord = { key: {}, count: 0, sum: {}, min: {}, max: {} };
@@ -174,15 +174,24 @@ export class GroupedQuery {
     };
   }
 
-  #day(path: string, utcOffset: number): GroupColumn {
+  #day({ of: path, timeZone, ...fixed }: GroupDay): GroupColumn {
     if (!this.#isDate(path)) throw this.#refused(`"${path}" is not a date to group into days`);
+    const utcOffset = fixed.utcOffset ?? 0;
     if (!Number.isInteger(utcOffset) || Math.abs(utcOffset) > GroupedQuery.#farthestOffset)
       throw this.#refused(`utcOffset is whole minutes within 14 hours of UTC, not ${utcOffset}`);
-    const local = `(${this.#number(path)} + ${utcOffset * 60_000})`;
+    if (timeZone !== undefined && fixed.utcOffset !== undefined)
+      throw this.#refused("days are cut by a timeZone or by a utcOffset, not by both");
+    const at = this.#number(path);
     const day = GroupedQuery.#dayMs;
+    // `%` keeps the sign of a time before 1970 on both databases, so the day would round towards 1970.
+    const dayOf = (local: string) => `((${local} - ((${local} % ${day}) + ${day}) % ${day}) / ${day})`;
+    //? Without it Postgres writes the date out again at each place `"at"` is named, and reads the document as often.
+    const once = this.#dialect.name === "postgres" ? " OFFSET 0" : "";
     return {
-      // `%` keeps the sign of a time before 1970 on both databases, so the day would round towards 1970.
-      sql: `((${local} - ((${local} % ${day}) + ${day}) % ${day}) / ${day})`,
+      sql:
+        timeZone === undefined
+          ? dayOf(`(${at} + ${utcOffset * 60_000})`)
+          : `(SELECT ${dayOf(`"local"`)} FROM (SELECT "at" + ${ZoneOffsets.sqlOf(timeZone)} AS "local" FROM (SELECT ${at} AS "at"${once}) AS "moment"${once}) AS "clock")`,
       into: (row, value) =>
         Object.assign(row, { day: value === null ? null : new Date(Number(value) * day).toISOString().slice(0, 10) }),
     };

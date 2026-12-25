@@ -58,6 +58,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `invalidArgument` | 400 | `McpArgumentError` | no | yes | `server/mcp/McpExecutionContext.ts` |
 | `invalidArgument`, `missingArgument`, `nullNotAllowed`, `unknownField`, `unsupportedType` | 500 | `AgentToolError` | no | yes | `store/agentic/agentToolError.ts` |
 | `invalidCascade`, `invalidModelArgs`, `invalidModelType`, `invalidTextField`, `mapWithoutOf`, `notRegistered`, `refNameClash`, `unstorableField` | 500 | `ConstantDeclarationError` | no | yes | `constant/constantDeclarationError.ts` |
+| `invalidDate`, `unknownTimeZone` | 500 | `TimeZoneError` | no | yes | `base/timeZoneError.ts` |
 | `invalidDocument`, `invalidQuery`, `invalidSchema`, `searchMisconfigured`, `searchUnavailable`, `tableMissing` | 500 | `DocumentStoreError` | no | yes | `service/documentStoreError.ts` |
 | `invalidFileGrant`, `invalidMessage`, `invalidStorageKey`, `serverOriginRefused` | 400 | `AkanError` | no | yes | `base/akanError.ts` |
 | `invalidFilter` | 400 | `FilterQueryError` | no | yes | `document/filterMeta.ts` |

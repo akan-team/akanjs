@@ -471,6 +471,7 @@ export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
 
 export interface GroupDay<Raw = any> {
     of: GroupDateKey<Raw>;
+    timeZone?: string;
     utcOffset?: number;
 }
 
