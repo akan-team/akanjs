@@ -400,8 +400,9 @@ export class PostgresDatabase
       };
       const state = await valid(name);
       if (!replace) {
+        if (state) return;
         if (state === false) await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
-        if (!state) await send(create(name));
+        await send(create(name));
         await recorded();
         return;
       }
