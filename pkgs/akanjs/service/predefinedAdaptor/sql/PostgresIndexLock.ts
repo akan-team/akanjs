@@ -41,7 +41,9 @@ export class PostgresIndexLock {
   static readonly #retryMs = { least: 50, most: 250 };
   static readonly #deadlocksAtMost = 5;
   static readonly times = {
-    look: 500,
+    //? Several times within Postgres's `deadlock_timeout` of a second, so that this one gives way before a server of
+    //? 4.0.0, which waits inside Postgres, is ended there.
+    look: 200,
     tell: 10_000,
     tellAgain: 60_000,
     starved: 2_000,

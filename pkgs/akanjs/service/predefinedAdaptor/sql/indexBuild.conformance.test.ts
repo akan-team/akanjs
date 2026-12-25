@@ -108,6 +108,13 @@ for (const way of ["postgres", "pooler"] as const)
         expect(await second.hasValidIndex(name)).toBe(true);
       });
 
+      test("is looked after several times before Postgres ends one of two that wait for each other", async () => {
+        const [row] = await outside.unsafe(
+          `SELECT "setting"::int AS "ms" FROM pg_settings WHERE "name" = 'deadlock_timeout'`,
+        );
+        expect(PostgresIndexLock.times.look * 4).toBeLessThan(Number(row?.ms));
+      });
+
       test("gives way to a server of 4.0.0, whose wait for the lock is what the build waits for", async () => {
         const name = `${table}_beside`;
         const { built, build } = building(name, { replace: true });
