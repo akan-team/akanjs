@@ -14,8 +14,14 @@ export const dictionaryTextGroupOf = (key: string): string => {
   return rest.at(-1) === "desc" ? `${module}#desc` : module;
 };
 
-/** The global a page's `import()` calls with its part's id: the build writes the call, the browser client answers it. */
+/**
+ * The global a page's `import()` calls with its part's id: the build writes the call, the browser client answers it.
+ * @internal
+ */
 export const lateTextsGlobal = "__AKAN_LATE_TEXTS__";
 
-/** Every text of a locale, at the one address each build writes it to: a tab left open finds it once its own are gone. */
+/**
+ * Every text of a locale, at the one address each build writes it to: a tab left open finds it once its own are gone.
+ * @internal
+ */
 export const currentTextsUrlOf = (lang: string): string => `/_akan/dict/${lang}.json`;
