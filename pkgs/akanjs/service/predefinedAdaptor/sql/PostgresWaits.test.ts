@@ -43,7 +43,12 @@ describe("PostgresWaits", () => {
     const waits = await reading(2, { 1: {}, 2: { under: 1, by: [1] } });
     expect([waits.isHeldUp, waits.isCircle]).toEqual([true, false]);
     const bound = await reading(2, { 1: holding, 2: { under: 1, by: [1] } }, { isBound: true });
-    expect([bound.isCircle, bound.isWanted]).toEqual([true, false]);
+    expect([bound.isCircle, bound.isWanted, bound.isOwnLock]).toEqual([true, false, true]);
+  });
+
+  test("tells two builds that wait for each other from one that waits for its own lock", async () => {
+    const waits = await reading(2, { 2: { under: 1, by: [3] }, 3: { by: [2] } }, { isBound: true });
+    expect([waits.isCircle, waits.isWanted, waits.isOwnLock]).toEqual([true, false, false]);
   });
 
   test("sees a circle that goes through the lock and the build of another server", async () => {
