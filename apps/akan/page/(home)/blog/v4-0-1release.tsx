@@ -299,11 +299,11 @@ const changes: Change[] = [
     },
     body: [
       {
-        en: "A sign-in error stands beside the button that was pressed, instead of in a toast that is gone. The device a password is changed on stays signed in, and every other session and connected app ends. A restriction given no end lasts until an administrator lifts it, where it lasted a year.",
-        ko: "로그인 에러는 곧 사라지는 토스트가 아니라 누른 버튼 옆에 나옵니다. 비밀번호를 바꾼 기기는 로그인이 유지되고, 다른 세션과 연결된 앱은 모두 끝납니다. 끝을 정하지 않은 이용 제한은 1년이 아니라 관리자가 풀 때까지 이어집니다.",
+        en: "A sign-in error stands beside the button that was pressed, instead of in a toast that is gone. The device a password is changed on stays signed in now. Every other session and connected app ends, as before. A restriction given no end lasts until an administrator lifts it, where it lasted a year.",
+        ko: "로그인 에러는 곧 사라지는 토스트가 아니라 누른 버튼 옆에 나옵니다. 비밀번호를 바꾼 기기는 이제 로그인이 유지되고, 다른 세션과 연결된 앱은 전처럼 모두 끝납니다. 끝을 정하지 않은 이용 제한은 1년이 아니라 관리자가 풀 때까지 이어집니다.",
       },
       {
-        en: "An app with SMTP mail goes on as it is, and Amazon SES is an option now. Only a mailer.port, which was ignored, is used. The two built-in mails look different. Each push is kept for 30 days, so an app can show it to somebody who muted pushes.",
+        en: "An app with SMTP mail goes on as it is, and Amazon SES is an option now. Only a mailer.port, which was ignored, is used now. The two built-in mails look different. Each push is kept for 30 days, so an app can show it to somebody who muted pushes.",
         ko: "SMTP로 메일을 보내던 앱은 그대로 두면 되고, 이제 Amazon SES도 고를 수 있습니다. 다만 무시되던 mailer.port 값을 이제 씁니다. 기본으로 제공하는 메일 두 가지는 모양이 바뀌었습니다. 푸시는 30일 동안 남아서, 알림을 꺼 둔 사람에게도 앱이 보여 줄 수 있습니다.",
       },
       {
