@@ -65,14 +65,13 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
       passkeys: await this.passkeyModel.listStored(userId),
     });
     const { challenge } = options;
-    const ticket = await this.passkeyModel.openAttempt({ act: "add", challenge, userId, sessionId: session.id });
+    const ticket = await this.passkeyModel.openAttempt({ act: "add", challenge, sessionId: session.id });
     return new cnst.PasskeyPrompt().set({ ticket, options });
   }
   async add(userId: string, account: Account, ticket: string, answer: unknown) {
     const attempt = await this.passkeyModel.takeAttempt(ticket);
     const session = await this.getOwnSession(userId, account);
-    if (attempt?.act !== "add" || attempt.userId !== userId || attempt.sessionId !== session.id)
-      throw new Err("passkey.error.attemptEnded");
+    if (attempt?.act !== "add" || attempt.sessionId !== session.id) throw new Err("passkey.error.attemptEnded");
     await this.getAddable(userId);
     const { challenge } = attempt;
     const credential = await PasskeyVerifier.verifyCreation(answer, { challenge, hosts: this.hosts });
@@ -94,7 +93,6 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     ip: string | null = null,
   ) {
     const session = await this.getOwnSession(userId, account);
-    if (!(await this.isHeldBy(passkeyId, userId))) throw new Err("passkey.error.notYours");
     const asks = await this.findMissingProof(userId, session, password, ip);
     if (asks) return new cnst.PasskeyPrompt().set({ asks });
     await this.removePasskey(passkeyId);
@@ -104,7 +102,7 @@ export class PasskeyService extends serve(db.passkey, ({ use, service, plug }) =
     if (!PasskeyVerifier.isOn) return null;
     const options = await PasskeyVerifier.signinOptions();
     const { challenge } = options;
-    const ticket = await this.passkeyModel.openAttempt({ act: "signin", challenge, userId: null, sessionId: null });
+    const ticket = await this.passkeyModel.openAttempt({ act: "signin", challenge, sessionId: null });
     return new cnst.PasskeyPrompt().set({ ticket, options });
   }
   //? A removed passkey, a wrong answer and one made for another site all read the same to the caller.

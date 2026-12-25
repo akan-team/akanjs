@@ -100,7 +100,6 @@ export const dictionary = modelDictionary(["en", "ko"])
       "Only the member can add or remove a passkey. Please sign in again",
       "패스키는 본인만 추가하고 삭제할 수 있어 다시 로그인해야 합니다.",
     ],
-    notYours: ["This passkey belongs to another account", "다른 계정의 패스키입니다."],
     rpIdNotDomain: [
       "`security.passkey.rpId` is a domain alone, such as example.com, without https://, a port or a path: {rpId}",
       "`security.passkey.rpId`에는 https://, 포트, 경로 없이 example.com 같은 도메인만 적어야 합니다: {rpId}.",

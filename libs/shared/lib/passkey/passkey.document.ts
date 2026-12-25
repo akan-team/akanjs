@@ -8,7 +8,6 @@ import * as cnst from "../cnst";
 export interface PasskeyAttempt {
   act: "add" | "signin";
   challenge: string;
-  userId: string | null;
   sessionId: string | null;
 }
 
