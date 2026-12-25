@@ -24,7 +24,6 @@
     "react-lottie-player": "^2.1.0",
     "react-pdf": "^10.4.1",
     "react-to-print": "^3.3.0",
-    "solapi": "^5.5.4",
     "swiper": "^12.1.4"
   },
   "devDependencies": {

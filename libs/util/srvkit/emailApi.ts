@@ -7,16 +7,28 @@ import { SignalTestHarness } from "./signalTestHarness";
 
 export interface EmailApiOptions {
   address: string;
-  //? Ignored (the transport is `address` on port 587); optional so env files that still set it type-check.
+  //? Ignored (the transport is `address` and `port`); optional so env files that still set it type-check.
   service?: unknown;
+  port?: number; // 587 unless set
+  secure?: boolean; // TLS from the first byte, as port 465 speaks; elsewhere the connection turns to it by STARTTLS
+  //? `false` sends mail and login unencrypted to a server without STARTTLS: only for a mail catcher on this machine.
+  requireTLS?: boolean;
   auth: { user: string; pass: string };
   //? The relay rejects or silently drops mail whose From is not a sender it verified; the SMTP login may not be one.
   from?: string;
 }
 
+export interface MailDelivery {
+  isSent: boolean; // the server took the mail for one recipient at least
+  isUnknown: boolean; // the server went silent or away and may have had the mail by then, so it may still arrive
+  accepted: string[];
+  refused: string[];
+}
+
 export class EmailApi extends adapt("emailApi", ({ env }) => ({
   options: env((options: ModulesOptions) => options.mailer),
 })) {
+  static readonly #timeoutMs = 20_000;
   static #nodemailerLoad: Promise<typeof import("nodemailer")> | null = null;
   #mailerLoad: Promise<Transporter<SMTPSentMessageInfo>> | null = null;
 
@@ -31,10 +43,21 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
     return this.options;
   }
   #getMailer(): Promise<Transporter<SMTPSentMessageInfo>> {
-    const { address, auth } = this.#requireOptions();
+    const { address, auth, port = 587, secure = port === 465, requireTLS = true } = this.#requireOptions();
+    const timeout = EmailApi.#timeoutMs;
     EmailApi.#nodemailerLoad ??= import("nodemailer");
     this.#mailerLoad ??= EmailApi.#nodemailerLoad.then(({ createTransport }) =>
-      createTransport({ host: address, port: 587, secure: false, requireTLS: true, auth }),
+      createTransport({
+        host: address,
+        port,
+        secure,
+        requireTLS,
+        auth,
+        dnsTimeout: timeout,
+        connectionTimeout: timeout,
+        greetingTimeout: timeout,
+        socketTimeout: timeout,
+      }),
     );
     return this.#mailerLoad;
   }
@@ -121,6 +144,17 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
 </html>
       `;
   }
+  static getTextContent(id: string, password: string, serviceName: string, signinUrl?: string) {
+    return `You requested a password reset for your ${serviceName} account.
+
+Email: ${id}
+Temporary password: ${password}
+${signinUrl ? `Sign in: ${signinUrl}\n` : ""}
+This password works once and expires in 30 minutes. Your current password keeps working until you sign in with this one, so you can ignore this mail if you did not ask for it.
+
+Please change your password immediately after logging in. This is an automated message, so please do not reply to it.
+`;
+  }
   static #entriesOf(input: SendMailOptions["to"]): (string | Address)[] {
     return Array.isArray(input) ? input.flatMap((entry) => EmailApi.#entriesOf(entry)) : input ? [input] : [];
   }
@@ -133,26 +167,62 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
       .map((address) => `***@${address.split("@").at(-1)?.replace(/[>\s]/g, "") ?? ""}`)
       .join(",");
   }
+  static #recipientsOf({ to, cc, bcc }: SendMailOptions) {
+    return [to, cc, bcc].flatMap((input) => EmailApi.#entriesOf(input).map(EmailApi.#addressOf));
+  }
+  //? A server's refusal repeats the address it refused.
+  static #maskText(text: string) {
+    return text.replace(/[^\s@<>"'(),;:]+@/g, "***@");
+  }
+  //? Without a reply code the server went silent or away. Before its greeting it had nothing; after that nodemailer does
+  //? not say how far the mail was.
+  static #mayHaveGone(error: unknown) {
+    const { code, responseCode, timeoutType, originalCode } = error as {
+      code?: string;
+      responseCode?: number;
+      timeoutType?: string;
+      originalCode?: string;
+    };
+    if (responseCode) return false;
+    if (code === "ETIMEDOUT") return !timeoutType || timeoutType === "SOCKET_TIMEOUT";
+    return code === "ECONNECTION" || (code === "ESOCKET" && ["ECONNRESET", "EPIPE"].includes(originalCode ?? ""));
+  }
   async sendMail(mail: SendMailOptions) {
+    return (await this.deliverMail(mail)).isSent;
+  }
+  //? Handed over once and never again: a mail whose answer was lost may be on its way.
+  async deliverMail(mail: SendMailOptions): Promise<MailDelivery> {
     EmailApi.#assertRecipients(mail);
+    const suppressed = { isSent: true, isUnknown: false, accepted: EmailApi.#recipientsOf(mail), refused: [] };
     if (PreviewMode.isOn()) {
       this.logger.info(`sendMail skipped in a preview: ${EmailApi.#maskRecipients(mail.to)}`);
-      return true;
+      return suppressed;
     }
     try {
       this.#requireOptions();
       if (SignalTestHarness.isRunning()) {
         this.logger.debug(`sendMail suppressed in the signal-test harness: ${EmailApi.#maskRecipients(mail.to)}`);
-        return true;
+        return suppressed;
       }
       const mailer = await this.#getMailer();
-      const res = await mailer.sendMail({ from: this.sender, ...mail });
+      const {
+        accepted,
+        rejected: refused = [],
+        rejectedErrors = [],
+      } = await mailer.sendMail({ from: this.sender, ...mail });
       const toAddresses = EmailApi.#entriesOf(mail.to).map(EmailApi.#addressOf).join(",");
-      this.logger.debug(`sendMail: ${toAddresses} ${mail.subject} ${res.accepted.length}`);
-      return !!res.accepted.length;
+      this.logger.debug(`sendMail: ${toAddresses} ${mail.subject} ${accepted.length}`);
+      if (refused.length)
+        this.logger.warn(
+          `sendMail: ${refused.length} of ${accepted.length + refused.length} recipients refused: ${EmailApi.#maskRecipients(refused)} (${rejectedErrors.map(({ responseCode }) => responseCode)})`,
+        );
+      return { isSent: !!accepted.length, isUnknown: false, accepted, refused };
     } catch (error) {
-      this.logger.error(error instanceof Error ? error.message : typeof error === "string" ? error : "unknown error");
-      return false;
+      const isUnknown = EmailApi.#mayHaveGone(error);
+      const why = EmailApi.#maskText(error instanceof Error ? error.message : String(error));
+      this.logger.error(isUnknown ? `sendMail: the mail may or may not have gone: ${why}` : why);
+      const { rejected: refused = [] } = error as { rejected?: string[] };
+      return { isSent: false, isUnknown, accepted: [], refused };
     }
   }
   //? One bare address and nothing else: nodemailer's addressparser expands "a@x.com, b@y.com", "a@x.com; b@y.com",
@@ -189,7 +259,7 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
   }
   //? The platform account stays the sender: an org's own address is unverified, so it only answers as Reply-To.
   async sendMailOnBehalf(
-    { to, subject, html }: { to: string; subject: string; html: string },
+    { to, subject, html, text }: { to: string; subject: string; html: string; text?: string },
     { name, address }: { name: string; address: string },
   ) {
     if (!EmailApi.isPlainAddress(to)) {
@@ -202,6 +272,7 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
       to,
       subject,
       html,
+      text,
       from: { name, address: this.sender ?? "" },
       replyTo: { name, address },
     });
@@ -214,7 +285,8 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
     signinUrl?: string,
   ) {
     const html = EmailApi.getHtmlContent(to, password, serviceName, signinUrl);
-    return await this.sendMail({ to, subject: "Password Reset", html, from });
+    const text = EmailApi.getTextContent(to, password, serviceName, signinUrl);
+    return await this.sendMail({ to, subject: "Password Reset", html, text, from });
   }
   static getVerificationCodeHtml(rawCode: string, rawServiceName: string) {
     const code = EmailApi.#escapeHtml(rawCode);
@@ -239,8 +311,17 @@ export class EmailApi extends adapt("emailApi", ({ env }) => ({
 </html>
       `;
   }
+  static getVerificationCodeText(code: string, serviceName: string) {
+    return `Enter this code to verify your email for ${serviceName}. 아래 인증번호를 입력해 이메일을 인증해주세요.
+
+${code}
+
+The code expires in 10 minutes. If you did not sign up, ignore this mail. 인증번호는 10분 뒤 만료됩니다.
+`;
+  }
   async sendVerificationCodeMail(to: string, code: string, serviceName: string, from = this.sender) {
     const html = EmailApi.getVerificationCodeHtml(code, serviceName);
-    return await this.sendMail({ to, subject: `[${serviceName}] Email verification code`, html, from });
+    const text = EmailApi.getVerificationCodeText(code, serviceName);
+    return await this.sendMail({ to, subject: `[${serviceName}] Email verification code`, html, text, from });
   }
 }

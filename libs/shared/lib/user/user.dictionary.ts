@@ -643,8 +643,8 @@ export const dictionary = modelDictionary(["en", "ko"])
       "주소를 인증한 것으로 저장하지 못했습니다. 새 인증번호를 받아 다시 인증해야 합니다.",
     ],
     emailCodeMailFailed: [
-      "The verification code mail could not be sent. Try again later",
-      "인증번호 메일을 보내지 못했습니다. 잠시 후 다시 시도해 주세요.",
+      "Nothing confirms that the verification code mail went out. If none arrives, ask for a new code",
+      "인증번호 메일이 발송되었는지 확인하지 못했습니다. 메일이 오지 않으면 새 인증번호를 요청하면 됩니다.",
     ],
     noAccount: ["No account exists. Sign up is needed,", "가입되지 않은 이메일입니다. 회원가입을 먼저 해주세요."],
     wrongPassword: ["Wrong password. Please try again.", "비밀번호가 틀렸습니다. 다시 시도해주세요."],

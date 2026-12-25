@@ -48,15 +48,16 @@ export const executeCommandStream = (
     let stderr = "";
     const callbacks: Promise<unknown>[] = [];
 
-    proc.stdout.on("data", (data: Buffer) => {
-      const chunk = data.toString();
+    //? A piece ends anywhere, also inside a letter of several bytes: the decoder of the stream holds that part back.
+    proc.stdout.setEncoding("utf8");
+    proc.stderr.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
       logger?.debug(chunk);
       if (capture) capture.stdout.append(chunk);
       else stdout += chunk;
       if (onStdout) callbacks.push(Promise.resolve(onStdout(chunk)));
     });
-    proc.stderr.on("data", (data: Buffer) => {
-      const chunk = data.toString();
+    proc.stderr.on("data", (chunk: string) => {
       logger?.debug(chunk);
       if (capture) capture.stderr.append(chunk);
       else stderr += chunk;

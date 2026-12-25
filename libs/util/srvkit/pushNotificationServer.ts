@@ -27,8 +27,10 @@ async function loadFirebase(): Promise<FirebaseAdmin> {
   return await firebaseLoad;
 }
 
-// Apple and Google refuse a payload over 4 KB, and FCM's names the body twice; no screen shows more than this of it.
+// Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
+const titleMaxChars = 100;
+const fcmMaxBytes = 4_096;
 
 const webTtlSec = 86_400;
 
@@ -114,7 +116,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
    * `imageUrl` the other platform blocks use — and `tag` is what makes a second notification for the same
    * conversation replace the first instead of stacking.
    */
-  static fcmPayloadOf(message: PushNotificationMessage, icons: { webIcon?: string; webBadge?: string } = {}) {
+  static #wholeFcmPayloadOf(message: PushNotificationMessage, icons: { webIcon?: string; webBadge?: string }) {
     const { title, subtitle, imageUrl, url, tag, badge, expireAt, sender, data } = message;
     const leadIn = subtitle ?? sender?.name;
     const body = leadIn ? [leadIn, message.body].filter(Boolean).join(": ") : message.body;
@@ -158,10 +160,32 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     };
   }
 
+  //? A letter is at most four bytes and FCM's payload holds the body twice, so no step takes more of it than it must.
+  static fcmPayloadOf(message: PushNotificationMessage, icons: { webIcon?: string; webBadge?: string } = {}) {
+    let { body } = message;
+    for (;;) {
+      const payload = PushNotificationServer.#wholeFcmPayloadOf({ ...message, body }, icons);
+      const excess = Buffer.byteLength(JSON.stringify(payload)) - fcmMaxBytes;
+      const bodyChars = [...body].length;
+      if (excess <= 0 || bodyChars <= 1) return payload;
+      body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 8)));
+    }
+  }
+
+  static #cut(text: string, maxChars: number) {
+    const letters = [...text];
+    return letters.length <= maxChars ? text : `${letters.slice(0, maxChars - 1).join("")}…`;
+  }
+
   static clipped(message: PushNotificationMessage): PushNotificationMessage {
-    const letters = [...message.body];
-    if (letters.length <= bodyMaxChars) return message;
-    return { ...message, body: `${letters.slice(0, bodyMaxChars - 1).join("")}…` };
+    const { title, subtitle, body, sender } = message;
+    const cut = {
+      title: PushNotificationServer.#cut(title, titleMaxChars),
+      ...(subtitle ? { subtitle: PushNotificationServer.#cut(subtitle, titleMaxChars) } : {}),
+      body: PushNotificationServer.#cut(body, bodyMaxChars),
+      ...(sender ? { sender: { ...sender, name: PushNotificationServer.#cut(sender.name, titleMaxChars) } } : {}),
+    };
+    return { ...message, ...cut };
   }
 
   /**

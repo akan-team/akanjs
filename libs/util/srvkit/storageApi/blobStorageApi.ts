@@ -135,11 +135,14 @@ export class BlobStorageApi
     if (renamePath) await rename(localPath, renamePath);
     return { localPath: renamePath ?? localPath };
   }
-  async copyData({ copyPath, pastePath, host }: CopyRequest) {
-    await Bun.write(
-      BlobStorageApi.#within(this.root, pastePath),
-      Bun.file(BlobStorageApi.#within(this.root, copyPath)),
-    );
+  //? Security: a public store opens whatever it holds, so a private file never goes there by a copy.
+  static assertStaysPrivate({ copyPath, pastePath }: Pick<CopyRequest, "copyPath" | "pastePath">) {
+    if (copyPath.startsWith("private/") && !pastePath.startsWith("private/"))
+      throw new Err("util.error.privateCopyToPublic");
+  }
+  async copyData({ copyPath, pastePath }: CopyRequest) {
+    BlobStorageApi.assertStaysPrivate({ copyPath, pastePath });
+    await Bun.write(this.#resolveFilePath(pastePath), Bun.file(this.#resolveFilePath(copyPath)));
     return pastePath;
   }
   async deleteDataByPath(path: string) {

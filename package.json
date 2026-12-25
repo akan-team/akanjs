@@ -157,7 +157,6 @@
     "remark-gfm": "^4.0.1",
     "scheduler": "^0.28.0",
     "shiki": "^4.1.0",
-    "solapi": "^5.5.4",
     "ssh2": "^1.17.0",
     "string-width": "^8.3.0",
     "subset-font": "^2.9.0",

@@ -54,6 +54,14 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "An e-mail address holds at most 64 characters before the @ and 254 in all",
       "이메일 주소는 @ 앞 64자, 전체 254자까지 쓸 수 있습니다.",
     ],
+    textNotSent: [
+      "The text message could not be sent. Try again later",
+      "문자를 보내지 못했습니다. 잠시 후 다시 시도하면 됩니다.",
+    ],
+    textUnanswered: [
+      "The text service did not answer, so the text may or may not be on its way. If none arrives, ask for a new one",
+      "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
+    ],
     tooManyRecipients: ["A mail goes to at most {max} addresses", "메일은 {max}곳까지 보낼 수 있습니다."],
     untrustedUrlRejected: ["This URL cannot be fetched: {reason}", "이 주소는 가져올 수 없습니다: {reason}"],
     untrustedFetchFailed: ["The download failed with status {status}", "상태 {status}로 다운로드에 실패했습니다."],
@@ -63,6 +71,15 @@ export const dictionary = serviceDictionary(["en", "ko"])
     streamStalled: [
       "Stream stalled for {seconds}s: {localPath}",
       "{seconds}초 동안 응답이 없어 전송을 중단했습니다: {localPath}",
+    ],
+    storageUnanswered: [
+      "File storage did not answer within {seconds} seconds",
+      "파일 저장소가 {seconds}초 안에 응답하지 않았습니다.",
+    ],
+    storageRequestFailed: ["File storage refused the request: {reason}", "파일 저장소가 요청을 거절했습니다: {reason}"],
+    privateCopyToPublic: [
+      "A private file cannot be copied to a public path",
+      "비공개 파일은 공개 경로로 복사할 수 없습니다.",
     ],
     filenameRequired: [
       "Filename is required for local path: {localPath}",

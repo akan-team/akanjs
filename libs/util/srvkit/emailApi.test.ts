@@ -1,15 +1,23 @@
-import { describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { createServer, type Server, type Socket } from "node:net";
 
 import { EmailApi, type EmailApiOptions } from "./emailApi";
 
+const { createTransport } = await import("nodemailer");
 const transported: { from?: unknown }[] = [];
+const transportOptions: Record<string, unknown>[] = [];
+let transportOf: ((options: Record<string, unknown>) => unknown) | null = null;
 mock.module("nodemailer", () => ({
-  createTransport: () => ({
-    sendMail: async (message: { from?: unknown }) => {
-      transported.push(message);
-      return { accepted: ["standin"] };
-    },
-  }),
+  createTransport: (options: Record<string, unknown>) => {
+    transportOptions.push(options);
+    if (transportOf) return transportOf(options);
+    return {
+      sendMail: async (message: { from?: unknown }) => {
+        transported.push(message);
+        return { accepted: ["standin"] };
+      },
+    };
+  },
 }));
 
 describe("EmailApi recipients", () => {
@@ -162,5 +170,175 @@ describe("EmailApi sender", () => {
       "smtp-login@relay.test",
       { name: "Org", address: "smtp-login@relay.test" },
     ]);
+  });
+});
+
+describe("EmailApi on the wire", () => {
+  const servers: Server[] = [];
+  const sockets: Socket[] = [];
+  const html = "<p>본문</p>";
+
+  afterEach(() => {
+    transportOf = null;
+    transportOptions.length = 0;
+    for (const socket of sockets.splice(0)) socket.destroy();
+    for (const server of servers.splice(0)) server.close();
+  });
+
+  //? A mail server that answers each command as `replyTo` says, `null` for not at all; `mails` are the bodies it was handed.
+  const smtpStandIn = async (replyTo: (line: string) => string | null | undefined = () => undefined) => {
+    const mails: string[] = [];
+    let connectionNum = 0;
+    const server = createServer((socket) => {
+      connectionNum += 1;
+      sockets.push(socket);
+      let isInData = false;
+      let text = "";
+      const reply = (line: string, usual: string) => {
+        const answer = replyTo(line);
+        if (answer !== null) socket.write(`${answer ?? usual}\r\n`);
+      };
+      socket.on("error", () => undefined);
+      reply("GREETING", "220 standin");
+      socket.on("data", (chunk) => {
+        text += chunk.toString();
+        for (let end = text.indexOf("\r\n"); end >= 0; end = text.indexOf("\r\n")) {
+          const line = text.slice(0, end);
+          text = text.slice(end + 2);
+          if (isInData && line !== ".") mails.push(`${mails.pop() ?? ""}${line}\n`);
+          else if (isInData) {
+            isInData = false;
+            reply("BODY", "250 queued");
+          } else if (line.startsWith("DATA")) {
+            isInData = true;
+            mails.push("");
+            reply(line, "354 go on");
+          } else reply(line, "250 ok");
+        }
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    servers.push(server);
+    const { port } = server.address() as { port: number };
+    return { port, mails, connectionNumOf: () => connectionNum };
+  };
+  const apiOn = (port: number, limitMs = 200) => {
+    transportOf = (options) =>
+      createTransport({
+        ...options,
+        ...Object.fromEntries(["connectionTimeout", "greetingTimeout", "socketTimeout"].map((key) => [key, limitMs])),
+      });
+    const options: EmailApiOptions = {
+      address: "127.0.0.1",
+      port,
+      requireTLS: false,
+      auth: { user: "login@relay.test", pass: "standin" },
+    };
+    const api = Object.assign(new EmailApi(), { options });
+    const lines: string[] = [];
+    for (const level of ["info", "warn", "error"] as const)
+      spyOn(api.logger, level).mockImplementation((line) => void lines.push(`${level} ${String(line)}`));
+    return { api, lines };
+  };
+
+  it("gives a silent mail server 20 seconds, and speaks TLS from the start on port 465 alone", async () => {
+    transportOptions.length = 0;
+    const auth = { user: "login@relay.test", pass: "standin" };
+    for (const options of [
+      { address: "smtp.invalid", auth },
+      { address: "smtp.invalid", port: 465, auth },
+      { address: "smtp.invalid", port: 2465, secure: true, auth },
+      { address: "127.0.0.1", port: 1025, requireTLS: false, auth },
+    ])
+      await Object.assign(new EmailApi(), { options }).sendMail({ to: "a@client.test", subject: "s", html });
+    expect(transportOptions.map(({ host, port, secure, requireTLS }) => ({ host, port, secure, requireTLS }))).toEqual([
+      { host: "smtp.invalid", port: 587, secure: false, requireTLS: true },
+      { host: "smtp.invalid", port: 465, secure: true, requireTLS: true },
+      { host: "smtp.invalid", port: 2465, secure: true, requireTLS: true },
+      { host: "127.0.0.1", port: 1025, secure: false, requireTLS: false },
+    ]);
+    for (const { connectionTimeout, greetingTimeout, socketTimeout, dnsTimeout } of transportOptions)
+      expect([connectionTimeout, greetingTimeout, socketTimeout, dnsTimeout]).toEqual(Array(4).fill(20_000));
+  });
+
+  it("says a mail may have gone once its server fell silent with it, and hands it over a single time", async () => {
+    for (const [silentAt, isUnknown] of [
+      ["GREETING", false],
+      ["BODY", true],
+    ] as const) {
+      const { port, mails, connectionNumOf } = await smtpStandIn((line) => (line === silentAt ? null : undefined));
+      const { api, lines } = apiOn(port);
+      const mail = { to: "ann@client.test", subject: "s", html };
+      expect(await api.deliverMail(mail)).toEqual({ isSent: false, isUnknown, accepted: [], refused: [] });
+      expect(await api.sendMail(mail)).toBe(false);
+      expect([mails.length, connectionNumOf()]).toEqual([isUnknown ? 2 : 0, 2]);
+      expect(lines).toHaveLength(2);
+      expect(lines[0]?.includes("may or may not have gone")).toBe(isUnknown);
+      expect(lines.join("\n")).not.toContain("ann@");
+    }
+  });
+
+  it("tells a server that hangs up over the mail from one that cannot be reached", async () => {
+    const { port } = await smtpStandIn((line) => {
+      if (line === "BODY") for (const socket of sockets) socket.destroy();
+      return undefined;
+    });
+    const mail = { to: "ann@client.test", subject: "s", html };
+    expect(await apiOn(port).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnknown: true });
+    expect(await apiOn(1).api.deliverMail(mail)).toMatchObject({ isSent: false, isUnknown: false });
+  });
+
+  it("names the recipients the server refused, and writes no address of theirs in the log", async () => {
+    const refuseNo = (line: string) =>
+      /^RCPT TO:<(no|gone)/.test(line) ? `550 no such user ${line.slice(9, -1)}` : undefined;
+    const { port } = await smtpStandIn(refuseNo);
+    const some = apiOn(port);
+    const mail = { to: ["ann@client.test", "no@client.test"], cc: "gone@other.test", subject: "s", html };
+    expect(await some.api.deliverMail(mail)).toEqual({
+      isSent: true,
+      isUnknown: false,
+      accepted: ["ann@client.test"],
+      refused: ["no@client.test", "gone@other.test"],
+    });
+    expect(await some.api.sendMail(mail)).toBe(true);
+    expect(some.lines).toEqual(
+      Array(2).fill("warn sendMail: 2 of 3 recipients refused: ***@client.test,***@other.test (550,550)"),
+    );
+
+    const none = apiOn(port);
+    const refusedMail = { ...mail, to: "no@client.test", cc: undefined };
+    expect(await none.api.deliverMail(refusedMail)).toEqual({
+      isSent: false,
+      isUnknown: false,
+      accepted: [],
+      refused: ["no@client.test"],
+    });
+    expect(none.lines).toHaveLength(1);
+    expect(none.lines[0]).toStartWith("error ");
+    expect(none.lines[0]).toContain("550 no such user ***@client.test");
+  });
+
+  it("sends the two built-in mails with a text part that says what the page says", async () => {
+    const { port, mails } = await smtpStandIn();
+    const { api } = apiOn(port);
+    expect(await api.sendVerificationCodeMail("ann@client.test", "929292", "svc.test")).toBe(true);
+    expect(await api.sendPasswordResetMail("ann@client.test", "p&<w>", "svc.test")).toBe(true);
+    const textOf = (mail = "") => {
+      const [, head = "", body = ""] = /Content-Type: text\/plain([\s\S]*?)\n\n([\s\S]*?)\n--/.exec(mail) ?? [];
+      if (/base64/.test(head)) return Buffer.from(body, "base64").toString();
+      return Buffer.from(
+        body.replace(/=\n/g, "").replace(/=([0-9A-F]{2})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))),
+        "latin1",
+      ).toString();
+    };
+    const [code = "", reset = ""] = mails.map((mail) => textOf(mail));
+    expect(code).toContain("929292");
+    expect(code).toContain("인증번호");
+    expect(reset).toContain("ann@client.test");
+    expect(reset).toContain("p&<w>");
+    expect(EmailApi.getTextContent("a", "b", "svc.test", "https://svc.test/signin?a=1&b=2")).toContain(
+      "Sign in: https://svc.test/signin?a=1&b=2\n",
+    );
+    for (const mail of mails) expect(mail).toContain("Content-Type: text/html");
   });
 });

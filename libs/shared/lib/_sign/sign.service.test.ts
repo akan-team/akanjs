@@ -312,6 +312,7 @@ describe("SignService email codes", () => {
         isResetable: async () => true,
         logResetTime: async () => void steps.push("logged"),
         clearResetTime: async () => void steps.push("cleared"),
+        setUnconfirmedResetPassword: async () => undefined,
         setResetPassword: async () => void steps.push("password set"),
       },
     });
@@ -326,6 +327,40 @@ describe("SignService email codes", () => {
     answerMail(true);
     await until(() => steps.length === 4);
     expect(steps.slice(2)).toEqual(["logged", "password set"]);
+  });
+});
+
+describe("SignService password reset mail nobody confirmed", () => {
+  const serviceMailing = (sendPasswordResetMail: () => Promise<boolean>) => {
+    const userModel = new UserModel();
+    Object.defineProperty(userModel, "findIdByAccountId", { value: async () => user.id });
+    const service = signServiceOf(userModel);
+    const kept: string[] = [];
+    Object.defineProperty(service, "host", { value: "svc.test" });
+    Object.defineProperty(service, "oauthOption", { value: { issuer: "https://svc.test", signinPath: "/signin" } });
+    Object.defineProperty(service, "emailApi", { value: { sendPasswordResetMail } });
+    Object.defineProperty(service, "challenge", {
+      value: {
+        isResetable: async () => true,
+        logResetTime: async () => undefined,
+        clearResetTime: async () => void kept.push("may ask again"),
+        setResetPassword: async () => void kept.push("confirmed"),
+        setUnconfirmedResetPassword: async (_userId: string, password: string) => void kept.push(password),
+      },
+    });
+    return { service, kept };
+  };
+
+  test("keeps its password good, since the mail may still arrive, and lets the person ask again at once", async () => {
+    const mailed: unknown[] = [];
+    const { service, kept } = serviceMailing(async (...mail: unknown[]) => {
+      mailed.push(mail[1]);
+      return false;
+    });
+    expect(await service.resetPassword("ann@client.example.com")).toBe(true);
+    await until(() => kept.length === 2);
+    expect(kept).toEqual(["may ask again", String(mailed[0])]);
+    expect(mailed).toHaveLength(1);
   });
 });
 

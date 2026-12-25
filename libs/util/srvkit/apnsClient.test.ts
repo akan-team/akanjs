@@ -138,6 +138,29 @@ describe("ApnsClient", () => {
     client.close();
   });
 
+  test("folds a tag no header can carry into a collapse id of its own, and leaves the thread its name", async () => {
+    const production = await apnsStandIn(() => ({ status: 200 }));
+    const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
+    const tags = [
+      "방".repeat(30),
+      "방".repeat(30),
+      `${"r".repeat(64)}-1`,
+      `${"r".repeat(64)}-2`,
+      "r".repeat(64),
+      "a b\nc",
+    ];
+    for (const tag of tags) expect(await client.send("a1b2", { ...message, tag })).toEqual({ ok: true });
+
+    const ids = production.received.map(({ headers }) => String(headers["apns-collapse-id"]));
+    for (const id of ids) expect(id).toMatch(/^[\x21-\x7e]{1,64}$/);
+    expect(ids[1]).toBe(ids[0] as string);
+    expect(new Set(ids).size).toBe(5);
+    expect(ids[4]).toBe("r".repeat(64));
+    const threads = production.received.map(({ body }) => (body.aps as Record<string, unknown>)["thread-id"]);
+    expect(threads).toEqual(tags);
+    client.close();
+  });
+
   test("sends the icon's number alone with no alert, sound or collapse id, at the low priority", async () => {
     const production = await apnsStandIn(() => ({ status: 200 }));
     const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
@@ -353,6 +376,61 @@ describe("ApnsClient", () => {
     const bodyList = production.received.map(({ body }) => (body.aps as { alert: { body: string } }).alert.body);
     expect(bodyList).toEqual(["older", "newer"]);
     client.close();
+  });
+
+  describe("a provider token APNs refuses", () => {
+    const realNow = Date.now;
+    afterEach(() => {
+      Date.now = realNow;
+    });
+    //? Apple's rule: a token made over an hour ago is expired, and one from an hour ahead is not valid.
+    const apnsWithClock = async () => {
+      const issuedAts: number[] = [];
+      const server = createServer();
+      server.on("stream", (stream: ServerHttp2Stream, headers: IncomingHttpHeaders) => {
+        const claims = String(headers.authorization).split(".")[1] ?? "";
+        const { iat } = JSON.parse(Buffer.from(claims, "base64url").toString()) as { iat: number };
+        issuedAts.push(iat);
+        const age = realNow() / 1000 - iat;
+        const reason = age > 3_600 ? "ExpiredProviderToken" : age < -60 ? "InvalidProviderToken" : null;
+        stream.respond({ ":status": reason ? 403 : 200 });
+        stream.end(reason ? JSON.stringify({ reason }) : "");
+      });
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      servers.push(server);
+      const url = `http://localhost:${(server.address() as { port: number }).port}`;
+      return { issuedAts, client: new ApnsClient(credentials, { hosts: { production: url, sandbox: url } }) };
+    };
+    const hourMs = 3_600_000;
+
+    test("is made anew once the server's clock was put right, whichever way it was wrong", async () => {
+      for (const [skewMs, reason] of [
+        [hourMs, "InvalidProviderToken"],
+        [-2 * hourMs, "ExpiredProviderToken"],
+      ] as const) {
+        const { client, issuedAts } = await apnsWithClock();
+        Date.now = () => realNow() + skewMs;
+        expect(await client.send("a1b2", message)).toEqual({ ok: false, status: 403, reason });
+        expect(issuedAts).toHaveLength(1);
+
+        Date.now = realNow;
+        const phones = ["a1b2", "c3d4", "e5f6"];
+        const answers = await Promise.all(phones.map(async (phone) => await client.send(phone, message)));
+        expect(answers).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+        expect(new Set(issuedAts).size).toBe(2);
+        client.close();
+      }
+    });
+
+    test("is kept while it is young, since APNs refuses a server that renews it more often than every 20 minutes", async () => {
+      const production = await apnsStandIn(() => ({ status: 403, reason: "InvalidProviderToken" }));
+      const client = new ApnsClient(credentials, { hosts: { production: production.url, sandbox: production.url } });
+      for (let sendNum = 0; sendNum < 3; sendNum++)
+        expect(await client.send("a1b2", message)).toMatchObject({ ok: false, status: 403 });
+      expect(new Set(production.received.map(({ headers }) => headers.authorization)).size).toBe(1);
+      expect(production.received).toHaveLength(3);
+      client.close();
+    });
   });
 
   test("lets a phone that never answers hold up nobody else's push", async () => {

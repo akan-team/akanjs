@@ -63,6 +63,12 @@ export class SsoProvider {
   static readonly #credentials = new Map<SsoType, SsoCredential>();
   static #appleKeys: JWTVerifyGetKey | null = null;
 
+  //? GitHub names the last day of a version. Meta's rule is two years after the next one, and v27.0 came on 2026-11-04.
+  static readonly apiVersions = {
+    facebook: { name: "v26.0", supportedUntil: "2028-11-04" },
+    github: { name: "2022-11-28", supportedUntil: "2028-03-10" },
+  };
+
   static readonly #specs: { [type in OAuthSsoType]: OAuthSpec } = {
     kakao: {
       authorize: "https://kauth.kakao.com/oauth/authorize",
@@ -100,7 +106,11 @@ export class SsoProvider {
       scope: ["user"],
       scopeSeparator: " ",
       identify: async (accessToken) => {
-        const headers = { Authorization: `Bearer ${accessToken}`, Accept: "application/json" };
+        const headers = {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "application/json",
+          "X-GitHub-Api-Version": SsoProvider.apiVersions.github.name,
+        };
         const profile = await SsoProvider.#api<GithubProfile>("github", "https://api.github.com/user", { headers });
         if (!profile.id || !profile.login) throw new Err("user.error.ssoProviderFailed", { type: "github" });
         //? Without the list no old row moves, which is the safe answer; signing in by the numeric id does not need it.
@@ -137,14 +147,14 @@ export class SsoProvider {
       },
     },
     facebook: {
-      authorize: "https://www.facebook.com/v18.0/dialog/oauth",
-      token: "https://graph.facebook.com/v18.0/oauth/access_token",
+      authorize: `https://www.facebook.com/${SsoProvider.apiVersions.facebook.name}/dialog/oauth`,
+      token: `https://graph.facebook.com/${SsoProvider.apiVersions.facebook.name}/oauth/access_token`,
       scope: ["email"],
       scopeSeparator: " ",
       identify: async (accessToken) => {
         const profile = await SsoProvider.#api<FacebookProfile>(
           "facebook",
-          "https://graph.facebook.com/me?fields=id,first_name,last_name,email",
+          `https://graph.facebook.com/${SsoProvider.apiVersions.facebook.name}/me?fields=id,first_name,last_name,email`,
           { headers: { Authorization: `Bearer ${accessToken}` } },
         );
         const nickname = [profile.first_name, profile.last_name].filter(Boolean).join(" ");

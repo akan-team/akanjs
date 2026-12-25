@@ -7,6 +7,7 @@ interface Call {
   url: URL;
   method: string;
   authorization: string | null;
+  apiVersion: string | null;
   body: unknown;
 }
 
@@ -40,6 +41,7 @@ const githubStandIn = (answer: (call: Call) => Response) => {
       url: new URL(String(input)),
       method: init?.method ?? "GET",
       authorization: new Headers(init?.headers).get("authorization"),
+      apiVersion: new Headers(init?.headers).get("x-github-api-version"),
       body: init?.body ? JSON.parse(String(init.body)) : undefined,
     };
     calls.push(call);
@@ -76,6 +78,40 @@ describe("GithubApp", () => {
     expect(token.accessToken).toBe("gho_1");
     expect(token.expiresAt.isValid()).toBe(true);
     expect(token.expiresAt.valueOf()).toBeGreaterThan(Date.now());
+  });
+
+  test("trades the refresh token of a user token that ended for a new pair", async () => {
+    const calls = githubStandIn(() =>
+      json(200, { access_token: "ghu_2", refresh_token: "ghr_2", expires_in: 28_800, token_type: "bearer" }),
+    );
+    const token = await githubAppOf().refreshAccessToken("ghr_1");
+    expect([token.accessToken, token.refreshToken]).toEqual(["ghu_2", "ghr_2"]);
+    expect(token.expiresAt.valueOf()).toBeWithin(Date.now() + 28_700_000, Date.now() + 28_801_000);
+    expect(calls.map(({ url, method, body }) => [url.href, method, body])).toEqual([
+      [
+        "https://github.com/login/oauth/access_token",
+        "POST",
+        {
+          client_id: "client-id",
+          client_secret: "client-secret",
+          grant_type: "refresh_token",
+          refresh_token: "ghr_1",
+        },
+      ],
+    ]);
+  });
+
+  test("refuses a refresh token GitHub no longer takes", async () => {
+    githubStandIn(() => json(200, { error: "bad_refresh_token", error_description: "The refresh token is expired." }));
+    expect(await reasonOf(githubAppOf().refreshAccessToken("ghr_used"))).toBe("The refresh token is expired.");
+  });
+
+  test("names the API version on every call, so GitHub's default moving on changes no answer", async () => {
+    const calls = githubStandIn(() => json(200, { id: 7, login: "acme" }));
+    const app = githubAppOf();
+    await app.getGithubInfo("tok");
+    await app.getRepository({ owner: "o", repo: "r", accessToken: "tok" });
+    expect(calls.map(({ apiVersion }) => apiVersion)).toEqual(["2022-11-28", "2022-11-28"]);
   });
 
   test("throws on an HTTP error instead of parsing the error body as data", async () => {
