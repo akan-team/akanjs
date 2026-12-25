@@ -60,6 +60,8 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - secret-env: List the secret variables a built server reads, or write them for its deployment.
 
+  - locale-status, export-locale: Count the texts each language has, and write the ones it lacks to be translated.
+
 - Native
 
   - start-ios, start-android: Run the app on a simulator, an emulator or a connected device.
@@ -596,6 +598,31 @@ List the environment variables a build of the app reads its server env secrets f
 akan secret-env myapp --env main
 akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
 akan secret-env myapp --env main --format dotenv --out local/myapp-main.env
+```
+
+`akan locale-status <app>`
+
+Print, for each language of `i18n.locales`, how many of the app's texts it has, and how many of the descriptions of its API. The framework's and the libraries' texts count with the app's.
+
+**locale-status**
+
+```bash
+akan locale-status myapp
+```
+
+`akan export-locale <app> --lang <lang> [--screens <boolean>]`
+
+Print the texts a language lacks as JSON, each in the words shown in its place. Translate the values and merge them into `lib/__locale/<lang>.json`.
+
+- --lang (String): The language, one of `i18n.locales`.
+
+- --screens (Boolean, default false): Leave out the descriptions of the API, which an MCP client and the API explorer read.
+
+**export-locale**
+
+```bash
+akan export-locale myapp --lang ja > ja.json
+akan export-locale myapp --lang ja --screens
 ```
 
 `akan start-ios <app> [--target <target>] [--env <env>] [--release <boolean>] [--device <device>] [--team <team>] [--write <boolean>]`

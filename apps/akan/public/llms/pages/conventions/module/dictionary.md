@@ -420,24 +420,26 @@ A word in braces is a placeholder, filled from the data passed along with the ke
 
 The language list
 
-The array passed to the builder is the language list, and every tuple follows its order. A dictionary can declare more than two:
+The array passed to the builder is the language list, and every tuple follows its order. To add a language, list it in `i18n.locales` and put its texts in `lib/__locale/<lang>.json`:
 
-**apps/koyo/lib/_koyo/koyo.dictionary.ts**
+**apps/koyo/lib/__locale/ja.json**
 
 ```ts
-import { serviceDictionary } from "akanjs/dictionary";
-
-export const dictionary = serviceDictionary(["en", "ko", "zhChs", "zhCht"])
-  .translate({
-    menuGallery: ["Gallery", "갤러리", "画廊", "畫廊"],
-  });
+{
+  "ticket.modelName": "チケット",
+  "ticket.title": "タイトル",
+  "ticket.error.cannotOpen": "有効なチケットだけを開けます。",
+  "base.cancel": "キャンセル"
+}
 ```
 
 **The compiler checks the length, not the order.** `["제목", "Title"]` compiles and shows Korean to English readers.
 
 **The app decides which languages it serves.** `i18n: { defaultLocale, locales }` in `akan.config.ts` lists them; the default is `en` out of `["en", "ko"]`.
 
-**A missing language falls back.** A language the dictionary does not declare reads the default language's text, and a key no language has shows as the key itself.
+**The file wins over a dictionary.** It also rewords a text of the framework or of a library, in any language. `akan sync` refuses a key no dictionary has.
+
+**A missing text falls back.** It reads as the default language's, and a key no language has shows as the key itself. `akan export-locale` writes the ones a language still lacks.
 
 ### Rules At A Glance
 

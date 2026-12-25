@@ -1147,20 +1147,32 @@ export const dictionary = serviceDictionary(["en", "ko"]).translate({
             <Docs.SubSubTitle>{l.trans({ en: "The language list", ko: "언어 목록" })}</Docs.SubSubTitle>
             <div>
               {l.trans({
-                en: "The array passed to the builder is the language list, and every tuple follows its order. A dictionary can declare more than two:",
-                ko: "builder에 넘기는 배열이 언어 목록이고, 모든 언어 배열은 그 순서를 따릅니다. 언어는 두 개보다 많아도 됩니다:",
+                en: (
+                  <span>
+                    The array passed to the builder is the language list, and every tuple follows its order. To add a
+                    language, list it in <code>i18n.locales</code> and put its texts in{" "}
+                    <code>{"lib/__locale/<lang>.json"}</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    builder에 넘기는 배열이 언어 목록이고, 모든 언어 배열은 그 순서를 따릅니다. 언어를 더하려면{" "}
+                    <code>i18n.locales</code>에 적고 그 언어의 문구를 <code>{"lib/__locale/<lang>.json"}</code>에
+                    둡니다:
+                  </span>
+                ),
               })}
             </div>
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="apps/koyo/lib/_koyo/koyo.dictionary.ts"
-            code={`import { serviceDictionary } from "akanjs/dictionary";
-
-export const dictionary = serviceDictionary(["en", "ko", "zhChs", "zhCht"])
-  .translate({
-    menuGallery: ["Gallery", "갤러리", "画廊", "畫廊"],
-  });`}
+            title="apps/koyo/lib/__locale/ja.json"
+            code={`{
+  "ticket.modelName": "チケット",
+  "ticket.title": "タイトル",
+  "ticket.error.cannotOpen": "有効なチケットだけを開けます。",
+  "base.cancel": "キャンセル"
+}`}
           />
           <Docs.Description>
             <ul className={bulletList}>
@@ -1202,14 +1214,31 @@ export const dictionary = serviceDictionary(["en", "ko", "zhChs", "zhCht"])
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A missing language falls back.</strong> A language the dictionary does not declare reads
-                      the default language's text, and a key no language has shows as the key itself.
+                      <strong>The file wins over a dictionary.</strong> It also rewords a text of the framework or of a
+                      library, in any language. <code>akan sync</code> refuses a key no dictionary has.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>없는 언어는 기본 언어로 대신합니다.</strong> dictionary가 선언하지 않은 언어는 기본 언어
-                      문구를 보여주고, 어느 언어에도 없는 key는 key 문자열이 그대로 보입니다.
+                      <strong>파일이 dictionary보다 앞섭니다.</strong> 그래서 프레임워크나 라이브러리의 문구도 어느
+                      언어로든 바꿔 쓸 수 있습니다. dictionary에 없는 key는 <code>akan sync</code>가 거부합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A missing text falls back.</strong> It reads as the default language's, and a key no
+                      language has shows as the key itself. <code>akan export-locale</code> writes the ones a language
+                      still lacks.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>없는 문구는 기본 언어로 대신합니다.</strong> 어느 언어에도 없는 key는 key 문자열이 그대로
+                      보입니다. 한 언어에 아직 없는 문구는 <code>akan export-locale</code>이 써 줍니다.
                     </span>
                   ),
                 })}

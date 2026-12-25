@@ -855,7 +855,7 @@ An app is where a product becomes visible to users. A library is where reusable 
 
 Each folder has an admission test; the first column says which side of the client boundary its code runs on. A client folder ships to the browser, so nothing secret may reach one; a shared folder is read from both sides, so it must stay pure and environment-safe. A file failing every test belongs in no app or library root.
 
-[Cut here. 26 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
+[Cut here. 27 more lines and 6 code samples at /llms/pages/docs/core/folder-rule.md]
 
 ## Multi Client
 
@@ -2249,6 +2249,8 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - secret-env: List the secret variables a built server reads, or write them for its deployment.
 
+  - locale-status, export-locale: Count the texts each language has, and write the ones it lacks to be translated.
+
 - Native
 
   - start-ios, start-android: Run the app on a simulator, an emulator or a connected device.
@@ -2261,9 +2263,7 @@ These commands carry an app from creation to release: create it, run it locally,
 
   - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
 
-Command
-
-[Cut here. 360 more lines and 33 code samples at /llms/pages/references/cli/application.md]
+[Cut here. 367 more lines and 35 code samples at /llms/pages/references/cli/application.md]
 
 ## Cloud CLI
 
@@ -3784,7 +3784,7 @@ Model Dictionary Pattern
 
 A database module uses `modelDictionary`. The stage order is fixed, and a stage with nothing to label is still written, empty, so every dictionary reads the same way.
 
-[Cut here. 104 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
+[Cut here. 105 more lines and 14 code samples at /llms/pages/conventions/module/dictionary.md]
 
 ## model.document.ts
 
