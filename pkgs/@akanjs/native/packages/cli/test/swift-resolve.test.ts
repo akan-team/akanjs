@@ -61,7 +61,10 @@ function packageManager({ words = { version: "1.4.0" }, refusal }: { words?: obj
     return path;
   };
   standInTools((command, env) => {
-    if (command[0] !== "xcrun") return command[0]?.endsWith("tar") ? {} : codesign(command, { by: "nobody" });
+    const tool = basename(command[0] ?? "");
+    if (tool === "tar") return {};
+    if (tool === "codesign") return codesign(command, { by: "nobody" });
+    if (tool !== "xcrun") return undefined;
     asked.push({ command, env });
     const place = (flag: string) => command[command.indexOf(flag) + 1] ?? "";
     const dir = place("--package-path");
