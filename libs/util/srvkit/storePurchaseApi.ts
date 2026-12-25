@@ -3,7 +3,6 @@ import { StoreAccountId } from "akanjs/common";
 import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
-import { AppleReceipt } from "./appleReceipt.helper";
 
 export interface StorePurchaseOptions {
   /** The bundle id the app is sold under. Apple signs what it sold, so no secret goes here. */
@@ -42,6 +41,7 @@ export class StorePurchaseApi extends adapt("storePurchaseApi", ({ env }) => ({
   async verify({ platform, receipt }: { platform: string; receipt: string }): Promise<StoreSale> {
     if (platform !== "apple") throw new Err("util.error.receiptStoreUnsupported", { store: platform });
     const { bundleId } = this.#requireApple();
+    const { AppleReceipt } = await import("./appleReceipt.helper");
     const transaction = await AppleReceipt.read(receipt).catch((error: unknown) => this.#refuse(String(error)));
     if (transaction.bundleId !== bundleId) return this.#refuse(`it was bought in ${transaction.bundleId}`);
     const { transactionId, productId, quantity = 1, purchaseDate, expiresDate } = transaction;
