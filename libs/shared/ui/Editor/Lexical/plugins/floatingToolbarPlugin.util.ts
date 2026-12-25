@@ -8,3 +8,12 @@ export const toolbarTopOf = (selection: Pick<DOMRect, "top" | "bottom">, isTouch
   const above = selection.top - toolbarHeight - toolbarGap;
   return above >= toolbarGap ? above : selection.bottom + toolbarGap;
 };
+
+//? A Korean input method names the jamo, so the key's place stands for the letter there; on Dvorak the letter is elsewhere.
+export const isLinkKey = ({
+  key,
+  code,
+  metaKey,
+  ctrlKey,
+}: Pick<KeyboardEvent, "key" | "code" | "metaKey" | "ctrlKey">) =>
+  (metaKey || ctrlKey) && (/^[a-z]$/i.test(key) ? key.toLowerCase() === "k" : code === "KeyK");

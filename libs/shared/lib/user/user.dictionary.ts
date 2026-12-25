@@ -71,6 +71,10 @@ export const dictionary = modelDictionary(["en", "ko"])
       accountId: t(["Account ID", "아이디"]).desc(["Account ID to search", "아이디로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
     })),
+    byMailbox: fn(["By Email, Any Capitals", "이메일별 조회 (대소문자 무관)"]).arg((t) => ({
+      accountId: t(["Email", "이메일"]).desc(["Email to search", "이메일로 조회"]),
+      statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
+    })),
     byPhone: fn(["By Phone", "휴대폰 번호별 조회"]).arg((t) => ({
       phone: t(["Phone", "휴대폰 번호"]).desc(["Phone number to search", "휴대폰 번호로 조회"]),
       statuses: t(["Statuses", "상태들"]).desc(["Statuses to search", "상태들로 조회"]),
@@ -143,7 +147,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         signToken: t(["Sign Token", "서명 토큰"]).desc(["Sign Token", "서명 토큰"]),
       })),
     signoutUser: fn(["Sign out", "로그아웃"])
-      .desc(["API to sign out", "로그아웃하는 API"])
+      .desc([
+        "Sign out the member, and the administrator signed in beside them",
+        "회원과 그 옆에 로그인된 관리자를 함께 로그아웃하는 API",
+      ])
       .arg((t) => ({
         pushDeviceId: t(["Push Device ID", "푸시 기기 ID"]).desc([
           "The installation whose push token leaves with the session",
@@ -152,6 +159,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         refreshToken: t(["Refresh Token", "갱신 토큰"]).desc([
           "The session to end when the access token has run out; empty where the cookie carries it",
           "접근 토큰이 만료됐을 때 끝낼 세션. 쿠키가 싣는 곳에서는 비운다",
+        ]),
+        adminRefreshToken: t(["Admin Refresh Token", "관리자 갱신 토큰"]).desc([
+          "The session of the administrator signed in beside; empty where the cookie carries it",
+          "옆에 로그인된 관리자의 세션. 쿠키가 싣는 곳에서는 비운다",
         ]),
       })),
     activateUser: fn(["Activate User", "유저 활성화"])
@@ -225,6 +236,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         pushDeviceId: t(["Push Device ID", "푸시 기기 ID"]).desc([
           "The device whose push registration leaves with the session",
           "세션과 함께 푸시 등록을 지울 기기",
+        ]),
+        adminRefreshToken: t(["Admin Refresh Token", "관리자 갱신 토큰"]).desc([
+          "The session of the administrator signed in beside; empty where the cookie carries it",
+          "옆에 로그인된 관리자의 세션. 쿠키가 싣는 곳에서는 비운다",
         ]),
       })),
     myAccountId: fn(["My Account ID", "내 아이디 조회"]).desc(["API to get my account ID", "내 아이디를 조회하는 API"]),
@@ -767,6 +782,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     accountNotFoundError: ["No account exists.", "존재하지 않는 이메일입니다."],
     noAccountError: ["No account exists. Sign up is needed,", "가입되지 않은 이메일입니다. 회원가입을 먼저 해주세요."],
     wrongPasswordError: ["Wrong password. Please try again.", "비밀번호가 틀렸습니다. 다시 시도해주세요."],
+    accountIdAlreadyExistsError: ["Account ID already exists.", "이미 존재하는 아이디입니다."],
     changeAccountIdLoading: ["Changing Account ID...", "아이디 변경중..."],
     changeAccountIdSuccess: ["Account ID changed successfully.", "아이디가 변경되었습니다."],
     changePasswordLoading: ["Changing Password...", "비밀번호 변경중..."],

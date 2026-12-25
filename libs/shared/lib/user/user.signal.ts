@@ -2,6 +2,7 @@ import {
   Account,
   Admin,
   browserRefreshGraceMs,
+  heldRefreshTokens,
   makeAccessTokenResponse,
   makeSignoutResponse,
   makeSignupTicketResponse,
@@ -86,12 +87,12 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   signoutUser: mutation(cnst.util.AccessToken, { guards: [Public], mcp: false, rateLimit: { calls: 60 } })
     .body("pushDeviceId", String, { nullable: true })
     .body("refreshToken", String, { nullable: true })
+    .body("adminRefreshToken", String, { nullable: true })
     .with(Account)
     .with(Req)
-    .exec(async function (pushDeviceId, refreshToken, account, request) {
-      const held = refreshToken ?? readRefreshTokenCookie(request, "user") ?? null;
-      const leaving = await this.userService.signingOut(account, held);
-      return makeSignoutResponse(await this.userService.signoutUser(leaving, pushDeviceId)) as never;
+    .exec(async function (pushDeviceId, refreshToken, adminRefreshToken, account, request) {
+      const held = heldRefreshTokens(request, refreshToken, adminRefreshToken);
+      return makeSignoutResponse(await this.userService.signoutBoth(account, held, pushDeviceId)) as never;
     }),
   activateUser: mutation(cnst.util.AccessToken, { guards: [SignupHolder], mcp: false })
     .param("userId", ID)
@@ -155,9 +156,15 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   leaveAndSignoutSelf: mutation(cnst.util.AccessToken, { guards: [User, Person], mcp: false, timeout: 10 * 60_000 })
     .body("leaveInfo", cnst.LeaveInfo, { nullable: true })
     .body("pushDeviceId", String, { nullable: true })
+    .body("adminRefreshToken", String, { nullable: true })
     .with(Self)
-    .exec(async function (leaveInfo, pushDeviceId, self) {
-      return makeSignoutResponse(await this.userService.leaveAndSignout(self.id, leaveInfo, pushDeviceId)) as never;
+    .with(Account)
+    .with(Req)
+    .exec(async function (leaveInfo, pushDeviceId, adminRefreshToken, self, account, request) {
+      const signedOut = await this.userService.leaveAndSignout(self.id, leaveInfo, pushDeviceId);
+      const { admin } = heldRefreshTokens(request, null, adminRefreshToken);
+      await this.userService.signoutAdminBeside(account, admin);
+      return makeSignoutResponse(signedOut) as never;
     }),
   myAccountId: query(String, { guards: [User], nullable: true })
     .with(Self)
@@ -168,8 +175,7 @@ export class UserEndpoint extends endpoint(srv.user.with(srv.util.security, srv.
   userExistsHasAccountId: query(Boolean, { guards: [Public], mcp: false, rateLimit: { calls: 20 } })
     .param("accountId", String)
     .exec(async function (accountId) {
-      const exists = await this.userService.existsByAccountId(accountId, ["active", "restricted", "dormant"]);
-      return !!exists;
+      return await this.userService.isAccountIdTaken(accountId);
     }),
   setAccountIdInPrepareUser: mutation(Boolean, {
     guards: [SignupHolder],

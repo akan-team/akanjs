@@ -30,6 +30,11 @@ export class PostgresSearchEngine implements SearchEngine {
   readonly merges = false;
   // Without it, a write committing between the backfill's snapshot and upsert is overwritten by the older value.
   readonly backfillLock = "FOR SHARE OF NEW";
+  readonly unindexed = "";
+  readonly rowSize = `pg_column_size("_doc")`;
+  readonly sizesAtOnce = 5000;
+  //? A write that waits for a row the backfill holds is next in line for it, and needs no gap to be seen in.
+  readonly backfillRestMs = 10;
   static readonly #config = "akan_search";
   static readonly #purge = "akan_search_purge";
   static readonly #vectorIndex = `${DOC_TABLE}_tsv`;
@@ -291,10 +296,27 @@ $akan$`,
     return row?.body === definition.split("$akan$")[1];
   }
 
-  async createModelTriggers(_: string, triggers: ModelTriggers) {
+  //? A new body of the function waits for nobody. A trigger waits for every write in flight on its table and holds up
+  //? those after it, and a write may wait long for a row that the backfill of an earlier release holds.
+  async createModelTriggers(ref: string, triggers: ModelTriggers) {
+    const [[, definition], ...rest] = triggers;
     await this.#owner.lockSchema(async () => {
-      for (const [, sql] of triggers) await this.#owner.getConnection().execute(sql);
+      const conn = this.#owner.getConnection();
+      await conn.execute(definition);
+      if (await this.#hasTriggers(ref, rest)) return;
+      for (const [, sql] of rest) await conn.execute(sql);
     });
+  }
+
+  async #hasTriggers(ref: string, triggers: ModelTriggers) {
+    const row = await this.#owner
+      .getConnection()
+      .prepare(`SELECT count(*) AS "count" FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])`)
+      .get<{ count: number }>(
+        `${this.#schemaIdent}.${quoteIdent(ref)}`,
+        triggers.map(([name]) => name),
+      );
+    return Number(row?.count) === triggers.length;
   }
 
   // Every boot drops triggers for each model without a text role; reading the catalog first spares a schema-lock turn.
@@ -321,6 +343,10 @@ $akan$`,
       for (const name of triggers) await conn.execute(`DROP TRIGGER IF EXISTS ${quoteIdent(name)} ON ${table}`);
       if (hasUpsert) await conn.execute(`DROP FUNCTION IF EXISTS ${upsert}()`);
     });
+  }
+
+  async holdsScope() {
+    return true;
   }
 
   // GIN keeps a pending list that autovacuum folds in; there is nothing to merge on a timer.

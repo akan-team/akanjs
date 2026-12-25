@@ -45,6 +45,20 @@ SessionCookies.watch(adminRefreshTokenKey);
 export const readRefreshTokenCookie = (req: Request, kind: RefreshKind) =>
   CookieJar.parse(req.headers.get("cookie")).read(refreshTokenKeys(kind).scoped).value || undefined;
 
+export interface HeldRefreshTokens {
+  user: string | null;
+  admin: string | null;
+}
+
+export const heldRefreshTokens = (
+  req: Request,
+  userToken: string | null = null,
+  adminToken: string | null = null,
+): HeldRefreshTokens => ({
+  user: userToken ?? readRefreshTokenCookie(req, "user") ?? null,
+  admin: adminToken ?? readRefreshTokenCookie(req, "admin") ?? null,
+});
+
 export const ssoSessionCookies = (jwt: string, refreshToken: string, kind: RefreshKind): Record<string, string> => ({
   [authTokenKey()]: jwt,
   [refreshTokenKeys(kind).scoped]: refreshToken,
@@ -144,7 +158,12 @@ const makeTokenEndResponse = (accessToken: AccessTokenResponse, kind: RefreshKin
 export const makeAccessTokenResponse = (accessToken: AccessTokenResponse, option: AccessTokenResponseOption = {}) =>
   makeTokenResponse(accessToken, "user", option);
 
-export const makeSignoutResponse = (accessToken: AccessTokenResponse) => makeTokenEndResponse(accessToken, "user");
+//? Both refresh cookies: a page load renews the session of whichever one is left.
+export const makeSignoutResponse = (accessToken: AccessTokenResponse) => {
+  const response = makeTokenEndResponse(accessToken, "user");
+  appendSetCookies(response.headers, sessionSetCookies("admin", { refreshToken: null }));
+  return response;
+};
 
 export const makeAdminAccessTokenResponse = (
   accessToken: AccessTokenResponse,
@@ -168,7 +187,7 @@ export const makeAdminSignoutResponse = (accessToken: AccessTokenResponse) =>
 
 //* The admin session ended alone: what the caller's user session is answered with drops the admin refresh cookie too.
 export const makeAdminSessionEndResponse = (survivor: AccessTokenResponse, option: AccessTokenResponseOption = {}) => {
-  if (!survivor.jwt) return makeTokenEndResponse(survivor, "admin");
+  if (!survivor.jwt) return makeAdminSignoutResponse(survivor);
   const response = makeTokenResponse(survivor, "user", option);
   appendSetCookies(response.headers, sessionSetCookies("admin", { refreshToken: null }));
   return response;

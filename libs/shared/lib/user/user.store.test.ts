@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import type { SignStep } from "@libs/shared/common";
 import { dayjs } from "akanjs/base";
 import { Err } from "akanjs/common";
 import { configureTestEnv } from "akanjs/test";
@@ -155,5 +156,57 @@ describe("UserStore.requestEmailCodeInPrepareUser", () => {
     answer.resolve(true);
     await slow;
     expect(st.get().emailCode).toBe("222222");
+  });
+});
+
+describe("a sign-in step that failed", () => {
+  const steps = {
+    signinWithPassword: { step: "signin", run: () => st.do.signinWithPassword({ redirect: "/" }) },
+    userExistsHasAccountId: {
+      step: "accountId",
+      run: () => st.do.generatePrepareUserWithAccountId({ redirect: "/signup/code" }),
+    },
+    requestEmailCodeInPrepareUser: { step: "resendCode", run: () => st.do.requestEmailCodeInPrepareUser("u1") },
+    verifyEmailInPrepareUser: { step: "emailCode", run: () => st.do.verifyEmailInPrepareUser("u1") },
+    setPasswordInPrepareUser: {
+      step: "password",
+      run: () => st.do.setPasswordInPrepareUser("u1", { redirect: "/signup/name" }),
+    },
+  } satisfies { [endpoint: string]: { step: SignStep; run: () => Promise<void> } };
+  const fill = () =>
+    st.set({ accountId: "a@akanjs.com", emailCode: "123456", password: "password1", passwordConfirm: "password1" });
+
+  test("is told in a toast on a screen without a note for it, and in the note alone where one stands", async () => {
+    const { msg } = await import("@libs/shared/client");
+    const { SignProblemNotes } = await import("@libs/shared/webkit");
+    const toast = spyOn(msg, "error").mockImplementation(() => undefined);
+    for (const [endpoint, { step, run }] of Object.entries(steps)) {
+      fill();
+      toast.mockClear();
+      answerWith(endpoint, async () => {
+        throw new Err("base.error.tooManyRequests", { seconds: 9 }, { statusCode: 429 });
+      });
+      await expect(run()).rejects.toThrow();
+      expect(toast.mock.calls).toEqual([["base.error.tooManyRequests", { key: step, data: { seconds: 9 } }]]);
+
+      const leave = SignProblemNotes.show([step]);
+      await expect(run()).rejects.toThrow();
+      expect(toast).toHaveBeenCalledTimes(1);
+      expect(st.get().signProblem).toMatchObject({ step, key: "base.error.tooManyRequests" });
+      leave();
+    }
+    toast.mockRestore();
+  });
+
+  test("says that it did not work where the failure names no text", async () => {
+    const { msg } = await import("@libs/shared/client");
+    const toast = spyOn(msg, "error").mockImplementation(() => undefined);
+    fill();
+    answerWith("signinWithPassword", async () => {
+      throw new Err("internalError", undefined, { statusCode: 500 });
+    });
+    await expect(steps.signinWithPassword.run()).rejects.toThrow();
+    expect(toast.mock.calls).toEqual([["user.signFailed", { key: "signin" }]]);
+    toast.mockRestore();
   });
 });

@@ -32,6 +32,9 @@ describe("DodoSignature", () => {
     );
     expect(DodoSignature.isValid(secret, { ...headers, signature: null }, body, sentMs)).toBe(false);
     expect(DodoSignature.isValid("", headers, body, sentMs)).toBe(false);
+    const signedByNobody = { ...headers, signature: `v1,${DodoSignature.of("whsec_", id, timestamp, body)}` };
+    for (const empty of ["whsec_", "***"])
+      expect(DodoSignature.isValid(empty, signedByNobody, body, sentMs)).toBe(false);
   });
 
   it("refuses a delivery sent more than five minutes away from now", () => {

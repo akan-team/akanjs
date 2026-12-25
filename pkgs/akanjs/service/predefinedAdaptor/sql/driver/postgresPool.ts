@@ -71,6 +71,8 @@ export class PostgresPool {
   readonly #watch: PostgresWatch;
   readonly #starved: PostgresWatch;
   readonly #strays: PostgresStrays;
+  /** How much of this process keeps a connection of the pooler for long, over this pool or one beside it. */
+  readonly #keeping: { count: number };
   #growAt = 0;
   #ended = false;
   //? A pooler with nothing to give still takes a statement, so one that is taken does not say that it is over.
@@ -79,8 +81,9 @@ export class PostgresPool {
   #stall: Error | null = null;
   #stalledAt = 0;
 
-  constructor(props: PostgresPoolProps) {
+  constructor(props: PostgresPoolProps, keeping = { count: 0 }) {
     this.#props = props;
+    this.#keeping = keeping;
     const waiting = () => this.#slots.some(({ running }) => running.size);
     this.#strays = new PostgresStrays({
       lines: () => this.#slots.map(({ line }) => line),
@@ -102,7 +105,7 @@ export class PostgresPool {
     this.#starved = new PostgresWatch({
       timeoutMs: (props.pooled && props.poolerTimeoutMs) || 0,
       login: async () => (await this.#asked("SELECT 1", props.poolerTimeoutMs ?? 0)) !== null,
-      waiting,
+      waiting: () => !this.#keeping.count && waiting(),
       onHang: () => {
         this.#starving = true;
         this.#hung(PostgresFailure.starvation(props.poolerTimeoutMs ?? 0));
@@ -162,16 +165,28 @@ export class PostgresPool {
 
   /** A pool of one connection beside this one, for what is held while this one works. */
   lone() {
-    return new PostgresPool({ ...this.#props, size: 1, onClose: undefined });
+    return new PostgresPool({ ...this.#props, size: 1, onClose: undefined }, this.#keeping);
   }
 
-  async end() {
+  /** Runs work that may take long. What waits for the pooler meanwhile may be waiting for this process itself. */
+  async patiently<T>(work: () => Promise<T>): Promise<T> {
+    this.#keeping.count++;
+    try {
+      return await work();
+    } finally {
+      if (!--this.#keeping.count) this.#starved.start();
+    }
+  }
+
+  /** `atOnce`: without what is still under way. */
+  async end({ atOnce = false } = {}) {
     this.#ended = true;
     this.#watch.stop();
     this.#starved.stop();
     this.#missed(PostgresPool.#endedError());
     for (const { reject } of this.#waiting.splice(0)) reject(PostgresPool.#endedError());
-    await Promise.all(this.#slots.map(async ({ sql }) => await sql.end({ timeout: PostgresPool.#endWithinSeconds })));
+    const timeout = atOnce ? 0 : PostgresPool.#endWithinSeconds;
+    await Promise.all(this.#slots.map(async ({ sql }) => await sql.end({ timeout })));
   }
 
   #release(slot: Slot, fail: Waiting["fail"]) {

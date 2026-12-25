@@ -3,12 +3,15 @@ import {
   $getNodeByKey,
   $getRoot,
   $isElementNode,
+  $isTextNode,
   $parseSerializedNode,
   type LexicalNode,
   type SerializedElementNode,
   type SerializedLexicalNode,
   type TextNode,
 } from "lexical";
+
+import { type RichBlockWords, RichTextFinder, type RichTextFound, type RichTextSpan } from "./richTextFinder";
 
 export const richBlockOps = ["append", "insert", "replace", "remove", "text"] as const;
 export type RichBlockOp = (typeof richBlockOps)[number];
@@ -34,32 +37,20 @@ export const $spliceRichBlocks = (op: RichBlockOp, index: number, nodes: Lexical
   if (!root.getChildrenSize()) root.append($createParagraphNode());
 };
 
-export interface RichTextSpan {
-  start: number;
-  end: number;
-}
-
-const edgeQuotes = /^["'“”‘’«»]+|["'“”‘’«»]+$/g;
-
-//? Whitespace is skipped on both sides: a selection's text turns a line break into a space, and stored text may hold runs a reader collapses.
-export const richTextSpanOf = (text: string, find: string): RichTextSpan | null => {
-  const positions: number[] = [];
-  let compact = "";
-  for (let at = 0; at < text.length; at += 1) {
-    const unit = text.charAt(at);
-    if (/\s/.test(unit)) continue;
-    positions.push(at);
-    compact += unit;
+export const richFindRefusal = (
+  found: Exclude<RichTextFound, { span: RichTextSpan }>,
+  index: number,
+  find: string,
+): string => {
+  const quoted = `"${find.slice(0, 40)}"`;
+  switch (found.problem) {
+    case "missing":
+      return `Block ${index} does not hold ${quoted}. Read the blocks again.`;
+    case "many":
+      return `Block ${index} holds ${quoted} ${found.count} times. Give find with the words around the one you mean.`;
+    case "inside":
+      return `Block ${index} holds ${quoted} only inside "${found.word.slice(0, 40)}". Give find and replaceWith as whole words.`;
   }
-  for (const wanted of [find, find.replace(edgeQuotes, "")]) {
-    const needle = wanted.replace(/\s+/g, "");
-    const found = needle ? compact.indexOf(needle) : -1;
-    const first = positions[found];
-    const last = positions[found + needle.length - 1];
-    if (found < 0 || first === undefined || last === undefined) continue;
-    return { start: first, end: last + 1 };
-  }
-  return null;
 };
 
 export interface RichTextEdit {
@@ -86,10 +77,11 @@ export const richTextEditOf = (before: string, after: string): RichTextEdit | nu
   return { start, end: before.length - tail, replacement: after.slice(start, after.length - tail) };
 };
 
-export const richTextEditIn = (text: string, find: string, replacement: string): RichTextEdit | null => {
-  const span = richTextSpanOf(text, find);
-  if (!span) return null;
-  const narrowed = richTextEditOf(text.slice(span.start, span.end), replacement);
+export const richTextEditIn = (block: RichBlockWords, find: string, replacement: string): RichTextEdit | null => {
+  const found = new RichTextFinder(block).find(find);
+  if (!("span" in found)) return null;
+  const { span } = found;
+  const narrowed = richTextEditOf(block.text.slice(span.start, span.end), replacement);
   return narrowed
     ? { start: span.start + narrowed.start, end: span.start + narrowed.end, replacement: narrowed.replacement }
     : { ...span, replacement };
@@ -110,6 +102,24 @@ export const $richBlockText = (index: number) =>
   $textNodesOf(index)
     .map((node) => node.getTextContent())
     .join("");
+
+export const $richBlockWords = (index: number): RichBlockWords => {
+  const breaks: number[] = [];
+  let length = 0;
+  const $walk = (node: LexicalNode) => {
+    if ($isTextNode(node)) {
+      length += node.getTextContentSize();
+      return;
+    }
+    const isBreak = !$isElementNode(node) || !node.isInline();
+    if (isBreak) breaks.push(length);
+    if ($isElementNode(node)) node.getChildren().forEach($walk);
+    if (isBreak) breaks.push(length);
+  };
+  const block = $getRoot().getChildAtIndex(index);
+  if (block) $walk(block);
+  return { text: $richBlockText(index), breaks };
+};
 
 export const $richTextRun = (index: number, start: number, end: number): RichTextRun | null => {
   const textNodes = $textNodesOf(index);
@@ -155,8 +165,8 @@ export const $replaceRichRange = (index: number, { start, end, replacement }: Ri
 };
 
 export const $replaceRichText = (index: number, find: string, replacement: string) => {
-  const span = richTextSpanOf($richBlockText(index), find);
-  return span ? $replaceRichRange(index, { ...span, replacement }) : false;
+  const found = new RichTextFinder($richBlockWords(index)).find(find);
+  return "span" in found ? $replaceRichRange(index, { ...found.span, replacement }) : false;
 };
 
 const occurrencesOf = (text: string, find: string) => (find ? text.split(find).length - 1 : 0);

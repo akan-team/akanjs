@@ -4,6 +4,7 @@ import {
   type AuthTokenMeta,
   browserRefreshGraceMs,
   emitSecuritySignal,
+  type HeldRefreshTokens,
   isAgentToken,
   MemberPolicy,
   type RefreshSession,
@@ -13,6 +14,7 @@ import {
   SelfSeen,
   SessionRenewal,
   SigninClient,
+  type SignoutClaims,
   SignupToken,
   SsoProvider,
   WebSession,
@@ -43,10 +45,6 @@ interface AccessLifetimeOption {
 interface SessionIssueOption extends AccessLifetimeOption {
   kind?: RefreshSessionKind;
   isSignup?: boolean;
-}
-
-export interface SignoutClaims extends AuthTokenMeta {
-  self?: Pick<Self, "id">;
 }
 
 export class UserService extends serve(db.user, ({ use, service }) => ({
@@ -256,6 +254,9 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     await this.summaryService.decValue("prepareUser", purgedNum);
     this.logger.info(`Purged ${purgedNum} sign-ups opened and left empty`);
   }
+  async isAccountIdTaken(accountId: string) {
+    return await this.userModel.accountIdHolders.exists(accountId);
+  }
   async getAccountId<Throw extends boolean = true>(
     userId: string,
     throwError: Throw = true as Throw,
@@ -389,6 +390,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     );
     return { jwt: "" };
   }
+  //* A browser may hold a member and an administrator, each on a session of its own: whoever signs out ends both.
+  async signoutBoth(account: Account<SignoutClaims>, held: HeldRefreshTokens, pushDeviceId: string | null = null) {
+    await this.signoutAdminBeside(account, held.admin);
+    return await this.signoutUser(await this.signingOut(account, held.user), pushDeviceId);
+  }
+  async signoutAdminBeside(account: Account<SignoutClaims>, refreshToken: string | null) {
+    await this.adminService.signoutAdmin(await this.adminService.signingOut(account, refreshToken));
+  }
   // prepare → active. Policies agreed on the activating screen land with the activation, or not at all.
   async activateUser(userId: string, account?: Account, agreePolicies: string[] = []) {
     if (MemberPolicy.asksOnSignup) await MemberPolicy.assertSignup(await this.userModel.signupCandidateOf(userId));
@@ -437,15 +446,14 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
     this.leavePreparers ??= [];
     this.leavePreparers.push(prepare);
   }
+  private preparedLeaves?: Set<string>;
   private async prepareLeave(userId: string) {
+    if (this.preparedLeaves?.has(userId)) return;
     for (const prepare of this.leavePreparers ?? []) await prepare(userId);
   }
   //? The survey is written onto the removed row, so a removal a pre-remove hook refuses leaves no answer behind.
   async leave(userId: string, leaveInfo: db.LeaveInfo | null = null) {
     await this.prepareLeave(userId);
-    return await this.removeLeaving(userId, leaveInfo);
-  }
-  private async removeLeaving(userId: string, leaveInfo: db.LeaveInfo | null) {
     const user = await this.removeUser(userId);
     if (!leaveInfo) return user;
     try {
@@ -458,10 +466,16 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   // The device leaves before the row does: a removed row is out of reach of the write that drops it.
   async leaveAndSignout(userId: string, leaveInfo: db.LeaveInfo | null = null, pushDeviceId: string | null = null) {
     await this.prepareLeave(userId);
-    await this.transaction(async () => {
-      if (pushDeviceId) await this.userModel.subNotiDevice(userId, pushDeviceId);
-      await this.removeLeaving(userId, leaveInfo);
-    });
+    this.preparedLeaves ??= new Set();
+    this.preparedLeaves.add(userId);
+    try {
+      await this.transaction(async () => {
+        if (pushDeviceId) await this.userModel.subNotiDevice(userId, pushDeviceId);
+        await this.leave(userId, leaveInfo);
+      });
+    } finally {
+      this.preparedLeaves.delete(userId);
+    }
     return { jwt: "" };
   }
   async addUserRole(userId: string, role: cnst.UserRole["value"]) {

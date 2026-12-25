@@ -1,9 +1,13 @@
 "use client";
-import { LazyEditorPlugin } from "./lazyEditorPlugin";
+import { lazy } from "akanjs/webkit";
+import { createElement } from "react";
+
 import type { EditorPlugin } from "./plugin";
 import type { SubmitPluginProps } from "./plugins/SubmitPlugin";
 
-const submit = new LazyEditorPlugin(() => import("./plugins/SubmitPlugin").then(({ SubmitPlugin }) => SubmitPlugin));
+const SubmitPlugin = lazy(() => import("./plugins/SubmitPlugin").then(({ SubmitPlugin }) => SubmitPlugin), {
+  suspense: true,
+});
 
 /**
  * Turns "⌘↩ sends this field" — or, with `submitKey: "enter"`, "↩ sends it" — into an editor `plugins` entry.
@@ -14,6 +18,6 @@ const submit = new LazyEditorPlugin(() => import("./plugins/SubmitPlugin").then(
  * `"use client"` is load-bearing here for the same reason as `focus.ts` — see the note there.
  */
 export const submitEditorPlugin = ({ onSubmit, onReady, submitKey }: SubmitPluginProps): EditorPlugin => {
-  void submit.preload();
-  return { render: () => submit.render({ onSubmit, onReady, submitKey }) };
+  void SubmitPlugin.preload();
+  return { render: () => createElement(SubmitPlugin, { onSubmit, onReady, submitKey }) };
 };

@@ -102,9 +102,21 @@ describe("EmailApi over SES", () => {
     );
   });
 
+  it("takes a sender written with its name, and puts another name before its address alone", async () => {
+    const requests = sesOf();
+    const from = "코요 <no-reply@verified.test>";
+    await apiWith({ from }).sendMail(mail);
+    await apiWith({ from, fromName: "Koyo" }).sendMail(mail);
+    await apiWith({ from }).sendMailOnBehalf(mail, { name: "Vendor", address: "sales@vendor.test" });
+    expect(requests.map(({ body }) => body.FromEmailAddress)).toEqual(
+      ["코요", "Koyo", "Vendor"].map((name) => `${encoded(name)} <no-reply@verified.test>`),
+    );
+  });
+
   it("reports keys that are not all there as no mailer, and calls nothing", async () => {
     const requests = sesOf();
-    for (const api of [new EmailApi(), apiWith({ accessKeyId: "" }), apiWith({ secretAccessKey: "" })]) {
+    const halves = [{ accessKeyId: "" }, { secretAccessKey: "" }, { region: "" }];
+    for (const api of [new EmailApi(), ...halves.map((half) => apiWith(half))]) {
       expect(api.configured).toBe(false);
       expect(await api.sendMail(mail)).toBe(false);
     }
@@ -164,6 +176,23 @@ describe("EmailApi over SES", () => {
       expect(requests).toHaveLength(1);
       mock.restore();
     }
+  });
+
+  it("keeps a line break out of the subject", async () => {
+    const requests = sesOf();
+    await apiWith().sendMail({ ...mail, subject: "Hi\r\nBcc: all@client.test" });
+    expect(requests[0]?.body).toMatchObject({ Content: { Simple: { Subject: { Data: "Hi Bcc: all@client.test" } } } });
+  });
+
+  it("reads a long refusal in time that grows with its length, and masks every address in it", async () => {
+    const refusal = `${"a".repeat(200_000)} kim@client.test, lee@client.test`;
+    sesOf([() => Response.json({ message: refusal }, { status: 400 })]);
+    const api = apiWith();
+    const logged = spyOn(api.logger, "error").mockImplementation(() => undefined);
+    const startedAt = performance.now();
+    expect(await api.sendMail(mail)).toBe(false);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+    expect(String(logged.mock.calls[0]?.[0])).toEndWith("a ***@client.test, ***@client.test");
   });
 
   it("counts a mail as sent once SES took it, whatever its answer reads", async () => {

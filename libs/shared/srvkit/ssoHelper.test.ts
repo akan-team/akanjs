@@ -118,9 +118,11 @@ describe("ssoHelper auth cookies", () => {
     expect(expired(cookies, SignupToken.cookieKey())).toBe(true);
   });
 
-  test("signout expires the session pair and the current and every retired refresh cookie", () => {
+  test("signout expires the session pair and the current and every retired refresh cookie, of both kinds", () => {
     const cookies = cookieValues(makeSignoutResponse({ jwt: "" }));
     for (const name of [userRefreshTokenKey(), "userRefreshToken", `userRefreshToken:${appName}`])
+      expect(expired(cookies, name)).toBe(true);
+    for (const name of [adminRefreshTokenKey(), "adminRefreshToken", `adminRefreshToken:${appName}`])
       expect(expired(cookies, name)).toBe(true);
     for (const name of [`__Host-jwt:${appName}`, `__Host-jwt:${appName}.claims`])
       expect(expired(cookies, name)).toBe(true);

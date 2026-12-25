@@ -8,12 +8,15 @@ import {
 } from "@libs/shared/common";
 import {
   clearSignupToken,
+  dropRefreshTokens,
+  loadRefreshToken,
   loadSignupToken,
   PhoneCodeSend,
   refreshSession,
   saveRefreshToken,
   saveSignupToken,
   setAppBadge,
+  SignProblemNotes,
 } from "@libs/shared/webkit";
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { type Dayjs, dayjs } from "akanjs/base";
@@ -84,9 +87,9 @@ export class UserStore extends store(sig.user, () => ({
     const isSurveyed = !!reason || !!voc;
     // Date fields live on prototype accessors, so the survey steps' `{ ...leaveInfo }` spreads drop `at`; the constructor restores it.
     const survey = isSurveyed ? new cnst.LeaveInfo({ type, reason, satisfaction, voc }) : null;
-    const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId());
+    const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId(), await loadRefreshToken("admin"));
     setAuth({ jwt });
-    await saveRefreshToken("user", null);
+    await dropRefreshTokens();
     (this as unknown as RootStore).set({
       me: new cnst.Admin(),
       self: new cnst.User(),
@@ -268,7 +271,10 @@ export class UserStore extends store(sig.user, () => ({
       await run();
       this.set({ signProblem: null });
     } catch (error) {
-      this.set({ signProblem: signProblemOf(step, error) });
+      const signProblem = signProblemOf(step, error);
+      this.set({ signProblem });
+      if (!SignProblemNotes.isShown(step))
+        msg.error(signProblem.key as "user.signFailed", { key: step, data: signProblem.data });
       throw error;
     } finally {
       if (this.get().signBusy === step) this.set({ signBusy: null });

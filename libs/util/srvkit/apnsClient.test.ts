@@ -284,6 +284,19 @@ describe("ApnsClient", () => {
     client.close();
   });
 
+  test("calls a token gone that both environments call bad, and keeps it where only one was asked", () => {
+    const [bad, unregistered] = [
+      { status: 400, reason: "BadDeviceToken" },
+      { status: 410, reason: "Unregistered" },
+    ];
+    expect([undefined, "production", "sandbox"].map((asked) => ApnsClient.isGone(bad, asked as "sandbox"))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(ApnsClient.isGone(unregistered, "sandbox")).toBe(true);
+  });
+
   test("answers a key it cannot sign with as a failed send, for every kind of push", async () => {
     const production = await apnsStandIn(() => ({ status: 200 }));
     const client = new ApnsClient(

@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import * as base from "akanjs/base";
 
 import { ApnsClient } from "./apnsClient";
 import { PushNotificationServer } from "./pushNotificationServer";
@@ -52,13 +53,13 @@ describe("PushNotificationServer.classifyFcmBatch", () => {
 
 describe("PushNotificationServer.webUrlOf", () => {
   test("puts an app path on the primary origin", () => {
-    expect(PushNotificationServer.webUrlOf("/org/a/chat/b?threadId=c", "https://koyo.example")).toBe(
-      "https://koyo.example/org/a/chat/b?threadId=c",
+    expect(PushNotificationServer.webUrlOf("/avatar/a.png?t=1", "https://koyo.example")).toBe(
+      "https://koyo.example/avatar/a.png?t=1",
     );
   });
 
   test("leaves a path relative without an origin, as on a developer's machine", () => {
-    expect(PushNotificationServer.webUrlOf("/home", null)).toBe("/home");
+    expect(PushNotificationServer.webUrlOf("/a.png", null)).toBe("/a.png");
   });
 
   test("leaves an absolute or protocol-relative url and a missing one as they are", () => {
@@ -70,19 +71,23 @@ describe("PushNotificationServer.webUrlOf", () => {
   });
 });
 
-describe("PushNotificationServer.apnsOf", () => {
+describe("PushNotificationServer.onInit", () => {
   const apns = { teamId: "TEAM", keyId: "KEY", privateKey: "PEM", bundleId: "com.example.app" };
+  afterEach(() => mock.restore());
 
-  test("lets main try production first, as an unset environment does", () => {
-    expect(PushNotificationServer.apnsOf(apns, "main")).toEqual(apns);
-  });
+  const warningsAt = async (environment: "main" | "debug", credentials: object | undefined) => {
+    spyOn(base, "getEnv").mockReturnValue({ environment } as ReturnType<typeof base.getEnv>);
+    const warnings: string[] = [];
+    const logger = { warn: (line: string) => void warnings.push(line) };
+    await Object.assign(new PushNotificationServer(), { apns: credentials, firebase: undefined, logger }).onInit();
+    return warnings;
+  };
 
-  test("keeps every other server in the sandbox unless its env names one", () => {
-    for (const environment of ["debug", "develop", "local", "testing"])
-      expect(PushNotificationServer.apnsOf(apns, environment).environment).toBe("sandbox");
-    expect(PushNotificationServer.apnsOf({ ...apns, environment: "production" }, "debug").environment).toBe(
-      "production",
-    );
+  test("says on a server other than main that its pushes go to both of Apple's environments", async () => {
+    expect(await warningsAt("debug", apns)).toEqual([expect.stringContaining("pushNoti.apns.environment")]);
+    expect(await warningsAt("debug", { ...apns, environment: "sandbox" })).toEqual([]);
+    expect(await warningsAt("debug", undefined)).toEqual([]);
+    expect(await warningsAt("main", apns)).toEqual([]);
   });
 });
 
@@ -208,5 +213,24 @@ describe("PushNotificationServer.buildFcmPayload", () => {
     );
     expect(payload.webpush.data?.url).toBe("https://a.koyo.example/channel/c1");
     expect(payload.data?.url).toBe("/channel/c1?org=a");
+  });
+
+  test("leaves a path to the browser as it is, to open on the host it subscribed on", () => {
+    const payload = PushNotificationServer.buildFcmPayload(
+      { title: "", body: "", url: "/channel/c1" },
+      { origin: "https://koyo.example" },
+    );
+    expect(payload.webpush).not.toHaveProperty("data");
+    expect(payload.data?.url).toBe("/channel/c1");
+  });
+
+  test("hands Google a picture with a host alone, and the browser one of its own site too", () => {
+    const payload = PushNotificationServer.buildFcmPayload({
+      title: "",
+      body: "",
+      sender: { name: "Mina", avatarUrl: "/avatar/mina.png" },
+    });
+    expect([payload.notification.imageUrl, payload.android.notification.imageUrl]).toEqual([undefined, undefined]);
+    expect(payload.webpush.notification.icon).toBe("/avatar/mina.png");
   });
 });

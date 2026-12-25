@@ -604,7 +604,7 @@ describe("WorkspaceRunner", () => {
   });
 
   test.skipIf(process.platform === "win32")(
-    "has the devcontainer and the README install the CLI at the akanjs version package.json holds then",
+    "has the devcontainer install the CLI at the akanjs version package.json holds then, and the README any release",
     async () => {
       const runner = new WorkspaceRunner();
       stubNpmLatest();
@@ -634,7 +634,8 @@ describe("WorkspaceRunner", () => {
           .find((line) => line.includes("@akanjs/cli")) ?? "";
 
       expect(await installedBy(devcontainer.onCreateCommand)).toBe("@akanjs/cli@2.0.0-beta.0");
-      expect(await installedBy(readmeInstall)).toBe("@akanjs/cli@2.0.0-beta.0");
+      //? Pinned, it would serve this workspace alone: a global CLI of any release runs the one package.json lists.
+      expect(readmeInstall).toBe("bun install -g @akanjs/cli");
       const packageJson = (await Bun.file(`${workspaceRoot}/package.json`).json()) as PackageJson;
       await writeJson(`${workspaceRoot}/package.json`, {
         ...packageJson,
@@ -652,7 +653,6 @@ describe("WorkspaceRunner", () => {
         const { expected, ...fields } = edited;
         await writeJson(`${workspaceRoot}/package.json`, { ...packageJson, devDependencies: undefined, ...fields });
         expect(await installedBy(devcontainer.onCreateCommand)).toBe(expected);
-        expect(await installedBy(readmeInstall)).toBe(expected);
       }
     },
   );
@@ -991,6 +991,24 @@ describe("WorkspaceRunner", () => {
     expect((await runner.lintGateFailures(pkg, false)).maintainability).toMatchObject([
       { file: "pkgs/@sample/tool/boot.ts", rule: "akan.size.function", path: null },
     ]);
+  });
+
+  test("a breach names the .gitignore line that keeps a recorded baseline from this checkout", async () => {
+    const runner = new WorkspaceRunner();
+    const { root, pkg } = track(await createTempPackage());
+    spyOn(LintCheck, "run").mockResolvedValue(undefined);
+    const body = Array.from({ length: 160 }, (_, idx) => `  // line ${idx}`).join("\n");
+    await writeText(`${root}/pkgs/@sample/tool/boot.ts`, `export function boot() {\n${body}\n}\n`);
+    await writeText(`${root}/.gitignore`, "**/akan.*.json\n");
+    expect(Bun.spawnSync(["git", "init", "-q"], { cwd: root }).exitCode).toBe(0);
+    const note =
+      "If another checkout recorded these, its baseline does not reach this one: pkgs/@sample/tool/akan.baseline.json is ignored by git (the pattern **/akan.*.json in .gitignore, line 1)";
+
+    await expect(runner.lint(pkg, createFakeExecutor("workspace") as never, { fix: false })).rejects.toThrow(note);
+    expect((await runner.lintGateFailures(pkg, false)).messages).toEqual([expect.stringContaining(note)]);
+
+    await writeText(`${root}/.gitignore`, "**/akan.app.json\n");
+    expect((await runner.lintGateFailures(pkg, false)).messages).toEqual([]);
   });
 
   test("discovers apps/libs/packages through workspace executors", async () => {

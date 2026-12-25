@@ -9,6 +9,17 @@ export class MailRecipient {
   static entriesOf(input: SendMailOptions["to"]): (string | Address)[] {
     return Array.isArray(input) ? input.flatMap((entry) => MailRecipient.entriesOf(entry)) : input ? [input] : [];
   }
+  static senderOf(text: string): Address {
+    const at = text.endsWith(">") ? text.lastIndexOf("<") : -1;
+    if (at < 0) return { name: "", address: text };
+    return {
+      name: text
+        .slice(0, at)
+        .trim()
+        .replace(/^"(.*)"$/, "$1"),
+      address: text.slice(at + 1, -1),
+    };
+  }
   static addressOf(entry: string | Address) {
     return typeof entry === "string" ? entry : (entry.address ?? "");
   }
@@ -47,6 +58,6 @@ export class MailRecipient {
   }
   //? A server's refusal repeats the address it refused.
   static maskText(text: string) {
-    return text.replace(/[^\s@<>"'(),;:]+@/g, "***@");
+    return text.replace(/[^\s@<>"'(),;:]+@?/g, (run) => (run.endsWith("@") ? "***@" : run));
   }
 }

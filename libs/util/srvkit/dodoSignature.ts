@@ -10,14 +10,17 @@ export interface DodoSignedHeaders {
 export class DodoSignature {
   static readonly toleranceSec = 5 * 60;
 
+  static #keyOf(secret: string) {
+    return Buffer.from(secret.startsWith("whsec_") ? secret.slice(6) : secret, "base64");
+  }
+
   static of(secret: string, id: string, timestamp: string, body: string) {
-    const key = Buffer.from(secret.startsWith("whsec_") ? secret.slice(6) : secret, "base64");
-    return createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64");
+    return createHmac("sha256", DodoSignature.#keyOf(secret)).update(`${id}.${timestamp}.${body}`).digest("base64");
   }
 
   //? The timestamp window is the replay guard: a captured delivery replayed later than it fails here.
   static isValid(secret: string, { id, timestamp, signature }: DodoSignedHeaders, body: string, nowMs = Date.now()) {
-    if (!secret || !id || !timestamp || !signature) return false;
+    if (!secret || !DodoSignature.#keyOf(secret).length || !id || !timestamp || !signature) return false;
     const sentSec = Number(timestamp);
     if (!Number.isSafeInteger(sentSec) || Math.abs(nowMs / 1000 - sentSec) > DodoSignature.toleranceSec) return false;
     const expected = Buffer.from(DodoSignature.of(secret, id, timestamp, body));

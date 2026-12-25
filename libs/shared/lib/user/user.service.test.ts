@@ -597,3 +597,33 @@ describe("UserService Sign in with Apple on removal", () => {
     expect(revoke).not.toHaveBeenCalled();
   });
 });
+
+describe("UserService.leaveAndSignout", () => {
+  test("goes through the app's own leave inside the transaction, and what must end first ends once ahead of it", async () => {
+    const done: string[] = [];
+    class AppUserService extends UserService {
+      override async leave(userId: string) {
+        done.push("the app's own leave");
+        return await super.leave(userId);
+      }
+    }
+    const service = new AppUserService();
+    const step = (name: string) => ({ value: async () => void done.push(name) });
+    Object.defineProperty(service, "userModel", { value: Object.defineProperty({}, "subNotiDevice", step("device")) });
+    Object.defineProperty(service, "removeUser", step("removal"));
+    Object.defineProperty(service, "transaction", {
+      value: async (run: () => Promise<unknown>) => {
+        done.push("transaction");
+        return await run();
+      },
+    });
+    service.useLeavePreparer(async () => void done.push("preparer"));
+    const all = ["preparer", "transaction", "device", "the app's own leave", "removal"];
+    for (let time = 0; time < 2; time++) {
+      await service.leaveAndSignout("u1", null, "d1");
+      expect(done.splice(0)).toEqual(all);
+    }
+    await service.leave("u1");
+    expect(done).toEqual(["the app's own leave", "preparer", "removal"]);
+  });
+});

@@ -41,7 +41,8 @@ const freqs = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 const weekdays = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"] as const;
 const supportedKeys = new Set(["FREQ", "INTERVAL", "BYDAY", "BYMONTHDAY", "BYMONTH", "WKST", "COUNT", "UNTIL"]);
 const dayMs = 86_400_000;
-const maxPeriods = 100_000;
+//? A thousand years of months or years, which a rule that matches in none of them walks to the end.
+const maxPeriods: Record<RRuleFreq, number> = { DAILY: 100_000, WEEKLY: 100_000, MONTHLY: 12_000, YEARLY: 1_000 };
 //? A COUNT rule walks from DTSTART, and each step costs Intl calls on the caller's thread; past this the series is cut.
 const maxStepsBeforeWindow = 20_000;
 
@@ -190,28 +191,28 @@ const instantOf = (formatter: Intl.DateTimeFormat, wall: number) => {
   return fitting.length ? Math.min(...fitting) : before;
 };
 
+const isOnMonthDay = (day: number, byMonthDay: number[]) => {
+  const date = dateOf(day);
+  const total = daysInMonth(date.getUTCFullYear(), date.getUTCMonth());
+  return byMonthDay.some((value) => (value > 0 ? value : total + 1 + value) === date.getUTCDate());
+};
+
+const weekdaysIn = (first: number, last: number, byDay: RRuleDay[]) => {
+  const firstIdx = weekdayIdx(first);
+  return byDay.flatMap(({ weekday, nth }) => {
+    const start = first + mod(weekdays.indexOf(weekday) - firstIdx, 7);
+    const total = Math.floor((last - start) / 7) + 1;
+    if (nth === null) return Array.from({ length: total }, (_, idx) => start + idx * 7);
+    const idx = nth > 0 ? nth - 1 : total + nth;
+    return idx >= 0 && idx < total ? [start + idx * 7] : [];
+  });
+};
+
 const selectDays = (first: number, last: number, byDay: RRuleDay[], byMonthDay: number[]) => {
-  const range = Array.from({ length: last - first + 1 }, (_, idx) => first + idx);
-  const byMonthDaySet = new Set(
-    range.filter((day) => {
-      const date = dateOf(day);
-      const total = daysInMonth(date.getUTCFullYear(), date.getUTCMonth());
-      return byMonthDay.some((value) => (value > 0 ? value : total + 1 + value) === date.getUTCDate());
-    }),
-  );
-  const daysOf = new Map(
-    weekdays.map((weekday, idx) => [weekday, byDay.length ? range.filter((day) => weekdayIdx(day) === idx) : []]),
-  );
-  const byDaySet = new Set(
-    byDay.flatMap(({ weekday, nth }) => {
-      const matching = daysOf.get(weekday) ?? [];
-      if (nth === null) return matching;
-      const picked = matching[nth > 0 ? nth - 1 : matching.length + nth];
-      return picked === undefined ? [] : [picked];
-    }),
-  );
-  if (!byDay.length) return [...byMonthDaySet];
-  return [...byDaySet].filter((day) => !byMonthDay.length || byMonthDaySet.has(day)).sort((a, b) => a - b);
+  const days = byDay.length
+    ? [...new Set(weekdaysIn(first, last, byDay))].sort((a, b) => a - b)
+    : Array.from({ length: last - first + 1 }, (_, idx) => first + idx);
+  return byMonthDay.length ? days.filter((day) => isOnMonthDay(day, byMonthDay)) : days;
 };
 
 const monthDays = (rule: RRule, year: number, month0: number, defaultDate: number) => {
@@ -299,7 +300,7 @@ export const expandRecurrence = (
   if (start.day > untilDay || !take(startMs)) return occurrences;
   const fromDay = wallOf(formatter, fromMs).day;
   const firstIdx = rule.count === null ? periodIdxBefore(rule, start.day, interval, fromDay) : 0;
-  for (let idx = firstIdx; idx < firstIdx + maxPeriods; idx++) {
+  for (let idx = firstIdx; idx < firstIdx + maxPeriods[rule.freq]; idx++) {
     const period = periodOf(rule, start.day, interval, idx);
     if (period.first > lastDay || (period.first < fromDay && ++stepsBefore > maxStepsBeforeWindow)) break;
     for (const day of period.days) {

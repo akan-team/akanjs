@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { oauthResourceResolver, resolveOAuthOptions } from "./oauthServer";
+import { isSameOAuthIssuer, issuerForOAuthResource, oauthResourceResolver, resolveOAuthOptions } from "./oauthServer";
 
 type Options = Parameters<typeof resolveOAuthOptions>[0];
 
@@ -63,5 +63,33 @@ describe("oauthResourceResolver", () => {
 
   test("leaves a server with one host to its fixed resource", () => {
     expect(ofHost()).toBeUndefined();
+  });
+});
+
+describe("issuerForOAuthResource", () => {
+  const mainHost = "https://auth.example.com";
+  const teamHost = "https://acme.example.com";
+  const mainResource = "https://app.example.com/mcp";
+  const optionOf = () =>
+    resolveOAuthOptions({
+      oauth: {
+        issuer: mainHost,
+        resource: mainResource,
+        resolveIssuer: (req: Request) => (req.url.startsWith(teamHost) ? teamHost : null),
+      },
+    } as unknown as Options);
+  const isTakenAt = async (host: string, resource: string) =>
+    await isSameOAuthIssuer(optionOf(), new Request(`${host}/oauth/token`), resource);
+
+  test("is the configured issuer for the main resource, also when that stands on another host", async () => {
+    expect(issuerForOAuthResource(optionOf(), mainResource)).toBe(mainHost);
+    expect(await isTakenAt(mainHost, mainResource)).toBe(true);
+    expect(await isTakenAt(teamHost, mainResource)).toBe(false);
+  });
+
+  test("is the resource's own host for a team's", async () => {
+    expect(issuerForOAuthResource(optionOf(), `${teamHost}/mcp`)).toBe(teamHost);
+    expect(await isTakenAt(teamHost, `${teamHost}/mcp`)).toBe(true);
+    expect(await isTakenAt(mainHost, `${teamHost}/mcp`)).toBe(false);
   });
 });

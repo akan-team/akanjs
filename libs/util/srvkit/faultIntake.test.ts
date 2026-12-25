@@ -60,6 +60,12 @@ describe("FaultIntake", () => {
     expect(intake.note({ kind: "circle", message: bad }, { sender: bad })).toBe(false);
     const [tally] = intake.drain();
     expect(tally).toMatchObject({ name: "Error", message: "", place: "", frames: [], num: 1 });
+    for (let idx = 0; idx < 30; idx++)
+      intake.note({ kind: "error" }, { sender: "user:1", platform: `p${idx}`, build: idx ? `b${idx}` : bad });
+    intake.note({ kind: "error" }, { sender: "user:1", platform: bad });
+    const [{ platforms, builds } = { platforms: [], builds: [] }] = intake.drain();
+    expect(platforms).toEqual(Array.from({ length: FaultIntake.platformsHeld }, (_, idx) => `p${idx}`));
+    expect(builds.map(({ build }) => build)).toEqual(["b1", "b2", "b3", "b4", "b5"]);
   });
 
   test("a circle and a missing chunk are one cause wherever they were met", () => {

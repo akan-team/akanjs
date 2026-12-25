@@ -177,6 +177,17 @@ describe("EmailApi sender", () => {
     expect(own).toEqual({ name: "Koyo", address: "smtp-login@relay.test" });
     expect(onBehalf).toEqual({ name: "Org", address: "smtp-login@relay.test" });
   });
+
+  it("puts another name before the address alone of a sender written with its own", async () => {
+    const from = '"Koyo, Inc." <no-reply@verified.test>';
+    expect(await sendWith({ address: "smtp.invalid", auth, from })).toEqual([
+      from,
+      from,
+      { name: "Org", address: "no-reply@verified.test" },
+    ]);
+    const [code] = await sendWith({ address: "smtp.invalid", auth, from, fromName: "Koyo" });
+    expect(code).toEqual({ name: "Koyo", address: "no-reply@verified.test" });
+  });
 });
 
 describe("EmailApi on the wire", () => {

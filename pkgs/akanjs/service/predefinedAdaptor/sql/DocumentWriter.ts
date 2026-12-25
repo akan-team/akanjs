@@ -12,6 +12,7 @@ import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { QueryScope } from "./QueryScope";
+import { RowImport } from "./RowImport";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
 import { type StoredRead, type StoredRow, StoredRows } from "./StoredRows";
 import type {
@@ -23,11 +24,12 @@ import type {
   ReadValues,
   SqlDialect,
   SqliteDocumentRow,
+  TransferRow,
   UpsertByIdOptions,
   WriteHookOptions,
 } from "./types";
 import type { UniqueKeys } from "./UniqueKeys";
-import { jsonStr, quoteIdent } from "./values";
+import { assertStorableJson, jsonStr, quoteIdent } from "./values";
 
 export interface DocumentWriterOptions {
   owner: DocumentDatabaseOwner;
@@ -106,6 +108,21 @@ export class DocumentWriter {
     if (this.#owner.transaction) await this.#owner.transaction(write);
     else await write();
     return written.map(({ doc, row }) => this.#rows.withStoredRow(doc, row));
+  }
+
+  async importRows(rows: TransferRow[]) {
+    const { table } = this.#store;
+    const write = async () =>
+      await this.#unique.guard(() =>
+        RowImport.write(
+          this.#owner.getConnection(),
+          { name: table, columns: [...baseDocumentColumns, "_doc"], key: ["id"] },
+          rows.map((row) => ({ ...row, _doc: assertStorableJson(JSON.stringify(row._doc), table) })),
+          { _doc: this.#dialect.docValuePlaceholder() },
+        ),
+      );
+    if (this.#owner.transaction) await this.#owner.transaction(write);
+    else await write();
   }
 
   #newDocument(data: DocumentRecord, now: number) {

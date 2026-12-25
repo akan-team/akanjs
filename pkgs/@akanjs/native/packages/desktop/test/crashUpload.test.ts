@@ -1,5 +1,5 @@
-import { beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keepCrashesHere } from "../src/crashUpload.ts";
@@ -71,6 +71,8 @@ await startMain("");
 `,
     );
   }, 60_000);
+
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   test("uploads a report as Bun ships it", async () => {
     expect((await crash("akan-test-plain")).uploads).toBe(1);
