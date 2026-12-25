@@ -16,6 +16,7 @@ import android.util.Log
 import com.akanjs.plugins.background.BackgroundRunner
 import com.akanjs.runtime.AkanNativeBackground
 import com.akanjs.runtime.AkanNativeBackgroundWork
+import java.util.concurrent.Executor
 import org.json.JSONObject
 
 /**
@@ -76,8 +77,7 @@ object PlaceCenter {
     private fun lookAround() {
         if (Build.VERSION.SDK_INT < 30) return
         val provider = manager?.getBestProvider(Criteria(), true) ?: return
-        manager?.getCurrentLocation(provider, null, app.mainExecutor) { here ->
-            if (here == null) return@getCurrentLocation
+        Api30.here(manager ?: return, provider, app.mainExecutor) { here ->
             for (one in watched()) {
                 val center = Location(provider).apply { latitude = one.place.latitude; longitude = one.place.longitude }
                 if (here.distanceTo(center) > one.place.radius + here.accuracy) crossed(one.place.id, entered = false)
@@ -122,6 +122,12 @@ object PlaceCenter {
     internal fun takeKept(): List<PlacesPlaceEvent> = BackgroundRunner.takeKept(KIND).mapNotNull { json ->
         val kind = PlacesPlaceEventKind.entries.find { it.json == json.optString("event") } ?: return@mapNotNull null
         PlacesPlaceEvent(json.getString("id"), kind, json.getDouble("at"), true)
+    }
+
+    private object Api30 {
+        @SuppressLint("MissingPermission") // the caller looked
+        fun here(manager: LocationManager, provider: String, executor: Executor, done: (Location) -> Unit) =
+            manager.getCurrentLocation(provider, null, executor) { here -> here?.let(done) }
     }
 }
 
