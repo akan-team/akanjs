@@ -42,7 +42,6 @@ export class CodeSnapshotStore {
     return path.join(akanCodePaths.globalDir(), "snapshots");
   }
 
-  /** Removes the stores ended sessions left behind; one of a running session stays. */
   static async sweep(root = CodeSnapshotStore.defaultRoot(), signal?: AbortSignal) {
     await CodeSnapshotFolder.sweep(root, signal);
   }
@@ -113,10 +112,11 @@ export class CodeSnapshotStore {
     return true;
   }
 
+  //? `.akan/` is ignored in an Akan workspace, but a plain folder keeps the running session's own record there.
   #filterUntracked(stdout: string): string[] {
     return stdout
       .split("\0")
-      .filter((entry) => !!entry && !entry.startsWith(".git/") && entry !== ".git")
+      .filter((entry) => !!entry && !/^\.(?:git|akan)(?:\/|$)/.test(entry))
       .filter((rel) => {
         try {
           const stat = statSync(path.join(this.#workTree, rel));
@@ -142,14 +142,14 @@ export class CodeSnapshotStore {
     return written.ok ? written.stdout.trim() : undefined;
   }
 
-  /** Reads the workspace ahead of the first checkpoint, whose every file is new to the store. */
+  //? Every file is new to an empty store, so the first checkpoint takes seconds where the next takes milliseconds.
   prepare(): Promise<void> {
     return this.#enqueue(async () => {
       await this.#stageCurrentTreeAsync();
     });
   }
 
-  /** Ends a checkpoint in progress and deletes the store. An undo in progress is finished first. */
+  //? An undo in progress runs to its end: stopped halfway it would leave files of both states.
   async dispose() {
     this.#disposed = true;
     if (!this.#reverting) this.#proc?.kill();
