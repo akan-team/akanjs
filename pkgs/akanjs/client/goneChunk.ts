@@ -38,11 +38,18 @@ const noteFailedChunkFetches = (entries: PerformanceEntryList): void => {
   for (const url of failedChunkFetches.keys())
     if (failedChunkFetches.size > maxFallbackProbes) failedChunkFetches.delete(url);
 };
+//? WebKit's memory cache answers for a failed `modulepreload` with that failure, in the document a script loads next
+//? too, until the same address is asked for as something else, answered or not.
+const forgetFailedPreload = ({ target }: Event): void => {
+  if (target instanceof HTMLLinkElement && target.rel === "modulepreload")
+    void fetch(target.href).catch(() => undefined);
+};
 let loadedPathname: string | null = null;
 let chunkFetchObserver: PerformanceObserver | null = null;
 /** Called once, as the page's first script loads: what later says whether a script of this document is gone. */
 export const watchChunkFetches = (): void => {
   loadedPathname = window.location.pathname;
+  window.addEventListener("error", forgetFailedPreload, true);
   try {
     chunkFetchObserver = new PerformanceObserver((list) => noteFailedChunkFetches(list.getEntries()));
     chunkFetchObserver.observe({ type: "resource", buffered: true });
