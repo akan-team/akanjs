@@ -695,8 +695,8 @@ this.set((state) => { state.ticketForm.title = ""; });`,
       {
         name: "setQueryArgsOf<Model><Suffix>(...args)",
         desc: l.trans({
-          en: "Changes the query args and reloads. Also takes `(prev) => next`.",
-          ko: "쿼리 인자를 바꾸고 다시 불러옵니다. `(prev) => next` 함수도 받습니다.",
+          en: "Changes the query args and reloads. Also takes `(arg1, arg2) => [next1, next2]`.",
+          ko: "쿼리 인자를 바꾸고 다시 불러옵니다. `(arg1, arg2) => [next1, next2]` 함수도 받습니다.",
         }),
       },
       {

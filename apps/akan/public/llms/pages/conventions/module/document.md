@@ -235,7 +235,7 @@ await this.updateInProject(projectId).set({ status: "archived" });
 
 **A projection nests under `select` here.** `listInProject(id, { select: { secret: true } })`, while the facade's `pickById(id, { secret: true })` takes it bare.
 
-**The four query-level writes run no hooks.** No `_postRemove`, no cascade: on a model whose removal deletes a stored file or closes a child, `remove<Filter>` leaves all of that undone and still reports a count that looks like success. Use them only on models with no removal side effect; otherwise remove one at a time with the service's `remove<Model>(id)`.
+**These writes run no hooks.** No `_postRemove`, no cascade: on a model whose removal deletes a stored file or closes a child, `remove<Filter>` leaves all of that undone and still reports a count that looks like success. Use them only on models with no removal side effect; otherwise remove one at a time with the service's `remove<Model>(id)`.
 
 Generated CRUD methods
 
@@ -396,6 +396,8 @@ async open(ticketId: string, userId: string) {
 **Never `save()` inside.** The caller saves once, so chains compose: `org.removeUser(id).removeInvite(id).save()`.
 
 **Several fields at once: `this.set({ … })`.** It returns `this`, so it can be the method's return value.
+
+**Clear an optional field with `undefined`:** `this.closedAt = undefined`. Its type here has no `null`, but a stored empty field reads back as `null`, so test it by `if (this.closedAt)`.
 
 **One comment line per method names the transition,** such as `// draft -> opened`.
 

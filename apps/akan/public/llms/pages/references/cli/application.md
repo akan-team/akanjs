@@ -161,6 +161,8 @@ Run the dev server, SSR frontend and backend together. Name apps space- or comma
 
 - plain output: A pipe, a redirect or a terminal with no size switches to `--plain` on its own.
 
+- dev port: 8282 plus the app's place in the alphabet. `AKAN_DEV_PORT` sets it for one app; several apps count up from it.
+
 - session log: Each app writes `local/apps/<app>/runtime/dev.log`, except one app under `--plain`.
 
 - cluster tunnel: Outside `local`, Redis goes over SSH: set `SSH_TUNNEL_PRIVATE_KEY_PATH` or `SSH_TUNNEL_PASSWORD`, and install `ssh2`.

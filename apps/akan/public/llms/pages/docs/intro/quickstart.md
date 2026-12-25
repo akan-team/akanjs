@@ -66,7 +66,19 @@ Start the app with one command:
 akan start myapp --open
 ```
 
-The app opens on http://localhost:8282. The dev port is 8282 plus the app's index in alphabetical order, so the only app is 8282.
+The app opens on http://localhost:8282. The dev port is 8282 plus the app's index in alphabetical order, so the only app is 8282. AKAN_DEV_PORT sets another one.
+
+The sample inside
+
+The first app holds a small to-do list to read and change: the module lib/task, its pages in page/task, the service lib/_noti and the value lib/__scalar/workHistory. To start without it, add --no-sample to create-workspace.
+
+To take it out later, delete those four folders and the links to /task on the first page, then write the generated files again:
+
+**Terminal**
+
+```bash
+akan sync myapp
+```
 
 Edit a page
 

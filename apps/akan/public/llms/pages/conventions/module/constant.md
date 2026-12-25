@@ -179,7 +179,7 @@ Samples And Counters
 
 Not In The Options Object
 
-**`.optional()` is a chained method, not an option,** because it widens the declared type to `T | null` as well as the stored one.
+**`.optional()` is a chained method, not an option,** because it widens the declared type too: `T | null` in the browser, `T | undefined` on a document.
 
 **`.meta()` is the other chained method.** It attaches metadata to a field; a summary counter passes `getQueryMeta(…)` so its dashboard tile can filter the list.
 

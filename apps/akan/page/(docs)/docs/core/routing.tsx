@@ -674,8 +674,8 @@ export default rootLayout()
               </div>
               <div className="mt-2">
                 {l.trans({
-                  en: 'fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.',
-                  ko: '두 번째 인자로 { path }도 받습니다. path는 방문자가 요청한 앱 안 경로와 쿼리이며, MCP가 화면 목록을 만들 때는 undefined입니다. fn은 async여도 되고 router.redirect(href), router.notFound(), getSelf({ unauthorize: "/signin" }) 중 하나를 호출해 거절하며, @libs/shared/webkit의 signedIn({ path })이 로그인 URL에 ?redirect=<path>를 붙여 마지막 호출을 대신합니다.',
+                  en: 'fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) makes that last call with ?redirect=<path> on the sign-in URL. Both come from @libs/shared/webkit.',
+                  ko: '두 번째 인자로 { path }도 받습니다. path는 방문자가 요청한 앱 안 경로와 쿼리이며, MCP가 화면 목록을 만들 때는 undefined입니다. fn은 async여도 되고 router.redirect(href), router.notFound(), getSelf({ unauthorize: "/signin" }) 중 하나를 호출해 거절하며, signedIn({ path })이 로그인 URL에 ?redirect=<path>를 붙여 마지막 호출을 대신합니다. getSelf와 signedIn은 @libs/shared/webkit에서 가져옵니다.',
                 })}
               </div>
             </div>

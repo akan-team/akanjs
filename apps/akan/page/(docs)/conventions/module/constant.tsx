@@ -753,7 +753,8 @@ export class TicketInsight extends via(Ticket, (field) => ({
                       <strong>
                         <code>.optional()</code> is a chained method, not an option,
                       </strong>{" "}
-                      because it widens the declared type to <code>T | null</code> as well as the stored one.
+                      because it widens the declared type too: <code>T | null</code> in the browser,{" "}
+                      <code>T | undefined</code> on a document.
                     </>
                   ),
                   ko: (
@@ -761,7 +762,8 @@ export class TicketInsight extends via(Ticket, (field) => ({
                       <strong>
                         <code>.optional()</code>은 옵션이 아니라 체인 메서드입니다.
                       </strong>{" "}
-                      저장 타입뿐 아니라 선언된 타입까지 <code>T | null</code>로 넓히기 때문입니다.
+                      선언된 타입까지 넓히기 때문입니다. 브라우저에서는 <code>T | null</code>, document에서는{" "}
+                      <code>T | undefined</code>입니다.
                     </>
                   ),
                 })}

@@ -436,7 +436,7 @@ Method
 
 - setLimitOf<Model><Suffix>(limit, options?): Changes rows per page and reloads.
 
-- setQueryArgsOf<Model><Suffix>(...args): Changes the query args and reloads. Also takes `(prev) => next`.
+- setQueryArgsOf<Model><Suffix>(...args): Changes the query args and reloads. Also takes `(arg1, arg2) => [next1, next2]`.
 
 - setSortOf<Model><Suffix>(sort, options?): Changes the sort and reloads.
 
