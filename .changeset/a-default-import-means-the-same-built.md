@@ -12,5 +12,7 @@ itself `__esModule`, a build gave the whole `module.exports` instead of its `def
   runtime now. So do `import * as`, `export { default } from` and `await import()`.
 - Under `akan start`, the browser gives a package marked `__esModule` that has no `default` as its own default. It was
   `undefined`. `await import()` of a CommonJS package has a `default` there as well.
+- A package's own files keep the meaning they had.
 
-Code that reached around the old result with `X.default` in an app or a library should import `X` alone.
+API-breaking: where an app or a library reads `X.default` of such a package, read `X`. Where it reads another export off
+`X`, import that one by name: `import X, { other } from "package"`.

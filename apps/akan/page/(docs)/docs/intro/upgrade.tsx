@@ -781,6 +781,16 @@ export default page()
       },
     ];
 
+    const importRows = [
+      {
+        name: 'import X from "package"',
+        desc: l.trans({
+          en: "`X` is a CommonJS package's `default` in a build too. Read `X`, not `X.default`, and import its other exports by name.",
+          ko: "빌드에서도 `X`는 CommonJS 패키지의 `default`입니다. `X.default` 대신 `X`를 쓰고, 다른 export는 이름으로 import합니다.",
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1290,6 +1300,24 @@ akan verify`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What to do", ko: "할 일" })}
               items={onceRows}
+            />
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="from-4-0-1" title={l.trans({ en: "From 4.0.1 To 4.0.2", ko: "4.0.1에서 4.0.2로" })}>
+          <Docs.Title>{l.trans({ en: "From 4.0.1 To 4.0.2", ko: "4.0.1에서 4.0.2로" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "No check finds this one. Search your code for `.default`.",
+                ko: "어떤 검사도 찾아 주지 않습니다. 코드에서 `.default`를 검색합니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
+              items={importRows}
             />
           </Docs.Description>
         </Scroll.Slide>
