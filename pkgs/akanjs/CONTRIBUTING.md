@@ -151,8 +151,8 @@ other, since entering it is what lets a run publish, and each package's trusted 
   grows, and `bun run error:codes` regenerates the error-code reference a code change touches.
 - A test waits for what it checks, with `until` of `akanjs/test` or a promise the code settles, not for a fixed moment:
   a busy runner is slower, and a timer on Windows ticks every 15.6 ms. `bun lint` reports a wait of up to 50 ms before
-  something is expected. The places from before the rule are recorded per file in `infra/lint/fixedWaits.json`;
-  `bun infra/lint/recordFixedWaits.ts` lowers them.
+  something is expected. The places from before the rule are recorded per file in `infra/lint/fixedWaits.json`, whose
+  total only shrinks: `bun infra/lint/recordFixedWaits.ts` writes it anew after one is gone or its file has moved.
 
 ## Reporting Issues
 
