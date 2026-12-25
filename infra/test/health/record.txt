@@ -646,7 +646,6 @@ pkgs/akanjs/server/lifecycle/leavingNotice.ts
 pkgs/akanjs/server/lifecycle/listenerDrain.test.ts
   clocks 2 -- held when the count came in
 pkgs/akanjs/server/liveFirstRead.test.ts
-  waits 1 -- held when the count came in
 pkgs/akanjs/server/liveOrder.test.ts
   waits 1 -- held when the count came in
 pkgs/akanjs/server/mcp/McpExecutionContext.ts
