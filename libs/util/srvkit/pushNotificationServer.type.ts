@@ -14,6 +14,7 @@ export interface PushNotificationMessage {
   subtitle?: string;
   body: string;
   imageUrl?: string;
+  // A path opens in the phone app, and in a browser on the host it subscribed on.
   url?: string;
   // The whole address a browser opens, where the site it subscribed on is not the one the news is from.
   webUrl?: string;
