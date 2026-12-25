@@ -97,7 +97,8 @@ export const NativeDateInput = ({
       refuse(target);
       return;
     }
-    keep(raw);
+    if (isKeyed.current) keep(raw);
+    else settle();
     isRefused.current = !isTaken;
     if (isTaken) onChange(picked);
     //? On the way to a refused 28 the day was 2, and that one was taken.
