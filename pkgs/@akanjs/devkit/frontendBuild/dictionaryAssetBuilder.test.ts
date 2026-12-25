@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { currentTextsUrlOf } from "akanjs/client/dictionaryTextGroup";
 import type { App } from "../command";
 import { tempDirs } from "../test/testHelpers";
 import { DictionaryAssetBuilder } from "./dictionaryAssetBuilder";
+import type { DictionaryLatePart } from "./dictionaryPageLists";
 import { dictionaryBrotliBytesOf } from "./precompressArtifacts";
 
 const tempRoot = tempDirs("akan-devkit-dict-asset-");
@@ -307,7 +309,7 @@ describe("DictionaryAssetBuilder", () => {
           artifactDir,
           routeParts.table.url,
         );
-        expect(table.files).toEqual(routeParts.files.map(({ url }) => url));
+        expect(table.files).toEqual(routeParts.files.map(({ url }) => url).slice(0, table.files.length));
         const page = await importOf<PartModule>(artifactDir, asset.url);
         expect(page.table).toBe(routeParts.table.url);
         for (const [routeId, shown] of routes) {
@@ -331,6 +333,94 @@ describe("DictionaryAssetBuilder", () => {
         ]);
         expect(built.routes?.["/:lang/memo"]).not.toContain(table.default.util);
         expect(built.routes?.["/:lang/user"]).not.toContain(table.default.util);
+      }
+    });
+
+    test("names, per page, the files of each part opened late that the page's own files leave out", async () => {
+      const { app, artifactDir } = await makeApp(dictSourceOf(routedDictionary));
+      const { apiGroup } = DictionaryAssetBuilder;
+      const opening = ["/:lang/memo", "/:lang/memo/new", "/:lang/user"];
+      const late = new Map<string, DictionaryLatePart>([
+        ["utilPart", { groups: ["base", "memo", "util", "unknownGroup", apiGroup], routes: opening }],
+        ["anyPart", { groups: null, routes: opening }],
+        ["unreadPart", { groups: ["*", "base"], routes: opening }],
+        ["heldPart", { groups: ["base"], routes: opening }],
+        ["elsewherePart", { groups: ["util"], routes: ["/:lang/other"] }],
+      ]);
+      const build = async (dir: string, withLate = true) =>
+        await new DictionaryAssetBuilder(app, path.join(artifactDir, dir)).buildAll(i18n, {
+          splitApi: true,
+          routes: new Map([...routes, ["/:lang/memo/new", ["base", "memo"]]]),
+          ...(withLate ? { late } : {}),
+        });
+      const built = await build("late");
+      const plain = await build("plain", false);
+      const lateDir = path.join(artifactDir, "late");
+
+      expect(Object.keys(built.routes ?? {})).toEqual(["/:lang/memo", "/:lang/memo/new", "/:lang/user"]);
+      expect(built.routes?.["/:lang/memo/new"]).toEqual(built.routes?.["/:lang/memo"]);
+      for (const [id, files] of Object.entries(plain.routes ?? {}))
+        expect(built.routes?.[id]?.slice(0, -1)).toEqual(files);
+      for (const lang of i18n.locales) {
+        const asset = built.assets[lang];
+        const routeParts = asset?.routeParts;
+        if (!asset || !routeParts) throw new Error(`no route files for ${lang}`);
+        const apiUrl = asset.parts?.api?.url ?? "";
+        const page = await importOf<PartModule>(lateDir, asset.url);
+        for (const routeId of ["/:lang/memo", "/:lang/user"]) {
+          const urls = (built.routes?.[routeId] ?? []).map((idx) => routeParts.files[idx]?.url ?? "");
+          const own = await Promise.all(urls.slice(0, -1).map((url) => importOf<PartModule>(lateDir, url)));
+          const held = own.flatMap(({ groups }) => groups);
+          expect(held).not.toContain("util");
+          const list = await importOf<{ late: Record<string, string[]>; table: string }>(lateDir, urls.at(-1) ?? "");
+          expect(list.table).toBe(routeParts.table.url);
+          expect(Object.keys(list.late)).toEqual(["anyPart", "unreadPart", "utilPart"]);
+          expect([list.late.anyPart, list.late.unreadPart]).toEqual([[asset.url], [asset.url]]);
+          expect(list.late.utilPart).toContain(apiUrl);
+          const files = (list.late.utilPart ?? []).filter((url) => url !== apiUrl);
+          const texts = await Promise.all(files.map((url) => importOf<PartModule>(lateDir, url)));
+          const lacks = ["memo", "util"].filter((group) => !held.includes(group));
+          expect(texts.flatMap(({ groups }) => groups).toSorted()).toEqual(lacks);
+          for (const { default: shown, table } of texts) {
+            expect(table).toBe(routeParts.table.url);
+            for (const [group, text] of Object.entries(shown)) expect(text).toEqual(page.default[group]);
+          }
+        }
+        const current = path.join(lateDir, currentTextsUrlOf(lang).replace(/^\/_akan\//, ""));
+        expect(await Bun.file(current).json()).toEqual(page.default);
+        expect(existsSync(current.replace("/late/", "/plain/"))).toBe(false);
+      }
+    });
+
+    test("a page opening many parts at once asks for few files, and pages lacking the same share them", async () => {
+      const names = Array.from({ length: 24 }, (_, idx) => `m${String(idx).padStart(2, "0")}`);
+      const { app, artifactDir } = await makeApp(
+        dictSourceOf({
+          en: Object.fromEntries(["base", ...names].map((name) => [name, { t: name, long: long(name) }])),
+          ko: {},
+        }),
+      );
+      const opening = ["/:lang/a", "/:lang/b"];
+      const late = new Map(
+        Array.from({ length: 8 }, (_, idx) => {
+          const groups = ["base", "m00", "m01", ...names.slice(2 + idx, 10 + idx)];
+          return [`part${idx}`, { groups, routes: opening }] as const;
+        }),
+      );
+      const routeGroups = new Map(opening.map((id) => [id, ["base"]]));
+      const built = await new DictionaryAssetBuilder(app, artifactDir).buildAll(i18n, { routes: routeGroups, late });
+      const files = built.assets.en?.routeParts?.files ?? [];
+      const [listOfA, listOfB] = opening.map((id) => files[built.routes?.[id]?.at(-1) ?? -1]?.url ?? "");
+
+      expect(listOfA).toBe(listOfB ?? "");
+      const { late: filesOf } = await importOf<{ late: Record<string, string[]> }>(artifactDir, listOfA ?? "");
+      expect(Object.keys(filesOf)).toHaveLength(8);
+      expect(new Set(Object.values(filesOf).flat()).size).toBeLessThanOrEqual(8);
+      for (const [part, { groups }] of late) {
+        const texts = await Promise.all((filesOf[part] ?? []).map((url) => importOf<PartModule>(artifactDir, url)));
+        const held = texts.flatMap((text) => text.groups);
+        expect(held).toEqual(expect.arrayContaining(groups.filter((group) => group !== "base")));
+        expect(held).not.toContain("base");
       }
     });
 

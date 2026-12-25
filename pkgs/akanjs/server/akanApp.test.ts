@@ -1250,6 +1250,7 @@ describe("AkanApp", () => {
     const source = 'export const lang = "en";\n';
     await Bun.write(path.join(root, ".akan/artifact/dict/en-abc.js"), source);
     await Bun.write(path.join(root, ".akan/artifact/dict/en-abc.js.br"), brotliCompressSync(source));
+    await Bun.write(path.join(root, ".akan/artifact/dict/en.json"), "{}");
     await Bun.write(path.join(root, ".akan/artifact/base-artifact.json"), "{}");
     await writeOkChild(serverPath, "from-child");
 
@@ -1263,6 +1264,8 @@ describe("AkanApp", () => {
       expect(res.headers.get("content-encoding")).toBe("br");
       expect(res.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
       expect(brotliDecompressSync(new Uint8Array(await res.arrayBuffer())).toString()).toBe(source);
+      const current = await fetch(`http://127.0.0.1:${port}/_akan/dict/en.json`);
+      expect([current.status, current.headers.get("cache-control")]).toEqual([200, "no-cache"]);
       const escaped = await fetch(`http://127.0.0.1:${port}/_akan/dict/..%2Fbase-artifact.json`);
       expect(escaped.status).toBe(404);
     });

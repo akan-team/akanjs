@@ -1,10 +1,19 @@
+import { ClientRuntimeError } from "./clientRuntimeError";
+
 //? Chromium names the `import()` target, and Firefox the module that failed to fetch (115 named the target). WebKit
 //? names none, but words only a failed fetch this way: its syntax, link, MIME and evaluation errors read otherwise.
 const namedFetchFailure =
   /^(?:Failed to fetch dynamically imported module|error loading dynamically imported module): \S+$/;
 export const unnamedFetchFailure = "Importing a module script failed.";
-//? A CSR document under a host's path loads its scripts from under that path.
-const builtScriptPath = /\/_akan\/(?:client|csr)\//;
+//? A CSR document under a host's path loads its scripts from under that path. The one data file is every text of a
+//? locale, which a part opened late waits for as it does for its code (`lateTexts`).
+const builtScriptPath = /\/_akan\/(?:(?:client|csr)\/|dict\/[^/]+\.json$)/;
+/** A file of the build read by `fetch` that is gone, worded as Chromium words a gone module: the page loads anew for it. */
+export const goneTextsError = (url: string): ClientRuntimeError =>
+  new ClientRuntimeError(
+    "dictionaryNotFound",
+    `Failed to fetch dynamically imported module: ${new URL(url, window.location.href).href}`,
+  );
 export const ownScriptUrlOf = (href: string): URL | null => {
   try {
     const url = new URL(href);
@@ -128,8 +137,8 @@ export const namedChunkOf = (message: string): string | null =>
   namedFetchFailure.test(message) ? (ownScriptUrlOf(message.slice(message.lastIndexOf(" ") + 1))?.href ?? null) : null;
 
 /** Whether a failure reads as a script's failed fetch, on a page a document load may still help. */
-export const mayBeGoneChunk = (error: unknown): error is TypeError =>
-  error instanceof TypeError &&
+export const mayBeGoneChunk = (error: unknown): error is Error =>
+  (error instanceof TypeError || error instanceof ClientRuntimeError) &&
   navigator.onLine &&
   (!!namedChunkOf(error.message) || error.message === unnamedFetchFailure) &&
   !onReloadedPath();

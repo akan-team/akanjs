@@ -2,6 +2,13 @@ import path from "node:path";
 import type { AllDictionary, Dictionary } from "akanjs/client";
 import type { App } from "../command";
 
+interface DictionaryPageList {
+  table: string;
+  later: string[];
+  late: Record<string, string[]>;
+  lateErrors: Record<string, string[]>;
+}
+
 //* What a dictionary file holds and how it is written: read by the page build (`DictionaryAssetBuilder`) and by the
 //* CSR build (`CsrDictionaryFiles`).
 //? A file of its own: the page build's sizing pulls the font tools in, which a CSR build has no use for.
@@ -64,5 +71,12 @@ export class DictionaryFileSource {
       part ? `export const part = ${JSON.stringify(part)};\n` : "",
     ];
     return `${lines.join("")}export default JSON.parse(${JSON.stringify(JSON.stringify(dictionary))});\n`;
+  }
+
+  //? What a page loads after its own files, none of it a text itself.
+  static listOf(lang: string, list: DictionaryPageList): string {
+    return Object.entries({ lang, ...list })
+      .map(([name, value]) => (Object.keys(value).length ? `export const ${name} = ${JSON.stringify(value)};\n` : ""))
+      .join("");
   }
 }
