@@ -232,6 +232,7 @@ final class ClipboardPlugin: AkanNativePlugin {
 - 최소 iOS는 16.0이다. 그보다 새 API는 `if #available(iOS 17, *)`로 나누고, 저장 프로퍼티 타입이 새 API면 `Any?`로 두고 캐스트한다(appearance 플러그인).
 - `ios.infoPlist`와 `ios.entitlements`는 다른 플러그인과 앱의 것과 합쳐진다: 배열은 합집합, dict는 깊은 병합, 다른 플러그인과 값이 다르면 빌드 오류, 앱 설정이 마지막(architecture.md "선언형 네이티브 설정").
 - Required Reason API(UserDefaults, 파일 타임스탬프 `stat`·`modificationDate`, 디스크 용량, 부팅 시각, 활성 키보드)를 부르면 manifest의 `ios.privacyApis`에 범주와 이유 코드를 적는다. 예: `"privacyApis": { "UserDefaults": ["CA92.1"] }`. 빌드가 앱의 PrivacyInfo.xcprivacy에 합친다.
+- 다른 회사의 프레임워크: `"swiftPackages": [{ "url": "https://…", "version": "3.2.0", "products": ["Maps"] }]`나 `"xcframeworks": [{ "url": "https://….zip", "sha256": "…" }]`를 `ios`에 적고, Swift 파일에서 `import Maps`로 쓴다. 정확한 버전 하나만 받으며, 앱 전체에 한 버전이다. 앱의 `native/native.lock.json`은 `akan lock-native <app>`이 쓰고, `akan add-native-library`는 적는 일까지 한다. 내장 플러그인은 쓰지 않는다. 자세히는 architecture.md "고정 iOS 라이브러리".
 - 검사: `akan-native plugin compile ios`(셸과 함께 iOS 16 대상으로 타입 검사), 직접이라면 `xcrun -sdk iphonesimulator swiftc -typecheck -swift-version 6 -parse-as-library -target arm64-apple-ios16.0-simulator -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" native/ios/Sources/*.swift plugins/*/ios/*.swift <registry stub>`
 
 ## 7. Android (Kotlin, 프레임워크 API만)

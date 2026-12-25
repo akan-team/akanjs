@@ -330,6 +330,10 @@ jobs:
         if: ${{ runner.os == 'macOS' }}
         run: bun run akan-native plugin compile ios plugins
         timeout-minutes: 20
+      - name: An iOS app with frameworks of its own
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: bun scripts/outside-library-ios.ts
+        timeout-minutes: 15
       # In this folder rustup installs the Rust that rust-toolchain.toml pins.
       - name: The macOS shell and its tests
         if: ${{ !cancelled() && runner.os == 'macOS' }}

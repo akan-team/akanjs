@@ -1668,10 +1668,41 @@ native: { values: { loginKey: "a1b2c3" } },
   },
 }`}
             />
+            <Docs.SubSubTitle>{l.trans({ en: "iOS libraries", ko: "iOS 라이브러리" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. The package has to bring finished frameworks; one that ships source is refused.",
+                  ko: "같은 명령에 Swift 패키지나 XCFramework의 `.zip` 주소를 줍니다. 패키지에는 플러그인이 링크할 것을 `--product`로 적습니다. 회사가 패키지를 내놓았다면 패키지를 쓰세요. 라이브러리에 필요한 다른 프레임워크까지 적혀 있습니다. 완성된 프레임워크로 된 패키지만 되고, 소스로 된 것은 거절합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              language="bash"
+              code={`akan add-native-library https://github.com/example/maps-ios@3.2.0 myapp --plugin maps --product Maps
+akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin login`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.",
+                  ko: "iOS 라이브러리를 고정하려면 Xcode가 있는 Mac이 필요합니다. 다른 컴퓨터에서는 iOS 부분이 그대로 남고, 빠진 것을 명령이 알려 줍니다. Apple silicon용 시뮬레이터 부분이 없는 프레임워크는 시뮬레이터 앱에서 빠지고, 그 플러그인의 메서드는 `UNSUPPORTED`로 답합니다. iPhone에는 들어갑니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The lock also holds who signed each framework. If a newer version is signed by another company, or by nobody, the command stops. Check it with the vendor, then run `akan lock-native myapp --accept-signer`.",
+                  ko: "각 프레임워크에 누가 서명했는지도 함께 고정합니다. 새 버전에 다른 회사의 서명이 있거나 서명이 없어지면 명령이 멈춥니다. 회사에 확인한 뒤 `akan lock-native myapp --accept-signer`를 실행합니다.",
+                })}
+              </Docs.CodeText>
+            </div>
             <div>
               {l.trans({
-                en: "Some libraries want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
-                ko: "다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
+                en: "Some libraries, on either system, want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:",
+                ko: "두 시스템 모두, 다른 때에 불러 달라는 라이브러리도 있습니다. 플러그인의 Kotlin이나 Swift 클래스에 그때마다 함수가 있습니다.",
               })}
             </div>
             <ul className={bulletList}>

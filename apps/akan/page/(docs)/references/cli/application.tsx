@@ -2077,19 +2077,27 @@ akan release-android myapp --assemble-type apk --target all --env main`,
       },
       {
         name: "add-native-library",
-        signature: "akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>]",
+        signature: "akan add-native-library <library> <app-or-lib> [--plugin <id>] [--product <name>]",
         desc: l.trans({
-          en: "Give one of your native plugins an outside Android library. It writes `group:artifact:version` into `native/<plugin>/native-plugin.json`, in place of another version of it, and then locks it as `lock-native` does. A library that cannot be locked changes nothing.",
-          ko: "네이티브 플러그인에 외부 Android 라이브러리를 넣습니다. `group:artifact:version`을 `native/<plugin>/native-plugin.json`에 적고(다른 버전이 있으면 바꿉니다) `lock-native`처럼 고정합니다. 고정할 수 없는 라이브러리면 아무것도 바뀌지 않습니다.",
+          en: "Give one of your native plugins an outside library: `group:artifact:version` on Maven, `https://<repository>@<version>` for a Swift package, or the `https` address of an XCFramework's `.zip`. It goes into `native/<plugin>/native-plugin.json` in place of another version, and is locked as `lock-native` does. A library that cannot be locked changes nothing.",
+          ko: "네이티브 플러그인에 외부 라이브러리를 넣습니다. Maven은 `group:artifact:version`, Swift 패키지는 `https://<저장소>@<버전>`, XCFramework는 `.zip`의 `https` 주소로 적습니다. `native/<plugin>/native-plugin.json`에 적고(다른 버전이 있으면 바꿉니다) `lock-native`처럼 고정합니다. 고정할 수 없는 라이브러리면 아무것도 바뀌지 않습니다.",
         }),
         options: [
           {
             name: "--plugin",
             type: "String",
-            defaultValue: l.trans({ en: "the artifact's name", ko: "artifact 이름" }),
+            defaultValue: l.trans({ en: "the library's name", ko: "라이브러리 이름" }),
             desc: l.trans({
-              en: "The plugin that calls the library. A missing one is made, with one Android method to write.",
-              ko: "라이브러리를 부르는 플러그인입니다. 없으면 직접 채울 Android 메서드 하나와 함께 만듭니다.",
+              en: "The plugin that calls the library. A missing one is made, and so is its Kotlin or Swift class, for you to write.",
+              ko: "라이브러리를 부르는 플러그인입니다. 없으면 만들고, 직접 채울 Kotlin이나 Swift 클래스도 만듭니다.",
+            }),
+          },
+          {
+            name: "--product",
+            type: "String",
+            desc: l.trans({
+              en: "What the plugin links of a Swift package, by the name in the vendor's guide. Needed for a package.",
+              ko: "플러그인이 링크할 Swift 패키지의 제품입니다. 회사 안내서에 있는 이름을 적으며, 패키지에는 꼭 필요합니다.",
             }),
           },
           {
@@ -2108,14 +2116,15 @@ akan release-android myapp --assemble-type apk --target all --env main`,
           }),
         ],
         examples: `akan add-native-library com.example:login:2.1.0 myapp
-akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/`,
+akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/
+akan add-native-library https://github.com/example/login-ios@2.1.0 myapp --plugin login --product Login`,
       },
       {
         name: "lock-native",
-        signature: "akan lock-native <app> [--check]",
+        signature: "akan lock-native <app> [--check] [--accept-signer]",
         desc: l.trans({
-          en: "Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
-          ko: "네이티브 플러그인이 가져오는 Android 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한, 다른 앱이 부를 수 있는 컴포넌트, 필요한 기기 기능, 라이선스, 받아 오는 호스트, 알려진 취약점을 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
+          en: "Pin the Android and iOS libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
+          ko: "네이티브 플러그인이 가져오는 Android와 iOS 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한, 다른 앱이 부를 수 있는 컴포넌트, 필요한 기기 기능, 라이선스, 받아 오는 호스트, 알려진 취약점을 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
         }),
         options: [
           {
@@ -2127,15 +2136,28 @@ akan add-native-library com.example:login:2.1.0 myapp --plugin login --repositor
               ko: "아무것도 바꾸지 않고, 파일이 맞지 않으면 3으로 끝냅니다. CI용이며 네트워크가 필요합니다.",
             }),
           },
+          {
+            name: "--accept-signer",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Take an iOS framework that another company signed than the locked one, or nobody.",
+              ko: "고정된 것과 다른 회사가 서명했거나 서명이 없는 iOS 프레임워크를 받아들입니다.",
+            }),
+          },
         ],
         notes: [
           l.trans({
-            en: "Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.",
-            ko: "`native-plugin.json`의 `maven`을 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다. 고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
+            en: "Run it after you change the libraries in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.",
+            ko: "`native-plugin.json`의 라이브러리를 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다. 고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
           }),
           l.trans({
-            en: "Vulnerabilities come from osv.dev, which gets the names and versions of the libraries from Google's repository and Maven Central, never those from a vendor's own. They are a notice and stop nothing.",
-            ko: "취약점은 osv.dev에서 가져옵니다. Google 저장소와 Maven Central에서 받은 라이브러리의 이름과 버전만 보내고, 회사 저장소의 것은 보내지 않습니다. 알림일 뿐 아무것도 멈추지 않습니다.",
+            en: "What iOS needs can only be locked on a Mac with Xcode. Elsewhere that part stays as it is, and what it lacks is printed.",
+            ko: "iOS에 필요한 것은 Xcode가 있는 Mac에서만 고정할 수 있습니다. 다른 곳에서는 그 부분이 그대로 남고, 빠진 것을 출력합니다.",
+          }),
+          l.trans({
+            en: "Vulnerabilities come from osv.dev, which gets the names and versions of what Google's repository, Maven Central and public GitHub repositories hold, never those from a vendor's own. They are a notice and stop nothing.",
+            ko: "취약점은 osv.dev에서 가져옵니다. Google 저장소, Maven Central, 공개 GitHub 저장소에 있는 것의 이름과 버전만 보내고, 회사 저장소의 것은 보내지 않습니다. 알림일 뿐 아무것도 멈추지 않습니다.",
           }),
         ],
         examples: `akan lock-native myapp

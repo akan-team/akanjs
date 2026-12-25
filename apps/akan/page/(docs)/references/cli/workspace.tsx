@@ -222,8 +222,8 @@ export default page()
       {
         name: "akan.native-lock",
         desc: l.trans({
-          en: "The app's `native/native.lock.json` does not fit the Android libraries of its plugins. Checked without the network, only in an app whose plugins bring some.",
-          ko: "앱의 `native/native.lock.json`이 플러그인의 Android 라이브러리와 맞지 않습니다. 그런 라이브러리가 있는 앱에서만, 네트워크 없이 확인합니다.",
+          en: "The app's `native/native.lock.json` does not fit the outside libraries of its plugins. Checked without the network, only in an app whose plugins bring some.",
+          ko: "앱의 `native/native.lock.json`이 플러그인의 외부 라이브러리와 맞지 않습니다. 그런 라이브러리가 있는 앱에서만, 네트워크 없이 확인합니다.",
         }),
       },
       {

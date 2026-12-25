@@ -849,11 +849,13 @@ akan release-android myapp --target all --env main
 akan release-android myapp --assemble-type apk --target all --env main
 ```
 
-`akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>]`
+`akan add-native-library <library> <app-or-lib> [--plugin <id>] [--product <name>]`
 
-Give one of your native plugins an outside Android library. It writes `group:artifact:version` into `native/<plugin>/native-plugin.json`, in place of another version of it, and then locks it as `lock-native` does. A library that cannot be locked changes nothing.
+Give one of your native plugins an outside library: `group:artifact:version` on Maven, `https://<repository>@<version>` for a Swift package, or the `https` address of an XCFramework's `.zip`. It goes into `native/<plugin>/native-plugin.json` in place of another version, and is locked as `lock-native` does. A library that cannot be locked changes nothing.
 
-- --plugin (String, default the artifact's name): The plugin that calls the library. A missing one is made, with one Android method to write.
+- --plugin (String, default the library's name): The plugin that calls the library. A missing one is made, and so is its Kotlin or Swift class, for you to write.
+
+- --product (String): What the plugin links of a Swift package, by the name in the vendor's guide. Needed for a package.
 
 - --repository (String): The vendor's Maven address, for a library that Google's repository and Maven Central lack.
 
@@ -864,17 +866,22 @@ In a lib it locks the apps whose `native.plugins` names the plugin, and says whi
 ```bash
 akan add-native-library com.example:login:2.1.0 myapp
 akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/
+akan add-native-library https://github.com/example/login-ios@2.1.0 myapp --plugin login --product Login
 ```
 
-`akan lock-native <app> [--check]`
+`akan lock-native <app> [--check] [--accept-signer]`
 
-Pin the Android libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.
+Pin the Android and iOS libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.
 
 - --check (Boolean, default false): Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.
 
-Run it after you change `maven` in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.
+- --accept-signer (Boolean, default false): Take an iOS framework that another company signed than the locked one, or nobody.
 
-Vulnerabilities come from osv.dev, which gets the names and versions of the libraries from Google's repository and Maven Central, never those from a vendor's own. They are a notice and stop nothing.
+Run it after you change the libraries in a `native-plugin.json`, and when a build asks for it after an update. A version that is locked keeps its hash: if the server now gives another file, the command stops and names it.
+
+What iOS needs can only be locked on a Mac with Xcode. Elsewhere that part stays as it is, and what it lacks is printed.
+
+Vulnerabilities come from osv.dev, which gets the names and versions of what Google's repository, Maven Central and public GitHub repositories hold, never those from a vendor's own. They are a notice and stop nothing.
 
 **lock-native**
 

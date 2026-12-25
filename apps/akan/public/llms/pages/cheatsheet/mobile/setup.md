@@ -309,7 +309,22 @@ native: {
 }
 ```
 
-Some libraries want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:
+iOS libraries
+
+The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. The package has to bring finished frameworks; one that ships source is refused.
+
+**Code**
+
+```bash
+akan add-native-library https://github.com/example/maps-ios@3.2.0 myapp --plugin maps --product Maps
+akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin login
+```
+
+Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.
+
+The lock also holds who signed each framework. If a newer version is signed by another company, or by nobody, the command stops. Check it with the vendor, then run `akan lock-native myapp --accept-signer`.
+
+Some libraries, on either system, want to be called at other moments. The plugin's Kotlin or Swift class has a function for each:
 
 `launched` runs when the app's process starts: before the page, and without one when a notification starts it. In Swift it is `static func launched()`; in Kotlin `fun launched(app: Application)` in the companion object, with `"launched": true` under `android` in the manifest.
 
