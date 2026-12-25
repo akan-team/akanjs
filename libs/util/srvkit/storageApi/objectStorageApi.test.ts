@@ -90,7 +90,7 @@ describe("ObjectStorageApi", () => {
     });
   });
   afterAll(async () => {
-    server?.stop(true);
+    await server?.stop(true);
     await Bun.$`rm -rf ${workspace}`.quiet();
   });
   beforeEach(() => {
