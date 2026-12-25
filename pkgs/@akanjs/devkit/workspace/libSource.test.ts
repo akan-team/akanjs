@@ -94,6 +94,37 @@ describe("LibSource", () => {
     expect((await source.status()).drift).toBe("drifted");
   });
 
+  test("the baseline is no edit where git ignored it, begins to show it, or never had it", async () => {
+    for (const release of [{ sha: "4.0.1", version: "4.0.1" }, { sha: "4.0.0" }]) {
+      const { root, source } = await makeLib(`baseline-lib-${release.sha.replaceAll(".", "-")}`);
+      const baseline = path.join(root, `libs/baseline-lib-${release.sha.replaceAll(".", "-")}/akan.baseline.json`);
+      await write(path.join(root, ".gitignore"), "**/akan.*.json\n");
+      await write(baseline, '{ "files": 1 }\n');
+      await source.write({ origin: "akanjs", ...release });
+      expect((await source.status()).drift).toBe("clean");
+      await write(path.join(root, ".gitignore"), "**/akan.*.json\n!akan.baseline.json\n");
+      expect((await source.status()).drift).toBe("clean");
+      await rm(baseline);
+      expect((await source.status()).drift).toBe("clean");
+    }
+  });
+
+  test("a stamp of an older release that counted the baseline still reads clean", async () => {
+    const { root, lib, source } = await makeLib("counted-lib");
+    await write(path.join(root, "libs/counted-lib/akan.baseline.json"), '{ "files": 1 }\r\n');
+    const folder = "libs/counted-lib";
+    const files = ["akan.baseline.json", "common/helper.ts", "package.json"].map((file) => `${folder}/${file}`);
+    const read = async (file: string) => await Bun.file(path.join(root, file)).text();
+    for (const textOf of [undefined, (content: string) => content]) {
+      const { version: _version, ...stamp } = await source.write({ origin: "akanjs", sha: "4.0.0" });
+      const hash = await LibSource.hashFiles(files, `${folder}/package.json`, read, textOf);
+      await lib.setPackageJson({ ...(await lib.getPackageJson()), akan: { source: { ...stamp, hash } } });
+      expect((await source.status()).drift).toBe("clean");
+    }
+    await write(path.join(root, "libs/counted-lib/common/helper.ts"), "export const helper = 2;\n");
+    expect((await source.status()).drift).toBe("drifted");
+  });
+
   test("a file deleted and not committed is drift, and an older release is named behind", async () => {
     const { root, source } = await makeLib("behind-lib");
     await source.write({ origin: "akanjs", sha: "4.0.0", version: "4.0.0" });
