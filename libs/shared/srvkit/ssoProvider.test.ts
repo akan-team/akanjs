@@ -13,6 +13,7 @@ const providers = {
   google: { clientID: "google-client", clientSecret: "google-secret" },
   github: { clientID: "github-client", clientSecret: "github-secret" },
   kakao: { clientID: "kakao-client" },
+  facebook: { clientID: "facebook-client", clientSecret: "facebook-secret" },
   apple: { clientID: clientId, teamID: "TEAM", keyID: "KEY", keyFilePath: "/dev/null" },
 };
 
@@ -118,6 +119,33 @@ describe("SsoProvider", () => {
       });
     }) as unknown as typeof fetch);
     expect((await SsoProvider.identify("github", "code", origin)).verifiedEmails).toEqual([]);
+  });
+
+  test("Facebook is called at one version from the dialog to the profile, and GitHub's API at a named one", async () => {
+    const calls: { url: string; githubVersion: string | null }[] = [];
+    const queue = [
+      { access_token: "t" },
+      { email: "ann@example.com", first_name: "Ann" },
+      { access_token: "t" },
+      { id: 42, login: "ann" },
+      [],
+    ];
+    spyOn(globalThis, "fetch").mockImplementation((async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), githubVersion: new Headers(init?.headers).get("x-github-api-version") });
+      return Response.json(queue.shift());
+    }) as unknown as typeof fetch);
+    await SsoProvider.identify("facebook", "code", origin);
+    await SsoProvider.identify("github", "code", origin);
+
+    const { facebook, github } = SsoProvider.apiVersions;
+    const facebookUrls = [SsoProvider.authorizeUrl("facebook", origin, "state-1"), ...calls.map(({ url }) => url)];
+    expect(facebookUrls.slice(0, 3).map((url) => new URL(url).pathname)).toEqual([
+      `/${facebook.name}/dialog/oauth`,
+      `/${facebook.name}/oauth/access_token`,
+      `/${facebook.name}/me`,
+    ]);
+    const githubCalls = calls.filter(({ url }) => url.startsWith("https://api.github.com/"));
+    expect(githubCalls.map(({ githubVersion }) => githubVersion)).toEqual([github.name, github.name]);
   });
 
   test("an email the provider has not verified does not sign anyone in", async () => {

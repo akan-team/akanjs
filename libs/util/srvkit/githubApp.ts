@@ -204,6 +204,8 @@ export interface GithubBranchProtection {
 export class GithubApp extends adapt("githubApp", ({ env }) => ({
   options: env((options: ModulesOptions) => options.githubAppInfo),
 })) {
+  //? GitHub names the last day of each version; without the header a call gets whichever is the default that day.
+  static readonly apiVersion = { name: "2022-11-28", supportedUntil: "2028-03-10" };
   static readonly #baseUrl = "https://api.github.com";
   static readonly #pageSize = 100;
   static readonly #compareFilesLimit = 300;
@@ -242,6 +244,7 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
       method,
       headers: {
         Accept: "application/json",
+        "X-GitHub-Api-Version": GithubApp.apiVersion.name,
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
@@ -290,17 +293,26 @@ export class GithubApp extends adapt("githubApp", ({ env }) => ({
   }
 
   async getAccessToken(code: string): Promise<GithubAccessToken> {
+    return await this.#requestAccessToken({ code });
+  }
+
+  //? GitHub voids the old pair as it answers: keep the new refresh token, and refresh one pair from one place at a time.
+  async refreshAccessToken(refreshToken: string): Promise<GithubAccessToken> {
+    return await this.#requestAccessToken({ grant_type: "refresh_token", refresh_token: refreshToken });
+  }
+
+  async #requestAccessToken(grant: Record<string, string>): Promise<GithubAccessToken> {
     const { clientId, clientSecret } = this.#requireOptions();
     const data = await this.#api<GithubAccessTokenDto | GithubOAuthErrorDto | null>(
       "https://github.com/login/oauth/access_token",
       {
         method: "POST",
-        body: { client_id: clientId, client_secret: clientSecret, code },
+        body: { client_id: clientId, client_secret: clientSecret, ...grant },
         failure: "util.error.githubAccessTokenExchangeFailed",
         isTokenRequest: true,
       },
     );
-    //? A rejected code is still answered with 200, carrying an `error` body instead of a token.
+    //? A rejected code or refresh token is still answered with 200, carrying an `error` body instead of a token.
     if (!isGithubAccessTokenDto(data))
       throw new Err("util.error.githubAccessTokenExchangeFailed", {
         reason: data?.error_description ?? data?.error ?? "no access token in the response",
