@@ -51,7 +51,8 @@ process.send({ port: ListeningPort.of(app) });`;
     },
     stdout: "pipe",
     stderr: "pipe",
-    ipc: ({ port }: { port: number }) => listens(port),
+    //? The gateway tells its host of a ready backend on the same channel.
+    ipc: ({ port }: { port?: number }) => void (port && listens(port)),
   });
   const logged: string[] = [];
   const keep = async (stream: ReadableStream<Uint8Array>) => {
@@ -61,7 +62,7 @@ process.send({ port: ListeningPort.of(app) });`;
   void keep(proc.stdout);
   void keep(proc.stderr);
   stops.push(async () => {
-    proc.kill("SIGCONT");
+    if (process.platform !== "win32") proc.kill("SIGCONT");
     proc.kill("SIGTERM");
     await Promise.race([proc.exited, Bun.sleep(8_000)]);
     proc.kill("SIGKILL");
@@ -116,6 +117,27 @@ const occupy = async ({ port }: Gateway, count: number, request: string, isAnswe
   };
 };
 
+//? Over plain sockets: a fetch of this process would wait for one of the 256 Bun lets it run at once.
+const askAtOnce = async ({ port }: Gateway, count: number, method: "GET" | "POST", pathname: string) =>
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      const { promise, resolve } = Promise.withResolvers<{ status: number; answer: string }>();
+      let answer = "";
+      const socket = createConnection({ host: "127.0.0.1", port }, () => {
+        const headers = ["Host: localhost", "Connection: close", ...(method === "POST" ? ["Content-Length: 1"] : [])];
+        socket.write(
+          `${[`${method} ${pathname} HTTP/1.1`, ...headers].join("\r\n")}\r\n\r\n${method === "POST" ? "x" : ""}`,
+        );
+      });
+      socket.on("data", (chunk) => {
+        answer += chunk.toString("latin1");
+      });
+      socket.on("error", () => undefined);
+      socket.on("close", () => resolve({ status: Number(answer.slice(9, 12)), answer }));
+      return await promise;
+    }),
+  );
+
 const hold = "GET /hold HTTP/1.1\r\nHost: localhost\r\n\r\n";
 const until = async (is: () => Promise<boolean> | boolean, ms = 10_000) => {
   const deadline = performance.now() + ms;
@@ -136,17 +158,17 @@ describe("a gateway under load", () => {
     for (const leave of letGo) leave();
     expect(await until(async () => /^akan_gateway_open_requests 0$/m.test(await gateway.metrics()))).toBe(true);
 
-    const pages = await Promise.all(Array.from({ length: 350 }, () => statusOf(gateway, `/page?port=${gateway.port}`)));
+    const pages = await askAtOnce(gateway, 350, "GET", `/page?port=${gateway.port}&ms=400`);
     expect(tally(pages.map(({ status }) => status))).toEqual({ 200: 350 });
-    expect(new Set(pages.map(({ body }) => body))).toEqual(new Set(["page with 200 data"]));
+    expect(pages.filter(({ answer }) => !answer.includes("page with 200 data"))).toEqual([]);
   }, 60_000);
 
   test("past its limit refuses at once and says so, while a page it took still reads its own server", async () => {
     const env = { ...raised, AKAN_MAX_OPEN_REQUESTS: "20", AKAN_MAX_OPEN_REQUESTS_PER_IP: "off" };
     const gateway = await startGateway({ ...env, HANG_IDX: "1" });
     const letGo = await occupy(gateway, 19, hold);
-    const page = statusOf(gateway, `/page?port=${gateway.port}`);
-    await Bun.sleep(150);
+    const page = statusOf(gateway, `/page?port=${gateway.port}&ms=3000`);
+    expect(await until(async () => /^akan_gateway_open_requests 20$/m.test(await gateway.metrics()))).toBe(true);
     const refused = await statusOf(gateway, "/data", { headers: { accept: "application/json" } });
     expect(refused).toMatchObject({ status: 503 });
     expect(refused.ms).toBeLessThan(1_000);
@@ -167,7 +189,7 @@ describe("a gateway under load", () => {
 
   test("started without Bun's cap raised, keeps under it, warns, and leaves no caller waiting", async () => {
     const gateway = await startGateway({});
-    const asked = await Promise.all(Array.from({ length: 400 }, () => statusOf(gateway, "/late?ms=1500")));
+    const asked = await askAtOnce(gateway, 400, "GET", "/late?ms=1500");
     const { 200: answered = 0, 429: overShare = 0, ...rest } = tally(asked.map(({ status }) => status));
     expect(rest).toEqual({});
     expect(answered).toBeGreaterThanOrEqual(60);
@@ -182,9 +204,7 @@ describe("a gateway under load", () => {
     const blocked = statusOf(gateway, "/block?ms=1500");
     await Bun.sleep(100);
     //? More than the queue of a listener on macOS (128) and the one Bun asks for on Linux (512) hold.
-    const asked = await Promise.all(
-      Array.from({ length: 900 }, () => statusOf(gateway, "/data", { method: "POST", body: "x" })),
-    );
+    const asked = await askAtOnce(gateway, 900, "POST", "/data");
     expect(tally(asked.map(({ status }) => status))).toEqual({ 200: 900 });
     expect((await blocked).status).toBe(200);
     expect(await gateway.children()).toEqual([expect.objectContaining({ pid: before?.pid, restartCount: 0 })]);

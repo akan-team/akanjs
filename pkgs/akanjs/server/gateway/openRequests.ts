@@ -3,7 +3,7 @@ import { addressBlockOf, normalizeIpAddress } from "akanjs/common";
 import { FetchCap } from "../lifecycle/fetchCap";
 import { MemoryLimit } from "../memoryLimit";
 
-export type OpenRequestRefusal = "limit" | "address";
+export type OpenRequestAdmission = (() => void) | "limit" | "address";
 
 export interface OpenRequestCaller {
   /** The caller as the forwarding rules resolve it; `null` when nothing names one, which is then never counted. */
@@ -45,6 +45,7 @@ export class OpenRequests {
   #open = 0;
   readonly #byAddress = new Map<string, number>();
   readonly #underWay = new Set<string>();
+  readonly #waiting = new Set<() => void>();
 
   constructor({ limit, wanted = limit, perAddress }: OpenRequestLimits) {
     this.limit = limit;
@@ -83,10 +84,47 @@ export class OpenRequests {
     return this.#open;
   }
 
+  /**
+   * As `admit`, but a call a page makes to its own server waits up to `waitMs` for a place: refused, it would break a
+   * page that was taken, and none of the places it waits for is held by a page.
+   */
+  enter(caller: OpenRequestCaller, waitMs: number): OpenRequestAdmission | Promise<OpenRequestAdmission> {
+    const admission = this.admit(caller);
+    return admission === "limit" && this.#isOwnCall(caller) ? this.#placeWithin(caller, waitMs) : admission;
+  }
+
+  async #placeWithin(caller: OpenRequestCaller, waitMs: number): Promise<OpenRequestAdmission> {
+    const deadline = performance.now() + waitMs;
+    for (let left = waitMs; left > 0; left = deadline - performance.now()) {
+      const { promise: freed, resolve } = Promise.withResolvers<void>();
+      const timer = setTimeout(resolve, left);
+      this.#waiting.add(resolve);
+      await freed;
+      clearTimeout(timer);
+      this.#waiting.delete(resolve);
+      const admission = this.admit(caller);
+      if (admission !== "limit") return admission;
+    }
+    return "limit";
+  }
+
+  //? Taken out as it is woken, or two places freed in one turn would both be told to the same call.
+  #wakeNext() {
+    const [next] = this.#waiting;
+    if (!next) return;
+    this.#waiting.delete(next);
+    next();
+  }
+
+  //? Security: a proxy on this machine may pass on an id a caller wrote, so these calls have a limit too.
+  #isOwnCall({ madeFor, peer }: OpenRequestCaller): boolean {
+    return madeFor !== null && this.#underWay.has(madeFor) && OpenRequests.#isLoopback(peer);
+  }
+
   /** A function that ends the request's stay, or why there is no place for it. */
-  admit({ client, peer, traceId, madeFor }: OpenRequestCaller): (() => void) | OpenRequestRefusal {
-    //? Security: a proxy on this machine may pass on an id a caller wrote, so such calls have an end too.
-    const isOwnCall = madeFor !== null && this.#underWay.has(madeFor) && OpenRequests.#isLoopback(peer);
+  admit(caller: OpenRequestCaller): OpenRequestAdmission {
+    const { client, traceId } = caller;
+    const isOwnCall = this.#isOwnCall(caller);
     const free = (isOwnCall ? 2 * this.limit : this.limit) - this.#open;
     if (free <= 0) return "limit";
     const address = isOwnCall || client === null || this.#perAddress === null ? null : addressBlockOf(client);
@@ -103,6 +141,7 @@ export class OpenRequests {
       isOver = true;
       this.#open -= 1;
       this.#underWay.delete(traceId);
+      this.#wakeNext();
       if (address === null) return;
       const left = (this.#byAddress.get(address) ?? 1) - 1;
       if (left > 0) this.#byAddress.set(address, left);

@@ -11,7 +11,7 @@ const answers: Record<string, (req: Request, url: URL) => Response | Promise<Res
     return new Response("late");
   },
   "/page": async (_req, url) => {
-    await Bun.sleep(400);
+    await Bun.sleep(Number(url.searchParams.get("ms")));
     const { RequestTrace } = await import("../signal/requestTrace");
     const traceparent = RequestTrace.current()?.traceparent ?? "";
     const own = await fetch(`http://localhost:${url.searchParams.get("port")}/data`, { headers: { traceparent } });

@@ -105,12 +105,13 @@ export class GatewayHttpProxy {
     } catch {
       return this.#answers.callerLeft();
     }
-    const admission = this.#open.admit({
+    const caller = {
       client: TrustedProxy.clientAddress(req.headers, peer?.address),
       peer: peer?.address,
       traceId: trace.traceId,
       madeFor: trace.link ?? trace.traceId,
-    });
+    };
+    const admission = await this.#open.enter(caller, this.#config.upstreamWaitMs);
     if (typeof admission === "string")
       return this.#answers.busy(req, admission === "address" ? "address_limit" : "limit");
     try {

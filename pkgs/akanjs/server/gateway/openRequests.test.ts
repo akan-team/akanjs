@@ -86,6 +86,26 @@ describe("OpenRequests", () => {
     expect(open.admit(callOf("203.0.113.1", { madeFor, peer: "127.0.0.1" }))).toBe("limit");
   });
 
+  test("has a page's call to its own server wait for a place, and answers any other at once", async () => {
+    const open = new OpenRequests({ limit: 1, perAddress: null });
+    const page = callOf("203.0.113.1");
+    const endPage = open.admit(page);
+    const own = () => callOf("203.0.113.1", { madeFor: page.traceId, peer: "127.0.0.1" });
+    const first = open.admit(own());
+    if (typeof first !== "function" || typeof endPage !== "function") throw new Error("no place");
+
+    expect(open.enter(callOf("203.0.113.2"), 1_000)).toBe("limit");
+    expect(await open.enter(own(), 20)).toBe("limit");
+    const waiting = [open.enter(own(), 1_000), open.enter(own(), 1_000)];
+    await Bun.sleep(10);
+    first();
+    const second = await waiting[0];
+    expect(open.count).toBe(2);
+    if (typeof second !== "function") throw new Error("the first to wait got no place");
+    second();
+    expect(await waiting[1]).toBeFunction();
+  });
+
   test("sizes itself by the memory there is, and by what Bun can hold where it was started without its cap raised", () => {
     const gib = 1024 ** 3;
     const raised = { BUN_CONFIG_MAX_HTTP_REQUESTS: "65535" };
