@@ -2,11 +2,11 @@ import { copyFile, mkdir, readdir, readFile, rm, rmdir } from "node:fs/promises"
 import path from "node:path";
 import { CliError, type Lib, runner, type Workspace } from "@akanjs/devkit/command";
 import { CommandExecutionError, LibExecutor } from "@akanjs/devkit/executors";
+import { LibReleases } from "@akanjs/devkit/library/libReleases";
+import { LibUpdate, type LibUpdateResult } from "@akanjs/devkit/library/libUpdate";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
 import { compareSemver } from "@akanjs/devkit/util/semver";
-import { LibReleases } from "@akanjs/devkit/workspace/libReleases";
 import { LibSource, type LibSourceOrigin, type LibSourceStamp } from "@akanjs/devkit/workspace/libSource";
-import { LibUpdate, type LibUpdateResult } from "@akanjs/devkit/workspace/libUpdate";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
 
 interface LibraryCopy extends LibSourceOrigin {

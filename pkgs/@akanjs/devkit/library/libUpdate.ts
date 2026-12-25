@@ -4,12 +4,12 @@ import path from "node:path";
 import { CommandExecutionError, Executor, type LibExecutor } from "../executors";
 import { CliError } from "../util/cliError";
 import { JsonFormatter } from "../util/jsonFormatter";
-import { GitRevision } from "./gitRevision";
+import { GitRevision } from "../workspace/gitRevision";
+import { LibSource, type LibSourceStamp } from "../workspace/libSource";
+import type { PackageJson } from "../workspace/types";
 import { LibManifestMerge } from "./libManifestMerge";
 import { type LibRelease, LibReleases } from "./libReleases";
-import { LibSource, type LibSourceStamp } from "./libSource";
 import { pipedGit } from "./pipedGit";
-import type { PackageJson } from "./types";
 
 export interface LibUpdateConflict {
   file: string;

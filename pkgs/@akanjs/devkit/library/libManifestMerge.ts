@@ -1,6 +1,6 @@
 import { isRecord } from "akanjs/common";
-import { LibSource, type LibSourceStamp } from "./libSource";
-import type { PackageJson } from "./types";
+import { LibSource, type LibSourceStamp } from "../workspace/libSource";
+import type { PackageJson } from "../workspace/types";
 
 type Json = Record<string, unknown>;
 

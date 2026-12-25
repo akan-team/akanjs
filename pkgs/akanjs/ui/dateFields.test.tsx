@@ -170,6 +170,22 @@ describe("a date outside the bounds", () => {
   });
 });
 
+describe("a date picked in the calendar", () => {
+  test("shows what the parent makes of it at once: another date, or none taken", () => {
+    const monthly = open(({ value, onChange }) => (
+      <DatePicker value={value} onChange={(day) => onChange(day?.startOf("month") ?? null)} />
+    ));
+    monthly.report("2026-05-20");
+    expect([monthly.input.value, monthly.held()]).toEqual(["2026-05-01", "2026-05-01"]);
+    monthly.unmount();
+
+    const refusing = open(({ value }) => <DatePicker value={value} onChange={() => undefined} />);
+    refusing.report("2026-05-20");
+    expect(refusing.input.value).toBe("2026-03-15");
+    refusing.unmount();
+  });
+});
+
 describe("a required Field.Date", () => {
   test("cannot be emptied: it takes the date it held back", () => {
     const { input, writes, report, unmount } = open((held) => <Field.Date {...held} />);
