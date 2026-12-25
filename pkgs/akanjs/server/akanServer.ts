@@ -32,6 +32,7 @@ import { ListenerDrain } from "./lifecycle/listenerDrain";
 import { ParentChannel } from "./lifecycle/parentChannel";
 import { ShutdownManager } from "./lifecycle/shutdownManager";
 import { StartGuard } from "./lifecycle/startGuard";
+import { type StopMessage, StopTime } from "./lifecycle/stopTime";
 import { ServerLogging } from "./logging/serverLogging";
 import { AgentTools, type McpAuthOption, type McpRouter } from "./mcp";
 import { type McpEnvOption, McpServerEnv, type McpServerOption } from "./mcp/mcpServerOption";
@@ -131,6 +132,7 @@ export class AkanServer {
   readonly #parent: ParentChannel;
   readonly #builtinRoutes: BuiltinRoutes;
   readonly #start: StartGuard;
+  readonly #time = new StopTime(() => this.shutdownTimeoutMs);
   #schedules = true;
   constructor(
     name = "AkanServer",
@@ -468,7 +470,6 @@ export class AkanServer {
       if (signal && (await this.#parent.leadsStop())) return await Promise.withResolvers<void>().promise;
       //? A replica's callers are the gateway's, which has told them before it asks the replica to stop.
       if (signal === "SIGTERM" && !process.env.AKAN_CHILD_SOCKET) this.#listener.announceLeaving();
-      if (signal) this.#hosted?.leaving();
       await this.stop();
     });
     return this;
@@ -525,7 +526,7 @@ export class AkanServer {
     const isNoListenCommand = process.env.AKAN_COMMAND_TYPE === "script" || process.env.AKAN_COMMAND_TYPE === "console";
     const shouldListen = (listen ?? !isNoListenCommand) && this.serverMode !== "batch";
     //? Before init: once an adaptor listens for `message`, Bun emits `disconnect` at the close only to listeners there.
-    if (shouldListen || !isNoListenCommand) this.#parent.register();
+    if (shouldListen || !isNoListenCommand) this.#parent.register((message) => this.#stopTold(message));
     await this.#initialize({ routes: shouldListen, web }, shouldListen);
     if (this.#parent.gone || this.status !== "initialized") return this;
     if (shouldListen) return this.listen();
@@ -548,27 +549,36 @@ export class AkanServer {
     return this.#start.stop(() => this.status === "running" || this.status === "initialized");
   }
 
-  //? Half the shutdown budget, and teardown keeps the rest: the layer above kills this process when the whole runs out.
-  async #settleHeldWork(): Promise<number> {
-    const since = performance.now();
-    const budgetMs = this.shutdownTimeoutMs / 2;
-    //? Not left to `destroyAll`, which closes the database before the queue: neither depends on the other.
-    const jobsSettled = this.#di.settleJobs(budgetMs);
+  //? Ahead of the stop: until the parent asks for it, what it still answers may use up all the time a job could have.
+  #stopTold(message: StopMessage) {
+    if (!this.#time.told(message)) return;
+    if (this.status === "running") this.#time.begin();
+    if (this.status === "running" || this.status === "stopping") void this.#leave();
+  }
+
+  //? Not left to `destroyAll`, which closes the database before the queue: neither depends on the other.
+  #leave(): Promise<void> {
+    this.#hosted?.leaving(this.#time.hostedMs);
+    return this.#di.settleJobs(this.#time.workMs);
+  }
+
+  async #settleHeldWork() {
+    const jobsSettled = this.#leave();
     await this.#listener.drain(
-      ListenerDrain.budgetOf(this.shutdownTimeoutMs),
+      Math.min(ListenerDrain.budgetOf(this.shutdownTimeoutMs), this.#time.workMs),
       () => this.#logging.stream?.following ?? 0,
     );
     this.#listener.close();
-    await this.#hosted?.stop(Math.max(0, budgetMs - (performance.now() - since)));
-    if (!(await ServerHold.settled(Math.max(0, budgetMs - (performance.now() - since)))))
+    await this.#hosted?.stop(this.#time.hostedMs);
+    if (!(await ServerHold.settled(this.#time.workMs)))
       this.logger.warn(`Stopping with work still held: ${ServerHold.reasons.join(", ")}`);
     await jobsSettled;
-    return Math.min(performance.now() - since, budgetMs);
   }
 
   async #teardown() {
     if (this.status === "stopped") return;
     const now = performance.now();
+    this.#time.begin();
     try {
       this.logger.info("Shutting down gracefully...");
       this.status = "stopping";
@@ -576,12 +586,12 @@ export class AkanServer {
       this.#di.getWebsocketAdaptor()?.clearEventHandler();
       await this.#webHold?.hold.settle("the server stopped before the first base build finished");
       this.#webHold = null;
-      const waitedMs = await this.#settleHeldWork();
+      await this.#settleHeldWork();
 
       this.#webRouter?.dispose();
       this.#webRouter = null;
       await statementMetrics.planCheck?.flush();
-      await withShutdownTimeout(this.#di.destroyAll(), this.shutdownTimeoutMs, waitedMs);
+      await withShutdownTimeout(this.#di.destroyAll(), this.#time);
       this.#prepared = null;
       this.status = "stopped";
       this.logger.info(`Shutdown completed successfully in ${Math.round(performance.now() - now)}ms`);
@@ -591,7 +601,8 @@ export class AkanServer {
       this.status = "stopped";
       throw error;
     } finally {
-      await OtlpExporter.shutdown(ServerConfig.exportFlushBudgetMs(now, OtlpExporter.shutdownBudgetMs));
+      const flushMs = Math.min(OtlpExporter.shutdownBudgetMs, this.#time.flushMs);
+      await OtlpExporter.shutdown(ServerConfig.exportFlushBudgetMs(now, flushMs));
       // Last, so the lines above still have a hub — and in ndjson mode a stdout — to reach.
       await this.#logging.stop();
     }
@@ -618,15 +629,15 @@ const assertCanGet = (status: AkanServer["status"], type = "Dependency", refName
   );
 };
 
-const withShutdownTimeout = async <T>(promise: Promise<T>, timeoutMs: number, waitedMs: number) => {
+const withShutdownTimeout = async <T>(promise: Promise<T>, { wholeMs, cleanupMs }: StopTime) => {
   let timeout: Timer | null = null;
   try {
     return await Promise.race([
       promise,
       new Promise<T>((_, reject) => {
         timeout = setTimeout(
-          () => reject(new AkanError("shutdownTimeout", `Shutdown timed out after ${timeoutMs}ms`)),
-          timeoutMs - waitedMs,
+          () => reject(new AkanError("shutdownTimeout", `Shutdown timed out after ${wholeMs}ms`)),
+          cleanupMs,
         );
       }),
     ]);
