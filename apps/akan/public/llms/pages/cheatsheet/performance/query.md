@@ -220,7 +220,7 @@ export class TaskModel extends into(Task, TaskFilter, cnst.task, () => ({})) {
 
 **Groups are made by a text, number, boolean or relation.** Rows without a value form a group whose key is `null`.
 
-**A date is grouped into days with** `day`. Name the `timeZone` and the days are cut where its clocks say midnight, on the days they move too; without one they are UTC days. TimeZone gives the bounds of a day, week, month or year there.
+**A date is grouped into days with** `day`. A `timeZone` cuts them where its clocks say midnight, on the days they move too. `utcOffset`, in minutes, keeps one offset all year. With neither they are UTC days. TimeZone gives the bounds of a day, week, month or year there.
 
 **Only groups that hold a row come back,** ordered by day and then by key. A status or day with nothing in it is absent, so a chart fills its own gaps.
 

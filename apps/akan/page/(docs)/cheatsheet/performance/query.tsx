@@ -882,9 +882,9 @@ export class TaskService extends serve(db.task, () => ({})) {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A date is grouped into days with</strong> <code>day</code>. Name the <code>timeZone</code>{" "}
-                      and the days are cut where its clocks say midnight, on the days they move too; without one they
-                      are UTC days.{" "}
+                      <strong>A date is grouped into days with</strong> <code>day</code>. A <code>timeZone</code> cuts
+                      them where its clocks say midnight, on the days they move too. <code>utcOffset</code>, in minutes,
+                      keeps one offset all year. With neither they are UTC days.{" "}
                       <Link href="/references/akanjs/base#TimeZone" className="text-primary">
                         TimeZone
                       </Link>{" "}
@@ -894,8 +894,9 @@ export class TaskService extends serve(db.task, () => ({})) {
                   ko: (
                     <span>
                       <strong>날짜는</strong> <code>day</code>로 하루씩 묶습니다. <code>timeZone</code>을 지정하면
-                      그곳의 시계가 자정일 때 날짜가 바뀌고, 서머타임으로 시계가 바뀌는 날도 맞게 나뉩니다. 지정하지
-                      않으면 UTC 날짜입니다. 그 시간대의 하루, 한 주, 한 달, 한 해의 경계는{" "}
+                      그곳의 시계가 자정일 때 날짜가 바뀌고, 서머타임으로 시계가 바뀌는 날도 맞게 나뉩니다.{" "}
+                      <code>utcOffset</code>은 일 년 내내 같은 시차를 분으로 지정합니다. 둘 다 없으면 UTC 날짜입니다. 그
+                      시간대의 하루, 한 주, 한 달, 한 해의 경계는{" "}
                       <Link href="/references/akanjs/base#TimeZone" className="text-primary">
                         TimeZone
                       </Link>
