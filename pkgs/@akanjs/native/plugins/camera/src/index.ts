@@ -112,7 +112,7 @@ export interface UseCamera {
 
 /**
  * On Android, `photo` is also the one a call took before the system ended the app. It goes to the hook with the same
- * `restoreKey`; without one, to the only useCamera of the page the app opens at again (useRestoreKey).
+ * `restoreKey`; without one it is dropped (useRestoreKey).
  */
 export function useCamera({ restoreKey }: { restoreKey?: string } = {}): UseCamera {
   const [photo, setPhoto] = React.useState<Photo | null>(null);

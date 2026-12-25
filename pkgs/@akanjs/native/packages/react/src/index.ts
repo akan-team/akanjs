@@ -22,30 +22,35 @@ export function usePluginEvent<Events, E extends keyof Events & string>(
   React.useEffect(() => plugin.listen(event, (data) => ref.current(data)), [plugin, event]);
 }
 
-const unnamed = new Map<string, number>();
+const mounted = new Map<object, string>();
 
 /**
  * For the hooks of plugins whose dialog can outlive the app on Android. Asks `take` once on mount for the result of a
- * call the app did not live to see, and returns the `restoreKey` for the next calls.
+ * call with this name that the app did not live to see, and returns the `restoreKey` for the next calls.
  *
- * Without a key of the app's own, a call is named by its address, and only while no other hook without one is mounted.
- * What it left goes to the hook that is there when the app opens at that address: once the person has touched the
- * page, a hook that mounts may be another form, and gets nothing.
+ * Nothing is kept without a name: the app may open at another step or tab than the one that asked, and the hook that is
+ * there then cannot know. A name that two mounted hooks carry counts for neither, for the same reason.
  */
 export function useRestoreKey(
   plugin: string,
   restoreKey: string | undefined,
   take: (restoreKey: string) => void,
 ): () => string | undefined {
+  const self = React.useRef({}).current;
+  const isOnlyOne = () => {
+    const own = mounted.get(self);
+    return own !== undefined && [...mounted.values()].filter((name) => name === own).length === 1;
+  };
   const keyRef = React.useRef(restoreKey);
   keyRef.current = restoreKey;
   React.useEffect(() => {
-    if (restoreKey !== undefined) return void take(restoreKey);
-    unnamed.set(plugin, (unnamed.get(plugin) ?? 0) + 1);
-    if (!navigator.userActivation?.hasBeenActive) take(location.href);
+    if (restoreKey === undefined) return;
+    mounted.set(self, `${plugin} ${restoreKey}`);
+    // The other hooks of the same render are counted by then.
+    queueMicrotask(() => isOnlyOne() && take(restoreKey));
     return () => {
-      unnamed.set(plugin, (unnamed.get(plugin) ?? 1) - 1);
+      mounted.delete(self);
     };
   }, [plugin, restoreKey]);
-  return React.useCallback(() => keyRef.current ?? (unnamed.get(plugin) === 1 ? location.href : undefined), [plugin]);
+  return React.useCallback(() => (isOnlyOne() ? keyRef.current : undefined), []);
 }

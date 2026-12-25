@@ -208,7 +208,7 @@ export interface UseFilePicker {
   error: AkanNativeError | null;
   /**
    * Android: what a call picked before the system ended the app; else null. It goes to the hook with the same
-   * `restoreKey`; without one, to the only useFilePicker of the page the app opens at again (useRestoreKey).
+   * `restoreKey`; without one it is dropped (useRestoreKey).
    */
   restored: RestoredFiles | null;
   /** These resolve null on failure (see `error`). */

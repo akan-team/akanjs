@@ -40,7 +40,7 @@ interface ImgProps<T extends cnst.LightFile> {
   read?: () => readonly T[];
   disabled?: boolean;
   aspectRatio?: number[];
-  /** `Upload.Image`'s: names the field for a photo Android ended the app for, on a form with more than one. */
+  /** `Upload.Image`'s: names the field, so that a photo Android ended the app for comes back to it. */
   restoreKey?: string;
 }
 export const Img = <T extends cnst.LightFile = cnst.File>({
