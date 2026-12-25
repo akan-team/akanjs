@@ -68,7 +68,7 @@ Other Exports
 
 - usePageActivity(): `"current" | "prev" | "pending" | "hidden"` — where this page stands in the CSR stack; always `current` outside one.
 
-- useNavigationGuard(guard): Holds `router.addNavigationGuard(guard)` only while this page is current, so a page kept under the next one stops asking.
+- useNavigationGuard(guard): Holds `router.addNavigationGuard(guard)` only while this page is current: a page kept under the next one stops asking.
 
 - useVisualViewportFrame(): `{ keyboardHeight, height, offsetTop }` of the part of the page left visible while the keyboard is up.
 

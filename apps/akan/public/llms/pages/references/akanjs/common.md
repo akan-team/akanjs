@@ -70,7 +70,7 @@ More in akanjs/common
 
 - IpLiteral.parse: An address spelled the one way `Ip` reports it, port and IPv6 zone dropped, else `null`. Compare addresses through it. — Example: `IpLiteral.parse("[2001:DB8:0::1]:443"); // "2001:db8::1"`
 
-- parseSearchParams: A query string as a record: a key given once is a string, a key given again an array of every value, empty ones included. — Example: `parseSearchParams("?tag=&tag=b&q=x"); // { tag: ["", "b"], q: "x" }`
+- parseSearchParams: A query string as a record: a key given once is a string, one given again an array of every value, empty ones too. — Example: `parseSearchParams("?tag=&tag=b&q=x"); // { tag: ["", "b"], q: "x" }`
 
 - isThenable: Tells whether a value can be awaited.
 
