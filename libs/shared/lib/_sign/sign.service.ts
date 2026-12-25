@@ -30,6 +30,7 @@ import type * as srv from "../srv";
 
 export class SignService extends serve("sign" as const, ({ use, service, env, plug, memory }) => ({
   adminService: service<srv.AdminService>(),
+  passkeyService: service<srv.PasskeyService>(),
   settingService: service<srv.SettingService>(),
   userService: service<srv.UserService>(),
   host: use<string>(),
@@ -132,6 +133,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
     await this.challenge.clearAccountSigninFailures(accountId);
+    await this.passkeyService.mailKeptAfterReset(userId);
     return await this.userModel.getUser(userId);
   }
   // Every miss looks the same to the caller, so a sign-in cannot tell which account ids exist.
@@ -298,6 +300,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     // 비밀번호가 바뀌면 남아 있던 세션은 전부 끊는다 — 탈취당한 쪽이 계속 들어와 있으면 재설정이 무의미하다.
     await this.userModel.revokeRefreshSessions(userId);
     await this.challenge.clearAccountSigninFailures(accountId);
+    await this.passkeyService.mailKeptAfterReset(userId);
   }
   private async sendEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
     return await this.mailEmailCode(accountId, await this.registerEmailCode(userId, accountId, purpose));

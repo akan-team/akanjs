@@ -1,0 +1,130 @@
+import { modelDictionary } from "akanjs/dictionary";
+
+import type { Passkey, PasskeyInsight } from "./passkey.constant";
+import type { PasskeyFilter } from "./passkey.document";
+import type { PasskeyEndpoint, PasskeySlice } from "./passkey.signal";
+
+export const dictionary = modelDictionary(["en", "ko"])
+  .of((t) =>
+    t(["Passkey", "패스키"]).desc([
+      "A key on a device or in a password manager that signs its owner in",
+      "기기나 비밀번호 관리자에 보관되어 주인을 로그인시키는 키",
+    ]),
+  )
+  .model<Passkey>((t) => ({
+    name: t(["Name", "이름"]).desc(["What its owner calls it", "주인이 부르는 이름"]),
+    user: t(["User", "사용자"]).desc(["The member it signs in", "이 패스키로 로그인하는 회원"]),
+    credentialId: t(["Credential ID", "자격 증명 ID"]).desc(["The id the device gave it", "기기가 붙인 자격 증명 ID"]),
+    publicKey: t(["Public Key", "공개 키"]).desc([
+      "The key its signatures are checked with",
+      "서명을 확인하는 공개 키",
+    ]),
+    counter: t(["Counter", "사용 횟수"]).desc(["The device's own count of uses", "기기가 센 사용 횟수"]),
+    transports: t(["Transports", "연결 방식"]).desc([
+      "How a browser reaches the device",
+      "브라우저가 기기에 닿는 방식",
+    ]),
+    backedUp: t(["Synced", "동기화됨"]).desc([
+      "Whether it is also on the owner's other devices",
+      "주인의 다른 기기에도 있는지 여부",
+    ]),
+    lastUsedAt: t(["Last Used At", "마지막 사용"]).desc(["When it last signed in", "마지막으로 로그인한 시각"]),
+  }))
+  .insight<PasskeyInsight>((t) => ({}))
+  .query<PasskeyFilter>((fn) => ({
+    ofUser: fn(["Of User", "사용자의 패스키"])
+      .desc(["The passkeys of one member", "한 회원의 패스키"])
+      .arg((t) => ({ userId: t(["User ID", "사용자 ID"]).desc(["The member", "회원"]) })),
+  }))
+  .sort<PasskeyFilter>((t) => ({}))
+  .slice<PasskeySlice>((fn) => ({
+    inSelf: fn(["My Passkeys", "내 패스키"])
+      .desc(["The passkeys of the signed-in member", "로그인한 회원의 패스키"])
+      .arg((t) => ({})),
+    inUser: fn(["Passkeys Of A Member", "회원의 패스키"])
+      .desc(["The passkeys of one member, for an administrator", "관리자가 보는 한 회원의 패스키"])
+      .arg((t) => ({ userId: t(["User ID", "사용자 ID"]).desc(["The member", "회원"]) })),
+  }))
+  .endpoint<PasskeyEndpoint>((fn) => ({
+    startPasskey: fn(["Start Adding A Passkey", "패스키 추가 시작"])
+      .desc([
+        "Answers the options a new passkey is made with, or the proof still missing",
+        "새 패스키를 만들 옵션이나 먼저 필요한 확인을 돌려줍니다",
+      ])
+      .arg((t) => ({
+        password: t(["Password", "비밀번호"]).desc([
+          "The account's password, when the sign-in is not recent",
+          "로그인한 지 오래됐을 때 필요한 계정 비밀번호",
+        ]),
+      })),
+    addPasskey: fn(["Add Passkey", "패스키 추가"])
+      .desc(["Stores the passkey the browser made", "브라우저가 만든 패스키를 저장합니다"])
+      .arg((t) => ({
+        ticket: t(["Ticket", "티켓"]).desc(["The ticket of the start", "시작할 때 받은 티켓"]),
+        answer: t(["Answer", "응답"]).desc(["What the browser answered", "브라우저의 응답"]),
+      })),
+    startPasskeySignin: fn(["Start Passkey Sign-in", "패스키 로그인 시작"])
+      .desc([
+        "Answers the options a sign-in needs, or nothing where passkeys are off",
+        "로그인에 필요한 옵션을 돌려주고, 패스키를 쓰지 않는 앱이면 아무것도 돌려주지 않습니다",
+      ])
+      .arg((t) => ({})),
+    signinWithPasskey: fn(["Sign In With Passkey", "패스키로 로그인"])
+      .desc(["Signs in the member the passkey belongs to", "패스키의 주인을 로그인시킵니다"])
+      .arg((t) => ({
+        ticket: t(["Ticket", "티켓"]).desc(["The ticket of the start", "시작할 때 받은 티켓"]),
+        answer: t(["Answer", "응답"]).desc(["What the browser answered", "브라우저의 응답"]),
+      })),
+  }))
+  .error({
+    passkeyOff: ["This app does not use passkeys", "이 앱은 패스키를 쓰지 않습니다."],
+    attemptEnded: ["That took too long. Please try again", "시간이 지나 다시 시도해야 합니다."],
+    notAccepted: [
+      "This passkey was not accepted. It may have been removed; sign in another way",
+      "삭제되었을 수 있는 패스키입니다. 다른 방법으로 로그인해야 합니다.",
+    ],
+    alreadyAdded: ["This passkey was added before", "이미 추가한 적이 있는 패스키입니다."],
+    notOwnSession: [
+      "Only the member can add a passkey. Please sign in again",
+      "패스키는 본인만 추가할 수 있어 다시 로그인해야 합니다.",
+    ],
+    noOtherWayIn: [
+      "Add an email or a phone number first, so a lost passkey does not lock you out",
+      "패스키를 잃어도 로그인할 수 있도록 이메일이나 전화번호를 먼저 등록해야 합니다.",
+    ],
+    tooManyPasskeys: [
+      "An account holds {max} passkeys. Remove one you no longer use",
+      "패스키는 {max}개까지 등록할 수 있어, 쓰지 않는 패스키를 먼저 삭제해야 합니다.",
+    ],
+    nameEmpty: ["Enter a name", "이름을 입력해야 합니다."],
+  })
+  .translate({
+    signin: ["Sign in with a passkey", "패스키로 로그인"],
+    add: ["Add a passkey", "패스키 추가"],
+    addDesc: [
+      "Sign in with your fingerprint, face or screen lock instead of a password.",
+      "비밀번호 대신 지문, 얼굴, 화면 잠금으로 로그인합니다.",
+    ],
+    create: ["Create passkey", "패스키 만들기"],
+    askPassword: [
+      "You signed in a while ago. Enter your password to continue.",
+      "로그인한 지 오래됐습니다. 계속하려면 비밀번호를 입력해주세요.",
+    ],
+    askSignin: [
+      "You signed in a while ago. Sign out and in again, then add the passkey.",
+      "로그인한 지 오래됐습니다. 로그아웃했다가 다시 로그인한 뒤 패스키를 추가해주세요.",
+    ],
+    continue: ["Continue", "계속"],
+    rename: ["Rename", "이름 변경"],
+    added: ["Added {date}", "{date} 추가"],
+    lastUsed: ["last used {date}", "{date} 마지막 사용"],
+    neverUsed: ["not used yet", "아직 사용 안 함"],
+    addSuccess: ["The passkey was added", "패스키를 추가했습니다"],
+    heldHere: ["This device already holds one of your passkeys", "이 기기에는 이미 회원님의 패스키가 있습니다"],
+    failed: ["The browser could not use a passkey", "브라우저에서 패스키를 쓰지 못했습니다"],
+    removeDesc: [
+      "It can no longer sign in here. Delete it on the device too, or the device keeps offering it.",
+      "더 이상 이 패스키로 로그인할 수 없습니다. 기기에서도 삭제해야 로그인할 때 목록에 나오지 않습니다.",
+    ],
+    empty: ["No passkeys yet", "아직 패스키가 없습니다"],
+  });

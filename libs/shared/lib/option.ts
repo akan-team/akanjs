@@ -6,6 +6,7 @@ import {
   type CallerAccount,
   type OAuthOptions,
   PageSession,
+  PasskeyVerifier,
   type RemoteOptions,
   resolveOAuthOptions,
   resolveRemoteOptions,
@@ -83,6 +84,7 @@ export type ModulesOptions = LibOptions & {
 export const option = new AkanOption<ModulesOptions>()
   .use((options) => {
     SsoProvider.configure(options.security?.sso ?? {});
+    PasskeyVerifier.configure(options.security?.passkey);
     WebSession.configure(options.session);
     SignCode.configure(options.signup?.codeLimits);
     const { appName, environment } = getEnv();

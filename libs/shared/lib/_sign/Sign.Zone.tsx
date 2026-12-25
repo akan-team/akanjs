@@ -54,7 +54,7 @@ export const SignInPassword = ({
           placeholder={l("user.accountIdPlaceholder")}
           aria-label={l("user.accountIdPlaceholder")}
           name="username"
-          autoComplete="username"
+          autoComplete="username webauthn"
           value={accountId}
           onChange={st.do.setAccountId}
           validate={(value: string) => true}
