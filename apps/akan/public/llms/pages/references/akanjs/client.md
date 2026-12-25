@@ -632,7 +632,7 @@ These three keep `fetch`, the cookie and client storage holding the same token. 
 
 - initAuth({ jwt? }): Restores the token from the cookie at startup. Ignores another app's token, and reads a cookie sent twice as signed out.
 
-- resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
+- resetAuth({ sessionEnded? }): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely. The person's form drafts go with it, unless `sessionEnded` says nobody signed out.
 
 - setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
 

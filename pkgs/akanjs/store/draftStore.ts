@@ -1,7 +1,8 @@
 import { getEnv } from "akanjs/base";
 import { deepObjectify, isDayjs, Logger } from "akanjs/common";
 import { ConstantRegistry, immerify, stripSecrets } from "akanjs/constant";
-import { sessionAccount, sessionIdentity } from "../client/sessionIdentity";
+import { sessionIdentity, sessionPerson } from "../client/sessionIdentity";
+import { signedOutKeyOf } from "../client/storageKeys";
 import { pageStorage } from "../common/pageStorage";
 import { hash8, stableStringify } from "../common/stableHash";
 
@@ -59,7 +60,7 @@ export class DraftStore {
   }
 
   static identity(): string {
-    return sessionAccount();
+    return sessionPerson();
   }
 
   static editScope(modelId: string): string {
@@ -183,17 +184,23 @@ export class DraftStore {
     }
   }
 
-  /** Removes the previous identity's drafts once the signed-in identity changes; `anon`'s are never removed. */
+  /**
+   * Removes the previous identity's drafts once another signs in or it signed out; `anon`'s are never removed. A session
+   * that ended by itself leaves them: a refused save is often what tells its person.
+   */
   static async reconcileIdentity(): Promise<void> {
     const storage = pageStorage("localStorage");
     if (!storage) return;
     const { appName } = getEnv();
+    const signedOutKey = signedOutKeyOf(appName);
     const current = DraftStore.identity();
     try {
+      const hasSignedOut = storage.getItem(signedOutKey) !== null;
+      if (current === "anon" && !hasSignedOut) return;
       for (const mark of [IDENTITY_PREFIX, ACCOUNT_PREFIX]) {
         const last = storage.getItem(`${mark}.${appName}`);
-        if (!last || last === "anon" || last === current) continue;
-        const isOwn = last === sessionIdentity();
+        if (!last || last === "anon" || (last === current && !hasSignedOut)) continue;
+        const isOwn = !hasSignedOut && last === sessionIdentity();
         for (const draftKey of DraftStore.#keysUnder(`${DRAFT_PREFIX}.${appName}.${last}.`)) {
           const raw = isOwn && storage.getItem(draftKey);
           storage.removeItem(draftKey);
@@ -202,6 +209,7 @@ export class DraftStore {
       }
       storage.removeItem(`${IDENTITY_PREFIX}.${appName}`);
       storage.setItem(`${ACCOUNT_PREFIX}.${appName}`, current);
+      storage.removeItem(signedOutKey);
     } catch {
       // Storage refused partway: the marks stay, and the next form that opens starts over.
     }

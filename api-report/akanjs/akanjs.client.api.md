@@ -1479,7 +1479,7 @@ export declare const removeCookie: (key: string, options?: {
     path: string;
 }) => void;
 
-export declare const resetAuth: () => void;
+export declare const resetAuth: ({ sessionEnded }?: ResetAuthOption) => void;
 
 export declare const resolvePageState: ({ configChain, path, basePath, platform, deviceSafeArea, cssSafeArea, width, }: ResolvePageStateOptions) => PageState;
 
@@ -1597,6 +1597,10 @@ type NativeControls = Pick<NativeModule, "haptics" | "keyboard"> & Partial<Pick<
 type NativeModule = typeof import("./native");
 
 type RedrawScope = NonNullable<RefreshOptions["scope"]>;
+
+interface ResetAuthOption {
+    sessionEnded?: boolean;
+}
 
 declare class Router {
     isInitialized: boolean;
