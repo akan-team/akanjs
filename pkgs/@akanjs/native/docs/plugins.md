@@ -426,7 +426,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `geolocation` | P2 ✓ | `getCurrentPosition`, 이벤트 `position`·`highAccuracyPosition`·`error`(watch), 권한 `{ location, precise }` | ✓ | – (Windows·Linux는 web) | ✓ | ✓ |
-| `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason })` | – | – | ✓ | ✓ |
+| `biometric` | P2 ✓ | `isAvailable() → { available, type: face \| fingerprint \| iris \| none, deviceCredential }`, `authenticate({ reason, allowDeviceCredential })` | – | ✓ | ✓ | ✓ |
 | `nfc` | P3 | `scan`, `write` | – | – | ✓ | ✓ |
 | `bluetooth` | P3 | BLE scan·connect·read·write | △ | ✓ | ✓ | ✓ |
 | `contacts`† | P3 ✓(읽기) | `checkPermission`·`requestPermission` → `{ contacts }`, `getContacts({ projection: { name, phones, emails } }) → { contacts: [{ id, name, phones: [{ number, label }], emails?: [{ address, label }] }] }` | – | – | ✓ | ✓ |
@@ -442,7 +442,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - Android 12 이상에서는 사용자가 대략적 위치만 허용할 수 있다.
   - 웹 쪽 위치 API는 보안 컨텍스트가 필요하다. https 계열 오리진을 쓰는 이유 중 하나다 (`dioxus/packages/desktop/src/protocol.rs:15-16`).
 - **biometric**
-  - iOS·macOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
+  - iOS: `LAContext`. `NSFaceIDUsageDescription`이 필요하다. 시뮬레이터에서는 Features > Face ID로 시험한다.
+  - macOS: 셸의 `LAContext`(`native/desktop/src/biometric.rs`). Touch ID에는 문구도 entitlement도 필요 없다. 프레임워크는 처음 부를 때 읽는다. `allowDeviceCredential`이면 Apple Watch와 암호도 받는다. 프롬프트는 `reason`을 "<앱>이(가) …하려고 합니다"라는 문장에 넣는다.
+  - Windows: Windows Hello(`win/biometric.rs`). `IUserConsentVerifierInterop`으로 앱 창 위에 띄운다(문서상 Windows 11부터, 없으면 `UNSUPPORTED`). Hello는 늘 PIN도 받으므로 `available`은 언제나 `false`이고 `allowDeviceCredential` 없이는 `UNSUPPORTED`다. 센서 종류는 `winbio.dll`에 묻는데 지문만 문서에 있어, 얼굴 카메라는 `none`으로 나올 수 있다.
+  - Linux: 앱이 사용자를 확인해 달라고 할 공통 API가 없어 `UNSUPPORTED`다.
   - Android: 프레임워크 `BiometricPrompt`를 쓴다. Tauri는 androidx.biometric을 쓴다.
 - **contacts**: 주소록 전체를 읽는다. 사람을 고르거나 추가하는 일은 `contact-picker`가 권한 없이 한다. macOS는 아직이다.
   - iOS: `CNContactStore`. `NSContactsUsageDescription`이 필요하다. iOS 18의 제한 접근은 `granted`로 알리고, 사용자가 공유한 연락처만 읽힌다.
@@ -607,7 +610,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 
 2026-09-25 `akan-native test all`(플러그인 20개): **web 32/32 · macOS 33/33 · iOS 32/32 · Android 32/32**.
 | secure-storage | P2 플러그인 | macOS·iOS·Android | iOS Keychain(`AfterFirstUnlockThisDeviceOnly`, 시뮬레이터도 `application-identifier` entitlement가 필요해 CLI가 링커로 넣는다), Android AndroidKeyStore AES-256-GCM(키가 사라지면 항목을 버림). macOS는 `security` CLI의 한계(ps 노출, stdin 128자·4KB 절단) 때문에 Keychain에 데이터 키 하나만 두고 값은 AES-GCM으로 암호화해 파일에 저장한다. 같은 사용자의 다른 프로세스가 `/usr/bin/security`로 키를 읽을 수 있다는 한계가 있다(Developer ID 서명 + Security.framework 직접 호출이 이후 과제) |
-| biometric | P2 플러그인 | iOS·Android | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. macOS는 네이티브 코드가 필요해 미지원 |
+| biometric | P2 플러그인 | iOS·Android·macOS·Windows | iOS LAContext(호출마다 새로, Face ID 문구 확인), Android framework BiometricPrompt(`BIOMETRIC_WEAK`, DEVICE_CREDENTIAL과 음수 버튼을 같이 쓰지 않음). 시뮬레이터 `notifyutil`로 일치/불일치 확인. 데스크톱은 셸 op `biometric.*`이 코드만 돌려주고 뜻은 `src/desktop.ts`가 정한다 |
 | geolocation | P2 플러그인 | web·iOS·Android | iOS CoreLocation(한 번·watch 분리, 권한 문구 확인), Android LocationManager(fused 우선, `getCurrentLocation` + CancellationSignal, 대략적 위치 선택 시 `precise: false`). 에뮬레이터는 네트워크 위치가 없어 balanced는 시간 초과될 수 있다. macOS는 WKWebView에 위치 권한 위임 API가 없어 미지원 |
 | 공통 | iOS entitlement | CLI | `swiftc -Xlinker -sectcreate __TEXT __entitlements`로 `application-identifier`를 넣는다(Xcode와 같은 방식, `codesign --entitlements`는 시뮬레이터에서 실행 실패) |
 

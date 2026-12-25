@@ -8,6 +8,7 @@
 
 pub mod appearance;
 pub mod autostart;
+pub mod biometric;
 pub mod camera;
 pub mod clipboard;
 pub mod device;
@@ -93,6 +94,8 @@ pub fn async_op(id: u64, json: &str, windows: &Windows) -> bool {
     || dialogs::async_op(id, json, windows)
     // print.*: the print plugin
     || print::async_op(id, json, windows)
+    // biometric.*: Windows Hello
+    || biometric::async_op(id, json, windows)
 }
 
 /// lib.rs open_window, for every window: the app menu bar, menu accelerators and taskbar state.

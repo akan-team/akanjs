@@ -858,9 +858,10 @@ the kept `end` event when it is open again (a `File` of the app: `st.do.sendFile
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
-printing one element with or without a dialog (`print`) and launch at login (`autostart`) are native runtime plugins,
-each added to `native.plugins`. Every builtin plugin's page API is `akanjs/client/native/<id>`
-(`akanjs/client/native/window`, `…/screen`, `…/global-shortcut`), imported in a `webkit/` hook; `volume` and `filePicker` also come from `akanjs/client/native` itself. A capability the shell
+printing one element with or without a dialog (`print`), Touch ID and Windows Hello (`biometric`) and launch at login
+(`autostart`) are native runtime plugins, each added to `native.plugins`. Every builtin plugin's page API is
+`akanjs/client/native/<id>` (`akanjs/client/native/window`, `…/screen`, `…/global-shortcut`), imported in a `webkit/`
+hook; `volume` and `filePicker` also come from `akanjs/client/native` itself. A capability the shell
 lacks is added there: an app's own plugin runs as Bun code in the plugin host and cannot add a native shell op.
 `isNativeApp()`, `isNativeShell()`, `nativePlatform()` and `desktopPlatform()` come from `akanjs/client`, which starts
 the native runtime only inside a shell. A static import of `akanjs/client/native` loads `@akanjs/native/core` on every
