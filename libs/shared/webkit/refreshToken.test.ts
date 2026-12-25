@@ -101,6 +101,14 @@ describe("refresh token keeping", () => {
     expect(await loadRefreshToken("admin")).toBeNull();
   });
 
+  test("a sign-out leaves neither a member's nor an administrator's token in the app", async () => {
+    const { dropRefreshTokens, saveRefreshToken } = await import("./refreshToken");
+    await saveRefreshToken("user", "r-user");
+    await saveRefreshToken("admin", "r-admin");
+    await dropRefreshTokens();
+    expect(stored.size).toBe(0);
+  });
+
   test("a sign-out in a team drops what the app kept for the home server, and no other team's", async () => {
     const { forgetHomeSession, saveRefreshToken } = await import("./refreshToken");
     await saveRefreshToken("user", "home-refresh");

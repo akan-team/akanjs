@@ -74,6 +74,10 @@ export const saveRefreshToken = async (scope: RefreshScope, refreshToken?: strin
   await keepRefreshToken(slotOf(scope), refreshToken);
 };
 
+export const dropRefreshTokens = async () => {
+  for (const scope of ["user", "admin"] as const) await saveRefreshToken(scope, null);
+};
+
 //? The app keeps a session for each server it was on, and signing out of a team ends the home server's as well.
 export const forgetHomeSession = async (scope: RefreshScope) => {
   if (!isCsrClient()) return;

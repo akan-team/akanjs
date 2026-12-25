@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { SsoProvider, userRefreshTokenKey } from "@libs/shared/srvkit";
+import { adminRefreshTokenKey, SsoProvider, userRefreshTokenKey } from "@libs/shared/srvkit";
 import { hashToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { authTokenKey, sessionTokenContract } from "akanjs/common";
@@ -994,13 +994,17 @@ describe("Two at the same moment", () => {
   });
 });
 
-describe("Signing out after the access token ran out", () => {
+describe("Signing out", () => {
   type Jar = Map<string, string>;
-  const post = async (path: string, body: object, jar: Jar) => {
-    const answer = await globalThis.fetch(`http://localhost:${process.env.PORT}${getApiPrefix()}/user/${path}`, {
+  const post = async (path: string, body: object | null, jar: Jar) => {
+    const url = path.includes("/") ? path : `user/${path}`;
+    const answer = await globalThis.fetch(`http://localhost:${process.env.PORT}${getApiPrefix()}/${url}`, {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: [...jar].map((entry) => entry.join("=")).join("; ") },
-      body: JSON.stringify(body),
+      headers: {
+        cookie: [...jar].map((entry) => entry.join("=")).join("; "),
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
     });
     return { answer, keepIn: (target: Jar) => keepCookies(target, answer) };
   };
@@ -1021,12 +1025,15 @@ describe("Signing out after the access token ran out", () => {
     const jwt = jar.get(authTokenKey());
     return !!jwt && (await (agent.fetch.clone({ jwt }) as typeof sharedFetch).getSelf())?.id === agent.user.id;
   };
+  //? The harness signs in as a caller without cookies, whose access token lives seven days instead of an hour.
+  const passAccessToken = () => setSystemTime(dayjs().add(8, "day").toDate());
   afterEach(() => setSystemTime());
 
   it("stays signed out when the refresh the page had already sent is answered after it", async () => {
     const agent = await userSpec.getUserAgentWithPassword();
     const jar = browserOf(agent);
-    setSystemTime(dayjs().add(61, "minute").toDate());
+    passAccessToken();
+    expect(await isSignedIn(agent, jar)).toBe(false);
     const refresh = await post("refreshJwt", { refreshToken: null, attemptId: "woken-page" }, jar);
     expect(refresh.answer.ok).toBe(true);
     (await post("signoutUser", { pushDeviceId: null }, jar)).keepIn(jar);
@@ -1042,10 +1049,163 @@ describe("Signing out after the access token ran out", () => {
     const device = { token: crypto.randomUUID(), provider: "fcm", platform: "android", deviceId: crypto.randomUUID() };
     const { userModel } = await liveUserService(agent);
     await userModel.addNotiDeviceToken(agent.user.id, device as never);
-    setSystemTime(dayjs().add(61, "minute").toDate());
+    passAccessToken();
     await post("signoutUser", { pushDeviceId: device.deviceId, refreshToken }, new Map());
     expect((await userModel.getNotiInfo(agent.user.id))?.deviceTokens ?? []).toHaveLength(0);
     expect((await post("refreshJwt", { refreshToken }, new Map())).answer.ok).toBe(false);
+  });
+
+  describe("where a member and an administrator are both signed in", () => {
+    const waysOut = [
+      ["signoutUser", { pushDeviceId: null }],
+      ["admin/signoutAdmin", {}],
+      ["leaveAndSignoutSelf", { leaveInfo: null, pushDeviceId: null }],
+    ] as const;
+    const consoleSignin = async ({ fetch, adminInput, password }: adminSpec.AdminAgent) =>
+      await fetch.signinAdmin(adminInput.accountId, password);
+    const bothOf = async (acting?: adminSpec.AdminAgent) => {
+      const operator = acting ?? (await adminAgentOnce());
+      const member = await userSpec.getUserAgentWithPassword();
+      const { jwt, refreshToken } = await member.fetch.refreshAdminJwt((await consoleSignin(operator)).refreshToken);
+      return { member, operator, jwt, adminRefreshToken: refreshToken ?? "" };
+    };
+    const isRefused = async (path: string, refreshToken: string | null | undefined) =>
+      !!refreshToken && !(await post(path, { refreshToken }, new Map())).answer.ok;
+    const areBothEnded = async ({ member, adminRefreshToken }: Both) =>
+      (await isRefused("refreshJwt", member.accessToken.refreshToken)) &&
+      (await isRefused("admin/refreshAdminJwt", adminRefreshToken));
+    type Both = Awaited<ReturnType<typeof bothOf>>;
+    const jarOf = ({ member, jwt, adminRefreshToken }: Both): Jar =>
+      browserOf(member).set(authTokenKey(), jwt).set(adminRefreshTokenKey(), adminRefreshToken);
+    const loadPage = async (jar: Jar) => {
+      const { SessionRenewal } = await import("@libs/shared/srvkit");
+      const cookie = [...jar].map((entry) => entry.join("=")).join("; ");
+      const lines = await SessionRenewal.setCookiesFor(new Request("http://localhost/en", { headers: { cookie } }));
+      const headers = new Headers((lines ?? []).map((line): [string, string] => ["set-cookie", line]));
+      keepCookies(jar, new Response(null, { headers }));
+    };
+    const whoIs = async ({ member }: Both, jwt: string | undefined) => {
+      if (!jwt) return [];
+      const held = member.fetch.clone({ jwt }) as typeof sharedFetch;
+      return [(await held.getSelf())?.id, (await held.me())?.id].filter((id) => !!id);
+    };
+
+    for (const [path, body] of waysOut)
+      it(`leaves nobody signed in after ${path}, at the next page load and for a token still held`, async () => {
+        const both = await bothOf();
+        const jar = jarOf(both);
+        expect(await whoIs(both, jar.get(authTokenKey()))).toEqual([both.member.user.id, both.operator.admin.id]);
+        const signedOut = await post(path, body, jar);
+        expect(signedOut.answer.ok).toBe(true);
+        signedOut.keepIn(jar);
+        expect(jar.size).toBe(0);
+        await loadPage(jar);
+        expect(jar.size).toBe(0);
+        expect(await whoIs(both, both.jwt)).toEqual([]);
+        expect(await areBothEnded(both)).toBe(true);
+      });
+
+    it("answers a page from before the sign-out had a body, and one that sends more than it reads", async () => {
+      for (const body of [null, {}, { sentByANewerPage: "token" }]) {
+        const both = await bothOf();
+        const jar = jarOf(both);
+        const { answer, keepIn } = await post("admin/signoutAdmin", body, jar);
+        expect(answer.ok).toBe(true);
+        keepIn(jar);
+        expect(jar.size).toBe(0);
+      }
+    });
+
+    for (const path of ["signoutUser", "admin/signoutAdmin"])
+      it(`ends both by the cookies alone when ${path} comes after the access token ran out`, async () => {
+        const both = await bothOf();
+        const jar = jarOf(both);
+        passAccessToken();
+        expect(await whoIs(both, both.jwt)).toEqual([]);
+        (await post(path, {}, jar)).keepIn(jar);
+        expect(jar.size).toBe(0);
+        expect(await areBothEnded(both)).toBe(true);
+      });
+
+    for (const [path, bodyOf] of [
+      ["signoutUser", (member: string, admin: string) => ({ refreshToken: member, adminRefreshToken: admin })],
+      ["admin/signoutAdmin", (member: string, admin: string) => ({ refreshToken: admin, userRefreshToken: member })],
+    ] as const)
+      it(`ends both for a phone app that hands its refresh tokens to ${path}`, async () => {
+        const both = await bothOf();
+        await post(path, bodyOf(both.member.accessToken.refreshToken ?? "", both.adminRefreshToken), new Map());
+        expect(await areBothEnded(both)).toBe(true);
+      });
+
+    it("ends the administrator beside a member who leaves from a phone app", async () => {
+      const both = await bothOf();
+      const { jwt } = both.member.accessToken;
+      const leaving = both.member.fetch.clone({ jwt }) as typeof sharedFetch;
+      await leaving.leaveAndSignoutSelf(null, null, both.adminRefreshToken);
+      expect(await areBothEnded(both)).toBe(true);
+    });
+
+    it("signs a member out beside an administrator who was removed", async () => {
+      const operator = await adminSpec.getPlainAdminAgent(await adminAgentOnce());
+      const both = await bothOf(operator);
+      const jar = jarOf(both);
+      await (await adminAgentOnce()).fetch.removeAdmin(operator.admin.id);
+      const { answer, keepIn } = await post("signoutUser", {}, jar);
+      expect(answer.ok).toBe(true);
+      keepIn(jar);
+      expect(jar.size).toBe(0);
+      expect(await areBothEnded(both)).toBe(true);
+    });
+
+    it("leaves an administrator who acted as a member alone in the browser once the member's token ran out", async () => {
+      const operator = await adminAgentOnce();
+      const member = await userSpec.getUserAgentWithPassword();
+      const { jwt } = await operator.fetch.getAccessTokenByAdmin(member.user.id);
+      const adminRefreshToken = (await consoleSignin(operator)).refreshToken ?? "";
+      const jar: Jar = new Map([
+        [authTokenKey(), jwt],
+        [adminRefreshTokenKey(), adminRefreshToken],
+      ]);
+      passAccessToken();
+      await loadPage(jar);
+      expect(await whoIs({ member, operator, jwt, adminRefreshToken }, jar.get(authTokenKey()))).toEqual([
+        operator.admin.id,
+      ]);
+    });
+
+    it("brings an administrator who acts as a member back beside the member, until either one signs out", async () => {
+      for (const path of ["signoutUser", "admin/signoutAdmin"]) {
+        const operator = await adminAgentOnce();
+        const member = await userSpec.getUserAgentWithPassword();
+        const taken = await operator.fetch.getAccessTokenByAdmin(member.user.id);
+        const adminRefreshToken = (await consoleSignin(operator)).refreshToken ?? "";
+        const both = { member, operator, jwt: taken.jwt, adminRefreshToken };
+        const jar: Jar = new Map([
+          [authTokenKey(), taken.jwt],
+          [adminRefreshTokenKey(), both.adminRefreshToken],
+        ]);
+        expect(await whoIs(both, taken.jwt)).toEqual([member.user.id]);
+        await loadPage(jar);
+        expect(await whoIs(both, jar.get(authTokenKey()))).toEqual([member.user.id, operator.admin.id]);
+        (await post(path, {}, jar)).keepIn(jar);
+        await loadPage(jar);
+        expect(jar.size).toBe(0);
+        expect(await whoIs(both, taken.jwt)).toEqual([]);
+        expect((await post("refreshJwt", { refreshToken: member.accessToken.refreshToken }, new Map())).answer.ok).toBe(
+          true,
+        );
+      }
+    });
+  });
+
+  it("signs a phone in again that dropped its access cookie and kept the refresh cookie", async () => {
+    const agent = await userSpec.getUserAgentWithPassword();
+    const { SessionRenewal } = await import("@libs/shared/srvkit");
+    const cookie = `${userRefreshTokenKey()}=${agent.accessToken.refreshToken}`;
+    const lines = await SessionRenewal.setCookiesFor(new Request("http://localhost/en", { headers: { cookie } }));
+    const jar: Jar = new Map();
+    keepCookies(jar, new Response(null, { headers: (lines ?? []).map((line) => ["set-cookie", line]) }));
+    expect(await isSignedIn(agent, jar)).toBe(true);
   });
 });
 

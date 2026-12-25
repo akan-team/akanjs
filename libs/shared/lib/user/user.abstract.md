@@ -135,6 +135,9 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   of a revoked session is refused for the 7 days the refusal is kept (`RevokedSessions.deniedSeconds`, longer than a token's
   hour), and a refresh carries the other identity along only while that one is still valid. A user's sign-in does not carry an
   administrator's `me` when its revocation cannot be checked.
+- Signing out (`signoutUser`, `signoutAdmin`, `leaveAndSignoutSelf`) ends both identities a browser or an app holds: both
+  sessions are revoked, and both refresh cookies expire with the access cookie. Were one refresh cookie left, the next page
+  load would renew it. A browser hands both over in its cookies; an app sends both refresh tokens in the body.
 - A refresh token rotates. A browser refreshes one at a time, across its tabs too, and the server takes a reuse within 10
   seconds as a sibling's rotation. Any other reuse ends every browser session of the account. Only a caller whose processes
   share one token (the cloud CLI) asks with `{ graceMs, reuseRevokes: "lineage" }` to end that lineage alone. A refresh token

@@ -8,6 +8,8 @@ import {
 } from "@libs/shared/common";
 import {
   clearSignupToken,
+  dropRefreshTokens,
+  loadRefreshToken,
   loadSignupToken,
   PhoneCodeSend,
   refreshSession,
@@ -84,9 +86,9 @@ export class UserStore extends store(sig.user, () => ({
     const isSurveyed = !!reason || !!voc;
     // Date fields live on prototype accessors, so the survey steps' `{ ...leaveInfo }` spreads drop `at`; the constructor restores it.
     const survey = isSurveyed ? new cnst.LeaveInfo({ type, reason, satisfaction, voc }) : null;
-    const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId());
+    const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId(), await loadRefreshToken("admin"));
     setAuth({ jwt });
-    await saveRefreshToken("user", null);
+    await dropRefreshTokens();
     (this as unknown as RootStore).set({
       me: new cnst.Admin(),
       self: new cnst.User(),

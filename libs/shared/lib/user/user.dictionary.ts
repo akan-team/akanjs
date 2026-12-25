@@ -143,7 +143,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         signToken: t(["Sign Token", "서명 토큰"]).desc(["Sign Token", "서명 토큰"]),
       })),
     signoutUser: fn(["Sign out", "로그아웃"])
-      .desc(["API to sign out", "로그아웃하는 API"])
+      .desc([
+        "Sign out the member, and the administrator signed in beside them",
+        "회원과 그 옆에 로그인된 관리자를 함께 로그아웃하는 API",
+      ])
       .arg((t) => ({
         pushDeviceId: t(["Push Device ID", "푸시 기기 ID"]).desc([
           "The installation whose push token leaves with the session",
@@ -152,6 +155,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         refreshToken: t(["Refresh Token", "갱신 토큰"]).desc([
           "The session to end when the access token has run out; empty where the cookie carries it",
           "접근 토큰이 만료됐을 때 끝낼 세션. 쿠키가 싣는 곳에서는 비운다",
+        ]),
+        adminRefreshToken: t(["Admin Refresh Token", "관리자 갱신 토큰"]).desc([
+          "The session of the administrator signed in beside; empty where the cookie carries it",
+          "옆에 로그인된 관리자의 세션. 쿠키가 싣는 곳에서는 비운다",
         ]),
       })),
     activateUser: fn(["Activate User", "유저 활성화"])
@@ -225,6 +232,10 @@ export const dictionary = modelDictionary(["en", "ko"])
         pushDeviceId: t(["Push Device ID", "푸시 기기 ID"]).desc([
           "The device whose push registration leaves with the session",
           "세션과 함께 푸시 등록을 지울 기기",
+        ]),
+        adminRefreshToken: t(["Admin Refresh Token", "관리자 갱신 토큰"]).desc([
+          "The session of the administrator signed in beside; empty where the cookie carries it",
+          "옆에 로그인된 관리자의 세션. 쿠키가 싣는 곳에서는 비운다",
         ]),
       })),
     myAccountId: fn(["My Account ID", "내 아이디 조회"]).desc(["API to get my account ID", "내 아이디를 조회하는 API"]),
