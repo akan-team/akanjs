@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from "bun:test";
 import {
   refreshRotationGraceMs,
   RevokedSessions,
@@ -6,6 +6,7 @@ import {
   type SecuritySignal,
   setSecuritySignalHook,
   SigninClient,
+  SsoProvider,
 } from "@libs/shared/srvkit";
 import { dayjs } from "akanjs/base";
 import { CacheDatabase } from "akanjs/document";
@@ -546,65 +547,83 @@ describe("UserService admin identity carried on a user sign-in", () => {
   });
 });
 
-describe("UserService.renewPageSession", () => {
-  const jwtOf = (claims: object) => `header.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
-  const adminToken = { jwt: jwtOf({ me: { id: "a1" }, meSid: "s-admin" }), refreshToken: "next-admin" };
-  const userToken = { jwt: jwtOf({ self: { id: "u1" } }), refreshToken: "next-user" };
-  const serviceWith = (answers: { admin?: object | Error; user?: object | Error }) => {
+describe("UserService Sign in with Apple on removal", () => {
+  const removalServiceOn = (appleRefreshToken: string | null) => {
+    const userModel = new UserModel();
+    Object.defineProperty(userModel, "getLeaveKeys", { value: async () => [] });
+    Object.defineProperty(userModel, "signChallenge", { value: { recordLeave: async () => undefined } });
+    Object.defineProperty(userModel, "revokeRefreshSessions", { value: async () => undefined });
+    const forgotten: string[] = [];
+    Object.defineProperty(userModel, "forgetAppleRefreshToken", {
+      value: async (userId: string) => void forgotten.push(userId),
+    });
+    Object.defineProperty(userModel, "findAppleRefreshToken", { value: async () => appleRefreshToken });
     const service = new UserService();
-    const calls: unknown[][] = [];
-    const answer = (kind: "admin" | "user", args: unknown[]) => {
-      calls.push([kind, ...args]);
-      const answered = answers[kind];
-      if (answered instanceof Error) throw answered;
-      return answered;
-    };
-    Object.defineProperty(service, "logger", { value: { verbose: () => undefined } });
-    Object.defineProperty(service, "adminService", {
-      value: { refreshAdminToken: async (...args: unknown[]) => answer("admin", args) },
+    Object.defineProperty(service, "userModel", { value: userModel });
+    Object.defineProperty(service, "summaryService", { value: { decValue: async () => true } });
+    const committed: Promise<unknown>[] = [];
+    Object.defineProperty(service, "afterCommit", {
+      value: async (fn: () => unknown) => {
+        committed.push(Promise.resolve(fn()));
+      },
     });
-    Object.defineProperty(service, "refreshUserToken", { value: async (...args: unknown[]) => answer("user", args) });
-    return { service, calls };
+    return { service, committed, forgotten };
   };
+  afterEach(() => mock.restore());
 
-  test("renews the admin identity first and hands it to the user renewal, each on its own refresh token", async () => {
-    const { service, calls } = serviceWith({ admin: adminToken, user: userToken });
-    const renewed = await service.renewPageSession({ user: "held-user", admin: "held-admin" });
-    expect(renewed).toEqual({ jwt: userToken.jwt, refreshTokens: { user: "next-user", admin: "next-admin" } });
-    expect(calls).toEqual([
-      ["admin", "held-admin", undefined, undefined, { graceMs: expect.any(Number) }],
-      ["user", "held-user", { me: { id: "a1" }, meSid: "s-admin" }, { graceMs: expect.any(Number) }],
-    ]);
+  test("the stored Apple token is revoked at Apple once the removal commits", async () => {
+    const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValue(true);
+    const { service, committed, forgotten } = removalServiceOn("apple-refresh");
+    await service._postRemove(user);
+    await Promise.all(committed);
+    expect(revoke).toHaveBeenCalledWith("apple-refresh");
+    expect(forgotten).toEqual([user.id]);
   });
 
-  test("renews the one identity whose refresh token the page load carries", async () => {
-    const onlyUser = serviceWith({ admin: adminToken, user: userToken });
-    expect(await onlyUser.service.renewPageSession({ user: "held-user" })).toEqual({
-      jwt: userToken.jwt,
-      refreshTokens: { user: "next-user" },
-    });
-    expect(onlyUser.calls).toEqual([["user", "held-user", undefined, { graceMs: expect.any(Number) }]]);
-    const onlyAdmin = serviceWith({ admin: adminToken, user: userToken });
-    expect(await onlyAdmin.service.renewPageSession({ admin: "held-admin" })).toEqual({
-      jwt: adminToken.jwt,
-      refreshTokens: { admin: "next-admin" },
-    });
+  test("Apple refusing the revocation leaves the removal done, and the token on its row", async () => {
+    const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValue(false);
+    const { service, committed, forgotten } = removalServiceOn("apple-refresh");
+    expect(await service._postRemove(user)).toBe(user);
+    await Promise.all(committed);
+    expect(revoke).toHaveBeenCalledTimes(1);
+    expect(forgotten).toEqual([]);
   });
 
-  test("keeps the identity that renewed when the other's refresh token is refused, and answers none when both are", async () => {
-    const refused = new Error("shared.error.expiredRefreshToken");
-    const adminOnly = serviceWith({ admin: adminToken, user: refused });
-    expect(await adminOnly.service.renewPageSession({ user: "held-user", admin: "held-admin" })).toEqual({
-      jwt: adminToken.jwt,
-      refreshTokens: { admin: "next-admin" },
+  test("an account with no Apple token calls Apple for nothing", async () => {
+    const revoke = spyOn(SsoProvider, "revokeApple").mockResolvedValue(true);
+    const { service, committed } = removalServiceOn(null);
+    await service._postRemove(user);
+    expect(committed).toHaveLength(0);
+    expect(revoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("UserService.leaveAndSignout", () => {
+  test("goes through the app's own leave inside the transaction, and what must end first ends once ahead of it", async () => {
+    const done: string[] = [];
+    class AppUserService extends UserService {
+      override async leave(userId: string) {
+        done.push("the app's own leave");
+        return await super.leave(userId);
+      }
+    }
+    const service = new AppUserService();
+    const step = (name: string) => ({ value: async () => void done.push(name) });
+    Object.defineProperty(service, "userModel", { value: Object.defineProperty({}, "subNotiDevice", step("device")) });
+    Object.defineProperty(service, "removeUser", step("removal"));
+    Object.defineProperty(service, "transaction", {
+      value: async (run: () => Promise<unknown>) => {
+        done.push("transaction");
+        return await run();
+      },
     });
-    const userOnly = serviceWith({ admin: refused, user: userToken });
-    expect(await userOnly.service.renewPageSession({ user: "held-user", admin: "held-admin" })).toEqual({
-      jwt: userToken.jwt,
-      refreshTokens: { user: "next-user" },
-    });
-    expect(userOnly.calls[1]).toEqual(["user", "held-user", undefined, { graceMs: expect.any(Number) }]);
-    const neither = serviceWith({ admin: refused, user: refused });
-    expect(await neither.service.renewPageSession({ user: "held-user", admin: "held-admin" })).toBeNull();
+    service.useLeavePreparer(async () => void done.push("preparer"));
+    const all = ["preparer", "transaction", "device", "the app's own leave", "removal"];
+    for (let time = 0; time < 2; time++) {
+      await service.leaveAndSignout("u1", null, "d1");
+      expect(done.splice(0)).toEqual(all);
+    }
+    await service.leave("u1");
+    expect(done).toEqual(["the app's own leave", "preparer", "removal"]);
   });
 });

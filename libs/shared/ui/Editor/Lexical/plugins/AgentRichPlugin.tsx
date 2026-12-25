@@ -11,12 +11,38 @@ import {
   type LexicalNode,
   type SerializedLexicalNode,
 } from "lexical";
+import { useRef } from "react";
 
 import { useAgentField } from "../agentField";
+import {
+  type AgentEditAsk,
+  type AgentEditProposal,
+  ASK_AGENT_EDIT_COMMAND,
+  PROPOSE_AGENT_EDIT_COMMAND,
+} from "../agentProposal";
 import { nodeLabelsOf, syntaxOf } from "../feature";
 import { type FeatureAllowance, FeatureFilter } from "../featureFilter";
 import { recallMention } from "../mentionCache";
-import { $spliceRichBlocks, type RichBlockOp, richBlockOps } from "./agentRichPlugin.command";
+import {
+  $replaceRichEverywhere,
+  $replaceRichRange,
+  $richBlockWords,
+  $richReplaceHits,
+  $richReplaceRefusal,
+  $richSnapshot,
+  $richTextCount,
+  $spliceRichBlocks,
+  type RichBlockOp,
+  richBlockOps,
+  type RichBlockSnapshot,
+  richFindRefusal,
+  type RichReplaceWrite,
+  type RichTextEdit,
+  richTextEditIn,
+} from "./agentRichPlugin.command";
+import { $richBlockShape, richBlockDiffOf } from "./agentRichPlugin.diff";
+import { richTargetRangeOf } from "./agentRichPlugin.range";
+import { $richTargetIndex, $richTargetOf, type RichTarget } from "./agentRichPlugin.target";
 import {
   countSentence,
   isEmptyRichContent,
@@ -25,6 +51,8 @@ import {
   richBlockListing,
   richBlocksOf,
 } from "./agentRichPlugin.util";
+import { announceRichWrite, richChangedRefusal } from "./agentRichPlugin.write";
+import { RichTextFinder } from "./richTextFinder";
 
 const $nodeOf = (block: RichNodeLike): LexicalNode => {
   try {
@@ -39,9 +67,36 @@ const $nodeOf = (block: RichNodeLike): LexicalNode => {
 const $blocksOf = (markdown: string, allowance: FeatureAllowance) =>
   FeatureFilter.blocks(RichMarkdownReader.read(markdown).root.children, allowance, recallMention).map($nodeOf);
 
+interface EditArgs {
+  op: RichBlockOp;
+  index?: number | null;
+  markdown?: string | null;
+  to?: number | null;
+  find?: string | null;
+  replaceWith?: string | null;
+  startsWith?: string | null;
+}
+
+const editArgsOf = (args: Record<string, unknown>): EditArgs => {
+  const textOf = (value: unknown) => (typeof value === "string" ? value : null);
+  const numberOf = (value: unknown) => (typeof value === "number" ? value : null);
+  return {
+    op: args.op as RichBlockOp,
+    index: numberOf(args.index),
+    markdown: textOf(args.markdown),
+    to: numberOf(args.to),
+    find: textOf(args.find),
+    replaceWith: textOf(args.replaceWith),
+    startsWith: textOf(args.startsWith),
+  };
+};
+
+const proposedReply =
+  "The page shows this change to the member as a proposal; nothing is written until they apply it. Say in one short line what you proposed.";
+
 /**
- * Publishes this editor's field to the agent: one markdown write for the whole field, and a read/edit
- * pair that addresses its top-level blocks.
+ * Publishes this editor's field to the agent: one markdown write for the whole field, a read/edit
+ * pair that addresses its top-level blocks, and a literal replace across every block.
  *
  * Markdown, not the stored JSON: `st.tool` arguments are scalars, and a model authoring Lexical's tree
  * directly would trip `parseEditorState`, which `resolveEditorState` and `ExternalValuePlugin` both
@@ -65,6 +120,7 @@ export const AgentRichPlugin = () => {
   const { name, blockBase, features, content, commit } = useAgentField();
   const labels = nodeLabelsOf(features);
   const allowance = FeatureFilter.allowanceOf(features);
+  const held = useRef<{ call: string; proposal: AgentEditProposal } | null>(null);
 
   st.tool(name, {
     guard: (args) => {
@@ -82,7 +138,12 @@ export const AgentRichPlugin = () => {
         "Replace this rich-text field with markdown.",
         `Understood: ${syntaxOf(features)}.`,
         "Anything else is an ```akan-node block holding one node as JSON — keep each exactly as read.",
-      ].join(" "),
+        blockBase
+          ? `To change part of it, use edit${blockBase} or replace${blockBase} instead, and read${blockBase} again before saying it is done.`
+          : "",
+      ]
+        .filter((line) => !!line)
+        .join(" "),
     )
     .arg("markdown", String)
     .opt("replaceAll", Boolean)
@@ -104,38 +165,188 @@ export const AgentRichPlugin = () => {
     )
     .exec(() => richBlockListing(content()));
 
-  st.tool(blockBase ? `edit${blockBase}` : null, {
-    guard: (args) => {
-      const op = args.op as RichBlockOp;
-      if (op !== "remove" && !String(args.markdown ?? "").trim()) return `"${op}" needs the markdown to write.`;
-      if (op === "append") return true;
-      const count = richBlocksOf(content()).length;
-      if (!count) return "This field is empty. Append instead, or write the whole field at once.";
-      if (typeof args.index !== "number") return `"${op}" needs the index of the block. Read the blocks first.`;
-      const last = op === "insert" ? count : count - 1;
-      return args.index >= 0 && args.index <= last
-        ? true
-        : `This field has ${count} blocks, so "${op}" takes an index of 0 to ${last}.`;
-    },
-  })
+  const refusalOf = (args: Record<string, unknown>): string | true => {
+    const op = args.op as RichBlockOp;
+    if (op === "text" && typeof args.replaceWith !== "string") return `"text" needs replaceWith, the words to write.`;
+    if (op !== "remove" && op !== "text" && !String(args.markdown ?? "").trim())
+      return `"${op}" needs the markdown to write.`;
+    if (op === "append") return true;
+    const blocks = richBlocksOf(content());
+    const count = blocks.length;
+    if (!count) return "This field is empty. Append instead, or write the whole field at once.";
+    if (typeof args.index !== "number") return `"${op}" needs the index of the block. Read the blocks first.`;
+    const last = op === "insert" ? count : count - 1;
+    if (args.index < 0 || args.index > last)
+      return `This field has ${count} blocks, so "${op}" takes an index of 0 to ${last}.`;
+    if (op === "insert") return true;
+    const text = blocks[args.index]?.text ?? "";
+    if (op === "text") {
+      const find = String(args.find ?? "");
+      if (!find.trim()) return `"text" needs find, the words to change exactly as block ${args.index} holds them.`;
+      const at = args.index;
+      const found = new RichTextFinder(editor.getEditorState().read(() => $richBlockWords(at))).find(find);
+      return "span" in found ? true : richFindRefusal(found, at, find);
+    }
+    const to = typeof args.to === "number" ? args.to : args.index;
+    if (to < args.index || to > count - 1) return `"to" is a block index from ${args.index} to ${count - 1}.`;
+    const lead = String(args.startsWith ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return !lead || text.startsWith(lead)
+      ? true
+      : `Block ${args.index} now starts "${text.slice(0, 40)}": the blocks moved since you read them. Read them again.`;
+  };
+
+  const placeOf = (target: RichTarget) => editor.getEditorState().read(() => $richTargetIndex(target));
+
+  const write = async ({ op, markdown }: EditArgs, target: RichTarget, diff: RichTextEdit | null) => {
+    const at = placeOf(target);
+    if (at === null || (op === "text" && !diff)) return richChangedRefusal;
+    let snapshot: RichBlockSnapshot = { before: [], anchorKey: null };
+    let keys: string[] = [];
+    await commit(() => {
+      const until = at + target.keys.length - 1;
+      snapshot = $richSnapshot(at, target.keys.length ? until : null);
+      if (diff) {
+        $replaceRichRange(at, diff);
+        keys = [$getRoot().getChildAtIndex(at)?.getKey() ?? ""].filter((key) => !!key);
+        return;
+      }
+      const blocks = op === "remove" ? [] : $blocksOf(markdown ?? "", allowance);
+      $spliceRichBlocks(op, at, blocks, until);
+      keys = blocks.map((block) => block.getKey());
+    });
+    if (!diff) await revealBlocks(editor, keys);
+    const span = diff?.replacement ? { start: diff.start, end: diff.start + diff.replacement.length } : null;
+    announceRichWrite(editor, commit, { snapshot, keys, at, span });
+    return null;
+  };
+
+  const proposalOf = (args: EditArgs): AgentEditProposal => {
+    const { op, index, markdown, to, find, replaceWith } = args;
+    const at = index ?? 0;
+    const until = op === "text" ? at : (to ?? at);
+    const { before, diff, target } = editor.getEditorState().read(() => {
+      const before = op === "text" || (op === "replace" && until === at) ? $richBlockShape(at) : null;
+      const diff = !before
+        ? null
+        : op === "text"
+          ? richTextEditIn(before, find ?? "", replaceWith ?? "")
+          : richBlockDiffOf(before, markdown);
+      return { before, diff, target: $richTargetOf(op, at, until, diff && before ? before.text : null) };
+    });
+    return {
+      op: diff ? "text" : op,
+      index: at,
+      to: until,
+      markdown: (diff ? diff.replacement : op === "text" ? replaceWith : markdown) ?? "",
+      find: diff && before ? before.text.slice(diff.start, diff.end) : op === "text" ? (find ?? "") : null,
+      targetRange: () => {
+        const place = placeOf(target);
+        return place === null ? null : richTargetRangeOf(editor, op, place, place + until - at, diff);
+      },
+      apply: () => write(args, target, diff),
+      reply: null,
+    };
+  };
+
+  //? The confirm is read again when the call runs: the edit stays the one the person was asked about, however they typed meanwhile.
+  const heldProposalOf = (args: EditArgs) => {
+    const call = JSON.stringify(args);
+    if (held.current?.call !== call) held.current = { call, proposal: proposalOf(args) };
+    return held.current.proposal;
+  };
+
+  const askOf = (proposal: AgentEditProposal) => {
+    const ask: AgentEditAsk = { proposal, message: null };
+    return editor.dispatchCommand(ASK_AGENT_EDIT_COMMAND, ask) && ask.message ? ask.message : false;
+  };
+
+  const guardOf = (args: Record<string, unknown>) => {
+    const verdict = refusalOf(args);
+    if (verdict !== true) held.current = null;
+    return verdict;
+  };
+
+  const confirmOf = (args: Record<string, unknown>) =>
+    refusalOf(args) === true ? askOf(heldProposalOf(editArgsOf(args))) : false;
+
+  st.tool(blockBase ? `edit${blockBase}` : null, { guard: guardOf, confirm: confirmOf })
     .desc(
       [
         "Change one top-level block of this field, leaving the rest of the document exactly as it is.",
         "`markdown` may span several blocks. Returns the fresh listing, so the indices it reports are current.",
+        "A replace or remove takes blocks `index` to `to` at once; `startsWith`, the first words of block `index` as read, refuses the edit if the blocks moved.",
+        "`text` swaps `find`, whole words that stand once in block `index`, for `replaceWith`, keeping the block's other words and marks.",
+        `To change the same text in many places, call replace${blockBase} once instead.`,
       ].join(" "),
     )
     .arg("op", String, { oneOf: richBlockOps })
     .opt("index", Int)
     .opt("markdown", String)
-    .exec(async (op, index, markdown) => {
-      let written: string[] = [];
-      await commit(() => {
-        const blocks = op === "remove" ? [] : $blocksOf(markdown ?? "", allowance);
-        $spliceRichBlocks(op, index ?? 0, blocks);
-        written = blocks.map((block) => block.getKey());
-      });
-      await revealBlocks(editor, written);
-      return richBlockListing(content());
+    .opt("to", Int)
+    .opt("find", String)
+    .opt("replaceWith", String)
+    .opt("startsWith", String)
+    .exec(async (op, index, markdown, to, find, replaceWith, startsWith) => {
+      const proposal = heldProposalOf(editArgsOf({ op, index, markdown, to, find, replaceWith, startsWith }));
+      held.current = null;
+      if (editor.dispatchCommand(PROPOSE_AGENT_EDIT_COMMAND, proposal)) return proposal.reply ?? proposedReply;
+      const refusal = await proposal.apply();
+      return refusal ?? richBlockListing(content());
+    });
+
+  const replaceGuardOf = (args: Record<string, unknown>) =>
+    editor.getEditorState().read(() => $richReplaceRefusal(args.find, args.replaceWith));
+
+  const replaceProposalOf = (find: string, replaceWith: string) => {
+    const hits = editor.getEditorState().read(() => $richReplaceHits(find));
+    const at = hits[0]?.index ?? 0;
+    const until = hits.at(-1)?.index ?? at;
+    const count = hits.reduce((sum, hit) => sum + hit.count, 0);
+    const proposal: AgentEditProposal = {
+      op: "text",
+      index: at,
+      to: until,
+      markdown: `“${find}” → “${replaceWith}” (${count})`,
+      find,
+      targetRange: () => richTargetRangeOf(editor, "replace", at, until, null),
+      apply: async () => {
+        let written = null as RichReplaceWrite | null;
+        await commit(() => {
+          written = $replaceRichEverywhere(find, replaceWith);
+        });
+        if (!written?.count) return richChangedRefusal;
+        announceRichWrite(editor, commit, { ...written, span: null });
+        return null;
+      },
+      reply: null,
+    };
+    return { proposal, count };
+  };
+
+  const replaceConfirmOf = (args: Record<string, unknown>) =>
+    replaceGuardOf(args) === true
+      ? askOf(replaceProposalOf(String(args.find), String(args.replaceWith)).proposal)
+      : false;
+
+  st.tool(blockBase ? `replace${blockBase}` : null, { guard: replaceGuardOf, confirm: replaceConfirmOf })
+    .desc(
+      [
+        "Replace every `find` in this field with `replaceWith` in one edit, which one undo reverts; `replaceWith` empty deletes it.",
+        "Both are literal text, matched exactly as stored. Marks stay. Only plain text is changed: code, mentions, embeds and a match split by formatting are skipped.",
+        "Returns how many were replaced, how many were skipped, and the fresh listing.",
+      ].join(" "),
+    )
+    .arg("find", String)
+    .arg("replaceWith", String)
+    .exec(async (find, replaceWith) => {
+      const { proposal, count } = replaceProposalOf(find, replaceWith);
+      if (editor.dispatchCommand(PROPOSE_AGENT_EDIT_COMMAND, proposal)) return proposal.reply ?? proposedReply;
+      const refusal = await proposal.apply();
+      if (refusal) return refusal;
+      const left = replaceWith.includes(find) ? 0 : editor.getEditorState().read(() => $richTextCount(find));
+      return [`Replaced ${count}, skipped ${left}.`, richBlockListing(content())].join("\n");
     });
   return null;
 };
