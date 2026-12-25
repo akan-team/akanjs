@@ -1589,29 +1589,29 @@ export declare class PostgresDialect implements SqlDialect {
     docColumnType(): string;
     docColumn(): string;
     docValuePlaceholder(): string;
-    extract(path: string, kind?: PathKind): string;
-    sumOf(path: string): string;
-    numberOf(path: string): string;
-    projectExpr(path: string): string;
+    extract(path: ModelPathRef, kind?: PathKind): string;
+    sumOf(path: ModelPathRef): string;
+    numberOf(path: ModelPathRef): string;
+    projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): any;
-    eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-    between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-    inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    exists(path: string): SqlFrag;
-    missing(path: string): SqlFrag;
-    empty(path: string, kind?: PathKind): SqlFrag;
-    arrayHas(path: string, value: unknown): SqlFrag;
-    arrayHasAny(path: string, values: unknown[]): SqlFrag | null;
-    contains(path: string, value: unknown): SqlFrag;
+    eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+    between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+    inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    exists(path: ModelPathRef): SqlFrag;
+    missing(path: ModelPathRef): SqlFrag;
+    empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex({ name, table, unique, columns, concurrently, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
-    openParents(parents: string[]): string;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -2004,31 +2004,31 @@ export interface SqlDialect {
     docColumnType(): string;
     docColumn(): string;
     docValuePlaceholder(): string;
-    extract(path: string, kind?: PathKind): string;
-    sumOf(path: string): string;
-    numberOf?(path: string): string;
-    projectExpr(path: string): string;
+    extract(path: ModelPathRef, kind?: PathKind): string;
+    sumOf(path: ModelPathRef): string;
+    numberOf?(path: ModelPathRef): string;
+    projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): unknown;
     packExpr?(paths: readonly string[]): string;
-    eq(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    ne(path: string, value: unknown, kind?: PathKind): SqlFrag;
-    compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
-    between(path: string, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
-    inList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    notInList(path: string, values: unknown[], kind?: PathKind): SqlFrag;
-    exists(path: string): SqlFrag;
-    missing(path: string): SqlFrag;
-    empty(path: string, kind?: PathKind): SqlFrag;
-    arrayHas(path: string, value: unknown): SqlFrag;
-    arrayHasAny?(path: string, values: unknown[]): SqlFrag | null;
-    contains(path: string, value: unknown): SqlFrag;
+    eq(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    ne(path: ModelPathRef, value: unknown, kind?: PathKind): SqlFrag;
+    compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind?: PathKind): SqlFrag;
+    between(path: ModelPathRef, from: unknown, to: unknown, kind?: PathKind): SqlFrag;
+    inList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    notInList(path: ModelPathRef, values: unknown[], kind?: PathKind): SqlFrag;
+    exists(path: ModelPathRef): SqlFrag;
+    missing(path: ModelPathRef): SqlFrag;
+    empty(path: ModelPathRef, kind?: PathKind): SqlFrag;
+    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+    arrayHasAny?(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex(props: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition?(props: CreateIndexProps): string;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
-    openParents?(parents: string[]): string;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    openParents?(parents: ModelPathRef[]): string;
     upsertRow(table: string, conflict: string): string;
     mergeDocument(set: [
         field: string,
@@ -2167,31 +2167,31 @@ export declare class SqliteDialect implements SqlDialect {
     docColumnType(): string;
     docColumn(): string;
     docValuePlaceholder(): string;
-    extract(path: string): string;
-    sumOf(path: string): string;
-    numberOf(path: string): string;
-    projectExpr(path: string): string;
+    extract(path: ModelPathRef): string;
+    sumOf(path: ModelPathRef): string;
+    numberOf(path: ModelPathRef): string;
+    projectExpr(path: ModelPathRef): string;
     decodeProjected(value: unknown): any;
     packExpr(paths: readonly string[]): string;
-    eq(path: string, value: unknown): SqlFrag;
-    ne(path: string, value: unknown): SqlFrag;
-    compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag;
-    between(path: string, from: unknown, to: unknown): SqlFrag;
-    inList(path: string, values: unknown[]): SqlFrag;
-    notInList(path: string, values: unknown[]): SqlFrag;
-    exists(path: string): SqlFrag;
-    missing(path: string): SqlFrag;
-    empty(path: string): SqlFrag;
-    arrayHas(path: string, value: unknown): SqlFrag;
-    arrayHasAny(path: string, values: unknown[]): SqlFrag | null;
-    contains(path: string, value: unknown): SqlFrag;
+    eq(path: ModelPathRef, value: unknown): SqlFrag;
+    ne(path: ModelPathRef, value: unknown): SqlFrag;
+    compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown): SqlFrag;
+    between(path: ModelPathRef, from: unknown, to: unknown): SqlFrag;
+    inList(path: ModelPathRef, values: unknown[]): SqlFrag;
+    notInList(path: ModelPathRef, values: unknown[]): SqlFrag;
+    exists(path: ModelPathRef): SqlFrag;
+    missing(path: ModelPathRef): SqlFrag;
+    empty(path: ModelPathRef): SqlFrag;
+    arrayHas(path: ModelPathRef, value: unknown): SqlFrag;
+    arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null;
+    contains(path: ModelPathRef, value: unknown): SqlFrag;
     orderTerm(expr: string, direction: -1 | 1): string;
     indexName(name: string): string;
     createIndex({ name, table, unique, columns, where }: CreateIndexProps): string;
     indexesOf(table: string): SqlFrag;
     indexDefinition(props: CreateIndexProps): string;
-    applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag;
-    openParents(parents: string[]): string;
+    applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag;
+    openParents(parents: ModelPathRef[]): string;
     mergeDocument(set: [
         field: string,
         json: string
@@ -2852,6 +2852,10 @@ declare const EndpointCacheControl_base: import("..").AdaptorCls<{}, {
 
 type Env = Record<string, string | undefined>;
 
+interface FiledCondition extends EqualityConjunct {
+    at: ModelPathRef;
+}
+
 type FindIdOptions = DocumentScopeOptions & {
     sort?: SortOption;
     skip?: null | number;
@@ -2920,7 +2924,7 @@ interface LiveRoom {
     payload: "id" | "light";
     subscribers: number;
     joinedAt: number;
-    filed: EqualityConjunct | null;
+    filed: FiledCondition | null;
 }
 
 interface MigrationLedgerTable<Column extends string = string> {
@@ -2936,6 +2940,8 @@ type MixedLibServiceMethods<MixedLibSrv, Doc, DocObjectOfDoc> = {
 };
 
 type MixedLibServiceReturn<Value, Doc, DocObjectOfDoc> = Value extends (infer SingleValue)[] ? SingleValue extends DocumentLike ? DocObjectOfDoc extends GetDocObject<SingleValue> ? Doc[] : Value : Value : Value extends DocumentLike ? DocObjectOfDoc extends GetDocObject<Value> ? Doc : Value : Value;
+
+type ModelPathRef = readonly (number | string)[] | string;
 
 type ModelTriggers = [
     name: string,
@@ -3125,6 +3131,7 @@ declare class QueryCompiler {
     isArrayPath(path: string): boolean;
     listsValues(path: string): boolean;
     projectExpr(path: string): string;
+    placeOf(path: string): ModelPathRef;
 }
 
 interface QueueLike extends BullEmitter {
@@ -3329,9 +3336,10 @@ declare class UpdateCompiler {
         setOnInsert: Record<string, unknown>;
     };
     placeOf(path: string, act?: string): {
-        parents: string[];
+        parents: ModelPathRef[];
         isList: boolean;
     };
+    pathOf(path: string): ModelPathRef;
 }
 
 declare const WebSocketRedisAdaptor_base: import("..").AdaptorCls<{}, {

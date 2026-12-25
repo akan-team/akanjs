@@ -549,8 +549,8 @@ export default page()
       {
         name: <span className="font-sans">{l.trans({ en: "nested path", ko: "중첩 경로" })}</span>,
         desc: l.trans({
-          en: "A dotted key writes inside an object field.",
-          ko: "점으로 이은 key는 객체 field 안쪽에 씁니다.",
+          en: "A dotted key writes inside an object field. Any key works in a path to a `Map` of single values, dots included. In a `Map` of objects, change a key that has a dot through the document and `save()`.",
+          ko: "점으로 이은 key는 객체 field 안쪽에 씁니다. 단일 값을 담는 `Map`의 경로에는 점이 든 key까지 어떤 key든 쓸 수 있습니다. 객체를 담는 `Map`에서 점이 든 key는 문서에서 바꾸고 `save()`합니다.",
         }),
         example: sqlOf(`({ set }) => ({ "profile.city": set("Seoul") })`, `json_set(_doc, '$.profile.city', json(?))`),
       },
