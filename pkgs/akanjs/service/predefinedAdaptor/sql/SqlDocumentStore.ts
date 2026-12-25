@@ -14,6 +14,7 @@ import {
   type LatestPerOptions,
   NoDocumentError,
 } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
 import { DeclaredIndexes } from "./DeclaredIndexes";
@@ -457,8 +458,11 @@ export class SqlDocumentStore {
     return this.#hydrator.hydrate(data, originalData, { track });
   }
 
+  //? Without its stand-ins, so whoever deserializes the text can tell what the row lacks too.
   serialize(doc: DocumentRecord) {
-    return JSON.stringify(this.#codec.toRow(doc));
+    const unset = UnsetFields.of(doc);
+    const stored = unset.length ? { ...doc, ...Object.fromEntries(unset.map((field) => [field, undefined])) } : doc;
+    return JSON.stringify(this.#codec.toRow(stored));
   }
 
   deserialize(text: string) {

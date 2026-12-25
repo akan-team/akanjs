@@ -1,4 +1,5 @@
 import type { FieldObject } from "akanjs/constant";
+import { UnsetFields } from "../common/unsetFields";
 import {
   baseDocumentColumns,
   type DocumentQuery,
@@ -98,8 +99,10 @@ export class DocumentQueryEvaluator {
     );
   }
 
-  /** Splits a saved document into the row shape above, mirroring `DocumentRowCodec.toRow`. */
-  static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView {
+  /** Splits a saved document into the row shape above, mirroring `DocumentRowCodec.toRow`, without its stand-ins. */
+  static rowViewOf(document: Record<string, unknown>): DocumentRowView {
+    const { id, createdAt, updatedAt, removedAt, ...payload } = document;
+    for (const field of UnsetFields.of(document)) payload[field] = null;
     return {
       id: id ?? null,
       createdAt: createdAt === undefined ? null : Number(encodeDocumentValue(createdAt)),

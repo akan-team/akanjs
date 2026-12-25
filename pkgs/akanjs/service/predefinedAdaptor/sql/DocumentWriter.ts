@@ -8,6 +8,7 @@ import {
   isDocumentId,
   NoDocumentError,
 } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { QueryScope } from "./QueryScope";
@@ -203,7 +204,8 @@ export class DocumentWriter {
   async update(id: string, patch: DocumentRecord, options: WriteHookOptions = {}) {
     const current = await this.#pickByIdForWrite(id);
     if (options.expected) this.#assertUnchanged(id, options.expected, DocumentWriter.#storedRowOf(current));
-    return await this.#writeUpdatedDocument(id, { ...current, ...patch, id }, current, options);
+    const unset = UnsetFields.of(current).filter((field) => !Object.hasOwn(patch, field));
+    return await this.#writeUpdatedDocument(id, { ...current, ...patch, id }, current, unset, options);
   }
 
   async #findForWrite(query?: DocumentQuery, options: FindManyOptions = {}) {
@@ -233,6 +235,7 @@ export class DocumentWriter {
     id: string,
     data: DocumentRecord,
     originalData: DocumentRecord,
+    unset: string[],
     { runSaveHooks = true, crudType = "update", touch = true, expected }: WriteHookOptions = {},
   ) {
     const updatedAt = touch ? dayjs() : originalData.updatedAt;
@@ -240,12 +243,14 @@ export class DocumentWriter {
     this.#assertImmutableUnchanged(prepared, originalData, data);
     const doc = this.#store.hydrate(prepared, originalData);
     const refused = DocumentWriter.#refusedDefaults(data, prepared);
-    for (const field of refused) doc[field] = originalData[field];
+    DocumentWriter.#holdUnset(doc, originalData, new Set([...unset, ...refused]));
     // `update()` re-read the row rather than trusting the caller's document, so this is the stored pre-state.
     const previous = originalData;
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "pre", previous);
     await this.#runHooks(crudType, crudType, doc, "pre", previous);
-    const left = new Set(refused.filter((field) => doc[field] === originalData[field]));
+    //? Stored, a stand-in would pass for a value: a migration that fills the field in where it is empty skips the row,
+    //? and one that moves the field moves that instead. One its own field refuses would refuse the next save as well.
+    const left = new Set([...UnsetFields.of(doc), ...refused.filter((field) => doc[field] === originalData[field])]);
     const row = this.#rowOf(doc, originalData);
     const read = (originalData as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     const stored = await this.#writeChanges(
@@ -256,11 +261,15 @@ export class DocumentWriter {
       touch,
       expected,
     );
-    this.#adoptConcurrent(doc, row, { ...stored, id });
+    this.#adoptConcurrent(doc, row, { ...stored, id }, left);
     await this.#written(doc, previous);
     await this.#runHooks(crudType, crudType, doc, "post", previous);
     if (runSaveHooks) await this.#runHooks("save", crudType, doc, "post", previous);
     return this.#rows.withStoredRow(doc, stored);
+  }
+
+  static #holdUnset(doc: DocumentRecord, read: DocumentRecord, fields: ReadonlySet<string>) {
+    UnsetFields.hold(doc, fields.size ? Object.fromEntries([...fields].map((key) => [key, read[key]])) : undefined);
   }
 
   /** The fields read as a default they do not take themselves, such as `""` for an enum, which `prepared` holds as null. */
@@ -271,7 +280,7 @@ export class DocumentWriter {
   /**
    * Merges only the fields that changed into the stored `_doc`, so a concurrent write to another field survives. A key
    * the stored row lacks is written out, which is what `q.missing` tells rows from before a field existed apart by,
-   * except those in `left`: the row goes on without a value there.
+   * except the stand-in of a field in `left`: the row goes on without a value there.
    * Answers the row as it is then stored; one removed since the read is no longer there to write.
    */
   async #writeChanges(
@@ -296,7 +305,8 @@ export class DocumentWriter {
     const set: [string, string][] = [];
     const removed: string[] = [];
     for (const field of new Set([...before.keys(), ...after.keys()])) {
-      if (baseDocumentColumns.has(field) || left.has(field) || before.get(field) === after.get(field)) continue;
+      if (baseDocumentColumns.has(field) || before.get(field) === after.get(field)) continue;
+      if (left.has(field) && after.get(field) !== "null") continue;
       if (after.has(field)) set.push([field, JSON.stringify(payload[field])]);
       else removed.push(field);
     }
@@ -342,13 +352,18 @@ export class DocumentWriter {
   }
 
   // Another write that landed after the read is in the stored row alone, and hooks and live rooms are told of `doc`.
-  #adoptConcurrent(doc: DocumentRecord, written: StoredRow, stored: SqliteDocumentRow) {
+  #adoptConcurrent(doc: DocumentRecord, written: StoredRow, stored: SqliteDocumentRow, left: ReadonlySet<string>) {
     const [ours, kept] = [StoredRows.encodedFields(written), StoredRows.encodedFields(stored)];
-    const fields = [...new Set([...ours.keys(), ...kept.keys()])].filter((key) => ours.get(key) !== kept.get(key));
+    const unset = new Set([...left].filter((key) => (kept.get(key) ?? "null") === "null"));
+    const isAnothers = (key: string) => !unset.has(key) && (left.has(key) || ours.get(key) !== kept.get(key));
+    const fields = [...new Set([...ours.keys(), ...kept.keys()])].filter(isAnothers);
     if (Number(stored.updatedAt) !== Number(written.updatedAt)) fields.push("updatedAt");
-    if (!fields.length) return;
-    const fresh = this.#codec.fromRow(stored) as DocumentRecord;
-    for (const field of fields) doc[field] = fresh[field];
+    if (fields.length) {
+      const fresh = this.#codec.fromRow(stored) as DocumentRecord;
+      for (const field of fields) doc[field] = fresh[field];
+    }
+    //? Still noted as assigned, a field stored by now would be written again by the next save, over another's change.
+    DocumentWriter.#holdUnset(doc, doc, unset);
   }
 
   // The document path only, as mongoose exempts `bulkWrite`; checked before save hooks so the error names the

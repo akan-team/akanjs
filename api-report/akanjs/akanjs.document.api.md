@@ -234,7 +234,7 @@ export type DocumentQueryErrorCode = "invalidQuery" | "loaderBatchMismatch" | "u
 export declare class DocumentQueryEvaluator {
     constructor(fields?: FieldObject);
     static unevaluableReason(query: DocumentQuery | undefined): null | string;
-    static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView;
+    static rowViewOf(document: Record<string, unknown>): DocumentRowView;
     evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean;
     equalityConjuncts(query: DocumentQuery | undefined): EqualityConjunct[];
     static keyAt(path: ModelPathRef, row: DocumentRowView): null | string;
