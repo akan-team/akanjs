@@ -26,8 +26,6 @@ class MacPackageRun {
     if (process.platform !== "darwin" || !Bun.env.GITHUB_ACTIONS)
       throw new Error("this trusts certificates it makes and installs into /Applications: a hosted macOS runner only");
     const keys = await mkdtemp(path.join(tmpdir(), "mac-package-"));
-    //? Without it add-trusted-cert wants a person's password in a dialog, for root too.
-    await MacPackageRun.#sh("sudo", "security", "authorizationdb", "write", "com.apple.trust-settings.admin", "allow");
     const { config, configPath } = await loadConfig(MacPackageRun.#sample);
     //? A debug build, as `akan-native test` makes it: only a debug build takes the self-test's switch from the
     //? environment.
