@@ -9,7 +9,6 @@ import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
 import java.time.Instant
 import java.time.ZoneId
-import java.time.ZoneOffset
 
 /**
  * The calendar app's own form, which needs no permission. Android documents no result for it, so the call answers as
@@ -24,8 +23,8 @@ class CalendarPlugin(private val context: AkanNativePluginContext) : CalendarPlu
         val allDay = args.allDay ?: false
         val intent = Intent(Intent.ACTION_INSERT).setData(Events.CONTENT_URI)
             .putExtra(Events.TITLE, title)
-            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, if (allDay) utcDay(args.start) else args.start.toLong())
-            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, if (allDay) utcDay(args.end, 1) else args.end.toLong())
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, if (allDay) noon(args.start) else args.start.toLong())
+            .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, if (allDay) noon(args.end) + HOUR else args.end.toLong())
             .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, allDay)
         args.location?.let { intent.putExtra(Events.EVENT_LOCATION, it) }
         args.notes?.let { intent.putExtra(Events.DESCRIPTION, it) }
@@ -37,8 +36,16 @@ class CalendarPlugin(private val context: AkanNativePluginContext) : CalendarPlu
         }
     }
 
-    /** The calendar keeps whole days as midnights in UTC, the end as the day after the last one. */
-    private fun utcDay(ms: Double, later: Long = 0): Long =
-        Instant.ofEpochMilli(ms.toLong()).atZone(ZoneId.systemDefault()).toLocalDate().plusDays(later)
-            .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    /**
+     * Forms take the day from the moment in the device's time zone, and a day off an end at midnight. The provider's
+     * midnights in UTC came out a day early in Los Angeles and a day long in Seoul; noon is the same day in both.
+     */
+    private fun noon(ms: Double): Long {
+        val zone = ZoneId.systemDefault()
+        return Instant.ofEpochMilli(ms.toLong()).atZone(zone).toLocalDate().atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    private companion object {
+        const val HOUR = 3_600_000L
+    }
 }
