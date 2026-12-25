@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileEntry, writeZip } from "../src/lib/apk.ts";
@@ -13,6 +13,7 @@ import {
   type MavenArtifact,
   unpackLibrary,
 } from "../src/lib/maven.ts";
+import { pinFile, pinnedFile } from "../src/lib/pinned-files.ts";
 
 // akanjs readiness O8: the pinned closures and what a build does with them.
 
@@ -146,6 +147,18 @@ describe("fetching and unpacking", () => {
       artifact.sha256,
       twin.sha256,
     ]);
+  });
+
+  test("a file is kept only under its hash, by a name that is no path", async () => {
+    const cache = join(mkdtempSync(join(tmpdir(), "akan-cache-")), "maven");
+    const served = (async () => new Response("a library")) as unknown as typeof fetch;
+    const file = { label: "a library", url: "https://maven.example.com/x", fileName: "x.jar" };
+    for (const fileName of ["../../../x.jar", "a/x.jar", "a\\x.jar", "..", ""])
+      await expect(pinFile({ ...file, fileName }, cache, served)).rejects.toThrow("cannot be kept");
+    await expect(pinnedFile({ ...file, sha256: "../../..", earlier: "x" }, cache, served)).rejects.toThrow(
+      "cannot be kept",
+    );
+    expect(readdirSync(dirname(cache), { recursive: true })).toEqual([]);
   });
 
   test("a file that cannot be downloaded is named with its address", async () => {

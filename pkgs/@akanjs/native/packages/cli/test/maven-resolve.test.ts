@@ -68,6 +68,20 @@ describe("recorded repositories", () => {
   });
 });
 
+const NAMED =
+  "<dependency><groupId>org.example</groupId><artifactId>../../../x</artifactId><version>1.0</version></dependency>";
+
+/** What a repository is asked that has `pom` and `gradle` for the first name and something for every other. */
+const answered = async (roots: string[], pom: string, gradle = "") => {
+  const asked: string[] = [];
+  const fetcher = (async (url: string) => {
+    asked.push(url);
+    return new Response(url.endsWith(".module") ? gradle : asked.length === 1 ? pom : "<project></project>");
+  }) as unknown as typeof fetch;
+  const metadata = new MavenMetadata([{ url: REPOSITORY, groups: ["org.example"] }], fetcher);
+  return { refused: await resolveMaven(roots, metadata, { kotlin }).then(() => "", String), asked };
+};
+
 describe("a made-up repository", () => {
   const resolve = async (libraries: Parameters<typeof madeUpMaven>[0], roots: string[], floor: string[] = []) => {
     const metadata = new MavenMetadata([{ url: REPOSITORY, groups: ["org.example"] }], madeUpMaven(libraries).fetcher);
@@ -119,6 +133,32 @@ describe("a made-up repository", () => {
     ]);
     expect(refused).toContain("org.example:gone:3.0, which org.example:a:1.0 asks for");
     expect(refused).toContain(REPOSITORY);
+  });
+
+  test.each([
+    ["dependency", `<dependencies>${NAMED}</dependencies>`],
+    ["parent", `<parent>${NAMED.replace(/<\/?dependency>/g, "")}</parent>`],
+    [
+      "platform",
+      `<dependencyManagement><dependencies>${NAMED.replace("</dep", "<scope>import</scope></dep")}</dependencies></dependencyManagement>`,
+    ],
+  ])("a %s has a name and a version before it is asked for", async (_, named) => {
+    const { asked, refused } = await answered(["org.example:a:1.0"], `<project>${named}</project>`);
+    expect(refused).toContain('"org.example:../../../x:1.0"');
+    expect(refused).toContain("org.example:a:1.0");
+    expect(asked).toHaveLength(1);
+  });
+
+  test.each(["dependencies", "available-at"])("nor does a Gradle file's %s name a file otherwise", async (part) => {
+    const at = { group: "org.example", module: "b", version: "1/../../../../x" };
+    const variant = {
+      attributes: { "org.gradle.usage": "java-runtime" },
+      ...(part === "available-at" ? { [part]: at } : { [part]: [{ ...at, version: { requires: at.version } }] }),
+    };
+    const pom = "<project><!-- published-with-gradle-metadata --></project>";
+    const { asked, refused } = await answered(["org.example:a:1.0"], pom, JSON.stringify({ variants: [variant] }));
+    expect(refused).toContain('"org.example:b:1/../../../../x", which org.example:a:1.0 asks for');
+    expect(asked).toHaveLength(2);
   });
 
   test("a repository that does not answer stops it: another one could hold something else", async () => {

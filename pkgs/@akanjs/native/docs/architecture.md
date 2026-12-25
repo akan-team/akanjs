@@ -1016,6 +1016,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 해석기(`lib/maven-metadata.ts`, `lib/maven-resolve.ts`)는 POM과 Gradle `.module`을 Gradle과 같은 규칙으로 읽는다. 위 잠금의 폐포 넷과 회사 SDK 셋을 녹화한 응답(`scripts/record-maven.ts`)으로 늘 검사한다. 버전 범위는 풀지 않고 멈춘다. 한 버전만 받는 요구가 더 높은 버전과 부딪히면 양쪽 이름을 대고 멈추며, 플러그인이 그 라이브러리를 직접 적으면 그 버전을 쓴다.
   - akanjs의 잠금이 바닥이다. 앱은 그보다 높일 수 있고 낮출 수 없다. Kotlin 표준 라이브러리는 akan-native의 것보다 새 버전이 필요하면 거절한다.
   - `groups`에 적은 그룹은 그 저장소에서만 찾는다. 같은 이름을 Central에 올려도 받지 않는다. https만 쓴다.
+  - POM이나 `.module`에 적힌 이름과 버전은 주소나 파일 이름이 되기 전에 좌표 규칙으로 검사한다. 규칙에 맞지 않으면 적은 쪽의 이름을 대고 멈춘다. 캐시에는 SHA-256 폴더 안에, 경로가 아닌 이름으로만 쓴다.
   - 이미 고정된 해시는 다시 고정하지 않는다. 서버가 같은 버전에 다른 파일이나 POM을 주면 멈춘다.
   - 빌드(`lib/native-lock.ts`)는 네트워크로 풀지 않는다. 루트 조합이 잠금에 없거나 akanjs의 잠금보다 낮으면 명령을 알리고 멈춘다.
 - 빌드(`lib/maven.ts`, `lib/manifestmerge.ts`, android.ts)

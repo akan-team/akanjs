@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { errorMessage } from "../../../core/src/errors.ts";
 import { atMost } from "./at-most.ts";
 import { CliError } from "./log.ts";
+import { COORDINATE } from "./maven-manifest.ts";
 import { parseVersion, type VersionAsk } from "./maven-version.ts";
 import type { License } from "./maven.ts";
 import { parseXml, type XmlElement } from "./xml.ts";
@@ -120,16 +121,16 @@ export class MavenMetadata {
     return (own.length ? own : this.#repositories.filter((r) => !r.groups)).map((r) => r.url);
   }
 
-  module(key: string, version: string): Promise<MavenModule | null> {
+  module(key: string, version: string, by?: string): Promise<MavenModule | null> {
     const coordinate = `${key}:${version}`;
-    const known = this.#modules.get(coordinate) ?? this.#readModule(key, version);
+    const known = this.#modules.get(coordinate) ?? this.#readModule(key, version, by);
     this.#modules.set(coordinate, known);
     return known;
   }
 
   /** The versions a platform (BOM) names. */
-  async platform(key: string, version: string): Promise<MavenEdge[] | null> {
-    const pom = await this.#pom(key, version);
+  async platform(key: string, version: string, by?: string): Promise<MavenEdge[] | null> {
+    const pom = await this.#pom(key, version, by);
     if (!pom) return null;
     const edges = [...(await this.#managed(pom))].map(([managed, { version: text }]) => ({
       key: managed,
@@ -139,8 +140,8 @@ export class MavenMetadata {
     return edges.filter((edge) => edge.version);
   }
 
-  async #readModule(key: string, version: string): Promise<MavenModule | null> {
-    const pom = await this.#pom(key, version);
+  async #readModule(key: string, version: string, by?: string): Promise<MavenModule | null> {
+    const pom = await this.#pom(key, version, by);
     if (!pom) return null;
     const about = {
       key,
@@ -193,7 +194,7 @@ export class MavenMetadata {
         else own.set(d.key, d);
       }
     for (const { key, version } of imports) {
-      const platform = version ? await this.#pom(key, version) : null;
+      const platform = version ? await this.#pom(key, version, pom.coordinate) : null;
       if (!platform) throw new CliError(`${pom.coordinate} imports ${key}:${version ?? "?"}, which was not found`);
       for (const [managed, d] of await this.#managed(platform)) if (!own.has(managed)) own.set(managed, d);
     }
@@ -238,8 +239,13 @@ export class MavenMetadata {
     };
   }
 
-  #pom(key: string, version: string): Promise<Pom | null> {
+  /** Everything a library names passes here before it is asked for: its name becomes an address and a file's name. */
+  #pom(key: string, version: string, by?: string): Promise<Pom | null> {
     const coordinate = `${key}:${version}`;
+    if (!COORDINATE.test(coordinate))
+      throw new CliError(
+        `${JSON.stringify(coordinate)}${by ? `, which ${by} asks for,` : ""} is not "group:artifact:version"`,
+      );
     const known = this.#poms.get(coordinate) ?? this.#readPom(key, version);
     this.#poms.set(coordinate, known);
     return known;
@@ -252,7 +258,10 @@ export class MavenMetadata {
     const root = readXml(coordinate, found.text);
     const above = child(root, "parent");
     const [group, artifact, parentVersion] = ["groupId", "artifactId", "version"].map((name) => textOf(above, name));
-    const parent = group && artifact && parentVersion ? await this.#pom(`${group}:${artifact}`, parentVersion) : null;
+    const parent =
+      group && artifact && parentVersion
+        ? await this.#pom(`${group}:${artifact}`, parentVersion, coordinate)
+        : null;
     if (above && !parent)
       throw new CliError(`${coordinate}: its parent POM ${group}:${artifact}:${parentVersion} was not found`);
     const gradle = found.text.includes("published-with-gradle-metadata");

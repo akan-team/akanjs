@@ -19,8 +19,12 @@ export interface PinnedFile extends RemoteFile {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-export const pinnedPath = (file: Pick<PinnedFile, "sha256" | "fileName">, cache: string) =>
-  join(cache, "files", file.sha256, file.fileName);
+/** Refuses what would lead out of the cache: hash and name may come from a repository's own description. */
+export function pinnedPath(file: Pick<PinnedFile, "label" | "sha256" | "fileName">, cache: string): string {
+  if (!/^[\da-f]{64}$/.test(file.sha256) || !/^(?!\.{0,2}$)[^/\\]+$/.test(file.fileName))
+    throw new CliError(`${file.label} cannot be kept as ${JSON.stringify(`${file.sha256}/${file.fileName}`)}`);
+  return join(cache, "files", file.sha256, file.fileName);
+}
 
 export async function pinnedFile(file: PinnedFile, cache: string, fetcher: typeof fetch = fetch): Promise<string> {
   const path = pinnedPath(file, cache);

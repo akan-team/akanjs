@@ -52,10 +52,10 @@ class Round {
     return wanted.length ? highest(wanted) : undefined;
   }
 
-  async #read({ edge }: Step): Promise<void> {
+  async #read({ by, edge }: Step): Promise<void> {
     const version = this.#versionOf(edge);
-    if (edge.platform && edge.version) await this.metadata.platform(edge.key, edge.version);
-    else if (version) await this.metadata.module(edge.key, version);
+    if (edge.platform && edge.version) await this.metadata.platform(edge.key, edge.version, by);
+    else if (version) await this.metadata.module(edge.key, version, by);
   }
 
   async #visit({ by, edge, without }: Step): Promise<Step[]> {
