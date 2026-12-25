@@ -19,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
+import { IOS_MIN } from "../lib/ios-min.ts";
 import {
   embedIosLibraries,
   type IosLibraries,
@@ -75,7 +76,6 @@ import {
 } from "./ios-widgets.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
-export const IOS_MIN = "18.4";
 const targetOf = (device: boolean) => `arm64-apple-ios${IOS_MIN}${device ? "" : "-simulator"}`;
 
 /** Info.plist keys only akan-native sets: the app's native.ios.infoPlist may not change them (O5-1). */

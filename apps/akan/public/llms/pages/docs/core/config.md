@@ -383,7 +383,7 @@ const config: AppConfig = {
 
 - permissions (camera | contacts | location | push | speech, default []): Native permission hints; each activates the matching plugin's native configuration.
 
-- plugins (string[], default []): Runtime plugins beyond the ones the permissions bring: a builtin id (iap), a folder, or the id of a lib's plugin with an outside library.
+- plugins (string[], default []): Plugins beyond the ones permissions bring: a builtin id (iap), a folder, or a lib's plugin that has an outside library.
 
 - values (Record<string, string>, default {}): Texts for the placeholders in your plugins and their libraries, such as a vendor's key.
 
@@ -470,6 +470,8 @@ const config: AppConfig = {
 - desktop.externalView.sendKey (boolean, default false): Lets a page type into an external view with sendKey.
 
 - targets (Record<string, AkanNativeSettings>, default { default: {} }): Several native apps from one Akan app; each takes the fields above, without targets.
+
+- audit (boolean, default true): Ask osv.dev about known vulnerabilities when outside libraries are locked. It is sent their names and versions.
 
 Firebase app registration and the stores must use the same appId.
 

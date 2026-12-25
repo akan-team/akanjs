@@ -8,7 +8,7 @@ import { atMost } from "./at-most.ts";
 import { exposedBy, featuresNeededBy } from "./library-exposes.ts";
 import { abiProblem } from "./library-files.ts";
 import { type IosLockReport, iosReport, lockIos, publicPackages } from "./lock-ios.ts";
-import { CliError } from "./log.ts";
+import { CliError, log, printable } from "./log.ts";
 import { mergeRepositories } from "./maven-manifest.ts";
 import { MavenMetadata, PUBLIC_REPOSITORIES } from "./maven-metadata.ts";
 import { type ResolvedLibrary, resolveMaven } from "./maven-resolve.ts";
@@ -32,6 +32,7 @@ import { hasSwift } from "./swift-packages.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { attr, parseXml } from "./xml.ts";
 
+/** @internal */
 export interface LockReport {
   path: string;
   /** "outdated" only when asked to check: the file does not say what the plugins need. */
@@ -54,8 +55,8 @@ export interface LockReport {
   raised: { library: string; from: string; to: string }[];
   licenses: { name: string; libraries: number }[];
   unlicensed: string[];
-  /** What osv.dev lists for the libraries from the public repositories; null when it was not asked or did not answer. */
-  vulnerabilities: KnownProblem[] | null;
+  /** What osv.dev lists for the public ones; null when it did not answer, none when it was not asked. */
+  vulnerabilities?: KnownProblem[] | null;
   /** null: no plugin brings anything for iOS. The counts above are Android's. */
   ios: IosLockReport | null;
 }
@@ -64,7 +65,11 @@ export interface LockOptions {
   appDir: string;
   /** The plugins of each target of the app. */
   targets: ResolvedPlugin[][];
+  /** Of each iOS build, where it ships others. */
+  iosTargets?: ResolvedPlugin[][];
   check?: boolean;
+  /** Ask osv.dev, which is sent names and versions. Never with `check`. */
+  audit?: boolean;
   framework?: MavenLock;
   cache?: string;
   iosCache?: string;
@@ -158,11 +163,11 @@ function readAar(coordinate: string, archive: Uint8Array): AarNeeds {
   const abis = [...new Set(entries.flatMap((e) => /^jni\/([^/]+)\/[^/]+\.so$/.exec(e.name)?.[1] ?? []))].sort();
   const lacking = abiProblem(coordinate, abis);
   if (lacking) throw new CliError(lacking);
-  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)];
+  const [exposes, features] = [exposedBy(manifest), featuresNeededBy(manifest)].map((names) => names.map(printable));
   return {
-    ...(permissions.length ? { permissions: [...new Set(permissions)].sort() } : {}),
-    ...(exposes.length ? { exposes } : {}),
-    ...(features.length ? { features } : {}),
+    ...(permissions.length ? { permissions: [...new Set(permissions.map(printable))].sort() } : {}),
+    ...(exposes?.length ? { exposes } : {}),
+    ...(features?.length ? { features } : {}),
     ...(abis.length ? { abis } : {}),
   };
 }
@@ -248,10 +253,31 @@ function reportOf(
   };
 }
 
+async function auditOf(
+  android: NativeLock["android"],
+  ios: NativeLock["ios"],
+  fetcher: typeof fetch,
+): Promise<Pick<LockReport, "vulnerabilities">> {
+  //? A name from a company's own repository may be private, so only what the public ones serve is asked about.
+  const maven = Object.entries(android?.artifacts ?? {}).flatMap(([library, artifact]) =>
+    isPublic(artifact)
+      ? { library, ecosystem: "Maven" as const, name: keyOf(library), version: versionOf(library) }
+      : [],
+  );
+  const asked = [...maven, ...(await publicPackages(ios, fetcher))];
+  if (!asked.length) return {};
+  log.info(
+    `asking osv.dev about known vulnerabilities of ${asked.length} libraries, by name and version (--no-audit or native.audit: false leaves it out)`,
+  );
+  return { vulnerabilities: await knownProblems(asked, fetcher) };
+}
+
 export async function lockNativeLibraries({
   appDir,
   targets,
+  iosTargets = targets,
   check = false,
+  audit = true,
   framework = loadMavenLock(),
   cache = mavenCache(),
   iosCache: iosFiles = iosCache(),
@@ -270,23 +296,14 @@ export async function lockNativeLibraries({
     fetcher,
   );
   const android = await resolveTargets(targets, framework, pins, fetcher);
-  const options = { targets, before: before?.ios, cache: iosFiles, fetcher, acceptSigner, canLockIos };
+  const options = { targets: iosTargets, before: before?.ios, cache: iosFiles, fetcher, acceptSigner, canLockIos };
   const { lock: ios, open } = await lockIos(options);
   const lock: NativeLock | null =
     android || ios ? { format: "akan-native-lock/1", ...(android ? { android } : {}), ...(ios ? { ios } : {}) } : null;
-  //? A name from a company's own repository may be private, so only what the public ones serve is asked about.
-  const maven = Object.entries(android?.artifacts ?? {}).flatMap(([library, artifact]) =>
-    isPublic(artifact)
-      ? { library, ecosystem: "Maven" as const, name: keyOf(library), version: versionOf(library) }
-      : [],
-  );
-  const vulnerabilities = check
-    ? null
-    : await knownProblems([...maven, ...(await publicPackages(ios, fetcher))], fetcher);
   const report = {
     path,
     ...reportOf(android, before?.android, framework),
-    vulnerabilities,
+    ...(audit && !check ? await auditOf(android, ios, fetcher) : {}),
     ios: iosReport(ios, before?.ios, open),
   };
   if (JSON.stringify(lock) === JSON.stringify(before))

@@ -1,4 +1,6 @@
+import type { PluginLibraries, SwiftNeeds } from "akanjs/native/api";
 import { CliError } from "../util/cliError";
+import type { LibraryPlatform } from "./nativePluginFolders";
 
 export interface NativeLibraryOptions {
   /** `group:artifact:version` on Maven, `https://…/repository@version` for a Swift package, or an XCFramework's ZIP. */
@@ -12,16 +14,10 @@ export interface NativeLibraryOptions {
 }
 
 /** The part of `native-plugin.json` that names a platform's sources and libraries. */
-export interface PlatformEntry {
-  maven?: string[];
-  mavenRepositories?: { url: string; groups: string[] }[];
-  swiftPackages?: { url: string; version: string; products: string[] }[];
-  xcframeworks?: { url: string; sha256: string }[];
-  [key: string]: unknown;
-}
+export type PlatformEntry = PluginLibraries & SwiftNeeds & { [key: string]: unknown };
 
 export interface NativeLibraryNeed {
-  platform: "android" | "ios";
+  platform: LibraryPlatform;
   /** What a plugin made for it is called. */
   plugin: string;
   /** The entry with the library in it, in place of another version. `sha256` is asked for a ZIP only. */

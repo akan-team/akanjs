@@ -1,3 +1,4 @@
+import { printable } from "./log.ts";
 import { compareVersions } from "./maven-version.ts";
 
 /** As osv.dev names it; `library` is how the lock does. */
@@ -11,6 +12,7 @@ export interface PublicLibrary {
 export interface KnownProblem {
   library: string;
   id: string;
+  /** Empty when osv.dev gave the id and not its text. */
   summary: string;
   /** The first version after the locked one that is said to be free of it. */
   fixedIn?: string;
@@ -44,16 +46,23 @@ export async function knownProblems(libraries: PublicLibrary[], fetcher: typeof 
     const found = libraries.flatMap((library, i) => (results[i]?.vulns ?? []).map(({ id }) => ({ id, library })));
     const ids = [...new Set(found.map(({ id }) => id))];
     const advisories = new Map(
-      await Promise.all(ids.map(async (id) => [id, await ask<Advisory>(`vulns/${encodeURIComponent(id)}`)] as const)),
+      await Promise.all(
+        ids.map(async (id) => [id, await ask<Advisory>(`vulns/${encodeURIComponent(id)}`).catch(() => null)] as const),
+      ),
     );
     return found.flatMap(({ id, library }) => {
       const advisory = advisories.get(id);
-      if (!advisory || advisory.withdrawn) return [];
-      const fixedIn = firstFix(advisory, library);
-      return { library: library.library, id, summary: advisory.summary ?? "", ...(fixedIn ? { fixedIn } : {}) };
+      if (advisory?.withdrawn) return [];
+      const fixedIn = advisory && firstFix(advisory, library);
+      return {
+        library: library.library,
+        id: printable(id),
+        summary: printable(advisory?.summary ?? ""),
+        ...(fixedIn ? { fixedIn: printable(fixedIn) } : {}),
+      };
     });
   } catch {
-    //? A list that cannot be read must not keep an app from locking its libraries; the command says it was not asked.
+    //? A list that cannot be read must not keep an app from locking its libraries; the command says there was no answer.
     return null;
   }
 }

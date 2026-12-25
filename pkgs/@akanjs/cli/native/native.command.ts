@@ -187,6 +187,11 @@ const releaseTargets = ({ public: target }: NativeBuilderContext) => ({
     }),
 });
 
+const auditOption = {
+  desc: "ask osv.dev about known vulnerabilities, which sends it the libraries' names and versions; also native.audit",
+  default: true,
+} as const;
+
 const lockTargets = ({ public: target }: NativeBuilderContext) => ({
   addNativeLibrary: target({
     desc: "Give a native plugin of an app or library an outside Android or iOS library, and lock it",
@@ -204,11 +209,13 @@ const lockTargets = ({ public: target }: NativeBuilderContext) => ({
       nullable: true,
     })
     .option("product", String, { flag: "P", desc: "what the plugin links of a Swift package", nullable: true })
-    .exec(async function (library, sys, plugin, repository, product) {
+    .option("audit", Boolean, auditOption)
+    .exec(async function (library, sys, plugin, repository, product, audit) {
       await this.nativeScript.addNativeLibrary(sys, library, {
         ...(plugin ? { plugin } : {}),
         ...(repository ? { repository } : {}),
         ...(product ? { product } : {}),
+        audit,
       });
     }),
   lockNative: target({
@@ -216,12 +223,14 @@ const lockTargets = ({ public: target }: NativeBuilderContext) => ({
   })
     .with(App)
     .option("check", Boolean, { desc: "only say whether the lock is right, and exit with 3 when not", default: false })
+    .option("audit", Boolean, auditOption)
     .option("acceptSigner", Boolean, {
+      flag: "S",
       desc: "take an iOS framework that another company signed than the locked one",
       default: false,
     })
-    .exec(async function (app, check, acceptSigner) {
-      await this.nativeScript.lockNative(app, { check, acceptSigner });
+    .exec(async function (app, check, audit, acceptSigner) {
+      await this.nativeScript.lockNative(app, { check, audit, acceptSigner });
     }),
 });
 

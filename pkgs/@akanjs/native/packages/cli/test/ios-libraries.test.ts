@@ -372,7 +372,7 @@ describe("iOS libraries in a build", () => {
     };
     expect((await both(BESIDE)).names).toEqual(["Linked", "Beside"]);
     const stopped = "two of the app's iOS libraries bring a framework named";
-    expect(String(await both({ ...LINKED, name: "linked" }).catch(String))).toContain(stopped);
+    expect(String(await both({ name: "linked", device: { linked: "!<arch>" } }).catch(String))).toContain(stopped);
     expect(String(await both({ ...LINKED, name: "Other", library: "Linked" }).catch(String))).toContain(stopped);
   });
 

@@ -239,7 +239,7 @@ native: {
 
 Your Own Plugins
 
-A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside library, only an app that names it in `native.plugins`.
+A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside library, an Android app only when `native.plugins` names it.
 
 **apps/myapp/native/kiosk**
 
@@ -259,20 +259,20 @@ A login or a scanner from another company is a Maven library that a plugin of yo
 **Code**
 
 ```bash
-akan add-native-library com.google.android.gms:play-services-mlkit-document-scanner:16.0.0 myapp --plugin scanner
+akan add-native-library com.google.mlkit:barcode-scanning:17.3.0 myapp --plugin barcodes
 ```
 
-**apps/myapp/native/scanner/native-plugin.json**
+**apps/myapp/native/barcodes/native-plugin.json**
 
 ```ts
 {
-  "id": "scanner",
+  "id": "barcodes",
   "apiVersion": 1,
   "methods": ["scan"],
   "android": {
     "sources": ["android/*.kt"],
-    "class": "com.myapp.scanner.ScannerPlugin",
-    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"]
+    "class": "com.myapp.barcodes.BarcodesPlugin",
+    "maven": ["com.google.mlkit:barcode-scanning:17.3.0"]
   }
 }
 ```

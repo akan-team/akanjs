@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { exec, execOrThrow } from "./exec.ts";
-import { CliError } from "./log.ts";
+import { CliError, printable } from "./log.ts";
 
 const CODESIGN = "/usr/bin/codesign";
 
@@ -33,7 +33,7 @@ export async function signersOf(
 export async function signerOf(path: string, label: string, scratch: string): Promise<string | undefined> {
   const { code, stderr } = await exec([CODESIGN, "-d", "-vv", path], { echo: false });
   if (code !== 0 && /not signed at all/.test(stderr)) return undefined;
-  const authority = /^Authority=(.+)$/m.exec(stderr)?.[1];
+  const authority = printable(/^Authority=(.+)$/m.exec(stderr)?.[1] ?? "");
   if (code !== 0 || !authority) throw new CliError(`${label}: its signature could not be read: ${stderr.trim()}`);
   const verified = await exec([CODESIGN, "--verify", "--strict", path], { echo: false });
   if (verified.code !== 0)

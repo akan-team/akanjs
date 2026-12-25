@@ -223,7 +223,7 @@ final class ClipboardPlugin: AkanNativePlugin {
 - 화면 표시는 `context.present(controller) { 못 띄웠을 때 }`, WebView는 `context.webView`, 이벤트는 `context.emit(event, data)`.
 - 화면 전체를 덮는 컨트롤러(카메라, 스캐너)는 `.overFullScreen`으로 띄운다. `.fullScreen`은 WebView를 창에서 떼어 iOS가 페이지 프로세스를 멈추고(jetsam 유휴 대역), 카메라가 메모리를 쓰면 종료시켜 페이지가 다시 로드되고 호출 결과를 잃는다. `context.present`가 `.fullScreen`을 바꿔 주지만 `presentationController`를 먼저 읽었다면 스타일이 이미 굳으므로, 읽기 전에 정한다.
 - 파일: `context.temporaryFile("jpg")`(세션 임시 폴더), `context.registerFile(url, mime)` → FileRef, `context.file("/__akan_native/file/<id>")` → 등록된 파일.
-- 딥링크: `AkanNativeLinks.shared`(App 범위, plugins.md C11). `launchURL`은 프로세스 동안 바뀌지 않는다. `listen { url in … return true }`의 리스너는 전달했으면 true, 사라졌으면 false를 돌려준다(false면 셸이 다음 리스너까지 보관).
+- 딥링크: `AkanNativeLinks.shared`(App 범위, plugins.md C11). `launchURL`(Android `launchUrl`)은 플러그인들에게 링크를 물은 뒤 정해지고 그 뒤로 바뀌지 않으므로, `init`이 아니라 호출 안에서 읽는다. `listen { url in … return true }`의 리스너는 전달했으면 true, 사라졌으면 false를 돌려준다(false면 셸이 다음 리스너까지 보관).
 - 라이브러리의 링크 응답(GIDSignIn의 `handle`, Kakao의 `handleOpenUrl`): `func claimsLink(_ url: URL) -> Bool`에서 넘기고, 자기 것이면 true를 돌려준다. 그 링크는 `app.urlOpen`과 `getLaunchUrl`에 가지 않는다. 앱의 모든 링크가 오므로 자기 것만 받는다. 앱을 새로 띄운 링크도 묻는데, 그때는 기다리는 호출이 없다.
 - 프로세스 시작: `static func launched()`. `didFinishLaunching`이 끝나기 전에, 화면 없이 뒤에서 시작된 때에도 불린다.
 - 알림 delegate: 셸의 `AkanNativeNotifications.shared.register(id, Handler(claims:willPresent:didReceive:))`(C5). `UNUserNotificationCenter.delegate`를 직접 바꾸지 않는다. 페이지가 듣지 않을 때 `didReceive`가 false를 돌려주면 셸이 보관하고, 들을 때 `replay(id)`로 다시 받는다.

@@ -3,10 +3,10 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { IOS_MIN } from "../platforms/ios.ts";
 import { atMost } from "./at-most.ts";
 import { exec, execOrThrow } from "./exec.ts";
 import type { LockedPackage } from "./ios-lock.ts";
+import { IOS_MIN } from "./ios-min.ts";
 import { licenseIn } from "./license-file.ts";
 import { CliError } from "./log.ts";
 import {

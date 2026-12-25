@@ -371,6 +371,7 @@ export interface LiveDevSession {
     stop(): Promise<void>;
 }
 
+/** @internal */
 export interface LockReport {
     path: string;
     state: "current" | "outdated" | "removed" | "unneeded" | "written";
@@ -405,8 +406,7 @@ export interface LockReport {
         libraries: number;
     }[];
     unlicensed: string[];
-    vulnerabilities: KnownProblem[] | null;
-    ios: IosLockReport | null;
+    vulnerabilities?: KnownProblem[] | null;
 }
 
 export interface LogEvent {
@@ -463,6 +463,15 @@ export interface NativeApi {
     acl: ResolvedAcl | null;
     permissions: string[];
     deepLinks: string[];
+}
+
+/** @internal */
+export interface PluginLibraries {
+    maven?: string[];
+    mavenRepositories?: {
+        url: string;
+        groups?: string[];
+    }[];
 }
 
 export interface PublishCheckOptions extends Pick<TaskOptions, "appDir" | "config"> {
@@ -668,8 +677,6 @@ export interface WindowsSigning {
 
 export declare function androidSigningFromEnv(env?: Record<string, string | undefined>): AndroidSigning | undefined;
 
-export declare function binaryHash(url: string): Promise<string>;
-
 export declare function build(options: TaskOptions & BuildTargets & {
     profile?: BuildProfile;
 }): Promise<BuildResult>;
@@ -711,12 +718,14 @@ export declare function iosSigningFromEnv(env?: Record<string, string | undefine
 
 export declare const keyIdOf: (publicKey: string) => string;
 
+/** @internal */
 export declare function lockLibraries(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
     check?: boolean;
-    acceptSigner?: boolean;
+    audit?: boolean;
 }): Promise<LockReport>;
 
+/** @internal */
 export declare function lockProblem(options: Pick<TaskOptions, "appDir" | "log" | "resolveFrom"> & {
     configs: AkanNativeConfig[];
 }): Promise<null | string>;
@@ -725,12 +734,23 @@ export declare function macosDistributionFromEnv(env?: Record<string, string | u
 
 export declare function manifestBytes(manifest: UpdateManifest): Uint8Array;
 
+export declare function mavenProblems(entry: {
+    maven?: unknown;
+    mavenRepositories?: unknown;
+}): string[];
+
 export declare function openEnvelope(text: string, publicKeys: readonly string[], revoked?: readonly string[]): {
     manifest: Uint8Array;
     keyId: string;
 };
 
-export declare function outsideLibraries(dir: string): string[];
+/** @internal */
+export declare function outsideLibraries(options: {
+    appDir: string;
+    plugins: string[];
+    shipped: PluginLibraries[];
+    unnamed: PluginLibraries[];
+}): string[][];
 
 export declare function packAppUpdate(options: TaskOptions & {
     platform: DesktopOs;
@@ -867,19 +887,6 @@ interface DistributionRequest {
     notarize?: boolean;
 }
 
-interface IosLockReport {
-    packages: {
-        url: string;
-        version: string;
-    }[];
-    binaries: ({
-        url: string;
-    } & Pick<LockedBinary, "frameworks" | "size">)[];
-    added: string[];
-    removed: string[];
-    open: string[];
-}
-
 interface KnownProblem {
     library: string;
     id: string;
@@ -893,29 +900,10 @@ interface LaunchOptions {
     onLine?: (line: string) => void;
 }
 
-interface License {
-    name: string;
-    url?: string;
-}
-
 declare class LiveReload {
     response(): Response;
     reload(): void;
     static readonly CLIENT = ";(function(){try{var s=new EventSource('/__akan_native/dev/events');s.onmessage=function(){location.reload()}}catch(e){}})();\n";
-}
-
-interface LockedBinary {
-    sha256: string;
-    size: number;
-    frameworks: LockedFramework[];
-    licenses?: License[];
-}
-
-interface LockedFramework {
-    name: string;
-    linkage: "dynamic" | "static";
-    signedBy?: string;
-    simulator?: false;
 }
 
 type LogLevel = "error" | "info" | "ok" | "step" | "tool" | "warn";

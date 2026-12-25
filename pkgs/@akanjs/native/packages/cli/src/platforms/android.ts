@@ -43,6 +43,7 @@ import {
 } from "../lib/native-plugins.ts";
 import { type AndroidSigning, type BuildContext, nativeAppName, SigningError } from "../lib/prepare.ts";
 import type { AndroidManifest, ResolvedConfig } from "../lib/project.ts";
+import { CLASS_NAME } from "../lib/r8.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { kotlinVectorData } from "../lib/vectors.ts";
 
@@ -310,6 +311,12 @@ export function mergedServices(libraries: Library[]): Map<string, string[]> {
         .split("\n")
         .map((l) => l.replace(/#.*/, "").trim())
         .filter(Boolean);
+      // kxml2 and xpp3 write two names on one line, with a comma.
+      const other = impls.find((impl) => !impl.split(",").every((name) => CLASS_NAME.test(name.trim())));
+      if (other)
+        throw new CliError(
+          `${lib.coordinate}: META-INF/services/${service.name} holds ${JSON.stringify(other)}, which is no class name`,
+        );
       const list = out.get(service.name) ?? [];
       for (const impl of impls) if (!list.includes(impl)) list.push(impl);
       out.set(service.name, list);

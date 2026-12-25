@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { printable } from "./log.ts";
 import type { License } from "./maven.ts";
 import { packageAddress } from "./swift-needs.ts";
 
@@ -16,7 +17,7 @@ const KNOWN: [RegExp, string][] = [
 export function licenseName(text: string): string {
   const known = KNOWN.find(([words]) => words.test(text))?.[1];
   const lines = text.split("\n").flatMap((line) => line.trim().replace(/^#+\s*/, "") || []);
-  return known ?? (lines.find((line) => !/^copyright\b/i.test(line)) ?? lines[0] ?? "").slice(0, 80);
+  return known ?? printable(lines.find((line) => !/^copyright\b/i.test(line)) ?? lines[0] ?? "").slice(0, 80);
 }
 
 export const isLicenseFile = (name: string) => /^(licen[cs]e|copying)([-.][\w.-]*)?$/i.test(name);

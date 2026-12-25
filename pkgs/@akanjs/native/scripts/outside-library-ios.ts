@@ -10,13 +10,14 @@ import { dirname, join } from "node:path";
 import { build } from "../packages/cli/src/api.ts";
 import { defineConfig } from "../packages/cli/src/config.ts";
 import { exec, execOrThrow } from "../packages/cli/src/lib/exec.ts";
+import { IOS_MIN } from "../packages/cli/src/lib/ios-min.ts";
 import { lockNativeLibraries } from "../packages/cli/src/lib/lock-libraries.ts";
 import { iosCache } from "../packages/cli/src/lib/maven.ts";
 import { iosPlugins } from "../packages/cli/src/lib/native-plugins.ts";
 import { toPlist } from "../packages/cli/src/lib/plist.ts";
 import { projectFromConfig } from "../packages/cli/src/lib/project.ts";
 import { readPlist } from "../packages/cli/src/lib/xcframework.ts";
-import { compileIosPlugins, IOS_MIN } from "../packages/cli/src/platforms/ios.ts";
+import { compileIosPlugins } from "../packages/cli/src/platforms/ios.ts";
 import { type MadeUpFramework, madeUpXcframeworks } from "../packages/cli/test/fixtures/made-up-xcframework.ts";
 
 const work = mkdtempSync(join(tmpdir(), "akan-native-outside-library-ios-"));
@@ -135,10 +136,12 @@ const config = defineConfig({
 });
 const { plugins } = projectFromConfig(config, appDir);
 const asked: string[] = [];
-const fetcher = (async (input: string) => {
-  asked.push(input);
-  return new Response((zips.get(input) ?? null) as BodyInit | null, { status: zips.has(input) ? 200 : 404 });
-}) as unknown as typeof fetch;
+const answer = (input: string | URL | Request) => {
+  const url = String(input);
+  asked.push(url);
+  return Promise.resolve(new Response(zips.get(url)?.slice().buffer ?? null, { status: zips.has(url) ? 200 : 404 }));
+};
+const fetcher = Object.assign(answer, { preconnect: fetch.preconnect });
 const locked = await lockNativeLibraries({ appDir, targets: [plugins], fetcher });
 expected("three frameworks are locked, each downloaded once", locked.ios?.binaries.length === 3 && asked.length === 3);
 

@@ -17,7 +17,7 @@ import {
   type MobileTargetOptions,
   NativeRunner,
 } from "./native.runner";
-import { addedLibraryLines, nativeLockLines } from "./nativeLockLines";
+import { addedLibraryLines, nativeLockLines, plannedLibraryLines } from "./nativeLockLines";
 import { NativeStage } from "./nativeStage";
 import { assertReleaseEnv, type MobileReleaseGate, type MobileWriteOptions } from "./releaseGate";
 
@@ -37,10 +37,16 @@ export class NativeScript extends script("native", [NativeRunner, ApplicationScr
       );
     Logger.rawLog([summary, ...details].join("\n"));
   }
-  async addNativeLibrary(sys: Sys, library: string, options: Partial<Omit<NativeLibraryOptions, "library">> = {}) {
+  async addNativeLibrary(
+    sys: Sys,
+    library: string,
+    { audit = true, ...options }: Partial<Omit<NativeLibraryOptions, "library">> & { audit?: boolean } = {},
+  ) {
     const plugin = options.plugin ?? nativeLibraryNeed({ library, ...options }).plugin;
-    const added = await this.nativeRunner.addNativeLibrary(sys, { ...options, library, plugin });
-    Logger.rawLog(addedLibraryLines(added, library, plugin).join("\n"));
+    const plan = await this.nativeRunner.planNativeLibrary(sys, { ...options, library, plugin });
+    if (sys.type === "lib") Logger.rawLog(plannedLibraryLines(plan).join("\n"));
+    const locks = await this.nativeRunner.addNativeLibrary(plan, { audit });
+    Logger.rawLog(addedLibraryLines(plan, locks).join("\n"));
   }
   async buildIos(app: App, { write = true, ...options }: MobileBuildOptions & MobileWriteOptions = {}) {
     await app.scanSync({ write });
