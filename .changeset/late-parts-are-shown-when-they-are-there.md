@@ -3,8 +3,12 @@
 ---
 
 What stands under a `.loading()` or in a streamed section is shown as soon as the page has come whole, and at the latest
-before React starts. React held a part that had come back until 300 ms after the last paint, and the start of the page's
-scripts could make that longer, so a finished page stayed on its loading view for up to half a second.
+before React starts. React held a part that had come back until 300 ms after the last paint, so a page that was already
+there stayed on its loading view.
+
+While more of such a page is still being read, its scripts are fetched as before but do not start yet: on a slow
+processor they ran ahead of the content that had come. They start with the end of the page, or 20 ms after nothing more
+has come.
 
 A part whose place is gone from the document is dropped. React's script for it threw
 `Cannot read properties of null (reading 'parentNode')`, which reached the page's error report.

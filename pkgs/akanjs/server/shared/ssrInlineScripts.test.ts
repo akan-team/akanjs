@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Window } from "happy-dom";
 import { ScriptPolicy } from "../scriptPolicy";
 import { flightSanitizeCorpus } from "../web/flightSanitize.fixture";
@@ -114,6 +114,8 @@ const boot = (data: Partial<SsrBootstrapData> & { themeInit?: 1 }, cookie = "", 
       });
     },
     querySelectorAll: (selector: string) => document.querySelectorAll(selector),
+    querySelector: (selector: string) => document.querySelector(selector),
+    getElementsByTagName: (name: string) => document.getElementsByTagName(name),
   };
   const view = {
     matchMedia: () => ({ matches: true }),
@@ -234,6 +236,53 @@ describe("the document's bootstrap script", () => {
       { src: "/_akan/client/first.js", type: "module", async: false },
       { src: "/_akan/client/second.js", type: "module", async: false },
     ]);
+  });
+
+  describe("on a page whose late part has not come", () => {
+    const late = () => {
+      const page = boot({ modules: ["/_akan/client/rsc.js"] });
+      page.document.body.innerHTML = '<main><!--$?--><template id="B:0"></template><i>loading</i><!--/$--></main>';
+      return { ...page, started: () => page.document.head.querySelectorAll('script[type="module"]').length };
+    };
+    const timers = (run: (pass: () => void) => void) => {
+      const waiting: (() => void)[] = [];
+      const held = spyOn(globalThis, "setTimeout").mockImplementation(((
+        then: (...args: unknown[]) => void,
+        _ms: number,
+        ...args: unknown[]
+      ) => waiting.push(() => then(...args))) as never);
+      try {
+        run(() => waiting.shift()?.());
+      } finally {
+        held.mockRestore();
+      }
+    };
+
+    test("starts the modules once the page has come whole, and only once", () => {
+      timers((pass) => {
+        const { document, flush, started } = late();
+        flush(SsrInlineScripts.startTags(token));
+        expect(started()).toBe(0);
+        document.body.appendChild(document.createElement("p"));
+        pass();
+        expect(started()).toBe(0);
+        flush(SsrInlineScripts.endTags(token));
+        expect(started()).toBe(1);
+        pass();
+        pass();
+        expect(started()).toBe(1);
+      });
+    });
+
+    test("starts them without the late part when nothing more comes for a moment", () => {
+      timers((pass) => {
+        const { flush, started } = late();
+        flush(SsrInlineScripts.startTags(token));
+        expect(started()).toBe(0);
+        pass();
+        expect(started()).toBe(1);
+      });
+    });
   });
 
   test("hands a chunk that arrives after hydration began to the stream reading it", () => {
