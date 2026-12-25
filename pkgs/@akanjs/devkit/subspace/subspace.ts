@@ -132,10 +132,6 @@ export class Subspace {
     return await this.#workspace.spawn("git", args);
   }
 
-  async branch() {
-    return (await this.#git(["rev-parse", "--abbrev-ref", "HEAD"])).trim();
-  }
-
   async headSha() {
     return (await this.#git(["rev-parse", "--short", "HEAD"])).trim();
   }

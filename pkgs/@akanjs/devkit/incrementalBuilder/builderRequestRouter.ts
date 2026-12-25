@@ -7,10 +7,6 @@ export class BuilderRequestRouter {
   #nextId = 1;
   readonly #inFlight = new Map<number, { backendId: number; generation: number }>();
 
-  get generation(): number {
-    return this.#generation;
-  }
-
   get inFlightCount(): number {
     return this.#inFlight.size;
   }

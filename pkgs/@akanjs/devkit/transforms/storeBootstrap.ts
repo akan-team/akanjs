@@ -50,13 +50,6 @@ export class StoreBootstrap {
     return `${StoreBootstrap.importLines(appName, scope).join("\n")}\n`;
   }
 
-  //? Absolute paths: the marker sits in `akanjs`, where neither a consumer's node_modules nor this repo's package
-  //? tsconfig maps `@apps/*`. Always the app's runtime, never a lib's, so every module's descriptors and stores load.
-  static modelRuntimeSource(app: App): string {
-    const files = ["useClient.ts", "st.ts"].map((file) => path.join(app.cwdPath, "lib", file));
-    return `${StoreBootstrap.#lines(files.map((file) => file.split(path.sep).join("/"))).join("\n")}\n`;
-  }
-
   static ofClientBarrel(
     specifier: string,
     exports: BarrelExportMap,
