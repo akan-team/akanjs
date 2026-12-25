@@ -12,6 +12,8 @@ metadata, authorization with PKCE and a consent page, client registration, token
   there is a 401 on another host's `/mcp`, one for the configured `oauth.resource` passes on every host, and a host
   `resolveIssuer` answers `null` for names the configured one. Guards stay the only authorization decision; no scope narrows what the
   token may do.
+- A session granted for `oauth.resource` keeps no name of it, so an app connected before the option changed refreshes for the
+  new one. A session for any other resource keeps to that one, also after it left the options.
 - An authorization request lives ten minutes, binds to the first signed-in account that opens it, and is decided once.
   A code lives sixty seconds and is consumed on first exchange, whether or not that exchange succeeds.
 - PKCE `S256` is the only method. A redirect URI must be registered and match exactly, except that a loopback address
