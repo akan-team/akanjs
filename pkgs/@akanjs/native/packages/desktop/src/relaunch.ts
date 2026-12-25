@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { moveFolders } from "./moves.ts";
+import { startSuccessor } from "./msix.ts";
 
 export interface RelaunchOptions {
   /** How long the helper waits after this process exited before it starts the app. */
@@ -18,6 +19,8 @@ export interface RelaunchOptions {
   recover?: { script: string; name: string };
   /** false: only the moves, and nothing started (an update installed as the app quits). Default true. */
   start?: boolean;
+  /** The app is installed from an .msix: it starts itself (msix.ts startSuccessor). */
+  msix?: boolean;
 }
 
 const RUN_ONCE = "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
@@ -75,14 +78,17 @@ let started: Promise<void> | null = null;
 export function relaunchAfterExit(
   exe: string,
   moves: [string, string][] = [],
-  { delayMs = 0, recover, start = true }: RelaunchOptions = {},
+  { delayMs = 0, recover, start = true, msix = false }: RelaunchOptions = {},
 ): Promise<void> {
   if (started)
     return moves.length > 0
       ? Promise.reject(new Error("the app is already being relaunched without these moves"))
       : started;
   try {
-    const helper = startHelper(exe, moves, Math.max(0, Math.round(delayMs)), recover, start);
+    const wait = Math.max(0, Math.round(delayMs));
+    const helper = msix
+      ? startSuccessor(exe, wait, inheritedEnv(), tmpdir())
+      : startHelper(exe, moves, wait, recover, start);
     started = helper;
     return helper;
   } catch (error) {

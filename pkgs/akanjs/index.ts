@@ -327,6 +327,13 @@ export interface AkanNativeDesktopConfig {
   /** Windows: who publishes the app, as the installed app's Publisher and its executable's company name (default: the app name). */
   publisher?: string;
   /**
+   * Windows, `build-desktop --package msix`: the app's names in Partner Center (Product identity). `identity` is
+   * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+   * certificate that signs, e.g. `CN=Acme Ltd, C=KR`. Windows knows an installed app by both, so a changed one is
+   * another app.
+   */
+  msix?: { identity: string; publisher: string };
+  /**
    * macOS: entitlements of the app's executable beyond what it gets by itself — the JIT's under the hardened runtime and
    * the camera's or microphone's when a usage text asks for it — e.g. `com.apple.security.cs.disable-library-validation`
    * for a native addon signed by another team. Read when the app is signed with a team (a Developer ID).

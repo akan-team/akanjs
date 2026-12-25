@@ -30,8 +30,8 @@ export interface AppInfo {
   name: string;
   version: string;
   build?: number;
-  /** The package the app was installed from, when a package manager updates it (`build linux --package deb`). */
-  packagedAs?: "deb";
+  /** The package the app was installed from, whose next one updates it (`build linux --package deb`, `build macos --package pkg`). */
+  packagedAs?: "deb" | "pkg" | "msix";
 }
 
 /** What `updates` cannot do for an app from a package, whose next one replaces it: `isSupported` is false for these. */

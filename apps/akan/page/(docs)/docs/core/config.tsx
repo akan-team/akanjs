@@ -508,6 +508,13 @@ const nativeFields = [
     ko: "앱을 배포하는 주체입니다. Windows에서는 설치된 앱의 게시자와 실행 파일의 회사 이름, .deb에서는 Maintainer입니다.",
   },
   {
+    key: "desktop.msix",
+    type: "{ identity: string; publisher: string }",
+    default: "none",
+    en: "The app's names in Partner Center, for `build-desktop --package msix`: Package/Identity/Name and Package/Identity/Publisher. Outside the Store the publisher is the subject of the certificate that signs. Changed later, Windows takes it for another app.",
+    ko: "`build-desktop --package msix`가 쓰는 Partner Center의 이름, Package/Identity/Name과 Package/Identity/Publisher입니다. Store 밖에서는 publisher에 서명 인증서의 주체(subject)를 적습니다. 나중에 바꾸면 Windows가 다른 앱으로 봅니다.",
+  },
+  {
     key: "desktop.externalView.allowOrigins",
     type: "string[]",
     default: "[]",

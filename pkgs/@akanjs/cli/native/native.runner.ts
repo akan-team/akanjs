@@ -37,8 +37,8 @@ export interface MobileBuildOptions extends MobileTargetOptions, MobileSignOptio
   profile?: "debug" | "release";
   /** What a person downloads too: a Windows setup program, a macOS dmg, a Linux AppImage and an installing tar.gz. */
   installer?: boolean;
-  /** Linux: a package for Debian and Ubuntu, which their package manager updates. */
-  packageAs?: "deb";
+  /** A package the next one updates: "deb" (Debian, Ubuntu), "pkg" (a Mac's device management), "msix" (Microsoft Store). */
+  packageAs?: "deb" | "pkg" | "msix";
   /** Desktop: the CPU the app runs on, of the same OS; a macOS app is arm64 only. */
   arch?: "arm64" | "x64";
 }
