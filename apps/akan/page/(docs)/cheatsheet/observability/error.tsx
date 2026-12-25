@@ -236,7 +236,7 @@ export default page()
       {
         name: "endpoint",
         desc: l.trans({
-          en: "`<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the job that failed.",
+          en: "`<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the failed job.",
           ko: "5xx로 응답한 endpoint의 `<type>:<key>`(예: `query:orderTotal`)이거나, 실패한 작업의 `internal:<key>`입니다.",
         }),
       },

@@ -196,7 +196,7 @@ The first argument is a real `Error` with its `cause` chain; a thrown value that
 
 - traceId: The request id the response named as `x-request-id`. For a browser report, the id of the document the tab loaded, which a later in-app navigation keeps.
 
-- endpoint: `<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the job that failed.
+- endpoint: `<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the failed job.
 
 - routeId: The route pattern, such as `/:lang/orders/:orderId`, never the URL with its values.
 
