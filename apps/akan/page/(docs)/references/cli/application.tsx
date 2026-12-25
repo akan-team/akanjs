@@ -2184,6 +2184,13 @@ akan add-native-library https://github.com/example/login-ios@2.1.0 myapp --plugi
             }),
           },
           {
+            name: l.trans({ en: "login", ko: "로그인" }),
+            desc: l.trans({
+              en: "For a host that asks for one: `AKAN_NATIVE_LOGIN_<HOST>` holds `<user>:<password>`. Only that host sees it.",
+              ko: "로그인이 필요한 호스트에는 `AKAN_NATIVE_LOGIN_<HOST>`에 `<사용자>:<비밀번호>`를 둡니다. 그 호스트에만 보냅니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "iOS", ko: "iOS" }),
             desc: l.trans({
               en: "What iOS needs can only be locked on a Mac with Xcode. Elsewhere that part stays as it is, and what it lacks is printed.",

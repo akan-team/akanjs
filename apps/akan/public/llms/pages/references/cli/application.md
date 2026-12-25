@@ -887,6 +887,8 @@ Pin the Android and iOS libraries your native plugins bring. It finds what each 
 
 - hashes: A locked version keeps its hash: if the server now gives another file, the command stops and names it.
 
+- login: For a host that asks for one: `AKAN_NATIVE_LOGIN_<HOST>` holds `<user>:<password>`. Only that host sees it.
+
 - iOS: What iOS needs can only be locked on a Mac with Xcode. Elsewhere that part stays as it is, and what it lacks is printed.
 
 - vulnerabilities: From osv.dev, for what Google's repository, Maven Central and public GitHub repositories hold. It stops nothing.

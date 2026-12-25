@@ -864,10 +864,11 @@ beside its page API (`src/index.ts`, `definePlugin` from `akanjs/client/native`)
 `defineDesktopPlugin` from `akanjs/native/desktop`), Kotlin and Swift. Every mobile and desktop target ships it; a
 lib's reach only the apps that depend on it, and the app's own wins an id. An outside library is added with
 `akan add-native-library <group:artifact:version> <app|lib> --plugin <id>` (iOS: `https://<repo>@<version>` with
-`--product`) and pinned in the app's `native/native.lock.json` (`akan lock-native`); on its platform a lib's plugin with
-one ships only where `native.plugins` names it. A `webkit/` hook alone imports its page API (`../native/<id>/src`);
-pages and components call the hook, as they do for `akanjs/client/native`. A plugin throws `AkanNativeError`,
-the error its bridge carries back to the page, which is why `no-throw-raw-error` exempts a root `native/` folder.
+`--product`) and pinned in the app's `native/native.lock.json` (`akan lock-native`), a repository's login in
+`AKAN_NATIVE_LOGIN_<HOST>`; on its platform a lib's plugin with one ships only where `native.plugins` names it.
+A `webkit/` hook alone imports its page API (`../native/<id>/src`); pages and components call the hook. A plugin
+throws `AkanNativeError`, which its bridge carries back to the page, so `no-throw-raw-error` exempts a root `native/`
+folder.
 
 **A page's storage and browser APIs follow the shell, not the browser.** A native shell serves the page from
 `app://localhost` on iOS, macOS and Linux, which keeps no cookies: `document.cookie` reads `""` and a write is
