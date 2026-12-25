@@ -237,7 +237,7 @@ const nativeFields = [
     key: "plugins",
     type: "string[]",
     default: "[]",
-    en: "Runtime plugins beyond the ones the permissions bring: a builtin id (iap), a folder, or the id of a lib's plugin with an outside library.",
+    en: "Plugins beyond the ones permissions bring: a builtin id (iap), a folder, or a lib's plugin that has an outside library.",
     ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap), 폴더, 외부 라이브러리를 가진 lib 플러그인의 id로 적습니다.",
   },
   {
