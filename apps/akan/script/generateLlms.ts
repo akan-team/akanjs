@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
+import { shownCode } from "../common/shownCode";
 
 type Lang = "en" | "ko";
 type LocalizedText = Record<Lang, string>;
@@ -31,8 +32,10 @@ interface LlmsPage {
   priority: Priority;
   headings: Heading[];
   body: string[];
+  content: string[];
   codeBlocks: CodeBlock[];
   emptySections: Heading[];
+  unplaced: string[];
   sourceTexts: SourceText[];
 }
 
@@ -53,6 +56,8 @@ interface Line {
   indent: string;
   scope: string;
   owner: ts.Node | null;
+  isHeading?: boolean;
+  code?: CodeBlock;
 }
 
 const appRoot = path.resolve(import.meta.dir, "..");
@@ -146,16 +151,20 @@ const generatedLinesOf = async (href: string) => {
 const flatten = (value: string) => value.replace(/\s+/g, " ").trim();
 
 //? A line repeats only across scopes: a shared option row belongs under every command that lists it.
-const unique = (lines: Pick<Line, "text" | "indent" | "scope">[]) => {
+const unique = (lines: Line[]) => {
   const seen = new Set<string>();
-  return lines.flatMap(({ text, indent, scope }) => {
-    const flat = flatten(text);
-    const key = `${scope}\u0000${indent}${flat}`;
-    if (!flat || seen.has(key)) return [];
+  return lines.filter(({ text, indent, scope, code }) => {
+    const key = code ? code.code : `${scope}\u0000${indent}${flatten(text)}`;
+    if (!(code ? code.code : flatten(text)) || seen.has(key)) return false;
     seen.add(key);
-    return [`${indent}${flat}`];
+    return true;
   });
 };
+
+const markdownOf = ({ text, indent, isHeading, code }: Line) =>
+  code
+    ? [`**${code.title}**`, "", `\`\`\`${code.language}`, code.code, "```", ""].join("\n")
+    : `${isHeading ? "### " : indent}${flatten(text)}\n`;
 
 const getProp = (object: ts.ObjectLiteralExpression, name: string) => {
   return object.properties.find((prop): prop is ts.PropertyAssignment => {
@@ -216,6 +225,15 @@ const jsxTextOf = (node: ts.JsxText) => {
           .filter((line) => line.length > 0)
           .join(" ");
   return text.replace(/&(lt|gt|amp|quot|apos|nbsp);/g, (_, name: string) => htmlEntities[name] ?? "");
+};
+
+//? A name that is no reference: `rows.name`, `{ name: … }`, `name="…"`.
+const isMemberName = (node: ts.Identifier) => {
+  const { parent } = node;
+  if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
+  if (ts.isPropertyAssignment(parent) || ts.isJsxAttribute(parent) || ts.isPropertySignature(parent))
+    return parent.name === node;
+  return ts.isParameter(parent) || ts.isBindingElement(parent) || ts.isTypeReferenceNode(parent);
 };
 
 const jsxToText = (node: ts.Node, sourceFile?: ts.SourceFile): string => {
@@ -628,15 +646,6 @@ const extractMenuMeta = async () => {
   return meta;
 };
 
-const uniqueCode = (blocks: CodeBlock[]) => {
-  const seen = new Set<string>();
-  return blocks.filter((block) => {
-    if (seen.has(block.code)) return false;
-    seen.add(block.code);
-    return true;
-  });
-};
-
 const bindingNames = (name: ts.BindingName, names: Set<string>) => {
   if (ts.isIdentifier(name)) names.add(name.text);
   else
@@ -712,7 +721,6 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
   const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const lines: Line[] = [];
   const headings: Heading[] = [];
-  const codeBlocks: CodeBlock[] = [];
   const emptySections: Heading[] = [];
   const consumed = new Set<ts.Node>();
   let section: (Heading & { textNum: number }) | null = null;
@@ -722,12 +730,17 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
   const closeSection = () => {
     if (section && section.textNum === 0) emptySections.push({ id: section.id, title: section.title });
   };
+  const scopeOf = () => `${section?.id ?? ""}\u0000${scope}`;
   const pushText = (text: string, depth = 0) => {
-    lines.push({ text, indent: "  ".repeat(depth), scope, owner });
-    if (section && text.trim() !== section.title) section.textNum += 1;
+    if (text.trim() === section?.title) return;
+    lines.push({ text, indent: "  ".repeat(depth), scope: scopeOf(), owner });
+    if (section) section.textNum += 1;
   };
   const pushCode = (blocks: CodeBlock[]) => {
-    codeBlocks.push(...blocks);
+    for (const block of blocks) {
+      const code = { ...block, code: shownCode(block.code).trim() };
+      lines.push({ text: "", indent: "", scope: scopeOf(), owner, code });
+    }
     if (section && blocks.length) section.textNum += 1;
   };
   const owned = (node: ts.Node, emit: () => void) => {
@@ -822,7 +835,24 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
     }
   };
 
+  //? What a page declares above its markup is read where the markup names it, so the mirror keeps the page's order.
+  const declared = new Set<ts.Node>();
+  const readDeclared = (name: string) => {
+    const value = localConst(name, sourceFile);
+    if (value && declared.delete(value)) walk(value, visit);
+  };
+
   const visit = (node: ts.Node): boolean => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      if (localConst(node.name.text, sourceFile) !== node.initializer) return true;
+      declared.add(node.initializer);
+      return false;
+    }
+    if (ts.isIdentifier(node)) {
+      if (!isMemberName(node)) readDeclared(node.text);
+      return false;
+    }
+
     if (ts.isArrayLiteralExpression(node)) {
       if (renderedArrays.has(node)) return false;
       for (const element of node.elements) {
@@ -873,7 +903,7 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
         closeSection();
         headings.push({ id, title });
         section = { id, title, textNum: 0 };
-        lines.push({ text: title, indent: "", scope, owner });
+        lines.push({ text: title, indent: "", scope: scopeOf(), owner, isHeading: true });
       }
       return true;
     }
@@ -894,11 +924,18 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
 
   walk(sourceFile, visit);
   closeSection();
+  const shownNum = lines.length;
+  for (const value of declared) if (!consumed.has(unwrap(value))) walk(value, visit);
 
   const meta = menuMeta.get(href);
   const title = meta?.title.en ?? headings[0]?.title ?? titleFromHref(href);
   //? A row written where the page lists it drops the copy written where it was declared.
-  const kept = lines.filter((line) => !line.owner || !consumed.has(line.owner));
+  const isKept = (line: Line) => !line.owner || !consumed.has(line.owner);
+  const shown = lines.slice(0, shownNum).filter(isKept);
+  const shownText = flatten(shown.map(({ text }) => text).join(" "));
+  const unplaced = lines.slice(shownNum).filter((line) => isKept(line) && !shownText.includes(flatten(line.text)));
+  const kept = unique([...shown, ...unplaced]);
+  const generated = await generatedLinesOf(href);
 
   return {
     href,
@@ -908,9 +945,11 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
     title,
     priority: priorityFromHref(href),
     headings,
-    body: [...unique([{ text: title, indent: "", scope: "" }, ...kept]), ...(await generatedLinesOf(href))],
-    codeBlocks: uniqueCode(codeBlocks),
+    body: [...kept.filter(({ code }) => !code).map(({ text, indent }) => `${indent}${flatten(text)}`), ...generated],
+    content: [...kept.map(markdownOf), ...generated.map((line) => `${line}\n`)],
+    codeBlocks: kept.flatMap(({ code }) => code ?? []),
     emptySections,
+    unplaced: unplaced.filter(({ code }) => !code).map(({ text }) => flatten(text)),
     sourceTexts: sourceTextsOf(sourceFile),
   };
 };
@@ -933,12 +972,7 @@ const renderPageMarkdown = (page: LlmsPage) => {
     "",
     "## Content",
     "",
-    ...page.body.map((paragraph) => `${paragraph}\n`),
-    "## Code Examples",
-    "",
-    ...(page.codeBlocks.length
-      ? page.codeBlocks.flatMap((block) => [`### ${block.title}`, "", `\`\`\`${block.language}`, block.code, "```", ""])
-      : ["No code snippets were extracted from this page.", ""]),
+    ...page.content,
     "## Agent Notes",
     "",
     ...agentNotesForPage(page).map((note) => `- ${note}`),
@@ -1062,6 +1096,11 @@ const run = async () => {
   if (lost.length)
     console.warn(
       `${lost.length} source texts are missing from their mirror:\n${lost.map((line) => `  ${line.slice(0, 160)}`).join("\n")}`,
+    );
+  const unplaced = pages.flatMap((page) => page.unplaced.map((text) => `${page.href}: ${text}`));
+  if (unplaced.length)
+    console.warn(
+      `${unplaced.length} texts are named nowhere in their page's markup and close its mirror:\n${unplaced.map((line) => `  ${line.slice(0, 160)}`).join("\n")}`,
     );
   const empty = pages.flatMap((page) =>
     page.emptySections.map((heading) => `${page.href}#${heading.id} (${heading.title})`),

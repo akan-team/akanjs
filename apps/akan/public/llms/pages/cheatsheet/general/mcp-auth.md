@@ -18,9 +18,7 @@
 
 ## Content
 
-OAuth For Agents
-
-The Agent Has No Cookie
+### The Agent Has No Cookie
 
 You pointed Claude Code at your app's `/mcp`, and every call comes back 401. Your browser is signed in with a session cookie; a CLI agent has neither a browser nor that cookie, and `/mcp` deletes the `cookie` header anyway.
 
@@ -62,6 +60,18 @@ Your part is small: which clients may start the flow, where the consent page liv
 
 Step 2 is one line in the app's config:
 
+**apps/koyo/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  syncPageLibs: ["shared"],
+};
+
+export default config;
+```
+
 Cutting a grant off later is covered in **Revocation Is Whole-Grant** below.
 
 The whole handshake
@@ -94,7 +104,7 @@ access token and refresh token
 
 POST /mcp with Bearer
 
-What The App Serves
+### What The App Serves
 
 These routes sit at the origin root, where RFC 8414 and every MCP client look for them. They come with `libs/shared` and `/mcp`; you write none of them.
 
@@ -118,6 +128,39 @@ How they are declared
 
 The protocol routes are ordinary signal endpoints in `libs/shared/lib/_oauth`. Each spreads the same four options:
 
+**libs/shared/lib/_oauth/oauth.signal.ts**
+
+```ts
+import { Any } from "akanjs/base";
+import { endpoint, Public, Req } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+// [Public] is the decision: a client holds no credential yet,
+// which is what it is here to obtain.
+const protocolRoute = {
+  guards: [Public],
+  prefix: false as const,
+  globalPrefix: false as const,
+  mcp: false as const,
+};
+
+export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => ({
+  oauthAuthorizationServerMetadata: query(Any, {
+    ...protocolRoute,
+    path: ".well-known/oauth-authorization-server",
+  }).exec(function () {
+    return this.oauthService.metadata();
+  }),
+
+  exchangeOAuthToken: mutation(Any, { ...protocolRoute, path: "oauth/token" })
+    .with(Req)
+    .exec(async function (req) {
+      return await this.oauthService.exchange(req);
+    }),
+})) {}
+```
+
 Option
 
 - guards: [Public]: A client holds no credential yet; a credential is what it came for.
@@ -138,7 +181,7 @@ Safety built in
 
 **Revoking never tells.** `/oauth/revoke` answers 200 whether or not the token was live, so it cannot double as a token oracle.
 
-What The Token Is
+### What The Token Is
 
 The access token is your app's own access JWT: the claims a browser session carries, plus four OAuth ones. So `AccountMiddleware` and the guards judge the call unchanged, and no service or signal needs to know it came over OAuth.
 
@@ -164,6 +207,19 @@ What /mcp checks
 
 Without a token, `/mcp` answers 401 and points the client at its metadata. With one, the token rides the `Authorization` header:
 
+**Terminal**
+
+```bash
+curl -i -X POST https://koyo.com/mcp \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
+# HTTP/1.1 401 Unauthorized
+# WWW-Authenticate: Bearer
+#   resource_metadata="https://koyo.com/.well-known/oauth-protected-resource/mcp"
+
+curl -X POST https://koyo.com/mcp \
+  -H "Authorization: Bearer <access token>" ...
+```
+
 **Header only.** `/mcp` deletes the `cookie` header before the account middleware runs. Otherwise a same-site page could drive `tools/call` on a visitor's session, and this route never passes through `CrossSiteGuard`.
 
 **No `aud`, no entry.** Once an issuer is named it mints tokens for its other resources too, so a token with no audience is the confused-deputy case RFC 8707 exists for. A token issued for another resource is refused as well.
@@ -172,7 +228,7 @@ Without a token, `/mcp` answers 401 and points the client at its metadata. With 
 
 **`JWT_SECRET` is required outside `local`.** Set it, or `security.jwtSecret`, in every deployment. Without either, the secret would be derived from the app name, the environment and the repo name, three strings anyone can read off a URL, and every token on this page would be forgeable, admin sessions included.
 
-How A Client Becomes Known
+### How A Client Becomes Known
 
 Before anything is authorized, the server has to recognise the `client_id`. It tries three sources in this order, and a client that matches none gets an error page instead of a redirect: nothing is sent to an unverified destination.
 
@@ -216,11 +272,33 @@ Redirect URI
 
 **PKCE is S256 only.** A request that omits `code_challenge_method` is refused even when the challenge itself is well formed.
 
-Configure It Per App
+### Configure It Per App
 
 Everything lives under one `oauth` key in the app's server env, beside the other module options. Leave it out, and the defaults already make a working server on the app's own domain.
 
 An app that ships its own desktop client, with its own URL scheme, adds this:
+
+**apps/koyo/env/env.server.main.ts**
+
+```ts
+import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  oauth: {
+    issuer: "https://koyo.com",
+    consentPath: "/oauth/consent",
+    clients: [
+      {
+        clientId: "koyo-desktop",
+        clientName: "Ko-yo Desktop",
+        redirectUris: ["koyo://oauth/callback"],
+      },
+    ],
+  },
+};
+```
 
 - enabled (boolean, default true): Off removes the authorization server and `/mcp`'s credential check, so `/mcp` goes anonymous.
 
@@ -268,13 +346,22 @@ Each entry of `clients` is an `OAuthStaticClient`:
 
 - tokenEndpointAuthMethod ("none" | "client_secret_post" | "client_secret_basic", default client_secret_post): How a confidential client sends its secret; a client without one is always `none`.
 
-Revocation Is Whole-Grant
+### Revocation Is Whole-Grant
 
 There is no revoking one token. The unit is the grant: its refresh lineage plus every access token minted from it. Two parties can close one: the client that holds it, and the account it acts as.
 
 From the client
 
 The client hands either token back over RFC 7009, and the grant it names closes:
+
+**Terminal**
+
+```bash
+# RFC 7009 - either token names the grant, and the grant is what closes
+curl -X POST https://koyo.com/oauth/revoke \
+  -d token=<access or refresh token> \
+  -d client_id=koyo-desktop
+```
 
 From the account
 
@@ -302,7 +389,7 @@ What a revoked grant means
 
 **Another client's refresh token is refused** outright.
 
-A Person May, A Model May Not
+### A Person May, A Model May Not
 
 Once agents hold real tokens, some acts need a distinction the guards were never asked for. Refunding an order is fine when the shop owner clicks it, and not when a model decides to.
 
@@ -315,6 +402,36 @@ The server tells the two apart by three facts, and that is the whole signal:
 **A browser session** names neither, so it reads as a person.
 
 Two levers read that signal, and they answer different questions:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
+
+```ts
+import { AgentCall, Every, Person, Self } from "@libs/shared/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutation }) => ({
+  refundIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every, Person] })
+    .param("icecreamOrderId", ID)
+    .with(Self)
+    .exec(async function (icecreamOrderId, self) {
+      return await this.icecreamOrderService.refund(icecreamOrderId, self.id);
+    }),
+
+  serveIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every] })
+    .param("icecreamOrderId", ID)
+    .with(Self)
+    .with(AgentCall)
+    .exec(async function (icecreamOrderId, self, isAgentCall) {
+      return await this.icecreamOrderService.serve(icecreamOrderId, self.id, {
+        notifyCustomer: !isAgentCall,
+      });
+    }),
+})) {}
+```
 
 Lever
 
@@ -353,127 +470,6 @@ The browser session beside a grant: its lifetimes, revocation and device list.
 MCP Server
 
 The catalogue, resource URIs and rate limits.
-
-## Code Examples
-
-### apps/koyo/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  syncPageLibs: ["shared"], // [!code highlight]
-};
-
-export default config;
-```
-
-### libs/shared/lib/_oauth/oauth.signal.ts
-
-```ts
-import { Any } from "akanjs/base";
-import { endpoint, Public, Req } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-// [Public] is the decision: a client holds no credential yet,
-// which is what it is here to obtain.
-const protocolRoute = { // [!code highlight:6]
-  guards: [Public],
-  prefix: false as const,
-  globalPrefix: false as const,
-  mcp: false as const,
-};
-
-export class OauthEndpoint extends endpoint(srv.oauth, ({ query, mutation }) => ({
-  oauthAuthorizationServerMetadata: query(Any, {
-    ...protocolRoute,
-    path: ".well-known/oauth-authorization-server",
-  }).exec(function () {
-    return this.oauthService.metadata();
-  }),
-
-  exchangeOAuthToken: mutation(Any, { ...protocolRoute, path: "oauth/token" })
-    .with(Req)
-    .exec(async function (req) {
-      return await this.oauthService.exchange(req);
-    }),
-})) {}
-```
-
-### Terminal
-
-```bash
-curl -i -X POST https://koyo.com/mcp \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
-# HTTP/1.1 401 Unauthorized
-# WWW-Authenticate: Bearer
-#   resource_metadata="https://koyo.com/.well-known/oauth-protected-resource/mcp"
-
-curl -X POST https://koyo.com/mcp \
-  -H "Authorization: Bearer <access token>" ...
-```
-
-### apps/koyo/env/env.server.main.ts
-
-```ts
-import type { ModulesOptions } from "../lib/option";
-import { libEnv } from "./env.server.type";
-
-export const env: ModulesOptions = {
-  ...libEnv,
-  oauth: { // [!code ++:11]
-    issuer: "https://koyo.com",
-    consentPath: "/oauth/consent",
-    clients: [
-      {
-        clientId: "koyo-desktop",
-        clientName: "Ko-yo Desktop",
-        redirectUris: ["koyo://oauth/callback"],
-      },
-    ],
-  },
-};
-```
-
-### Terminal
-
-```bash
-# RFC 7009 - either token names the grant, and the grant is what closes
-curl -X POST https://koyo.com/oauth/revoke \
-  -d token=<access or refresh token> \
-  -d client_id=koyo-desktop
-```
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
-
-```ts
-import { AgentCall, Every, Person, Self } from "@libs/shared/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutation }) => ({
-  refundIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every, Person] }) // [!code highlight]
-    .param("icecreamOrderId", ID)
-    .with(Self)
-    .exec(async function (icecreamOrderId, self) {
-      return await this.icecreamOrderService.refund(icecreamOrderId, self.id);
-    }),
-
-  serveIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every] })
-    .param("icecreamOrderId", ID)
-    .with(Self)
-    .with(AgentCall) // [!code highlight]
-    .exec(async function (icecreamOrderId, self, isAgentCall) {
-      return await this.icecreamOrderService.serve(icecreamOrderId, self.id, {
-        notifyCustomer: !isAgentCall,
-      });
-    }),
-})) {}
-```
 
 ## Agent Notes
 

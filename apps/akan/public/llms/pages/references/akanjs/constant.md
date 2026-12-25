@@ -21,7 +21,7 @@
 
 ## Content
 
-akanjs/constant
+### akanjs/constant
 
 `akanjs/constant` is Akan's schema layer. Every `.constant.ts` file is built from two of its exports: `via`, which declares a class, and `field`, the builder `via` hands you.
 
@@ -81,7 +81,7 @@ Class
 
 **A scalar is a single class.** `via((field) => ({ … }))` alone declares it. It lives under `lib/__scalar/<name>/`.
 
-via
+### via
 
 `via` is one overloaded function, not a namespace: there is no `via.model` or `via.scalar`. What you pass decides which class you get.
 
@@ -101,19 +101,53 @@ Declares
 
 The banner module from `libs/shared`, shortened:
 
+**libs/shared/lib/banner/banner.constant.ts**
+
+```typescript
+import { dayjs, enumOf } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+import { File } from "../file/file.constant";
+
+export class BannerStatus extends enumOf("bannerStatus", ["active", "displaying"] as const) {}
+
+export class BannerInput extends via((field) => ({
+  title: field(String, { text: "title" }).optional(),
+  image: field(File, { text: "thumb" }).optional(),
+  href: field(String),
+  from: field(Date, { default: () => dayjs() }),
+})) {}
+
+export class BannerObject extends via(BannerInput, (field) => ({
+  status: field(BannerStatus, { default: "active", text: "filter" }),
+})) {}
+
+export class LightBanner extends via(
+  BannerObject,
+  ["title", "image", "href", "status"] as const,
+  (resolve) => ({}),
+) {}
+
+export class Banner extends via(BannerObject, LightBanner, (resolve) => ({})) {}
+
+export class BannerInsight extends via(Banner, (field) => ({})) {}
+```
+
 **The callback's parameter names the builder.** Input, Object and Insight get `field`. Light and full get `resolve`, because they only add computed fields.
 
 **Write the Light tuple `as const`.** The field names Light picks are always a literal tuple.
 
 **Pass a lib's class last to extend it.** Every form takes more classes after its own arguments, so an app adds fields to a lib's model by passing the lib's class at the end.
 
-field
+### field
 
 `field` is the builder `via` hands to Input, Object and Insight callbacks. Each call declares one stored field: the type first, the options second.
 
 Types
 
 Write
+
+Declares
 
 - field(String) — One value: `String`, `Boolean`, `Date`, `ID`, `Int`, `Float` or `Any`.
 
@@ -134,6 +168,30 @@ Write
 **Bytes are never a field.** `Binary` and `Upload` belong to signals; store a file as `field(File)`.
 
 A product input that uses most of them:
+
+**apps/myapp/lib/product/product.constant.ts**
+
+```typescript
+import { Any, enumOf, Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+import { File } from "../file/file.constant";
+
+export class ProductStatus extends enumOf("productStatus", ["draft", "onSale"] as const) {}
+
+export class ProductInput extends via((field) => ({
+  name: field(String, { minlength: 2, maxlength: 80, text: "title" }),
+  price: field(Int, {
+    default: 0,
+    min: 0,
+    validate: (price) => (price ?? 0) >= 0,
+  }),
+  tags: field([String], { text: "tag" }),
+  cover: field(File, { cascade: "removeRef" }).optional(),
+  status: field(ProductStatus, { default: "draft" }),
+  spec: field<{ weightG: number }>(Any, { default: () => ({ weightG: 0 }) }),
+})) {}
+```
 
 Options
 
@@ -197,7 +255,7 @@ Method
 
 **Give a per-record default as a function.** `default: dayjs()` freezes the moment the module loaded, and a literal `{}` is one object every record shares. Write `() => dayjs()` and `() => ({})`.
 
-field.visual / field.hidden / field.secret
+### field.visual / field.hidden / field.secret
 
 Three variants of `field`. All three are stored like any other field; they differ only in where the value can go afterwards. Below, Read is a server read with no projection, and Draft is the saved form draft.
 
@@ -231,6 +289,19 @@ Never reaches it
 
 A profile with one of each:
 
+**apps/myapp/lib/profile/profile.constant.ts**
+
+```typescript
+import { via } from "akanjs/constant";
+
+export class ProfileInput extends via((field) => ({
+  nickname: field(String, { text: "title" }),
+  renderedBio: field.visual(String).optional(),
+  loginProvider: field.hidden(String),
+  password: field.secret(String, { type: "password", minlength: 8 }).optional(),
+})) {}
+```
+
 **visual is about cost, not secrecy.** A blur placeholder or a rendered HTML body is data the screen needs but no question is answered from. Storage, search, forms and the page are untouched.
 
 **hidden still claims to be a string.** Its type says `string`, unlike secret's `string | null`, yet the client reads `null`.
@@ -241,13 +312,39 @@ A profile with one of each:
 
 **Guard hidden and secret values with `??` or `== null`.** On the client the key is present and `null`, so `=== undefined`, a destructuring default and an optional-parameter default all miss it.
 
-resolve
+### resolve
 
 `resolve` is the builder Light and full callbacks receive. It declares a field that is never stored: the server computes it each time it builds a response.
 
 Declare it on the model:
 
+**apps/myapp/lib/order/order.constant.ts**
+
+```typescript
+import { Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class Order extends via(OrderObject, LightOrder, (resolve) => ({
+  totalPrice: resolve(Int),
+})) {}
+```
+
 Then compute it with a `resolveField` of the same name in the module's Internal class. It receives the stored order, here one with `unitPrice` and `quantity` fields:
+
+**apps/myapp/lib/order/order.signal.ts**
+
+```typescript
+import { Int } from "akanjs/base";
+import { internal } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class OrderInternal extends internal(srv.order, ({ resolveField }) => ({
+  totalPrice: resolveField(Int).exec(function (order) {
+    return order.unitPrice * order.quantity;
+  }),
+})) {}
+```
 
 **Every `resolve` field needs its `resolveField`.** The Internal's type lists each one, so leaving one out fails the typecheck.
 
@@ -257,9 +354,11 @@ Then compute it with a `resolveField` of the same name in the module's Internal 
 
 **No `text` role.** A computed value is never in the search index, so `resolve` does not accept one.
 
-getDefault
+### getDefault
 
 `getDefault` builds the blank object a new record or form starts from. You usually call it through the model as `Model.getDefault()`.
+
+Field
 
 Starts at
 
@@ -281,11 +380,26 @@ Starts at
 
 Both ways of calling it, in a test:
 
+**libs/shared/lib/banner/banner.constant.test.ts**
+
+```typescript
+import { expect, test } from "bun:test";
+import { FIELD_META } from "akanjs/base";
+import { getDefault } from "akanjs/constant";
+
+import * as cnst from "../cnst";
+
+test("a new banner starts active", () => {
+  expect(cnst.Banner.getDefault().status).toBe("active");
+  expect(getDefault<cnst.Banner>(cnst.Banner[FIELD_META]).status).toBe("active");
+});
+```
+
 **`Model.getDefault()` is built once.** The first call builds the object and later calls return a shallow copy, so a `() => dayjs()` default keeps its first value there.
 
 **The field map runs every function again.** `getDefault(Model[FIELD_META])` calls each `default` function on every call.
 
-DocumentModel / DefaultOf / QueryOf
+### DocumentModel / DefaultOf / QueryOf
 
 Type helpers that documents, stores and tests use to name a model's other shapes. Import them as types only:
 
@@ -305,7 +419,7 @@ Type
 
 **A `QueryOf` does not chain.** You cannot call `.sort()` or `.limit()` on what a slice returns. Pass `{ sort, page, limit }` to the store's `init` fetch instead.
 
-crystalize / purify
+### crystalize / purify
 
 These two move a value between raw data and a model instance, in opposite directions. You reach them through the model rather than by name.
 
@@ -319,6 +433,22 @@ Checks every field (required, enum, `validate`, array length) and turns relation
 
 In practice you build with the constructor and check with the model's purify:
 
+**libs/shared/lib/banner/banner.constant.test.ts**
+
+```typescript
+import { expect, test } from "bun:test";
+import { dayjs } from "akanjs/base";
+
+import * as cnst from "../cnst";
+
+test("a banner needs an href to purify", () => {
+  const banner = new cnst.BannerInput({ from: dayjs() });
+  expect(cnst.BannerInput.purify(banner)).toBeNull();
+  banner.set({ href: "/sale" });
+  expect(cnst.BannerInput.purify(banner)?.href).toBe("/sale");
+});
+```
+
 **`purify` is not a named export.** Every class carries it as the static `Model.purify`; `makePurify(Model)` builds the same function.
 
 **An empty required string fails.** A required `String` or `ID` left at `""` does not pass, which is why the first `purify` above is `null`.
@@ -327,7 +457,7 @@ In practice you build with the constructor and check with the model's purify:
 
 **Copy a model with `new cnst.X().set(x)`, never a spread.** Date fields are accessors on the prototype, so `{ ...banner }` and `Object.keys(banner)` leave them out.
 
-serialize / deserialize
+### serialize / deserialize
 
 These convert between runtime values and the payload that crosses a document or transport boundary.
 
@@ -349,11 +479,25 @@ Call
 
 A date on its way out and back:
 
+**libs/shared/lib/banner/banner.constant.test.ts**
+
+```typescript
+import { expect, test } from "bun:test";
+import { dayjs } from "akanjs/base";
+import { ConstantRegistry } from "akanjs/constant";
+
+test("a date crosses as Date and comes back as Dayjs", () => {
+  const sent = ConstantRegistry.serialize(Date, dayjs("2026-09-24"));
+  expect(sent instanceof Date).toBe(true);
+  expect(dayjs.isDayjs(ConstantRegistry.deserialize(Date, sent))).toBe(true);
+});
+```
+
 **To `deserialize`, a database model is a relation.** Only primitives and scalars are converted; a model's value comes back as given. Build the instance with `new cnst.X(value)`.
 
 **A missing required value throws.** Both refuse `null` and `undefined` unless `nullable` is set or the type is `Any`.
 
-ConstantRegistry
+### ConstantRegistry
 
 `ConstantRegistry` ties model classes to their refName at runtime. Every module's classes, its scalars and its enums are registered here.
 
@@ -374,148 +518,6 @@ Static method
 - isFull, isLight, isObject, isInsight, isScalar: Which role a class plays.
 
 - serialize, deserialize: The short forms from the `serialize` / `deserialize` section above.
-
-## Code Examples
-
-### libs/shared/lib/banner/banner.constant.ts
-
-```typescript
-import { dayjs, enumOf } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-import { File } from "../file/file.constant";
-
-export class BannerStatus extends enumOf("bannerStatus", ["active", "displaying"] as const) {}
-
-export class BannerInput extends via((field) => ({
-  title: field(String, { text: "title" }).optional(),
-  image: field(File, { text: "thumb" }).optional(),
-  href: field(String),
-  from: field(Date, { default: () => dayjs() }),
-})) {}
-
-export class BannerObject extends via(BannerInput, (field) => ({
-  status: field(BannerStatus, { default: "active", text: "filter" }),
-})) {}
-
-export class LightBanner extends via(
-  BannerObject,
-  ["title", "image", "href", "status"] as const,
-  (resolve) => ({}),
-) {}
-
-export class Banner extends via(BannerObject, LightBanner, (resolve) => ({})) {}
-
-export class BannerInsight extends via(Banner, (field) => ({})) {}
-```
-
-### apps/myapp/lib/product/product.constant.ts
-
-```typescript
-import { Any, enumOf, Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-import { File } from "../file/file.constant";
-
-export class ProductStatus extends enumOf("productStatus", ["draft", "onSale"] as const) {}
-
-export class ProductInput extends via((field) => ({
-  name: field(String, { minlength: 2, maxlength: 80, text: "title" }),
-  price: field(Int, {
-    default: 0,
-    min: 0,
-    validate: (price) => (price ?? 0) >= 0,
-  }),
-  tags: field([String], { text: "tag" }),
-  cover: field(File, { cascade: "removeRef" }).optional(),
-  status: field(ProductStatus, { default: "draft" }),
-  spec: field<{ weightG: number }>(Any, { default: () => ({ weightG: 0 }) }),
-})) {}
-```
-
-### apps/myapp/lib/profile/profile.constant.ts
-
-```typescript
-import { via } from "akanjs/constant";
-
-export class ProfileInput extends via((field) => ({
-  nickname: field(String, { text: "title" }),
-  renderedBio: field.visual(String).optional(),
-  loginProvider: field.hidden(String),
-  password: field.secret(String, { type: "password", minlength: 8 }).optional(),
-})) {}
-```
-
-### apps/myapp/lib/order/order.constant.ts
-
-```typescript
-import { Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class Order extends via(OrderObject, LightOrder, (resolve) => ({
-  totalPrice: resolve(Int),
-})) {}
-```
-
-### apps/myapp/lib/order/order.signal.ts
-
-```typescript
-import { Int } from "akanjs/base";
-import { internal } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class OrderInternal extends internal(srv.order, ({ resolveField }) => ({
-  totalPrice: resolveField(Int).exec(function (order) {
-    return order.unitPrice * order.quantity;
-  }),
-})) {}
-```
-
-### libs/shared/lib/banner/banner.constant.test.ts
-
-```typescript
-import { expect, test } from "bun:test";
-import { FIELD_META } from "akanjs/base";
-import { getDefault } from "akanjs/constant";
-
-import * as cnst from "../cnst";
-
-test("a new banner starts active", () => {
-  expect(cnst.Banner.getDefault().status).toBe("active");
-  expect(getDefault<cnst.Banner>(cnst.Banner[FIELD_META]).status).toBe("active");
-});
-```
-
-### libs/shared/lib/banner/banner.constant.test.ts
-
-```typescript
-import { expect, test } from "bun:test";
-import { dayjs } from "akanjs/base";
-
-import * as cnst from "../cnst";
-
-test("a banner needs an href to purify", () => {
-  const banner = new cnst.BannerInput({ from: dayjs() });
-  expect(cnst.BannerInput.purify(banner)).toBeNull();
-  banner.set({ href: "/sale" });
-  expect(cnst.BannerInput.purify(banner)?.href).toBe("/sale");
-});
-```
-
-### libs/shared/lib/banner/banner.constant.test.ts
-
-```typescript
-import { expect, test } from "bun:test";
-import { dayjs } from "akanjs/base";
-import { ConstantRegistry } from "akanjs/constant";
-
-test("a date crosses as Date and comes back as Dayjs", () => {
-  const sent = ConstantRegistry.serialize(Date, dayjs("2026-09-24"));
-  expect(sent instanceof Date).toBe(true);
-  expect(dayjs.isDayjs(ConstantRegistry.deserialize(Date, sent))).toBe(true);
-});
-```
 
 ## Agent Notes
 

@@ -18,7 +18,7 @@
 
 ## Content
 
-Image Optimization
+### Image Optimization
 
 Someone uploads a 4MB phone photo and it renders as a 96px avatar. The layout looks right, yet every visitor downloads four megabytes for one thumbnail.
 
@@ -58,9 +58,33 @@ Term
 
 **None of this runs in the CSR bundle.** A mobile app or a prebuilt shell renders the raw `src`, because no Akan server sits in front of it to optimize.
 
-Use Image
+### Use Image
 
 Pass a `file` (a `File` relation or any `{ url, imageSize }`) or a plain `src`, plus the width it renders at:
+
+**apps/myapp/lib/article/Article.Unit.tsx**
+
+```ts
+import type { cnst } from "@apps/myapp/client";
+import { Image } from "akanjs/ui";
+
+interface CoverProps {
+  className?: string;
+  article: cnst.LightArticle;
+}
+export const Cover = ({ className, article }: CoverProps) => {
+  return (
+    <Image
+      className={className}
+      file={article.cover}
+      width={640}
+      height={360}
+      alt={article.title}
+      priority={article.isFeatured}
+    />
+  );
+};
+```
 
 **Always pass the rendered width.** Without `width` it falls back to `file.imageSize`, the original's width, so a 4000px photo is fetched at 3840px.
 
@@ -110,7 +134,7 @@ Good for
 
 - alt (string, default "image"): Alt text. Always pass a real one; the default tells a screen reader nothing.
 
-Config
+### Config
 
 Every optimizer setting lives under the `images` key of `akan.config.ts`. An array you write replaces its default outright: setting `deviceSizes` drops all eight defaults.
 
@@ -150,7 +174,7 @@ Server load
 
 Encoding shares one worker pool with file reads and hashing. Raise `maxConcurrency` and a burst of image requests slows down everything else the server does, which is why the default holds it to half.
 
-Formats And The Platform
+### Formats And The Platform
 
 Encoding runs on `Bun.Image`, and its codecs depend on the server's OS. AVIF, HEIC and TIFF need an OS codec that only macOS and Windows have, so a Linux container never emits AVIF.
 
@@ -202,11 +226,31 @@ Result
 
 **Opened by its URL, an image downloads.** Every image the optimizer sends carries `Content-Disposition: attachment` named after the source file, `X-Content-Type-Options: nosniff` and `script-src 'none'; frame-src 'none'; sandbox;` as its `Content-Security-Policy`. An `<img>` shows it as before.
 
-remotePatterns
+### remotePatterns
 
 A remote image is refused until its URL matches an entry in `remotePatterns`, and the default list is empty. When the optimizer answers 400 for a remote image, check this setting first.
 
 Add each host you serve images from:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "cdn.example.com",
+        pathname: "/articles/**",
+      },
+    ],
+  },
+};
+
+export default config;
+```
 
 Field
 
@@ -232,7 +276,7 @@ Example
 
 **Redirects are checked too.** Every hop must match, so a CDN that redirects to an unlisted host is refused.
 
-Remote Cache
+### Remote Cache
 
 A remote image is downloaded once, then served from disk until its TTL runs out, so a warm image never reaches its origin. The TTL is the upstream `max-age`, but never less than `minimumCacheTTL`.
 
@@ -256,7 +300,7 @@ Server serves the edit
 
 **By default each replica has its own cache**, in the build artifact directory, and a deploy starts cold. Point `AKAN_IMAGE_CACHE_DIR` at a volume to share and keep it; the Helm chart does this with `storage.imageCache: true`.
 
-Cache Hits
+### Cache Hits
 
 Each encoded file is stored under a key made of five parts. The more distinct widths and qualities your pages request, the more rarely reused files the cache splits into.
 
@@ -275,52 +319,6 @@ Key part
 **Reuse a few card sizes.** Many one-off widths spread across more allowed widths; a handful of repeated sizes lands on the same files.
 
 **Keep `qualities` at `[75]`** unless one surface truly needs otherwise. Every extra value multiplies the files, and the client asks only for 75 unless a component passes `quality`.
-
-## Code Examples
-
-### apps/myapp/lib/article/Article.Unit.tsx
-
-```ts
-import type { cnst } from "@apps/myapp/client";
-import { Image } from "akanjs/ui";
-
-interface CoverProps {
-  className?: string;
-  article: cnst.LightArticle;
-}
-export const Cover = ({ className, article }: CoverProps) => {
-  return (
-    <Image
-      className={className}
-      file={article.cover}
-      width={640}
-      height={360}
-      alt={article.title}
-      priority={article.isFeatured}
-    />
-  );
-};
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "cdn.example.com",
-        pathname: "/articles/**",
-      },
-    ],
-  },
-};
-
-export default config;
-```
 
 ## Agent Notes
 

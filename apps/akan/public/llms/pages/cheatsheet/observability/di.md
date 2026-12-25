@@ -16,7 +16,7 @@
 
 ## Content
 
-Dependency Injection
+### Dependency Injection
 
 A service lists what it needs in the builder of `serve()`, and Akan fills each field before the service starts. Business code stays small, and an outside system can be swapped without touching it.
 
@@ -68,9 +68,34 @@ Not available
 
 **Every field is ready before `onInit()`.** Injected values are filled first, so `onInit()` can already use them.
 
-Inject Services
+### Inject Services
 
 When one service needs another service's business method, declare it with `service<T>()`. It is clearer than importing the other service and constructing it yourself:
+
+**apps/koyo/lib/article/article.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+import type * as srv from "../srv";
+
+export class ArticleService extends serve(db.article, ({ service }) => ({
+  fileService: service<srv.shared.FileService>(),
+  subscriptionService: service<srv.SubscriptionService>(),
+})) {
+  async publish(articleId: string) {
+    const article = await this.updateArticle(articleId, { status: "published" });
+    await this.subscriptionService.notifySubscribers(article.id);
+    return article;
+  }
+  async getCoverUrl(articleId: string) {
+    const { cover } = await this.getArticle(articleId);
+    const file = cover ? await this.fileService.getFile(cover) : null;
+    return file?.url ?? null;
+  }
+}
+```
 
 **The field name picks the service.** `subscriptionService` resolves to the service named `subscription`, so the name must end in `Service`. The type argument only adds types.
 
@@ -82,7 +107,7 @@ When one service needs another service's business method, declare it with `servi
 
 **Two services cannot inject each other.** If `ArticleService` injects `SubscriptionService`, the reverse is a circular dependency. Move the shared step into one of them.
 
-Adapt And Plug
+### Adapt And Plug
 
 Use an adaptor for a tool that has behavior of its own and may be replaced later. The service asks for the class or the role; it never builds the client.
 
@@ -90,9 +115,45 @@ Use an adaptor for a tool that has behavior of its own and may be replaced later
 
 Write the adaptor as an `adapt()` class under `srvkit/`. This one adds image paths on top of whatever storage the app runs:
 
+**apps/koyo/srvkit/imageStorage.ts**
+
+```ts
+import { getEnv } from "akanjs/base";
+import { adapt, StorageAdaptorRole } from "akanjs/service";
+
+export class ImageStorage extends adapt("imageStorage" as const, ({ env, plug }) => ({
+  folder: env(() => `images/${getEnv().environment}`),
+  storage: plug(StorageAdaptorRole),
+})) {
+  async upload(localPath: string, filename: string) {
+    const path = `${this.folder}/${filename}`;
+    return await this.storage.uploadDataFromLocal({ path, localPath });
+  }
+}
+```
+
 2. Plug it into a service
 
 The service names the class with `plug()` and calls it like any field:
+
+**apps/koyo/lib/article/article.service.ts**
+
+```ts
+import { ImageStorage } from "@apps/koyo/srvkit";
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class ArticleService extends serve(db.article, ({ plug }) => ({
+  imageStorage: plug(ImageStorage),
+})) {
+  async setCover(articleId: string, localPath: string) {
+    const filename = `${articleId}.webp`;
+    const coverUrl = await this.imageStorage.upload(localPath, filename);
+    return await this.updateArticle(articleId, { coverUrl });
+  }
+}
+```
 
 **`plug(Class)` is all the registration there is.** No `option.ts` entry: the class itself is the token.
 
@@ -132,6 +193,17 @@ Used for
 
 To replace one for the whole app, call `applyAdaptor` in `lib/option.ts`:
 
+**apps/koyo/lib/option.ts**
+
+```ts
+import { R2Storage } from "@apps/koyo/srvkit";
+import { AkanOption } from "akanjs/server";
+import { StorageAdaptorRole } from "akanjs/service";
+
+export const option = new AkanOption<ModulesOptions>()
+  .applyAdaptor(StorageAdaptorRole, R2Storage);
+```
+
 **The replacement implements the role's interface.** `R2Storage` is an `adapt()` class that `implements StorageAdaptor`.
 
 **Only these nine roles can be swapped.** `applyAdaptor` ignores any other class, and it is not a way to register an adaptor.
@@ -140,7 +212,7 @@ To replace one for the whole app, call `applyAdaptor` in `lib/option.ts`:
 
 **Defaults follow the database mode.** The database stays SQLite in `multiple` mode and becomes Postgres in `cluster` mode. Both modes move cache and websocket to Redis, and queue to BullMQ.
 
-Read Environment
+### Read Environment
 
 `env()` builds a value from runtime configuration when the service or adaptor starts. Use it when code needs the app's identity, a hostname or a feature flag.
 
@@ -164,109 +236,7 @@ Read it with `env()` in a service or an adaptor.
 
 Steps 1 and 2 take a few lines each:
 
-Step 3 reads it next to the app's identity:
-
-**It runs once, at startup.** The value is fixed for the life of the process, and the factory may be `async`.
-
-**Pass a factory.** `env()` takes a function; there is no `env("KEY")` form.
-
-**Call `getEnv()` inside the factory.** At module scope it throws during `akan build`, which has no app env to give it.
-
-Tips
-
-**Declare one client, not one per call.** Do not create external clients inside every method; declare one `adapt()` class and `plug()` it.
-
-**`service()` for business, `plug()` for infrastructure.** Business collaboration goes through services; replaceable infrastructure goes through adaptors.
-
-**Inject prepared clients, not raw credentials.** Keep secrets in the server env or `process.env`, and resolve them inside a function: `process.env.X ?? options.x ?? generate(…)`, never at module scope.
-
-**`adapt()` is for singletons only.** A per-use value object stays a plain class you `new` at the call site.
-
-Read next
-
-- Injection Types — Every injector with its naming rules, in the service convention.
-
-- Adaptor And plug — Where adaptors live in `srvkit/` and how they are shaped.
-
-- Service Memory — `memory()` values that survive between calls.
-
-- Chat Flow — A service that publishes through an injected `signal()`.
-
-## Code Examples
-
-### apps/koyo/lib/article/article.service.ts
-
-```ts
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-import type * as srv from "../srv";
-
-export class ArticleService extends serve(db.article, ({ service }) => ({
-  fileService: service<srv.shared.FileService>(),
-  subscriptionService: service<srv.SubscriptionService>(),
-})) {
-  async publish(articleId: string) {
-    const article = await this.updateArticle(articleId, { status: "published" });
-    await this.subscriptionService.notifySubscribers(article.id);
-    return article;
-  }
-  async getCoverUrl(articleId: string) {
-    const { cover } = await this.getArticle(articleId);
-    const file = cover ? await this.fileService.getFile(cover) : null;
-    return file?.url ?? null;
-  }
-}
-```
-
-### apps/koyo/srvkit/imageStorage.ts
-
-```ts
-import { getEnv } from "akanjs/base";
-import { adapt, StorageAdaptorRole } from "akanjs/service";
-
-export class ImageStorage extends adapt("imageStorage" as const, ({ env, plug }) => ({
-  folder: env(() => `images/${getEnv().environment}`),
-  storage: plug(StorageAdaptorRole),
-})) {
-  async upload(localPath: string, filename: string) {
-    const path = `${this.folder}/${filename}`;
-    return await this.storage.uploadDataFromLocal({ path, localPath });
-  }
-}
-```
-
-### apps/koyo/lib/article/article.service.ts
-
-```ts
-import { ImageStorage } from "@apps/koyo/srvkit";
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-
-export class ArticleService extends serve(db.article, ({ plug }) => ({
-  imageStorage: plug(ImageStorage),
-})) {
-  async setCover(articleId: string, localPath: string) {
-    const filename = `${articleId}.webp`;
-    const coverUrl = await this.imageStorage.upload(localPath, filename);
-    return await this.updateArticle(articleId, { coverUrl });
-  }
-}
-```
-
-### apps/koyo/lib/option.ts
-
-```ts
-import { R2Storage } from "@apps/koyo/srvkit";
-import { AkanOption } from "akanjs/server";
-import { StorageAdaptorRole } from "akanjs/service";
-
-export const option = new AkanOption<ModulesOptions>()
-  .applyAdaptor(StorageAdaptorRole, R2Storage);
-```
-
-### apps/koyo/lib/option.ts · apps/koyo/env/env.server.local.ts
+**apps/koyo/lib/option.ts · apps/koyo/env/env.server.local.ts**
 
 ```ts
 // lib/option.ts
@@ -281,7 +251,9 @@ export const env: ModulesOptions = {
 };
 ```
 
-### apps/koyo/lib/article/article.service.ts
+Step 3 reads it next to the app's identity:
+
+**apps/koyo/lib/article/article.service.ts**
 
 ```ts
 import { getEnv } from "akanjs/base";
@@ -303,6 +275,32 @@ export class ArticleService extends serve(db.article, ({ env }) => ({
   }
 }
 ```
+
+**It runs once, at startup.** The value is fixed for the life of the process, and the factory may be `async`.
+
+**Pass a factory.** `env()` takes a function; there is no `env("KEY")` form.
+
+**Call `getEnv()` inside the factory.** At module scope it throws during `akan build`, which has no app env to give it.
+
+### Tips
+
+**Declare one client, not one per call.** Do not create external clients inside every method; declare one `adapt()` class and `plug()` it.
+
+**`service()` for business, `plug()` for infrastructure.** Business collaboration goes through services; replaceable infrastructure goes through adaptors.
+
+**Inject prepared clients, not raw credentials.** Keep secrets in the server env or `process.env`, and resolve them inside a function: `process.env.X ?? options.x ?? generate(…)`, never at module scope.
+
+**`adapt()` is for singletons only.** A per-use value object stays a plain class you `new` at the call site.
+
+Read next
+
+- Injection Types — Every injector with its naming rules, in the service convention.
+
+- Adaptor And plug — Where adaptors live in `srvkit/` and how they are shaped.
+
+- Service Memory — `memory()` values that survive between calls.
+
+- Chat Flow — A service that publishes through an injected `signal()`.
 
 ## Agent Notes
 

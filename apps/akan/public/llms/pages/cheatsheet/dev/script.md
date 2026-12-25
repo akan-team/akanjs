@@ -17,9 +17,7 @@
 
 ## Content
 
-Script
-
-Scripts
+### Scripts
 
 A script is a TypeScript file that boots your app's server, does one job, and exits. Reach for it when the job should live in a file rather than at a prompt:
 
@@ -47,13 +45,19 @@ Good for
 
 - akan script Reference — The command's signature and arguments.
 
-Create And Run
+### Create And Run
 
 Put the file directly in the app's `script/` folder, then pass its name to `akan script`.
 
 Create `apps/koyo/script/hello.ts`. The next section shows what goes in it.
 
 From the workspace root, pass the app name and the file name. This runs `apps/koyo/script/hello.ts`:
+
+**Terminal**
+
+```bash
+akan script koyo hello
+```
 
 Arguments
 
@@ -69,9 +73,27 @@ Both arguments may be left out, and the command then asks. They are positional, 
 
 **It runs from the workspace root**, like `akan start`, so it opens the same local database. Relative paths start at the root; reach a file beside the script through `import.meta.dir`.
 
-Server Lifecycle
+### Server Lifecycle
 
 Every script has the same frame: start the server, do the job, and stop the server in `finally`. The smallest script looks like this:
+
+**apps/koyo/script/hello.ts**
+
+```ts
+import { server } from "../server";
+
+const run = async () => {
+  await server.start();
+
+  try {
+    console.info("hello from script");
+  } finally {
+    await server.stop();
+  }
+};
+
+void run();
+```
 
 **`server` is the app's own.** It comes from `apps/koyo/server.ts`, so the script boots the same modules the app does.
 
@@ -79,11 +101,36 @@ Every script has the same frame: start the server, do the job, and stop the serv
 
 **`stop()` belongs in `finally`.** Even when the job throws, database connections, timers and adaptors are cleaned up.
 
-Use Services
+### Use Services
 
 Do the work through services rather than direct database writes. A service already knows the domain rules, the database access and its other dependencies.
 
 This script finishes every ice cream order still left in `served`:
+
+**apps/koyo/script/finishServedOrders.ts**
+
+```ts
+import { server, srv } from "../server";
+
+const run = async () => {
+  await server.start();
+
+  try {
+    const icecreamOrderService = server.get(srv.IcecreamOrderService);
+    const servedOrders = await icecreamOrderService.listByStatuses(["served"]);
+
+    console.info("served orders", servedOrders.length);
+
+    for (const order of servedOrders) {
+      await icecreamOrderService.finishIcecreamOrder(order.id);
+    }
+  } finally {
+    await server.stop();
+  }
+};
+
+void run();
+```
 
 **`server.get(srv.IcecreamOrderService)`** finds the service by its class, so every method is typed.
 
@@ -91,7 +138,7 @@ This script finishes every ice cream order still left in `served`:
 
 **`finishIcecreamOrder`** runs the same state check the app does, so an order that is not `served` is refused.
 
-Lookup Helpers
+### Lookup Helpers
 
 Once `server.start()` resolves, `server` hands out any service, signal or adaptor the app registered. Prefer a class to a name string, which is not type-checked.
 
@@ -121,7 +168,7 @@ What you get
 
 **Look up only after start.** Until `await server.start()` resolves, every lookup throws.
 
-Change Data Safely
+### Change Data Safely
 
 A script that changes data should show what it is about to do before it does it. Three habits cover most of it:
 
@@ -133,66 +180,7 @@ A script that changes data should show what it is about to do before it does it.
 
 Here is the script from above with the first two habits added:
 
-Run it once to read the count, then again to apply it:
-
-**`AKAN_PUBLIC_ENV` picks the environment.** The server reads the matching `env/env.server.<env>.ts`, and a new workspace's `.env` sets it to `local`.
-
-**A `return` inside `try` still reaches `finally`,** so the dry run stops the server too.
-
-**Nothing after the file name reaches the script.** `akan script` takes only the app and the file name, and an extra argument or unknown flag is an error. Environment variables do reach the script, so pass a flag as one.
-
-## Code Examples
-
-### Terminal
-
-```bash
-akan script koyo hello
-```
-
-### apps/koyo/script/hello.ts
-
-```ts
-import { server } from "../server";
-
-const run = async () => {
-  await server.start();
-
-  try {
-    console.info("hello from script");
-  } finally {
-    await server.stop();
-  }
-};
-
-void run();
-```
-
-### apps/koyo/script/finishServedOrders.ts
-
-```ts
-import { server, srv } from "../server";
-
-const run = async () => {
-  await server.start();
-
-  try {
-    const icecreamOrderService = server.get(srv.IcecreamOrderService);
-    const servedOrders = await icecreamOrderService.listByStatuses(["served"]);
-
-    console.info("served orders", servedOrders.length);
-
-    for (const order of servedOrders) {
-      await icecreamOrderService.finishIcecreamOrder(order.id);
-    }
-  } finally {
-    await server.stop();
-  }
-};
-
-void run();
-```
-
-### apps/koyo/script/finishServedOrders.ts
+**apps/koyo/script/finishServedOrders.ts**
 
 ```ts
 import { getEnv } from "akanjs/base";
@@ -223,12 +211,20 @@ const run = async () => {
 void run();
 ```
 
-### Terminal
+Run it once to read the count, then again to apply it:
+
+**Terminal**
 
 ```bash
 akan script koyo finishServedOrders
 APPLY=1 akan script koyo finishServedOrders
 ```
+
+**`AKAN_PUBLIC_ENV` picks the environment.** The server reads the matching `env/env.server.<env>.ts`, and a new workspace's `.env` sets it to `local`.
+
+**A `return` inside `try` still reaches `finally`,** so the dry run stops the server too.
+
+**Nothing after the file name reaches the script.** `akan script` takes only the app and the file name, and an extra argument or unknown flag is an error. Environment variables do reach the script, so pass a flag as one.
 
 ## Agent Notes
 

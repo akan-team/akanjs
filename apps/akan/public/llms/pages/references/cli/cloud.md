@@ -12,7 +12,7 @@
 
 ## Content
 
-Cloud CLI
+### Cloud CLI
 
 Eight optional commands for signing in to Akan Cloud, updating the framework, moving env values and managing pipeline secrets. Internal deployment commands are left out of this page on purpose.
 
@@ -132,6 +132,13 @@ Sign in to Akan Cloud from this machine. The CLI opens a sign-in page in the bro
 
 - used by: `akan tunnel` and `akan start --share` need it, while the env commands sign in on their own.
 
+**login**
+
+```bash
+akan login
+akan login --host https://cloud.example.com
+```
+
 `akan logout [--host <host>]`
 
 Sign out of Akan Cloud on this machine. Use it to switch accounts, or to take this machine's cloud access away.
@@ -141,6 +148,13 @@ Sign out of Akan Cloud on this machine. Use it to switch accounts, or to take th
 - clears: Only the session saved for that `--host`, leaving other hosts signed in.
 
 - not signed in: Prints that no session was found and changes nothing.
+
+**logout**
+
+```bash
+akan logout
+akan logout --host https://cloud.example.com
+```
 
 `akan update [--tag <tag>] [--registry <npm|local>]`
 
@@ -162,6 +176,15 @@ Move the global `akan` CLI and this workspace's Akan.js packages to the newest v
 
 - framework repo: With `USE_AKANJS_PKGS=true`, `--registry` has no default, so the CLI asks.
 
+**update**
+
+```bash
+akan update
+akan update --tag latest
+akan update --tag beta
+akan update --registry local
+```
+
 `akan download-env [--host <host>]`
 
 Download the env values of every app and library in this workspace. Run it after cloning and whenever someone uploads a change, because env values are never committed.
@@ -175,6 +198,13 @@ Download the env values of every app and library in this workspace. Run it after
 - first SCP run: Asks for a server name and host, plus an optional username and SSH port.
 
 - server list: Kept in `~/.akan/config.json`, so later runs let you pick, add or remove a server.
+
+**download-env**
+
+```bash
+akan download-env
+akan download-env --host https://cloud.example.com
+```
 
 `akan upload-env [--host <host>]`
 
@@ -191,6 +221,13 @@ Upload the env values of every app and library to where `download-env` reads fro
 - .gitignore: Each upload writes those `secrets` patterns into a managed block of `.gitignore`.
 
 - no files: Stops with an error when there is no env file to upload.
+
+**upload-env**
+
+```bash
+akan upload-env
+akan upload-env --host https://cloud.example.com
+```
 
 `akan upload-secret <name> [--branch <debug|develop|main>] [--file <path>] [--subspace <name>] [--host <host>]`
 
@@ -218,6 +255,14 @@ Save a named secret for the pipeline steps of the project `AKAN_WORKSPACE_ID` na
 
 - takes effect: Builds that start after the upload use the new value.
 
+**upload-secret**
+
+```bash
+akan upload-secret DISCORD_WEBHOOK
+akan upload-secret DEPLOY_KEY --file ./deploy_key --branch main
+printf %s "$NPM_TOKEN" | akan upload-secret NPM_TOKEN
+```
+
 `akan list-secrets [--branch <debug|develop|main>] [--subspace <name>] [--host <host>]`
 
 List the project's pipeline secrets with their scope and who set each one last. Values are never shown.
@@ -229,6 +274,13 @@ List the project's pipeline secrets with their scope and who set each one last. 
 - --host (String, default cloud.host, else Akan Cloud): The cloud to use. Left out, `cloud.host` of the root `akan.config.ts`, else `https://cloud.akanjs.com` (`http://localhost:8283` in the framework repo, `USE_AKANJS_PKGS=true`).
 
 - columns: `NAME`, `SCOPE` (`every branch` or a branch), `UPDATED` and `BY`; a cell the project does not know, such as an unknown last writer, shows `-`.
+
+**list-secrets**
+
+```bash
+akan list-secrets
+akan list-secrets --branch main
+```
 
 `akan remove-secret <name> [--branch <debug|develop|main>] [--subspace <name>] [--host <host>]`
 
@@ -244,61 +296,7 @@ Remove a pipeline secret from the project. Builds that start afterwards no longe
 
 - not there: Removing a secret that does not exist says so and changes nothing.
 
-## Code Examples
-
-### login
-
-```bash
-akan login
-akan login --host https://cloud.example.com
-```
-
-### logout
-
-```bash
-akan logout
-akan logout --host https://cloud.example.com
-```
-
-### update
-
-```bash
-akan update
-akan update --tag latest
-akan update --tag beta
-akan update --registry local
-```
-
-### download-env
-
-```bash
-akan download-env
-akan download-env --host https://cloud.example.com
-```
-
-### upload-env
-
-```bash
-akan upload-env
-akan upload-env --host https://cloud.example.com
-```
-
-### upload-secret
-
-```bash
-akan upload-secret DISCORD_WEBHOOK
-akan upload-secret DEPLOY_KEY --file ./deploy_key --branch main
-printf %s "$NPM_TOKEN" | akan upload-secret NPM_TOKEN
-```
-
-### list-secrets
-
-```bash
-akan list-secrets
-akan list-secrets --branch main
-```
-
-### remove-secret
+**remove-secret**
 
 ```bash
 akan remove-secret DISCORD_WEBHOOK

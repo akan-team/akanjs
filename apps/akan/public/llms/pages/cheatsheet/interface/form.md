@@ -17,9 +17,7 @@
 
 ## Content
 
-Form
-
-Form From Schema
+### Form From Schema
 
 Once the model's schema is designed, a form is a thin layer over it. The shell around the form prepares the data, and the Template only draws the fields.
 
@@ -49,7 +47,7 @@ Shell
 
 **The shell decides the rest:** what fills the form first, where saving leads, and whether it is a page or a modal.
 
-Keep The Template Simple
+### Keep The Template Simple
 
 A Template does not decide where the form came from. It reads the current form state and connects each field to its store setter.
 
@@ -63,6 +61,43 @@ What it uses
 
 A Template for an article with a title, a body and a status:
 
+**apps/koyo/lib/article/Article.Template.tsx**
+
+```ts
+"use client";
+import { cnst, st, usePage } from "@apps/koyo/client";
+import { Field, Layout } from "akanjs/ui";
+
+interface GeneralProps {
+  className?: string;
+}
+export const General = ({ className }: GeneralProps) => {
+  const articleForm = st.use.articleForm();
+  const { l } = usePage();
+
+  return (
+    <Layout.Template className={className}>
+      <Field.Text
+        label={l("article.title")}
+        value={articleForm.title}
+        onChange={st.do.setTitleOnArticle}
+      />
+      <Field.TextArea
+        label={l("article.content")}
+        value={articleForm.content}
+        onChange={st.do.setContentOnArticle}
+      />
+      <Field.ToggleSelect
+        label={l("article.status")}
+        value={articleForm.status}
+        items={cnst.ArticleStatus}
+        onChange={st.do.setStatusOnArticle}
+      />
+    </Layout.Template>
+  );
+};
+```
+
 **`"use client"` on line 1, and no `useState`.** Every value lives in `articleForm`, which is what lets create, edit and the modal share this file.
 
 **An enum goes straight into**`items`. `Field.ToggleSelect` labels each value from the dictionary.
@@ -71,11 +106,40 @@ A Template for an article with a title, a body and a status:
 
 **Pass the setter itself, never an arrow around it.** `onChange={(v) => st.do.setTitleOnArticle(v)}` behaves the same but fails lint, and the field no longer publishes its agent tool or `data-akan-action`.
 
-Create With SSR
+### Create With SSR
 
 When the page already knows some values, put them in a seed object and hand it to `Load.Edit`. Parent ids, the current org, a default status and values from the URL all belong here.
 
 A new-article page under a board, rendered on the server with the board already filled in:
+
+**apps/koyo/page/board/[boardId]/article/new.tsx**
+
+```ts
+import { Article, type cnst, fetch } from "@apps/koyo/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Load } from "akanjs/ui";
+
+export default page()
+  .param("boardId", ID)
+  .render(({ boardId }) => {
+    const articleForm: Partial<cnst.Article> = {
+      board: boardId,
+      status: "draft",
+    };
+
+    return (
+      <Load.Edit
+        slice={fetch.slice.articleInBoard}
+        edit={articleForm}
+        type="form"
+        onSubmit={`/board/${boardId}`}
+      >
+        <Article.Template.General />
+      </Load.Edit>
+    );
+  });
+```
 
 **A seed opens a new form.** Fields you leave out take the model's defaults, and the user never has to pick a hidden value such as the parent id.
 
@@ -85,9 +149,35 @@ A new-article page under a board, rendered on the server with the board already 
 
 **A value the page has to fetch**, such as a parent's setting, is awaited in the page and goes into the same seed.
 
-Update Page
+### Update Page
 
 For a full edit page, fetch the record on the server and pass it to `Load.Edit`. The Template is exactly the one the create page uses:
+
+**apps/koyo/page/article/[articleId]/edit.tsx**
+
+```ts
+import { Article, fetch } from "@apps/koyo/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Load } from "akanjs/ui";
+
+export default page()
+  .param("articleId", ID)
+  .render(({ articleId }) => {
+    const { articleEdit } = fetch.editArticle(articleId);
+
+    return (
+      <Load.Edit
+        slice={fetch.slice.articleInBoard}
+        edit={articleEdit}
+        type="form"
+        onSubmit={`/article/${articleId}`}
+      >
+        <Article.Template.General />
+      </Load.Edit>
+    );
+  });
+```
 
 **`fetch.editArticle` fills the form with the saved record.** The save button then reads Update instead of Create.
 
@@ -95,7 +185,7 @@ For a full edit page, fetch the record on the server and pass it to `Load.Edit`.
 
 **Await when the page needs the record itself**, for a heading or a URL: `const { article, articleEdit } = await fetch.editArticle(articleId)`. The page then waits for the record before it is sent.
 
-Edit In A Modal
+### Edit In A Modal
 
 When the user is already looking at a list or a card, editing in a modal is faster than moving to a new page. There are two shapes:
 
@@ -106,6 +196,29 @@ A card click opens the detail view, and its Edit button turns the same modal int
 Model.Edit — an edit button
 
 A Util that draws the button and the modal for one article:
+
+**apps/koyo/lib/article/Article.Util.tsx**
+
+```ts
+"use client";
+import { Article, fetch } from "@apps/koyo/client";
+import { Model } from "akanjs/ui";
+
+interface EditProps {
+  articleId: string;
+}
+export const Edit = ({ articleId }: EditProps) => {
+  return (
+    <Model.Edit
+      renderTitle="title"
+      slice={fetch.slice.articleInBoard}
+      modelId={articleId}
+    >
+      <Article.Template.General />
+    </Model.Edit>
+  );
+};
+```
 
 **A click loads the record.** It calls `st.do.editArticle(articleId)`, which fetches the record into `articleForm` and opens the modal.
 
@@ -119,6 +232,44 @@ Model.ViewEditModal — view, then edit
 
 One modal beside the list serves every card in it:
 
+**apps/koyo/lib/article/Article.Zone.tsx**
+
+```ts
+"use client";
+import { Article, type cnst, fetch } from "@apps/koyo/client";
+import type { ClientInit } from "akanjs/fetch";
+import { Load, Model } from "akanjs/ui";
+
+interface CardProps {
+  className?: string;
+  init: ClientInit<"article", cnst.LightArticle>;
+}
+export const Card = ({ className, init }: CardProps) => {
+  return (
+    <>
+      <Load.Units
+        className={className}
+        init={init}
+        renderItem={(article) => (
+          <Model.ViewWrapper
+            key={article.id}
+            slice={fetch.slice.articleInPublic}
+            modelId={article.id}
+          >
+            <Article.Unit.Card article={article} />
+          </Model.ViewWrapper>
+        )}
+      />
+      <Model.ViewEditModal
+        slice={fetch.slice.articleInPublic}
+        renderView={(article) => <Article.View.General article={article} />}
+        renderTemplate={() => <Article.Template.General />}
+      />
+    </>
+  );
+};
+```
+
 **`Model.ViewWrapper` opens the view.** A card click calls `st.do.viewArticle(id)`, and the modal draws `renderView`.
 
 **Edit swaps in `renderTemplate`, and Save returns to the view** with the updated record. The ⋮ menu holds Remove, and `menu={false}` hides it.
@@ -127,7 +278,7 @@ One modal beside the list serves every card in it:
 
 **It lives in a Zone, not a page.** `renderView` and `renderTemplate` are functions, and a server page cannot pass a function to a client component.
 
-Options And Tips
+### Options And Tips
 
 `Load.Edit` hands these props on to `Model.EditModal`, which takes them too. On `Model.EditModal`, `onSubmit` and `onCancel` may also be functions.
 
@@ -170,161 +321,6 @@ Tips
 **When field logic grows, split it into small field groups**, but keep the Template as the form's owner.
 
 **Never save form values yourself.** The shell keeps a draft as the user types and offers it back on the next open; `draft={false}` turns that off.
-
-## Code Examples
-
-### apps/koyo/lib/article/Article.Template.tsx
-
-```ts
-"use client";
-import { cnst, st, usePage } from "@apps/koyo/client";
-import { Field, Layout } from "akanjs/ui";
-
-interface GeneralProps {
-  className?: string;
-}
-export const General = ({ className }: GeneralProps) => {
-  const articleForm = st.use.articleForm();
-  const { l } = usePage();
-
-  return (
-    <Layout.Template className={className}>
-      <Field.Text
-        label={l("article.title")}
-        value={articleForm.title}
-        onChange={st.do.setTitleOnArticle}
-      />
-      <Field.TextArea
-        label={l("article.content")}
-        value={articleForm.content}
-        onChange={st.do.setContentOnArticle}
-      />
-      <Field.ToggleSelect
-        label={l("article.status")}
-        value={articleForm.status}
-        items={cnst.ArticleStatus}
-        onChange={st.do.setStatusOnArticle}
-      />
-    </Layout.Template>
-  );
-};
-```
-
-### apps/koyo/page/board/[boardId]/article/new.tsx
-
-```ts
-import { Article, type cnst, fetch } from "@apps/koyo/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Load } from "akanjs/ui";
-
-export default page()
-  .param("boardId", ID)
-  .render(({ boardId }) => {
-    const articleForm: Partial<cnst.Article> = {
-      board: boardId,
-      status: "draft",
-    };
-
-    return (
-      <Load.Edit
-        slice={fetch.slice.articleInBoard}
-        edit={articleForm}
-        type="form"
-        onSubmit={`/board/${boardId}`}
-      >
-        <Article.Template.General />
-      </Load.Edit>
-    );
-  });
-```
-
-### apps/koyo/page/article/[articleId]/edit.tsx
-
-```ts
-import { Article, fetch } from "@apps/koyo/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Load } from "akanjs/ui";
-
-export default page()
-  .param("articleId", ID)
-  .render(({ articleId }) => {
-    const { articleEdit } = fetch.editArticle(articleId);
-
-    return (
-      <Load.Edit
-        slice={fetch.slice.articleInBoard}
-        edit={articleEdit}
-        type="form"
-        onSubmit={`/article/${articleId}`}
-      >
-        <Article.Template.General />
-      </Load.Edit>
-    );
-  });
-```
-
-### apps/koyo/lib/article/Article.Util.tsx
-
-```ts
-"use client";
-import { Article, fetch } from "@apps/koyo/client";
-import { Model } from "akanjs/ui";
-
-interface EditProps {
-  articleId: string;
-}
-export const Edit = ({ articleId }: EditProps) => {
-  return (
-    <Model.Edit
-      renderTitle="title"
-      slice={fetch.slice.articleInBoard}
-      modelId={articleId}
-    >
-      <Article.Template.General />
-    </Model.Edit>
-  );
-};
-```
-
-### apps/koyo/lib/article/Article.Zone.tsx
-
-```ts
-"use client"; // [!code collapse:4]
-import { Article, type cnst, fetch } from "@apps/koyo/client";
-import type { ClientInit } from "akanjs/fetch";
-import { Load, Model } from "akanjs/ui";
-
-interface CardProps {
-  className?: string;
-  init: ClientInit<"article", cnst.LightArticle>;
-}
-export const Card = ({ className, init }: CardProps) => {
-  return (
-    <>
-      <Load.Units
-        className={className}
-        init={init}
-        renderItem={(article) => (
-          <Model.ViewWrapper
-            key={article.id}
-            slice={fetch.slice.articleInPublic}
-            modelId={article.id}
-          >
-            <Article.Unit.Card article={article} />
-          </Model.ViewWrapper>
-        )}
-      />
-      <Model.ViewEditModal
-        slice={fetch.slice.articleInPublic}
-        renderView={(article) => <Article.View.General article={article} />}
-        renderTemplate={() => <Article.Template.General />}
-      />
-    </>
-  );
-};
-```
 
 ## Agent Notes
 

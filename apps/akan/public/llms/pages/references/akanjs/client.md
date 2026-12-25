@@ -28,7 +28,7 @@
 
 ## Content
 
-akanjs/client
+### akanjs/client
 
 `akanjs/client` is what route files and client code import from the framework: the route chain, navigation, class merging, auth helpers, device access and font declarations.
 
@@ -70,7 +70,7 @@ Export
 
 **Typed helpers come from your app.** `usePage`, `fetch`, `msg`, `Err` and `sig` here do not know your app's types. Import them from `@apps/<app>/client` to get your own dictionary keys and endpoints.
 
-router
+### router
 
 `router` moves between routes from stores, event handlers and utilities. Give it the app path: it adds the locale and basePath itself.
 
@@ -114,6 +114,24 @@ Method
 
 A store action that opens the record it just created:
 
+**apps/myapp/lib/project/project.store.ts**
+
+```ts
+import { router } from "akanjs/client";
+import { store } from "akanjs/store";
+
+import { fetch, sig } from "../useClient";
+
+export class ProjectStore extends store(sig.project, () => ({
+  // state
+})) {
+  async duplicateProject(projectId: string) {
+    const project = await fetch.duplicateProject(projectId);
+    router.push(`/project/${project.id}`); // → /en/project/<id>
+  }
+}
+```
+
 **Paths are app-internal.** Write `/profile`, not `/en/profile`. A path that already starts with the locale is accepted too.
 
 **Redirect from a guard.** In a route's `.guard()`, `router.redirect("/signin")` answers the request with a 307 before anything renders, even after an awaited query.
@@ -128,11 +146,37 @@ A store action that opens the record it just created:
 
 A guard that throws or rejects keeps the page too, and a move made while one is still deciding is refused. Redirects, `notFound()`, `setLang` and moves off the origin are not asked — closing the tab is `beforeunload`'s.
 
-cn
+### cn
 
 `cn` is the only class-combining function. It joins class strings and resolves Tailwind conflicts, Akan's semantic tokens included.
 
 A component that adds one conditional class and takes the caller's className last:
+
+**apps/myapp/ui/Chip.tsx**
+
+```tsx
+import { cn } from "akanjs/client";
+import type { ReactNode } from "react";
+
+interface ChipProps {
+  className?: string;
+  isActive?: boolean;
+  children: ReactNode;
+}
+export const Chip = ({ className, isActive = false, children }: ChipProps) => {
+  return (
+    <span
+      className={cn(
+        "rounded-field px-3 py-1",
+        isActive && "bg-primary text-primary-foreground",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+};
+```
 
 **Only for a condition or a merge.** A fixed class string stays a plain string. Reach for `cn` when a part is conditional or the caller passes `className`.
 
@@ -142,7 +186,7 @@ A component that adds one conditional class and takes the caller's className las
 
 **No object syntax.** Write `cond && "x"`, not `{ x: cond }`. `clsx` and a raw `twMerge` are not used.
 
-ModelProps / ModelsProps
+### ModelProps / ModelsProps
 
 `ModelProps` types a Unit that draws one record: `ModelProps<"user", cnst.LightUser>` puts the record under `user`. `ModelsProps` types a component that draws a list.
 
@@ -172,11 +216,27 @@ ModelProps / ModelsProps
 
 A Unit card that links to the record:
 
+**apps/myapp/lib/user/User.Unit.tsx**
+
+```tsx
+import type { cnst } from "@apps/myapp/client";
+import type { ModelProps } from "akanjs/client";
+import { Link } from "akanjs/ui";
+
+export const Card = ({ user, href }: ModelProps<"user", cnst.LightUser>) => {
+  return (
+    <Link href={href ?? `/user/${user.id}`}>
+      {user.nickname}
+    </Link>
+  );
+};
+```
+
 **Units and Views take the model.** They are server components, so a `cnst` model prop never has to cross to the browser.
 
 **Utils and Zones take an id.** They are client components: take `userId: string` and read the model from the store. A current Zone types its `init` prop with `ClientInit` from `akanjs/fetch`.
 
-page / layout / rootLayout
+### page / layout / rootLayout
 
 Every route file has exactly one export: a chain that starts with `page()`, `layout()` or `rootLayout()` and ends with `.render()`. Each route setting is one stage of that chain.
 
@@ -268,6 +328,29 @@ Note
 
 A page that reads one path segment and two query keys:
 
+**apps/myapp/page/project/[projectId]/_index.tsx**
+
+```tsx
+import { fetch, Project } from "@apps/myapp/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Loading } from "akanjs/ui";
+
+export default page()
+  .param("projectId", ID)
+  .search("tab", String)
+  .search("tags", [String])
+  .config({ transition: "stack" })
+  .head(({ projectId }) => <title>{projectId}</title>)
+  .loading(() => <Loading.Skeleton active />)
+  .render(async ({ projectId, tab, tags }) => {
+    const { projectView } = await fetch.viewProject(projectId);
+    return (
+      <Project.Zone.View view={projectView} tab={tab} tags={tags ?? []} />
+    );
+  });
+```
+
 **Every search value is optional.** A missing or unreadable one arrives as `undefined`. A path value that fails its type answers not-found.
 
 **lang is always there.** Every route sits under the locale segment, so every stage receives `lang` as a string. Never declare it with `.param()`.
@@ -280,7 +363,7 @@ A page that reads one path segment and two query keys:
 
 **A route file exports only its chain.** A named export beside the chain, or `page()` in a `_layout.tsx`, breaks the build.
 
-layout / rootLayout Stages
+### layout / rootLayout Stages
 
 `layout()` takes every `page()` stage except `.prompt()` and `.app()`, and its render also receives `children`. It may declare only the `[x]` segments it reads.
 
@@ -310,13 +393,48 @@ These are app-wide settings, so only the root `_layout.tsx` of an app or a baseP
 
 An app's root layout. `import "./styles.css";` stays its first line:
 
+**apps/myapp/page/_layout.tsx**
+
+```tsx
+import "./styles.css";
+import { rootLayout } from "akanjs/client";
+
+export default rootLayout()
+  .fonts([
+    {
+      name: "notosans",
+      default: true,
+      paths: [{ src: "/fonts/NotoSansKR.woff2", weight: 400 }],
+    },
+  ])
+  .theme("dark")
+  .layoutStyle("web")
+  .head(<link rel="icon" href="/favicon.ico" />)
+  .render(({ children }) => children);
+```
+
 A nested layout that reads one segment and draws a not-found screen for its subtree:
+
+**apps/myapp/page/org/[orgId]/_layout.tsx**
+
+```tsx
+import { Org } from "@apps/myapp/client";
+import { ID } from "akanjs/base";
+import { layout } from "akanjs/client";
+
+export default layout()
+  .param("orgId", ID)
+  .notFound(({ pathname }) => <p>{pathname}</p>)
+  .render(({ orgId, children }) => (
+    <Org.Zone.Shell orgId={orgId}>{children}</Org.Zone.Shell>
+  ));
+```
 
 **A theme cookie wins.** Once the user picks a theme, the `theme` cookie overrides `.theme()` on the next load.
 
 **No argument means on.** `.reconnect()` and `.wsConnect()` with no argument are `true`.
 
-PageConfig
+### PageConfig
 
 `PageConfig` is the object `.config()` takes. It sets how a route enters, how much room it keeps for the device edges, and how the server sends it.
 
@@ -356,6 +474,17 @@ PageConfig
 
 A playground page that slides up, pads for the notch, and never ships to production:
 
+**apps/myapp/page/playground.tsx**
+
+```tsx
+import { Playground } from "@apps/myapp/ui";
+import { page } from "akanjs/client";
+
+export default page()
+  .config({ transition: "bottomUp", safeArea: true, devOnly: true })
+  .render(() => <Playground />);
+```
+
 **Configs merge down the tree.** A layout's config applies to every route under it, and the page's own value wins.
 
 **devOnly is a literal.** Write `true` or `false` directly. On a `_layout.tsx` it drops every route under that folder.
@@ -366,7 +495,7 @@ A playground page that slides up, pads for the notch, and never ships to product
 
 **Crawlers always get the whole page.** A search engine, an AI crawler or a link preview receives every section already in place, whatever `ssr` says: it runs no script to reveal a streamed one.
 
-guard
+### guard
 
 `.guard(fn)` decides who may open a route before any of it renders. `rootLayout()`, `layout()` and `page()` each take it at most once: a second `.guard()` throws when the module loads.
 
@@ -384,7 +513,37 @@ Call
 
 Prefer a guard to `getSelf({ unauthorize })` in a layout body: it runs before anything renders, so the redirect is a real 307 on the server. A layout that lets only a signed-in visitor through:
 
+**apps/myapp/page/project/_layout.tsx**
+
+```tsx
+import { signedIn } from "@libs/shared/webkit";
+import { layout } from "akanjs/client";
+
+export default layout()
+  .guard((_, { path }) => signedIn({ path }))
+  .render(({ children }) => <div className="flex flex-col">{children}</div>);
+```
+
 A page that sends an archived ticket back to the list. A guard may await a query:
+
+**apps/myapp/page/ticket/[ticketId].tsx**
+
+```tsx
+import { fetch, Ticket } from "@apps/myapp/client";
+import { ID } from "akanjs/base";
+import { page, router } from "akanjs/client";
+
+export default page()
+  .param("ticketId", ID)
+  .guard(async ({ ticketId }) => {
+    const ticket = await fetch.ticket(ticketId);
+    if (ticket.status === "archived") router.redirect("/tickets");
+  })
+  .render(({ ticketId }) => {
+    const { ticketView } = fetch.viewTicket(ticketId);
+    return <Ticket.Zone.View view={ticketView} />;
+  });
+```
 
 Where it runs
 
@@ -400,7 +559,7 @@ What happens
 
 **A route guard is not authorization for data.** It decides who may open a screen and redirects early. Every query is still judged by its endpoint's signal guards (`guards: [...]`), so keep both. `path` builds a redirect target, never a reason to let someone in: CSR asks a guard again only when the route or an argument it declared moves.
 
-prompt
+### prompt
 
 `.prompt(name, description)` publishes a page as an MCP prompt: a briefing of what the page fetched, for an agent to read. The description is the whole instruction the model gets, in English. A prompt opens no view; a component a host should draw is declared with `.app()`, below.
 
@@ -415,6 +574,26 @@ Declaration
 - .search(name, Type, { desc }): An optional prompt argument. A list is typed comma-separated.
 
 A ticket board published as a prompt:
+
+**apps/myapp/page/project/[projectId]/board.tsx**
+
+```tsx
+import { cnst, fetch, Ticket } from "@apps/myapp/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+
+export default page()
+  .param("projectId", ID, { desc: "The project to brief." })
+  .search("status", cnst.TicketStatus, { desc: "Only this status." })
+  .prompt("briefProjectTickets", "Brief the ticket board of one project.")
+  .render(({ projectId, status }) => {
+    const { ticketInitInProject } = fetch.initTicketInProject(
+      projectId,
+      status,
+    );
+    return <Ticket.Zone.Board init={ticketInitInProject} />;
+  });
+```
 
 What an agent gets back
 
@@ -444,9 +623,11 @@ prompts/get answers
 
 **A prompt is always a page.** `endpoint()` has no `prompt()` kind, and `Msg` is not public.
 
-app
+### app
 
 `.app(name, description, load)` publishes one component of a page as an MCP App: a read-only tool, with its own view that an MCP Apps host draws in the chat. On the web, the element `load` returns reaches `.render()` as the argument named `name`, so the page draws it with the rest. A page may declare several apps.
+
+Declaration
 
 - .app(name, …): The tool name: letters, digits, `_` and `-`, up to 64 characters, as a string literal. Unique across every page's prompts and apps, and never `lang`, a `.param()` or `.search()` name, or the page's `.prompt()`. An endpoint of the same name keeps it, with a boot warning.
 
@@ -460,402 +641,7 @@ app
 
 A ticket page that publishes the ticket's view as an app and keeps the close button in `.render()`:
 
-**`load` may only query.** A mutation, a file upload, a room subscription or a message sent while `load` runs throws `base.error.mutationInApp` before anything is built or sent: on the server through every `await`, in a browser for `load`'s synchronous part. Put the buttons and forms that write in `.render()` around the element.
-
-What a tool call answers
-
-A call checks the arguments against the page's declarations, runs the route's guards, then runs the app's `load` alone: no layout body and no `.render()`. A refusal is a tool error (`isError`):
-
-tools/call answers
-
-- The load runs — The same briefing a prompt gives, of what the load fetched, then `Open the full screen: <page URL>`.
-
-**Read-only by declaration.** The tool carries `readOnlyHint: true` and `openWorldHint: false`, since `load` may only query.
-
-**The view gets more than the model.** A host with the `io.modelcontextprotocol/ui` extension also receives `structuredContent: { href, params, searchParams }`, where the view starts, and in `_meta` the raw values of the load's queries (`akanjs/snapshot`) and the caller's claims (`akanjs/account`). `_meta` is never shown to the model.
-
-The view
-
-**One file per app.** `akan build` writes a single-file `dist/apps/<app>/mcp-apps/<name>.html` beside `csr/`. `akan start` writes `.akan/artifact/mcp-apps/` when a host first reads a view, and again after a save. The tool points at it as `ui://<app>/apps/<name>`. With `web: { csr: false }`, the tool has no view.
-
-**It draws the element alone.** The view runs `load` again, in the host's language when the app speaks it, and draws the element inside the `_overrides.tsx` over the page and the root layout's `McpAppRoot`, which renders `System.App` from `akanjs/ui`: the root layout's theme, fonts and providers, with no frame, router or websocket. An `_overrides.tsx` the web draws outside the root layout (on its folder, or on one above it with no layout of its own) wraps `McpAppRoot`, so the toasts and approvals it draws take it too. No layout body and no `.render()` runs in a view, so a layout's `<Agent.Guide>` does not reach the host; one inside the element does.
-
-**First reads come from the snapshot.** They take no round trip. A later read, such as a refetch or another page of a list, is relayed by the host as `tools/call` under the host's credential, so its endpoint must be a published tool or an app-only one (`mcp: false`).
-
-**Links open the web page.** A link or `router.push` to a screen of your app opens that screen's web page through the host, in the view's language and under the page's basePath. A view never navigates inside itself: a fragment of its own screen scrolls it, and `router.back()` and `router.refresh()` do nothing.
-
-**Read-only deployments keep apps.** Under `option.setMcp({ readOnly: true })` or `AKAN_MCP_READONLY`, app tools and their views stay. The view refuses a write before it reaches the host with `base.error.readOnlyDeployment`, toasted in the person's language.
-
-resolveRouteModule / isRouteDefinition
-
-Every route loader reads route files through these two functions. App code never calls them; you need them only when you write a tool that loads route files itself.
-
-Function
-
-- resolveRouteModule(mod, key, { kind, pattern }): Unfolds a chain's default export into the named-export shape, and refuses a module whose default is not a chain.
-
-- isRouteDefinition(value): True when the value is a `page()`, `layout()` or `rootLayout()` chain.
-
-A script that loads one route file the way the server does:
-
-**It returns both shapes.** `module` is what loaders read; `definition` is set only for a chain module.
-
-**It checks the file.** A named export beside the chain is always rejected. `kind` also rejects a chain in the wrong kind of file, and `pattern` rejects a `.param()` that does not match the path.
-
-Font / createFont
-
-`Font` is the type of one entry in `rootLayout().fonts([...])`. The build subsets each font, serves it from `/_akan/fonts`, and preloads its regular weight.
-
-- name (string): Family name. It also names the `--font-<name>` variable and the `font-<name>` class.
-
-- paths ({ src, weight, style?, preload? }[]): One file per weight and style. `src` starts with `/` and is read from `public/`. Only the regular face is preloaded: 400, or the weight a browser draws regular text with when there is no 400. The rest load when text first uses them. `preload: true` also preloads a weight the first screen shows; `preload: false` never preloads one.
-
-- default (boolean): Applies this font to the whole app. One font per root layout at most.
-
-- subsets (string[], default ["latin"]): Character sets to keep, such as `latin` or `ks-x-1001` for Korean.
-
-- split ("auto"): Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.
-
-- subset (false): Skips subsetting. The file is only converted to woff2.
-
-- optimize (boolean, default true): `false` serves the file from `src` as is, with no build step and no preload.
-
-- preload (boolean, default true): Adds a preload link for the regular face and for each path set to `preload: true`. `false` preloads none of this font's files.
-
-- display ("auto" | "block" | "swap" | "fallback" | "optional", default "swap"): The CSS `font-display` value.
-
-- variable (string, default --font-<name>): The CSS variable that holds the font family.
-
-- className (string, default font-<name>): The class a `default` font puts on the app.
-
-A Korean font in two weights, applied to the whole app:
-
-**Paths are public URLs.** `/fonts/NotoSansKR-Regular.woff2` is read from `apps/myapp/public/fonts/`. A relative path such as `./font.woff2` is not found.
-
-**A variable font is one path.** Write its range, as in `weight: "400 700"`, and the build cuts the font's weight axis to it, so weights you do not use are not downloaded.
-
-**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`: a page needing both files shows its first text sooner but downloads a little more in total.
-
-**createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
-
-**Write the font list inline.** The build reads `.fonts([...])` from the source without running it. A list kept in a variable is not subset, and every `/_akan/fonts` request for it returns 404.
-
-usePage / msg / Err
-
-Translation, toast messages and the error class. Import them from your app's `@apps/<app>/client`, where the keys are typed by your dictionary.
-
-- usePage(): Returns `{ l, lang, path }`. Works in server components too.
-
-- l(key, params?): Translates a dictionary key such as `project.name`.
-
-- l.trans({ en, ko }): Picks the text for the current locale, falling back to the default locale.
-
-- l.rich(key): Renders a translation that contains HTML tags.
-
-- l._(key): Same as `l`, without type-checking the key.
-
-- msg.success(key, { key, duration, data }): A toast from a dictionary key, 3 seconds by default; a `duration` of 0 keeps it until a toast with its `key` replaces it. `info`, `warning`, `error`, `loading` too.
-
-- new Err(key, data?): The translated error class. Keys look like `<module>.error.<key>`; the status is 400.
-
-- Err.BadRequest, Err.Unauthorized, Err.Forbidden, Err.NotFound, Err.Conflict: Subclasses with their own status: 400, 401, 403, 404 and 409.
-
-- Err.is(error, ...keys): Narrows an unknown error to an `Err`, one carrying one of `keys` when any are named.
-
-`usePage()` works in a server View, so translated text never needs a client component:
-
-In a store, `msg` reports a failed check and confirms success:
-
-**Validation reports, never throws.** On the client, call `msg.error(key)` and return early.
-
-**A store action does not catch.** A failed `fetch.*` rejects with the server's `Err`, and the framework shows it as a toast.
-
-**One toast per key.** `option.key` replaces an earlier toast with the same key, and `data` fills the translation's parameters.
-
-fetch / sig
-
-`fetch` calls the server's endpoints and slices; `sig` describes each model's signal so a store can be built from it. Import both from your app: `@apps/<app>/client` in UI, `../useClient` inside `lib/`.
-
-Member
-
-- fetch.<endpoint>(...args): Calls one generated or custom endpoint, such as `fetch.user(id)`.
-
-- fetch.init<Model><Suffix>(...args): Loads a slice's list and insight in a route, for a Zone's `init` prop.
-
-- fetch.view<Model>(id), fetch.edit<Model>(id): Loads one record as `{ project, projectView }` or `{ project, projectEdit }`.
-
-- fetch.instance: The client itself, with `setTimeout(ms)` and `connect()`.
-
-- sig.<model>: The model's slices and endpoints. `store(sig.project, …)` is built from it.
-
-A store built from `sig.project` that archives a project and updates its list:
-
-**Typed only in your app.** The `akanjs/client` exports forward to the runtime your app client registered, without its types.
-
-**Load in the route.** A client component reads `st.use.*` and writes `st.do.*`; the route loads data and passes it down as `init` or `view`.
-
-**Every call carries the token.** After `setAuth`, each call sends the JWT.
-
-getCookie / setCookie / getAccount / getAuthToken
-
-Read cookies and the signed-in account from any component, server or browser. The auth token sits in a cookie named per app.
-
-- getCookie(key): Reads a cookie, on the server and in the browser. A name sent more than once reads as unset.
-
-- setCookie(key, value, options?): Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. `maxAge` keeps it that many seconds; without it the browser drops it when it closes. Does nothing on the server.
-
-- removeCookie(key): Deletes a cookie in the browser.
-
-- getHeader(key): Reads a request header on the server. Empty in the browser.
-
-- getAuthToken(): The app's JWT from the cookie jar.
-
-- getStoredAuthToken(origin?): The JWT from client storage: localStorage on the web, the native runtime's secure storage (iOS Keychain, Android Keystore) in the app. One per server: the one called now, or `origin` (`null`, the home server).
-
-- clearStoredAuthToken(origin?): Forgets the JWT kept for a server, to sign out of one the app switched away from.
-
-- authTokenKey(): The session cookie name: `__Host-jwt:<appName>`, or `jwt:<appName>` on a local server.
-
-- getAccount<T>(): Decodes the JWT into the account. Another app's or environment's token reads as signed out.
-
-`libs/shared` builds `getSelf()` on top of `getAccount()`. Trimmed, it reads:
-
-**Why the key is per app.** Cookies carry no port, so two apps on one host would share a single `jwt` cookie. Read it with `getAuthToken()`, never by name.
-
-**getAccount reads what the server honors.** It decodes the app's cookie or an `Authorization: Bearer` header, the same two credentials the server accepts.
-
-setAuth / initAuth / resetAuth
-
-These three keep `fetch`, the cookie and client storage holding the same token. Call `setAuth` after sign-in; the framework already calls `initAuth` at startup.
-
-- setAuth({ jwt }): Gives `fetch` the token and saves it to the cookie and client storage. With no token beside a session the server holds in HttpOnly cookies, `fetch` sends none and the socket reconnects on the cookie.
-
-- initAuth({ jwt? }): Restores the token from the cookie at startup. Ignores another app's token, and reads a cookie sent twice as signed out.
-
-- resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
-
-- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
-
-- serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
-
-Refreshing the token in `libs/shared` is one call to the server and one `setAuth`:
-
-**Sign-out swaps the token too.** The `libs/shared` stores call `setAuth` after sign-in, and after sign-out with the token `fetch.signoutUser()` returns.
-
-**Every tab follows the account.** When `setAuth` or `resetAuth` changes who is signed in, the origin's other tabs take over the new credential, reconnect their socket and run `router.refresh()`, guards included; a token refresh moves none, even with a new role. Call `resetAuth` after the server ended its session. Clear your stores on the window's `akan:auth` event with `detail.fromTab`.
-
-**A foreign token is dropped.** `initAuth` ignores a token minted for another app or environment, and clears it when it came from the cookie.
-
-Device
-
-`Device` wraps what the native runtime exposes on a phone: platform, safe area, keyboard, haptics and scroll. The framework loads it once in the browser; read it with `Device.getDevice()`.
-
-- Device.getDevice(): Returns the loaded device. Throws before the framework has loaded it.
-
-- info.platform: `"ios"`, `"android"` or `"web"`.
-
-- lang: The locale the app opened with.
-
-- topSafeArea, bottomSafeArea: Notch and home-bar insets in px. 0 on the web.
-
-- isMobile: True on a touch device or a mobile browser. `isMobileDevice()` is the same check.
-
-- vibrate(type?): Haptic feedback: `"light"`, `"medium"` (default), `"heavy"`, or a duration in ms.
-
-- hideKeyboard(): Closes the native keyboard.
-
-- listenKeyboardChanged(fn), unlistenKeyboardChanged(): Reports the keyboard height as it opens and closes.
-
-- getScrollTop(), setScrollTop(y): Reads or sets the page's scroll position.
-
-A button that vibrates lightly before it acts:
-
-**Browser only.** On the server and before boot, `Device.getDevice()` throws. Call it from an event handler or an effect.
-
-**The web is a safe no-op.** On the web, keyboard and haptics do nothing and the insets are 0, so no platform check is needed.
-
-## Code Examples
-
-### apps/myapp/lib/project/project.store.ts
-
-```ts
-import { router } from "akanjs/client";
-import { store } from "akanjs/store";
-
-import { fetch, sig } from "../useClient";
-
-export class ProjectStore extends store(sig.project, () => ({
-  // state
-})) {
-  async duplicateProject(projectId: string) {
-    const project = await fetch.duplicateProject(projectId);
-    router.push(`/project/${project.id}`); // → /en/project/<id>
-  }
-}
-```
-
-### apps/myapp/ui/Chip.tsx
-
-```tsx
-import { cn } from "akanjs/client";
-import type { ReactNode } from "react";
-
-interface ChipProps {
-  className?: string;
-  isActive?: boolean;
-  children: ReactNode;
-}
-export const Chip = ({ className, isActive = false, children }: ChipProps) => {
-  return (
-    <span
-      className={cn(
-        "rounded-field px-3 py-1",
-        isActive && "bg-primary text-primary-foreground",
-        className,
-      )}
-    >
-      {children}
-    </span>
-  );
-};
-```
-
-### apps/myapp/lib/user/User.Unit.tsx
-
-```tsx
-import type { cnst } from "@apps/myapp/client";
-import type { ModelProps } from "akanjs/client";
-import { Link } from "akanjs/ui";
-
-export const Card = ({ user, href }: ModelProps<"user", cnst.LightUser>) => {
-  return (
-    <Link href={href ?? `/user/${user.id}`}>
-      {user.nickname}
-    </Link>
-  );
-};
-```
-
-### apps/myapp/page/project/[projectId]/_index.tsx
-
-```tsx
-import { fetch, Project } from "@apps/myapp/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Loading } from "akanjs/ui";
-
-export default page()
-  .param("projectId", ID)
-  .search("tab", String)
-  .search("tags", [String])
-  .config({ transition: "stack" })
-  .head(({ projectId }) => <title>{projectId}</title>)
-  .loading(() => <Loading.Skeleton active />)
-  .render(async ({ projectId, tab, tags }) => {
-    const { projectView } = await fetch.viewProject(projectId);
-    return (
-      <Project.Zone.View view={projectView} tab={tab} tags={tags ?? []} />
-    );
-  });
-```
-
-### apps/myapp/page/_layout.tsx
-
-```tsx
-import "./styles.css";
-import { rootLayout } from "akanjs/client";
-
-export default rootLayout()
-  .fonts([
-    {
-      name: "notosans",
-      default: true,
-      paths: [{ src: "/fonts/NotoSansKR.woff2", weight: 400 }],
-    },
-  ])
-  .theme("dark")
-  .layoutStyle("web")
-  .head(<link rel="icon" href="/favicon.ico" />)
-  .render(({ children }) => children);
-```
-
-### apps/myapp/page/org/[orgId]/_layout.tsx
-
-```tsx
-import { Org } from "@apps/myapp/client";
-import { ID } from "akanjs/base";
-import { layout } from "akanjs/client";
-
-export default layout()
-  .param("orgId", ID)
-  .notFound(({ pathname }) => <p>{pathname}</p>)
-  .render(({ orgId, children }) => (
-    <Org.Zone.Shell orgId={orgId}>{children}</Org.Zone.Shell>
-  ));
-```
-
-### apps/myapp/page/playground.tsx
-
-```tsx
-import { Playground } from "@apps/myapp/ui";
-import { page } from "akanjs/client";
-
-export default page()
-  .config({ transition: "bottomUp", safeArea: true, devOnly: true })
-  .render(() => <Playground />);
-```
-
-### apps/myapp/page/project/_layout.tsx
-
-```tsx
-import { signedIn } from "@libs/shared/webkit";
-import { layout } from "akanjs/client";
-
-export default layout()
-  .guard((_, { path }) => signedIn({ path }))
-  .render(({ children }) => <div className="flex flex-col">{children}</div>);
-```
-
-### apps/myapp/page/ticket/[ticketId].tsx
-
-```tsx
-import { fetch, Ticket } from "@apps/myapp/client";
-import { ID } from "akanjs/base";
-import { page, router } from "akanjs/client";
-
-export default page()
-  .param("ticketId", ID)
-  .guard(async ({ ticketId }) => {
-    const ticket = await fetch.ticket(ticketId);
-    if (ticket.status === "archived") router.redirect("/tickets");
-  })
-  .render(({ ticketId }) => {
-    const { ticketView } = fetch.viewTicket(ticketId);
-    return <Ticket.Zone.View view={ticketView} />;
-  });
-```
-
-### apps/myapp/page/project/[projectId]/board.tsx
-
-```tsx
-import { cnst, fetch, Ticket } from "@apps/myapp/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-
-export default page()
-  .param("projectId", ID, { desc: "The project to brief." })
-  .search("status", cnst.TicketStatus, { desc: "Only this status." })
-  .prompt("briefProjectTickets", "Brief the ticket board of one project.")
-  .render(({ projectId, status }) => {
-    const { ticketInitInProject } = fetch.initTicketInProject(
-      projectId,
-      status,
-    );
-    return <Ticket.Zone.Board init={ticketInitInProject} />;
-  });
-```
-
-### apps/myapp/page/ticket/[ticketId].tsx
+**apps/myapp/page/ticket/[ticketId].tsx**
 
 ```tsx
 import { fetch, Ticket } from "@apps/myapp/client";
@@ -880,7 +666,55 @@ export default page()
   ));
 ```
 
-### apps/myapp/script/inspectRoute.ts
+**`load` may only query.** A mutation, a file upload, a room subscription or a message sent while `load` runs throws `base.error.mutationInApp` before anything is built or sent: on the server through every `await`, in a browser for `load`'s synchronous part. Put the buttons and forms that write in `.render()` around the element.
+
+What a tool call answers
+
+A call checks the arguments against the page's declarations, runs the route's guards, then runs the app's `load` alone: no layout body and no `.render()`. A refusal is a tool error (`isError`):
+
+When
+
+tools/call answers
+
+- The load runs — The same briefing a prompt gives, of what the load fetched, then `Open the full screen: <page URL>`.
+
+- A redirect, 401 or 403, no token — A 401 challenge, so the client signs in first.
+
+- A redirect, 401 or 403, with a token — `This screen is not available to the signed-in account.`
+
+- The page answers not-found — `No screen exists for these arguments.`
+
+- Any other error — `The page failed to load.`
+
+**Read-only by declaration.** The tool carries `readOnlyHint: true` and `openWorldHint: false`, since `load` may only query.
+
+**The view gets more than the model.** A host with the `io.modelcontextprotocol/ui` extension also receives `structuredContent: { href, params, searchParams }`, where the view starts, and in `_meta` the raw values of the load's queries (`akanjs/snapshot`) and the caller's claims (`akanjs/account`). `_meta` is never shown to the model.
+
+The view
+
+**One file per app.** `akan build` writes a single-file `dist/apps/<app>/mcp-apps/<name>.html` beside `csr/`. `akan start` writes `.akan/artifact/mcp-apps/` when a host first reads a view, and again after a save. The tool points at it as `ui://<app>/apps/<name>`. With `web: { csr: false }`, the tool has no view.
+
+**It draws the element alone.** The view runs `load` again, in the host's language when the app speaks it, and draws the element inside the `_overrides.tsx` over the page and the root layout's `McpAppRoot`, which renders `System.App` from `akanjs/ui`: the root layout's theme, fonts and providers, with no frame, router or websocket. An `_overrides.tsx` the web draws outside the root layout (on its folder, or on one above it with no layout of its own) wraps `McpAppRoot`, so the toasts and approvals it draws take it too. No layout body and no `.render()` runs in a view, so a layout's `<Agent.Guide>` does not reach the host; one inside the element does.
+
+**First reads come from the snapshot.** They take no round trip. A later read, such as a refetch or another page of a list, is relayed by the host as `tools/call` under the host's credential, so its endpoint must be a published tool or an app-only one (`mcp: false`).
+
+**Links open the web page.** A link or `router.push` to a screen of your app opens that screen's web page through the host, in the view's language and under the page's basePath. A view never navigates inside itself: a fragment of its own screen scrolls it, and `router.back()` and `router.refresh()` do nothing.
+
+**Read-only deployments keep apps.** Under `option.setMcp({ readOnly: true })` or `AKAN_MCP_READONLY`, app tools and their views stay. The view refuses a write before it reaches the host with `base.error.readOnlyDeployment`, toasted in the person's language.
+
+### resolveRouteModule / isRouteDefinition
+
+Every route loader reads route files through these two functions. App code never calls them; you need them only when you write a tool that loads route files itself.
+
+Function
+
+- resolveRouteModule(mod, key, { kind, pattern }): Unfolds a chain's default export into the named-export shape, and refuses a module whose default is not a chain.
+
+- isRouteDefinition(value): True when the value is a `page()`, `layout()` or `rootLayout()` chain.
+
+A script that loads one route file the way the server does:
+
+**apps/myapp/script/inspectRoute.ts**
 
 ```ts
 import { isRouteDefinition, resolveRouteModule } from "akanjs/client";
@@ -895,7 +729,41 @@ isRouteDefinition(mod.default); // true: this file exports a chain
 module.default; // the render every loader reads
 ```
 
-### apps/myapp/page/_layout.tsx
+**It returns both shapes.** `module` is what loaders read; `definition` is set only for a chain module.
+
+**It checks the file.** A named export beside the chain is always rejected. `kind` also rejects a chain in the wrong kind of file, and `pattern` rejects a `.param()` that does not match the path.
+
+### Font / createFont
+
+`Font` is the type of one entry in `rootLayout().fonts([...])`. The build subsets each font, serves it from `/_akan/fonts`, and preloads its regular weight.
+
+- name (string): Family name. It also names the `--font-<name>` variable and the `font-<name>` class.
+
+  - required
+
+- paths ({ src, weight, style?, preload? }[]): One file per weight and style. `src` starts with `/` and is read from `public/`. Only the regular face is preloaded: 400, or the weight a browser draws regular text with when there is no 400. The rest load when text first uses them. `preload: true` also preloads a weight the first screen shows; `preload: false` never preloads one.
+
+- default (boolean): Applies this font to the whole app. One font per root layout at most.
+
+- subsets (string[], default ["latin"]): Character sets to keep, such as `latin` or `ks-x-1001` for Korean.
+
+- split ("auto"): Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.
+
+- subset (false): Skips subsetting. The file is only converted to woff2.
+
+- optimize (boolean, default true): `false` serves the file from `src` as is, with no build step and no preload.
+
+- preload (boolean, default true): Adds a preload link for the regular face and for each path set to `preload: true`. `false` preloads none of this font's files.
+
+- display ("auto" | "block" | "swap" | "fallback" | "optional", default "swap"): The CSS `font-display` value.
+
+- variable (string, default --font-<name>): The CSS variable that holds the font family.
+
+- className (string, default font-<name>): The class a `default` font puts on the app.
+
+A Korean font in two weights, applied to the whole app:
+
+**apps/myapp/page/_layout.tsx**
 
 ```tsx
 import "./styles.css";
@@ -916,7 +784,43 @@ export default rootLayout()
   .render(({ children }) => children);
 ```
 
-### apps/myapp/lib/project/Project.View.tsx
+**Paths are public URLs.** `/fonts/NotoSansKR-Regular.woff2` is read from `apps/myapp/public/fonts/`. A relative path such as `./font.woff2` is not found.
+
+**A variable font is one path.** Write its range, as in `weight: "400 700"`, and the build cuts the font's weight axis to it, so weights you do not use are not downloaded.
+
+**Split a font with many letters.** With `split: "auto"` and `subsets: ["latin", "ks-x-1001"]`, a page showing only the app's own text fetches the first of two files. List letters that arrive as data in `subsetText`: a page needing both files shows its first text sooner but downloads a little more in total.
+
+**createFont is a shim.** `createFont` and the named factories `Noto_Sans_KR`, `Inter`, `Roboto` and `Nanum_Gothic_Coding` return `null`. They keep old font-factory imports loading; they declare nothing.
+
+**Write the font list inline.** The build reads `.fonts([...])` from the source without running it. A list kept in a variable is not subset, and every `/_akan/fonts` request for it returns 404.
+
+### usePage / msg / Err
+
+Translation, toast messages and the error class. Import them from your app's `@apps/<app>/client`, where the keys are typed by your dictionary.
+
+Call
+
+- usePage(): Returns `{ l, lang, path }`. Works in server components too.
+
+- l(key, params?): Translates a dictionary key such as `project.name`.
+
+- l.trans({ en, ko }): Picks the text for the current locale, falling back to the default locale.
+
+- l.rich(key): Renders a translation that contains HTML tags.
+
+- l._(key): Same as `l`, without type-checking the key.
+
+- msg.success(key, { key, duration, data }): A toast from a dictionary key, 3 seconds by default; a `duration` of 0 keeps it until a toast with its `key` replaces it. `info`, `warning`, `error`, `loading` too.
+
+- new Err(key, data?): The translated error class. Keys look like `<module>.error.<key>`; the status is 400.
+
+- Err.BadRequest, Err.Unauthorized, Err.Forbidden, Err.NotFound, Err.Conflict: Subclasses with their own status: 400, 401, 403, 404 and 409.
+
+- Err.is(error, ...keys): Narrows an unknown error to an `Err`, one carrying one of `keys` when any are named.
+
+`usePage()` works in a server View, so translated text never needs a client component:
+
+**apps/myapp/lib/project/Project.View.tsx**
 
 ```tsx
 import { type cnst, usePage } from "@apps/myapp/client";
@@ -936,7 +840,9 @@ export const General = ({ project }: GeneralProps) => {
 };
 ```
 
-### apps/myapp/lib/project/project.store.ts
+In a store, `msg` reports a failed check and confirms success:
+
+**apps/myapp/lib/project/project.store.ts**
 
 ```ts
 import { store } from "akanjs/store";
@@ -957,7 +863,31 @@ export class ProjectStore extends store(sig.project, () => ({
 }
 ```
 
-### apps/myapp/lib/project/project.store.ts
+**Validation reports, never throws.** On the client, call `msg.error(key)` and return early.
+
+**A store action does not catch.** A failed `fetch.*` rejects with the server's `Err`, and the framework shows it as a toast.
+
+**One toast per key.** `option.key` replaces an earlier toast with the same key, and `data` fills the translation's parameters.
+
+### fetch / sig
+
+`fetch` calls the server's endpoints and slices; `sig` describes each model's signal so a store can be built from it. Import both from your app: `@apps/<app>/client` in UI, `../useClient` inside `lib/`.
+
+Member
+
+- fetch.<endpoint>(...args): Calls one generated or custom endpoint, such as `fetch.user(id)`.
+
+- fetch.init<Model><Suffix>(...args): Loads a slice's list and insight in a route, for a Zone's `init` prop.
+
+- fetch.view<Model>(id), fetch.edit<Model>(id): Loads one record as `{ project, projectView }` or `{ project, projectEdit }`.
+
+- fetch.instance: The client itself, with `setTimeout(ms)` and `connect()`.
+
+- sig.<model>: The model's slices and endpoints. `store(sig.project, …)` is built from it.
+
+A store built from `sig.project` that archives a project and updates its list:
+
+**apps/myapp/lib/project/project.store.ts**
 
 ```ts
 import { store } from "akanjs/store";
@@ -975,7 +905,39 @@ export class ProjectStore extends store(sig.project, () => ({
 }
 ```
 
-### libs/shared/webkit/cookie.ts
+**Typed only in your app.** The `akanjs/client` exports forward to the runtime your app client registered, without its types.
+
+**Load in the route.** A client component reads `st.use.*` and writes `st.do.*`; the route loads data and passes it down as `init` or `view`.
+
+**Every call carries the token.** After `setAuth`, each call sends the JWT.
+
+### getCookie / setCookie / getAccount / getAuthToken
+
+Read cookies and the signed-in account from any component, server or browser. The auth token sits in a cookie named per app.
+
+Function
+
+- getCookie(key): Reads a cookie, on the server and in the browser. A name sent more than once reads as unset.
+
+- setCookie(key, value, options?): Writes a cookie in the browser (`path=/`, `SameSite=Lax`, `Secure`; `options` overrides only the keys it names), escaping what a cookie cannot hold so `getCookie` reads the value back; a `%XX` you encoded stays as is. `maxAge` keeps it that many seconds; without it the browser drops it when it closes. Does nothing on the server.
+
+- removeCookie(key): Deletes a cookie in the browser.
+
+- getHeader(key): Reads a request header on the server. Empty in the browser.
+
+- getAuthToken(): The app's JWT from the cookie jar.
+
+- getStoredAuthToken(origin?): The JWT from client storage: localStorage on the web, the native runtime's secure storage (iOS Keychain, Android Keystore) in the app. One per server: the one called now, or `origin` (`null`, the home server).
+
+- clearStoredAuthToken(origin?): Forgets the JWT kept for a server, to sign out of one the app switched away from.
+
+- authTokenKey(): The session cookie name: `__Host-jwt:<appName>`, or `jwt:<appName>` on a local server.
+
+- getAccount<T>(): Decodes the JWT into the account. Another app's or environment's token reads as signed out.
+
+`libs/shared` builds `getSelf()` on top of `getAccount()`. Trimmed, it reads:
+
+**libs/shared/webkit/cookie.ts**
 
 ```ts
 import type { Self } from "@libs/shared/common";
@@ -989,7 +951,29 @@ export const getSelf = (option?: { unauthorize: string }) => {
 };
 ```
 
-### libs/shared/ui/Auth/tokenRefresh.util.ts
+**Why the key is per app.** Cookies carry no port, so two apps on one host would share a single `jwt` cookie. Read it with `getAuthToken()`, never by name.
+
+**getAccount reads what the server honors.** It decodes the app's cookie or an `Authorization: Bearer` header, the same two credentials the server accepts.
+
+### setAuth / initAuth / resetAuth
+
+These three keep `fetch`, the cookie and client storage holding the same token. Call `setAuth` after sign-in; the framework already calls `initAuth` at startup.
+
+Function
+
+- setAuth({ jwt }): Gives `fetch` the token and saves it to the cookie and client storage. With no token beside a session the server holds in HttpOnly cookies, `fetch` sends none and the socket reconnects on the cookie.
+
+- initAuth({ jwt? }): Restores the token from the cookie at startup. Ignores another app's token, and reads a cookie sent twice as signed out.
+
+- resetAuth(): Clears the token from `fetch`, the cookie and client storage, for a session you drop entirely.
+
+- setServerOrigin(origin, { persist? }): Points a native CSR app at a server its target's `allowedServerOrigins` names (`null`: the one it was built for); any other rejects with `serverOriginRefused`. `fetch`, the socket and `getEnv()` follow. Pending requests, rooms and the token stay with the last server, and the next one's kept token returns. Reload data on `akan:origin`; `persist` keeps the server for the next launch.
+
+- serverKeyOf(key, origin?): A storage key of the server called now, or of `origin`: the home server's is `key` itself, any other `<key>@<origin>`. Keep your own per-server secrets, a refresh token say, under it.
+
+Refreshing the token in `libs/shared` is one call to the server and one `setAuth`:
+
+**libs/shared/ui/Auth/tokenRefresh.util.ts**
 
 ```ts
 import { fetch } from "@libs/shared/client";
@@ -1001,7 +985,39 @@ export const refreshToken = async () => {
 };
 ```
 
-### apps/myapp/ui/HapticButton.tsx
+**Sign-out swaps the token too.** The `libs/shared` stores call `setAuth` after sign-in, and after sign-out with the token `fetch.signoutUser()` returns.
+
+**Every tab follows the account.** When `setAuth` or `resetAuth` changes who is signed in, the origin's other tabs take over the new credential, reconnect their socket and run `router.refresh()`, guards included; a token refresh moves none, even with a new role. Call `resetAuth` after the server ended its session. Clear your stores on the window's `akan:auth` event with `detail.fromTab`.
+
+**A foreign token is dropped.** `initAuth` ignores a token minted for another app or environment, and clears it when it came from the cookie.
+
+### Device
+
+`Device` wraps what the native runtime exposes on a phone: platform, safe area, keyboard, haptics and scroll. The framework loads it once in the browser; read it with `Device.getDevice()`.
+
+Member
+
+- Device.getDevice(): Returns the loaded device. Throws before the framework has loaded it.
+
+- info.platform: `"ios"`, `"android"` or `"web"`.
+
+- lang: The locale the app opened with.
+
+- topSafeArea, bottomSafeArea: Notch and home-bar insets in px. 0 on the web.
+
+- isMobile: True on a touch device or a mobile browser. `isMobileDevice()` is the same check.
+
+- vibrate(type?): Haptic feedback: `"light"`, `"medium"` (default), `"heavy"`, or a duration in ms.
+
+- hideKeyboard(): Closes the native keyboard.
+
+- listenKeyboardChanged(fn), unlistenKeyboardChanged(): Reports the keyboard height as it opens and closes.
+
+- getScrollTop(), setScrollTop(y): Reads or sets the page's scroll position.
+
+A button that vibrates lightly before it acts:
+
+**apps/myapp/ui/HapticButton.tsx**
 
 ```tsx
 "use client";
@@ -1026,6 +1042,10 @@ export const HapticButton = ({ onClick, children }: HapticButtonProps) => {
   );
 };
 ```
+
+**Browser only.** On the server and before boot, `Device.getDevice()` throws. Call it from an event handler or an effect.
+
+**The web is a safe no-op.** On the web, keyboard and haptics do nothing and the insets are 0, so no platform check is needed.
 
 ## Agent Notes
 

@@ -13,9 +13,7 @@
 
 ## Content
 
-Deep Links
-
-Deep Link Setup
+### Deep Link Setup
 
 A deep link opens a specific screen of the app from a URL outside it, such as a link in a message or a tapped push notification. You set it up once, in the `native` section of `akan.config.ts`: `deepLinks` names the links, and `ios` and `android` hold what verifies a domain.
 
@@ -30,6 +28,25 @@ Deep link is the feature; `schemes` and `domains` are the two usual ways to buil
 Declare It
 
 Write `deepLinks` in `native`, and the values that verify a domain in its `ios` and `android` sections:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  native: {
+    deepLinks: {
+      schemes: ["shop"],
+      domains: ["shop.example.com"],
+    },
+    ios: { teamId: "TEAMID" },
+    android: { sha256CertFingerprints: ["AA:BB:CC:DD:..."] },
+  },
+};
+
+export default config;
+```
 
 **Every target takes them.** A target that sets `schemes` or `domains` replaces that list; it does not add to it.
 
@@ -63,7 +80,7 @@ Push Notifications
 
 Sending a `url` so a tap lands on a screen.
 
-Link Fields
+### Link Fields
 
 Every field is optional. Each platform reads only what it needs, so declare only what your link style requires:
 
@@ -123,34 +140,7 @@ Getting The Android Fingerprint
 
 Read it from the keystore that signs the build. Debug builds are signed with the runtime's own debug keystore, created by the first Android build:
 
-Release builds are signed with the upload key akan release-android reads from the environment:
-
-**With Play App Signing, add Google's key too.** Play re-signs what you upload, so the installed app carries the app signing key: copy its SHA-256 from Play Console (Setup, App signing) and list it next to the upload and debug ones.
-
-**A domain link that fails verification opens in the browser, not the app.** The fingerprint of the key that signed the installed build must be in the list.
-
-## Code Examples
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  native: {
-    deepLinks: {
-      schemes: ["shop"],
-      domains: ["shop.example.com"],
-    },
-    ios: { teamId: "TEAMID" },
-    android: { sha256CertFingerprints: ["AA:BB:CC:DD:..."] },
-  },
-};
-
-export default config;
-```
-
-### Terminal
+**Terminal**
 
 ```bash
 keytool -list -v \
@@ -159,13 +149,19 @@ keytool -list -v \
   -storepass android
 ```
 
-### Terminal
+Release builds are signed with the upload key akan release-android reads from the environment:
+
+**Terminal**
 
 ```bash
 keytool -list -v \
   -keystore "$MYAPP_RELEASE_STORE_FILE" \
   -alias "$MYAPP_RELEASE_KEY_ALIAS"
 ```
+
+**With Play App Signing, add Google's key too.** Play re-signs what you upload, so the installed app carries the app signing key: copy its SHA-256 from Play Console (Setup, App signing) and list it next to the upload and debug ones.
+
+**A domain link that fails verification opens in the browser, not the app.** The fingerprint of the key that signed the installed build must be in the list.
 
 ## Agent Notes
 

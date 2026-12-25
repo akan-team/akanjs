@@ -20,7 +20,7 @@
 
 ## Content
 
-model.signal.ts
+### model.signal.ts
 
 `model.signal.ts` is the door to a module. It decides what a client can call, which lists a page can load, and what the server runs on its own.
 
@@ -50,6 +50,26 @@ The skeleton
 
 Every signal file declares the three classes in this order, even when one is empty:
 
+**apps/blog/lib/story/story.signal.ts**
+
+```ts
+import { Admin } from "@libs/shared/srvkit";
+import { endpoint, internal, Public, slice } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class StoryInternal extends internal(srv.story, () => ({})) {}
+
+export class StorySlice extends slice(srv.story, { guards: { root: Admin, get: Public, cru: Admin } }, () => ({})) {}
+
+export class StoryEndpoint extends endpoint(srv.story, ({ query }) => ({
+  featuredStory: query(cnst.Story, { guards: [Public] }).exec(async function () {
+    return await this.storyService.getFeaturedStory();
+  }),
+})) {}
+```
+
 **`this` holds the services.** Inside `exec`, `this.storyService` is the module's service, and `srv.story.with(srv.actionLog)` adds `this.actionLogService`.
 
 **`exec` is one line.** It calls one service method and returns the result; loading and deciding happen in the service.
@@ -58,11 +78,40 @@ Every signal file declares the three classes in this order, even when one is emp
 
 **Every slice and every custom endpoint names its guards.** `slice()` takes `{ guards: { root: Admin, … } }`, and each custom endpoint its own `guards: [...]`. The guards also decide what AI agents see: an endpoint with none is refused with 403 and hidden from agents.
 
-Extending A Library Model
+### Extending A Library Model
 
 An app can add its own `user` module on top of the one in `libs/shared`. Pass the library's classes as the last arguments and write only what your app adds.
 
 `../__lib/lib.signal` exports the library's classes for each model:
+
+**apps/blog/lib/user/user.signal.ts**
+
+```ts
+import { Admin, SelfOrAdmin } from "@libs/shared/srvkit";
+import { endpoint, internal, Public, slice } from "akanjs/signal";
+
+import { user } from "../__lib/lib.signal";
+import * as srv from "../srv";
+
+export class UserInternal extends internal(srv.user, () => ({}), ...user.internals) {}
+
+export class UserSlice extends slice(
+  srv.user,
+  { guards: { root: Admin, get: Public, cru: SelfOrAdmin } },
+  () => ({}),
+  ...user.slices,
+) {}
+
+export class UserEndpoint extends endpoint(
+  srv.user,
+  ({ query }) => ({
+    authCallback: query(String, { guards: [Public] }).search("code", String).exec(async function (code) {
+      return await this.userService.authCallback(code);
+    }),
+  }),
+  ...user.endpoints,
+) {}
+```
 
 **Spread them last.** `internal()`, `slice()` and `endpoint()` each take any number of library classes after the builder.
 
@@ -70,7 +119,7 @@ An app can add its own `user` module on top of the one in `libs/shared`. Pass th
 
 **Their services come along.** The library's services are on `this` beside yours.
 
-Defining Internal Tasks
+### Defining Internal Tasks
 
 `internal()` holds work no client calls. The server runs it on a schedule, at startup or shutdown, for a queued job, or when a computed field is read.
 
@@ -89,6 +138,22 @@ Builder
 - process(Type): A background queue job. `.msg()` declares its payload, and a service enqueues it. — Example: `archive: process(Boolean).msg("storyId", ID).exec(...)`
 
 A computed like count and a nightly cleanup look like this:
+
+**apps/blog/lib/story/story.signal.ts**
+
+```ts
+export class StoryInternal extends internal(srv.story.with(srv.actionLog), ({ resolveField, cron }) => ({
+  like: resolveField(Int)
+    .with(Self, { nullable: true })
+    .exec(async function (story, self) {
+      if (!self) return 0;
+      return await this.actionLogService.getLike(story.id, self.id);
+    }),
+  cleanup: cron("0 0 * * *", { serverMode: "batch" }).exec(async function () {
+    await this.storyService.cleanup();
+  }),
+})) {}
+```
 
 **The constant declares the field.** `like` must exist in the model's `via(…, (resolve) => ({ like: resolve(Int) }))`.
 
@@ -114,7 +179,7 @@ A `cron` reads the clock of the machine: your own zone under `akan start`, Korea
 
 **`lock` does not coordinate servers.** It only skips an overlapping run inside one process. Every server whose role matches runs its own copy, so give a job that must run once `serverMode: "batch"` and run only one server that takes batch work.
 
-Defining APIs With endpoint()
+### Defining APIs With endpoint()
 
 `endpoint()` holds what a client can call. Choose the kind by what the call does, then describe each argument with a builder.
 
@@ -146,6 +211,8 @@ Argument builders
 
 Each builder says where one argument comes from. `exec` receives them in the order you declare them, then the `.with()` values:
 
+Builder
+
 - .param(name, Type): A required URL path segment. One scalar or `enumOf`, never a model or an array. — Example: `.param("storyId", ID)`
 
 - .search(name, Type): A query-string value. Always optional, so `exec` may receive `undefined`. — Example: `.search("title", String)`
@@ -166,6 +233,25 @@ Query and mutation
 
 A read anyone may make, and a write only a signed-in account may make:
 
+**apps/blog/lib/story/story.signal.ts**
+
+```ts
+export class StoryEndpoint extends endpoint(srv.story, ({ query, mutation }) => ({
+  storyBySlug: query(cnst.Story, { guards: [Public] })
+    .param("slug", String)
+    .exec(async function (slug) {
+      return await this.storyService.getStoryBySlug(slug);
+    }),
+  publishStory: mutation(cnst.Story, { guards: [Every] })
+    .param("storyId", ID)
+    .body("note", String, { nullable: true })
+    .with(Self)
+    .exec(async function (storyId, note, self) {
+      return await this.storyService.publishStory(storyId, self.id, note);
+    }),
+})) {}
+```
+
 **Pick a name no generated API uses.** Every `story` module already has `story` and `createStory`, so a custom endpoint needs its own name, like `storyBySlug`.
 
 **Take the caller from `.with(Self)`.** Never trust a user id the client sends; the service checks ownership again.
@@ -173,6 +259,21 @@ A read anyone may make, and a write only a signed-in account may make:
 Message and pubsub
 
 A websocket message, and the room that tells everyone in it about a new chat:
+
+**apps/blog/lib/chatRoom/chatRoom.signal.ts**
+
+```ts
+export class ChatRoomEndpoint extends endpoint(srv.chatRoom, ({ message, pubsub }) => ({
+  readChat: message(Boolean, { guards: [Every] })
+    .msg("roomId", ID)
+    .with(Self)
+    .exec(async function (roomId, self) {
+      return await this.chatRoomService.read(roomId, self.id);
+    }),
+  chatAdded: pubsub(cnst.Chat, { guards: [Every] })
+    .room("roomId", ID),
+})) {}
+```
 
 **The service publishes.** It injects `chatRoomSignal: signal<sig.ChatRoom>()` and calls `this.chatRoomSignal.chatAdded(roomId, chat)`. A pubsub's own `exec` is optional: it runs when a client subscribes.
 
@@ -183,6 +284,22 @@ A websocket message, and the room that tells everyone in it about a new chat:
 Serving a fixed path
 
 Some files must live at a fixed address, like `/sitemap.xml`. The `path`, `prefix` and `globalPrefix` options move an endpoint there:
+
+**apps/blog/lib/story/story.signal.ts**
+
+```ts
+export class StoryEndpoint extends endpoint(srv.story, ({ query }) => ({
+  sitemapXml: query(Any, {
+    guards: [Public],
+    path: "sitemap.xml",
+    prefix: false,
+    globalPrefix: false,
+  }).exec(async function () {
+    const xml = await this.storyService.renderSitemap();
+    return new Response(xml, { headers: { "Content-Type": "application/xml" } });
+  }),
+})) {}
+```
 
 **Where it lands.** `prefix: false` drops the `/story` segment and `globalPrefix: false` the API prefix, so it answers at `/sitemap.xml`.
 
@@ -204,7 +321,7 @@ What the client gets
 
 - chatAdded: pubsub(…): Returns a function that unsubscribes. `fn` runs on every publish. — Example: `fetch.subscribeChatAdded(roomId, fn)`
 
-The Options Object
+### The Options Object
 
 The second argument of `query`, `mutation`, `message` and `pubsub` is the same options object. Most of it decides what happens before your handler runs.
 
@@ -270,9 +387,11 @@ Routing and transport
 
 - backpressure ("coalesce" | "queue", default "coalesce", pubsub(Binary)): When a subscriber falls behind: keep only the newest frame, or queue every frame until `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) disconnects it.
 
-What An Argument May Be
+### What An Argument May Be
 
 Every argument builder takes the same four kinds of type:
+
+Kind
 
 Example
 
@@ -302,7 +421,7 @@ Bytes are Binary, never Any
 
 **`Binary` is not storable.** Bytes a model keeps are a relation to the `File` model, never `field(Binary)`.
 
-Generated Model APIs
+### Generated Model APIs
 
 Every database module gets these fetch methods without an endpoint. Write a custom endpoint only when a business action needs its own name.
 
@@ -340,6 +459,22 @@ Not this key
 
 A detail page hands the unawaited view to its Zone:
 
+**apps/blog/page/story/[storyId]/_index.tsx**
+
+```tsx
+import { fetch, Story } from "@apps/blog/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
+
+export default page()
+  .param("storyId", ID)
+  .render(({ storyId }) => {
+    const { storyView } = fetch.viewStory(storyId);
+    return <Story.Zone.General view={storyView} />;
+  });
+```
+
 **Destructure to stream, await to wait.** `fetch.viewStory(id)` hands out `story` and `storyView` as separate promises; `await` gives both at once.
 
 **`merge` patches.** In a store action, `await fetch.mergeStory(story, { title })` sends only `title`.
@@ -348,11 +483,27 @@ A detail page hands the unawaited view to its Zone:
 
 **Never re-declare a generated name.** `<model>`, `light<Model>`, `create<Model>`, `update<Model>`, `remove<Model>`, `view<Model>`, `edit<Model>` and `merge<Model>` already exist; an endpoint with one of these names fails lint.
 
-Slices: Lists For Pages
+### Slices: Lists For Pages
 
 `slice()` declares the lists pages show. Each entry starts with `init()`, takes `.param()`, `.search()` and `.with()` arguments like an endpoint, and returns a service query.
 
 The stories under one root, readable by anyone:
+
+**apps/blog/lib/story/story.signal.ts**
+
+```ts
+export class StorySlice extends slice(
+  srv.story,
+  { guards: { root: Admin, get: Public, cru: Admin } },
+  (init) => ({
+    inRoot: init({ guards: [Public] })
+      .param("rootId", ID)
+      .exec(function (rootId) {
+        return this.storyService.queryInRoot(rootId);
+      }),
+  }),
+) {}
+```
 
 **`root` is always `Admin`.** It guards the root slice, `init<Model>(queryKey, args)`, which can run any filter the model declares.
 
@@ -382,13 +533,35 @@ Using it in a page
 
 The page starts both queries and hands each result to the part that needs it:
 
+**apps/blog/page/root/[rootId]/_index.tsx**
+
+```tsx
+import { fetch, Story } from "@apps/blog/client";
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
+import { Load } from "akanjs/ui";
+
+export default page()
+  .param("rootId", ID)
+  .render(({ rootId }) => {
+    const { storyInitInRoot, storyListInRoot } = fetch.initStoryInRoot(rootId);
+    return (
+      <div className="flex flex-col gap-4">
+        <Load.Stream of={storyListInRoot}>{(storyList) => <Story.Unit.Total count={storyList.length} />}</Load.Stream>
+        <Story.Zone.Card init={storyInitInRoot} />
+      </div>
+    );
+  });
+```
+
 **`storyInitInRoot` goes to a Zone,** which fills the store from it.
 
 **`storyListInRoot` stays on the server.** It holds model instances, which a client component cannot take as props, so read it in a server component or a `Load.Stream`.
 
 **Nothing is awaited.** Both queries start at once, and each section renders when its own promise lands.
 
-Rules To Remember
+### Rules To Remember
 
 Four rules cover most mistakes in a signal file:
 
@@ -449,177 +622,6 @@ Message and pubsub, end to end.
 Queueing
 
 Enqueue a process job and pick which replica runs it.
-
-## Code Examples
-
-### apps/blog/lib/story/story.signal.ts
-
-```ts
-import { Admin } from "@libs/shared/srvkit";
-import { endpoint, internal, Public, slice } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class StoryInternal extends internal(srv.story, () => ({})) {}
-
-export class StorySlice extends slice(srv.story, { guards: { root: Admin, get: Public, cru: Admin } }, () => ({})) {}
-
-export class StoryEndpoint extends endpoint(srv.story, ({ query }) => ({
-  featuredStory: query(cnst.Story, { guards: [Public] }).exec(async function () {
-    return await this.storyService.getFeaturedStory();
-  }),
-})) {}
-```
-
-### apps/blog/lib/user/user.signal.ts
-
-```ts
-import { Admin, SelfOrAdmin } from "@libs/shared/srvkit";
-import { endpoint, internal, Public, slice } from "akanjs/signal";
-
-import { user } from "../__lib/lib.signal";
-import * as srv from "../srv";
-
-export class UserInternal extends internal(srv.user, () => ({}), ...user.internals) {}
-
-export class UserSlice extends slice(
-  srv.user,
-  { guards: { root: Admin, get: Public, cru: SelfOrAdmin } },
-  () => ({}),
-  ...user.slices,
-) {}
-
-export class UserEndpoint extends endpoint(
-  srv.user,
-  ({ query }) => ({
-    authCallback: query(String, { guards: [Public] }).search("code", String).exec(async function (code) {
-      return await this.userService.authCallback(code);
-    }),
-  }),
-  ...user.endpoints,
-) {}
-```
-
-### apps/blog/lib/story/story.signal.ts
-
-```ts
-export class StoryInternal extends internal(srv.story.with(srv.actionLog), ({ resolveField, cron }) => ({
-  like: resolveField(Int)
-    .with(Self, { nullable: true })
-    .exec(async function (story, self) {
-      if (!self) return 0;
-      return await this.actionLogService.getLike(story.id, self.id);
-    }),
-  cleanup: cron("0 0 * * *", { serverMode: "batch" }).exec(async function () {
-    await this.storyService.cleanup();
-  }),
-})) {}
-```
-
-### apps/blog/lib/story/story.signal.ts
-
-```ts
-export class StoryEndpoint extends endpoint(srv.story, ({ query, mutation }) => ({
-  storyBySlug: query(cnst.Story, { guards: [Public] })
-    .param("slug", String)
-    .exec(async function (slug) {
-      return await this.storyService.getStoryBySlug(slug);
-    }),
-  publishStory: mutation(cnst.Story, { guards: [Every] })
-    .param("storyId", ID)
-    .body("note", String, { nullable: true })
-    .with(Self)
-    .exec(async function (storyId, note, self) {
-      return await this.storyService.publishStory(storyId, self.id, note);
-    }),
-})) {}
-```
-
-### apps/blog/lib/chatRoom/chatRoom.signal.ts
-
-```ts
-export class ChatRoomEndpoint extends endpoint(srv.chatRoom, ({ message, pubsub }) => ({
-  readChat: message(Boolean, { guards: [Every] })
-    .msg("roomId", ID)
-    .with(Self)
-    .exec(async function (roomId, self) {
-      return await this.chatRoomService.read(roomId, self.id);
-    }),
-  chatAdded: pubsub(cnst.Chat, { guards: [Every] })
-    .room("roomId", ID),
-})) {}
-```
-
-### apps/blog/lib/story/story.signal.ts
-
-```ts
-export class StoryEndpoint extends endpoint(srv.story, ({ query }) => ({
-  sitemapXml: query(Any, {
-    guards: [Public],
-    path: "sitemap.xml",
-    prefix: false,
-    globalPrefix: false,
-  }).exec(async function () {
-    const xml = await this.storyService.renderSitemap();
-    return new Response(xml, { headers: { "Content-Type": "application/xml" } });
-  }),
-})) {}
-```
-
-### apps/blog/page/story/[storyId]/_index.tsx
-
-```tsx
-import { fetch, Story } from "@apps/blog/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Link } from "akanjs/ui";
-
-export default page()
-  .param("storyId", ID)
-  .render(({ storyId }) => {
-    const { storyView } = fetch.viewStory(storyId);
-    return <Story.Zone.General view={storyView} />;
-  });
-```
-
-### apps/blog/lib/story/story.signal.ts
-
-```ts
-export class StorySlice extends slice(
-  srv.story,
-  { guards: { root: Admin, get: Public, cru: Admin } },
-  (init) => ({
-    inRoot: init({ guards: [Public] })
-      .param("rootId", ID)
-      .exec(function (rootId) {
-        return this.storyService.queryInRoot(rootId);
-      }),
-  }),
-) {}
-```
-
-### apps/blog/page/root/[rootId]/_index.tsx
-
-```tsx
-import { fetch, Story } from "@apps/blog/client";
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Link } from "akanjs/ui";
-import { Load } from "akanjs/ui";
-
-export default page()
-  .param("rootId", ID)
-  .render(({ rootId }) => {
-    const { storyInitInRoot, storyListInRoot } = fetch.initStoryInRoot(rootId);
-    return (
-      <div className="flex flex-col gap-4">
-        <Load.Stream of={storyListInRoot}>{(storyList) => <Story.Unit.Total count={storyList.length} />}</Load.Stream>
-        <Story.Zone.Card init={storyInitInRoot} />
-      </div>
-    );
-  });
-```
 
 ## Agent Notes
 

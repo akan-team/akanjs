@@ -18,49 +18,7 @@
 
 ## Content
 
-Sign-In
-
-Commit your own work first.
-
-`install-library` commits everything in the working tree along with the library.
-
-A workspace you are about to create needs none of this.
-
-`akan create-workspace --libs true` installs both and writes the layout below.
-
-The `userId` in the address opens nothing by itself.
-
-Every step also needs the sign-up token, an HttpOnly cookie that lives 24 hours. So a sign-up is finished in the browser that began it.
-
-The password step needs the address typed in the first one.
-
-It is kept in the page's memory. After a reload the button stays off, and the person starts again at `/signup`.
-
-An email address has to be proven before the account opens.
-
-`signup: { requireVerifiedEmail: false }` in the server env accepts another proof, such as a phone. A password alone is never one.
-
-Not everybody may sign up?
-
-`setMemberPolicy` decides before a code is sent; see the Single Sign-On page.
-
-A new administrator needs two more clicks.
-
-New makes the account only. Grant it a role and set its password on its row; until then it cannot sign in.
-
-Without `rootAdminInfo` nobody can enter the console.
-
-Only an administrator can add another one, so the first comes from the env.
-
-The env makes the account once.
-
-A password changed later in the env does nothing, unless `resetRootAdmin: true` stands beside it for one start.
-
-An administrator is not a member.
-
-They are two tables and two sessions: the `Admin` guard asks for the one, `User` for the other, and one browser may hold both.
-
-Sign-In, From An Empty App
+### Sign-In, From An Empty App
 
 A new app has no accounts. They come with two libraries: `shared` holds the users, administrators, sign-up and sessions, and `util` below it sends the mail and signs the tokens. This recipe goes from a fresh `akan create-workspace` to a member who signed up by email and an administrator in a console.
 
@@ -76,21 +34,76 @@ Step
 
 - Test it: One file: sign-up, sign-in, the administrator, and what has to be refused.
 
-Install The Libraries
+### Install The Libraries
 
 Both are copied into `libs/` as source you own. `util` goes first, because `shared` is built on it:
+
+**Terminal**
+
+```bash
+akan install-library util
+akan install-library shared
+```
+
+Commit your own work first.
+
+`install-library` commits everything in the working tree along with the library.
+
+A workspace you are about to create needs none of this.
+
+`akan create-workspace --libs true` installs both and writes the layout below.
 
 Mount the session
 
 An app takes a library in once one of its files imports it, and the root layout is that file. `Auth.User` keeps a member's session fresh, `Auth.Admin` an administrator's. Keep the layout's other stages as they are:
 
+**apps/koyo/page/_layout.tsx**
+
+```ts
+import "./styles.css";
+import { Auth } from "@libs/shared/ui";
+import { rootLayout } from "akanjs/client";
+
+export default rootLayout().render(({ children }) => (
+  <>
+    {children}
+    <Auth.User />
+    <Auth.Admin />
+  </>
+));
+```
+
 Then sync, so that the app's types and env know the libraries:
 
-Fill In The Env
+**Terminal**
+
+```bash
+akan sync koyo
+```
+
+### Fill In The Env
 
 On your own machine the first administrator is enough:
 
+**apps/koyo/env/env.server.local.ts**
+
+```ts
+import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  rootAdminInfo: { accountId: "root@koyo.com", password: "local-root-password" },
+};
+```
+
 No mail server is needed either. With `MASTER_EMAILCODE` set, an address on a reserved test domain, such as `mina@koyo.test`, is sent no mail and takes that code:
+
+**Terminal**
+
+```bash
+MASTER_EMAILCODE=135790 akan start koyo
+```
 
 For a real server
 
@@ -108,17 +121,88 @@ For a real server
 
   - phone only
 
+**apps/koyo/env/env.server.main.ts**
+
+```ts
+import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  rootAdminInfo: { accountId: "root@koyo.com", password: "<at-least-12-characters>" },
+  mailer: {
+    address: "smtp.example.com",
+    auth: { user: "<smtp-user>", pass: "<smtp-password>" },
+    from: "hello@koyo.com",
+  },
+};
+```
+
 `akan build` leaves the passwords out of what it builds, and the server reads each from a variable. This lists their names, `JWT_SECRET` among them:
 
-The Sign-In Page
+**Terminal**
+
+```bash
+akan secret-env koyo --env main
+```
+
+### The Sign-In Page
 
 `User.Util.SignInPassword` is the whole form: both fields, the button and the links to sign-up and to a forgotten password. You give it a place in your design and say where to go next:
+
+**apps/koyo/page/signin/_index.tsx**
+
+```ts
+import { User } from "@libs/shared/client";
+import { page } from "akanjs/client";
+
+export default page()
+  .search("redirect", String)
+  .render(({ redirect = "/me" }) => (
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
+      <User.Util.SignInPassword redirect={redirect} signupHref="/signup" />
+    </main>
+  ));
+```
+
+**apps/koyo/page/forgotpassword.tsx**
+
+```ts
+import { User } from "@libs/shared/client";
+import { page } from "akanjs/client";
+
+export default page().render(() => (
+  <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
+    <User.Util.ForgotPassword />
+  </main>
+));
+```
 
 A page only members see
 
 `signedIn({ path })` sends anybody else to `/signin?redirect=/me`, and the sign-in page brings them back. It is a courtesy to the visitor; what protects the data is each endpoint's guard.
 
-The Sign-Up Steps
+**apps/koyo/page/me.tsx**
+
+```ts
+import { usePage, User } from "@libs/shared/client";
+import { signedIn } from "@libs/shared/webkit";
+import { page } from "akanjs/client";
+
+export default page()
+  .guard((_, { path }) => signedIn({ path }))
+  .render(() => {
+    const { l } = usePage();
+    return (
+      <main className="mx-auto flex max-w-sm flex-col gap-4 px-6 py-16">
+        <User.Zone.Self />
+        <User.Util.Signout href="/signin">{l("shared.signout")}</User.Util.Signout>
+      </main>
+    );
+  });
+```
+
+### The Sign-Up Steps
 
 A person signs up in four short pages, in this order. Each part moves on to the page its redirect names and hands it the draft's id:
 
@@ -136,173 +220,7 @@ What is true afterwards
 
 - /signup/start — Agrees to the policies and starts. — The account is active and this browser is signed in.
 
-By phone instead
-
-One button serves both: a number with an account goes on to sign in, a new one to sign up. The last step, `/signup/start`, stays the same. Locally, `MASTER_PHONES=010-0000-0000 MASTER_PHONECODE=246802` spares you the text.
-
-Parts
-
-- /signin/phone — `User.Template.Phone` and `User.Util.PhoneSignRoute`, which texts the code and picks the next page.
-
-- /signin/phoneCode — For a number that has an account: `User.Template.PhoneCode` and `User.Util.SigninWithPhoneCode`.
-
-- /signup/phoneCode — For a new number: `User.Template.PhoneCode` and `User.Util.VerifyPhoneInPrepareUser`.
-
-The First Administrator
-
-`Administrator` is a console with its own sign-in screen. You name its menus, and `Model.AdminPanel` draws a searchable list for any module. Its links point to `/admin`, so the page goes there:
-
-Open `/admin` and sign in with the `rootAdminInfo` of your env.
-
-Test It
-
-The pages above call these endpoints, in this order. A test gives itself the root administrator and the fixed code, so it needs neither your env nor a mail server:
-
-Every other test gets a signed-in member in one line, from `getUserAgentWithPassword()`.
-
-Related pages
-
-Authorization
-
-The guards that decide what a member or an administrator may call.
-
-Single Sign-On
-
-Google, Apple and the others beside the password, and who may sign up at all.
-
-Sessions
-
-How long a sign-in lasts, and how it is ended.
-
-Testing
-
-Signed-in members and administrators for the tests of your own modules.
-
-From Build To Image
-
-Where JWT_SECRET and the other secrets go when the app is deployed.
-
-## Code Examples
-
-### Terminal
-
-```bash
-akan install-library util
-akan install-library shared
-```
-
-### apps/koyo/page/_layout.tsx
-
-```ts
-import "./styles.css";
-import { Auth } from "@libs/shared/ui"; // [!code highlight]
-import { rootLayout } from "akanjs/client";
-
-export default rootLayout().render(({ children }) => (
-  <>
-    {children}
-    <Auth.User />
-    <Auth.Admin />
-  </>
-));
-```
-
-### Terminal
-
-```bash
-akan sync koyo
-```
-
-### apps/koyo/env/env.server.local.ts
-
-```ts
-import type { ModulesOptions } from "../lib/option";
-import { libEnv } from "./env.server.type";
-
-export const env: ModulesOptions = {
-  ...libEnv,
-  rootAdminInfo: { accountId: "root@koyo.com", password: "local-root-password" }, // [!code highlight]
-};
-```
-
-### Terminal
-
-```bash
-MASTER_EMAILCODE=135790 akan start koyo
-```
-
-### apps/koyo/env/env.server.main.ts
-
-```ts
-import type { ModulesOptions } from "../lib/option";
-import { libEnv } from "./env.server.type";
-
-export const env: ModulesOptions = {
-  ...libEnv,
-  rootAdminInfo: { accountId: "root@koyo.com", password: "<at-least-12-characters>" },
-  mailer: {
-    address: "smtp.example.com",
-    auth: { user: "<smtp-user>", pass: "<smtp-password>" },
-    from: "hello@koyo.com",
-  },
-};
-```
-
-### Terminal
-
-```bash
-akan secret-env koyo --env main
-```
-
-### apps/koyo/page/signin/_index.tsx
-
-```ts
-import { User } from "@libs/shared/client";
-import { page } from "akanjs/client";
-
-export default page()
-  .search("redirect", String)
-  .render(({ redirect = "/me" }) => (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
-      <User.Util.SignInPassword redirect={redirect} signupHref="/signup" />
-    </main>
-  ));
-```
-
-### apps/koyo/page/forgotpassword.tsx
-
-```ts
-import { User } from "@libs/shared/client";
-import { page } from "akanjs/client";
-
-export default page().render(() => (
-  <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
-    <User.Util.ForgotPassword />
-  </main>
-));
-```
-
-### apps/koyo/page/me.tsx
-
-```ts
-import { usePage, User } from "@libs/shared/client";
-import { signedIn } from "@libs/shared/webkit";
-import { page } from "akanjs/client";
-
-export default page()
-  .guard((_, { path }) => signedIn({ path })) // [!code highlight]
-  .render(() => {
-    const { l } = usePage();
-    return (
-      <main className="mx-auto flex max-w-sm flex-col gap-4 px-6 py-16">
-        <User.Zone.Self />
-        <User.Util.Signout href="/signin">{l("shared.signout")}</User.Util.Signout>
-      </main>
-    );
-  });
-```
-
-### apps/koyo/page/signup/_layout.tsx
+**apps/koyo/page/signup/_layout.tsx**
 
 ```ts
 import { layout } from "akanjs/client";
@@ -312,7 +230,7 @@ export default layout().render(({ children }) => (
 ));
 ```
 
-### apps/koyo/page/signup/_index.tsx
+**apps/koyo/page/signup/_index.tsx**
 
 ```ts
 import { User } from "@libs/shared/client";
@@ -326,7 +244,7 @@ export default page().render(() => (
 ));
 ```
 
-### apps/koyo/page/signup/verify.tsx
+**apps/koyo/page/signup/verify.tsx**
 
 ```ts
 import { User } from "@libs/shared/client";
@@ -344,7 +262,7 @@ export default page()
   ));
 ```
 
-### apps/koyo/page/signup/password.tsx
+**apps/koyo/page/signup/password.tsx**
 
 ```ts
 import { User } from "@libs/shared/client";
@@ -361,7 +279,7 @@ export default page()
   ));
 ```
 
-### apps/koyo/page/signup/start.tsx
+**apps/koyo/page/signup/start.tsx**
 
 ```ts
 import { User } from "@libs/shared/client";
@@ -386,7 +304,39 @@ export default page()
   });
 ```
 
-### apps/koyo/ui/Console.tsx
+The `userId` in the address opens nothing by itself.
+
+Every step also needs the sign-up token, an HttpOnly cookie that lives 24 hours. So a sign-up is finished in the browser that began it.
+
+The password step needs the address typed in the first one.
+
+It is kept in the page's memory. After a reload the button stays off, and the person starts again at `/signup`.
+
+An email address has to be proven before the account opens.
+
+`signup: { requireVerifiedEmail: false }` in the server env accepts another proof, such as a phone. A password alone is never one.
+
+Not everybody may sign up?
+
+`setMemberPolicy` decides before a code is sent; see the Single Sign-On page.
+
+By phone instead
+
+One button serves both: a number with an account goes on to sign in, a new one to sign up. The last step, `/signup/start`, stays the same. Locally, `MASTER_PHONES=010-0000-0000 MASTER_PHONECODE=246802` spares you the text.
+
+Parts
+
+- /signin/phone — `User.Template.Phone` and `User.Util.PhoneSignRoute`, which texts the code and picks the next page.
+
+- /signin/phoneCode — For a number that has an account: `User.Template.PhoneCode` and `User.Util.SigninWithPhoneCode`.
+
+- /signup/phoneCode — For a new number: `User.Template.PhoneCode` and `User.Util.VerifyPhoneInPrepareUser`.
+
+### The First Administrator
+
+`Administrator` is a console with its own sign-in screen. You name its menus, and `Model.AdminPanel` draws a searchable list for any module. Its links point to `/admin`, so the page goes there:
+
+**apps/koyo/ui/Console.tsx**
 
 ```ts
 "use client";
@@ -427,7 +377,7 @@ export const Console = () => (
 );
 ```
 
-### apps/koyo/page/admin.tsx
+**apps/koyo/page/admin.tsx**
 
 ```ts
 import { Console } from "@apps/koyo/ui";
@@ -436,7 +386,29 @@ import { page } from "akanjs/client";
 export default page().render(() => <Console />);
 ```
 
-### apps/koyo/lib/user/user.signal.test.ts
+Open `/admin` and sign in with the `rootAdminInfo` of your env.
+
+A new administrator needs two more clicks.
+
+New makes the account only. Grant it a role and set its password on its row; until then it cannot sign in.
+
+Without `rootAdminInfo` nobody can enter the console.
+
+Only an administrator can add another one, so the first comes from the env.
+
+The env makes the account once.
+
+A password changed later in the env does nothing, unless `resetRootAdmin: true` stands beside it for one start.
+
+An administrator is not a member.
+
+They are two tables and two sessions: the `Admin` guard asks for the one, `User` for the other, and one browser may hold both.
+
+### Test It
+
+The pages above call these endpoints, in this order. A test gives itself the root administrator and the fixed code, so it needs neither your env nor a mail server:
+
+**apps/koyo/lib/user/user.signal.test.ts**
 
 ```ts
 import { beforeAll, describe, expect, it } from "bun:test";
@@ -484,11 +456,35 @@ describe("Sign-in", () => {
 });
 ```
 
-### Terminal
+**Terminal**
 
 ```bash
 akan test koyo lib/user/user.signal.test.ts
 ```
+
+Every other test gets a signed-in member in one line, from `getUserAgentWithPassword()`.
+
+Related pages
+
+Authorization
+
+The guards that decide what a member or an administrator may call.
+
+Single Sign-On
+
+Google, Apple and the others beside the password, and who may sign up at all.
+
+Sessions
+
+How long a sign-in lasts, and how it is ended.
+
+Testing
+
+Signed-in members and administrators for the tests of your own modules.
+
+From Build To Image
+
+Where JWT_SECRET and the other secrets go when the app is deployed.
 
 ## Agent Notes
 

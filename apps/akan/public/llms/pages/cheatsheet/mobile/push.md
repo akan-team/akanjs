@@ -20,9 +20,7 @@
 
 ## Content
 
-Push Notifications
-
-Push Setup
+### Push Setup
 
 The prompt appears, a token comes back, and the server logs a send. Nothing arrives on the phone.
 
@@ -88,7 +86,7 @@ Needed
 
 Not needed
 
-One Native Plugin
+### One Native Plugin
 
 A native app gets push from the runtime's `push` plugin, and `permissions: ["push"]` in `native` is all that adds it. There is no package to install. The plugin speaks each platform's own service:
 
@@ -98,7 +96,7 @@ A native app gets push from the runtime's `push` plugin, and `permissions: ["pus
 
 `usePushNotification()` hides which is which: it calls the plugin in a native shell and Firebase in a browser, and hands back one `PushToken` shape either way. Which permission adds which plugin is on Setup.
 
-Web Push
+### Web Push
 
 Web push needs no native project at all. Register a Firebase web app and copy its public config into the client env.
 
@@ -116,6 +114,22 @@ Open Firebase web push credentials docs
 
 The client env file then looks like this:
 
+**apps/myapp/env/env.client.local.ts**
+
+```ts
+export const env = {
+  firebase: {
+    apiKey: "...",
+    authDomain: "...",
+    projectId: "...",
+    storageBucket: "...",
+    messagingSenderId: "...",
+    appId: "...",
+    vapidKey: "...",
+  },
+};
+```
+
 **Only public values go here.** `env.client.*` ships to the browser; the server's service account belongs in `env.server.*`.
 
 **Four fields are required.** Without `apiKey`, `projectId`, `messagingSenderId` or `appId`, `register()` returns `undefined` on the web.
@@ -124,11 +138,13 @@ The client env file then looks like this:
 
 **The service worker is generated.** With `firebase` in the client env, `akan sync` writes `public/firebase-messaging-sw.js` for each environment.
 
-Android Push
+### Android Push
 
 Android push is a Firebase Android app whose package name matches `native.appId` exactly, plus one config file `native.android.googleServices` names.
 
 Open Firebase Console and select the project.
+
+Open Firebase Console
 
 Add an Android app.
 
@@ -143,6 +159,23 @@ Open google-services.json docs
 Place it at `apps/myapp/secrets/google-services.json`.
 
 Then name it in `native.android` in `akan.config.ts`:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  secrets: ["secrets/**"],
+  native: {
+    appId: "com.myapp.app",
+    permissions: ["push"],
+    android: { googleServices: "secrets/google-services.json" },
+  },
+};
+
+export default config;
+```
 
 **The build converts the file itself.** It picks the client whose package name is the target's `appId` (a debug build falls back to it too), and a file without that app fails the build with the names it has.
 
@@ -164,7 +197,7 @@ Open Android notification channel docs
 
 **Channel, icon and color.** Firebase posts into its default channel with the launcher icon, which the status bar draws as a gray square. `native.android.push` names a `channel` (`{ id, name, importance? }`), a `smallIcon` (a white-on-transparent PNG in the app folder) and an accent `color` instead.
 
-iOS Push
+### iOS Push
 
 iOS push needs no Firebase at all: the app registers with APNs, and the server sends to APNs itself. What you own is the capability on the App ID and the key the server signs with.
 
@@ -182,6 +215,21 @@ Add `permissions: ["push"]` to `native`.
 
 Nothing else goes in the config:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  native: {
+    appId: "com.myapp.app",
+    permissions: ["push"],
+  },
+};
+
+export default config;
+```
+
 **No `GoogleService-Info.plist`, no firebase-ios-sdk.** The push plugin adds `UIBackgroundModes` and `aps-environment` to the app itself.
 
 **An iOS token is an APNs device token**, with `provider: "apns"`. FCM does not accept it, so the server sends it to APNs itself.
@@ -190,7 +238,7 @@ Nothing else goes in the config:
 
 **Keep the `.p8` on the server.** It signs pushes to every app of your team. It belongs in `env.server.*`, never in `env.client.*` or `public/`.
 
-Which APNs Environment You Built
+### Which APNs Environment You Built
 
 You never write `aps-environment`: the push plugin declares `development`, and a build signed with a provisioning profile takes the profile's value. It decides which APNs environment the device's token belongs to.
 
@@ -212,11 +260,56 @@ An ad hoc profile.
 
 **A token no environment knows is dropped.** A `410`, or `BadDeviceToken` from the last environment tried, removes the token from its owner.
 
-Client Registration
+### Client Registration
 
 An app that mounts `libs/shared` needs no code of its own. Mount `Notification.Zone.Initialize` once in a signed-in layout: it registers the device again on every visit and on every token a native shell rotates, and never asks for permission.
 
+**apps/myapp/page/(user)/_layout.tsx**
+
+```ts
+import { Notification } from "@libs/shared/client";
+import { layout } from "akanjs/client";
+
+export default layout().render(({ children }) => (
+  <>
+    <Notification.Zone.Initialize />
+    {children}
+  </>
+));
+```
+
 The permission prompt belongs to a user action, because Chrome ignores a request with no gesture behind it and iOS refuses one. `Notification.Util.PushSetting` is that switch. A button of your own calls `register()` and hands the `PushToken` to the store:
+
+**apps/myapp/ui/EnablePush.tsx**
+
+```ts
+"use client";
+import { st } from "@apps/myapp/client";
+import { usePushNotification } from "@libs/util/webkit";
+import { buttonRecipe } from "akanjs/ui";
+import type { ReactNode } from "react";
+
+interface EnablePushProps {
+  className?: string;
+  children: ReactNode;
+}
+export const EnablePush = ({ className, children }: EnablePushProps) => {
+  const push = usePushNotification();
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "primary" }, className)}
+      onClick={async () => {
+        const pushToken = await push.register();
+        if (pushToken) await st.do.registerPushToken(pushToken);
+      }}
+      type="button"
+    >
+      {children}
+    </button>
+  );
+};
+```
 
 **`registerPushToken` comes with `libs/shared`.** Without it, hand the `PushToken` to an endpoint of your own; its fields map one to one onto the `DeviceToken` shown next.
 
@@ -248,7 +341,7 @@ Method
 
 **Click routing.** Send a `url` and a tap opens it through the CSR router. In a native shell the framework routes it from boot, the tap that launched the app included; in a browser the service worker hands it to the open tab. Only a path inside the app is followed.
 
-Where Tokens Live
+### Where Tokens Live
 
 `libs/shared` keeps every device's token on its owner: `user.notiInfo.deviceTokens`, one `DeviceToken` per installation. The field is secret, so it never leaves the server.
 
@@ -274,6 +367,25 @@ yes
 
 The scalar holds what `register()` returned, plus when the server stored it:
 
+**libs/shared/lib/__scalar/deviceToken/deviceToken.constant.ts**
+
+```ts
+import { dayjs, enumOf } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class PushProvider extends enumOf("pushProvider", ["apns", "fcm"] as const) {}
+
+export class DevicePlatform extends enumOf("devicePlatform", ["ios", "android", "web"] as const) {}
+
+export class DeviceToken extends via((field) => ({
+  token: field(String),
+  provider: field(PushProvider, { default: "fcm" }),
+  platform: field(DevicePlatform, { default: "web" }),
+  deviceId: field(String).optional(),
+  updatedAt: field(Date, { default: () => dayjs() }),
+})) {}
+```
+
 **One entry per installation.** Registering again with the same `token` or the same `deviceId` replaces that entry, so a rotated token does not pile up.
 
 **`updatedAt` is the server's.** It is written when the token is registered; the value a client sends is not used.
@@ -298,7 +410,7 @@ Endpoint
 
 **Kept off MCP.** An agent has no device, so the token endpoints are `mcp: false`.
 
-Send And Retire Dead Tokens
+### Send And Retire Dead Tokens
 
 `notificationService.push(userIds, payload)` is the one call a domain service makes. It reads each recipient's settings, sends every accepted device through its own provider, and drops the tokens APNs or FCM call gone.
 
@@ -307,6 +419,32 @@ Server credentials
 Put both senders' credentials under `pushNoti` in each server env file:
 
 Open Firebase Admin setup docs
+
+**apps/myapp/env/env.server.local.ts**
+
+```ts
+import type { ModulesOptions } from "../lib/option";
+import { libEnv } from "./env.server.type";
+
+export const env: ModulesOptions = {
+  ...libEnv,
+  pushNoti: {
+    firebase: {
+      type: "service_account",
+      project_id: "...",
+      private_key_id: "...",
+      private_key: "...",
+      client_email: "...",
+    },
+    apns: {
+      teamId: "...",
+      keyId: "...",
+      privateKey: "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----",
+      bundleId: "com.myapp.app",
+    },
+  },
+};
+```
 
 **`firebase` is the service account** from Firebase Console, under Project settings, then Service accounts. Copy the five fields above from the downloaded JSON. Android and the web need it.
 
@@ -319,6 +457,31 @@ Open Firebase Admin setup docs
 Sending from a service
 
 Load, save, then notify, with the push fire-and-forget:
+
+**apps/myapp/lib/order/order.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+import * as db from "../db";
+import type * as srv from "../srv";
+
+export class OrderService extends serve(db.order, ({ service }) => ({
+  notificationService: service<srv.NotificationService>(),
+})) {
+  async shipOrder(orderId: string) {
+    const order = await this.orderModel.pickById(orderId);
+    await order.ship().save();
+    void this.notificationService.push([order.buyerId], {
+      title: order.title,
+      contentKey: "order.pushShipped",
+      level: "notice",
+      url: `/order/${order.id}`,
+      tag: `order-${order.id}`,
+    });
+    return order;
+  }
+}
+```
 
 **The settings gate is one function.** `NotificationService.accepts`: `block` and `disagree` stop everything, `fewer` lets only `actionRequired` and `essential` through, a future `pauseUntil` stops everything, and a user without tokens is skipped.
 
@@ -360,174 +523,7 @@ The number on an iPhone's icon
 
 An iOS icon keeps the number the last push named, so the server has to bring it down too. Hand `notificationService.useBadgeCounter` a function that counts what each person has not read, in your service's `onInit`, and call `syncBadgeOfUser(userId)` after someone has read: it sends the number alone, without a notification. Android and browsers count for themselves.
 
-**No topics.** A topic cannot hold an APNs token, cannot ask a person's settings and never reports a dead token, so every send goes to stored tokens. Without `libs/shared`, call `PushNotificationServer.sendEach(targets, message)` from `@libs/util/srvkit` with `{ token, provider }` targets, and stop storing the `invalidTokens` it returns.
-
-## Code Examples
-
-### apps/myapp/env/env.client.local.ts
-
-```ts
-export const env = {
-  firebase: {
-    apiKey: "...",
-    authDomain: "...",
-    projectId: "...",
-    storageBucket: "...",
-    messagingSenderId: "...",
-    appId: "...",
-    vapidKey: "...",
-  },
-};
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  secrets: ["secrets/**"],
-  native: {
-    appId: "com.myapp.app",
-    permissions: ["push"],
-    android: { googleServices: "secrets/google-services.json" },
-  },
-};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  native: {
-    appId: "com.myapp.app",
-    permissions: ["push"],
-  },
-};
-
-export default config;
-```
-
-### apps/myapp/page/(user)/_layout.tsx
-
-```ts
-import { Notification } from "@libs/shared/client";
-import { layout } from "akanjs/client";
-
-export default layout().render(({ children }) => (
-  <>
-    <Notification.Zone.Initialize />
-    {children}
-  </>
-));
-```
-
-### apps/myapp/ui/EnablePush.tsx
-
-```ts
-"use client";
-import { st } from "@apps/myapp/client";
-import { usePushNotification } from "@libs/util/webkit";
-import { buttonRecipe } from "akanjs/ui";
-import type { ReactNode } from "react";
-
-interface EnablePushProps {
-  className?: string;
-  children: ReactNode;
-}
-export const EnablePush = ({ className, children }: EnablePushProps) => {
-  const push = usePushNotification();
-  return (
-    <button
-      type="button"
-      className={buttonRecipe({ variant: "primary" }, className)}
-      onClick={async () => {
-        const pushToken = await push.register();
-        if (pushToken) await st.do.registerPushToken(pushToken);
-      }}
-      type="button"
-    >
-      {children}
-    </button>
-  );
-};
-```
-
-### libs/shared/lib/__scalar/deviceToken/deviceToken.constant.ts
-
-```ts
-import { dayjs, enumOf } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class PushProvider extends enumOf("pushProvider", ["apns", "fcm"] as const) {}
-
-export class DevicePlatform extends enumOf("devicePlatform", ["ios", "android", "web"] as const) {}
-
-export class DeviceToken extends via((field) => ({
-  token: field(String),
-  provider: field(PushProvider, { default: "fcm" }),
-  platform: field(DevicePlatform, { default: "web" }),
-  deviceId: field(String).optional(),
-  updatedAt: field(Date, { default: () => dayjs() }),
-})) {}
-```
-
-### apps/myapp/env/env.server.local.ts
-
-```ts
-import type { ModulesOptions } from "../lib/option";
-import { libEnv } from "./env.server.type";
-
-export const env: ModulesOptions = {
-  ...libEnv,
-  pushNoti: {
-    firebase: {
-      type: "service_account",
-      project_id: "...",
-      private_key_id: "...",
-      private_key: "...",
-      client_email: "...",
-    },
-    apns: {
-      teamId: "...",
-      keyId: "...",
-      privateKey: "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----",
-      bundleId: "com.myapp.app",
-    },
-  },
-};
-```
-
-### apps/myapp/lib/order/order.service.ts
-
-```ts
-import { serve } from "akanjs/service";
-import * as db from "../db";
-import type * as srv from "../srv";
-
-export class OrderService extends serve(db.order, ({ service }) => ({
-  notificationService: service<srv.NotificationService>(),
-})) {
-  async shipOrder(orderId: string) {
-    const order = await this.orderModel.pickById(orderId);
-    await order.ship().save();
-    void this.notificationService.push([order.buyerId], {
-      title: order.title,
-      contentKey: "order.pushShipped",
-      level: "notice",
-      url: `/order/${order.id}`,
-      tag: `order-${order.id}`,
-    });
-    return order;
-  }
-}
-```
-
-### apps/myapp/lib/message/message.service.ts
+**apps/myapp/lib/message/message.service.ts**
 
 ```ts
 override onInit() {
@@ -540,6 +536,8 @@ async readAll(userId: string) {
   void this.notificationService.syncBadgeOfUser(userId);
 }
 ```
+
+**No topics.** A topic cannot hold an APNs token, cannot ask a person's settings and never reports a dead token, so every send goes to stored tokens. Without `libs/shared`, call `PushNotificationServer.sendEach(targets, message)` from `@libs/util/srvkit` with `{ token, provider }` targets, and stop storing the `invalidTokens` it returns.
 
 ## Agent Notes
 

@@ -21,7 +21,7 @@
 
 ## Content
 
-model.service.ts
+### model.service.ts
 
 `<model>.service.ts` is where one business action runs from start to finish: load the documents, change them, save, then tell whoever else needs to know.
 
@@ -75,7 +75,7 @@ Term
 
 - hook: A method such as `_preCreate` that runs around `create<Model>`, `update<Model>` or `remove<Model>`.
 
-Service Shapes
+### Service Shapes
 
 Every service is a class that extends `serve(…)`. What you pass to it decides which of three shapes the service takes:
 
@@ -93,6 +93,25 @@ A database service that also mixes in a lib's service for the same model, then a
 
 A database service, complete with its imports:
 
+**apps/koyo/lib/story/story.service.ts**
+
+```ts
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+import type * as srv from "../srv";
+
+export class StoryService extends serve(db.story, ({ service }) => ({
+  boardService: service<srv.BoardService>(),
+  actionLogService: service<srv.ActionLogService>(),
+})) {
+  async approve(storyId: string) {
+    const story = await this.storyModel.getStory(storyId);
+    return await story.approve().save();
+  }
+}
+```
+
 **`db` is a value import, `srv` a type import.** `serve()` needs the model at runtime; services are only named as types, so the runtime import graph stays lazy.
 
 **Injected keys become properties.** `actionLogService` is read as `this.actionLogService`.
@@ -101,7 +120,20 @@ A database service, complete with its imports:
 
 A plain service has no model. The framework's own `BaseService` is one:
 
-What serve() Gives You
+**pkgs/akanjs/service/base.service.ts**
+
+```ts
+export class BaseService extends serve("base" as const, ({ env, signal }) => ({
+  onCleanup: env(({ onCleanup }: { onCleanup?: () => Promise<void> }) => onCleanup),
+  baseSignal: signal<Base>(),
+})) {
+  publishPing() {
+    this.baseSignal.pubsubPing("ping");
+  }
+}
+```
+
+### What serve() Gives You
 
 `serve()` returns a class for you to extend. What that class already carries depends on the first argument:
 
@@ -145,6 +177,14 @@ Arguments
 
 - option ({ enabled?, serverMode? }, optional): Goes second when present. See Service Option below.
 
+**option**
+
+```ts
+serve("myapp" as const, { serverMode: "batch" }, ({ service }) => ({
+  summaryService: service<srv.SummaryService>(),
+}))
+```
+
 - injectBuilder (({ service, use, … }) => ({ … })): Returns the properties to inject. See Injection Builder.
 
 - ...extendServices (ServiceCls[], optional): Mixes in their methods, injections and hooks. See Service Extension. — Example: `serve(db.user, ({ use }) => ({ githubApp: use<GithubApp>() }), ...user.services)`
@@ -157,7 +197,7 @@ The option decides which processes run the service. A `batch` process runs backg
 
 - serverMode ("batch" | "federation"): On only where `SERVER_MODE` is that value or `all`. `enabled` wins when both are set.
 
-Generated Methods
+### Generated Methods
 
 A database service gets these without writing them. Their names follow the model name and the filters declared in `<model>.document.ts`.
 
@@ -233,15 +273,57 @@ Full-text search
 
 Full-text search is not a method of its own. A filter whose query calls `q.search()` generates the same fifteen methods every other filter does:
 
+**apps/koyo/lib/story/**
+
+```ts
+// story.document.ts
+export class StoryFilter extends from(cnst.Story, (filter) => ({
+  query: {
+    bySearch: filter()
+      .arg("text", String)
+      .query((text, q) => q.search(text, { prefix: true })),
+  },
+  sort: {},
+})) {}
+
+// story.service.ts
+const stories = await this.listBySearch(text, { sort: "relevance" });
+const count = await this.countBySearch(text);
+```
+
 **`sort: "relevance"`** orders the results by match score, best first.
 
 **Blank text matches nothing.** An empty or whitespace-only search returns no rows, not every row.
 
-Service Extension
+### Service Extension
 
 When an app declares a module with the same name as a lib module, such as `user` from `libs/shared`, the app's module replaces the lib's. Spread `...user.services` into `serve()` to keep the lib's behaviour and add your own on top.
 
 `lib/__lib/lib.service.ts` exports one such entry for each model the app shares with a lib:
+
+**apps/koyo/lib/user/user.service.ts**
+
+```ts
+import type { GithubApp } from "@libs/util/srvkit";
+import { serve } from "akanjs/service";
+
+import { user } from "../__lib/lib.service";
+import * as db from "../db";
+
+export class UserService extends serve(
+  db.user,
+  ({ use }) => ({
+    githubApp: use<GithubApp>(),
+  }),
+  ...user.services,
+) {
+  async authCallback(code: string, userId: string) {
+    const { accessToken } = await this.githubApp.getAccessToken(code);
+    const user = await this.getUser(userId);
+    return await user.set({ githubInfo: { accessToken } }).save();
+  }
+}
+```
 
 **The lib's methods come along.** Everything the lib's `UserService` defines is callable on `this`.
 
@@ -251,9 +333,35 @@ When an app declares a module with the same name as a lib module, such as `user`
 
 **Keep app-only integrations here.** Shared behaviour stays in the lib; what only this app needs, such as GitHub sign-in, goes in the app service.
 
-Injection Builder
+### Injection Builder
 
 The function you pass to `serve()` is the injection builder. It receives seven helpers (`database`, `service`, `use`, `signal`, `plug`, `env`, `memory`) and returns an object whose keys become properties on `this`:
+
+**apps/koyo/lib/example/example.service.ts**
+
+```ts
+import { PaymentApi } from "@apps/koyo/srvkit";
+import type { EmailApi } from "@libs/util/srvkit";
+import { Int } from "akanjs/base";
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+import type { ModulesOptions } from "../option";
+import type * as sig from "../sig";
+import type * as srv from "../srv";
+
+export class ExampleService extends serve(
+  db.example,
+  ({ service, use, signal, plug, env, memory }) => ({
+    userService: service<srv.UserService>(),
+    emailApi: use<EmailApi>(),
+    exampleSignal: signal<sig.Example>(),
+    paymentApi: plug(PaymentApi),
+    hostname: env((options: ModulesOptions) => options.hostname),
+    localCounter: memory(Int, { local: true, default: 0 }),
+  }),
+) {}
+```
 
 **Injected values are read-only.** Only `memory(…, { local: true })` stays writable.
 
@@ -261,13 +369,20 @@ The function you pass to `serve()` is the injection builder. It receives seven h
 
 **Reach for them in this order.** `service()` for another module, `plug()` for an adapter, `use()` only for a value registered in `option.ts`, and `env()` for configuration.
 
-Injection Types
+### Injection Types
 
 Pick the helper by where the value comes from:
 
 Helper
 
 - service<T>(): Another service, a lib's included. The key must end in `Service`; the rest names the target.
+
+**service<T>()**
+
+```ts
+actionLogService: service<srv.ActionLogService>(),
+fileService: service<srv.shared.FileService>(),
+```
 
 - use<T>(): A value registered with `option.use()` in `lib/option.ts`. The key must match its name. — Example: `storageApi: use<StorageApi>(),`
 
@@ -285,9 +400,44 @@ use() and plug() in real code
 
 The shared lib's file service reaches storage through `use()` and IPFS through `plug()`:
 
+**libs/shared/lib/file/file.service.ts**
+
+```ts
+import { IpfsApi, type StorageApi } from "@libs/util/srvkit";
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class FileService extends serve(db.file, ({ use, plug }) => ({
+  storageApi: use<StorageApi>(),
+  ipfsApi: plug(IpfsApi),
+})) {
+  override async _postRemove(file: db.File) {
+    await this.storageApi.deleteData(file.url);
+    return file;
+  }
+  async getJsonFromUri<T = unknown>(uri: string) {
+    return (await (await fetch(this.ipfsApi.getHttpsUri(uri))).json()) as T;
+  }
+}
+```
+
 env() feeding a hook
 
 The factory receives the app's server env, typed as `ModulesOptions`, and runs once at boot:
+
+**apps/koyo/lib/devProject/devProject.service.ts**
+
+```ts
+export class DevProjectService extends serve(db.devProject, ({ service, env }) => ({
+  userService: service<srv.UserService>(),
+  dockerRegistry: env((options: ModulesOptions) => options.dockerRegistry),
+})) {
+  override async _preCreate(data: DataInputOf<db.DevProjectInput, db.DevProject>) {
+    return { ...data, registry: this.dockerRegistry };
+  }
+}
+```
 
 memory() in detail
 
@@ -309,13 +459,38 @@ What `this.x` turns out to be depends on how it was declared:
 
 Declared as
 
+What you get
+
 - memory(ref, { local: true }): A plain value you read and assign directly. — Example: `this.localCounter += 1;`
 
 - memory(ref): An object with three async methods. — Example: `get() · set(value, { expireAt }?) · delete()`
 
 - memory(Map, { of: ref }): An async key–value map.
 
+**memory(Map, { of: ref })**
+
+```ts
+get(key) · set(key, value) · delete(key) · clear()
+getOrInsert(key, value) · getOrInsertComputed(key, fn)
+keys() · entries() · forEach(fn)
+```
+
 All three shapes side by side:
+
+**apps/koyo/lib/_runtime/runtime.service.ts**
+
+```ts
+export class RuntimeService extends serve("runtime" as const, ({ memory }) => ({
+  localCounter: memory(Int, { local: true, default: 3 }),
+  remoteValue: memory(String),
+  remoteMap: memory(Map, { of: String }),
+})) {
+  async updateRemoteValue(value: string) {
+    await this.remoteValue.set(value);
+    return await this.remoteValue.get();
+  }
+}
+```
 
 **Store a model, not hand-made JSON.** `memory(Map, { of: cnst.OauthClient })` serializes through the constant; never encode JSON into a `String` memory yourself.
 
@@ -325,15 +500,73 @@ All three shapes side by side:
 
 **`get` and `set` are not allowed with `local`.** A local memory holds the value as it is.
 
-Business Logic Flow
+### Business Logic Flow
 
 A service method should read like the business action it performs. It can load documents, call their chain methods, work with other services, write logs and queue signals, all in one place.
 
 A like is recorded through another service, then counted by the model:
 
+**apps/koyo/lib/story/story.service.ts**
+
+```ts
+export class StoryService extends serve(db.story, ({ service }) => ({
+  actionLogService: service<srv.ActionLogService>(),
+})) {
+  async like(target: string, user: string) {
+    const prev = await this.actionLogService.set({ type: "story", target, user, action: "like" }, 1);
+    return await this.storyModel.like(target, prev);
+  }
+}
+```
+
 A backup moves through several steps, and the slow part runs later as a queued job:
 
+**apps/koyo/lib/dbBackup/dbBackup.service.ts**
+
+```ts
+export class DbBackupService extends serve(db.dbBackup, ({ service, signal }) => ({
+  clusterService: service<srv.ClusterService>(),
+  fileService: service<srv.shared.FileService>(),
+  dbBackupSignal: signal<sig.DbBackup>(),
+})) {
+  async queueArchiveDbBackup(dbBackupId: string) {
+    const dbBackup = await this.dbBackupModel.getDbBackup(dbBackupId);
+    await dbBackup.set({ status: "preparing" }).save();
+    await this.dbBackupSignal.archiveDbBackup(dbBackupId);
+    return dbBackup;
+  }
+
+  async archiveDbBackup(dbBackupId: string) {
+    const dbBackup = await this.dbBackupModel.getDbBackup(dbBackupId);
+    const cluster = await this.clusterService.getCluster(dbBackup.devApp);
+    // archive, upload, clean up, then mark the backup active
+    return await dbBackup.set({ status: "active" }).save();
+  }
+}
+```
+
 Writes that must land together go in one transaction, and the message about them waits for its commit:
+
+**apps/myapp/lib/wallet/wallet.service.ts**
+
+```ts
+export class WalletService extends serve(db.wallet, ({ service }) => ({
+  notiService: service<srv.NotiService>(),
+})) {
+  async transferPoint(fromId: string, toId: string, amount: number) {
+    return await this.transaction(async () => {
+      const [from, to] = await Promise.all([
+        this.walletModel.getWallet(fromId),
+        this.walletModel.getWallet(toId),
+      ]);
+      await from.withdraw(amount).save();
+      await to.deposit(amount).save();
+      await this.afterCommit(() => this.notiService.sendTransfer(fromId, toId, amount));
+      return from;
+    });
+  }
+}
+```
 
 **Load, save, then notify.** Load every document the action needs, save, and only then call signals or other services — inside a transaction, through `afterCommit`, where a callback that throws is logged, not thrown, since the writes are already in.
 
@@ -345,7 +578,7 @@ Writes that must land together go in one transaction, and the message about them
 
 **Return `null` or `false` for "not allowed" or "not found".** The signal decides whether that is an error.
 
-Lifecycle Hooks
+### Lifecycle Hooks
 
 Hooks run around the service's `create<Model>`, `update<Model>` and `remove<Model>`, and once at boot and shutdown. Use one when a rule must always run; a one-off business action is a normal method.
 
@@ -363,6 +596,15 @@ Hook
 
 - _postRemove(doc): Runs after the soft remove. Return the document.
 
+**_postRemove(doc)**
+
+```ts
+override async _postRemove(file) {
+  await this.storageApi.deleteData(file.url);
+  return file;
+}
+```
+
 - cascade: A cascade field removes its targets through their services, so their `_postRemove` runs too. — Example: `image: field(File, { cascade: "removeRef" }).optional()`
 
 - onInit(): Runs once at boot, after this service's injections are filled in. — Example: `override async onInit() { this.logger.info("service is ready"); }`
@@ -375,9 +617,46 @@ Hook
 
 Here a backup refuses to start twice for the same branch, and a new backup queues its own archive job:
 
+**apps/koyo/lib/dbBackup/dbBackup.service.ts**
+
+```ts
+import type { DataInputOf } from "akanjs/document";
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+import { Err } from "../dict";
+import type * as sig from "../sig";
+
+export class DbBackupService extends serve(db.dbBackup, ({ signal }) => ({
+  dbBackupSignal: signal<sig.DbBackup>(),
+})) {
+  override async _preCreate(data: DataInputOf<db.DbBackupInput, db.DbBackup>) {
+    if (await this.dbBackupModel.workingBackupExists(data.devApp, data.branch))
+      throw new Err("dbBackup.error.workingBackupExists");
+    return data;
+  }
+
+  override async _postCreate(doc: db.DbBackup) {
+    await this.dbBackupSignal.archiveDbBackup(doc.id);
+    return doc;
+  }
+}
+```
+
 **Throw `Err`, never `new Error`.** A bare `Error` reaches the caller as a generic "Internal Server Error". Throw an `Err` keyed to the module's dictionary, and register the key there as an `[en, ko]` pair:
 
-Practical Rules
+**apps/koyo/lib/dbBackup/dbBackup.dictionary.ts**
+
+```ts
+.error({
+  workingBackupExists: [
+    "A backup is already running for this branch",
+    "이 브랜치에서 이미 백업이 실행 중입니다.",
+  ],
+})
+```
+
+### Practical Rules
 
 **Workflows go in the service.** Anything that coordinates several models, services, signals or external APIs is a service method.
 
@@ -404,285 +683,6 @@ Write the adapters a service injects with plug().
 Dependency Injection
 
 Recipes for service, plug, use and env.
-
-## Code Examples
-
-### apps/koyo/lib/story/story.service.ts
-
-```ts
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-import type * as srv from "../srv";
-
-export class StoryService extends serve(db.story, ({ service }) => ({
-  boardService: service<srv.BoardService>(),
-  actionLogService: service<srv.ActionLogService>(),
-})) {
-  async approve(storyId: string) {
-    const story = await this.storyModel.getStory(storyId);
-    return await story.approve().save();
-  }
-}
-```
-
-### pkgs/akanjs/service/base.service.ts
-
-```ts
-export class BaseService extends serve("base" as const, ({ env, signal }) => ({
-  onCleanup: env(({ onCleanup }: { onCleanup?: () => Promise<void> }) => onCleanup),
-  baseSignal: signal<Base>(),
-})) {
-  publishPing() {
-    this.baseSignal.pubsubPing("ping");
-  }
-}
-```
-
-### option
-
-```ts
-serve("myapp" as const, { serverMode: "batch" }, ({ service }) => ({
-  summaryService: service<srv.SummaryService>(),
-}))
-```
-
-### apps/koyo/lib/story/
-
-```ts
-// story.document.ts
-export class StoryFilter extends from(cnst.Story, (filter) => ({
-  query: {
-    bySearch: filter()
-      .arg("text", String)
-      .query((text, q) => q.search(text, { prefix: true })),
-  },
-  sort: {},
-})) {}
-
-// story.service.ts
-const stories = await this.listBySearch(text, { sort: "relevance" });
-const count = await this.countBySearch(text);
-```
-
-### apps/koyo/lib/user/user.service.ts
-
-```ts
-import type { GithubApp } from "@libs/util/srvkit";
-import { serve } from "akanjs/service";
-
-import { user } from "../__lib/lib.service";
-import * as db from "../db";
-
-export class UserService extends serve(
-  db.user,
-  ({ use }) => ({
-    githubApp: use<GithubApp>(),
-  }),
-  ...user.services,
-) {
-  async authCallback(code: string, userId: string) {
-    const { accessToken } = await this.githubApp.getAccessToken(code);
-    const user = await this.getUser(userId);
-    return await user.set({ githubInfo: { accessToken } }).save();
-  }
-}
-```
-
-### apps/koyo/lib/example/example.service.ts
-
-```ts
-import { PaymentApi } from "@apps/koyo/srvkit";
-import type { EmailApi } from "@libs/util/srvkit";
-import { Int } from "akanjs/base";
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-import type { ModulesOptions } from "../option";
-import type * as sig from "../sig";
-import type * as srv from "../srv";
-
-export class ExampleService extends serve(
-  db.example,
-  ({ service, use, signal, plug, env, memory }) => ({
-    userService: service<srv.UserService>(),
-    emailApi: use<EmailApi>(),
-    exampleSignal: signal<sig.Example>(),
-    paymentApi: plug(PaymentApi),
-    hostname: env((options: ModulesOptions) => options.hostname),
-    localCounter: memory(Int, { local: true, default: 0 }),
-  }),
-) {}
-```
-
-### service<T>()
-
-```ts
-actionLogService: service<srv.ActionLogService>(),
-fileService: service<srv.shared.FileService>(),
-```
-
-### libs/shared/lib/file/file.service.ts
-
-```ts
-import { IpfsApi, type StorageApi } from "@libs/util/srvkit";
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-
-export class FileService extends serve(db.file, ({ use, plug }) => ({
-  storageApi: use<StorageApi>(),
-  ipfsApi: plug(IpfsApi),
-})) {
-  override async _postRemove(file: db.File) {
-    await this.storageApi.deleteData(file.url);
-    return file;
-  }
-  async getJsonFromUri<T = unknown>(uri: string) {
-    return (await (await fetch(this.ipfsApi.getHttpsUri(uri))).json()) as T;
-  }
-}
-```
-
-### apps/koyo/lib/devProject/devProject.service.ts
-
-```ts
-export class DevProjectService extends serve(db.devProject, ({ service, env }) => ({
-  userService: service<srv.UserService>(),
-  dockerRegistry: env((options: ModulesOptions) => options.dockerRegistry),
-})) {
-  override async _preCreate(data: DataInputOf<db.DevProjectInput, db.DevProject>) {
-    return { ...data, registry: this.dockerRegistry };
-  }
-}
-```
-
-### memory(Map, { of: ref })
-
-```ts
-get(key) · set(key, value) · delete(key) · clear()
-getOrInsert(key, value) · getOrInsertComputed(key, fn)
-keys() · entries() · forEach(fn)
-```
-
-### apps/koyo/lib/_runtime/runtime.service.ts
-
-```ts
-export class RuntimeService extends serve("runtime" as const, ({ memory }) => ({
-  localCounter: memory(Int, { local: true, default: 3 }),
-  remoteValue: memory(String),
-  remoteMap: memory(Map, { of: String }),
-})) {
-  async updateRemoteValue(value: string) {
-    await this.remoteValue.set(value);
-    return await this.remoteValue.get();
-  }
-}
-```
-
-### apps/koyo/lib/story/story.service.ts
-
-```ts
-export class StoryService extends serve(db.story, ({ service }) => ({
-  actionLogService: service<srv.ActionLogService>(),
-})) {
-  async like(target: string, user: string) {
-    const prev = await this.actionLogService.set({ type: "story", target, user, action: "like" }, 1);
-    return await this.storyModel.like(target, prev);
-  }
-}
-```
-
-### apps/koyo/lib/dbBackup/dbBackup.service.ts
-
-```ts
-export class DbBackupService extends serve(db.dbBackup, ({ service, signal }) => ({
-  clusterService: service<srv.ClusterService>(),
-  fileService: service<srv.shared.FileService>(),
-  dbBackupSignal: signal<sig.DbBackup>(),
-})) {
-  async queueArchiveDbBackup(dbBackupId: string) {
-    const dbBackup = await this.dbBackupModel.getDbBackup(dbBackupId);
-    await dbBackup.set({ status: "preparing" }).save();
-    await this.dbBackupSignal.archiveDbBackup(dbBackupId);
-    return dbBackup;
-  }
-
-  async archiveDbBackup(dbBackupId: string) {
-    const dbBackup = await this.dbBackupModel.getDbBackup(dbBackupId);
-    const cluster = await this.clusterService.getCluster(dbBackup.devApp);
-    // archive, upload, clean up, then mark the backup active
-    return await dbBackup.set({ status: "active" }).save();
-  }
-}
-```
-
-### apps/myapp/lib/wallet/wallet.service.ts
-
-```ts
-export class WalletService extends serve(db.wallet, ({ service }) => ({
-  notiService: service<srv.NotiService>(),
-})) {
-  async transferPoint(fromId: string, toId: string, amount: number) {
-    return await this.transaction(async () => {
-      const [from, to] = await Promise.all([
-        this.walletModel.getWallet(fromId),
-        this.walletModel.getWallet(toId),
-      ]);
-      await from.withdraw(amount).save();
-      await to.deposit(amount).save();
-      await this.afterCommit(() => this.notiService.sendTransfer(fromId, toId, amount));
-      return from;
-    });
-  }
-}
-```
-
-### _postRemove(doc)
-
-```ts
-override async _postRemove(file) {
-  await this.storageApi.deleteData(file.url);
-  return file;
-}
-```
-
-### apps/koyo/lib/dbBackup/dbBackup.service.ts
-
-```ts
-import type { DataInputOf } from "akanjs/document";
-import { serve } from "akanjs/service";
-
-import * as db from "../db";
-import { Err } from "../dict";
-import type * as sig from "../sig";
-
-export class DbBackupService extends serve(db.dbBackup, ({ signal }) => ({
-  dbBackupSignal: signal<sig.DbBackup>(),
-})) {
-  override async _preCreate(data: DataInputOf<db.DbBackupInput, db.DbBackup>) {
-    if (await this.dbBackupModel.workingBackupExists(data.devApp, data.branch))
-      throw new Err("dbBackup.error.workingBackupExists");
-    return data;
-  }
-
-  override async _postCreate(doc: db.DbBackup) {
-    await this.dbBackupSignal.archiveDbBackup(doc.id);
-    return doc;
-  }
-}
-```
-
-### apps/koyo/lib/dbBackup/dbBackup.dictionary.ts
-
-```ts
-.error({
-  workingBackupExists: [
-    "A backup is already running for this branch",
-    "이 브랜치에서 이미 백업이 실행 중입니다.",
-  ],
-})
-```
 
 ## Agent Notes
 

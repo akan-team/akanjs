@@ -17,7 +17,7 @@
 
 ## Content
 
-Authorization
+### Authorization
 
 You ship the order list for a shop with several branches, and every row looks right because the branch id comes from the URL. Then a customer edits the URL, and the same endpoint hands them somebody else's orders.
 
@@ -65,9 +65,37 @@ first refusal
 
 **No guards array means no caller.** An endpoint that names no `guards` answers every call with 403, and outside local operation the server does not boot with one. Name the guards it needs, or `[Public]` when anonymous access is the intent.
 
-The Guards That Ship
+### The Guards That Ship
 
 A guard is a class with one method, `canPass`. A slice names guards in its `guards` map, and every custom endpoint in its own `guards` array:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
+
+```ts
+import { Admin, Every, Self } from "@libs/shared/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint, internal, slice } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class IcecreamOrderInternal extends internal(srv.icecreamOrder, () => ({})) {}
+
+export class IcecreamOrderSlice extends slice(
+  srv.icecreamOrder,
+  { guards: { root: Admin, get: Admin, cru: Admin } },
+  () => ({}),
+) {}
+
+export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutation }) => ({
+  cancelIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every] })
+    .param("icecreamOrderId", ID)
+    .with(Self)
+    .exec(async function (icecreamOrderId, self) {
+      return await this.icecreamOrderService.cancel(icecreamOrderId, self.id);
+    }),
+})) {}
+```
 
 **Every `slice()` takes a guards map, and `root:` is always `Admin`.** The root slice lets its caller pick any filter the model declares, which is an admin's job.
 
@@ -151,11 +179,27 @@ What the caller learns
 
 - Internal argument: a required `.with()` value is `null` — 401 — Names the missing argument; mark it `{ nullable: true }` if the handler can do without it.
 
-Declare The Scope
+### Declare The Scope
 
 Every guard class also declares `static scope: GuardScope`, required and with no default. It says what the guard needs in order to answer, so an agent catalogue can evaluate some guards before any call exists.
 
 A guard that reads only the caller is `"account"`:
+
+**apps/koyo/srvkit/guards.ts**
+
+```ts
+import type { Guard, GuardScope, SignalContext } from "akanjs/signal";
+
+export class SignedIn implements Guard {
+  // fetch serializes guard names and the API explorer filters on them; deleting this breaks that UI.
+  static name = "SignedIn";
+  static scope: GuardScope = "account";
+
+  canPass(context: SignalContext): boolean {
+    return !!context.get<{ self?: { id: string } }>("account")?.self;
+  }
+}
+```
 
 - scope = "account" — `SignedIn · Every · Admin · Person` — The verdict reads the caller and nothing about the call, so it runs with no arguments. An agent listing uses it to hide what this caller certainly cannot use.
 
@@ -179,13 +223,53 @@ It filters nothing: the entry is listed to every caller, even one it will refuse
 
 **Rule of thumb:** `SignedIn`, `Admin` and every role check are `"account"`; every `Can<Verb><Model>` is `"resource"`. Among the shipped guards, only `Owner` and `SelfOrAdmin` are `"resource"`.
 
-Resource Guards Fail Closed
+### Resource Guards Fail Closed
 
 A role guard answers who you are, not whether this record is yours. That is a `Can<Verb><Model>` class in `srvkit/guards.ts`: it loads the record the call names, then decides.
 
 1. Write the guard
 
 Add it beside the other guards in `srvkit/guards.ts`:
+
+**apps/koyo/srvkit/guards.ts**
+
+```ts
+import { Logger } from "akanjs/common";
+import type { Guard, GuardScope, SignalContext } from "akanjs/signal";
+import type * as srv from "../lib/srv";
+
+export class SignedIn implements Guard {
+  // fetch serializes guard names and the API explorer filters on them; deleting this breaks that UI.
+  static name = "SignedIn";
+  static scope: GuardScope = "account";
+
+  canPass(context: SignalContext): boolean {
+    return !!context.get<{ self?: { id: string } }>("account")?.self;
+  }
+}
+
+export class CanCancelIcecreamOrder implements Guard {
+  static name = "CanCancelIcecreamOrder";
+  static scope: GuardScope = "resource";
+  static #logger = new Logger("CanCancelIcecreamOrder");
+
+  async canPass(context: SignalContext): Promise<boolean> {
+    const account = context.get<{ self?: { id: string }; me?: { id: string } }>("account");
+    if (account?.me) return true;
+    const selfId = account?.self?.id;
+    const icecreamOrderId = context.getArg<string>("icecreamOrderId");
+    if (!selfId || !icecreamOrderId) return false;
+    try {
+      const service = context.getService<srv.IcecreamOrderService>("icecreamOrder");
+      const icecreamOrder = await service.getIcecreamOrder(icecreamOrderId);
+      return icecreamOrder.owner === selfId;
+    } catch (error) {
+      CanCancelIcecreamOrder.#logger.warn(`cancel guard could not load ${icecreamOrderId}: ${String(error)}`);
+      return false;
+    }
+  }
+}
+```
 
 Four things in that body are the pattern, not this model's details:
 
@@ -209,6 +293,27 @@ Three more hold for every guard you write, not only resource guards:
 
 Put it after the role guard in the endpoint's own `guards` array:
 
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
+
+```ts
+import { CanCancelIcecreamOrder } from "@apps/koyo/srvkit";
+import { Every, Self } from "@libs/shared/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutation }) => ({
+  cancelIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every, CanCancelIcecreamOrder] })
+    .param("icecreamOrderId", ID)
+    .with(Self)
+    .exec(async function (icecreamOrderId, self) {
+      return await this.icecreamOrderService.cancel(icecreamOrderId, self.id);
+    }),
+})) {}
+```
+
 **Order matters.** Guards run in declaration order and stop at the first refusal, so `Every` answers an anonymous caller with 401 before the record is ever loaded.
 
 Two independent gates
@@ -217,11 +322,40 @@ Two independent gates
 
 **The service re-checks ownership anyway.** A service method is also reached from another service, a cron trigger or a queue job, and none of those passed a guard.
 
-The Acting User Comes From The Server
+### The Acting User Comes From The Server
 
 A guard decides whether the call runs; an internal argument tells the handler who is running it. `.with(...)` reads that value from the account the middleware verified, after the guards pass, and never from the request body.
 
 Two endpoints that read the caller:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
+
+```ts
+import { AgentCall, Every, Me, Self, User } from "@libs/shared/srvkit";
+import { ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query, mutation }) => ({
+  listMyIcecreamOrders: query([cnst.LightIcecreamOrder], { guards: [User] })
+    .with(Self)
+    .exec(async function (self) {
+      return await this.icecreamOrderService.listByOwner(self.id);
+    }),
+  refundIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every] })
+    .param("icecreamOrderId", ID)
+    .with(Me, { nullable: true })
+    .with(AgentCall)
+    .exec(async function (icecreamOrderId, me, isAgentCall) {
+      return await this.icecreamOrderService.refund(icecreamOrderId, {
+        byAdmin: !!me,
+        notifyCustomer: !isAgentCall,
+      });
+    }),
+})) {}
+```
 
 **`.with(Self)`** hands `listMyIcecreamOrders` the signed-in user, so the client sends no id at all.
 
@@ -249,7 +383,7 @@ Internal argument
 
 **Never take the acting user as a body or param.** A `userId` the client typed is a value the client chose: the handler cannot tell it from the caller's own id, and a guard that already passed says nothing about it.
 
-Guards Are Also The Agent Decision
+### Guards Are Also The Agent Decision
 
 Every signal is also served to AI agents as an MCP server on `POST /mcp`, mounted by default. There is no per-endpoint opt-in: the guards you already wrote decide what is published.
 
@@ -298,142 +432,6 @@ Resource URIs, OAuth metadata, rate limits and the rest of the wire.
 OAuth For Agents
 
 How an agent signs in and gets the token these guards judge.
-
-## Code Examples
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
-
-```ts
-import { Admin, Every, Self } from "@libs/shared/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint, internal, slice } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class IcecreamOrderInternal extends internal(srv.icecreamOrder, () => ({})) {}
-
-export class IcecreamOrderSlice extends slice(
-  srv.icecreamOrder,
-  { guards: { root: Admin, get: Admin, cru: Admin } }, // [!code highlight]
-  () => ({}),
-) {}
-
-export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutation }) => ({
-  cancelIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every] }) // [!code highlight]
-    .param("icecreamOrderId", ID)
-    .with(Self)
-    .exec(async function (icecreamOrderId, self) {
-      return await this.icecreamOrderService.cancel(icecreamOrderId, self.id);
-    }),
-})) {}
-```
-
-### apps/koyo/srvkit/guards.ts
-
-```ts
-import type { Guard, GuardScope, SignalContext } from "akanjs/signal";
-
-export class SignedIn implements Guard {
-  // fetch serializes guard names and the API explorer filters on them; deleting this breaks that UI.
-  static name = "SignedIn";
-  static scope: GuardScope = "account"; // [!code highlight]
-
-  canPass(context: SignalContext): boolean {
-    return !!context.get<{ self?: { id: string } }>("account")?.self;
-  }
-}
-```
-
-### apps/koyo/srvkit/guards.ts
-
-```ts
-import { Logger } from "akanjs/common"; // [!code ++]
-import type { Guard, GuardScope, SignalContext } from "akanjs/signal";
-import type * as srv from "../lib/srv"; // [!code ++]
-
-export class SignedIn implements Guard { // [!code collapse:9]
-  // fetch serializes guard names and the API explorer filters on them; deleting this breaks that UI.
-  static name = "SignedIn";
-  static scope: GuardScope = "account";
-
-  canPass(context: SignalContext): boolean {
-    return !!context.get<{ self?: { id: string } }>("account")?.self;
-  }
-}
-
-export class CanCancelIcecreamOrder implements Guard { // [!code ++:21]
-  static name = "CanCancelIcecreamOrder";
-  static scope: GuardScope = "resource";
-  static #logger = new Logger("CanCancelIcecreamOrder");
-
-  async canPass(context: SignalContext): Promise<boolean> {
-    const account = context.get<{ self?: { id: string }; me?: { id: string } }>("account");
-    if (account?.me) return true;
-    const selfId = account?.self?.id;
-    const icecreamOrderId = context.getArg<string>("icecreamOrderId");
-    if (!selfId || !icecreamOrderId) return false;
-    try {
-      const service = context.getService<srv.IcecreamOrderService>("icecreamOrder");
-      const icecreamOrder = await service.getIcecreamOrder(icecreamOrderId);
-      return icecreamOrder.owner === selfId;
-    } catch (error) {
-      CanCancelIcecreamOrder.#logger.warn(`cancel guard could not load ${icecreamOrderId}: ${String(error)}`);
-      return false;
-    }
-  }
-}
-```
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
-
-```ts
-import { CanCancelIcecreamOrder } from "@apps/koyo/srvkit"; // [!code ++]
-import { Every, Self } from "@libs/shared/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ mutation }) => ({
-  cancelIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every, CanCancelIcecreamOrder] }) // [!code highlight]
-    .param("icecreamOrderId", ID)
-    .with(Self)
-    .exec(async function (icecreamOrderId, self) {
-      return await this.icecreamOrderService.cancel(icecreamOrderId, self.id);
-    }),
-})) {}
-```
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
-
-```ts
-import { AgentCall, Every, Me, Self, User } from "@libs/shared/srvkit";
-import { ID } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import * as srv from "../srv";
-
-export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query, mutation }) => ({
-  listMyIcecreamOrders: query([cnst.LightIcecreamOrder], { guards: [User] })
-    .with(Self) // [!code highlight]
-    .exec(async function (self) {
-      return await this.icecreamOrderService.listByOwner(self.id);
-    }),
-  refundIcecreamOrder: mutation(cnst.IcecreamOrder, { guards: [Every] })
-    .param("icecreamOrderId", ID)
-    .with(Me, { nullable: true }) // [!code highlight]
-    .with(AgentCall)
-    .exec(async function (icecreamOrderId, me, isAgentCall) {
-      return await this.icecreamOrderService.refund(icecreamOrderId, {
-        byAdmin: !!me,
-        notifyCustomer: !isAgentCall,
-      });
-    }),
-})) {}
-```
 
 ## Agent Notes
 

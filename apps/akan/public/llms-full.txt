@@ -33,8 +33,6 @@ Headings:
 - Where An Error Belongs
 - The Same Endpoints, For Agents
 
-Business Service
-
 Business Service Architecture
 
 A customer taps Order on the kiosk, and that one button has to do four things: refuse the order when the mango has run out, write the order down, hand back a receipt now, and put the ticket on the kitchen screen before the customer turns away.
@@ -93,6 +91,8 @@ Creating an order is generated CRUD, so no endpoint is written for it. What you 
 
 Staff move it to the next status
 
+This one is not generated. It is a mutation you declare, and only an admin may call it.
+
 ## CSS And Styling
 
 Source: /docs/arch/css
@@ -105,8 +105,6 @@ Headings:
 - Theme System Declaration
 - Lib-Owned Tokens
 - Font Declaration
-
-CSS And Styling
 
 Styling Foundation
 
@@ -165,6 +163,8 @@ Buttons, inputs, cards, forms, alerts, tabs, modals and navigation share the sam
 Business pages assemble the design system instead of redefining colors and spacing.
 
 Imported modules feel consistent too, because they use the same Tailwind and semantic design tokens.
+
+A block built this way uses no color values at all, only token names and recipes:
 
 ## UI Architecture
 
@@ -253,12 +253,6 @@ Headings:
 - Database Mode
 - Growth Stages
 
-Runtime And Infra
-
-Stable
-
-Beta
-
 Infra Architecture
 
 The business code you write is the same wherever it runs. What changes between a laptop and a cloud is everything around it: where traffic enters, where the app runs, and how data and deployments are managed. That surrounding layer is what this page calls infrastructure.
@@ -312,6 +306,12 @@ Start from the product situation, not from the infrastructure name. A small inte
 - Production service — Cloud · main — Use the main branch of the same cloud deployment. The chart runs one pod in single mode; before traffic outgrows it, move that branch to cluster mode with your own Postgres and Redis.
 
 How Traffic Moves
+
+Infrastructure does not change the business code inside your app. It decides how a request reaches the Akan runtime. The path is simple on your laptop and goes through a structured layer in a cloud cluster.
+
+Request paths
+
+Browser Or Device
 
 ## Native App Architecture
 
@@ -849,8 +849,6 @@ Headings:
 - Local And Production
 - CSR And Mobile Builds
 
-Multi Client
-
 When To Split
 
 Your app has grown a second audience. The storefront and the admin console want different domains, different first screens, maybe different mobile packages — but the same products, the same orders, the same permissions. Creating a second app would duplicate all of that. Splitting the pages with basePath does not.
@@ -872,6 +870,8 @@ Situation
 - A section that only some signed-in users may open — Authorization is a guard and a layout gate, not a deployment boundary. Splitting on it buys nothing and costs a domain.
 
 normal routing
+
+Multi Client
 
 Akan can serve multiple web clients from one app by splitting pages with basePath. Every route sits under the locale, so locally a client is the segment right after it — /en/store — but in production the matching domain hides that segment and serves the client as a separate site.
 
@@ -1081,8 +1081,6 @@ Headings:
 - Collab cohesively
 - Who should use?
 
-Fundamentals
-
 Write once, deploy everywhere
 
 Why do we need to create multiple separate projects to implement a single business?
@@ -1141,6 +1139,8 @@ appC imports libB
 
 code amount
 
+App(apps):
+
 ## Practice
 
 Source: /docs/intro/practice
@@ -1156,8 +1156,6 @@ Headings:
 - Make template file
 - Update unit and view files
 - Expose to page
-
-Practice
 
 Icecream business
 
@@ -1216,6 +1214,8 @@ Types and schemas
 Translations
 
 Document
+
+Business logic
 
 ## Quick Start
 
@@ -1302,8 +1302,6 @@ Headings:
 - From 4.0.0 To 4.0.1
 - Verify
 
-Upgrade to 4.0
-
 Upgrade from 3.5 to 4.0
 
 4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.
@@ -1361,6 +1359,8 @@ File
 - biome.json, @biomejs/biome: The file is deleted and the dependency leaves `package.json`.
 
 - .husky/pre-commit: Rewritten to `bun fmt --no-script --staged` and `bun lint`, and git's `core.hooksPath` set so it runs.
+
+- .vscode/settings.json, .devcontainer/devcontainer.json: Pointed at the Akan.js extension, which formats through `bun fmt`.
 
 ## akanjs/base
 
@@ -1699,16 +1699,6 @@ Headings:
 
 Error Codes
 
-set when thrown
-
-code and status
-
-its own JSON
-
-its own JSON, without `code`
-
-by status
-
 Every failure the framework itself answers with carries a code. Branch on `error.code`, or on the `code` of the JSON you received, never on the message. The lists on this page are generated from the framework's sources.
 
 **Your own failures are not here.** An app throws `Err` with a dictionary key, and the answer carries that key in `error`. Error Handling covers them.
@@ -1755,7 +1745,17 @@ Codes A Caller Meets
 
 These are the codes an HTTP, websocket or MCP caller is most likely to receive, with what each one asks of the caller.
 
+Code
+
+Status
+
 Answered when
+
+What the caller does
+
+- routeNotFound: No endpoint at the API path, or a websocket message naming a route this server does not have. — Check the path and its prefix. A client built for another server version reloads.
+
+- moduleNotMounted: The endpoint's module is not mounted on this server. Answered only where error detail is on, as under `akan start`. — Read the message: it names the module and why. A signal test passes `enableModules` to `configureSignalTest`.
 
 ## akanjs/fetch
 
@@ -1851,8 +1851,6 @@ Headings:
 
 akanjs/server
 
-AkanServer Web Surfaces
-
 `akanjs/server` is the server half of Akan: it starts the app, holds the server settings, and sees page loads before the router. Import it only from server files — `main.ts`, `lib/option.ts`, `srvkit/` and `script/`.
 
 Words Used On This Page
@@ -1909,6 +1907,8 @@ AkanApp
 
 `AkanApp` is what `main.ts` starts. It decides how many server processes run, and keeps them running until the container stops.
 
+A whole `main.ts`:
+
 ## akanjs/signal
 
 Source: /references/akanjs/signal
@@ -1925,11 +1925,11 @@ Headings:
 
 akanjs/signal
 
-Export
-
 `akanjs/signal` declares the API boundary around a service: what may be called, by whom, over which transport. You import it in `*.signal.ts` files and in the `srvkit/` files that hold guards and middleware.
 
 What It Exports
+
+Export
 
 - endpoint: Declares the calls a module exposes: queries, mutations and WebSocket endpoints.
 
@@ -2004,15 +2004,11 @@ Headings:
 
 akanjs/webkit
 
-required
-
-Export
-
-Returns
-
 `akanjs/webkit` holds React hooks and helpers that run only in the browser or in the native app. Timers, lazy loading, promise state, device features and the CSR router state live here.
 
 On This Page
+
+Export
 
 - lazy: Loads a component's code on demand. `ssr: false` skips server rendering.
 
@@ -2062,6 +2058,10 @@ Other Exports
 
 **Call the hooks from a client file.** They are React hooks, so they need a file with `"use client"`. Put `lazy()` in the `ui/<Folder>/index_.tsx` boundary file.
 
+**Push and speech come from the util library.** `usePushNotification` and `useSpeech` are imported from `@libs/util/webkit`, not from here.
+
+Writing Your Own Hook
+
 ## Agent
 
 Source: /references/cli/agent
@@ -2070,8 +2070,6 @@ Priority: P0
 
 Headings:
 - Agent CLI
-
-Agent
 
 Agent CLI
 
@@ -2131,6 +2129,8 @@ Hooks
 
   - hooks: Claude Code hooks that check every edit, merged into `.claude/settings.json`.
 
+- Default
+
 ## Application
 
 Source: /references/cli/application
@@ -2141,10 +2141,6 @@ Headings:
 - Application CLI
 - Rules Every Command Shares
 - Short Names
-
-Application
-
-Backend environment the app connects to.
 
 Application CLI
 
@@ -2201,6 +2197,10 @@ These commands carry an app from creation to release: create it, run it locally,
   - build-ios, build-android, build-desktop: Build the native app on the native runtime.
 
   - release-ios, release-android: Build the app for an App Store or Play Store release.
+
+  - update-keygen, publish-update, pack-update, push-update, register-binary: Sign and publish releases installed apps update themselves to, or pack a phone update for a signer elsewhere.
+
+Command
 
 ## Cloud CLI
 
@@ -2352,7 +2352,53 @@ Headings:
 - What doctor Checks
 - MCP Tools And Resources
 
-Context
+Context CLI
+
+These commands hand the workspace to coding agents, CI jobs and IDE tools. Run each one from the workspace root.
+
+Command
+
+- context: Prints the workspace structure, down to each module, in a form an agent can read.
+
+- doctor: Reports where the workspace breaks Akan conventions, with a repair command for each problem.
+
+- mcp: Starts the Akan MCP server, so an editor's agent can ask for the same information itself.
+
+- mcp-install: Registers that server in the project config of Cursor, Claude Code and Codex.
+
+- mcp-call: Calls one MCP tool from the terminal and prints what an agent would get.
+
+Words Used On This Page
+
+Term
+
+- *.abstract.md: A short note beside each module: what it owns and the rules its code cannot show.
+
+- MCP: Model Context Protocol, the standard way a coding agent calls tools outside itself.
+
+- stdio: Standard input and output. The editor starts the server as a child process; no port is opened.
+
+- mode: How far the MCP server may go: `readonly` reads, `plan` writes plan files, `apply` edits source.
+
+- workflow plan: A JSON file under `.akan/workflows/plans/` that describes a change before anything is edited.
+
+Which One To Run
+
+`context` hands the workspace over once; `mcp` lets the agent keep asking. `--mode` on `mcp` decides what that agent may change.
+
+When you want to
+
+Run
+
+- Hand an agent the whole workspace at the start of a task. — akan context --format json
+
+- Hand it one module, with the module's abstract. — akan context --module user
+
+- Check conventions before and after an agent's change. — akan doctor --strict --format json
+
+- Let the editor's agent ask for context whenever it needs it. — akan mcp-install
+
+- See exactly what one MCP tool returns. — akan mcp-call list_apps
 
 `akan context [--format <format>] [--app <app>] [--module <module>]`
 
@@ -2366,52 +2412,6 @@ Prints the workspace structure in a form an agent can read. Use it when an exter
 
 - What it prints: Apps, libraries and packages, each module's files, generated-file patterns, validation commands.
 
-- Abstract scope: Without `--module`, an abstract shows only its path and headings; `--module` adds the body.
-
-- Privacy: It never prints `.env` values or secrets.
-
-`akan doctor [--format <format>] [--strict <boolean>] [--ios <boolean>]`
-
-Reports where the workspace drifts from Akan conventions, such as stray files or missing module abstracts. Run it before and after an agent's change; `--format json` gives a machine-readable result.
-
-- --format (String, default text, text | json): Output format. Use `json` for agent validation loops and CI.
-
-- --strict (Boolean, default false): Turns recommended conventions into errors; today that is a missing module abstract.
-
-- --ios (Boolean, default false): Checks only the native config instead, for a placeholder bundle id Apple has likely claimed.
-
-- Status: `failed` when any diagnostic is an error, `passed` otherwise. A `failed` run exits with code 1, so a script or CI step fails on it; warnings never change the exit code.
-
-- Also printed: Generated-file freshness, a repair command per problem, and the validation commands.
-
-- Boolean options: `--strict` alone means `--strict true`.
-
-`akan mcp [--mode <readonly|plan|apply>]`
-
-Starts the Akan MCP server over stdio. An MCP-aware coding agent asks it for workspace and module context, guidelines, command explanations and diagnostics. `--mode` decides how far the agent may go, and the default is the narrowest.
-
-- --mode (String, default readonly, readonly | plan | apply): `readonly` only reads; `plan` may also write a plan file; `apply` may also edit source.
-
-- plan mode: Adds `list_workflows`, `explain_workflow` and `plan_workflow`, which write only a plan file.
-
-- apply mode: Adds `apply_workflow`, `run_validation` and the repair tools, so it edits source.
-
-- Workflow policy: `AGENTS.md` tells agents to prefer an Akan workflow to a hand edit, through these tools or the CLI.
-
-- Module context: `get_module_context` returns the module abstract first, then the module's file list.
-
-- Where to run: Start it from the workspace root; the server reads the workspace from its current folder.
-
-`akan mcp-install [target] [--force <boolean>] [--mode <readonly|plan|apply>]`
-
-Registers the Akan MCP server in the project config of Cursor, Claude Code and Codex. Other servers in those files are kept; only the `akan` entry is written.
-
-- target (String, default all, cursor | claude | codex | all): Which tool to register. Leave it off to register all three.
-
-- --force (Boolean, default false): Replaces an `akan` entry that differs. Without it the command stops with an error.
-
-- --mode (String, default apply, readonly | plan | apply): The mode the editor starts `akan mcp` in. The default here is `apply`, not `readonly`.
-
 ## Guideline
 
 Source: /references/cli/guideline
@@ -2421,24 +2421,6 @@ Priority: P0
 Headings:
 - Guideline CLI
 - Guideline List
-
-Guideline
-
-`akan guideline <action> [name]`
-
-Lists the guidelines bundled with the CLI, or prints one of them as Markdown. Use it when an agent, a documentation tool or a contributor needs more depth on one area than `AGENTS.md` carries.
-
-- action (String, list | show, required): `list` prints every guideline name, one per line; `show` prints one guideline.
-
-- name (String): Guideline to print, such as `framework`, `moduleOverview` or `modelSignal`; required for `show`.
-
-- Read-only: Guidelines are files installed with the CLI; the command reads them and never writes.
-
-- Same text as agents: MCP `get_guideline` and `akan guideline show` read the same bundled files.
-
-- Unknown name: `show` with a name that does not exist fails with an error listing every valid name.
-
-- Version: The text is the installed CLI's own, so it changes when you upgrade the CLI.
 
 Guideline CLI
 
@@ -2482,6 +2464,24 @@ Every tool `akan mcp` offers, `get_guideline` included.
 
 Writes and refreshes `AGENTS.md` and the editor pointers.
 
+`akan guideline <action> [name]`
+
+Lists the guidelines bundled with the CLI, or prints one of them as Markdown. Use it when an agent, a documentation tool or a contributor needs more depth on one area than `AGENTS.md` carries.
+
+- action (String, list | show, required): `list` prints every guideline name, one per line; `show` prints one guideline.
+
+- name (String): Guideline to print, such as `framework`, `moduleOverview` or `modelSignal`; required for `show`.
+
+- Read-only: Guidelines are files installed with the CLI; the command reads them and never writes.
+
+- Same text as agents: MCP `get_guideline` and `akan guideline show` read the same bundled files.
+
+- Unknown name: `show` with a name that does not exist fails with an error listing every valid name.
+
+- Version: The text is the installed CLI's own, so it changes when you upgrade the CLI.
+
+Guideline List
+
 ## Library
 
 Source: /references/cli/library
@@ -2490,8 +2490,6 @@ Priority: P0
 
 Headings:
 - Library CLI
-
-Library
 
 Library CLI
 
@@ -2551,6 +2549,8 @@ Related Pages
 
 create-workspace
 
+`--libs true` installs `util` and `shared` while it creates the workspace.
+
 ## Module
 
 Source: /references/cli/module
@@ -2559,8 +2559,6 @@ Priority: P0
 
 Headings:
 - Module CLI
-
-Module
 
 Module CLI
 
@@ -2620,6 +2618,8 @@ Rules All Six Share
 
 **Name the target, or pick it from a list.** `create-module` and `create-service` take the app or library as their second argument; the other four take `<sys>:<module>`. Leave it out and the CLI asks.
 
+**Only database modules can be picked.** A folder with an underscore, such as `lib/_<service>` or `lib/__scalar`, never appears as a `sys:module`.
+
 ## Commands
 
 Source: /references/cli/overview
@@ -2631,10 +2631,6 @@ Headings:
 - Shared Behaviour
 - Validation Order
 - Command Index
-
-Commands
-
-Command
 
 CLI Commands
 
@@ -2692,6 +2688,10 @@ Runs
 
 - akan si — akan start-ios
 
+- akan sa — akan start-android
+
+- akan sd — akan start-desktop
+
 ## Package
 
 Source: /references/cli/package
@@ -2700,8 +2700,6 @@ Priority: P0
 
 Headings:
 - Package CLI
-
-Package
 
 Package CLI
 
@@ -2761,6 +2759,8 @@ Changed
 
 Untouched
 
+Picking a Package
+
 ## Page
 
 Source: /references/cli/page
@@ -2769,8 +2769,6 @@ Priority: P0
 
 Headings:
 - Page CLI
-
-Page
 
 Page CLI
 
@@ -2830,6 +2828,8 @@ Check After It Runs
 
 **`--base-path` is a folder inside the app, not a URL prefix.** `--base-path admin` writes to `apps/shop/admin/`, outside `page/`, so no route is created. Give the whole folder, such as `page/(shop)/(admin)/product`.
 
+Related Pages
+
 ## Pipeline
 
 Source: /references/cli/pipeline
@@ -2838,38 +2838,6 @@ Priority: P0
 
 Headings:
 - Pipeline CLI
-
-Pipeline
-
-`akan pipeline [plan|validate|dry-run] [--branch <branch>] [--env <env>] [--apps <a,b>] [--trigger <trigger>] [-n <num>] [--commit <sha>] [--out <file>] [--format <text|json>]`
-
-Plan the build pipeline declared in the workspace and app `akan.config.ts` files, without running it. Each flag is a fact about the build: a flag you give is copied into the plan as is, and a missing one comes from git and the workspace.
-
-- action (String, default dry-run, plan | validate | dry-run): `dry-run` shows the plan, `validate` checks it, `plan` prints the envelope.
-
-- --branch (String, default current git branch): Branch the build is for; every `when.branch` is decided against it.
-
-- --env (String, default the branch): `AKAN_PUBLIC_ENV` the build is for.
-
-- --apps (String, default every app): Apps the build covers, comma-separated; an unknown or repeated app is an error.
-
-- --trigger (String, default manual, push | redeploy | initial | rebuild | manual): What started the build; every `when.trigger` is decided against it.
-
-- --build-num (Number, default 0, -n): The build's number, a whole number of 0 or more.
-
-- --commit (String, default HEAD): Commit the build is for.
-
-- --out (String): Also write the envelope to this file, whole or not at all.
-
-- --format (String, default text, text | json): `json` prints the envelope instead of text, for any action.
-
-- nothing runs: No stage runs and nothing is uploaded; Akan Cloud runs the same planner when it builds.
-
-- desktop-ota: Packs each `platforms` entry on a build host of its OS, which needs no update key; a host of another OS refuses.
-
-- function form: `validate` runs a function-form `pipeline` for one sample context and warns that others may differ.
-
-- exit code: 0 a plan, 1 errors with the envelope written, 2 anything else with no envelope.
 
 Pipeline CLI
 
@@ -2899,6 +2867,38 @@ Use it for
 
 - plan — The envelope as JSON. — Handing the plan to a program.
 
+Exit Codes
+
+Code
+
+Means
+
+- `0` — A plan was made. — Written, `ok: true`.
+
+- `1` — The definition has errors. — Written, `ok: false`, with the diagnostics.
+
+- `2` — Anything else: not a workspace root, a refused flag, a failed write. — Not written.
+
+**Exit code 1 always comes with an envelope.** A program reading `--out` can trust the file whenever the code is 0 or 1, and treat 2 as no plan at all.
+
+Related Pages
+
+Build Pipeline
+
+Add a test stage, a notification or a secret, step by step.
+
+Every key an app's `pipeline` takes.
+
+Workspace Config
+
+Stages that run before, after and around every app.
+
+`akan pipeline [plan|validate|dry-run] [--branch <branch>] [--env <env>] [--apps <a,b>] [--trigger <trigger>] [-n <num>] [--commit <sha>] [--out <file>] [--format <text|json>]`
+
+Plan the build pipeline declared in the workspace and app `akan.config.ts` files, without running it. Each flag is a fact about the build: a flag you give is copied into the plan as is, and a missing one comes from git and the workspace.
+
+- action (String, default dry-run, plan | validate | dry-run): `dry-run` shows the plan, `validate` checks it, `plan` prints the envelope.
+
 ## Primitive
 
 Source: /references/cli/primitive
@@ -2908,8 +2908,6 @@ Priority: P0
 Headings:
 - Primitive CLI
 - Primitive or Workflow
-
-Primitive
 
 Primitive CLI
 
@@ -2969,6 +2967,8 @@ Write one UI file into `lib/<module>/` of an existing module: a View, a Unit or 
 
 - --format (String, default markdown, markdown | json · -o): `markdown` is for a person to read; `json` is the same report as one object.
 
+- view: `<Module>.View.tsx` exporting `General`, the detail screen, as a server component.
+
 ## Quality
 
 Source: /references/cli/quality
@@ -2981,8 +2981,6 @@ Headings:
 - Rules By Scope
 - What Keeps A Page Whole
 - Server Render Share
-
-Quality
 
 Quality CLI
 
@@ -3042,6 +3040,8 @@ Each warning says where, which rule, what is wrong and how to fix it. After the 
 
 **Only need the render balance?** `akan quality ssr` prints it first and keeps only the `ssr` warnings.
 
+The Seven Scopes
+
 ## Scalar
 
 Source: /references/cli/scalar
@@ -3050,8 +3050,6 @@ Priority: P0
 
 Headings:
 - Scalar CLI
-
-Scalar
 
 Scalar CLI
 
@@ -3110,6 +3108,8 @@ Rules to Know
 **Check usages before you remove a scalar.** `remove-scalar` deletes the folder without asking and leaves every field and import that used it broken until you fix them.
 
 Related Pages
+
+Scalar Overview
 
 ## Tunnel CLI
 
@@ -3192,16 +3192,6 @@ Headings:
 - Plan, Apply, Validate
 - Workflow Catalogue
 
-Workflow
-
-plan and apply mode
-
-apply mode
-
-CLI only
-
-Needs:
-
 Workflow CLI
 
 Adding one field to a module touches five files, and most of that work is mechanical. By hand, the decisions that matter — the name, the type, the default — get lost among dictionary labels and generated barrel files, and no two modules end up quite alike.
@@ -3252,6 +3242,16 @@ Takes the plan file, not a workflow name, and writes the source changes. A plan 
 
 3. Validate
 
+Runs the checks the plan asked for — `sync`, `lint`, `typecheck` or `build` — and sorts each failure by cause. It exits 1 when the status is `failed`, but 0 when every failure left is a known baseline blocker (`passed-with-baseline-blockers`).
+
+4. Repair
+
+The remedy for that cause. `generated` re-syncs, `format` and `imports` re-lint, and the two report-only kinds name the command that fixes the module.
+
+How Validate Sorts a Failure
+
+Cause
+
 ## Workspace
 
 Source: /references/cli/workspace
@@ -3261,8 +3261,6 @@ Priority: P0
 Headings:
 - Workspace CLI
 - Rules Every Command Shares
-
-Workspace
 
 Workspace CLI
 
@@ -3322,6 +3320,8 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --app (String, required): Name of the first app, lowercased with spaces as hyphens. Asked for when omitted.
 
+- --dir (String, default .): Parent folder, or the workspace folder itself when the name is `.`. Relative to where you run it unless absolute. Defaults to `local` if `USE_AKANJS_PKGS=true`.
+
 ## Assets (public/ private/)
 
 Source: /conventions/applib/asset
@@ -3335,8 +3335,6 @@ Headings:
 - Private Assets
 - Library Assets
 - Which Folder?
-
-Assets (public/ private/)
 
 Asset Folders
 
@@ -3360,6 +3358,8 @@ File
 
 - /data/sample-products.json: `apps/myapp/public/data/sample-products.json`
 
+- /images/hero.png: `apps/myapp/public/images/hero.png`
+
 ## Common Utils (common/)
 
 Source: /conventions/applib/common
@@ -3372,12 +3372,6 @@ Headings:
 - Barrel And File Shape
 - Using It On Both Sides
 - Practical Rules
-
-Common Utils (common/)
-
-Server
-
-Browser
 
 Common Utility Overview
 
@@ -3396,6 +3390,12 @@ Folder
 - webkit/: Touches window, navigator or the native bridge (akanjs/client/native), or is a React hook.
 
 - srvkit/: Touches node:*, Bun, process.env, a secret, or a server SDK.
+
+- ui/: Renders JSX or defines a recipe, bound to no model; a model-bound component goes in its module.
+
+- plugin/: A build-time or CLI-time AkanPlugin, registered in akan.config.ts.
+
+What Belongs In common/
 
 ## akan.config.ts
 
@@ -3422,8 +3422,6 @@ Headings:
 - docker
 - Library Config Fields
 
-akan.config.ts
-
 akan.config.ts Overview
 
 Every app and library keeps one `akan.config.ts` at its root. It declares how that app is served, built and packaged: domains, web surfaces, the native app, the database modes and the Docker image.
@@ -3446,6 +3444,8 @@ Library
 
   - web: Which web surfaces the build produces: SSR pages, the CSR shell, or API only.
 
+  - api: Where endpoints and the websocket are mounted. Defaults to `/api` and `/ws`.
+
 ## Server Utils (srvkit/)
 
 Source: /conventions/applib/srvkit
@@ -3460,8 +3460,6 @@ Headings:
 - Service Logic And External Libraries
 - Adaptor And plug
 - Practical Rules
-
-Server Utils (srvkit/)
 
 Server Utility Overview
 
@@ -3485,6 +3483,8 @@ Folder
 
 - ui/: Renders JSX or defines a recipe, bound to no model; a model-bound component goes in its module.
 
+- plugin/: A build-time or CLI-time AkanPlugin, registered in akan.config.ts.
+
 ## Components (ui/)
 
 Source: /conventions/applib/ui
@@ -3497,8 +3497,6 @@ Headings:
 - Import From The Barrel
 - Composite Components
 - Practical Rules
-
-Components (ui/)
 
 UI Folder Overview
 
@@ -3522,6 +3520,8 @@ Term
 
 - namespace component: Several components exported as one object, used as `Only.Web` or `Chart.Bar`.
 
+- sidecar: A camelCase helper or type file that serves one component, like `swipeCard.util.ts`.
+
 ## Web Utils (webkit/)
 
 Source: /conventions/applib/webkit
@@ -3533,8 +3533,6 @@ Headings:
 - What Belongs In Webkit
 - Barrel And File Names
 - Practical Rules
-
-Web Utils (webkit/)
 
 Webkit Overview
 
@@ -3557,6 +3555,8 @@ Which folder?
 Pick the folder by what the code touches, not by what it is for. The `common/`, `webkit/` and `srvkit/` pages all open with this table.
 
 Folder
+
+- common/: Pure, isomorphic, zero-dependency; imports only sibling `common/*` and `akanjs/base`, not `Err`.
 
 ## model.abstract.md
 
@@ -3729,8 +3729,6 @@ Headings:
 - Recommended Reading Paths
 - Practical Rules
 
-Overview
-
 Module Overview
 
 An Akan module is one folder for one business feature. The model's shape, its wording, storage, workflows, API, client state and UI all sit side by side in it.
@@ -3752,6 +3750,8 @@ The `banner` module in `libs/shared` looks like this:
 Words used on this page
 
 Term
+
+- light model: The `Light<Model>` class: the few fields a list or card needs. Server and client both hold it.
 
 ## model.service.ts
 
@@ -3855,8 +3855,6 @@ Headings:
 
 model.store.ts
 
-`<root>` for the root slice, `<named>` for inProject.
-
 `<model>.store.ts` holds one module's client state and the actions that change it. Pages and components read state from the store and call its actions; they never coordinate `fetch` calls themselves.
 
 Most stores stay nearly empty, because a model store generates its state and CRUD actions. Write an action by hand only for one of these:
@@ -3877,6 +3875,8 @@ What the store owns
 
 The work
 
+store — *.store.ts
+
 ## Model.Template.tsx
 
 Source: /conventions/module/template
@@ -3891,10 +3891,6 @@ Headings:
 - Split Components
 - Opening A Template
 - Rules At A Glance
-
-Model.Template.tsx
-
-Left as it was.
 
 model.Template.tsx
 
@@ -3915,6 +3911,10 @@ Elsewhere
   - submit button · step · preview: Small interaction pieces that belong to one form.
 
   - l("<model>.<field>"): Labels and help text from the module dictionary.
+
+- Deciding and saving
+
+  - business rule: Validation and state transitions go in constant, document and service.
 
 ## Model.Unit.tsx
 
@@ -4009,14 +4009,6 @@ Headings:
 
 Model.View.tsx
 
-Model
-
-Export
-
-Props
-
-Drawn by
-
 A View file draws one record in full: the body of a detail page or a detail section. It takes the full model as a prop and only draws it.
 
 - Takes the full model — `ticket: cnst.Ticket` — Every field is there, including long text and nested data that a list leaves out.
@@ -4030,6 +4022,14 @@ A View file draws one record in full: the body of a detail page or a detail sect
 Words used on this page
 
 Term
+
+- full model: The complete model class, such as `cnst.Ticket`, with every field the constant declares.
+
+- light model: A slimmer class, such as `cnst.LightTicket`, holding only the fields a list needs.
+
+- view payload: What `fetch.viewTicket(id)` returns as `ticketView`: one record as plain data.
+
+- hydrate: Filling the client store with data the server already fetched, so no second request is sent.
 
 ## Model.Zone.tsx
 
@@ -4046,10 +4046,6 @@ Headings:
 - Live And Dashboard Zones
 - When To Use Zone
 - Practical Rules
-
-Model.Zone.tsx
-
-required
 
 model.Zone.tsx
 
@@ -4070,6 +4066,10 @@ Words used on this page
 Term
 
 - init: The `<model>Init<Suffix>` field of `fetch.init<Model><Suffix>()`: a `ClientInit`, awaited or not.
+
+- view: The `<model>View` field of `fetch.view<Model>(id)`: one record as a `ClientView`, awaited or not.
+
+- hydrate: Copy a server payload into the client store, so the screen and the store hold the same data.
 
 ## scalar.abstract.md
 
@@ -4230,8 +4230,6 @@ Headings:
 - Scalar Files
 - Small Example
 
-Overview
-
 Scalar Overview
 
 A scalar is a small, named group of fields that lives inside other models. Define it once, then embed it wherever the same fields repeat.
@@ -4253,6 +4251,8 @@ Term
 When To Use A Scalar
 
 Ask whether the value only exists inside another record. If it does, it is a scalar; if it needs its own list, permissions or lifecycle, it is a database module.
+
+When the value…
 
 ## Scalar.Template.tsx
 
@@ -4415,10 +4415,6 @@ Headings:
 - Ship The Empty Files
 - Model Module Or Service Module
 
-Overview
-
-The store is the empty scaffold.
-
 Service Module Overview
 
 Signing a token, streaming a stored file back to a browser, running an OAuth handshake to its end: none of these is a record. A folder built around a stored model would give you five files to leave empty and one to fill.
@@ -4438,6 +4434,10 @@ Here is one call through a service module, using `_oauth` as the example:
 One call through a service module
 
 A page, a store, an MCP client
+
+The runtime itself
+
+the workflow
 
 ## service.service.ts
 
@@ -4633,29 +4633,29 @@ Headings:
 - Suppressing A Rule
 - Commands And Configuration
 
-Format & Lint
+Lint Is Not About Style
 
-Why:
+Most rules here catch code that compiles, runs and looks right, yet quietly does nothing. Only the linter notices.
 
-Fix:
+Say you write `bg-blue-500` on a badge. The page renders and the class is in the DOM, but the badge has no colour, and neither the build nor the browser complains.
 
-Rule
+- A Class With No CSS — `className="bg-blue-500"` — The raw palette is stripped from the stylesheet, so the badge renders with no colour.
 
-Scope:
+- A Field No Agent Can Reach — `onChange={(v) => st.do.setTitleOnTicket(v)}` — An arrow around the setter hides it, so the field publishes no agent tool.
 
-Level:
+- A Return Value Nobody Gets — `return ticket;` — Store actions are dispatched as `void`, so the caller never sees the value.
 
-module files, `page/**`, barrels
+- A Note Every Visitor Downloads — `//! remove before launch` — A bang comment survives minification and ships in the browser bundle.
 
-`apps/**` `libs/**`, except tests, `*.constant.ts`, `common/**`, `env/**`, a root `native/`, `script/migration/**`
+Words used on this page
 
-A thrown `Error`. Throw `new Err("<module>.error.<key>")` and register the key.
+Term
 
-the same files as `no-throw-raw-error` — a warning
+- bun fmt: The formatter built into Bun: layout, import order and Tailwind class order. `akan lint` runs it with the `[fmt]` table in `bunfig.toml`.
 
-An `Error` built to reject, return or store loses the key and status the same way.
+- bun lint: The linter built into Bun. `akan lint` runs it with the rules `oxlint.config.ts` names.
 
-`logger.log()`, a level `Logger` does not have. Write `.info()`.
+- `akan/*` rule: A lint rule written for Akan, shipped in `@akanjs/devkit/lint`. There are 35.
 
 ## Structure
 
@@ -4666,8 +4666,6 @@ Priority: P1
 Headings:
 - Workspace Anatomy
 - Workspace Commands
-
-Structure
 
 Workspace Anatomy
 
@@ -4691,6 +4689,8 @@ pkgs/
 
   - business code one app uses: Its pages, modules and UI stay inside that app.
 
+- Shared by several apps
+
 ## Using Insight
 
 Source: /docs/tutorials/insight
@@ -4701,8 +4701,6 @@ Headings:
 - Stats of Query
 - Create Query Maker
 - Accelerate with Insight
-
-Using Insight
 
 Stats of Query
 
@@ -4726,6 +4724,8 @@ Now let's create a UI component that allows users to select which statuses to fi
 
 Key features of the Query Maker component:
 
+Auto-generated hook that reads the current query arguments from the store. Returns the statuses array.
+
 ## UX with Pages
 
 Source: /docs/tutorials/page
@@ -4737,8 +4737,6 @@ Headings:
 - Add Schema
 - Kiosk Landing Page
 - Order Form Page
-
-UX with Pages
 
 Kiosk for Customers
 
@@ -4762,6 +4760,8 @@ Next, let's add serveType and phone selection to the order form template.
 
 Finally, let's display serveType on the order's Unit card to clearly show whether the customer's order is for here or take out, etc.
 
+Kiosk Landing Page
+
 ## Relate Data
 
 Source: /docs/tutorials/relation
@@ -4773,8 +4773,6 @@ Headings:
 - Create Delivery Module
 - Define Relationship
 - Summary
-
-Relate Data
 
 Delivery Feature
 
@@ -4798,6 +4796,8 @@ Now let's define the Delivery model with a relationship to IcecreamOrder. The ke
 
 Let's understand the key relationship pattern:
 
+This defines a one-to-many relationship as an array of order references. The "Light" version carries only the fields a list shows (serveType, size, toppings, status), so a delivery loads its orders without their full documents.
+
 ## Using Scalar
 
 Source: /docs/tutorials/scalar
@@ -4812,8 +4812,6 @@ Headings:
 - Connect Service
 - Connect Signal
 - Interact on UI
-
-Using Scalar
 
 Use Setting Module
 
@@ -4836,6 +4834,8 @@ An enum combining yogurt ice cream with all available toppings. This allows trac
 Track both the starting amount and current remaining quantity. This helps calculate usage and identify when restocking is needed.
 
 Add dictionary entries for the scalar. Notice how we reuse the topping translations from the icecreamOrder dictionary:
+
+Create Inventory
 
 ## Interact in Service
 
@@ -5001,8 +5001,6 @@ Headings:
 - Chat
 - Development Dock
 
-Agent
-
 Agent UI
 
 An assistant that presses the buttons already on the screen, under the same guards, while the person watches. It is not a separate API for robots.
@@ -5025,6 +5023,8 @@ Term
 
 - built-ins: Runtime tools every screen gets: `navigate`, `goBack`, `readScreen`, `readState`, `highlight`, `viewImage`.
 
+- resource: A value a component publishes with `st.expose` or `st.useState` for the agent to read.
+
 ## Core
 
 Source: /references/ui/core
@@ -5038,8 +5038,6 @@ Headings:
 - Layout
 - Load
 - Model
-
-Core
 
 Core UI
 
@@ -5062,6 +5060,8 @@ Words used on this page
 Term
 
 - slice: A named list query of a model, such as `productInShop`. Components take it as `fetch.slice.<name>`.
+
+- init, view, edit: What `fetch.init*`, `fetch.view*` and `fetch.edit*` return: the data plus what the store needs.
 
 ## Customization
 
@@ -5118,8 +5118,6 @@ Headings:
 - Table
 - Pagination
 
-Display
-
 Display UI
 
 Components that show data: model listings, timestamps, loading and empty states, status pills, tables and pagers. All of them come from `akanjs/ui`.
@@ -5142,6 +5140,8 @@ Component
 
 Words used on this page
 
+Term
+
 ## Forms
 
 Source: /references/ui/forms
@@ -5150,8 +5150,6 @@ Priority: P1
 
 Headings:
 - Forms UI
-
-Forms
 
 Forms UI
 
@@ -5175,6 +5173,8 @@ Pick a control
 
 Work down the groups: `Field.*` for a model field, a bare control when there is no label row, and `Button` for the action at the end.
 
+Component
+
 ## Overlays
 
 Source: /references/ui/overlays
@@ -5183,8 +5183,6 @@ Priority: P1
 
 Headings:
 - Overlays UI
-
-Overlays
 
 Overlays UI
 
@@ -5208,6 +5206,8 @@ Pick a component
 
 Component
 
+Portalled — document.body
+
 ## Overview
 
 Source: /references/ui/overview
@@ -5219,29 +5219,29 @@ Headings:
 - Page Map
 - Every Export
 
-Overview
-
-Core
-
-Display
-
-Forms
-
-Overlays
-
-System
-
-Agent
-
-Customization
-
-Only here
-
 akanjs/ui
 
 `akanjs/ui` is the framework's shared UI package: links, data loading, model CRUD shells, form controls, display helpers, overlays, the in-page agent and the app shell. Every name in this reference imports from that one path.
 
 By Layer
+
+One page per layer you work in. Pick yours from the Page Map.
+
+By Name
+
+Every export A to Z, each with the page that covers it. Start here when you know the name.
+
+Page Map
+
+Open the page for the layer you are working in. Each component there gets its own section: a props table, then the notes props alone cannot carry.
+
+- Core — Link, Image, Layout, Load, Model — The parts most pages are built from: routing, images, page shells, data loading, model CRUD.
+
+- Display — Data, RecentTime, Loading, Empty, Table, Pagination, Badge — Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.
+
+- Forms — Field, Input, Select, Switch, Radio, ToggleSelect, DatePicker, Button — Form controls and buttons for templates, filters and admin screens.
+
+- Overlays — Modal, Dialog, Popconfirm, Dropdown, BottomSheet, Tooltip, Menu, Portal, Copy — What opens over the page: modals, confirmations, sheets, menus, hints and copy buttons.
 
 ## System
 
@@ -5251,8 +5251,6 @@ Priority: P1
 
 Headings:
 - System UI
-
-System
 
 System UI
 
@@ -5276,6 +5274,8 @@ Component
 
 Auto
 
+Server — no "use client"
+
 ## Backup
 
 Source: /cheatsheet/dev/backup
@@ -5289,29 +5289,29 @@ Headings:
 - Restore It
 - The Drill
 
-Backup
+Back Up And Restore
 
-Copy the whole public key.
+A backup of an app is two things taken together: a snapshot of the database and a copy of the uploads. Nothing makes them by itself. When they run, where they go and whether they work is yours to arrange, and this page is the shortest way to all three.
 
-Today's `age` makes one of about 2,000 characters, older versions one of about 60. A snapshot takes either and refuses one that is cut off.
+Data
 
-The server gets the public half only.
+Where
 
-Whoever takes the machine cannot read its backups. Lose `backup-key.txt` and neither can you.
+How to save it
 
-Without a key the command refuses.
+- Database — sqlite/<app>-<env>.db — `bun main.js ops snapshot`, while the server runs.
 
-`--allow-plaintext` writes an unencrypted copy instead, for a disk that is encrypted itself.
+- Uploads — local/ — Copy the folder. A snapshot does not hold it. In object storage, use the bucket's own copies.
 
-Never copy the `.db` file of a running server.
+- Cache and queue — sqlite/<app>-<env>_solid.db — `--include-solid`, only when jobs still waiting in the queue have to survive.
 
-Its newest rows are still in the `-wal` file beside it. A snapshot is one consistent moment, and says `integrity: ok` when it is sound.
+- Secrets — JWT_SECRET, … — Your secret store. The backup key goes there too, never beside the backups.
 
-Database first, uploads second.
+The commands run in the folder that holds `main.js`: `/workspace` in the image, or wherever you copied `dist/apps/myapp`.
 
-A file that arrives in between is then one too many. The other way round, a row would name a file you do not have.
+Make A Key Once
 
-No uploads yet?
+A snapshot leaves the machine, so it is encrypted for a key of yours. Make one on your own computer with `age` (`brew install age`, `apt install age`):
 
 ## Console
 
@@ -5327,8 +5327,6 @@ Headings:
 - Console Process
 - Globals And Commands
 - Safety
-
-Console
 
 Server Console
 
@@ -5352,6 +5350,8 @@ Open it to inspect a service, call a method, or try a query without writing a sc
 
 Multi-line Input
 
+Paste a snippet as it is: the console runs a pasted block as one command, not line by line. So a `const` declared on the first line is still visible on the last one:
+
 ## Schema Docs
 
 Source: /cheatsheet/dev/constants
@@ -5362,8 +5362,6 @@ Headings:
 - Constant Schema Docs
 - Generated Schema
 - Printable Definition
-
-Schema Docs
 
 Constant Schema Docs
 
@@ -5386,6 +5384,8 @@ The parts
 Component
 
 - Constant.Doc.Zone: An explorer for the screen, with search, a table or diagram view and a tab per variant.
+
+- Constant.Doc.Print: Everything expanded on one long page, ready to print or save as a PDF.
 
 ## Docker
 
@@ -5442,22 +5442,6 @@ Headings:
 - Auth And Guards
 - Tips
 
-Documentation
-
-required
-
-No arguments. Returns `"ping"`.
-
-Takes a path parameter `id` and returns `pingParam: <id>`.
-
-Takes a query-string `id` and returns `pingQuery: <id>`.
-
-Takes a body field `data` and returns `pingBody: <data>`.
-
-Press Listen, then Send. The reply `wsPing: <data>` appears in the stream.
-
-A room to try Subscribe and Unsubscribe on.
-
 API Documentation
 
 Akan turns your app's `fetch` into an API explorer: every endpoint of a signal with its arguments, guards and return type. It is not just a list, because you can call each endpoint from the same screen.
@@ -5465,6 +5449,22 @@ Akan turns your app's `fetch` into an API explorer: every endpoint of a signal w
 Words used on this page
 
 Term
+
+- signal: The file that declares a module's endpoints. One signal becomes one API document.
+
+- fetch: Your app's typed API client from `@apps/<app>/client`. The explorer reads endpoints from it.
+
+- guard: A class that decides who may call an endpoint, such as `Public`, `User` or `Admin`.
+
+- JWT: A sign-in token. Paste one to call guarded endpoints as that account.
+
+- pubsub, message: The two WebSocket kinds: a subscription the server pushes to, and a message answered on a listener.
+
+What one document shows
+
+- Summary — Counts of all endpoints, REST, WebSocket, and those published as MCP tools. — `Endpoints · REST API · Web Socket · MCP Tools`
+
+- Toolbar — Shows the Base URL and sets the guard filter, the JWT and an endpoint search. — `Signal.Doc.Setting`
 
 ## Kubernetes
 
@@ -5520,8 +5520,6 @@ Headings:
 - In A Container
 - Writing Rules
 
-Migration
-
 Data Migrations
 
 A code change that renames, moves or splits a field leaves the documents already stored in the old shape. A migration is a file in `script/migration/` that reshapes them, and the same file runs on your machine and in a deployed container.
@@ -5543,6 +5541,8 @@ From the workspace root, create a migration named for what it does:
 This writes `apps/koyo/script/migration/202610211000_orderToppings.ts`. The file name is the migration's id, and its UTC timestamp keeps migrations in the order they were written. Run it with `akan migrate`:
 
 Action
+
+What it does
 
 ## Build Pipeline
 
@@ -5634,8 +5634,6 @@ Headings:
 - Lookup Helpers
 - Change Data Safely
 
-Script
-
 Scripts
 
 A script is a TypeScript file that boots your app's server, does one job, and exits. Reach for it when the job should live in a file rather than at a prompt:
@@ -5657,6 +5655,8 @@ Good for
 **No traffic, no schedules.** It opens no port and runs none of the app's init, interval, cron or queue jobs.
 
 **Small and disposable.** Keep one job per script, and delete it once the job is done.
+
+- Data Migrations — Reshape stored data with a plan, a record and a rollback.
 
 ## Testing
 
@@ -5830,8 +5830,6 @@ Headings:
 - Grow Later
 - Tips
 
-File Management
-
 What You Build
 
 A file feature splits one upload in two. The bytes go to storage, and the database keeps a File record that says where they are.
@@ -5854,6 +5852,8 @@ Every File starts as `uploading` and becomes `active` when storage returns its U
 
 **Already have `libs/shared`?** Its File module (`libs/shared/lib/file`) is the full version of this recipe, with image size, blur preview, dedupe by origin, and the `Field.Img` / `Field.File` controls.
 
+Minimal File Model
+
 ## OAuth For Agents
 
 Source: /cheatsheet/general/mcp-auth
@@ -5868,8 +5868,6 @@ Headings:
 - Configure It Per App
 - Revocation Is Whole-Grant
 - A Person May, A Model May Not
-
-OAuth For Agents
 
 The Agent Has No Cookie
 
@@ -5892,6 +5890,8 @@ Term
 - aud: The token claim naming the resource it was issued for; here, the `/mcp` URL.
 
 - grant: One client's permission to act as one account: a refresh lineage and every token minted from it.
+
+- PKCE: A one-time secret proving that whoever exchanges a code is who asked for it. S256 only.
 
 ## Schema Design
 
@@ -6025,27 +6025,27 @@ Headings:
 
 Sessions
 
-They renew two minutes early.
+Signing in through `libs/shared` opens a session: a one-hour access token and a thirty-day refresh token. A browser holds both in HttpOnly cookies and never sees them. This page covers how long each lives, who gets a token in the answer's body, and how a session ends.
 
-The expiry is checked again every minute, and when the tab shows, the window takes focus or the network returns.
+Words used on this page
 
-One refresh at a time.
+Term
 
-Tabs of one browser take turns, since a refresh token used twice reads as theft.
+- access token: The signed JWT every call is judged by. It carries `self`, `me` and the id of the session it came from.
 
-An expired page load still renders signed in.
+- refresh token: What a caller trades for the next access token. Each use rotates it, and the server stores only its hash.
 
-The server renews from the refresh cookie before it renders a page or an RSC navigation. An app's own `option.setSessionRefresh` replaces that hook.
+- session: One sign-in on one device: a refresh token's whole line of rotations, under one id.
 
-An app that mounts neither
+- server-rendered page: A page the app's own server rendered, which sends that server its cookies on every call.
 
-calls `refreshSession(scope, refresh)` from `@libs/shared/webkit` itself. Otherwise its open tabs turn anonymous an hour after sign-in, until the next navigation.
+Lifetimes
 
-Hand the answer to `setAuth`.
+What
 
-The empty `jwt` tells it the server holds the session. Read the caller with `getAccount()`, never out of the answer.
+Lifetime
 
-Your own sign-in endpoint passes the request.
+Where it is kept
 
 ## Sign-In
 
@@ -6062,29 +6062,29 @@ Headings:
 - The First Administrator
 - Test It
 
-Sign-In
+Sign-In, From An Empty App
+
+A new app has no accounts. They come with two libraries: `shared` holds the users, administrators, sign-up and sessions, and `util` below it sends the mail and signs the tokens. This recipe goes from a fresh `akan create-workspace` to a member who signed up by email and an administrator in a console.
+
+Step
+
+- Install the libraries: `util`, then `shared`, and their session parts in the root layout.
+
+- Fill in the env: The first administrator, `JWT_SECRET`, and the mail or text provider that sends the codes.
+
+- Write the pages: A sign-in page, four short sign-up pages and one only members see, from ready-made parts.
+
+- Open the console: `/admin`, where the first administrator signs in and adds the others.
+
+- Test it: One file: sign-up, sign-in, the administrator, and what has to be refused.
+
+Install The Libraries
+
+Both are copied into `libs/` as source you own. `util` goes first, because `shared` is built on it:
 
 Commit your own work first.
 
 `install-library` commits everything in the working tree along with the library.
-
-A workspace you are about to create needs none of this.
-
-`akan create-workspace --libs true` installs both and writes the layout below.
-
-The `userId` in the address opens nothing by itself.
-
-Every step also needs the sign-up token, an HttpOnly cookie that lives 24 hours. So a sign-up is finished in the browser that began it.
-
-The password step needs the address typed in the first one.
-
-It is kept in the page's memory. After a reload the button stays off, and the person starts again at `/signup`.
-
-An email address has to be proven before the account opens.
-
-`signup: { requireVerifiedEmail: false }` in the server env accepts another proof, such as a phone. A password alone is never one.
-
-Not everybody may sign up?
 
 ## Single Sign-On
 
@@ -6142,8 +6142,6 @@ Headings:
 - The Queue And The Slash Menu
 - Keeping The Transcript
 
-Agent Chat
-
 Where A Turn Runs
 
 `Agent.Chat` adds a chat that drives your screens for the user. The server only relays messages; every tool runs in the user's own browser tab.
@@ -6166,6 +6164,8 @@ Term
 
 - reference: Data the user pointed at with `@`, carried inside their message.
 
+- zone: A section wrapped in `Agent.Zone`, with a conversation of its own.
+
 ## Server Agent Loop
 
 Source: /cheatsheet/interface/agent-loop
@@ -6184,27 +6184,27 @@ Headings:
 
 Server Agent Loop
 
-An open shows next round.
+The in-page agent needs a browser with the screen open. A queued task, a nightly digest or a reply to a mention has none. `agentService.loop` runs the model on the server over the tools your app already serves on `/mcp`, as one account, until it answers.
 
-`openToolkit` and `findTools` are answered by the run itself: neither reaches `approve`, counts as a tool call or taints.
+Words used on this page
 
-Past the budget, the stalest go.
+Term
 
-The tools least recently called or loaded leave the list, never one the last round used. The model opens or finds them again.
+- run: One call of `agentService.loop`: the model is asked, its tool calls run, and it is asked again until it answers.
 
-A compaction closes what it no longer needs.
+- round: One model call inside a run, with the tool calls it wrote.
 
-A toolkit stays open only while a kept message opened it or called one of its tools. A resume reopens what the stored messages opened.
+- tainted: The run has read text someone other than the app or the member may have written, so a write needs approval.
 
-`approve` is required.
+- resume: Calling `loop` again with the stored messages, after a run stopped to wait for a person.
 
-A call's arguments leave for another server, so a request with `remotes` and no `approve` is refused before any model call. `approve` gets the target as `state.remote`.
+The Call
 
-Opening one taints the run.
+Inject `AgentService` into a service and iterate what `loop` returns. It yields events as the run goes and waits for you at each one. The run ends with exactly one `done` or `error`.
 
-What a remote lists and returns is another party's text, whatever `untrusted` says.
+The model is configured once, with `option.setLlm`, as for the in-page agent. Call `loop` from a request, a job or a schedule, never from `onInit`: the tools do not exist yet.
 
-No connection parks the run.
+What you pass
 
 ## CRUD
 
@@ -6219,8 +6219,6 @@ Headings:
 - Create And Edit
 - Remove In Util
 - Tips
-
-CRUD
 
 CRUD With Less Code
 
@@ -6244,6 +6242,8 @@ Component
 
 - List — Load.Units — postListInAdmin
 
+- Open — Model.ViewWrapper + Model.ViewEditModal — viewPost(id)
+
 ## Endpoint
 
 Source: /cheatsheet/interface/endpoint
@@ -6258,8 +6258,6 @@ Headings:
 - Call It From Store
 - Make One Util
 - Tips
-
-Endpoint
 
 Endpoint Actions
 
@@ -6283,6 +6281,8 @@ Term
 
 - guard: A class that decides who may call an endpoint. It runs before the handler.
 
+- service: The server class in `<model>.service.ts` that loads, checks and saves.
+
 ## Form
 
 Source: /cheatsheet/interface/form
@@ -6296,8 +6296,6 @@ Headings:
 - Update Page
 - Edit In A Modal
 - Options And Tips
-
-Form
 
 Form From Schema
 
@@ -6320,6 +6318,8 @@ Pick the shell by where the form opens:
 Shell
 
 - Load.Edit: A page that creates or edits one record, such as `page/…/new.tsx` or `page/…/edit.tsx`.
+
+- Model.Edit: An edit button on a list row or a card that opens a modal. It goes in `Article.Util.tsx`.
 
 ## MCP Server
 
@@ -6377,6 +6377,14 @@ Headings:
 
 Desktop Release
 
+A downloaded desktop app must be signed: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows one. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names (the environment alone signs nothing). `--installer true` packs the download, `--arch` picks a Windows or Linux CPU; macOS is Apple silicon only.
+
+A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC the Windows one. The CI recipe below runs one job per OS instead of cross-compiling.
+
+Signing
+
+`--sign` signs every Mach-O file inside out, server addons and `bin` included, with a Developer ID Application certificate, the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, plus camera or microphone ones when a usage text asks; `native.desktop.entitlements` adds your own and `native.desktop.infoPlist` adds Info.plist entries. `--notarize` submits, staples and checks with `spctl`.
+
 - AKAN_NATIVE_MACOS_IDENTITY: A keychain identity by name (“Developer ID Application: Name (TEAMID)”) or SHA-1. A Mac that already holds the certificate needs only this.
 
 - AKAN_NATIVE_MACOS_CERTIFICATE + _PASSWORD: A .p12 file and its password. The build imports it into a keychain of its own and deletes it afterwards: the CI way.
@@ -6385,19 +6393,11 @@ Desktop Release
 
 - AKAN_NATIVE_MACOS_NOTARY_PROFILE: Instead of the key: a profile `xcrun notarytool store-credentials` saved in the keychain.
 
+With `--sign`, Authenticode signs every PE file of the app — the executable, its DLL, the server's addons and `bin` — SHA-256 with an RFC 3161 timestamp, and verifies them. signtool comes from the Windows SDK (`AKAN_NATIVE_SIGNTOOL` names another).
+
 - AKAN_NATIVE_WINDOWS_CERTIFICATE + _PASSWORD: A .pfx file and its password.
 
 - AKAN_NATIVE_WINDOWS_THUMBPRINT: A certificate in the Windows store by its SHA-1 thumbprint: a USB token's or an HSM's.
-
-- AKAN_NATIVE_WINDOWS_SIGN_COMMAND: Any other signer as a JSON array, run once per file with {file} replaced, e.g. signtool with Azure Trusted Signing: ["signtool","sign","/fd","SHA256","/tr","http://timestamp.acs.microsoft.com","/td","SHA256","/dlib","Azure.CodeSigning.Dlib.dll","/dmdf","metadata.json","{file}"].
-
-- AKAN_NATIVE_WINDOWS_TIMESTAMP_URL: The RFC 3161 timestamp server. Default http://timestamp.digicert.com.
-
-A downloaded desktop app must be signed: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows one. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names (the environment alone signs nothing). `--installer true` packs the download, `--arch` picks a Windows or Linux CPU; macOS is Apple silicon only.
-
-A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC the Windows one. The CI recipe below runs one job per OS instead of cross-compiling.
-
-Signing
 
 ## Deep Links
 
@@ -6408,8 +6408,6 @@ Priority: P2
 Headings:
 - Deep Link Setup
 - Link Fields
-
-Deep Links
 
 Deep Link Setup
 
@@ -6433,6 +6431,8 @@ Write `deepLinks` in `native`, and the values that verify a domain in its `ios` 
 
 **`ios.teamId` and `android.sha256CertFingerprints` serve `domains`.** If you only use scheme links, leave both out.
 
+**Rerun the app to apply.** After a change, run `akan start-ios` or `akan start-android` again.
+
 ## Push Notifications
 
 Source: /cheatsheet/mobile/push
@@ -6449,8 +6449,6 @@ Headings:
 - Client Registration
 - Where Tokens Live
 - Send And Retire Dead Tokens
-
-Push Notifications
 
 Push Setup
 
@@ -6474,6 +6472,8 @@ Term
 
 - VAPID key: The web push key pair. Its public half goes in the client env as `vapidKey`.
 
+- service account: The Firebase Admin credential the server sends to FCM with. It never reaches the client.
+
 ## Setup
 
 Source: /cheatsheet/mobile/setup
@@ -6488,8 +6488,6 @@ Headings:
 - iOS Setup
 - Desktop
 - Verify Setup
-
-Setup
 
 Native Setup Flow
 
@@ -6513,6 +6511,8 @@ Term
 
 Four steps
 
+- 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
+
 ## UI & Keyboard
 
 Source: /cheatsheet/mobile/ui
@@ -6527,8 +6527,6 @@ Headings:
 - Riding The Keys Yourself
 - Opening The Keys From A Tap
 - Anchoring The Content
-
-UI & Keyboard
 
 Page Transitions
 
@@ -6552,6 +6550,8 @@ Set the transition
 
 A detail page that slides in over its list:
 
+**Five values.** `stack`, `bottomUp`, `fade`, `scaleOut` and `none`.
+
 ## Widgets
 
 Source: /cheatsheet/mobile/widgets
@@ -6563,8 +6563,6 @@ Headings:
 - Templates And Data
 - Live Activities
 - Buttons And Controls
-
-Widgets
 
 Widget Setup
 
@@ -6587,6 +6585,8 @@ Android
 Supported
 
 Not available
+
+**Ten per app on iOS.** Kinds, controls and the Live Activity share the ten places one widget extension holds.
 
 ## Dependency Injection
 
@@ -6685,10 +6685,6 @@ Headings:
 - The SSE Stream
 - Operational Checklist
 
-Logging
-
-off
-
 Runtime Logging
 
 A customer says a refund failed around four o'clock. With only twelve replicas' worth of stdout, nothing tells you which lines belonged to that call.
@@ -6709,6 +6705,10 @@ Term
 
 - hub: One journal of every process's records, kept by the gateway or by a solo replica.
 
+- child replica: A server process behind the gateway. It sends its records to the hub over IPC.
+
+What a record carries
+
 ## Metrics
 
 Source: /cheatsheet/observability/metrics
@@ -6725,10 +6725,6 @@ Headings:
 - How To Read
 - Memory Logs
 - Troubleshooting Order
-
-Metrics
-
-off
 
 Health And Metrics
 
@@ -6750,6 +6746,10 @@ What it answers
 
 **Same shape with or without a gateway.** A solo replica answers in the gateway's shape and adds `"solo": true`.
 
+**Only checking the port?** `/_akan/bench/ping` answers a plain `ok`.
+
+Words used on this page
+
 ## Caching
 
 Source: /cheatsheet/performance/caching
@@ -6763,8 +6763,6 @@ Headings:
 - Page Cache
 - Which One?
 - Tips
-
-Caching
 
 Server Caching
 
@@ -6787,6 +6785,8 @@ Four ways to cache
 - Document Cache — A key–value store every model class carries. Reach for it when the key is a record id. — `this.articleCache.set(topic, id, value)`
 
 - Service Memory — A value or map a service keeps between calls, shared by every replica on the same cache. — `memory(String) · memory(Map, { of })`
+
+- Local Memory — A plain field on this process only. Fastest, but not shared, and gone after a restart. — `memory(Int, { local: true, default: 0 })`
 
 ## Image Optimization
 
@@ -6879,8 +6879,6 @@ Headings:
 - How It Becomes SQL
 - Tips And Pitfalls
 
-Mutating
-
 Mutating Data
 
 You need to bump a view counter, archive a batch of rows, or edit the one record a user opened. There are two ways to write, and the choice decides whether your hooks run.
@@ -6902,6 +6900,8 @@ Term
 - cascade: A removal declared on a field: documents linked to the removed one go with it.
 
 Method
+
+Schema hooks
 
 ## Querying
 

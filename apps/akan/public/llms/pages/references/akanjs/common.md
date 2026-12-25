@@ -20,7 +20,7 @@
 
 ## Content
 
-akanjs/common
+### akanjs/common
 
 `akanjs/common` holds small helpers that depend on no platform. The same import works in a page, a store, a service and a CLI script.
 
@@ -78,11 +78,39 @@ More in akanjs/common
 
 The same import also carries route-convention helpers and wire contracts that the framework uses itself. App code rarely needs them.
 
-Logger
+### Logger
 
 Akan's leveled logger. A service already has one as `this.logger`, named after its class, and an `adapt()` adapter has one named after its key. Anywhere else, create `new Logger("Name")` or call the static methods.
 
 A script that logs through an instance, a static call, a structured record and a sink:
+
+**apps/myapp/script/syncInvoices.ts**
+
+```typescript
+import { Logger } from "akanjs/common";
+
+const logger = new Logger("InvoiceSync");
+logger.info("invoice synced");
+logger.warn("retrying charge", "stripe");
+
+Logger.warn("missing optional config", "startup");
+
+Logger.emit({
+  level: "info",
+  name: "InvoiceSync",
+  message: "charge settled",
+  attrs: { amount: 1200, apiKey: "sk_live_..." },
+}); // ... charge settled amount=1200 apiKey=[redacted]
+
+const errorLines: string[] = [];
+const removeSink = Logger.addSink(
+  ({ plainMessage }) => {
+    errorLines.push(plainMessage);
+  },
+  { minLevel: "error" },
+);
+removeSink();
+```
 
 **Six levels, lowest first:** `trace`, `verbose`, `debug`, `info`, `warn`, `error`. A line prints at or above the console level, and `error` lines go to stderr.
 
@@ -126,19 +154,41 @@ File Logging & Rotation
 
 Where the log file lives and how it rotates.
 
-sleep
+### sleep
 
 `sleep(ms)` returns a Promise that resolves after `ms` milliseconds. It is used for polling, retry waits, tests and the CLI's cloud sign-in loop.
 
 The shared file helper polls an upload until it leaves `uploading`:
 
+**libs/shared/webkit/addFileUntilActive.ts**
+
+```typescript
+import { fetch } from "@libs/shared/client";
+import { sleep } from "akanjs/common";
+
+while (file.status === "uploading") {
+  await sleep(1000);
+  file = await fetch.file(file.id);
+}
+```
+
 **It does not block.** Other work keeps running during the wait; only the function that awaits it pauses.
 
-capitalize / lowerlize
+### capitalize / lowerlize
 
 Change the case of the first character and leave the rest as written. Use them to turn a model name such as `story` into a class-style `Story` and back:
 
-formatPhone / isPhoneNumber
+**apps/myapp/common/modelNames.ts**
+
+```typescript
+import { capitalize, lowerlize } from "akanjs/common";
+
+const ModelName = capitalize("story"); // "Story"
+const modelName = lowerlize("Story"); // "story"
+capitalize("aKan"); // "AKan": only the first character changes
+```
+
+### formatPhone / isPhoneNumber
 
 `formatPhone` adds dashes to a Korean phone number as it is typed, and `isPhoneNumber` accepts only the dashed form. `Field.Phone` already runs both, so a form seldom calls them itself.
 
@@ -168,151 +218,7 @@ Result
 
 In a form, bind `Field.Phone`. It formats while the user types and shows an error for an invalid number:
 
-isEmail
-
-`isEmail` tells whether a string looks like an email address. It returns `false` for `null`, `undefined` and an empty string, so it needs no guard in front.
-
-- isEmail("user@example.com") — true
-
-- isEmail("user.name@example.co.kr") — true
-
-- isEmail("user+tag@example.com") — false
-
-- isEmail("user@example.c") — false
-
-- isEmail(null) — false
-
-**`+` is not accepted.** Before the `@` only letters, digits, `_`, `.` and `-` may appear, so plus-addressed mail fails.
-
-**The last domain part needs 2 to 8 characters**, as in `.com` or `.co.kr`.
-
-**`Input.Email` already runs it** and shows the invalid-email message. Call it yourself to gate a button or an action.
-
-The shared sign-up form disables its button the same way:
-
-RestClient
-
-`RestClient` is a small `fetch` wrapper for a REST API that is not an Akan server. It keeps one base URL, shared headers and a timeout, and sends and parses JSON for you.
-
-Constructor options
-
-Pass an options object, or just a base URL: `new RestClient("https://api.example.com")` is short for `{ baseUrl: "https://api.example.com" }`.
-
-- baseUrl (string): Joined in front of a relative path, while an absolute `http(s)` URL ignores it.
-
-- headers (HeadersInit): Sent with every request, and a call's own `headers` win on a clash.
-
-- timeout (number (ms)): Aborts a slower request; unset means no limit, and a call's own `timeout` wins.
-
-Method
-
-- get<T>(url, options?): Sends GET and resolves with the response body.
-
-- post<T>(url, data?, options?): Sends POST with `data` as the body.
-
-- put<T>(url, data?, options?): Sends PUT with `data` as the body.
-
-- delete<T>(url, options?): Sends DELETE.
-
-A client with shared headers and a timeout, plus a header on one call only:
-
-**Request body.** A plain object is sent as JSON with `Content-Type: application/json`. A string, `FormData`, `URLSearchParams`, `Blob` or `ArrayBuffer` goes as is.
-
-**Response.** A JSON content type is parsed, and anything else resolves as text. `204` and an empty body resolve `undefined`.
-
-**Failure.** A non-2xx status rejects with a plain `Error` whose message is the response body. In an adapter, catch it, `logger.error` it and return `null`.
-
-**Four verbs only.** There is no `patch`. `options` also takes other `fetch` settings such as `credentials` or `cache`.
-
-**Calling an Akan server? Use `fetch.*`.** `RestClient` knows nothing of signals, guards or `Err`, so a server `Err` arrives as a plain `Error`.
-
-pathGet / pathSet
-
-Read or write a value deep inside an object by a path string. Reach for them when the path is data, such as a field name held in a variable.
-
-Signature
-
-- pathGet(path, obj, separator = ".", fallback = null): Returns the value at `path`, or `fallback` when a step is missing or `null`.
-
-- pathSet(obj, path, value): Writes `value` in place, creating missing objects and arrays, and returns the same `obj`.
-
-The same path in three spellings, and a write that builds what is missing:
-
-**The argument order differs.** `pathGet` takes the path first, `pathSet` the object first.
-
-**Three spellings, one path.** `links[0].url`, `links.0.url` and `["links", 0, "url"]` reach the same value. Passing your own `separator` to `pathGet` turns the bracket form off.
-
-**`Map` fields work.** A `Map` value is read and written through `get` and `set`, not as properties.
-
-**`pathSet` changes the object you pass.** Copy it first if the original must stay. For store state, write a form path with `st.do.writeOn<Model>(path, value)` instead.
-
-randomPick / randomPicks
-
-Pick random items from a list. Akan's test data generator `sampleOf` fills an enum field with `randomPick`.
-
-- randomPick(list): One random item, or `undefined` for an empty list.
-
-- randomPicks(list, count = 1, allowDuplicate = false): `count` random items, never the same one twice unless `allowDuplicate` is on.
-
-One pick, two distinct picks, and three picks that may repeat:
-
-**A short list comes back whole.** With duplicates off and `count` at or above the list length, you get the same array back, in order and not copied.
-
-**Not for secrets.** They use `Math.random`, so never build a token or a verification code with them.
-
-## Code Examples
-
-### apps/myapp/script/syncInvoices.ts
-
-```typescript
-import { Logger } from "akanjs/common";
-
-const logger = new Logger("InvoiceSync");
-logger.info("invoice synced");
-logger.warn("retrying charge", "stripe");
-
-Logger.warn("missing optional config", "startup");
-
-Logger.emit({
-  level: "info",
-  name: "InvoiceSync",
-  message: "charge settled",
-  attrs: { amount: 1200, apiKey: "sk_live_..." },
-}); // ... charge settled amount=1200 apiKey=[redacted]
-
-const errorLines: string[] = [];
-const removeSink = Logger.addSink(
-  ({ plainMessage }) => {
-    errorLines.push(plainMessage);
-  },
-  { minLevel: "error" },
-);
-removeSink();
-```
-
-### libs/shared/webkit/addFileUntilActive.ts
-
-```typescript
-import { fetch } from "@libs/shared/client";
-import { sleep } from "akanjs/common";
-
-while (file.status === "uploading") {
-  await sleep(1000);
-  file = await fetch.file(file.id);
-}
-```
-
-### apps/myapp/common/modelNames.ts
-
-```typescript
-import { capitalize, lowerlize } from "akanjs/common";
-
-const ModelName = capitalize("story"); // "Story"
-const modelName = lowerlize("Story"); // "story"
-capitalize("aKan"); // "AKan": only the first character changes
-```
-
-### apps/myapp/lib/user/User.Template.tsx
+**apps/myapp/lib/user/User.Template.tsx**
 
 ```tsx
 "use client";
@@ -332,7 +238,33 @@ export const General = () => {
 };
 ```
 
-### apps/myapp/lib/org/Org.Util.tsx
+### isEmail
+
+`isEmail` tells whether a string looks like an email address. It returns `false` for `null`, `undefined` and an empty string, so it needs no guard in front.
+
+Call
+
+Result
+
+- isEmail("user@example.com") — true
+
+- isEmail("user.name@example.co.kr") — true
+
+- isEmail("user+tag@example.com") — false
+
+- isEmail("user@example.c") — false
+
+- isEmail(null) — false
+
+**`+` is not accepted.** Before the `@` only letters, digits, `_`, `.` and `-` may appear, so plus-addressed mail fails.
+
+**The last domain part needs 2 to 8 characters**, as in `.com` or `.co.kr`.
+
+**`Input.Email` already runs it** and shows the invalid-email message. Call it yourself to gate a button or an action.
+
+The shared sign-up form disables its button the same way:
+
+**apps/myapp/lib/org/Org.Util.tsx**
 
 ```tsx
 "use client";
@@ -354,7 +286,35 @@ export const Invite = () => {
 };
 ```
 
-### apps/myapp/srvkit/exampleApi.ts
+### RestClient
+
+`RestClient` is a small `fetch` wrapper for a REST API that is not an Akan server. It keeps one base URL, shared headers and a timeout, and sends and parses JSON for you.
+
+Constructor options
+
+Pass an options object, or just a base URL: `new RestClient("https://api.example.com")` is short for `{ baseUrl: "https://api.example.com" }`.
+
+- baseUrl (string): Joined in front of a relative path, while an absolute `http(s)` URL ignores it.
+
+- headers (HeadersInit): Sent with every request, and a call's own `headers` win on a clash.
+
+- timeout (number (ms)): Aborts a slower request; unset means no limit, and a call's own `timeout` wins.
+
+Methods
+
+Method
+
+- get<T>(url, options?): Sends GET and resolves with the response body.
+
+- post<T>(url, data?, options?): Sends POST with `data` as the body.
+
+- put<T>(url, data?, options?): Sends PUT with `data` as the body.
+
+- delete<T>(url, options?): Sends DELETE.
+
+A client with shared headers and a timeout, plus a header on one call only:
+
+**apps/myapp/srvkit/exampleApi.ts**
 
 ```typescript
 import { RestClient } from "akanjs/common";
@@ -374,7 +334,29 @@ await api.post(
 );
 ```
 
-### apps/myapp/common/profilePath.ts
+**Request body.** A plain object is sent as JSON with `Content-Type: application/json`. A string, `FormData`, `URLSearchParams`, `Blob` or `ArrayBuffer` goes as is.
+
+**Response.** A JSON content type is parsed, and anything else resolves as text. `204` and an empty body resolve `undefined`.
+
+**Failure.** A non-2xx status rejects with a plain `Error` whose message is the response body. In an adapter, catch it, `logger.error` it and return `null`.
+
+**Four verbs only.** There is no `patch`. `options` also takes other `fetch` settings such as `credentials` or `cache`.
+
+**Calling an Akan server? Use `fetch.*`.** `RestClient` knows nothing of signals, guards or `Err`, so a server `Err` arrives as a plain `Error`.
+
+### pathGet / pathSet
+
+Read or write a value deep inside an object by a path string. Reach for them when the path is data, such as a field name held in a variable.
+
+Signature
+
+- pathGet(path, obj, separator = ".", fallback = null): Returns the value at `path`, or `fallback` when a step is missing or `null`.
+
+- pathSet(obj, path, value): Writes `value` in place, creating missing objects and arrays, and returns the same `obj`.
+
+The same path in three spellings, and a write that builds what is missing:
+
+**apps/myapp/common/profilePath.ts**
 
 ```typescript
 import { pathGet, pathSet } from "akanjs/common";
@@ -393,7 +375,27 @@ pathSet(user, "profile.nickname", "Akan"); // returns user, now changed
 pathSet(user, "tags[0]", "core"); // creates tags: ["core"]
 ```
 
-### apps/myapp/lib/story/story.signal.spec.ts
+**The argument order differs.** `pathGet` takes the path first, `pathSet` the object first.
+
+**Three spellings, one path.** `links[0].url`, `links.0.url` and `["links", 0, "url"]` reach the same value. Passing your own `separator` to `pathGet` turns the bracket form off.
+
+**`Map` fields work.** A `Map` value is read and written through `get` and `set`, not as properties.
+
+**`pathSet` changes the object you pass.** Copy it first if the original must stay. For store state, write a form path with `st.do.writeOn<Model>(path, value)` instead.
+
+### randomPick / randomPicks
+
+Pick random items from a list. Akan's test data generator `sampleOf` fills an enum field with `randomPick`.
+
+Signature
+
+- randomPick(list): One random item, or `undefined` for an empty list.
+
+- randomPicks(list, count = 1, allowDuplicate = false): `count` random items, never the same one twice unless `allowDuplicate` is on.
+
+One pick, two distinct picks, and three picks that may repeat:
+
+**apps/myapp/lib/story/story.signal.spec.ts**
 
 ```typescript
 import { randomPick, randomPicks } from "akanjs/common";
@@ -402,6 +404,10 @@ const color = randomPick(["red", "blue", "green"]);
 const tags = randomPicks(["api", "ui", "db"], 2); // two different tags
 const rolls = randomPicks([1, 2, 3, 4, 5, 6], 3, true); // repeats allowed
 ```
+
+**A short list comes back whole.** With duplicates off and `count` at or above the list length, you get the same array back, in order and not copied.
+
+**Not for secrets.** They use `Math.random`, so never build a token or a verification code with them.
 
 ## Agent Notes
 

@@ -17,7 +17,7 @@
 
 ## Content
 
-UI Composition
+### UI Composition
 
 Picture an order list screen. Besides the list itself, it needs six more things:
 
@@ -81,7 +81,7 @@ A component that seems to need both is really two components: one in each place.
 
 **Reach third-party packages through a lib.** A third-party package may not be imported from `page/**`, from a barrel, or from any module component file; re-export it through a lib first. That is why `libs/shared/ui/Field.tsx` extends the framework `Field` with `Rich`, `Img` and `Map` instead of each app importing an editor directly.
 
-The Shape Of A Model Screen
+### The Shape Of A Model Screen
 
 A model almost always produces the same four screens. Users scan a list, create a record, open one, and come back to edit it. Each arrow below is a shell that already exists, so the four screens are four small files rather than four workflows.
 
@@ -147,7 +147,7 @@ Helper
 
 - usePage: l, l.trans and the page context. Works in a server component.
 
-The Load Shells
+### The Load Shells
 
 Never hand-roll a loading, empty or list state. A Load shell does three things for you:
 
@@ -173,95 +173,7 @@ Don't wait for the slowest query
 
 The route destructures the handle instead of awaiting it. The init field goes to a Zone, and any leftover list promise goes to a Load.Stream:
 
-Load.Stream shows the skeleton until the list lands, then renders the total from it.
-
-The Zone receives init and renders the rows behind a boundary of its own.
-
-Each renders as its own data lands, so the page never waits for the slowest query.
-
-**A list or insight never goes to a Zone.** `x<Model>List<Suffix>` and `x<Model>Insight<Suffix>` resolve to hydrated model instances: class objects with methods. React Flight, the format the server uses to hand props to client components, refuses them. Consume them in a server component or inside a `Load.Stream`. The `init` field is the one shaped for the boundary.
-
-**Never call `fetch.init*` from a client file.** From a route it resolves before the first byte; after hydration it is two extra round-trips for a shell the browser already painted. To reload from the client, use the generated `st.do.init<Model><Suffix>()`.
-
-The CRUD Modals
-
-Creating, editing and removing a record are three workflows every model needs and no model should implement. Each shell takes the slice it operates on, opens the module's own Template, and calls the generated store action on submit.
-
-Model.New: the trigger opens it, children fill it
-
-The trigger prop is the button on the page that opens the modal. The children of Model.New are the form fields inside the modal, not the button's label; the modal itself and its submit button come from the shell.
-
-A Util export is named for the endpoint verb minus the model noun, so this file exports New and Remove rather than NewIcecreamOrder. Three props are worth knowing before you reach for one of these shells:
-
-- trigger: Replaces the default button that opens the modal. On Model.New and Model.Edit, children is the form body handed to the modal, not the label, and neither takes a className. Model.SureToRemove takes no children at all, so its trigger is the whole control.
-
-- draft: Form recovery, on by default. The shell saves the whole form as the user types and offers it back on the next open. The scope is the record id for an edit and the seed plus the route for a new form, per signed-in user. Secret and hidden values are never saved.
-
-- name: Model.SureToRemove shows this in the confirmation. With typeNameToRemove, the user must also type it back before the delete button enables.
-
-**Never persist form values yourself.** The old per-field `cache` and `cacheKey` props are gone: they covered five control types, keyed on the translated label, and restored over server data. `draft={false}` turns recovery off, and `draft="<scope>"` names the scope when the context is in neither the id nor the seed.
-
-Forms Are Store-Driven
-
-A Template, the module's form component, holds no state of its own. Every control reads one key of <model>Form from the store and writes it back through the generated setter. Two things follow from that:
-
-A Template contains zero useState.
-
-A saved draft can be restored into it, because the whole form lives in one place.
-
-**Pass the setter by reference.** `onChange={(v) => st.do.setSizeOnIcecreamOrder(v)}` runs identically, but the arrow is a fresh anonymous closure. The control then emits no `data-akan-action` and publishes no agent tool for that field, so the in-page agent, E2E selectors and any external browser agent quietly lose it. To normalize a value, use the control's `transform` prop instead.
-
-Nested rows and files
-
-Nested rows
-
-Write one nested value by its path, and add or remove rows with the generated add<Field>OnX and sub<Field>OnX actions.
-
-Image and file fields
-
-An image or file field is a relation to the File model, and the store generates its upload action. Never hand-roll a data-URL fallback.
-
-What a store action does, and doesn't
-
-Does
-
-Read state and call fetch.
-
-Update the loading, list and form state.
-
-Write any result into state with this.set({ ... }).
-
-Doesn't
-
-Return a value. Every action dispatches through st.do.<action>() and is typed void, so nothing can reach it.
-
-Catch errors. The framework toasts the Err for you.
-
-Repeat business rules. Password, permission, stock and payment rules stay in the service.
-
-One Vocabulary, Many Screens
-
-Every string a user reads goes through the module's dictionary. Field labels, enum values, error messages and the model's own name are declared once as [en, ko] pairs, and components read them by key.
-
-That way the vocabulary lives next to the model, not scattered through whichever components happen to display it.
-
-A component then reads text in one of three ways:
-
-Call
-
-- l("icecreamOrder.size"): A field label, read from the model's dictionary.
-
-- l("icecreamOrder.modelName"): The model's own name.
-
-- l.trans({ en, ko }): A one-off sentence that belongs to no model.
-
-usePage() resolves all three on both the server and the client, so a fully localized screen never needs a client boundary for its text.
-
-The same vocabulary, `fetch` and store back a customer site, an admin console, a partner portal and a native app — those are client surfaces of one app, not separate apps; which one a screen belongs to is a product decision before an infrastructure one. Multi Client covers how a basePath gives each surface its own routes, layout and permissions.
-
-## Code Examples
-
-### apps/koyo/page/(public)/icecreamOrder/_index.tsx
+**apps/koyo/page/(public)/icecreamOrder/_index.tsx**
 
 ```ts
 import { fetch, IcecreamOrder } from "@apps/koyo/client";
@@ -281,7 +193,25 @@ export default page().render(() => {
 });
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Util.tsx
+Load.Stream shows the skeleton until the list lands, then renders the total from it.
+
+The Zone receives init and renders the rows behind a boundary of its own.
+
+Each renders as its own data lands, so the page never waits for the slowest query.
+
+**A list or insight never goes to a Zone.** `x<Model>List<Suffix>` and `x<Model>Insight<Suffix>` resolve to hydrated model instances: class objects with methods. React Flight, the format the server uses to hand props to client components, refuses them. Consume them in a server component or inside a `Load.Stream`. The `init` field is the one shaped for the boundary.
+
+**Never call `fetch.init*` from a client file.** From a route it resolves before the first byte; after hydration it is two extra round-trips for a shell the browser already painted. To reload from the client, use the generated `st.do.init<Model><Suffix>()`.
+
+### The CRUD Modals
+
+Creating, editing and removing a record are three workflows every model needs and no model should implement. Each shell takes the slice it operates on, opens the module's own Template, and calls the generated store action on submit.
+
+Model.New: the trigger opens it, children fill it
+
+The trigger prop is the button on the page that opens the modal. The children of Model.New are the form fields inside the modal, not the button's label; the modal itself and its submit button come from the shell.
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Util.tsx**
 
 ```ts
 "use client";
@@ -326,7 +256,25 @@ export const Remove = ({ icecreamOrderId }: RemoveProps) => {
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx
+A Util export is named for the endpoint verb minus the model noun, so this file exports New and Remove rather than NewIcecreamOrder. Three props are worth knowing before you reach for one of these shells:
+
+- trigger: Replaces the default button that opens the modal. On Model.New and Model.Edit, children is the form body handed to the modal, not the label, and neither takes a className. Model.SureToRemove takes no children at all, so its trigger is the whole control.
+
+- draft: Form recovery, on by default. The shell saves the whole form as the user types and offers it back on the next open. The scope is the record id for an edit and the seed plus the route for a new form, per signed-in user. Secret and hidden values are never saved.
+
+- name: Model.SureToRemove shows this in the confirmation. With typeNameToRemove, the user must also type it back before the delete button enables.
+
+**Never persist form values yourself.** The old per-field `cache` and `cacheKey` props are gone: they covered five control types, keyed on the translated label, and restored over server data. `draft={false}` turns recovery off, and `draft="<scope>"` names the scope when the context is in neither the id nor the seed.
+
+### Forms Are Store-Driven
+
+A Template, the module's form component, holds no state of its own. Every control reads one key of <model>Form from the store and writes it back through the generated setter. Two things follow from that:
+
+A Template contains zero useState.
+
+A saved draft can be restored into it, because the whole form lives in one place.
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx**
 
 ```ts
 "use client";
@@ -360,10 +308,46 @@ export const General = ({ className }: GeneralProps) => {
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts
+**Pass the setter by reference.** `onChange={(v) => st.do.setSizeOnIcecreamOrder(v)}` runs identically, but the arrow is a fresh anonymous closure. The control then emits no `data-akan-action` and publishes no agent tool for that field, so the in-page agent, E2E selectors and any external browser agent quietly lose it. To normalize a value, use the control's `transform` prop instead.
+
+Nested rows and files
+
+Nested rows
+
+Write one nested value by its path, and add or remove rows with the generated add<Field>OnX and sub<Field>OnX actions.
+
+Image and file fields
+
+An image or file field is a relation to the File model, and the store generates its upload action. Never hand-roll a data-URL fallback.
+
+What a store action does, and doesn't
+
+Does
+
+Read state and call fetch.
+
+Update the loading, list and form state.
+
+Write any result into state with this.set({ ... }).
+
+Doesn't
+
+Return a value. Every action dispatches through st.do.<action>() and is typed void, so nothing can reach it.
+
+Catch errors. The framework toasts the Err for you.
+
+Repeat business rules. Password, permission, stock and payment rules stay in the service.
+
+### One Vocabulary, Many Screens
+
+Every string a user reads goes through the module's dictionary. Field labels, enum values, error messages and the model's own name are declared once as [en, ko] pairs, and components read them by key.
+
+That way the vocabulary lives next to the model, not scattered through whichever components happen to display it.
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts**
 
 ```ts
-import { modelDictionary } from "akanjs/dictionary"; // [!code collapse:4]
+import { modelDictionary } from "akanjs/dictionary";
 
 import type { IcecreamOrder, IcecreamOrderInsight, IcecreamOrderStatus } from "./icecreamOrder.constant";
 
@@ -383,6 +367,20 @@ export const dictionary = modelDictionary(["en", "ko"])
     alreadyServed: ["This order has already been served", "이미 제공된 주문입니다."],
   });
 ```
+
+A component then reads text in one of three ways:
+
+Call
+
+- l("icecreamOrder.size"): A field label, read from the model's dictionary.
+
+- l("icecreamOrder.modelName"): The model's own name.
+
+- l.trans({ en, ko }): A one-off sentence that belongs to no model.
+
+usePage() resolves all three on both the server and the client, so a fully localized screen never needs a client boundary for its text.
+
+The same vocabulary, `fetch` and store back a customer site, an admin console, a partner portal and a native app — those are client surfaces of one app, not separate apps; which one a screen belongs to is a product decision before an infrastructure one. Multi Client covers how a basePath gives each surface its own routes, layout and permissions.
 
 ## Agent Notes
 

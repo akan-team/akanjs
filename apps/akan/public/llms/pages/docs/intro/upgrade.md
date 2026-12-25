@@ -19,9 +19,7 @@
 
 ## Content
 
-Upgrade to 4.0
-
-Upgrade from 3.5 to 4.0
+### Upgrade from 3.5 to 4.0
 
 4.0 moves the toolchain onto Bun 1.5: Bun lints and formats, and Biome leaves. It also removes the names earlier releases deprecated. Follow this page from top to bottom; most of the work is two commands.
 
@@ -41,7 +39,7 @@ What it means
 
 - Render queue: The render worker's concurrency cap is removed, with its env variables, codes and metrics.
 
-Before You Start
+### Before You Start
 
 **Be on 3.5 and green.** Upgrade to 3.5 first, and get `akan verify` to pass there, so that what fails afterwards is from 4.0.
 
@@ -49,9 +47,25 @@ Before You Start
 
 **Commit everything first.** Start from a clean working tree on its own branch. The upgrade makes two large, mechanical commits, and they should hold nothing else.
 
-Upgrade Steps
+### Upgrade Steps
 
 Run these in order from the workspace root. The two commits keep the repair's edits and the reformatting apart, so each can be reviewed.
+
+**Terminal**
+
+```bash
+bun upgrade
+akan update
+akan repair lint
+git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
+
+bun install
+bun fmt --no-script
+git add -A && git commit -m "style: bun fmt"
+
+akan lint-all
+akan agent install
+```
 
 Step
 
@@ -89,7 +103,7 @@ File
 
 **Run `bun install` before formatting.** Without `node_modules`, classes stay as written and the check passes on them.
 
-Removed Names
+### Removed Names
 
 Run `akan verify <app-or-lib>`: typecheck reports each use of a removed name. Replace it as below.
 
@@ -123,7 +137,7 @@ Write instead
 
 A lint plugin or script that imported `@akanjs/devkit` internals also loses `biome.base.json`, the `.grit` plugin files, `FileEditor`, `selectModel` and the `getRelatedCnsts` helpers. Nothing replaces them.
 
-Check By Hand
+### Check By Hand
 
 `akan repair lint` lists what it could not decide for you. Go through its list, and these:
 
@@ -155,7 +169,7 @@ Name
 
 - akan_rsc_render_*: The queue's five metrics and `queueMs` on the request line are gone. `akan_rsc_renders_pending` stays.
 
-Changed Without A Code Change
+### Changed Without A Code Change
 
 These need no edit, but the workspace behaves differently after the upgrade.
 
@@ -183,9 +197,11 @@ What changed
 
 `typescript` stays on 6: the framework's tooling needs its compiler API, so do not move the dependency to 7. To typecheck with Bun's faster `bun check` instead, set `"akan": { "typechecker": "bun" }` in the root `package.json`.
 
-From 4.0.0 To 4.0.1
+### From 4.0.0 To 4.0.1
 
 4.0.1 drops the switches and shapes that kept an older release's behaviour. Code or a deployment still using one changes as below.
+
+Removed
 
 Instead
 
@@ -201,7 +217,7 @@ Instead
 
 - @Try(), MethodWrapDecorator: Catch the error in the method: `catch (error) { this.logger.warn(…); return null; }`.
 
-Verify
+### Verify
 
 The upgrade is done when these four pass for every app and library.
 
@@ -222,24 +238,6 @@ The rules, the suppression comments and where the configuration lives.
 Error Codes
 
 Every code the framework answers with, for callers that branched on a message.
-
-## Code Examples
-
-### Terminal
-
-```bash
-bun upgrade
-akan update
-akan repair lint
-git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
-
-bun install
-bun fmt --no-script
-git add -A && git commit -m "style: bun fmt"
-
-akan lint-all
-akan agent install
-```
 
 ## Agent Notes
 

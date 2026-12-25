@@ -12,9 +12,7 @@
 
 ## Content
 
-Page
-
-Page CLI
+### Page CLI
 
 `create-crud-page` writes the list, create, detail and edit pages for a module that already exists, so you can browse and edit its data right away. Run it after `create-module`, then edit the pages like any other code.
 
@@ -106,9 +104,7 @@ Create the list, create, detail and edit pages for an existing module. They go i
 
 - existing file: A file already at the path is overwritten with the scaffold, so commit first.
 
-## Code Examples
-
-### create-crud-page
+**create-crud-page**
 
 ```bash
 akan create-crud-page shop shop:product

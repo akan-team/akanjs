@@ -15,7 +15,7 @@
 
 ## Content
 
-Native App Architecture
+### Native App Architecture
 
 Akan ships the same product to the web, the app stores and the desktop, and you do not write a second app for any of them. The screens you already built for the web run inside a thin native app; only the parts that truly need the device, such as packaging, signing and device features, are native.
 
@@ -49,7 +49,7 @@ Who owns what
 
 - Shared backend — The server you already run — Web clients and native apps call the same Akan services and can share auth, permission, database rules, and app-level domains. A desktop app whose target carries the server calls the copy of that server it carries instead.
 
-Native Targets
+### Native Targets
 
 Sometimes one product is really two apps in the store, such as a customer app and a staff app. Each needs its own name and app ID, yet both should run on the same backend. Native targets are for exactly that.
 
@@ -58,6 +58,29 @@ A native target is one native package built from an Akan app. A single Akan app 
 One app, two store packages
 
 One Akan app builds two store packages, a store app and an admin app, each opening its own basePath, and both talk to the same backend.
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  routes: [
+    { domains: { main: ["store.example.com"] }, basePath: "store" },
+    { domains: { main: ["admin.example.com"] }, basePath: "admin" },
+  ],
+  native: {
+    version: "1.0.0",
+    buildNum: 1,
+    targets: {
+      store: { basePath: "store", appName: "Example Store", appId: "com.example.store" },
+      admin: { basePath: "admin", appName: "Example Admin", appId: "com.example.admin" },
+    },
+  },
+};
+
+export default config;
+```
 
 — each basePath gets its own domain.
 
@@ -69,7 +92,7 @@ Give each basePath its own host: the server resolves an incoming host to exactly
 
 Use targets when packages need different app IDs, display names, entry surfaces, permissions, deep links, or store release tracks.
 
-CSR Runtime
+### CSR Runtime
 
 An app feels native because of small things: screens slide in, content stays clear of the notch, the tab bar stays put, and the keyboard does not cover the input. You get all of them without rewriting any UI in native code.
 
@@ -78,6 +101,26 @@ The mobile page frame
 A phone screen split from top to bottom into the safe area around the notch, the top inset for the navbar, the page content, and the bottom inset for tabs above the home indicator.
 
 Inside the native shell, Akan uses the CSR router and mobile page frame. Page transitions, safe area, navbar/bottom inset layers, keyboard accessories, and page cache are handled at the client runtime layer instead of requiring a native UI rewrite. A page declares them with the .config() stage of its page() chain.
+
+**page/store/product/[productId].tsx**
+
+```ts
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+import { Layout } from "akanjs/ui";
+
+export default page()
+  .param("productId", ID, { desc: "The product to show." })
+  .config({ transition: "stack" })
+  .render(({ productId }) => {
+    return (
+      <>
+        <Layout.Navbar back>Product detail</Layout.Navbar>
+        <div>Product {productId}</div>
+      </>
+    );
+  });
+```
 
 The frame settings a page can declare in .config():
 
@@ -89,7 +132,7 @@ The frame settings a page can declare in .config():
 
 **Keyboard accessory anchoring.** A `BottomInset` with `keyboardSticky` can also opt into `contentAnchor="bottom"` so scrollable content resizes with the keyboard while preserving the content bottom edge.
 
-Native Bridge
+### Native Bridge
 
 Web code alone cannot reach the camera, push notifications or the file system. Device capabilities are accessed through the native runtime's plugins, and Akan keeps the app-level API small. Using one takes three steps:
 
@@ -122,51 +165,6 @@ Page transitions, the back gesture, the frame config and the keyboard inset.
 Custom schemes, universal links and app links.
 
 APNs and FCM setup, registering the device and storing its token.
-
-## Code Examples
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  routes: [
-    { domains: { main: ["store.example.com"] }, basePath: "store" },
-    { domains: { main: ["admin.example.com"] }, basePath: "admin" },
-  ],
-  native: {
-    version: "1.0.0",
-    buildNum: 1,
-    targets: {
-      store: { basePath: "store", appName: "Example Store", appId: "com.example.store" },
-      admin: { basePath: "admin", appName: "Example Admin", appId: "com.example.admin" },
-    },
-  },
-};
-
-export default config;
-```
-
-### page/store/product/[productId].tsx
-
-```ts
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-import { Layout } from "akanjs/ui";
-
-export default page()
-  .param("productId", ID, { desc: "The product to show." })
-  .config({ transition: "stack" })
-  .render(({ productId }) => {
-    return (
-      <>
-        <Layout.Navbar back>Product detail</Layout.Navbar>
-        <div>Product {productId}</div>
-      </>
-    );
-  });
-```
 
 ## Agent Notes
 

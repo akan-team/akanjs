@@ -13,9 +13,7 @@
 
 ## Content
 
-Primitive
-
-Primitive CLI
+### Primitive CLI
 
 Three commands that add one field or one UI file to a module that already exists. They write the mechanical part people get wrong by hand: a dictionary label left out, an import never added, a component in the wrong file.
 
@@ -85,6 +83,14 @@ Write one UI file into `lib/<module>/` of an existing module: a View, a Unit or 
 
 - afterwards: Run `akan sync <app>` and then `akan lint <app>`.
 
+**create-ui**
+
+```bash
+akan create-ui --app koyo --module icecreamOrder
+akan create-ui --app koyo --module icecreamOrder --surface view
+akan create-ui --app koyo --module icecreamOrder --surface unit --format json
+```
+
 `akan add-field --app <name> --module <name> --field <name> --type <type> [--default <value>] [--optional] [--format <markdown|json>]`
 
 Add one field to a module's constant and dictionary. The field goes into `<Module>Input` in `<module>.constant.ts`, and its label and description into `.model<Module>` in `<module>.dictionary.ts`. It also imports the type: an `akanjs/base` type from there, a scalar or model of the target from its constant file.
@@ -123,6 +129,14 @@ Add one field to a module's constant and dictionary. The field goes into `<Modul
 
 - afterwards: Run `akan sync <app>` and then `akan lint <app>`.
 
+**add-field**
+
+```bash
+akan add-field --app koyo --module icecreamOrder --field topping --type String
+akan add-field --app koyo --module icecreamOrder --field scoops --type Int --default 2
+akan add-field --app koyo --module icecreamOrder --field servedAt --type Date --format json
+```
+
 `akan add-enum-field --app <name> --module <name> --field <name> --values <a,b,c> [--default <value>] [--optional] [--format <markdown|json>]`
 
 Add a field that takes one value from a fixed set. First it declares the enum: an `enumOf` class named `<Module><Field>` in the constant, with the `enumOf` import added, and its options in the dictionary's `.enum` stage. Then it adds the field, typed as that class, exactly as `add-field` does.
@@ -151,7 +165,14 @@ Add a field that takes one value from a fixed set. First it declares the enum: a
 
 - afterwards: Run `akan sync <app>` and then `akan lint <app>`.
 
-Primitive or Workflow
+**add-enum-field**
+
+```bash
+akan add-enum-field --app koyo --module icecreamOrder --field status --values pending,serving,served
+akan add-enum-field --app koyo --module icecreamOrder --field size --values small,large --default small
+```
+
+### Primitive or Workflow
 
 A primitive is one edit you already decided on. A workflow is the same edit, plus a plan you read first, the UI it can also touch, and a validation step after.
 
@@ -177,6 +198,8 @@ Not included
 
 When to Use Which
 
+Primitive
+
 For a field you add while already working in the module. Two files, one command, no plan; you run sync and lint.
 
 Workflow
@@ -190,31 +213,6 @@ The plan, apply, validate and repair chain, and every workflow.
 Module
 
 Create the module itself with `akan create-module`.
-
-## Code Examples
-
-### create-ui
-
-```bash
-akan create-ui --app koyo --module icecreamOrder
-akan create-ui --app koyo --module icecreamOrder --surface view
-akan create-ui --app koyo --module icecreamOrder --surface unit --format json
-```
-
-### add-field
-
-```bash
-akan add-field --app koyo --module icecreamOrder --field topping --type String
-akan add-field --app koyo --module icecreamOrder --field scoops --type Int --default 2
-akan add-field --app koyo --module icecreamOrder --field servedAt --type Date --format json
-```
-
-### add-enum-field
-
-```bash
-akan add-enum-field --app koyo --module icecreamOrder --field status --values pending,serving,served
-akan add-enum-field --app koyo --module icecreamOrder --field size --values small,large --default small
-```
 
 ## Agent Notes
 

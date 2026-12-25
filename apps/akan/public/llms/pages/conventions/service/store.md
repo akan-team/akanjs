@@ -15,7 +15,7 @@
 
 ## Content
 
-service.store.ts
+### service.store.ts
 
 `<service>.store.ts` holds the client state and actions of a service module. Most service modules never fill it, so it is the one file in the folder you will probably not need.
 
@@ -91,15 +91,47 @@ The skeleton
 
 `akan create-service <name>` writes the store empty, exactly like this one:
 
+**apps/minimal/lib/_minimal/minimal.store.ts**
+
+```ts
+import { store } from "akanjs/store";
+
+export class MinimalStore extends store("minimal" as const, () => ({
+  // state
+})) {
+  // action
+}
+```
+
 **The two comments stay.** State goes inside the factory and actions go in the class body. An empty file tells the next reader nothing else, so deleting them removes its only hint.
 
 **It is bound to a name.** The first argument is the module name `"minimal" as const`, where a model store passes `sig.<model>`.
 
-State The Screen Shares
+### State The Screen Shares
 
 A key earns a place here when more than one component reads it. A map's viewport is the clearest case: the map draws it, a control panel edits it, a list filters by it, and none of them owns it.
 
 The util library keeps its viewport in its service store:
+
+**libs/util/lib/_util/util.store.ts**
+
+```ts
+import { store } from "akanjs/store";
+
+import * as cnst from "../cnst";
+
+export class UtilStore extends store("util" as const, () => ({
+  notiPermission: "default" as NotificationPermission,
+  mapCenter: { type: "Point", coordinates: [127.0016985, 37.5642135] } as cnst.Coordinate,
+  mapZoom: 8,
+  mapBounds: { minLat: 0, maxLat: 0, minLng: 0, maxLng: 0 },
+  mapPanControl: true,
+})) {
+  fitToScreenByCoordinate(...coordinates: cnst.Coordinate[]) {
+    this.set({ mapBounds: cnst.Coordinate.getBounds(...coordinates) });
+  }
+}
+```
 
 **Each key is its own subscription.** A client component that calls `st.use.mapZoom()` re-renders when `mapZoom` changes, and for nothing else.
 
@@ -109,11 +141,26 @@ The util library keeps its viewport in its service store:
 
 **The model store's state builders work here too.** `persist`, `session`, `search` and `computed` behave exactly as in a model store. model.store.ts, linked at the bottom of this page, covers them.
 
-An Action Returns Nothing
+### An Action Returns Nothing
 
 Every method of a store class is called as `st.do.<action>()`, typed `void` or `Promise<void>`. A value you return never reaches the caller, so write it into state with `this.set()` instead.
 
 The first action below shows the mistake and its fix. The second is a real action from the same store:
+
+**libs/util/lib/_util/util.store.ts**
+
+```ts
+async refreshNotiPermission() {
+  const notiPermission = await Notification.requestPermission();
+  this.set({ notiPermission });
+}
+
+fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: number) {
+  const result = cnst.Coordinate.computeCenterAndZoomFromLocations(locations);
+  if (!result) return;
+  this.set({ mapCenter: result.center, mapZoom: explicitZoom ?? result.zoom });
+}
+```
 
 **Write, do not return.** The component that needs `notiPermission` reads it with `st.use.notiPermission()`.
 
@@ -165,109 +212,13 @@ A client check failed
 
 Show the dictionary key with `msg.error` and return early. Never `throw`.
 
-Calling The Endpoint
+### Calling The Endpoint
 
 A store is the one client file that calls `fetch.*`. Components read with `st.use.*` and write with `st.do.*`, so two buttons that run the same action cannot disagree about what it does.
 
 The shared library's logout action is the whole shape:
 
-Almost every store action follows the same three steps:
-
-**Call the endpoint** with `await fetch.<endpoint>(…)`.
-
-**Keep the result** with `this.set({ … })`. Logout keeps a token, so it calls `setAuth` instead.
-
-**Tell the user or the router**, with `msg.success("<key>")` or `router.refresh()`.
-
-A body much longer than this is usually a decision the service should have made.
-
-What a store may reach
-
-A store is a client file, so it ships in the browser bundle. It reaches the server only through the generated `fetch`:
-
-Import or call
-
-- Client-safe
-
-  - fetch.<endpoint>(): The generated client from `"../useClient"`, and the store's only way to the server.
-
-  - ../cnst · akanjs/client: Model classes, `router`, `setAuth` and other browser-side helpers.
-
-  - import type { … }: Erased before bundling, so a type from a server file is fine.
-
-- Server-side or route-only
-
-  - *.service · *.signal · *.document · *.dictionary: Server modules. One value import drags their whole graph into the browser bundle.
-
-  - srvkit/ · ../srv · ../db · ../sig · ../dict: Server-only folders and barrels, plus `option`, `useServer` and any `server` entrypoint.
-
-  - fetch.init<Model><Suffix>(): Loaded by the route before the first byte. The client reloads via `st.do.init<Model><Suffix>()`.
-
-**Reach another module's store through `RootStore`.** Write `import type { RootStore } from "../st"`, then call its actions or `.set({ … })` its state through `(this as unknown as RootStore)`, as the logout above does.
-
-**Keep it `import type`.** Every store is mixed into one root at runtime, so the cast only tells the type what `this` already is; a value import from `st.ts` would be a cycle.
-
-Related pages
-
-- model.store.ts — The `persist`, `session`, `search` and `computed` builders, and the state a model store generates.
-
-- service.signal.ts — Declares the endpoints that `fetch.*` calls.
-
-- Service.Zone.tsx — The client component that reads this store's keys.
-
-- Service.Util.tsx — The control that runs one of this store's actions.
-
-## Code Examples
-
-### apps/minimal/lib/_minimal/minimal.store.ts
-
-```ts
-import { store } from "akanjs/store";
-
-export class MinimalStore extends store("minimal" as const, () => ({
-  // state
-})) {
-  // action
-}
-```
-
-### libs/util/lib/_util/util.store.ts
-
-```ts
-import { store } from "akanjs/store";
-
-import * as cnst from "../cnst";
-
-export class UtilStore extends store("util" as const, () => ({
-  notiPermission: "default" as NotificationPermission,
-  mapCenter: { type: "Point", coordinates: [127.0016985, 37.5642135] } as cnst.Coordinate,
-  mapZoom: 8,
-  mapBounds: { minLat: 0, maxLat: 0, minLng: 0, maxLng: 0 },
-  mapPanControl: true,
-})) {
-  fitToScreenByCoordinate(...coordinates: cnst.Coordinate[]) {
-    this.set({ mapBounds: cnst.Coordinate.getBounds(...coordinates) });
-  }
-}
-```
-
-### libs/util/lib/_util/util.store.ts
-
-```ts
-async refreshNotiPermission() {
-  const notiPermission = await Notification.requestPermission();
-  this.set({ notiPermission }); // [!code ++]
-  return notiPermission; // [!code --]
-}
-
-fitToScreenThroughCenterAndZoom(locations: cnst.Coordinate[], explicitZoom?: number) {
-  const result = cnst.Coordinate.computeCenterAndZoomFromLocations(locations);
-  if (!result) return;
-  this.set({ mapCenter: result.center, mapZoom: explicitZoom ?? result.zoom });
-}
-```
-
-### libs/shared/lib/_shared/shared.store.ts
+**libs/shared/lib/_shared/shared.store.ts**
 
 ```ts
 import { router, setAuth } from "akanjs/client";
@@ -289,6 +240,60 @@ export class SharedStore extends store("shared" as const, () => ({
   }
 }
 ```
+
+Almost every store action follows the same three steps:
+
+**Call the endpoint** with `await fetch.<endpoint>(…)`.
+
+**Keep the result** with `this.set({ … })`. Logout keeps a token, so it calls `setAuth` instead.
+
+**Tell the user or the router**, with `msg.success("<key>")` or `router.refresh()`.
+
+A body much longer than this is usually a decision the service should have made.
+
+What a store may reach
+
+A store is a client file, so it ships in the browser bundle. It reaches the server only through the generated `fetch`:
+
+Import or call
+
+Allowed
+
+Lint error
+
+- Client-safe
+
+  - fetch.<endpoint>(): The generated client from `"../useClient"`, and the store's only way to the server.
+
+  - ../cnst · akanjs/client: Model classes, `router`, `setAuth` and other browser-side helpers.
+
+  - import type { … }: Erased before bundling, so a type from a server file is fine.
+
+- Server-side or route-only
+
+  - *.service · *.signal · *.document · *.dictionary: Server modules. One value import drags their whole graph into the browser bundle.
+
+  - srvkit/ · ../srv · ../db · ../sig · ../dict: Server-only folders and barrels, plus `option`, `useServer` and any `server` entrypoint.
+
+  - fetch.init<Model><Suffix>(): Loaded by the route before the first byte. The client reloads via `st.do.init<Model><Suffix>()`.
+
+Applies
+
+Does not apply
+
+**Reach another module's store through `RootStore`.** Write `import type { RootStore } from "../st"`, then call its actions or `.set({ … })` its state through `(this as unknown as RootStore)`, as the logout above does.
+
+**Keep it `import type`.** Every store is mixed into one root at runtime, so the cast only tells the type what `this` already is; a value import from `st.ts` would be a cycle.
+
+Related pages
+
+- model.store.ts — The `persist`, `session`, `search` and `computed` builders, and the state a model store generates.
+
+- service.signal.ts — Declares the endpoints that `fetch.*` calls.
+
+- Service.Zone.tsx — The client component that reads this store's keys.
+
+- Service.Util.tsx — The control that runs one of this store's actions.
 
 ## Agent Notes
 

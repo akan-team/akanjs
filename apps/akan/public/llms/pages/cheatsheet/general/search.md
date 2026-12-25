@@ -18,7 +18,7 @@
 
 ## Content
 
-Text Search
+### Text Search
 
 Akan has full-text search built in. There is no search server to run and no index to keep in sync by hand.
 
@@ -48,11 +48,31 @@ Term
 
 - relevance: A built-in sort key that puts the best match first.
 
-1. Mark The Fields
+### 1. Mark The Fields
 
 Name a role in the field's options, as in `{ text: "title" }`. Pick the role by what the value is, not by how badly you want it found: each role carries its own ranking weight.
 
 A product with all five roles in use:
+
+**apps/shop/lib/product/product.constant.ts**
+
+```ts
+export class ProductStatus extends enumOf("productStatus", [
+  "draft",
+  "active",
+] as const) {}
+
+export class ProductInput extends via((field) => ({
+  name: field(String, { text: "title" }),
+  summary: field(String, { default: "", text: "desc" }),
+  keywords: field([String], { text: "tag" }),
+  cover: field(File, { text: "thumb" }).optional(),
+})) {}
+
+export class ProductObject extends via(ProductInput, (field) => ({
+  status: field(ProductStatus, { default: "draft", text: "filter" }),
+})) {}
+```
 
 Role
 
@@ -78,7 +98,7 @@ Use
 
 **`field.secret`, `field.hidden` and `resolve()` take no text role.** The index stores plain text, so an indexed secret would leak through search. The type check refuses it.
 
-2. Write The Filter
+### 2. Write The Filter
 
 `q.search()` is a query node like any other, so it combines with ordinary conditions inside `q.all()`. You do not need a slice to search from a service.
 
@@ -86,11 +106,41 @@ Declare the filter
 
 A search that can also narrow by status:
 
+**apps/shop/lib/product/product.document.ts**
+
+```ts
+export class ProductFilter extends from(cnst.Product, (filter) => ({
+  query: {
+    bySearch: filter()
+      .arg("text", String)
+      .opt("statuses", [cnst.ProductStatus])
+      .query((text, statuses, q) =>
+        q.all(
+          q.search(text, { prefix: true }),
+          statuses?.length ? { status: q.oneOf(statuses) } : {},
+        ),
+      ),
+  },
+  sort: {},
+})) {}
+```
+
 **`.arg()` is required, `.opt()` may be left out and comes after every `.arg()`.** Both reach `.query()` in the order declared, followed by `q`.
 
 **An empty `{}` adds no condition.** With no statuses given, only the search narrows the results.
 
 Like every filter, it needs an entry under `.query()` in the dictionary, arguments included:
+
+**apps/shop/lib/product/product.dictionary.ts**
+
+```ts
+.query<ProductFilter>((fn) => ({
+  bySearch: fn(["By Search", "검색어별 조회"]).arg((t) => ({
+    text: t(["Text", "검색어"]).desc(["Words to search for", "찾을 검색어"]),
+    statuses: t(["Statuses", "상태"]).desc(["Statuses to keep", "남길 상태"]),
+  })),
+}))
+```
 
 Call it from the service
 
@@ -108,7 +158,24 @@ Method
 
 A service method that returns one page of results and the total:
 
-3. Tune The Match
+**apps/shop/lib/product/product.service.ts**
+
+```ts
+export class ProductService extends serve(db.product, () => ({})) {
+  async searchProducts(
+    text: string,
+    statuses?: cnst.ProductStatus["value"][],
+  ) {
+    const [products, total] = await Promise.all([
+      this.listBySearch(text, statuses, { sort: "relevance", limit: 20 }),
+      this.countBySearch(text, statuses),
+    ]);
+    return { products, total };
+  }
+}
+```
+
+### 3. Tune The Match
 
 Three options cover almost everything, all passed as the second argument of `q.search()`.
 
@@ -152,7 +219,7 @@ Order
 
 **From a client, ask for `"relevance"` by name.** A slice endpoint fills in `"latest"` when sort is left off, so it never falls through to the score.
 
-Publishing To Clients
+### Publishing To Clients
 
 A filter runs on the server only. A slice turns it into an endpoint a client can call, and on a publicly readable model anyone can then walk the table one query at a time.
 
@@ -168,6 +235,23 @@ A user directory. Keep its search filter on the server.
 
 A public catalog search, with its own guard:
 
+**apps/shop/lib/product/product.signal.ts**
+
+```ts
+export class ProductSlice extends slice(
+  srv.product,
+  { guards: { root: Admin, get: Public, cru: Admin } },
+  (init) => ({
+    bySearch: init({ guards: [Public] })
+      .param("text", String)
+      .search("statuses", [cnst.ProductStatus])
+      .exec(function (text, statuses) {
+        return this.productService.queryBySearch(text, statuses);
+      }),
+  }),
+) {}
+```
+
 **Name the slice in the dictionary too,** under `.slice()` with a `.desc()`. An MCP agent picks the tool by that description.
 
 **Load it with the order named:** `st.do.initProductBySearch(text, statuses, { sort: "relevance" })`.
@@ -176,13 +260,20 @@ A public catalog search, with its own guard:
 
 **A named slice is guarded only by its own `init({ guards })`.** The `slice()` map covers the root slice and generated CRUD. With no guards of its own, the search refuses every caller with 403 and is left out of MCP.
 
-Operating It
+### Operating It
 
 The index keeps itself current through database triggers. A write from any path is reflected, including bulk query-level updates that fire no document hooks.
 
 - AKAN_SEARCH_ENABLED (1 | true | 0 | false, default unset = on): Switches the index on or off. Off keeps indexed data; back on re-syncs every model. — Example: `AKAN_SEARCH_ENABLED=0`
 
 - AKAN_SEARCH_TOKENIZER (string, default unicode61 remove_diacritics 2): Picks the fts5 tokenizer; Postgres reads only the two forms below.
+
+**AKAN_SEARCH_TOKENIZER**
+
+```ts
+unicode61 [remove_diacritics 0|1|2]
+trigram [case_sensitive 0|1]
+```
 
 **Give every process in a deployment the same value.** A process cannot clean up triggers for models it does not mount, so a mixed fleet leaves stale ones behind.
 
@@ -202,7 +293,7 @@ Three things are specific to Postgres:
 
 **Only the start of a very long text is indexed.** With `unicode61`, Postgres indexes the first 20,000 characters of a document's `title`, `tag` and `filter` text and the first 200,000 of its `desc`.
 
-Gotchas
+### Gotchas
 
 Where `q.search()` cannot go, and what else tends to surprise people:
 
@@ -213,99 +304,6 @@ Where `q.search()` cannot go, and what else tends to surprise people:
 **`schema.index()` makes no field searchable.** `schema.index({ name: "text" })` builds nothing and warns at boot; only a `text` role does.
 
 **Removed documents leave the index,** soft deletes included, and a restored one comes back.
-
-## Code Examples
-
-### apps/shop/lib/product/product.constant.ts
-
-```ts
-export class ProductStatus extends enumOf("productStatus", [
-  "draft",
-  "active",
-] as const) {}
-
-export class ProductInput extends via((field) => ({
-  name: field(String, { text: "title" }),
-  summary: field(String, { default: "", text: "desc" }),
-  keywords: field([String], { text: "tag" }),
-  cover: field(File, { text: "thumb" }).optional(),
-})) {}
-
-export class ProductObject extends via(ProductInput, (field) => ({
-  status: field(ProductStatus, { default: "draft", text: "filter" }),
-})) {}
-```
-
-### apps/shop/lib/product/product.document.ts
-
-```ts
-export class ProductFilter extends from(cnst.Product, (filter) => ({
-  query: {
-    bySearch: filter()
-      .arg("text", String)
-      .opt("statuses", [cnst.ProductStatus])
-      .query((text, statuses, q) =>
-        q.all(
-          q.search(text, { prefix: true }),
-          statuses?.length ? { status: q.oneOf(statuses) } : {},
-        ),
-      ),
-  },
-  sort: {},
-})) {}
-```
-
-### apps/shop/lib/product/product.dictionary.ts
-
-```ts
-.query<ProductFilter>((fn) => ({
-  bySearch: fn(["By Search", "검색어별 조회"]).arg((t) => ({
-    text: t(["Text", "검색어"]).desc(["Words to search for", "찾을 검색어"]),
-    statuses: t(["Statuses", "상태"]).desc(["Statuses to keep", "남길 상태"]),
-  })),
-}))
-```
-
-### apps/shop/lib/product/product.service.ts
-
-```ts
-export class ProductService extends serve(db.product, () => ({})) {
-  async searchProducts(
-    text: string,
-    statuses?: cnst.ProductStatus["value"][],
-  ) {
-    const [products, total] = await Promise.all([
-      this.listBySearch(text, statuses, { sort: "relevance", limit: 20 }),
-      this.countBySearch(text, statuses),
-    ]);
-    return { products, total };
-  }
-}
-```
-
-### apps/shop/lib/product/product.signal.ts
-
-```ts
-export class ProductSlice extends slice(
-  srv.product,
-  { guards: { root: Admin, get: Public, cru: Admin } },
-  (init) => ({
-    bySearch: init({ guards: [Public] })
-      .param("text", String)
-      .search("statuses", [cnst.ProductStatus])
-      .exec(function (text, statuses) {
-        return this.productService.queryBySearch(text, statuses);
-      }),
-  }),
-) {}
-```
-
-### AKAN_SEARCH_TOKENIZER
-
-```ts
-unicode61 [remove_diacritics 0|1|2]
-trigram [case_sensitive 0|1]
-```
 
 ## Agent Notes
 

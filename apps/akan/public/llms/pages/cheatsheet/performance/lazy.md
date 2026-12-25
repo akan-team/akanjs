@@ -17,7 +17,7 @@
 
 ## Content
 
-Lazy Loading
+### Lazy Loading
 
 Lazy loading keeps a heavy component out of the first download. Its code arrives only when the user actually reaches it, through `lazy()` from `akanjs/webkit`.
 
@@ -65,7 +65,7 @@ lazy() options
 
 - loading (() => ReactNode): The placeholder, shown only with `ssr: false` or `suspense: true`.
 
-External Libraries
+### External Libraries
 
 Some libraries are large, or touch browser-only APIs such as `window` the moment they load. Load them through a pair of files in `ui/<Folder>/`, and turn server rendering off with `ssr: false` when they need the browser.
 
@@ -75,7 +75,34 @@ Some libraries are large, or touch browser-only APIs such as `window` the moment
 
 First, the client file that loads the library:
 
+**apps/koyo/ui/ArticleMap/index_.tsx**
+
+```ts
+"use client";
+import { lazy } from "akanjs/webkit";
+
+export const MapWidget = lazy(() => import("heavy-map-widget"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-64 w-full animate-pulse rounded-box bg-muted" />
+  ),
+});
+```
+
 Then the server-safe component that pages import:
+
+**apps/koyo/ui/ArticleMap/index.tsx**
+
+```ts
+import { MapWidget } from "./index_";
+
+interface ArticleMapProps {
+  center: { lat: number; lng: number };
+}
+export const ArticleMap = ({ center }: ArticleMapProps) => {
+  return <MapWidget center={center} />;
+};
+```
 
 **Why two files.** A namespace exported from a `"use client"` file reaches the server as one stub, so `X.Member` reads `undefined`. Build namespaces and wrappers in `index.tsx`; merging the pair breaks RSC.
 
@@ -85,13 +112,40 @@ Then the server-safe component that pages import:
 
 **Pages never import the package.** Pages and module files may not import a third-party package, so it enters only through this `ui/` folder.
 
-Large Components
+### Large Components
 
 Your own components split the same way. It pays off most for a heavy editor or dashboard that opens only after a click.
 
 Give anything that mounts after the page is painted its own boundary with `suspense: true`:
 
+**apps/koyo/ui/ArticleEditor/index_.tsx**
+
+```ts
+"use client";
+import { lazy } from "akanjs/webkit";
+
+export const ArticleEditor = lazy(() => import("./Editor"), {
+  suspense: true,
+  loading: () => (
+    <div className="h-64 w-full animate-pulse rounded-box bg-muted" />
+  ),
+});
+```
+
 Render it only when it is needed. The chunk downloads the first time `open` turns true:
+
+**apps/koyo/ui/ArticleEditor/index.tsx**
+
+```ts
+import { ArticleEditor } from "./index_";
+
+interface EditPanelProps {
+  open: boolean;
+}
+export const EditPanel = ({ open }: EditPanelProps) => {
+  return open ? <ArticleEditor /> : null;
+};
+```
 
 **Without `suspense: true`, the whole page flashes.** The wait climbs to the nearest boundary, usually the route, and the page repaints as its loading screen on the first open.
 
@@ -101,7 +155,7 @@ Render it only when it is needed. The chunk downloads the first time `open` turn
 
 **`loading` alone shows nothing.** Without `suspense: true` or `ssr: false` the component has no boundary of its own, so the placeholder you passed is never rendered.
 
-Server Adapters
+### Server Adapters
 
 The same idea applies on the server, where the cost is memory instead of bundle size. A heavy SDK imported at module scope stays resident in every replica and every batch worker, even when the app never configures it.
 
@@ -118,6 +172,8 @@ Measured in this workspace with each SDK imported eagerly, the first four below 
 Package
 
 import()
+
+import
 
 - Defer: heavy, and an app may never configure it
 
@@ -137,6 +193,8 @@ import()
 
 Import it this way
 
+Not this way
+
 How to defer it
 
 **Keep types as `import type`.** It is erased at build, so signatures stay as they are.
@@ -147,125 +205,7 @@ How to defer it
 
 In an `adapt()` class it looks like this:
 
-**Nothing loads until the first call.** A process that never sends a message never loads `discord.js`.
-
-**Concurrent callers share one load.** `??=` keeps the first promise, so two `send()` calls neither import twice nor log in twice.
-
-Measure it
-
-Check what a process actually pays before and after the change with these env vars.
-
-- AKAN_MEMORY_LOG ("1"): Logs each server process's resident memory (RSS) on an interval.
-
-- AKAN_MEMORY_LOG_INTERVAL_MS (number, default 60000): How often the report is written, in milliseconds.
-
-Server Render Or Client Only
-
-The three settings differ in whether the server renders the component and whether the placeholder shows. Pick by what the component needs.
-
-Setting
-
-Server render
-
-Shows loading
-
-- Rendered on the server
-
-  - lazy(loader): The default, for a component that can render on the server.
-
-  - { suspense: true }: Use it for what mounts after a click: a modal body, an editor, a dropdown.
-
-- Rendered in the browser only
-
-  - { ssr: false }: Use it when the library needs `window`, `document`, canvas, WebGL or browser storage.
-
-Yes
-
-No
-
-**Default: the nearest boundary waits.** It has no boundary of its own, so the one above it waits for the chunk (the route, if nothing is closer) and `loading` never shows.
-
-**`suspense: true`: only this spot waits.** On the server, its content streams in after the shell.
-
-**`ssr: false`: the server sends only `loading`.** It stays until mount and while the chunk downloads. This setting always has its own Suspense, so adding `suspense: true` changes nothing.
-
-**Give a placeholder when a blank gap would confuse.** Size it like the real thing (`h-64 w-full`) so the page does not jump when the component arrives.
-
-Tips
-
-**Split by user intent.** An editor, a map, a chart, a modal and a viewer are good units.
-
-**Do not lazy-load the first thing users need to see.** It only adds a wait before it appears.
-
-**Shared, always-used components gain nothing.** If many pages render the same component right away, lazy may only add delay.
-
-Read next
-
-- lazy() reference — The `lazy` entry in the `akanjs/webkit` reference.
-
-- ClientSide — A Suspense boundary you place yourself around several lazy parts.
-
-- Splitting one screen — Where the `index_.tsx` pair fits among the other SSR techniques.
-
-- Memory logs — Reading `AKAN_MEMORY_LOG` output over time.
-
-## Code Examples
-
-### apps/koyo/ui/ArticleMap/index_.tsx
-
-```ts
-"use client";
-import { lazy } from "akanjs/webkit";
-
-export const MapWidget = lazy(() => import("heavy-map-widget"), {
-  ssr: false,
-  loading: () => (
-    <div className="h-64 w-full animate-pulse rounded-box bg-muted" />
-  ),
-});
-```
-
-### apps/koyo/ui/ArticleMap/index.tsx
-
-```ts
-import { MapWidget } from "./index_";
-
-interface ArticleMapProps {
-  center: { lat: number; lng: number };
-}
-export const ArticleMap = ({ center }: ArticleMapProps) => {
-  return <MapWidget center={center} />;
-};
-```
-
-### apps/koyo/ui/ArticleEditor/index_.tsx
-
-```ts
-"use client";
-import { lazy } from "akanjs/webkit";
-
-export const ArticleEditor = lazy(() => import("./Editor"), {
-  suspense: true,
-  loading: () => (
-    <div className="h-64 w-full animate-pulse rounded-box bg-muted" />
-  ),
-});
-```
-
-### apps/koyo/ui/ArticleEditor/index.tsx
-
-```ts
-import { ArticleEditor } from "./index_";
-
-interface EditPanelProps {
-  open: boolean;
-}
-export const EditPanel = ({ open }: EditPanelProps) => {
-  return open ? <ArticleEditor /> : null;
-};
-```
-
-### apps/koyo/srvkit/discordApi.ts
+**apps/koyo/srvkit/discordApi.ts**
 
 ```ts
 import { adapt } from "akanjs/service";
@@ -302,6 +242,68 @@ export class DiscordApi extends adapt("discordApi" as const, ({ env }) => ({
   }
 }
 ```
+
+**Nothing loads until the first call.** A process that never sends a message never loads `discord.js`.
+
+**Concurrent callers share one load.** `??=` keeps the first promise, so two `send()` calls neither import twice nor log in twice.
+
+Measure it
+
+Check what a process actually pays before and after the change with these env vars.
+
+- AKAN_MEMORY_LOG ("1"): Logs each server process's resident memory (RSS) on an interval.
+
+- AKAN_MEMORY_LOG_INTERVAL_MS (number, default 60000): How often the report is written, in milliseconds.
+
+### Server Render Or Client Only
+
+The three settings differ in whether the server renders the component and whether the placeholder shows. Pick by what the component needs.
+
+Setting
+
+Server render
+
+Shows loading
+
+- Rendered on the server
+
+  - lazy(loader): The default, for a component that can render on the server.
+
+  - { suspense: true }: Use it for what mounts after a click: a modal body, an editor, a dropdown.
+
+- Rendered in the browser only
+
+  - { ssr: false }: Use it when the library needs `window`, `document`, canvas, WebGL or browser storage.
+
+Yes
+
+No
+
+**Default: the nearest boundary waits.** It has no boundary of its own, so the one above it waits for the chunk (the route, if nothing is closer) and `loading` never shows.
+
+**`suspense: true`: only this spot waits.** On the server, its content streams in after the shell.
+
+**`ssr: false`: the server sends only `loading`.** It stays until mount and while the chunk downloads. This setting always has its own Suspense, so adding `suspense: true` changes nothing.
+
+**Give a placeholder when a blank gap would confuse.** Size it like the real thing (`h-64 w-full`) so the page does not jump when the component arrives.
+
+### Tips
+
+**Split by user intent.** An editor, a map, a chart, a modal and a viewer are good units.
+
+**Do not lazy-load the first thing users need to see.** It only adds a wait before it appears.
+
+**Shared, always-used components gain nothing.** If many pages render the same component right away, lazy may only add delay.
+
+Read next
+
+- lazy() reference — The `lazy` entry in the `akanjs/webkit` reference.
+
+- ClientSide — A Suspense boundary you place yourself around several lazy parts.
+
+- Splitting one screen — Where the `index_.tsx` pair fits among the other SSR techniques.
+
+- Memory logs — Reading `AKAN_MEMORY_LOG` output over time.
 
 ## Agent Notes
 

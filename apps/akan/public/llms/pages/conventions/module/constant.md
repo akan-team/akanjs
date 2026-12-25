@@ -20,7 +20,7 @@
 
 ## Content
 
-model.constant.ts
+### model.constant.ts
 
 This one file describes the shape of one business object. The storage schema, the generated CRUD, form state, the API contract, the admin explorer and the schema an AI agent reads all come from it, so no other file in the module restates the fields.
 
@@ -60,13 +60,54 @@ Class
 
 Here is the complete file for a support ticket:
 
+**apps/koyo/lib/ticket/ticket.constant.ts**
+
+```ts
+import { dayjs, enumOf, Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class TicketStatus extends enumOf("ticketStatus", [
+  "active",
+  "opened",
+  "inProgress",
+  "completed",
+] as const) {}
+
+export class TicketInput extends via((field) => ({
+  title: field(String),
+  content: field(String, { default: "" }),
+  type: field(String, { default: "shared" }),
+})) {}
+
+export class TicketObject extends via(TicketInput, (field) => ({
+  status: field(TicketStatus, { default: "active" }),
+  due: field(Date, { default: () => dayjs().hour(19) }), // shop closes at 7pm
+})) {}
+
+export class LightTicket extends via(
+  TicketObject,
+  ["title", "status", "due"] as const,
+  (resolve) => ({}),
+) {}
+
+export class Ticket extends via(
+  TicketObject,
+  LightTicket,
+  (resolve) => ({}),
+) {}
+
+export class TicketInsight extends via(Ticket, (field) => ({
+  activeCount: field(Int, { default: 0, accumulate: { status: "active" } }),
+})) {}
+```
+
 **Two `as const` do real work.** On the `enumOf` array it turns the values into a union type instead of `string[]`; on the Light tuple it tells `via()` which keys the Light has.
 
 **Never use the TypeScript `enum` keyword.** `enumOf` is the vocabulary: `TicketStatus["value"]` is the value union and `TicketStatus.values` is the list.
 
 **Comment a field only when its business meaning is not obvious,** the way `due` does. That comment belongs beside the field, not in the abstract, which holds invariants rather than a field list.
 
-Field Options
+### Field Options
 
 `field(Type, options)` declares one stored field: first its type, then one object of options. The options object may be left out.
 
@@ -146,7 +187,7 @@ Not In The Options Object
 
 **Write a date default as `() => dayjs()`, never `dayjs()`.** A bare `dayjs()` is evaluated once when the class loads, so every row created afterwards shares that one moment.
 
-Hidden, Secret, Visual
+### Hidden, Secret, Visual
 
 Three variants of `field()` decide who gets a value. `hidden` and `secret` are about secrecy: the value never leaves the server. `visual` is about cost: the page gets it, but an AI agent does not.
 
@@ -186,11 +227,39 @@ Left out
 
 The shared `File` model uses both `hidden` and `visual`:
 
+**libs/shared/lib/file/file.constant.ts**
+
+```ts
+export class FileInput extends via((field) => ({
+  filename: field(String, { text: "title" }),
+  mimetype: field.hidden(String),
+  encoding: field.hidden(String),
+  imageSize: field<[number, number]>([Int], { default: [0, 0] }),
+  url: field(String, { default: "" }),
+  abstractData: field.visual(String).optional(),
+  size: field(Int, { default: 0 }),
+  origin: field.hidden(String).optional(),
+})) {}
+```
+
 This part of the shared `User` model keeps its account data `secret`:
+
+**libs/shared/lib/user/user.constant.ts**
+
+```ts
+export class UserObject extends via(UserInput, (field) => ({
+  accountId: field.secret(String).optional(),
+  password: field.secret(String).optional(),
+  phone: field.secret(String).optional(),
+  notiInfo: field.secret(NotiInfo),
+  restrictInfo: field.secret(RestrictInfo).optional(),
+  roles: field([UserRole], { default: ["user"], text: "filter" }),
+})) {}
+```
 
 **A `hidden` or `secret` value reads `null` on the client, so guard it with `??` or `== null`.** The response leaves the key out, and hydration writes `null` there even over a declared default. A `hidden` field's type still says `string`, so nothing flags it until the value is dereferenced elsewhere. `=== undefined` and destructuring or parameter defaults catch only a missing key.
 
-The Instance And Its Logic
+### The Instance And Its Logic
 
 Put display and predicate logic on the Light class as methods. Server and client both hold a Light, so one method there works in a page, a card, a store action and a service.
 
@@ -205,6 +274,30 @@ Logic about
 - <Scalar> static: Math that belongs to the value itself, not to whoever stored it. — Example: `Coordinate.getDistanceKm(from, to)`
 
 The board model shows the first two in one file:
+
+**apps/koyo/lib/board/board.constant.ts**
+
+```ts
+export class LightBoard extends via(
+  BoardObject,
+  ["name", "policy", "roles"] as const,
+  (resolve) => ({}),
+) {
+  isPrivate() {
+    return this.policy.includes("private");
+  }
+
+  canWrite(user?: { roles: string[] }) {
+    return !!user && this.roles.some((role) => user.roles.includes(role));
+  }
+}
+
+export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {
+  static getBoard(boardList: LightBoard[], boardId: string) {
+    return boardList.find((board) => board.id === boardId);
+  }
+}
+```
 
 **A Light method reads only the Light's keys.** `isPrivate()` and `canWrite()` use `policy` and `roles`, so both are in the tuple.
 
@@ -226,7 +319,7 @@ These walk the prototype too, so the dates are there.
 
 **Copy a model with `new cnst.User().set(user)`, never a spread.** A spread copy silently loses every date.
 
-Text Search Fields
+### Text Search Fields
 
 Give a field a `text` role and it joins the full-text index; that declaration is the whole setup. Pick the role by what the value is, because each role weighs differently when results are ranked.
 
@@ -250,6 +343,22 @@ What it holds
 
 The shared `Banner` model uses all five. Its other fields are left out here:
 
+**libs/shared/lib/banner/banner.constant.ts**
+
+```ts
+export class BannerInput extends via((field) => ({
+  category: field(String, { text: "tag" }).optional(),
+  title: field(String, { text: "title" }).optional(),
+  content: field(String, { text: "desc" }).optional(),
+  image: field(File, { text: "thumb" }).optional(),
+  href: field(String),
+})) {}
+
+export class BannerObject extends via(BannerInput, (field) => ({
+  status: field(BannerStatus, { default: "active", text: "filter" }),
+})) {}
+```
+
 **Arrays, string enums and embedded scalars work.** An array of strings is indexed, and an array of scalar objects is indexed by leaf key, even when the leaf is itself an array.
 
 **A `Map` or a nested array takes no `text` role,** and a field inside a Map's value is not indexed. Neither has one fixed path to read the value from.
@@ -260,7 +369,7 @@ The shared `Banner` model uses all five. Its other fields are left out here:
 
 **A `secret`, `hidden` or resolved field takes no `text` role,** and neither does a field nested underneath one. The search mirror stores plaintext, so an indexed secret would leak through search.
 
-Cascade Remove Fields
+### Cascade Remove Fields
 
 `cascade` says which side of a relation is removed along with the other. Both directions fit the same field shape, so a swapped value is not a bug you notice; it is data loss.
 
@@ -290,6 +399,16 @@ points at
 
 Declare it on the relation the owner holds, arrays included:
 
+**apps/koyo/lib/story/story.constant.ts**
+
+```ts
+export class StoryInput extends via((field) => ({
+  title: field(String, { text: "title" }),
+  thumbnail: field(File, { text: "thumb", cascade: "removeRef" }).optional(),
+  images: field([File], { cascade: "removeRef" }),
+})) {}
+```
+
 **Only a relation takes it.** A `String`, an `ID` or a scalar names no document to remove.
 
 **It claims the target exclusively.** Nothing checks whether another document still references it, and `File` is deduped by `origin`, so two parents can share one row. Removing the first parent removes it; the second parent's cascade then skips the row as already gone and still runs the rest of its edges.
@@ -306,218 +425,7 @@ by its id
 
 Declare it on the child's own reference to its owner. Here it is an `ID` with `ref`:
 
-When the owner can be one of several models, point `refPath` at an `enumOf` field listing their model names. It must be an enum, because a free-form owner type cannot be known ahead of time:
-
-**The owner never learns about its children,** so an app model can be removed with a lib model without touching the lib.
-
-**Three shapes are accepted:** a relation, an `ID` with `ref`, or an `ID` with `refPath`. An array, a `Map`, and `ref` together with `refPath` are not.
-
-removeWithAny: An Owner Of Any Model
-
-When the owner can be any model in the app, `refPath` names a plain `String` field that holds the owner's model name:
-
-**It has a price.** Every removal in the app then checks this field with one indexed lookup, and no cascade anywhere in the app can remove in a single query anymore.
-
-**If the owners are known, use `removeWith` with an `enumOf`.** `removeWithAny` does not take an `enumOf` type field.
-
-What Every Cascade Shares
-
-**The target's own `_postRemove` runs.** The cascade removes through the target's service, which is how removing a `File` also deletes the stored object.
-
-**Query-level removal fires no hooks, so no cascade.** `remove<Filter>`, `removeMany` and `removeById` skip it; remove cascading documents one at a time.
-
-**A cascade cannot be undone.** Removal is soft, since the row is only stamped, but the storage delete a `_postRemove` performs is not. Reviving the owner does not revive what went with it.
-
-Resolved Fields
-
-Some values belong to the record and the person looking at it: whether this user liked a story, how many times they read it, whether they may edit it. Storing those on the document would mean one row per viewer.
-
-The Constant Names And Types It
-
-Declared in the `resolve` callback of the Light or full model.
-
-An Internal Signal Computes It
-
-Runs on every request, with whatever caller context it asks for.
-
-The story's Light declares two resolved fields:
-
-The story's internal signal then computes `like` for whoever is asking. `view` is written the same way:
-
-**The document comes first.** `exec` receives the story, then each `.with()` value in order.
-
-**`self` can be `null`.** A signed-out visitor has no `Self`, so answer a default such as `0`.
-
-**`.with(srv.actionLog)` brings in another service** as `this.actionLogService`. `countByTarget` is the generated count of its `byTarget` filter.
-
-**No `text` role,** for the same reason as a secret: there is no stored value for the search mirror to copy.
-
-Extending Library Models
-
-An app that mounts a library model extends it instead of redeclaring it. Spread the library's classes at the end of each `via()` call, and the app's own fields sit beside the inherited ones:
-
-**`user` comes from the app's generated `lib/__lib/lib.constant.ts`.** Every app module named like a library module gets such an export, holding the library's classes in five arrays: `inputs`, `objects`, `lights`, `models` and `insights`.
-
-**Declare only what the app adds.** Here that is `favoriteFlavor`; every library field comes along.
-
-**Light keys and methods add up.** `["roles"]` joins the library's Light keys, and the library's Light and model methods stay available.
-
-Practical Rules
-
-Check these before you commit a constant file.
-
-**All five classes, in order.** Include an empty Insight, and put `as const` on every `enumOf` array and every Light tuple.
-
-**Logic lives on the model.** Display and predicate logic on `Light<Model>`, collection helpers as statics on the full model, nothing in a util module.
-
-**No non-null assertions.** Narrow with `?.`, an early return or a type predicate, and remember a hidden or secret value is `null`, not `undefined`.
-
-**Comments only for business meaning.** A short trailing comment on a field whose meaning is not obvious, and nowhere else.
-
-**Import other constants by file path.** `../file/file.constant`, not a barrel; it is the sanctioned exception to the deep-import rule.
-
-Common Mistakes
-
-Instead of
-
-Write
-
-- field(Number): Write `field(Int)` or `field(Float)`. `Number` does not typecheck.
-
-- enum TicketStatus { … }: Write `enumOf("ticketStatus", [...] as const)`. A TypeScript `enum` is not a field type.
-
-- default: dayjs(): Write `default: () => dayjs()`. A bare `dayjs()` runs once, so every row shares that moment.
-
-- ticketIsOverdue(ticket): Write `ticket.isOverdue()` on `LightTicket`, which both server and client hold.
-
-- { ...user }: Write `new cnst.User().set(user)`. A spread drops every `Date` field.
-
-- field(Binary): Write `field(File)`. Bytes are not storable in a document; a `File` is.
-
-- user.phone === undefined: Write `user.phone ?? ""`. A hidden or secret value arrives as `null`, not `undefined`.
-
-## Code Examples
-
-### apps/koyo/lib/ticket/ticket.constant.ts
-
-```ts
-import { dayjs, enumOf, Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class TicketStatus extends enumOf("ticketStatus", [
-  "active",
-  "opened",
-  "inProgress",
-  "completed",
-] as const) {}
-
-export class TicketInput extends via((field) => ({
-  title: field(String),
-  content: field(String, { default: "" }),
-  type: field(String, { default: "shared" }),
-})) {}
-
-export class TicketObject extends via(TicketInput, (field) => ({
-  status: field(TicketStatus, { default: "active" }),
-  due: field(Date, { default: () => dayjs().hour(19) }), // shop closes at 7pm
-})) {}
-
-export class LightTicket extends via(
-  TicketObject,
-  ["title", "status", "due"] as const,
-  (resolve) => ({}),
-) {}
-
-export class Ticket extends via(
-  TicketObject,
-  LightTicket,
-  (resolve) => ({}),
-) {}
-
-export class TicketInsight extends via(Ticket, (field) => ({
-  activeCount: field(Int, { default: 0, accumulate: { status: "active" } }),
-})) {}
-```
-
-### libs/shared/lib/file/file.constant.ts
-
-```ts
-export class FileInput extends via((field) => ({
-  filename: field(String, { text: "title" }),
-  mimetype: field.hidden(String),
-  encoding: field.hidden(String),
-  imageSize: field<[number, number]>([Int], { default: [0, 0] }),
-  url: field(String, { default: "" }),
-  abstractData: field.visual(String).optional(),
-  size: field(Int, { default: 0 }),
-  origin: field.hidden(String).optional(),
-})) {}
-```
-
-### libs/shared/lib/user/user.constant.ts
-
-```ts
-export class UserObject extends via(UserInput, (field) => ({
-  accountId: field.secret(String).optional(),
-  password: field.secret(String).optional(),
-  phone: field.secret(String).optional(),
-  notiInfo: field.secret(NotiInfo),
-  restrictInfo: field.secret(RestrictInfo).optional(),
-  roles: field([UserRole], { default: ["user"], text: "filter" }),
-})) {}
-```
-
-### apps/koyo/lib/board/board.constant.ts
-
-```ts
-export class LightBoard extends via(
-  BoardObject,
-  ["name", "policy", "roles"] as const,
-  (resolve) => ({}),
-) {
-  isPrivate() {
-    return this.policy.includes("private");
-  }
-
-  canWrite(user?: { roles: string[] }) {
-    return !!user && this.roles.some((role) => user.roles.includes(role));
-  }
-}
-
-export class Board extends via(BoardObject, LightBoard, (resolve) => ({})) {
-  static getBoard(boardList: LightBoard[], boardId: string) {
-    return boardList.find((board) => board.id === boardId);
-  }
-}
-```
-
-### libs/shared/lib/banner/banner.constant.ts
-
-```ts
-export class BannerInput extends via((field) => ({
-  category: field(String, { text: "tag" }).optional(),
-  title: field(String, { text: "title" }).optional(),
-  content: field(String, { text: "desc" }).optional(),
-  image: field(File, { text: "thumb" }).optional(),
-  href: field(String),
-})) {}
-
-export class BannerObject extends via(BannerInput, (field) => ({
-  status: field(BannerStatus, { default: "active", text: "filter" }),
-})) {}
-```
-
-### apps/koyo/lib/story/story.constant.ts
-
-```ts
-export class StoryInput extends via((field) => ({
-  title: field(String, { text: "title" }),
-  thumbnail: field(File, { text: "thumb", cascade: "removeRef" }).optional(),
-  images: field([File], { cascade: "removeRef" }),
-})) {}
-```
-
-### apps/koyo/lib/sessionChat/sessionChat.constant.ts
+**apps/koyo/lib/sessionChat/sessionChat.constant.ts**
 
 ```ts
 export class SessionChatInput extends via((field) => ({
@@ -526,7 +434,9 @@ export class SessionChatInput extends via((field) => ({
 })) {}
 ```
 
-### apps/koyo/lib/reaction/reaction.constant.ts
+When the owner can be one of several models, point `refPath` at an `enumOf` field listing their model names. It must be an enum, because a free-form owner type cannot be known ahead of time:
+
+**apps/koyo/lib/reaction/reaction.constant.ts**
 
 ```ts
 export class ReactionParent extends enumOf("reactionParent", [
@@ -541,7 +451,15 @@ export class ReactionInput extends via((field) => ({
 })) {}
 ```
 
-### apps/koyo/lib/comment/comment.constant.ts
+**The owner never learns about its children,** so an app model can be removed with a lib model without touching the lib.
+
+**Three shapes are accepted:** a relation, an `ID` with `ref`, or an `ID` with `refPath`. An array, a `Map`, and `ref` together with `refPath` are not.
+
+removeWithAny: An Owner Of Any Model
+
+When the owner can be any model in the app, `refPath` names a plain `String` field that holds the owner's model name:
+
+**apps/koyo/lib/comment/comment.constant.ts**
 
 ```ts
 export class CommentInput extends via((field) => ({
@@ -551,7 +469,33 @@ export class CommentInput extends via((field) => ({
 })) {}
 ```
 
-### apps/koyo/lib/story/story.constant.ts
+**It has a price.** Every removal in the app then checks this field with one indexed lookup, and no cascade anywhere in the app can remove in a single query anymore.
+
+**If the owners are known, use `removeWith` with an `enumOf`.** `removeWithAny` does not take an `enumOf` type field.
+
+What Every Cascade Shares
+
+**The target's own `_postRemove` runs.** The cascade removes through the target's service, which is how removing a `File` also deletes the stored object.
+
+**Query-level removal fires no hooks, so no cascade.** `remove<Filter>`, `removeMany` and `removeById` skip it; remove cascading documents one at a time.
+
+**A cascade cannot be undone.** Removal is soft, since the row is only stamped, but the storage delete a `_postRemove` performs is not. Reviving the owner does not revive what went with it.
+
+### Resolved Fields
+
+Some values belong to the record and the person looking at it: whether this user liked a story, how many times they read it, whether they may edit it. Storing those on the document would mean one row per viewer.
+
+The Constant Names And Types It
+
+Declared in the `resolve` callback of the Light or full model.
+
+An Internal Signal Computes It
+
+Runs on every request, with whatever caller context it asks for.
+
+The story's Light declares two resolved fields:
+
+**apps/koyo/lib/story/story.constant.ts**
 
 ```ts
 export class LightStory extends via(
@@ -571,7 +515,9 @@ export class LightStory extends via(
 }
 ```
 
-### apps/koyo/lib/story/story.signal.ts
+The story's internal signal then computes `like` for whoever is asking. `view` is written the same way:
+
+**apps/koyo/lib/story/story.signal.ts**
 
 ```ts
 export class StoryInternal extends internal(
@@ -591,7 +537,19 @@ export class StoryInternal extends internal(
 ) {}
 ```
 
-### apps/koyo/lib/user/user.constant.ts
+**The document comes first.** `exec` receives the story, then each `.with()` value in order.
+
+**`self` can be `null`.** A signed-out visitor has no `Self`, so answer a default such as `0`.
+
+**`.with(srv.actionLog)` brings in another service** as `this.actionLogService`. `countByTarget` is the generated count of its `byTarget` filter.
+
+**No `text` role,** for the same reason as a secret: there is no stored value for the search mirror to copy.
+
+### Extending Library Models
+
+An app that mounts a library model extends it instead of redeclaring it. Spread the library's classes at the end of each `via()` call, and the app's own fields sit beside the inherited ones:
+
+**apps/koyo/lib/user/user.constant.ts**
 
 ```ts
 import { via } from "akanjs/constant";
@@ -627,6 +585,46 @@ export class UserInsight extends via(
   ...user.insights,
 ) {}
 ```
+
+**`user` comes from the app's generated `lib/__lib/lib.constant.ts`.** Every app module named like a library module gets such an export, holding the library's classes in five arrays: `inputs`, `objects`, `lights`, `models` and `insights`.
+
+**Declare only what the app adds.** Here that is `favoriteFlavor`; every library field comes along.
+
+**Light keys and methods add up.** `["roles"]` joins the library's Light keys, and the library's Light and model methods stay available.
+
+### Practical Rules
+
+Check these before you commit a constant file.
+
+**All five classes, in order.** Include an empty Insight, and put `as const` on every `enumOf` array and every Light tuple.
+
+**Logic lives on the model.** Display and predicate logic on `Light<Model>`, collection helpers as statics on the full model, nothing in a util module.
+
+**No non-null assertions.** Narrow with `?.`, an early return or a type predicate, and remember a hidden or secret value is `null`, not `undefined`.
+
+**Comments only for business meaning.** A short trailing comment on a field whose meaning is not obvious, and nowhere else.
+
+**Import other constants by file path.** `../file/file.constant`, not a barrel; it is the sanctioned exception to the deep-import rule.
+
+Common Mistakes
+
+Instead of
+
+Write
+
+- field(Number): Write `field(Int)` or `field(Float)`. `Number` does not typecheck.
+
+- enum TicketStatus { … }: Write `enumOf("ticketStatus", [...] as const)`. A TypeScript `enum` is not a field type.
+
+- default: dayjs(): Write `default: () => dayjs()`. A bare `dayjs()` runs once, so every row shares that moment.
+
+- ticketIsOverdue(ticket): Write `ticket.isOverdue()` on `LightTicket`, which both server and client hold.
+
+- { ...user }: Write `new cnst.User().set(user)`. A spread drops every `Date` field.
+
+- field(Binary): Write `field(File)`. Bytes are not storable in a document; a `File` is.
+
+- user.phone === undefined: Write `user.phone ?? ""`. A hidden or secret value arrives as `null`, not `undefined`.
 
 ## Agent Notes
 

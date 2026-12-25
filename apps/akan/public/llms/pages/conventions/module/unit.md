@@ -17,7 +17,7 @@
 
 ## Content
 
-Model.Unit.tsx
+### Model.Unit.tsx
 
 A Unit file draws one record of a model: a card, a compact row, an avatar, a gallery tile, or a column helper for tables. Every list and relation that shows the model reuses these exports.
 
@@ -69,11 +69,28 @@ Term
 
 - hydrate: Putting data the server already loaded into the browser's store, so nothing is fetched twice.
 
-ModelProps And Light Models
+### ModelProps And Light Models
 
 Type a Unit's props with `ModelProps<"article", cnst.LightArticle>`. It gives the record a prop named after the model, plus `className`, `href` and a few props that list components fill in.
 
 A list renders a Unit many times, so it takes a Light model. The smallest complete Unit file:
+
+**apps/koyo/lib/article/Article.Unit.tsx**
+
+```ts
+import type { cnst } from "@apps/koyo/client";
+import { cn, type ModelProps } from "akanjs/client";
+import { Layout } from "akanjs/ui";
+
+export const Card = ({ className, article, href }: ModelProps<"article", cnst.LightArticle>) => {
+  return (
+    <Layout.Unit className={cn("rounded-lg border", className)} href={href}>
+      <div className="font-bold">{article.title}</div>
+      <div className="text-foreground/70">{article.summary}</div>
+    </Layout.Unit>
+  );
+};
+```
 
 **`Layout.Unit` is the usual container.** It is a padded column that becomes a link when `href` is set, and a plain `div` without one.
 
@@ -103,7 +120,7 @@ The last three are filled in by `Data.ListContainer`, which takes a Unit directl
 
 - columns (DataColumn<L>[]): Which fields to show, passed by `Data.ListContainer`.
 
-Unit Variants
+### Unit Variants
 
 One Unit file exports several shapes of the same model, each named by its purpose. The namespace already names the model, so it is `<Article.Unit.Card />`, never `ArticleCard`.
 
@@ -119,145 +136,10 @@ One Unit file exports several shapes of the same model, each named by its purpos
 
 A compact row and an image tile from the same file:
 
-**Variants beat flags.** Adding `Mini` is simpler than giving `Card` an `isCompact` flag.
-
-**Actions come from a Util.** `Mini` renders `Article.Util.Remove` and hands it only the id; the next section shows why.
-
-**`Image` takes the file.** `file={article.cover}` reads the URL, the size and the blur preview from the `File` relation.
-
-Actions Inside Units
-
-A Unit may show small actions such as remove, copy or a detail button. The Unit only places a small Util component; the Util owns the browser behaviour.
-
-The Unit puts the button in a corner, next to the link rather than inside it:
-
-The Util is the client component. It takes the id, not the model:
-
-**Only the button ships as JavaScript.** When a page renders the card, the rest of it stays server-rendered HTML.
-
-**A Util takes ids, not models.** A model prop would cross the server-client boundary as a class instance, so `RemoveProps` takes `articleId: string`.
-
-**Keep the button outside the link.** A click inside `<a>` also follows the link, and a button there is invalid HTML, so the snippet makes the two siblings.
-
-**Forms and async workflows stay out.** A form belongs in a Template, and a multi-step workflow in a store action.
-
-**A Unit file never uses client-only features.** Lint rejects `"use client"`, React hooks such as `useState`, and an `st` import in a Unit. An `onClick` in a Unit breaks too, once a page renders it on the server.
-
-Load.Units And Direct Rendering
-
-A list of Units reaches the screen in one of three ways. Pick by what the page holds:
-
-The page holds
-
-Render with
-
-What you get
-
-- `init` passed to a Zone — Load.Units — Loading, pagination, refresh and empty states, plus a hydrated store.
-
-- An awaited list — list.map(…) — Plain server HTML in the first response. Common on server-rendered pages.
-
-- The un-awaited `<model>List<Suffix>` — Load.Stream — The list renders behind its own boundary instead of holding the route.
-
-Load.Units in a Zone
-
-Use `Load.Units` when the slice has to manage loading, pagination, refresh and the empty state. It lives in a Zone, which receives the page's `init`:
-
-**`renderItem` draws one row with a Unit.** Pass `href` here, so the Unit itself stays reusable.
-
-**`renderEmpty` is the empty state.** `Model.NewWrapper` makes the button it wraps open the new form, and `Model.EditModal` draws that form.
-
-What Load.Units puts in the store
-
-`Load.Units` hydrates the slice into the client store, so the generated pagination, query, sort, refresh and insight helpers keep working after the first render. Read any key with `st.use.<key>()`:
-
-Store key
-
-- <model>List<Suffix>: The list `Load.Units` draws, as it is on screen now. — Example: `articleListInProject: new DataList()`
-
-- <model>InitList<Suffix>: The first list the server sent, kept for reset and comparison. — Example: `articleInitListInProject: new DataList()`
-
-- <model>InitAt<Suffix>: When the server built that first list. — Example: `articleInitAtInProject: new Date()`
-
-- <model>ListLoading<Suffix>: `false` once the list is hydrated, and `true` again while a refetch runs. — Example: `articleListLoadingInProject: false`
-
-- <model>Insight<Suffix>: Insight returned with the slice, such as `count` or summary values. — Example: `articleInsightInProject: new cnst.ArticleInsight()`
-
-- pageOf<Model><Suffix>, lastPageOf<Model><Suffix>, limitOf<Model><Suffix>: Pagination state taken from the init object.
-
-- hasMoreOf<Model><Suffix>, isCumulativeOf<Model><Suffix>: Whether more rows follow, and whether the list keeps rows appended by `loadMoreOf<Model><Suffix>()`.
-
-- queryArgsOf<Model><Suffix>: The filter arguments the slice was loaded with. — Example: `queryArgsOfArticleInProject: [projectId]`
-
-- sortOf<Model><Suffix>: The sort key the slice was loaded with. — Example: `sortOfArticleInProject: "latest"`
-
-Rows seeded from an earlier visit are refetched once the list mounts: a page the navigation cache replays, or a payload older than the last write to the model.
-
-Direct rendering on the server
-
-When the page already holds the list, map it straight into Units. Nothing hydrates, and the rows are in the first response:
-
-If the page holds the un-awaited `<model>List<Suffix>` promise instead, wrap the map in `Load.Stream`. The list renders behind its own boundary rather than holding the route:
-
-**`<model>List<Suffix>` holds model instances.** Hand it only to server components. A Zone takes `<model>Init<Suffix>` instead.
-
-**Stream only small, static lists.** When the same slice also feeds a Zone, `Load.Stream` on the server and `Load.Units` after hydration build the rows twice. A large list goes through `init` into the Zone alone.
-
-Practical Rules
-
-Six rules keep a Unit reusable:
-
-**Light models for lists.** Anything drawn once per row takes the Light model, not the full one.
-
-**Accept `className` and `href`.** Then the same Unit fits other layouts and other links.
-
-**Merge with `cn`.** Put the caller's classes last: `cn("rounded-lg border", className)`.
-
-**Make clickable cards and rows with `Layout.Unit` or `Link`.**
-
-**Forms in Template, complex async work in Util or Store.** A Unit keeps neither.
-
-**Export variants, not flags.** Add a variant per display purpose instead of piling flags onto one `Card`.
-
-Common mistakes
-
-Mistake, then the fix
-
-Do this
-
-- Util.Remove article={article} — A Util takes an id, so pass `articleId={article.id}`.
-
-- <button onClick={…}> — Move the handler into a Util and render that Util from the Unit.
-
-- export const ArticleCard — Export `Card`. The namespace names the model: `<Article.Unit.Card />`.
-
-- article.content — A Light model has only the fields its constant picks. Add the field there, or draw it in a View.
-
-- await fetch.viewArticle(id) — A Unit never fetches. Load in the page and pass the record down as a prop.
-
-## Code Examples
-
-### apps/koyo/lib/article/Article.Unit.tsx
+**apps/koyo/lib/article/Article.Unit.tsx**
 
 ```ts
-import type { cnst } from "@apps/koyo/client";
-import { cn, type ModelProps } from "akanjs/client";
-import { Layout } from "akanjs/ui";
-
-export const Card = ({ className, article, href }: ModelProps<"article", cnst.LightArticle>) => {
-  return (
-    <Layout.Unit className={cn("rounded-lg border", className)} href={href}>
-      <div className="font-bold">{article.title}</div>
-      <div className="text-foreground/70">{article.summary}</div>
-    </Layout.Unit>
-  );
-};
-```
-
-### apps/koyo/lib/article/Article.Unit.tsx
-
-```ts
-import { Article, type cnst } from "@apps/koyo/client"; // [!code collapse:3]
+import { Article, type cnst } from "@apps/koyo/client";
 import { cn, type ModelProps } from "akanjs/client";
 import { Image, Link } from "akanjs/ui";
 
@@ -283,7 +165,19 @@ export const Gallery = ({ className, article, href }: ModelProps<"article", cnst
 };
 ```
 
-### apps/koyo/lib/article/Article.Unit.tsx
+**Variants beat flags.** Adding `Mini` is simpler than giving `Card` an `isCompact` flag.
+
+**Actions come from a Util.** `Mini` renders `Article.Util.Remove` and hands it only the id; the next section shows why.
+
+**`Image` takes the file.** `file={article.cover}` reads the URL, the size and the blur preview from the `File` relation.
+
+### Actions Inside Units
+
+A Unit may show small actions such as remove, copy or a detail button. The Unit only places a small Util component; the Util owns the browser behaviour.
+
+The Unit puts the button in a corner, next to the link rather than inside it:
+
+**apps/koyo/lib/article/Article.Unit.tsx**
 
 ```ts
 export const Card = ({ className, article, href }: ModelProps<"article", cnst.LightArticle>) => {
@@ -300,7 +194,9 @@ export const Card = ({ className, article, href }: ModelProps<"article", cnst.Li
 };
 ```
 
-### apps/koyo/lib/article/Article.Util.tsx
+The Util is the client component. It takes the id, not the model:
+
+**apps/koyo/lib/article/Article.Util.tsx**
 
 ```ts
 "use client";
@@ -320,10 +216,40 @@ export const Remove = ({ articleId }: RemoveProps) => {
 };
 ```
 
-### apps/koyo/lib/article/Article.Zone.tsx
+**Only the button ships as JavaScript.** When a page renders the card, the rest of it stays server-rendered HTML.
+
+**A Util takes ids, not models.** A model prop would cross the server-client boundary as a class instance, so `RemoveProps` takes `articleId: string`.
+
+**Keep the button outside the link.** A click inside `<a>` also follows the link, and a button there is invalid HTML, so the snippet makes the two siblings.
+
+**Forms and async workflows stay out.** A form belongs in a Template, and a multi-step workflow in a store action.
+
+**A Unit file never uses client-only features.** Lint rejects `"use client"`, React hooks such as `useState`, and an `st` import in a Unit. An `onClick` in a Unit breaks too, once a page renders it on the server.
+
+### Load.Units And Direct Rendering
+
+A list of Units reaches the screen in one of three ways. Pick by what the page holds:
+
+The page holds
+
+Render with
+
+What you get
+
+- `init` passed to a Zone — Load.Units — Loading, pagination, refresh and empty states, plus a hydrated store.
+
+- An awaited list — list.map(…) — Plain server HTML in the first response. Common on server-rendered pages.
+
+- The un-awaited `<model>List<Suffix>` — Load.Stream — The list renders behind its own boundary instead of holding the route.
+
+Load.Units in a Zone
+
+Use `Load.Units` when the slice has to manage loading, pagination, refresh and the empty state. It lives in a Zone, which receives the page's `init`:
+
+**apps/koyo/lib/article/Article.Zone.tsx**
 
 ```ts
-"use client"; // [!code collapse:4]
+"use client";
 import { Article, type cnst, fetch, usePage } from "@apps/koyo/client";
 import type { ClientInit } from "akanjs/fetch";
 import { buttonRecipe, Load, Model } from "akanjs/ui";
@@ -366,7 +292,29 @@ export const Card = ({ className, init, projectId }: CardProps) => {
 };
 ```
 
-### pageOf<Model><Suffix>, lastPageOf<Model><Suffix>, limitOf<Model><Suffix>
+**`renderItem` draws one row with a Unit.** Pass `href` here, so the Unit itself stays reusable.
+
+**`renderEmpty` is the empty state.** `Model.NewWrapper` makes the button it wraps open the new form, and `Model.EditModal` draws that form.
+
+What Load.Units puts in the store
+
+`Load.Units` hydrates the slice into the client store, so the generated pagination, query, sort, refresh and insight helpers keep working after the first render. Read any key with `st.use.<key>()`:
+
+Store key
+
+- <model>List<Suffix>: The list `Load.Units` draws, as it is on screen now. — Example: `articleListInProject: new DataList()`
+
+- <model>InitList<Suffix>: The first list the server sent, kept for reset and comparison. — Example: `articleInitListInProject: new DataList()`
+
+- <model>InitAt<Suffix>: When the server built that first list. — Example: `articleInitAtInProject: new Date()`
+
+- <model>ListLoading<Suffix>: `false` once the list is hydrated, and `true` again while a refetch runs. — Example: `articleListLoadingInProject: false`
+
+- <model>Insight<Suffix>: Insight returned with the slice, such as `count` or summary values. — Example: `articleInsightInProject: new cnst.ArticleInsight()`
+
+- pageOf<Model><Suffix>, lastPageOf<Model><Suffix>, limitOf<Model><Suffix>: Pagination state taken from the init object.
+
+**pageOf<Model><Suffix>, lastPageOf<Model><Suffix>, limitOf<Model><Suffix>**
 
 ```ts
 pageOfArticleInProject: 1
@@ -374,17 +322,29 @@ lastPageOfArticleInProject: 10
 limitOfArticleInProject: 10
 ```
 
-### hasMoreOf<Model><Suffix>, isCumulativeOf<Model><Suffix>
+- hasMoreOf<Model><Suffix>, isCumulativeOf<Model><Suffix>: Whether more rows follow, and whether the list keeps rows appended by `loadMoreOf<Model><Suffix>()`.
+
+**hasMoreOf<Model><Suffix>, isCumulativeOf<Model><Suffix>**
 
 ```ts
 hasMoreOfArticleInProject: true
 isCumulativeOfArticleInProject: false
 ```
 
-### apps/koyo/page/project/[projectId]/_index.tsx
+- queryArgsOf<Model><Suffix>: The filter arguments the slice was loaded with. — Example: `queryArgsOfArticleInProject: [projectId]`
+
+- sortOf<Model><Suffix>: The sort key the slice was loaded with. — Example: `sortOfArticleInProject: "latest"`
+
+Rows seeded from an earlier visit are refetched once the list mounts: a page the navigation cache replays, or a payload older than the last write to the model.
+
+Direct rendering on the server
+
+When the page already holds the list, map it straight into Units. Nothing hydrates, and the rows are in the first response:
+
+**apps/koyo/page/project/[projectId]/_index.tsx**
 
 ```ts
-import { Article, fetch } from "@apps/koyo/client"; // [!code collapse:3]
+import { Article, fetch } from "@apps/koyo/client";
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
 
@@ -408,10 +368,12 @@ export default page()
   });
 ```
 
-### apps/koyo/page/project/[projectId]/_index.tsx
+If the page holds the un-awaited `<model>List<Suffix>` promise instead, wrap the map in `Load.Stream`. The list renders behind its own boundary rather than holding the route:
+
+**apps/koyo/page/project/[projectId]/_index.tsx**
 
 ```ts
-import { Article, fetch } from "@apps/koyo/client"; // [!code collapse:4]
+import { Article, fetch } from "@apps/koyo/client";
 import { ID } from "akanjs/base";
 import { page } from "akanjs/client";
 import { Load, Loading } from "akanjs/ui";
@@ -440,6 +402,42 @@ export default page()
     );
   });
 ```
+
+**`<model>List<Suffix>` holds model instances.** Hand it only to server components. A Zone takes `<model>Init<Suffix>` instead.
+
+**Stream only small, static lists.** When the same slice also feeds a Zone, `Load.Stream` on the server and `Load.Units` after hydration build the rows twice. A large list goes through `init` into the Zone alone.
+
+### Practical Rules
+
+Six rules keep a Unit reusable:
+
+**Light models for lists.** Anything drawn once per row takes the Light model, not the full one.
+
+**Accept `className` and `href`.** Then the same Unit fits other layouts and other links.
+
+**Merge with `cn`.** Put the caller's classes last: `cn("rounded-lg border", className)`.
+
+**Make clickable cards and rows with `Layout.Unit` or `Link`.**
+
+**Forms in Template, complex async work in Util or Store.** A Unit keeps neither.
+
+**Export variants, not flags.** Add a variant per display purpose instead of piling flags onto one `Card`.
+
+Common mistakes
+
+Mistake, then the fix
+
+Do this
+
+- Util.Remove article={article} — A Util takes an id, so pass `articleId={article.id}`.
+
+- <button onClick={…}> — Move the handler into a Util and render that Util from the Unit.
+
+- export const ArticleCard — Export `Card`. The namespace names the model: `<Article.Unit.Card />`.
+
+- article.content — A Light model has only the fields its constant picks. Add the field there, or draw it in a View.
+
+- await fetch.viewArticle(id) — A Unit never fetches. Load in the page and pass the record down as a prop.
 
 ## Agent Notes
 

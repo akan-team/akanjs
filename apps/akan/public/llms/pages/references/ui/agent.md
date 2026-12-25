@@ -14,9 +14,7 @@
 
 ## Content
 
-Agent
-
-Agent UI
+### Agent UI
 
 An assistant that presses the buttons already on the screen, under the same guards, while the person watches. It is not a separate API for robots.
 
@@ -88,7 +86,7 @@ This page lists every member and its props. The ideas behind them are explained 
 
 - Agent Chat Cheatsheet — The short version: mount, configure, declare a tool, ship.
 
-Chat
+### Chat
 
 The chat people see: a floating panel wired to the tools and state this screen declared. The loop and every tool call run in this browser. Mount it once, in a layout.
 
@@ -168,7 +166,57 @@ Composer Input
 
 A layout mounts it once, with a translated title and a transcript that survives reloads:
 
+**apps/koyo/page/(user)/_layout.tsx**
+
+```ts
+import { usePage } from "@apps/koyo/client";
+import { layout } from "akanjs/client";
+import { Agent } from "akanjs/ui";
+
+export default layout().render(({ children }) => {
+  const { l } = usePage();
+  return (
+    <>
+      {children}
+      <Agent.Chat
+        title={l.trans({ en: "Assistant", ko: "도우미" })}
+        instructions="Help the operator schedule flights. Confirm before submitting a plan."
+        persist
+        compact={{ at: 120_000, keep: 8 }}
+      />
+    </>
+  );
+});
+```
+
 - Zone: A section with its own conversation over a narrowed view of the same screen. An `Agent.Chat` inside binds to it automatically, so two zones on one screen run two conversations side by side, each seeing only its own subtree.
+
+**apps/koyo/ui/CommentZone.tsx**
+
+```ts
+import { Agent } from "akanjs/ui";
+import type { ReactNode } from "react";
+
+interface CommentZoneProps {
+  className?: string;
+  children: ReactNode;
+}
+export const CommentZone = ({ className, children }: CommentZoneProps) => {
+  return (
+    <Agent.Zone
+      className={className}
+      id="comments"
+      label="Comment management"
+      instructions="Moderate the comment queue. Call comments.approveComment to accept one."
+      builtins={["readScreen", "readState"]}
+      persist
+    >
+      {children}
+      <Agent.Chat inline defaultOpen chrome={false} />
+    </Agent.Zone>
+  );
+};
+```
 
   - id (string): Required. Sets the name prefix and `data-agent-zone`; characters outside `A-Za-z0-9_-` become `-`.
 
@@ -196,6 +244,20 @@ A layout mounts it once, with a translated title and a transcript that survives 
 
 - Guide: Standing guidance for a route subtree. Render it from a `_layout.tsx` or a page, and its text joins every turn's instructions while that subtree is mounted. It draws nothing.
 
+**apps/koyo/page/(user)/plan/_layout.tsx**
+
+```ts
+import { layout } from "akanjs/client";
+import { Agent } from "akanjs/ui";
+
+export default layout().render(({ children }) => (
+  <>
+    <Agent.Guide instructions="This section edits the weekly flight plan. Focus a waypoint before editing it." />
+    {children}
+  </>
+));
+```
+
   - instructions (string): The text, always in English: the model reads it, so the `l()` rule does not apply.
 
   - **The render tree is the cascade.** Each mounted Guide adds its own block, and navigating away withdraws it.
@@ -203,6 +265,26 @@ A layout mounts it once, with a translated title and a transcript that survives 
   - **It is a component, not a route stage.** Neither `page()` nor `pageConfig` has an `instructions` field, and `*.abstract.md` is never served to agents.
 
 - History: Connects the enclosing zone's transcript to storage the app owns. It does what `persist` does, as a mounted leaf instead of a prop, and draws nothing.
+
+**apps/koyo/ui/ThreadHistory.tsx**
+
+```ts
+"use client";
+import { Agent } from "akanjs/ui";
+
+interface ThreadHistoryProps {
+  threadId: string;
+}
+export const ThreadHistory = ({ threadId }: ThreadHistoryProps) => {
+  return (
+    <Agent.History
+      load={() => loadThreadMessages(threadId)}
+      save={(messages) => saveThreadMessages(threadId, messages)}
+      clear={() => clearThreadMessages(threadId)}
+    />
+  );
+};
+```
 
   - load / save / clear (SessionHistory["load" | "save" | "clear"]): The three sides of the store. Inline closures are fine, since they are read through a ref.
 
@@ -218,6 +300,22 @@ A layout mounts it once, with a translated title and a transcript that survives 
 
 - Skip: A region the default screen read leaves out: chrome that costs tokens and answers nothing, such as a footer, a cookie banner or a repeated nav.
 
+**apps/koyo/ui/SiteFooter.tsx**
+
+```ts
+import { Agent } from "akanjs/ui";
+
+export const SiteFooter = () => {
+  return (
+    <Agent.Skip label="site footer">
+      <footer className="border-border border-t px-6 py-10 text-foreground/60">
+        <LegalLinks />
+      </footer>
+    </Agent.Skip>
+  );
+};
+```
+
   - label (string): Printed in place of the region, and the name `section` takes to read it anyway. Required.
 
   - children (ReactNode): The region itself.
@@ -232,6 +330,24 @@ A layout mounts it once, with a translated title and a transcript that survives 
 
 - Scope: Prefixes every tool and resource registered below it, so repeated list items can reuse local names. It opens no conversation and holds no session.
 
+**apps/koyo/ui/WaypointRow.tsx**
+
+```ts
+import { Agent } from "akanjs/ui";
+
+interface WaypointRowProps {
+  waypointId: string;
+  name: string;
+}
+export const WaypointRow = ({ waypointId, name }: WaypointRowProps) => {
+  return (
+    <Agent.Scope id={waypointId} label={name}>
+      <WaypointEditor waypointId={waypointId} />
+    </Agent.Scope>
+  );
+};
+```
+
   - id (string): The prefix: everything below is published as `<id>.<name>`, nested scopes joined with dots.
 
   - children (ReactNode): The subtree the prefix applies to.
@@ -241,6 +357,46 @@ A layout mounts it once, with a translated title and a transcript that survives 
   - **Scope or Zone?** Use `Agent.Scope` when a repeated subtree needs distinct tool names but shares the screen's one agent. `Agent.Zone` wraps a scope and adds a conversation of its own.
 
 - useScreenActions: The current screen's published tools that take no required argument: what a ⌘K command palette can offer, the same actions the agent can take on this screen. A card tool, which asks the user, is left out.
+
+**apps/koyo/ui/CommandList.tsx**
+
+```ts
+"use client";
+import { usePage } from "@apps/koyo/client";
+import { Agent, buttonRecipe, Popconfirm } from "akanjs/ui";
+
+export const CommandList = () => {
+  const { l } = usePage();
+  const actions = Agent.useScreenActions();
+  const button = buttonRecipe({ variant: "ghost" }, "justify-start");
+  return (
+    <div className="flex flex-col">
+      {actions.map((action) =>
+        action.needsConfirm ? (
+          <Popconfirm
+            key={action.name}
+            title={l.trans({ en: "Are you sure?", ko: "진행할까요?" })}
+            onConfirm={() => void action.run()}
+          >
+            <button type="button" className={button}>
+              {action.label ?? action.name}
+            </button>
+          </Popconfirm>
+        ) : (
+          <button
+            key={action.name}
+            type="button"
+            className={button}
+            onClick={() => void action.run()}
+          >
+            {action.label ?? action.name}
+          </button>
+        ),
+      )}
+    </div>
+  );
+};
+```
 
   - surface (AgenticSurface): The surface to read. Left out, the screen's shared one, which the chat reads too.
 
@@ -254,9 +410,24 @@ A layout mounts it once, with a translated title and a transcript that survives 
 
   - **A person's pick is theirs.** `run()` is not recorded as an agent call, and the list follows the screen as its controls mount and unmount.
 
-Development Dock
+### Development Dock
 
 Each component declares its own agent surface, so no single file tells you what the whole screen published. `Agent.Dock` shows it. Mount it next to the chat during development:
+
+**apps/koyo/page/(user)/_layout.tsx**
+
+```ts
+import { layout } from "akanjs/client";
+import { Agent } from "akanjs/ui";
+
+export default layout().render(({ children }) => (
+  <>
+    {children}
+    <Agent.Chat persist />
+    <Agent.Dock open />
+  </>
+));
+```
 
 **Production draws nothing.** `Agent.Dock` and `Agent.Context` render nothing when `AKAN_PUBLIC_ENV=main`, so leaving them mounted costs a visitor nothing.
 
@@ -301,181 +472,6 @@ Twelve of the chat's own parts are override slots, so an app re-skins the transc
 Overridable Slots
 
 The full slot list, and how a `_overrides.tsx` binds one.
-
-## Code Examples
-
-### apps/koyo/page/(user)/_layout.tsx
-
-```ts
-import { usePage } from "@apps/koyo/client";
-import { layout } from "akanjs/client";
-import { Agent } from "akanjs/ui";
-
-export default layout().render(({ children }) => {
-  const { l } = usePage();
-  return (
-    <>
-      {children}
-      <Agent.Chat
-        title={l.trans({ en: "Assistant", ko: "도우미" })}
-        instructions="Help the operator schedule flights. Confirm before submitting a plan."
-        persist
-        compact={{ at: 120_000, keep: 8 }}
-      />
-    </>
-  );
-});
-```
-
-### apps/koyo/ui/CommentZone.tsx
-
-```ts
-import { Agent } from "akanjs/ui";
-import type { ReactNode } from "react";
-
-interface CommentZoneProps {
-  className?: string;
-  children: ReactNode;
-}
-export const CommentZone = ({ className, children }: CommentZoneProps) => {
-  return (
-    <Agent.Zone
-      className={className}
-      id="comments"
-      label="Comment management"
-      instructions="Moderate the comment queue. Call comments.approveComment to accept one."
-      builtins={["readScreen", "readState"]}
-      persist
-    >
-      {children}
-      <Agent.Chat inline defaultOpen chrome={false} />
-    </Agent.Zone>
-  );
-};
-```
-
-### apps/koyo/page/(user)/plan/_layout.tsx
-
-```ts
-import { layout } from "akanjs/client";
-import { Agent } from "akanjs/ui";
-
-export default layout().render(({ children }) => (
-  <>
-    <Agent.Guide instructions="This section edits the weekly flight plan. Focus a waypoint before editing it." />
-    {children}
-  </>
-));
-```
-
-### apps/koyo/ui/ThreadHistory.tsx
-
-```ts
-"use client";
-import { Agent } from "akanjs/ui";
-
-interface ThreadHistoryProps {
-  threadId: string;
-}
-export const ThreadHistory = ({ threadId }: ThreadHistoryProps) => {
-  return (
-    <Agent.History
-      load={() => loadThreadMessages(threadId)}
-      save={(messages) => saveThreadMessages(threadId, messages)}
-      clear={() => clearThreadMessages(threadId)}
-    />
-  );
-};
-```
-
-### apps/koyo/ui/SiteFooter.tsx
-
-```ts
-import { Agent } from "akanjs/ui";
-
-export const SiteFooter = () => {
-  return (
-    <Agent.Skip label="site footer">
-      <footer className="border-border border-t px-6 py-10 text-foreground/60">
-        <LegalLinks />
-      </footer>
-    </Agent.Skip>
-  );
-};
-```
-
-### apps/koyo/ui/WaypointRow.tsx
-
-```ts
-import { Agent } from "akanjs/ui";
-
-interface WaypointRowProps {
-  waypointId: string;
-  name: string;
-}
-export const WaypointRow = ({ waypointId, name }: WaypointRowProps) => {
-  return (
-    <Agent.Scope id={waypointId} label={name}>
-      <WaypointEditor waypointId={waypointId} />
-    </Agent.Scope>
-  );
-};
-```
-
-### apps/koyo/ui/CommandList.tsx
-
-```ts
-"use client";
-import { usePage } from "@apps/koyo/client";
-import { Agent, buttonRecipe, Popconfirm } from "akanjs/ui";
-
-export const CommandList = () => {
-  const { l } = usePage();
-  const actions = Agent.useScreenActions();
-  const button = buttonRecipe({ variant: "ghost" }, "justify-start");
-  return (
-    <div className="flex flex-col">
-      {actions.map((action) =>
-        action.needsConfirm ? (
-          <Popconfirm
-            key={action.name}
-            title={l.trans({ en: "Are you sure?", ko: "진행할까요?" })}
-            onConfirm={() => void action.run()}
-          >
-            <button type="button" className={button}>
-              {action.label ?? action.name}
-            </button>
-          </Popconfirm>
-        ) : (
-          <button
-            key={action.name}
-            type="button"
-            className={button}
-            onClick={() => void action.run()}
-          >
-            {action.label ?? action.name}
-          </button>
-        ),
-      )}
-    </div>
-  );
-};
-```
-
-### apps/koyo/page/(user)/_layout.tsx
-
-```ts
-import { layout } from "akanjs/client";
-import { Agent } from "akanjs/ui";
-
-export default layout().render(({ children }) => (
-  <>
-    {children}
-    <Agent.Chat persist />
-    <Agent.Dock open />
-  </>
-));
-```
 
 ## Agent Notes
 

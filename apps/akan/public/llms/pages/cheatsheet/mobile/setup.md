@@ -18,9 +18,7 @@
 
 ## Content
 
-Setup
-
-Native Setup Flow
+### Native Setup Flow
 
 An Akan native app is your CSR web app running inside a native shell that akanjs's own runtime generates for iOS and Android, and for macOS, Windows and Linux too. The web app owns the pages and business logic. The shell owns the package ID, device permissions, plugins, native files, signing and store builds, all declared in akan.config.ts.
 
@@ -52,9 +50,29 @@ Four steps
 
 Push notifications and deep links are optional. Set them up after this page, and only if the app needs them.
 
-Native Config
+### Native Config
 
 The `native` block in `akan.config.ts` describes the native app: its name, ID, version and permissions, with what only one platform reads under `ios`, `android` or `desktop`. An app that ships one native app needs nothing more:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  native: {
+    appName: "Acme Shop",
+    appId: "com.acme.shop",
+    version: "1.0.0",
+    buildNum: 1,
+    indexPath: "/home",
+    permissions: ["camera", "push"],
+    android: { googleServices: "secrets/google-services.json" },
+  },
+};
+
+export default config;
+```
 
 - appName (string, default app name): Name under the home-screen icon. A store listing may show a different name.
 
@@ -110,6 +128,33 @@ Several native apps from one app
 
 When one repo ships customer, admin or partner apps, split the clients with `basePath` and give each a key under `targets`. A target takes the same fields as `native` and wins: objects such as `ios` merge key by key, lists are replaced, so a target's `permissions` replace `native`'s. A target with its own `appId` is a separate store app:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+const config: AppConfig = {
+  routes: [
+    { basePath: "shop", domains: { main: ["shop.acme.com"] } },
+    { basePath: "partner", domains: { main: ["partner.acme.com"] } },
+  ],
+  native: {
+    appName: "Acme Shop",
+    appId: "com.acme.shop",
+    version: "1.0.0",
+    buildNum: 1,
+    permissions: ["push"],
+    targets: {
+      shop: { basePath: "shop" },
+      partner: {
+        basePath: "partner",
+        appName: "Acme Partner",
+        appId: "com.acme.partner",
+        permissions: ["camera", "push"],
+      },
+    },
+  },
+};
+```
+
 **`basePath` must exist in `routes`.** Declare the client first; the Multi Client page shows how.
 
 **Pick a real appId.** IDs with a segment like `example`, `myapp` or `test` are usually taken on Apple's portal, so phone signing fails. `akan doctor --ios` flags them.
@@ -124,7 +169,7 @@ On iOS and Android, a debug build takes `debugAppIdSuffix` on its id and `debugA
 
 Whatever is registered per app id needs the debug id too: a Firebase app for push, and the association files of deep links.
 
-Native Plugins
+### Native Plugins
 
 The runtime ships a plugin only when the target asks for it. A base set every Akan page relies on is always in; `permissions` bring their feature's plugin; anything else is named in `native.plugins`. Calling a plugin the app does not ship rejects with `UNSUPPORTED`.
 
@@ -176,6 +221,15 @@ No
 
 Beyond the base set and the permissions, name only the plugins the app actually calls. In-app purchase, for example, has no permission of its own:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+native: {
+  permissions: ["push"],
+  plugins: ["iap"],
+},
+```
+
 **Nothing goes in package.json.** The plugins ship inside akanjs, so the app installs no native package and pins no version of its own.
 
 **A lib can claim a permission.** A `<name>.plugin.ts` with a `native` block names the permission, its plugins, usage texts and Android permissions; every app that mounts the lib gets them, and it replaces the builtin entry for that permission.
@@ -186,15 +240,39 @@ Your Own Plugins
 
 A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's own `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's `native/` plugins reach the apps that depend on it.
 
+**apps/myapp/native/kiosk**
+
+```ts
+native-plugin.json   { "id": "kiosk", "apiVersion": 1, "methods": ["hideTaskbar"], "desktop": "./src/desktop.ts", … }
+src/index.ts         export const kiosk = definePlugin<KioskApi>("kiosk", { methods: ["hideTaskbar"] });
+src/desktop.ts       export default defineDesktopPlugin<KioskApi>({ id: "kiosk", methods: { hideTaskbar: … } });
+android/KioskPlugin.kt
+```
+
 `definePlugin` comes from `akanjs/client/native` and `defineDesktopPlugin` from `akanjs/native/desktop`; the runtime's own package is not installed in an app's workspace. A `webkit/` hook imports the plugin's API from `../native/kiosk/src`, and pages call the hook.
 
 Android libraries: the ML Kit document scanner
 
 A plugin names its Android libraries under `android.maven`, and a build takes only library sets Akan has pinned. Beyond the builtins' own, one is pinned: Google's ML Kit document scanner, in an app that also lists `push`. Akan ships no scanner API, so the Kotlin class that opens the scanner and the method it answers are your plugin's.
 
+**apps/myapp/native/scanner/native-plugin.json**
+
+```ts
+{
+  "id": "scanner",
+  "apiVersion": 1,
+  "methods": ["scan"],
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.myapp.scanner.ScannerPlugin",
+    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"]
+  }
+}
+```
+
 Any other coordinate, another version, or the scanner without `push` or beside `iap`, stops the Android build with `no locked Maven closure`.
 
-Android Setup
+### Android Setup
 
 This gets the Android app running on an emulator or a phone. Keep one value consistent: `native.appId` becomes the Android `applicationId`.
 
@@ -214,9 +292,28 @@ Run on a device
 
 When the SDK is not at ~/Library/Android/sdk, point your shell at it:
 
+**Terminal**
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+```
+
 Check that `native.appId` is final (see Native Config above), then start the dev server. Without `--release`, the app loads its screens from it:
 
+**Terminal**
+
+```bash
+akan start myapp
+```
+
 In a second terminal, run the app on an emulator or a connected phone:
+
+**Terminal**
+
+```bash
+akan start-android myapp
+```
 
 Success looks like this: the app opens on the target's `indexPath`, and a save in the app shows up without a rebuild. A phone reaches the dev server over its USB connection.
 
@@ -236,9 +333,25 @@ What you get
 
 Check that the app builds, then make the Play Store AAB against the `main` backend:
 
+**Terminal**
+
+```bash
+akan build-android myapp --target default
+akan release-android myapp --target default --env main
+```
+
 `release-android` signs with your upload key, which it reads from the environment. Set three names, and a fourth when the key has its own password; a missing one stops the command before it builds:
 
 Open the Android app signing docs
+
+**Terminal**
+
+```bash
+export MYAPP_RELEASE_STORE_FILE=secrets/release.keystore
+export MYAPP_RELEASE_STORE_PASSWORD=<store password>
+export MYAPP_RELEASE_KEY_ALIAS=upload
+export MYAPP_RELEASE_KEY_PASSWORD=<key password>
+```
 
 **`MYAPP_RELEASE_STORE_FILE` is relative to the app folder.** Keep the keystore under `secrets/`, never in `public/`.
 
@@ -266,9 +379,11 @@ Native command flags
 
 - -l, --allow-local-release (boolean, default false, release-*): Allow `--env local` in a release build. For local testing only.
 
-iOS Setup
+### iOS Setup
 
 This prepares the bundle ID, signing, simulator runs and store builds. There is no Xcode project: the runtime compiles the app with Xcode's tools and reads the signing Xcode keeps. Run on a simulator first, then on a phone for device-only features.
+
+Prerequisites
 
 Xcode 26 or newer, with an iOS 26 simulator runtime (Xcode › Settings › Components).
 
@@ -282,7 +397,17 @@ An Apple developer team, for phone runs and releases.
 
 Open the Apple signing docs
 
+Run on a device
+
 With `akan start myapp` running, launch the app on a simulator, or name a paired iPhone:
+
+**Terminal**
+
+```bash
+akan start-ios myapp
+akan start-ios myapp --device "iPhone 17"
+akan start-ios myapp --device "Jane's iPhone" --team ABCDE12345
+```
 
 **`--device` picks the device.** It takes a simulator's name or UDID, or a paired iPhone's name. Left out, a booted iPhone simulator is used, else the newest one is started.
 
@@ -300,6 +425,14 @@ For a phone run, the development profile lists that phone: register it once (bui
 
 Run on a simulator first, then move to a phone for device-only features.
 
+Commands and store builds
+
+Command
+
+Default --env
+
+What you get
+
 - start-ios — local — Runs on a simulator or phone. `--release` ships the web build instead of the dev server.
 
 - build-ios — debug — A simulator app, to check that the app builds.
@@ -308,9 +441,24 @@ Run on a simulator first, then move to a phone for device-only features.
 
 Check that the app builds, then make the App Store build against the `main` backend, which `release-ios` uses by default:
 
-Desktop
+**Terminal**
+
+```bash
+akan build-ios myapp --target default
+akan release-ios myapp --target default --env main
+```
+
+### Desktop
 
 The same target also runs as a desktop app, which is the quickest way to try a change outside the browser. `akan start-desktop` builds for this computer's own OS, since a desktop app builds only there, and loads its pages from `akan start` like the phone commands:
+
+**Terminal**
+
+```bash
+akan start myapp
+akan start-desktop myapp
+akan start-desktop myapp --release true --env debug
+```
 
 It needs Rust through rustup, which installs the toolchain the build pins, plus this OS's native build tools:
 
@@ -326,6 +474,14 @@ Carry the server
 
 `desktop: { server: true }` in `native`, or in one target, puts the app's own server inside the desktop app, so it works on one computer with no backend elsewhere. It needs `single` in `database.modes`, and `akan start-desktop` then starts `akan start` itself when none is running:
 
+**apps/myapp/akan.config.ts**
+
+```ts
+const config: AppConfig = {
+  native: { desktop: { server: true } },
+};
+```
+
 **Guard it like a network server.** It listens on a loopback port, and any program on the computer can call it.
 
 **Anyone with the app can read what it carries.** The server's `private/` (each lib's too), the `--env`'s `env.server.<env>.ts` and the libs' server env defaults ship in plain text, so keep cloud keys and license files out of them.
@@ -338,13 +494,47 @@ Executables and files
 
 A desktop app gets none of the image's `docker` steps. An executable its server or a native plugin spawns, such as ffmpeg, goes in `bin`: per platform, a checked download or a local file, which every desktop build puts first on the app's PATH.
 
+**apps/myapp/akan.config.ts**
+
+```ts
+const config: AppConfig = {
+  bin: {
+    ffmpeg: {
+      "darwin-arm64": { url: "https://files.example.com/ffmpeg-lgpl-darwin-arm64.zip", sha256: "…", file: "bin/ffmpeg" },
+      "win32-x64": { url: "https://files.example.com/ffmpeg-lgpl-win64.zip", sha256: "…", file: "bin/ffmpeg.exe" },
+      "linux-x64": { path: "tools/linux-x64/ffmpeg" },
+    },
+  },
+};
+```
+
 Carry a static LGPL build: one that loads its own shared libraries runs only where it was built, and an --enable-nonfree build may not be redistributed.
 
 A file the user picks reaches the server as a grant, never a copy or a path, so a large video is not uploaded. Name `file-picker` in `native.plugins`, pick with `forServer: true`, and resolve the grant with `NativeFile`:
 
+**page → server**
+
+```typescript
+// webkit/usePickVideo.tsx (akanjs/client/native)
+const { files } = await filePicker.pickFiles({ types: ["video/*"], forServer: true });
+await fetch.trimVideo(files[0].grant, 0, 30);
+
+// lib/video/video.service.ts (akanjs/server)
+const input = await NativeFile.resolve(grant, "read");
+```
+
 A secret the user gives the server, such as their own API key, goes to the OS credential store with `NativeSecret`, never into a file. The page's `secretStorage` keeps another store, so no page script reads it.
 
 Outside the desktop app `NativeSecret.available` is false and every call rejects; keep secrets in the env there. Read one when a request needs it, not while the server boots, when a call can wait up to 8 s for the window.
+
+**server**
+
+```typescript
+// lib/_llm/llm.service.ts (akanjs/server)
+await NativeSecret.set("llm.apiKey", apiKey);
+const kept = await NativeSecret.get("llm.apiKey"); // null when none is kept
+await NativeSecret.remove("llm.apiKey");
+```
 
 Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not server work: name each in native.plugins and import it from akanjs/client/native/<id>.
 
@@ -352,11 +542,47 @@ An app nobody attends
 
 A kiosk or a signage screen has nobody to click Reload. `desktop.recovery: "reload"` reloads a crashed page and relaunches the app, and `desktop.window` opens it fullscreen without a taskbar button. `desktop.screenCapture: "auto"` shares the screen on Windows without the picker, for every media request, so leave it off in an app that uses a camera or a microphone. With `"reload"` its pages also open nothing outside the window: no print or file dialog, no share sheet, no download on Windows, no link handed to the OS, and on macOS no text service such as Search With Google in the right-click menu. The app's own `opener` and `file-picker` plugin calls still work, so open what it needs through them.
 
+**apps/board/akan.config.ts**
+
+```ts
+native: {
+  desktop: { recovery: "reload", window: { fullscreen: true, skipTaskbar: true }, screenCapture: "auto" },
+  android: { autoplay: true },
+},
+```
+
 A third-party page on such a screen, a scoreboard or a menu board, is an `external-view`. It opens only the origins `desktop.externalView.allowOrigins` lists, and none without it. Running script in it and typing into it are off until `evaluate` and `sendKey` turn them on. An id opened again after closing keeps its browser profile.
+
+**apps/board/akan.config.ts**
+
+```ts
+native: {
+  plugins: ["external-view"],
+  desktop: { externalView: { allowOrigins: ["https://board.example"], evaluate: true, sendKey: true } },
+},
+```
 
 Updates
 
 An installed app updates from releases you sign. `akan update-keygen` prints the public key for `native.updates`, and `akan publish-update` writes a release to `dist/native/<app>/<target>/updates` to upload to `updates.url`. A phone runs a new web bundle from its next start. A desktop app downloads a release in the background and installs it on quit; to install now, the app applies it:
+
+**webkit/useAppUpdates.tsx**
+
+```typescript
+import { updates } from "akanjs/client/native";
+
+// e.g. behind a "Restart to update" button
+export const useAppUpdates = () => {
+  const takeUpdate = async () => {
+    if ((await updates.getState()).trial) return;
+    const { available } = await updates.check();
+    if (!available) return;
+    await updates.download();
+    await updates.apply();
+  };
+  return { takeUpdate };
+};
+```
 
 **`updates.automatic: false` leaves a desktop app's timing to the app.** It then neither looks for releases nor installs one at quit: a kiosk that applies at night calls `updates` itself.
 
@@ -372,7 +598,7 @@ An installed app updates from releases you sign. `akan update-keygen` prints the
 
 Signing, notarization, the dmg, Windows setup and AppImage people download, and a CI recipe are on Desktop Release.
 
-Verify Setup
+### Verify Setup
 
 A green build is not the finish line. On a real device, check that plugins load, native files are in place, permission prompts appear, and push arrives and opens the right screen.
 
@@ -421,224 +647,6 @@ Next
 - Every Native Field — Icons, splash images, files and the ios, android and desktop sections.
 
 - CLI Reference — Every flag of the native commands.
-
-## Code Examples
-
-### apps/myapp/akan.config.ts
-
-```ts
-import type { AppConfig } from "akanjs";
-
-const config: AppConfig = {
-  native: {
-    appName: "Acme Shop",
-    appId: "com.acme.shop",
-    version: "1.0.0",
-    buildNum: 1,
-    indexPath: "/home",
-    permissions: ["camera", "push"],
-    android: { googleServices: "secrets/google-services.json" },
-  },
-};
-
-export default config;
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-const config: AppConfig = {
-  routes: [
-    { basePath: "shop", domains: { main: ["shop.acme.com"] } },
-    { basePath: "partner", domains: { main: ["partner.acme.com"] } },
-  ],
-  native: {
-    appName: "Acme Shop",
-    appId: "com.acme.shop",
-    version: "1.0.0",
-    buildNum: 1,
-    permissions: ["push"],
-    targets: {
-      shop: { basePath: "shop" },
-      partner: {
-        basePath: "partner",
-        appName: "Acme Partner",
-        appId: "com.acme.partner",
-        permissions: ["camera", "push"],
-      },
-    },
-  },
-};
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-native: {
-  permissions: ["push"],
-  plugins: ["iap"],
-},
-```
-
-### apps/myapp/native/kiosk
-
-```ts
-native-plugin.json   { "id": "kiosk", "apiVersion": 1, "methods": ["hideTaskbar"], "desktop": "./src/desktop.ts", … }
-src/index.ts         export const kiosk = definePlugin<KioskApi>("kiosk", { methods: ["hideTaskbar"] });
-src/desktop.ts       export default defineDesktopPlugin<KioskApi>({ id: "kiosk", methods: { hideTaskbar: … } });
-android/KioskPlugin.kt
-```
-
-### apps/myapp/native/scanner/native-plugin.json
-
-```ts
-{
-  "id": "scanner",
-  "apiVersion": 1,
-  "methods": ["scan"],
-  "android": {
-    "sources": ["android/*.kt"],
-    "class": "com.myapp.scanner.ScannerPlugin",
-    "maven": ["com.google.android.gms:play-services-mlkit-document-scanner:16.0.0"] // [!code highlight]
-  }
-}
-```
-
-### Terminal
-
-```bash
-export ANDROID_HOME="$HOME/Android/Sdk"
-export PATH="$ANDROID_HOME/platform-tools:$PATH"
-```
-
-### Terminal
-
-```bash
-akan start myapp
-```
-
-### Terminal
-
-```bash
-akan start-android myapp
-```
-
-### Terminal
-
-```bash
-akan build-android myapp --target default
-akan release-android myapp --target default --env main
-```
-
-### Terminal
-
-```bash
-export MYAPP_RELEASE_STORE_FILE=secrets/release.keystore
-export MYAPP_RELEASE_STORE_PASSWORD=<store password>
-export MYAPP_RELEASE_KEY_ALIAS=upload
-export MYAPP_RELEASE_KEY_PASSWORD=<key password>
-```
-
-### Terminal
-
-```bash
-akan start-ios myapp
-akan start-ios myapp --device "iPhone 17"
-akan start-ios myapp --device "Jane's iPhone" --team ABCDE12345
-```
-
-### Terminal
-
-```bash
-akan build-ios myapp --target default
-akan release-ios myapp --target default --env main
-```
-
-### Terminal
-
-```bash
-akan start myapp
-akan start-desktop myapp
-akan start-desktop myapp --release true --env debug
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-const config: AppConfig = {
-  native: { desktop: { server: true } },
-};
-```
-
-### apps/myapp/akan.config.ts
-
-```ts
-const config: AppConfig = {
-  bin: {
-    ffmpeg: {
-      "darwin-arm64": { url: "https://files.example.com/ffmpeg-lgpl-darwin-arm64.zip", sha256: "…", file: "bin/ffmpeg" },
-      "win32-x64": { url: "https://files.example.com/ffmpeg-lgpl-win64.zip", sha256: "…", file: "bin/ffmpeg.exe" },
-      "linux-x64": { path: "tools/linux-x64/ffmpeg" },
-    },
-  },
-};
-```
-
-### page → server
-
-```typescript
-// webkit/usePickVideo.tsx (akanjs/client/native)
-const { files } = await filePicker.pickFiles({ types: ["video/*"], forServer: true });
-await fetch.trimVideo(files[0].grant, 0, 30);
-
-// lib/video/video.service.ts (akanjs/server)
-const input = await NativeFile.resolve(grant, "read");
-```
-
-### server
-
-```typescript
-// lib/_llm/llm.service.ts (akanjs/server)
-await NativeSecret.set("llm.apiKey", apiKey);
-const kept = await NativeSecret.get("llm.apiKey"); // null when none is kept
-await NativeSecret.remove("llm.apiKey");
-```
-
-### apps/board/akan.config.ts
-
-```ts
-native: {
-  desktop: { recovery: "reload", window: { fullscreen: true, skipTaskbar: true }, screenCapture: "auto" },
-  android: { autoplay: true },
-},
-```
-
-### apps/board/akan.config.ts
-
-```ts
-native: {
-  plugins: ["external-view"],
-  desktop: { externalView: { allowOrigins: ["https://board.example"], evaluate: true, sendKey: true } },
-},
-```
-
-### webkit/useAppUpdates.tsx
-
-```typescript
-import { updates } from "akanjs/client/native";
-
-// e.g. behind a "Restart to update" button
-export const useAppUpdates = () => {
-  const takeUpdate = async () => {
-    if ((await updates.getState()).trial) return;
-    const { available } = await updates.check();
-    if (!available) return;
-    await updates.download();
-    await updates.apply();
-  };
-  return { takeUpdate };
-};
-```
 
 ## Agent Notes
 

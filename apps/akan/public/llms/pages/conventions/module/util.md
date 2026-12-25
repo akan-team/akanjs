@@ -17,7 +17,7 @@
 
 ## Content
 
-Model.Util.tsx
+### Model.Util.tsx
 
 A Util file holds a module's small client components, each doing one action: a remove button, a toolbox, a dialog trigger, a filter control or a back link.
 
@@ -43,9 +43,30 @@ Term
 
 - query args: The arguments a slice list was loaded with, such as the project ids that filter a ticket list.
 
-File Convention
+### File Convention
 
 Every Util file has the same shape. `akan create-module product` writes the first one for you, with a single `Remove` export:
+
+**apps/koyo/lib/product/Product.Util.tsx**
+
+```ts
+"use client";
+import { fetch, usePage } from "@apps/koyo/client";
+import { Model } from "akanjs/ui";
+import { BiTrash } from "react-icons/bi";
+
+interface RemoveProps {
+  productId: string;
+}
+export const Remove = ({ productId }: RemoveProps) => {
+  const { l } = usePage();
+  return (
+    <Model.Remove modelId={productId} slice={fetch.slice.product}>
+      <BiTrash /> {l("base.remove")}
+    </Model.Remove>
+  );
+};
+```
 
 **`fetch.slice.product` sends no request.** It is slice metadata that tells `Model.Remove` which model to remove.
 
@@ -67,7 +88,7 @@ Part
 
 - @apps/<app>/client: One flat import for `fetch`, `st` and `usePage`. UI pieces come from `akanjs/ui`.
 
-Model Wrapper Actions
+### Model Wrapper Actions
 
 Most Utils are thin controls around the Model wrappers. A toolbox gathers several of them, so the Unit or Zone that shows it stays small.
 
@@ -81,13 +102,53 @@ Wrapper
 
 A project toolbox in a dropdown menu. Only the owner sees the remove item:
 
+**apps/koyo/lib/project/Project.Util.tsx**
+
+```ts
+interface ToolboxProps {
+  projectId: string;
+  name: string;
+  isOwner: boolean;
+}
+export const Toolbox = ({ projectId, name, isOwner }: ToolboxProps) => {
+  const { l } = usePage();
+  const archive = st
+    .tool("archiveProject")
+    .desc("Archive one project.")
+    .arg("projectId", ID)
+    .exec((id) => st.do.archiveProject(id));
+  return (
+    <Dropdown
+      value={<AiOutlineMore />}
+      content={
+        <>
+          <li>
+            <Model.Edit renderTitle="name" slice={fetch.slice.projectInOrg} modelId={projectId}>
+              <Project.Template.General />
+            </Model.Edit>
+          </li>
+          <li>
+            <button type="button" onClick={() => void archive(projectId)}>{l("project.archiveProject")}</button>
+          </li>
+          {isOwner ? (
+            <li>
+              <Model.SureToRemove slice={fetch.slice.project} modelId={projectId} name={name} />
+            </li>
+          ) : null}
+        </>
+      }
+    />
+  );
+};
+```
+
 **The wrappers call the generated actions.** `Model.Edit` runs `st.do.editProject` and `Model.SureToRemove` runs `st.do.removeProject`, so the Util writes no handler for them.
 
 **A custom action declares its own `st.tool`.** The archive button calls the tool's callable with the id, so a click and the agent run one handler.
 
 **Owner-only items use `cond ? … : null`.** The `isOwner` prop makes the condition visible to whoever renders the toolbox.
 
-Dialog And Modal Actions
+### Dialog And Modal Actions
 
 When an action needs a confirmation or a small input first, its dialog lives in the same Util. First decide where the open state lives:
 
@@ -103,6 +164,40 @@ Local state: SetOrg
 
 SetOrg picks an organization in a dialog, then saves it to the business license:
 
+**apps/koyo/lib/bizLicense/BizLicense.Util.tsx**
+
+```ts
+interface SetOrgProps {
+  bizLicenseId: string;
+}
+export const SetOrg = ({ bizLicenseId }: SetOrgProps) => {
+  const { l } = usePage();
+  const [orgId, setOrgId] = useState<string | null>(null);
+  return (
+    <Dialog>
+      <Dialog.Trigger>
+        <button type="button" className={buttonRecipe()}>{l("bizLicense.setOrg")}</button>
+      </Dialog.Trigger>
+      <Dialog.Modal>
+        <Field.ParentId value={orgId} onChange={setOrgId} slice={fetch.slice.orgInSelf} />
+        <Dialog.Action>
+          <button
+            type="button"
+            className={buttonRecipe({ variant: "primary" })}
+            disabled={!orgId}
+            onClick={() => {
+              if (orgId) void st.do.setOrgInBizLicense(bizLicenseId, orgId);
+            }}
+          >
+            {l.trans({ en: "Save", ko: "저장" })}
+          </button>
+        </Dialog.Action>
+      </Dialog.Modal>
+    </Dialog>
+  );
+};
+```
+
 **`useState` is fine here.** The picked id is a draft that belongs to this dialog alone. Server data never goes in `useState`.
 
 **`Field.ParentId` picks a related record.** It loads its options from `fetch.slice.orgInSelf` and hands the chosen id to `onChange`.
@@ -113,13 +208,37 @@ Store state: Resolve
 
 Resolve keeps the modal key in the store, so a store action opens the modal:
 
+**apps/koyo/lib/report/Report.Util.tsx**
+
+```ts
+interface ResolveProps {
+  reportId: string;
+}
+export const Resolve = ({ reportId }: ResolveProps) => {
+  const { l } = usePage();
+  const reportModal = st.use.reportModal();
+  return (
+    <>
+      <button type="button" onClick={() => void st.do.editReport(reportId, { modal: `resolve-${reportId}` })}>
+        {l("report.resolveReport")}
+      </button>
+      <Modal open={reportModal === `resolve-${reportId}`} onCancel={st.do.resetReport}>
+        <button type="button" onClick={() => void st.do.resolveReport(reportId)}>
+          {l.trans({ en: "Confirm", ko: "확인" })}
+        </button>
+      </Modal>
+    </>
+  );
+};
+```
+
 **`editReport(id, { modal })` loads the record and names the modal.** It fills `reportForm` and sets `reportModal` to the name you pass.
 
 **The key carries the id.** `resolve-${reportId}` keeps each row's modal apart when a list renders many Resolve buttons.
 
 **`resetReport` closes it.** It clears `report`, `reportForm` and `reportModal`; hand it to `onCancel` as is.
 
-Query And Route Helpers
+### Query And Route Helpers
 
 Filter controls and route-aware helpers are Utils too. They read store or route state, then call a generated action or a router helper.
 
@@ -137,6 +256,20 @@ Changing a filter
 
 QueryMakerInSelf keeps the project filter of the ticketInSelf list and clears its assignee filter:
 
+**apps/koyo/lib/ticket/Ticket.Util.tsx**
+
+```ts
+export const QueryMakerInSelf = () => {
+  const { l } = usePage();
+  const [projectIds] = st.use.queryArgsOfTicketInSelf();
+  return (
+    <button type="button" onClick={() => void st.do.setQueryArgsOfTicketInSelf(projectIds, [])}>
+      {l.trans({ en: "All Assignees", ko: "모든 담당자" })}
+    </button>
+  );
+};
+```
+
 **Spread the args, one per slice arg.** Wrapping them in one array would put the whole array into the first arg.
 
 **An updater works too.** `setQueryArgsOfTicketInSelf((projectIds, userIds) => [projectIds, []])` derives the next args from the current ones.
@@ -145,11 +278,25 @@ Reading the route
 
 BackButton shows a back link only on pages under one board:
 
+**apps/koyo/lib/board/Board.Util.tsx**
+
+```ts
+interface BackButtonProps {
+  id: string;
+}
+export const BackButton = ({ id }: BackButtonProps) => {
+  const { l } = usePage();
+  const path = st.use.path({ agent: false });
+  if (!path.startsWith(`/board/${id}/`)) return null;
+  return <Link.Back>{l.trans({ en: "Back", ko: "뒤로" })}</Link.Back>;
+};
+```
+
 **`{ agent: false }` keeps the key off the agent's surface.** The path only decides what to draw, so the in-page agent has no reason to read it.
 
 **An early `return null` is a guard clause.** Use it only to bail out like this; elsewhere write `cond ? <X /> : null`.
 
-Rules And Common Mistakes
+### Rules And Common Mistakes
 
 What belongs in a Util, and which file takes everything else:
 
@@ -230,155 +377,6 @@ Related pages
 - Model — Every prop of Model.Edit, Model.Remove and the other wrappers.
 
 - In-Page Agent — How st.tool publishes a button to the agent.
-
-## Code Examples
-
-### apps/koyo/lib/product/Product.Util.tsx
-
-```ts
-"use client";
-import { fetch, usePage } from "@apps/koyo/client";
-import { Model } from "akanjs/ui";
-import { BiTrash } from "react-icons/bi";
-
-interface RemoveProps {
-  productId: string;
-}
-export const Remove = ({ productId }: RemoveProps) => {
-  const { l } = usePage();
-  return (
-    <Model.Remove modelId={productId} slice={fetch.slice.product}>
-      <BiTrash /> {l("base.remove")}
-    </Model.Remove>
-  );
-};
-```
-
-### apps/koyo/lib/project/Project.Util.tsx
-
-```ts
-interface ToolboxProps {
-  projectId: string;
-  name: string;
-  isOwner: boolean;
-}
-export const Toolbox = ({ projectId, name, isOwner }: ToolboxProps) => {
-  const { l } = usePage();
-  const archive = st
-    .tool("archiveProject")
-    .desc("Archive one project.")
-    .arg("projectId", ID)
-    .exec((id) => st.do.archiveProject(id));
-  return (
-    <Dropdown
-      value={<AiOutlineMore />}
-      content={
-        <>
-          <li>
-            <Model.Edit renderTitle="name" slice={fetch.slice.projectInOrg} modelId={projectId}>
-              <Project.Template.General />
-            </Model.Edit>
-          </li>
-          <li>
-            <button type="button" onClick={() => void archive(projectId)}>{l("project.archiveProject")}</button>
-          </li>
-          {isOwner ? (
-            <li>
-              <Model.SureToRemove slice={fetch.slice.project} modelId={projectId} name={name} />
-            </li>
-          ) : null}
-        </>
-      }
-    />
-  );
-};
-```
-
-### apps/koyo/lib/bizLicense/BizLicense.Util.tsx
-
-```ts
-interface SetOrgProps {
-  bizLicenseId: string;
-}
-export const SetOrg = ({ bizLicenseId }: SetOrgProps) => {
-  const { l } = usePage();
-  const [orgId, setOrgId] = useState<string | null>(null);
-  return (
-    <Dialog>
-      <Dialog.Trigger>
-        <button type="button" className={buttonRecipe()}>{l("bizLicense.setOrg")}</button>
-      </Dialog.Trigger>
-      <Dialog.Modal>
-        <Field.ParentId value={orgId} onChange={setOrgId} slice={fetch.slice.orgInSelf} />
-        <Dialog.Action>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "primary" })}
-            disabled={!orgId}
-            onClick={() => {
-              if (orgId) void st.do.setOrgInBizLicense(bizLicenseId, orgId);
-            }}
-          >
-            {l.trans({ en: "Save", ko: "저장" })}
-          </button>
-        </Dialog.Action>
-      </Dialog.Modal>
-    </Dialog>
-  );
-};
-```
-
-### apps/koyo/lib/report/Report.Util.tsx
-
-```ts
-interface ResolveProps {
-  reportId: string;
-}
-export const Resolve = ({ reportId }: ResolveProps) => {
-  const { l } = usePage();
-  const reportModal = st.use.reportModal();
-  return (
-    <>
-      <button type="button" onClick={() => void st.do.editReport(reportId, { modal: `resolve-${reportId}` })}>
-        {l("report.resolveReport")}
-      </button>
-      <Modal open={reportModal === `resolve-${reportId}`} onCancel={st.do.resetReport}>
-        <button type="button" onClick={() => void st.do.resolveReport(reportId)}>
-          {l.trans({ en: "Confirm", ko: "확인" })}
-        </button>
-      </Modal>
-    </>
-  );
-};
-```
-
-### apps/koyo/lib/ticket/Ticket.Util.tsx
-
-```ts
-export const QueryMakerInSelf = () => {
-  const { l } = usePage();
-  const [projectIds] = st.use.queryArgsOfTicketInSelf();
-  return (
-    <button type="button" onClick={() => void st.do.setQueryArgsOfTicketInSelf(projectIds, [])}>
-      {l.trans({ en: "All Assignees", ko: "모든 담당자" })}
-    </button>
-  );
-};
-```
-
-### apps/koyo/lib/board/Board.Util.tsx
-
-```ts
-interface BackButtonProps {
-  id: string;
-}
-export const BackButton = ({ id }: BackButtonProps) => {
-  const { l } = usePage();
-  const path = st.use.path({ agent: false });
-  if (!path.startsWith(`/board/${id}/`)) return null;
-  return <Link.Back>{l.trans({ en: "Back", ko: "뒤로" })}</Link.Back>;
-};
-```
 
 ## Agent Notes
 

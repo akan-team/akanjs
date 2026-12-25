@@ -15,7 +15,7 @@
 
 ## Content
 
-Service.Zone.tsx
+### Service.Zone.tsx
 
 A Zone is a section a page drops in whole, such as a search console, an upload panel or a device dashboard. Most service modules never need one: of the eight in this workspace, none has a Zone, and none has a Util either.
 
@@ -71,91 +71,13 @@ A section earns a Zone only when all three of these hold:
 
 **A Zone is always a client component.** Every `.Zone.tsx` has `"use client"` on line 1. That is a cost, not a licence: every JSX element left inside ships twice, as HTML and again as bundled JS the browser re-runs.
 
-Hold No Markup
+### Hold No Markup
 
 A model module's Zone reads the store and leaves the drawing to its View, a server component in the same folder. A service module has no View, so the component it hands off to lives in `ui/`.
 
 The Zone below does both things a Zone can do: it hands store state to a `ui/` component as props, and takes server content back as a slot:
 
-**Two store reads, one wrapper element.** The Zone itself draws only a `<section>`. What the user sees is in `ReceiptPreview` and the `header` slot.
-
-**Only a slot stays out of the bundle.** The page renders `header` on the server and passes it in finished. `ReceiptPreview` has no `"use client"`, but because the Zone imports it, its code ships in the Zone's JS chunk.
-
-**Prefer named slots to children.** A slot lets the page put server content in a named place instead of one anonymous one. That is why `Layout.Navbar` takes five: `title`, `back`, `left`, `right` and `children`.
-
-Keep the boundary small
-
-**Wrap the interaction, not the UI.** The smallest useful client component adds one behaviour and renders `children` untouched, so the markup inside never reaches the bundle.
-
-**Push the boundary down to the leaf.** A Zone that reads three keys and renders forty elements should become a Zone that reads three keys and a server component that renders forty.
-
-**Take an id, not a model.** A `cnst` model on a Zone prop loses its methods crossing the boundary and arrives as a plain object wearing the model's type. Take `orderId: string` and read the model from the store.
-
-Seed It From The Route
-
-Resist loading on mount. A `useEffect(…, [])` renders an empty shell, hydrates, and only then asks the server a question it could have answered before the first byte. `akan quality ssr` reports it as `akan.ssr.client-mount-load`.
-
-Instead, the page fetches and awaits, and the Zone takes the result as a prop:
-
-**The page does the loading.** `fetch.listReceiptTemplates()` finishes before the first byte, so the console arrives already filled.
-
-**A client component does not call**`fetch.*`**.** It reads with `st.use.*` and writes with `st.do.*`.
-
-**Least of all**`fetch.init*`**.** It is a hydration snapshot that only a `Load.*` `init` prop reads. Called from the client, it costs two extra round-trips for a value nothing reads.
-
-Where the data comes from
-
-Data
-
-How it reaches the Zone
-
-- Server data needed at once: Await it in the page and pass it down as a prop.
-
-- Server data the section can wait for: Hand the unawaited promise to `<Load.Stream of={…}>`. It resolves behind its own boundary.
-
-- Anything a click asks for: A store action, called through `st.do.*`.
-
-Or Just Write The Page
-
-`_oauth` in `libs/shared` is the example to copy. It needed a consent screen, approve and deny buttons and a connected-apps list, yet it has neither a Util nor a Zone.
-
-What _oauth needed
-
-How it got it
-
-- Consent screen: A route: `libs/shared/page/oauth/consent/_index.tsx`.
-
-- Approve and deny buttons: A plain `<form method="post">` that the cookie session authenticates.
-
-- Connected-apps list: An endpoint, `listOAuthConnections`, for the app's own page to call.
-
-- What the module ships: Ten endpoints and zero components.
-
-**A form post needs no script.** The consent page ships as HTML and works before any bundle arrives.
-
-**For this screen, that is the point.** It authorizes another application to act as you, so working without any script is the goal, not an optimization.
-
-**The argument rides in the path.** Both endpoints take `.param("requestId", String)`. Each form posts under the API prefix to `approveOAuthConsent/<requestId>` or `denyOAuthConsent/<requestId>`.
-
-Routes can live in a lib
-
-A lib may own routes as well as modules. `libs/<lib>/page` follows the same rules as an app's `page/`, and an app opts in with `syncPageLibs` in `akan.config.ts`:
-
-syncPageLibs value
-
-Brings in
-
-- true: Every lib the app depends on that ships a `page` folder.
-
-- ["shared"]: Exactly the libs listed.
-
-- false: The default. No lib routes.
-
-A lib route keeps its own path: `libs/shared/page/oauth/consent/_index.tsx` serves `/oauth/consent` in every app that brings it in.
-
-## Code Examples
-
-### apps/koyo/lib/_receipt/Receipt.Zone.tsx
+**apps/koyo/lib/_receipt/Receipt.Zone.tsx**
 
 ```ts
 "use client";
@@ -185,7 +107,27 @@ export const Console = ({ className, header, templates }: ConsoleProps) => {
 };
 ```
 
-### apps/koyo/page/receipt/_index.tsx
+**Two store reads, one wrapper element.** The Zone itself draws only a `<section>`. What the user sees is in `ReceiptPreview` and the `header` slot.
+
+**Only a slot stays out of the bundle.** The page renders `header` on the server and passes it in finished. `ReceiptPreview` has no `"use client"`, but because the Zone imports it, its code ships in the Zone's JS chunk.
+
+**Prefer named slots to children.** A slot lets the page put server content in a named place instead of one anonymous one. That is why `Layout.Navbar` takes five: `title`, `back`, `left`, `right` and `children`.
+
+Keep the boundary small
+
+**Wrap the interaction, not the UI.** The smallest useful client component adds one behaviour and renders `children` untouched, so the markup inside never reaches the bundle.
+
+**Push the boundary down to the leaf.** A Zone that reads three keys and renders forty elements should become a Zone that reads three keys and a server component that renders forty.
+
+**Take an id, not a model.** A `cnst` model on a Zone prop loses its methods crossing the boundary and arrives as a plain object wearing the model's type. Take `orderId: string` and read the model from the store.
+
+### Seed It From The Route
+
+Resist loading on mount. A `useEffect(…, [])` renders an empty shell, hydrates, and only then asks the server a question it could have answered before the first byte. `akan quality ssr` reports it as `akan.ssr.client-mount-load`.
+
+Instead, the page fetches and awaits, and the Zone takes the result as a prop:
+
+**apps/koyo/page/receipt/_index.tsx**
 
 ```ts
 import { fetch, Receipt, usePage } from "@apps/koyo/client";
@@ -206,7 +148,51 @@ export default page()
   });
 ```
 
-### apps/koyo/akan.config.ts
+**The page does the loading.** `fetch.listReceiptTemplates()` finishes before the first byte, so the console arrives already filled.
+
+**A client component does not call**`fetch.*`**.** It reads with `st.use.*` and writes with `st.do.*`.
+
+**Least of all**`fetch.init*`**.** It is a hydration snapshot that only a `Load.*` `init` prop reads. Called from the client, it costs two extra round-trips for a value nothing reads.
+
+Where the data comes from
+
+Data
+
+How it reaches the Zone
+
+- Server data needed at once: Await it in the page and pass it down as a prop.
+
+- Server data the section can wait for: Hand the unawaited promise to `<Load.Stream of={…}>`. It resolves behind its own boundary.
+
+- Anything a click asks for: A store action, called through `st.do.*`.
+
+### Or Just Write The Page
+
+`_oauth` in `libs/shared` is the example to copy. It needed a consent screen, approve and deny buttons and a connected-apps list, yet it has neither a Util nor a Zone.
+
+What _oauth needed
+
+How it got it
+
+- Consent screen: A route: `libs/shared/page/oauth/consent/_index.tsx`.
+
+- Approve and deny buttons: A plain `<form method="post">` that the cookie session authenticates.
+
+- Connected-apps list: An endpoint, `listOAuthConnections`, for the app's own page to call.
+
+- What the module ships: Ten endpoints and zero components.
+
+**A form post needs no script.** The consent page ships as HTML and works before any bundle arrives.
+
+**For this screen, that is the point.** It authorizes another application to act as you, so working without any script is the goal, not an optimization.
+
+**The argument rides in the path.** Both endpoints take `.param("requestId", String)`. Each form posts under the API prefix to `approveOAuthConsent/<requestId>` or `denyOAuthConsent/<requestId>`.
+
+Routes can live in a lib
+
+A lib may own routes as well as modules. `libs/<lib>/page` follows the same rules as an app's `page/`, and an app opts in with `syncPageLibs` in `akan.config.ts`:
+
+**apps/koyo/akan.config.ts**
 
 ```typescript
 import type { AppConfig } from "akanjs";
@@ -217,6 +203,18 @@ const config: AppConfig = {
 
 export default config;
 ```
+
+syncPageLibs value
+
+Brings in
+
+- true: Every lib the app depends on that ships a `page` folder.
+
+- ["shared"]: Exactly the libs listed.
+
+- false: The default. No lib routes.
+
+A lib route keeps its own path: `libs/shared/page/oauth/consent/_index.tsx` serves `/oauth/consent` in every app that brings it in.
 
 ## Agent Notes
 

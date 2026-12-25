@@ -16,7 +16,7 @@
 
 ## Content
 
-Scalar.Template.tsx
+### Scalar.Template.tsx
 
 A scalar Template is a small form piece that edits one scalar value inside a parent model's form. Write one when several models hold the same value: Product, Order and Invoice can all reuse `Price.Template`.
 
@@ -60,9 +60,23 @@ Term
 
 - st.do.set<Field>On<Model>: The setter the store generates for each field, such as `setPriceOnProduct`.
 
-File Shape
+### File Shape
 
 The Template sits in the scalar's own folder under `lib/__scalar/`, next to the constant that defines the value and the dictionary that labels it:
+
+**apps/koyo**
+
+```bash
+lib/
+└── __scalar/
+    └── price/
+        ├── price.abstract.md
+        ├── price.constant.ts
+        ├── price.dictionary.ts
+        ├── price.document.ts
+        ├── Price.Template.tsx
+        └── Price.Unit.tsx
+```
 
 - Path — `apps/<app>/lib/__scalar/<scalar>/<Scalar>.Template.tsx` — In the scalar's own folder, beside its constant file.
 
@@ -76,9 +90,34 @@ The Template sits in the scalar's own folder under `lib/__scalar/`, next to the 
 
 **Name the file after its folder.** The `price/` folder holds `Price.Template.tsx`, with the first letter capitalized.
 
-Scalar Template Example
+### Scalar Template Example
 
 A scalar Template receives `value` and `onChange` and edits only that value. It loads no data and never submits the parent form:
+
+**apps/koyo/lib/__scalar/price/Price.Template.tsx**
+
+```ts
+"use client";
+import { cnst, usePage } from "@apps/koyo/client";
+import { Field } from "@libs/shared/ui";
+import { cn } from "akanjs/client";
+
+interface GeneralProps {
+  className?: string;
+  value: cnst.Price;
+  onChange: (price: cnst.Price) => void;
+}
+export const General = ({ className, value, onChange }: GeneralProps) => {
+  const { l } = usePage();
+  const patch = (next: Partial<cnst.Price>) => onChange(new cnst.Price().set(value).set(next));
+  return (
+    <div className={cn("flex flex-col gap-4", className)}>
+      <Field.Number label={l("price.amount")} value={value.amount} onChange={(amount) => patch({ amount })} />
+      <Field.Text label={l("price.currency")} value={value.currency} onChange={(currency) => patch({ currency })} />
+    </div>
+  );
+};
+```
 
 **`value` comes in, `onChange` goes out.** The parent owns the value, so the Template keeps no `useState`.
 
@@ -90,9 +129,32 @@ A scalar Template receives `value` and `onChange` and edits only that value. It 
 
 **Copy the scalar with `new cnst.Price().set(value)`, never `{...value}`.** A model instance keeps its `Date` fields behind prototype accessors, so a spread and `Object.keys` both miss them and the copy silently loses every date.
 
-Use From Parent Form
+### Use From Parent Form
 
 The parent Template stays an ordinary store-driven form. It passes the embedded scalar to the scalar Template and stores what comes back with the generated setter:
+
+**apps/koyo/lib/product/Product.Template.tsx**
+
+```ts
+"use client";
+import { Price, st, usePage } from "@apps/koyo/client";
+import { Field } from "@libs/shared/ui";
+import { Layout } from "akanjs/ui";
+
+interface GeneralProps {
+  className?: string;
+}
+export const General = ({ className }: GeneralProps) => {
+  const { l } = usePage();
+  const productForm = st.use.productForm();
+  return (
+    <Layout.Template className={className}>
+      <Field.Text label={l("product.name")} value={productForm.name} onChange={st.do.setNameOnProduct} />
+      <Price.Template.General value={productForm.price} onChange={st.do.setPriceOnProduct} />
+    </Layout.Template>
+  );
+};
+```
 
 **`productForm.price` is the value.** The price lives in the parent's draft as one field.
 
@@ -102,7 +164,7 @@ The parent Template stays an ordinary store-driven form. It passes the embedded 
 
 **Pass the generated setter by reference.** An inline arrow such as `onChange={(v) => st.do.setNameOnProduct(v)}` runs the same but emits no `data-akan-action`, so the field publishes no agent tool and no E2E selector, and lint rejects it (`no-unpublished-form-setter`). A wrapper that really transforms the value, as `patch` does above, stays legal.
 
-Field Or Custom UI
+### Field Or Custom UI
 
 Give every scalar field a `Field.*` control, never a bare `<input>`. A Field brings the label, the validation and, when handed a store setter, the `data-akan-action` attribute. Pick the control by the value's shape:
 
@@ -141,70 +203,6 @@ Read next
 - Model.Template.tsx — The parent form, its generated setters and the edit shells that open it.
 
 - Form Controls — Every `Field` member and `Input`, with their props and defaults.
-
-## Code Examples
-
-### apps/koyo
-
-```bash
-lib/
-└── __scalar/
-    └── price/
-        ├── price.abstract.md
-        ├── price.constant.ts
-        ├── price.dictionary.ts
-        ├── price.document.ts
-        ├── Price.Template.tsx
-        └── Price.Unit.tsx
-```
-
-### apps/koyo/lib/__scalar/price/Price.Template.tsx
-
-```ts
-"use client";
-import { cnst, usePage } from "@apps/koyo/client";
-import { Field } from "@libs/shared/ui";
-import { cn } from "akanjs/client";
-
-interface GeneralProps {
-  className?: string;
-  value: cnst.Price;
-  onChange: (price: cnst.Price) => void;
-}
-export const General = ({ className, value, onChange }: GeneralProps) => {
-  const { l } = usePage();
-  const patch = (next: Partial<cnst.Price>) => onChange(new cnst.Price().set(value).set(next));
-  return (
-    <div className={cn("flex flex-col gap-4", className)}>
-      <Field.Number label={l("price.amount")} value={value.amount} onChange={(amount) => patch({ amount })} />
-      <Field.Text label={l("price.currency")} value={value.currency} onChange={(currency) => patch({ currency })} />
-    </div>
-  );
-};
-```
-
-### apps/koyo/lib/product/Product.Template.tsx
-
-```ts
-"use client";
-import { Price, st, usePage } from "@apps/koyo/client";
-import { Field } from "@libs/shared/ui";
-import { Layout } from "akanjs/ui";
-
-interface GeneralProps {
-  className?: string;
-}
-export const General = ({ className }: GeneralProps) => {
-  const { l } = usePage();
-  const productForm = st.use.productForm();
-  return (
-    <Layout.Template className={className}>
-      <Field.Text label={l("product.name")} value={productForm.name} onChange={st.do.setNameOnProduct} />
-      <Price.Template.General value={productForm.price} onChange={st.do.setPriceOnProduct} />
-    </Layout.Template>
-  );
-};
-```
 
 ## Agent Notes
 

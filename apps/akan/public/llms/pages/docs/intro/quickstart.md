@@ -16,7 +16,7 @@
 
 ## Content
 
-Quick Start
+### Quick Start
 
 Akan.js is a full-stack TypeScript framework that prioritizes designing and implementing actual business code.
 
@@ -24,7 +24,7 @@ You can build a type-safe service with minimal code and deploy it to web, mobile
 
 This guide takes you from an empty directory to a running app.
 
-Requirements
+### Requirements
 
 Bun is the only required dependency for the first run.
 
@@ -34,53 +34,21 @@ Git for source code management
 
 Android Studio or Xcode for native app builds
 
-Create a Workspace
+### Create a Workspace
 
 The quickest way is to let your coding agent do it. Open Claude Code or Codex in an empty directory and paste this prompt. It checks Bun, creates the workspace and starts the app:
 
 To create it yourself, run the workspace creator. It asks for a workspace name and an app name:
 
-Or use the globally installed akan command:
-
-Run the App
-
-Start the app with one command:
-
-The app opens on http://localhost:8282. The dev port is 8282 plus the app's index in alphabetical order, so the only app is 8282.
-
-Edit a page
-
-Akan pages live under apps/<app>/page. Edit the first screen and refresh:
-
-Know the app entry
-
-The generated main.ts starts the Akan runtime.
-
-The terminal shows the local runtime status.
-
-Build
-
-Build the app for production:
-
-The result is generated in the dist/apps/myapp directory.
-
-From Build To Image
-
-Build it for a real server, make the image and run it, with or without Docker.
-
-Sign-In, From An Empty App
-
-Accounts, sign-up and an administrator for the app you just made.
-
-## Code Examples
-
-### Terminal
+**Terminal**
 
 ```bash
 bunx create-akan-workspace
 ```
 
-### Terminal
+Or use the globally installed akan command:
+
+**Terminal**
 
 ```bash
 bun install -g @akanjs/cli
@@ -88,13 +56,23 @@ akan create-workspace myorg --app myapp
 cd myorg
 ```
 
-### Terminal
+### Run the App
+
+Start the app with one command:
+
+**Terminal**
 
 ```bash
 akan start myapp --open
 ```
 
-### apps/myapp/page/_index.tsx
+The app opens on http://localhost:8282. The dev port is 8282 plus the app's index in alphabetical order, so the only app is 8282.
+
+Edit a page
+
+Akan pages live under apps/<app>/page. Edit the first screen and refresh:
+
+**apps/myapp/page/_index.tsx**
 
 ```ts
 import { page } from "akanjs/client";
@@ -108,7 +86,11 @@ export default page().render(() => {
 });
 ```
 
-### apps/myapp/main.ts
+Know the app entry
+
+The generated main.ts starts the Akan runtime.
+
+**apps/myapp/main.ts**
 
 ```ts
 import { AkanApp } from "akanjs/server/akanApp";
@@ -120,7 +102,9 @@ const run = async () => {
 void run();
 ```
 
-### Terminal
+The terminal shows the local runtime status.
+
+**Terminal**
 
 ```bash
 ...
@@ -130,11 +114,25 @@ void run();
 ...
 ```
 
-### Terminal
+### Build
+
+Build the app for production:
+
+**Terminal**
 
 ```bash
 akan build myapp
 ```
+
+The result is generated in the dist/apps/myapp directory.
+
+From Build To Image
+
+Build it for a real server, make the image and run it, with or without Docker.
+
+Sign-In, From An Empty App
+
+Accounts, sign-up and an administrator for the app you just made.
 
 ## Agent Notes
 

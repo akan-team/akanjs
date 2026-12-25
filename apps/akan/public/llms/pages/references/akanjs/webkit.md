@@ -22,17 +22,13 @@
 
 ## Content
 
-akanjs/webkit
-
-required
-
-Export
-
-Returns
+### akanjs/webkit
 
 `akanjs/webkit` holds React hooks and helpers that run only in the browser or in the native app. Timers, lazy loading, promise state, device features and the CSR router state live here.
 
 On This Page
+
+Export
 
 - lazy: Loads a component's code on demand. `ssr: false` skips server rendering.
 
@@ -92,7 +88,7 @@ Lazy Loading
 
 Which libraries and components to defer, with worked examples.
 
-lazy
+### lazy
 
 `lazy` is React's `lazy` with Akan's server switch. With `ssr: false` it skips server rendering, which is what a map, chart or 3D library that touches `window` on import needs.
 
@@ -118,233 +114,7 @@ While the chunk loads
 
 A globe that needs the browser, behind its lazy boundary file:
 
-**Keep the file pair.** `"use client"` and `lazy()` go in `index_.tsx`; the `index.tsx` beside it stays safe to import on the server. Merging the two breaks server rendering.
-
-**The loaded file exports the component as default.** A loader may also return the component itself, such as a package's default export.
-
-**Use `suspense: true` only for what opens later.** A modal body, a dropdown or an editor. On a page body it moves markup out of the shell that SEO snapshots and prerendering read.
-
-**`Globe.preload()` fetches the code ahead.** Call it on hover or once the page is idle. A piece whose code is in is drawn at once, without a frame of `loading`. A failed fetch is tried again when the piece is drawn.
-
-useDebounce
-
-`useDebounce` returns a callback that runs only after the calls stop. A search box that queries once the user stops typing is the usual case; an image editor or a costly field update uses it while the user drags or types.
-
-- callback ((...args) => unknown): Runs once, with the arguments of the last call. The callback from the latest render is the one that runs.
-
-  - required
-
-- wait (number, default 100): Milliseconds to wait after the last call.
-
-A search box that reloads a slice 300 ms after the last keystroke:
-
-**It takes no dependency list.** The callback from the latest render runs, so it sees the current `shopId`.
-
-**The wait comes second, as in `useThrottle`.** `useThrottle` takes a dependency list third; this hook takes none.
-
-useInterval
-
-`useInterval` runs a callback every `delay` ms and clears the timer on unmount. A turn is left out while the promise of the last one is pending. Use it to poll a dashboard, a game state or a build log.
-
-- callback (() => void | Promise<void>): Runs on every tick. The callback from the latest render is the one that runs.
-
-- delay (number): Milliseconds between ticks. Changing it restarts the timer.
-
-A Zone that refreshes its order list every 3 seconds:
-
-**A new callback each render is fine.** The timer keeps running and picks up the latest callback; only a new `delay` restarts it.
-
-**Ticks do not wait for each other.** An async callback that takes longer than `delay` overlaps with the next tick.
-
-**For changes as they happen, declare a `.live()` slice.** Polling only reloads on a timer; a live slice sends each change to its subscribers.
-
-useThrottle
-
-`useThrottle` returns a callback that runs at once, then drops calls until `delay` ms pass. Use it for scroll, pointer, resize and drag handlers that fire too often.
-
-- func ((...args) => unknown): Runs at once on the first call of each window.
-
-- delay (number, default 200): Milliseconds during which later calls are dropped.
-
-- deps (unknown[], default []): Extra dependencies. `func` and `delay` are already included.
-
-Compared With useDebounce
-
-When it runs
-
-- useDebounce(callback, wait = 100) — Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.
-
-- useThrottle(func, delay = 200, deps = []) — At once, then drops calls for `delay` ms.
-
-A drag pad that updates its dot at most every 100 ms:
-
-**The first call always runs.** Calls inside the window are dropped, not queued, so the last position of a fast drag may be skipped.
-
-**Need the final value? Use `useDebounce`.** It runs once with the arguments of the last call.
-
-useFetch / useFetchFn
-
-These hooks turn a promise into `{ fulfilled, value }` inside a client component. Use them for a value that exists only in the browser, or when client code needs the value itself, not just to draw it.
-
-- useFetch(promiseOrValue, { onError }): Follows the promise handed on each render; a plain value comes back at once, `fulfilled: true`.
-
-- useFetchFn(factory, deps = [], { onError }): Calls `factory` inside `useMemo`, so a new request starts only when `deps` change.
-
-Result And Option
-
-- fulfilled (boolean): `true` once the current promise resolves; a rejected or newly handed one reads `false`.
-
-- value (T | null): The current promise's resolved value, `null` until it resolves.
-
-- onError ((err: string) => void): Option. Called with `"Error: <message>"` when the promise rejects.
-
-The storage quota exists only in the browser, so this component is loaded through `lazy(…, { ssr: false })`:
-
-**To draw a promise, reach for `<Load.Stream of={promise}>` first.** It streams real markup from the server, while `useFetch` waits in an effect and ships only the fallback in the first HTML.
-
-**Do not call `fetch.*` on mount.** Load server data in the route and hand it down as a prop or an unawaited promise.
-
-**The factory runs during render, on the server too.** A client component still renders once on the server, where `navigator.storage` is missing, so a browser-only call needs the `ssr: false` boundary shown above.
-
-**It follows the promise handed on each render.** A new promise, or new `deps` on `useFetchFn`, resets the result to `fulfilled: false` until it resolves, and a result from an older promise is dropped.
-
-**Never create the promise inline in render.** `useFetch(navigator.storage.estimate())` makes a new promise on every render, and each result renders again, so the request repeats in a loop. Pass a stable promise, such as a prop or a ref, or use `useFetchFn(factory, deps)`, which recreates it only when `deps` change.
-
-useCamera
-
-`useCamera` takes a photo or picks one from the library through the native runtime's camera plugin; in a browser it picks from files. A denial returns `undefined` without opening the settings, as App Store review requires; only a camera denied before the tap gets a notice whose button opens them.
-
-- getPhoto(src = "prompt"): Takes or picks one photo as `{ dataUrl }`, an upright JPEG. `"prompt"` shows a camera-or-library sheet in the native app; cancel or a denied permission returns `undefined`.
-
-- pickImage({ limit }): Picks several images from the library, each as `{ dataUrl }`.
-
-- permissions: `{ camera }`. Read on mount in the native app, `"prompt"` until then.
-
-- checkPermission(): Asks for the camera and returns the state.
-
-Option
-
-- promptLabels ({ header?, photo?, picture?, cancel? }, default {}): Text of the native picker sheet. A missing one comes from the `base` dictionary.
-
-A button that takes a photo and previews it:
-
-**Declare the permission.** `"camera"` in `native.permissions` adds the camera plugin and its usage texts. There is no package to install.
-
-**The browser picks from files.** Outside the native app every source becomes the library, so the same call works on the web without a check of your own.
-
-**The photo is read once.** The runtime hands over a file reference, and the hook turns it into a data URL and releases it, so there is nothing to clean up.
-
-Native Plugins
-
-Native permissions, and the plugins they add.
-
-useGeoLocation
-
-`useGeoLocation` reads the current position through the native runtime's geolocation plugin, and through `navigator.geolocation` in a browser. A denied permission returns `undefined` and leaves the user where they are.
-
-- getPosition({ enableHighAccuracy }): Returns a `Position`, or `undefined` when the permission is denied.
-
-- checkPermission(): Requests permission and returns `{ location, precise }`.
-
-An app hook that finds where to center a map:
-
-**Check for `undefined`.** It means the permission was denied and the settings screen is already open.
-
-**The position is flat.** `latitude`, `longitude`, `accuracy`, `altitude`, `heading`, `speed` and `timestamp` sit on the value itself, not under `coords`.
-
-**`precise` says whether the fix is exact.** `false` means the user granted approximate location only; the web answers `null`.
-
-**Declare the permission.** `"location"` in `native.permissions` adds the geolocation plugin and its usage texts.
-
-usePushNotification
-
-Push lives in `@libs/util/webkit`, not `akanjs/webkit`. In a native shell the hook calls the runtime's push plugin (APNs on iOS, FCM on Android); in a browser it calls Firebase. Either way it hands back one `PushToken` shape.
-
-- register(): Asks for permission, then returns a `PushToken`, or `undefined` when refused or unsupported.
-
-- enable(): Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.
-
-- getToken(): Returns the token without asking. Registering shows no prompt, so check the permission first.
-
-- getPermission(), requestPermission(): Read the permission state, or show the prompt and return the answer.
-
-- isSupported(): Tells whether push can work in this runtime.
-
-- onTokenChange(listener): Hands each token a native shell rotates to the listener. Returns the unsubscribe.
-
-- initClickBridge(): Routes the browser's notification clicks. The hook runs it on mount; native taps need nothing.
-
-Registering from a button, because `register()` may show a permission prompt:
-
-**A `PushToken` is the address of one install.** It holds `token`, `platform` (`web` | `ios` | `android`), `provider` (`apns` | `fcm`) and `deviceId`, the installation id kept in the app's storage.
-
-**A tap opens the push's `url`.** In a native shell the framework routes it from boot, the launching tap included; only a path inside the app is followed.
-
-**`registerPushToken` comes with `libs/shared`.** Its notification store keeps the token on the signed-in user; `Notification.Zone.Initialize` keeps it current.
-
-Client Registration
-
-The full register flow, and where the token is stored.
-
-Web Push
-
-The Firebase settings `register()` needs in the browser.
-
-usePurchase
-
-`usePurchase` sells in-app products through the native runtime's iap plugin: StoreKit 2 on iOS, Play Billing on Android. Your server verifies every transaction before the app credits it, and a browser sells nothing.
-
-Options
-
-- platform ("ios" | "android" | "all"): The stores the app sells in. A native shell on another platform shows no products.
-
-- productInfo ({ id, type: "consumable" | "nonConsumable" | "subscription" }[]): The store product ids and what each one is. A product not listed is finished without being consumed.
-
-- url (string): The verification server's origin. It answers `POST <url>/billing/verifyBilling`.
-
-- onPay ((transaction, verified) => void | Promise<void>): Credits a consumable or non-consumable. `verified` is the server's JSON answer.
-
-- onSubscribe ((transaction, verified) => void | Promise<void>): The same, for a subscription.
-
-- products: The store's `IapProduct`s for `productInfo`: title, `displayPrice`, price, currency and offers.
-
-- isLoading: `true` until the products and the unfinished transactions are loaded.
-
-- purchaseProduct(product, offerToken?): Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.
-
-- restorePurchases(): Returns what the person owns now, finishing an Android purchase still unacknowledged on the way.
-
-A buy button that credits coins once the server has accepted the purchase:
-
-**Add the plugin to the native app.** The iap plugin is not a permission: name it with `native: { plugins: ["iap"] }` in `akan.config.ts`.
-
-**The server gets one body: `{ data }`.** `data` is `{ platform, packageName, productId, receipt, transactionId }`. On iOS `receipt` is the transaction's signed JWS (no app receipt, no account id), on Android the purchase token with its package name. Any 2xx accepts it, and its JSON reaches `onPay` or `onSubscribe` as `verified`.
-
-**Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
-
-**Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
-
-LoginForm
-
-`LoginForm` is what the shared store's `login` action takes. It says which account to load after sign-in, and where to send the user on success or failure.
-
-- auth ("user" | "admin" | "public"): `"admin"` loads the admin account. Any other value loads the user with `getSelf`.
-
-- redirect (string): Where `router.push` goes after the account loads.
-
-- unauthorize (string): Where to go when loading the account fails.
-
-- jwt (string | null): A token saved with `setAuth` before anything loads, for example right after sign-in.
-
-A button that loads the signed-in user, then lands on the home page or goes back to sign-in:
-
-**Pass `jwt` right after a sign-in call.** The admin store does this: it signs in, then calls `login` with `{ auth: "admin", jwt, redirect }`.
-
-**`"public"` loads the same way as `"user"` today.** Only `"admin"` takes a different path.
-
-## Code Examples
-
-### apps/myapp/ui/Globe/index_.tsx
+**apps/myapp/ui/Globe/index_.tsx**
 
 ```tsx
 "use client";
@@ -357,7 +127,27 @@ export const Globe = lazy(() => import("./Globe"), {
 });
 ```
 
-### apps/myapp/lib/product/Product.Util.tsx
+**Keep the file pair.** `"use client"` and `lazy()` go in `index_.tsx`; the `index.tsx` beside it stays safe to import on the server. Merging the two breaks server rendering.
+
+**The loaded file exports the component as default.** A loader may also return the component itself, such as a package's default export.
+
+**Use `suspense: true` only for what opens later.** A modal body, a dropdown or an editor. On a page body it moves markup out of the shell that SEO snapshots and prerendering read.
+
+**`Globe.preload()` fetches the code ahead.** Call it on hover or once the page is idle. A piece whose code is in is drawn at once, without a frame of `loading`. A failed fetch is tried again when the piece is drawn.
+
+### useDebounce
+
+`useDebounce` returns a callback that runs only after the calls stop. A search box that queries once the user stops typing is the usual case; an image editor or a costly field update uses it while the user drags or types.
+
+- callback ((...args) => unknown): Runs once, with the arguments of the last call. The callback from the latest render is the one that runs.
+
+  - required
+
+- wait (number, default 100): Milliseconds to wait after the last call.
+
+A search box that reloads a slice 300 ms after the last keystroke:
+
+**apps/myapp/lib/product/Product.Util.tsx**
 
 ```tsx
 "use client";
@@ -388,7 +178,23 @@ export const Search = ({ className, shopId }: SearchProps) => {
 };
 ```
 
-### apps/myapp/lib/order/Order.Zone.tsx
+**It takes no dependency list.** The callback from the latest render runs, so it sees the current `shopId`.
+
+**The wait comes second, as in `useThrottle`.** `useThrottle` takes a dependency list third; this hook takes none.
+
+### useInterval
+
+`useInterval` runs a callback every `delay` ms and clears the timer on unmount. A turn is left out while the promise of the last one is pending. Use it to poll a dashboard, a game state or a build log.
+
+- callback (() => void | Promise<void>): Runs on every tick. The callback from the latest render is the one that runs.
+
+  - required
+
+- delay (number): Milliseconds between ticks. Changing it restarts the timer.
+
+A Zone that refreshes its order list every 3 seconds:
+
+**apps/myapp/lib/order/Order.Zone.tsx**
 
 ```tsx
 "use client";
@@ -415,7 +221,37 @@ export const Board = ({ className, init }: BoardProps) => {
 };
 ```
 
-### apps/myapp/ui/DragPad.tsx
+**A new callback each render is fine.** The timer keeps running and picks up the latest callback; only a new `delay` restarts it.
+
+**Ticks do not wait for each other.** An async callback that takes longer than `delay` overlaps with the next tick.
+
+**For changes as they happen, declare a `.live()` slice.** Polling only reloads on a timer; a live slice sends each change to its subscribers.
+
+### useThrottle
+
+`useThrottle` returns a callback that runs at once, then drops calls until `delay` ms pass. Use it for scroll, pointer, resize and drag handlers that fire too often.
+
+- func ((...args) => unknown): Runs at once on the first call of each window.
+
+  - required
+
+- delay (number, default 200): Milliseconds during which later calls are dropped.
+
+- deps (unknown[], default []): Extra dependencies. `func` and `delay` are already included.
+
+Compared With useDebounce
+
+Call
+
+When it runs
+
+- useDebounce(callback, wait = 100) — Once, after the calls stop for `wait` ms, or at unmount if a call is still waiting.
+
+- useThrottle(func, delay = 200, deps = []) — At once, then drops calls for `delay` ms.
+
+A drag pad that updates its dot at most every 100 ms:
+
+**apps/myapp/ui/DragPad.tsx**
 
 ```tsx
 "use client";
@@ -445,7 +281,29 @@ export const DragPad = ({ className }: DragPadProps) => {
 };
 ```
 
-### apps/myapp/ui/StorageUsage/StorageUsage.tsx
+**The first call always runs.** Calls inside the window are dropped, not queued, so the last position of a fast drag may be skipped.
+
+**Need the final value? Use `useDebounce`.** It runs once with the arguments of the last call.
+
+### useFetch / useFetchFn
+
+These hooks turn a promise into `{ fulfilled, value }` inside a client component. Use them for a value that exists only in the browser, or when client code needs the value itself, not just to draw it.
+
+- useFetch(promiseOrValue, { onError }): Follows the promise handed on each render; a plain value comes back at once, `fulfilled: true`.
+
+- useFetchFn(factory, deps = [], { onError }): Calls `factory` inside `useMemo`, so a new request starts only when `deps` change.
+
+Result And Option
+
+- fulfilled (boolean): `true` once the current promise resolves; a rejected or newly handed one reads `false`.
+
+- value (T | null): The current promise's resolved value, `null` until it resolves.
+
+- onError ((err: string) => void): Option. Called with `"Error: <message>"` when the promise rejects.
+
+The storage quota exists only in the browser, so this component is loaded through `lazy(…, { ssr: false })`:
+
+**apps/myapp/ui/StorageUsage/StorageUsage.tsx**
 
 ```tsx
 "use client";
@@ -467,7 +325,37 @@ const StorageUsage = ({ className }: StorageUsageProps) => {
 export default StorageUsage;
 ```
 
-### apps/myapp/ui/TakePhoto.tsx
+**To draw a promise, reach for `<Load.Stream of={promise}>` first.** It streams real markup from the server, while `useFetch` waits in an effect and ships only the fallback in the first HTML.
+
+**Do not call `fetch.*` on mount.** Load server data in the route and hand it down as a prop or an unawaited promise.
+
+**The factory runs during render, on the server too.** A client component still renders once on the server, where `navigator.storage` is missing, so a browser-only call needs the `ssr: false` boundary shown above.
+
+**It follows the promise handed on each render.** A new promise, or new `deps` on `useFetchFn`, resets the result to `fulfilled: false` until it resolves, and a result from an older promise is dropped.
+
+**Never create the promise inline in render.** `useFetch(navigator.storage.estimate())` makes a new promise on every render, and each result renders again, so the request repeats in a loop. Pass a stable promise, such as a prop or a ref, or use `useFetchFn(factory, deps)`, which recreates it only when `deps` change.
+
+### useCamera
+
+`useCamera` takes a photo or picks one from the library through the native runtime's camera plugin; in a browser it picks from files. A denial returns `undefined` without opening the settings, as App Store review requires; only a camera denied before the tap gets a notice whose button opens them.
+
+Returns
+
+- getPhoto(src = "prompt"): Takes or picks one photo as `{ dataUrl }`, an upright JPEG. `"prompt"` shows a camera-or-library sheet in the native app; cancel or a denied permission returns `undefined`.
+
+- pickImage({ limit }): Picks several images from the library, each as `{ dataUrl }`.
+
+- permissions: `{ camera }`. Read on mount in the native app, `"prompt"` until then.
+
+- checkPermission(): Asks for the camera and returns the state.
+
+Option
+
+- promptLabels ({ header?, photo?, picture?, cancel? }, default {}): Text of the native picker sheet. A missing one comes from the `base` dictionary.
+
+A button that takes a photo and previews it:
+
+**apps/myapp/ui/TakePhoto.tsx**
 
 ```tsx
 "use client";
@@ -502,7 +390,27 @@ export const TakePhoto = ({ className }: TakePhotoProps) => {
 };
 ```
 
-### apps/myapp/webkit/useMapCenter.tsx
+**Declare the permission.** `"camera"` in `native.permissions` adds the camera plugin and its usage texts. There is no package to install.
+
+**The browser picks from files.** Outside the native app every source becomes the library, so the same call works on the web without a check of your own.
+
+**The photo is read once.** The runtime hands over a file reference, and the hook turns it into a data URL and releases it, so there is nothing to clean up.
+
+Native Plugins
+
+Native permissions, and the plugins they add.
+
+### useGeoLocation
+
+`useGeoLocation` reads the current position through the native runtime's geolocation plugin, and through `navigator.geolocation` in a browser. A denied permission returns `undefined` and leaves the user where they are.
+
+- getPosition({ enableHighAccuracy }): Returns a `Position`, or `undefined` when the permission is denied.
+
+- checkPermission(): Requests permission and returns `{ location, precise }`.
+
+An app hook that finds where to center a map:
+
+**apps/myapp/webkit/useMapCenter.tsx**
 
 ```tsx
 "use client";
@@ -519,7 +427,35 @@ export const useMapCenter = () => {
 };
 ```
 
-### apps/myapp/ui/EnablePush.tsx
+**Check for `undefined`.** It means the permission was denied and the settings screen is already open.
+
+**The position is flat.** `latitude`, `longitude`, `accuracy`, `altitude`, `heading`, `speed` and `timestamp` sit on the value itself, not under `coords`.
+
+**`precise` says whether the fix is exact.** `false` means the user granted approximate location only; the web answers `null`.
+
+**Declare the permission.** `"location"` in `native.permissions` adds the geolocation plugin and its usage texts.
+
+### usePushNotification
+
+Push lives in `@libs/util/webkit`, not `akanjs/webkit`. In a native shell the hook calls the runtime's push plugin (APNs on iOS, FCM on Android); in a browser it calls Firebase. Either way it hands back one `PushToken` shape.
+
+- register(): Asks for permission, then returns a `PushToken`, or `undefined` when refused or unsupported.
+
+- enable(): Does the same and says why it failed: `{ pushToken }`, or `{ failure }` such as `denied` or `needsHomeScreen`.
+
+- getToken(): Returns the token without asking. Registering shows no prompt, so check the permission first.
+
+- getPermission(), requestPermission(): Read the permission state, or show the prompt and return the answer.
+
+- isSupported(): Tells whether push can work in this runtime.
+
+- onTokenChange(listener): Hands each token a native shell rotates to the listener. Returns the unsubscribe.
+
+- initClickBridge(): Routes the browser's notification clicks. The hook runs it on mount; native taps need nothing.
+
+Registering from a button, because `register()` may show a permission prompt:
+
+**apps/myapp/ui/EnablePush.tsx**
 
 ```tsx
 "use client";
@@ -550,7 +486,49 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
 };
 ```
 
-### apps/myapp/ui/BuyCoins.tsx
+**A `PushToken` is the address of one install.** It holds `token`, `platform` (`web` | `ios` | `android`), `provider` (`apns` | `fcm`) and `deviceId`, the installation id kept in the app's storage.
+
+**A tap opens the push's `url`.** In a native shell the framework routes it from boot, the launching tap included; only a path inside the app is followed.
+
+**`registerPushToken` comes with `libs/shared`.** Its notification store keeps the token on the signed-in user; `Notification.Zone.Initialize` keeps it current.
+
+Client Registration
+
+The full register flow, and where the token is stored.
+
+Web Push
+
+The Firebase settings `register()` needs in the browser.
+
+### usePurchase
+
+`usePurchase` sells in-app products through the native runtime's iap plugin: StoreKit 2 on iOS, Play Billing on Android. Your server verifies every transaction before the app credits it, and a browser sells nothing.
+
+Options
+
+- platform ("ios" | "android" | "all"): The stores the app sells in. A native shell on another platform shows no products.
+
+  - required
+
+- productInfo ({ id, type: "consumable" | "nonConsumable" | "subscription" }[]): The store product ids and what each one is. A product not listed is finished without being consumed.
+
+- url (string): The verification server's origin. It answers `POST <url>/billing/verifyBilling`.
+
+- onPay ((transaction, verified) => void | Promise<void>): Credits a consumable or non-consumable. `verified` is the server's JSON answer.
+
+- onSubscribe ((transaction, verified) => void | Promise<void>): The same, for a subscription.
+
+- products: The store's `IapProduct`s for `productInfo`: title, `displayPrice`, price, currency and offers.
+
+- isLoading: `true` until the products and the unfinished transactions are loaded.
+
+- purchaseProduct(product, offerToken?): Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.
+
+- restorePurchases(): Returns what the person owns now, finishing an Android purchase still unacknowledged on the way.
+
+A buy button that credits coins once the server has accepted the purchase:
+
+**apps/myapp/ui/BuyCoins.tsx**
 
 ```tsx
 "use client";
@@ -585,7 +563,31 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
 };
 ```
 
-### apps/myapp/ui/Continue.tsx
+**Add the plugin to the native app.** The iap plugin is not a permission: name it with `native: { plugins: ["iap"] }` in `akan.config.ts`.
+
+**The server gets one body: `{ data }`.** `data` is `{ platform, packageName, productId, receipt, transactionId }`. On iOS `receipt` is the transaction's signed JWS (no app receipt, no account id), on Android the purchase token with its package name. Any 2xx accepts it, and its JSON reaches `onPay` or `onSubscribe` as `verified`.
+
+**Finished only once it is credited.** A transaction is finished after the server accepted it and your callback resolved. A refusal or a throw leaves it unfinished, and the store hands it over again: iOS at the next launch, while Google refunds an unacknowledged purchase after three days.
+
+**Leftovers settle at mount.** The hook loads the unfinished transactions and listens for later ones (Ask to Buy, a pending payment), and one transaction is credited once even when it arrives twice.
+
+### LoginForm
+
+`LoginForm` is what the shared store's `login` action takes. It says which account to load after sign-in, and where to send the user on success or failure.
+
+- auth ("user" | "admin" | "public"): `"admin"` loads the admin account. Any other value loads the user with `getSelf`.
+
+  - required
+
+- redirect (string): Where `router.push` goes after the account loads.
+
+- unauthorize (string): Where to go when loading the account fails.
+
+- jwt (string | null): A token saved with `setAuth` before anything loads, for example right after sign-in.
+
+A button that loads the signed-in user, then lands on the home page or goes back to sign-in:
+
+**apps/myapp/ui/Continue.tsx**
 
 ```tsx
 "use client";
@@ -615,6 +617,10 @@ export const Continue = ({ className }: ContinueProps) => {
   );
 };
 ```
+
+**Pass `jwt` right after a sign-in call.** The admin store does this: it signs in, then calls `login` with `{ auth: "admin", jwt, redirect }`.
+
+**`"public"` loads the same way as `"user"` today.** Only `"admin"` takes a different path.
 
 ## Agent Notes
 

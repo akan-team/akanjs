@@ -13,7 +13,7 @@
 
 ## Content
 
-Code CLI
+### Code CLI
 
 `akan code` runs an AI coding agent in your terminal that already knows this workspace. Ask it to add a field and run the validation loop, with no editor, no MCP client setup, and no explaining the module conventions first.
 
@@ -101,7 +101,20 @@ Runs the Akan coding agent. Pass a prompt for one run, or leave it off to open t
 
 - denied paths: Every profile refuses `.env`, `.env.*`, `secrets/`, `*.pem` and `*.key`, whatever its allowlist.
 
-Profiles
+**code**
+
+```bash
+akan code
+akan code "add a comment module to koyo"
+akan code --app koyo
+akan code "review the order flow" --profile review
+akan code "add a topping field" --model deepseek/deepseek-flash --thinking true
+akan code --resume <session-id>
+akan code "summarize the diff" --json true
+akan code --rpc true
+```
+
+### Profiles
 
 A profile bundles what the agent may do into one value, picked with `--profile`. It decides which tools exist, whether writes wait for approval, where sessions are kept, and how much of the project sits in the window.
 
@@ -154,21 +167,6 @@ Related Pages
 - Agent CLI — `akan agent install`, which writes the rule files an editor's agent reads.
 
 - akan mcp — The MCP server that hands this workspace's tools to an editor's agent.
-
-## Code Examples
-
-### code
-
-```bash
-akan code
-akan code "add a comment module to koyo"
-akan code --app koyo
-akan code "review the order flow" --profile review
-akan code "add a topping field" --model deepseek/deepseek-flash --thinking true
-akan code --resume <session-id>
-akan code "summarize the diff" --json true
-akan code --rpc true
-```
 
 ## Agent Notes
 

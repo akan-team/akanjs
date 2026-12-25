@@ -17,9 +17,7 @@
 
 ## Content
 
-Assets (public/ private/)
-
-Asset Folders
+### Asset Folders
 
 Apps and libraries keep file assets in two folders at their root, beside `lib/` and `ui/`. Which one a file goes in depends on one question: may the browser download it?
 
@@ -31,7 +29,7 @@ Apps and libraries keep file assets in two folders at their root, beside `lib/` 
 
 **Libraries have the same pair.** Every app that depends on the library can use them, as the Library Assets section shows.
 
-Public Assets
+### Public Assets
 
 The server serves every file under `public/` as a static file. Its URL is the file path with `apps/myapp/public` dropped:
 
@@ -51,15 +49,74 @@ File
 
 Link to a PDF with a plain `<a>`:
 
+**apps/myapp/ui/ProductGuideLink.tsx**
+
+```ts
+import { usePage } from "@apps/myapp/client";
+
+interface ProductGuideLinkProps {
+  className?: string;
+}
+export const ProductGuideLink = ({ className }: ProductGuideLinkProps) => {
+  const { l } = usePage();
+  return (
+    <a
+      className={className}
+      href="/docs/product-guide.pdf"
+      target="_blank"
+      rel="noreferrer"
+    >
+      {l.trans({ en: "Open product guide", ko: "제품 가이드 열기" })}
+    </a>
+  );
+};
+```
+
 Load a JSON file in the browser from its URL:
+
+**apps/myapp/webkit/useSampleProducts.tsx**
+
+```ts
+export const useSampleProducts = () => {
+  const load = async () => {
+    const res = await window.fetch("/data/sample-products.json");
+    return await res.json();
+  };
+  return { load };
+};
+```
 
 **Call `window.fetch`.** The `fetch` you import from `@apps/myapp/client` is Akan's API client, not the browser's.
 
 **Browser only.** A relative URL has no origin on the server, which is why the code lives in `webkit/`. Server code reads files from disk, as Private Assets shows.
 
-Optimized Images
+### Optimized Images
 
 Draw UI images from `public/` with `Image` from `akanjs/ui` instead of a bare `<img>`. Like Next.js image optimization, the server sends a smaller, lighter version of the file:
+
+**apps/myapp/ui/HeroImage.tsx**
+
+```ts
+import { usePage } from "@apps/myapp/client";
+import { Image } from "akanjs/ui";
+
+interface HeroImageProps {
+  className?: string;
+}
+export const HeroImage = ({ className }: HeroImageProps) => {
+  const { l } = usePage();
+  return (
+    <Image
+      className={className}
+      src="/images/hero.png"
+      alt={l.trans({ en: "Product hero", ko: "제품 대표 이미지" })}
+      width={1200}
+      height={640}
+      priority
+    />
+  );
+};
+```
 
 **Resized and cached.** Each image is served at the width it is drawn, as WebP when the browser accepts it. SVG files are sent unchanged.
 
@@ -77,9 +134,11 @@ images in akan.config.ts
 
 Widths, formats, qualities and the remote hosts the optimizer may fetch.
 
-Private Assets
+### Private Assets
 
 Files under `private/` are never served, so no URL reaches them. Server code reads them from disk for data, inference or startup. They are not secret from whoever holds the server's files, though: a desktop app that carries the server (`native.desktop.server`) holds them in plain text, so keep secret keys and license files out of such an app.
+
+File
 
 Used for
 
@@ -93,6 +152,17 @@ Read from the app folder
 
 Build the path from `AKAN_APP_DIR`, the app's own folder, with one small helper in `srvkit/`:
 
+**apps/myapp/srvkit/privateFile.ts**
+
+```ts
+import path from "node:path";
+
+export const privateFile = (relativePath: string) => {
+  const appDir = process.env.AKAN_APP_DIR ?? path.dirname(Bun.main);
+  return Bun.file(path.join(appDir, "private", relativePath));
+};
+```
+
 **`AKAN_APP_DIR` is the app folder everywhere.** It is `apps/myapp` under `akan start` and `dist/apps/myapp` in a build, and the server sets it before any app module loads, a desktop app's included. A script run outside the server has none, which is why the helper falls back to the folder of `Bun.main`.
 
 **It lives in `srvkit/`.** Code that touches `Bun` or `process.env` belongs there, never in a page or a client file.
@@ -103,13 +173,42 @@ Load data and models
 
 Read a JSON file with the helper:
 
+**apps/myapp/srvkit/seedProducts.ts**
+
+```ts
+import { privateFile } from "./privateFile";
+
+export const loadInitialProducts = async () => {
+  return await privateFile("seed/products.json").json();
+};
+```
+
 A model file is loaded once, when the server starts, inside an `adapt()` class:
+
+**apps/myapp/srvkit/yoloDetector.ts**
+
+```ts
+import { adapt } from "akanjs/service";
+import { privateFile } from "./privateFile";
+
+export class YoloDetector extends adapt("yoloDetector" as const, () => ({})) {
+  #model: YoloModel | null = null;
+
+  override async onInit() {
+    this.#model = await loadYoloModel(privateFile("model/yolo.onnx"));
+  }
+
+  async detect(image: ArrayBuffer) {
+    return this.#model?.detect(image) ?? [];
+  }
+}
+```
 
 **`onInit` runs once per process.** The weights are read at boot, not on every request.
 
 **Inject it with `plug(YoloDetector)`.** `loadYoloModel` and `YoloModel` stand for your ONNX runtime's loader.
 
-Library Assets
+### Library Assets
 
 A library keeps assets in its own `public/` and `private/`. Every app that depends on it gets both under `libs/<lib>/`, public ones as URLs and private ones for server code only:
 
@@ -137,9 +236,43 @@ Path
 
 Draw a library image by its `/libs/…` URL:
 
+**apps/myapp/ui/SharedLogo.tsx**
+
+```ts
+import { usePage } from "@apps/myapp/client";
+import { Image } from "akanjs/ui";
+
+interface SharedLogoProps {
+  className?: string;
+}
+export const SharedLogo = ({ className }: SharedLogoProps) => {
+  const { l } = usePage();
+  return (
+    <Image
+      className={className}
+      src="/libs/shared/banner/logo.png"
+      alt={l.trans({ en: "Shared logo", ko: "공용 로고" })}
+      width={240}
+      height={80}
+    />
+  );
+};
+```
+
 Read a library's private file through `private/libs/<lib>`:
 
-Which Folder?
+**apps/myapp/srvkit/defaultRules.ts**
+
+```ts
+import { privateFile } from "./privateFile";
+
+export const loadDefaultRules = async () => {
+  const file = privateFile("libs/shared/recommendation/default-rules.json");
+  return await file.json();
+};
+```
+
+### Which Folder?
 
 Ask whether anyone on the internet may download the file. Yes means `public/`, no means `private/`.
 
@@ -190,141 +323,6 @@ In the build
 - Fonts in `public/` — Unreferenced fonts are dropped by `assets.pruneFonts`; list any to keep in `assets.keepFonts`.
 
 - Phone and desktop apps — They carry `public/` without the files and folders `assets.webOnly` names.
-
-## Code Examples
-
-### apps/myapp/ui/ProductGuideLink.tsx
-
-```ts
-import { usePage } from "@apps/myapp/client";
-
-interface ProductGuideLinkProps {
-  className?: string;
-}
-export const ProductGuideLink = ({ className }: ProductGuideLinkProps) => {
-  const { l } = usePage();
-  return (
-    <a
-      className={className}
-      href="/docs/product-guide.pdf"
-      target="_blank"
-      rel="noreferrer"
-    >
-      {l.trans({ en: "Open product guide", ko: "제품 가이드 열기" })}
-    </a>
-  );
-};
-```
-
-### apps/myapp/webkit/useSampleProducts.tsx
-
-```ts
-export const useSampleProducts = () => {
-  const load = async () => {
-    const res = await window.fetch("/data/sample-products.json");
-    return await res.json();
-  };
-  return { load };
-};
-```
-
-### apps/myapp/ui/HeroImage.tsx
-
-```ts
-import { usePage } from "@apps/myapp/client";
-import { Image } from "akanjs/ui";
-
-interface HeroImageProps {
-  className?: string;
-}
-export const HeroImage = ({ className }: HeroImageProps) => {
-  const { l } = usePage();
-  return (
-    <Image
-      className={className}
-      src="/images/hero.png"
-      alt={l.trans({ en: "Product hero", ko: "제품 대표 이미지" })}
-      width={1200}
-      height={640}
-      priority
-    />
-  );
-};
-```
-
-### apps/myapp/srvkit/privateFile.ts
-
-```ts
-import path from "node:path";
-
-export const privateFile = (relativePath: string) => {
-  const appDir = process.env.AKAN_APP_DIR ?? path.dirname(Bun.main);
-  return Bun.file(path.join(appDir, "private", relativePath));
-};
-```
-
-### apps/myapp/srvkit/seedProducts.ts
-
-```ts
-import { privateFile } from "./privateFile";
-
-export const loadInitialProducts = async () => {
-  return await privateFile("seed/products.json").json();
-};
-```
-
-### apps/myapp/srvkit/yoloDetector.ts
-
-```ts
-import { adapt } from "akanjs/service";
-import { privateFile } from "./privateFile";
-
-export class YoloDetector extends adapt("yoloDetector" as const, () => ({})) {
-  #model: YoloModel | null = null;
-
-  override async onInit() {
-    this.#model = await loadYoloModel(privateFile("model/yolo.onnx"));
-  }
-
-  async detect(image: ArrayBuffer) {
-    return this.#model?.detect(image) ?? [];
-  }
-}
-```
-
-### apps/myapp/ui/SharedLogo.tsx
-
-```ts
-import { usePage } from "@apps/myapp/client";
-import { Image } from "akanjs/ui";
-
-interface SharedLogoProps {
-  className?: string;
-}
-export const SharedLogo = ({ className }: SharedLogoProps) => {
-  const { l } = usePage();
-  return (
-    <Image
-      className={className}
-      src="/libs/shared/banner/logo.png"
-      alt={l.trans({ en: "Shared logo", ko: "공용 로고" })}
-      width={240}
-      height={80}
-    />
-  );
-};
-```
-
-### apps/myapp/srvkit/defaultRules.ts
-
-```ts
-import { privateFile } from "./privateFile";
-
-export const loadDefaultRules = async () => {
-  const file = privateFile("libs/shared/recommendation/default-rules.json");
-  return await file.json();
-};
-```
 
 ## Agent Notes
 

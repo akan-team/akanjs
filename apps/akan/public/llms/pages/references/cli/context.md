@@ -14,93 +14,7 @@
 
 ## Content
 
-Context
-
-`akan context [--format <format>] [--app <app>] [--module <module>]`
-
-Prints the workspace structure in a form an agent can read. Use it when an external coding agent, CI job or IDE extension needs a summary of the workspace.
-
-- --format (String, default markdown, markdown | json): Output format: `json` for tools, `markdown` for people or a chat prompt.
-
-- --app (String, nullable): Lists only this app, with its routes: path, file, search keys, guard. Every library and package still appears.
-
-- --module (String, nullable): Lists only modules of this name and puts each `*.abstract.md` body before its file list.
-
-- What it prints: Apps, libraries and packages, each module's files, generated-file patterns, validation commands.
-
-- Abstract scope: Without `--module`, an abstract shows only its path and headings; `--module` adds the body.
-
-- Privacy: It never prints `.env` values or secrets.
-
-`akan doctor [--format <format>] [--strict <boolean>] [--ios <boolean>]`
-
-Reports where the workspace drifts from Akan conventions, such as stray files or missing module abstracts. Run it before and after an agent's change; `--format json` gives a machine-readable result.
-
-- --format (String, default text, text | json): Output format. Use `json` for agent validation loops and CI.
-
-- --strict (Boolean, default false): Turns recommended conventions into errors; today that is a missing module abstract.
-
-- --ios (Boolean, default false): Checks only the native config instead, for a placeholder bundle id Apple has likely claimed.
-
-- Status: `failed` when any diagnostic is an error, `passed` otherwise. A `failed` run exits with code 1, so a script or CI step fails on it; warnings never change the exit code.
-
-- Also printed: Generated-file freshness, a repair command per problem, and the validation commands.
-
-- Boolean options: `--strict` alone means `--strict true`.
-
-`akan mcp [--mode <readonly|plan|apply>]`
-
-Starts the Akan MCP server over stdio. An MCP-aware coding agent asks it for workspace and module context, guidelines, command explanations and diagnostics. `--mode` decides how far the agent may go, and the default is the narrowest.
-
-- --mode (String, default readonly, readonly | plan | apply): `readonly` only reads; `plan` may also write a plan file; `apply` may also edit source.
-
-- plan mode: Adds `list_workflows`, `explain_workflow` and `plan_workflow`, which write only a plan file.
-
-- apply mode: Adds `apply_workflow`, `run_validation` and the repair tools, so it edits source.
-
-- Workflow policy: `AGENTS.md` tells agents to prefer an Akan workflow to a hand edit, through these tools or the CLI.
-
-- Module context: `get_module_context` returns the module abstract first, then the module's file list.
-
-- Where to run: Start it from the workspace root; the server reads the workspace from its current folder.
-
-`akan mcp-install [target] [--force <boolean>] [--mode <readonly|plan|apply>]`
-
-Registers the Akan MCP server in the project config of Cursor, Claude Code and Codex. Other servers in those files are kept; only the `akan` entry is written.
-
-- target (String, default all, cursor | claude | codex | all): Which tool to register. Leave it off to register all three.
-
-- --force (Boolean, default false): Replaces an `akan` entry that differs. Without it the command stops with an error.
-
-- --mode (String, default apply, readonly | plan | apply): The mode the editor starts `akan mcp` in. The default here is `apply`, not `readonly`.
-
-- Cursor: Writes `.cursor/mcp.json`. The entry moves into the opened workspace folder first.
-
-- Claude Code: Writes `.mcp.json`. The entry moves into `$CLAUDE_PROJECT_DIR` first.
-
-- Codex: Writes `.codex/config.toml`. Start Codex from the workspace root, since the entry does not move.
-
-- New workspaces: `akan create-workspace` runs this for all three with `--force`, so it starts in `apply` mode.
-
-`akan mcp-call <tool> [--mode <readonly|plan|apply>] [--args <json>] [--format json]`
-
-Calls one Akan MCP tool from the terminal and prints its JSON result. It runs the same code as the server without the stdio protocol, so it shows exactly what an agent would get.
-
-- tool (String, required): The tool name, such as `list_apps` or `plan_workflow`.
-
-- --mode (String, default readonly, readonly | plan | apply): The mode to call in. A tool that the mode does not carry fails.
-
-- --args (String, nullable): The tool's arguments as one JSON object. Wrap it in single quotes in the shell.
-
-- --format (String, default json, json): Output format. `json` is the only one.
-
-- Real calls: Nothing is simulated: `plan_workflow` writes a plan file and `apply_workflow` edits source.
-
-error
-
-warning
-
-Context CLI
+### Context CLI
 
 These commands hand the workspace to coding agents, CI jobs and IDE tools. Run each one from the workspace root.
 
@@ -148,7 +62,57 @@ Run
 
 - See exactly what one MCP tool returns. — akan mcp-call list_apps
 
-What doctor Checks
+`akan context [--format <format>] [--app <app>] [--module <module>]`
+
+Prints the workspace structure in a form an agent can read. Use it when an external coding agent, CI job or IDE extension needs a summary of the workspace.
+
+- --format (String, default markdown, markdown | json): Output format: `json` for tools, `markdown` for people or a chat prompt.
+
+- --app (String, nullable): Lists only this app, with its routes: path, file, search keys, guard. Every library and package still appears.
+
+- --module (String, nullable): Lists only modules of this name and puts each `*.abstract.md` body before its file list.
+
+- What it prints: Apps, libraries and packages, each module's files, generated-file patterns, validation commands.
+
+- Abstract scope: Without `--module`, an abstract shows only its path and headings; `--module` adds the body.
+
+- Privacy: It never prints `.env` values or secrets.
+
+**context**
+
+```bash
+akan context
+akan context --format json
+akan context --app akan
+akan context --module user
+```
+
+`akan doctor [--format <format>] [--strict <boolean>] [--ios <boolean>]`
+
+Reports where the workspace drifts from Akan conventions, such as stray files or missing module abstracts. Run it before and after an agent's change; `--format json` gives a machine-readable result.
+
+- --format (String, default text, text | json): Output format. Use `json` for agent validation loops and CI.
+
+- --strict (Boolean, default false): Turns recommended conventions into errors; today that is a missing module abstract.
+
+- --ios (Boolean, default false): Checks only the native config instead, for a placeholder bundle id Apple has likely claimed.
+
+- Status: `failed` when any diagnostic is an error, `passed` otherwise. A `failed` run exits with code 1, so a script or CI step fails on it; warnings never change the exit code.
+
+- Also printed: Generated-file freshness, a repair command per problem, and the validation commands.
+
+- Boolean options: `--strict` alone means `--strict true`.
+
+**doctor**
+
+```bash
+akan doctor
+akan doctor --format json
+akan doctor --format json --strict true
+akan doctor --ios
+```
+
+### What doctor Checks
 
 Each diagnostic carries a code, a level and the file it points at. Most also carry the command that fixes it, such as `akan repair module-shape`.
 
@@ -184,7 +148,79 @@ Meaning
 
 **Warnings never fail the process.** doctor exits with code 1 only when the status is `failed`; run it with `--strict` so a CI gate also fails on recommended conventions.
 
-MCP Tools And Resources
+`akan mcp [--mode <readonly|plan|apply>]`
+
+Starts the Akan MCP server over stdio. An MCP-aware coding agent asks it for workspace and module context, guidelines, command explanations and diagnostics. `--mode` decides how far the agent may go, and the default is the narrowest.
+
+- --mode (String, default readonly, readonly | plan | apply): `readonly` only reads; `plan` may also write a plan file; `apply` may also edit source.
+
+- plan mode: Adds `list_workflows`, `explain_workflow` and `plan_workflow`, which write only a plan file.
+
+- apply mode: Adds `apply_workflow`, `run_validation` and the repair tools, so it edits source.
+
+- Workflow policy: `AGENTS.md` tells agents to prefer an Akan workflow to a hand edit, through these tools or the CLI.
+
+- Module context: `get_module_context` returns the module abstract first, then the module's file list.
+
+- Where to run: Start it from the workspace root; the server reads the workspace from its current folder.
+
+**mcp**
+
+```bash
+akan mcp
+akan mcp --mode plan
+akan mcp --mode apply
+```
+
+`akan mcp-install [target] [--force <boolean>] [--mode <readonly|plan|apply>]`
+
+Registers the Akan MCP server in the project config of Cursor, Claude Code and Codex. Other servers in those files are kept; only the `akan` entry is written.
+
+- target (String, default all, cursor | claude | codex | all): Which tool to register. Leave it off to register all three.
+
+- --force (Boolean, default false): Replaces an `akan` entry that differs. Without it the command stops with an error.
+
+- --mode (String, default apply, readonly | plan | apply): The mode the editor starts `akan mcp` in. The default here is `apply`, not `readonly`.
+
+- Cursor: Writes `.cursor/mcp.json`. The entry moves into the opened workspace folder first.
+
+- Claude Code: Writes `.mcp.json`. The entry moves into `$CLAUDE_PROJECT_DIR` first.
+
+- Codex: Writes `.codex/config.toml`. Start Codex from the workspace root, since the entry does not move.
+
+- New workspaces: `akan create-workspace` runs this for all three with `--force`, so it starts in `apply` mode.
+
+**mcp-install**
+
+```bash
+akan mcp-install
+akan mcp-install claude
+akan mcp-install cursor --mode plan --force
+```
+
+`akan mcp-call <tool> [--mode <readonly|plan|apply>] [--args <json>] [--format json]`
+
+Calls one Akan MCP tool from the terminal and prints its JSON result. It runs the same code as the server without the stdio protocol, so it shows exactly what an agent would get.
+
+- tool (String, required): The tool name, such as `list_apps` or `plan_workflow`.
+
+- --mode (String, default readonly, readonly | plan | apply): The mode to call in. A tool that the mode does not carry fails.
+
+- --args (String, nullable): The tool's arguments as one JSON object. Wrap it in single quotes in the shell.
+
+- --format (String, default json, json): Output format. `json` is the only one.
+
+- Real calls: Nothing is simulated: `plan_workflow` writes a plan file and `apply_workflow` edits source.
+
+**mcp-call**
+
+```bash
+akan mcp-call list_apps
+akan mcp-call get_module_context --args '{"module":"user"}'
+akan mcp-call plan_workflow --mode plan --args '{"workflow":"add-field","inputs":{"app":"demo"}}'
+```
+
+### MCP Tools And Resources
 
 The tools `akan mcp` offers grow with `--mode`. A wider mode keeps every tool of the narrower one.
 
@@ -261,50 +297,6 @@ Related Pages
 - model.abstract.md — What goes in a module abstract, the file `context` and `doctor` look for.
 
 - Your App's MCP Server — The `/mcp` endpoint your app serves to its users' agents, a different server from `akan mcp`.
-
-## Code Examples
-
-### context
-
-```bash
-akan context
-akan context --format json
-akan context --app akan
-akan context --module user
-```
-
-### doctor
-
-```bash
-akan doctor
-akan doctor --format json
-akan doctor --format json --strict true
-akan doctor --ios
-```
-
-### mcp
-
-```bash
-akan mcp
-akan mcp --mode plan
-akan mcp --mode apply
-```
-
-### mcp-install
-
-```bash
-akan mcp-install
-akan mcp-install claude
-akan mcp-install cursor --mode plan --force
-```
-
-### mcp-call
-
-```bash
-akan mcp-call list_apps
-akan mcp-call get_module_context --args '{"module":"user"}'
-akan mcp-call plan_workflow --mode plan --args '{"workflow":"add-field","inputs":{"app":"demo"}}'
-```
 
 ## Agent Notes
 

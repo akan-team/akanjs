@@ -16,7 +16,22 @@
 
 ## Content
 
-Desktop Release
+### Desktop Release
+
+A downloaded desktop app must be signed: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows one. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names (the environment alone signs nothing). `--installer true` packs the download, `--arch` picks a Windows or Linux CPU; macOS is Apple silicon only.
+
+**Terminal**
+
+```bash
+akan build-desktop myapp --env main --installer true --sign true --notarize true   # macOS
+akan build-desktop myapp --env main --installer true --sign true                   # Windows
+```
+
+A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC the Windows one. The CI recipe below runs one job per OS instead of cross-compiling.
+
+### Signing
+
+`--sign` signs every Mach-O file inside out, server addons and `bin` included, with a Developer ID Application certificate, the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, plus camera or microphone ones when a usage text asks; `native.desktop.entitlements` adds your own and `native.desktop.infoPlist` adds Info.plist entries. `--notarize` submits, staples and checks with `spctl`.
 
 - AKAN_NATIVE_MACOS_IDENTITY: A keychain identity by name (“Developer ID Application: Name (TEAMID)”) or SHA-1. A Mac that already holds the certificate needs only this.
 
@@ -26,6 +41,8 @@ Desktop Release
 
 - AKAN_NATIVE_MACOS_NOTARY_PROFILE: Instead of the key: a profile `xcrun notarytool store-credentials` saved in the keychain.
 
+With `--sign`, Authenticode signs every PE file of the app — the executable, its DLL, the server's addons and `bin` — SHA-256 with an RFC 3161 timestamp, and verifies them. signtool comes from the Windows SDK (`AKAN_NATIVE_SIGNTOOL` names another).
+
 - AKAN_NATIVE_WINDOWS_CERTIFICATE + _PASSWORD: A .pfx file and its password.
 
 - AKAN_NATIVE_WINDOWS_THUMBPRINT: A certificate in the Windows store by its SHA-1 thumbprint: a USB token's or an HSM's.
@@ -34,19 +51,9 @@ Desktop Release
 
 - AKAN_NATIVE_WINDOWS_TIMESTAMP_URL: The RFC 3161 timestamp server. Default http://timestamp.digicert.com.
 
-A downloaded desktop app must be signed: Gatekeeper refuses an unsigned or un-notarized macOS app, and SmartScreen warns on an unsigned Windows one. `akan build-desktop` signs with `--sign` and notarizes with `--notarize`, using the identity the environment names (the environment alone signs nothing). `--installer true` packs the download, `--arch` picks a Windows or Linux CPU; macOS is Apple silicon only.
-
-A desktop app is built on its own OS: a Mac builds the macOS app, a Windows PC the Windows one. The CI recipe below runs one job per OS instead of cross-compiling.
-
-Signing
-
-`--sign` signs every Mach-O file inside out, server addons and `bin` included, with a Developer ID Application certificate, the hardened runtime and a secure timestamp. The executable gets Bun's JIT entitlements, plus camera or microphone ones when a usage text asks; `native.desktop.entitlements` adds your own and `native.desktop.infoPlist` adds Info.plist entries. `--notarize` submits, staples and checks with `spctl`.
-
-With `--sign`, Authenticode signs every PE file of the app — the executable, its DLL, the server's addons and `bin` — SHA-256 with an RFC 3161 timestamp, and verifies them. signtool comes from the Windows SDK (`AKAN_NATIVE_SIGNTOOL` names another).
-
 An update release must be signed the same way: the updater checks the installed app's signature, so a signed installed app accepts only a release `akan publish-update --sign` signed with the same identity.
 
-Installers And CPU
+### Installers And CPU
 
 - macOS — <fileName>-<version>-<arch>.dmg — The app beside an Applications link, opening on a drag-to-Applications window with the app's icon on the disk. `native.desktop.dmg` replaces the background (`background`, `background2x`) and moves the window and icons. Signed, notarized and stapled like the app.
 
@@ -58,26 +65,15 @@ Installers And CPU
 
 `--arch arm64` or `--arch x64` builds a Windows or Linux app for that CPU of the OS: the Rust library, Bun's executable, the server's `bun install --cpu` and each `bin` file follow it. A macOS app is Apple silicon (arm64) only; Intel Macs are not a target.
 
-Native Addons
+### Native Addons
 
 A server package's `.node` addon needs a binary for the target OS and CPU that links nothing outside the system, such as a ROS install under /opt or Homebrew. One that compiles at install goes in `trustedDependencies`, since Bun skips an untrusted package's install script. The build stops and lists any addon that would fail on a user's computer.
 
-CI Recipe
+### CI Recipe
 
 One job per OS on GitHub Actions: install, build, sign, pack and upload. Store the certificate and the notary key base64-encoded in repository secrets; each is written to the runner's temp folder and named by its variable, and no password reaches a file.
 
-Replace myapp with the app's name and give the env its server configuration as the image's deployment does. macOS runners carry codesign and notarytool, Windows runners the Windows SDK's signtool and NSIS.
-
-## Code Examples
-
-### Terminal
-
-```bash
-akan build-desktop myapp --env main --installer true --sign true --notarize true   # macOS
-akan build-desktop myapp --env main --installer true --sign true                   # Windows
-```
-
-### .github/workflows/desktop-release.yml
+**.github/workflows/desktop-release.yml**
 
 ```yaml
 name: desktop-release
@@ -165,6 +161,8 @@ jobs:
             dist/native/myapp/*/build/*/*.tar.gz
           if-no-files-found: error
 ```
+
+Replace myapp with the app's name and give the env its server configuration as the image's deployment does. macOS runners carry codesign and notarytool, Windows runners the Windows SDK's signtool and NSIS.
 
 ## Agent Notes
 

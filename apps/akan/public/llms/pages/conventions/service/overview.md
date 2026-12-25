@@ -17,11 +17,7 @@
 
 ## Content
 
-Overview
-
-The store is the empty scaffold.
-
-Service Module Overview
+### Service Module Overview
 
 Signing a token, streaming a stored file back to a browser, running an OAuth handshake to its end: none of these is a record. A folder built around a stored model would give you five files to leave empty and one to fill.
 
@@ -55,7 +51,7 @@ The outside world
 
 **The service does the work.** It asks another module through `service<srv.X>()` and the outside world through a `srvkit/` adapter.
 
-The Eight That Exist
+### The Eight That Exist
 
 This workspace has eight service modules, and reading them is faster than reading a description. They range from a server-only primitive to a whole authorization server, plus the empty root container each app and lib carries.
 
@@ -71,7 +67,21 @@ Module
 
 - _util, _shared: A library's root container: an empty batch service and a client store other modules share.
 
+**_util, _shared**
+
+```ts
+libs/util/lib/_util
+libs/shared/lib/_shared
+```
+
 - _akan, _minimal: An app's root container. `_akan` is still the empty scaffold; `_minimal` adds four bench endpoints.
+
+**_akan, _minimal**
+
+```ts
+apps/akan/lib/_akan
+apps/minimal/lib/_minimal
+```
 
 Only four files are in every one of them. Here is which of the eight carry the optional ones:
 
@@ -113,7 +123,7 @@ Why the control usually belongs in ui/ or the page instead.
 
 When a capability earns a section of its own, and when it is just a page.
 
-The Two Poles
+### The Two Poles
 
 Put a small feature module, `_security`, beside the largest, `_oauth`: both have the same five kinds of file. What changes is how much each file holds:
 
@@ -143,7 +153,7 @@ Put a small feature module, `_security`, beside the largest, `_oauth`: both have
 
 **A service module with state does not grow a table for it.** `_oauth` keeps every client, request and grant in `memory(Map, &#123; of: cnst.OauthGrant &#125;)` caches, and each shape is a scalar under `libs/shared/lib/__scalar/`. A scalar travels as JSON text, so the same declaration round-trips through the Redis and sqlite caches unchanged.
 
-Service File Map
+### Service File Map
 
 Four files are always there. The rest arrive when the feature earns them, and both lists follow the order of this section's pages.
 
@@ -157,6 +167,15 @@ File
 
 - <service>.service.ts: The workflow itself, built with `serve()` naming the module, even when the body is empty.
 
+**<service>.service.ts**
+
+```ts
+export class SecurityService extends serve("security" as const, ({ use }) => ({
+  jwtSecret: use<string>(),
+  aeskey: use<string>(),
+})) {}
+```
+
 - <service>.signal.ts: Two classes, `<X>Internal` and `<X>Endpoint`. No Slice, because there is no table to page through. — Example: `libs/util/lib/_security/security.signal.ts`
 
 Only When Needed
@@ -167,9 +186,21 @@ Only When Needed
 
 - <Service>.Util.tsx, <Service>.Zone.tsx: Rare: none of the eight has one. The two UI pages of this section explain why.
 
-Ship The Empty Files
+### Ship The Empty Files
 
 The rule that most often looks like a mistake: a scaffold file stays in the tree even when it holds nothing. Here is `libs/util/lib/_util/util.signal.ts` in full, unedited:
+
+**libs/util/lib/_util/util.signal.ts**
+
+```ts
+import { endpoint, internal } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class UtilInternal extends internal(srv.util, () => ({})) {}
+
+export class UtilEndpoint extends endpoint(srv.util, () => ({})) {}
+```
 
 **Two exported classes, zero methods.** That is the whole file, and it stays.
 
@@ -179,15 +210,27 @@ The rule that most often looks like a mistake: a scaffold file stays in the tree
 
 The Empty Forms You Will Meet
 
+File
+
 - signal.ts: The builder callback returns an empty object, not nothing. — Example: `export class XInternal extends internal(srv.x, () => ({})) {}`
 
 - service.ts: A root container with no methods still declares its service. — Example: `export class UtilService extends serve("util" as const, { serverMode: "batch" }, () => ({})) {}`
 
 - store.ts: Exactly two comments, `// state` and `// action`, mark where each half goes.
 
+**store.ts**
+
+```ts
+export class AkanStore extends store("akan" as const, () => ({
+  // state
+})) {
+  // action
+}
+```
+
 `apps/akan/lib/_akan` is in exactly this state: its service, signal and store are all empty. `apps/minimal/lib/_minimal` keeps the same empty store beside its bench endpoints, and neither is waiting to be cleaned up.
 
-Model Module Or Service Module
+### Model Module Or Service Module
 
 One question decides it: is there a row you would want to list, filter, and still find next week?
 
@@ -212,53 +255,6 @@ The workflow and what it injects.
 Internal and Endpoint, without a Slice.
 
 Client state, only when the feature has any.
-
-## Code Examples
-
-### _util, _shared
-
-```ts
-libs/util/lib/_util
-libs/shared/lib/_shared
-```
-
-### _akan, _minimal
-
-```ts
-apps/akan/lib/_akan
-apps/minimal/lib/_minimal
-```
-
-### <service>.service.ts
-
-```ts
-export class SecurityService extends serve("security" as const, ({ use }) => ({
-  jwtSecret: use<string>(),
-  aeskey: use<string>(),
-})) {}
-```
-
-### libs/util/lib/_util/util.signal.ts
-
-```ts
-import { endpoint, internal } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class UtilInternal extends internal(srv.util, () => ({})) {}
-
-export class UtilEndpoint extends endpoint(srv.util, () => ({})) {}
-```
-
-### store.ts
-
-```ts
-export class AkanStore extends store("akan" as const, () => ({
-  // state
-})) {
-  // action
-}
-```
 
 ## Agent Notes
 

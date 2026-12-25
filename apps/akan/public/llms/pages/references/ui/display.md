@@ -19,9 +19,7 @@
 
 ## Content
 
-Display
-
-Display UI
+### Display UI
 
 Components that show data: model listings, timestamps, loading and empty states, status pills, tables and pagers. All of them come from `akanjs/ui`.
 
@@ -87,7 +85,7 @@ Related pages
 
 - Recipe slots — Restyle every badge at once with `recipes: { badge }`.
 
-Data
+### Data
 
 The admin listing screen, split into parts. `Data.ListContainer` is the whole screen; every other member is one piece of it, exported so a different layout can compose instead of fork.
 
@@ -203,6 +201,28 @@ Example
 
 An admin product list that opens as rows and wires every row action to a modal:
 
+**apps/koyo/lib/product/Product.Zone.tsx**
+
+```ts
+"use client";
+import { fetch, Product } from "@apps/koyo/client";
+import { Data } from "akanjs/ui";
+
+export const Admin = () => {
+  return (
+    <Data.ListContainer
+      slice={fetch.slice.product}
+      type="list"
+      columns={["name", "status", "createdAt"]}
+      actions={["view", "edit", "remove"]}
+      renderItem={Product.Unit.Card}
+      renderTemplate={Product.Template.General}
+      renderView={(product) => <Product.View.General product={product} />}
+    />
+  );
+};
+```
+
 **Root slice only.** Pass `fetch.slice.product`; a named slice such as `productInOrg` throws. Narrow the list with `query` instead.
 
 **Give each action its slot.** `renderTemplate` fills the edit modal and brings the New button; `renderView` mounts the view modal.
@@ -211,7 +231,7 @@ An admin product list that opens as rows and wires every row action to a modal:
 
 **`Data.*` is for admin screens.** It reads root slices, which are `Admin`-guarded, and ships a toolbar, a query maker and a data export: a lot of client JS for a list a visitor only reads. A product screen composes `Load.Units` with the module's own `Unit` and `Zone` instead.
 
-RecentTime
+### RecentTime
 
 Shows a time as a relative label such as "3 minutes ago", in the page's language, with the exact date in a tooltip. Past `breakUnit` it prints a date instead.
 
@@ -279,13 +299,31 @@ Wording from
 
 - (ctx) => string — Example: `…` — Your own wording from `{ unit, count, date, now, defaultLabel }`.
 
+Example
+
 A story byline that says "yesterday" rather than "a day ago", and a date after a week:
+
+**apps/koyo/lib/story/Story.View.tsx**
+
+```ts
+import type { cnst } from "@apps/koyo/client";
+import type { ModelProps } from "akanjs/client";
+import { RecentTime } from "akanjs/ui";
+
+export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
+  return (
+    <div className="text-foreground/60 text-sm">
+      <RecentTime date={story.createdAt} relative="auto" breakUnit="week" />
+    </div>
+  );
+};
+```
 
 **It works in a server component.** The View above carries no `"use client"`.
 
 **`breakUnit` is the first unit printed as a date.** With `"week"`, anything under a week stays relative and anything older prints a date.
 
-Loading
+### Loading
 
 Six indicators, one per shape of thing that is waiting. Pick by what the reader is looking at:
 
@@ -303,6 +341,8 @@ Use
 
 - A button or field is not rendered yet — Loading.Button · Loading.Input
 
+Members
+
 - Loading.Spin ({ className?, indicator?, isCenter?, size?: "sm" | "md" | "lg" | number, tone? }, default size "md", tone "primary"): The spinner. `size` is a step or pixels; `tone` is `"primary"`, `"current"` or `"muted"`.
 
 - Loading.Skeleton ({ className?, active?, style? }, default active true): Four grey text lines, pulsing while `active`. A good `fallback` for `Load.Stream`.
@@ -315,161 +355,11 @@ Use
 
 - Loading.Area ({ className?, indicator?, children? }): A blurred `absolute inset-0` cover with a spinner and a message (default: processing).
 
+Example
+
 An upload row with a spinner and a progress bar:
 
-**On a filled surface, use `tone="current"`.** The default `text-primary/70` vanishes on a `bg-info` badge or a primary button. A `text-*` in `className` beats every tone.
-
-**A replacement icon needs no spin class.** An `indicator` keeps its own colour, and the wrapper spins an SVG icon for you, so leave out `animate-spin`.
-
-**Covers need a positioned parent.** `Loading.Area` and `Loading.Spin isCenter` are `absolute inset-0`, so put them inside a `relative` element.
-
-**Each member is its own override slot.** `LoadingSkeleton` can be re-skinned without touching `LoadingSpin`, and likewise for the other four.
-
-Badge
-
-The status pill: a `<span>` with the `badgeRecipe` variants and nothing else. Every other attribute passes through, so `title`, `aria-*` and a click handler all work.
-
-- variant ("default" | "primary" | "secondary" | "accent" | "neutral" | "success" | "warning" | "info" | "error" | "outline", default "default"): The colour. Map a model enum to it through a module-scope `as const` table.
-
-- size ("xs" | "sm" | "md" | "lg", default "md"): Height and text size.
-
-- outline (boolean): Draws the variant's colour as an outline. `variant="outline"` is the plain, uncoloured one.
-
-- ...HTMLAttributes<HTMLSpanElement> (attributes): Everything a `<span>` takes. `className` is merged last and wins over the variant.
-
-A job status badge. The enum maps to a variant through a module-scope table:
-
-**Restyle every badge at once.** Bind `recipes: { badge }` in a route's `_overrides.tsx`; no call site changes.
-
-**Need only the classes? Call `badgeRecipe`.** `badgeRecipe(variants, className)` gives a badge look to an `<a>` or a `<button>`. It is server-safe and takes an array as the second argument, so skip `cn()`.
-
-Empty
-
-The standard "no data" state: an icon, a translated message, and room for a follow-up action below.
-
-- description (ReactNode, default l("base.noData")): The empty-state text. The default is the translated no-data label.
-
-- icon (ReactNode): The mark above the text. Defaults to an inbox icon.
-
-- minHeight (number, default 300): Minimum height of the empty body, in pixels.
-
-- className (string): Classes for the empty body. `children` sit outside it.
-
-- children (ReactNode): Content under the empty body, such as a create button.
-
-A product list whose empty state offers a create button, passed through `Load.Units`:
-
-**You rarely mount it yourself.** `Load.Units` already draws `<Empty />` for a slice with no rows, and `Table` draws one at 160 px. Pass your own only to change it.
-
-**One override restyles them all.** `Empty` is an override slot, so a route's `_overrides.tsx` changes every empty state under it.
-
-Table
-
-A responsive table for rows you already hold. For a model listing wired to the store, use `Data.TableList` instead.
-
-- columns ({ key?, title, dataIndex, render?, responsive? }[]): One header and cell per column. `responsive` lists the Tailwind breakpoints (`base`, `sm` … `2xl`) where it shows.
-
-- dataSource (any[]): The rows to draw, all of them. Slice it to the current page yourself.
-
-- rowKey ((row) => string): The React key per row. Defaults to the row index.
-
-- loading (boolean): Dims the rows and draws `loadingIndicator` over them.
-
-- loadingIndicator (ReactNode): The mark shown over the rows while `loading`. Defaults to a spinner.
-
-- pagination (PaginationProps | false): Draws a `Pagination` under the table. Unset or `false` draws none.
-
-- onRow ((record, index) => { onClick }): Row events such as click-to-open. Rows then show a pointer cursor.
-
-- rowClassName (string | (record, index) => string): Classes for every row, or per row.
-
-- size ("small" | "middle"): `"small"` tightens the cell padding.
-
-- bordered (boolean): Draws a rounded border around the table.
-
-- showHeader (boolean | InsetBreakpoint[], default true): Hides the header, or shows it only at the listed breakpoints.
-
-- header (ReactNode): Content drawn above the table.
-
-- footer (ReactNode): Content drawn below the table, under the pager.
-
-- empty (ReactNode, default <Empty minHeight={160} />): The placeholder for a table with no rows.
-
-An invoice table that pages locally and hides the amount on small screens:
-
-**`Table` does not slice the rows.** It draws all of `dataSource`, so hand it the current page, as above.
-
-**`pagination` forwards four fields only.** `currentPage`, `total`, `itemsPerPage` and `onPageSelect` reach the pager. For `prev`, `next` or `empty`, set `pagination={false}` and render a `Pagination` in `footer`.
-
-Pagination
-
-A standalone page-number control for page state you hold yourself. When the state belongs to a model slice, use `Data.Pagination`.
-
-- currentPage (number): The current page, counted from 1.
-
-- total (number): The total item count. At 0 the pager renders `empty`, or nothing.
-
-- itemsPerPage (number): Items per page. The page count is `total / itemsPerPage`, rounded up.
-
-- onPageSelect ((page: number) => void): Called with the chosen page, counted from 1.
-
-- prev (ReactNode): The mark inside the previous-page button. The button itself stays the framework's.
-
-- next (ReactNode): The mark inside the next-page button.
-
-- ellipsis (ReactNode): The mark standing in for the pages a long pager skips.
-
-- empty (ReactNode): The placeholder for a pager with no pages.
-
-- classNames ({ className?, activePageNumClassName?, pageNumClassName? }): Classes for the wrapper, the current page button and the other page buttons.
-
-A photo grid that shows twelve items a page:
-
-**Long pagers fold.** Past ten pages it shows the first and last page, five pages around the current one, and `ellipsis` for the rest.
-
-**It follows the button recipe.** The page buttons use the route's `button` recipe slot, and `Pagination` itself is an override slot.
-
-## Code Examples
-
-### apps/koyo/lib/product/Product.Zone.tsx
-
-```ts
-"use client";
-import { fetch, Product } from "@apps/koyo/client";
-import { Data } from "akanjs/ui";
-
-export const Admin = () => {
-  return (
-    <Data.ListContainer
-      slice={fetch.slice.product}
-      type="list"
-      columns={["name", "status", "createdAt"]}
-      actions={["view", "edit", "remove"]}
-      renderItem={Product.Unit.Card}
-      renderTemplate={Product.Template.General}
-      renderView={(product) => <Product.View.General product={product} />}
-    />
-  );
-};
-```
-
-### apps/koyo/lib/story/Story.View.tsx
-
-```ts
-import type { cnst } from "@apps/koyo/client";
-import type { ModelProps } from "akanjs/client";
-import { RecentTime } from "akanjs/ui";
-
-export const Meta = ({ story }: ModelProps<"story", cnst.LightStory>) => {
-  return (
-    <div className="text-foreground/60 text-sm">
-      <RecentTime date={story.createdAt} relative="auto" breakUnit="week" />
-    </div>
-  );
-};
-```
-
-### apps/koyo/ui/UploadProgress.tsx
+**apps/koyo/ui/UploadProgress.tsx**
 
 ```ts
 import { cn } from "akanjs/client";
@@ -490,7 +380,31 @@ export const UploadProgress = ({ className, sent, total }: UploadProgressProps) 
 };
 ```
 
-### apps/koyo/lib/job/Job.Unit.tsx
+**On a filled surface, use `tone="current"`.** The default `text-primary/70` vanishes on a `bg-info` badge or a primary button. A `text-*` in `className` beats every tone.
+
+**A replacement icon needs no spin class.** An `indicator` keeps its own colour, and the wrapper spins an SVG icon for you, so leave out `animate-spin`.
+
+**Covers need a positioned parent.** `Loading.Area` and `Loading.Spin isCenter` are `absolute inset-0`, so put them inside a `relative` element.
+
+**Each member is its own override slot.** `LoadingSkeleton` can be re-skinned without touching `LoadingSpin`, and likewise for the other four.
+
+### Badge
+
+The status pill: a `<span>` with the `badgeRecipe` variants and nothing else. Every other attribute passes through, so `title`, `aria-*` and a click handler all work.
+
+- variant ("default" | "primary" | "secondary" | "accent" | "neutral" | "success" | "warning" | "info" | "error" | "outline", default "default"): The colour. Map a model enum to it through a module-scope `as const` table.
+
+- size ("xs" | "sm" | "md" | "lg", default "md"): Height and text size.
+
+- outline (boolean): Draws the variant's colour as an outline. `variant="outline"` is the plain, uncoloured one.
+
+- ...HTMLAttributes<HTMLSpanElement> (attributes): Everything a `<span>` takes. `className` is merged last and wins over the variant.
+
+Example
+
+A job status badge. The enum maps to a variant through a module-scope table:
+
+**apps/koyo/lib/job/Job.Unit.tsx**
 
 ```ts
 import { type cnst, usePage } from "@apps/koyo/client";
@@ -509,7 +423,29 @@ export const Status = ({ job }: ModelProps<"job", cnst.LightJob>) => {
 };
 ```
 
-### apps/koyo/lib/product/Product.Zone.tsx
+**Restyle every badge at once.** Bind `recipes: { badge }` in a route's `_overrides.tsx`; no call site changes.
+
+**Need only the classes? Call `badgeRecipe`.** `badgeRecipe(variants, className)` gives a badge look to an `<a>` or a `<button>`. It is server-safe and takes an array as the second argument, so skip `cn()`.
+
+### Empty
+
+The standard "no data" state: an icon, a translated message, and room for a follow-up action below.
+
+- description (ReactNode, default l("base.noData")): The empty-state text. The default is the translated no-data label.
+
+- icon (ReactNode): The mark above the text. Defaults to an inbox icon.
+
+- minHeight (number, default 300): Minimum height of the empty body, in pixels.
+
+- className (string): Classes for the empty body. `children` sit outside it.
+
+- children (ReactNode): Content under the empty body, such as a create button.
+
+Example
+
+A product list whose empty state offers a create button, passed through `Load.Units`:
+
+**apps/koyo/lib/product/Product.Zone.tsx**
 
 ```ts
 "use client";
@@ -543,7 +479,47 @@ export const Card = ({ className, init }: CardProps) => {
 };
 ```
 
-### apps/koyo/ui/InvoiceTable.tsx
+**You rarely mount it yourself.** `Load.Units` already draws `<Empty />` for a slice with no rows, and `Table` draws one at 160 px. Pass your own only to change it.
+
+**One override restyles them all.** `Empty` is an override slot, so a route's `_overrides.tsx` changes every empty state under it.
+
+### Table
+
+A responsive table for rows you already hold. For a model listing wired to the store, use `Data.TableList` instead.
+
+- columns ({ key?, title, dataIndex, render?, responsive? }[]): One header and cell per column. `responsive` lists the Tailwind breakpoints (`base`, `sm` … `2xl`) where it shows.
+
+- dataSource (any[]): The rows to draw, all of them. Slice it to the current page yourself.
+
+- rowKey ((row) => string): The React key per row. Defaults to the row index.
+
+- loading (boolean): Dims the rows and draws `loadingIndicator` over them.
+
+- loadingIndicator (ReactNode): The mark shown over the rows while `loading`. Defaults to a spinner.
+
+- pagination (PaginationProps | false): Draws a `Pagination` under the table. Unset or `false` draws none.
+
+- onRow ((record, index) => { onClick }): Row events such as click-to-open. Rows then show a pointer cursor.
+
+- rowClassName (string | (record, index) => string): Classes for every row, or per row.
+
+- size ("small" | "middle"): `"small"` tightens the cell padding.
+
+- bordered (boolean): Draws a rounded border around the table.
+
+- showHeader (boolean | InsetBreakpoint[], default true): Hides the header, or shows it only at the listed breakpoints.
+
+- header (ReactNode): Content drawn above the table.
+
+- footer (ReactNode): Content drawn below the table, under the pager.
+
+- empty (ReactNode, default <Empty minHeight={160} />): The placeholder for a table with no rows.
+
+Example
+
+An invoice table that pages locally and hides the amount on small screens:
+
+**apps/koyo/ui/InvoiceTable.tsx**
 
 ```ts
 "use client";
@@ -593,7 +569,37 @@ export const InvoiceTable = ({ className, rows }: InvoiceTableProps) => {
 };
 ```
 
-### apps/koyo/ui/PagedGrid.tsx
+**`Table` does not slice the rows.** It draws all of `dataSource`, so hand it the current page, as above.
+
+**`pagination` forwards four fields only.** `currentPage`, `total`, `itemsPerPage` and `onPageSelect` reach the pager. For `prev`, `next` or `empty`, set `pagination={false}` and render a `Pagination` in `footer`.
+
+### Pagination
+
+A standalone page-number control for page state you hold yourself. When the state belongs to a model slice, use `Data.Pagination`.
+
+- currentPage (number): The current page, counted from 1.
+
+- total (number): The total item count. At 0 the pager renders `empty`, or nothing.
+
+- itemsPerPage (number): Items per page. The page count is `total / itemsPerPage`, rounded up.
+
+- onPageSelect ((page: number) => void): Called with the chosen page, counted from 1.
+
+- prev (ReactNode): The mark inside the previous-page button. The button itself stays the framework's.
+
+- next (ReactNode): The mark inside the next-page button.
+
+- ellipsis (ReactNode): The mark standing in for the pages a long pager skips.
+
+- empty (ReactNode): The placeholder for a pager with no pages.
+
+- classNames ({ className?, activePageNumClassName?, pageNumClassName? }): Classes for the wrapper, the current page button and the other page buttons.
+
+Example
+
+A photo grid that shows twelve items a page:
+
+**apps/koyo/ui/PagedGrid.tsx**
 
 ```ts
 "use client";
@@ -619,6 +625,10 @@ export const PagedGrid = ({ className, items }: PagedGridProps) => {
   );
 };
 ```
+
+**Long pagers fold.** Past ten pages it shows the first and last page, five pages around the current one, and `ellipsis` for the rest.
+
+**It follows the button recipe.** The page buttons use the route's `button` recipe slot, and `Pagination` itself is an override slot.
 
 ## Agent Notes
 

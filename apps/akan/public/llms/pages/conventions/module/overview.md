@@ -17,9 +17,7 @@
 
 ## Content
 
-Overview
-
-Module Overview
+### Module Overview
 
 An Akan module is one folder for one business feature. The model's shape, its wording, storage, workflows, API, client state and UI all sit side by side in it.
 
@@ -28,6 +26,27 @@ This page is a map for choosing which file to open next. Syntax and examples liv
 An Example Module
 
 The `banner` module in `libs/shared` looks like this:
+
+**libs/shared/lib/banner/**
+
+```bash
+libs/shared/lib/banner/
+├── banner.abstract.md
+├── banner.constant.ts
+├── banner.dictionary.ts
+├── banner.document.ts
+├── banner.service.ts
+├── banner.signal.ts
+├── banner.signal.spec.ts
+├── banner.signal.test.ts
+├── banner.store.ts
+├── Banner.Template.tsx
+├── Banner.Unit.tsx
+├── Banner.Util.tsx
+├── Banner.View.tsx
+├── Banner.Zone.tsx
+└── index.ts
+```
 
 **Lowercase files are logic.** They are named `<model>.<role>.ts` and hold data, storage, API and client state.
 
@@ -53,7 +72,7 @@ Term
 
 - Load.Units, Load.View: Wrappers that fill the store from route data and draw the loading and empty states.
 
-Module File Map
+### Module File Map
 
 A module's files fall into two groups: seven lowercase logic files and five PascalCase UI files. Each card opens that file's guide.
 
@@ -87,7 +106,7 @@ UI Files
 
 - Model.Zone.tsx — A page section. It feeds route data to `Load.Units` or `Load.View` and composes Unit, View and Util.
 
-Server To Client Flow
+### Server To Client Flow
 
 A module usually grows from the data shape to storage, then to the API, client state and UI. Not every feature needs every file, but this order keeps each file's job clear.
 
@@ -121,7 +140,7 @@ one control
 
 the section
 
-Role Boundaries
+### Role Boundaries
 
 When a module gets confusing, it is usually because logic moved into the wrong file. Check where it belongs before adding code.
 
@@ -145,7 +164,7 @@ What goes there
 
 **UI and store files never import server logic.** A `*.store.ts` or `.tsx` file importing a `*.document.ts`, `*.dictionary.ts`, `*.service.ts` or `*.signal.ts`, or the reverse, is a lint error that fails the build. UI code takes `cnst`, `fetch` and `st` from `@apps/<app>/client` or `@libs/<lib>/client`, and `import type` is fine in either direction.
 
-Recommended Reading Paths
+### Recommended Reading Paths
 
 Pick the column for the task you are building and read it top to bottom: that is the order to open the files in. The first one, `abstract`, is the best place to inspect or design the change.
 
@@ -201,7 +220,7 @@ Read for this task
 
 Not needed
 
-Practical Rules
+### Practical Rules
 
 Four habits that keep a module easy to follow:
 
@@ -212,29 +231,6 @@ Four habits that keep a module easy to follow:
 **UI files compose and present.** Business decisions never hide in them; a display or predicate rule goes on `Light<Model>` as a method.
 
 **Split before a Zone grows.** When a section gets large, move display into Unit/View and controls into Util first.
-
-## Code Examples
-
-### libs/shared/lib/banner/
-
-```bash
-libs/shared/lib/banner/
-├── banner.abstract.md
-├── banner.constant.ts
-├── banner.dictionary.ts
-├── banner.document.ts
-├── banner.service.ts
-├── banner.signal.ts
-├── banner.signal.spec.ts
-├── banner.signal.test.ts
-├── banner.store.ts
-├── Banner.Template.tsx
-├── Banner.Unit.tsx
-├── Banner.Util.tsx
-├── Banner.View.tsx
-├── Banner.Zone.tsx
-└── index.ts
-```
 
 ## Agent Notes
 

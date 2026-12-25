@@ -19,9 +19,7 @@
 
 ## Content
 
-Practice
-
-Icecream business
+### Icecream business
 
 You are now the owner of a Korean-style yogurt ice cream shop, "Ko-yo". The shop is located in San Francisco and you need to open the shop and start your business. The shop is 20 square meters in size.
 
@@ -29,9 +27,21 @@ The concept of Korean-style yogurt ice cream is that customers can freely add th
 
 First, let's create an akan app with the project code "koyo". The koyo project is a service that operates all services under your company as the brand "Ko-yo". Now, let's type the following command in the terminal.
 
+**Terminal**
+
+```bash
+akan create-application koyo
+```
+
 Now run koyo locally with the following command. koyo comes before myapp alphabetically, so koyo is http://localhost:8282 and myapp moves to 8283. AKAN_DEV_PORT pins the port.
 
-Create icecream order module
+**Terminal**
+
+```bash
+akan start koyo
+```
+
+### Create icecream order module
 
 Now, customers want to order the ice cream. The order is simple. You need to select the size of the yogurt base ice cream and check the desired toppings.
 
@@ -59,9 +69,37 @@ Fig
 
 Now, let's create a domain for the ice cream order. The domain name is icecreamOrder, and it stores information about each ice cream order.
 
+**Terminal**
+
+```bash
+akan create-module icecreamOrder
+# then select koyo application
+```
+
 This command will ask you which application to add the module to - select "koyo" since that's our ice cream shop app. The module name "icecreamOrder" describes what this module handles.
 
 After running this command, Akan.js creates a complete folder structure with all the files you need. Let's look at what gets created:
+
+**Code**
+
+```bash
+└── apps/          # Application code
+    └── koyo/      # Individual application
+        └── lib/          # Domain modules
+            └── icecreamOrder/  # Icecream order domain module
+                ├── icecreamOrder.abstract.md   # Business intent
+                ├── icecreamOrder.constant.ts   # Types and schemas
+                ├── icecreamOrder.dictionary.ts # Translations
+                ├── icecreamOrder.document.ts   # Document
+                ├── icecreamOrder.service.ts    # Business logic
+                ├── icecreamOrder.signal.ts     # API endpoints
+                ├── icecreamOrder.store.ts      # State management
+                ├── icecreamOrder.Template.tsx  # Form UI
+                ├── icecreamOrder.Unit.tsx      # Overview UI
+                ├── icecreamOrder.Util.tsx      # Utility UI
+                ├── icecreamOrder.View.tsx      # Detail view UI
+                └── icecreamOrder.Zone.tsx      # Integration UI
+```
 
 Application code
 
@@ -131,113 +169,11 @@ Create the visual components customers see and interact with
 
 Don't worry about understanding every file right now! We'll work through them step by step. The important thing is that Akan.js is based on this organized structure.
 
-Define Constant
+### Define Constant
 
 Constant file is a file that defines the shape of the object in the domain. It stores the shape of the object in the database and allows the client to query and represent data based on this shape.
 
-The ice cream order can be represented as an object like the above. The IcecreamOrderInput, which is information for creating an order, can create an order by specifying the size and toppings of the ice cream.
-
-Great! Now we have defined what our ice cream order looks like. But how will customers see "size" and "toppings" in their own language? That's where the dictionary comes in next.
-
-Fill dictionary
-
-To display and describe each data of the object to the user, you need to fill the dictionary file. You can set how to display each field to the user in the dictionary, and multi-language display is supported by default.
-
-The dictionary starts with two important entries that describe your entire module:
-
-This is what users will see as the title or name of your feature. Instead of the technical "icecreamOrder", users see "Ice cream Order" in English or "아이스크림 주문" in Korean.
-
-This provides a longer explanation of what this feature does. It helps users understand the purpose and context of ice cream orders in your shop.
-
-These translations make your app user-friendly! For example, when customers visit your ice cream shop website, they'll see "Ice cream Order" as a page title, not the technical "icecreamOrder". The description helps explain what the page is for.
-
-Now customers will see "Size" instead of "size", and every topping in their own language. Before building the order form, let's allow customers to place orders.
-
-Allow orders in signal
-
-The signal file decides who may call each API. A new module lets anyone read its data, but nobody can create, update, or remove it until you name a guard. Customers order without signing in, so open creation to everyone:
-
-"create: Public" overrides "cru" for creation only, so updating and removing orders stays closed. If your generated file reads "Admin" instead of "None", keep it and add "create: Public" the same way.
-
-Make template file
-
-Now let's create the order form that customers will use. The Template file creates input forms where customers can select ice cream size and toppings.
-
-This code creates two input fields: one for selecting ice cream size (50cc/100cc/200cc) and another for choosing multiple toppings. The Field.ToggleSelect shows three size options as buttons, while Field.MultiToggleSelect allows customers to pick several toppings at once.
-
-The "st.use.icecreamOrderForm()" gets the current form data, while "st.do.setSizeOnIcecreamOrder" and "st.do.setToppingsOnIcecreamOrder" update the form when customers make selections.
-
-Now customers can create orders using your form. But how do we show those orders in a nice, visual way? Let's create a card design to display each order beautifully.
-
-Update unit and view files
-
-The Unit file shows how each order looks in a list or card view. Think of it as the "receipt" or "order summary" that displays the order information nicely.
-
-This creates a card design for each ice cream order. The card shows the order ID and its status, with a different color for each status.
-
-The cn function changes the card's appearance based on the order status, and l() displays the status text in the user's language.
-
-The generated View file still shows the "name" field the module started with, which our order no longer has. Show the size and toppings instead:
-
-We have the form (Template) and the display card (Unit). Now let's put it all together on a webpage so customers can actually visit and use your ice cream ordering system!
-
-Expose to page
-
-Finally, let's create a page where customers can actually place their ice cream orders. This page connects everything together and makes it accessible through a web URL.
-
-This complete page implementation shows how all the pieces work together! Let's break down what each part does:
-
-This displays the page title using our dictionary! It shows "Ice cream Order" (or "아이스크림 주문" in Korean) as a big, bold heading.
-
-This creates a "New Order" button that opens the form (Template.General) when clicked. Customers can use this to place new ice cream orders.
-
-This displays all existing ice cream orders as cards, showing the order details and status.
-
-Now visit http://localhost:8282 to see your ice cream ordering system and place your first order!
-
-## Code Examples
-
-### Terminal
-
-```bash
-akan create-application koyo
-```
-
-### Terminal
-
-```bash
-akan start koyo
-```
-
-### Terminal
-
-```bash
-akan create-module icecreamOrder
-# then select koyo application
-```
-
-### Code
-
-```bash
-└── apps/          # Application code
-    └── koyo/      # Individual application
-        └── lib/          # Domain modules
-            └── icecreamOrder/  # Icecream order domain module
-                ├── icecreamOrder.abstract.md   # Business intent
-                ├── icecreamOrder.constant.ts   # Types and schemas
-                ├── icecreamOrder.dictionary.ts # Translations
-                ├── icecreamOrder.document.ts   # Document
-                ├── icecreamOrder.service.ts    # Business logic
-                ├── icecreamOrder.signal.ts     # API endpoints
-                ├── icecreamOrder.store.ts      # State management
-                ├── icecreamOrder.Template.tsx  # Form UI
-                ├── icecreamOrder.Unit.tsx      # Overview UI
-                ├── icecreamOrder.Util.tsx      # Utility UI
-                ├── icecreamOrder.View.tsx      # Detail view UI
-                └── icecreamOrder.Zone.tsx      # Integration UI
-```
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.constant.ts
+**apps/koyo/lib/icecreamOrder/icecreamOrder.constant.ts**
 
 ```ts
 import { enumOf, Int } from "akanjs/base";
@@ -264,12 +200,12 @@ export class Topping extends enumOf("topping", [
 ] as const) {}
 
 export class IcecreamOrderInput extends via((field) => ({
-  size: field(Int, { min: 50, max: 200 }), // [!code highlight:2]
+  size: field(Int, { min: 50, max: 200 }),
   toppings: field([Topping]),
 })) {}
 
 export class IcecreamOrderObject extends via(IcecreamOrderInput, (field) => ({
-  status: field(IcecreamOrderStatus, { default: "active" }), // [!code highlight]
+  status: field(IcecreamOrderStatus, { default: "active" }),
 })) {}
 
 export class LightIcecreamOrder extends via(
@@ -283,13 +219,27 @@ export class IcecreamOrder extends via(IcecreamOrderObject, LightIcecreamOrder, 
 export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts
+The ice cream order can be represented as an object like the above. The IcecreamOrderInput, which is information for creating an order, can create an order by specifying the size and toppings of the ice cream.
+
+Great! Now we have defined what our ice cream order looks like. But how will customers see "size" and "toppings" in their own language? That's where the dictionary comes in next.
+
+### Fill dictionary
+
+To display and describe each data of the object to the user, you need to fill the dictionary file. You can set how to display each field to the user in the dictionary, and multi-language display is supported by default.
+
+The dictionary starts with two important entries that describe your entire module:
+
+This is what users will see as the title or name of your feature. Instead of the technical "icecreamOrder", users see "Ice cream Order" in English or "아이스크림 주문" in Korean.
+
+This provides a longer explanation of what this feature does. It helps users understand the purpose and context of ice cream orders in your shop.
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts**
 
 ```ts
-import { modelDictionary } from "akanjs/dictionary"; // [!code collapse:2]
+import { modelDictionary } from "akanjs/dictionary";
 
 import type { IcecreamOrder, IcecreamOrderInsight, IcecreamOrderStatus, Topping } from "./icecreamOrder.constant";
-import type { IcecreamOrderEndpoint, IcecreamOrderSlice } from "./icecreamOrder.signal"; // [!code collapse:2]
+import type { IcecreamOrderEndpoint, IcecreamOrderSlice } from "./icecreamOrder.signal";
 
 export const dictionary = modelDictionary(["en", "ko"])
   .of((t) =>
@@ -324,7 +274,7 @@ export const dictionary = modelDictionary(["en", "ko"])
     banana: t(["Banana", "바나나"]).desc(["Banana topping", "바나나 토핑"]),
     fig: t(["Fig", "무화과"]).desc(["Fig topping", "무화과 토핑"]),
   }))
-  .insight<IcecreamOrderInsight>((t) => ({})) // [!code collapse:7]
+  .insight<IcecreamOrderInsight>((t) => ({}))
   .slice<IcecreamOrderSlice>((fn) => ({
     inPublic: fn(["IcecreamOrder In Public", "IcecreamOrder 공개"]).arg((t) => ({})),
   }))
@@ -333,7 +283,15 @@ export const dictionary = modelDictionary(["en", "ko"])
   .translate({});
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts
+These translations make your app user-friendly! For example, when customers visit your ice cream shop website, they'll see "Ice cream Order" as a page title, not the technical "icecreamOrder". The description helps explain what the page is for.
+
+Now customers will see "Size" instead of "size", and every topping in their own language. Before building the order form, let's allow customers to place orders.
+
+### Allow orders in signal
+
+The signal file decides who may call each API. A new module lets anyone read its data, but nobody can create, update, or remove it until you name a guard. Customers order without signing in, so open creation to everyone:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.signal.ts**
 
 ```ts
 import { endpoint, internal, None, Public, slice } from "akanjs/signal";
@@ -344,7 +302,7 @@ export class IcecreamOrderInternal extends internal(srv.icecreamOrder, ({ interv
 
 export class IcecreamOrderSlice extends slice(
   srv.icecreamOrder,
-  { guards: { root: None, get: Public, cru: None, create: Public } }, // [!code highlight]
+  { guards: { root: None, get: Public, cru: None, create: Public } },
   (init) => ({
     inPublic: init({ guards: [Public] }).exec(function () {
       return this.icecreamOrderService.queryAny();
@@ -355,10 +313,16 @@ export class IcecreamOrderSlice extends slice(
 export class IcecreamOrderEndpoint extends endpoint(srv.icecreamOrder, ({ query, mutation }) => ({})) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx
+"create: Public" overrides "cru" for creation only, so updating and removing orders stays closed. If your generated file reads "Admin" instead of "None", keep it and add "create: Public" the same way.
+
+### Make template file
+
+Now let's create the order form that customers will use. The Template file creates input forms where customers can select ice cream size and toppings.
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx**
 
 ```ts
-"use client"; // [!code collapse:8]
+"use client";
 import { cnst, st, usePage } from "@apps/koyo/client";
 import { Field, Layout } from "akanjs/ui";
 
@@ -388,10 +352,20 @@ export const General = ({ className }: GeneralProps) => {
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Unit.tsx
+This code creates two input fields: one for selecting ice cream size (50cc/100cc/200cc) and another for choosing multiple toppings. The Field.ToggleSelect shows three size options as buttons, while Field.MultiToggleSelect allows customers to pick several toppings at once.
+
+The "st.use.icecreamOrderForm()" gets the current form data, while "st.do.setSizeOnIcecreamOrder" and "st.do.setToppingsOnIcecreamOrder" update the form when customers make selections.
+
+Now customers can create orders using your form. But how do we show those orders in a nice, visual way? Let's create a card design to display each order beautifully.
+
+### Update unit and view files
+
+The Unit file shows how each order looks in a list or card view. Think of it as the "receipt" or "order summary" that displays the order information nicely.
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Unit.tsx**
 
 ```ts
-import { type cnst, usePage } from "@apps/koyo/client"; // [!code collapse:3]
+import { type cnst, usePage } from "@apps/koyo/client";
 import { cn, type ModelProps } from "akanjs/client";
 
 export const Card = ({ icecreamOrder }: ModelProps<"icecreamOrder", cnst.LightIcecreamOrder>) => {
@@ -428,10 +402,16 @@ export const Card = ({ icecreamOrder }: ModelProps<"icecreamOrder", cnst.LightIc
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.View.tsx
+This creates a card design for each ice cream order. The card shows the order ID and its status, with a different color for each status.
+
+The cn function changes the card's appearance based on the order status, and l() displays the status text in the user's language.
+
+The generated View file still shows the "name" field the module started with, which our order no longer has. Show the size and toppings instead:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.View.tsx**
 
 ```ts
-import { type cnst, usePage } from "@apps/koyo/client"; // [!code collapse:7]
+import { type cnst, usePage } from "@apps/koyo/client";
 import { cn } from "akanjs/client";
 
 interface GeneralProps {
@@ -453,7 +433,13 @@ export const General = ({ className, icecreamOrder }: GeneralProps) => {
 };
 ```
 
-### apps/koyo/page/_index.tsx
+We have the form (Template) and the display card (Unit). Now let's put it all together on a webpage so customers can actually visit and use your ice cream ordering system!
+
+### Expose to page
+
+Finally, let's create a page where customers can actually place their ice cream orders. This page connects everything together and makes it accessible through a web URL.
+
+**apps/koyo/page/_index.tsx**
 
 ```ts
 import { type cnst, fetch, IcecreamOrder, usePage } from "@apps/koyo/client";
@@ -486,6 +472,16 @@ export default page().render(() => {
   );
 });
 ```
+
+This complete page implementation shows how all the pieces work together! Let's break down what each part does:
+
+This displays the page title using our dictionary! It shows "Ice cream Order" (or "아이스크림 주문" in Korean) as a big, bold heading.
+
+This creates a "New Order" button that opens the form (Template.General) when clicked. Customers can use this to place new ice cream orders.
+
+This displays all existing ice cream orders as cards, showing the order details and status.
+
+Now visit http://localhost:8282 to see your ice cream ordering system and place your first order!
 
 ## Agent Notes
 

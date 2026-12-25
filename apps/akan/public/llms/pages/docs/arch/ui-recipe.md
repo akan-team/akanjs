@@ -17,9 +17,7 @@
 
 ## Content
 
-UI Recipe Layer
-
-Recipe Layer
+### Recipe Layer
 
 A primary button needs about a dozen classes. Written out on every button, those dozen classes drift apart, and changing the look means editing every copy. A recipe names that look once, and every button asks for it by name.
 
@@ -55,11 +53,24 @@ buttonRecipe carries no use client, so a server component and a client component
 
 A recipe module never carries `"use client"`. It is a plain function that returns a className string, so both server and client components can call it. A server page can style a raw `<Link>` or `<div>` with `buttonRecipe()` directly.
 
-Framework Recipes
+### Framework Recipes
 
 akanjs/ui ships buttonRecipe, badgeRecipe and inputRecipe from a server-safe module, and the Button, Badge and Input components use the same recipes inside. So a raw element styled with a recipe looks exactly like the component.
 
 Pass the variants as the first argument and any extra classes as the second. The recipe merges them with tailwind-merge for you, so you never wrap it in cn():
+
+**Code**
+
+```typescript
+import { buttonRecipe, badgeRecipe, Link } from "akanjs/ui";
+
+// Server component: style a raw element straight from the recipe.
+<Link className={buttonRecipe({ variant: "primary", size: "lg" })}>Save</Link>;
+<span className={badgeRecipe({ variant: "success" })}>Active</span>;
+
+// Extra classes go in the 2nd arg — merged internally, no cn() needed.
+<button className={buttonRecipe({ variant: "outline" }, "w-full rounded-2xl")} />;
+```
 
 What each framework recipe accepts
 
@@ -71,7 +82,7 @@ Every variant class is a semantic token (bg-primary, text-success-foreground …
 
 Recipes live in their own folder (akanjs/ui/recipe/, one recipe per file) precisely so they are not client-only. Exported from a 'use client' component file, a recipe called from a server component would throw 'client-only export'. The separate folder removes that boundary.
 
-App-Level Recipes
+### App-Level Recipes
 
 Your app has repeating surfaces the framework knows nothing about: a gradient hero, an icon tile, a chat bubble. Instead of inlining the same class string everywhere, give each one an app recipe:
 
@@ -83,11 +94,46 @@ Name it <name>Recipe and keep the file free of 'use client'.
 
 Import it from the ui barrel. The folder's index.ts also re-exports the framework recipes, so one import path covers both.
 
+**apps/myapp/ui/Recipe/chatBubble.ts**
+
+```typescript
+import { recipe, tv } from "akanjs/ui";
+// No "use client" — recipes are server-safe.
+
+export const chatBubbleRecipe = recipe(
+  tv({
+    base: "max-w-[78%] rounded-3xl p-4 text-sm",
+    variants: {
+      side: {
+        incoming: "rounded-tl-md bg-muted text-foreground/75",
+        outgoing: "ml-auto rounded-tr-md bg-primary text-primary-foreground",
+      },
+    },
+    defaultVariants: { side: "incoming" },
+  }),
+);
+export type ChatBubbleVariants = NonNullable<Parameters<typeof chatBubbleRecipe>[0]>;
+```
+
 The page then stops repeating class strings and reads its variant from data:
+
+**apps/myapp/page/(home)/inbox/chat.tsx**
+
+```typescript
+import { chatBubbleRecipe } from "@apps/myapp/ui";
+
+// Before: the same bubble class was inlined 12 times.
+// After: one recipe, driven by data.
+{messages.map((message, index) => (
+  <div key={index} className={chatBubbleRecipe({ side: message.side })}>
+    {message.text}
+  </div>
+))}
+```
 
 Call it the same way as a framework recipe: xRecipe(variants, className?). The second argument is merged internally, so no cn() is needed.
 
-When To Reach For A Recipe
+### When To Reach For A Recipe
 
 Recipes earn their keep when a class set is reused, conditionally composed, or needed from a server component. One-off classes should stay inline. Find your case in the left column:
 
@@ -115,7 +161,7 @@ Reach for this
 
 Not this
 
-Recipe Override
+### Recipe Override
 
 Recipe Override — Re-skin Without Rebuilding
 
@@ -125,7 +171,35 @@ A route's _overrides.tsx can swap a recipe slot (button, badge, input). Every fr
 
 First, write a recipe with the same variant surface as the one it replaces:
 
+**apps/myapp/ui/Recipe/neonButton.ts**
+
+```typescript
+import { recipe, tv } from "akanjs/ui";
+
+// Keep buttonRecipe's variant/size surface so the slot can accept it.
+export const neonButtonRecipe = recipe(
+  tv({
+    base: "rounded-none border-2 font-mono uppercase tracking-widest",
+    variants: {
+      variant: { primary: "border-primary text-primary hover:bg-primary hover:text-primary-foreground", /* … */ },
+      size: { md: "h-10 px-4", /* … */ },
+    },
+    defaultVariants: { variant: "primary", size: "md" },
+  }),
+);
+```
+
 Then bind it to the slot in the section's _overrides.tsx. The screens under it do not change a line:
+
+**apps/myapp/page/(section)/_overrides.tsx**
+
+```typescript
+import { neonButtonRecipe } from "@apps/myapp/ui";
+import { override } from "akanjs/ui";
+
+// Every <Button> in this route subtree turns neon — call sites stay the same.
+export default override({ recipes: { button: neonButtonRecipe } });
+```
 
 What the swap reaches
 
@@ -149,7 +223,7 @@ Not this one
 
 The swap recipe must accept the framework recipe's full variant surface, so every call site keeps working. It only reaches components that read the slot; where you call buttonRecipe(...) yourself, import your own recipe instead.
 
-Customization Decision
+### Customization Decision
 
 Three Questions, One Invariant
 
@@ -170,84 +244,6 @@ No →
 **The invariant:** the screen code, a plain `<Button>`, never changes whatever the answers are. Only config files do.
 
 App recipes extend: they add surfaces the lib lacks, and never re-define a lib component in parallel. To change a lib component's look, use a recipe override, not a parallel button recipe. When the same className tweak repeats, promote it to a recipe override (app-wide) or a variant.
-
-## Code Examples
-
-### Code
-
-```typescript
-import { buttonRecipe, badgeRecipe, Link } from "akanjs/ui";
-
-// Server component: style a raw element straight from the recipe.
-<Link className={buttonRecipe({ variant: "primary", size: "lg" })}>Save</Link>;
-<span className={badgeRecipe({ variant: "success" })}>Active</span>;
-
-// Extra classes go in the 2nd arg — merged internally, no cn() needed.
-<button className={buttonRecipe({ variant: "outline" }, "w-full rounded-2xl")} />;
-```
-
-### apps/myapp/ui/Recipe/chatBubble.ts
-
-```typescript
-import { recipe, tv } from "akanjs/ui";
-// No "use client" — recipes are server-safe.
-
-export const chatBubbleRecipe = recipe(
-  tv({
-    base: "max-w-[78%] rounded-3xl p-4 text-sm",
-    variants: {
-      side: {
-        incoming: "rounded-tl-md bg-muted text-foreground/75",
-        outgoing: "ml-auto rounded-tr-md bg-primary text-primary-foreground",
-      },
-    },
-    defaultVariants: { side: "incoming" },
-  }),
-);
-export type ChatBubbleVariants = NonNullable<Parameters<typeof chatBubbleRecipe>[0]>;
-```
-
-### apps/myapp/page/(home)/inbox/chat.tsx
-
-```typescript
-import { chatBubbleRecipe } from "@apps/myapp/ui";
-
-// Before: the same bubble class was inlined 12 times.
-// After: one recipe, driven by data.
-{messages.map((message, index) => (
-  <div key={index} className={chatBubbleRecipe({ side: message.side })}>
-    {message.text}
-  </div>
-))}
-```
-
-### apps/myapp/ui/Recipe/neonButton.ts
-
-```typescript
-import { recipe, tv } from "akanjs/ui";
-
-// Keep buttonRecipe's variant/size surface so the slot can accept it.
-export const neonButtonRecipe = recipe(
-  tv({
-    base: "rounded-none border-2 font-mono uppercase tracking-widest",
-    variants: {
-      variant: { primary: "border-primary text-primary hover:bg-primary hover:text-primary-foreground", /* … */ },
-      size: { md: "h-10 px-4", /* … */ },
-    },
-    defaultVariants: { variant: "primary", size: "md" },
-  }),
-);
-```
-
-### apps/myapp/page/(section)/_overrides.tsx
-
-```typescript
-import { neonButtonRecipe } from "@apps/myapp/ui";
-import { override } from "akanjs/ui";
-
-// Every <Button> in this route subtree turns neon — call sites stay the same.
-export default override({ recipes: { button: neonButtonRecipe } });
-```
 
 ## Agent Notes
 

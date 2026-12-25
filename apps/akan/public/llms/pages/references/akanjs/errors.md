@@ -16,19 +16,20 @@
 
 ## Content
 
-Error Codes
-
-set when thrown
-
-code and status
-
-its own JSON
-
-its own JSON, without `code`
-
-by status
+### Error Codes
 
 Every failure the framework itself answers with carries a code. Branch on `error.code`, or on the `code` of the JSON you received, never on the message. The lists on this page are generated from the framework's sources.
+
+**Code**
+
+```json
+{
+  "error": "Payload Too Large",
+  "statusCode": 413,
+  "code": "payloadTooLarge",
+  "timestamp": "2026-05-25T00:00:00.000Z"
+}
+```
 
 **Your own failures are not here.** An app throws `Err` with a dictionary key, and the answer carries that key in `error`. Error Handling covers them.
 
@@ -36,7 +37,7 @@ Every failure the framework itself answers with carries a code. Branch on `error
 
 **In code, test with `is`.** `AkanError.is(error, "payloadTooLarge")` matches any framework error with that code. `AkanError` comes from `akanjs/base`.
 
-By Status
+### By Status
 
 The status says what to do before the code does. An error thrown by status alone, such as a guard's refusal, takes the code in this table; any other status is coded `http<status>`.
 
@@ -70,11 +71,17 @@ What the caller does
 
 - 504: The work took longer than its deadline. Retry later, or ask for less in one call.
 
-Codes A Caller Meets
+### Codes A Caller Meets
 
 These are the codes an HTTP, websocket or MCP caller is most likely to receive, with what each one asks of the caller.
 
+Code
+
+Status
+
 Answered when
+
+What the caller does
 
 - routeNotFound: No endpoint at the API path, or a websocket message naming a route this server does not have. — Check the path and its prefix. A client built for another server version reloads.
 
@@ -108,13 +115,13 @@ Answered when
 
 - invalidStorageKey: A storage path that points outside the storage root. — Pass a key inside the root, with no `..` segment.
 
-base.error Keys
+### base.error Keys
 
 Some framework failures are answered like an app's own: `error` holds a `base.error.*` dictionary key, and the client shows its sentence. A missing argument arrives as `base.error.requiredArgument` with the argument's `name` in `data`.
 
 Sentence
 
-Every Code
+### Every Code
 
 One row per error class and status. Most 500 rows never reach a caller: they stop a boot, a build or a declaration, and their message is in the server log.
 
@@ -124,9 +131,21 @@ One row per error class and status. Most 500 rows never reach a caller: they sto
 
 Error
 
+Status
+
 Answer
 
 Codes
+
+set when thrown
+
+code and status
+
+its own JSON
+
+its own JSON, without `code`
+
+by status
 
 - base.error.serverUnreachable: Cannot reach the server. Check your connection and try again.
 
@@ -365,19 +384,6 @@ Codes
 - Err.Unauthorized (status set when thrown, answers its own JSON, common/err.ts): set when thrown
 
 - ForwardedError (500, answers code and status, server/shared/forwardedError.ts): set when thrown
-
-## Code Examples
-
-### Code
-
-```json
-{
-  "error": "Payload Too Large",
-  "statusCode": 413,
-  "code": "payloadTooLarge",
-  "timestamp": "2026-05-25T00:00:00.000Z"
-}
-```
 
 ## Agent Notes
 

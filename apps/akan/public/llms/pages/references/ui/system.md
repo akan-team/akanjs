@@ -12,9 +12,7 @@
 
 ## Content
 
-System
-
-System UI
+### System UI
 
 The parts around your screens rather than feature widgets: the app shell, theme and language switches, an API explorer, tabs, and animation. They go in root layouts, admin pages, signal dashboards, tabbed detail views, and animated UI, and all come from `akanjs/ui`.
 
@@ -86,6 +84,21 @@ Related pages
 
 - System: The app shell. Akan mounts `Provider` for you, and `Provider` mounts `Reconnect` when you turn it on. `ThemeToggle`, `SelectLanguage` and `DevModeToggle` are controls you place yourself; import them by name from `akanjs/ui`, because `System` in a `"use client"` file bundles the whole shell into that page.
 
+**System**
+
+```ts
+import { SelectLanguage, ThemeToggle } from "akanjs/ui";
+
+export const AppSettings = () => {
+  return (
+    <div className="flex items-center gap-4">
+      <SelectLanguage languages={["en", "ko"]} />
+      <ThemeToggle themes={["light", "dark"]} />
+    </div>
+  );
+};
+```
+
   - System.Provider ({ appName, params, of, children, className?, env?, theme?, prefix?, manifest?, head?, fonts?, layoutStyle?, reconnect?, wsConnect?, allDictionary? }): The frame around your root `_layout.tsx`, filled from its `rootLayout()` stages.
 
   - System.ThemeToggle ({ themes?: string[] }): Sets `data-theme` to one of `themes`: a switch for two, a dropdown for three or more.
@@ -110,6 +123,21 @@ Related pages
 
 - ClientSide: A small React `Suspense` boundary. It shows `loading` while anything inside it suspends, such as a `lazy()` component still fetching its chunk.
 
+**ClientSide**
+
+```ts
+import { ClientSide, Loading } from "akanjs/ui";
+import { StoreMap } from "./StoreMap";
+
+export const StoreLocation = () => {
+  return (
+    <ClientSide loading={<Loading.Skeleton className="h-64 w-full" />}>
+      <StoreMap />
+    </ClientSide>
+  );
+};
+```
+
   - children (ReactNode): The content that may suspend.
 
   - loading (ReactNode): The fallback shown meanwhile; nothing is shown when it is left out.
@@ -119,6 +147,20 @@ Related pages
   - **In the example, `StoreMap` is a `lazy()` export.** It comes from a `ui/StoreMap/index_.tsx` boundary, so `loading` covers the chunk download.
 
 - Signal: The API explorer, split into parts. It reads the serialized signal the server ships with the app — every endpoint, its arguments, guards and return model — and renders a document you can also call endpoints from.
+
+**Signal**
+
+```ts
+import { page } from "akanjs/client";
+import { Signal } from "akanjs/ui";
+
+export default page().render(() => (
+  <Signal.Doc.Explorer exclude={["banner"]} defaultRefName="product" />
+));
+
+// one endpoint, inline in a guide
+<Signal.RestApi.Endpoints refName="base" endpoints={["ping"]} openAll />
+```
 
   - Signal.Doc (.Zone · .Explorer · .Setting · .AuthModal · .DocSignals · .DocSignal): `Zone({ refName })` documents one signal; `Explorer` puts them all behind a sidebar.
 
@@ -150,81 +192,7 @@ Related pages
 
 - Tab: A tab set split into parts so the panels stay on the server. Only the provider and the menu hold state, and `Tab.Panel` renders what it is given, so the markup inside a panel never reaches the bundle.
 
-  - Tab ({ className?, defaultMenu?, namespace?, children? }): The provider holding the selected menu, which starts at `defaultMenu` or, left out, at none.
-
-  - Tab.Menus ({ className?, children }): The `role="tablist"` row the menu buttons sit in.
-
-  - Tab.Menu ({ menu, children, className?, activeClassName?, disabledClassName?, disabled?, tooltip?, scrollToTop? }): One tab button, keyed by `menu` rather than `value`.
-
-  - Tab.Panel ({ menu, children?, className?, loading?: "eager" | "lazy" | "every" }): The body shown while its `menu` is selected; `loading` decides when it mounts.
-
-  - **`loading` decides when a panel mounts.** `"eager"`, the default, renders every panel up front and hides the others. `"lazy"` mounts a panel on its first selection and keeps it; `"every"` mounts it on each selection and unmounts it on leave. A change of `loading` applies at once, to a hidden panel too.
-
-  - **`namespace` publishes the tab to the in-page agent.** `namespace="product"` adds the `tabsInProduct` state and the `switchTabInProduct` tool. Without it the tab set publishes nothing.
-
-  - **A disabled menu cannot stay selected.** Disabling the active `Tab.Menu` moves the selection to the first other enabled menu, and `scrollToTop` scrolls the window up on click.
-
-  - **Copy this shape.** Never write one `"use client"` file with a mode `useState` and every panel inlined in it: every panel's markup then ships as JavaScript.
-
-- animated: A small re-export of react-spring's animated elements, the ones Akan UI components animate with. Drive them with a spring hook in your own animated surfaces.
-
-  - animated.div (react-spring animated div): An animated `div`.
-
-  - animated.g (react-spring animated g): An animated SVG group, `g`.
-
-  - animated.progress (react-spring animated progress): An animated `progress` element.
-
-  - **Use it in a `"use client"` file.** The spring hooks that drive it run only in the browser, and its members are not available to a server component.
-
-  - **Only `div`, `g` and `progress` are wrapped.** For another tag, use react-spring's own `animated` in a `ui/` file, the same way you import `useSpring`.
-
-## Code Examples
-
-### System
-
-```ts
-import { SelectLanguage, ThemeToggle } from "akanjs/ui";
-
-export const AppSettings = () => {
-  return (
-    <div className="flex items-center gap-4">
-      <SelectLanguage languages={["en", "ko"]} />
-      <ThemeToggle themes={["light", "dark"]} />
-    </div>
-  );
-};
-```
-
-### ClientSide
-
-```ts
-import { ClientSide, Loading } from "akanjs/ui";
-import { StoreMap } from "./StoreMap";
-
-export const StoreLocation = () => {
-  return (
-    <ClientSide loading={<Loading.Skeleton className="h-64 w-full" />}>
-      <StoreMap />
-    </ClientSide>
-  );
-};
-```
-
-### Signal
-
-```ts
-import { page } from "akanjs/client";
-import { Signal } from "akanjs/ui";
-
-export default page().render(() => (
-  <Signal.Doc.Explorer exclude={["banner"]} defaultRefName="product" />
-));
-
-// one endpoint, inline in a guide
-<Signal.RestApi.Endpoints refName="base" endpoints={["ping"]} openAll />
-```
-
-### Tab
+**Tab**
 
 ```ts
 import { cnst, usePage } from "@apps/shop/client";
@@ -257,7 +225,25 @@ export const Detail = ({ className, product }: DetailProps) => {
 };
 ```
 
-### animated
+  - Tab ({ className?, defaultMenu?, namespace?, children? }): The provider holding the selected menu, which starts at `defaultMenu` or, left out, at none.
+
+  - Tab.Menus ({ className?, children }): The `role="tablist"` row the menu buttons sit in.
+
+  - Tab.Menu ({ menu, children, className?, activeClassName?, disabledClassName?, disabled?, tooltip?, scrollToTop? }): One tab button, keyed by `menu` rather than `value`.
+
+  - Tab.Panel ({ menu, children?, className?, loading?: "eager" | "lazy" | "every" }): The body shown while its `menu` is selected; `loading` decides when it mounts.
+
+  - **`loading` decides when a panel mounts.** `"eager"`, the default, renders every panel up front and hides the others. `"lazy"` mounts a panel on its first selection and keeps it; `"every"` mounts it on each selection and unmounts it on leave. A change of `loading` applies at once, to a hidden panel too.
+
+  - **`namespace` publishes the tab to the in-page agent.** `namespace="product"` adds the `tabsInProduct` state and the `switchTabInProduct` tool. Without it the tab set publishes nothing.
+
+  - **A disabled menu cannot stay selected.** Disabling the active `Tab.Menu` moves the selection to the first other enabled menu, and `scrollToTop` scrolls the window up on click.
+
+  - **Copy this shape.** Never write one `"use client"` file with a mode `useState` and every panel inlined in it: every panel's markup then ships as JavaScript.
+
+- animated: A small re-export of react-spring's animated elements, the ones Akan UI components animate with. Drive them with a spring hook in your own animated surfaces.
+
+**animated**
 
 ```ts
 "use client";
@@ -278,6 +264,16 @@ export const FadeIn = ({ className, children }: FadeInProps) => {
   );
 };
 ```
+
+  - animated.div (react-spring animated div): An animated `div`.
+
+  - animated.g (react-spring animated g): An animated SVG group, `g`.
+
+  - animated.progress (react-spring animated progress): An animated `progress` element.
+
+  - **Use it in a `"use client"` file.** The spring hooks that drive it run only in the browser, and its members are not available to a server component.
+
+  - **Only `div`, `g` and `progress` are wrapped.** For another tag, use react-spring's own `animated` in a `ui/` file, the same way you import `useSpring`.
 
 ## Agent Notes
 

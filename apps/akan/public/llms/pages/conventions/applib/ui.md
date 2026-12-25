@@ -16,9 +16,7 @@
 
 ## Content
 
-Components (ui/)
-
-UI Folder Overview
+### UI Folder Overview
 
 `ui/` holds components that draw a piece of screen and are not bound to one model. Pages and module components import them by name instead of repeating the markup.
 
@@ -74,9 +72,26 @@ Goes here
 
 Not here
 
-Recommended Shape
+### Recommended Shape
 
 The rule is simple: **one file, one export, and the file name is the export name.** A typical `ui/` folder looks like this:
+
+**apps/myapp/ui**
+
+```bash
+apps/myapp/ui/
+├── AutoClose.tsx
+├── HomeHeader.tsx
+├── SwipeCard.tsx
+├── swipeCard.util.ts
+├── Only/
+│   ├── index.tsx
+│   └── Web.tsx
+├── Recipe/
+│   ├── index.ts
+│   └── panel.ts
+└── index.ts
+```
 
 Entry
 
@@ -98,6 +113,27 @@ A server component by default
 
 A component that only renders markup has no `"use client"`, so it arrives as HTML and adds nothing to the bundle:
 
+**apps/myapp/ui/HomeHeader.tsx**
+
+```ts
+import { cn } from "akanjs/client";
+import type { ReactNode } from "react";
+
+interface HomeHeaderProps {
+  className?: string;
+  title: ReactNode;
+  right?: ReactNode;
+}
+export const HomeHeader = ({ className, title, right }: HomeHeaderProps) => {
+  return (
+    <header className={cn("flex justify-between py-4", className)}>
+      <h1 className="font-bold text-2xl">{title}</h1>
+      {right}
+    </header>
+  );
+};
+```
+
 **Props interface right above.** `interface HomeHeaderProps` sits directly over the component with no blank line, and `className` comes first.
 
 **The caller's class merges last.** `cn(base, className)` lets a page adjust the look without a second prop.
@@ -108,15 +144,42 @@ When it needs the browser
 
 `AutoClose` uses `useEffect` and `window`, so it earns `"use client"` on line 1:
 
+**apps/myapp/ui/AutoClose.tsx**
+
+```ts
+"use client";
+import { useEffect } from "react";
+
+interface AutoCloseProps {
+  timeout?: number;
+}
+export const AutoClose = ({ timeout = 0 }: AutoCloseProps) => {
+  useEffect(() => {
+    const timer = setTimeout(() => window.close(), timeout);
+    return () => clearTimeout(timer);
+  }, [timeout]);
+  return null;
+};
+```
+
 **Defaults in the destructuring.** Write `timeout = 0`, never `defaultProps` or `React.FC`.
 
 **An effect cleans up after itself.** Returning `clearTimeout` stops the close when the component unmounts first.
 
 **No async component in ui/.** React has no async client component, so an `async` one breaks as soon as a client parent renders it. Await in the page and pass the result down as a prop; lint rejects the async form.
 
-Import From The Barrel
+### Import From The Barrel
 
 Everything in `ui/` is imported through the folder's barrel, never through a file path. A page uses `AutoClose` like this:
+
+**apps/myapp/page/signin/done.tsx**
+
+```ts
+import { AutoClose } from "@apps/myapp/ui";
+import { page } from "akanjs/client";
+
+export default page().render(() => <AutoClose timeout={1000} />);
+```
 
 What each kind of file in ui/ turns into at the import site:
 
@@ -138,15 +201,69 @@ How to use it
 
 **No deep paths.** `@apps/myapp/ui/AutoClose` goes past the barrel, and lint rejects it in pages and module files.
 
-Composite Components
+### Composite Components
 
 Some components read better as one grouped name, such as `Only.Admin` or `Only.Web`. Give them a folder whose `index.tsx` exports that one name.
 
 Each member is an ordinary component file. `Web` reads the store, so it is a client file:
 
+**libs/shared/ui/Only/Web.tsx**
+
+```ts
+"use client";
+import { st } from "@libs/shared/client";
+import type { ReactNode } from "react";
+
+interface WebProps {
+  children: ReactNode;
+}
+export const Web = ({ children }: WebProps) => {
+  const innerWidth = st.use.innerWidth({ agent: false });
+  return innerWidth > 768 ? children : null;
+};
+```
+
 The folder's `index.tsx` gathers the members into one object, with no `"use client"`:
 
+**libs/shared/ui/Only/index.tsx**
+
+```ts
+import { Admin } from "./Admin";
+import { Dev } from "./Dev";
+import { Mobile } from "./Mobile";
+import { Show } from "./Show";
+import { User } from "./User";
+import { Web } from "./Web";
+
+export const Only = {
+  Admin,
+  Mobile,
+  Show,
+  User,
+  Web,
+  Dev,
+};
+```
+
 A page imports the one name and picks a member:
+
+**apps/myapp/page/_index.tsx**
+
+```ts
+import { usePage } from "@apps/myapp/client";
+import { HomeHeader } from "@apps/myapp/ui";
+import { Only } from "@libs/shared/ui";
+import { page } from "akanjs/client";
+
+export default page().render(() => {
+  const { l } = usePage();
+  return (
+    <Only.Web>
+      <HomeHeader title={l.trans({ en: "Welcome", ko: "환영합니다" })} />
+    </Only.Web>
+  );
+});
+```
 
 **`{ agent: false }` keeps the width private.** The component still subscribes to `innerWidth`, but the in-page agent cannot read it.
 
@@ -158,7 +275,32 @@ Heavy components: the index_.tsx pair
 
 A chart, map or editor pulls in a large package that often touches `window` on import. Split the folder's entry into two files. First, `index_.tsx` loads the members with `lazy()`:
 
+**libs/util/ui/Chart/index_.tsx**
+
+```ts
+"use client";
+import { Loading } from "akanjs/ui";
+import { lazy } from "akanjs/webkit";
+
+export const Bar = lazy(() => import("./Bar"), {
+  ssr: false,
+  loading: () => <Loading.Skeleton />,
+});
+export const Line = lazy(() => import("./Line"), {
+  ssr: false,
+  loading: () => <Loading.Skeleton />,
+});
+```
+
 Then `index.tsx`, with no directive, builds the namespace the rest of the app imports:
+
+**libs/util/ui/Chart/index.tsx**
+
+```ts
+import { Bar, Line } from "./index_";
+
+export const Chart = { Bar, Line };
+```
 
 **`ssr: false` for browser-only packages.** The server renders the `loading` fallback, and the real chart mounts in the browser.
 
@@ -166,7 +308,7 @@ Then `index.tsx`, with no directive, builds the namespace the rest of the app im
 
 **Keep the two files apart.** Merging them puts the namespace in a client file, which breaks for the reason in the warning above.
 
-Practical Rules
+### Practical Rules
 
 **One file, one export, one name.** `AutoClose.tsx` exports `AutoClose`.
 
@@ -213,152 +355,6 @@ App-Level Recipes
 How to add a look to `ui/Recipe/` instead of copying classes.
 
 Where a component that takes one model goes instead.
-
-## Code Examples
-
-### apps/myapp/ui
-
-```bash
-apps/myapp/ui/
-├── AutoClose.tsx
-├── HomeHeader.tsx
-├── SwipeCard.tsx
-├── swipeCard.util.ts
-├── Only/
-│   ├── index.tsx
-│   └── Web.tsx
-├── Recipe/
-│   ├── index.ts
-│   └── panel.ts
-└── index.ts
-```
-
-### apps/myapp/ui/HomeHeader.tsx
-
-```ts
-import { cn } from "akanjs/client";
-import type { ReactNode } from "react";
-
-interface HomeHeaderProps {
-  className?: string;
-  title: ReactNode;
-  right?: ReactNode;
-}
-export const HomeHeader = ({ className, title, right }: HomeHeaderProps) => {
-  return (
-    <header className={cn("flex justify-between py-4", className)}>
-      <h1 className="font-bold text-2xl">{title}</h1>
-      {right}
-    </header>
-  );
-};
-```
-
-### apps/myapp/ui/AutoClose.tsx
-
-```ts
-"use client";
-import { useEffect } from "react";
-
-interface AutoCloseProps {
-  timeout?: number;
-}
-export const AutoClose = ({ timeout = 0 }: AutoCloseProps) => {
-  useEffect(() => {
-    const timer = setTimeout(() => window.close(), timeout);
-    return () => clearTimeout(timer);
-  }, [timeout]);
-  return null;
-};
-```
-
-### apps/myapp/page/signin/done.tsx
-
-```ts
-import { AutoClose } from "@apps/myapp/ui";
-import { page } from "akanjs/client";
-
-export default page().render(() => <AutoClose timeout={1000} />);
-```
-
-### libs/shared/ui/Only/Web.tsx
-
-```ts
-"use client";
-import { st } from "@libs/shared/client";
-import type { ReactNode } from "react";
-
-interface WebProps {
-  children: ReactNode;
-}
-export const Web = ({ children }: WebProps) => {
-  const innerWidth = st.use.innerWidth({ agent: false });
-  return innerWidth > 768 ? children : null;
-};
-```
-
-### libs/shared/ui/Only/index.tsx
-
-```ts
-import { Admin } from "./Admin";
-import { Dev } from "./Dev";
-import { Mobile } from "./Mobile";
-import { Show } from "./Show";
-import { User } from "./User";
-import { Web } from "./Web";
-
-export const Only = {
-  Admin,
-  Mobile,
-  Show,
-  User,
-  Web,
-  Dev,
-};
-```
-
-### apps/myapp/page/_index.tsx
-
-```ts
-import { usePage } from "@apps/myapp/client";
-import { HomeHeader } from "@apps/myapp/ui";
-import { Only } from "@libs/shared/ui";
-import { page } from "akanjs/client";
-
-export default page().render(() => {
-  const { l } = usePage();
-  return (
-    <Only.Web>
-      <HomeHeader title={l.trans({ en: "Welcome", ko: "환영합니다" })} />
-    </Only.Web>
-  );
-});
-```
-
-### libs/util/ui/Chart/index_.tsx
-
-```ts
-"use client";
-import { Loading } from "akanjs/ui";
-import { lazy } from "akanjs/webkit";
-
-export const Bar = lazy(() => import("./Bar"), {
-  ssr: false,
-  loading: () => <Loading.Skeleton />,
-});
-export const Line = lazy(() => import("./Line"), {
-  ssr: false,
-  loading: () => <Loading.Skeleton />,
-});
-```
-
-### libs/util/ui/Chart/index.tsx
-
-```ts
-import { Bar, Line } from "./index_";
-
-export const Chart = { Bar, Line };
-```
 
 ## Agent Notes
 

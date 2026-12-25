@@ -20,7 +20,7 @@
 
 ## Content
 
-Error Handling
+### Error Handling
 
 An order that is already paid cannot be edited, and the user should hear why in their own language. In Akan the server throws a dictionary key, and the client translates that key and shows it.
 
@@ -38,11 +38,31 @@ What happens
 
 - order.store.ts: 4. Show: fetch restores it as `Err`, and the store action shows it as a translated toast.
 
-Declare Errors
+### Declare Errors
 
 Start in the module's dictionary. The keys you declare in `.error({})` are the only keys `Err` accepts, so TypeScript catches a typo.
 
 The snippet leaves out the other stages of the chain:
+
+**apps/myapp/lib/order/order.dictionary.ts**
+
+```ts
+import { modelDictionary } from "akanjs/dictionary";
+
+export const dictionary = modelDictionary(["en", "ko"])
+  .of((t) => t(["Order", "주문"]).desc(["Order description", "주문 설명"]))
+  .error({
+    notDraft: ["Only draft orders can be edited", "초안 주문만 수정할 수 있습니다."],
+    productNotFound: ["Product not found", "상품을 찾을 수 없습니다."],
+    stockNotEnough: [
+      "{productName} needs {quantity} items",
+      "{productName} 재고가 {quantity}개 필요합니다.",
+    ],
+  })
+  .translate({
+    addItemSuccess: ["Item added", "상품을 담았습니다."],
+  });
+```
 
 **The key path is fixed.** `notDraft` in the `order` dictionary is thrown as `order.error.notDraft`.
 
@@ -52,13 +72,32 @@ The snippet leaves out the other stages of the chain:
 
 **Success messages are not errors.** A toast such as `order.addItemSuccess` is declared in `.translate({})`.
 
-Throw Err
+### Throw Err
 
 Throw `Err` when a business rule the user can understand and fix fails. A rule about the document's own state belongs in its document method, so every service shares the same check.
 
 Only a draft order can change its title:
 
+**apps/myapp/lib/order/order.document.ts**
+
+```ts
+import { by } from "akanjs/document";
+
+import * as cnst from "../cnst";
+import { Err } from "../dict";
+
+export class Order extends by(cnst.Order) {
+  editTitle(title: string) {
+    if (this.status !== "draft") throw new Err("order.error.notDraft");
+    this.title = title;
+    return this;
+  }
+}
+```
+
 Where each rule lives
+
+Where
 
 Rule
 
@@ -82,7 +121,7 @@ How
 
 **Never `throw new Error`.** The `no-throw-raw-error` lint rule fails the build everywhere in `apps/**` and `libs/**` except tests, `*.constant.ts`, `common/**` and `env/**`. A plain `Error` also reaches the user only as a generic 500.
 
-Choose Status
+### Choose Status
 
 `new Err()` answers with status 400. When the HTTP meaning matters, throw a named helper instead; each one takes the same arguments as `new Err()`.
 
@@ -100,17 +139,47 @@ Choose Status
 
 In a service, the order's state and the product's existence pick different statuses:
 
+**apps/myapp/lib/order/order.service.ts**
+
+```ts
+async addItem(orderId: string, productId: string, quantity: number) {
+  const order = await this.getOrder(orderId);
+  if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
+
+  const product = await this.productService.loadProduct(productId);
+  if (!product) throw new Err.NotFound("order.error.productNotFound");
+
+  return await order.addItem(product, quantity).save();
+}
+```
+
 **`get` throws, `load` returns null.** `getOrder(id)` throws `NoDocumentError` when the record is missing, which the caller sees as a 404.
 
 **A missing record is already a 404.** The generated `getProduct` and a `pick` that finds no live row answer 404 `base.error.documentNotFound`. To say more, call `loadProduct(id)` and throw your own `Err.NotFound` on `null`.
 
 **It is the HTTP status too.** The response goes out with the same code, so proxies and access logs also see 404 or 409.
 
-Use Data
+### Use Data
 
 Pass `data` when the translated sentence needs values. The server keeps the dictionary key in `error` and sends `data` beside it for interpolation.
 
 The second argument of `Err` is that `data` object:
+
+**apps/myapp/lib/order/order.document.ts**
+
+```ts
+addItem(product: cnst.Product, quantity: number) {
+  if (product.stock < quantity) {
+    throw new Err("order.error.stockNotEnough", {
+      productName: product.name,
+      quantity,
+    });
+  }
+
+  this.items = [...this.items, { product: product.id, quantity }];
+  return this;
+}
+```
 
 **Names match the placeholders.** `data.productName` fills `{productName}` in every language's sentence.
 
@@ -118,13 +187,58 @@ The second argument of `Err` is that `data` object:
 
 **A missing value stays visible.** A placeholder with no value is shown as written, like `{quantity}`, so the gap reads as a bug rather than as content.
 
-Client Handling
+### Client Handling
 
 fetch restores an error response as `Err`, and every store action already runs inside a wrapper that catches it. The wrapper translates the key into the user's language and shows a toast, so an action holds only the happy path, with no try/catch.
 
 The store action calls the endpoint and handles success only:
 
+**apps/myapp/lib/order/order.store.ts**
+
+```ts
+import { store } from "akanjs/store";
+import { fetch, msg, sig } from "../useClient";
+
+export class OrderStore extends store(sig.order, () => ({
+  // state
+})) {
+  // action
+  async addItemToOrder(orderId: string, productId: string, quantity: number) {
+    const order = await fetch.addItemToOrder(orderId, productId, quantity);
+    this.setOrder(order);
+    msg.success("order.addItemSuccess");
+  }
+}
+```
+
 The button knows nothing about failure. It calls the action and lets the wrapper answer:
+
+**apps/myapp/lib/order/Order.Util.tsx**
+
+```ts
+"use client";
+import { st, usePage } from "@apps/myapp/client";
+import { buttonRecipe } from "akanjs/ui";
+
+interface AddItemProps {
+  className?: string;
+  orderId: string;
+  productId: string;
+}
+export const AddItem = ({ className, orderId, productId }: AddItemProps) => {
+  const { l } = usePage();
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "primary" }, className)}
+      onClick={() => st.do.addItemToOrder(orderId, productId, 3)}
+      type="button"
+    >
+      {l("order.signal.addItemToOrder")}
+    </button>
+  );
+};
+```
 
 **Toast, then rethrow.** After the toast the wrapper throws the error again, so code after `await st.do.addItemToOrder()` does not run when it fails.
 
@@ -134,11 +248,26 @@ The button knows nothing about failure. It calls the action and lets the wrapper
 
 **`try/finally` is for spinners.** UI code may use it to reset a spinner; catching belongs to the wrapper.
 
-Response Shape
+### Response Shape
 
 HTTP and websocket errors carry almost the same fields. You rarely build this by hand, but knowing it makes debugging easier.
 
 The `stockNotEnough` error from above arrives like this:
+
+**Code**
+
+```json
+{
+  "error": "order.error.stockNotEnough",
+  "statusCode": 400,
+  "data": {
+    "productName": "Yogurt Icecream",
+    "quantity": 3
+  },
+  "path": "/addItemToOrder",
+  "timestamp": "2026-05-25T00:00:00.000Z"
+}
+```
 
 Field
 
@@ -174,9 +303,41 @@ What the caller gets
 
 **Debugging a deployed build.** Set `AKAN_ERROR_DETAIL=1` to put the real message back into the response.
 
-Report Errors
+### Report Errors
 
 A 500 lands in the server log, but a team usually wants it in an error tracker too, along with the errors that happen only in a user's browser. `option.setErrorReporter` hands each error to your function, and `option.setClientReport` makes pages send what their browser hit.
+
+**apps/myapp/srvkit/errorTracker.ts**
+
+```ts
+import { BrowserError, type ErrorReporter } from "akanjs/signal";
+
+export const errorTracker: ErrorReporter = async (error, context) => {
+  const ingestUrl = process.env.ERROR_TRACKER_URL;
+  if (!ingestUrl) return;
+  await fetch(ingestUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      ...context,
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+      browser: error instanceof BrowserError ? error.data : null,
+    }),
+  });
+};
+```
+
+**apps/myapp/lib/option.ts**
+
+```ts
+import { errorTracker } from "../srvkit";
+
+export const option = new AkanOption<ModulesOptions>()
+  .setErrorReporter(errorTracker)
+  .setClientReport({ sampleRate: 0.25 });
+```
 
 **Once, after the response.** Each error reaches the reporter at most once, after the answer has left. A reporter that throws or rejects is logged once and changes nothing else. Before a crashed process exits, it waits up to 2 seconds for the reporter.
 
@@ -191,6 +352,8 @@ A 500 lands in the server log, but a team usually wants it in an error tracker t
 What the reporter gets
 
 The first argument is a real `Error` with its `cause` chain; a thrown value that is not one arrives wrapped, with the value as its `cause`. The second is the context:
+
+Field
 
 - source: `server` for a 5xx answer, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.
 
@@ -244,7 +407,7 @@ What the server drops
 
 **Pages that send nothing.** The id comes in the page's `Server-Timing` header, which a script sees only on `localhost` and over HTTPS. A page a shared cache may reuse (`AKAN_HTML_CACHE_CONTROL` set to `public, max-age=…` or `off`) carries no id. A tab open past those 30 to 60 minutes has its reports dropped until the next document load.
 
-Tips
+### Tips
 
 **Name keys by domain and reason.** For example `order.error.notDraft`, `order.error.stockNotEnough`, `user.error.wrongPassword`.
 
@@ -265,167 +428,6 @@ Every code the framework itself answers with, its status, and what the caller do
 Logging
 
 Tail and filter server logs with `akan logs` to find a 500's stack.
-
-## Code Examples
-
-### apps/myapp/lib/order/order.dictionary.ts
-
-```ts
-import { modelDictionary } from "akanjs/dictionary";
-
-export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) => t(["Order", "주문"]).desc(["Order description", "주문 설명"]))
-  .error({
-    notDraft: ["Only draft orders can be edited", "초안 주문만 수정할 수 있습니다."],
-    productNotFound: ["Product not found", "상품을 찾을 수 없습니다."],
-    stockNotEnough: [
-      "{productName} needs {quantity} items",
-      "{productName} 재고가 {quantity}개 필요합니다.",
-    ],
-  })
-  .translate({
-    addItemSuccess: ["Item added", "상품을 담았습니다."],
-  });
-```
-
-### apps/myapp/lib/order/order.document.ts
-
-```ts
-import { by } from "akanjs/document";
-
-import * as cnst from "../cnst";
-import { Err } from "../dict";
-
-export class Order extends by(cnst.Order) {
-  editTitle(title: string) {
-    if (this.status !== "draft") throw new Err("order.error.notDraft");
-    this.title = title;
-    return this;
-  }
-}
-```
-
-### apps/myapp/lib/order/order.service.ts
-
-```ts
-async addItem(orderId: string, productId: string, quantity: number) {
-  const order = await this.getOrder(orderId);
-  if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
-
-  const product = await this.productService.loadProduct(productId);
-  if (!product) throw new Err.NotFound("order.error.productNotFound");
-
-  return await order.addItem(product, quantity).save();
-}
-```
-
-### apps/myapp/lib/order/order.document.ts
-
-```ts
-addItem(product: cnst.Product, quantity: number) {
-  if (product.stock < quantity) {
-    throw new Err("order.error.stockNotEnough", {
-      productName: product.name,
-      quantity,
-    });
-  }
-
-  this.items = [...this.items, { product: product.id, quantity }];
-  return this;
-}
-```
-
-### apps/myapp/lib/order/order.store.ts
-
-```ts
-import { store } from "akanjs/store";
-import { fetch, msg, sig } from "../useClient";
-
-export class OrderStore extends store(sig.order, () => ({
-  // state
-})) {
-  // action
-  async addItemToOrder(orderId: string, productId: string, quantity: number) {
-    const order = await fetch.addItemToOrder(orderId, productId, quantity);
-    this.setOrder(order);
-    msg.success("order.addItemSuccess");
-  }
-}
-```
-
-### apps/myapp/lib/order/Order.Util.tsx
-
-```ts
-"use client";
-import { st, usePage } from "@apps/myapp/client";
-import { buttonRecipe } from "akanjs/ui";
-
-interface AddItemProps {
-  className?: string;
-  orderId: string;
-  productId: string;
-}
-export const AddItem = ({ className, orderId, productId }: AddItemProps) => {
-  const { l } = usePage();
-  return (
-    <button
-      type="button"
-      className={buttonRecipe({ variant: "primary" }, className)}
-      onClick={() => st.do.addItemToOrder(orderId, productId, 3)}
-      type="button"
-    >
-      {l("order.signal.addItemToOrder")}
-    </button>
-  );
-};
-```
-
-### Code
-
-```json
-{
-  "error": "order.error.stockNotEnough",
-  "statusCode": 400,
-  "data": {
-    "productName": "Yogurt Icecream",
-    "quantity": 3
-  },
-  "path": "/addItemToOrder",
-  "timestamp": "2026-05-25T00:00:00.000Z"
-}
-```
-
-### apps/myapp/srvkit/errorTracker.ts
-
-```ts
-import { BrowserError, type ErrorReporter } from "akanjs/signal";
-
-export const errorTracker: ErrorReporter = async (error, context) => {
-  const ingestUrl = process.env.ERROR_TRACKER_URL;
-  if (!ingestUrl) return;
-  await fetch(ingestUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      ...context,
-      name: error.name,
-      message: error.message,
-      stack: error.stack,
-      browser: error instanceof BrowserError ? error.data : null,
-    }),
-  });
-};
-```
-
-### apps/myapp/lib/option.ts
-
-```ts
-import { errorTracker } from "../srvkit";
-
-export const option = new AkanOption<ModulesOptions>()
-  .setErrorReporter(errorTracker)
-  .setClientReport({ sampleRate: 0.25 });
-```
 
 ## Agent Notes
 

@@ -14,25 +14,7 @@
 
 ## Content
 
-Overview
-
-Core
-
-Display
-
-Forms
-
-Overlays
-
-System
-
-Agent
-
-Customization
-
-Only here
-
-akanjs/ui
+### akanjs/ui
 
 `akanjs/ui` is the framework's shared UI package: links, data loading, model CRUD shells, form controls, display helpers, overlays, the in-page agent and the app shell. Every name in this reference imports from that one path.
 
@@ -44,7 +26,7 @@ By Name
 
 Every export A to Z, each with the page that covers it. Start here when you know the name.
 
-Page Map
+### Page Map
 
 Open the page for the layer you are working in. Each component there gets its own section: a props table, then the notes props alone cannot carry.
 
@@ -64,7 +46,7 @@ Open the page for the layer you are working in. Each component there gets its ow
 
 - Recipes — buttonRecipe, badgeRecipe, inputRecipe — The className factories: use one, add one in `apps/<app>/ui/Recipe/`, or swap one via `recipes`.
 
-Every Export
+### Every Export
 
 Every value `akanjs/ui` exports, A to Z. Use it when you know a name but not the page.
 
@@ -229,10 +211,6 @@ Export
 - useAgentReference: Returns a function that puts data a component shows into the draft as an `@` chip.
 
 - useUiOverride, useUiRecipe: How a component looks up its own component slot and recipe slot on the current route.
-
-## Code Examples
-
-No code snippets were extracted from this page.
 
 ## Agent Notes
 

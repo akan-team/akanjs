@@ -25,7 +25,7 @@
 
 ## Content
 
-akanjs/base
+### akanjs/base
 
 `akanjs/base` holds the value types models and signals are built from, plus a few runtime helpers. It imports nothing else from Akan, so server files, client files and `common/` can all use it.
 
@@ -117,11 +117,24 @@ Without a default
 
 - Date — Dayjs — dayjs(new Date(-1))
 
-ID
+### ID
 
 `ID` is a document id: a 24-character hex string, not a UUID. Use it for an id a model keeps without a relation, and for id arguments of a signal.
 
 The file meta scalar keeps the id of a file it does not load:
+
+**libs/shared/lib/__scalar/fileMeta/fileMeta.constant.ts**
+
+```typescript
+import { ID, Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class FileMeta extends via((field) => ({
+  fileId: field(ID).optional(),
+  lastModifiedAt: field(Date),
+  size: field(Int),
+})) {}
+```
 
 **A relation uses the model class.** `field(File)` stores a relation to a file; `field(ID)` stores only the id string.
 
@@ -129,31 +142,71 @@ The file meta scalar keeps the id of a file it does not load:
 
 **Name the owner with ref.** `field(ID, { ref: "org", cascade: "removeWith" })` removes this document when that org is removed.
 
-Int
+### Int
 
 `Int` is a whole number: counters, quantities, page numbers, metric samples. A value that is not a safe integer is refused.
 
 The access stat scalar counts four things, each starting at zero:
 
+**libs/util/lib/__scalar/accessStat/accessStat.constant.ts**
+
+```typescript
+import { Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class AccessStat extends via((field) => ({
+  request: field(Int, { default: 0 }),
+  device: field(Int, { default: 0 }),
+  ip: field(Int, { default: 0 }),
+  country: field(Int, { default: 0 }),
+})) {}
+```
+
 **`Number` is not a type.** `field(Number)` and `.body("x", Number)` fail to typecheck. Pick `Int` or `Float`.
 
 **Text is converted.** A query-string or form value such as `"3"` arrives as the number `3`.
 
-Float
+### Float
 
 `Float` is any finite number: coordinates, rates, balances, resource metrics. Use it when a fraction is valid data; `NaN` and `Infinity` are refused.
 
 The coordinate scalar keeps a longitude/latitude pair and an altitude:
 
+**libs/util/lib/__scalar/coordinate/coordinate.constant.ts**
+
+```typescript
+import { enumOf, Float } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class CoordinateType extends enumOf("coordinateType", ["Point"] as const) {}
+
+export class Coordinate extends via((field) => ({
+  type: field(CoordinateType, { default: "Point" }),
+  coordinates: field([Float], { default: [0, 0], example: [127.114367, 37.497114] }),
+  altitude: field(Float, { default: 0 }),
+})) {}
+```
+
 **Whole numbers stay Int.** A count, a quantity or an index is `Int`, even when it could be stored as a float.
 
 **Text is converted.** `"1.5"` from a query string arrives as `1.5`.
 
-Any
+### Any
 
 `Any` is a value whose shape Akan does not check. Use it for integration payloads and loose metadata; when the shape is stable, declare real fields instead.
 
 An event payload that keeps its body open but typed:
+
+**apps/myapp/lib/__scalar/eventPayload/eventPayload.constant.ts**
+
+```typescript
+import { Any } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class EventPayload extends via((field) => ({
+  body: field<Record<string, unknown>>(Any, { default: () => ({}) }),
+})) {}
+```
 
 **Name the shape.** The type argument in `field<Record<string, unknown>>` keeps the value typed in TypeScript, though nothing checks it at runtime.
 
@@ -163,7 +216,7 @@ An event payload that keeps its body open but typed:
 
 **Never carry bytes in Any.** A `Buffer` becomes `{ type: "Buffer", data: [...] }` in JSON, about 3.6 times the size, and never turns back into bytes. Declare `Binary`.
 
-Binary
+### Binary
 
 `Binary` carries raw bytes in a signal argument or return. It is a `Uint8Array` on both sides, and a Node `Buffer` is one, so you can pass it straight in.
 
@@ -175,6 +228,23 @@ Sent as a websocket binary frame, with no JSON and no base64. Only when the whol
 
 A stream endpoint with one lossy room and one room that must see every frame:
 
+**apps/myapp/lib/_stream/stream.signal.ts**
+
+```typescript
+import { Every } from "@libs/shared/srvkit";
+import { Binary, ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
+  chunkReceived: pubsub(Binary, { guards: [Every] })
+    .room("channel", String),
+  patchReceived: pubsub(Binary, { guards: [Every], backpressure: "queue" })
+    .room("docId", ID),
+})) {}
+```
+
 **A slow subscriber gets the newest frame.** By default a `pubsub(Binary)` room keeps only the latest frame, which suits telemetry and video.
 
 **`backpressure: "queue"` keeps every frame.** Use it for a sequence such as deltas; a subscriber further behind than `AKAN_WS_BACKPRESSURE_LIMIT` (1 MiB) is disconnected.
@@ -185,9 +255,37 @@ A stream endpoint with one lossy room and one room that must see every frame:
 
 **Binary is never a model field.** A model that declares `field(Binary)` fails to load. Keep the bytes in a `File` model and store a relation to it.
 
-ByteStream
+### ByteStream
 
 `ByteStream` is a download too large to hold in memory. The handler of a `query` or `mutation` returns a `ReadableStream<Uint8Array>`, a `Blob` or `Bun.file(...)`, or a `Response`, and the caller gets a `Response` it reads at its own pace.
+
+**apps/myapp/lib/_backup/backup.signal.ts**
+
+```typescript
+import { Admin } from "@libs/shared/srvkit";
+import { ByteStream, ID } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class BackupEndpoint extends endpoint(srv.backup, ({ query }) => ({
+  downloadBackup: query(ByteStream, { guards: [Admin] })
+    .param("backupId", ID)
+    .exec(async function (backupId) {
+      const { path, title } = await this.backupService.locate(backupId);
+      return ByteStream.of(Bun.file(path), { contentType: "application/zip", fileName: `${title}.zip` });
+    }),
+})) {}
+```
+
+**Code**
+
+```typescript
+const response = await fetch.downloadBackup(backupId, { signal });
+const { contentType, fileName, size } = ByteStream.infoOf(response);
+let received = 0;
+for await (const chunk of response.body ?? []) received += chunk.byteLength;
+```
 
 On the client
 
@@ -199,9 +297,26 @@ On the client
 
 **It is never replayed.** `cache`, `nullable`, `[ByteStream]` and an `idempotencyKey` are refused, and a mutation is sent once. Agents do not get it.
 
-ImageResult
+### ImageResult
 
 `ImageResult` is a picture an endpoint returns as `{ data, mimeType, caption? }`. `data` is padded base64 without a `data:` prefix, and `mimeType` is `image/png`, `image/jpeg`, `image/webp` or `image/gif`, the types Anthropic and OpenAI models take.
+
+**apps/myapp/lib/_screen/screen.signal.ts**
+
+```typescript
+import { Every } from "@libs/shared/srvkit";
+import { ImageResult } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as srv from "../srv";
+
+export class ScreenEndpoint extends endpoint(srv.screen, ({ query }) => ({
+  screenShot: query(ImageResult, { guards: [Every] }).exec(async function () {
+    const png = await this.screenService.capture();
+    return { data: png.toString("base64"), mimeType: "image/png", caption: "The current screen" };
+  }),
+})) {}
+```
 
 **A model sees the picture.** `tools/call` answers the caption as a text block and the picture as an image block, one pair per picture for `[ImageResult]`, with no `outputSchema`, `structuredContent` or JSON text block to repeat the base64.
 
@@ -211,9 +326,36 @@ ImageResult
 
 **It is not storable.** Like `Binary`, `field(ImageResult)` fails the class build; keep a stored picture in a `File` model.
 
-Upload
+### Upload
 
 `Upload` is a file in the body of the upload mutation, and nowhere else. An app that mounts `libs/shared` already has that mutation:
+
+**libs/shared/lib/file/file.signal.ts**
+
+```typescript
+import { Every } from "@libs/shared/srvkit";
+import { dayjs, ID, Upload } from "akanjs/base";
+import { endpoint } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import type * as db from "../db";
+import * as srv from "../srv";
+
+export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
+  addFiles: mutation([cnst.File], { guards: [Every], fileUpload: true, mcp: false })
+    .body("files", [Upload])
+    .body("metas", String)
+    .body("type", String)
+    .body("parentId", ID, { nullable: true })
+    .exec(async function (files, metas, type, parentId) {
+      const parsedMetas = (global.JSON.parse(metas) as db.FileMeta[]).map((meta) => ({
+        ...meta,
+        lastModifiedAt: dayjs(meta.lastModifiedAt),
+      }));
+      return await this.fileService.addFiles(files, parsedMetas, type, parentId);
+    }),
+})) {}
+```
 
 **Only with `fileUpload: true`.** `Upload` is valid only in the body of a mutation flagged this way, and that mutation is never published to MCP.
 
@@ -223,23 +365,56 @@ Upload
 
 **Models reference `File`.** Declare `image: field(File).optional()` or `images: field([File])`, never `field(Upload)`.
 
-dayjs / Dayjs
+### dayjs / Dayjs
 
 `akanjs/base` re-exports the `dayjs` function and its `Dayjs` type. Every `Date` field holds a `Dayjs`, so documents, stores, services and UI all use the same API.
 
 A date field whose default is the moment each record is made:
 
+**libs/util/lib/__scalar/accessLog/accessLog.constant.ts**
+
+```typescript
+import { dayjs, Int } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class AccessLog extends via((field) => ({
+  period: field(Int, { default: 0 }),
+  at: field(Date, { default: () => dayjs() }),
+})) {}
+```
+
 Reading the value is ordinary dayjs; import the type the same way:
+
+**apps/myapp/common/dayLabel.ts**
+
+```typescript
+import { type Dayjs, dayjs } from "akanjs/base";
+
+export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("HH:mm") : at.format("YYYY-MM-DD"));
+```
 
 **Import it from `akanjs/base`.** Pages and module files may not import a third-party package, so `import dayjs from "dayjs"` fails lint there.
 
 **"Now" is a function.** `default: () => dayjs()` runs for each record; `default: dayjs()` would freeze the time the module loaded.
 
-enumOf
+### enumOf
 
 `enumOf(name, values)` turns a fixed list of values into an enum class. Use the class as a field or argument type; its static helpers read the list.
 
 A job status declared once and used as a field:
+
+**apps/myapp/lib/job/job.constant.ts**
+
+```typescript
+import { enumOf } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class JobStatus extends enumOf("jobStatus", ["ready", "running", "done"] as const) {}
+
+export class JobInput extends via((field) => ({
+  status: field(JobStatus, { default: "ready" }),
+})) {}
+```
 
 Static Helpers
 
@@ -265,7 +440,7 @@ Member
 
 **Labels live in the dictionary.** Translate each value in the module dictionary's `.enum()` stage.
 
-getEnv
+### getEnv
 
 `getEnv()` tells running code about its app: the name, the environment, and where the web and API servers are. The first call reads the environment variables; later calls return the same cached object.
 
@@ -297,13 +472,25 @@ getEnv
 
 A helper that builds the app's public host from the env:
 
+**apps/myapp/srvkit/publicHost.ts**
+
+```typescript
+import { getEnv } from "akanjs/base";
+
+export const publicHost = () => {
+  const { operationMode, appName, environment, serveDomain } = getEnv();
+  if (operationMode === "local") return "localhost";
+  return `${appName}-${environment}.${serveDomain}`;
+};
+```
+
 **Runs on both sides.** `side` says whether the code is on the server or in the browser.
 
 **The types are exported too.** `ClientEnv` is what `getEnv()` returns, `Environment` is the union of environment names, and `BackendEnv` types the server options.
 
 **Call getEnv() inside a function, never at module scope.** `akan build` loads modules without the three required variables, and `getEnv()` throws there. Use a method body, a default thunk, or `env(() => getEnv())` in an `adapt()` class.
 
-getApiPrefix / getWsPrefix
+### getApiPrefix / getWsPrefix
 
 `getApiPrefix()` returns the path signals are served under, and `getWsPrefix()` the websocket's path under it. Build URLs with them instead of writing `/api` or `/ws`, because an app can move both.
 
@@ -321,230 +508,7 @@ Who follows it
 
 The OAuth consent page posts to a signal endpoint under the prefix:
 
-**A leading slash, never a trailing one.** Appending `"/path"` is always safe. A blank value or a bare `/` counts as not set.
-
-**The websocket sits under the API prefix.** The client connects to `serverHttpUri` plus `getWsPrefix()`, which is `ws://localhost:8282/api/ws` by default.
-
-**Call it where you build the URL.** A moved prefix reaches the browser too, so there is no need to pass it down as a prop.
-
-DataList
-
-`DataList` is a list of light models that also finds rows by `id`. Every list a slice puts in a store is one: `<model>List`, `<model>InitList` and `<model>Selection`.
-
-A store action that puts an updated admin back into its list:
-
-**Finish with `.save()`.** `set` and `delete` change the list in place, so the store would still hold the same object. `.save()` hands it a new one it can tell has changed.
-
-Methods
-
-- new DataList(rows): Builds a list from an array. A repeated id keeps the last row. — Example: `const users = new DataList([{ id: "a", nickname: "Akan" }]);`
-
-- set(row): Replaces the row with the same id, or appends it. Changes this list and returns it. — Example: `users.set({ id: "b", nickname: "Akan" });`
-
-- delete(id): Removes the row with that id. Changes this list and returns it.
-
-- save(): A new DataList with the same rows. Hand this to `this.set()`.
-
-- get(id), pick(id): The row with that id. `get` returns `undefined` when it is missing; `pick` throws. — Example: `const user = users.pick("a");`
-
-- has(id), indexOf(id), at(idx), pickAt(idx): Look up by id or position. `indexOf` and `pickAt` throw when nothing is there.
-
-- filter, slice, sort: Return a new DataList.
-
-- map, forEach, find, some, every, reduce: Same as the Array methods. `for...of` works too.
-
-- values, length: The rows as a plain array, and how many there are.
-
-## Code Examples
-
-### libs/shared/lib/__scalar/fileMeta/fileMeta.constant.ts
-
-```typescript
-import { ID, Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class FileMeta extends via((field) => ({
-  fileId: field(ID).optional(),
-  lastModifiedAt: field(Date),
-  size: field(Int),
-})) {}
-```
-
-### libs/util/lib/__scalar/accessStat/accessStat.constant.ts
-
-```typescript
-import { Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class AccessStat extends via((field) => ({
-  request: field(Int, { default: 0 }),
-  device: field(Int, { default: 0 }),
-  ip: field(Int, { default: 0 }),
-  country: field(Int, { default: 0 }),
-})) {}
-```
-
-### libs/util/lib/__scalar/coordinate/coordinate.constant.ts
-
-```typescript
-import { enumOf, Float } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class CoordinateType extends enumOf("coordinateType", ["Point"] as const) {}
-
-export class Coordinate extends via((field) => ({
-  type: field(CoordinateType, { default: "Point" }),
-  coordinates: field([Float], { default: [0, 0], example: [127.114367, 37.497114] }),
-  altitude: field(Float, { default: 0 }),
-})) {}
-```
-
-### apps/myapp/lib/__scalar/eventPayload/eventPayload.constant.ts
-
-```typescript
-import { Any } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class EventPayload extends via((field) => ({
-  body: field<Record<string, unknown>>(Any, { default: () => ({}) }),
-})) {}
-```
-
-### apps/myapp/lib/_stream/stream.signal.ts
-
-```typescript
-import { Every } from "@libs/shared/srvkit";
-import { Binary, ID } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class StreamEndpoint extends endpoint(srv.stream, ({ pubsub }) => ({
-  chunkReceived: pubsub(Binary, { guards: [Every] })
-    .room("channel", String),
-  patchReceived: pubsub(Binary, { guards: [Every], backpressure: "queue" })
-    .room("docId", ID),
-})) {}
-```
-
-### apps/myapp/lib/_backup/backup.signal.ts
-
-```typescript
-import { Admin } from "@libs/shared/srvkit";
-import { ByteStream, ID } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class BackupEndpoint extends endpoint(srv.backup, ({ query }) => ({
-  downloadBackup: query(ByteStream, { guards: [Admin] })
-    .param("backupId", ID)
-    .exec(async function (backupId) {
-      const { path, title } = await this.backupService.locate(backupId);
-      return ByteStream.of(Bun.file(path), { contentType: "application/zip", fileName: `${title}.zip` });
-    }),
-})) {}
-```
-
-### Code
-
-```typescript
-const response = await fetch.downloadBackup(backupId, { signal });
-const { contentType, fileName, size } = ByteStream.infoOf(response);
-let received = 0;
-for await (const chunk of response.body ?? []) received += chunk.byteLength;
-```
-
-### apps/myapp/lib/_screen/screen.signal.ts
-
-```typescript
-import { Every } from "@libs/shared/srvkit";
-import { ImageResult } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as srv from "../srv";
-
-export class ScreenEndpoint extends endpoint(srv.screen, ({ query }) => ({
-  screenShot: query(ImageResult, { guards: [Every] }).exec(async function () {
-    const png = await this.screenService.capture();
-    return { data: png.toString("base64"), mimeType: "image/png", caption: "The current screen" };
-  }),
-})) {}
-```
-
-### libs/shared/lib/file/file.signal.ts
-
-```typescript
-import { Every } from "@libs/shared/srvkit";
-import { dayjs, ID, Upload } from "akanjs/base";
-import { endpoint } from "akanjs/signal";
-
-import * as cnst from "../cnst";
-import type * as db from "../db";
-import * as srv from "../srv";
-
-export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  addFiles: mutation([cnst.File], { guards: [Every], fileUpload: true, mcp: false })
-    .body("files", [Upload])
-    .body("metas", String)
-    .body("type", String)
-    .body("parentId", ID, { nullable: true })
-    .exec(async function (files, metas, type, parentId) {
-      const parsedMetas = (global.JSON.parse(metas) as db.FileMeta[]).map((meta) => ({
-        ...meta,
-        lastModifiedAt: dayjs(meta.lastModifiedAt),
-      }));
-      return await this.fileService.addFiles(files, parsedMetas, type, parentId);
-    }),
-})) {}
-```
-
-### libs/util/lib/__scalar/accessLog/accessLog.constant.ts
-
-```typescript
-import { dayjs, Int } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class AccessLog extends via((field) => ({
-  period: field(Int, { default: 0 }),
-  at: field(Date, { default: () => dayjs() }),
-})) {}
-```
-
-### apps/myapp/common/dayLabel.ts
-
-```typescript
-import { type Dayjs, dayjs } from "akanjs/base";
-
-export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("HH:mm") : at.format("YYYY-MM-DD"));
-```
-
-### apps/myapp/lib/job/job.constant.ts
-
-```typescript
-import { enumOf } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class JobStatus extends enumOf("jobStatus", ["ready", "running", "done"] as const) {}
-
-export class JobInput extends via((field) => ({
-  status: field(JobStatus, { default: "ready" }),
-})) {}
-```
-
-### apps/myapp/srvkit/publicHost.ts
-
-```typescript
-import { getEnv } from "akanjs/base";
-
-export const publicHost = () => {
-  const { operationMode, appName, environment, serveDomain } = getEnv();
-  if (operationMode === "local") return "localhost";
-  return `${appName}-${environment}.${serveDomain}`;
-};
-```
-
-### libs/shared/page/oauth/consent/_index.tsx
+**libs/shared/page/oauth/consent/_index.tsx**
 
 ```tsx
 import { usePage } from "@libs/shared/client";
@@ -567,7 +531,19 @@ export default page()
   });
 ```
 
-### libs/shared/lib/admin/admin.store.ts
+**A leading slash, never a trailing one.** Appending `"/path"` is always safe. A blank value or a bare `/` counts as not set.
+
+**The websocket sits under the API prefix.** The client connects to `serverHttpUri` plus `getWsPrefix()`, which is `ws://localhost:8282/api/ws` by default.
+
+**Call it where you build the URL.** A moved prefix reaches the browser too, so there is no need to pass it down as a prop.
+
+### DataList
+
+`DataList` is a list of light models that also finds rows by `id`. Every list a slice puts in a store is one: `<model>List`, `<model>InitList` and `<model>Selection`.
+
+A store action that puts an updated admin back into its list:
+
+**libs/shared/lib/admin/admin.store.ts**
 
 ```typescript
 import { store } from "akanjs/store";
@@ -585,6 +561,30 @@ export class AdminStore extends store(sig.admin, () => ({
   }
 }
 ```
+
+**Finish with `.save()`.** `set` and `delete` change the list in place, so the store would still hold the same object. `.save()` hands it a new one it can tell has changed.
+
+Methods
+
+Member
+
+- new DataList(rows): Builds a list from an array. A repeated id keeps the last row. — Example: `const users = new DataList([{ id: "a", nickname: "Akan" }]);`
+
+- set(row): Replaces the row with the same id, or appends it. Changes this list and returns it. — Example: `users.set({ id: "b", nickname: "Akan" });`
+
+- delete(id): Removes the row with that id. Changes this list and returns it.
+
+- save(): A new DataList with the same rows. Hand this to `this.set()`.
+
+- get(id), pick(id): The row with that id. `get` returns `undefined` when it is missing; `pick` throws. — Example: `const user = users.pick("a");`
+
+- has(id), indexOf(id), at(idx), pickAt(idx): Look up by id or position. `indexOf` and `pickAt` throw when nothing is there.
+
+- filter, slice, sort: Return a new DataList.
+
+- map, forEach, find, some, every, reduce: Same as the Array methods. `for...of` works too.
+
+- values, length: The rows as a plain array, and how many there are.
 
 ## Agent Notes
 

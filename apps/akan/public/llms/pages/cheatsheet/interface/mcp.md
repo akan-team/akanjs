@@ -20,7 +20,7 @@
 
 ## Content
 
-MCP Server
+### MCP Server
 
 Every signal you already wrote is served to AI agents at `POST /mcp`. There is no second API and nothing to add to a signal file: the same endpoint runs through the same guards, middleware and service. The chat inside your own pages is a different surface, the In-Page Agent.
 
@@ -100,9 +100,22 @@ Why, and what to do
 
 **A refused tool looks exactly like a missing one.** Both answer `Unknown tool`, and a guard's refusal always reads `You are not permitted to perform this action.` without naming the guard. Never make either message more helpful: the difference would let a caller enumerate your private surface.
 
-1. Turn The Server On
+### 1. Turn The Server On
 
 `/mcp` is mounted by default, so a new app already serves it. Change its settings in `lib/option.ts` with `setMcp()`, not in `main.ts`:
+
+**apps/myapp/lib/option.ts**
+
+```ts
+export const option = new AkanOption<ModulesOptions>().setMcp({
+  instructions: "Task tracking for one team. Start from taskListInTodo.",
+  language: "en",
+  outputSchema: "shallow",
+});
+
+// A value decided at boot takes a function of the env.server.* options:
+//   .setMcp(() => ({ readOnly: getEnv().environment === "debug" }))
+```
 
 **Mount order.** Every lib's `option.ts` is read in mount order and the app's last, so the app has the final word.
 
@@ -146,6 +159,13 @@ Options
 
 - rateLimit ({ calls?, windowMs?, concurrent? } | false, default 120 calls / 60s, 8 in flight, AKAN_MCP_RATE_LIMIT, AKAN_MCP_CONCURRENT): Per-caller budget for `tools/call`, `resources/read` and `prompts/get`, counted per process.
 
+**rateLimit**
+
+```ts
+AKAN_MCP_RATE_LIMIT=60/30   # 60 calls per 30s; off disables
+AKAN_MCP_CONCURRENT=4
+```
+
 - promptBudget (number, default 60000, AKAN_MCP_PROMPT_BUDGET): Characters of screen data one page prompt may attach before its lists are cut.
 
 - apps (boolean, default true, AKAN_MCP_APPS): Publish each `.app()` as a read-only tool, drawn by its own view in a client that renders MCP Apps, and each `.prompt()` as a text tool beside its prompt. `false` publishes no page tools, and prompts stay prompts. With `web: { csr: false }` an app's tool has no view.
@@ -158,9 +178,26 @@ Options
 
 **`outputSchema: "none"` keeps the text block** whatever `legacyTextBlock` says: a client reads `structuredContent` only against a declared schema.
 
-2. Write An Endpoint
+### 2. Write An Endpoint
 
 Name the guards and you are done. A custom `query` or `mutation` with a real guard is published as a tool:
+
+**apps/myapp/lib/task/task.signal.ts**
+
+```ts
+export class TaskEndpoint extends endpoint(srv.task, ({ query, mutation }) => ({
+  taskSummary: query(cnst.TaskInsight, { guards: [SignedIn] })
+    .search("status", cnst.TaskStatus)
+    .exec(async function (status) {
+      return await this.taskService.insightByStatuses([status ?? "todo"]);
+    }),
+  startTask: mutation(cnst.Task, { guards: [CanWriteTask] })
+    .param("taskId", ID)
+    .exec(async function (taskId) {
+      return await this.taskService.startTask(taskId);
+    }),
+})) {}
+```
 
 Tool part
 
@@ -176,11 +213,23 @@ Tool part
 
 Write the dictionary entry in the same change:
 
+**apps/myapp/lib/task/task.dictionary.ts**
+
+```ts
+.endpoint<TaskEndpoint>((fn) => ({
+  startTask: fn(["Start Task", "작업 시작"])
+    .desc(["Moves one task from todo to in progress", "할 일 하나를 진행중으로 옮깁니다"])
+    .arg((t) => ({
+      taskId: t(["Task ID", "할 일 ID"]).desc(["The task to start", "시작할 할 일"]),
+    })),
+}))
+```
+
 **An agent picks a tool by its description,** so a tool without `.desc()` is a broken tool, not an untidy one.
 
 **Describe every argument** in `.arg()`: each description rides in the input schema.
 
-3. Slices And CRUD
+### 3. Slices And CRUD
 
 The generated reads and CRUD publish through the `slice()` guards map. A named slice does not inherit that map: write its own guards, or it is not published.
 
@@ -196,6 +245,27 @@ Generated entry
 
 To keep an entry off the shelf, use `mcp: false`. On `slice()` it is a map keyed like `guards`:
 
+**apps/myapp/lib/task/task.signal.ts**
+
+```ts
+export class TaskSlice extends slice(
+  srv.task,
+  {
+    guards: { root: Admin, get: SignedIn, cru: SignedIn },
+    mcp: { cru: false },
+  },
+  (init) => ({
+    inTodo: init({ guards: [SignedIn] }).exec(function () {
+      return this.taskService.queryByStatuses(["todo"]);
+    }),
+  }),
+) {}
+
+// A named slice and a custom endpoint carry a plain boolean, never the map:
+//   inArchive: init({ guards: [SignedIn], mcp: false })
+//   requestPhoneCode: mutation(Boolean, { guards: [SignedIn], mcp: false })
+```
+
 **`mcp: false` is curation, not authorization.** It takes an entry off the shelf; its guards and HTTP stay the same.
 
 **The `slice()` map mirrors `guards` key for key** (`root`, `get`, `cru`, `create`, `update`, `remove`) and reaches exactly as far: the root slice and generated CRUD.
@@ -210,6 +280,14 @@ Resource URIs
 
 Every published generated read also gets a URI a client can read directly:
 
+**Code**
+
+```markdown
+akan://task/{taskId}
+akan://task/list{?queryKey,skip,limit,sort}
+akan://task/list/inTodo{?skip,limit,sort}
+```
+
 Generated resource URIs
 
 **Only `<model>` and the `<model>List…` reads have one.** An insight is an aggregate with nothing to point at, and a custom endpoint keeps its tool but gets no template.
@@ -220,9 +298,30 @@ Generated resource URIs
 
 **The root list filters by name only.** `queryKey` takes one of the model's filter names, but `args` is typed `Any`, so it is left out of the schema and a value sent for it is refused. Declare a named filter slice when an agent should pass a filter's arguments.
 
-4. Publish A Screen As A Prompt
+### 4. Publish A Screen As A Prompt
 
 A prompt is a screen, not an endpoint. Declare it on the page with `.prompt(name, description)`: the user runs it as a slash command, and the model receives what the page loads:
+
+**apps/myapp/page/project/[projectId]/tickets.tsx**
+
+```ts
+export default page()
+  .param("projectId", ID, { desc: "The project to brief." })
+  .search("statuses", [String], { desc: "Statuses to include." })
+  .prompt("briefProjectTickets", "Brief the ticket board of one project.")
+  .render(async ({ projectId, statuses }) => {
+    const [{ project }, { ticketInitInProject }] = await Promise.all([
+      fetch.viewProject(projectId),
+      fetch.initTicketInProject(projectId, statuses),
+    ]);
+    return (
+      <>
+        <Project.View.General project={project} />
+        <Ticket.Zone.Card init={ticketInitInProject} projectId={projectId} />
+      </>
+    );
+  });
+```
 
 **The description is the whole instruction.** Write it in English, in API vocabulary; `<Agent.Guide>` text never reaches a prompt.
 
@@ -254,13 +353,20 @@ Part
 
 One document read in two shapes, such as a layout's `project` and a page's `lightProject`, is attached once, as the larger.
 
-When A Prompt Cannot Run
+### When A Prompt Cannot Run
 
 A prompt cannot re-run itself and has no fallback context, so every way a screen can decline comes back as a message the caller can act on. Each of these answers instead of the page's data:
 
 What happened
 
 - A required argument was left out: The page is not run; the answer names the tool that finds the id.
+
+**A required argument was left out**
+
+```ts
+No <arg> was named for "<prompt>".
+Find it with <model>List…, then run this prompt again with <arg>=<id>.
+```
 
 - An argument fails the page's declaration: The page is not run; the declaration's own error message is returned.
 
@@ -280,9 +386,28 @@ What happened
 
 **An API-only build has no prompts,** because the RSC worker answers them and `web: false` runs none.
 
-5. Report Progress
+### 5. Report Progress
 
 A long tool call can stream progress to the client. Report from wherever the work happens: outside a streamed call `report` does nothing, so the same service runs unchanged over HTTP, a websocket and in tests:
+
+**apps/myapp/lib/task/task.service.ts**
+
+```ts
+import { McpProgress } from "akanjs/signal";
+
+export class TaskService extends serve(db.task, () => ({})) {
+  async importTasks(rows: cnst.TaskInput[]) {
+    for (const [idx, row] of rows.entries()) {
+      McpProgress.report(idx + 1, {
+        total: rows.length,
+        message: `importing ${row.title}`,
+      });
+      await this.createTask(row);
+    }
+    return rows.length;
+  }
+}
+```
 
 **The client asks for it** with both `Accept: text/event-stream` and a `_meta.progressToken`. Only `tools/call` streams.
 
@@ -292,7 +417,7 @@ A long tool call can stream progress to the client. Report from wherever the wor
 
 **`McpProgress.streaming`** is `true` while a caller is reading, so build an expensive message only then.
 
-Authorization
+### Authorization
 
 MCP arrives over HTTP and runs the ordinary pipeline, so guards, `Self` and the account middleware behave as they do for a browser. One difference: the cookie header is dropped at the door, so the `Authorization` header is the only credential.
 
@@ -328,6 +453,14 @@ Where tokens come from
 
 For somebody else's issuer, set these in the deployment env:
 
+**Code**
+
+```bash
+AKAN_MCP_AUTH_SERVERS=https://auth.example.com
+AKAN_MCP_SCOPES=akan.read,akan.write
+AKAN_MCP_RESOURCE=https://api.example.com/mcp
+```
+
 OAuth resource server, by env
 
 **No credential.** Once an issuer is named, a request with no bearer gets a `401` with `WWW-Authenticate`; before that, only a call a guard refuses does. Either way the client signs in instead of concluding the tool does not exist. An `Authorization` header that is not `Bearer <one token>` counts as no credential.
@@ -342,6 +475,19 @@ One server, a host per tenant
 
 A client refuses to sign in when the metadata names another host. `auth.resolve` names the resource of the host a request came to, and `null` keeps the fixed one:
 
+**apps/koyo/lib/option.ts**
+
+```typescript
+export const option = new AkanOption<ModulesOptions>().setMcp({
+  auth: {
+    resolve: async (req) => {
+      const host = await TenantHosts.find(req); // only a host the app serves
+      return host && { resource: `https://${host}/mcp`, authorizationServers: [`https://${host}`] };
+    },
+  },
+});
+```
+
 **Name only hosts you looked up.** The host in `req` is what the caller claims, and a named one passes the DNS-rebinding check, so never echo it back.
 
 **Tokens stay on their host.** One issued for another tenant gets a `401`; one for the fixed `resource` passes on every host. The issuer has to mint each host's `aud`, and the one in `libs/shared` mints a single resource.
@@ -350,7 +496,7 @@ A client refuses to sign in when the metadata names another host. `auth.resolve`
 
 How an agent obtains a token from an app mounting `libs/shared`, step by step: OAuth For Agents.
 
-Tips
+### Tips
 
 **A tool is missing? The boot log is the only place the answer is,** since there is no opt-in you could have forgotten. `MCP catalogue: tools=…` is followed by one line per refused endpoint with its reason, and both sit below the default level, so set `AKAN_PUBLIC_LOG_LEVEL=verbose`.
 
@@ -367,154 +513,6 @@ Tips
 - OAuth For Agents — Where an agent's token comes from, and how to revoke it.
 
 - In-Page Agent — The chat inside your own pages, a different surface from MCP.
-
-## Code Examples
-
-### apps/myapp/lib/option.ts
-
-```ts
-export const option = new AkanOption<ModulesOptions>().setMcp({
-  instructions: "Task tracking for one team. Start from taskListInTodo.",
-  language: "en",
-  outputSchema: "shallow",
-});
-
-// A value decided at boot takes a function of the env.server.* options:
-//   .setMcp(() => ({ readOnly: getEnv().environment === "debug" }))
-```
-
-### rateLimit
-
-```ts
-AKAN_MCP_RATE_LIMIT=60/30   # 60 calls per 30s; off disables
-AKAN_MCP_CONCURRENT=4
-```
-
-### apps/myapp/lib/task/task.signal.ts
-
-```ts
-export class TaskEndpoint extends endpoint(srv.task, ({ query, mutation }) => ({
-  taskSummary: query(cnst.TaskInsight, { guards: [SignedIn] })
-    .search("status", cnst.TaskStatus)
-    .exec(async function (status) {
-      return await this.taskService.insightByStatuses([status ?? "todo"]);
-    }),
-  startTask: mutation(cnst.Task, { guards: [CanWriteTask] })
-    .param("taskId", ID)
-    .exec(async function (taskId) {
-      return await this.taskService.startTask(taskId);
-    }),
-})) {}
-```
-
-### apps/myapp/lib/task/task.dictionary.ts
-
-```ts
-.endpoint<TaskEndpoint>((fn) => ({
-  startTask: fn(["Start Task", "작업 시작"])
-    .desc(["Moves one task from todo to in progress", "할 일 하나를 진행중으로 옮깁니다"])
-    .arg((t) => ({
-      taskId: t(["Task ID", "할 일 ID"]).desc(["The task to start", "시작할 할 일"]),
-    })),
-}))
-```
-
-### apps/myapp/lib/task/task.signal.ts
-
-```ts
-export class TaskSlice extends slice(
-  srv.task,
-  {
-    guards: { root: Admin, get: SignedIn, cru: SignedIn },
-    mcp: { cru: false }, // [!code highlight]
-  },
-  (init) => ({
-    inTodo: init({ guards: [SignedIn] }).exec(function () {
-      return this.taskService.queryByStatuses(["todo"]);
-    }),
-  }),
-) {}
-
-// A named slice and a custom endpoint carry a plain boolean, never the map:
-//   inArchive: init({ guards: [SignedIn], mcp: false })
-//   requestPhoneCode: mutation(Boolean, { guards: [SignedIn], mcp: false })
-```
-
-### Code
-
-```markdown
-akan://task/{taskId}
-akan://task/list{?queryKey,skip,limit,sort}
-akan://task/list/inTodo{?skip,limit,sort}
-```
-
-### apps/myapp/page/project/[projectId]/tickets.tsx
-
-```ts
-export default page()
-  .param("projectId", ID, { desc: "The project to brief." })
-  .search("statuses", [String], { desc: "Statuses to include." })
-  .prompt("briefProjectTickets", "Brief the ticket board of one project.")
-  .render(async ({ projectId, statuses }) => {
-    const [{ project }, { ticketInitInProject }] = await Promise.all([
-      fetch.viewProject(projectId),
-      fetch.initTicketInProject(projectId, statuses),
-    ]);
-    return (
-      <>
-        <Project.View.General project={project} />
-        <Ticket.Zone.Card init={ticketInitInProject} projectId={projectId} />
-      </>
-    );
-  });
-```
-
-### A required argument was left out
-
-```ts
-No <arg> was named for "<prompt>".
-Find it with <model>List…, then run this prompt again with <arg>=<id>.
-```
-
-### apps/myapp/lib/task/task.service.ts
-
-```ts
-import { McpProgress } from "akanjs/signal";
-
-export class TaskService extends serve(db.task, () => ({})) {
-  async importTasks(rows: cnst.TaskInput[]) {
-    for (const [idx, row] of rows.entries()) {
-      McpProgress.report(idx + 1, {
-        total: rows.length,
-        message: `importing ${row.title}`,
-      });
-      await this.createTask(row);
-    }
-    return rows.length;
-  }
-}
-```
-
-### Code
-
-```bash
-AKAN_MCP_AUTH_SERVERS=https://auth.example.com
-AKAN_MCP_SCOPES=akan.read,akan.write
-AKAN_MCP_RESOURCE=https://api.example.com/mcp
-```
-
-### apps/koyo/lib/option.ts
-
-```typescript
-export const option = new AkanOption<ModulesOptions>().setMcp({
-  auth: {
-    resolve: async (req) => {
-      const host = await TenantHosts.find(req); // only a host the app serves
-      return host && { resource: `https://${host}/mcp`, authorizationServers: [`https://${host}`] };
-    },
-  },
-});
-```
 
 ## Agent Notes
 

@@ -17,7 +17,7 @@
 
 ## Content
 
-scalar.constant.ts
+### scalar.constant.ts
 
 A scalar constant declares the shape of a small value that other models embed, such as a price or an address. You open it when that value gains, loses or changes a field.
 
@@ -57,9 +57,21 @@ A module constant declares five classes because its model keeps records of its o
 
   - Saved as part of the parent model's record.
 
-Basic Shape
+### Basic Shape
 
 Pass `via()` a function that returns one `field(Type)` per value, then extend the result as an exported class:
+
+**apps/myapp/lib/__scalar/price/price.constant.ts**
+
+```ts
+import { Float } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class Price extends via((field) => ({
+  amount: field(Float),
+  currency: field(String),
+})) {}
+```
 
 **The class is the folder name in PascalCase.** `__scalar/price/` exports `Price`, and `__scalar/contactInfo/` exports `ContactInfo`.
 
@@ -93,9 +105,22 @@ Use for
 
 **`Number` and `Binary` are not field types.** Write numbers as `Int` or `Float`, because `field(Number)` does not typecheck. Bytes cannot be stored in a field, so reference the `File` model instead.
 
-Defaults And Optional Fields
+### Defaults And Optional Fields
 
 Give a field a default when it needs a sensible starting value. Mark it `.optional()` when the parent model is complete without it:
+
+**apps/myapp/lib/__scalar/price/price.constant.ts**
+
+```ts
+import { Float } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class Price extends via((field) => ({
+  amount: field(Float, { default: 0 }),
+  currency: field(String, { default: "KRW" }),
+  memo: field(String).optional(),
+})) {}
+```
 
 **`currency` defaults to an everyday value, `"KRW"`,** so a new price starts filled in.
 
@@ -121,9 +146,20 @@ A field with neither a default nor `.optional()` is required. How you write a fi
 
 **`default: ""` makes a String field optional too.** `note: field(String, { default: "" })` accepts an empty note.
 
-Array Fields
+### Array Fields
 
 Wrap the type in brackets when the value naturally holds a repeated item. A small example: a contact can have several emails, so `emails` is `field([String])`:
+
+**apps/myapp/lib/__scalar/contactInfo/contactInfo.constant.ts**
+
+```ts
+import { via } from "akanjs/constant";
+
+export class ContactInfo extends via((field) => ({
+  name: field(String),
+  emails: field([String]),
+})) {}
+```
 
 **An array starts as `[]`.** A new `ContactInfo` has an empty `emails` list, never `null`.
 
@@ -133,9 +169,23 @@ Wrap the type in brackets when the value naturally holds a repeated item. A smal
 
 **Need several of the scalar itself? Put the array on the parent.** The parent model writes `contacts: field([ContactInfo])`, and the scalar stays one contact.
 
-Enum Fields
+### Enum Fields
 
 Use `enumOf()` when a field may hold only one of a fixed set of values. Declare the enum in the same file, above the scalar:
+
+**apps/myapp/lib/__scalar/price/price.constant.ts**
+
+```ts
+import { enumOf, Float } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
+
+export class Price extends via((field) => ({
+  amount: field(Float, { default: 0 }),
+  currency: field(Currency, { default: "KRW" }),
+})) {}
+```
 
 **Name the enum after its class, in camelCase.** `Currency` is `"currency"`, and `LeaveType` in `libs/shared` is `"leaveType"`.
 
@@ -145,11 +195,29 @@ Use `enumOf()` when a field may hold only one of a fixed set of values. Declare 
 
 **End the value list with `as const`.** Without it every value widens to `string`, and `default: "KRW"` is no longer checked against the list.
 
-Small Helpers
+### Small Helpers
 
 A small method can live on the class when the behavior belongs to the value itself. Keep it pure: no server request, no database call, no external service.
 
 The whole file, with the enum and one helper:
+
+**apps/myapp/lib/__scalar/price/price.constant.ts**
+
+```ts
+import { enumOf, Float } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
+
+export class Price extends via((field) => ({
+  amount: field(Float, { default: 0 }),
+  currency: field(Currency, { default: "KRW" }),
+})) {
+  isFree() {
+    return this.amount === 0;
+  }
+}
+```
 
 **An instance method reads one value.** A scalar inside a model instance is built as its class, so `product.price.isFree()` works.
 
@@ -184,76 +252,6 @@ Read next
 - Scalar Overview — When a value should be a scalar and when a model of its own.
 
 - model.constant.ts — The five-class constant a stored model uses.
-
-## Code Examples
-
-### apps/myapp/lib/__scalar/price/price.constant.ts
-
-```ts
-import { Float } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class Price extends via((field) => ({
-  amount: field(Float),
-  currency: field(String),
-})) {}
-```
-
-### apps/myapp/lib/__scalar/price/price.constant.ts
-
-```ts
-import { Float } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
-  currency: field(String, { default: "KRW" }),
-  memo: field(String).optional(),
-})) {}
-```
-
-### apps/myapp/lib/__scalar/contactInfo/contactInfo.constant.ts
-
-```ts
-import { via } from "akanjs/constant";
-
-export class ContactInfo extends via((field) => ({
-  name: field(String),
-  emails: field([String]),
-})) {}
-```
-
-### apps/myapp/lib/__scalar/price/price.constant.ts
-
-```ts
-import { enumOf, Float } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
-
-export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
-  currency: field(Currency, { default: "KRW" }),
-})) {}
-```
-
-### apps/myapp/lib/__scalar/price/price.constant.ts
-
-```ts
-import { enumOf, Float } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class Currency extends enumOf("currency", ["KRW", "USD"] as const) {}
-
-export class Price extends via((field) => ({
-  amount: field(Float, { default: 0 }),
-  currency: field(Currency, { default: "KRW" }),
-})) {
-  isFree() {
-    return this.amount === 0;
-  }
-}
-```
 
 ## Agent Notes
 

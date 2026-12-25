@@ -17,7 +17,7 @@
 
 ## Content
 
-Schema Design
+### Schema Design
 
 In Akan, `<model>.constant.ts` describes the shape of your data. The easiest way to design it is to start from the page or API that reads the data.
 
@@ -45,7 +45,7 @@ Term
 
 - child model: A model whose documents point back at a parent, like comments at a post.
 
-Start From The Screen
+### Start From The Screen
 
 Before adding fields, picture the list page, the detail page and the form. The schema should make those everyday reads easy.
 
@@ -65,13 +65,23 @@ Ask first
 
 The list page's answer becomes the key list of `LightPost`:
 
+**apps/myapp/lib/post/post.constant.ts**
+
+```ts
+export class LightPost extends via(
+  PostObject,
+  ["title", "author", "thumbnail", "status"] as const,
+  (resolve) => ({}),
+) {}
+```
+
 **Every list row has this shape.** A slice list holds `LightPost` rows, so each key here rides along with every row.
 
 **The id and timestamps come free.** `id`, `createdAt`, `updatedAt` and `removedAt` are always included, so you do not list them.
 
 **The key list is type-checked.** Only keys of `PostObject` are accepted, and the array ends in `as const`.
 
-Relationship Size
+### Relationship Size
 
 When one thing has many children, first ask how many there will be. The answer picks the schema.
 
@@ -87,6 +97,18 @@ Store it as
 
 Comments can grow without limit, so they get a model of their own that points back at the post:
 
+**apps/myapp/lib/comment/comment.constant.ts**
+
+```ts
+import { ID } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class CommentInput extends via((field) => ({
+  post: field(ID, { ref: "post", cascade: "removeWith" }),
+  content: field(String),
+})) {}
+```
+
 **The child points at the parent.** The post keeps no comment array, so it stays the same size however many comments arrive.
 
 **`ref` names the parent model.** `ref: "post"` says which model the stored id belongs to.
@@ -95,7 +117,7 @@ Comments can grow without limit, so they get a model of their own that points ba
 
 **Never let an array inside a document grow without limit.** Every field is stored in the document itself, so each read of that row carries the whole array.
 
-Reference Or Copy
+### Reference Or Copy
 
 A post list usually shows the author's name and picture next to each post. Both schemas below put them in the same response, so the list page needs no extra request.
 
@@ -131,9 +153,41 @@ Declaring each one
 
 A reference is a field whose type is a model, such as `LightUser` or `File`:
 
+**apps/myapp/lib/post/post.constant.ts**
+
+```ts
+export class PostInput extends via((field) => ({
+  title: field(String),
+  thumbnail: field(File).optional(),
+})) {}
+
+export class PostObject extends via(PostInput, (field) => ({
+  author: field(LightUser),
+})) {}
+```
+
 A copy first needs a scalar that holds the snapshot:
 
+**apps/myapp/lib/__scalar/authorCard/authorCard.constant.ts**
+
+```ts
+import { via } from "akanjs/constant";
+
+export class AuthorCard extends via((field) => ({
+  nickname: field(String),
+  imageUrl: field(String).optional(),
+})) {}
+```
+
 Then the post keeps a field of that type:
+
+**apps/myapp/lib/post/post.constant.ts**
+
+```ts
+export class PostObject extends via(PostInput, (field) => ({
+  authorCard: field(AuthorCard),
+})) {}
+```
 
 **The author goes on `PostObject`, not `PostInput`.** The user uploads the thumbnail, but the server fills in the author from the signed-in user and never trusts one the client sends.
 
@@ -141,7 +195,7 @@ Then the post keeps a field of that type:
 
 **Scaffold the scalar with `akan create-scalar authorCard`.** It lands in `lib/__scalar/authorCard/`.
 
-The Five Model Classes
+### The Five Model Classes
 
 Every `<model>.constant.ts` declares five classes, always in this order. Each is a different view of the same data.
 
@@ -159,89 +213,7 @@ Class
 
 A complete `post.constant.ts` with all five:
 
-**Write all five, even when one is empty.** `PostInsight` stays `(field) => ({})` until a dashboard needs a number.
-
-**Each class builds on the one before.** `PostObject` extends `PostInput`, `LightPost` picks from `PostObject`, and `Post` joins both.
-
-**Enums sit above the classes.** `enumOf` takes an `as const` array, and a `default` names one of its values.
-
-Design Checklist
-
-Run through these before you add a field.
-
-**Design for the everyday read.** A perfect database diagram matters less than the pages people open every day.
-
-**Give an endless array its own model.** Comments, logs and events belong in a child model, not in an array field.
-
-**Keep `Light<Model>` small.** It should feel like a list row, not the full detail page.
-
-**Reference by default, copy on purpose.** Copy only small values that rarely change.
-
-Read next
-
-- model.constant.ts — Every field type, option and rule of the constant file.
-
-- Cascade Remove — Which side of a relation is removed along with the other.
-
-- Scalar Tutorial — Build a scalar and embed it in a model, step by step.
-
-## Code Examples
-
-### apps/myapp/lib/post/post.constant.ts
-
-```ts
-export class LightPost extends via(
-  PostObject,
-  ["title", "author", "thumbnail", "status"] as const,
-  (resolve) => ({}),
-) {}
-```
-
-### apps/myapp/lib/comment/comment.constant.ts
-
-```ts
-import { ID } from "akanjs/base";
-import { via } from "akanjs/constant";
-
-export class CommentInput extends via((field) => ({
-  post: field(ID, { ref: "post", cascade: "removeWith" }),
-  content: field(String),
-})) {}
-```
-
-### apps/myapp/lib/post/post.constant.ts
-
-```ts
-export class PostInput extends via((field) => ({
-  title: field(String),
-  thumbnail: field(File).optional(),
-})) {}
-
-export class PostObject extends via(PostInput, (field) => ({
-  author: field(LightUser),
-})) {}
-```
-
-### apps/myapp/lib/__scalar/authorCard/authorCard.constant.ts
-
-```ts
-import { via } from "akanjs/constant";
-
-export class AuthorCard extends via((field) => ({
-  nickname: field(String),
-  imageUrl: field(String).optional(),
-})) {}
-```
-
-### apps/myapp/lib/post/post.constant.ts
-
-```ts
-export class PostObject extends via(PostInput, (field) => ({
-  authorCard: field(AuthorCard),
-})) {}
-```
-
-### apps/myapp/lib/post/post.constant.ts
+**apps/myapp/lib/post/post.constant.ts**
 
 ```ts
 import { enumOf } from "akanjs/base";
@@ -270,6 +242,32 @@ export class Post extends via(PostObject, LightPost, (resolve) => ({})) {}
 
 export class PostInsight extends via(Post, (field) => ({})) {}
 ```
+
+**Write all five, even when one is empty.** `PostInsight` stays `(field) => ({})` until a dashboard needs a number.
+
+**Each class builds on the one before.** `PostObject` extends `PostInput`, `LightPost` picks from `PostObject`, and `Post` joins both.
+
+**Enums sit above the classes.** `enumOf` takes an `as const` array, and a `default` names one of its values.
+
+### Design Checklist
+
+Run through these before you add a field.
+
+**Design for the everyday read.** A perfect database diagram matters less than the pages people open every day.
+
+**Give an endless array its own model.** Comments, logs and events belong in a child model, not in an array field.
+
+**Keep `Light<Model>` small.** It should feel like a list row, not the full detail page.
+
+**Reference by default, copy on purpose.** Copy only small values that rarely change.
+
+Read next
+
+- model.constant.ts — Every field type, option and rule of the constant file.
+
+- Cascade Remove — Which side of a relation is removed along with the other.
+
+- Scalar Tutorial — Build a scalar and embed it in a model, step by step.
 
 ## Agent Notes
 

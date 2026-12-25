@@ -14,11 +14,7 @@
 
 ## Content
 
-Application
-
-Backend environment the app connects to.
-
-Application CLI
+### Application CLI
 
 These commands carry an app from creation to release: create it, run it locally, check and build it, then ship it as a native app.
 
@@ -86,9 +82,22 @@ Create `apps/<appName>` from the app template, then sync it. With `--start` it a
 
 - --start (Boolean, default false): Start the dev server and open the browser once the app is created.
 
+**create-application**
+
+```bash
+akan create-application blog
+akan create-application blog --start true
+```
+
 `akan remove-application <app>`
 
 Delete the `apps/<app>` folder, so the app drops out of sync, builds and deployment. Commit first if you may want it back.
+
+**remove-application**
+
+```bash
+akan remove-application blog
+```
 
 `akan sync <app|lib>`
 
@@ -101,6 +110,13 @@ Rescan an app or library and rewrite its generated files. Run it after adding, r
 - apps only: Also links lib assets into `public/libs` and, with `syncPageLibs`, lib routes into `page/(libs)`.
 
 - run for you: `start`, `build`, `typecheck` and `test` run it first through `--write`.
+
+**sync**
+
+```bash
+akan sync myapp
+akan sync util
+```
 
 `akan plan-slice <app> [--format <text|json>]`
 
@@ -115,6 +131,13 @@ Print the exact files an app needs to live in a workspace of its own. It only pr
 - root manifest: Keeps only the packages the slice imports, at the workspace's own version specs.
 
 - warnings: Untracked files under the app or its libs are listed, because git would not carry them.
+
+**plan-slice**
+
+```bash
+akan plan-slice myapp
+akan plan-slice myapp --format json
+```
 
 `akan start [apps...] [--plain <boolean>] [--kill <boolean>] [--concurrency <number>] [--dbup <boolean>] [--open <boolean>] [--share <boolean>] [--write <boolean>]`
 
@@ -146,6 +169,15 @@ Run the dev server, SSR frontend and backend together. Name apps space- or comma
 
 - Akan Studio: `/_akan/studio` on the dev URL draws the ERD, request paths, Change Map and framework map, linked to source, and the running server's DI graph and jobs. It answers localhost, IP addresses and the app's own hosts only, and `--share` hides it.
 
+**start**
+
+```bash
+akan start myapp
+akan start myapp,admin --concurrency 2
+akan start all --kill true --plain true
+akan start myapp --share true
+```
+
 `akan dbup [--mode <mode>]`
 
 Start the local database services with Docker Compose: Redis for `multiple`, Redis and Postgres 18 for `cluster`. `akan start` already runs it unless `--dbup false`.
@@ -158,9 +190,23 @@ Start the local database services with Docker Compose: Redis for `multiple`, Red
 
 - missing service: An older compose file may lack one. Add it, or move the file aside to get the current template.
 
+**dbup**
+
+```bash
+akan dbup
+akan dbup --mode multiple
+akan dbup --mode cluster
+```
+
 `akan dbdown`
 
 Stop the local database with `docker compose down` in `local/`. Every service of that compose project stops, whichever app started it.
+
+**dbdown**
+
+```bash
+akan dbdown
+```
 
 `akan db-export <app> [--dir <dir>]`
 
@@ -173,6 +219,14 @@ Write every model table of the app, and its migration record, to one NDJSON file
 - deployed data: For a deployed `single` app, copy its SQLite file and point `SQLITE_DATABASE_PATH` at the copy.
 
 - no traffic: Boots the app without listening and without running cron or init jobs.
+
+**db-export**
+
+```bash
+akan db-export myapp
+SQLITE_DATABASE_PATH=$PWD/backup/myapp-main.db \
+  akan db-export myapp --dir local/transfer/main
+```
 
 `akan db-import <app> [--dir <dir>]`
 
@@ -190,11 +244,28 @@ Read the files `db-export` wrote into the database of the mode the shell names. 
 
 - no traffic: Boots the app without listening and without running cron or init jobs.
 
+**db-import**
+
+```bash
+akan db-import myapp
+AKAN_DATABASE_MODE=cluster \
+  POSTGRES_URL=postgres://app:secret@db.example.com:5432/app \
+  REDIS_URI=redis://redis.example.com:6379 \
+  akan db-import myapp
+```
+
 `akan script <app> [filename]`
 
 Sync the app, then run `apps/<app>/script/<filename>.ts` with Bun. Leave the filename out to pick one from a list.
 
 - filename (String): A file directly in `script/`; the `.ts` suffix is optional. Subfolder paths are refused.
+
+**script**
+
+```bash
+akan script myapp
+akan script myapp seed.ts
+```
 
 `akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]`
 
@@ -224,11 +295,30 @@ Sync the app, then boot its server without a port or schedules and run one actio
 
 - prune-indexes: Run it once no instance of an earlier release is serving: one still declaring an index builds it again when it restarts. A unique index it lists keeps refusing duplicates until then.
 
+**migrate**
+
+```bash
+akan migrate myapp
+akan migrate myapp plan 202610211000_orderToppings
+akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
+akan migrate myapp rollback 202610211000_orderToppings
+akan migrate myapp indexes
+akan migrate myapp prune-indexes
+kubectl exec -n myapp-main deploy/app-deployment -c app -- \
+  bun main.js ops migrate list --json
+```
+
 `akan create-migration <migrationName> <app>`
 
 Write `apps/<app>/script/migration/<yyyyMMddHHmm>_<migrationName>.ts` with empty plan, apply and verify stages. The timestamp is UTC, so ids sort in the order they were written.
 
 - migrationName (String, required): What it does, in camelCase, such as `orderToppings`.
+
+**create-migration**
+
+```bash
+akan create-migration orderToppings myapp
+```
 
 `akan console <app>`
 
@@ -241,6 +331,14 @@ Open an interactive console for inspecting the app's services and data at runtim
 - container: Run `AKAN_CONSOLE=1 bun console.js` inside a built container or pod.
 
 - production: Refused under `main` env, `cloud`/`edge` mode or `NODE_ENV=production` unless `AKAN_CONSOLE=1`.
+
+**console**
+
+```bash
+akan console myapp
+docker exec -it myapp sh -lc 'AKAN_CONSOLE=1 bun console.js'
+kubectl exec -it -n prod pod/myapp-xxxxx -c myapp -- sh -lc 'AKAN_CONSOLE=1 bun console.js'
+```
 
 `akan logs <app> [--level <level>] [--grep <text>] [--endpoint <glob>] [--trace <traceId>] [--child <idx>] [--role <role>] [--origin <origin>] [--since <since>] [--replay <n>] [--json <boolean>] [--follow <boolean>] [--runtime-dir <dir>]`
 
@@ -271,6 +369,15 @@ Follow a running app's logs through its `akan-control.sock`. Every record carrie
 - --runtime-dir (String, default local/apps/<app>/runtime, -d): Folder holding `akan-control.sock`. Without it, `AKAN_RUNTIME_DIR` and then the default apply.
 
 - in the console: `akan console` has the same filters as `.tail` and `.trace <id>`.
+
+**logs**
+
+```bash
+akan logs myapp --level warn
+akan logs myapp --endpoint 'mutation:*' --replay 200
+akan logs myapp --trace 0f3c9a1b --follow false
+akan logs myapp --json true | jq 'select(.attrs.userId)'
+```
 
 `akan preview <app> [paths...] [--changed] [--csr] [--engine <engine>] [--screenshot] [--desktop] [--keep] [--timeout <s>] [--wait-for <selector>] [--click <selector>] [--type <selector>=<text>] [--format <format>] [--as <name>] [--anonymous]`
 
@@ -310,6 +417,17 @@ Open pages of the app's dev server in a headless browser and print one verdict l
 
 - native shells: `--csr` checks the bundle a shell loads, not the shell. A simulator page's errors reach `akan logs`, tagged.
 
+**preview**
+
+```bash
+akan preview myapp
+akan preview myapp /board,/board/new --screenshot
+akan preview myapp --changed --csr
+akan preview myapp /admin --desktop --format json
+akan preview myapp /admin --as admin
+akan preview myapp /board --click '#new' --type 'input[name=title]=Hello' --wait-for '.preview'
+```
+
 `akan studio <app> [--module <module>] [--view <erd|signals|changes|runtime|framework>] [--since <rev>] [--editor <vscode|cursor>] [--open] [--format <format>]`
 
 Print the URL of Akan Studio on the app's running `akan start`. It draws the ERD of the app's models, one module's path from component to model, the Change Map of what changed since a git revision, the running server's DI graph and jobs, or the framework's own facets and the messages its processes exchange.In the views built from source, each name links to its source and a clicked node lists the workflows it can start: in a browser a button copies the `akan workflow plan` command, and in the editor panel it runs the workflow. It exits 1 when no dev server answers.
@@ -325,6 +443,15 @@ Print the URL of Akan Studio on the app's running `akan start`. It draws the ERD
 - --open (Boolean, default false): Also open the URL in the browser.
 
 - --format (String, default text, text | json): `json` prints `{ url }`.
+
+**studio**
+
+```bash
+akan studio myapp --open
+akan studio myapp --view signals --module memo --editor cursor
+akan studio myapp --view changes --since main
+akan studio myapp --view runtime
+```
 
 `akan typecheck <app|lib> [--write <boolean>] [--clean <boolean>] [--incremental <boolean>] [--tests <boolean>]`
 
@@ -344,6 +471,15 @@ Typecheck an app or a library with TypeScript, its own `*.test.ts` and `*.spec.t
 
 - AKAN_CHECK_LIMIT_MINUTES: How long the type check, `bun lint` or `bun fmt` may run before the command fails. 15 minutes unless set.
 
+**typecheck**
+
+```bash
+akan typecheck myapp
+akan typecheck util
+akan typecheck myapp --tests false
+akan typecheck myapp --clean true --incremental false
+```
+
 `akan test <app|lib|pkg> [files...] [--write <boolean>] [--coverage <boolean>] [--parallel <number>] [--shard <part/parts>] [--junit <path>] [--timeout <ms>]`
 
 Prepare an app, library or package, then run its tests with `bun test --isolate` in that folder.
@@ -361,6 +497,16 @@ Prepare an app, library or package, then run its tests with `bun test --isolate`
 - --junit (String): Also write a JUnit XML report to this path.
 
 - --timeout (Number): Milliseconds one test may take unless it names its own limit. Raise it on a slow CI machine.
+
+**test**
+
+```bash
+akan test myapp
+akan test myapp lib/user/user.signal.test.ts
+akan test myapp --write false
+akan test myapp --parallel 4 --junit local/junit.xml
+akan test util --coverage
+```
 
 `akan build <app> [--write <boolean>] [--fast <boolean>] [--quiet <boolean>] [--profile <profile>] [--env <env>] [--check-budget <boolean>] [--update-budget <boolean>] [--raise-budget <boolean>]`
 
@@ -396,6 +542,18 @@ Build the app for production into `dist/apps/<app>`. It typechecks, then compile
 
 - route JS budget: The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.A route more than the larger of 1% and 4KB over its `routeJsBrotliKB` entry in `akan.budget.json` is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.A plain build, `--quiet` included, and `akan verify` warn of an overage, a route with no entry or an unreadable file and never fail on one; `--check-budget` fails on them, naming them all at once, and on an app with no file.Record the file with `--update-budget`, which also adds a new route, and commit it. To raise an entry, run `--raise-budget`, or edit the entry by hand, in the change that grows the route. A mobile or desktop build skips the step.
 
+**build**
+
+```bash
+akan build myapp
+akan build myapp --env main
+akan build myapp --write true --fast false --quiet false
+akan build myapp --profile edge
+akan build myapp --check-budget
+akan build myapp --update-budget
+akan build myapp --raise-budget
+```
+
 `akan secret-env <app> [--env <env>] [--out <file>] [--format <k8s|dotenv>] [--name <name>] [--force <boolean>]`
 
 List the environment variables a build of the app reads its server env secrets from. With `--out`, write their values from the env file to a file for the deployment.
@@ -413,6 +571,14 @@ List the environment variables a build of the app reads its server env secrets f
 - listing: One row per variable: its name, its kind (`string`, `json` for an array, `multiline`), whether the shell sets it, and its key in the env file; never a value. A key the env file reads from `process.env` itself is not listed.
 
 - deploying: Kubernetes: apply the file in the app's namespace and name the Secret in the container's `envFrom`. Docker: pass each variable with `-e`; `docker run --env-file` carries no quoted or multi-line value. A host: `bun --env-file=<file> main.js`. Delete the file once it is applied.
+
+**secret-env**
+
+```bash
+akan secret-env myapp --env main
+akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
+akan secret-env myapp --env main --format dotenv --out local/myapp-main.env
+```
 
 `akan start-ios <app> [--target <target>] [--env <env>] [--release <boolean>] [--device <device>] [--team <team>] [--write <boolean>]`
 
@@ -438,6 +604,14 @@ Run the iOS app on a simulator or a paired iPhone. By default it is a debug buil
 
 - output: A dev build goes under `dist/native/<app>/<target>/dev/ios`; a `--release` run under `…/build/ios`.
 
+**start-ios**
+
+```bash
+akan start-ios myapp --target default --env local
+akan start-ios myapp --device "iPhone 17"
+akan start-ios myapp --device "Jane's iPhone" --team ABCDE12345
+```
+
 `akan start-android <app> [--target <target>] [--env <env>] [--release <boolean>] [--device <device>] [--write <boolean>]`
 
 Run the Android app on an emulator or a connected device. It works like `start-ios`: the dev server by default, a bundled release build with `--release`.
@@ -459,6 +633,13 @@ Run the Android app on an emulator or a connected device. It works like `start-i
 - one target: Runs one native target at a time; with several, pass `--target <name>`.
 
 - output: A dev build goes under `dist/native/<app>/<target>/dev/android`; a `--release` run under `…/build/android`.
+
+**start-android**
+
+```bash
+akan start-android myapp --target default --env local
+akan start-android myapp --device Pixel_10
+```
 
 `akan start-desktop <app> [--target <target>] [--env <env>] [--release <boolean>] [--write <boolean>]`
 
@@ -488,6 +669,14 @@ Run a native target as a desktop app on this computer: macOS, Windows or Linux, 
 
 - output: A dev build goes under `dist/native/<app>/<target>/dev/<macos|windows|linux>`; a `--release` run under `…/build/<macos|windows|linux>`.
 
+**start-desktop**
+
+```bash
+akan start-desktop myapp --target default
+akan start-desktop myapp --target kiosk
+akan start-desktop myapp --target kiosk --release true --env debug
+```
+
 `akan build-ios <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]`
 
 Build the iOS app on the native runtime. It first makes a production web build against `--env`, then builds a simulator app for each target.
@@ -505,6 +694,12 @@ Build the iOS app on the native runtime. It first makes a production web build a
 - alias: `akan bi` runs this command.
 
 - output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path.
+
+**build-ios**
+
+```bash
+akan build-ios myapp --target all --env debug
+```
 
 `akan build-android <app> [--target <target>] [--env <env>] [--debug <boolean>] [--write <boolean>] [--public-env <file>]`
 
@@ -525,6 +720,12 @@ Build an APK of the Android app on the native runtime. Like `build-ios`, it make
 - signing: Signed with `~/.akan/native/debug.keystore`, which is fine for testing; a Play Store file comes from `release-android`.
 
 - output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path.
+
+**build-android**
+
+```bash
+akan build-android myapp --target all --env debug
+```
 
 `akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]`
 
@@ -562,6 +763,15 @@ Build the desktop app on this computer's OS: a `.app` on macOS and an app folder
 
 - output: Written under `dist/native/<app>/<target>/build/<macos|windows|linux>`; the command prints each file's path.
 
+**build-desktop**
+
+```bash
+akan build-desktop myapp --target default
+akan build-desktop myapp --target kiosk --env main
+akan build-desktop myapp --installer true --env main
+akan build-desktop myapp --installer true --env main --sign true --notarize true
+```
+
 `akan release-ios <app> [--target <target>] [--env <env>] [--team <team>] [--ad-hoc <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]`
 
 Build and sign the iOS app for an App Store release: an iPhone app and its `.ipa`. It defaults to the `main` backend and refuses `--env local` unless `--allow-local-release` is passed.
@@ -584,6 +794,14 @@ Build and sign the iOS app for an App Store release: an iPhone app and its `.ipa
 
 - output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path.
 
+**release-ios**
+
+```bash
+akan release-ios myapp --target all --env main
+akan release-ios myapp --target default --ad-hoc true
+akan release-ios myapp --env main --public-env store.env.json
+```
+
 `akan release-android <app> [--assemble-type <type>] [--target <target>] [--env <env>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]`
 
 Build and sign the Android app for a Play Store release, as an AAB or an APK. Like `release-ios`, it defaults to `main` and refuses `--env local` without `--allow-local-release`.
@@ -604,6 +822,13 @@ Build and sign the Android app for a Play Store release, as an AAB or an APK. Li
 
 - output: Written under `dist/native/<app>/<target>/build/android`; the command prints each file's path.
 
+**release-android**
+
+```bash
+akan release-android myapp --target all --env main
+akan release-android myapp --assemble-type apk --target all --env main
+```
+
 `akan update-keygen <app> [--platform <platform>] [--target <target>]`
 
 Make, once per app id, the Ed25519 key update releases are signed with, and print its public key for `native.updates.publicKeys`. Run again, it reads the key it made. The key lives in `~/.akan/native/keys/<app id>.update.key`, or where `AKAN_NATIVE_UPDATE_KEY` points: keep it in the secret store the release machine reads, since an installed app takes no release it cannot verify.An `appId` that differs per platform has a key per id, so name the `--platform` you publish for. It also prints the key's keyId, the name `publish-update --revoke` and `native.updates.revokedKeys` call it by.
@@ -611,6 +836,13 @@ Make, once per app id, the Ed25519 key update releases are signed with, and prin
 - --platform (String, default desktop, desktop | android | ios): The platform whose app id the key signs for.
 
 - --target (String): A key of `native.targets` in `akan.config.ts`, or `all`. Asked for when there are several.
+
+**update-keygen**
+
+```bash
+akan update-keygen myapp
+akan update-keygen myapp --platform android
+```
 
 `akan publish-update <app> [--platform <platform>] [--target <target>] [--env <env>] [--channel <channel>] [--upload <s3://bucket/prefix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--revoke <keyId,...>] [--reset-sequence <boolean>] [--write <boolean>] [--allow-local-release <boolean>] [--republish <bundle>] [--pack <dir>]`
 
@@ -664,6 +896,19 @@ Build a release and sign it for installed apps: the whole app for a desktop (thi
 
 - native API: The CLI needs the native build API 0.17.0 or later in the app's akanjs: install matching versions of akanjs and @akanjs/cli.
 
+**publish-update**
+
+```bash
+akan publish-update myapp --env main
+akan publish-update myapp --target pilot --env main
+akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
+akan publish-update myapp --platform android --env main
+akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --platform windows --arch x64 --republish 1.4.0-1795000000 --upload s3://releases/myapp
+akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
+AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef
+```
+
 `akan pack-update <app> --platform <platform> [--target <target>] [--env <env>] [--out <dir>] [--against <bundle.json>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--previous <archive>]`
 
 Pack an update unsigned, for a signer that keeps the key off this machine. Android and iOS pack the web bundle: `files/<sha256>`, `bundle.json` and `manifest.template.json`, whose signed envelope goes to `<platform>/<channel>/<nativeApi>.json`. `--platform desktop` packs this computer's app: `app/<tar sha256>.tar.gz` and its template, whose envelope goes to `<os>-<arch>/<channel>/app.json`.The signer fills `channel`, `sequence` and `bundle` — `fillManifest`, `manifestBytes` and `updateEnvelope` of `akanjs/native/api` do it — and uploads the files before the envelope. `pack.json` is the record a pipeline reads.Exits 2 when `--against` says the bundle needs a new store build; any other failure, its build included, exits 1 and leaves no `pack.json` behind. `publish-update` does the same with a key on this machine.
@@ -691,6 +936,14 @@ Pack an update unsigned, for a signer that keeps the key off this machine. Andro
 - --notarize (Boolean, default false): macOS: upload the signed app to Apple's notary service and staple the ticket. It takes `--sign` and the notary credentials (`AKAN_NATIVE_MACOS_NOTARY_*`).
 
 - --previous (String, -f): Desktop only: the archive of the release the channel has now, a path or a URL of `<tar sha256>.tar.gz`. The pack then carries the delta from it.
+
+**pack-update**
+
+```bash
+akan pack-update myapp --platform android --env main
+akan pack-update myapp --platform ios --env main --against store/bundle.json
+akan pack-update myapp --platform desktop --env main --sign true
+```
 
 `akan push-update <app> [--platform <platform>] [--arch <arch>] [--target <target>] [--env <env>] [--channel <channel>] [--notes <text>] [--subspace <name>] [--host <url>] [--write <boolean>] [--allow-local-release <boolean>] [--pack <dir>] [--public-env <file>]`
 
@@ -722,6 +975,14 @@ Pack an update as `pack-update` does, or take the folder it wrote with `--pack`,
 
 - --subspace: The subspace must declare the app in the root `akan.config.ts`, or the command stops before it packs.
 
+**push-update**
+
+```bash
+akan push-update myapp --platform android --env main --notes "Fix the login screen"
+akan publish-update myapp --env main && akan push-update myapp --platform desktop --env main
+akan pack-update myapp --platform ios --env main --against store/bundle.json && akan push-update myapp --pack dist/native/myapp/default/updates/ios
+```
+
 `akan register-binary <app> --platform <platform> --distribution <distribution> [--target <target>] [--env <env>] [--subspace <name>] [--host <url>] [--write <boolean>] [--allow-local-release <boolean>] [--public-env <file>]`
 
 After `release-ios` or `release-android`, register that store build with the Akan Cloud project, with a same-commit pack as its embedded bundle. Refused (exit 2) when the store build is not this commit's `--env` build: its web bundle, native API or update channel differs from the pack's, as when a later native build overwrote `build/<platform>/bundle.json`. Any other failure exits 1.
@@ -746,7 +1007,13 @@ After `release-ios` or `release-android`, register that store build with the Aka
 
 - --subspace: The subspace must declare the app in the root `akan.config.ts`, or the command stops before it packs.
 
-Rules Every Command Shares
+**register-binary**
+
+```bash
+akan release-android myapp --env main && akan register-binary myapp --platform android --distribution playTesting
+```
+
+### Rules Every Command Shares
 
 **Choosing the app.** `<app>` is a folder name under `apps/`. Leave it out and the CLI asks you to pick, or takes the only app there is.
 
@@ -760,7 +1027,7 @@ Rules Every Command Shares
 
 **The database mode.** `start`, `build`, `script`, `console`, `db-export` and `db-import` use the shell's `AKAN_DATABASE_MODE`, which must be one the app declares, or else its first declared mode.
 
-Short Names
+### Short Names
 
 Short name
 
@@ -783,279 +1050,6 @@ Runs
 - akan sa — akan start-android
 
 - akan sd — akan start-desktop
-
-## Code Examples
-
-### create-application
-
-```bash
-akan create-application blog
-akan create-application blog --start true
-```
-
-### remove-application
-
-```bash
-akan remove-application blog
-```
-
-### sync
-
-```bash
-akan sync myapp
-akan sync util
-```
-
-### plan-slice
-
-```bash
-akan plan-slice myapp
-akan plan-slice myapp --format json
-```
-
-### start
-
-```bash
-akan start myapp
-akan start myapp,admin --concurrency 2
-akan start all --kill true --plain true
-akan start myapp --share true
-```
-
-### dbup
-
-```bash
-akan dbup
-akan dbup --mode multiple
-akan dbup --mode cluster
-```
-
-### dbdown
-
-```bash
-akan dbdown
-```
-
-### db-export
-
-```bash
-akan db-export myapp
-SQLITE_DATABASE_PATH=$PWD/backup/myapp-main.db \
-  akan db-export myapp --dir local/transfer/main
-```
-
-### db-import
-
-```bash
-akan db-import myapp
-AKAN_DATABASE_MODE=cluster \
-  POSTGRES_URL=postgres://app:secret@db.example.com:5432/app \
-  REDIS_URI=redis://redis.example.com:6379 \
-  akan db-import myapp
-```
-
-### script
-
-```bash
-akan script myapp
-akan script myapp seed.ts
-```
-
-### migrate
-
-```bash
-akan migrate myapp
-akan migrate myapp plan 202610211000_orderToppings
-akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
-akan migrate myapp rollback 202610211000_orderToppings
-akan migrate myapp indexes
-akan migrate myapp prune-indexes
-kubectl exec -n myapp-main deploy/app-deployment -c app -- \
-  bun main.js ops migrate list --json
-```
-
-### create-migration
-
-```bash
-akan create-migration orderToppings myapp
-```
-
-### console
-
-```bash
-akan console myapp
-docker exec -it myapp sh -lc 'AKAN_CONSOLE=1 bun console.js'
-kubectl exec -it -n prod pod/myapp-xxxxx -c myapp -- sh -lc 'AKAN_CONSOLE=1 bun console.js'
-```
-
-### logs
-
-```bash
-akan logs myapp --level warn
-akan logs myapp --endpoint 'mutation:*' --replay 200
-akan logs myapp --trace 0f3c9a1b --follow false
-akan logs myapp --json true | jq 'select(.attrs.userId)'
-```
-
-### preview
-
-```bash
-akan preview myapp
-akan preview myapp /board,/board/new --screenshot
-akan preview myapp --changed --csr
-akan preview myapp /admin --desktop --format json
-akan preview myapp /admin --as admin
-akan preview myapp /board --click '#new' --type 'input[name=title]=Hello' --wait-for '.preview'
-```
-
-### studio
-
-```bash
-akan studio myapp --open
-akan studio myapp --view signals --module memo --editor cursor
-akan studio myapp --view changes --since main
-akan studio myapp --view runtime
-```
-
-### typecheck
-
-```bash
-akan typecheck myapp
-akan typecheck util
-akan typecheck myapp --tests false
-akan typecheck myapp --clean true --incremental false
-```
-
-### test
-
-```bash
-akan test myapp
-akan test myapp lib/user/user.signal.test.ts
-akan test myapp --write false
-akan test myapp --parallel 4 --junit local/junit.xml
-akan test util --coverage
-```
-
-### build
-
-```bash
-akan build myapp
-akan build myapp --env main
-akan build myapp --write true --fast false --quiet false
-akan build myapp --profile edge
-akan build myapp --check-budget
-akan build myapp --update-budget
-akan build myapp --raise-budget
-```
-
-### secret-env
-
-```bash
-akan secret-env myapp --env main
-akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
-akan secret-env myapp --env main --format dotenv --out local/myapp-main.env
-```
-
-### start-ios
-
-```bash
-akan start-ios myapp --target default --env local
-akan start-ios myapp --device "iPhone 17"
-akan start-ios myapp --device "Jane's iPhone" --team ABCDE12345
-```
-
-### start-android
-
-```bash
-akan start-android myapp --target default --env local
-akan start-android myapp --device Pixel_10
-```
-
-### start-desktop
-
-```bash
-akan start-desktop myapp --target default
-akan start-desktop myapp --target kiosk
-akan start-desktop myapp --target kiosk --release true --env debug
-```
-
-### build-ios
-
-```bash
-akan build-ios myapp --target all --env debug
-```
-
-### build-android
-
-```bash
-akan build-android myapp --target all --env debug
-```
-
-### build-desktop
-
-```bash
-akan build-desktop myapp --target default
-akan build-desktop myapp --target kiosk --env main
-akan build-desktop myapp --installer true --env main
-akan build-desktop myapp --installer true --env main --sign true --notarize true
-```
-
-### release-ios
-
-```bash
-akan release-ios myapp --target all --env main
-akan release-ios myapp --target default --ad-hoc true
-akan release-ios myapp --env main --public-env store.env.json
-```
-
-### release-android
-
-```bash
-akan release-android myapp --target all --env main
-akan release-android myapp --assemble-type apk --target all --env main
-```
-
-### update-keygen
-
-```bash
-akan update-keygen myapp
-akan update-keygen myapp --platform android
-```
-
-### publish-update
-
-```bash
-akan publish-update myapp --env main
-akan publish-update myapp --target pilot --env main
-akan publish-update myapp --env main --sign true --notarize true --upload s3://releases/myapp
-akan publish-update myapp --platform android --env main
-akan publish-update myapp --env main --republish 1.4.0-1795000000 --upload s3://releases/myapp
-akan publish-update myapp --platform windows --arch x64 --republish 1.4.0-1795000000 --upload s3://releases/myapp
-akan publish-update myapp --pack ./windows-x64-pack --upload s3://releases/myapp
-AKAN_NATIVE_UPDATE_KEY=./spare.update.key akan publish-update myapp --platform ios --env main --revoke 0123456789abcdef
-```
-
-### pack-update
-
-```bash
-akan pack-update myapp --platform android --env main
-akan pack-update myapp --platform ios --env main --against store/bundle.json
-akan pack-update myapp --platform desktop --env main --sign true
-```
-
-### push-update
-
-```bash
-akan push-update myapp --platform android --env main --notes "Fix the login screen"
-akan publish-update myapp --env main && akan push-update myapp --platform desktop --env main
-akan pack-update myapp --platform ios --env main --against store/bundle.json && akan push-update myapp --pack dist/native/myapp/default/updates/ios
-```
-
-### register-binary
-
-```bash
-akan release-android myapp --env main && akan register-binary myapp --platform android --distribution playTesting
-```
 
 ## Agent Notes
 

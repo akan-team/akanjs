@@ -13,7 +13,7 @@
 
 ## Content
 
-Tunnel CLI
+### Tunnel CLI
 
 `akan tunnel` puts a public URL in front of the dev server on your laptop, for as long as you need it. No deployment is involved.
 
@@ -67,7 +67,18 @@ Share an app running on this machine on a public URL. The connection runs inside
 
 - not a deployment: Requests reach the dev server as they are. No auth, cache or build step is added in front.
 
-Share Or Tunnel
+**tunnel**
+
+```bash
+akan tunnel
+akan tunnel myapp
+akan tunnel myapp --ttl 60
+akan tunnel myapp --port 8080
+akan tunnel --list
+akan tunnel --stop abc123
+```
+
+### Share Or Tunnel
 
 Both open the same kind of share on the same Akan Cloud. What differs is which process holds it, and so when it ends.
 
@@ -96,19 +107,6 @@ Aspect
 Dev session options such as the full-screen view, `--kill` and `--concurrency`.
 
 Sign in to Akan Cloud. Shares belong to this account.
-
-## Code Examples
-
-### tunnel
-
-```bash
-akan tunnel
-akan tunnel myapp
-akan tunnel myapp --ttl 60
-akan tunnel myapp --port 8080
-akan tunnel --list
-akan tunnel --stop abc123
-```
 
 ## Agent Notes
 

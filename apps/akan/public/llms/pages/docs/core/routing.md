@@ -23,7 +23,7 @@
 
 ## Content
 
-File Based Routing
+### File Based Routing
 
 Akan uses file-based routing. You create files under page/, and the folder structure becomes the page URL. Every route also sits under a locale segment that Akan injects for you, so the same file serves every language you ship.
 
@@ -45,9 +45,26 @@ Explicit files
 
 Use page and layout files instead of hidden magic.
 
-File Convention
+### File Convention
 
 A route file is a page, a layout, or an overrides manifest. Everything under page/ must be a .tsx route module — no helper file, no logic file, no filename starting with an uppercase letter.
+
+**page/**
+
+```bash
+page/
+├── _layout.tsx
+├── _index.tsx
+├── (public)/
+│   ├── signin.tsx
+│   └── signup.tsx
+└── (user)/
+    └── project/
+        └── [projectId]/
+            ├── _layout.tsx
+            ├── _overrides.tsx
+            └── _index.tsx
+```
 
 File
 
@@ -67,13 +84,58 @@ File
 
 _index.tsx, _layout.tsx and _overrides.tsx are the only reserved names an underscore may introduce.
 
-Page File Shape
+### Page File Shape
 
 A page file exports a single page() chain and nothing else. Each route setting is one stage of the chain: .param() and .search() declare the values the page reads, .config() tunes the route, .head() and .loading() set the head tags and the loading fallback, and .render() returns the component. The render callback receives the declared values flat, already typed.
 
+**page/(user)/project/[projectId]/_index.tsx**
+
+```ts
+import { ID } from "akanjs/base";
+import { page } from "akanjs/client";
+
+export default page()
+  .param("projectId", ID, { desc: "The project to open." })
+  .search("tab", String, { desc: "Which tab opens first." })
+  .config({ transition: "stack" })
+  .head(({ projectId }) => (
+    <>
+      <title>{`Project ${projectId}`}</title>
+      <meta name="description" content="Project workspace" />
+    </>
+  ))
+  .loading(() => <div>Loading...</div>)
+  .render(({ projectId, tab }) => {
+    return (
+      <div>
+        Project {projectId} ({tab ?? "overview"})
+      </div>
+    );
+  });
+```
+
+**Static head example**
+
+```ts
+import { page } from "akanjs/client";
+
+export default page()
+  .head(
+    <>
+      <title>Projects</title>
+      <meta name="description" content="Browse your projects" />
+      <meta property="og:title" content="Projects" />
+      <meta property="og:image" content="/og/projects.png" />
+      <meta name="twitter:card" content="summary_large_image" />
+      <link rel="canonical" href="https://example.com/projects" />
+    </>,
+  )
+  .render(() => <div>Projects</div>);
+```
+
 Heads merge from the root down: a deeper .head() replaces the <title>, a meta with the same name or property, and a canonical, manifest or icon link, and keeps everything else. A canonical link and og:url each name one URL, so a page carries them only from its own .head(), never from a layout's. A level that writes og:image or twitter:image drops the og:image:* or twitter:image:* tags it inherits, and a viewport themeColor gives way to a theme-color meta a .head() writes. Only .head() merges: a <title> or <meta> written inside a component renders as it is, beside the merged ones, so a second <title> can reach the document. Give <title> one string child, a template literal when it includes a value, and skip the hreflang alternates since Akan adds one per locale. A page() chain must be the module's only export, and the names in .param(), .prompt() and .app() are string literals.
 
-Chain Stages
+### Chain Stages
 
 There are eighteen stages, and the three chains share most of them. page() adds .prompt() and .app(); layout() adds .notFound() and .error(); rootLayout() is a layout that also carries the app-wide stages. The three columns mark which builder each stage is legal on.
 
@@ -139,7 +201,7 @@ lang is never declared. Every route sits under the locale, and the value reaches
 
 Only `page()` publishes to MCP clients. `.prompt()` briefs a model on what the screen loads, and `.app()` publishes one component as an MCP App: a read-only tool whose own view a host draws in the chat. Both are covered in the client reference, under prompt and app.
 
-Layout File Shape
+### Layout File Shape
 
 A layout file wraps child pages. Use it for shared headers, tabs, sidebars, guards, or page-level shells. Its .head() tags reach every page below it unless a deeper head repeats them, and its .notFound() and .error() are the fallback for everything below it.
 
@@ -147,131 +209,7 @@ Layouts wrap the page
 
 The root layout wraps every layout below it, each layout wraps the pages under its folder, and the page renders innermost.
 
-The .notFound() and .error() stages exist on layout(), not on page(). If a layout declares neither, Akan walks up to the nearest parent layout fallback, then falls back to the framework system page.
-
-Root Layout Stages
-
-The root _layout.tsx of an app, or of a basePath, is a rootLayout() chain. It is still a layout, but it also carries the app-wide stages for fonts, manifest, theme, viewport, realtime connection, and mobile-style rendering. The stylesheet import stays the first line of the file.
-
-Each of these is one row of the Chain Stages table above, and only .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .layoutStyle() and .viewport() are exclusive to this file. Everything else here — .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render() — is the ordinary layout surface.
-
-Route Guards
-
-.guard(fn) decides whether a route may open, before anything renders. Every chain takes it, at most once per route: a second .guard() throws when the module loads. fn receives the route's typed .param() and .search() values and lang, never a layout's children.
-
-fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.
-
-Where
-
-- SSR: Guards run in order, root layout first and page last, before any layout body and before the route's arguments are checked. A redirect is a real 307 and a not-found a 404, even after an awaited query. A refusal's not-found keeps only the layouts above the refusing guard, and an unmatched path asks the guards of its not-found's layouts first.
-
-- CSR: A page's layers wait for its guards. Their verdict is kept by what the guards read, so a query only the page reads keeps it, and lasts while a layer of that location is on screen. Only the page in front asks, never a parked one nor the one under it during a swipe back, which draws if its guards last let the same account in, a reload between included; back in front, a cached page included, it asks again in the background while what it drew stays, and a refusal moves the router and blanks it. A guard that moves the router ends the chain and the page draws nothing; a refused or failed check runs again when its layer is retried. A root layout is drawn once for every page and is not gated itself, but its guard still runs in each page's chain. A path no page matches draws the deepest .notFound() of the layouts it sits under, or a default page, once those layouts' guards let it in, and router.notFound() moves to /404, drawn the same way.
-
-- MCP: A page prompt or app tool runs the route's guards before anything else, and prompts/list and the page tools in tools/list show only the screens whose guards admit the caller.
-
-A route guard is not authorization for data. It decides who may open a screen and redirects early; every query the screen makes is still judged by that endpoint's signal guards, so keep both. path only builds a redirect target, never a reason to let someone in: CSR asks a guard again only when the route or an argument it declared moves. Hand it only to router.push or router.redirect, since it can be a raw //host that window.location would follow off the site. A query in a guard that the server refuses with 403 or 404 answers not-found, so the screen never confirms that the record exists.
-
-Call `signedIn()`, never pass it: `.guard(signedIn)` would take the route's arguments as its option. In a `_layout.tsx`, prefer `.guard((_, { path }) => signedIn({ path }))` to `getSelf({ unauthorize })` in the layout body: the guard runs before anything renders, so the redirect is a real 307 on the server. The client reference covers the rest.
-
-Google Analytics
-
-Akan has no analytics stage. Which tags load, in which environment and behind which consent banner are the app's decisions, so a tag is an ordinary client component that the root layout renders. The one below loads gtag.js once for the whole app.
-
-Search Engines
-
-Every page renders on the server, and a crawler — a search engine, an AI crawler or a link preview — gets it whole, with every section already in place. The two files crawlers look for are served as well.
-
-Path
-
-- /robots.txt: Opens public pages to every crawler, AI crawlers included, and closes the API and admin paths.
-
-- /sitemap.xml: Lists every static page once per locale; a page with a [param] segment is left out.
-
-To change either file, put your own `robots.txt` or `sitemap.xml` in `public/`, and it is served instead. A sitemap that has to list `[param]` pages can come from an endpoint, as in Serving a fixed path.
-
-Base Paths
-
-When an app defines base paths in akan.config.ts, page files must live under one of those base path folders. This keeps multi-service or multi-domain apps explicit.
-
-If base paths are configured, putting a page directly under page/ is invalid. Move it under page/<basePath>/ so Akan can tell which route group owns it.
-
-Library Pages
-
-A library can ship routes from its own page folder. An app opts in with syncPageLibs, and a library route keeps its own path.
-
-Apps with base paths get the library routes under every base path.
-
-Dev Only Routes
-
-.config({ devOnly: true }) keeps a route out of akan build. It still serves under akan start and is still typechecked, but nothing about it reaches production: no bundle, no route manifest entry, no URL.
-
-On a _layout file, devOnly removes every route under that directory too, so a whole dev-only section can be marked once. Write it as a literal true or false.
-
-## Code Examples
-
-### page/
-
-```bash
-page/
-├── _layout.tsx
-├── _index.tsx
-├── (public)/
-│   ├── signin.tsx
-│   └── signup.tsx
-└── (user)/
-    └── project/
-        └── [projectId]/
-            ├── _layout.tsx
-            ├── _overrides.tsx
-            └── _index.tsx
-```
-
-### page/(user)/project/[projectId]/_index.tsx
-
-```ts
-import { ID } from "akanjs/base";
-import { page } from "akanjs/client";
-
-export default page()
-  .param("projectId", ID, { desc: "The project to open." })
-  .search("tab", String, { desc: "Which tab opens first." })
-  .config({ transition: "stack" })
-  .head(({ projectId }) => (
-    <>
-      <title>{`Project ${projectId}`}</title>
-      <meta name="description" content="Project workspace" />
-    </>
-  ))
-  .loading(() => <div>Loading...</div>)
-  .render(({ projectId, tab }) => {
-    return (
-      <div>
-        Project {projectId} ({tab ?? "overview"})
-      </div>
-    );
-  });
-```
-
-### Static head example
-
-```ts
-import { page } from "akanjs/client";
-
-export default page()
-  .head(
-    <>
-      <title>Projects</title>
-      <meta name="description" content="Browse your projects" />
-      <meta property="og:title" content="Projects" />
-      <meta property="og:image" content="/og/projects.png" />
-      <meta name="twitter:card" content="summary_large_image" />
-      <link rel="canonical" href="https://example.com/projects" />
-    </>,
-  )
-  .render(() => <div>Projects</div>);
-```
-
-### page/(user)/project/[projectId]/_layout.tsx
+**page/(user)/project/[projectId]/_layout.tsx**
 
 ```ts
 import { ID } from "akanjs/base";
@@ -292,7 +230,13 @@ export default layout()
   });
 ```
 
-### page/_layout.tsx
+The .notFound() and .error() stages exist on layout(), not on page(). If a layout declares neither, Akan walks up to the nearest parent layout fallback, then falls back to the framework system page.
+
+### Root Layout Stages
+
+The root _layout.tsx of an app, or of a basePath, is a rootLayout() chain. It is still a layout, but it also carries the app-wide stages for fonts, manifest, theme, viewport, realtime connection, and mobile-style rendering. The stylesheet import stays the first line of the file.
+
+**page/_layout.tsx**
 
 ```ts
 import "./styles.css";
@@ -326,7 +270,15 @@ export default rootLayout()
   .render(({ children }) => children);
 ```
 
-### page/(user)/_layout.tsx
+Each of these is one row of the Chain Stages table above, and only .fonts(), .manifest(), .theme(), .reconnect(), .wsConnect(), .layoutStyle() and .viewport() are exclusive to this file. Everything else here — .config(), .head(), .guard(), .loading(), .notFound(), .error(), .render() — is the ordinary layout surface.
+
+### Route Guards
+
+.guard(fn) decides whether a route may open, before anything renders. Every chain takes it, at most once per route: a second .guard() throws when the module loads. fn receives the route's typed .param() and .search() values and lang, never a layout's children.
+
+fn also gets a second { path }: the in-app path the visitor asked for with its search, undefined while MCP lists the screen. It may be async and refuses by calling router.redirect(href), router.notFound() or getSelf({ unauthorize: "/signin" }); signedIn({ path }) from @libs/shared/webkit makes that last call with ?redirect=<path> on the sign-in URL.
+
+**page/(user)/_layout.tsx**
 
 ```ts
 import { signedIn } from "@libs/shared/webkit";
@@ -337,7 +289,7 @@ export default layout()
   .render(({ children }) => <div className="flex flex-col">{children}</div>);
 ```
 
-### page/(user)/ticket/[ticketId].tsx
+**page/(user)/ticket/[ticketId].tsx**
 
 ```ts
 import { fetch } from "@apps/myapp/client";
@@ -353,7 +305,23 @@ export default page()
   .render(({ ticketId }) => <div>Ticket {ticketId}</div>);
 ```
 
-### ui/Analytics.tsx
+Where
+
+- SSR: Guards run in order, root layout first and page last, before any layout body and before the route's arguments are checked. A redirect is a real 307 and a not-found a 404, even after an awaited query. A refusal's not-found keeps only the layouts above the refusing guard, and an unmatched path asks the guards of its not-found's layouts first.
+
+- CSR: A page's layers wait for its guards. Their verdict is kept by what the guards read, so a query only the page reads keeps it, and lasts while a layer of that location is on screen. Only the page in front asks, never a parked one nor the one under it during a swipe back, which draws if its guards last let the same account in, a reload between included; back in front, a cached page included, it asks again in the background while what it drew stays, and a refusal moves the router and blanks it. A guard that moves the router ends the chain and the page draws nothing; a refused or failed check runs again when its layer is retried. A root layout is drawn once for every page and is not gated itself, but its guard still runs in each page's chain. A path no page matches draws the deepest .notFound() of the layouts it sits under, or a default page, once those layouts' guards let it in, and router.notFound() moves to /404, drawn the same way.
+
+- MCP: A page prompt or app tool runs the route's guards before anything else, and prompts/list and the page tools in tools/list show only the screens whose guards admit the caller.
+
+A route guard is not authorization for data. It decides who may open a screen and redirects early; every query the screen makes is still judged by that endpoint's signal guards, so keep both. path only builds a redirect target, never a reason to let someone in: CSR asks a guard again only when the route or an argument it declared moves. Hand it only to router.push or router.redirect, since it can be a raw //host that window.location would follow off the site. A query in a guard that the server refuses with 403 or 404 answers not-found, so the screen never confirms that the record exists.
+
+Call `signedIn()`, never pass it: `.guard(signedIn)` would take the route's arguments as its option. In a `_layout.tsx`, prefer `.guard((_, { path }) => signedIn({ path }))` to `getSelf({ unauthorize })` in the layout body: the guard runs before anything renders, so the redirect is a real 307 on the server. The client reference covers the rest.
+
+### Google Analytics
+
+Akan has no analytics stage. Which tags load, in which environment and behind which consent banner are the app's decisions, so a tag is an ordinary client component that the root layout renders. The one below loads gtag.js once for the whole app.
+
+**ui/Analytics.tsx**
 
 ```ts
 "use client";
@@ -383,7 +351,7 @@ export const Analytics = ({ measurementId }: AnalyticsProps) => {
 };
 ```
 
-### page/_layout.tsx
+**page/_layout.tsx**
 
 ```ts
 import "./styles.css";
@@ -401,7 +369,17 @@ export default rootLayout()
   ));
 ```
 
-### /robots.txt
+### Search Engines
+
+Every page renders on the server, and a crawler — a search engine, an AI crawler or a link preview — gets it whole, with every section already in place. The two files crawlers look for are served as well.
+
+Path
+
+- /robots.txt: Opens public pages to every crawler, AI crawlers included, and closes the API and admin paths.
+
+- /sitemap.xml: Lists every static page once per locale; a page with a [param] segment is left out.
+
+**/robots.txt**
 
 ```yaml
 User-agent: *
@@ -413,7 +391,13 @@ Disallow: /manager
 Disallow: /private
 ```
 
-### apps/myapp/akan.config.ts
+To change either file, put your own `robots.txt` or `sitemap.xml` in `public/`, and it is served instead. A sitemap that has to list `[param]` pages can come from an endpoint, as in Serving a fixed path.
+
+### Base Paths
+
+When an app defines base paths in akan.config.ts, page files must live under one of those base path folders. This keeps multi-service or multi-domain apps explicit.
+
+**apps/myapp/akan.config.ts**
 
 ```ts
 const config = {
@@ -424,7 +408,7 @@ const config = {
 };
 ```
 
-### page/
+**page/**
 
 ```bash
 page/
@@ -434,7 +418,13 @@ page/
     └── _index.tsx
 ```
 
-### apps/myapp/akan.config.ts
+If base paths are configured, putting a page directly under page/ is invalid. Move it under page/<basePath>/ so Akan can tell which route group owns it.
+
+### Library Pages
+
+A library can ship routes from its own page folder. An app opts in with syncPageLibs, and a library route keeps its own path.
+
+**apps/myapp/akan.config.ts**
 
 ```ts
 const config = {
@@ -445,7 +435,7 @@ const config = {
 };
 ```
 
-### library route mapping
+**library route mapping**
 
 ```bash
 # Source in a library
@@ -455,7 +445,13 @@ libs/shared/page/login/_index.tsx
 /login
 ```
 
-### page/(dev)/playground/_index.tsx
+Apps with base paths get the library routes under every base path.
+
+### Dev Only Routes
+
+.config({ devOnly: true }) keeps a route out of akan build. It still serves under akan start and is still typechecked, but nothing about it reaches production: no bundle, no route manifest entry, no URL.
+
+**page/(dev)/playground/_index.tsx**
 
 ```ts
 import { page } from "akanjs/client";
@@ -464,6 +460,8 @@ export default page()
   .config({ devOnly: true })
   .render(() => <div>Component playground</div>);
 ```
+
+On a _layout file, devOnly removes every route under that directory too, so a whole dev-only section can be marked once. Write it as a literal true or false.
 
 ## Agent Notes
 

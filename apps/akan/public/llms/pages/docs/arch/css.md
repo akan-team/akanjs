@@ -16,9 +16,7 @@
 
 ## Content
 
-CSS And Styling
-
-Styling Foundation
+### Styling Foundation
 
 When every screen writes its own colors (#ff493b here, a red utility class there), changing the brand or adding a dark theme means hunting down each one. Akan avoids that by naming colors for what they are for, and letting every screen use the names.
 
@@ -66,7 +64,7 @@ What it does
 
 Tokens are declared in page/styles.css, which also imports Tailwind and the Akan UI styles. The Theme System section below shows that file; the UI Recipe page covers the recipe layer.
 
-Design System First
+### Design System First
 
 A page designed from scratch drifts: its buttons end up a little rounder, its borders a little lighter than the page next to it. So define the app's basic component style first, and let pages only assemble those components.
 
@@ -78,63 +76,7 @@ Imported modules feel consistent too, because they use the same Tailwind and sem
 
 A block built this way uses no color values at all, only token names and recipes:
 
-Switch the theme and the whole block restyles itself, because every class in it points at a token rather than a color.
-
-Theme System Declaration
-
-Components write bg-primary once. Which red that means is decided in a single file, the app style entry, once per theme. Declaring it takes four steps:
-
-Import Tailwind and the Akan UI styles.
-
-Define the raw values per theme as CSS variables under :root and [data-theme].
-
-Map those variables to Tailwind color names with @theme inline.
-
-Switch themes by changing the data-theme attribute. Nothing else changes.
-
-A color that text sits on comes with a -foreground partner for that text: bg-primary pairs with text-primary-foreground, so a label on a primary button stays readable in every theme.
-
-Because @theme inline references var(), the same class (bg-primary, text-foreground …) resolves to a different color per data-theme. One app can define light, dark, brand or admin themes without changing any component class.
-
-The browser's theme-color follows --akan-theme-color once the root defines it, and so do a native app's status bar icons when the app names the appearance plugin. Set it per theme beside the tokens, for example --akan-theme-color: var(--background). It outranks the root layout's .viewport({ themeColor }), and a change of data-theme or of the root's inline style applies at once.
-
-Lib-Owned Tokens
-
-Some colors must not follow the theme. A Kakao sign-in button is Kakao yellow in the light theme and in the dark one. When a lib's components need fixed colors like that, the lib declares them itself:
-
-Theme tokens
-
-Follow the theme
-
-Declared in the app's page/styles.css and mapped with @theme inline.
-
-Lib tokens
-
-Fixed in every theme
-
-Declared once in libs/<lib>/ui/tokens.css as plain custom properties.
-
-Every app whose pages reach that lib picks the file up automatically, ahead of its own stylesheets, so the app still has the last word on any variable both declare. Nothing is imported by hand, and a new app cannot forget it.
-
-Why not a Tailwind @theme extension? The color vocabulary is closed per stylesheet, so bg-kakao would generate no CSS. Reference the variable as bg-[var(--kakao)], a form the color lint rules allow on purpose.
-
-Font Declaration
-
-Fonts are declared once, in the root layout, and then used like any other Tailwind class. Hand the .fonts() stage of the rootLayout() chain an array; each entry takes three fields:
-
-Field
-
-- name: The font's name. It becomes the class font-<name>, such as font-pretendard.
-
-- paths: One entry per font file: its src and the weight it covers.
-
-- default: The font the whole app uses when no font class is set. Only one font can be the default.
-
-Each name is now a class. Text without one uses the default font, Pretendard here:
-
-## Code Examples
-
-### Code
+**Code**
 
 ```typescript
 <div className="space-y-3 rounded-xl bg-background p-4 text-foreground">
@@ -147,7 +89,21 @@ Each name is now a class. Text without one uses the default font, Pretendard her
 </div>
 ```
 
-### apps/myapp/page/styles.css
+Switch the theme and the whole block restyles itself, because every class in it points at a token rather than a color.
+
+### Theme System Declaration
+
+Components write bg-primary once. Which red that means is decided in a single file, the app style entry, once per theme. Declaring it takes four steps:
+
+Import Tailwind and the Akan UI styles.
+
+Define the raw values per theme as CSS variables under :root and [data-theme].
+
+Map those variables to Tailwind color names with @theme inline.
+
+Switch themes by changing the data-theme attribute. Nothing else changes.
+
+**apps/myapp/page/styles.css**
 
 ```ts
 @import "tailwindcss";
@@ -184,7 +140,31 @@ Each name is now a class. Text without one uses the default font, Pretendard her
 }
 ```
 
-### libs/social/ui/tokens.css
+A color that text sits on comes with a -foreground partner for that text: bg-primary pairs with text-primary-foreground, so a label on a primary button stays readable in every theme.
+
+Because @theme inline references var(), the same class (bg-primary, text-foreground …) resolves to a different color per data-theme. One app can define light, dark, brand or admin themes without changing any component class.
+
+The browser's theme-color follows --akan-theme-color once the root defines it, and so do a native app's status bar icons when the app names the appearance plugin. Set it per theme beside the tokens, for example --akan-theme-color: var(--background). It outranks the root layout's .viewport({ themeColor }), and a change of data-theme or of the root's inline style applies at once.
+
+### Lib-Owned Tokens
+
+Some colors must not follow the theme. A Kakao sign-in button is Kakao yellow in the light theme and in the dark one. When a lib's components need fixed colors like that, the lib declares them itself:
+
+Theme tokens
+
+Follow the theme
+
+Declared in the app's page/styles.css and mapped with @theme inline.
+
+Lib tokens
+
+Fixed in every theme
+
+Declared once in libs/<lib>/ui/tokens.css as plain custom properties.
+
+Every app whose pages reach that lib picks the file up automatically, ahead of its own stylesheets, so the app still has the last word on any variable both declare. Nothing is imported by hand, and a new app cannot forget it.
+
+**libs/social/ui/tokens.css**
 
 ```ts
 :root {
@@ -194,13 +174,27 @@ Each name is now a class. Text without one uses the default font, Pretendard her
 }
 ```
 
-### libs/social/ui/KakaoButton.tsx
+**libs/social/ui/KakaoButton.tsx**
 
 ```typescript
 <button className="bg-[var(--kakao)] text-[var(--kakao-foreground)]">Kakao</button>
 ```
 
-### apps/myapp/page/_layout.tsx
+Why not a Tailwind @theme extension? The color vocabulary is closed per stylesheet, so bg-kakao would generate no CSS. Reference the variable as bg-[var(--kakao)], a form the color lint rules allow on purpose.
+
+### Font Declaration
+
+Fonts are declared once, in the root layout, and then used like any other Tailwind class. Hand the .fonts() stage of the rootLayout() chain an array; each entry takes three fields:
+
+Field
+
+- name: The font's name. It becomes the class font-<name>, such as font-pretendard.
+
+- paths: One entry per font file: its src and the weight it covers.
+
+- default: The font the whole app uses when no font class is set. Only one font can be the default.
+
+**apps/myapp/page/_layout.tsx**
 
 ```typescript
 import "./styles.css";
@@ -225,7 +219,9 @@ export default rootLayout()
   .render(({ children }) => children);
 ```
 
-### Using font classes
+Each name is now a class. Text without one uses the default font, Pretendard here:
+
+**Using font classes**
 
 ```typescript
 <span className="font-pretendard text-foreground">

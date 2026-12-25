@@ -12,9 +12,7 @@
 
 ## Content
 
-Library
-
-Library CLI
+### Library CLI
 
 Five commands that create, install, sync, check and remove the shared libraries in `libs/`. Use a library for domain, utility, UI or platform code that several apps import.
 
@@ -100,6 +98,13 @@ Create a new shared library in `libs/<lib-name>/` for code several apps reuse. I
 
 - importing: Apps import it as `@libs/<lib-name>/client` or `@libs/<lib-name>/server`; no config to add.
 
+**create-library**
+
+```bash
+akan create-library payment
+akan create-library
+```
+
 `akan remove-library [lib]`
 
 Remove a library from the workspace by deleting its whole `libs/<lib>/` folder, without asking. Use it when no app should import the library, sync it or depend on it anymore.
@@ -109,6 +114,13 @@ Remove a library from the workspace by deleting its whole `libs/<lib>/` folder, 
 - what stays: Apps' `@libs/<lib>` imports stay, and so do the packages merged into the root `package.json`.
 
 - afterwards: Delete those imports, then run `akan sync <app>` for each app that used the library.
+
+**remove-library**
+
+```bash
+akan remove-library util
+akan remove-library
+```
 
 `akan sync-library [lib]`
 
@@ -121,6 +133,13 @@ Regenerate one library's generated files and refresh its dependency list. Run it
 - packages: Each package the library imports is written into its `package.json` at the root version.
 
 - used libraries: The libraries it imports get their generated files refreshed too.
+
+**sync-library**
+
+```bash
+akan sync-library util
+akan sync-library
+```
 
 `akan install-library <lib-name>`
 
@@ -140,6 +159,14 @@ Install a ready-made library template such as `shared` or `util` into `libs/<lib
 
 - shared: `shared` imports `util`, so install `util` first, as `create-workspace --libs true` does.
 
+**install-library**
+
+```bash
+akan install-library
+akan install-library util
+akan install-library shared
+```
+
 `akan library-status [--format <text|json>]`
 
 Report whether each library still matches the source it was installed from. It checks every library in `libs/` and marks each one `clean`, `drifted` or `unstamped`.
@@ -158,38 +185,7 @@ Report whether each library still matches the source it was installed from. It c
 
 - exit code: It only reports: the command succeeds even when a library drifted.
 
-## Code Examples
-
-### create-library
-
-```bash
-akan create-library payment
-akan create-library
-```
-
-### remove-library
-
-```bash
-akan remove-library util
-akan remove-library
-```
-
-### sync-library
-
-```bash
-akan sync-library util
-akan sync-library
-```
-
-### install-library
-
-```bash
-akan install-library
-akan install-library util
-akan install-library shared
-```
-
-### library-status
+**library-status**
 
 ```bash
 akan library-status

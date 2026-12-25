@@ -15,93 +15,22 @@
 
 ## Content
 
-UX with Pages
-
-Kiosk for Customers
+### Kiosk for Customers
 
 The number of customers at the store has increased, and the staff is having trouble processing orders. Let's create a kiosk for customers to order ice cream. A kiosk is a simple interface that allows customers to order ice cream.
 
-Add Schema
+### Add Schema
 
 There is some missing information in the current schema to allow customers to order directly from the kiosk. We need to add serve type and contact information. Let's expand the schema to add these features.
 
-Let's understand the new schema additions:
-
-An enum defining how the customer wants their order - for here, take out, or delivery
-
-Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean mobile number in the form 010-0000-0000, the same shape as the field placeholder. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order
-
-Updated to include serveType for display in order lists and dashboards
-
-Next, we need to add dictionary entries for the new fields and enum values:
-
-Next, let's add serveType and phone selection to the order form template.
-
-Finally, let's display serveType on the order's Unit card to clearly show whether the customer's order is for here or take out, etc.
-
-Kiosk Landing Page
-
-The first thing customers see when they approach the kiosk is the landing page. Think of it like the welcome screen at a fast-food restaurant kiosk - it should be inviting, easy to understand, and guide customers to their first choice: "For Here" or "Take Out".
-
-Let's create the landing page for the kiosk ordering flow:
-
-Let's break down the key features of this landing page:
-
-Language switcher buttons allow customers to choose their preferred language. This is essential for kiosks in tourist areas or multicultural neighborhoods.
-
-The "For Here" and "Take Out" buttons pass serveType as a query parameter to the next page. This pre-fills the order form with the customer's choice.
-
-Visual Design
-
-Large buttons with emojis make the interface touch-friendly. Gradient backgrounds and hover effects give the kiosk a distinct look.
-
-After customers complete their order, they need a confirmation page. Let's create a success page that reassures them:
-
-The success page provides important feedback to customers:
-
-A large checkmark icon gives instant visual confirmation that the order was successful
-
-Clear instructions tell customers to wait for their order number to be called
-
-A 'Place New Order' button allows the next customer to start fresh
-
-Order Form Page
-
-The heart of the kiosk is the order form page. This is where customers actually customize their ice cream - choosing size, toppings, and entering their phone number for pickup notifications. Think of this page like the main ordering screen at a bubble tea shop where you select your drink size and add-ons.
-
-The page needs to handle query parameters from the landing page and provide an intuitive form experience:
-
-Let's understand the key components of this order form page:
-
-The page declares the query key it reads with .search("serveType", cnst.ServeType), so .render() receives serveType already typed as the enum's union — a value outside the enum is dropped, the way an absent one is. We use it to pre-fill the order form with the customer's choice from the landing page.
-
-The Load.Edit component handles form state management, validation, and submission. It connects to the slice for data persistence, and with type="form" it renders the form inline with its own submit button.
-
-Once the order is created, onSubmit moves the customer to the success page. A path string navigates there; a function receives the created order instead.
-
-Now let's style the Template component for the kiosk experience. Each section is wrapped in a card with icons:
-
-The Template component uses these Field components for kiosk-friendly input:
-
-Large, touch-friendly buttons for selecting a single option (size)
-
-Allows selecting multiple options (toppings) with visual feedback
-
-Phone number input with formatting and validation. It accepts a Korean mobile number, 010-0000-0000
-
-In the next tutorial, we'll use a Scalar - a value object embedded in a model - to track ice cream stock, so the shop knows when it is about to run out.
-
-## Code Examples
-
-### apps/koyo/lib/icecreamOrder/icecreamOrder.constant.ts
+**apps/koyo/lib/icecreamOrder/icecreamOrder.constant.ts**
 
 ```ts
 import { enumOf, Int } from "akanjs/base";
-import { isPhoneNumber } from "akanjs/common"; // [!code ++]
-import { via } from "akanjs/constant"; // [!code collapse:2]
+import { isPhoneNumber } from "akanjs/common";
+import { via } from "akanjs/constant";
 
-export class ServeType extends enumOf("serveType", ["forHere", "takeOut", "delivery"] as const) {} // [!code ++]
-// [!code collapse:21]
+export class ServeType extends enumOf("serveType", ["forHere", "takeOut", "delivery"] as const) {}
 export class IcecreamOrderStatus extends enumOf("icecreamOrderStatus", [
   "active",
   "processing",
@@ -123,29 +52,36 @@ export class Topping extends enumOf("topping", [
 ] as const) {}
 
 export class IcecreamOrderInput extends via((field) => ({
-  serveType: field(ServeType, { default: "forHere" }), // [!code ++:2]
+  serveType: field(ServeType, { default: "forHere" }),
   phone: field.hidden(String, { validate: isPhoneNumber }).optional(),
   size: field(Int, { min: 50, max: 200 }),
   toppings: field([Topping]),
 })) {}
-// [!code collapse:5]
 export class IcecreamOrderObject extends via(IcecreamOrderInput, (field) => ({
   status: field(IcecreamOrderStatus, { default: "active" }),
 })) {}
 
 export class LightIcecreamOrder extends via(
   IcecreamOrderObject,
-  ["size", "toppings", "status"] as const, // [!code --]
-  ["serveType", "size", "toppings", "status"] as const, // [!code ++]
+  ["serveType", "size", "toppings", "status"] as const,
   (resolve) => ({}),
 ) {}
-// [!code collapse:4]
 export class IcecreamOrder extends via(IcecreamOrderObject, LightIcecreamOrder, (resolve) => ({})) {}
 
 export class IcecreamOrderInsight extends via(IcecreamOrder, (field) => ({})) {}
 ```
 
-### apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts
+Let's understand the new schema additions:
+
+An enum defining how the customer wants their order - for here, take out, or delivery
+
+Customer's phone number for pickup notifications. isPhoneNumber accepts a Korean mobile number in the form 010-0000-0000, the same shape as the field placeholder. field.hidden stores it and lets server code read it, but every response sends null, because anyone can read an order
+
+Updated to include serveType for display in order lists and dashboards
+
+Next, we need to add dictionary entries for the new fields and enum values:
+
+**apps/koyo/lib/icecreamOrder/icecreamOrder.dictionary.ts**
 
 ```ts
 import { modelDictionary } from "akanjs/dictionary";
@@ -153,31 +89,31 @@ import type {
   IcecreamOrder,
   IcecreamOrderInsight,
   IcecreamOrderStatus,
-  ServeType, // [!code ++]
+  ServeType,
   Topping,
 } from "./icecreamOrder.constant";
 import type { IcecreamOrderEndpoint, IcecreamOrderSlice } from "./icecreamOrder.signal";
 
 export const dictionary = modelDictionary(["en", "ko"])
-  .of((t) => // [!code collapse:6]
+  .of((t) =>
     t(["Icecream Order", "아이스크림 주문"]).desc([
       "IcecreamOrder is an option that customers can choose when ordering icecream at koyo store.",
       "아이스크림 주문은 koyo 가게에서 고객이 아이스크림을 주문할 때 커스텀할 수 있는 옵션들을 선택할 수 있습니다.",
     ]),
   )
   .model<IcecreamOrder>((t) => ({
-    serveType: t(["Serve Type", "서빙 타입"]).desc(["Serve type of the icecream order", "아이스크림 주문의 서빙 타입"]), // [!code ++:2]
+    serveType: t(["Serve Type", "서빙 타입"]).desc(["Serve type of the icecream order", "아이스크림 주문의 서빙 타입"]),
     phone: t(["Phone", "전화번호"]).desc(["Phone number of the icecream order", "아이스크림 주문의 전화번호"]),
     size: t(["Size", "사이즈"]).desc(["Size of the icecream order", "아이스크림 주문의 사이즈"]),
     toppings: t(["Toppings", "토핑"]).desc(["Toppings of the icecream order", "아이스크림 주문의 토핑"]),
     status: t(["Status", "상태"]).desc(["Status of the icecream order", "아이스크림 주문의 상태"]),
   }))
-  .enum<ServeType>("serveType", (t) => ({ // [!code ++:5]
+  .enum<ServeType>("serveType", (t) => ({
     forHere: t(["For Here", "매장 식사"]).desc(["For Here serve type", "매장 식사 서빙 타입"]),
     takeOut: t(["Take Out", "포장 주문"]).desc(["Take Out serve type", "포장 주문 서빙 타입"]),
     delivery: t(["Delivery", "배달"]).desc(["Delivery serve type", "배달 서빙 타입"]),
   }))
-  .enum<IcecreamOrderStatus>("icecreamOrderStatus", (t) => ({ // [!code collapse:100]
+  .enum<IcecreamOrderStatus>("icecreamOrderStatus", (t) => ({
     active: t(["Active", "활성"]).desc(["Active status of the icecream order", "아이스크림 주문의 활성 상태"]),
     processing: t(["Processing", "처리중"]).desc([
       "Processing status of the icecream order",
@@ -238,25 +174,26 @@ export const dictionary = modelDictionary(["en", "ko"])
   });
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx
+Next, let's add serveType and phone selection to the order form template.
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx**
 
 ```ts
-"use client"; // [!code collapse:4]
+"use client";
 import { cnst, st, usePage } from "@apps/koyo/client";
 import { Field, Layout } from "akanjs/ui";
 
 interface GeneralProps {
   className?: string;
-  showServeType?: boolean; // [!code ++]
+  showServeType?: boolean;
 }
 
-export const General = ({ className }: GeneralProps) => { // [!code --]
-export const General = ({ className, showServeType = true }: GeneralProps) => { // [!code ++]
+export const General = ({ className, showServeType = true }: GeneralProps) => {
   const { l } = usePage();
   const icecreamOrderForm = st.use.icecreamOrderForm();
   return (
     <Layout.Template className={className}>
-      {showServeType ? ( // [!code ++:8]
+      {showServeType ? (
         <Field.ToggleSelect
           label={l("icecreamOrder.serveType")}
           items={cnst.ServeType}
@@ -276,7 +213,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => { 
         value={icecreamOrderForm.toppings}
         onChange={st.do.setToppingsOnIcecreamOrder}
       />
-      <Field.Phone // [!code ++:6]
+      <Field.Phone
         label={l("icecreamOrder.phone")}
         placeholder="010-0000-0000"
         value={icecreamOrderForm.phone}
@@ -287,10 +224,12 @@ export const General = ({ className, showServeType = true }: GeneralProps) => { 
 };
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Unit.tsx
+Finally, let's display serveType on the order's Unit card to clearly show whether the customer's order is for here or take out, etc.
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Unit.tsx**
 
 ```ts
-import { type cnst, fetch, IcecreamOrder, usePage } from "@apps/koyo/client"; // [!code collapse:7]
+import { type cnst, fetch, IcecreamOrder, usePage } from "@apps/koyo/client";
 import { cn, type ModelProps } from "akanjs/client";
 import { buttonRecipe, Model } from "akanjs/ui";
 
@@ -307,7 +246,7 @@ export const Card = ({ icecreamOrder, showControls = true }: CardProps) => {
             {l("icecreamOrder.id")}
           </span>
           <span className="ml-2 font-mono text-primary">#{icecreamOrder.id.slice(-4)}</span>
-          <span // [!code ++:10]
+          <span
             className={cn(
               "ml-2 rounded px-2 py-1 font-semibold text-xs uppercase",
               icecreamOrder.serveType === "forHere" && "border border-primary/40 bg-background text-primary",
@@ -318,7 +257,7 @@ export const Card = ({ icecreamOrder, showControls = true }: CardProps) => {
             {l(`serveType.${icecreamOrder.serveType}`)}
           </span>
         </div>
-        <div className="mt-4 flex items-center gap-2"> // [!code collapse:17]
+        <div className="mt-4 flex items-center gap-2">
           <span className="inline-block rounded border border-border bg-background px-2 py-1 font-bold text-primary text-xs uppercase tracking-wider">
             {l("icecreamOrder.status")}
           </span>
@@ -336,7 +275,7 @@ export const Card = ({ icecreamOrder, showControls = true }: CardProps) => {
           </span>
         </div>
       </div>
-      {showControls ? ( // [!code collapse:16]
+      {showControls ? (
         <div className="flex items-center justify-center gap-2 rounded-xl bg-background p-4">
           <Model.ViewWrapper slice={fetch.slice.icecreamOrder} modelId={icecreamOrder.id}>
             <button type="button" className={buttonRecipe({ variant: "primary" })}>
@@ -357,7 +296,13 @@ export const Card = ({ icecreamOrder, showControls = true }: CardProps) => {
 };
 ```
 
-### apps/koyo/page/icecreamOrder.tsx
+### Kiosk Landing Page
+
+The first thing customers see when they approach the kiosk is the landing page. Think of it like the welcome screen at a fast-food restaurant kiosk - it should be inviting, easy to understand, and guide customers to their first choice: "For Here" or "Take Out".
+
+Let's create the landing page for the kiosk ordering flow:
+
+**apps/koyo/page/icecreamOrder.tsx**
 
 ```ts
 import { usePage } from "@apps/koyo/client";
@@ -416,7 +361,19 @@ export default page().render(() => {
 });
 ```
 
-### apps/koyo/page/icecreamOrder/success.tsx
+Let's break down the key features of this landing page:
+
+Language switcher buttons allow customers to choose their preferred language. This is essential for kiosks in tourist areas or multicultural neighborhoods.
+
+The "For Here" and "Take Out" buttons pass serveType as a query parameter to the next page. This pre-fills the order form with the customer's choice.
+
+Visual Design
+
+Large buttons with emojis make the interface touch-friendly. Gradient backgrounds and hover effects give the kiosk a distinct look.
+
+After customers complete their order, they need a confirmation page. Let's create a success page that reassures them:
+
+**apps/koyo/page/icecreamOrder/success.tsx**
 
 ```ts
 import { usePage } from "@apps/koyo/client";
@@ -469,7 +426,21 @@ export default page().render(() => {
 });
 ```
 
-### apps/koyo/page/icecreamOrder/new.tsx
+The success page provides important feedback to customers:
+
+A large checkmark icon gives instant visual confirmation that the order was successful
+
+Clear instructions tell customers to wait for their order number to be called
+
+A 'Place New Order' button allows the next customer to start fresh
+
+### Order Form Page
+
+The heart of the kiosk is the order form page. This is where customers actually customize their ice cream - choosing size, toppings, and entering their phone number for pickup notifications. Think of this page like the main ordering screen at a bubble tea shop where you select your drink size and add-ons.
+
+The page needs to handle query parameters from the landing page and provide an intuitive form experience:
+
+**apps/koyo/page/icecreamOrder/new.tsx**
 
 ```ts
 import { cnst, fetch, IcecreamOrder, usePage } from "@apps/koyo/client";
@@ -511,13 +482,23 @@ export default page()
   });
 ```
 
-### apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx
+Let's understand the key components of this order form page:
+
+The page declares the query key it reads with .search("serveType", cnst.ServeType), so .render() receives serveType already typed as the enum's union — a value outside the enum is dropped, the way an absent one is. We use it to pre-fill the order form with the customer's choice from the landing page.
+
+The Load.Edit component handles form state management, validation, and submission. It connects to the slice for data persistence, and with type="form" it renders the form inline with its own submit button.
+
+Once the order is created, onSubmit moves the customer to the success page. A path string navigates there; a function receives the created order instead.
+
+Now let's style the Template component for the kiosk experience. Each section is wrapped in a card with icons:
+
+**apps/koyo/lib/icecreamOrder/IcecreamOrder.Template.tsx**
 
 ```ts
 "use client";
 import { cnst, st, usePage } from "@apps/koyo/client";
-import { cn } from "akanjs/client"; // [!code ++]
-import { Field, Layout } from "akanjs/ui"; // [!code collapse:7]
+import { cn } from "akanjs/client";
+import { Field, Layout } from "akanjs/ui";
 
 interface GeneralProps {
   className?: string;
@@ -528,7 +509,7 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
   const { l } = usePage();
   const icecreamOrderForm = st.use.icecreamOrderForm();
   return (
-    <Layout.Template className={cn("w-full space-y-6", className)}> // [!code highlight:56]
+    <Layout.Template className={cn("w-full space-y-6", className)}>
       {showServeType ? (
         <div className="rounded-2xl border border-border bg-background p-8 shadow-md backdrop-blur-sm">
           <div className="space-y-6">
@@ -587,6 +568,16 @@ export const General = ({ className, showServeType = true }: GeneralProps) => {
   );
 };
 ```
+
+The Template component uses these Field components for kiosk-friendly input:
+
+Large, touch-friendly buttons for selecting a single option (size)
+
+Allows selecting multiple options (toppings) with visual feedback
+
+Phone number input with formatting and validation. It accepts a Korean mobile number, 010-0000-0000
+
+In the next tutorial, we'll use a Scalar - a value object embedded in a model - to track ice cream stock, so the shop knows when it is about to run out.
 
 ## Agent Notes
 
