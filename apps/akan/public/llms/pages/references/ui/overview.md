@@ -98,7 +98,7 @@ Export
 
 - createOverridable: Makes a framework component resolve through a route's override slot.
 
-- CsrImage: `Image` without the optimizer: a plain `img` for a CSR-only bundle.
+- CsrImage: What `Image` draws in a CSR bundle; on a server-rendered page, a plain `img`.
 
 - Data: The admin listing screen, in nine parts.
 

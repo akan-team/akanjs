@@ -957,13 +957,17 @@ export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The CSR bundle</strong> (the mobile app) renders the original URL, because the optimizer
-                      runs on the server.
+                      <strong>In a native app</strong> an uploaded file, and one on a host in{" "}
+                      <code>images.remotePatterns</code>, come from the app&apos;s server in the same sizes. A file of
+                      the bundle, an address with a query, such as a signed one, and one the server does not shrink are
+                      drawn as they are.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>CSR 번들</strong>(모바일 앱)은 원본 URL을 그립니다. 최적화기는 서버에서 돌기 때문입니다.
+                      <strong>네이티브 앱에서는</strong> 업로드한 파일과 <code>images.remotePatterns</code>에 있는
+                      호스트의 파일을 앱의 서버가 같은 크기로 줄여 줍니다. 번들에 든 파일, 서명된 주소처럼 query가 붙은
+                      주소, 서버가 줄이지 않는 파일은 그대로 그립니다.
                     </span>
                   ),
                 })}

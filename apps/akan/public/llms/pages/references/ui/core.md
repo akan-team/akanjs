@@ -153,7 +153,7 @@ export const Avatar = ({ user }: ModelProps<"user", cnst.LightUser>) => {
 
 **Never optimized:** SVG files and `data:` / `blob:` URLs are served as they are.
 
-**The CSR bundle** (the mobile app) renders the original URL, because the optimizer runs on the server.
+**In a native app** an uploaded file, and one on a host in `images.remotePatterns`, come from the app's server in the same sizes. A file of the bundle, an address with a query, such as a signed one, and one the server does not shrink are drawn as they are.
 
 ### Layout
 
