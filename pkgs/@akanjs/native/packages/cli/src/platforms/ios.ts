@@ -19,7 +19,6 @@ import { dirname, join, resolve } from "node:path";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
-import { IOS_MIN } from "../lib/ios-min.ts";
 import {
   embedIosLibraries,
   type IosLibraries,
@@ -28,6 +27,7 @@ import {
   prepareIosLibraries,
   signFrameworks,
 } from "../lib/ios-libraries.ts";
+import { IOS_MIN } from "../lib/ios-min.ts";
 import {
   chooseSigning,
   localProfiles,

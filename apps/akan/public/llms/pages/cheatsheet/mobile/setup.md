@@ -239,7 +239,7 @@ native: {
 
 Your Own Plugins
 
-A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's plugins reach the apps that depend on it; with an outside library, an Android app only when `native.plugins` names it.
+A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's `native/<id>/` folder. Nothing lists it: every target ships it, and its manifest says what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where one brings an outside library, `native.plugins` has to name it.
 
 **apps/myapp/native/kiosk**
 

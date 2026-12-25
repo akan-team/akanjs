@@ -5,7 +5,7 @@ import { AppExecutor } from "../executors";
 import { CliError } from "../util/cliError";
 import { NativeApi } from "./nativeApi";
 import { NativeLibraries } from "./nativeLibraries";
-import { type NativeLibraryOptions, nativeLibraryNeed, type PlatformEntry } from "./nativeLibraryNeed";
+import { nativeLibraryNeed, type NativeLibraryOptions, type PlatformEntry } from "./nativeLibraryNeed";
 import type { LibraryPlatform, NativePluginFolder } from "./nativePluginFolders";
 
 interface PluginManifest {

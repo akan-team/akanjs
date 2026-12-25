@@ -192,7 +192,10 @@ describe("NativeLibraryPlan", () => {
     expect(await shipped("plain", "ios")).toEqual({ ships: true, unnamed: [] });
     expect(await shipped("byid", "android")).toEqual({ ships: true, unnamed: [] });
     await (await NativeLibraryPlan.of(account, { library: SWIFT, plugin: "login", product: "Login" })).write();
-    expect(await shipped("plain", "ios")).toEqual({ ships: false, unnamed: [["https://github.com/example/login-ios"]] });
+    expect(await shipped("plain", "ios")).toEqual({
+      ships: false,
+      unnamed: [["https://github.com/example/login-ios"]],
+    });
     expect(await shipped("byid", "ios")).toEqual({ ships: true, unnamed: [] });
   });
 });
