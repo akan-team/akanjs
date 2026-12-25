@@ -628,6 +628,11 @@ describe("makeAkanChildProxyHeaders", () => {
     expect(unlisted.get("x-forwarded-proto")).toBe("https");
   });
 
+  test("keeps what shows a call to be this server's own from the replica that answers it", () => {
+    const req = new Request("https://app.example/api/x", { headers: { "x-akan-own-call": "any" } });
+    expect(makeAkanChildProxyHeaders(req, 0, null).has("x-akan-own-call")).toBe(false);
+  });
+
   test("hands the child one id for the request: its own, with a caller's as a link unless the operator lets a listed proxy choose", () => {
     const inbound = "0af7651916cd43dd8448eb211c80319c";
     const traceparent = `00-${inbound}-b7ad6b7169203331-01`;

@@ -20,6 +20,7 @@ import { ProxiedAnswer } from "../proxy/proxiedAnswer";
 import { SignalResolver } from "../resolver";
 import type { HttpRoutes, SignalRouteOptions, WebsocketRoutes } from "../routeTypes";
 import { AppWsData } from "./appWsData";
+import type { ArrivingBody } from "./arrivingBody";
 import { DevSurfacePolicy } from "./devSurfacePolicy";
 import type { HostAllowlist } from "./hostAllowlist";
 import { ServerLimits } from "./serverLimits";
@@ -54,6 +55,8 @@ export interface ApiRouteInputs {
   routeOptions?: Record<string, SignalRouteOptions>;
   renderEnvRoutes: HttpRoutes;
   hostedRoutes?: HttpRoutes;
+  /** What a socket over the server's caps is answered instead of its upgrade. */
+  refuseAppWs?: (req: Request) => Response | null;
   upgradeAppWs: (req: Request, data: AppWsData) => boolean;
   webProxyRunner?: WebProxyRunner | null;
   hostAllowlist?: HostAllowlist | null;
@@ -88,6 +91,7 @@ export class ApiRouter {
     routeOptions,
     renderEnvRoutes,
     hostedRoutes,
+    refuseAppWs,
     upgradeAppWs,
     webProxyRunner,
     hostAllowlist,
@@ -123,6 +127,8 @@ export class ApiRouter {
         } catch {
           return new Response("Forbidden", { status: 403 });
         }
+        const refused = WsUpgrade.isRequested(req) ? refuseAppWs?.(req) : null;
+        if (refused) return refused;
         const upgraded = upgradeAppWs(req, AppWsData.fromRequest(req));
         if (upgraded) return;
         if (!WsUpgrade.isRequested(req)) return WsUpgrade.required();
@@ -405,10 +411,25 @@ export class ApiRouter {
           : ApiRouter.#mapRoute(
               route,
               (handler) => (req, server?: Bun.Server<unknown>) =>
-                server ? ServerLimits.holdOpen(server, req, idleTimeout, () => handler(req)) : handler(req),
+                server
+                  ? ServerLimits.holdOpen(server, req, idleTimeout, (body) =>
+                      body ? ApiRouter.#handReceived(req, body, handler) : handler(req),
+                    )
+                  : handler(req),
             ),
       ]),
     );
+  }
+
+  static async #handReceived(req: Request, body: ArrivingBody, handler: RouteHandler) {
+    let received: Request;
+    try {
+      received = await body.request();
+    } catch {
+      //? The caller left, or sent nothing until its connection was closed: no one is there to read an answer.
+      return new Response(null, { status: 499, headers: { "cache-control": "no-store" } });
+    }
+    return await handler(copyBunRequestFields(received, req));
   }
 
   static #guardHosts(routes: NonNullHttpRoutes, allowlist: HostAllowlist): NonNullHttpRoutes {

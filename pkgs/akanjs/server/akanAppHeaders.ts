@@ -70,6 +70,7 @@ export function makeAkanChildProxyHeaders(
   headers.set(TraceContext.requestIdHeader, trace.traceId);
   if (trace.link) headers.set(TraceContext.linkHeader, trace.link);
   else headers.delete(TraceContext.linkHeader);
+  headers.delete(TraceContext.ownCallHeader);
   headers.set("host", AKAN_CHILD_HOST);
   return headers;
 }

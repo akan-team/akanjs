@@ -8,11 +8,13 @@ import { TestFolders } from "../../test/testFolders";
 import { AKAN_CHILD_HOST } from "../akanAppHeaders";
 import { ServerLimits } from "../routing/serverLimits";
 import type { ChildSupervisor } from "./childSupervisor";
+import { GatewayAnswers } from "./gatewayAnswers";
 import { type ChildState, GatewayChildren } from "./gatewayChildren";
 import { GatewayConfig } from "./gatewayConfig";
 import { GatewayHttpProxy } from "./gatewayHttpProxy";
 import type { GatewayStatus } from "./gatewayStatus";
 import type { GatewayWsData } from "./gatewayWebSocketRelay";
+import { OpenRequests } from "./openRequests";
 
 const roots: string[] = [];
 const upstreams: { stop: (closeActive?: boolean) => void }[] = [];
@@ -24,16 +26,17 @@ afterEach(async () => {
 
 const server = { requestIP: () => null } as unknown as Bun.Server<GatewayWsData>;
 
+type Places = ConstructorParameters<typeof OpenRequests>[0];
 type Listen = (socketPath: string) => { stop: (closeActive?: boolean) => void };
 
 const proxyToReplica = async (listen: Listen, realLogger?: Logger) => await proxyToReplicas([listen], realLogger);
 
 /** A replica given as `null` died without the gateway knowing: its socket file is gone. */
-const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) => {
+const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger, places: Partial<Places> = {}) => {
   const root = await mkdtemp(path.join(tmpdir(), "akan-proxy-"));
   roots.push(root);
   const warnings: string[] = [];
-  const restarts: string[] = [];
+  const dials: string[] = [];
   const logger =
     realLogger ?? ({ warn: (message: string) => warnings.push(message), error: () => undefined } as unknown as Logger);
   const config = new GatewayConfig(path.join(root, "server.ts"), { replica: 1, runtimeDir: root, port: 0 });
@@ -52,25 +55,33 @@ const proxyToReplicas = async (listens: (Listen | null)[], realLogger?: Logger) 
       restart: new RestartSchedule(config.childRestartPolicy),
       restartCount: 0,
       restartPending: false,
+      unansweredPings: 0,
+      startedAtMono: 0,
+      slowStartWarnings: 0,
     });
   }
   const supervisor = {
-    scheduleRestart: (child: ChildState, _proc: unknown, reason: string) => {
-      restarts.push(reason);
+    dialRefused: (child: ChildState, _proc: unknown, { isGone }: { isGone: boolean }) => {
+      dials.push(isGone ? "gone" : "refused");
+      if (!isGone) return;
       child.ready = false;
       child.upstream = undefined;
       children.invalidateFederation();
     },
+    dialAnswered: () => undefined,
     crashLoopDetail: () => null,
   } as unknown as ChildSupervisor;
   const status = { recordProxyHop: () => undefined } as unknown as GatewayStatus;
-  const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits: new ServerLimits(), logger });
-  return { proxy, warnings, restarts, artifactDir: config.artifactDir };
+  const open = new OpenRequests({ limit: 100, perAddress: "share", ...places });
+  const answers = new GatewayAnswers(logger);
+  const limits = new ServerLimits();
+  const proxy = new GatewayHttpProxy({ config, children, supervisor, status, limits, open, answers, logger });
+  return { proxy, warnings, dials, open, answers, artifactDir: config.artifactDir };
 };
 
 describe("GatewayHttpProxy", () => {
   test("answers a replica that closes the connection mid-request with a 502, and restarts nothing", async () => {
-    const { proxy, warnings, restarts } = await proxyToReplica((socketPath) =>
+    const { proxy, warnings, dials } = await proxyToReplica((socketPath) =>
       Bun.listen({ unix: socketPath, socket: { data: (socket) => void socket.end() } }),
     );
 
@@ -84,7 +95,7 @@ describe("GatewayHttpProxy", () => {
     expect(await page.text()).toContain("Backend dropped the connection");
     expect(api.status).toBe(502);
     expect(await api.text()).toBe("The replica closed the connection before it finished answering.");
-    expect(restarts).toEqual([]);
+    expect(dials).toEqual([]);
     expect(warnings).toEqual([
       "Child 0/all closed the connection mid-request (GET /orders)",
       "Child 0/all closed the connection mid-request (GET /api/orders)",
@@ -147,7 +158,7 @@ describe("GatewayHttpProxy", () => {
 
       expect([readAnswer.status, await readAnswer.text()]).toEqual([200, "GET "]);
       expect([writeAnswer.status, await writeAnswer.text()]).toEqual([200, "POST one order"]);
-      expect([...read.restarts, ...write.restarts]).toEqual(["upstream-open-failed", "upstream-open-failed"]);
+      expect([...read.dials, ...write.dials]).toEqual(["gone", "gone"]);
     });
 
     test("asks it again for a read whose replica hung up, and never for a write", async () => {
@@ -164,6 +175,85 @@ describe("GatewayHttpProxy", () => {
       const { proxy } = await proxyToReplicas([hangsUp(asked), hangsUp(asked), hangsUp(asked)]);
       expect((await ask(proxy)).status).toBe(502);
       expect(asked).toEqual(["GET", "GET"]);
+    });
+  });
+
+  describe("with one place for a long answer, and two to wait for it", () => {
+    const parts = (type: string, count: number) => {
+      let sent = 0;
+      const pull = (controller: ReadableStreamDefaultController<Uint8Array>) => {
+        if (sent++ < count) controller.enqueue(new Uint8Array(100_000));
+        else if (type !== "text/event-stream") controller.close();
+      };
+      return new Response(new ReadableStream({ pull }), { headers: { "content-type": type } });
+    };
+    const replica: Listen = (socketPath) =>
+      Bun.serve({
+        unix: socketPath,
+        fetch: (req) => {
+          const { pathname } = new URL(req.url);
+          if (pathname === "/stream") return parts("application/octet-stream", 20);
+          if (pathname === "/file") return new Response(new Uint8Array(2_000_000));
+          return pathname === "/events" ? parts("text/event-stream", 5) : parts("text/plain", 0);
+        },
+      } as Bun.Serve.Options<undefined>);
+    const start = async () => {
+      const { proxy, warnings, open } = await proxyToReplicas([replica], undefined, { sending: 1 });
+      const { sending } = open;
+      const ask = async (pathname: string, method = "GET") =>
+        await proxy.proxyHttp(new Request(`http://localhost${pathname}`, { method }), server);
+      const reader = async (pathname: string) => ((await ask(pathname)).body as ReadableStream<Uint8Array>).getReader();
+      const rest = async (from: Awaited<ReturnType<typeof reader>>) => {
+        for (let bytes = 0; ;) {
+          const { done, value } = await from.read();
+          if (done) return bytes;
+          bytes += value.byteLength;
+        }
+      };
+      const first = await reader("/stream");
+      let begun = 0;
+      while (!sending.count) begun += (await first.read()).value?.byteLength ?? 0;
+      const next = await reader("/stream");
+      const nextRest = rest(next);
+      while (!sending.waiting) await Bun.sleep(5);
+      return { ask, reader, rest, warnings, open, sending, first, begun, next, nextRest };
+    };
+
+    test("has the next one wait until the first is over, while short ones, events and writes go on", async () => {
+      const { ask, reader, rest, open, sending, first, begun, nextRest } = await start();
+      expect(await rest(await reader("/short"))).toBe(0);
+      expect((await (await ask("/stream", "POST")).arrayBuffer()).byteLength).toBe(2_000_000);
+      const events = await reader("/events");
+      await events.read();
+      expect([open.count, sending.count, sending.waiting]).toEqual([3, 1, 1]);
+      await events.cancel();
+
+      expect(begun + (await rest(first))).toBe(2_000_000);
+      expect(await nextRest).toBe(2_000_000);
+      expect([open.count, sending.count, sending.waiting]).toEqual([0, 0, 0]);
+    });
+
+    test("says busy to one that declares its length, and cuts one that proves long, while all are taken", async () => {
+      const { ask, reader, rest, warnings, open, sending } = await start();
+      void rest(await reader("/stream"));
+      while (sending.waiting < 2) await Bun.sleep(5);
+      const refused = await ask("/file");
+      expect([refused.status, refused.headers.get("retry-after")]).toEqual([503, "1"]);
+      expect(await refused.text()).toContain("as many long answers as it takes");
+      expect(await rest(await reader("/stream")).catch(() => "cut")).toBe("cut");
+      expect(warnings.at(-1)).toContain(
+        "The answer to GET /stream was cut short: as many long answers wait for a place as may",
+      );
+      expect([open.count, sending.count, sending.waiting]).toEqual([3, 1, 2]);
+    });
+
+    test("forgets a caller who leaves, with a place or while it waits for one", async () => {
+      const { open, sending, first, next, nextRest } = await start();
+      await next.cancel();
+      expect(await nextRest).toBeLessThan(2_000_000);
+      expect([open.count, sending.count, sending.waiting]).toEqual([1, 1, 0]);
+      await first.cancel();
+      expect([open.count, sending.count]).toEqual([0, 0]);
     });
   });
 
