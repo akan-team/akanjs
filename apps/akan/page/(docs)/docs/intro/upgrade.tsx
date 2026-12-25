@@ -379,6 +379,20 @@ export default page()
           ko: "라이브러리 사본의 `webkit/cookie.ts`에서 `router.redirect(…)`로 바꿉니다. 로그인으로 가는 길에 에러가 보이지 않습니다.",
         }),
       },
+      {
+        name: "oauth.signinPath",
+        desc: l.trans({
+          en: "The button in the reset mail opens `/signin`. Set this if your sign-in page is elsewhere.",
+          ko: "비밀번호 재설정 메일의 버튼은 `/signin`을 엽니다. 로그인 페이지가 다른 곳에 있으면 여기에 적습니다.",
+        }),
+      },
+      {
+        name: "mailer.port",
+        desc: l.trans({
+          en: "Was ignored, and is used now with TLS required. `requireTLS: false` is only for a mail catcher of your own.",
+          ko: "무시되던 값을 이제 쓰고, TLS를 요구합니다. `requireTLS: false`는 직접 띄운 테스트용 메일 서버에만 씁니다.",
+        }),
+      },
     ];
 
     const defaultRows = [
@@ -421,7 +435,7 @@ export default page()
 
     const switchRows = [
       {
-        name: "AKAN_UNGUARDED_ENDPOINTS=open",
+        name: ["AKAN_UNGUARDED_ENDPOINTS=open", "SignalContext.unguardedOpen()"],
         desc: l.trans({
           en: "Ignored: an endpoint with no guards is refused. Give each one `guards`, `[Public]` to open it.",
           ko: "읽지 않습니다. 가드가 없는 엔드포인트는 거절됩니다. 각각 `guards`를 주고, 열어 둘 것은 `[Public]`으로 엽니다.",
@@ -584,6 +598,20 @@ export default page()
           ko: "플래그 값은 `true`와 `false`뿐입니다. 스크립트에 적은 `yes`, `no`, `on`, `off`, `1`, `0`을 바꿉니다.",
         }),
       },
+      {
+        name: '{ "tags.0": "new" }',
+        desc: l.trans({
+          en: "An update below a list or a single value answered 1 and stored nothing. Write the whole field.",
+          ko: "목록이나 값 하나의 안쪽을 고치는 수정은 1을 답하고도 저장하지 않았습니다. 필드를 통째로 씁니다.",
+        }),
+      },
+      {
+        name: ["Binary", "Upload"],
+        desc: l.trans({
+          en: "Text that is not base64, and a missing file, answer 400. Of a data URL, send what follows the comma.",
+          ko: "base64가 아닌 문자열과 빠진 파일은 400으로 답합니다. data URL은 쉼표 뒤만 보냅니다.",
+        }),
+      },
     ];
 
     const differentRows = [
@@ -664,6 +692,41 @@ export default page()
           ko: "이 이름의 서비스 메서드는 서버가 시작할 때마다 실행됩니다. 직접 만든 같은 이름의 메서드는 바꿉니다.",
         }),
       },
+      {
+        name: "persist(…)",
+        desc: l.trans({
+          en: "One value for every tab, and still there at the next visit. Clear what belongs to a person at sign-out.",
+          ko: "모든 탭이 값 하나를 함께 쓰고, 다음 방문에도 남습니다. 개인의 값은 로그아웃할 때 지웁니다.",
+        }),
+      },
+      {
+        name: "isPhoneNumber()",
+        desc: l.trans({
+          en: "Takes other countries' numbers and Korean landlines too. Where only Korean ones will do, say so in `validate`.",
+          ko: "다른 나라 번호와 한국 유선 번호도 통과합니다. 한국 번호만 받으려면 `validate`에 적습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A read, then a write, on SQLite", ko: "SQLite에서 읽고 나서 쓰기" }),
+        desc: l.trans({
+          en: "Another request can write in between, as on Postgres. Use a transaction or a conditional update.",
+          ko: "Postgres에서처럼 그 사이에 다른 요청이 쓸 수 있습니다. 트랜잭션이나 조건부 수정을 씁니다.",
+        }),
+      },
+      {
+        name: "getDataList(prefix)",
+        desc: l.trans({
+          en: "Answers full addresses, so a clean-up that deleted nothing until now will delete. Check which prefix it asks for.",
+          ko: "전체 주소를 답하므로, 지금까지 아무것도 지우지 못하던 정리 작업이 이제 지웁니다. 어떤 prefix를 넘기는지 봅니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The rateLimit of agent runs", ko: "에이전트 실행의 rateLimit" }),
+        desc: l.trans({
+          en: "Counted for each account, where all runs of a server shared one. If you relied on that, set a lower limit.",
+          ko: "서버의 모든 실행이 하나를 나눠 쓰던 것을 이제 계정마다 셉니다. 그 상한에 기댔다면 더 낮게 잡습니다.",
+        }),
+      },
     ];
 
     const onceRows = [
@@ -700,6 +763,41 @@ export default page()
         desc: l.trans({
           en: "New uploads go under `<app>/backend/`. Open that path too where a bucket policy or a proxy names paths.",
           ko: "새 업로드는 `<app>/backend/` 아래에 저장됩니다. 버킷 정책이나 프록시가 경로를 정해 두었다면 그 경로도 엽니다.",
+        }),
+      },
+      {
+        name: "docker stop",
+        desc: l.trans({
+          en: "Requests and jobs under way get up to 15 seconds to finish. Allow a container more than Docker's 10.",
+          ko: "처리 중인 요청과 job이 끝날 때까지 15초를 기다립니다. 컨테이너에 Docker 기본값인 10초보다 길게 줍니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "The Helm chart, single mode", ko: "Helm chart의 single 모드" }),
+        desc: l.trans({
+          en: "Each deploy has a short outage, since two pods no longer write one SQLite file.",
+          ko: "pod 두 개가 SQLite 파일 하나에 함께 쓰지 않으므로, 배포할 때마다 잠깐 멈춥니다.",
+        }),
+      },
+      {
+        name: "/openapi.json",
+        desc: l.trans({
+          en: "Generate your client anew. It sends an `Any` argument of a query as `JSON.stringify(value)`.",
+          ko: "클라이언트를 다시 생성합니다. query의 `Any` 인자는 `JSON.stringify(value)`로 보냅니다.",
+        }),
+      },
+      {
+        name: "akan.budget.json",
+        desc: l.trans({
+          en: "`akan build <app> --update-budget` lowers it to the smaller files, `--raise-budget` takes over a page that grew.",
+          ko: "`akan build <app> --update-budget`이 작아진 크기로 낮추고, 커진 페이지는 `--raise-budget`이 반영합니다.",
+        }),
+      },
+      {
+        name: "page/styles.css",
+        desc: l.trans({
+          en: "If yours is the sample's, add `display: flow-root; min-height: 100dvh;` to `body`, for short pages.",
+          ko: "샘플 파일을 그대로 쓴다면 `body`에 `display: flow-root; min-height: 100dvh;`를 더합니다. 짧은 페이지의 배경입니다.",
         }),
       },
     ];

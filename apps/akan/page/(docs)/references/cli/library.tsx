@@ -489,16 +489,16 @@ akan library-status --format json`,
             {l.trans({
               en: (
                 <>
-                  <strong>Commit your own work before these.</strong> <code>install-library</code> stages the whole
-                  working tree with <code>git add .</code> and commits it, and <code>remove-library</code> deletes the
-                  folder without asking.
+                  <strong>Commit your own edits before these.</strong> <code>install-library</code> replaces the
+                  library's source, so an edit of yours is found in the commit before it. <code>remove-library</code>{" "}
+                  deletes the folder without asking.
                 </>
               ),
               ko: (
                 <>
-                  <strong>실행하기 전에 작업 중인 변경을 먼저 커밋합니다.</strong> <code>install-library</code>는 작업
-                  트리 전체를 <code>git add .</code>로 올려 커밋하고, <code>remove-library</code>는 확인 없이 폴더를
-                  지웁니다.
+                  <strong>실행하기 전에 직접 고친 내용을 먼저 커밋합니다.</strong> <code>install-library</code>는
+                  라이브러리 소스를 새것으로 바꾸므로, 고친 내용은 그 앞 커밋에서 찾습니다. <code>remove-library</code>
+                  는 확인 없이 폴더를 지웁니다.
                 </>
               ),
             })}
