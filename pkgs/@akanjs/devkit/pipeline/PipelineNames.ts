@@ -1,4 +1,3 @@
-import { isOneOf } from "../util/isOneOf";
 import { pipelineReservedEnv } from "./pipelinePlan";
 
 //* One copy of the name rules for the planner, the CLI and the executor's secret store, so all three refuse alike.
@@ -8,7 +7,7 @@ export class PipelineNames {
   static readonly #envNamePattern = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
   static isReservedEnv(name: string) {
-    return isOneOf(pipelineReservedEnv, name) || name.startsWith("AKAN_CI_");
+    return (pipelineReservedEnv as readonly string[]).includes(name) || name.startsWith("AKAN_CI_");
   }
 
   static idError(id: string): string | null {

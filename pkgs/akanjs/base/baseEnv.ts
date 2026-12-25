@@ -1,7 +1,7 @@
 import { ConfigValueError } from "./configValueError";
 import { DatabaseModes } from "./databaseModes";
-import { nativeBoot } from "./nativeBoot";
 import { ServerOrigin } from "./serverOrigin";
+import { shellBoot } from "./shellBoot";
 
 type ProcessEnvLike = { env?: Record<string, string | undefined> };
 
@@ -141,7 +141,7 @@ export const resetEnvCache = () => {
 //* A desktop app that carries its own server learns the loopback port only at launch, so the value the shell hands the
 //* page in `__AKAN_NATIVE__.env` outranks the one built into the bundle.
 const csrServerUrl = (): URL | null => {
-  const runtime = nativeBoot()?.env?.PUBLIC_AKAN_SERVER_URL;
+  const runtime = shellBoot()?.env?.PUBLIC_AKAN_SERVER_URL;
   const [key, value] = runtime
     ? ["PUBLIC_AKAN_SERVER_URL", runtime]
     : ["AKAN_PUBLIC_SERVER_URL", process.env.AKAN_PUBLIC_SERVER_URL];
@@ -164,7 +164,7 @@ const devServerOrigin = () => `http://localhost:${process.env.AKAN_PUBLIC_SERVER
 
 //* A release build has no gateway behind it, so in local mode it calls the dev server itself.
 const nativeDevServerUrl = (operationMode: BaseEnv["operationMode"]): URL | null => {
-  const platform = nativeBoot()?.platform;
+  const platform = shellBoot()?.platform;
   if (operationMode !== "local" || !platform || platform === "web") return null;
   return new URL(devServerOrigin());
 };

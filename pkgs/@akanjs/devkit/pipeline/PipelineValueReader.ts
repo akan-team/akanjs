@@ -1,6 +1,3 @@
-import { isRecord } from "akanjs/common";
-import { isOneOf } from "../util/isOneOf";
-
 type JsonObject = Record<string, unknown>;
 
 export type PipelineValueProblem =
@@ -24,9 +21,11 @@ export class PipelineValueReader<Miss extends null> {
   }
 
   object(value: unknown, path: string, keys?: readonly string[]): JsonObject | Miss {
-    if (!isRecord(value)) return this.#miss(path, { kind: "object" });
-    const problems = keys ? this.#keyProblems(value, keys) : [];
-    return problems.length ? this.#miss(path, ...problems) : value;
+    if (typeof value !== "object" || value === null || Array.isArray(value))
+      return this.#miss(path, { kind: "object" });
+    const raw = value as JsonObject;
+    const problems = keys ? this.#keyProblems(raw, keys) : [];
+    return problems.length ? this.#miss(path, ...problems) : raw;
   }
 
   keys(raw: JsonObject, path: string, keys: readonly string[]): boolean {
@@ -63,7 +62,7 @@ export class PipelineValueReader<Miss extends null> {
   }
 
   oneOf<T extends string>(value: unknown, path: string, options: readonly T[]): T | Miss {
-    if (isOneOf(options, value)) return value;
+    if (typeof value === "string" && (options as readonly string[]).includes(value)) return value as T;
     return this.#miss(path, { kind: "oneOf", value, options });
   }
 

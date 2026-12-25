@@ -1,5 +1,5 @@
 import type { Platform } from "@akanjs/native/core";
-import { nativeBoot } from "../base/nativeBoot";
+import { shellBoot } from "../base/shellBoot";
 
 type ShellPlatform = Exclude<Platform, "web">;
 
@@ -13,7 +13,7 @@ const isShellPlatform = (value: unknown): value is ShellPlatform =>
 
 //* Core reads the same field, which a shell's init.js writes before the bundle runs; a web page then never loads core.
 export const shellPlatform = (): ShellPlatform | null => {
-  const platform = nativeBoot()?.platform;
+  const platform = shellBoot()?.platform;
   return isShellPlatform(platform) ? platform : null;
 };
 
