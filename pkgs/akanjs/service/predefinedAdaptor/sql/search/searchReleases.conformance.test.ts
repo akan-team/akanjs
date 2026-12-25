@@ -128,6 +128,40 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await back.found("hidden")).toEqual([]);
     });
 
+    describe("and leaves its hash as it was, as 4.0.0 does,", () => {
+      const markOf = async () => (await driver.database.getMeta("search:ref:releaseConf")) ?? "";
+      const leaveMark = async (mark: string) => {
+        expect(mark).not.toBe("");
+        await driver.database.setMeta("search:ref:releaseConf", mark);
+        await driver.database.setMeta("search:lock:releaseConf", "0");
+      };
+
+      test("a killed start of another release is seen by its triggers", async () => {
+        const first = await start(byHeadline);
+        const before = await first.make("Quarterly", "hidden");
+        const mark = await markOf();
+        await killedStart(bySummary);
+        await driver.database.getConnection().execute(`DELETE FROM "search_doc" WHERE "ref" = 'releaseConf'`);
+        await leaveMark(mark);
+
+        const back = await start(byHeadline);
+        const after = await back.make("Quarterly again", "hidden");
+        expect(await back.found("quarterly")).toEqual([before, after].sort());
+        expect(await back.found("hidden")).toEqual([]);
+      });
+
+      test("a release that searched no field is seen by the triggers that are gone", async () => {
+        await start(byHeadline);
+        const mark = await markOf();
+        const between = await start(unsearched);
+        const made = await between.make("Newcomer", "three");
+        await leaveMark(mark);
+
+        const back = await start(byHeadline);
+        expect(await back.found("newcomer")).toEqual([made]);
+      });
+    });
+
     test("holds what was written while a release searched no field of the model", async () => {
       const first = await start(byHeadline);
       const kept = await first.make("Quarterly", "one");

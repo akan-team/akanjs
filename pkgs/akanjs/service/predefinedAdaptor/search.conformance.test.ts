@@ -271,6 +271,30 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await found("imported")).toEqual([doc.id]);
     });
 
+    test("a start that finds its own index writes nothing of it", async () => {
+      await make("Lasting One", { keywords: ["alpha"], histories: [{ action: "made", labels: ["it's"] }] });
+      for (const _ of [1, 2]) {
+        const next = await driver.sibling();
+        const statements: string[] = [];
+        const connection = next.database.getConnection();
+        const spy = spyOn(next.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+          prepare: (sql) => connection.prepare(sql),
+          close: () => connection.close(),
+          execute: async (sql, params) => {
+            statements.push(sql);
+            return await connection.execute(sql, params);
+          },
+        });
+        try {
+          await storeOn(next);
+        } finally {
+          spy.mockRestore();
+          await next.close();
+        }
+        expect(statements.filter((sql) => /search_doc|_search_/.test(sql))).toEqual([]);
+      }
+    });
+
     test("finds the rows all the while its index is written anew", async () => {
       const [kept, changed, removed] = [
         await make("Lasting One"),
