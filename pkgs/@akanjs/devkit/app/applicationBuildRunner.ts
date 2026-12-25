@@ -172,7 +172,7 @@ export class ApplicationBuildRunner {
   }
 
   get #target(): BuildTarget {
-    this.#buildTarget ??= BuildTarget.production(this.#app);
+    this.#buildTarget ??= BuildTarget.production(this.#app, { shipped: !this.#verify });
     return this.#buildTarget;
   }
 

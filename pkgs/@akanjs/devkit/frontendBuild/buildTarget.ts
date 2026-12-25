@@ -7,12 +7,12 @@ export const ARTIFACT_DIRNAME = ".akan/artifact";
 type RenderEnv = "ssr" | "csr";
 
 export class BuildTarget {
-  static production(app: App): BuildTarget {
-    return new BuildTarget(app, true);
+  static production(app: App, { shipped = true }: { shipped?: boolean } = {}): BuildTarget {
+    return new BuildTarget(app, true, shipped);
   }
 
   static dev(app: App): BuildTarget {
-    return new BuildTarget(app, false);
+    return new BuildTarget(app, false, false);
   }
 
   static artifactDirOf(outDir: string): string {
@@ -20,6 +20,8 @@ export class BuildTarget {
   }
 
   readonly production: boolean;
+  /** Somebody downloads what it writes: not the output of `akan start`, nor the one `akan verify` only checks. */
+  readonly shipped: boolean;
   //? Bun 1.5 builds for production unless told: this picks the dev JSX runtime where NODE_ENV names neither build ("test").
   readonly development: boolean;
   readonly minify: boolean;
@@ -31,9 +33,10 @@ export class BuildTarget {
   readonly #app: App;
   readonly #define = new Map<RenderEnv, Record<string, string>>();
 
-  private constructor(app: App, production: boolean) {
+  private constructor(app: App, production: boolean, shipped: boolean) {
     this.#app = app;
     this.production = production;
+    this.shipped = shipped;
     this.development = !production;
     this.minify = production;
     this.outDir = production ? app.dist.cwdPath : app.cwdPath;

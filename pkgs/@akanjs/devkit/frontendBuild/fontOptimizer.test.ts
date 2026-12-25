@@ -65,7 +65,7 @@ const chainFontEntry = (extra = "") => `{
 
 const chainFontList = (extra = "") => `[\n    ${chainFontEntry(extra)},\n  ]`;
 
-const optimize = (app: App) => new FontOptimizer(app, BuildTarget.dev(app)).optimize();
+const optimize = (app: App, target = BuildTarget.dev(app)) => new FontOptimizer(app, target).optimize();
 
 const sizeAdjusts = (css: string) => [...css.matchAll(/size-adjust: ([^;]+);/g)].map((match) => match[1]);
 
@@ -385,24 +385,30 @@ describe("FontOptimizer discovery", () => {
     expect(second.css).toContain(".font-brand");
   });
 
-  test("warns when the chain is handed a font list it cannot read", async () => {
-    const { app, warnings } = await makeApp(chainLayoutWith("brandFonts"));
+  test("stops a build at a font list it cannot read, and warns in akan start, naming the place and the value", async () => {
+    const { app, warnings } = await makeApp(
+      chainLayoutWith(`[{ name: "Assistant", paths: [400].map((weight) => ({ src: "/fonts/A.woff2", weight })) }]`),
+    );
+    const message =
+      '[font] apps/demo/page/_layout.tsx:5:39 the build cannot read `[400].map((weight) => ({ src: "/fonts/A.woff2", weight }))` in the font list: write it out there, or in a const of the same file.';
+
+    for (const shipped of [true, false])
+      await expect(optimize(app, BuildTarget.production(app, { shipped }))).rejects.toThrow(message);
+    expect(warnings).toEqual([]);
 
     const result = await optimize(app);
-
     expect(result.fonts).toEqual([]);
     expect(result.files).toEqual([]);
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain(path.join("page", "_layout.tsx"));
+    expect(warnings).toEqual([expect.stringContaining(message)]);
   });
 
-  test("warns about an entry it cannot read and keeps the ones it can", async () => {
+  test("warns about an entry it cannot read in akan start, and keeps the ones it can", async () => {
     const { app, warnings } = await makeApp(chainLayoutWith(`[...brandFonts, ${chainFontEntry()}]`));
 
     const result = await optimize(app);
 
     expect(result.fonts.map((font) => font.name)).toEqual(["Assistant"]);
-    expect(warnings).toHaveLength(1);
+    expect(warnings).toEqual([expect.stringContaining("cannot read `brandFonts` in the font list")]);
   });
 });
 
@@ -487,12 +493,24 @@ describe("FontOptimizer output of a font with one weight per file", () => {
 :root { --font-Assistant: "Assistant", "Assistant fallback", sans-serif; }
 .font-Assistant { font-family: var(--font-Assistant); }`);
     expect(result.files.map((file) => path.basename(file))).toEqual(["assistant-400-normal-1us4fy1.woff2"]);
-    const subset = await subsetFont(Buffer.from(await Bun.file(SOURCE_FONT).arrayBuffer()), latin, {
-      targetFormat: "woff2",
-    });
-    expect(Buffer.from(await Bun.file(result.files[0]).bytes()).equals(subset)).toBe(true);
     expect(result.splitSrcs).toEqual({});
     expect(warnings).toEqual([]);
+  });
+
+  test("is packed as WOFF2 where it is shipped, and as WOFF, in a fraction of the time, for akan start and akan verify", async () => {
+    const { app } = await makeApp(layoutWith());
+    const source = Buffer.from(await Bun.file(SOURCE_FONT).arrayBuffer());
+    for (const [target, targetFormat] of [
+      [BuildTarget.dev(app), "woff"],
+      [BuildTarget.production(app, { shipped: false }), "woff"],
+      [BuildTarget.production(app), "woff2"],
+    ] as const) {
+      const { css, files } = await optimize(app, target);
+      expect(files.map((file) => path.basename(file))).toEqual(["assistant-400-normal-1us4fy1.woff2"]);
+      expect(css).toContain('src: url("/_akan/fonts/assistant-400-normal-1us4fy1.woff2") format("woff2");');
+      const packed = await subsetFont(source, latin, { targetFormat });
+      expect(Buffer.from(await Bun.file(files[0]).bytes()).equals(packed)).toBe(true);
+    }
   });
 });
 

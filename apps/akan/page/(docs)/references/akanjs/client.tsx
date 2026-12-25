@@ -582,8 +582,8 @@ export default page()
         key: ".fonts(fonts)",
         type: "Font[]",
         desc: l.trans({
-          en: "Fonts to subset and preload. Write the list inline; see `Font / createFont` below.",
-          ko: "subset하고 preload할 폰트입니다. 목록은 인라인으로 씁니다. 아래 `Font / createFont`를 보세요.",
+          en: "Fonts to subset and preload. Write the list out in this file; see `Font / createFont` below.",
+          ko: "subset하고 preload할 폰트입니다. 목록은 이 파일에 값으로 풀어 씁니다. 아래 `Font / createFont`를 보세요.",
         }),
       },
       {
@@ -2861,16 +2861,16 @@ export default rootLayout()
               {l.trans({
                 en: (
                   <span>
-                    <strong>Write the font list inline.</strong> The build reads <code>.fonts([...])</code> from the
-                    source without running it. A list kept in a variable is not subset, and every{" "}
-                    <code>/_akan/fonts</code> request for it returns 404.
+                    <strong>Write the font list out.</strong> The build reads <code>.fonts([...])</code> from the source
+                    without running it, through a <code>const</code> or a spread of one in the same file. A list from{" "}
+                    <code>.map()</code> or another file stops <code>akan verify</code> and <code>akan build</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>폰트 목록은 인라인으로 씁니다.</strong> 빌드는 <code>.fonts([...])</code>를 실행하지 않고
-                    소스에서 읽습니다. 변수에 담은 목록은 subset되지 않고, 그 폰트의 <code>/_akan/fonts</code> 요청은
-                    모두 404가 됩니다.
+                    <strong>폰트 목록은 값으로 풀어 씁니다.</strong> 빌드는 <code>.fonts([...])</code>를 실행하지 않고
+                    소스에서 읽으며, 같은 파일의 <code>const</code>와 그 spread까지 따라갑니다. <code>.map()</code>이나
+                    다른 파일에서 만든 목록은 <code>akan verify</code>와 <code>akan build</code>를 멈춥니다.
                   </span>
                 ),
               })}
