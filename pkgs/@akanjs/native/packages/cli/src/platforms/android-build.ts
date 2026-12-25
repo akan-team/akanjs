@@ -386,9 +386,9 @@ async function compileDex(
     java.jdk.home,
     tools.androidJar,
     ...libraryJars,
-    // Release: R8 takes the R classes and the manifest's keep rules too.
+    // Release: R8 takes the R classes and the keep rules too, the manifest's and the plugins' own.
     ...(release && rJar ? [readFileSync(rJar)] : []),
-    ...(release ? [readFileSync(manifestKeeps)] : []),
+    ...(release ? [manifestKeeps, join(gen, "proguard.pro")].map((rules) => readFileSync(rules)) : []),
     ...sources.flatMap((s) => [s, readFileSync(s)]),
   ]);
   const stamp = join(obj, "kotlin.sha256");

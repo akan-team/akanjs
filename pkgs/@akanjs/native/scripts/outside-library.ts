@@ -37,6 +37,8 @@ const java = write(join(work, "library"), {
 public final class R { public static final class string { public static int login_title; } }`,
   "org/example/login/LoginActivity.java": `package org.example.login;
 public class LoginActivity extends android.app.Activity {}`,
+  "org/example/login/ByName.java": `package org.example.login;
+public final class ByName {}`,
   "org/example/login/Login.java": `package org.example.login;
 public final class Login {
   public static String greeting(android.content.Context context) throws java.io.IOException {
@@ -52,7 +54,7 @@ await execOrThrow(
   { echo: false },
 );
 const jar = writeZip([
-  ...["Login", "LoginActivity"].map((name) => {
+  ...["Login", "LoginActivity", "ByName"].map((name) => {
     const path = `org/example/login/${name}.class`;
     return fileEntry(path, new Uint8Array(readFileSync(join(classes, path))), false);
   }),
@@ -93,7 +95,7 @@ const config = defineConfig({
   native: { android: { manifest: [`<uses-permission android:name="android.permission.NFC" tools:node="remove" />`] } },
 });
 
-async function buildWith(version: string, profile: "debug" | "release") {
+async function buildWith(version: string, profile: "debug" | "release", proguard: string[] = []) {
   write(appDir, {
     "native/login/native-plugin.json": JSON.stringify({
       id: "login",
@@ -104,6 +106,7 @@ async function buildWith(version: string, profile: "debug" | "release") {
         sources: ["android/*.kt"],
         class: "org.example.plugin.LoginPlugin",
         maven: [`org.example:login:${version}`],
+        proguard,
         mavenRepositories: [{ url: REPOSITORY, groups: ["org.example"] }],
       },
     }),
@@ -139,4 +142,11 @@ for (const profile of ["debug", "release"] as const) {
   const r = readFileSync(join(outDir, "obj", "r-java", "org", "example", "login", "R.java"), "utf8");
   expected(`${profile}: an R class with its own entry only`, (r.match(/ int \w+ = 0x7f/g) ?? []).length === 1);
 }
+
+const holdsByName = async (proguard: string[]) => {
+  const { outDir } = await buildWith("1.0", "release", proguard);
+  return readFileSync(join(outDir, "obj", "dex", "classes.dex")).includes("Lorg/example/login/ByName;");
+};
+expected("release: a class nothing calls is left out", !(await holdsByName([])));
+expected("release: a rule added later keeps it", await holdsByName(["-keep class org.example.login.ByName"]));
 if (problems.length) process.exit(1);

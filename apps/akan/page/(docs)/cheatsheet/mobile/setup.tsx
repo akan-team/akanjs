@@ -1606,8 +1606,8 @@ android/KioskPlugin.kt`}
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: 'A library also brings its permissions, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component of the library, use `native.android.application`. When a release build says that R8 misses classes, it prints the lines for `android.proguard` of your plugin.',
-                  ko: '라이브러리의 권한, 리소스, asset, R8 규칙도 함께 들어옵니다. 권한을 빼려면 `native.android.manifest`에 `tools:node="remove"`와 함께 적고, 라이브러리의 컴포넌트는 `native.android.application`에 적습니다. 릴리스 빌드에서 R8이 클래스를 찾지 못하면 플러그인의 `android.proguard`에 넣을 줄을 출력합니다.',
+                  en: 'A library also brings its permissions, resources, assets and R8 rules. To leave a permission out, name it in `native.android.manifest` with `tools:node="remove"`; for a component of the library, use `native.android.application`. R8 rules from the vendor go into `android.proguard` of your plugin: without them a release can build and still fail when it calls the library.',
+                  ko: '라이브러리의 권한, 리소스, asset, R8 규칙도 함께 들어옵니다. 권한을 빼려면 `native.android.manifest`에 `tools:node="remove"`와 함께 적고, 라이브러리의 컴포넌트는 `native.android.application`에 적습니다. 회사 안내서에 있는 R8 규칙은 플러그인의 `android.proguard`에 적습니다. 빠뜨리면 릴리스가 빌드되고도 라이브러리를 부를 때 실패할 수 있습니다.',
                 })}
               </Docs.CodeText>
             </div>
