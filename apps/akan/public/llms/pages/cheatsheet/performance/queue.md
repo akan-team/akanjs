@@ -74,7 +74,7 @@ Declare the process in the signal file's Internal class:
 
 **`.msg()` declares what the job carries.** The values passed when queueing arrive in the same order, restored to the declared type.
 
-**The job itself comes last:** `exec(async function (reportId, job) {…})`. It carries `job.id` and `job.attemptsMade`.
+**The job itself comes last:** `exec(async function (reportId, job) {…})`. It carries `job.id` and `job.attemptsMade`, the number of this run: `1` on the first.
 
 **`process(Boolean)` types the return value of `exec`,** here `true`.
 
@@ -82,7 +82,11 @@ The work itself lives in a service method:
 
 **Save at every step.** `running`, then `done` or `failed`, with `progress` in between.
 
-**Only a throw retries.** A job runs again only when `exec` throws and `attempts` remain. This example catches and records `failed`, so it runs once.
+**A killed process spends the attempt.** With none left the job fails and goes to `onFailed`, so give it `attempts: 2` if it may run again.
+
+**A deploy waits for the running job** for up to 15 seconds. A longer one starts over on the next server without spending an attempt, so make long work safe to start twice.
+
+**Only a throw retries.** Failed work runs again only when `exec` throws and `attempts` remain. This example catches and records `failed`, so it runs once.
 
 Replica Roles
 

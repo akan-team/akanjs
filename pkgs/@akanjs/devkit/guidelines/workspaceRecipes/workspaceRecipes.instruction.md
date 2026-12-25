@@ -343,8 +343,9 @@ async cleanupStaleTasks() {
 - `process(Return).msg(Type)` — message queue consumer
 
 A `process` job's `backoff: { type: "exponential", delay, maxDelay }` caps the wait between attempts, and the
-internal's `onFailed(job, error)` runs once a job has failed for good — its last attempt, or bullmq's stall limit —
-the dead letter, on either queue.
+internal's `onFailed(job, error)` runs once a job has failed for good, on its last attempt: the dead letter, on either
+queue. `attempts` counts every run, one whose process was killed too; `job.attemptsMade` is `1` during the first. A
+stopping server waits for its running job, up to 15 seconds, and puts a longer one back without spending the attempt.
 
 ---
 

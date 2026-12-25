@@ -439,14 +439,14 @@ export default page()
                     <span>
                       <strong>The job itself comes last:</strong>{" "}
                       <code>exec(async function (reportId, job) {"{…}"})</code>. It carries <code>job.id</code> and{" "}
-                      <code>job.attemptsMade</code>.
+                      <code>job.attemptsMade</code>, the number of this run: <code>1</code> on the first.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>job 자체는 마지막 인자로 옵니다.</strong>{" "}
-                      <code>exec(async function (reportId, job) {"{…}"})</code>처럼 받고, <code>job.id</code>와{" "}
-                      <code>job.attemptsMade</code>를 담고 있습니다.
+                      <code>exec(async function (reportId, job) {"{…}"})</code>처럼 받고, <code>job.id</code>와 몇 번째
+                      실행인지 알려 주는 <code>job.attemptsMade</code>(첫 실행이 <code>1</code>)를 담고 있습니다.
                     </span>
                   ),
                 })}
@@ -511,12 +511,45 @@ export default page()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A killed process spends the attempt.</strong> With none left the job fails and goes to{" "}
+                      <code>onFailed</code>, so give it <code>attempts: 2</code> if it may run again.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>프로세스가 강제로 죽어도 한 번 실행한 것으로 셉니다.</strong> 남은 횟수가 없으면 job은
+                      실패하고 <code>onFailed</code>로 넘어갑니다. 다시 실행해도 되는 job에는 <code>attempts: 2</code>를
+                      주세요.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A deploy waits for the running job</strong> for up to 15 seconds. A longer one starts over
+                      on the next server without spending an attempt, so make long work safe to start twice.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>배포는 실행 중인 job을 최대 15초 기다립니다.</strong> 더 오래 걸리는 job은 횟수를 쓰지
+                      않고 다음 서버에서 처음부터 다시 시작하므로, 오래 걸리는 작업은 두 번 시작해도 안전하게 만드세요.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <Docs.Alert type="warning">
               {l.trans({
                 en: (
                   <span>
-                    <strong>Only a throw retries.</strong> A job runs again only when <code>exec</code> throws and{" "}
+                    <strong>Only a throw retries.</strong> Failed work runs again only when <code>exec</code> throws and{" "}
                     <code>attempts</code> remain. This example catches and records <code>failed</code>, so it runs once.
                   </span>
                 ),

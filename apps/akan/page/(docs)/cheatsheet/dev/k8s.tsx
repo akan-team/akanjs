@@ -1022,17 +1022,17 @@ volumePermissions: { enabled: false }`}
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A 40-second grace period.</strong> On shutdown the server answers the requests it has
-                      already taken for up to 15 seconds, then cleans up, 30 seconds in all (
+                      <strong>A 40-second grace period.</strong> On shutdown the server finishes the requests and jobs
+                      it has already taken for up to 15 seconds, then cleans up, 30 seconds in all (
                       <code>AKAN_SHUTDOWN_TIMEOUT_MS</code>). The extra 10 seconds keep SIGKILL from landing the moment
                       that drain ends.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>종료 유예는 40초입니다.</strong> 서버는 종료할 때 이미 받은 요청에 최대 15초 동안 답하고
-                      나서 정리합니다. 모두 합쳐 최대 30초입니다(<code>AKAN_SHUTDOWN_TIMEOUT_MS</code>). 10초의 여유
-                      덕분에 마무리가 끝나는 순간 SIGKILL이 떨어지지 않습니다.
+                      <strong>종료 유예는 40초입니다.</strong> 서버는 종료할 때 이미 받은 요청과 job을 최대 15초 동안
+                      마무리하고 나서 정리합니다. 모두 합쳐 최대 30초입니다(<code>AKAN_SHUTDOWN_TIMEOUT_MS</code>).
+                      10초의 여유 덕분에 마무리가 끝나는 순간 SIGKILL이 떨어지지 않습니다.
                     </span>
                   ),
                 })}
