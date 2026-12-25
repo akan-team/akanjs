@@ -224,6 +224,20 @@ describe("Compaction.digest", () => {
     expect(Compaction.digest(messages).length).toBeLessThan(6_000);
   });
 
+  test("leaves no message out of a budget its least parts fit, whichever of them are texts alone", () => {
+    const messages: ChatMessage[] = Array.from({ length: 40 }, (_, at) => {
+      const text = `m${at} `.padEnd(6_000, "x");
+      if (at % 4 === 0) return user(text);
+      return { role: "tool" as const, toolResults: [{ id: `c${at}`, name: "read", result: text }] };
+    });
+    for (let budget = 30_000; budget <= 90_000; budget += 1_000) {
+      const digest = Compaction.digest(messages, budget);
+      expect(digest).not.toContain("messages omitted");
+      expect(digest.length).toBeLessThanOrEqual(budget);
+      expect(digest.length).toBeGreaterThan(budget - 100);
+    }
+  });
+
   test("gives way in the middle under a larger budget too, once the least of each message no longer fits", () => {
     const messages = Array.from({ length: 200 }, (_, at) => user(`m${at} ${"y".repeat(2_000)}`));
     const digest = Compaction.digest(messages, 60_000);

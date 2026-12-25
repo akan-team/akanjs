@@ -229,7 +229,7 @@ export class Compaction {
   static #shareOf(lines: readonly DigestLine[], budget: number): number {
     const pieces = lines.flatMap(({ parts }) => parts.filter(({ text }) => text));
     const bare = lines.map(({ role, parts }) => ({ role, parts: parts.map((part) => ({ ...part, text: "" })) }));
-    const fixed = bare.reduce((sum, line) => sum + Compaction.#written(line, 0).length + 1, 0);
+    const fixed = bare.reduce((sum, line) => sum + Compaction.#untrimmed(line, 0).length + 1, 0);
     const lengthAt = (share: number) =>
       pieces.reduce((sum, piece) => sum + Compaction.#clip(piece, share).length, fixed);
     let fits = 0;
@@ -304,9 +304,13 @@ export class Compaction {
     return parts;
   }
 
-  static #written({ role, parts }: DigestLine, share: number): string {
+  static #written(line: DigestLine, share: number): string {
+    return Compaction.#untrimmed(line, share).trimEnd();
+  }
+
+  static #untrimmed({ role, parts }: DigestLine, share: number): string {
     const written = parts.map((part) => `${part.before}${Compaction.#clip(part, share)}${part.after ?? ""}`);
-    return `${role}: ${written.join(" ")}`.trimEnd();
+    return `${role}: ${written.join(" ")}`;
   }
 
   // Its length is said, so the summarizing model takes the rest for missing and not for a result that ends there.
