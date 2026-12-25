@@ -54,10 +54,10 @@ function Render<T extends string, Full extends { id: string }>({
   )
     loadedId.current = modelObj.id;
 
-  const modelInit = useMemo(() => {
+  const modelInit = useMemo((): Full | null => {
     const modelObj = (view as DynamicRecord)[names.modelObj] as Full;
     if (loadedId.current === modelObj.id) return model;
-    return new cnst.full().set(modelObj) as unknown as Full;
+    return new cnst.full().set(modelObj);
   }, [view]);
 
   useEffect(() => {

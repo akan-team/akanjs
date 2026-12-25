@@ -57,7 +57,7 @@ export const useEditSeed = <Full extends { id: string }>({
     if (editType === "edit") {
       const modelObj = (modelEdit as DynamicRecord)[names.modelObj] as Full;
       const viewAt = (modelEdit as DynamicRecord)[names.modelViewAt] as Date;
-      const crystal = new modelRef().set(modelObj) as unknown as Full;
+      const crystal: Full = new modelRef().set(modelObj);
       const draftScope = editDraftScope(draft, modelObj.id);
       // Left armed, the previous slot would save this fill as typing; flush its pending write before dropping it.
       StoreRegistry.instance.flushDrafts();
@@ -77,7 +77,7 @@ export const useEditSeed = <Full extends { id: string }>({
       // A fresh payload skips `edit<Model>`, so the draft load it would have ended with happens here.
       else void namedStore.do[names.loadModelFormDraft](draftScope);
     } else {
-      const crystal = new modelRef().set(modelEdit) as unknown as Full;
+      const crystal: Full = new modelRef().set(modelEdit);
       const draftScope = newDraftScope(draft, {
         seed: modelEdit,
         modal: modal ?? "edit",

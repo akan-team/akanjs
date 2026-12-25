@@ -74,10 +74,10 @@ const EditModel = <Full,>({
 
   const LoadingWrapper = useMemo(() => {
     return loadingWrapper === false
-      ? ({ children, className }: { children?: any; className?: string }) => children as ReactNode
+      ? ({ children }: { children?: ReactNode; className?: string }) => children
       : typeof loadingWrapper === "function"
         ? loadingWrapper
-        : ({ children, className }: { children?: any; className?: string }) => {
+        : ({ children, className }: { children?: ReactNode; className?: string }) => {
             const modelFormLoading = useModelState(names, "modelFormLoading");
             return (
               <div className={cn("", className)}>
