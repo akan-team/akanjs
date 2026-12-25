@@ -23,10 +23,9 @@ An uploaded file is stored whole or not at all, and an argument that is no file 
 - **`incr` over a value that is no number** throws `cacheValueNotNumber` on the SQLite cache and leaves the value, as Redis
   does. It replaced the value with `1`. A number written as text still counts on.
 
-**If your workspace holds copies of `libs/util` and `libs/shared`:** only `libs/util` changed. Take over
-`srvkit/storageApi/blobStorageApi.ts` and `srvkit/storageApi/objectStorageApi.ts`. The first calls
-`BlobStorage.writeWhole` and `copyWhole`, so the copy needs this version of `akanjs`; an older copy goes on working, with
-the old faults.
+**If your workspace holds a copy of `libs/util`:** `akan update-library util` brings this into it. The new copy calls
+`BlobStorage.writeWhole` and `copyWhole`, so it needs this version of `akanjs`; an older copy goes on working, with the old
+faults.
 
 **If you store on MinIO** (`service: "minio"`): the two stream uploads named an object by its file name alone, so two uploads
 of one name overwrote each other, and nothing could be read by its path. They now store under `<app>/backend/<path>`, as
