@@ -1,3 +1,4 @@
+import { WsPipe } from "../routing/wsPipe";
 import { tunnelResetCodeOf, type TunnelStream, type TunnelStreamLink, tunnelTargetUrl, wsBytes } from "./tunnelStream";
 import { type TunnelHeaderList, type TunnelOpenFrame, tunnelWireContract, tunnelWsPayload } from "./tunnelWire";
 
@@ -99,7 +100,7 @@ export class TunnelWebsocketStream implements TunnelStream {
       reason?: string;
     };
     // 1005 is "no status received", which a close frame may not carry on the wire.
-    ws.close(code && code !== 1005 ? code : undefined, reason);
+    ws.close(code && code !== 1005 ? WsPipe.closeCode(code) : undefined, reason);
   }
 
   end() {
