@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { type NativeSsoResult, setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
+import { MemberPolicy, type NativeSsoResult, setMemberPolicy, type SignupCandidate } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import * as base from "akanjs/base";
 import { Err } from "akanjs/common";
@@ -69,7 +69,9 @@ describe("SignService native SSO handoff", () => {
     Object.defineProperty(userModel, "findIdByAccountId", {
       value: async (accountId: string) => (accountId === knownAccountId ? user.id : null),
     });
-    Object.defineProperty(userModel, "pickByAccountId", { value: async () => ({ id: user.id, verifies: ["google"] }) });
+    Object.defineProperty(userModel, "pickByAccountId", {
+      value: async () => ({ id: user.id, verifies: ["google", "apple"] }),
+    });
     Object.defineProperty(userModel, "getUser", { value: async () => user });
     Object.defineProperty(userModel, "createPrepareUser", { value: async () => prepareUser });
     Object.defineProperty(userModel, "getPrepareUser", { value: async () => prepareUser });
@@ -80,6 +82,12 @@ describe("SignService native SSO handoff", () => {
       },
     });
     Object.defineProperty(userModel, "makeUniqueNickname", { value: async (nickname: string) => nickname });
+    const appleTokens = new Map<string, string>();
+    Object.defineProperty(userModel, "setAppleRefreshToken", {
+      value: async (userId: string, token: string) => {
+        appleTokens.set(userId, token);
+      },
+    });
     const userService = new UserService();
     Object.defineProperty(userService, "issueSignupToken", { value: async () => "signup-token" });
     Object.defineProperty(userService, "summaryService", { value: { incValue: async () => true } });
@@ -87,11 +95,15 @@ describe("SignService native SSO handoff", () => {
       value: async () => ({ jwt: "jwt", refreshToken: "refresh" }),
     });
     const service = signServiceOf(userModel, userService);
-    Object.defineProperty(service, "nativeSsoPolicy", { value: { callbackSchemes: ["koyo"] } });
+    Object.defineProperty(service, "signupPolicy", { value: { activateVerifies: [] } });
+    Object.defineProperty(service, "nativeSsoPolicy", {
+      value: { callbackSchemes: ["koyo"], primaryHostFor: ["google"] },
+    });
+    Object.defineProperty(service, "host", { value: "koyo.example" });
     Object.defineProperty(service, "ssoStarts", { value: memoryMap() });
     Object.defineProperty(service, "ssoCodes", { value: memoryMap() });
     Object.defineProperty(service, "settingService", { value: { getActiveSetting: async () => ({ resignupDays }) } });
-    return { service, prepared, checkedResignupDays };
+    return { service, prepared, checkedResignupDays, appleTokens };
   };
   const startOf = (verifier: string) => ({
     callbackScheme: "koyo",
@@ -101,11 +113,16 @@ describe("SignService native SSO handoff", () => {
     lang: "ko",
     returnPage: true,
   });
-  const handOff = async (service: SignService, verifier: string, accountId = "ann@example.com") => {
-    const state = await service.startNativeSso("google", startOf(verifier));
+  const handOff = async (
+    service: SignService,
+    verifier: string,
+    accountId = "ann@example.com",
+    appleRefreshToken?: string,
+  ) => {
+    const state = await service.startNativeSso(appleRefreshToken ? "apple" : "google", startOf(verifier));
     const start = await service.takeNativeSso(state);
     if (!start) throw new Error("the start was not stored");
-    return await service.handOffNativeSso(start, async () => ({ accountId, nickname: "Ann" }));
+    return await service.handOffNativeSso(start, async () => ({ accountId, nickname: "Ann", appleRefreshToken }));
   };
   const codeOf = (result: NativeSsoResult) => ("code" in result ? result.code : "");
 
@@ -157,6 +174,12 @@ describe("SignService native SSO handoff", () => {
     const { service } = nativeServiceOn();
     const start = { ...startOf(createOpaqueToken()), callbackScheme: "otherapp" };
     await expect(service.startNativeSso("google", start)).rejects.toThrow();
+  });
+
+  test("only a provider moved to the first host sends a native sign-in back there", () => {
+    const { service } = nativeServiceOn();
+    expect(service.nativeSsoOrigin("google")).toBe("https://koyo.example");
+    expect(service.nativeSsoOrigin("apple")).toBeNull();
   });
 
   test("the start is consumed by the first callback that names its state", async () => {
@@ -216,6 +239,24 @@ describe("SignService native SSO handoff", () => {
     expect(checkedResignupDays).toEqual([7]);
   });
 
+  test("a list of the providers members may use is asked before the policy, and an empty one admits none", async () => {
+    const { service } = nativeServiceOn();
+    const start = async (ssoType: "google" | "apple") =>
+      await service.startNativeSso(ssoType, startOf(createOpaqueToken()));
+    setMemberPolicy({ canSso: () => true });
+    try {
+      MemberPolicy.limitSso(["apple"]);
+      expect(await start("apple")).toBeTruthy();
+      await expect(start("google")).rejects.toThrow("user.error.memberSsoNotAllowed");
+      MemberPolicy.limitSso([]);
+      await expect(start("apple")).rejects.toThrow("user.error.memberSsoNotAllowed");
+    } finally {
+      MemberPolicy.limitSso(null);
+      setMemberPolicy({});
+    }
+    expect(await start("google")).toBeTruthy();
+  });
+
   test("a web sign-up hands its token over under the `__Host-` name outside local", async () => {
     const { service } = nativeServiceOn();
     const ssoCookie = { ssoFor: "user", signinRedirect: "/", signupRedirect: "/signup" } as const;
@@ -238,6 +279,42 @@ describe("SignService native SSO handoff", () => {
     } finally {
       getEnv.mockRestore();
     }
+  });
+
+  test("an Apple sign-up, which brings no name and no address, is named with two random words, never after Apple", async () => {
+    const { service, prepared } = nativeServiceOn();
+    const verifier = createOpaqueToken();
+    const start = await service.takeNativeSso(await service.startNativeSso("apple", startOf(verifier)));
+    if (!start) throw new Error("the start was not stored");
+    const handoff = await service.handOffNativeSso(start, async () => ({
+      accountId: "apple:000123.abc",
+      nickname: "",
+    }));
+    await service.exchangeNativeSsoCode(codeOf(handoff), verifier);
+    expect(prepared.nickname).toMatch(/^[A-Z][a-z]+[A-Z][a-z]+$/);
+    expect(prepared.nickname?.toLowerCase()).not.toContain("apple");
+  });
+
+  test("an Apple sign-up keeps Apple's refresh token on the new account, for revoking it on removal", async () => {
+    const { service, appleTokens } = nativeServiceOn();
+    const verifier = createOpaqueToken();
+    const code = codeOf(await handOff(service, verifier, "apple:000123.abc", "apple-refresh"));
+    await service.exchangeNativeSsoCode(code, verifier);
+    expect(appleTokens.get(prepareUserId)).toBe("apple-refresh");
+  });
+
+  test("an Apple sign-in replaces the stored token with the newest one; other providers store none", async () => {
+    const { service, appleTokens } = nativeServiceOn({ knownAccountId: "apple:000123.abc" });
+    const appleVerifier = createOpaqueToken();
+    const appleCode = codeOf(await handOff(service, appleVerifier, "apple:000123.abc", "apple-refresh-2"));
+    await service.exchangeNativeSsoCode(appleCode, appleVerifier);
+    expect(appleTokens.get(user.id)).toBe("apple-refresh-2");
+    const { service: googleService, appleTokens: googleTokens } = nativeServiceOn({
+      knownAccountId: "ann@example.com",
+    });
+    const googleVerifier = createOpaqueToken();
+    await googleService.exchangeNativeSsoCode(codeOf(await handOff(googleService, googleVerifier)), googleVerifier);
+    expect(googleTokens.size).toBe(0);
   });
 
   test("a provider failure returns to the app as an error, not a code", async () => {
@@ -264,7 +341,11 @@ describe("SignService email codes", () => {
     const userModel = new UserModel();
     Object.defineProperty(userModel, "getAccountId", { value: async () => "ann@client.example.com" });
     Object.defineProperty(userModel, "signCodeOf", {
-      value: () => ({ registerEmailCode: async () => undefined, countEmailSend: async () => undefined }),
+      value: () => ({
+        registerEmailCode: async () => undefined,
+        assertDomainSignup: async () => undefined,
+        countEmailSend: async () => undefined,
+      }),
     });
     Object.defineProperty(userModel, "findIdByAccountId", { value: async () => user.id });
     const userService = new UserService();
@@ -416,6 +497,79 @@ describe("SignService phone sign with a text nobody confirmed", () => {
   });
 });
 
+describe("SignService store review emails", () => {
+  const reviewEmail = "review.office@client.example.com";
+  const reviewCode = String(100_000 + Math.floor(Math.random() * 900_000));
+  const serviceMailing = (accountId: string, configured: { emails?: readonly string[]; code?: string }) => {
+    const registered: string[] = [];
+    const mailed: string[] = [];
+    const userModel = new UserModel();
+    Object.defineProperty(userModel, "getAccountId", { value: async () => accountId });
+    Object.defineProperty(userModel, "findIdByAccountId", { value: async () => user.id });
+    Object.defineProperty(userModel, "getActiveUser", { value: async () => user });
+    Object.defineProperty(userModel, "signCodeOf", {
+      value: () => ({
+        registerEmailCode: async (_userId: string, _accountId: string, emailCode: string) => {
+          registered.push(emailCode);
+        },
+        assertDomainSignup: async () => undefined,
+        countEmailSend: async () => undefined,
+      }),
+    });
+    const userService = new UserService();
+    Object.defineProperty(userService, "getPrepareUser", { value: async () => ({ ...user, status: "prepare" }) });
+    const service = signServiceOf(userModel, userService);
+    Object.defineProperty(service, "masterEmailCode", { value: undefined });
+    Object.defineProperty(service, "storeReviewEmails", { value: configured.emails ?? [] });
+    Object.defineProperty(service, "storeReviewEmailCode", { value: configured.code });
+    Object.defineProperty(service, "host", { value: "svc.test" });
+    Object.defineProperty(service, "emailApi", {
+      value: {
+        sendVerificationCodeMail: async (to: string) => {
+          mailed.push(to);
+          return true;
+        },
+      },
+    });
+    return { service, registered, mailed };
+  };
+
+  test("a listed address signs up with the fixed code and is never mailed", async () => {
+    const { service, registered, mailed } = serviceMailing("Review.Office@client.example.com", {
+      emails: [reviewEmail],
+      code: reviewCode,
+    });
+    await service.requestEmailCodeInPrepareUser(user.id);
+    expect([registered, mailed]).toEqual([[reviewCode], []]);
+  });
+
+  test("a listed address is mailed a fresh code for a password reset or as an added address", async () => {
+    const configured = { emails: [reviewEmail], code: reviewCode };
+    const reset = serviceMailing(reviewEmail, configured);
+    await reset.service.requestEmailCodeForResetPassword(reviewEmail);
+    const added = serviceMailing(reviewEmail, configured);
+    await added.service.requestEmailCodeInActiveUser(user.id, reviewEmail);
+    for (const { registered, mailed } of [reset, added]) {
+      expect(registered).toHaveLength(1);
+      expect(registered[0]).not.toBe(reviewCode);
+      expect(mailed).toEqual([reviewEmail]);
+    }
+  });
+
+  test("every other address, and a listed one without a code, is mailed a fresh sign-up code", async () => {
+    for (const [accountId, configured] of [
+      ["ann@client.example.com", { emails: [reviewEmail], code: reviewCode }],
+      [reviewEmail, { emails: [reviewEmail] }],
+    ] as const) {
+      const { service, registered, mailed } = serviceMailing(accountId, configured);
+      await service.requestEmailCodeInPrepareUser(user.id);
+      expect(registered).toHaveLength(1);
+      expect(registered[0]).not.toBe(reviewCode);
+      expect(mailed).toEqual([accountId]);
+    }
+  });
+});
+
 describe("SignService password sign-in", () => {
   const serviceFindingAccount = (stored: { id: string; password?: string } | null) => {
     const failed: string[] = [];
@@ -543,6 +697,7 @@ describe("SignService without a mailer", () => {
     const env = { ...base.getEnv(), operationMode, environment } as ReturnType<typeof base.getEnv>;
     const getEnv = spyOn(base, "getEnv").mockReturnValue(env);
     Object.defineProperty(service, "masterPhones", { value: [] });
+    Object.defineProperty(service, "storeReviewEmails", { value: [] });
     Object.defineProperty(service, "masterEmailCode", { value: code });
     Object.defineProperty(service, "signupPolicy", { value: { activateVerifies, idlessActivateVerifies: [] } });
     Object.defineProperty(service, "emailApi", { value: { configured: mailer } });
@@ -567,5 +722,87 @@ describe("SignService without a mailer", () => {
     expect(warningsOf({ activateVerifies: ["google"] })).toEqual([]);
     expect(warningsOf({ environment: "testing" })).toEqual([]);
     expect(warningsOf({ operationMode: "cloud", environment: "main" })).toEqual([]);
+  });
+});
+
+describe("SignService store review phone", () => {
+  const reviewPhone = "010-0000-0425";
+  const reviewCode = String(100_000 + Math.floor(Math.random() * 900_000));
+  const serviceTexting = (configured: { phone?: string; code?: string }, { isPhoneTaken = true } = {}) => {
+    const registered: string[] = [];
+    const texted: string[] = [];
+    const userModel = new UserModel();
+    Object.defineProperty(userModel, "findIdByPhone", { value: async () => (isPhoneTaken ? user.id : null) });
+    Object.defineProperty(userModel, "getUser", { value: async () => user });
+    Object.defineProperty(userModel, "signChallenge", { value: { takeSendSlot: async () => true } });
+    Object.defineProperty(userModel, "signCodeOf", {
+      value: () => ({
+        registerPhoneCode: async (_userId: string, _phone: string, _purpose: string, phoneCode: string) => {
+          registered.push(phoneCode);
+        },
+      }),
+    });
+    const userService = new UserService();
+    Object.defineProperty(userService, "getActiveUser", { value: async () => user });
+    const service = signServiceOf(userModel, userService);
+    Object.defineProperty(service, "masterPhones", { value: [] });
+    Object.defineProperty(service, "masterPhoneCode", { value: undefined });
+    Object.defineProperty(service, "storeReviewPhone", { value: configured.phone });
+    Object.defineProperty(service, "storeReviewPhoneCode", { value: configured.code });
+    Object.defineProperty(service, "purpleApi", {
+      value: {
+        sendPhoneCode: async (to: string) => {
+          texted.push(to);
+        },
+      },
+    });
+    return { service, registered, texted };
+  };
+  const onDeployedServer = () =>
+    spyOn(base, "getEnv").mockReturnValue({ ...base.getEnv(), environment: "main", operationMode: "cloud" });
+
+  test("the configured review number takes its fixed code and no text on a deployed server", async () => {
+    const getEnv = onDeployedServer();
+    try {
+      const { service, registered, texted } = serviceTexting({ phone: reviewPhone, code: reviewCode });
+      await service.requestPhoneCodeForSignin(reviewPhone, "hash");
+      expect([registered, texted]).toEqual([[reviewCode], []]);
+    } finally {
+      getEnv.mockRestore();
+    }
+  });
+
+  test("moving an account onto the review number still texts it a fresh code", async () => {
+    const getEnv = onDeployedServer();
+    try {
+      const { service, registered, texted } = serviceTexting(
+        { phone: reviewPhone, code: reviewCode },
+        { isPhoneTaken: false },
+      );
+      await service.requestPhoneCodeForChangePhone(user.id, reviewPhone, "hash");
+      expect(registered).toHaveLength(1);
+      expect(registered[0]).not.toBe(reviewCode);
+      expect(texted).toEqual([reviewPhone]);
+    } finally {
+      getEnv.mockRestore();
+    }
+  });
+
+  test("every other number, and the review number without a code, is texted a fresh code", async () => {
+    const getEnv = onDeployedServer();
+    try {
+      for (const [configured, phone] of [
+        [{ phone: reviewPhone, code: reviewCode }, "010-9999-0006"],
+        [{ phone: reviewPhone }, reviewPhone],
+      ] as const) {
+        const { service, registered, texted } = serviceTexting(configured);
+        await service.requestPhoneCodeForSignin(phone, "hash");
+        expect(registered).toHaveLength(1);
+        expect(registered[0]).not.toBe(reviewCode);
+        expect(texted).toEqual([phone]);
+      }
+    } finally {
+      getEnv.mockRestore();
+    }
   });
 });
