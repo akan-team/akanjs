@@ -47,7 +47,7 @@ export const generatedFreshnessFromStates = async (workspace: WorkspaceExecutor)
   return {
     status: targets.some((target) => target.status === "fresh") ? "fresh" : "stale",
     message: lastFresh
-      ? `Generated files were refreshed for ${lastFresh.target} at ${lastFresh.lastSyncedAt}.`
+      ? `Generated files were refreshed for ${lastFresh.target} at ${lastFresh.lastSyncedAt}. A file added, renamed or deleted since then needs another sync.`
       : "Generated sync state exists, but the last recorded repair did not pass.",
     refreshCommand: "akan sync <app-or-lib>",
     verifyingCommands: ["akan verify <app-or-lib>"],

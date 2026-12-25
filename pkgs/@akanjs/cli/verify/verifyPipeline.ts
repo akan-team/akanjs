@@ -21,6 +21,7 @@ import { VerifyMigrations } from "@akanjs/devkit/verify/verifyMigrations";
 import { VerifyOldBuilds } from "@akanjs/devkit/verify/verifyOldBuilds";
 import { VerifyPrivateMethods } from "@akanjs/devkit/verify/verifyPrivateMethods";
 import { VerifyStyleClasses } from "@akanjs/devkit/verify/verifyStyleClasses";
+import { recordGeneratedSync } from "@akanjs/devkit/workflow/artifacts";
 import type { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
 import { VerifyCommentLedger } from "./verifyCommentLedger";
@@ -73,7 +74,12 @@ export class VerifyPipeline {
     const scope = lintOnly ? changed : await this.#withDependents(changed);
     const systems = scope.targets.filter((target) => target.type !== "pkg");
     const edited = scope.targets.filter((target) => !target.dependent);
-    if (!lintOnly) await this.#each("sync", systems, (target) => this.#sync(target));
+    if (!lintOnly)
+      await this.#each("sync", systems, async (target) => {
+        const outcome = await this.#sync(target);
+        await recordGeneratedSync(this.#workspace, target);
+        return outcome;
+      });
     const synced = !this.#failed("sync");
     //? Before typecheck starts, so it reads the renamed files: a rename can clash with an inherited member.
     const renames = new Map<VerifyTarget, Map<string, string>>();

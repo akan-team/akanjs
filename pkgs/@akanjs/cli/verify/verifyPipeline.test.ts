@@ -3,6 +3,7 @@ import { mkdir, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { RouteJsBudget } from "@akanjs/devkit/app/routeJsBudget";
+import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import { FmtConfig } from "@akanjs/devkit/lint/fmtConfig";
 import { Linter } from "@akanjs/devkit/lint/linter";
 import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalNames";
@@ -518,6 +519,9 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
       );
 
     const lib = await run("libs/util/index.ts");
+    const freshness = (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    expect(freshness.status).toBe("fresh");
+    expect(freshness.targets?.map(({ target }) => target)).toEqual(lib.targets.toSorted());
     expect(check.mock.calls.map(([app]) => app.name)).toEqual(["demo"]);
     expect(lib.ok).toBe(false);
     expect(VerifyReport.text(lib).split("\n").slice(1)).toEqual([
