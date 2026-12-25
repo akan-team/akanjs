@@ -60,7 +60,9 @@ test("has no page", () => expect(typeof window).toBe("undefined"));`,
     writeFileSync(path.join(dir, "a.ui.test.ts"), 'throw new Error("no test runs");');
     const { text, exitCode } = await run(dir, "./copy/uiTest.preload.ts");
 
-    expect(text.trim().split("\n").slice(1).filter(Boolean)).toEqual([
+    //? On GitHub, Bun prints a `::group::` line before each file.
+    const said = text.trim().split("\n").slice(1);
+    expect(said.filter((line) => line && !line.startsWith("::"))).toEqual([
       "A *.ui.test.tsx draws on happy-dom, which is not installed here. Run: bun add -d @happy-dom/global-registrator",
     ]);
     expect(exitCode).toBe(1);
