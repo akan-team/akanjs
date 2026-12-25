@@ -9,7 +9,10 @@ import { type SecuritySignal, setSecuritySignalHook } from "./securitySignalHook
 
 configureSignalTest({
   holdJobs: true,
-  env: { security: { verifies: [], sso: {}, passkey: { rpId: "localhost" } } } satisfies option.ModulesOptions,
+  env: {
+    mailer: { address: "smtp.invalid", auth: { user: "sender@smtp.invalid", pass: "" } },
+    security: { verifies: [], sso: {}, passkey: { rpId: "localhost" } },
+  } satisfies option.ModulesOptions,
 });
 
 //? Drives headless Chrome and its virtual authenticator through Bun.WebView: AKAN_BROWSER_E2E=1 turns it on.
