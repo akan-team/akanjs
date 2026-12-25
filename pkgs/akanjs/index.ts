@@ -417,16 +417,19 @@ export interface AkanNativeSettings {
    * Widgets and Live Activities; Android draws home screen widgets and ongoing notifications. `kinds` the widget
    * gallery offers, drawn from what the page stores with `widget` (`akanjs/client/native/widget`), and
    * `liveActivities.kinds` the page starts with `liveActivity` (`akanjs/client/native/live-activity`). An iOS device
-   * build signs the extension ("<appId>.widgets") with its own profile; both App IDs need the App Group (`appGroup`,
-   * default "group.<appId>").
+   * build signs the extension ("<appId>.widgets") with its own profile; both App IDs need the App Group (`appGroup`).
    */
   widgets?: AkanNativeConfig["widgets"];
   /**
    * Puts the app into the system's share sheet for what `share` names. An item is kept on the device until the page is
    * done with it: `useIncoming()` (`akanjs/webkit`) lists them, and `page`, a route of this app, opens when one
-   * arrives. Android so far; a web app installed from the browser declares `shareTarget()` in its web manifest.
+   * arrives. Android and iOS so far; a web app installed from the browser declares `shareTarget()` in its web
+   * manifest. An iOS device build signs the extension ("<appId>.share") with its own profile; both App IDs need the
+   * App Group (`appGroup`).
    */
   incoming?: { page: string; share: NonNullable<NonNullable<AkanNativeConfig["incoming"]>["share"]> };
+  /** The App Group an iOS app and its extensions share their files through. Default "group.<appId>". */
+  appGroup?: string;
   ios?: AkanNativeIosConfig;
   android?: AkanNativeAndroidConfig;
   desktop?: AkanNativeDesktopConfig;

@@ -21,6 +21,7 @@ export const nativeKeys = {
     "openUrls",
     "widgets",
     "incoming",
+    "appGroup",
     "ios",
     "android",
     "desktop",
