@@ -111,6 +111,13 @@ describe("what the metrics say of a call to an outside service", () => {
     }
     answer = silent;
     expect(await outcomesOf("github", read)).toEqual({ timeout: 1 });
+
+    const options = { id: 1, clientId: "standin", clientSecret: "standin" };
+    const exchange = async () => await Object.assign(new GithubApp(), { options }).getAccessToken("used");
+    answer = () => Response.json({ error: "bad_verification_code" });
+    expect(await outcomesOf("github", exchange)).toEqual({ failed: 1 });
+    answer = () => Response.json({ access_token: "standin", token_type: "bearer", scope: "" });
+    expect(await outcomesOf("github", exchange)).toEqual({ ok: 1 });
   });
 
   test("a push over FCM, where a phone that is gone is an answer", async () => {

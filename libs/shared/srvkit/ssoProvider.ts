@@ -1,7 +1,7 @@
 import type { option as utilOption } from "@libs/util/server";
 import { getApiPrefix } from "akanjs/base";
 import { Logger } from "akanjs/common";
-import { outsideCall } from "akanjs/server";
+import { outsideCall, type OutsideCallOptions } from "akanjs/server";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, type JWTVerifyGetKey, SignJWT } from "jose";
 
 import { Err } from "../lib/dict";
@@ -247,11 +247,17 @@ export class SsoProvider {
       code,
       ...(credential.clientSecret ? { client_secret: credential.clientSecret } : {}),
     });
-    const data = await SsoProvider.#api<{ access_token?: string }>(type, tokenUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body,
-    });
+    const data = await SsoProvider.#api<{ access_token?: string }>(
+      type,
+      tokenUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body,
+      },
+      //? GitHub refuses a code with status 200 and an error in the body.
+      { outcomeOfAnswer: ({ access_token }) => (access_token ? "ok" : "failed") },
+    );
     if (!data.access_token)
       throw Object.assign(new Err("shared.error.failedToGetAccessToken", { type }), {
         cause: `${tokenUrl} answered 200${SsoProvider.#wordsOf(data, body)}`,
@@ -324,15 +330,21 @@ export class SsoProvider {
     return SsoProvider.#appleKeys;
   }
 
-  static async #api<T>(type: SsoType, url: string, init: RequestInit = {}): Promise<T> {
+  static async #api<T>(
+    type: SsoType,
+    url: string,
+    init: RequestInit = {},
+    options?: OutsideCallOptions<T>,
+  ): Promise<T> {
     const [step = url] = url.split("?");
-    return await outsideCall(type, async () => {
+    const call = async () => {
       const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) });
       const body = (await response.json().catch(() => null)) as T | null;
       if (response.ok && body) return body;
       const words = SsoProvider.#wordsOf(body, init.body, new Headers(init.headers).get("authorization"));
       throw SsoProvider.#failed(type, `${step} answered ${response.status}${words}`);
-    }).catch((error: unknown) => {
+    };
+    return await outsideCall(type, call, options).catch((error: unknown) => {
       if (error instanceof Err) throw error;
       const why = error instanceof Error ? error.message : String(error);
       throw SsoProvider.#failed(type, `${step} did not answer (${why})`);

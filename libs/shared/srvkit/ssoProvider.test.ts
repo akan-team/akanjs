@@ -174,15 +174,15 @@ describe("SsoProvider", () => {
         snapshot: () => { name: string; samples: { labels: Record<string, string>; value: number }[] }[];
       };
     };
-    const countOf = (outcome: string) =>
+    const countOf = (type: "google" | "github", outcome: string) =>
       registry
         .snapshot()
         .find(({ name }) => name === "akan_outside_calls_total")
-        ?.samples.find(({ labels }) => labels.service === "google" && labels.outcome === outcome)?.value ?? 0;
-    const signIn = async (outcome: string) => {
-      const before = countOf(outcome);
-      await SsoProvider.identify("google", "code", origin).catch(() => undefined);
-      return countOf(outcome) - before;
+        ?.samples.find(({ labels }) => labels.service === type && labels.outcome === outcome)?.value ?? 0;
+    const signIn = async (outcome: string, type: "google" | "github" = "google") => {
+      const before = countOf(type, outcome);
+      await SsoProvider.identify(type, "code", origin).catch(() => undefined);
+      return countOf(type, outcome) - before;
     };
     answer([{ access_token: "token" }, { email: "ann@client.test", verified_email: true }]);
     expect(await signIn("ok")).toBe(2);
@@ -199,6 +199,9 @@ describe("SsoProvider", () => {
       spyOn(globalThis, "fetch").mockImplementation((async () => reply()) as unknown as typeof fetch);
       expect(await signIn(outcome)).toBe(1);
     }
+    answer([{ error: "bad_verification_code" }]);
+    expect(await signIn("failed", "github")).toBe(1);
+    expect(await signIn("ok", "github")).toBe(0);
   });
 
   describe("what the server log says of a sign-in that failed", () => {
