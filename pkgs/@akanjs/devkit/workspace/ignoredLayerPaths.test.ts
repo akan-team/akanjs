@@ -76,30 +76,37 @@ describe("IgnoredLayerPaths", () => {
     ]);
   });
 
-  test("the line it offers brings exactly that folder back", async () => {
+  test("the line it offers brings exactly that folder or file back", async () => {
     const { root, appRoot } = await appOf({ git: true });
-    const patterns = "build/\n*/*/lib/*/index.ts*\n";
+    const patterns = "build/\n**/secrets.*\n*/*/lib/*/index.ts*\n";
     await writeText(path.join(root, ".gitignore"), patterns);
     for (const file of [
       "lib/build/build.constant.ts",
       "lib/build/index.ts",
+      "lib/secrets/secrets.constant.ts",
+      "lib/secrets/secrets.store.ts",
       "page/[id]/build/_index.tsx",
       "build/out.js",
     ])
       await writeText(path.join(appRoot, file), "export {};\n");
-    const ignored = await IgnoredLayerPaths.of(root, appRoot);
+    const ignored = (await IgnoredLayerPaths.of(root, appRoot)).filter(({ path: file }) => !file.endsWith(".store.ts"));
     const lines = ignored.map(
       (found) => /or add (\S+) as a line of its own at the end/.exec(IgnoredLayerPaths.hintOf(found))?.[1],
     );
-    expect(lines).toEqual(["!/apps/demo/lib/build/", String.raw`!/apps/demo/page/\[id\]/build/`]);
+    expect(lines).toEqual([
+      "!/apps/demo/lib/build/",
+      "!/apps/demo/lib/secrets/secrets.constant.ts",
+      String.raw`!/apps/demo/page/\[id\]/build/`,
+    ]);
 
     await writeText(path.join(root, ".gitignore"), `${patterns}${lines.join("\n")}\n`);
-    expect(await IgnoredLayerPaths.of(root, appRoot)).toEqual([]);
+    expect(await pathsOf(root, appRoot)).toEqual(["apps/demo/lib/secrets/secrets.store.ts"]);
     const listed = Bun.spawnSync(["git", "ls-files", "--others", "--exclude-standard"], {
       cwd: root,
     }).stdout.toString();
-    expect(listed.split("\n").filter((file) => file.includes("build"))).toEqual([
+    expect(listed.split("\n").filter((file) => /build|secrets/.test(file))).toEqual([
       "apps/demo/lib/build/build.constant.ts",
+      "apps/demo/lib/secrets/secrets.constant.ts",
       "apps/demo/page/[id]/build/_index.tsx",
     ]);
   });

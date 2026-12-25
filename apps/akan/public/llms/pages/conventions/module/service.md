@@ -415,7 +415,7 @@ export class FileService extends serve(db.file, ({ plug, use }) => ({
   uploadPolicy: use<option.UploadPolicy>(),
 })) {
   override async _postRemove(file: db.File) {
-    await this.storageApi.deleteData(file.url);
+    await this.afterCommit(async () => await this.storageApi.deleteData(file.url));
     return file;
   }
 }
@@ -595,13 +595,13 @@ Hook
 
 - _preRemove(id): Runs before `remove<Model>`. Check or clean up here; throw to stop the removal. — Example: `override async _preRemove(id) { … }`
 
-- _postRemove(doc): Runs after the soft remove. Return the document.
+- _postRemove(doc): Runs after the soft remove. Put work outside the database in `this.afterCommit`. Return the document.
 
 **_postRemove(doc)**
 
 ```ts
 override async _postRemove(file) {
-  await this.storageApi.deleteData(file.url);
+  await this.afterCommit(() => this.storageApi.deleteData(file.url));
   return file;
 }
 ```
@@ -616,7 +616,9 @@ override async _postRemove(file) {
 
 **Only the service's own writes run these hooks.** `create<Model>`, `update<Model>` and `remove<Model>` go through them; a chain's `.save()` and the query-level writes do not.
 
-**Removal runs in a fixed order:** `_preRemove`, the soft remove, `_postRemove`, then cascades.
+**Removal runs in a fixed order:** `_preRemove`, the soft remove, `_postRemove`, then cascades. When part of it fails after the soft remove, the rest is still removed and the first error is thrown.
+
+**Call it again to finish.** It removes what is left and throws `NoDocumentError`, as for any document already gone, so what you do after a removal happens once. For all or nothing, wrap the call in `this.transaction`.
 
 Here a backup refuses to start twice for the same branch, and a new backup queues its own archive job:
 

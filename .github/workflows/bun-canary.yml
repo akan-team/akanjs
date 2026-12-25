@@ -19,7 +19,7 @@ defaults:
     shell: bash
 
 # A job's own step carries a limit below the job's: a step past its limit fails, where a job past its limit is
-# cancelled, and the report below takes a cancelled job for a run someone stopped.
+# cancelled, which the report below cannot tell from one that found no runner.
 jobs:
   test:
     name: Test (${{ matrix.package }})
