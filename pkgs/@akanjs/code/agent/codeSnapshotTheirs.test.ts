@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { copyFileSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, utimesSync } from "node:fs";
 import { large, snapshotSession } from "./codeSnapshotSession.fixture";
 
 describe("what the person wrote after the prompt", () => {
@@ -76,14 +76,22 @@ describe("what the person wrote after the prompt", () => {
   }, 60_000);
 
   test("is back after a tool wrote over it, and no copy is made of a file git ignores", async () => {
-    const { write, read, edit, store } = await snapshotSession();
+    const { write, read, edit, git, store, stores } = await snapshotSession();
     await store.captureAsync("one");
     for (const file of ["mine.ts", "new.ts", ".env"]) {
-      write(file, "by me\n");
+      write(file, `my ${file}\n`);
       edit(file, "by the agent\n");
     }
+    const [copied, ignored] = ["mine.ts", ".env"].map((file) => {
+      write("local/text", `my ${file}\n`);
+      return git("hash-object", "local/text").trim();
+    });
     expect(await store.stageRevertAsync()).toMatchObject({ putBack: ["mine.ts", "new.ts"], leftOut: [".env"] });
-    expect(["mine.ts", "new.ts", ".env"].map(read)).toEqual(["by me\n", "by me\n", "by the agent\n"]);
+    expect(["mine.ts", "new.ts", ".env"].map(read)).toEqual(["my mine.ts\n", "my new.ts\n", "by the agent\n"]);
+    const objects = readdirSync(stores, { recursive: true, encoding: "utf8" }).map((name) =>
+      name.split(/[\\/]/).slice(-2).join(""),
+    );
+    expect([copied, ignored].map((text) => objects.includes(text ?? ""))).toEqual([true, false]);
     await store.dispose();
   }, 60_000);
 
@@ -198,6 +206,115 @@ describe("what the person wrote after the prompt", () => {
       kept: ["mine.ts", "new.ts"],
     });
     expect([read("mine.ts"), read("new.ts")]).toEqual(["by me\n", "by me\n"]);
+    await store.dispose();
+  }, 60_000);
+
+  test("is left alone when a command of an earlier prompt had taken it", async () => {
+    const { at, write, read, edit, command, git, store } = await snapshotSession();
+    write("early.ts", "by me, before the first prompt\n");
+    await store.captureAsync("one");
+    write("mine.ts", "by me, a change\n");
+    write("new.ts", "by me, a new file\n");
+    write("formatted.ts", "by me, for long\n".repeat(20));
+    edit("agent.ts", "by the agent\n");
+    await command(() => git("stash", "-u"));
+    await store.captureAsync("two");
+    await command(() => git("stash", "pop"));
+    await command(() => {
+      renameSync(at("formatted.ts"), at("moved.ts"));
+      write("moved.ts", `${read("moved.ts")}formatted\n`);
+    });
+    const kept = ["early.ts", "mine.ts", "moved.ts", "new.ts"];
+    expect(await store.stageRevertAsync()).toMatchObject({ restored: ["agent.ts"], deleted: [], kept });
+    expect(["early.ts", "mine.ts", "new.ts"].map(read)).toEqual([
+      "by me, before the first prompt\n",
+      "by me, a change\n",
+      "by me, a new file\n",
+    ]);
+    await store.dispose();
+  }, 60_000);
+
+  test("does not hold up the undo of an agent that took its own change back", async () => {
+    const { write, read, edit, store } = await snapshotSession();
+    write("mine.ts", "by me\n");
+    await store.captureAsync("one");
+    edit("mine.ts", "by the agent\n");
+    await store.captureAsync("two");
+    edit("mine.ts", "by me\n");
+    expect(await store.stageRevertAsync()).toMatchObject({ restored: ["mine.ts"], kept: [] });
+    expect(read("mine.ts")).toBe("by the agent\n");
+    await store.dispose();
+  }, 60_000);
+
+  test("stays along a chain of moves, when the first place of it is taken", async () => {
+    const { at, write, read, command, store } = await snapshotSession();
+    await store.captureAsync("one");
+    write("a.ts", "my a\n");
+    write("b.ts", "my b\n");
+    await command(() => {
+      renameSync(at("b.ts"), at("c.ts"));
+      renameSync(at("a.ts"), at("b.ts"));
+    });
+    write("a.ts", "my second a\n");
+    expect(await store.stageRevertAsync()).toMatchObject({ deleted: [], kept: ["a.ts", "b.ts", "c.ts"] });
+    expect(["a.ts", "b.ts", "c.ts"].map(read)).toEqual(["my second a\n", "my a\n", "my b\n"]);
+    await store.dispose();
+  }, 60_000);
+
+  test("is back in its place after a command let two files of one size and second change places", async () => {
+    const { at, write, read, command, store } = await snapshotSession();
+    write("mine.ts", "my first\n");
+    write("both.ts", "my other\n");
+    const second = Math.floor(Date.now() / 1000);
+    for (const file of ["mine.ts", "both.ts"]) utimesSync(at(file), second, second);
+    //? As old as a file is in the second it was written, git reads it anyway.
+    await Bun.sleep(1_100);
+    await store.captureAsync("one");
+    await command(() => {
+      renameSync(at("mine.ts"), at("held.ts"));
+      renameSync(at("both.ts"), at("mine.ts"));
+      renameSync(at("held.ts"), at("both.ts"));
+    });
+    expect(await store.stageRevertAsync()).toMatchObject({ restored: ["both.ts", "mine.ts"], kept: [] });
+    expect([read("mine.ts"), read("both.ts")]).toEqual(["my first\n", "my other\n"]);
+    await store.dispose();
+  }, 60_000);
+
+  test("holds back no file that a command only changed, nor any once the person replaced it", async () => {
+    const { at, write, command, store } = await snapshotSession();
+    await store.captureAsync("one");
+    write("new.ts", "by me\n");
+    write("other.ts", "by me, another\n");
+    await command(() => {
+      rmSync(at("new.ts"));
+      write("agent.ts", "by the agent\n");
+    });
+    await command(() => {
+      rmSync(at("other.ts"));
+      write("made.ts", "by the agent\n");
+    });
+    await command(() => write("other.ts", "by me, another\n"));
+    write("new.ts", "by me again\n");
+    write("other.ts", "by me again, another\n");
+    expect(await store.stageRevertAsync()).toMatchObject({
+      restored: ["agent.ts"],
+      deleted: ["made.ts"],
+      kept: ["new.ts", "other.ts"],
+    });
+    await store.dispose();
+  }, 60_000);
+
+  test("stays the person's once it was put back, also when the agent had written the same before", async () => {
+    const { write, read, edit, store } = await snapshotSession();
+    await store.captureAsync("one");
+    edit("both.ts", "second\n");
+    edit("both.ts", "third\n");
+    await store.captureAsync("two");
+    write("both.ts", "second\n");
+    edit("both.ts", "fourth\n");
+    expect(await store.stageRevertAsync()).toMatchObject({ putBack: ["both.ts"] });
+    expect(await store.stageRevertAsync()).toMatchObject({ checkpointId: "snap-1", restored: [], kept: ["both.ts"] });
+    expect(read("both.ts")).toBe("second\n");
     await store.dispose();
   }, 60_000);
 

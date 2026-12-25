@@ -26,7 +26,7 @@ const importedSubpaths = async (): Promise<string[]> => {
     ...new Bun.Glob("pkgs/@akanjs/devkit/templates/**/*").scanSync({ cwd: repoRoot }),
   ];
   for (const relative of sources) {
-    if (/[\\/](node_modules|dist|local)[\\/]|\.(test|spec)\.tsx?$/.test(relative)) continue;
+    if (/[\\/](node_modules|dist|local)[\\/]|\.(test|spec|fixture)\.tsx?$/.test(relative)) continue;
     const source = await Bun.file(path.join(repoRoot, relative)).text();
     for (const match of source.matchAll(/"@akanjs\/devkit\/([a-zA-Z0-9_./-]+)"/g)) found.add(`./${match[1]}`);
   }

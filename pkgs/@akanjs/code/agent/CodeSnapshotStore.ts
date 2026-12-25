@@ -207,15 +207,6 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
     }
   }
 
-  //? An entry `git add` could not renew still has the content git read before, which is not what the file holds.
-  async #updateAsync(): Promise<boolean> {
-    if (!existsSync(this.#indexFile)) return true;
-    if ((await this.#git(["add", "--update", "--ignore-errors"])).ok) return true;
-    const stale = await this.#git(["diff-files", "-z", "--name-only"]);
-    if (!stale.ok) return false;
-    return (await this.#git(["update-index", "-z", "--force-remove", "--stdin"], { stdin: stale.stdout })).ok;
-  }
-
   //? One file that is gone by now makes `git add` take none of its list, also with `--ignore-errors`.
   async #refusedAsync(files: string[]): Promise<string[]> {
     const add = (names: string[]) => this.#git(["add", "--force", "--ignore-errors", "--", ...names]);
@@ -230,7 +221,7 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
   // Keep the shadow index between captures so git's stat cache avoids re-hashing unchanged files on large repos.
   //? `--missing-ok`: a committed file is in the workspace's git alone, which `add` and `write-tree` must not write to.
   async #stageCurrentTreeAsync(): Promise<CodeSnapshotState | undefined> {
-    if (!(await this.#ensureInitAsync()) || !(await this.#updateAsync())) return undefined;
+    if (!(await this.#ensureInitAsync()) || !(await this.#trees.renewIndexAsync(this.#indexFile))) return undefined;
     const seenAt = Date.now();
     const listing = ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching"];
     const listed = await this.#git(listing);
@@ -469,7 +460,10 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
     const touched = this.#changes.since(target);
     //? What was in some file at the checkpoint is not for the undo to lose, also when the session made it before that.
     const theirs = all ? new Set<string>() : await this.#trees.textsAsync(target.tree);
-    const atCheckpoint = new Set(theirs);
+    const earlier = this.#snapshots.slice(0, this.#snapshots.indexOf(target)).map(({ tree }) => tree);
+    //? The agent may have taken its own change back: a text an earlier checkpoint has does not hold the undo of that up.
+    const broughtBack = await this.#trees.textsInNoneAsync(this.#changes.broughtBackSince(target), earlier);
+    const texts = { atCheckpoint: new Set(theirs), broughtBack };
     const differing = new Set(steps.map(({ file }) => file));
     //? One that is as it was at the checkpoint may have been a person's in between.
     const isUnheld = (file: string) => target.unheld.covers(file) || now.unheld.covers(file);
@@ -484,7 +478,7 @@ export class CodeSnapshotStore implements CodeChangeRecorder {
     });
     const entries = [...steps, ...unchanged].map((step) => {
       const { file, from, to } = step;
-      const origin = this.#changes.originOf(file, target, to, from, atCheckpoint);
+      const origin = this.#changes.originOf(file, target, to, from, texts);
       const isOwn = all || (!!origin?.isReached && origin.content === to);
       const entry: CodeSnapshotEntry = { ...CodeSnapshotPlan.entryOf(step, isOwn), made: origin?.made };
       if (all) return entry;

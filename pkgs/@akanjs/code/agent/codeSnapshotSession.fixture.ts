@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { isolateEnv, tempDirs } from "@akanjs/devkit/test/testHelpers";
 import { CodeSnapshotStore } from "./CodeSnapshotStore";
@@ -27,11 +27,15 @@ export const snapshotSession = async () => {
     return stdout.toString();
   };
   write(".gitignore", ".env\nlocal/\n");
-  for (const file of ["agent.ts", "mine.ts", "both.ts", "old.ts"]) write(file, "first\n");
+  const committed = ["agent.ts", "mine.ts", "both.ts", "old.ts"];
+  for (const file of committed) write(file, "first\n");
+  //? Older than git's index, as in any workspace: the store then takes git's word for them, and has no copy of its own.
+  for (const file of [".gitignore", ...committed]) utimesSync(at(file), 1_700_000_000, 1_700_000_000);
   git("init", "-q");
   git("add", "-A");
   git("commit", "-qm", "first");
-  const store = new CodeSnapshotStore(at("."), path.join(root, "stores"));
+  const stores = path.join(root, "stores");
+  const store = new CodeSnapshotStore(at("."), stores);
   const edit = (file: string, text: string) => {
     const written = store.watchFile(at(file));
     write(file, text);
@@ -44,5 +48,5 @@ export const snapshotSession = async () => {
   };
   const command = (run: () => unknown) => watched(false, run);
   const check = (run: () => unknown) => watched(true, run);
-  return { at, write, read, edit, command, check, git, store };
+  return { at, write, read, edit, command, check, git, store, stores };
 };
