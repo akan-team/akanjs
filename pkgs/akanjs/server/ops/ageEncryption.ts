@@ -1,43 +1,36 @@
-import {
-  createHmac,
-  createPrivateKey,
-  createPublicKey,
-  diffieHellman,
-  generateKeyPairSync,
-  hkdfSync,
-  type KeyObject,
-  randomBytes,
-  timingSafeEqual,
-} from "node:crypto";
+import { createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { Transform } from "node:stream";
 import { envList } from "../serverEnv";
 import { AgeEncryptionError } from "./ageEncryptionError";
+import { type Aead, ageBase64, type AgeKeyKind, type AgeStanza } from "./ageKeyKind";
+import { AgeMlKem768X25519 } from "./ageMlKem768X25519";
+import { AgeX25519 } from "./ageX25519";
 import type { SnapshotDecryptor } from "./snapshotRestore";
 import type { SnapshotEncryption } from "./snapshotTypes";
 import type { SnapshotEncryptor } from "./sqliteSnapshot";
 
-type Aead = (
-  key: Uint8Array,
-  nonce: Uint8Array,
-) => {
-  encrypt(data: Uint8Array): Uint8Array;
-  decrypt(data: Uint8Array): Uint8Array;
-};
+interface AgeKey {
+  kind: AgeKeyKind;
+  bytes: Uint8Array;
+}
 
-// age v1 with X25519 recipients, so an operator restores with `age -d -i key.txt`.
+// age v1 with the two kinds of key `age-keygen` makes, so an operator restores with `age -d -i key.txt`.
 // ChaCha20-Poly1305 comes from @noble/ciphers, loaded lazily: Bun has it in neither node:crypto nor WebCrypto.
 export class AgeEncryption {
   static readonly intro = "age-encryption.org/v1";
   static readonly chunkSize = 64 * 1024;
   static readonly tagSize = 16;
-  static readonly #x25519Info = "age-encryption.org/v1/X25519";
-  static readonly #spkiPrefix = Buffer.from("302a300506032b656e032100", "hex");
-  static readonly #pkcs8Prefix = Buffer.from("302e020100300506032b656e04220420", "hex");
+  static readonly #kinds: AgeKeyKind[] = [new AgeX25519(), new AgeMlKem768X25519()];
   static readonly #bech32Charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
 
   static async encryptor(recipients: string[]): Promise<SnapshotEncryptor> {
     const aead = await AgeEncryption.#aead();
     const keys = recipients.map((recipient) => AgeEncryption.parseRecipient(recipient));
+    if (new Set(keys.map(({ kind }) => kind)).size > 1)
+      throw new AgeEncryptionError(
+        "invalidKey",
+        "age1… and age1pq1… recipients do not go together: the file would be no safer than the weaker key makes it",
+      );
     const encryption: SnapshotEncryption = { format: "age", recipients };
     return { encryption, extension: ".age", transform: () => AgeEncryption.#encryptStream(aead, keys) };
   }
@@ -57,27 +50,38 @@ export class AgeEncryption {
     return text
       .split("\n")
       .map((line) => line.trim())
-      .filter((line) => line.startsWith("AGE-SECRET-KEY-1"));
+      .filter((line) => /^AGE-SECRET-KEY-(PQ-)?1/.test(line));
   }
 
   static generateIdentity() {
-    const { privateKey, publicKey } = generateKeyPairSync("x25519");
-    const secret = privateKey.export({ format: "der", type: "pkcs8" }).subarray(-32);
-    const pub = publicKey.export({ format: "der", type: "spki" }).subarray(-32);
+    const secret = AgeX25519.generate();
     return {
       identity: AgeEncryption.#bech32Encode("age-secret-key-", secret).toUpperCase(),
-      recipient: AgeEncryption.#bech32Encode("age", pub),
+      recipient: AgeEncryption.#bech32Encode("age", AgeX25519.publicOf(secret)),
     };
   }
 
-  static parseRecipient(recipient: string): KeyObject {
-    const bytes = AgeEncryption.#bech32Decode(recipient.trim(), "age");
-    return createPublicKey({ key: Buffer.concat([AgeEncryption.#spkiPrefix, bytes]), format: "der", type: "spki" });
+  static parseRecipient(recipient: string): AgeKey {
+    return AgeEncryption.#keyOf(recipient, "recipient", "AKAN_BACKUP_RECIPIENT takes an age1… or age1pq1… public key");
   }
 
-  static parseIdentity(identity: string): KeyObject {
-    const bytes = AgeEncryption.#bech32Decode(identity.trim().toLowerCase(), "age-secret-key-");
-    return createPrivateKey({ key: Buffer.concat([AgeEncryption.#pkcs8Prefix, bytes]), format: "der", type: "pkcs8" });
+  static parseIdentity(identity: string): AgeKey {
+    return AgeEncryption.#keyOf(
+      identity,
+      "identity",
+      "an identity is an AGE-SECRET-KEY-1… or AGE-SECRET-KEY-PQ-1… line",
+    );
+  }
+
+  static #keyOf(text: string, half: "recipient" | "identity", expected: string): AgeKey {
+    const key = text.trim().toLowerCase();
+    const hrp = key.slice(0, Math.max(0, key.lastIndexOf("1")));
+    const kind = AgeEncryption.#kinds.find((kind) => kind[half].hrp === hrp);
+    if (!kind) throw new AgeEncryptionError("invalidKey", `${expected}, as age-keygen writes it`);
+    const bytes = AgeEncryption.#bech32Decode(hrp, key.slice(hrp.length + 1), expected);
+    if (bytes.length !== kind[half].bytes)
+      throw new AgeEncryptionError("invalidKey", `an age key of this kind is ${kind[half].bytes} bytes`);
+    return { kind, bytes };
   }
 
   static async #aead(): Promise<Aead> {
@@ -85,25 +89,20 @@ export class AgeEncryption {
     return (key, nonce) => chacha20poly1305(key, nonce);
   }
 
-  static #header(aead: Aead, recipients: KeyObject[], fileKey: Buffer) {
+  static async #header(aead: Aead, recipients: AgeKey[], fileKey: Buffer) {
     const lines = [AgeEncryption.intro];
-    for (const recipient of recipients) {
-      const ephemeral = generateKeyPairSync("x25519");
-      const share = ephemeral.publicKey.export({ format: "der", type: "spki" }).subarray(-32);
-      const recipientRaw = recipient.export({ format: "der", type: "spki" }).subarray(-32);
-      const shared = diffieHellman({ privateKey: ephemeral.privateKey, publicKey: recipient });
-      const wrapKey = AgeEncryption.#hkdf(shared, Buffer.concat([share, recipientRaw]), AgeEncryption.#x25519Info);
-      const body = aead(wrapKey, new Uint8Array(12)).encrypt(fileKey);
-      lines.push(`-> X25519 ${AgeEncryption.#b64(share)}`, ...AgeEncryption.#wrap(AgeEncryption.#b64(body)));
+    for (const { kind, bytes } of recipients) {
+      const { args, body } = await kind.wrap(aead, bytes, fileKey);
+      lines.push(`-> ${args.join(" ")}`, ...AgeEncryption.#wrap(ageBase64(body)));
     }
     const beforeMac = `${lines.join("\n")}\n---`;
     const mac = createHmac("sha256", AgeEncryption.#hkdf(fileKey, Buffer.alloc(0), "header"))
       .update(beforeMac)
       .digest();
-    return Buffer.from(`${beforeMac} ${AgeEncryption.#b64(mac)}\n`);
+    return Buffer.from(`${beforeMac} ${ageBase64(mac)}\n`);
   }
 
-  static #encryptStream(aead: Aead, recipients: KeyObject[]) {
+  static #encryptStream(aead: Aead, recipients: AgeKey[]) {
     const fileKey = randomBytes(16);
     const payloadNonce = randomBytes(16);
     const streamKey = AgeEncryption.#hkdf(fileKey, payloadNonce, "payload");
@@ -112,33 +111,30 @@ export class AgeEncryption {
     let started = false;
     const seal = (chunk: Buffer, last: boolean) =>
       aead(streamKey, AgeEncryption.#chunkNonce(counter++, last)).encrypt(chunk);
-    return new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        if (!started) {
-          this.push(AgeEncryption.#header(aead, recipients, fileKey));
-          this.push(payloadNonce);
-          started = true;
-        }
+    const begin = async (stream: Transform) => {
+      if (started) return;
+      started = true;
+      stream.push(await AgeEncryption.#header(aead, recipients, fileKey));
+      stream.push(payloadNonce);
+    };
+    return AgeEncryption.#transform({
+      async transform(stream, chunk) {
+        await begin(stream);
         pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
         //* A full chunk waits for more data: an exact 64KiB multiple ends on a full last chunk, never an empty one.
         while (pending.length > AgeEncryption.chunkSize) {
-          this.push(seal(pending.subarray(0, AgeEncryption.chunkSize), false));
+          stream.push(seal(pending.subarray(0, AgeEncryption.chunkSize), false));
           pending = pending.subarray(AgeEncryption.chunkSize);
         }
-        callback();
       },
-      flush(callback) {
-        if (!started) {
-          this.push(AgeEncryption.#header(aead, recipients, fileKey));
-          this.push(payloadNonce);
-        }
-        this.push(seal(pending, true));
-        callback();
+      async flush(stream) {
+        await begin(stream);
+        stream.push(seal(pending, true));
       },
     });
   }
 
-  static #decryptStream(aead: Aead, identities: KeyObject[]) {
+  static #decryptStream(aead: Aead, identities: AgeKey[]) {
     let buffered: Buffer = Buffer.alloc(0);
     let streamKey: Uint8Array | null = null;
     let counter = 0n;
@@ -147,41 +143,46 @@ export class AgeEncryption {
       if (!streamKey) throw new AgeEncryptionError("malformedHeader", "age payload before header");
       return aead(streamKey, AgeEncryption.#chunkNonce(counter++, last)).decrypt(chunk);
     };
-    return new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        try {
-          buffered = buffered.length ? Buffer.concat([buffered, chunk]) : chunk;
-          if (!streamKey) {
-            const parsed = AgeEncryption.#readHeader(aead, buffered, identities);
-            if (!parsed) return callback();
-            streamKey = parsed.streamKey;
-            buffered = buffered.subarray(parsed.consumed);
-          }
-          while (buffered.length > sealedSize) {
-            this.push(open(buffered.subarray(0, sealedSize), false));
-            buffered = buffered.subarray(sealedSize);
-          }
-          callback();
-        } catch (error) {
-          callback(error as Error);
+    return AgeEncryption.#transform({
+      async transform(stream, chunk) {
+        buffered = buffered.length ? Buffer.concat([buffered, chunk]) : chunk;
+        if (!streamKey) {
+          const parsed = await AgeEncryption.#readHeader(aead, buffered, identities);
+          if (!parsed) return;
+          streamKey = parsed.streamKey;
+          buffered = buffered.subarray(parsed.consumed);
+        }
+        while (buffered.length > sealedSize) {
+          stream.push(open(buffered.subarray(0, sealedSize), false));
+          buffered = buffered.subarray(sealedSize);
         }
       },
-      flush(callback) {
-        try {
-          if (!streamKey) throw new AgeEncryptionError("malformedHeader", "truncated age header");
-          const plain = open(buffered, true);
-          if (plain.length === 0 && counter > 1n)
-            throw new AgeEncryptionError("malformedPayload", "age payload ends with an empty chunk");
-          this.push(plain);
-          callback();
-        } catch (error) {
-          callback(error as Error);
-        }
+      async flush(stream) {
+        if (!streamKey) throw new AgeEncryptionError("malformedHeader", "truncated age header");
+        const plain = open(buffered, true);
+        if (plain.length === 0 && counter > 1n)
+          throw new AgeEncryptionError("malformedPayload", "age payload ends with an empty chunk");
+        stream.push(plain);
       },
     });
   }
 
-  static #readHeader(aead: Aead, data: Buffer, identities: KeyObject[]) {
+  static #transform(steps: {
+    transform(stream: Transform, chunk: Buffer): Promise<void>;
+    flush(stream: Transform): Promise<void>;
+  }) {
+    const done = (step: Promise<void>, callback: (error?: Error) => void) => void step.then(() => callback(), callback);
+    return new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        done(steps.transform(this, chunk), callback);
+      },
+      flush(callback) {
+        done(steps.flush(this), callback);
+      },
+    });
+  }
+
+  static async #readHeader(aead: Aead, data: Buffer, identities: AgeKey[]) {
     const macAt = data.indexOf("\n--- ");
     if (macAt < 0) return null;
     const macEnd = data.indexOf("\n", macAt + 1);
@@ -189,7 +190,7 @@ export class AgeEncryption {
     const text = data.subarray(0, macAt).toString("utf8");
     const lines = text.split("\n");
     if (lines[0] !== AgeEncryption.intro) throw new AgeEncryptionError("notAgeFile", "not an age v1 file");
-    const stanzas: { args: string[]; body: Buffer }[] = [];
+    const stanzas: AgeStanza[] = [];
     for (let idx = 1; idx < lines.length;) {
       const line = lines[idx++] ?? "";
       if (!line.startsWith("-> ")) throw new AgeEncryptionError("malformedHeader", "malformed age stanza");
@@ -201,7 +202,7 @@ export class AgeEncryption {
       }
       stanzas.push({ args: line.slice(3).split(" "), body: Buffer.from(body, "base64") });
     }
-    const fileKey = AgeEncryption.#unwrapFileKey(aead, stanzas, identities);
+    const fileKey = await AgeEncryption.#unwrapFileKey(aead, stanzas, identities);
     const macText = data.subarray(0, macAt + 4).toString("utf8");
     const mac = Buffer.from(data.subarray(macAt + 5, macEnd).toString("utf8"), "base64");
     const expected = createHmac("sha256", AgeEncryption.#hkdf(fileKey, Buffer.alloc(0), "header"))
@@ -213,27 +214,12 @@ export class AgeEncryption {
     return { streamKey: AgeEncryption.#hkdf(fileKey, nonce, "payload"), consumed: macEnd + 17 };
   }
 
-  static #unwrapFileKey(aead: Aead, stanzas: { args: string[]; body: Buffer }[], identities: KeyObject[]) {
-    for (const identity of identities) {
-      const ourPublic = createPublicKey(identity).export({ format: "der", type: "spki" }).subarray(-32);
-      for (const { args, body } of stanzas) {
-        if (args[0] !== "X25519" || !args[1]) continue;
-        const share = Buffer.from(args[1], "base64");
-        const peer = createPublicKey({
-          key: Buffer.concat([AgeEncryption.#spkiPrefix, share]),
-          format: "der",
-          type: "spki",
-        });
-        const shared = diffieHellman({ privateKey: identity, publicKey: peer });
-        if (shared.every((byte) => byte === 0)) continue;
-        const wrapKey = AgeEncryption.#hkdf(shared, Buffer.concat([share, ourPublic]), AgeEncryption.#x25519Info);
-        try {
-          return Buffer.from(aead(wrapKey, new Uint8Array(12)).decrypt(body));
-        } catch {
-          // Another recipient's stanza: its body does not authenticate under this identity.
-        }
+  static async #unwrapFileKey(aead: Aead, stanzas: AgeStanza[], identities: AgeKey[]) {
+    for (const { kind, bytes } of identities)
+      for (const stanza of stanzas) {
+        const fileKey = stanza.args[0] === kind.stanza ? await kind.unwrap(aead, bytes, stanza) : null;
+        if (fileKey) return fileKey;
       }
-    }
     throw new AgeEncryptionError("noMatchingIdentity", "no identity matches any age recipient in this file");
   }
 
@@ -250,10 +236,6 @@ export class AgeEncryption {
 
   static #hkdf(ikm: Uint8Array, salt: Uint8Array, info: string) {
     return new Uint8Array(hkdfSync("sha256", ikm, salt, info, 32));
-  }
-
-  static #b64(bytes: Uint8Array) {
-    return Buffer.from(bytes).toString("base64").replace(/=+$/, "");
   }
 
   static #wrap(value: string) {
@@ -306,19 +288,12 @@ export class AgeEncryption {
     return `${hrp}1${[...data, ...checksum].map((value) => AgeEncryption.#bech32Charset[value]).join("")}`;
   }
 
-  static #bech32Decode(value: string, expectedHrp: string) {
-    const lower = value.toLowerCase();
-    const separator = lower.lastIndexOf("1");
-    const hrp = lower.slice(0, separator);
-    if (separator < 1 || hrp !== expectedHrp)
-      throw new AgeEncryptionError("invalidKey", `expected an ${expectedHrp}1… key`);
-    const data = [...lower.slice(separator + 1)].map((char) => AgeEncryption.#bech32Charset.indexOf(char));
+  static #bech32Decode(hrp: string, text: string, expected: string) {
+    const data = [...text].map((char) => AgeEncryption.#bech32Charset.indexOf(char));
     if (data.length < 6 || data.some((code) => code < 0))
-      throw new AgeEncryptionError("invalidKey", "invalid bech32 characters");
+      throw new AgeEncryptionError("invalidKey", `${expected}; this one has characters no key has`);
     if (AgeEncryption.#bech32Polymod([...AgeEncryption.#hrpExpand(hrp), ...data]) !== 1)
-      throw new AgeEncryptionError("invalidKey", "invalid bech32 checksum");
-    const bytes = Buffer.from(AgeEncryption.#convertBits(data.slice(0, -6), 5, 8, false));
-    if (bytes.length !== 32) throw new AgeEncryptionError("invalidKey", "age keys are 32 bytes");
-    return bytes;
+      throw new AgeEncryptionError("invalidKey", `${expected}; this one is cut off or mistyped, its checksum fails`);
+    return Buffer.from(AgeEncryption.#convertBits(data.slice(0, -6), 5, 8, false));
   }
 }

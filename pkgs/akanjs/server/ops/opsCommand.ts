@@ -166,7 +166,10 @@ export class OpsCommand {
     const { AgeEncryption } = await import("./ageEncryption");
     const identities = AgeEncryption.identitiesIn(await readFile(path.resolve(identityFile), "utf8"));
     if (!identities.length)
-      throw new OpsCommandError("noIdentity", `${identityFile} holds no AGE-SECRET-KEY-1 identity`);
+      throw new OpsCommandError(
+        "noIdentity",
+        `${identityFile} holds no AGE-SECRET-KEY-… line, as age-keygen writes it`,
+      );
     return await AgeEncryption.decryptor(identities);
   }
 }
