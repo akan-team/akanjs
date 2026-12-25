@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DocumentUpdateOperator } from "akanjs/document";
 import type { CreateIndexProps, PathKind, SqlDialect, SqlFrag } from "../types";
-import { holdsObject, jsonStr, likePattern, quoteIdent } from "../values";
+import { arrayLiteral, holdsObject, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class PostgresDialect implements SqlDialect {
   readonly name = "postgres" as const;
@@ -165,9 +165,19 @@ export class PostgresDialect implements SqlDialect {
       params: [jsonStr(items), ...items.map(jsonStr)],
     };
   }
+  //? One subquery for all objects: with one for each, 1,200 of them took Postgres 18 over ten seconds for six rows. The
+  //? `@>` of each stays beside it, as only that reads a GIN index.
+  arrayHasAny(path: string, values: unknown[]): SqlFrag | null {
+    if (!values.every(holdsObject)) return null;
+    const list = this.#jsonb(path);
+    return {
+      sql: `((${values.map(() => `${list} @> ?::text::jsonb`).join(" OR ")}) AND ${list} IS NOT NULL AND ${PostgresDialect.#isElementOf(list, "= ANY(?::jsonb[])")})`,
+      params: [...values.map((value) => jsonStr([value])), arrayLiteral(values.map(jsonStr))],
+    };
+  }
   // `@>` alone takes `{ a: 1 }` for a part of `{ a: 1, b: 2 }`.
-  static #isElementOf(list: string) {
-    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE '[]'::jsonb END) "held" WHERE "held" = ?::text::jsonb)`;
+  static #isElementOf(list: string, compared = "= ?::text::jsonb") {
+    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE '[]'::jsonb END) "held" WHERE "held" ${compared})`;
   }
   // SQLite's LIKE folds ASCII letters only. ILIKE and lower() follow the locale and would also fold "É" into "é".
   contains(path: string, value: unknown): SqlFrag {

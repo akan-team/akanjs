@@ -1,6 +1,6 @@
 import { baseDocumentColumns } from "akanjs/document";
 import type { PathKind, SqlDialect, SqlFrag } from "./types";
-import { encodeSqlValue, jsonStr, quoteIdent } from "./values";
+import { arrayLiteral, encodeSqlValue, jsonStr, quoteIdent } from "./values";
 
 export interface BoundListOptions {
   kind?: PathKind;
@@ -29,11 +29,7 @@ export class BoundList {
     return BoundList.#array(this.#dialect.extract(path, "json"), "jsonb", values.map(jsonStr), negated);
   }
 
-  //? Bound as the array's text, each item quoted: an item then holds a comma, a brace or the word NULL as itself.
   static #array(expr: string, type: "text" | "jsonb" | "bigint", items: (string | null)[], negated: boolean): SqlFrag {
-    const literal = items.map((item) =>
-      item === null ? "NULL" : `"${item.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`,
-    );
-    return { sql: `${expr} ${negated ? "<> ALL" : "= ANY"}(?::${type}[])`, params: [`{${literal.join(",")}}`] };
+    return { sql: `${expr} ${negated ? "<> ALL" : "= ANY"}(?::${type}[])`, params: [arrayLiteral(items)] };
   }
 }

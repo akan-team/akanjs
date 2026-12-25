@@ -16,7 +16,7 @@ import { DEFAULT_SEARCH_WEIGHTS, type SearchIndex } from "../searchIndex";
 import { BoundList } from "./BoundList";
 import { listCondition } from "./listCondition";
 import type { CompileContext, CompiledQuery, PathKind, QueryLeafOps, SearchJoin, SqlDialect, SqlFrag } from "./types";
-import { BASE_COLUMN_LEAF, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
+import { BASE_COLUMN_LEAF, halvedSql, holdsObject, isJsonRecord, isUnstorable, joinedSql, quoteIdent } from "./values";
 
 const singleValueRefs = new Set<unknown>([String, ID, Int, Float, Boolean, Date]);
 
@@ -153,7 +153,7 @@ export class QueryCompiler {
         const subCtx = query.kind === "all" ? ctx : { ...ctx, conjunctive: false };
         const parts = query.queries.map((sub) => this.compileNode(sub, subCtx)).filter((part) => part.sql);
         if (!parts.length) return { sql: "1 = 1", params: [] };
-        return joinedSql(parts, query.kind === "all" ? "AND" : "OR");
+        return this.#joined(parts, query.kind === "all" ? "AND" : "OR");
       }
       if (query.kind === "not") {
         const part = this.compileNode(query.query, { ...ctx, conjunctive: false });
@@ -331,15 +331,24 @@ export class QueryCompiler {
     return { sql: `(${leaf.empty(path, kind).sql} AND ${missing.sql})`, params: [] };
   }
 
+  #joined(parts: SqlFrag[], joiner: "AND" | "OR") {
+    return this.dialect.name === "sqlite" ? halvedSql(parts, joiner) : joinedSql(parts, joiner);
+  }
+
   #arrayHasAny(leaf: QueryLeafOps, path: string, values: unknown[], ctx: CompileContext): SqlFrag {
-    const isPlain = (value: unknown) => !Array.isArray(value) && !holdsObject(value);
-    const plain = ctx.writtenLists ? [] : values.filter(isPlain);
-    const together = plain.length > 1 ? this.dialect.arrayHasAny?.(path, plain) : undefined;
-    const others = together ? values.filter((value) => !isPlain(value)) : values;
-    const parts = others.map((value) => this.#arrayHas(leaf, path, value, ctx));
-    if (!together) return joinedSql(parts, "OR");
-    if (!ctx.memberTests.includes(path)) ctx.memberTests.push(path);
-    return joinedSql([together, ...parts], "OR");
+    const alone = (value: unknown) => this.#arrayHas(leaf, path, value, ctx);
+    if (ctx.writtenLists) return this.#joined(values.map(alone), "OR");
+    const single = values.filter((value) => !Array.isArray(value));
+    const parts = [
+      single.filter((value) => !holdsObject(value)),
+      single.filter(holdsObject),
+      ...values.filter(Array.isArray).map((value) => [value]),
+    ].flatMap((asked) => {
+      const together = asked.length > 1 ? this.dialect.arrayHasAny?.(path, asked) : null;
+      if (together && !ctx.memberTests.includes(path)) ctx.memberTests.push(path);
+      return together ? [together] : asked.map(alone);
+    });
+    return this.#joined(parts, "OR");
   }
 
   #arrayHas(leaf: QueryLeafOps, path: string, value: unknown, ctx: CompileContext) {

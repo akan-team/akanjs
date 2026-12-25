@@ -103,21 +103,26 @@ export const BASE_COLUMN_LEAF: QueryLeafOps = {
 
 export const quoteIdent = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
 
-const flatParts = 200;
-const joinedText = (parts: string[], joiner: "AND" | "OR"): string => {
-  if (parts.length <= flatParts) return parts.join(` ${joiner} `);
-  const middle = parts.length >> 1;
-  return `(${joinedText(parts.slice(0, middle), joiner)}) ${joiner} (${joinedText(parts.slice(middle), joiner)})`;
-};
-
-//? SQLite refuses an expression 1,000 deep, and `a OR b OR c` is as deep as it is long: a longer one is halved.
-export const joinedSql = (parts: SqlFrag[], joiner: "AND" | "OR"): SqlFrag => ({
-  sql: `(${joinedText(
-    parts.map(({ sql }) => sql),
-    joiner,
-  )})`,
+const joinedBy = (parts: SqlFrag[], join: (texts: string[]) => string): SqlFrag => ({
+  sql: `(${join(parts.map(({ sql }) => sql))})`,
   params: parts.flatMap(({ params }) => params),
 });
+export const joinedSql = (parts: SqlFrag[], joiner: "AND" | "OR") =>
+  joinedBy(parts, (texts) => texts.join(` ${joiner} `));
+
+const flatParts = 200;
+const halvedText = (texts: string[], joiner: "AND" | "OR"): string => {
+  if (texts.length <= flatParts) return texts.join(` ${joiner} `);
+  const middle = texts.length >> 1;
+  return `(${halvedText(texts.slice(0, middle), joiner)}) ${joiner} (${halvedText(texts.slice(middle), joiner)})`;
+};
+//? SQLite alone refuses an expression 1,000 deep, and there `a OR b OR c` is as deep as it is long.
+export const halvedSql = (parts: SqlFrag[], joiner: "AND" | "OR") =>
+  joinedBy(parts, (texts) => halvedText(texts, joiner));
+
+/** The text of a Postgres array, each item quoted: an item then holds a comma, a brace or the word NULL as itself. */
+export const arrayLiteral = (items: (string | null)[]) =>
+  `{${items.map((item) => (item === null ? "NULL" : `"${item.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`)).join(",")}}`;
 
 const sqlLiteral = (value: unknown) => {
   if (value === null) return "NULL";
