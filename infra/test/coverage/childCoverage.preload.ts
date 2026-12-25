@@ -41,10 +41,7 @@ if (out && !isRunner) {
   session.connect();
   session.post("Profiler.enable");
   session.post("Profiler.startPreciseCoverage", { callCount: false, detailed: true });
-  let isWritten = false;
   const write = () => {
-    if (isWritten) return;
-    isWritten = true;
     const missed = missedLines(session);
     if (!Object.keys(missed).length) return;
     const text = JSON.stringify(missed);
@@ -53,11 +50,10 @@ if (out && !isRunner) {
     writeFileSync(path.join(out, `${Bun.hash(text).toString(36)}.json`), text);
   };
   process.on("exit", write);
-  //? A signal nobody listens to ends a process without its exit event.
-  process.on("SIGTERM", function end() {
-    if (process.listenerCount("SIGTERM") > 1) return;
+  //? A signal nobody listens to ends a process without its exit event. First in line, this leaves before the others are
+  //? told: one that ends the process only when nobody else listens would wait for this one, and this one for it.
+  process.once("SIGTERM", () => {
     write();
-    process.off("SIGTERM", end);
-    process.kill(process.pid, "SIGTERM");
+    if (process.listenerCount("SIGTERM") === 0) process.kill(process.pid, "SIGTERM");
   });
 }
