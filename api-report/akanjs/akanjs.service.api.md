@@ -2292,6 +2292,32 @@ export interface UpsertByIdOptions extends DocumentScopeOptions {
     where?: DocumentQuery;
 }
 
+export declare class ValueTooLongError extends AkanError<"valueTooLong", {
+    field: string;
+}> {
+    readonly model: string;
+    readonly index?: string;
+    readonly fields: readonly string[];
+    constructor({ model, index, fields }: ValueTooLongRefusal, options?: {
+        cause?: unknown;
+    });
+    get forwarded(): boolean;
+    toJSON(): {
+        error: string;
+        code: "valueTooLong";
+        statusCode: number;
+        data: undefined | {
+            field: string;
+        };
+    };
+}
+
+export interface ValueTooLongRefusal {
+    model: string;
+    index?: string;
+    fields: readonly string[];
+}
+
 export declare class WebSocketRedisAdaptor extends WebSocketRedisAdaptor_base implements WebsocketAdaptor {
     get bufferedCount(): number;
     onInit(): Promise<void>;
@@ -3047,6 +3073,7 @@ declare class QueryCompiler {
     orderBy(sort?: Record<string, -1 | 1>): string;
     fieldExpr(path: string): string;
     pathKind(path: string): PathKind;
+    propsOf(path: string): FieldProps | undefined;
     declaresPath(path: string): boolean;
     isArrayPath(path: string): boolean;
     listsValues(path: string): boolean;

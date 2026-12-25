@@ -782,6 +782,17 @@ async refreshStock() {
           ko: "메시지가 가리키는 파일에서, 메시지가 말하는 변경.",
         }),
       },
+      {
+        code: "akan.server.long-index",
+        refuses: l.trans({
+          en: "A warning, in an app with `cluster` mode: an indexed `String` that nothing keeps short enough for Postgres.",
+          ko: "`cluster` 모드가 있는 앱의 경고: Postgres 인덱스에 들어갈 만큼 짧다는 보장이 없는 `String`.",
+        }),
+        write: l.trans({
+          en: "The `maxlength` its message names.",
+          ko: "메시지가 말하는 `maxlength`.",
+        }),
+      },
     ];
 
     const builtinRows = [

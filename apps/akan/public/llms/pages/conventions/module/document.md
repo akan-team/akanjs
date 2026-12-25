@@ -622,6 +622,8 @@ The second argument of `schema.index()`:
 
 **A list field is indexed by what it holds.** `schema.index({ removedAt: 1, members: 1, createdAt: -1 })` finds the rows whose `members` hold a person, newest first, without reading the others. Name one list of plain values or ids per index, and put before it only fields the filter always names.
 
+**Postgres takes a short text only.** Give an indexed or sorted `String` a `maxlength` of 870 or less. A longer one saves in SQLite, and in `cluster` mode the write is a 400 `base.error.tooLong`. `akan verify` lists the fields without a limit.
+
 **A refused duplicate is a 409.** The write throws `base.error.duplicate` with the field's name. For a text of your own, catch it where you write: `if (AkanError.is(error, "duplicateKey")) throw new Err("story.error.slugTaken");`
 
 **A builder form exists too.** `schema.createIndex(name)` chains `.path(field, order)`, `.unique()`, `.where(query)` and ends with `.done()`.

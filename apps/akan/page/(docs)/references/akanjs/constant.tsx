@@ -382,8 +382,8 @@ export default page()
         key: "maxlength",
         type: "number",
         desc: l.trans({
-          en: "The most characters or items, enforced the same way as `minlength` (`maxLength`, `maxItems`).",
-          ko: "최대 글자 수 또는 항목 수입니다. `minlength`와 같은 방식으로 강제됩니다(`maxLength`, `maxItems`).",
+          en: "The most characters or items, enforced the same way as `minlength` (`maxLength`, `maxItems`). A `String` in an index needs one of 870 or less in `cluster` mode.",
+          ko: "최대 글자 수 또는 항목 수입니다. `minlength`와 같은 방식으로 강제됩니다(`maxLength`, `maxItems`). 인덱스에 든 `String`은 `cluster` 모드에서 870 이하로 정해야 합니다.",
         }),
       },
       {
