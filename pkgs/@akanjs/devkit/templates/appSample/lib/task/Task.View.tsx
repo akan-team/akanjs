@@ -7,12 +7,6 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { a
 import { cn } from "akanjs/client";
 import { badgeRecipe } from "akanjs/ui";
 
-// ===== Task.View.tsx =====
-// Convention: lib/<module>/ — PascalCase .tsx, View suffix = detail display component.
-// View receives the Full Model (cnst.Task) as props — gives access to all defined fields.
-// Uses usePage().l() for i18n — the framework convention for dictionary-based translations.
-// Invoked by Akan's data-loading zone chain: Task.Zone → Load.View → Task.View.
-
 interface GeneralProps {
   className?: string;
   task: cnst.Task;
@@ -75,15 +69,6 @@ export const General = ({ className, task }: GeneralProps) => {
     </div>
   );
 };
-
-// ---- Expandable additional fields: ----
-// Compact: for narrow spaces like sidebars or modals
-// export const Compact = ({ className, task }: CompactProps) => (
-//   <div className={cn("text-sm", className)}>
-//     <span className="font-medium">{task.title}</span>
-//     {task.due && <span className="text-foreground/50 ml-2">Due: {new Date(task.due).toLocaleDateString()}</span>}
-//   </div>
-// );
 `,
   };
 }

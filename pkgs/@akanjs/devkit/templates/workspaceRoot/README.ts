@@ -90,6 +90,7 @@ pkgs/                   # local packages, if your workspace grows into them
 
 ## Where To Start
 
+- What each file of a module is for: https://akanjs.com/conventions/module/overview
 - Edit \`apps/${dict.appName}/page/_index.tsx\` to change the first page.
 - Edit \`apps/${dict.appName}/akan.config.ts\` when the app needs routes, domains, base paths, or deployment options.
 - Add business modules under \`apps/${dict.appName}/lib/\` when your app needs typed domain logic.

@@ -7,14 +7,6 @@ import { by, from, into } from "akanjs/document";
 import * as cnst from "../cnst";
 import { Err } from "../dict";
 
-// ===== task.document.ts =====
-// Convention: <module>.document.ts — the database query and persistence layer.
-// Import from/into/by from akanjs/document — the framework convention for Filter, Document, and Model classes.
-// Filter defines query/sort conditions (auto-generates List/Find/Pick/Exists/Count methods via akan sync).
-// Document defines chainable per-document methods (e.g., task.start().save()).
-// Model = into(Document, Filter, cnst.module, ...) — collection-level operations, schema hooks.
-// Registered by akan sync into db.ts barrel.
-
 export class TaskFilter extends from(cnst.Task, (filter) => ({
   query: {
     byStatus: filter()

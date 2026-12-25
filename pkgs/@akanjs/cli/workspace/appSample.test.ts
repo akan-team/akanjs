@@ -3,14 +3,17 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
-import type { SysExecutor } from "@akanjs/devkit/executors";
+import { AppExecutor, ModuleExecutor, type SysExecutor } from "@akanjs/devkit/executors";
 import { ThemeValidator } from "@akanjs/devkit/frontendBuild/themeValidator";
+import { AkanQualityScanner } from "@akanjs/devkit/quality/qualityScanner";
 import taskSignalTemplate from "@akanjs/devkit/templates/appSample/lib/task/task.signal";
 import guardsTemplate from "@akanjs/devkit/templates/appSample/srvkit/guards";
+import internalArgsTemplate from "@akanjs/devkit/templates/appSample/srvkit/internalArgs";
 import facetIndex from "@akanjs/devkit/templates/facetIndex/index";
 import { isolateEnv, makeCliTempWorkspace, tempDirs, tempRoots, writeText } from "@akanjs/devkit/test/testHelpers";
 import { ModuleLayout } from "@akanjs/devkit/workspace/moduleLayout";
 import { Glob } from "bun";
+import { ModuleRunner } from "../module/module.runner";
 
 const sampleRoot = path.join(import.meta.dir, "../../devkit/templates/appSample");
 const facets = ["ui", "webkit", "srvkit", "common", "plugin"].filter((facet) =>
@@ -54,6 +57,7 @@ describe("appSample", () => {
       const { root } = track(await makeCliTempWorkspace());
       const guardsPath = path.join(root, "guards.ts");
       await writeText(guardsPath, guardsTemplate(null, { appName: "myapp" }).content);
+      await writeText(path.join(root, "internalArgs.ts"), internalArgsTemplate(null, { appName: "myapp" }).content);
       const { LocalOrSignedIn } = (await import(guardsPath)) as {
         LocalOrSignedIn: new () => { canPass: (context: unknown) => boolean };
       };
@@ -177,6 +181,22 @@ describe("appSample", () => {
       expect(sample).toContain(typographyOf(plain).trimEnd());
     });
 
+    test("passes the workspace's own quality scan, and so do a plain app, a new module and a new service", async () => {
+      for (const sample of [true, false]) {
+        const { workspace } = await scaffold({ sample });
+        const dict = { repoName: "repo", appName: "myapp", serveDomain: "localhost", owner: "" };
+        await workspace.applyTemplate({ basePath: ".", template: "workspaceRoot", dict, overwrite: true });
+        const app = AppExecutor.from(workspace, "myapp");
+        await app.scan();
+        await new ModuleRunner().createModuleTemplate(ModuleExecutor.from(app, "photo"));
+        await new ModuleRunner().createService(ModuleExecutor.from(app, "_mail"));
+
+        const { warnings } = await new AkanQualityScanner().scan(workspace.workspaceRoot);
+
+        expect(warnings.map(({ rule, file, line }) => `${rule} ${file}:${line}`)).toEqual([]);
+      }
+    });
+
     test("gives doctor no missing label for a field its constants suggest only in a comment, and one for a real field whose label is commented out", async () => {
       const { workspace, appRoot, read } = await scaffold({ sample: true });
       const missingLabels = async () =>
@@ -184,7 +204,11 @@ describe("appSample", () => {
           .filter((diagnostic) => diagnostic.code === "dictionary-label-missing")
           .map((diagnostic) => diagnostic.message);
 
-      expect(await read("lib/task/task.constant.ts")).toContain("//  - priority: field(TaskPriority");
+      const constant = await read("lib/task/task.constant.ts");
+      await writeText(
+        path.join(appRoot, "lib/task/task.constant.ts"),
+        `${constant}\n// Later in TaskInput:\n//  - priority: field(TaskPriority, { default: "medium" })\n`,
+      );
       expect(await missingLabels()).toEqual([]);
 
       const dictionary = await read("lib/task/task.dictionary.ts");
