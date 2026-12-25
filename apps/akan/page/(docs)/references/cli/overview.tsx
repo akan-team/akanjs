@@ -73,8 +73,8 @@ export default page()
       {
         name: "--fix false",
         desc: l.trans({
-          en: "A boolean option takes `true` or `false`. The flag alone means `true`.",
-          ko: "불리언 옵션은 `true`나 `false`를 받습니다. 값 없이 쓰면 `true`입니다.",
+          en: "A boolean option takes `true` or `false`. The flag alone is `true`: `--fix myapp` fixes `myapp`.",
+          ko: "불리언 옵션은 `true`나 `false`를 받습니다. 값 없이 쓰면 `true`라서, `--fix myapp`은 `myapp`을 고칩니다.",
         }),
       },
       {

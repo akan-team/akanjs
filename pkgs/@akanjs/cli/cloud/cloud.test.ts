@@ -123,7 +123,10 @@ describe("CloudScript", () => {
     const script = CommandContainer.get(CloudScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
-    script.cloudRunner.update = async (...args) => recorder.record("update", ...args);
+    script.cloudRunner.update = async (...args) => {
+      recorder.record("update", ...args);
+      return { from: "9.9.8", to: "9.9.9" };
+    };
 
     await script.update(workspace as never, "dev");
 

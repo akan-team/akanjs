@@ -6,6 +6,7 @@ import { DatabaseModes, normalizeRoutePrefix } from "akanjs/base";
 import { type AkanI18nConfig, resolveAkanI18nConfig, trimSlashes } from "akanjs/common";
 import type { AkanImageConfig } from "akanjs/server/buildContract";
 import type { App, Lib } from "../command";
+import { akanjsFileOf } from "../workspace/akanjsFile";
 import { DevEnv } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
@@ -600,7 +601,7 @@ export class AkanAppConfig implements AppConfigResult {
     const rootVersion = this.rootPackageJson.dependencies?.[lib] ?? this.rootPackageJson.devDependencies?.[lib];
     if (rootVersion) return rootVersion;
     // The framework's own (peer)dependencies resolve plugin runtime packages without a hardcoded list.
-    const akanPackageJson = getAkanPackageJson();
+    const akanPackageJson = this.#installedAkanjs();
     const version = akanPackageJson.dependencies?.[lib] ?? akanPackageJson.peerDependencies?.[lib];
     if (!version) throw new Error(`Dependency ${lib} not found in package.json`);
     return version;
@@ -637,8 +638,13 @@ export class AkanAppConfig implements AppConfigResult {
     const modes = declared?.length ? declared : ["single"];
     return { modes: DatabaseModes.parseList(modes.join(","), `database.modes in apps/${app.name}/akan.config.ts`) };
   }
+  //? What a build bundles, where the static one below is the akanjs beside this CLI.
   get akanVersion() {
-    return AkanAppConfig.akanVersion;
+    return this.#installedAkanjs().version;
+  }
+  #installedAkanjs(): PackageJson {
+    const file = akanjsFileOf(this.baseDevEnv.workspaceRoot ?? process.cwd(), "akanjs/package.json");
+    return file ? (JSON.parse(fs.readFileSync(file, "utf8")) as PackageJson) : getAkanPackageJson();
   }
   static get akanVersion() {
     return getAkanPackageJson().version;

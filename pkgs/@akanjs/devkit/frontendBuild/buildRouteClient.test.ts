@@ -17,6 +17,7 @@ import { RouteClientBuilder } from "./routeClientBuilder";
 import { RouteModulePreloads } from "./routeModulePreloads";
 
 const makeTempRoot = tempDirs("akan-client-entry-");
+const workspaceRoot = path.resolve(import.meta.dir, "../../../..");
 
 const fixtureBarrels = ["@apps/demo/client", "@libs/kit/client"];
 
@@ -155,21 +156,23 @@ describe("route client store bootstrap", () => {
   });
 
   test("keeps start SSR client React imports bare and rewrites resolved fetch imports", () => {
-    const aliases = RouteClientBuilder.resolveSsrClientRuntimeAliases();
+    const aliases = RouteClientBuilder.resolveSsrClientRuntimeAliases(workspaceRoot);
 
     expect(Object.keys(aliases)).not.toEqual(
       expect.arrayContaining(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]),
     );
-    expect(aliases[Bun.resolveSync("akanjs/fetch", RouteClientBuilder.resolveAkanServerEntry())]).toBe("akanjs/fetch");
+    expect(aliases[Bun.resolveSync("akanjs/fetch", RouteClientBuilder.resolveAkanServerEntry(workspaceRoot))]).toBe(
+      "akanjs/fetch",
+    );
   });
 
   test("bundles akan fetch into production SSR client chunks", () => {
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false })).toMatchObject({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false, workspaceRoot })).toMatchObject({
       external: expect.arrayContaining(["akanjs/fetch"]),
       externalSubpaths: ["akanjs/fetch"],
     });
 
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true })).toEqual({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true, workspaceRoot })).toEqual({
       target: "bun",
       external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
     });
@@ -192,7 +195,7 @@ describe("route client store bootstrap", () => {
     await write(entry, 'export { element } from "dom-conditioned-pkg";\n');
 
     for (const production of [false, true]) {
-      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production });
+      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production, workspaceRoot });
       const built = await Bun.build({ entrypoints: [entry], target, format: "esm" });
 
       expect(built.success).toBe(true);

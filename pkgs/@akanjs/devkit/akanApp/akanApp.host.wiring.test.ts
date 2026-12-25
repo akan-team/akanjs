@@ -851,6 +851,51 @@ describe("AkanAppHost start and stop", () => {
   });
 });
 
+describe("AkanAppHost on a port that is held", () => {
+  isolateEnv({
+    AKAN_PUBLIC_REPO_NAME: "repo",
+    AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+    AKAN_PUBLIC_ENV: "local",
+    AKAN_COMMAND_TYPE: "start",
+  });
+
+  const holder = () =>
+    Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ status: "running", pid: 4242, appName: "blog" }),
+    });
+
+  test("ends the start before anything is built", async () => {
+    using held = holder();
+    process.env.PORT = String(held.port);
+    const dev = await devHost();
+
+    await expect(dev.host.start()).rejects.toThrow(`Port ${held.port} is held by the dev server of blog (pid 4242)`);
+
+    expect(dev.builders).toEqual([]);
+    expect(dev.backends).toEqual([]);
+  });
+
+  test("ends the start, and its builder, when another start took the port while this one built", async () => {
+    const free = holder();
+    const { port } = free;
+    free.stop(true);
+    process.env.PORT = String(port);
+    const dev = await devHost(["hold"]);
+    await writeText(path.join(dev.root, "apps/demo/.akan/artifact/base-artifact.json"), "{}\n");
+    const starting = dev.host.start();
+    expect(await until(() => dev.builders.length === 1)).toBe(true);
+    using _held = Bun.serve({ port, hostname: "127.0.0.1", fetch: () => Response.json({ status: "running", pid: 7 }) });
+    dev.builder().ready();
+
+    await expect(starting).rejects.toThrow(`Port ${port} is held by an akan dev server (pid 7)`);
+
+    expect(dev.backends).toEqual([]);
+    expect(dev.builder().stopped).toBe(1);
+  });
+});
+
 describe("AkanAppHost boots the backend beside the first base build", () => {
   isolateEnv({ AKAN_PUBLIC_REPO_NAME: "repo", AKAN_PUBLIC_SERVE_DOMAIN: "localhost", AKAN_PUBLIC_ENV: "local" });
 

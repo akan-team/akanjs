@@ -25,6 +25,7 @@ import {
 } from "./devHostState";
 import { DevIdleSuspend } from "./devIdleSuspend";
 import { DevMetadataRestart } from "./devMetadataRestart";
+import { DevPort } from "./devPort";
 import { DevRecycler } from "./devRecycler";
 import { DevStartTimeline } from "./devStartTimeline";
 import { ProcessRss } from "./processRss";
@@ -184,6 +185,8 @@ export class AkanAppHost {
   async start() {
     if (this.#backend.running) await this.#backend.stop();
     if (this.#builder.current) this.#builder.stop();
+    const port = new DevPort(this.env);
+    if (!port.isFree) await port.whenFreeFor(this.app);
     this.#timeline.begin();
     const artifactFile = path.join(BuildTarget.artifactDirOf(this.app.cwdPath), "base-artifact.json");
     //? Beside the build only when nothing is on disk: the backend would boot on an artifact an earlier start left.
@@ -206,7 +209,15 @@ export class AkanAppHost {
       await this.#backend.restarting;
       await this.#backend.stop();
     }
-    if (!this.#backend.running) this.#backend.start();
+    if (!this.#backend.running) {
+      //? Asked again: another start of the app takes the port only once its own build is done.
+      if (!port.isFree)
+        await port.whenFreeFor(this.app).catch(async (error: unknown) => {
+          await this.stop();
+          throw error;
+        });
+      this.#backend.start();
+    }
     this.#idle.arm();
     void this.#warnMissingBin();
     return this;

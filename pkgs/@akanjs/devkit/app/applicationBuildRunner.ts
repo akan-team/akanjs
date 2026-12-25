@@ -34,6 +34,7 @@ import { createServerEnvPlugin } from "../transforms/serverEnvPlugin";
 import { ServerEnvProfile } from "../transforms/serverEnvProfile";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { Spinner } from "../util/spinner";
+import { akanjsFileOf } from "../workspace/akanjsFile";
 import { BuildLock } from "../workspace/buildLock";
 import { DevEnv, parseEnvFile } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
@@ -576,7 +577,7 @@ export class ApplicationBuildRunner {
     };
     const buildEnvResult = await this.#buildOrThrow("build-env", {
       ...sharedConfig,
-      entrypoints: [this.#resolveBuildEnvEntry()],
+      entrypoints: [this.#resolveServerFile("lifecycle/loadBuildEnv.ts")],
       naming: { entry: BUILD_ENV_MODULE },
     });
     //* Built apart so main.js keeps its own module copies; splitting moves lazy vendor `import()`s out of the boot parse.
@@ -599,7 +600,7 @@ export class ApplicationBuildRunner {
       : null;
     const consoleRuntimeResult = await this.#buildOrThrow("console-runtime", {
       ...sharedConfig,
-      entrypoints: [this.#resolveConsoleRuntimeBuildEntry()],
+      entrypoints: [this.#resolveServerFile("console.ts")],
       naming: { entry: "console-runtime.[ext]", chunk: "chunk-[hash].[ext]" },
     });
     await Bun.write(
@@ -661,27 +662,16 @@ void run().catch((error) => {
   }
 
   #resolveRscWorkerBuildEntry(): string {
-    try {
-      return Bun.resolveSync("akanjs/server/rsc-worker", import.meta.dir);
-    } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/worker/rscWorker.tsx");
-    }
+    const { workspaceRoot } = this.#app.workspace;
+    return (
+      akanjsFileOf(workspaceRoot, "akanjs/server/rsc-worker") ??
+      path.join(workspaceRoot, "pkgs/akanjs/server/worker/rscWorker.tsx")
+    );
   }
 
-  #resolveBuildEnvEntry(): string {
-    try {
-      return path.join(path.dirname(Bun.resolveSync("akanjs/server", import.meta.dir)), "lifecycle/loadBuildEnv.ts");
-    } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/lifecycle/loadBuildEnv.ts");
-    }
-  }
-
-  #resolveConsoleRuntimeBuildEntry(): string {
-    try {
-      return path.join(path.dirname(Bun.resolveSync("akanjs/server", import.meta.dir)), "console.ts");
-    } catch {
-      return path.join(this.#app.workspace.workspaceRoot, "pkgs/akanjs/server/console.ts");
-    }
+  #resolveServerFile(file: string): string {
+    const { workspaceRoot } = this.#app.workspace;
+    return akanjsFileOf(workspaceRoot, "akanjs/server", file) ?? path.join(workspaceRoot, "pkgs/akanjs/server", file);
   }
 
   async #buildSsr() {

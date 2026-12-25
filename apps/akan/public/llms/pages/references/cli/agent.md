@@ -188,8 +188,6 @@ Write the agent guide, its path rules, skills and pointers into the workspace. R
 
 - version stamp: The block records the release that wrote it, and `akan doctor` compares it with yours.
 
-- flag position: Put flags last: `--force claude` reads `claude` as the flag's value, so `all` runs unforced.
-
 ## Code Examples
 
 ### agent

@@ -41,7 +41,7 @@ Notation
 
 - --name <value>: An option. Words are joined with dashes: `--max-diagnostics 0`.
 
-- --fix false: A boolean option takes `true` or `false`. The flag alone means `true`.
+- --fix false: A boolean option takes `true` or `false`. The flag alone is `true`: `--fix myapp` fixes `myapp`.
 
 - --no-write: A boolean option that defaults to `true` also takes `--no-<name>` to turn it off.
 

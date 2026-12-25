@@ -655,6 +655,13 @@ akan plan-slice myapp --format json`,
         notes: [
           aliasNote("s"),
           {
+            name: l.trans({ en: "port in use", ko: "이미 쓰는 포트" }),
+            desc: l.trans({
+              en: "Starts nothing and names the holder: exit code 4 when this app already runs there, 2 for anything else.",
+              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 이미 떠 있으면 4, 그 밖에는 2입니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "plain output", ko: "자동 전환" }),
             desc: l.trans({
               en: "A pipe, a redirect or a terminal with no size switches to `--plain` on its own.",

@@ -1,5 +1,6 @@
 import { script, type Workspace } from "@akanjs/devkit/command";
 import { PipelineDryRun, type PipelinePlanResult } from "@akanjs/devkit/pipeline";
+import { logToStderr } from "@akanjs/devkit/util/logToStderr";
 import { Logger, toError } from "akanjs/common";
 import { type PipelineFlags, PipelineRunner } from "./pipeline.runner";
 
@@ -13,7 +14,7 @@ export class PipelineScript extends script("pipeline", [PipelineRunner]) {
     { flags, out, format }: { flags: PipelineFlags; out: string | null; format: "text" | "json" },
   ) {
     const json = format === "json" || (action === "plan" && !out);
-    const restoreLogs = json ? PipelineScript.#logToStderr() : null;
+    const restoreLogs = json ? logToStderr() : null;
     try {
       await this.#run(workspace, action, { flags, out, json });
     } finally {
@@ -42,16 +43,6 @@ export class PipelineScript extends script("pipeline", [PipelineRunner]) {
         action === "dry-run" ? PipelineDryRun.render(result) : PipelineScript.#summary(action, result, out),
       );
     if (!result.ok) process.exitCode = 1;
-  }
-
-  static #logToStderr() {
-    const consoleOutput = Logger.consoleOutput;
-    Logger.consoleOutput = false;
-    const removeSink = Logger.addSink((entry) => void process.stderr.write(entry.message), { minLevel: Logger.level });
-    return () => {
-      removeSink();
-      Logger.consoleOutput = consoleOutput;
-    };
   }
 
   static #summary(action: PipelineAction, result: PipelinePlanResult, out: string | null) {

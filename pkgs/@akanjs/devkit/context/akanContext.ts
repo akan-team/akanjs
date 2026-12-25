@@ -131,7 +131,6 @@ export type JsonRpcRequest = {
   params?: Record<string, unknown>;
 };
 
-export type McpFraming = "content-length" | "newline";
 export type AkanMcpMode = "readonly" | "plan" | "apply";
 
 // Cursor and Claude Code read a JSON `mcpServers` map; Codex reads a TOML `[mcp_servers.<name>]` table.

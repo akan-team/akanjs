@@ -281,10 +281,12 @@ export class CloudScript extends script("cloud", [CloudRunner, UpdateScript, Pac
     });
   }
 
-  async update(workspace: Workspace, tag: string = "latest", { registryUrl }: { registryUrl?: string } = {}) {
+  async update(workspace: Workspace, tag: string | null = null, { registryUrl }: { registryUrl?: string } = {}) {
     const spinner = workspace.spinning("Updating Akan.js packages and CLI...");
-    await this.cloudRunner.update(workspace, tag, { registryUrl });
-    spinner.succeed("Akan.js packages and CLI updated, global version is below");
+    const { from, to } = await this.cloudRunner.update(workspace, tag, { registryUrl });
+    spinner.succeed(
+      `akanjs ${from ? `${from} → ` : ""}${to}, in this workspace and the global CLI, whose version is below. Run \`akan agent install\` next: it brings the agent guide to this release.`,
+    );
     Logger.raw("> Akan version: ");
     await workspace.spawn("akan", ["--version"], { stdio: "inherit" });
   }

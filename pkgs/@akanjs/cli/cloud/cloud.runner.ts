@@ -9,7 +9,8 @@ import {
   PipelineSecrets,
   type RemoteEnvServerConfig,
 } from "@akanjs/devkit/cloud";
-import { type App, assertPromptable, runner, type Workspace } from "@akanjs/devkit/command";
+import { type App, assertPromptable, CliError, runner, type Workspace } from "@akanjs/devkit/command";
+import { WorkspaceVersionCheck } from "@akanjs/devkit/command/workspaceVersionCheck";
 import { AppExecutor } from "@akanjs/devkit/executors";
 import {
   type DesktopArch,
@@ -22,10 +23,11 @@ import {
 } from "@akanjs/devkit/mobile";
 import { SubspaceConfig } from "@akanjs/devkit/subspace/subspaceConfig";
 import { DevEnv } from "@akanjs/devkit/workspace/devEnv";
+import type { PackageJson } from "@akanjs/devkit/workspace/types";
 import { TypesBunFloor } from "@akanjs/devkit/workspace/typesBunFloor";
 import { confirm, input, select } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
-import { tarCommand } from "akanjs/server/lifecycle/hostPlatform";
+import { shellWord, tarCommand } from "akanjs/server/lifecycle/hostPlatform";
 import chalk from "chalk";
 import {
   akanReleasePackagesOf,
@@ -35,6 +37,7 @@ import {
   npmRegistryArgs,
   npmRegistryEnv,
 } from "../npmRegistry";
+import { releaseTagOf } from "./cloudOptions";
 import { EnvArchive } from "./envArchive";
 import { RemoteLogin } from "./remoteLogin";
 
@@ -189,26 +192,64 @@ export class CloudRunner extends runner("cloud") {
       Logger.rawLog(chalk.dim("You were not logged in to begin with\n"));
     }
   }
-  async update(workspace: Workspace, tag: string = "latest", { registryUrl }: RegistryOptions = {}) {
+  /** `null` for `namedTag` is the `latest` release, unless that is older than what the workspace is on. */
+  async update(workspace: Workspace, namedTag: string | null = null, { registryUrl }: RegistryOptions = {}) {
     const registry = registryUrl ? getNpmRegistryUrl(registryUrl) : undefined;
+    const tag = namedTag ?? "latest";
     const hasPackageJson = await workspace.exists("package.json");
-    const version = hasPackageJson ? await getLatestPackageVersion("akanjs", tag, registry) : tag;
-    const peers = hasPackageJson
-      ? await getServedReleasePeers(version, registry, akanReleasePackagesOf(await workspace.getPackageJson()))
-      : null;
-    await Promise.all([
-      workspace.spawn("bun", ["add", "-g", `@akanjs/cli@${version}`, ...npmRegistryArgs(registry)], {
-        env: npmRegistryEnv(registry),
-      }),
-      peers && this.#updateAkanPkgs(workspace, version, peers, registry),
-    ]);
+    const to = hasPackageJson ? await getLatestPackageVersion("akanjs", tag, registry) : tag;
+    const globalInstall = ["add", "-g", `@akanjs/cli@${to}`, ...npmRegistryArgs(registry)];
+    const env = npmRegistryEnv(registry);
+    if (!hasPackageJson) {
+      await workspace.spawn("bun", globalInstall, { env });
+      return { from: null, to };
+    }
+    const packageJson = await workspace.getPackageJson();
+    const from = CloudRunner.#akanVersionOf(workspace, packageJson);
+    if (!namedTag && from && Bun.semver.order(to, from) < 0) throw CloudRunner.#olderRelease({ from, to, tag });
+    const peers = await getServedReleasePeers(to, registry, akanReleasePackagesOf(packageJson));
+    const finish = `\`${["bun", ...globalInstall].map((word) => shellWord(word)).join(" ")}\``;
+    await this.#pinAkanPkgs(workspace, to, peers);
+    //? One after the other: a global CLI that moved beside a workspace that did not refuses to write to it.
+    try {
+      await workspace.spawn("bun", ["install", ...npmRegistryArgs(registry)], { env });
+    } catch (cause) {
+      const install = `\`${["bun", "install", ...npmRegistryArgs(registry)].join(" ")}\``;
+      throw new CliError(
+        "failed",
+        `package.json now names akanjs ${to}, but \`bun install\` failed, and the global akan was not touched. To finish: run ${install}, then ${finish}.`,
+        { cause },
+      );
+    }
+    try {
+      await workspace.spawn("bun", globalInstall, { env });
+    } catch (cause) {
+      throw new CliError(
+        "failed",
+        `This workspace is on akanjs ${to} now, but the global akan could not be moved to it. To finish: run ${finish}.`,
+        { cause },
+      );
+    }
+    return { from, to };
   }
-  async #updateAkanPkgs(
-    workspace: Workspace,
-    akanVersion: string,
-    peers: Record<string, string>,
-    registryUrl?: string,
-  ) {
+  static #akanVersionOf(workspace: Workspace, { dependencies, devDependencies }: PackageJson) {
+    const pinned = dependencies?.akanjs ?? devDependencies?.akanjs ?? "";
+    return /^\d+\.\d+\.\d+(-|$)/.test(pinned)
+      ? pinned
+      : WorkspaceVersionCheck.installedAkanVersion(workspace.workspaceRoot);
+  }
+  static #olderRelease({ from, to, tag }: { from: string; to: string; tag: string }) {
+    const own = releaseTagOf(from);
+    const goBack = `\`akan update --tag ${tag}\` to go back to ${to}.`;
+    return new CliError(
+      "refused",
+      [
+        `This workspace is on akanjs ${from}, and the \`${tag}\` release, ${to}, is older, so nothing was changed.`,
+        own ? `Run \`akan update --tag ${own}\` for the newest \`${own}\` release, or ${goBack}` : `Run ${goBack}`,
+      ].join("\n"),
+    );
+  }
+  async #pinAkanPkgs(workspace: Workspace, akanVersion: string, peers: Record<string, string>) {
     const rootPackageJson = await workspace.getPackageJson();
     if (!rootPackageJson.dependencies) throw new Error("No dependencies found in package.json");
     const pins = Object.fromEntries(akanReleasePackagesOf(rootPackageJson).map((name) => [name, akanVersion]));
@@ -222,9 +263,6 @@ export class CloudRunner extends runner("cloud") {
     }
     TypesBunFloor.raise(rootPackageJson);
     await workspace.setPackageJson(rootPackageJson);
-    await workspace.spawn("bun", ["install", ...npmRegistryArgs(registryUrl)], {
-      env: npmRegistryEnv(registryUrl),
-    });
   }
 
   async downloadEnv(cloudApi: CloudApi, workspace: Workspace, workspaceId: string) {
