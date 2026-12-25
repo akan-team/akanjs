@@ -166,8 +166,13 @@ describe("OAuthClientIdMetadata", () => {
     const asking = { ...document, grant_types: ["refresh_token", "client_credentials", "urn:custom", "refresh_token"] };
     const result = await OAuthClientIdMetadata.fetch(clientId, { fetchImpl: fetching(asking), resolve });
     expect(result?.client.grantTypes).toEqual(["refresh_token"]);
+    const single = { ...document, grant_types: ["authorization_code"] };
+    expect(OAuthClientIdMetadata.validate(clientId, single)?.grantTypes).toEqual(["authorization_code"]);
     const silent = { ...document, grant_types: undefined };
-    expect(OAuthClientIdMetadata.validate(clientId, silent)?.grantTypes).toEqual(["authorization_code"]);
+    expect(OAuthClientIdMetadata.validate(clientId, silent)?.grantTypes).toEqual([
+      "authorization_code",
+      "refresh_token",
+    ]);
     expect(OAuthClientIdMetadata.validate(clientId, document)?.grantTypes).toEqual([
       "authorization_code",
       "refresh_token",

@@ -121,7 +121,8 @@ export class OAuthClientIdMetadata {
     if (!Array.isArray(redirectUris) || !redirectUris.length) return null;
     if (!redirectUris.every((uri) => typeof uri === "string" && OAuthRedirect.isRegistrable(uri, policy))) return null;
     if ((doc.token_endpoint_auth_method ?? "none") !== "none") return null;
-    //? A document names its own grants, so it is granted only those the token endpoint serves.
+    //? A document names its own grants, so it is granted only those the token endpoint serves; one that names none gets
+    //? them all, as a client that registers does.
     const named = Array.isArray(doc.grant_types) ? (doc.grant_types as unknown[]) : [];
     const grantTypes = named.length
       ? [
@@ -129,7 +130,7 @@ export class OAuthClientIdMetadata {
             named.filter((g): g is string => typeof g === "string" && OAuthRegistration.grantTypes.includes(g)),
           ),
         ]
-      : ["authorization_code"];
+      : [...OAuthRegistration.grantTypes];
     return {
       clientId,
       clientName: doc.client_name.trim(),

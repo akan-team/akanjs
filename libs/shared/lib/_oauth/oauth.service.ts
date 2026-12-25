@@ -560,24 +560,20 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     identity: OauthIdentity,
     userAgent?: string,
   ): Promise<Response> {
-    const refresh = this.securityService.createRefreshToken();
-    const session =
-      subject.type === "user"
-        ? await this.userService.userModel.createRefreshSession(
-            subject.id,
-            refresh.refreshTokenHash,
-            refresh.refreshTokenExpiresAt,
-            userAgent,
-            client.clientId,
-          )
-        : await this.adminService.adminModel.createRefreshSession(
-            subject.id,
-            refresh.refreshTokenHash,
-            refresh.refreshTokenExpiresAt,
-            userAgent,
-            client.clientId,
-          );
-    return await this.mint(client, subject, identity, session.id, refresh.refreshToken);
+    const { refreshToken, refreshTokenHash, refreshTokenExpiresAt } = this.securityService.createRefreshToken();
+    //? A client whose `grant_types` leave `refresh_token` out uses none. Its session is still kept, for the list of
+    //? connected apps and for revoking it, as long as its access token lives.
+    const refreshes = client.grantTypes.includes("refresh_token");
+    const expiresAt = refreshes ? refreshTokenExpiresAt : this.accessExpiry().toDate();
+    const model = subject.type === "user" ? this.userService.userModel : this.adminService.adminModel;
+    const session = await model.createRefreshSession(
+      subject.id,
+      refreshTokenHash,
+      expiresAt,
+      userAgent,
+      client.clientId,
+    );
+    return await this.mint(client, subject, identity, session.id, refreshes ? refreshToken : undefined);
   }
 
   /** The identity plus the OAuth claims: `AccountMiddleware` reads `self`/`me` as before, `McpAuth` reads `aud`. */
@@ -586,12 +582,12 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     subject: OauthSubject,
     identity: OauthIdentity,
     sid: string,
-    refreshToken: string,
+    refreshToken?: string,
   ) {
     const { issuer, resource } = this.oauthOption;
     const { jwt } = await this.securityService.signAccessToken(
       { ...identity, iss: issuer, aud: resource, client_id: client.clientId, sub: `${subject.type}:${subject.id}` },
-      { sid, jti: crypto.randomUUID(), expiresAt: dayjs().add(this.oauthOption.accessTokenSeconds, "second") },
+      { sid, jti: crypto.randomUUID(), expiresAt: this.accessExpiry() },
     );
     return OAuthToken.success({ accessToken: jwt, expiresIn: this.oauthOption.accessTokenSeconds, refreshToken });
   }
@@ -611,6 +607,10 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
     } catch (error) {
       this.logger.warn(`OAuth client ${clientId} keeps its former expiry: ${OauthService.reason(error)}`);
     }
+  }
+
+  private accessExpiry() {
+    return dayjs().add(this.oauthOption.accessTokenSeconds, "second");
   }
 
   private requestExpiry(request: cnst.OauthRequest) {
@@ -634,6 +634,7 @@ export class OauthService extends serve("oauth" as const, ({ use, service, plug,
   private static constant(client: OAuthClientRecord): cnst.OauthClient {
     return new cnst.OauthClient({
       ...client,
+      grantsKnown: true,
       clientName: client.clientName ?? "",
       clientSecretHash: client.clientSecretHash ?? "",
     });

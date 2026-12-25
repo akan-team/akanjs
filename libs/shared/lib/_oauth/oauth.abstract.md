@@ -34,6 +34,9 @@ metadata, authorization with PKCE and a consent page, client registration, token
   an error status other than 404 and 410), a grant that exists goes on with the copy last read, for as long as a refresh
   token lives; without one the answer is 503. A new sign-in never rests on the copy. The next document read replaces it,
   and an answer that is no acceptable document removes it. A failed read is remembered for thirty seconds.
+- A client whose `grant_types` leave `refresh_token` out gets no refresh token. One that names no `grant_types`, when it
+  registers or in its document, is registered for both grants, as clients in use refresh without naming it. An entry an
+  earlier version kept does not tell the two apart (`grantsKnown`) and gets one.
 - `/oauth/token` and `/oauth/revoke` count no address for a token its client holds: a hosted client refreshes for all its
   people from one. A token nobody holds, or another client's, counts on the address (120 a minute), and a held one on
   itself (10 a minute), which ends trying client secrets with it. Past either the answer is 429 `too_many_requests`.

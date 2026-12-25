@@ -22,7 +22,12 @@ describe("OAuthRegistration parse", () => {
     });
     const minimal = OAuthRegistration.parse({ redirect_uris: ["https://claude.ai/api/mcp/auth_callback"] });
     if (!minimal.ok) throw new Error("expected a client");
-    expect(minimal.client.grantTypes).toEqual(["authorization_code"]);
+    expect(minimal.client.grantTypes).toEqual(["authorization_code", "refresh_token"]);
+    const single = OAuthRegistration.parse({
+      redirect_uris: ["https://a.example/cb"],
+      grant_types: ["authorization_code"],
+    });
+    expect(single.ok && single.client.grantTypes).toEqual(["authorization_code"]);
     expect(minimal.client.tokenEndpointAuthMethod).toBe("none");
     expect(minimal.client.clientName).toBeUndefined();
   });

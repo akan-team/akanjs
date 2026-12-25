@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, setSystemTime, spyOn } from "bun:test";
 import * as adminSpec from "@libs/shared/lib/admin/admin.signal.spec";
 import * as userSpec from "@libs/shared/lib/user/user.signal.spec";
-import { RevokedSessions } from "@libs/shared/srvkit";
+import { RevokedSessions, type SerAccount } from "@libs/shared/srvkit";
 import { createOpaqueToken } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
 import { OAuthClientIdMetadata, OAuthPkce } from "akanjs/server";
@@ -620,11 +620,74 @@ describe("Oauth Signal", () => {
       expect((await refreshing(live.refresh_token)).status).toBe(503);
     });
 
+    it("gets a refresh token unless its document names grants that leave it out", async () => {
+      for (const [grant_types, isGiven] of [
+        [undefined, true],
+        [["authorization_code"], false],
+      ] as const) {
+        later(6, "minute");
+        host.answer = served({ ...described, grant_types });
+        expect(typeof (await grant(documentUrl)).refresh_token).toBe(isGiven ? "string" : "undefined");
+      }
+    });
+
     it("is named in the account's list of apps after its document's own lifetime", async () => {
       later(6, "minute");
       const listed = (await connections(owner.accessToken.jwt)).filter((app) => app.clientId === documentUrl);
       expect(listed.map((app) => app.clientName)).toContain("Hosted");
     });
+  });
+
+  it("hands a refresh token to a client that names no grants, and to one an earlier version kept as naming only the code", async () => {
+    const registered = await json<{ client_id: string; grant_types: string[] }>(
+      await register({ redirect_uris: [redirectUri] }),
+    );
+    expect(registered.grant_types).toEqual(["authorization_code", "refresh_token"]);
+    const refreshed = async () => {
+      const { refresh_token } = await grant(registered.client_id);
+      return (await token({ grant_type: "refresh_token", refresh_token, client_id: registered.client_id })).status;
+    };
+    expect(await refreshed()).toBe(200);
+
+    const { clients } = await liveOauthService();
+    const kept = await clients.get(registered.client_id);
+    if (!kept) throw new Error("the registration is missing");
+    await clients.set(
+      registered.client_id,
+      Object.assign(kept, { grantTypes: ["authorization_code"], grantsKnown: false }),
+    );
+    expect(await refreshed()).toBe(200);
+  });
+
+  it("hands no refresh token to a client whose grants leave it out, whose connection ends with its token", async () => {
+    const plain = await json<{ client_id: string; grant_types: string[] }>(
+      await register({ redirect_uris: [redirectUri], client_name: "Plain", grant_types: ["authorization_code"] }),
+    );
+    expect(plain.grant_types).toEqual(["authorization_code"]);
+    const granted = await grant(plain.client_id);
+    expect(granted.refresh_token).toBeUndefined();
+    const { sid } = decode(granted.access_token);
+    const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    expect((await mcp(list, granted.access_token)).status).toBe(200);
+    const sessionIds = async () => (await connections(owner.accessToken.jwt)).map(({ sessionId }) => sessionId);
+    expect(await sessionIds()).toContain(sid);
+    setSystemTime(
+      dayjs()
+        .add(granted.expires_in - 60, "second")
+        .toDate(),
+    );
+    try {
+      expect(await sessionIds()).toContain(sid);
+      setSystemTime(dayjs().add(2, "minute").toDate());
+      const signedIn = { self: { id: owner.user.id } } as unknown as SerAccount;
+      const later = await (await liveOauthService()).listConnections(signedIn);
+      expect(later.map(({ sessionId }) => sessionId)).not.toContain(sid);
+    } finally {
+      setSystemTime();
+    }
+    const second = await grant(plain.client_id);
+    expect((await revoke({ token: second.access_token, client_id: plain.client_id })).status).toBe(200);
+    expect((await mcp(list, second.access_token)).status).toBe(401);
   });
 
   it("answers its refresh token at refreshJwt as an unknown one, and the client keeps refreshing with it", async () => {
