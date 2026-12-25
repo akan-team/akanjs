@@ -46,6 +46,12 @@ interface SoloServer {
   start: (options: { listen: boolean }) => Promise<unknown>;
 }
 
+interface SoloModule {
+  server?: SoloServer;
+  app?: SoloServer;
+  migrations?: { beforeServing?: (server: SoloServer) => Promise<void> };
+}
+
 //? A build has the commands in a file beside main.js, which a copy of single files may leave out.
 const runOps = async (argv: string[], host: OpsHost) => {
   const ops = await import("./ops/opsCommand").catch((error: { code?: string; specifier?: string }) => {
@@ -176,9 +182,10 @@ export class AkanApp {
     // Anything that read the env before the assignment above cached the prefix it just changed.
     resetEnvCache();
     this.logger.info(`Starting ${role} replica in this process (solo); set AKAN_SOLO=false for the gateway`);
-    const mod = (await import(this.#config.serverPath)) as { server?: SoloServer; app?: SoloServer };
+    const mod = (await import(this.#config.serverPath)) as SoloModule;
     const server = mod.server ?? mod.app;
     if (!server?.start) throw new AkanError("invalidArtifact", "server.ts must export server or app with start()");
+    await mod.migrations?.beforeServing?.(server);
     await server.start({ listen: true });
   }
 

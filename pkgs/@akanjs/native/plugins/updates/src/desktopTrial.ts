@@ -48,6 +48,7 @@ async function recordInstalledVersion(appId: string, app: string | null, version
  */
 export const rollBack = async (
   u: Updater,
+  server: DesktopServerStatus | null,
   state: State,
   quit: (code: number) => void,
   why: string,
@@ -75,9 +76,11 @@ export const rollBack = async (
     mkdirSync(dirname(to), { recursive: true });
     state.pending = { ...entryOf(trial), staged: to };
   }
-  state.rollback = { build: trial.build, previous: trial.previous, to, attempts: 1 };
+  state.rollback = { build: trial.build, previous: trial.previous, to, attempts: 1, session: trial.session };
   writeState(u, state);
   try {
+    //? Before the older app is in place: cut short anywhere, this release starts again and goes on from here.
+    await takeDataBack(server, trial.session);
     // macOS, Linux: the running app can be renamed; its open files stay valid.
     await moveThenRelaunch(
       u,
@@ -89,9 +92,18 @@ export const rollBack = async (
     );
   } catch (error) {
     console.error(`[akan-native] updates: ${trial.bundle} could not be rolled back; the next start tries again`, error);
-    return;
+    if (server?.state !== "stopped") return;
+    //? The app is left without the server that ended for it: started again, it tries the rollback once more.
+    await moveThenRelaunch(u, [], app).catch((cause: unknown) =>
+      console.error("[akan-native] updates: cannot relaunch the app", cause),
+    );
   }
   quit(0);
+};
+
+const takeDataBack = async (server: DesktopServerStatus | null, session: string | undefined) => {
+  if (await server?.takeBack(session))
+    console.warn("[akan-native] updates: the database is back as it was before this release migrated it");
 };
 
 /** null once the carried server answered ready and stayed up SERVER_SETTLE; else why it did not in time. */
@@ -131,7 +143,7 @@ export const watchTrial = (u: Updater, ctx: DesktopContext, c: UpdatesConfig) =>
     if (!u.onTrial) return;
     u.onTrial = false;
     clearTimeout(u.timer);
-    void rollBack(u, readState(u), (code) => ctx.quit(code), why, reason);
+    void rollBack(u, ctx.server, readState(u), (code) => ctx.quit(code), why, reason);
   };
   const server = ctx.server;
   u.serverAnswered = server ? serverVerdict(u, server) : Promise.resolve(null);
@@ -257,6 +269,7 @@ export const setup = async (u: Updater, ctx: DesktopContext) => {
       try {
         rmSync(rollback.to, { recursive: true, force: true });
         mkdirSync(dirname(rollback.to), { recursive: true });
+        await takeDataBack(ctx.server, rollback.session);
         await moveThenRelaunch(
           u,
           [
@@ -328,13 +341,16 @@ export const setup = async (u: Updater, ctx: DesktopContext) => {
     return;
   }
   if (trialVerdict(trial.attempts, false) === "failed")
-    return rollBack(u, state, (code) => ctx.launch.exit(code), "never confirmed itself", "relaunch");
+    return rollBack(u, ctx.server, state, (code) => ctx.launch.exit(code), "never confirmed itself", "relaunch");
   if (++trial.attempts > 1)
     console.warn(
       `[akan-native] updates: ${trial.bundle} was closed before it confirmed itself; on trial again (start ${trial.attempts} of ${MAX_TRIAL_STARTS})`,
     );
   trial.pid = process.pid;
   trial.boot = boot;
+  //? One trial, however many starts: its server keeps the copy of the first, from before the release wrote anything.
+  ctx.server?.resume(trial.session);
+  trial.session = ctx.server?.session;
   writeState(u, state);
   u.reports.record("applied", trial);
   watchTrial(u, ctx, u.config);

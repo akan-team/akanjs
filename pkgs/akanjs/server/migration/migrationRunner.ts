@@ -175,6 +175,36 @@ export class MigrationRunner {
     );
   }
 
+  /** What is left to apply, oldest first, from migration `from` on. One without `.apply()` only reports, so it never is. */
+  async pending(from: string | null = null): Promise<string[]> {
+    const pending: string[] = [];
+    for (const entry of await this.#unapplied())
+      if ((from === null || entry.id >= from) && (await MigrationRunner.#definition(entry)).applyStage)
+        pending.push(entry.id);
+    return pending;
+  }
+
+  /** Records migrations as applied without running them, all or those before `before`: no row has the older shape. */
+  async baseline({ actor = null, before = null }: { actor?: string | null; before?: string | null } = {}) {
+    const unapplied = (await this.#unapplied()).filter(({ id }) => before === null || id < before);
+    if (!unapplied.length) return;
+    await this.#database.transaction(async () => {
+      for (const entry of unapplied) {
+        const run = await this.#begin("apply", entry, { params: {}, actor });
+        await this.#ledger.complete(run.id, { summary: { changes: 0, baseline: true } });
+      }
+    });
+  }
+
+  async #unapplied() {
+    const runs = await this.#ledger.runsOf();
+    const unapplied: MigrationEntry[] = [];
+    for (const entry of this.#entries)
+      if (!(await this.#ledger.state(runs.filter((run) => run.migrationId === entry.id))).applied)
+        unapplied.push(entry);
+    return unapplied;
+  }
+
   /** What an older build cannot tell from its own files, newest first; `rollback` undoes one without its script. */
   async uncarried(): Promise<UncarriedMigration[]> {
     const carried = new Set(this.#entries.map(({ id }) => id));
@@ -268,7 +298,16 @@ export class MigrationRunner {
   async apply(
     id: string,
     raw: Record<string, string> = {},
-    { expect = null, actor = null }: { expect?: string | null; actor?: string | null } = {},
+    {
+      expect = null,
+      actor = null,
+      strict = false,
+    }: {
+      expect?: string | null;
+      actor?: string | null;
+      /** Nobody reads the result: a verify that finds problems fails the run, which takes its transaction back. */
+      strict?: boolean;
+    } = {},
   ): Promise<MigrationApplyResult> {
     const { entry, definition } = await this.#load(id);
     const applyStage = definition.applyStage;
@@ -318,6 +357,7 @@ export class MigrationRunner {
           if (expect && expect !== planned.hash)
             throw new MigrationError("planChanged", `${id}'s plan changed since it was approved; plan it again`);
           await applyStage(this.#context(id, params, scope), plan);
+          if (strict) MigrationRunner.#assertVerified(id, await this.#verify(definition, id, params, pulse));
           planned.changes = await MigrationChangeLog.count(this.#database.getConnection(), run.id);
           await pulse.beat({ strict: true, force: true });
           //* Recorded done in the writing transaction, so committed writes are never taken for a run to repeat.
@@ -337,7 +377,7 @@ export class MigrationRunner {
         }
         this.#committedThenFailed(id, error);
       }
-      const problems = await this.#verify(definition, id, params, pulse);
+      const problems = strict ? [] : await this.#verify(definition, id, params, pulse);
       await this.#ledger.finish(run.id, {
         status: "done",
         planHash: planned.hash,
@@ -516,6 +556,12 @@ export class MigrationRunner {
       );
       return [`verify threw: ${MigrationError.messageOf(error)}`];
     }
+  }
+
+  static #assertVerified(id: string, problems: string[]) {
+    if (!problems.length) return;
+    const found = problems.slice(0, 3).join("; ");
+    throw new MigrationError("verifyFailed", `${id}: ${MigrationError.remaining(problems.length)}: ${found}`);
   }
 
   #context(id: string, params: Record<string, unknown>, scope: MigrationScope) {

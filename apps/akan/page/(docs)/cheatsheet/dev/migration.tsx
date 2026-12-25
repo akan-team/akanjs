@@ -969,6 +969,119 @@ export default migration("Move each order's topping into its toppings list")
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="desktop" title={l.trans({ en: "In A Desktop App", ko: "데스크톱 앱에서" })}>
+          <Docs.Title>{l.trans({ en: "In A Desktop App", ko: "데스크톱 앱에서" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A desktop app that carries its server keeps a database on each user&apos;s computer, where no
+                    command of yours runs. No migration runs there either, until the app asks for it:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    서버를 싣는 데스크톱 앱은 사용자의 컴퓨터마다 데이터베이스를 두고, 거기서는 여러분이 명령을 실행할
+                    수 없습니다. 앱에서 켜기 전에는 마이그레이션도 돌지 않습니다:
+                  </span>
+                ),
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/akan.config.ts"
+            code={`import type { AppConfig } from "akanjs";
+
+const config: AppConfig = {
+  native: { desktop: { server: { migrate: true } } },
+};
+
+export default config;`}
+          />
+          <Docs.Description>
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>What is left is applied before the server answers,</strong> oldest first, with each param
+                      at its default. A new installation starts with all of them applied.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>남은 것을 서버가 응답하기 전에 적용합니다.</strong> 오래된 것부터, 파라미터는 기본값으로
+                      실행합니다. 새로 설치한 앱은 모두 적용된 상태로 시작합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An update that is rolled back takes the data back too.</strong> The database is copied
+                      before the first migration, so the disk needs room for it twice. Rows saved during the trial stay
+                      beside it in <code>.pre-rollback</code>, until the next rollback replaces it. Publishing an
+                      earlier release again moves no data back.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>업데이트가 되돌아가면 데이터도 함께 되돌아갑니다.</strong> 첫 마이그레이션 전에
+                      데이터베이스를 복사하므로 디스크에 그만큼 자리가 더 필요합니다. 시험 실행 동안 저장한 행은 옆의{" "}
+                      <code>.pre-rollback</code> 파일에 남고, 다음 롤백이 이 파일을 바꿉니다. 이전 릴리스를 다시
+                      게시하는 것은 데이터를 되돌리지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A failure, or a problem its verify finds, stops the start.</strong> The run&apos;s
+                      transaction is undone and an update is rolled back. So is one whose server is not up within two
+                      minutes.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>실패하거나 verify가 문제를 찾으면 서버가 뜨지 않습니다.</strong> 그 실행의 트랜잭션은
+                      취소되고 업데이트는 되돌아갑니다. 2분 안에 서버가 뜨지 않아도 되돌아갑니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        For an app users already have, name the first one to run: <code>{'{ from: "<id>" }'}</code>.
+                      </strong>{" "}
+                      The ones before it are recorded as applied and never run: they would rewrite rows that never had
+                      the older shape.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        이미 배포한 앱이면 처음 돌릴 것을 <code>{'{ from: "<id>" }'}</code>로 정합니다.
+                      </strong>{" "}
+                      그보다 앞선 것은 적용된 것으로 기록하고 실행하지 않습니다. 이전 모양이었던 적이 없는 행까지 고쳐
+                      쓰기 때문입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="rules" title={l.trans({ en: "Writing Rules", ko: "작성 규칙" })}>
           <Docs.Title>{l.trans({ en: "Writing Rules", ko: "작성 규칙" })}</Docs.Title>
           <Docs.Description>
@@ -1059,16 +1172,17 @@ export default migration("Move each order's topping into its toppings list")
               {l.trans({
                 en: (
                   <span>
-                    <strong>Delete a migration once every environment has applied it.</strong> Each database keeps its
-                    record, and the change log can still roll it back without the file, but only with the default undo,
-                    so keep a file whose <code>.rollback(fn)</code> you may still need.
+                    <strong>Delete a migration once every environment has applied it,</strong> and every computer with
+                    the desktop app. Each database keeps its record, and the change log can still roll it back without
+                    the file, but only with the default undo, so keep a file whose <code>.rollback(fn)</code> you may
+                    still need.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>모든 환경에 적용된 마이그레이션은 지워도 됩니다.</strong> 데이터베이스마다 기록이 남고
-                    파일이 없어도 변경 기록으로 되돌릴 수 있지만 기본 되돌리기로만 되돌리므로,{" "}
-                    <code>.rollback(fn)</code>이 아직 필요할 수 있는 파일은 남겨 둡니다.
+                    <strong>모든 환경에 적용된 마이그레이션은 지워도 됩니다.</strong> 데스크톱 앱이 깔린 컴퓨터도
+                    환경입니다. 데이터베이스마다 기록이 남고 파일이 없어도 변경 기록으로 되돌릴 수 있지만 기본
+                    되돌리기로만 되돌리므로, <code>.rollback(fn)</code>이 아직 필요할 수 있는 파일은 남겨 둡니다.
                   </span>
                 ),
               })}
