@@ -172,5 +172,17 @@
   "stat.byDay.get": "a sample's own variable",
   "error.statusCode": "field of every error an endpoint answers",
   "error.data.status": "field of a refused outside call's error data",
-  "ProtobufCompressor": "adaptor for the compress role, which nothing in the framework uses by itself"
+  "ProtobufCompressor": "adaptor for the compress role, which nothing in the framework uses by itself",
+  "SetAccountIdByAdmin": "component of libs/shared, whose source the workspace holds",
+  "SetPasswordByAdmin": "component of libs/shared, whose source the workspace holds",
+  "SetPhoneByAdmin": "component of libs/shared, whose source the workspace holds",
+  "requestPhoneCodeForSetPassword": "store action of libs/shared, whose source the workspace holds",
+  "requestPhoneCodeForSignin": "store action of libs/shared, whose source the workspace holds",
+  "setPhoneInPrepareUser": "store action of libs/shared, whose source the workspace holds",
+  "startPhoneSign": "store action of libs/shared, whose source the workspace holds",
+  "st.do.recountSummary": "store action of libs/shared, whose source the workspace holds",
+  "recountSummary": "store action of libs/shared, whose source the workspace holds",
+  "images.dangerouslyAllowLocalIP": "field of akan.config.ts, which the image page shows as images: { dangerouslyAllowLocalIP }",
+  "akan test-platforms": "maintainer-only: runs the framework's own tests on other systems",
+  "contentHash": "field of akan.subspace.json, written and read by the CLI"
 }
