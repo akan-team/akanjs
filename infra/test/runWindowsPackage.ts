@@ -279,7 +279,7 @@ $made.Thumbprint`);
       "the user's Run key",
       () =>
         this.#desk.powershell(
-          `(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run').'${WindowsPackageRun.#app.id}'`,
+          `(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -ErrorAction SilentlyContinue).'${WindowsPackageRun.#app.id}'`,
         ),
       "",
     );
