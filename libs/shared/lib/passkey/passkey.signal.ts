@@ -25,7 +25,7 @@ export class PasskeySlice extends slice(
       cru: OwnPasskey,
       create: false,
       update: [OwnPasskey, Person],
-      remove: [OwnPasskeyOrAdmin, Person],
+      remove: [Admin, Person],
     },
     mcp: false,
   },
@@ -67,6 +67,19 @@ export class PasskeyEndpoint extends endpoint(srv.passkey, ({ mutation }) => ({
     .with(Account)
     .exec(async function (ticket, answer, self, account) {
       return await this.passkeyService.add(self.id, account, ticket, answer);
+    }),
+  removePasskeyOfSelf: mutation(cnst.PasskeyPrompt, {
+    guards: [OwnPasskey, Person],
+    mcp: false,
+    rateLimit: { calls: 20, by: "account" },
+  })
+    .param("passkeyId", ID)
+    .body("password", String, { nullable: true })
+    .with(Self)
+    .with(Account)
+    .with(Ip, { nullable: true })
+    .exec(async function (passkeyId, password, self, account, ip) {
+      return await this.passkeyService.removeOwn(self.id, account, passkeyId, password, ip);
     }),
   startPasskeySignin: mutation(cnst.PasskeyPrompt, {
     guards: [Public],

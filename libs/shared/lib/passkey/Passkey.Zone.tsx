@@ -1,5 +1,6 @@
 "use client";
 import { type cnst, msg, Passkey, st, usePage } from "@libs/shared/client";
+import { passkeyPromptMinutes } from "@libs/shared/common";
 import { buttonRecipe } from "@libs/util/ui";
 import { cn } from "akanjs/client";
 import type { ClientInit } from "akanjs/fetch";
@@ -26,8 +27,8 @@ export const Signin = ({ className, redirect, replace = false }: SigninProps) =>
   useEffect(() => {
     if (isSupported && !prompt) void st.do.startPasskeySignin();
   }, [isSupported, !prompt]);
-  //? The server drops an unused ticket after ten minutes, and the autofill offer rests on one for as long as the page does.
-  useInterval(() => (ticket && !isAsking ? st.do.startPasskeySignin() : undefined), 5 * 60_000);
+  //? The server drops an unused ticket after a while, and the autofill offer rests on one for as long as the page does.
+  useInterval(() => (ticket && !isAsking ? st.do.startPasskeySignin() : undefined), passkeyPromptMinutes * 60_000);
   useEffect(() => {
     if (!ticket || isAsking) return;
     void get(options, { autofill: true })
@@ -57,9 +58,9 @@ export const Signin = ({ className, redirect, replace = false }: SigninProps) =>
 interface ListProps {
   className?: string;
   init: ClientInit<"passkey", cnst.LightPasskey>;
-  canRename?: boolean;
+  isOwn?: boolean;
 }
-export const List = ({ className, init, canRename = false }: ListProps) => {
+export const List = ({ className, init, isOwn = false }: ListProps) => {
   const { l } = usePage();
   return (
     <Load.Units
@@ -69,8 +70,14 @@ export const List = ({ className, init, canRename = false }: ListProps) => {
       renderItem={(passkey) => (
         <div key={passkey.id} className="flex items-center gap-2 py-3">
           <Passkey.Unit.Row className="flex-1" passkey={passkey} />
-          {canRename ? <Passkey.Util.Rename passkeyId={passkey.id} /> : null}
-          <Passkey.Util.Remove passkeyId={passkey.id} name={passkey.name} />
+          {isOwn ? (
+            <>
+              <Passkey.Util.Rename passkeyId={passkey.id} />
+              <Passkey.Util.RemoveOwn passkeyId={passkey.id} name={passkey.name} />
+            </>
+          ) : (
+            <Passkey.Util.Remove passkeyId={passkey.id} name={passkey.name} />
+          )}
         </div>
       )}
     />
@@ -84,7 +91,7 @@ interface SelfProps {
 export const Self = ({ className, init }: SelfProps) => {
   return (
     <div className={cn("flex w-full flex-col gap-4", className)}>
-      <List init={init} canRename />
+      <List init={init} isOwn />
       <Passkey.Util.Add className="self-start" />
     </div>
   );

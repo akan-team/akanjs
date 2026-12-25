@@ -9,6 +9,7 @@ export interface PasskeyAttempt {
   act: "add" | "signin";
   challenge: string;
   userId: string | null;
+  sessionId: string | null;
 }
 
 export class PasskeyFilter extends from(cnst.Passkey, (filter) => ({

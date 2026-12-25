@@ -21,6 +21,12 @@ const useState = (initial: unknown) => {
   if (!(at in states)) states[at] = typeof initial === "function" ? (initial as () => unknown)() : initial;
   return [states[at], (next: unknown) => (states[at] = typeof next === "function" ? next(states[at]) : next)];
 };
+const useEffect = (effect: () => void) => {
+  const at = hookIdx++;
+  if (at in states) return;
+  states[at] = true;
+  effect();
+};
 
 const shownIn = (node: ReactNode): Shown[] => {
   if (Array.isArray(node)) return node.flatMap(shownIn);
@@ -30,6 +36,7 @@ const shownIn = (node: ReactNode): Shown[] => {
   return [{ type, props }, ...shownIn(props.children)];
 };
 
+const passkeysOfUser = mock(async (_userId: string) => ({ count: 0 }));
 let UserUtil: typeof import("./User.Util");
 let st: typeof import("../st").st;
 let fetch: typeof import("../useClient").fetch;
@@ -38,7 +45,7 @@ configureTestEnv();
 
 beforeAll(async () => {
   const [react, ui, ai] = await Promise.all([import("react"), import("akanjs/ui"), import("react-icons/ai")]);
-  mock.module("react", () => ({ ...react, useState }));
+  mock.module("react", () => ({ ...react, useState, useEffect }));
   mock.module("akanjs/ui", () => ({ ...ui, Input: TextInput }));
   mock.module("react-icons/ai", () => ({
     ...ai,
@@ -48,12 +55,14 @@ beforeAll(async () => {
   }));
   ({ st } = await import("../st"));
   ({ fetch } = await import("../useClient"));
+  Object.assign(fetch, { passkeyInsightInUser: passkeysOfUser });
   const l = Object.assign((key: string) => key, { _: (key: string) => key });
   const tool: unknown = new Proxy(() => undefined, { get: () => tool, apply: () => tool });
+  const use = { passkeyNumOfUser: () => st.get().passkeyNumOfUser };
   const toast = (type: "loading" | "success") => (content: string, option: { key: string }) =>
     void st.do.showMessage({ type, content, ...option });
   const msg = { loading: toast("loading"), success: toast("success") };
-  const client = { cnst: {}, fetch, msg, Err, usePage: () => ({ l, lang: "en" }), st: { do: st.do, tool } };
+  const client = { cnst: {}, fetch, msg, Err, usePage: () => ({ l, lang: "en" }), st: { do: st.do, tool, use } };
   mock.module("@libs/shared/client", () => client);
   mock.module("@libs/util/client", () => client);
   UserUtil = await import("./User.Util");
@@ -86,7 +95,8 @@ const screenOf = (node: ReactNode) => {
     if (input().disabled) throw new Error("the field is closed");
     (input().onChange as (value: string) => void)(value);
   };
-  return { input, button, press, type };
+  const says = (text: string) => shown().some(({ props }) => props.children === text);
+  return { input, button, press, type, says };
 };
 
 const refused = "user.error.accountIdAlreadyExists";
@@ -184,4 +194,34 @@ test("an account with no phone number yet opens an empty field, which cannot be 
   screen.press(icons.edit);
   expect(screen.input().value).toBe("");
   expect(screen.button(icons.save)?.disabled).toBe(true);
+});
+
+describe("the console before it moves an account", () => {
+  const note = "passkey.removedByMove";
+  const openEditor = async (node: ReactNode, count: number) => {
+    passkeysOfUser.mockImplementation(async () => ({ count }));
+    const screen = screenOf(node);
+    expect(screen.says(note)).toBe(false);
+    screen.press(icons.edit);
+    screen.input();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return screen;
+  };
+
+  test("says that the member's passkeys go, for the address and for the number", async () => {
+    for (const node of [
+      <UserUtil.SetAccountIdByAdmin key="address" accountId="old@example.com" />,
+      <UserUtil.SetPhoneByAdmin key="number" phone="010-0000-0000" />,
+    ]) {
+      states.length = 0;
+      expect((await openEditor(node, 2)).says(note)).toBe(true);
+      expect(passkeysOfUser).toHaveBeenLastCalledWith("u1");
+    }
+  });
+
+  test("says nothing of passkeys a member does not have, or that a first address leaves alone", async () => {
+    expect((await openEditor(<UserUtil.SetAccountIdByAdmin accountId="old@example.com" />, 0)).says(note)).toBe(false);
+    states.length = 0;
+    expect((await openEditor(<UserUtil.SetAccountIdByAdmin accountId={null} />, 2)).says(note)).toBe(false);
+  });
 });

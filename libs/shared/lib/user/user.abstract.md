@@ -61,7 +61,7 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
 - When an active user's accountId changes (an administrator's `setAccountIdByAdmin`), every verify that proves an email
   (`Verify.isEmailProof`) is dropped; phone, wallet, password and github stay. An SSO whose provider changed its id
   (`renameSsoAccountId`) keeps that provider's verify and drops the other email proofs. A new address becomes a verified
-  email only once it is proven itself.
+  email only once it is proven itself; the code for a new password proves it too.
 - Every way to sign in (password, phone, SSO, refresh) passes one gate. A restricted account is kept out until the restriction
   ends; one that ended is lifted at the sign-in and by a cron every ten minutes, where an account that could not be released
   is logged and the next one goes on. A dormant one may sign in and reset its password. A reset asked for a restricted one is

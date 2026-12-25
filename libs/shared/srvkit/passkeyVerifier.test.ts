@@ -30,6 +30,26 @@ describe("PasskeyVerifier", () => {
     expect(isLibraryLoaded()).toBe(true);
   });
 
+  test("takes a bare domain, and refuses to start with anything else", () => {
+    for (const rpId of ["example.com", "app.example.com", "localhost", "xn--9n2bp8q.xn--t60b56a", "intranet"]) {
+      PasskeyVerifier.configure({ rpId });
+      expect(PasskeyVerifier.isOn).toBe(true);
+    }
+    for (const rpId of [
+      "https://example.com",
+      "example.com:3000",
+      "example.com/",
+      "Example.com",
+      "*.example.com",
+      "example.com.",
+      " example.com",
+      "127.0.0.1",
+      "[::1]",
+      "예시.한국",
+    ])
+      expect(() => PasskeyVerifier.configure({ rpId })).toThrow("passkey.error.rpIdNotDomain");
+  });
+
   test("is off without a domain", () => {
     for (const options of [undefined, null, { rpId: "" }]) {
       PasskeyVerifier.configure(options);

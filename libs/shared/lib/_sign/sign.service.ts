@@ -133,7 +133,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
     await this.challenge.clearAccountSigninFailures(accountId);
-    await this.passkeyService.mailKeptAfterReset(userId);
+    this.passkeyService.mailKeptAfterNewPassword(userId, accountId);
     return await this.userModel.getUser(userId);
   }
   // Every miss looks the same to the caller, so a sign-in cannot tell which account ids exist.
@@ -152,6 +152,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const user = await this.getUserByPassword(accountId, prevPassword);
     await this.userModel.setPasswordInActiveUser(user.id, password);
     await this.userModel.revokeRefreshSessions(user.id);
+    this.passkeyService.mailKeptAfterNewPassword(user.id);
     return user;
   }
   private async getUserByPassword(accountId: string, password: string) {
@@ -190,6 +191,23 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
       throw new Err("user.error.invalidSignToken");
     await this.userModel.setPasswordInActiveUser(userId, password);
     await this.userModel.revokeRefreshSessions(userId);
+    this.passkeyService.mailKeptAfterNewPassword(userId);
+  }
+  async setPasswordByAdmin(userId: string, password: string) {
+    await this.userService.setPassword(userId, password);
+    this.passkeyService.mailKeptAfterNewPassword(userId);
+  }
+  async setAccountIdByAdmin(userId: string, accountId: string) {
+    const former = await this.userModel.getAccountId(userId, false);
+    const move = async () => await this.userService.setAccountId(userId, accountId);
+    if (!former || former.toLowerCase() === accountId.toLowerCase()) await move();
+    else await this.passkeyService.removeWithMove(userId, move);
+  }
+  async setPhoneByAdmin(userId: string, phone: string) {
+    const { phone: former } = (await this.userModel.User.pickById(userId, { phone: true })) as { phone?: string };
+    const move = async () => await this.userService.setPhone(userId, phone);
+    if (!former || spellPhone(former) === spellPhone(phone)) await move();
+    else await this.passkeyService.removeWithMove(userId, move);
   }
   //? An unknown account, a reset asked again within three minutes and a mail that failed all answer like a sent mail,
   //? so none tells the caller whether the account exists; the earlier mail's password still works.
@@ -290,6 +308,8 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const slot = userId ?? SignService.noAccountSlotOf(accountId);
     const isValid = await this.codes.isEmailCodeValid(slot, accountId, emailCode, "accountId", ip);
     if (!userId || !isValid) throw new Err("user.error.invalidEmailCode");
+    //? Proven as the sign-up code proves it, for an account an administrator moved here: mails about it go to proven addresses.
+    await this.userModel.verifyEmailInPrepareUser(userId, accountId);
     return await this.challenge.setSignToken(userId, "password");
   }
   async resetPasswordWithSignToken(accountId: string, password: string, signToken: string) {
@@ -300,7 +320,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     // 비밀번호가 바뀌면 남아 있던 세션은 전부 끊는다 — 탈취당한 쪽이 계속 들어와 있으면 재설정이 무의미하다.
     await this.userModel.revokeRefreshSessions(userId);
     await this.challenge.clearAccountSigninFailures(accountId);
-    await this.passkeyService.mailKeptAfterReset(userId);
+    this.passkeyService.mailKeptAfterNewPassword(userId, accountId);
   }
   private async sendEmailCode(userId: string, accountId: string, purpose: "accountId" | "address" = "accountId") {
     return await this.mailEmailCode(accountId, await this.registerEmailCode(userId, accountId, purpose));

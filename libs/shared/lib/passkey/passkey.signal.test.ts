@@ -23,6 +23,7 @@ configureSignalTest({
 const { SoftPasskey, addPasskey, getMember, signinMember, signinWith } = passkeySpec;
 const notAccepted = "passkey.error.notAccepted";
 const attemptEnded = "passkey.error.attemptEnded";
+const notOwnSession = "passkey.error.notOwnSession";
 
 describe("Passkey Signal", () => {
   let fetch: typeof sharedFetch;
@@ -32,6 +33,38 @@ describe("Passkey Signal", () => {
   const service = () => getLiveService<srv.PasskeyService>("passkey");
   const kindsOf = (passkeyId: string) =>
     signals.filter((signal) => "passkeyId" in signal && signal.passkeyId === passkeyId).map(({ kind }) => kind);
+  const spyMail = () => {
+    const mail = spyOn(service().emailApi, "sendMail").mockImplementation(async () => true);
+    const sent = () =>
+      mail.mock.calls.map(([{ to, subject = "", text = "" }]) => ({ to, subject, text: String(text) }));
+    return { mail, sent };
+  };
+  const visitAs = async (userId: string) => {
+    const { jwt } = await adminAgent.fetch.getAccessTokenByAdmin(userId);
+    return fetch.clone({ jwt }) as typeof sharedFetch;
+  };
+  const resetByCode = async (accountId: string) => {
+    await fetch.requestEmailCodeForResetPassword(accountId);
+    const signToken = await fetch.verifyEmailCodeForResetPassword(accountId, userSpec.testEmailCode);
+    await fetch.resetPasswordWithSignToken(accountId, passkeySpec.memberPassword, signToken);
+  };
+  const newPassword = "another good password";
+  const waysToNewPassword = {
+    "the code by mail": async ({ accountId }) => await resetByCode(accountId),
+    "the password by mail": async ({ accountId }) => {
+      const reset = spyOn(service().emailApi, "sendPasswordResetMail").mockImplementation(async () => true);
+      await fetch.resetPassword(accountId);
+      const password = await until(() => reset.mock.calls.at(-1)?.[1]);
+      reset.mockRestore();
+      await until(async () => await fetch.signinWithPassword(accountId, password).catch(() => null));
+    },
+    "the password before": async ({ fetch: own }) => await own.changePassword(newPassword, passkeySpec.memberPassword),
+    "the code by text": async ({ id, fetch: own }) => {
+      const signToken = await service().userService.userModel.signChallenge.setSignToken(id, "password");
+      await own.setPasswordWithSignToken(newPassword, signToken);
+    },
+    "an administrator": async ({ id }) => await adminAgent.fetch.setPasswordByAdmin(id, newPassword),
+  } satisfies Record<string, (owner: passkeySpec.Member) => Promise<unknown>>;
   const startSignin = async () => {
     const prompt = await fetch.startPasskeySignin();
     if (!prompt) throw new Error("passkeys are off");
@@ -63,7 +96,7 @@ describe("Passkey Signal", () => {
       const owner = await getMember();
       const phone = await addPasskey(owner);
       const laptop = await addPasskey(owner);
-      await owner.fetch.removePasskey(phone.passkey.id);
+      await owner.fetch.removePasskeyOfSelf(phone.passkey.id, null);
       await expect(signinWith(phone.soft)).rejects.toThrow(notAccepted);
       expect((await (await signinWith(laptop.soft)).fetch.getSelf())?.id).toBe(owner.id);
     });
@@ -150,6 +183,13 @@ describe("Passkey Signal", () => {
       mail.mockRestore();
     });
 
+    it("answers for a member an older server removed as for any other passkey it does not take", async () => {
+      const owner = await getMember();
+      const { soft } = await addPasskey(owner);
+      await service().userService.userModel.User.updateOne({ id: owner.id }, { removedAt: dayjs() } as never);
+      await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+    });
+
     it("refuses what is no answer at all without telling why", async () => {
       for (const answer of [{}, { id: 1 }, { id: "x", response: { clientDataJSON: "e30" } }, "x"]) {
         const { ticket } = await startSignin();
@@ -216,10 +256,25 @@ describe("Passkey Signal", () => {
       expect((await phoneFetch.startPasskey(null)).asks).toBe("signin");
     });
 
+    it("takes a ticket from the session that started, not from an older one of the member or an administrator's", async () => {
+      const owner = await getMember();
+      setSystemTime(dayjs().add(11, "minute").toDate());
+      expect((await owner.fetch.startPasskey(null)).asks).toBe("password");
+      const { fetch: fresh } = await signinMember(owner.accountId);
+      const forOlder = await fresh.startPasskey(null);
+      await expect(owner.fetch.addPasskey(forOlder.ticket ?? "", new SoftPasskey().create(forOlder))).rejects.toThrow(
+        attemptEnded,
+      );
+      const [visiting, forVisit] = [await visitAs(owner.id), await fresh.startPasskey(null)];
+      await expect(visiting.addPasskey(forVisit.ticket ?? "", new SoftPasskey().create(forVisit))).rejects.toThrow(
+        notOwnSession,
+      );
+      expect(await owner.fetch.passkeyListInSelf()).toHaveLength(0);
+      await addPasskey({ fetch: fresh });
+    });
+
     it("refuses an administrator signed in as the member", async () => {
-      const { jwt } = await adminAgent.fetch.getAccessTokenByAdmin(member.id);
-      const visiting = fetch.clone({ jwt }) as typeof sharedFetch;
-      await expect(visiting.startPasskey(null)).rejects.toThrow("passkey.error.notOwnSession");
+      await expect((await visitAs(member.id)).startPasskey(null)).rejects.toThrow(notOwnSession);
     });
 
     it("refuses an account with no other way in", async () => {
@@ -234,7 +289,7 @@ describe("Passkey Signal", () => {
       const [owner, other] = [await getMember(), await getMember()];
       const { soft, passkey } = await addPasskey(owner);
       await expect(addPasskey(other, new SoftPasskey(soft.credentialId))).rejects.toThrow("passkey.error.alreadyAdded");
-      await owner.fetch.removePasskey(passkey.id);
+      await owner.fetch.removePasskeyOfSelf(passkey.id, null);
       await expect(addPasskey(other, new SoftPasskey(soft.credentialId))).rejects.toThrow("passkey.error.alreadyAdded");
       for (let idx = 0; idx < 10; idx++) await addPasskey(owner);
       await expect(owner.fetch.startPasskey(null)).rejects.toThrow("passkey.error.tooManyPasskeys");
@@ -249,9 +304,36 @@ describe("Passkey Signal", () => {
       await expect(owner.fetch.updatePasskey(passkey.id, { name: "  " })).rejects.toThrow();
       await expect(stranger.fetch.updatePasskey(passkey.id, { name: "Mine now" })).rejects.toThrow();
       await expect(stranger.fetch.removePasskey(passkey.id)).rejects.toThrow();
+      await expect(stranger.fetch.removePasskeyOfSelf(passkey.id, null)).rejects.toThrow();
       await expect(stranger.fetch.passkey(passkey.id)).rejects.toThrow();
       await expect(stranger.fetch.passkeyListInUser(owner.id)).rejects.toThrow();
       await expect(fetch.removePasskey(passkey.id)).rejects.toThrow();
+      await expect(fetch.removePasskeyOfSelf(passkey.id, null)).rejects.toThrow();
+      expect(await owner.fetch.passkeyListInSelf()).toHaveLength(1);
+    });
+
+    it("refuses to rename or remove in a session an administrator opened as the member", async () => {
+      const owner = await getMember();
+      const { passkey } = await addPasskey(owner);
+      const visiting = await visitAs(owner.id);
+      await expect(visiting.updatePasskey(passkey.id, { name: "Visit" })).rejects.toThrow();
+      await expect(visiting.removePasskey(passkey.id)).rejects.toThrow();
+      await expect(visiting.removePasskeyOfSelf(passkey.id, null)).rejects.toThrow();
+      expect((await owner.fetch.passkeyListInSelf()).map(({ name }) => name)).toEqual([passkey.name]);
+    });
+
+    it("asks an older session for the password before it removes one", async () => {
+      const owner = await getMember();
+      const { soft, passkey } = await addPasskey(owner);
+      await expect(owner.fetch.removePasskey(passkey.id)).rejects.toThrow();
+      setSystemTime(dayjs().add(11, "minute").toDate());
+      expect((await owner.fetch.removePasskeyOfSelf(passkey.id, null)).asks).toBe("password");
+      await expect(owner.fetch.removePasskeyOfSelf(passkey.id, "wrong password")).rejects.toThrow(
+        "user.error.wrongPassword",
+      );
+      await signinWith(soft);
+      expect((await owner.fetch.removePasskeyOfSelf(passkey.id, passkeySpec.memberPassword)).asks ?? null).toBeNull();
+      await expect(signinWith(soft)).rejects.toThrow(notAccepted);
     });
 
     it("shows an administrator a member's passkeys to remove, and nothing more", async () => {
@@ -271,29 +353,117 @@ describe("Passkey Signal", () => {
       const owner = await getMember();
       const { soft, passkey } = await addPasskey(owner);
       const { fetch: signedIn } = await signinMember(owner.accountId);
-      await signedIn.removePasskey(passkey.id);
+      await signedIn.removePasskeyOfSelf(passkey.id, null);
       await expect(signinWith(soft)).rejects.toThrow(notAccepted);
-      await fetch.requestEmailCodeForResetPassword(owner.accountId);
-      const signToken = await fetch.verifyEmailCodeForResetPassword(owner.accountId, userSpec.testEmailCode);
-      await fetch.resetPasswordWithSignToken(owner.accountId, passkeySpec.memberPassword, signToken);
+      await resetByCode(owner.accountId);
       expect((await (await signinMember(owner.accountId)).fetch.getSelf())?.id).toBe(owner.id);
     });
 
-    it("mails the owner what was added, removed and left standing by a new password", async () => {
+    it("mails the owner what was added and removed", async () => {
       const owner = await getMember();
-      const mail = spyOn(service().emailApi, "sendMail");
-      const sent = () => mail.mock.calls.map(([{ to, subject, text }]) => ({ to, subject, text }));
-      const { soft, passkey } = await addPasskey(owner);
+      const { mail, sent } = spyMail();
+      const { passkey } = await addPasskey(owner);
       await until(() => sent().length === 1);
       expect(sent()[0]).toMatchObject({ to: owner.accountId, subject: expect.stringContaining("was added") });
-      await fetch.requestEmailCodeForResetPassword(owner.accountId);
-      const signToken = await fetch.verifyEmailCodeForResetPassword(owner.accountId, userSpec.testEmailCode);
-      await fetch.resetPasswordWithSignToken(owner.accountId, passkeySpec.memberPassword, signToken);
-      const kept = await until(() => sent().find(({ subject }) => subject?.includes("still sign in")));
-      expect(kept).toMatchObject({ to: owner.accountId, text: expect.stringContaining(passkey.name) });
-      const { fetch: signedIn } = await signinWith(soft);
-      await signedIn.removePasskey(passkey.id);
-      await until(() => sent().find(({ subject }) => subject?.includes("was removed")));
+      await owner.fetch.removePasskeyOfSelf(passkey.id, null);
+      await until(() => sent().length === 2);
+      expect(sent()[1]).toMatchObject({ to: owner.accountId, subject: expect.stringContaining("was removed") });
+      mail.mockRestore();
+    });
+
+    for (const [way, setPassword] of Object.entries(waysToNewPassword))
+      it(`mails the owner which passkeys still sign in after a new password by ${way}`, async () => {
+        const owner = await getMember();
+        const { soft, passkey } = await addPasskey(owner);
+        const { mail, sent } = spyMail();
+        await setPassword(owner);
+        const kept = await until(() => sent().find(({ subject }) => subject.includes("still sign in")));
+        expect(kept).toMatchObject({ to: owner.accountId, subject: expect.stringContaining("was changed") });
+        expect(kept.text).toContain(passkey.name);
+        await signinWith(soft);
+        mail.mockRestore();
+      });
+  });
+
+  describe("an account that changes hands", () => {
+    const newPhone = () =>
+      `010-${String(crypto.getRandomValues(new Uint32Array(1))[0])
+        .padStart(8, "0")
+        .slice(-8)}`;
+
+    it("loses its passkeys when an administrator moves it to another address, and the one before is told", async () => {
+      const former = await getMember();
+      const { soft, passkey } = await addPasskey(former);
+      const { passkey: other } = await addPasskey(former);
+      const { mail, sent } = spyMail();
+      await adminAgent.fetch.setAccountIdByAdmin(former.id, userSpec.testEmail());
+      await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+      expect(await adminAgent.fetch.passkeyListInUser(former.id)).toHaveLength(0);
+      await until(() => sent().length === 1);
+      expect(sent()[0]).toMatchObject({ to: former.accountId, subject: expect.stringContaining("were removed") });
+      expect(sent()[0]?.text).toContain(passkey.name);
+      await until(() => [passkey, other].every(({ id }) => kindsOf(id).includes("passkeyRemoved")));
+      expect(sent()).toHaveLength(1);
+      mail.mockRestore();
+    });
+
+    it("loses them with another phone number too, and not with a first one", async () => {
+      const former = await getMember();
+      const { soft } = await addPasskey(former);
+      const phone = newPhone();
+      await adminAgent.fetch.setPhoneByAdmin(former.id, phone);
+      await signinWith(soft);
+      await expect(adminAgent.fetch.setPhoneByAdmin(former.id, phone.replaceAll("-", ""))).rejects.toThrow(
+        "user.error.phoneNumberUnchanged",
+      );
+      await signinWith(soft);
+      await adminAgent.fetch.setPhoneByAdmin(former.id, newPhone());
+      await expect(signinWith(soft)).rejects.toThrow(notAccepted);
+    });
+
+    it("keeps them when the move is refused, or only spells the address anew", async () => {
+      const [owner, other] = [await getMember(), await getMember()];
+      const { soft } = await addPasskey(owner);
+      const { mail, sent } = spyMail();
+      await expect(adminAgent.fetch.setAccountIdByAdmin(owner.id, other.accountId)).rejects.toThrow(
+        "user.error.accountIdAlreadyExists",
+      );
+      await signinWith(soft);
+      await adminAgent.fetch.setAccountIdByAdmin(owner.id, owner.accountId.toUpperCase());
+      await signinWith(soft);
+      expect(sent()).toHaveLength(0);
+      mail.mockRestore();
+    });
+
+    it("tells the new holder of what the former one added since, at the address the reset has proven", async () => {
+      const former = await getMember();
+      const spare = userSpec.testEmail();
+      await former.fetch.requestEmailCodeInActiveUser(spare);
+      await former.fetch.verifyEmailInActiveUser(spare, userSpec.testEmailCode);
+      const next = userSpec.testEmail();
+      await adminAgent.fetch.setAccountIdByAdmin(former.id, next);
+      const { passkey } = await addPasskey(former);
+      const { mail, sent } = spyMail();
+      await resetByCode(next);
+      const kept = await until(() => sent().find(({ subject }) => subject.includes("still sign in")));
+      expect(kept).toMatchObject({ to: next, text: expect.stringContaining(passkey.name) });
+      expect((await adminAgent.fetch.user(former.id)).verifies).toContain("email");
+      const holder = await signinMember(next);
+      await addPasskey(holder);
+      await until(() => sent().find(({ to, subject }) => to === next && subject.includes("was added")));
+      mail.mockRestore();
+    });
+
+    it("tells the address a mailed password went to, which nothing else has proven", async () => {
+      const former = await getMember();
+      const next = userSpec.testEmail();
+      await adminAgent.fetch.setAccountIdByAdmin(former.id, next);
+      await addPasskey(former);
+      const { mail, sent } = spyMail();
+      await waysToNewPassword["the password by mail"]({ ...former, accountId: next });
+      expect(await until(() => sent().find(({ subject }) => subject.includes("still sign in")))).toMatchObject({
+        to: next,
+      });
       mail.mockRestore();
     });
   });
@@ -308,6 +478,12 @@ describe("Passkey Signal", () => {
       "passkey.error.passkeyOff",
     );
     await expect(owner.fetch.startPasskey(null)).rejects.toThrow("passkey.error.passkeyOff");
+    const [{ mail, sent }, list] = [spyMail(), spyOn(service(), "listOfUser")];
+    await resetByCode(owner.accountId);
+    expect(list).not.toHaveBeenCalled();
+    expect(sent()).toHaveLength(0);
+    list.mockRestore();
+    mail.mockRestore();
   });
 });
 

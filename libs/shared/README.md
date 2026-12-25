@@ -45,7 +45,7 @@ Each module's invariants are in its abstract next to the code.
 | `offShelfEndpoints` | the endpoint names an OAuth client's token is refused at over HTTP, beside every `mcp: false` one. Repeat the list of `option.setMcp({ excludeEndpoints })` here: that one hides them from `/mcp` alone, and the same client could still call them directly |
 | `remote` | sign-in to other servers' MCP endpoints on a member's behalf (the `_remote` module), off until `enabled: true`, because it makes this server call an address a member names. Also `callbackPath`, `clientName`, `allowPrivate` (private and loopback addresses, unset only in a local run), `allowUrl` (a function that narrows the addresses) and `callTimeoutMs` (how long one tool call may take, two minutes unless set) |
 | `security.sso` | SSO provider credentials (`google`, `github`, `kakao`, `naver`, `facebook`, `apple`), declared in `@libs/util` |
-| `security.passkey` | `rpId`, the one domain passkeys are made for (`example.com` serves its subdomains too, `localhost` on your own machine), and `name`, what a device shows beside them. Unset, passkeys are off. Changing `rpId` orphans every passkey made |
+| `security.passkey` | `rpId`, the one domain passkeys are made for, without `https://` or a port (`example.com` serves its subdomains too, `localhost` on your own machine), and `name`, what a device shows beside them. Unset, passkeys are off. Changing `rpId` orphans every passkey made |
 
 Who may sign up, and with which providers, is a function rather than an option: `setMemberPolicy({ canSignup, canSso })`
 from `@libs/shared/srvkit`, called once in the app's `lib/option.ts`. `canSignup` hears the address, phone or SSO account
