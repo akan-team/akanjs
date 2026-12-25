@@ -19,6 +19,18 @@ export class AccountIdHolders {
   static readonly capitalInside = documentQueryHelper.raw(
     `CASE WHEN substr(${stored}, 2) <> lower(substr(${stored}, 2)) THEN 1 ELSE 0 END = 1`,
   );
+  /** Rows of this mailbox under any capitals, for a list. The accounts that hold it are asked of an instance. */
+  static ofMailbox(accountId: string) {
+    const q = documentQueryHelper;
+    return q.any(
+      { accountId: q.oneOf(accountIdSpellingsOf(accountId)) },
+      isEmail(spellAccountId(accountId)) ? AccountIdHolders.#sameLetters(accountId) : null,
+    );
+  }
+  static #sameLetters(accountId: string) {
+    const q = documentQueryHelper;
+    return q.all(q.raw(`lower(${stored}) = ?`, [spellAccountId(accountId)]), AccountIdHolders.capitalInside);
+  }
   readonly #users: UserModel["User"];
   constructor(users: UserModel["User"]) {
     this.#users = users;
@@ -42,16 +54,18 @@ export class AccountIdHolders {
   async #list(accountId: string): Promise<AccountIdHolder[]> {
     const q = documentQueryHelper;
     const spelled = spellAccountId(accountId);
-    const sameLetters = q.raw(`lower(${stored}) = ?`, [spelled]);
     const projection = { accountId: true, status: true } as const;
     const [likely, others] = await Promise.all([
       this.#users.find({ accountId: q.oneOf(accountIdSpellingsOf(accountId)) }, projection),
       isEmail(spelled)
-        ? this.#users.find(q.all(sameLetters, AccountIdHolders.capitalInside), projection, { withRemoved: true })
+        ? this.#users.find(AccountIdHolders.#sameLetters(accountId), projection, { withRemoved: true })
         : [],
     ]);
+    //? Postgres' `lower()` follows the locale of the database, and may fold more than `spellAccountId` does.
     return [...likely, ...others].flatMap(({ id, accountId: storedId, status, removedAt }) =>
-      storedId && !removedAt && AccountIdHolders.#signable.includes(status) ? [{ id, accountId: storedId }] : [],
+      storedId && !removedAt && AccountIdHolders.#signable.includes(status) && spellAccountId(storedId) === spelled
+        ? [{ id, accountId: storedId }]
+        : [],
     );
   }
 }

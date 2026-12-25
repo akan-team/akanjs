@@ -269,6 +269,25 @@ describe("One Mailbox, One Account", () => {
     expect(opened).toBe(opened.toLowerCase());
   });
 
+  it("takes an address with a letter outside a to z for a mailbox of its own", async () => {
+    for (const [ascii, other] of [
+      ["i", "ı"],
+      ["s", "ſ"],
+      ["k", "\u212A"],
+    ]) {
+      const rest = userSpec.testEmail();
+      const userId = await signup(`${ascii}${rest}`);
+      await userModel.User.updateOne(
+        { id: userId },
+        { accountId: `${ascii?.toUpperCase()}${rest}`, verifies: ["google", "password"] },
+      );
+      expect(await userModel.accountIdHolders.exists(`${other}${rest}`)).toBe(false);
+      expect((await ssoSignin("google", `${other}${rest}`)).prepareUserId).toBeTruthy();
+      await expect(signedInAs(`${other}${rest}`)).rejects.toThrow(/invalidCredentials/);
+      expect(await signedInAs(`${ascii}${rest}`)).toBe(userId);
+    }
+  });
+
   it("keeps signing each of a mailbox's two accounts in by the spelling it was made with", async () => {
     const accountId = mailbox();
     const [typedPw, googlePw] = ["typed-pw-1234", "google-pw-1234"];

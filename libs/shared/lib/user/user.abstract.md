@@ -8,8 +8,10 @@ Owns a user's sign-up, authentication and status. Reviewing profile pictures (`a
   (`phoneSpellingsOf`). A text nobody can dial is refused.
 - An address is one mailbox however its capitals were typed. A new accountId is stored trimmed and in lower case
   (`spellAccountId`), the part before the `@` too: the mail standard lets a host tell capitals apart there, and none in wide
-  use does. Sign-in, reset, SSO, the lock after misses and the check that an id is free also find a row stored as typed before
-  this rule (`accountIdHolders`); the generated `byAccountId` finders compare exactly. A `+tag` or a dot stays a different id.
+  use does. Only A to Z are folded. Sign-in, reset, SSO, the lock after misses and the check that an id is free also find a
+  row stored as typed before this rule (`accountIdHolders`), and so does the console's `byMailbox`; the generated `byAccountId`
+  finders compare exactly. A `+tag` or a dot stays a different id. An administrator who only respells an id leaves the proofs
+  earned under it.
 - Two accounts made in two spellings before that both keep signing in, each by its own; any other spelling reaches the
   lower-case one. Which of them stays is the app's decision, for which `mailboxReport` lists them. A reset is mailed to the
   address as the account holds it, never as the caller typed it.
