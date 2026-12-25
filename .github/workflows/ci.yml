@@ -469,6 +469,7 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
       - name: Keep native core off a page drawing the synced shared lib
+        if: ${{ !cancelled() }}
         working-directory: pkgs/@akanjs/devkit
         run: bun test --isolate ./frontendBuild/nativeCore.test.ts
         env:
