@@ -39,7 +39,7 @@ export class LibReleases {
     return sha ? { sha, version } : null;
   }
 
-  //? A stamp written before 4.0.1 keeps 12 characters of the commit, and a fetch needs all of them.
+  //? A stamp written before 4.0.2 keeps 12 characters of the commit, and a fetch needs all of them.
   async stamped(stamp: { sha: string; version?: string }): Promise<LibRelease | null> {
     if (LibReleases.#fullId.test(stamp.sha) && stamp.version) return { sha: stamp.sha, version: stamp.version };
     if (!LibReleases.#shortId.test(stamp.sha)) return await this.named(stamp.sha);

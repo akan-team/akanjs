@@ -1,4 +1,3 @@
-import type { Self } from "@libs/shared/common";
 import { resolveJwt, resolveJwtSecret } from "@libs/util/srvkit";
 import { getEnv } from "akanjs/base";
 import { CookieJar, Logger, readSessionToken } from "akanjs/common";
@@ -9,6 +8,7 @@ import type { ModulesOptions } from "../lib/option";
 import type { AuthTokenMeta } from "./account";
 import type { AccessAccount, ReqType } from "./accountMiddleware.helper";
 import { isAgentToken } from "./agentCall";
+import type { CallerAccount } from "./callerAccount";
 import { isOauthServerClientId } from "./oauthClientRecord";
 import type { OAuthStaticClient } from "./oauthServer";
 import { RevokedSessions } from "./revokedSessions";
@@ -37,7 +37,7 @@ export class AccountMiddleware implements Middleware {
   // `mcp: false`, `mcp: "agent"` and `setMcp({ excludeEndpoints })` (handed in as `offShelfEndpoints`) keep an endpoint
   // off the MCP shelf only, and `/mcp` never publishes a pubsub or a message; without this an MCP client's OAuth token
   // sent straight over HTTP or a socket would still reach them. A call `/mcp` dispatches runs in-process with origin `mcp`, so it is never one; a guard that refuses
-  // agents (`Person`) keeps its own refusal; a token an app mints for its own client (a runner) answers to that
+  // agents (`Person`) keeps its own refusal; a token an app mints for its own client answers to that
   // app's policy, which may grant an off-shelf endpoint.
   static #assertOnShelf(
     context: SignalContext,
@@ -75,7 +75,7 @@ export class AccountMiddleware implements Middleware {
       AccountMiddleware.#refusalsLogged.delete(oldest);
   }
 
-  // Each identity in a token answers to its own session, so signing out of the console drops only `me`. A token
+  // Each identity in a token answers to its own session, so an admin session revoked alone drops only `me`. A token
   // minted before the per-scope ids carries one `sid` for whatever it holds.
   static async withoutRevoked(account: ScopedAccount): Promise<Account | null> {
     if (isAgentToken(account) || (!account.selfSid && !account.meSid))
@@ -92,6 +92,31 @@ export class AccountMiddleware implements Middleware {
     } as Account;
   }
 
+  static async #liveOf(account: ScopedAccount) {
+    return account.tokenType === "access" ? await AccountMiddleware.withoutRevoked(account) : null;
+  }
+
+  // The one reading of a bearer token for a route that answers before the middleware runs.
+  static async bearerAccountOf(
+    jwtSecret: string,
+    authorization: string | undefined,
+    afterExpiry?: string,
+  ): Promise<Account | null> {
+    const anonymous = AccountMiddleware.#anonymous();
+    return await AccountMiddleware.#liveOf(await resolveJwt(jwtSecret, authorization, anonymous, afterExpiry));
+  }
+
+  static #anonymous() {
+    const { appName, environment } = getEnv();
+    return { appName, environment } as unknown as ScopedAccount;
+  }
+
+  //? An agent token is never carried: a cookie holding one would lend an MCP client's grant to a first-party token.
+  static async sessionAccountOf(jwtSecret: string, jwt: string | undefined): Promise<Account | undefined> {
+    const account = await AccountMiddleware.bearerAccountOf(jwtSecret, jwt ? `Bearer ${jwt}` : undefined);
+    return account && !isAgentToken(account) ? account : undefined;
+  }
+
   async use(env: ModulesOptions) {
     const { appName, environment } = getEnv();
     const jwtSecret = resolveJwtSecret(appName, environment, env.security?.jwtSecret);
@@ -105,22 +130,22 @@ export class AccountMiddleware implements Middleware {
       const cookie = cookieJwt ? `Bearer ${cookieJwt}` : undefined;
       const header = req.headers?.get("authorization") ?? undefined;
       const authorization = header ?? cookie;
-      //* A tab keeps the token it loaded with after a page load or another tab renewed the session cookie.
+      //? A tab keeps the token it loaded with after a page load or another tab renewed the session cookie.
       const resolve = () =>
         resolveJwt<ScopedAccount>(
           jwtSecret,
           authorization,
-          { appName, environment } as unknown as ScopedAccount,
+          AccountMiddleware.#anonymous(),
           header ? cookie : undefined,
         );
       const account =
         context.transport === "websocket"
           ? await AccountMiddleware.#verifiedOnSocket(req, authorization, resolve)
           : await resolve();
-      const live = account.tokenType === "access" ? await AccountMiddleware.withoutRevoked(account) : null;
+      const live = await AccountMiddleware.#liveOf(account);
       if (live) AccountMiddleware.#assertOnShelf(context, live, oauthClients, offShelfEndpoints);
-      const { self } = (context.origin === "mcp" || isAgentToken(live) ? {} : (live ?? {})) as { self?: Partial<Self> };
-      if (self?.id && !self.removedAt) SelfSeen.note(self.id);
+      const seenUserId = AccountMiddleware.#seenUserIdOf(context, live);
+      if (seenUserId) SelfSeen.note(seenUserId);
       const caller = live ?? ({ appName, environment } as Account);
       try {
         SigninClient.remember(caller, req.headers, context.getClientIp());
@@ -133,6 +158,13 @@ export class AccountMiddleware implements Middleware {
       });
       return await WebSession.answering(context.transport === "http" ? (req as Request) : undefined, next);
     };
+  }
+
+  static #seenUserIdOf(context: SignalContext, live: Account | null) {
+    if (!live || isAgentToken(live) || context.origin === "mcp") return null;
+    const { self } = live as CallerAccount;
+    const isLiveMember = !!self?.id && !self.removedAt && Array.isArray(self.roles) && self.roles.includes("user");
+    return isLiveMember ? self.id : null;
   }
 
   // A copy per frame, so nothing a frame's handlers write onto the account reaches the next one.

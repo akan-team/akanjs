@@ -451,10 +451,10 @@ akan logout --host https://cloud.example.com`,
             }),
           },
           {
-            name: l.trans({ en: "version mismatch", ko: "버전 불일치" }),
+            name: l.trans({ en: "another release", ko: "다른 릴리스" }),
             desc: l.trans({
-              en: "When the global CLI's major.minor differs from the workspace's `akanjs`, every command that writes to the workspace (sync, the generators, `workflow apply`, `verify`, `lint`, `start`, `build`) is refused until `akan update` moves both; commands that only read warn. `akan update` itself is never refused, and `AKAN_ALLOW_VERSION_MISMATCH=1` runs a refused command anyway.",
-              ko: "전역 CLI의 major.minor가 워크스페이스의 `akanjs`와 다르면, 워크스페이스에 쓰는 명령(sync, 생성기, `workflow apply`, `verify`, `lint`, `start`, `build`)은 `akan update`로 둘을 맞출 때까지 거부되고, 읽기만 하는 명령은 경고만 합니다. `akan update` 자신은 거부되지 않으며, `AKAN_ALLOW_VERSION_MISMATCH=1`이면 거부된 명령도 실행합니다.",
+              en: "A global `akan` runs the workspace's own `@akanjs/cli`, whatever its release; only `update` and `create-workspace` run on the global one. `AKAN_ALLOW_VERSION_MISMATCH=1` runs the CLI you started. In a workspace that lists no `@akanjs/cli`, one of another major.minor refuses each command that writes.",
+              ko: "전역 `akan`은 릴리스가 달라도 워크스페이스의 `@akanjs/cli`를 실행하며, `update`와 `create-workspace`만 전역 CLI가 직접 합니다. `AKAN_ALLOW_VERSION_MISMATCH=1`이면 부른 CLI가 그대로 실행합니다. `@akanjs/cli`를 적어 두지 않은 워크스페이스에서는 major.minor가 다른 CLI가 쓰는 명령을 거부합니다.",
             }),
           },
           {
