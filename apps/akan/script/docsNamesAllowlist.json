@@ -132,5 +132,6 @@
   "--success": "color token of the theme, documented as the class bg-success",
   "--muted-foreground": "color token of the theme, documented as the class text-muted-foreground",
   "PdfViewer": "component of libs/util, whose source the workspace holds",
+  "localNotifications": "a native plugin, documented on the native page by the plugin's name",
   "dialog.confirm": "native plugin call, documented on the native page by the plugin's name"
 }
