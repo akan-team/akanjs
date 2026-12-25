@@ -1,4 +1,4 @@
-/** What speaks to the server for a turn, fetched when a chat opens or, without one, at the first turn. */
+/** What speaks to the server for a turn, fetched as a chat or a zone mounts, for any other session at its first turn. */
 export class TurnCode {
   static async read() {
     return (await import("./appTurn")).appTurn;

@@ -1,5 +1,6 @@
 import { AgentSession, type ChatMessage } from "use-agentic";
 import { isFailedScript } from "../../client/goneChunk";
+import { TurnCode } from "./TurnCode";
 
 export interface ChatCommandContext {
   session: AgentSession;
@@ -58,8 +59,10 @@ export class ChatCommands {
     try {
       await command.run(context);
     } catch (error) {
-      const told = isFailedScript(error) ? context.l("base.error.serverUnreachable") : null;
-      context.session.report(told ?? (error instanceof Error ? error.message : String(error)));
+      if (isFailedScript(error)) {
+        TurnCode.tell(error);
+        context.session.report(context.l("base.error.serverUnreachable"));
+      } else context.session.report(error instanceof Error ? error.message : String(error));
     }
   }
 

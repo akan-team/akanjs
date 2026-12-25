@@ -74,6 +74,11 @@ export class SessionCompaction {
     this.#floor = { transcript: 0, prompt: 0 };
   }
 
+  /** Fetches what writes a summary while its file is there: a deploy may take it before the conversation is long. */
+  fetchAhead() {
+    void import("./wire/Compaction").catch(() => undefined);
+  }
+
   async run(keep: number, signal: AbortSignal): Promise<boolean> {
     const at = CompactionPlan.cutAt(this.#transcript.messages, keep);
     if (at <= 0) return false;
@@ -126,7 +131,7 @@ export class SessionCompaction {
       // The floor is left where it is: a summarizer that was momentarily unreachable says nothing about whether
       // this transcript can shrink, and raising it would push the next attempt a whole threshold further out for
       // a turn that never ran.
-      SessionCompaction.#warn(error);
+      SessionCompaction.#warn(error, signal);
       return;
     }
     const after = measure();
@@ -154,7 +159,7 @@ export class SessionCompaction {
     try {
       return await this.run(keep, signal);
     } catch (error) {
-      SessionCompaction.#warn(error);
+      SessionCompaction.#warn(error, signal);
       return false;
     }
   }
@@ -187,7 +192,8 @@ export class SessionCompaction {
     return text;
   }
 
-  static #warn(error: unknown) {
+  static #warn(error: unknown, signal: AbortSignal) {
+    if (signal.aborted) return;
     console.warn(`[use-agentic] compaction failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
