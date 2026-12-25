@@ -6,6 +6,7 @@ import { DateLocales } from "../transforms/dateLocales";
 import { ModuleParts } from "../transforms/moduleParts";
 import { readModuleSource } from "../transforms/moduleSource";
 import { scanUseClientExports, toClientReferencePath } from "../transforms/rscUseClientTransform";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { BuildMetafile } from "./buildMetafile";
 import { BuildTarget } from "./buildTarget";
 import { allowsFastRefresh } from "./bundleDefine";
@@ -107,6 +108,7 @@ export class ClientEntriesBundler {
         allowsFastRefresh(define),
       plugins: [
         DateLocales.plugin(),
+        RuntimeImports.plugin(),
         ...this.#plugins,
         ...(this.#external.length > 0 ||
         this.#externalSubpaths.length > 0 ||
