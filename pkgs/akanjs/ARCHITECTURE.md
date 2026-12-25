@@ -115,7 +115,7 @@ Declared in [service/ipcTypes.ts](service/ipcTypes.ts).
 
 | Message | Sent by | Handled by |
 | --- | --- | --- |
-| `ready` | `AkanServer` | `AkanApp`, `HostedApp` |
+| `ready` | `ParentChannel` | `AkanApp`, `HostedApp` |
 | `pubsub.publish` | `SolidPubSub` | `AkanApp` |
 | `pubsub.deliver` | `GatewayRooms` | `SolidPubSub` |
 | `pubsub.subscribe` | `SolidPubSub` | `AkanApp` |
