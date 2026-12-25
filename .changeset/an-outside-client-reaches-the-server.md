@@ -28,5 +28,5 @@ A model with a required resolve field, `resolve(Int)` as the docs show it, can b
 An OpenTelemetry collector that answers 503 with `Retry-After: 0` is no longer asked again without a pause. The larger of
 its wait and the exporter's own holds, and `OTEL_EXPORTER_OTLP_COMPRESSION`, which is not applied, is warned about.
 
-API-compatible: `crossSite`, `rootServers` and the schema options are new and optional; code that calls
-`createOpenApiDocument` or declares an endpoint compiles as before.
+API-compatible: `crossSite`, `rootServers` and the schema options are new and optional; code that declares
+an endpoint compiles as before.
