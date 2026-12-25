@@ -706,7 +706,7 @@ describe("AkanServer MCP config", () => {
 });
 
 describe("AkanServer locale coverage", () => {
-  test("names a configured locale the dictionaries never wrote", async () => {
+  test("counts the texts of a configured locale that has not got them all", async () => {
     const { AkanServer, createLib } = await loadRuntime();
     const { makeTrans, serviceDictionary } = await import("akanjs/dictionary");
     const tmp = await mkdtemp(join(tmpdir(), "akan-server-locale-"));
@@ -722,8 +722,11 @@ describe("AkanServer locale coverage", () => {
     try {
       await server.init({ web: false });
       const log = lines.join("\n");
-      expect(log).toContain('Locale "zhChs" is configured but');
-      expect(log).toContain("localeCoverageTest");
+      expect(log).toMatch(
+        /Locale "zhChs" has 0 of \d+ texts and 0 of \d+ API descriptions; the others are shown in "en"/,
+      );
+      expect(log).toContain("akan export-locale serverGet --lang zhChs");
+      expect(log).not.toContain('Locale "ko"');
     } finally {
       stop();
       delete process.env.AKAN_PUBLIC_LOCALES;

@@ -101,7 +101,7 @@ A facet loads values only from facets in lower layers. A type-only import loads 
 | 7 | `server` | `base`, `client`, `common`, `constant`, `dictionary`, `document`, `fetch`, `service`, `signal`, `store`, `webkit` | — |
 | 7 | `ui` | `base`, `client`, `common`, `constant`, `fetch`, `store`, `webkit` | `document`, `signal` |
 | 8 | `test` | `base`, `client`, `common`, `constant`, `fetch`, `server`, `service`, `store`, `ui` | `signal` |
-| 9 | `@akanjs/devkit` | `base`, `client`, `common`, `native`, `server`, `test` | — |
+| 9 | `@akanjs/devkit` | `base`, `client`, `common`, `dictionary`, `native`, `server`, `test` | — |
 
 ## Process messages
 

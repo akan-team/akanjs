@@ -50,22 +50,41 @@ describe("DictionaryTexts", () => {
     expect(lines.at(-1)).toBe("  … and 3 more");
   });
 
-  test("reads the generated dictionary, whatever its modules print, and nothing where it does not load", async () => {
+  test("reads the generated dictionary, whatever its modules print, and says why where it does not load", async () => {
     const root = await tempRoot();
     const app = path.join(root, "apps/demo");
     expect(await DictionaryTexts.read(app, root)).toBeNull();
-    const dictionary = {
+    const tree = {
       en: { task: { left: { t: "{n} left", desc: { t: "{x}" } } } },
       ko: { task: { left: { t: "남음", desc: { t: "y" } } } },
     };
     await writeText(
       path.join(app, "lib/dict.ts"),
-      `console.log("loading");\nexport const getAllDictionary = () => (${JSON.stringify(dictionary)});\n`,
+      `console.log("loading");\nconst tree = ${JSON.stringify(tree)};\nexport const dictionary = { task: { dict: { _registerToRoot: (_, into) => Object.assign(into, tree) } } };\n`,
     );
     expect((await DictionaryTexts.read(app, root))?.warning()).toBe(
       "Check these dictionary texts:\n  task.left (ko): no {n}, which another language of it has",
     );
     await writeText(path.join(app, "lib/dict.ts"), 'throw new Error("half written");\n');
-    expect(await DictionaryTexts.read(app, root)).toBeNull();
+    await expect(DictionaryTexts.read(app, root)).rejects.toThrow("half written");
+  });
+
+  test("lists what a language has yet to get, the API's descriptions last", () => {
+    const texts = new DictionaryTexts(
+      {
+        en: { task: { signal: { open: { t: "Open", desc: { t: "Opens a task" } } }, title: { t: "Title" } } },
+        ko: { task: { title: { t: "제목" } }, memo: { note: { t: "메모" } } },
+      },
+      { ja: { "task.title": "題名" } },
+    );
+    expect(Object.entries(texts.missing("ja", "en"))).toEqual([
+      ["task.signal.open", "Open"],
+      ["memo.note", "메모"],
+      ["task.signal.open.desc", "Opens a task"],
+    ]);
+    expect(texts.missing("ja", "en", { screens: true })).toEqual({ "task.signal.open": "Open", "memo.note": "메모" });
+    expect(texts.coverage(["ja"])).toEqual([
+      { locale: "ja", texts: { written: 1, total: 3 }, api: { written: 0, total: 1 } },
+    ]);
   });
 });

@@ -12,6 +12,9 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { [
     serviceModules.filter((module) => scanInfo.service.get(module)?.has("signal")),
   );
   const libs = scanInfo.getLibs();
+  const { localeTexts, defaultLocale } =
+    scanInfo.type === "app" ? scanInfo : { localeTexts: {}, defaultLocale: undefined };
+  const locales = Object.keys(localeTexts);
   const dictionaryImports = [
     "makeDictionary",
     "makeTrans",
@@ -22,7 +25,7 @@ export default function getContent(scanInfo: AppInfo | LibInfo | null, dict: { [
   ];
   return `
 import { ${dictionaryImports.join(", ")} } from "akanjs/dictionary";
-${libs.length ? libs.map((lib) => `import { dictionary as ${lib} } from "@libs/${lib}/lib/dict";`).join("\n") : ""}
+${libs.length ? libs.map((lib) => `import { dictionary as ${lib} } from "@libs/${lib}/lib/dict";`).join("\n") : ""}${locales.map((locale, idx) => `\nimport locale${idx} from "./__locale/${locale}.json";`).join("")}
 
 ${databaseModules.map((module) => `import * as ${module} from "./${module}/${module}.dictionary";`).join("\n")}
 ${serviceModules.map((module) => `import * as ${module} from "./_${module}/${module}.dictionary";`).join("\n")}
@@ -57,6 +60,6 @@ export const dictionary = makeDictionary(${libs.length ? libs.join(", ") : "base
   ].join(",\n  ")}
 });
  
-export const { Err, translate, msg, getDictionary, getAllDictionary, __Dict_Key__, __Error_Key__ } = makeTrans(dictionary);
+export const { Err, translate, msg, getDictionary, getAllDictionary, __Dict_Key__, __Error_Key__ } = makeTrans(dictionary${locales.length ? `, { texts: { ${locales.map((locale, idx) => `${JSON.stringify(locale)}: locale${idx}`).join(", ")} }, defaultLocale: ${JSON.stringify(defaultLocale)} }` : ""});
 `;
 }

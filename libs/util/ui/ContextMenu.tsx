@@ -67,13 +67,13 @@ export const ContextMenu = ({ attr, renderMenu, children }: ContextMenuProps) =>
                         className={contextMenuItemClass}
                         onClick={() => window.open(target.href ?? "", "_blank", "noopener")}
                       >
-                        <BiLinkExternal /> {l.trans({ en: "Open in new tab", ko: "새 탭에서 열기" })}
+                        <BiLinkExternal /> {l("util.openInNewTab")}
                       </button>
                     </li>
                     <li className="grid">
                       <Copy text={target.href}>
                         <button type="button" className={contextMenuItemClass}>
-                          <BiCopy /> {l.trans({ en: "Copy link", ko: "링크 복사" })}
+                          <BiCopy /> {l("util.copyLink")}
                         </button>
                       </Copy>
                     </li>

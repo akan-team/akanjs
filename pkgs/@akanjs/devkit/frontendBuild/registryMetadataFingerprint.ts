@@ -1,11 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
+import { localeLibDir } from "akanjs/common";
 
 //* The sources `lib/useClient.ts` and `lib/usePage.ts` read through macros, which no registry graph lists as a
 //* dependency. A registry records their stamp, so a builder that loads one built before a signal or dictionary save
 //* rebuilds it, whichever process saw that save (a builder restarted for it never finishes the rebuild it started).
 export class RegistryMetadataFingerprint {
-  static readonly #sources = new Bun.Glob("**/*.{signal,dictionary}.ts");
+  static readonly #sources = ["**/*.{signal,dictionary}.ts", `${localeLibDir}/*.json`].map(
+    (glob) => new Bun.Glob(glob),
+  );
   static readonly #libFiles = ["sig.ts", "dict.ts", "useClient.ts"];
 
   /** `roots` are app and lib directories; only the metadata files under each one's `lib/` count. */
@@ -19,8 +22,9 @@ export class RegistryMetadataFingerprint {
       const libDir = path.join(root, "lib");
       if (!fs.existsSync(libDir)) continue;
       const files = RegistryMetadataFingerprint.#libFiles.map((name) => path.join(libDir, name));
-      for await (const relative of sources.scan({ cwd: libDir, onlyFiles: true }))
-        files.push(path.join(libDir, relative));
+      for (const glob of sources)
+        for await (const relative of glob.scan({ cwd: libDir, onlyFiles: true }))
+          files.push(path.join(libDir, relative));
       for (const file of files) {
         if (!isMetadataFile(file)) continue;
         const stat = fs.statSync(file, { throwIfNoEntry: false });

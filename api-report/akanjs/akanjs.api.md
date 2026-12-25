@@ -353,6 +353,8 @@ export interface AppInfo {
         id: string;
         checksum: string;
     }[];
+    readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    readonly defaultLocale: string;
     getLibs(): string[];
     getLibInfos(): Map<string, LibInfo>;
     getDatabaseModules(): string[];

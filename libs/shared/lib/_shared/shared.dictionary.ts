@@ -73,6 +73,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
     grantRole: ["Grant {role}", "{role} 부여"],
     revokeRole: ["Revoke {role}", "{role} 회수"],
     setPassword: ["Set Password", "비밀번호 설정"],
+    selectAddress: ["Select Address", "주소 선택"],
     signUpFailed: ["Sign Up Failed", "회원가입 실패"],
     focus: ["Focus", "주시"],
     like: ["Like", "추천"],
