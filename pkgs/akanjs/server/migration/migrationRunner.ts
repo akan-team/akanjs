@@ -211,7 +211,10 @@ export class MigrationRunner {
   /** What an older build cannot tell from its own files, newest first; `rollback` undoes one without its script. */
   async uncarried(): Promise<UncarriedMigration[]> {
     const carried = new Set(this.#entries.map(({ id }) => id));
-    return await UncarriedRuns.of(this.#ledger, carried, { isHeld: (await this.#lock().heldFor()) > 0 });
+    return await UncarriedRuns.of(await this.#ledger.runsOf(), carried, {
+      isHeld: (await this.#lock().heldFor()) > 0,
+      changesOf: this.#ledger.changesOf,
+    });
   }
 
   async undeclaredIndexes(): Promise<UndeclaredIndex[]> {
