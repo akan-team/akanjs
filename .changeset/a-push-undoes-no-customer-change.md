@@ -14,6 +14,8 @@ subspace's newest commit, so nothing that arrived since is dropped unseen.
 applies the rest when some files conflict; it exits 1 while there is a conflict to settle, and names the files it leaves
 alone. `akan subspace diff` shows the content of such files as well.
 
+On Windows, a push keeps file names outside ASCII, which arrived garbled, and the line ends of a file stored with CRLF.
+
 In the full-screen view of `akan start`, `r` no longer makes the session lose the app, and "errors only" shows the errors
 the app itself logs. An interrupted `akan preview` stops the dev server it started. `akan start` says when another server
 answers `localhost` on its port. When the gateway ends a share, `akan tunnel` says why and exits with 1, and
