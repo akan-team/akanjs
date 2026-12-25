@@ -91,6 +91,20 @@ describe("CodeAgentRpcListener", () => {
     expect(() => CodeAgentRpcListener.parse("tcp:nope")).toThrow("--rpc-listen");
   });
 
+  test("a JSON line that is no command frame is answered as malformed, and the next command still runs", async () => {
+    const lines: string[] = [];
+    const host = new CodeAgentRpcHost(new FakeAgent() as unknown as CodeAgent, (line) => lines.push(line));
+    for (const line of ["null", "42", "[]"]) await host.feed(`${line}\n`);
+    expect(lines.map((line) => JSON.parse(line))).toEqual(
+      Array.from({ length: 3 }, () => ({
+        type: "event",
+        event: { type: "error", message: "malformed command frame", fatal: false, seq: -1 },
+      })),
+    );
+    await host.feed(`${JSON.stringify({ id: "1", command: { type: "get_state" } })}\n`);
+    expect(JSON.parse(lines.at(-1) ?? "")).toMatchObject({ type: "reply", id: "1", ok: true });
+  });
+
   test("a bind other machines could reach is refused unless it is asked for", () => {
     expect(() => CodeAgentRpcListener.parse("0.0.0.0:7000")).toThrow("--rpc-bind-any");
     expect(() => CodeAgentRpcListener.parse("tcp:192.168.0.2:7000")).toThrow("--rpc-bind-any");
