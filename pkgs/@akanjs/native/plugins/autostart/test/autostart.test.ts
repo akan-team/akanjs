@@ -1,7 +1,7 @@
 // Never calls SMAppService: the shell is scripted. Registering for real adds a login item to the Mac.
 // The Linux entries go to a temporary folder.
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
@@ -174,5 +174,29 @@ describe("autostart on Linux (XDG autostart)", () => {
     expect(existsSync(file)).toBe(false);
     expect(await host.call("openSettings")).toMatchObject({ ok: false, error: { code: "UNSUPPORTED" } });
     expect(host.shell).toEqual([]); // no shell ops on Linux
+  });
+
+  test("a package's app takes the login start an AppImage of it left, as the person set it", async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "akan-native-autostart-")), "autostart");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "dev.test.desktop");
+    const started = (packagedAs?: "deb") => {
+      const linux = linuxAutostart(
+        () => dir,
+        () => "/opt/dev.test/test",
+      );
+      return fakeHost(createDesktopAutostart("linux", linux), undefined, packagedAs).call("isEnabled");
+    };
+    const left = desktopEntry("Test", "/home/x/Downloads/test.AppImage").replace("enabled=true", "enabled=false");
+    writeFileSync(file, left);
+
+    expect(await started()).toMatchObject({ result: { status: "requiresApproval" } });
+    expect(readFileSync(file, "utf8")).toBe(left);
+    expect(await started("deb")).toMatchObject({ result: { status: "requiresApproval" } });
+    expect(readFileSync(file, "utf8")).toBe(left.replace("/home/x/Downloads/test.AppImage", "/opt/dev.test/test"));
+
+    rmSync(file);
+    expect(await started("deb")).toMatchObject({ result: { status: "notRegistered" } });
+    expect(existsSync(file)).toBe(false);
   });
 });

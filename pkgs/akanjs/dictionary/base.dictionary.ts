@@ -169,6 +169,11 @@ export const baseDictionary = serviceDictionary(["en", "ko"])
     next: ["Next", "다음"],
     pageLoadFailed: ["This page could not be loaded.", "이 화면을 불러오지 못했습니다."],
     loadFailed: ["This could not be loaded.", "불러오지 못했습니다."],
+    appReplaced: [
+      "A new version of the app is installed. Restart the app to use it.",
+      "앱의 새 버전이 설치되었습니다. 앱을 다시 시작하면 사용할 수 있습니다.",
+    ],
+    restartApp: ["Restart", "다시 시작"],
     pageNotFound: ["This page does not exist.", "없는 화면입니다."],
     goBack: ["Go back", "돌아가기"],
     unauthorized: ["Unauthorized", "권한 없음"],

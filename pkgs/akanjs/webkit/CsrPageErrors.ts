@@ -2,6 +2,7 @@ import { hasErrKey, isUnreachable } from "akanjs/common";
 import { watchChunkFetches } from "../client/goneChunk";
 import { shellPlatform } from "../client/nativeShell";
 import { type PageErrorReport, pageErrorReporter } from "../client/pageErrorReporter";
+import { AppRestart } from "./AppRestart";
 import { CsrGoneScript } from "./CsrGoneScript";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
 
@@ -10,7 +11,10 @@ declare global {
   var __AKAN_DEV_RENDER_ERROR__: ((error: unknown) => void) | undefined;
 }
 
-/** The errors of a page booted as CSR: a web page sends them to its server, and loads again for a script a deploy took. */
+/**
+ * The errors of a page booted as CSR: a web page sends them to its server, and loads again for a script a deploy took.
+ * An app asks to be restarted for one its package's upgrade took.
+ */
 export class CsrPageErrors {
   /** The route the router draws. */
   static routeId: string | null = null;
@@ -60,5 +64,6 @@ export class CsrPageErrors {
   //? A page on its way in is not in the address yet, and what loads again is the address.
   static #loadAgain(error: unknown) {
     void CsrGoneScript.reload(error, () => !CsrPendingNavigation.target());
+    void AppRestart.offer(error);
   }
 }

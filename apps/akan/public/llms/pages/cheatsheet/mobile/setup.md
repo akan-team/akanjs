@@ -670,6 +670,8 @@ export const useAppUpdates = () => {
 
 **`updates.automatic: false` leaves a desktop app's timing to the app.** It then neither looks for releases nor installs one at quit: a kiosk that applies at night calls `updates` itself.
 
+**Ask before you draw an update button.** An app built with `--package` is updated by its package, so `updates.check()` finds nothing there and `updates.isSupported("download")` is false, as it is for `apply` and `setChannel`.
+
 **Pass the same `--env` to build and publish.** An app takes only its channel's releases, `updates.channel` or else the `--env` it was built with, and `build-desktop` defaults to `debug` while `publish-update` defaults to `main`.
 
 **A new release runs on trial** until the page its visitor lands on is shown, and a carried server is up. A failed trial rolls back, and `check()` and `apply()` refuse meanwhile.

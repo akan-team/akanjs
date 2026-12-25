@@ -1081,6 +1081,24 @@ export default page()
       l.trans({
         en: (
           <>
+            <strong>Ask before you draw an update button.</strong> An app built with <code>--package</code> is updated
+            by its package, so <code>updates.check()</code> finds nothing there and{" "}
+            <code>updates.isSupported("download")</code> is false, as it is for <code>apply</code> and{" "}
+            <code>setChannel</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>업데이트 버튼은 지원하는지 물어보고 그리세요.</strong> <code>--package</code>로 만든 앱은 패키지가
+            업데이트하므로, <code>updates.check()</code>는 아무것도 찾지 않고{" "}
+            <code>updates.isSupported("download")</code>는 false입니다. <code>apply</code>와 <code>setChannel</code>도
+            같습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
             <strong>
               Pass the same <code>--env</code> to build and publish.
             </strong>{" "}

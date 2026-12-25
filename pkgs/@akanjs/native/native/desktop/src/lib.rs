@@ -867,8 +867,10 @@ struct Config {
   data_dir: Option<PathBuf>,
   /// Window icon (Windows, Linux): [u32 width LE][u32 height LE][RGBA], written by the CLI.
   icon: Option<PathBuf>,
-  /// app.id (Linux: the window's program name, so the dock matches it to <app id>.desktop).
+  /// app.id (Linux: the window's program name, so the dock matches it to the launcher entry's StartupWMClass).
   app_id: String,
+  /// The launcher entry's file name (Linux, linux/dock.rs): <app id>.desktop, or a package's own (deeplinks.ts).
+  launcher_entry: String,
   /// security.shell.externalSchemes (L0): schemes links may also hand to the OS (navigation.rs).
   external_schemes: Vec<String>,
   /// boot.json's ACL (main.ts): a link leaves only where opener.openUrl may open it.
@@ -946,6 +948,7 @@ fn parse_config(s: &str) -> Result<Config, String> {
     data_dir: get_s("dataDir").map(PathBuf::from),
     icon: get_s("icon").map(PathBuf::from),
     app_id: get_s("appId").unwrap_or_default(),
+    launcher_entry: get_s("launcherEntry").or_else(|| get_s("appId").map(|id| format!("{id}.desktop"))).unwrap_or_default(),
     external_schemes: match j.get("externalSchemes") {
       Some(json::V::Arr(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
       _ => Vec::new(),
@@ -1235,7 +1238,7 @@ struct Shell {
   activate: bool,
   icon: Option<tao::window::Icon>,
   #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-  app_id: String,
+  launcher_entry: String,
   recovery_reload: bool,
   #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
   screen_capture_auto: bool,
@@ -2299,7 +2302,7 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       size: (cfg.width, cfg.height),
       activate: cfg.activation != "prohibited",
       icon: cfg.icon.as_deref().and_then(read_icon),
-      app_id: cfg.app_id.clone(),
+      launcher_entry: cfg.launcher_entry.clone(),
       recovery_reload: cfg.recovery_reload,
       screen_capture_auto: cfg.screen_capture_auto,
     },
