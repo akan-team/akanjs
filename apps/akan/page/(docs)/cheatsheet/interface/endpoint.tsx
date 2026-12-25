@@ -287,15 +287,22 @@ export default page()
       {
         name: l.trans({ en: "Keeps working", ko: "계속 동작" }),
         desc: l.trans({
-          en: "A new endpoint, a new argument that is optional (`.search()` or `{ nullable: true }`), one more field in an answer, a body argument the server stops reading.",
-          ko: "새 endpoint, 생략할 수 있는 새 인자(`.search()`나 `{ nullable: true }`), 응답에 늘어난 필드, 서버가 더는 읽지 않는 body 인자입니다.",
+          en: "A new endpoint, an argument that may be left out, one more field in an answer, a body argument no longer read.",
+          ko: "새 endpoint, 생략할 수 있는 새 인자, 응답에 늘어난 필드, 서버가 더는 읽지 않는 body 인자입니다.",
         }),
       },
       {
-        name: l.trans({ en: "Breaks", ko: "깨짐" }),
+        name: l.trans({ en: "Breaks: names", ko: "깨짐: 이름" }),
         desc: l.trans({
-          en: "A renamed or removed endpoint or slice, a `query` turned into a `mutation`, a new required argument, a `.param()` added or removed, a renamed `.body()` or `.search()` argument, another type for an argument or an answer.",
-          ko: "이름을 바꾸거나 지운 endpoint와 slice, `mutation`으로 바꾼 `query`, 새 필수 인자, 늘거나 준 `.param()`, 이름을 바꾼 `.body()`나 `.search()` 인자, 타입을 바꾼 인자나 응답입니다.",
+          en: "A renamed or removed endpoint or named slice, a renamed `.body()` or `.search()` argument.",
+          ko: "이름을 바꾸거나 지운 endpoint와 slice, 이름을 바꾼 `.body()`나 `.search()` 인자입니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "Breaks: shape", ko: "깨짐: 모양" }),
+        desc: l.trans({
+          en: "A new required argument, a `.param()` more or less, another type, a `query` turned into a `mutation`.",
+          ko: "새 필수 인자, 늘거나 준 `.param()`, 바뀐 타입, `mutation`으로 바꾼 `query`입니다.",
         }),
       },
     ];
@@ -1246,14 +1253,14 @@ export const Publish = ({ className, postId }: PublishProps) => {
               {l.trans({
                 en: (
                   <span>
-                    In an app that declares <code>native</code>, <code>akan verify</code> warns of the second row with{" "}
+                    In an app that declares <code>native</code>, <code>akan verify</code> warns of each break as{" "}
                     <code>akan.endpoint.old-build</code>. It compares your branch with the one it left, and is silent
                     for an endpoint that was marked <code>@deprecated</code> there.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>native</code>를 선언한 앱이라면 <code>akan verify</code>가 둘째 줄의 변경을{" "}
+                    <code>native</code>를 선언한 앱이라면 <code>akan verify</code>가 깨지는 변경을{" "}
                     <code>akan.endpoint.old-build</code>로 경고합니다. 작업 브랜치를 갈라져 나온 브랜치와 비교하며,
                     거기서 이미 <code>@deprecated</code>였던 endpoint를 지울 때는 알리지 않습니다.
                   </span>

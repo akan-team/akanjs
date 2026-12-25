@@ -603,6 +603,8 @@ export const useAppUpdates = () => {
 
 **Upload the manifest last, uncached behind a CDN.** A phone's is one file, `<platform>/<channel>/<nativeApi>.json`, after `files/`. A desktop app's is `<os>-<arch>/<channel>/app.json`, after `app/`. An older desktop app reads `<channel>.json`, which goes up after its `.sig`: paired with another release's signature, it stops those apps updating.
 
+**The server outlives the builds that call it.** An app nobody updated keeps calling the endpoints it was built with, so retire an endpoint instead of renaming it.
+
 **`updates.url` is public.** The updater sends no credentials, and a desktop release is the whole app, carried server included.
 
 **If an update key leaks, revoke it.** A key revokes only those listed before it in `updates.publicKeys`, so keep spares after the signing key. Point `AKAN_NATIVE_UPDATE_KEY` at a spare's file and publish every platform on every channel with `--revoke <keyId>` (`akan update-keygen` prints a key's keyId). Then add the keyId to `updates.revokedKeys`, so every later release, signed with the spare, keeps revoking it, and keep it there after a new binary drops the key: older binaries still need it. A build already trusts none of the keys it lists. An older desktop app trusts only the first key and sees no release a spare signs: only a new install ends its trust.

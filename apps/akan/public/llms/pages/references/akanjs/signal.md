@@ -33,7 +33,7 @@ Export
 
 - Public, None, guard: Guards. They run before the handler and decide whether the call may go on.
 
-- Req, Res, Ip, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
+- Req, Res, Ip, CallerApp, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
 
 - middleware, Logging, Timeout: Middleware wraps every endpoint call. The two built-ins are registered by default.
 
@@ -240,6 +240,8 @@ WebSocket — pubsub · message
 - The caller
 
   - Ip: The caller's IP as the nearest proxy recorded it, or `null`.
+
+  - CallerApp: The installed app that calls, `{ platform, version, build }`, or `null` for a browser. It is the app's own word.
 
   - HostContext: What the server hosting this app named for the caller in `admit`, or `null`; a guard reads `HostContext.of(context)`.
 

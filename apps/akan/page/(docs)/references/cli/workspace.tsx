@@ -222,8 +222,8 @@ export default page()
       {
         name: "akan.endpoint.old-build",
         desc: l.trans({
-          en: "A warning per endpoint your branch removes or changes so that the installed builds of an app with `native` can no longer call it.",
-          ko: "작업 브랜치가 지우거나 바꿔, `native`를 선언한 앱의 설치된 빌드가 더는 부를 수 없는 endpoint마다 내는 경고입니다.",
+          en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",
+          ko: "브랜치가 지우거나 바꿔, `native`를 선언한 앱의 설치된 빌드가 더는 부를 수 없는 endpoint마다 경고를 하나씩 냅니다.",
         }),
       },
       {

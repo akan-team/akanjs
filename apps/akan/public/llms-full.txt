@@ -1994,7 +1994,7 @@ Export
 
 - Public, None, guard: Guards. They run before the handler and decide whether the call may go on.
 
-- Req, Res, Ip, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
+- Req, Res, Ip, CallerApp, HostContext, Ws: Internal arguments: handler arguments the server fills in, such as the request.
 
 - middleware, Logging, Timeout: Middleware wraps every endpoint call. The two built-ins are registered by default.
 
@@ -2038,7 +2038,7 @@ An MCP prompt is not an endpoint kind, and neither is an MCP App. Both are decla
 
 - The Guards That Ship — `Every`, `Admin`, `Person` and the other guards `libs/shared` provides.
 
-[Cut here. 101 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
+[Cut here. 102 more lines and 7 code samples at /llms/pages/references/akanjs/signal.md]
 
 ## akanjs/webkit
 
@@ -3415,7 +3415,7 @@ Create a new workspace and its first app in one go. It runs these steps in order
 
 - --dir (String, default .): Parent folder, or the workspace folder itself when the name is `.`. Relative to where you run it unless absolute. Defaults to `local` if `USE_AKANJS_PKGS=true`.
 
-[Cut here. 59 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
+[Cut here. 60 more lines and 6 code samples at /llms/pages/references/cli/workspace.md]
 
 ## Assets (public/ private/)
 
@@ -6511,6 +6511,7 @@ Headings:
 - Put Rules In Service And Document
 - Call It From Store
 - Make One Util
+- Retire An Endpoint
 - Tips
 
 Endpoint Actions
@@ -6537,7 +6538,7 @@ Term
 
 - service: The server class in `<model>.service.ts` that loads, checks and saves.
 
-[Cut here. 84 more lines and 6 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
+[Cut here. 100 more lines and 8 code samples at /llms/pages/cheatsheet/interface/endpoint.md]
 
 ## Form
 
@@ -6819,7 +6820,7 @@ Four steps
 
 - 1. Native config — Name the app, fix its `appId`, and choose targets and permissions in `akan.config.ts`.
 
-[Cut here. 204 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
+[Cut here. 205 more lines and 21 code samples at /llms/pages/cheatsheet/mobile/setup.md]
 
 ## UI & Keyboard
 
@@ -7025,7 +7026,7 @@ Term
 
 What a record carries
 
-[Cut here. 203 more lines and 10 code samples at /llms/pages/cheatsheet/observability/logging.md]
+[Cut here. 204 more lines and 10 code samples at /llms/pages/cheatsheet/observability/logging.md]
 
 ## Metrics
 
