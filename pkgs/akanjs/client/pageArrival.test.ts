@@ -1,5 +1,5 @@
 import "../test/registerDom";
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { PageArrival } from "./pageArrival";
 
 const regions: ShadowRoot[] = [];
@@ -10,6 +10,7 @@ const shadows = spyOn(Element.prototype, "attachShadow").mockImplementation(func
   return root;
 });
 afterAll(() => shadows.mockRestore());
+beforeAll(async () => void (await import("./pageGuide")));
 
 const settle = async () => await Bun.sleep(150);
 const said = () => regions.at(-1)?.textContent;
