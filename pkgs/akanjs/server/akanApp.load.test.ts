@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testFolders";
 
 //? Each gateway is a process of its own: Bun reads how many fetches it may run from the env it starts with, and a
 //? gateway that is stopped by a signal must not be this one.
@@ -25,7 +24,7 @@ interface HealthChild {
 }
 
 const startGateway = async (env: Record<string, string>, replica = "2,0,0") => {
-  const runtimeDir = await mkdtemp(path.join(tmpdir(), "akan-load-"));
+  const { dir: runtimeDir, remove } = TestFolders.make("akan-load");
   const main = `const { AkanApp } = await import(${JSON.stringify(path.join(import.meta.dir, "akanApp.ts"))});
 const { ListeningPort } = await import(${JSON.stringify(path.join(import.meta.dir, "gateway/listeningPort.ts"))});
 const app = new AkanApp(${JSON.stringify(fixture)}, { replica: ${JSON.stringify(replica)}, port: 0, wsBasePort: 0, runtimeDir: ${JSON.stringify(runtimeDir)} });
@@ -66,7 +65,7 @@ process.send({ port: ListeningPort.of(app) });`;
     proc.kill("SIGTERM");
     await Promise.race([proc.exited, Bun.sleep(8_000)]);
     proc.kill("SIGKILL");
-    await rm(runtimeDir, { recursive: true, force: true });
+    await remove();
   });
   const port = await listening;
   const url = (pathname: string) => `http://127.0.0.1:${port}${pathname}`;
