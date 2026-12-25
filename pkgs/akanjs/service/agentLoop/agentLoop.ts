@@ -179,13 +179,14 @@ export class AgentLoop {
 
   async #authorize() {
     const { principal, account } = this.#request;
-    this.#account = principal === undefined ? account : principal ? await AgentAccounts.resolve(principal) : null;
+    this.#account =
+      principal === undefined ? account : principal ? await this.#untilHalted(AgentAccounts.resolve(principal)) : null;
     //? Security: a falsy account reaches the catalogue as an anonymous caller, with no key for a per-account quota.
     return !!this.#account;
   }
 
   async #listTools() {
-    const visible = await this.#port.tools.listAs(this.#account, { allow: this.#request.allow });
+    const visible = await this.#untilHalted(this.#port.tools.listAs(this.#account, { allow: this.#request.allow }));
     const remote = await this.#untilHalted(this.#remotes.listed(this.#toolkits.opened));
     for (const kit of remote.lost) this.#toolkits.close(kit);
     const listed = this.#toolkits.listed(visible);
@@ -308,7 +309,7 @@ export class AgentLoop {
       },
       ...(meta ? { meta: { ...meta } } : {}),
     };
-    const prepared = await AgentRelayPolicy.apply(request, turn);
+    const prepared = await this.#untilHalted(AgentRelayPolicy.apply(request, turn));
     const round = this.#round;
     let deltas = 0;
     const toText = (delta: string): AgentLoopEvent => {
@@ -416,7 +417,9 @@ export class AgentLoop {
         const whole =
           unasked ??
           opened ??
-          (meta && verdict === "allow" ? await this.#toolkits.answer(call) : await this.#execute(call, verdict));
+          (meta && verdict === "allow"
+            ? await this.#untilHalted(this.#toolkits.answer(call))
+            : await this.#execute(call, verdict));
         const result = ToolOutput.clipped(whole);
         results.push(result);
         //? Security: an opened remote's tool names, or the error it answered the open with, are that party's text.

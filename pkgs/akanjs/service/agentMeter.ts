@@ -1,5 +1,5 @@
 import type { PromiseOrObject } from "akanjs/base";
-import { Logger } from "akanjs/common";
+import { AbortSignals, Logger } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
 import type { AgentTurnContext } from "./agentRelayPolicy";
 import type { LlmTurnRequest, LlmUsage } from "./predefinedAdaptor/llm.adaptor";
@@ -44,6 +44,7 @@ export class AgentMeter {
   static #quota: AgentQuotaHook | null = null;
   static #serial: boolean = true;
   static usageTimeoutMs = 30_000;
+  static quotaTimeoutMs = 30_000;
   static readonly #lanes = new Map<string, Promise<void>>();
   static #logger = new Logger("AgentMeter");
 
@@ -77,7 +78,7 @@ export class AgentMeter {
     if (!quota) return await AgentMeter.#spend(check, turn, scope.signal, () => undefined);
     const key = AgentMeter.#serial ? AgentMeter.#keyOf(account) : null;
     if (key === null) {
-      if (!(await quota(check))) throw new Err("agent.error.quotaExceeded");
+      await AgentMeter.#admit(quota, check, scope.signal);
       return await AgentMeter.#spend(check, turn, scope.signal, () => undefined);
     }
     //? One turn per caller until its usage is reported, or a burst sent together passes the quota before any is billed.
@@ -95,13 +96,31 @@ export class AgentMeter {
       open();
     };
     try {
-      await ahead;
-      if (!(await quota(check))) throw new Err("agent.error.quotaExceeded");
+      if (ahead) await AbortSignals.race(ahead, scope.signal);
+      await AgentMeter.#admit(quota, check, scope.signal);
     } catch (error) {
-      release();
+      //? A turn that left before its place came up still keeps those behind it from passing the one ahead.
+      if (ahead) void ahead.then(release);
+      else release();
       throw error;
     }
     return await AgentMeter.#spend(check, turn, scope.signal, release);
+  }
+
+  static async #admit(quota: AgentQuotaHook, check: AgentQuotaCheck, signal: AbortSignal | undefined) {
+    signal?.throwIfAborted();
+    const timeoutMs = AgentMeter.quotaTimeoutMs;
+    const stalled = Promise.withResolvers<never>();
+    const timer = setTimeout(() => {
+      AgentMeter.#logger.warn(`agent quota hook has not settled in ${timeoutMs} ms; the turn is refused`);
+      stalled.reject(new Err("base.error.gatewayTimeout", undefined, { statusCode: 504 }));
+    }, timeoutMs);
+    try {
+      if (!(await AbortSignals.race(Promise.race([quota(check), stalled.promise]), signal)))
+        throw new Err("agent.error.quotaExceeded");
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   static async #spend<T extends { usage?: LlmUsage; model?: string } | null>(

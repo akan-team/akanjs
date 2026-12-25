@@ -93,7 +93,10 @@ export class AkanOption<Env extends BackendEnv = BackendEnv> {
     this.#agentUsage = hook;
     return this;
   }
-  /** Asked before a turn spends the key; `false` refuses it with `agent.error.quotaExceeded`. */
+  /**
+   * Asked before a turn spends the key; `false` refuses it with `agent.error.quotaExceeded`, and no answer within
+   * 30 seconds with `base.error.gatewayTimeout`.
+   */
   setAgentQuota(hook: AgentQuotaHook | null) {
     this.#agentQuota = hook;
     return this;

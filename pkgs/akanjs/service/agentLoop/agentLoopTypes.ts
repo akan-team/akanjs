@@ -104,9 +104,9 @@ export interface AgentLoopBudget {
   tokens?: number;
   toolCalls?: number;
   /**
-   * Like `signal`, also ends a run stuck in a tool or in `approve`. `callAs` cannot cancel a call: the run stops waiting
-   * and answers it with an error saying it may still finish, so a resume does not run it again, and the endpoint runs
-   * on unreported.
+   * Like `signal`, also ends a run stuck in a tool or in a hook of the app's, or waiting behind another turn of the
+   * account's; only `onMessage` is always waited for. `callAs` cannot cancel a call: the run stops waiting and answers
+   * it with an error saying it may still finish, so a resume does not run it again, and the endpoint runs on unreported.
    */
   wallMs?: number;
 }
