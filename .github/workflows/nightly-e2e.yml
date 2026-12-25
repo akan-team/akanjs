@@ -9,7 +9,11 @@ on:
   workflow_dispatch:
     inputs:
       suites:
-        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all of them"
+        description: "Suites to run, by job id with a space between (desktop-e2e gates); empty runs all but speed"
+        required: false
+        default: ""
+      against:
+        description: "For speed and speed-since-release: a branch, a tag or a whole commit id to measure this one against"
         required: false
         default: ""
 
