@@ -7,7 +7,7 @@ import { metricRegistry } from "./metricRegistry";
 
 const calls = metricRegistry.counter(
   "akan_outside_calls_total",
-  "Calls to outside services by how they ended: ok, failed, timeout or canceled.",
+  "Calls to outside services by how they ended: ok, failed, timeout or cancelled.",
   ["service", "outcome"],
 );
 const durations = metricRegistry.histogram(
@@ -17,14 +17,14 @@ const durations = metricRegistry.histogram(
   [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 20, 30, 60],
 );
 
-export type OutsideOutcome = "ok" | "failed" | "timeout" | "canceled";
+export type OutsideOutcome = "ok" | "failed" | "timeout" | "cancelled";
 
 export interface OutsideCallOptions<T> {
   /** For a client that gives a failure back instead of throwing it. Without it every answer is `ok`. */
   outcomeOfAnswer?: (answer: T) => OutsideOutcome;
   /**
    * For an error that is an answer, such as a file that is not there, or for the reason you gave to `abort(reason)`:
-   * only an `abort()` without one is told as `canceled` by itself. `undefined` leaves it to the default.
+   * only an `abort()` without one is told as `cancelled` by itself. `undefined` leaves it to the default.
    */
   outcomeOfError?: (error: unknown) => OutsideOutcome | undefined;
 }
@@ -36,7 +36,7 @@ const isTimeout = (error: unknown) => {
 
 const outcomeOf = (error: unknown): OutsideOutcome => {
   if (isTimeout(error) || isTimeout((error as { cause?: unknown } | null | undefined)?.cause)) return "timeout";
-  return AbortSignals.isAbort(error) ? "canceled" : "failed";
+  return AbortSignals.isAbort(error) ? "cancelled" : "failed";
 };
 
 //? The call has ended by now, so a mistake in the caller's own function must not take its answer or its error away.
