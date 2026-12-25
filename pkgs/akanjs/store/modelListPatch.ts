@@ -1,7 +1,8 @@
 import { DataList } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
-import { type BaseInsight, type BaseObject, type ConstantModel, withSharedInstances } from "akanjs/constant";
+import { type BaseObject, type ConstantModel, withSharedInstances } from "akanjs/constant";
 import type { LiveEventPayload, SerializedSlice } from "akanjs/signal";
+import { modelStateAt } from "./modelState";
 import type { sliceKeysOf } from "./sliceKeys";
 import type { SetGet } from "./types";
 
@@ -16,14 +17,16 @@ export const makeModelListPatches = ({ cnst, names, slices }: ListPatchSource) =
   const isLiveSlice = (sliceName: string) => !!slices.find((entry) => entry.sliceName === sliceName)?.slice.live;
   // A live slice places the row through `applyLive`, so the server's echo of this create is not counted twice.
   const createdListPatchOf = (sliceName: string, model: ModelRow, seen: { [key: string]: unknown }) => {
-    const listKey = sliceName.replace(names.model, names.modelList);
-    if (isLiveSlice(sliceName) || seen[sliceName.replace(names.model, names.modelListLoading)] || !seen[listKey])
+    const keys = {
+      modelList: sliceName.replace(names.model, names.modelList),
+      modelInsight: sliceName.replace(names.model, names.modelInsight),
+    };
+    if (isLiveSlice(sliceName) || seen[sliceName.replace(names.model, names.modelListLoading)] || !seen[keys.modelList])
       return {};
-    const insightKey = sliceName.replace(names.model, names.modelInsight);
-    const modelInsight = seen[insightKey] as BaseInsight & { count: number };
+    const modelInsight = modelStateAt(seen, keys, "modelInsight");
     return {
-      [listKey]: new DataList([model, ...(seen[listKey] as DataList<ModelRow>)]),
-      [insightKey]: new cnst.insight().set({ ...modelInsight, count: modelInsight.count + 1 }),
+      [keys.modelList]: new DataList([model, ...modelStateAt(seen, keys, "modelList")]),
+      [keys.modelInsight]: new cnst.insight().set({ ...modelInsight, count: modelInsight.count + 1 }),
     };
   };
   function applyLiveCreate(this: SetGet, sliceName: string, model: ModelRow) {
@@ -32,16 +35,16 @@ export const makeModelListPatches = ({ cnst, names, slices }: ListPatchSource) =
     const applyLive = (this as unknown as DynamicRecord)[target.keys.action.applyLiveModel] as
       | ((event: LiveEventPayload) => void)
       | undefined;
-    applyLive?.({ op: "enter", id: model.id, light: new cnst.light().set(model) as unknown as object });
+    applyLive?.({ op: "enter", id: model.id, light: new cnst.light().set(model) });
   }
   const updatedListPatchOf = (state: { [key: string]: unknown }, ...updatedModels: ModelRow[]) => {
     const lightModels = withSharedInstances(() =>
-      updatedModels.map((updatedModel) => new cnst.light().set(updatedModel) as unknown as ModelRow),
+      updatedModels.map((updatedModel): ModelRow => new cnst.light().set(updatedModel)),
     );
     const patch: { [key: string]: DataList<ModelRow> } = {};
     for (const { keys } of slices) {
       const namesOfSlice = keys.state;
-      const modelList = state[namesOfSlice.modelList] as DataList<ModelRow>;
+      const modelList = modelStateAt(state, namesOfSlice, "modelList");
       if (state[namesOfSlice.modelListLoading] || !lightModels.some(({ id }) => modelList.has(id))) continue;
       const nextList = new DataList(modelList);
       for (const lightModel of lightModels) if (nextList.has(lightModel.id)) nextList.set(lightModel);

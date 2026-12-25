@@ -84,7 +84,7 @@ type _StateDefault<S extends SliceCls> = SlceCnstDefault<S>;
 type _StateFilter<S extends SliceCls> = SlceDbFilter<S>;
 type _StateSort<S extends SliceCls> = SlceDbSort<S>;
 
-type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
+export type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
   [K in RefName]: Full | null;
 } & {
   [K in `${RefName}Loading`]: string | boolean;

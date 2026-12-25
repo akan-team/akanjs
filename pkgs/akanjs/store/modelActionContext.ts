@@ -5,6 +5,7 @@ import type { SerializedSlice } from "akanjs/signal";
 import type { ErrorReportOption } from "./actionOption";
 import { makeFormDrafts } from "./formDrafts";
 import { makeModelListPatches } from "./modelListPatch";
+import { modelStateAt } from "./modelState";
 import { makeModelWriteGuard } from "./modelWriteGuard";
 import { servedEndpointOf } from "./servedEndpointOf";
 import { sliceKeysOf } from "./sliceKeys";
@@ -26,9 +27,12 @@ export const modelActionContextOf = (
   const { modelInsight, modelList, modelListLoading } = sliceNames(refName).state;
   const names = { ...modelNames(refName), Model: className, modelInsight, modelList, modelListLoading };
   // A save while a file is still uploading would store the form without it.
-  const isUploadingIn = (state: { [key: string]: any }) =>
-    Object.keys(state[names.modelFormUploading] as object).length > 0;
+  const isUploadingIn = (state: { [key: string]: unknown }) =>
+    Object.keys(modelStateAt(state, names, "modelFormUploading")).length > 0;
   const defaultKeyOf = (sliceName: string) => capitalize(sliceName).replace(names.Model, names.defaultModel);
+  const defaultModelOf = (state: { [key: string]: unknown }, sliceName: string) =>
+    modelStateAt(state, { defaultModel: defaultKeyOf(sliceName) }, "defaultModel");
+  const purified = (form: object): BaseObject | null => cnst.input.purify(form);
   // A back-navigation replays the pre-write RSC payload; this stamp makes `Load.Units` refetch on re-hydration.
   const staleAtOfSlices = () => {
     const staleAt = new Date();
@@ -52,6 +56,8 @@ export const modelActionContextOf = (
     names,
     isUploadingIn,
     defaultKeyOf,
+    defaultModelOf,
+    purified,
     staleAtOfSlices,
     updatedAtOf,
     servedFetch,

@@ -1,5 +1,6 @@
 import { AbortSignals } from "akanjs/common";
 import { actionErrorKey } from "./actionErrorKey";
+import { modelStateAt } from "./modelState";
 import { markOpenedIn, type OpenSeq, openSeqIn } from "./openSeq";
 import type { SetGet } from "./types";
 
@@ -19,8 +20,7 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
   const isOvertaken = (ctx: SetGet, seen: OpenSeq) => openSeqOf(ctx).open !== seen.open;
   // Only an edit or new form takes the form over: a save that a view overtook still resets the form it saved.
   const isSavedFormOpen = (ctx: SetGet, seen: OpenSeq, savedForm: { id?: string }) =>
-    openSeqOf(ctx).form === seen.form &&
-    ((ctx.get() as StateRecord)[names.modelForm] as { id?: string }).id === savedForm.id;
+    openSeqOf(ctx).form === seen.form && modelStateAt(ctx.get(), names, "modelForm").id === savedForm.id;
   // A write owns its loading flag while the flag holds its value and no later write has set the flag since.
   const withFlag = async <T>(
     ctx: SetGet,
@@ -42,8 +42,7 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
   ) => {
     const owner = {};
     let answered = false;
-    const ownsFlag = () =>
-      !!flag && flagOwners.get(ctx)?.get(flag.key) === owner && (ctx.get() as StateRecord)[flag.key] === flag.value;
+    const ownsFlag = () => !!flag && flagOwners.get(ctx)?.get(flag.key) === owner && ctx.get()[flag.key] === flag.value;
     try {
       if (flag) {
         const owners = flagOwners.get(ctx) ?? new Map<string, object>();
@@ -64,7 +63,7 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
   };
   // A failed latest open would leave its modal over another record; a payload-seeded one already shows the right record.
   const closedUnlessShown = (ctx: SetGet, seen: OpenSeq, shownKey: string, id: string): StateRecord =>
-    isOvertaken(ctx, seen) || ((ctx.get() as StateRecord)[shownKey] as { id?: string } | null)?.id === id
+    isOvertaken(ctx, seen) || modelStateAt(ctx.get(), { model: shownKey }, "model")?.id === id
       ? {}
       : { [names.modelModal]: null };
   const openModelPatchOf = (
@@ -73,9 +72,7 @@ export const makeModelWriteGuard = (names: WriteGuardNames) => {
     ownsFlag: boolean,
     opened: StateRecord = {},
   ) => ({
-    ...((latest[names.model] as { id: string } | null)?.id === updatedModel.id
-      ? { [names.model]: updatedModel, ...opened }
-      : {}),
+    ...(modelStateAt(latest, names, "model")?.id === updatedModel.id ? { [names.model]: updatedModel, ...opened } : {}),
     ...(ownsFlag ? { [names.modelLoading]: false } : {}),
   });
   return { openSeqOf, markOpened, isOvertaken, isSavedFormOpen, withFlag, closedUnlessShown, openModelPatchOf };

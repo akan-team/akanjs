@@ -2,14 +2,13 @@ import { deepObjectify, plainFieldsOf } from "akanjs/common";
 import { type BaseObject, immerify } from "akanjs/constant";
 import type { EditOption, NewOption } from "./actionOption";
 import type { ModelActionContext, ReportingFetchPolicy } from "./modelActionContext";
-import type { DraftState } from "./state";
+import { modelStateAt } from "./modelState";
 import type { SetGet } from "./types";
 
-type Input = BaseObject;
 type Full = BaseObject;
 
 export const modelOpenActionsOf = (ctx: ModelActionContext) => {
-  const { modelRef, names, defaultKeyOf, updatedAtOf, servedFetch } = ctx;
+  const { modelRef, names, defaultKeyOf, defaultModelOf, updatedAtOf, servedFetch } = ctx;
   const { markOpened, isOvertaken, withFlag, closedUnlessShown, armDraft, applyDraft } = ctx;
   return {
     [names.newModel]: function (
@@ -19,8 +18,7 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
     ) {
       markOpened(this, { form: true });
       const defaultModelKey = defaultKeyOf(sliceName);
-      const currentState = this.get() as { [key: string]: any };
-      const defaultModel = currentState[defaultModelKey] as Full;
+      const defaultModel = defaultModelOf(this.get(), sliceName);
       const merged = { ...plainFieldsOf(defaultModel), ...partial };
       const modelForm = immerify(modelRef, merged);
       this.set({
@@ -53,7 +51,7 @@ export const modelOpenActionsOf = (ctx: ModelActionContext) => {
             if (ownsFlag) this.set(released);
             return;
           }
-          const modelForm = immerify(modelRef, deepObjectify<Input>(model as unknown as Input) as object) as Input;
+          const modelForm = immerify(modelRef, deepObjectify(model));
           this.set({
             ...released,
             [names.model]: model,
@@ -95,15 +93,15 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
   const { formBase, armDraft, applyDraft, forgetDraft, clearDraft } = ctx;
   return {
     [names.setModel]: function (this: SetGet, ...fullOrLightModels: Full[]) {
-      const currentState = this.get() as { [key: string]: any };
+      const currentState = this.get();
       if (fullOrLightModels.length === 0) return;
       const firstModel = fullOrLightModels[0];
-      const model = currentState[names.model] as Full | null;
+      const model = modelStateAt(currentState, names, "model");
       const isFull = firstModel instanceof modelRef;
-      const crystalizedModel = isFull
-        ? (new cnst.full().set(firstModel) as unknown as Full)
+      const crystalizedModel: Full | null = isFull
+        ? new cnst.full().set(firstModel)
         : model?.id === firstModel.id
-          ? (new cnst.full().set(model).set(firstModel) as unknown as Full)
+          ? new cnst.full().set(model).set(firstModel)
           : null;
       this.set({
         ...(crystalizedModel ? { [names.model]: crystalizedModel } : {}),
@@ -112,14 +110,14 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
       });
     },
     [names.resetModel]: function (this: SetGet, model?: Full) {
-      const currentState = this.get() as { [key: string]: any };
-      const defaultModel = currentState[names.defaultModel] as Full;
+      const currentState = this.get();
+      const defaultModel = modelStateAt(currentState, names, "defaultModel");
       this.set({
         [names.model]: model ?? null,
         [names.modelViewAt]: new Date(0),
         [names.modelForm]: immerify(modelRef, defaultModel),
         [names.modelModal]: null,
-        [names.modelDraft]: clearDraft(this, currentState[names.modelDraft] as DraftState | null),
+        [names.modelDraft]: clearDraft(this, modelStateAt(currentState, names, "modelDraft")),
       });
       return model ?? null;
     },
@@ -128,16 +126,16 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
     },
     // For a form seeded from an RSC payload: arms saving and offers the draft, as `edit<Model>` does after its fetch.
     [names.loadModelFormDraft]: async function (this: SetGet, draftScope?: string) {
-      const currentState = this.get() as { [key: string]: any };
-      const model = currentState[names.model] as Full | null;
-      const modelForm = currentState[names.modelForm] as object;
+      const currentState = this.get();
+      const model = modelStateAt(currentState, names, "model");
+      const modelForm = modelStateAt(currentState, names, "modelForm");
       this.set({
         [names.modelDraft]: armDraft.call(this, draftScope, modelForm, model ? updatedAtOf(model) : null),
       });
       if (draftScope) await applyDraft.call(this, { auto: false });
     },
     [names.restoreModelFormDraft]: function (this: SetGet) {
-      const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
+      const draft = modelStateAt(this.get(), names, "modelDraft");
       if (!draft?.pending) return;
       this.set({
         [names.modelForm]: draft.pending.form,
@@ -145,7 +143,7 @@ export const modelStateActionsOf = (ctx: ModelActionContext) => {
       });
     },
     [names.discardModelFormDraft]: function (this: SetGet) {
-      const draft = (this.get() as { [key: string]: any })[names.modelDraft] as DraftState | null;
+      const draft = modelStateAt(this.get(), names, "modelDraft");
       if (!draft) return;
       forgetDraft(this, draft.key);
       // Saving stays armed; dropping an applied draft puts back the form as the editor opened it.
