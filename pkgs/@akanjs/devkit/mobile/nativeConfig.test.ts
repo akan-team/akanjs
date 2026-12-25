@@ -269,7 +269,13 @@ describe("NativeConfig.build", () => {
     const build = (infoPlist: Record<string, string>) =>
       NativeConfig.build({
         appPath: "/repo/apps/minimal",
-        target: { ...minimalTarget, permissions: ["location"], deepLinks: undefined, background: ["places"], ios: { infoPlist } },
+        target: {
+          ...minimalTarget,
+          permissions: ["location"],
+          deepLinks: undefined,
+          background: ["places"],
+          ios: { infoPlist },
+        },
         webDir: "/web",
         contributions: [],
         locales: ["en"],

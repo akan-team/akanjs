@@ -13,6 +13,7 @@
 - Work Without a Window (#background-page)
 - On a Schedule (#background-schedule)
 - Record the Way (#background-track)
+- At a Place (#background-places)
 
 ## Content
 
@@ -212,6 +213,52 @@ export default background({
 **The user sees it all the time:** the location mark on an iPhone, a notification with your title on Android. "While in use" is permission enough.
 
 **Swiping the app away ends the track on an iPhone** and not on Android. When the app starts again, `getState()` tells whether it still records.
+
+### At a Place
+
+The phone wakes the app where it comes to a place or leaves it. This asks for the location at all times, so write your own reason for it; the build stops without one:
+
+**apps/myapp/akan.config.ts**
+
+```ts
+native: {
+  permissions: ["location"],
+  background: ["places"],
+  ios: {
+    infoPlist: {
+      NSLocationAlwaysAndWhenInUseUsageDescription: "Tells you when your order is ready near the shop.",
+    },
+  },
+},
+```
+
+**apps/myapp/webkit/useShopPlaces.tsx**
+
+```ts
+import { places } from "akanjs/client/native/places";
+
+let permission = await places.requestPermission();
+if (permission.location === "granted") permission = await places.requestPermission();
+if (permission.always === "granted")
+  await places.set({ places: [{ id: shop.id, latitude: 37.5665, longitude: 126.978, radius: 150 }] });
+```
+
+**apps/myapp/background.ts**
+
+```ts
+export default background({
+  place: async ({ id, event }) => {
+    if (event !== "enter") return false;
+    await localNotifications.schedule({ notifications: [{ id: 1, title: "Your order is ready", body: id }] });
+  },
+});
+```
+
+**The permission takes two steps:** "while in use", then "always". Say why on your own screen before the second. iOS asks it once, and Android opens the app's page in the settings.
+
+**At most 20 places, 100 meters or wider.** `set()` takes the place of the last list. An iPhone notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
+
+**Both stores ask about it.** Google wants a form, a video, a notice in the app and a privacy policy, and refuses an app that works without it. A release build prints what to prepare.
 
 ## Agent Notes
 

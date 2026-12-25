@@ -755,8 +755,8 @@ await track.stop();`}
                 ),
                 ko: (
                   <span>
-                    휴대폰이 어떤 장소에 닿거나 떠날 때 앱을 깨웁니다. 위치를 항상 허용받아야 하므로 이유를 직접 적습니다. 없으면
-                    빌드가 멈춥니다:
+                    휴대폰이 어떤 장소에 닿거나 떠날 때 앱을 깨웁니다. 위치를 항상 허용받아야 하므로 이유를 직접
+                    적습니다. 없으면 빌드가 멈춥니다:
                   </span>
                 ),
               })}
@@ -799,14 +799,14 @@ if (permission.always === "granted")
                 {l.trans({
                   en: (
                     <span>
-                      <strong>The permission takes two steps:</strong> "while in use", then "always". Say why on your own screen before the second. iOS asks it
-                      once, and Android opens the app's page in the settings.
+                      <strong>The permission takes two steps:</strong> "while in use", then "always". Say why on your
+                      own screen before the second. iOS asks it once, and Android opens the app's page in the settings.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>권한은 두 단계입니다.</strong> "앱을 사용하는 동안" 다음에 "항상"을 묻습니다. 두 번째를 묻기 전에 앱 화면에서 이유를 설명합니다. iOS는 한 번만
-                      묻고, Android는 설정의 앱 화면을 엽니다.
+                      <strong>권한은 두 단계입니다.</strong> "앱을 사용하는 동안" 다음에 "항상"을 묻습니다. 두 번째를
+                      묻기 전에 앱 화면에서 이유를 설명합니다. iOS는 한 번만 묻고, Android는 설정의 앱 화면을 엽니다.
                     </span>
                   ),
                 })}
@@ -815,14 +815,16 @@ if (permission.always === "granted")
                 {l.trans({
                   en: (
                     <span>
-                      <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the last list. An iPhone
-                      notices within minutes. Android looks every half hour, so a short visit may pass unseen there.
+                      <strong>At most 20 places, 100 meters or wider.</strong> <code>set()</code> takes the place of the
+                      last list. An iPhone notices within minutes. Android looks every half hour, so a short visit may
+                      pass unseen there.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을 대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다
-                      확인하므로 잠깐 들른 것은 놓칠 수 있습니다.
+                      <strong>20곳까지, 반지름은 100미터 이상입니다.</strong> <code>set()</code>은 앞의 목록을
+                      대신합니다. iPhone은 몇 분 안에 알아차립니다. Android는 30분마다 확인하므로 잠깐 들른 것은 놓칠 수
+                      있습니다.
                     </span>
                   ),
                 })}
@@ -831,14 +833,14 @@ if (permission.always === "granted")
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Both stores ask about it.</strong> Google wants a form, a video, a notice in the app and a privacy policy, and
-                      refuses an app that works without it. A release build prints what to prepare.
+                      <strong>Both stores ask about it.</strong> Google wants a form, a video, a notice in the app and a
+                      privacy policy, and refuses an app that works without it. A release build prints what to prepare.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>두 스토어 모두 이유를 묻습니다.</strong> Google은 양식, 영상, 앱 안의 안내, 개인정보처리방침을 요구하고, 없어도 되는 앱이면 거절합니다. 준비할 것은
-                      릴리스 빌드가 알려 줍니다.
+                      <strong>두 스토어 모두 이유를 묻습니다.</strong> Google은 양식, 영상, 앱 안의 안내,
+                      개인정보처리방침을 요구하고, 없어도 되는 앱이면 거절합니다. 준비할 것은 릴리스 빌드가 알려 줍니다.
                     </span>
                   ),
                 })}

@@ -212,7 +212,9 @@ export class NativeConfig {
       );
     const located = background.find((part) => part === "location" || part === "places");
     if (located && !permissions.includes("location"))
-      throw new Error(`Native target '${name}': native.background "${located}" needs native.permissions: ["location"].`);
+      throw new Error(
+        `Native target '${name}': native.background "${located}" needs native.permissions: ["location"].`,
+      );
     //? The text the location permission brings says nothing of an app that asks for "always": Apple refuses such an app.
     if (background.includes("places") && !ios?.infoPlist?.[NativeConfig.#alwaysText])
       throw new Error(

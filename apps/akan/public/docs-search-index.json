@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T09:14:12.397Z",
+  "generatedAt": "2026-12-25T09:16:28.890Z",
   "items": [
     {
       "href": "/docs/intro/quickstart",
@@ -7562,11 +7562,18 @@
             "en": "Record the Way",
             "ko": "이동 경로 기록"
           }
+        },
+        {
+          "id": "background-places",
+          "title": {
+            "en": "At a Place",
+            "ko": "장소에 닿으면"
+          }
         }
       ],
       "body": {
-        "en": "Background Native Sound Files Work Without a Window On a Schedule Record the Way",
-        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일 정해진 간격으로 이동 경로 기록"
+        "en": "Background Native Sound Files Work Without a Window On a Schedule Record the Way At a Place",
+        "ko": "백그라운드 네이티브 소리 파일 창 없이 하는 일 정해진 간격으로 이동 경로 기록 장소에 닿으면"
       }
     },
     {
