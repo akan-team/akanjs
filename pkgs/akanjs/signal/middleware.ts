@@ -1,6 +1,7 @@
 import type { BackendEnv, Cls, PromiseOrObject } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { timerMs } from "../common/timerMs";
+import { CallEnd } from "../service/callEnd";
 import { ByIdRead } from "./byIdRead";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
@@ -85,7 +86,8 @@ export class Timeout extends middleware("timeout") {
       const start = performance.now();
       let timer: ReturnType<typeof setTimeout> | undefined;
       let settled = false;
-      const running = next();
+      const deadline = new AbortController();
+      const running = CallEnd.within(() => deadline.signal, next);
       try {
         return await Promise.race([
           running,
@@ -101,6 +103,7 @@ export class Timeout extends middleware("timeout") {
               else {
                 const late = new Exception(504, "base.error.gatewayTimeout");
                 reject(late);
+                deadline.abort(late);
                 ByteStreamAnswer.abandon(context, late);
                 Timeout.#follow(context, running, late);
               }

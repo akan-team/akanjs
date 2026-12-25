@@ -17,7 +17,7 @@ infra/lint/fixedWait.ts
 libs/shared/common/queryMeta.ts
   casts 3
 libs/shared/lib/_shared/shared.store.ts
-  casts 4
+  casts 3
 libs/shared/lib/_sign/sign.signal.ts
   casts 3
 libs/shared/lib/_sign/sign.store.ts
@@ -25,7 +25,7 @@ libs/shared/lib/_sign/sign.store.ts
 libs/shared/lib/admin/admin.signal.ts
   casts 4
 libs/shared/lib/admin/admin.store.ts
-  casts 1
+  casts 2
 libs/shared/lib/file/file.service.ts
   casts 2
 libs/shared/lib/user/user.document.ts
@@ -92,7 +92,6 @@ libs/shared/ui/Editor/Lexical/nodes/mermaidNode.util.ts
 libs/shared/ui/Editor/Lexical/nodes/videoNode.util.ts
   cycles 1
 libs/shared/ui/Editor/Lexical/plugins/UploadPlugin.tsx
-  casts 1
 libs/shared/ui/Editor/Lexical/softGuard.ts
   casts 1
 libs/shared/ui/Editor/StaticContent.tsx
@@ -106,15 +105,12 @@ libs/shared/ui/field.util.ts
 libs/shared/webkit/addFileUntilActive.ts
   casts 1
 libs/shared/webkit/cookie.ts
-  casts 2
 libs/shared/webkit/refreshToken.ts
   suppressions 1
 libs/util/lib/_util/util.store.ts
   casts 2
 libs/util/srvkit/pushNotificationServer.ts
-  casts 1
 libs/util/srvkit/secret.ts
-  casts 1
 libs/util/ui/DndKit/DraggableUnit.tsx
   casts 3
 libs/util/ui/DndKit/DroppableColumn.tsx
@@ -795,4 +791,5 @@ pkgs/akanjs/webkit/lazy.tsx
 pkgs/akanjs/webkit/lazyCode.ts
   suppressions 1
 pkgs/use-agentic/wire/Compaction.ts
+pkgs/use-agentic/wire/TokenEstimate.ts
   suppressions 1

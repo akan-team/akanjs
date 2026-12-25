@@ -20,6 +20,10 @@ export const testPhones = process.env.MASTER_PHONES.split(",");
 export const testPhoneCode = process.env.MASTER_PHONECODE;
 export const testEmail = () => `${crypto.randomUUID().slice(0, 12)}@signup.test`;
 
+//? Set at import for the same reason. A master number takes the fixed code only in a local or testing run.
+process.env.MASTER_PHONES ??= "010-0000-0000,010-0000-0001,010-0000-0002,010-0000-0003";
+process.env.MASTER_PHONECODE ??= "000000";
+
 //? Each sign-up runs on a clone of its own, which the harness gives its own address, so the per-IP limits on the
 //? public sign-up endpoints count one simulated person rather than every fixture in the process.
 const getFetch = async () => (await getOrSetupSignalTestFetch<SharedFetch>()).clone() as SharedFetch;

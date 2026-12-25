@@ -165,7 +165,11 @@ export const typeAwareRules: LintRules = {
   "typescript/consistent-type-exports": "warn",
   //? Under an `oxlint.config.ts`, `bun lint` has this rule only in the form that reads types.
   "typescript/dot-notation": "warn",
-  "typescript/no-floating-promises": "warn",
+  //? `mock.module()` answers a promise only for an async factory; with a plain one the module is swapped on the call.
+  "typescript/no-floating-promises": [
+    "warn",
+    { allowForKnownSafeCalls: [{ from: "package", name: "module", package: "bun:test" }] },
+  ],
   "typescript/no-misused-promises": ["error", { checksVoidReturn: false }],
   "typescript/no-mixed-enums": "warn",
   "typescript/prefer-optional-chain": "warn",

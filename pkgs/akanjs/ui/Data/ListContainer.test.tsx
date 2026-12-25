@@ -1,8 +1,11 @@
 import "../../test/registerDom";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import { DataList } from "akanjs/base";
+import { Err } from "akanjs/common";
 import { act, useState } from "react";
 import {
   allByRole,
+  byRole,
   itemFixtureOf,
   l,
   mountSuspense,
@@ -13,6 +16,7 @@ import {
 } from "../testHelpers.fixture";
 
 let ListContainer: typeof import("./ListContainer").default;
+let TableList: typeof import("./TableList").default;
 let makeStore: (state?: Record<string, unknown>) => void;
 let calls: Record<string, ReturnType<typeof mock>>;
 let st: typeof import("akanjs/store").st;
@@ -30,11 +34,15 @@ beforeAll(async () => {
   };
   registerClientRuntime({
     usePage: () => ({ path: "/", lang: "en", l }),
-    fetch: { sortKeyMap: new Map(), filterQueryMap: new Map([[slice.refName, { any: [], byTitle: [] }]]) },
+    fetch: {
+      sortKeyMap: new Map([[slice.refName, ["latest", "oldest"]]]),
+      filterQueryMap: new Map([[slice.refName, { any: [], byTitle: [] }]]),
+    },
   } as never);
   makeStore = storeMaker({ root: "listContainerTestRoot", calls, sliceArgs: rootSliceArgs });
   ({ st } = await import("akanjs/store"));
   ({ default: ListContainer } = await import("./ListContainer"));
+  ({ default: TableList } = await import("./TableList"));
 });
 
 beforeEach(() => {
@@ -98,6 +106,106 @@ describe("Data.ListContainer", () => {
     expect(container.querySelector("tbody")?.textContent).toContain("Ada");
     expect(container.innerHTML).not.toBe(drawnWhileOthersLoad);
     calls.listContainerTestItemList?.mockImplementation(async () => []);
+    unmount();
+  });
+
+  test("its open menu, and the focus on its sort, stay through a read of the list", async () => {
+    const { container, unmount } = await mountSuspense(<ListContainer slice={slice} />);
+    const more = byRole("button", "base.more", container);
+    act(() => more.click());
+    const exportItem = byRole("button", "base.exportCsv");
+    const setLoading = async (isLoading: boolean) =>
+      await act(async () => {
+        st.set({
+          listContainerTestItemListLoading: isLoading,
+          isRefreshingOfListContainerTestItem: isLoading,
+        } as never);
+      });
+    await setLoading(true);
+    expect([more.isConnected, more.getAttribute("aria-expanded"), exportItem.isConnected]).toEqual([
+      true,
+      "true",
+      true,
+    ]);
+    await setLoading(false);
+
+    const sort = byRole("combobox", "base.sortBy", container);
+    sort.focus();
+    await act(async () => {
+      await (st.do as unknown as { [key: string]: (sort: string) => Promise<void> }).setSortOfListContainerTestItem(
+        "oldest",
+      );
+    });
+    expect(document.activeElement).toBe(sort);
+    unmount();
+  });
+
+  test("a first load that failed says so and is tried again, and is no list without rows", async () => {
+    const row = { id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Ada" };
+    calls.listContainerTestItemList?.mockImplementationOnce(async () => {
+      throw new Err("base.error.serverUnreachable");
+    });
+    const { container, unmount } = await mountSuspense(
+      <ListContainer slice={slice} columns={["title"]} renderItem={() => <i>card</i>} />,
+    );
+    await waitFor(() => container.querySelector('[role="alert"]') !== null);
+    expect(container.textContent).not.toContain("base.noData");
+
+    calls.listContainerTestItemList?.mockImplementation(async () => [row]);
+    await act(async () => container.querySelector<HTMLElement>('[role="alert"] button')?.click());
+    await waitFor(() => container.querySelector("i") !== null);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    calls.listContainerTestItemList?.mockImplementation(async () => []);
+    unmount();
+  });
+
+  test("trying again asks for the filter on screen, and not for the one the list opened with", async () => {
+    makeStore({ summary: { total: 5 }, summaryLoading: false });
+    st.set({ listContainerTestItemOperation: "sleep" } as never);
+    const list = calls.listContainerTestItemList;
+    list?.mockImplementation(async () => {
+      throw new Err("base.error.serverUnreachable");
+    });
+    const { container, unmount } = await mountSuspense(
+      <ListContainer
+        slice={slice}
+        renderDashboard={({ onSelect }) => (
+          <button type="button" onClick={() => onSelect({ queryKey: "byTitle", args: ["Ada"] })}>
+            pick
+          </button>
+        )}
+      />,
+    );
+    const retry = () => container.querySelector<HTMLElement>('[role="alert"] button');
+    await waitFor(() => retry() !== null);
+    await act(async () => retry()?.click());
+    await waitFor(() => retry() !== null);
+    expect(list?.mock.lastCall?.slice(0, 2)).toEqual([undefined, undefined]);
+
+    list?.mockClear();
+    await act(async () => byRole("button", "pick", container).click());
+    await waitFor(() => list?.mock.calls.length === 1);
+    list?.mockImplementation(async () => []);
+    await waitFor(() => retry() !== null);
+    await act(async () => retry()?.click());
+    await waitFor(() => list?.mock.calls.length === 2);
+    expect(list?.mock.lastCall?.slice(0, 2)).toEqual(["byTitle", ["Ada"]]);
+    unmount();
+  });
+
+  test("a row that opens on a click is not opened by its own actions, nor by their confirmation", async () => {
+    const row = { id: "aaaaaaaaaaaaaaaaaaaaaaaa", title: "Ada" };
+    await act(async () => st.set({ listContainerTestItemList: new DataList([row]) } as never));
+    const onItemClick = mock(() => undefined);
+    const { container, unmount } = await mountSuspense(
+      <TableList slice={slice} columns={["title"]} actions={["edit", "remove"]} onItemClick={onItemClick} />,
+    );
+    act(() => byRole("button", "base.edit", container).click());
+    act(() => byRole("button", "base.remove", container).click());
+    act(() => byRole("button", "base.cancel").click());
+    expect(onItemClick).not.toHaveBeenCalled();
+    act(() => container.querySelector<HTMLElement>("tbody td")?.click());
+    expect(onItemClick).toHaveBeenCalledTimes(1);
     unmount();
   });
 

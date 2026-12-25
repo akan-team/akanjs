@@ -4,6 +4,7 @@ import { layout, page } from "../../client/route/routeBuilders";
 import { router } from "../../client/router";
 import { FetchHandle } from "../../fetch/client/fetchHandle";
 import type { PagesContext } from "../worker/routeTreeBuilder";
+import { untilSent } from "./ssrSentPart.fixture";
 
 const ReadsWindow = registerClientReference(
   (_: { label: string }): ReactNode => {
@@ -61,7 +62,7 @@ export const pages: PagesContext = {
     default: page()
       .loading(() => <i>page loading</i>)
       .render(async () => {
-        await Bun.sleep(300);
+        await untilSent("<i>page loading</i>");
         return <p>loaded content</p>;
       }),
   }),
@@ -69,15 +70,12 @@ export const pages: PagesContext = {
     default: layout()
       .loading(() => <i>section loading</i>)
       .render(async ({ children }) => {
-        await Bun.sleep(300);
+        await untilSent("<i>section loading</i>");
         return <section>section:{children}</section>;
       }),
   }),
   "./section/inner.tsx": async () => ({
-    default: page().render(async () => {
-      await Bun.sleep(30);
-      return <p>inner content</p>;
-    }),
+    default: page().render(async () => <p>inner content</p>),
   }),
   "./gone/_index.tsx": async () => ({
     default: page().render(async () => {
@@ -144,7 +142,7 @@ export const pages: PagesContext = {
     default: layout()
       .loading(() => <i>late loading</i>)
       .render(async ({ children }) => {
-        await Bun.sleep(20);
+        await untilSent("<i>late loading</i>");
         return (
           <section>
             late:{children}
@@ -155,7 +153,7 @@ export const pages: PagesContext = {
   }),
   "./late/broken.tsx": async () => ({
     default: page().render(async () => {
-      await Bun.sleep(40);
+      await untilSent('<aside id="beside">');
       throw new Error("late page broke");
     }),
   }),
