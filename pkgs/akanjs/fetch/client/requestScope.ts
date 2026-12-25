@@ -46,6 +46,10 @@ export const originFromEnv = () => {
   }
 };
 
+/** Whether a call there reaches this very server over loopback, and passes no proxy or other machine on its way. */
+export const isSelfOrigin = (origin: string) =>
+  /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(origin) && sameOrigin(origin, originFromEnv());
+
 //? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.
 const HOST_TOKEN_HEADER = "x-akan-host-token";
 const HOST_CONTEXT_HEADER = "x-akan-host-context";

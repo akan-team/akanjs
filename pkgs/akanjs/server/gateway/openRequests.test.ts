@@ -86,6 +86,17 @@ describe("OpenRequests", () => {
     expect(open.admit(callOf("203.0.113.1", { madeFor, peer: "127.0.0.1" }))).toBe("limit");
   });
 
+  test("goes on taking a page's calls once one that carried the page's own id is over", () => {
+    const open = new OpenRequests({ limit: 1, perAddress: null });
+    const page = callOf("203.0.113.1");
+    open.admit(page);
+    const own = () => open.admit({ ...page, peer: "127.0.0.1", madeFor: page.traceId });
+    const first = own();
+    if (typeof first !== "function") throw new Error("no place");
+    first();
+    expect(own()).toBeFunction();
+  });
+
   test("has a page's call to its own server wait for a place, and answers any other at once", async () => {
     const open = new OpenRequests({ limit: 1, perAddress: null });
     const page = callOf("203.0.113.1");

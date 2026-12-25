@@ -2559,6 +2559,30 @@ describe("FetchClient HTTP generation", () => {
     expect(HttpClient.traceHeaders()).toEqual({});
   });
 
+  test("shows a call to be this server's own on the way to this server, and to no other", async () => {
+    setMockFetch();
+    jsonResponses.push("own", "clone", "per-call", "outside client");
+    const own = getEnv().serverHttpUri;
+    expect(own).toStartWith("http://localhost");
+    type Getter = { getThing: (id: string, tags: string[], empty: null) => Promise<unknown> };
+    const client = new FetchClient(own, {}, { service: serviceSignal });
+    const clone = client.clone({ origin: "https://cloud.example", connect: false }) as unknown as Getter;
+    const outside = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const id = "abcdefabcdefabcdefabcdef";
+    TraceContext.registerOwnCallReader(() => "mark");
+    try {
+      await client.handler.getThing(id, [], null);
+      await clone.getThing(id, [], null);
+      await client.handler.getThing(id, [], null, { origin: "https://cloud.example" });
+      await outside.handler.getThing(id, [], null);
+    } finally {
+      TraceContext.registerOwnCallReader(null);
+    }
+
+    const sent = fetchCalls.map((call) => new Headers(call.init?.headers as HeadersInit).get("x-akan-own-call"));
+    expect(sent).toEqual(["mark", null, null, null]);
+  });
+
   test("sends the token setJwt holds only to this client's origin: another origin gets the token its caller gave or none", async () => {
     setMockFetch();
     setFakeWebSocket();

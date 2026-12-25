@@ -12,7 +12,7 @@ export interface OpenRequestCaller {
   peer: string | undefined;
   /** The id this request is under way by. */
   traceId: string;
-  /** The id of the request it was made for, as its sender says. */
+  /** The id of the request a replica made it for, as `OwnCall` shows; `null` for any other caller's. */
   madeFor: string | null;
 }
 
@@ -44,7 +44,7 @@ export class OpenRequests {
   readonly #perAddress: OpenRequestLimits["perAddress"];
   #open = 0;
   readonly #byAddress = new Map<string, number>();
-  readonly #underWay = new Set<string>();
+  readonly #underWay = new Map<string, number>();
   readonly #waiting = new Set<() => void>();
 
   constructor({ limit, wanted = limit, perAddress }: OpenRequestLimits) {
@@ -116,7 +116,6 @@ export class OpenRequests {
     next();
   }
 
-  //? Security: a proxy on this machine may pass on an id a caller wrote, so these calls have a limit too.
   #isOwnCall({ madeFor, peer }: OpenRequestCaller): boolean {
     return madeFor !== null && this.#underWay.has(madeFor) && OpenRequests.#isLoopback(peer);
   }
@@ -133,20 +132,24 @@ export class OpenRequests {
     if (address !== null && held >= (this.#perAddress === "share" ? free : (this.#perAddress ?? free)))
       return "address";
     this.#open += 1;
-    this.#underWay.add(traceId);
-    if (address !== null) this.#byAddress.set(address, held + 1);
+    //? Counted: with trace adoption on, a page and the calls it makes go by one id.
+    OpenRequests.#add(this.#underWay, traceId, 1);
+    if (address !== null) OpenRequests.#add(this.#byAddress, address, 1);
     let isOver = false;
     return () => {
       if (isOver) return;
       isOver = true;
       this.#open -= 1;
-      this.#underWay.delete(traceId);
+      OpenRequests.#add(this.#underWay, traceId, -1);
+      if (address !== null) OpenRequests.#add(this.#byAddress, address, -1);
       this.#wakeNext();
-      if (address === null) return;
-      const left = (this.#byAddress.get(address) ?? 1) - 1;
-      if (left > 0) this.#byAddress.set(address, left);
-      else this.#byAddress.delete(address);
     };
+  }
+
+  static #add(counts: Map<string, number>, key: string, by: 1 | -1) {
+    const count = (counts.get(key) ?? 0) + by;
+    if (count > 0) counts.set(key, count);
+    else counts.delete(key);
   }
 
   static #isLoopback(peer: string | undefined): boolean {

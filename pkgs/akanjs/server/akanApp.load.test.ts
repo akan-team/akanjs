@@ -138,7 +138,11 @@ const askAtOnce = async ({ port }: Gateway, count: number, method: "GET" | "POST
     }),
   );
 
-const hold = "GET /hold HTTP/1.1\r\nHost: localhost\r\n\r\n";
+const holdWith = (headers: Record<string, string>) =>
+  ["GET /hold HTTP/1.1", "Host: localhost", ...Object.entries(headers).map((pair) => pair.join(": ")), "", ""].join(
+    "\r\n",
+  );
+const hold = holdWith({});
 const until = async (is: () => Promise<boolean> | boolean, ms = 10_000) => {
   const deadline = performance.now() + ms;
   while (performance.now() < deadline) {
@@ -185,6 +189,26 @@ describe("a gateway under load", () => {
     const statuses = async () => (await gateway.children()).map(({ status }) => status).join();
     expect(await until(async () => (await statuses()) === "healthy,starting")).toBe(true);
     expect(gateway.log()).toContain("The gateway refused 1 limit request(s)");
+  }, 30_000);
+
+  test("counts a caller by its address whatever request it names, also behind a proxy on this machine", async () => {
+    const gateway = await startGateway({ ...raised, AKAN_MAX_OPEN_REQUESTS: "40" });
+    const caller = { "x-forwarded-for": "203.0.113.5" };
+    const first = await fetch(gateway.url("/hold"), { headers: caller });
+    const id = first.headers.get("x-request-id") ?? "";
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    const naming = {
+      "x-request-id": id,
+      traceparent: `00-${id}-00f067aa0ba902b7-01`,
+      "x-akan-trace-link": id,
+      "x-akan-own-call": `${id}.${"A".repeat(43)}`,
+    };
+    const letGo = await occupy(gateway, 100, holdWith({ ...caller, ...naming }));
+    expect(await gateway.metrics()).toMatch(/^akan_gateway_open_requests 20$/m);
+    const other = await statusOf(gateway, "/data", { headers: { "x-forwarded-for": "198.51.100.9" } });
+    expect(other).toMatchObject({ status: 200, body: "data" });
+    letGo();
+    await first.body?.cancel();
   }, 30_000);
 
   test("started without Bun's cap raised, keeps under it, warns, and leaves no caller waiting", async () => {

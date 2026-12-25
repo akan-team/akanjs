@@ -1,3 +1,8 @@
+import { getEnv } from "akanjs/base";
+
+//? As the bundle that holds an app's pages has it: with it a deployed page calls its own server on localhost.
+process.env.AKAN_PUBLIC_RENDER_ENV = "ssr";
+
 const text = new TextEncoder();
 const held = () =>
   new Response(new ReadableStream({ start: (controller) => controller.enqueue(text.encode("begun\n")) }), {
@@ -12,9 +17,10 @@ const answers: Record<string, (req: Request, url: URL) => Response | Promise<Res
   },
   "/page": async (_req, url) => {
     await Bun.sleep(Number(url.searchParams.get("ms")));
-    const { RequestTrace } = await import("../signal/requestTrace");
-    const traceparent = RequestTrace.current()?.traceparent ?? "";
-    const own = await fetch(`http://localhost:${url.searchParams.get("port")}/data`, { headers: { traceparent } });
+    await import("../signal/trace");
+    const { HttpClient } = await import("../fetch/client/httpClient");
+    const headers = HttpClient.callerHeaders(true, getEnv().serverHttpUri);
+    const own = await fetch(`http://localhost:${url.searchParams.get("port")}/data`, { headers });
     return new Response(`page with ${own.status} ${await own.text()}`);
   },
   "/block": (_req, url) => {

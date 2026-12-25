@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Backoff, type Logger, TrustedProxy } from "akanjs/common";
+import { OwnCall } from "../../signal/ownCall";
 import { RequestTrace } from "../../signal/requestTrace";
 import { isTraceEnabled } from "../../signal/trace";
 import { adoptProxyTrace, AKAN_CHILD_HOST, makeAkanChildProxyHeaders, type ProxyClientPeer } from "../akanAppHeaders";
@@ -109,7 +110,7 @@ export class GatewayHttpProxy {
       client: TrustedProxy.clientAddress(req.headers, peer?.address),
       peer: peer?.address,
       traceId: trace.traceId,
-      madeFor: trace.link ?? trace.traceId,
+      madeFor: OwnCall.madeFor(req.headers, this.#config.ownCallKey),
     };
     const admission = await this.#open.enter(caller, this.#config.upstreamWaitMs);
     if (typeof admission === "string")
