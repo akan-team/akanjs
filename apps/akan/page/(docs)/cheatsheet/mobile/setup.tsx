@@ -301,6 +301,42 @@ export default page()
       },
     ];
 
+    const pageMediaRows = [
+      {
+        feature: l.trans({ en: "Camera, microphone", ko: "카메라, 마이크" }),
+        macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({ en: "Open to the app's own pages", ko: "앱의 페이지에 바로 열립니다" }),
+      },
+      {
+        feature: l.trans({ en: "Screen: `getDisplayMedia`", ko: "화면: `getDisplayMedia`" }),
+        macos: l.trans({ en: "The system asks", ko: "시스템이 묻습니다" }),
+        windows: l.trans({ en: "WebView2's picker", ko: "WebView2의 선택 창" }),
+        linux: l.trans({
+          en: "The desktop's sharing dialog, through its ScreenCast portal",
+          ko: "데스크톱의 공유 대화상자 (ScreenCast 포털)",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Location", ko: "위치" }),
+        macos: l.trans({ en: "Not supported", ko: "지원하지 않습니다" }),
+        windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
+        linux: l.trans({
+          en: "For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`",
+          ko: "`location`을 적은 앱에 GeoClue가 줍니다. 출처가 없는 PC에서는 `NOT_FOUND`입니다",
+        }),
+      },
+      {
+        feature: l.trans({ en: "Calls: `RTCPeerConnection`", ko: "통화: `RTCPeerConnection`" }),
+        macos: l.trans({ en: "Works", ko: "됩니다" }),
+        windows: l.trans({ en: "Works", ko: "됩니다" }),
+        linux: l.trans({
+          en: "Missing in the engine of Ubuntu, Debian and Fedora",
+          ko: "Ubuntu, Debian, Fedora의 엔진에는 없습니다",
+        }),
+      },
+    ];
+
     const configPitfalls = [
       l.trans({
         en: (
@@ -2119,6 +2155,37 @@ await NativeSecret.remove("llm.apiKey");`}
                 ko: "디스플레이, 창, 볼륨, 전역 단축키, 절전 막기, 로그인 시 실행은 서버가 아니라 네이티브 플러그인이 다룹니다. 각각 native.plugins에 적고 akanjs/client/native/<id>에서 가져옵니다.",
               })}
             </Docs.Alert>
+
+            <Docs.SubSubTitle>
+              {l.trans({ en: "Camera, screen, location and calls", ko: "카메라, 화면, 위치, 통화" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A page uses the web's own calls, and each system's engine asks in its own way. A call that has to
+                    work on Linux opens in the person's browser, where{" "}
+                    <code>typeof RTCPeerConnection === "undefined"</code>:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    페이지는 웹의 API를 그대로 쓰고, 묻는 방식은 시스템의 엔진마다 다릅니다. Linux에서도 되어야 하는
+                    통화는 <code>typeof RTCPeerConnection === "undefined"</code>일 때 사용자의 브라우저에서 엽니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              columns={[
+                { key: "feature", label: l.trans({ en: "What", ko: "기능" }) },
+                { key: "macos", label: "macOS" },
+                { key: "windows", label: "Windows" },
+                { key: "linux", label: "Linux" },
+              ]}
+              rows={pageMediaRows}
+              stacked
+            />
 
             <Docs.SubSubTitle>{l.trans({ en: "An app nobody attends", ko: "지키는 사람이 없는 앱" })}</Docs.SubSubTitle>
             <div>

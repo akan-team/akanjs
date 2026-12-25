@@ -208,8 +208,9 @@ Akan Native Sample.app/Contents/
   - 확인(릴리스 빌드): Windows VM과 Linux 컨테이너에서 빈 곳을 오른쪽 클릭하면 메뉴가 없고, 선택한 글자 위에서는 "Copy"만 나왔다(화면 캡처, Linux는 xdotool). macOS는 사용자가 릴리스 빌드에서 직접 오른쪽 클릭해 확인했다(2026-09-26, 문제 없음).
   - WebView2의 브라우저 단축키는 모든 빌드에서 끈다(`with_browser_accelerator_keys(false)`). F12도 꺼지므로 dev 빌드의 DevTools는 메뉴의 "검사"로 연다.
 - 창 아이콘: CLI가 `resources/icon.rgba`([u32 w][u32 h][RGBA])를 쓰고, 셸이 `tao::window::Icon`으로 읽는다. 셸에 이미지 디코더를 넣지 않기 위해서다.
-- 카메라·마이크 권한 요청: WebView2는 자기 확인 창을 띄우고 답을 오리진별로 기억한다(Default). WebKitGTK는 답하지 않은 요청을 거부하고 Linux에는 OS 권한 창이 없어서, 셸이 허용한다.
-- 화면 공유(`getDisplayMedia`): WebView2는 Chromium의 선택 창을 띄운다. `desktop.screenCapture: "auto"`(2026-09-30, 전광판 원격 지원)는 브라우저 인자 `--use-fake-ui-for-media-stream`을 더해 선택 창과 사용자 동작 없이 첫 화면으로 답한다.
+- 카메라·마이크 권한 요청: WebView2는 자기 확인 창을 띄우고 답을 오리진별로 기억한다(Default). WebKitGTK는 답하지 않은 요청을 거부하고 Linux에는 OS 권한 창이 없어서, 셸이 허용한다. `navigator.mediaDevices`는 WebKitGTK 2.46 전에는 기본으로 꺼져 있어 셸이 켠다. WebRTC는 엔진에 들어 있을 때만 켜지며, Ubuntu·Debian·Fedora의 엔진에는 없다.
+- 위치 요청: WebView2는 카메라처럼 스스로 묻는다. Linux에서는 앱이 `permissions.location`이나 geolocation 플러그인을 적었을 때만 셸이 앱 페이지에 허용하고, 위치는 GeoClue가 준다.
+- 화면 공유(`getDisplayMedia`): WebKitGTK는 ScreenCast 포털의 대화상자로 묻고, 지키는 사람이 없는 앱(`recovery: "reload"`)에서는 셸이 거부한다. WebView2는 Chromium의 선택 창을 띄운다. `desktop.screenCapture: "auto"`(2026-09-30, 전광판 원격 지원)는 브라우저 인자 `--use-fake-ui-for-media-stream`을 더해 선택 창과 사용자 동작 없이 첫 화면으로 답한다.
   - VM에서 확인: `displaySurface: "monitor"` 트랙이 바로 오고, `--lang=ko`에서도 같다.
   - `--auto-select-desktop-capture-source=<제목>`은 쓰지 않는다. 선택 창의 "Entire screen" 같은 제목이 UI 언어를 따라, `--lang=ko`에서는 맞지 않아 실패했다(확인).
   - 이 스위치는 Chromium이 미디어 요청 전체에 쓰는 자동화 테스트용이다. 카메라·마이크 요청에서의 동작은 확인하지 않았으므로, 그런 요청을 하는 앱에는 켜지 않는다.

@@ -549,6 +549,20 @@ await NativeSecret.remove("llm.apiKey");
 
 Displays, windows, volume, global shortcuts, keep-awake and launch at login are native plugins, not server work: name each in native.plugins and import it from akanjs/client/native/<id>.
 
+Camera, screen, location and calls
+
+A page uses the web's own calls, and each system's engine asks in its own way. A call that has to work on Linux opens in the person's browser, where `typeof RTCPeerConnection === "undefined"`:
+
+What
+
+- Camera, microphone — The system asks once — WebView2 asks once — Open to the app's own pages
+
+- Screen: `getDisplayMedia` — The system asks — WebView2's picker — The desktop's sharing dialog, through its ScreenCast portal
+
+- Location — Not supported — WebView2 asks once — For an app that lists `location`, from GeoClue. Without a source there: `NOT_FOUND`
+
+- Calls: `RTCPeerConnection` — Works — Works — Missing in the engine of Ubuntu, Debian and Fedora
+
 An app nobody attends
 
 A kiosk or a signage screen has nobody to click Reload. `desktop.recovery: "reload"` reloads a crashed page and relaunches the app, and `desktop.window` opens it fullscreen without a taskbar button. `desktop.screenCapture: "auto"` shares the screen on Windows without the picker, for every media request, so leave it off in an app that uses a camera or a microphone. With `"reload"` its pages also open nothing outside the window: no print or file dialog, no share sheet, no download on Windows, no link handed to the OS, and on macOS no text service such as Search With Google in the right-click menu. The app's own `opener` and `file-picker` plugin calls still work, so open what it needs through them.
