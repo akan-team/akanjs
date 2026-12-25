@@ -91,6 +91,22 @@ describe("FileService.addFileFromLocal under a given id", () => {
   });
 });
 
+describe("FileService.readFileBuffer", () => {
+  test("reads a file 4.0.0 stored under /api in an app with an API prefix of its own", async () => {
+    process.env.AKAN_API_PREFIX = "/backend";
+    try {
+      const service = new FileService();
+      Object.defineProperty(service, "storageApi", {
+        value: { urlPrefix: "/backend/localFile/getBlob", readReadyData: async (path: string) => new Blob([path]) },
+      });
+      const file = docOf({ filename: "a.txt", url: "/api/localFile/getBlob/test/default/f1.txt" });
+      expect((await service.readFileBuffer(file)).toString()).toBe("test/default/f1.txt");
+    } finally {
+      delete process.env.AKAN_API_PREFIX;
+    }
+  });
+});
+
 describe("FileService.addFileFromUri", () => {
   //? A data URI passes through ./data/uriDownload, and the workspace scan refuses a lib root folder named data.
   afterAll(async () => {
