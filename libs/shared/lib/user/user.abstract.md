@@ -36,9 +36,11 @@
   온 이메일 초대는 목록에서 사라지고 수락이 거절되지만, 이미 계정(id)에 연결된 초대는 건드리지 않는다.
 - 이 경로는 다른 계정을 읽지 않지만, 주소별 발송 한도를 재설정과 함께 세므로 한도 응답(`tooManyEmailCodes`)은 그 주소가
   가입된 accountId인지 드러낼 수 있다. 공개 `userExistsHasAccountId`가 이미 주는 정보다.
-- 가입 인증번호 메일이 나가지 못하면 `user.error.emailCodeMailFailed` 로 알린다. 비밀번호 재설정 코드는 계정 존재를 드러내지
-  않도록 실패해도 같은 응답을 준다. 임시 비밀번호 재설정(`resetPassword`)도 없는 계정과 3분 안의 재요청에 보낸 것처럼 답한다
-  (메일 서버가 실패할 때만 `resetMailFailed`).
+- 메일 서버와 문자 서비스는 20초를 기다린다. 그 뒤에는 나갔는지 알 수 없으므로 다시 보내지 않고, 인증번호는 살려 둔다.
+  가입 인증번호 메일은 `user.error.emailCodeMailFailed`, 문자는 `util.error.textUnanswered`(거절되면 `textNotSent`)로 알린다.
+- 비밀번호 재설정 코드는 계정 존재를 드러내지 않도록 실패해도 같은 응답을 준다. 임시 비밀번호 재설정(`resetPassword`)도 없는
+  계정과 3분 안의 재요청에 보낸 것처럼 답한다. 메일 서버가 확인해 주지 않은 임시 비밀번호도 30분 동안 쓸 수 있고, 앞선
+  메일의 것과 함께 살아 있다가 하나를 쓰면 둘 다 끝난다. 이때는 3분을 기다리지 않고 다시 요청할 수 있다.
 - SSO·email·password verify는 그것을 얻은 accountId에만 유효하다. prepare 사용자의 accountId가 바뀌면(직접 설정이든 다른
   공급자의 SSO든) phone·wallet만 남고, 같은 accountId를 다시 내면 그대로 둔다.
 - 활성 사용자의 accountId가 바뀌면(관리자 `setAccountIdByAdmin`) 이메일 증명 verify(`Verify.isEmailProof`)를 모두 지운다.

@@ -74,6 +74,18 @@ describe("SignChallenge mailed password", () => {
     const answers = await Promise.all([1, 2].map(() => challenge.consumeResetPassword("u1", "mailed-password")));
     expect(answers.filter(Boolean)).toHaveLength(1);
   });
+
+  test("whose mail nobody confirmed opens the account too, beside the one of an earlier mail and never after it", async () => {
+    for (const used of ["earlier-password", "unconfirmed-password"]) {
+      const challenge = challengeOf();
+      await challenge.setResetPassword("u1", "earlier-password");
+      await challenge.setUnconfirmedResetPassword("u1", "unconfirmed-password");
+      expect(await challenge.consumeResetPassword("u1", "guessed-password")).toBe(false);
+      expect(await challenge.consumeResetPassword("u1", used)).toBe(true);
+      expect(await challenge.consumeResetPassword("u1", "earlier-password")).toBe(false);
+      expect(await challenge.consumeResetPassword("u1", "unconfirmed-password")).toBe(false);
+    }
+  });
 });
 
 describe("SignChallenge departures", () => {

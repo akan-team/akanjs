@@ -117,10 +117,19 @@ export class SignChallenge {
   async setResetPassword(userId: string, password: string, expireAt = dayjs().add(30, "minute")) {
     await this.#cache.set("resetPassword", userId, await hashPassword(password), { expireAt });
   }
+  //? A mail server that went silent may still deliver this one, so it opens the account without voiding an earlier mail's.
+  async setUnconfirmedResetPassword(userId: string, password: string, expireAt = dayjs().add(30, "minute")) {
+    await this.#cache.set("unconfirmedResetPassword", userId, await hashPassword(password), { expireAt });
+  }
   async consumeResetPassword(userId: string, password: string) {
-    const hashedPassword = await this.#cache.get<string>("resetPassword", userId);
-    if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) return false;
-    return (await this.#cache.getDel<string>("resetPassword", userId)) === hashedPassword;
+    for (const topic of ["resetPassword", "unconfirmedResetPassword"] as const) {
+      const hashedPassword = await this.#cache.get<string>(topic, userId);
+      if (!hashedPassword || !(await isPasswordMatch(password, hashedPassword))) continue;
+      if ((await this.#cache.getDel<string>(topic, userId)) !== hashedPassword) return false;
+      await this.#cache.delete(topic === "resetPassword" ? "unconfirmedResetPassword" : "resetPassword", userId);
+      return true;
+    }
+    return false;
   }
   static #leaveHashKey: Buffer | null = null;
   static #leaveDays = 365;

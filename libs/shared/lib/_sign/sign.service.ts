@@ -179,7 +179,10 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const password = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
     const isSent = await this.emailApi.sendPasswordResetMail(accountId, password, this.host).catch(() => false);
     if (isSent) await this.challenge.setResetPassword(userId, password);
-    else await this.challenge.clearResetTime(userId);
+    else {
+      await this.challenge.clearResetTime(userId);
+      await this.challenge.setUnconfirmedResetPassword(userId, password);
+    }
     return isSent;
   }
   //? Not awaited: the time a mail server takes would tell the caller that the address has an account.
@@ -187,7 +190,7 @@ export class SignService extends serve("sign" as const, ({ use, service, env, pl
     const warn = (why: string) => this.logger.warn(`${mail} ${why}; the caller was answered as if it went`);
     void send().then(
       (isSent) => {
-        if (!isSent) warn("could not be sent");
+        if (!isSent) warn("was not confirmed by the mail server");
       },
       (error: unknown) => warn(`failed: ${String(error)}`),
     );
