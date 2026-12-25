@@ -3,6 +3,7 @@ import { AkanError } from "akanjs/base";
 export type OpsCommandErrorCode =
   | "manifestRequired"
   | "appRunning"
+  | "unsupportedDatabaseMode"
   | "notInMainJs"
   | "serverNotExported"
   | "noMigrations"
