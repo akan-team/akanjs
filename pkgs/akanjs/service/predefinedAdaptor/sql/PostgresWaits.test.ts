@@ -22,7 +22,7 @@ const reading = async (
         any: true,
       })),
     { holder: 1, id: "a", isBound },
-    "1",
+    ["1"],
   );
 
 const holding = { state: "idle in transaction" };
