@@ -281,13 +281,15 @@ Four things in that body are the pattern, not this model's details:
 
 **`static name` stays.** It looks like dead code, but fetch serializes guard names onto every endpoint and the API explorer filters on them; deleting it breaks that UI.
 
-Three more hold for every guard you write, not only resource guards:
+Four more hold for every guard you write, not only resource guards:
 
 **Read the caller with `context.get("account")`.** It answers the same over HTTP, a websocket and MCP; branching on `getHttpContext()` does not.
 
 **No side effects.** When a socket's credential changes, the guards of every room it joined run again outside any request.
 
 **No per-call state on the instance.** One instance of each guard class serves every call, so a field set in one call is seen by the next.
+
+**A room is asked as it is joined, not per event.** After a write that takes a right away, call `WsCredentialRevocation.recheckRooms({ "self.id": [userId] })`, or that person keeps receiving until the page is closed. Design Rooms shows it in place.
 
 2. Name it on the endpoint
 

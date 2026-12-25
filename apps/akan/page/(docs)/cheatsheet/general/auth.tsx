@@ -488,6 +488,30 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>A room is asked as it is joined, not per event.</strong> After a write that takes a right away, call{" "}
+            <code>{'WsCredentialRevocation.recheckRooms({ "self.id": [userId] })'}</code>, or that person keeps
+            receiving until the page is closed.{" "}
+            <Link href="/cheatsheet/performance/realtime#room" className="text-primary">
+              Design Rooms
+            </Link>{" "}
+            shows it in place.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>방의 가드는 들어갈 때 묻고, 이벤트마다 묻지 않습니다.</strong> 권한을 거두는 저장 뒤에는{" "}
+            <code>{'WsCredentialRevocation.recheckRooms({ "self.id": [userId] })'}</code>를 부릅니다. 부르지 않으면 그
+            사람은 페이지를 닫을 때까지 계속 받습니다. 자세한 예는{" "}
+            <Link href="/cheatsheet/performance/realtime#room" className="text-primary">
+              room 설계
+            </Link>
+            에 있습니다.
+          </>
+        ),
+      }),
     ];
 
     const gateNotes = [
@@ -1164,8 +1188,8 @@ export class CanCancelIcecreamOrder implements Guard { // [!code ++:21]
             </ul>
             <div>
               {l.trans({
-                en: "Three more hold for every guard you write, not only resource guards:",
-                ko: "리소스 가드뿐 아니라 직접 만드는 모든 가드에 세 가지가 더 적용됩니다:",
+                en: "Four more hold for every guard you write, not only resource guards:",
+                ko: "리소스 가드뿐 아니라 직접 만드는 모든 가드에 네 가지가 더 적용됩니다:",
               })}
             </div>
             <ul className={bulletList}>

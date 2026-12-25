@@ -189,13 +189,27 @@ export class ChatMessageSlice extends slice(
 ) {}
 ```
 
-**Saving is enough for the list.** Every document create, update and remove reaches each open list, so `messageAdded` is only for other listeners.
+**Saving is enough for the list.** Every document create, update and remove reaches each open list, whatever it is sorted by, so `messageAdded` is only for other listeners.
 
 **The order holds.** A row whose sorted value changed moves to its new place, and one from a later page comes in when it belongs above the last row shown.
 
 **Query-level writes are not seen.** `update<Filter>`, `remove<Filter>`, `updateById` and `removeById` fire no hooks, so they never reach a live list.
 
 **The room uses the slice's guards.** A live room delivers the same rows the list would, so name the guards on `init()`.
+
+**Of the insight, only `count` follows.** Any other counter keeps its value until the list is read again.
+
+`.live()` takes these options:
+
+- sort (string[], default ["latest"]): The sorts a new row is placed under at once. Under any other, the list reads itself again. — Example: `sort: ["latest", "byName"]`
+
+- fallback ("invalidate"): Sends no row, only that something changed. Needed for `q.search()` and `q.raw()`, or the room is refused.
+
+- payload ("light" | "id", default "light"): `id` sends the id instead of the row, for rows too big to send to everybody.
+
+- pauseOn (string[]): Optional arguments, such as a search text, that turn live updates off while they hold a value. — Example: `pauseOn: ["text"]`
+
+Where a list reads itself again, it does so about a second after the change, once for everything that came meanwhile. The rows stay on screen, and it waits while the person scrolls or types.
 
 3. Load the Snapshot in the Route
 
@@ -259,7 +273,35 @@ The room key decides who receives an event, so keep it as narrow as the audience
 
 **Guard who may send and subscribe.** `User` only checks sign-in; to keep a room to its members, write a guard that reads `chatId` with `context.getArg("chatId")`.
 
-**Guards run again when the login changes.** Each subscribed room is re-checked and dropped if it now fails, so keep guards free of side effects.
+**Guards run on joining and when the login changes.** Each subscribed room is re-checked and dropped if it now fails, so keep guards free of side effects.
+
+When Somebody Leaves
+
+A guard is not asked again when the data it reads changes. Whoever was taken out of a chat keeps receiving it for as long as their page is open, unless one line follows the write:
+
+**apps/myapp/lib/chat/chat.service.ts**
+
+```ts
+import { WsCredentialRevocation } from "akanjs/server";
+import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class ChatService extends serve(db.chat, () => ({})) {
+  async removeMember(chatId: string, userId: string) {
+    const chat = await this.getChat(chatId);
+    const left = await chat.subMember(userId).save();
+    WsCredentialRevocation.recheckRooms({ "self.id": [userId] });
+    return left;
+  }
+}
+```
+
+**It asks the rooms that person has joined, on every server.** The refused ones are dropped, and the connection stays.
+
+**Live lists are rooms too,** so the same line ends those the guard now refuses.
+
+**`self.id` is where `libs/shared` keeps a member's id** in the token. Inside a transaction, call it through `this.afterCommit`.
 
 ### Tips
 
