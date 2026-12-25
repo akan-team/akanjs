@@ -810,7 +810,7 @@ Build and sign the iOS app for an App Store release: an iPhone app and its `.ipa
 
 - signing: The certificate and profile are found among the ones Xcode keeps on this Mac: the profile must cover the app id and every capability the app asks for. The command prints the one it used.
 
-- naming the signing: When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (`.mobileprovision` files, relative to the app folder), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.
+- naming the signing: When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILES` (a folder of `.mobileprovision` files, relative to the app folder, searched instead of Xcode's), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (one file each), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.
 
 - output: Written under `dist/native/<app>/<target>/build/ios`; the command prints each file's path. A release build adds a `symbols` folder to keep for reading its crash reports.
 

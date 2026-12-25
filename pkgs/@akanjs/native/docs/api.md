@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.18.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.18.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`, 프로파일 폴더 `IosSigning.provisioningProfiles`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -284,6 +284,10 @@ interface IosSigning {
   identity?: string;
   /** .mobileprovision 파일. 주면 이 파일만 후보다. appDir 기준 상대 경로도 된다 */
   provisioningProfile?: string;
+  /** 위젯 확장("<번들 id>.widgets")의 프로파일 파일 */
+  widgetsProvisioningProfile?: string;
+  /** .mobileprovision 폴더(appDir 기준). Xcode의 폴더 대신 여기서 앱과 확장마다 번들 id로 찾는다 */
+  provisioningProfiles?: string;
   /** 이 팀의 프로파일만 */
   teamId?: string;
   /** release만: 기본 "app-store". ad-hoc 프로파일은 "ad-hoc"을 줄 때만 쓴다. */
@@ -303,7 +307,7 @@ interface AndroidSigning {
 
 #### 서명 찾기(iOS)
 
-run·dev의 iPhone 빌드와 iOS release는 같은 규칙으로 인증서(identity)와 프로파일을 함께 고른다. 후보 프로파일은 `provisioningProfile`을 주면 그 파일 하나, 아니면 Xcode의 프로파일 폴더(`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, `~/Library/MobileDevice/Provisioning Profiles`)에 있는 것 전부다. 프로파일은 다음을 모두 만족해야 맞는다.
+run·dev의 iPhone 빌드와 iOS release는 같은 규칙으로 인증서(identity)와 프로파일을 함께 고른다. 후보 프로파일은 `provisioningProfile`을 주면 그 파일 하나, `provisioningProfiles`를 주면 그 폴더, 아니면 Xcode의 프로파일 폴더(`~/Library/Developer/Xcode/UserData/Provisioning Profiles`, `~/Library/MobileDevice/Provisioning Profiles`)에 있는 것 전부다. 프로파일은 다음을 모두 만족해야 맞는다.
 
 1. 번들 id: 프로파일의 App ID가 `config.app.id`와 같거나 와일드카드(`TEAM.*`, `TEAM.com.akanjs.*`)로 덮는다. 와일드카드는 앱이 푸시(`aps-environment`)도 associated domains도 요청하지 않을 때만 쓴다(Apple이 와일드카드 App ID에 이 기능을 주지 않는다).
 2. 목적: run·dev는 development, release는 app-store(기본) 또는 `distribution: "ad-hoc"`일 때만 ad-hoc. enterprise는 쓰지 않는다.
@@ -320,7 +324,9 @@ run·dev의 iPhone 빌드와 iOS release는 같은 규칙으로 인증서(identi
 - 한 팀인데 쓸 수 있는 인증서가 여럿이면(키체인에 같은 팀 개발자 인증서가 둘, 프로파일이 둘 다 허용) 같은 방식으로 끝난다. `identity`로 고른다.
 - 팀도 인증서도 하나면 가장 늦게 만료되는 프로파일을 쓴다(Xcode가 갱신할 때 새 프로파일을 만든다).
 
-맞는 것이 없으면 `SIGNING_FAILED`, `problems`에 이 번들 id를 덮는 프로파일마다 맞지 않는 이유(`an app-store profile, not development`, `expired`, `team X, not Y`, `aps-environment: the profile's App ID does not have this capability`, `none of its certificates is a valid identity in this keychain`, `it does not include device "<이름>" (<udid>)`, 와일드카드와 푸시)가 들어간다. 기기 하나 때문에만 빠진 프로파일이 있으면 메시지가 기기를 등록하고(Xcode에서 그 기기로 한 번 빌드하거나 개발자 사이트에서 추가) 프로파일을 새로 받으라고 알려 준다. 고른 결과(인증서 이름과 SHA-1, 프로파일 이름과 UUID, 팀, 종류, 만료일)는 `BuildResult.signing`과 info 로그에 남는다. CLI는 같은 규칙을 env `AKAN_NATIVE_IOS_TEAM`·`AKAN_NATIVE_IOS_IDENTITY`·`AKAN_NATIVE_IOS_PROFILE`·`AKAN_NATIVE_IOS_DISTRIBUTION=ad-hoc`으로 좁힌다.
+맞는 것이 없으면 `SIGNING_FAILED`, `problems`에 이 번들 id를 덮는 프로파일마다 맞지 않는 이유(`an app-store profile, not development`, `expired`, `team X, not Y`, `aps-environment: the profile's App ID does not have this capability`, `none of its certificates is a valid identity in this keychain`, `it does not include device "<이름>" (<udid>)`, 와일드카드와 푸시)가 들어간다. 기기 하나 때문에만 빠진 프로파일이 있으면 메시지가 기기를 등록하고(Xcode에서 그 기기로 한 번 빌드하거나 개발자 사이트에서 추가) 프로파일을 새로 받으라고 알려 준다. 고른 결과(인증서 이름과 SHA-1, 프로파일 이름과 UUID, 팀, 종류, 만료일)는 `BuildResult.signing`과 info 로그에 남는다. 확장이 있는 앱이면 개발자 사이트에 있어야 하는 App ID와 capability를 앱과 확장마다 한 줄씩(`needs the App ID com.example.app.widgets with App Groups (group.com.example.app)`) 덧붙여 한 번에 만들게 한다. CLI는 같은 규칙을 env `AKAN_NATIVE_IOS_TEAM`·`AKAN_NATIVE_IOS_IDENTITY`·`AKAN_NATIVE_IOS_PROFILE`·`AKAN_NATIVE_IOS_WIDGETS_PROFILE`·`AKAN_NATIVE_IOS_PROFILES`·`AKAN_NATIVE_IOS_DISTRIBUTION=ad-hoc`으로 좁힌다.
+
+확장(`PlugIns/*.appex`)도 앱과 같은 인증서·팀·종류로, 자기 번들 id의 프로파일로 앱보다 먼저 서명한다. 확장 하나는 `lib/ios-extension.ts`의 `IosExtension` 설명 하나고, `platforms/ios-extensions.ts`가 컴파일·Info.plist·entitlements·개인정보 매니페스트·서명을 맡는다.
 
 - 버전: `config.app.version`이 versionName·CFBundleShortVersionString이고, `config.app.build`가 versionCode·CFBundleVersion이다.
 - 업로드(TestFlight, Play)는 별도 함수 `upload()`로 나중에 붙인다(O1-3, O1-6).
