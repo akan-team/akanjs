@@ -103,24 +103,32 @@ const exchange = (port: number, pathname: string, waitMs: number) =>
 
 describe("ServerLimits.holdOpen", () => {
   test("answers a handler slower than the idle limit, and still closes the connection once it sits idle", async () => {
-    //? Bun looks for idle connections every 4 s, so a 1 s limit closes one anywhere from 1 to 5 s in.
+    //? Bun looks for idle connections every 4 s, so a 1 s limit closes one anywhere from 1 to 5 s in. The held
+    //? connection, the older of the two, is answered once Bun has closed the other.
+    const asked = Promise.withResolvers<void>();
+    const bareClosed = Promise.withResolvers<void>();
     const slow = async () => {
-      await Bun.sleep(7_000);
+      asked.resolve();
+      await bareClosed.promise;
       return new Response("done");
     };
     const server = Bun.serve({
       port: 0,
       hostname: "127.0.0.1",
       idleTimeout: 1,
-      fetch: (req, srv) => (new URL(req.url).pathname === "/held" ? ServerLimits.holdOpen(srv, req, 1, slow) : slow()),
+      fetch: (req, srv) =>
+        new URL(req.url).pathname === "/held"
+          ? ServerLimits.holdOpen(srv, req, 1, slow)
+          : new Promise<Response>(() => undefined),
     });
     try {
-      const [held, bare] = await Promise.all([
-        exchange(server.port as number, "/held", 20_000),
-        exchange(server.port as number, "/bare", 20_000),
-      ]);
+      const holding = exchange(server.port as number, "/held", 20_000);
+      await asked.promise;
+      const bare = await exchange(server.port as number, "/bare", 20_000);
       expect(bare).toMatchObject({ answeredAt: null, closedAt: expect.any(Number) });
-      expect(held.answeredAt).toBeGreaterThanOrEqual(6_900);
+      bareClosed.resolve();
+      const held = await holding;
+      expect(held.answeredAt).toBeNumber();
       expect(held.closedAt).toBeGreaterThan(held.answeredAt ?? 0);
     } finally {
       server.stop(true);
