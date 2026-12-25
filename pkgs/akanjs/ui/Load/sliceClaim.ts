@@ -33,9 +33,8 @@ interface ShownList {
 interface ClaimRegistry {
   epoch: number;
   holders: Map<string, SliceHolder>;
-  lists?: Map<string, Set<ShownList>>;
-  /** Where the copies of an older release keep their instances, which only they can read. */
-  shown: Map<string, Set<object>>;
+  /** With the instances of an older release's copies, which only they can read; they stop at one of these. */
+  shown: Map<string, Set<ShownList | object>>;
 }
 
 declare global {
@@ -75,7 +74,9 @@ export class SliceClaim {
   }
 
   show() {
-    const lists = SliceClaim.#listsOf(this.sliceName);
+    const { shown } = SliceClaim.#registry;
+    const lists = shown.get(this.sliceName) ?? new Set();
+    shown.set(this.sliceName, lists);
     const list: ShownList = {
       holds: (epoch) => this.#epoch === epoch,
       reclaim: () => {
@@ -117,17 +118,10 @@ export class SliceClaim {
 
   static #settle(sliceName: string) {
     const holder = SliceClaim.#registry.holders.get(sliceName);
-    const lists = [...SliceClaim.#listsOf(sliceName)];
+    const shown = [...(SliceClaim.#registry.shown.get(sliceName) ?? [])];
+    const lists = shown.filter((list): list is ShownList => "holds" in list);
     if (!holder || lists.some((list) => list.holds(holder.epoch))) return;
     for (const list of lists) list.reclaim();
-  }
-
-  static #listsOf(sliceName: string) {
-    const registry = SliceClaim.#registry;
-    registry.lists ??= new Map();
-    const lists = registry.lists.get(sliceName) ?? new Set<ShownList>();
-    registry.lists.set(sliceName, lists);
-    return lists;
   }
 
   #takeBack(orphaned: boolean) {

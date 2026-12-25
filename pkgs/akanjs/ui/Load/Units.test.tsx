@@ -786,14 +786,13 @@ describe("Load.Units sharing a slice with a list of another release", () => {
   test("an older release's registry, whose lists no other copy can read, stops nobody", async () => {
     const registry = globalThis.__AKAN_SLICE_CLAIMS__;
     if (!registry) throw new Error("no list has claimed a slice yet");
-    delete registry.lists;
     registry.shown.set("loadTestItem", new Set([{}]));
     const { container, rerender, unmount } = mount(screenOf(<OwnList project="p1" />, null));
     await rerender(screenOf(<OwnList project="p1" />, <OwnList project="p2" />));
     await rerender(screenOf(<OwnList project="p1" />, null));
     await waitFor(() => textOf(container, "first") === "One");
     expect(listedProjects()).toEqual(["p1"]);
-    expect(registry.shown.get("loadTestItem")?.size).toBe(1);
+    expect(registry.shown.get("loadTestItem")?.size).toBe(2);
     registry.shown.clear();
     await unmount();
   });
