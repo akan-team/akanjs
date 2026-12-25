@@ -40,6 +40,7 @@ import { OtlpExporter } from "./otlp/otlpExporter";
 import { WebProxyRunner } from "./proxy";
 import { CsrOnlyPages } from "./proxy/csrOnlyPages";
 import { SignalResolver } from "./resolver";
+import { ApiRouter } from "./routing/apiRouter";
 import { BuiltinRoutes } from "./routing/builtinRoutes";
 import { RouteHosts } from "./routing/routeHosts";
 import { type AkanAppPrepared, ServerListener } from "./routing/serverListener";
@@ -48,6 +49,7 @@ import { WsCredentialRevocation } from "./routing/wsCredentialRevocation";
 import { ServerConfig } from "./serverConfig";
 import { awaitsDevArtifact } from "./serverEnv";
 import { ServerMetrics } from "./serverMetrics";
+import { StoredFiles } from "./web/storedFiles";
 import type { WebRouter } from "./web/webRouter";
 
 export interface AkanServerProps extends AkanLibProps {
@@ -365,6 +367,9 @@ export class AkanServer {
     if (artifactWaitMs > 0) this.#initTimings.set("artifact", artifactWaitMs);
     RouteHosts.declare();
     CsrOnlyPages.on = false;
+    const storedFiles = StoredFiles.of(base.routes, (route) =>
+      ApiRouter.applyGlobalPrefix(this.prefix, route, base.routeOptions?.[route]),
+    );
     if (!requestedWeb.ssr) {
       const csrOnly = requestedWeb.csr ? await (await import("./web/webCsrRouter")).WebCsrRouter.create() : null;
       this.web = { ssr: false, csr: !!csrOnly };
@@ -378,7 +383,7 @@ export class AkanServer {
       this.logger.verbose("web on: ssr=false csr=true");
       return {
         ...apiOnly,
-        renderEnvRoutes: csrOnly.routes(),
+        renderEnvRoutes: csrOnly.routes({ storedFiles }),
         webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
       };
     }
@@ -398,7 +403,7 @@ export class AkanServer {
     this.#webRouter = webRouter;
     this.web = webRouter.web;
     this.logger.verbose(`web on: ssr=${this.web.ssr} csr=${this.web.csr}`);
-    const { renderEnvRoutes, hmrHub } = await webRouter.initializeRoute();
+    const { renderEnvRoutes, hmrHub } = await webRouter.initializeRoute({ storedFiles });
     this.#initTimings.set("web", performance.now() - webStart);
     return {
       ...base,

@@ -402,7 +402,9 @@ describe("ImageOptimizer", () => {
       const remote = optimizerFor("cache-private", {
         remotePatterns: [...remotePatterns, { protocol: "http", hostname: "127.0.0.1" }],
       });
-      expect((await remote.handle(request(url, 32, "image/webp"))).status).toBe(400);
+      const refused = await remote.handle(request(url, 32, "image/webp"));
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).toContain("images.dangerouslyAllowLocalIP");
       expect((await remote.handle(request(`http://127.0.0.1:${port}/photo.png`, 32, "image/webp"))).status).toBe(400);
 
       const parked = optimizerFor("cache-parked", { remotePatterns }, true, async () => [

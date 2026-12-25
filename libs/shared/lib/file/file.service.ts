@@ -11,6 +11,7 @@ import {
   withoutPhotoPlace,
 } from "@libs/util/srvkit";
 import { dayjs, getApiPrefix } from "akanjs/base";
+import { StoredFileUrl } from "akanjs/common";
 import { createDocumentId } from "akanjs/document";
 import type { LocalFile } from "akanjs/server";
 import { serve } from "akanjs/service";
@@ -192,14 +193,15 @@ export class FileService extends serve(db.file, ({ plug, use, memory }) => ({
     }
   }
   async readFileBuffer(file: db.File): Promise<Buffer> {
-    if (file.url.startsWith("http://") || file.url.startsWith("https://")) {
-      const response = await fetch(file.url, { signal: AbortSignal.timeout(60_000) });
+    const url = StoredFileUrl.pathOf(file.url) ?? file.url;
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
       if (!response.ok) throw new Err("file.error.fileReadFailed", { filename: file.filename });
       return Buffer.from(await response.arrayBuffer());
     }
     const urlPrefix = `${this.storageApi.urlPrefix}/`;
-    if (!file.url.startsWith(urlPrefix)) throw new Err("file.error.fileReadFailed", { filename: file.filename });
-    const stream = await this.storageApi.readReadyData(file.url.replace(urlPrefix, ""));
+    if (!url.startsWith(urlPrefix)) throw new Err("file.error.fileReadFailed", { filename: file.filename });
+    const stream = await this.storageApi.readReadyData(url.replace(urlPrefix, ""));
     return Buffer.from(await new Response(stream).arrayBuffer());
   }
 

@@ -1,8 +1,10 @@
 import { getEnv, getMountPath } from "akanjs/base";
+import { StoredFileUrl } from "akanjs/common";
 
 //? A stored file URL is relative to the server that wrote it (`/api/localFile/getBlob/…`). A CSR page served from
 //? another origin, such as a native shell's app://localhost, would resolve it against itself instead.
-export const resolveServerUrl = (url: string): string => {
+export const resolveServerUrl = (address: string): string => {
+  const url = StoredFileUrl.pathOf(address) ?? address;
   if (!url.startsWith("/") || url.startsWith("//")) return url;
   const env = getEnv();
   if (env.side !== "client" || env.renderMode !== "csr") return url;
