@@ -791,4 +791,5 @@ pkgs/akanjs/webkit/lazy.tsx
 pkgs/akanjs/webkit/lazyCode.ts
   suppressions 1
 pkgs/use-agentic/wire/Compaction.ts
+pkgs/use-agentic/wire/TokenEstimate.ts
   suppressions 1

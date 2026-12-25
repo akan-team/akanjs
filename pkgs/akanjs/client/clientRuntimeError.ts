@@ -8,6 +8,7 @@ export type ClientRuntimeErrorCode =
   | "offsiteRefused"
   | "dictionaryNotFound"
   | "dictionaryLate"
-  | "nonErrorRefusal";
+  | "nonErrorRefusal"
+  | "scriptNotLoaded";
 
 export class ClientRuntimeError extends AkanError<ClientRuntimeErrorCode> {}

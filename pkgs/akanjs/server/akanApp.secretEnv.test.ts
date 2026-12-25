@@ -50,8 +50,9 @@ const replica = (bootsPath: string, crashFirstBoot: boolean) => `
   };
 `;
 
+//? A replica's write empties the file before it fills it, and a read may fall in between.
 const bootsOf = async (bootsPath: string): Promise<(string | null)[]> =>
-  JSON.parse(await readFile(bootsPath, "utf8").catch(() => "[]")) as (string | null)[];
+  JSON.parse((await readFile(bootsPath, "utf8").catch(() => "")) || "[]") as (string | null)[];
 
 const waitForBoots = async (bootsPath: string, count: number) => {
   for (let tries = 0; tries < 200; tries++) {
