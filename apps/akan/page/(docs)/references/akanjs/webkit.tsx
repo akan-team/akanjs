@@ -600,7 +600,7 @@ export default page()
         }),
       },
       {
-        name: "purchaseProduct(product, offerToken?)",
+        name: "purchaseProduct(product, { offerToken?, replaces? })",
         desc: l.trans({
           en: 'Opens the store sheet and answers `"purchased"`, `"pending"`, `"cancelled"` or `"unverified"`.',
           ko: '스토어 결제 창을 열고 `"purchased"`, `"pending"`, `"cancelled"`, `"unverified"` 중 하나로 답합니다.',
@@ -654,6 +654,44 @@ export default page()
         desc: l.trans({
           en: "`false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.",
           ko: "브라우저, Windows, Linux에서, 그리고 `appStoreId` 없는 Apple 기기에서 `false`입니다. 이때 버튼을 숨깁니다.",
+        }),
+      },
+    ];
+
+    const replaceModeRows = [
+      {
+        name: '"creditTime"',
+        desc: l.trans({
+          en: "Starts now. The money left on the old plan becomes time on the new one. The default.",
+          ko: "바로 시작합니다. 이전 요금제에 남은 금액이 새 요금제의 기간이 됩니다. 기본값입니다.",
+        }),
+      },
+      {
+        name: '"chargeDifference"',
+        desc: l.trans({
+          en: "Starts now and charges the difference until the same renewal date. Upgrades only.",
+          ko: "바로 시작하고, 같은 갱신일까지의 차액을 청구합니다. 더 비싼 요금제로만 됩니다.",
+        }),
+      },
+      {
+        name: '"chargeFullPrice"',
+        desc: l.trans({
+          en: "Starts now and charges the whole price; what was left is added as time.",
+          ko: "바로 시작하고 전액을 청구합니다. 남아 있던 만큼은 기간으로 더합니다.",
+        }),
+      },
+      {
+        name: '"chargeAtRenewal"',
+        desc: l.trans({
+          en: "Starts now; the new price is charged from the next renewal.",
+          ko: "바로 시작하고, 새 가격은 다음 갱신일부터 청구합니다.",
+        }),
+      },
+      {
+        name: '"startAtRenewal"',
+        desc: l.trans({
+          en: "Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.",
+          ko: "다음 갱신일에 시작합니다. 보통 더 싼 요금제로 갈 때 씁니다. 그때까지 구매에는 이전 상품 id가 적혀 있습니다.",
         }),
       },
     ];
@@ -1906,6 +1944,66 @@ export const BuyCoins = ({ className }: BuyCoinsProps) => {
                     <span>
                       <strong>남은 거래는 마운트할 때 정리합니다.</strong> hook이 완료되지 않은 거래를 불러오고 나중에
                       오는 거래(Ask to Buy, 보류된 결제)도 듣습니다. 같은 거래가 두 번 와도 한 번만 지급합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "Change a plan", ko: "요금제 바꾸기" })}</Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "A subscriber who buys another plan names the subscription it replaces, here or in `iap.purchase`. Without `replaces`, Google Play runs both and charges for both. On iOS a subscription group replaces by itself, so `mode` changes nothing there, and a plan of another group is refused with `INVALID_ARGS`.",
+                ko: "구독자가 다른 요금제를 살 때는 여기서나 `iap.purchase`에서나 대신할 구독을 `replaces`로 알려 줍니다. 없으면 Google Play는 둘 다 유지하고 둘 다 청구합니다. iOS는 구독 그룹이 알아서 바꾸므로 `mode`가 아무 일도 하지 않고, 다른 그룹의 요금제는 `INVALID_ARGS`로 거절합니다.",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/ChangePlan.tsx"
+            language="tsx"
+            code={`const { iap } = await import("akanjs/client/native/iap");
+const { transactions } = await iap.getEntitlements();
+const current = transactions.find(({ productId }) => productId === "pro_monthly");
+await purchaseProduct("pro_yearly", {
+  replaces: current && { transactionId: current.id, mode: "chargeDifference" },
+});`}
+          />
+          <Docs.Description>
+            <Docs.IntroTable type="mode" items={replaceModeRows} />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The old purchase ends on your server.</strong> Google&apos;s answer for the new token
+                      names the old one as <code>linkedPurchaseToken</code>: stop honouring it, or one person holds two
+                      plans.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 구매는 서버에서 끝냅니다.</strong> 새 토큰에 대한 Google의 답에{" "}
+                      <code>linkedPurchaseToken</code>으로 이전 토큰이 옵니다. 그 토큰을 더는 인정하지 않아야 한 사람이
+                      요금제 두 개를 갖지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>An app from an older store build refuses.</strong> The call throws{" "}
+                      <code>UNSUPPORTED</code> and sells nothing. Ask{" "}
+                      <code>iap.isSupported(&quot;changePlan&quot;)</code> first, and send those people to{" "}
+                      <code>iap.manageSubscriptions()</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이전 스토어 빌드의 앱은 거절합니다.</strong> 호출이 <code>UNSUPPORTED</code>로 실패하고
+                      아무것도 팔지 않습니다. 먼저 <code>iap.isSupported(&quot;changePlan&quot;)</code>로 묻고, 안 되면{" "}
+                      <code>iap.manageSubscriptions()</code>로 보냅니다.
                     </span>
                   ),
                 })}

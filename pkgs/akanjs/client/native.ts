@@ -31,7 +31,7 @@ export type {
 export { filePicker } from "@akanjs/native/plugins/file-picker";
 export type { Position } from "@akanjs/native/plugins/geolocation";
 export { haptics } from "@akanjs/native/plugins/haptics";
-export type { IapProduct, IapTransaction } from "@akanjs/native/plugins/iap";
+export type { IapProduct, IapReplacement, IapTransaction } from "@akanjs/native/plugins/iap";
 export { keyboard } from "@akanjs/native/plugins/keyboard";
 export { opener } from "@akanjs/native/plugins/opener";
 export { preferences } from "@akanjs/native/plugins/preferences";

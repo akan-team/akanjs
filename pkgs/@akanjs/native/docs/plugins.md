@@ -452,11 +452,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
 
 - **iap** (akanjs 준비 O6-3, 2026-09-27)
-  - API: `canMakePayments`, `getProducts({ ids, type? })`, `purchase({ productId, offerToken?, promotionalOffer?, accountId?, quantity? })`, `finish({ transactionId, consume? })`, `getUnfinished`, `getEntitlements`, `restore`, `manageSubscriptions`, 이벤트 `transaction`. 웹·데스크톱은 `UNSUPPORTED`.
+  - API: `canMakePayments`, `getProducts({ ids, type? })`, `purchase({ productId, offerToken?, replaces?, promotionalOffer?, accountId?, quantity? })`, `finish({ transactionId, consume? })`, `getUnfinished`, `getEntitlements`, `restore`, `manageSubscriptions`, 이벤트 `transaction`. 웹·데스크톱은 `UNSUPPORTED`.
   - 흐름: 상품 조회 → 구매 → `transaction.verification`을 서버가 검증 → `finish`(소모품은 consume, 나머지는 acknowledge). 구매 호출의 답이 아닌 거래(Ask to Buy 승인, 결제 대기 완료, 갱신, 환불, 다른 기기 구매)는 `transaction` 이벤트이고, 리스너가 붙기 전 것은 첫 리스너에게 간다(C2). 시작할 때 `getUnfinished()`로 남은 것을 처리한다.
   - 검증 데이터: iOS `{ jws, transactionId, originalTransactionId, appReceipt? }`(appReceipt는 verifyReceipt를 쓰는 옛 서버용), Android `{ purchaseToken, orderId, packageName, originalJson, signature }`. 거래 id는 iOS 거래 id, Android 구매 토큰(대기 중에는 orderId가 없다).
   - iOS: `Transaction.updates`를 플러그인 생성(앱 시작) 때부터 읽는다. `accountId`는 UUID여야 한다(appAccountToken). 프로모션 오퍼는 서버가 서명한 JWS(`promotionalOffer(_:compactJWS:)`, iOS 15까지 back-deploy). iOS 17+는 구매 확인을 창 scene에 띄운다. 상품 종류(consumable 등)를 그대로 알려 준다.
   - Android: BillingClient 하나, 연결이 끊겼으면 호출이 다시 연결한다(자동 재연결은 쓰지 않는다: Play 결제가 없는 기기에서 설정을 OK로 알리고 호출마다 3초 재시도 뒤 SERVICE_DISCONNECTED가 된다). 일회성 상품의 결제 대기를 켠다. 상품 종류는 `oneTime`과 `subscription`뿐이다(소모 여부는 앱이 `finish`에서 정한다). `accountId`는 obfuscatedAccountId(64자 이하).
+  - 요금제 변경: `purchase({ replaces: { transactionId, mode? } })`. 페이지는 이 호출을 `changePlan` 메서드로 보낸다. 인자만 더하면 전 바이너리가 무시하고 두 번째 구독을 팔기 때문이다. manifest `optional`이라 `nativeApi`는 그대로다. Android는 보유 구독에서 옛 토큰과 상품 id를 찾아 `SubscriptionProductReplacementParams`(Billing 8.1+)로 넘긴다. 같은 상품의 다른 요금제에서 `mode`가 없으면 아무것도 넘기지 않아 Play Console의 설정이 쓰인다. `startAtRenewal`(DEFERRED)의 새 구매는 갱신 때까지 옛 상품 id를 달고 온다. iOS는 같은 구독 그룹인지 확인하고 시점은 App Store가 정한다.
   - 오류: 사용자 취소 `CANCELLED`, 없는 상품 `NOT_FOUND`, 결제를 못 하는 기기 `UNSUPPORTED`, 이미 소유·잘못된 인자 `INVALID_ARGS`, 네트워크·서비스 `INTERNAL`.
 
 ## 5. 데스크톱 전용 플러그인

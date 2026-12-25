@@ -57,6 +57,11 @@ export interface IapProduct {
     offers: IapOffer[];
 }
 
+export interface IapReplacement {
+    transactionId: string;
+    mode?: IapReplaceMode;
+}
+
 export interface IapTransaction {
     id: string;
     productId: string;
