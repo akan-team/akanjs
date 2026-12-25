@@ -190,6 +190,67 @@ for (const kind of kinds) {
         expect(Math.max(one.most, two.most)).toBeLessThanOrEqual(5);
       }, 20_000);
 
+      describe("that stood still for longer than its lease", () => {
+        const leaseMs = 300;
+        const standingStill = async (concurrency: number, attempts: number, end: (job: AkanJob) => void) => {
+          const queue = await open(await backend(), { leaseMs });
+          const jobNum = Math.max(1, concurrency - 1);
+          const seen = { runs: [] as number[], ended: 0, failed: [] as string[] };
+          const stoodStill = Promise.withResolvers<void>();
+          queue.registerProcessWorker(
+            "mail",
+            async (job: AkanJob) => {
+              seen.runs.push(job.attemptsMade);
+              if (seen.runs.length === jobNum) {
+                await Bun.sleep(50);
+                Bun.sleepSync(leaseMs * 2);
+                stoodStill.resolve();
+              }
+              await stoodStill.promise;
+              await Bun.sleep(leaseMs * 3);
+              seen.ended += 1;
+              end(job);
+            },
+            { concurrency, onFailed: (job) => void seen.failed.push(job.id) },
+          );
+          for (let idx = 0; idx < jobNum; idx++) await queue.registerProcessQueue("mail", [idx], { attempts });
+          return { queue, seen, jobNum };
+        };
+
+        test.each([
+          [1, 1],
+          [1, 2],
+          [5, 1],
+          [5, 2],
+        ])(
+          "runs each job once, at %i with %i attempt(s)",
+          async (concurrency, attempts) => {
+            const { seen, jobNum } = await standingStill(concurrency, attempts, () => undefined);
+            await until(() => seen.ended >= jobNum, 10_000);
+            await Bun.sleep(leaseMs * 5);
+            expect(seen).toEqual({ runs: Array.from({ length: jobNum }, () => 1), ended: jobNum, failed: [] });
+          },
+          30_000,
+        );
+
+        test.each([1, 5])(
+          "spends no attempt on it, at %i",
+          async (concurrency) => {
+            const { seen, jobNum } = await standingStill(concurrency, 2, ({ attemptsMade }) => {
+              if (attemptsMade === 1) throw new Error("refused at first");
+            });
+            await until(() => seen.ended >= jobNum * 2, 10_000);
+            await Bun.sleep(leaseMs * 5);
+            expect({ ...seen, runs: seen.runs.toSorted() }).toEqual({
+              runs: [1, 2].flatMap((run) => Array.from({ length: jobNum }, () => run)),
+              ended: jobNum * 2,
+              failed: [],
+            });
+          },
+          30_000,
+        );
+      });
+
       test("ends on a stop what ends in time and puts the rest back, no attempt spent", async () => {
         const location = await backend();
         const queue = await open(location);

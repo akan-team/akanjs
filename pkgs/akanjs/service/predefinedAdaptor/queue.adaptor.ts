@@ -14,13 +14,21 @@ interface BullEmitter {
   close(): Promise<void>;
 }
 interface QueueLike extends BullEmitter {
+  toKey(type: string): string;
   add(name: string, args: unknown[], options?: AkanJobOptions & { jobId: string }): Promise<unknown>;
 }
 type BullJob = AkanJob & { finishedOn?: number | null; stalledCounter?: number };
 type RunningBullJob = BullJob & { discard(): void; moveToWait(token?: string): Promise<unknown> };
+interface HeldRun {
+  outcome: Promise<unknown>;
+  /** How often its job had stalled as it began. */
+  stalledNum: number;
+  endedAt: number;
+}
 type WorkerLike = AkanWorker &
   BullEmitter & {
     readonly client: Promise<Redis>;
+    on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
   };
 interface BullOptions {
@@ -87,6 +95,8 @@ export class BullQueue
   #queues = new Map<string, QueueLike>();
   #workers: WorkerLike[] = [];
   readonly #runs = new JobRuns();
+  /** The runs of this process, by job id, until bullmq has their outcome. */
+  readonly #held = new Map<string, HeldRun>();
   readonly #hooks = new Set<Promise<void>>();
   readonly #logs = new OnceAMinute();
   #Queue!: QueueConstructor;
@@ -151,7 +161,11 @@ export class BullQueue
     });
     worker.on("error", (error) => this.#warn(`Worker ${key}`, error));
     void worker.client.then(RedisPulse.keep, () => undefined);
-    worker.on("failed", (job, error) => this.#failed(key, job, error, options));
+    worker.on("completed", ({ id }) => this.#held.delete(id));
+    worker.on("failed", (job, error) => {
+      if (job) this.#held.delete(job.id);
+      this.#failed(key, job, error, options);
+    });
     this.#workers.push(worker);
     return worker;
   }
@@ -161,24 +175,46 @@ export class BullQueue
     token: string | undefined,
     handler: (job: AkanJob) => Promise<unknown>,
   ): Promise<unknown> {
+    const held = await this.#heldRunOf(key, job);
     const attempts = BullQueue.#attemptsOf(job);
     const attempt = BullQueue.#endedRunsOf(job) + 1;
     //? bullmq retries by the failed runs alone, so a job with a killed one would run once more than `attempts`.
     if (attempt >= attempts) job.discard();
     if (attempt > attempts) throw JobRuns.stalled();
-    const outcome = await this.#runs.outcomeOf(
-      job,
-      async () =>
-        await ServerHold.during(`queue:${key}`, async () => await handler(BullQueue.#seenAt(job, attempt)), {
-          stopWaits: false,
-        }),
-    );
+    const run = async () => await handler(BullQueue.#seenAt(job, attempt));
+    const start = async () =>
+      await this.#runs.outcomeOf(job, async () => await ServerHold.during(`queue:${key}`, run, { stopWaits: false }));
+    const outcome = await (held ?? this.#hold(job, start)).outcome;
     if (outcome !== JobRuns.takenBack) return outcome;
     //? One that cannot be put back keeps its lock until it lapses, and another server then finds it as a killed run.
     await job
       .moveToWait(token)
       .catch((error: unknown) => this.logger.warn(`Job ${key}/${job.id} was not put back: ${String(error)}`));
     throw new this.#WaitingError();
+  }
+  #hold(job: BullJob, start: () => Promise<unknown>): HeldRun {
+    //? One that lost its lock is kept until bullmq has found the job without it, on its second look at the latest.
+    for (const [id, { endedAt }] of this.#held)
+      if (performance.now() - endedAt > this.leaseMs * 4) this.#held.delete(id);
+    const run: HeldRun = { outcome: start(), stalledNum: job.stalledCounter ?? 0, endedAt: Number.POSITIVE_INFINITY };
+    const end = () => {
+      run.endedAt = performance.now();
+    };
+    void run.outcome.then(end, end);
+    this.#held.set(job.id, run);
+    return run;
+  }
+  //? The lock of a run that lasts runs out while its process stands still, and bullmq cannot renew it then: it hands the
+  //? job out again. Here the run it lost is known, so its outcome counts and no attempt is spent.
+  async #heldRunOf(key: string, job: BullJob) {
+    const run = this.#held.get(job.id);
+    if (!run || !job.stalledCounter || job.stalledCounter <= run.stalledNum) return null;
+    job.stalledCounter -= 1;
+    const [jobKey, stalledNum] = [this.getQueue(key).toKey(job.id), job.stalledCounter];
+    await this.link
+      .write(async () => await this.redis.hset(jobKey, "stc", stalledNum))
+      .catch((error: NodeJS.ErrnoException) => this.#warn(`Job ${key}/${job.id}`, error));
+    return run;
   }
   #failed(key: string, job: BullJob | undefined, error: unknown, { onFailed }: ProcessWorkerOptions) {
     if (job && !BullQueue.failedForGood(job)) return;
