@@ -12,6 +12,7 @@
 - Files (#background-transfers)
 - Work Without a Window (#background-page)
 - On a Schedule (#background-schedule)
+- Signing Out (#background-sign-out)
 
 ## Content
 
@@ -179,6 +180,58 @@ export default background({
 **A desktop app keeps time while it runs.** What it missed runs once after the next start. With `desktop: { quitOnLastWindowClosed: false }` it goes on after its window is closed; give Windows and Linux a tray icon to bring it back with.
 
 **The build reads the names and times as they are written,** so write them out. An update over the air may change them. `background.run("schedule", "readAhead")` tries one in a debug build, and `schedule.list()` says when each ran last.
+
+### Signing Out
+
+What waits on the device belongs to the person who was signed in when it came. It is given to nobody else, and goes when they sign out or somebody else signs in.
+
+What waits
+
+Whose
+
+At a sign-out
+
+What the app does before
+
+An event no handler took
+
+The person's
+
+Goes
+
+Nothing.
+
+A download or an upload
+
+Cancelled, no end told
+
+Asks whether to wait for it.
+
+A schedule
+
+The app's
+
+Stays
+
+Nothing. The handler asks who is signed in.
+
+Files, preferences, set notifications
+
+Deletes the person's own.
+
+Ask what is left before you sign somebody out, by the names of the handlers. It is empty in a browser:
+
+**apps/myapp/ui/SignOut.tsx**
+
+```ts
+const left = await background.left(); // { transfer: 2 }
+if (left.transfer) return setIsAsking(true); // "2 files are not sent yet"
+await st.do.signoutUser();
+```
+
+**A session that ends by itself deletes nothing.** The same person finds it all when they sign in again. On a phone people share it waits, and goes on, until somebody signs in: sign each person out.
+
+**What came while nobody was signed in** goes to whoever signs in next.
 
 ## Agent Notes
 

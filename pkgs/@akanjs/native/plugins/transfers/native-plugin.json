@@ -6,7 +6,7 @@
   "windowless": true,
   "coalesce": ["progress"],
   "codegen": true,
-  "dependencies": ["http"],
+  "dependencies": ["http", "account"],
   "web": null,
   "desktop": "./src/desktop.ts",
   "ios": {

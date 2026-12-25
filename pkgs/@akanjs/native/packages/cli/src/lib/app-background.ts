@@ -21,10 +21,10 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
         "Play Console > App content > Foreground service permissions asks for the media playback service: what it plays, and a video of a user who starts it.",
     },
   },
-  schedule: { plugins: ["background", "schedule"], backgroundModes: [], duties: {} },
+  schedule: { plugins: ["account", "background", "schedule"], backgroundModes: [], duties: {} },
   // http: the URL and header rules its native code shares with transfers. filesystem: the page's way to the files.
   transfers: {
-    plugins: ["http", "filesystem", "transfers"],
+    plugins: ["http", "filesystem", "account", "transfers"],
     backgroundModes: [],
     duties: {
       android:

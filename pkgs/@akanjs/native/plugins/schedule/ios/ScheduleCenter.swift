@@ -81,12 +81,13 @@ enum ScheduleCenter {
         guard let page = AkanNativeBackground.pageFor("schedule") else { return task.setTaskCompleted(success: true) }
         var due = entries().filter { $0.charging == charging && $0.next.timeIntervalSinceNow < 60 }
         var over = false
+        var running: AkanNativeBackgroundWork?
         var failed = false
         task.expirationHandler = {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     over = true
-                    page.giveUp()
+                    if let running { page.giveUp(running) }
                 }
             }
         }
@@ -98,7 +99,9 @@ enum ScheduleCenter {
             }
             let entry = due.removeFirst()
             ran(entry.name)
-            page.run(AkanNativeBackgroundWork(kind: "schedule", name: entry.name, data: [:], limit: charging ? 300 : 25)) { outcome in
+            let work = AkanNativeBackgroundWork(kind: "schedule", name: entry.name, data: [:], limit: charging ? 300 : 25)
+            running = work
+            page.run(work) { outcome in
                 failed = failed || outcome == .failed
                 next()
             }

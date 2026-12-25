@@ -7,7 +7,10 @@ final class BackgroundPlugin: BackgroundPluginSpec {
 
     init(context: AkanNativePluginContext) { self.context = context }
 
-    static func launched() { AkanNativeBackground.page = BackgroundRunner.shared }
+    static func launched() {
+        AkanNativeBackground.page = BackgroundRunner.shared
+        AccountOwner.keeps(BackgroundRunner.shared)
+    }
 
     func task(_ reply: AkanNativeReply<BackgroundTaskResult>) {
         guard !context.hasWindow else { return reply.reject(.unsupported, "only the background page is given work") }

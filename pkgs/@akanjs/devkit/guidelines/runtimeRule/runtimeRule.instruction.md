@@ -862,6 +862,7 @@ or a store. Phones drop such pushes at will, so what the app shows is read again
 With `native.background: ["schedule"]`, `schedule: { news: { every: "6h", run } }` runs again and again, never sooner than
 `every` (`"15m"` at least) and on a phone often much later; `charging: true` waits for a charger and gets five minutes. A
 desktop app keeps the time while it runs, with `native.desktop.quitOnLastWindowClosed: false` after its window is closed.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`)

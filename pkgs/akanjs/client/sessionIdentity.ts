@@ -19,6 +19,9 @@ export const sessionAccount = (): string => accountOf(pageToken());
 /** The same mark whichever session the person is signed in with. */
 export const sessionPerson = (): string => personOf(pageToken());
 
+/** Whose the things are that wait on the phone: a user's, also while an admin is signed in beside them. */
+export const sessionOwner = (): string => ownerOf(pageToken());
+
 const pageToken = () => (typeof window === "undefined" ? undefined : heldToken());
 
 export const identityOf = (jwt: string | undefined): string => markOf(jwt, (payload) => payload);
@@ -26,11 +29,18 @@ export const identityOf = (jwt: string | undefined): string => markOf(jwt, (payl
 /** Who a token names: a claim that carries an `id` counts by it alone, as a new nickname or role leaves the person. */
 export const accountOf = (jwt: string | undefined): string => markOf(jwt, idsOf);
 
-export const personOf = (jwt: string | undefined): string =>
+export const personOf = (jwt: string | undefined): string => markOf(jwt, idsOfPerson);
+
+export const ownerOf = (jwt: string | undefined): string =>
   markOf(jwt, (payload) => {
-    for (const claim of sessionClaims) delete payload[claim];
-    return idsOf(payload);
+    const ids = idsOfPerson(payload);
+    return isRecord(payload.self) && "id" in payload.self ? { self: ids.self } : ids;
   });
+
+const idsOfPerson = (payload: Record<string, unknown>) => {
+  for (const claim of sessionClaims) delete payload[claim];
+  return idsOf(payload);
+};
 
 const idsOf = (payload: Record<string, unknown>) =>
   Object.fromEntries(
