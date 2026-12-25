@@ -1,7 +1,7 @@
 import { PostgresFailure } from "./driver/postgresFailure";
 import type { PostgresPool } from "./driver/postgresPool";
 import { type PostgresSend, PostgresTransaction } from "./PostgresTransaction";
-import { PostgresWaits } from "./PostgresWaits";
+import { type IndexWorker, PostgresWaits } from "./PostgresWaits";
 
 type IndexWork = (send: PostgresSend) => Promise<void>;
 
@@ -13,11 +13,16 @@ export interface PostgresIndexLockProps {
   warn: (text: string) => void;
 }
 
-/** The work under the lock of the process `holder`, looked after over `ask`. `starve`: Postgres does not get to see it. */
-interface Watch {
-  holder: number;
+/** How to look after the work under a lock: over a connection of its own, or `within` the transaction of the lock. */
+interface Looks {
   ask: PostgresSend;
+  within?: PostgresSend;
   wait: Wait;
+}
+
+/** `starve`: Postgres does not get to see the work. */
+interface Watch extends Looks {
+  worker: IndexWorker;
   starve?: () => void;
 }
 
@@ -43,6 +48,8 @@ export class PostgresIndexLock {
     starved: 2_000,
     abandoned: 30_000,
     unseen: 2_000,
+    unanswered: 500,
+    within: 5_000,
   };
   readonly #props: PostgresIndexLockProps;
   //? Behind a pooler the work takes two of the connections all servers share, 20 as PgBouncer comes. At 0 the pooler
@@ -96,18 +103,16 @@ export class PostgresIndexLock {
     return await PostgresTransaction.onOne(pool, async (send, isCut) => {
       const holder = await PostgresWaits.takeForSession(send, wait.locks);
       if (!holder) return await this.#lookAtHolder(send, wait, pool.pooled);
-      let watcher: PostgresPool | undefined;
-      const ask: PostgresSend = async (text) => {
-        watcher ??= pool.lone();
-        return await watcher.run(async (sql) => [...(await sql.unsafe(text))]);
-      };
+      const watcher = pool.lone();
+      const ask: PostgresSend = async (text) => await watcher.run(async (sql) => [...(await sql.unsafe(text))]);
       try {
         const run = async (marking: (send: PostgresSend) => PostgresSend) => await work(marking(send));
-        return await pool.patiently(async () => await this.#watched({ holder, ask, wait }, run));
+        const worker = this.#workerUnder(holder, { isBound: false });
+        return await pool.patiently(async () => await this.#watched({ worker, ask, wait }, run));
       } finally {
         if (!isCut() && !(await PostgresWaits.giveBack(send, wait.locks, holder)))
           await this.#giveBackBeside(pool, wait.locks, holder);
-        await watcher?.end();
+        await watcher.end({ atOnce: true });
       }
     });
   }
@@ -138,7 +143,7 @@ export class PostgresIndexLock {
     return await PostgresTransaction.run(holder, { afterCommit: [] }, async (transaction) => {
       const held: PostgresSend = async (text) => [...(await transaction.unsafe(text))];
       //? A statement that fails would end the transaction, and with it the lock.
-      const ask: PostgresSend = async (text) => {
+      const within: PostgresSend = async (text) => {
         await held("SAVEPOINT look");
         try {
           return await held(text);
@@ -150,25 +155,30 @@ export class PostgresIndexLock {
         }
       };
       const pid = await PostgresWaits.takeForTransaction(held, wait.locks);
-      if (!pid) return await this.#lookAtHolder(ask, wait, true);
-      return await pool.patiently(async () => await this.#overAnother(pool, pid, ask, wait, work));
+      if (!pid) return await this.#lookAtHolder(within, wait, true);
+      const watcher = pool.lone();
+      const ask: PostgresSend = async (text) => {
+        const rows = await watcher.run(async (sql) => [...(await sql.unsafe(text))]);
+        //? Postgres may end a transaction for being idle (idle_in_transaction_session_timeout).
+        await held("SAVEPOINT awake; RELEASE awake");
+        return rows;
+      };
+      try {
+        return await pool.patiently(async () => await this.#overAnother(pool, pid, { ask, within, wait }, work));
+      } finally {
+        await watcher.end({ atOnce: true });
+      }
     });
   }
 
   /** Works over a second connection, and lets the lock go without one: those it waits for may wait for this lock. */
-  async #overAnother(
-    pool: PostgresPool,
-    holder: number,
-    ask: PostgresSend,
-    wait: Wait,
-    work: IndexWork,
-  ): Promise<Outcome> {
+  async #overAnother(pool: PostgresPool, holder: number, looks: Looks, work: IndexWork): Promise<Outcome> {
     const abreast = this.#abreast;
     const builder = pool.lone();
     const { promise: starved, resolve: starve } = Promise.withResolvers<"starved">();
     this.#holding++;
     const working = this.#watched(
-      { holder, ask, wait, starve: () => starve("starved") },
+      { ...looks, worker: this.#workerUnder(holder, { isBound: true }), starve: () => starve("starved") },
       async (marking) => await PostgresTransaction.onOne(builder, async (send) => await work(marking(send))),
     );
     try {
@@ -180,7 +190,7 @@ export class PostgresIndexLock {
       await builder.end({ atOnce: true });
       void working.catch(() => undefined);
     }
-    if (this.#abreast === abreast) this.#stepDown(wait);
+    if (this.#abreast === abreast) this.#stepDown(looks.wait);
     return "starved";
   }
 
@@ -205,7 +215,11 @@ export class PostgresIndexLock {
     }
   }
 
-  /** Runs what works on the index under the lock of `watch.holder`, each statement named as such by `marking`. */
+  #workerUnder(holder: number, { isBound }: { isBound: boolean }): IndexWorker {
+    return { holder, id: crypto.randomUUID().slice(0, 8), isBound };
+  }
+
+  /** Runs what works on the index under the lock, each statement named as such by `marking`. */
   async #watched(
     watch: Watch,
     run: (marking: (send: PostgresSend) => PostgresSend) => Promise<void>,
@@ -216,7 +230,7 @@ export class PostgresIndexLock {
     try {
       await run((send) => async (text, params) => {
         state.sentAt = performance.now();
-        const answer = await send(PostgresWaits.marked(text, watch.holder), params);
+        const answer = await send(PostgresWaits.marked(text, watch.worker), params);
         state.sentAt = 0;
         return answer;
       });
@@ -230,37 +244,58 @@ export class PostgresIndexLock {
     }
   }
 
-  async #watch(
-    { holder, ask, wait, starve }: Watch,
-    state: { gaveWay: boolean; sentAt: number },
-    over: Promise<"over">,
-  ) {
-    const { look, starved } = PostgresIndexLock.times;
+  async #watch(watch: Watch, state: { gaveWay: boolean; sentAt: number }, over: Promise<"over">) {
+    const { worker, wait, starve } = watch;
+    const look = this.#looking(watch);
     for (let heldUpSince = 0; ;) {
-      if ((await Promise.race([over, Bun.sleep(look)])) === "over") return;
+      if ((await Promise.race([over, Bun.sleep(PostgresIndexLock.times.look)])) === "over") return;
       const sentAt = state.sentAt;
-      const waits = await PostgresWaits.ofHolder(ask, holder).catch(() => null);
+      const { waits, send } = await look();
+      if (!waits) continue;
       //? Sent long ago and unknown to Postgres: it waits in the pooler.
-      if (
-        starve &&
-        waits &&
-        !waits.isWorking &&
-        sentAt &&
-        sentAt === state.sentAt &&
-        performance.now() - sentAt > starved
-      )
-        return starve();
-      if (waits?.isCircle) {
-        if (!state.gaveWay)
-          this.#props.warn(
-            `Index ${wait.name} gives way to a server that waits for its lock and that its build has to wait for; it is built after that one`,
-          );
+      const isUnseen = !waits.first.length && !!sentAt && sentAt === state.sentAt;
+      if (starve && isUnseen && performance.now() - sentAt > PostgresIndexLock.times.starved) return starve();
+      if (waits.isCircle) {
+        if (!state.gaveWay) this.#tellGivingWay(wait, waits);
         state.gaveWay = true;
-        await PostgresWaits.cancel(ask, holder).catch(() => undefined);
+        await PostgresWaits.cancel(send, worker).catch(() => undefined);
       }
-      if (!waits?.isHeldUp) heldUpSince = 0;
+      if (!waits.isHeldUp) heldUpSince = 0;
       else if (!waits.isCircle) this.#tell(wait, (heldUpSince ||= performance.now()), waits.told);
     }
+  }
+
+  //? A build notes who reads at a certain moment and waits for their transactions to end. If that is the transaction
+  //? of its own lock, it waits for itself. So that one is asked only while the pooler has no other connection, and
+  //? seldom once the build runs.
+  #looking({ worker, ask, within, wait }: Watch) {
+    const over = async (send: PostgresSend) => ({
+      waits: await PostgresWaits.ofWorker(send, worker, wait.locks).catch(() => null),
+      send,
+    });
+    let asked: ReturnType<typeof over> | null = null;
+    let withinFrom = 0;
+    return async () => {
+      asked ??= over(ask);
+      const answer = await Promise.race([asked, Bun.sleep(PostgresIndexLock.times.unanswered).then(() => null)]);
+      if (answer) asked = null;
+      if (answer) return answer;
+      if (!within || performance.now() < withinFrom) return { waits: null, send: ask };
+      const seen = await over(within);
+      if (seen.waits?.first.length) withinFrom = performance.now() + PostgresIndexLock.times.within;
+      return seen;
+    };
+  }
+
+  #tellGivingWay({ name }: Wait, { isWanted }: PostgresWaits) {
+    if (isWanted)
+      return this.#props.warn(
+        `Index ${name} gives way to a server that waits for its lock and that its build has to wait for; it is built after that one`,
+      );
+    this.#abreast = 0;
+    this.#props.warn(
+      `Index ${name} is begun again, over one connection of the pooler: with too few of them (default_pool_size of PgBouncer) its build came to wait for its own lock`,
+    );
   }
 
   async #lookAtHolder(ask: PostgresSend, wait: Wait, isPooled = false): Promise<Outcome> {
@@ -271,7 +306,7 @@ export class PostgresIndexLock {
     if (unseen > PostgresIndexLock.times.unseen) wait.idleSince = 0;
     wait.lookedAt = now;
     const waits = await PostgresWaits.ofLocks(ask, wait.locks).catch(() => null);
-    if (!waits?.holders.length) return "held";
+    if (!waits?.first.length) return "held";
     if (waits.isIndexing) wait.idleSince = 0;
     else if (waits.idle.length) wait.idleSince ||= now;
     this.#tell(wait, wait.since, waits.told);
