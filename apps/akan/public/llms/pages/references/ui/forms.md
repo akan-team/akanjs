@@ -477,7 +477,7 @@ export const TicketGate = ({ onTicket }: TicketGateProps) => {
 
   - children (ReactNode): Drawn over the picture, such as a frame to aim with.
 
-  - useBarcode().scan (({ formats? }?) => Promise<Barcode | null>): Opens the camera over the whole page and resolves the first code, or `null` when it is closed.
+  - useBarcode().scan (({ formats? }?) => Promise<Barcode | null>): Opens the camera over the whole page and resolves the first code, or `null` once it is closed or another page opens.
 
   - useBarcode().read ((picture: Blob, { formats? }?) => Promise<Barcode[]>): Every code in a picture, such as one chosen from the album. It needs no camera and no permission.
 

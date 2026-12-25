@@ -264,8 +264,8 @@ export default page()
         plugin: "`camera`",
         ios: l.trans({ en: "Camera and photo library usage texts", ko: "카메라·사진 보관함 사용 안내 문구" }),
         android: l.trans({
-          en: "None: the system camera and photo picker need no permission",
-          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다",
+          en: "None: the system camera and photo picker need none. Beside `barcode`, taking a photo asks for `CAMERA`",
+          ko: "없음. 시스템 카메라와 사진 선택기는 권한이 필요 없습니다. `barcode`와 함께 쓰면 촬영할 때 `CAMERA`를 묻습니다",
         }),
       },
       {

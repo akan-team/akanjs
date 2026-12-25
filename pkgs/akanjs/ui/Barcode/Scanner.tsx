@@ -1,5 +1,5 @@
 "use client";
-import { cn, usePage } from "akanjs/client";
+import { cn, isNativeApp, usePage } from "akanjs/client";
 import { usePageActivity } from "akanjs/webkit";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { BiBulb } from "react-icons/bi";
@@ -27,12 +27,16 @@ interface CameraNoticeProps {
 }
 const CameraNotice = ({ problem, offersSettings }: CameraNoticeProps) => {
   const { l } = usePage();
+  const saysHow = problem === "denied" && (offersSettings || !isNativeApp());
   return (
     <div
       role="alert"
       className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-muted p-6 text-center text-foreground"
     >
-      <p>{l.trans(scanTexts[problem])}</p>
+      <p>
+        {l.trans(scanTexts[problem])}
+        {saysHow ? ` ${l.trans(scanTexts.allow)}` : null}
+      </p>
       {offersSettings ? (
         <button
           type="button"
