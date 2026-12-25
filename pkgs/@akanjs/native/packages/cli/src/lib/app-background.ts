@@ -6,7 +6,7 @@ export interface AppBackground {
   duties: Readonly<Partial<Record<"ios" | "android", string>>>;
 }
 
-export type AppBackgroundName = "audio" | "location" | "places" | "schedule" | "transfers";
+export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> = {
   // The web views play on by themselves where they may; Android's has no media session, and no service to play in.
@@ -35,6 +35,16 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
       ios: "App Review asks why the app needs the location at all times: say in the review notes what happens at a place, and show it.",
       android:
         "Play Console > App content > Location permissions asks for the background location: a form, a video, a notice in the app before the question, and a privacy policy that names it. Google refuses it where the app works without.",
+    },
+  },
+  // The page's own getUserMedia records. WebKit keeps a page with a live track running, if the app has the audio mode.
+  recording: {
+    plugins: ["recording"],
+    backgroundModes: ["audio"],
+    duties: {
+      ios: "App Review (2.5.4) asks why the app needs the audio background mode: say in the review notes what its user records, and where.",
+      android:
+        "Play Console > App content > Foreground service permissions asks for the microphone service: what the user records, and a video of it.",
     },
   },
   schedule: { plugins: ["background", "schedule"], backgroundModes: [], duties: {} },

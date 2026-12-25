@@ -71,6 +71,7 @@
     "./client/native/places": "./client/native/places.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
     "./client/native/push": "./client/native/push.ts",
+    "./client/native/recording": "./client/native/recording.ts",
     "./client/native/schedule": "./client/native/schedule.ts",
     "./client/native/screen": "./client/native/screen.ts",
     "./client/native/screen-orientation": "./client/native/screen-orientation.ts",

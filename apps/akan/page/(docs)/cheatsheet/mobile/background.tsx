@@ -788,6 +788,94 @@ if (location === "always")
             </ul>
           </Docs.Description>
         </Scroll.Slide>
+        <Scroll.Slide id="background-recording" title={l.trans({ en: "Record Sound", ko: "소리 녹음" })}>
+          <Docs.Title>{l.trans({ en: "Record Sound", ko: "소리 녹음" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    With <code>permissions: ["microphone"]</code> and <code>background: ["recording"]</code>, a recording
+                    the user starts goes on when the phone is locked. Record as in a browser, and write each piece to a
+                    file:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>permissions: ["microphone"]</code>과 <code>background: ["recording"]</code>을 적으면 사용자가
+                    시작한 녹음이 화면을 잠가도 이어집니다. 브라우저에서처럼 녹음하고, 조각마다 파일에 씁니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/webkit/useInterview.tsx"
+              code={`const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+const recorder = new MediaRecorder(stream);
+let written = Promise.resolve();
+recorder.ondataavailable = ({ data }) => {
+  const url = URL.createObjectURL(data);
+  written = written
+    .then(() => filesystem.writeFile({ base: "data", path: "interview.webm", url, append: true }))
+    .finally(() => URL.revokeObjectURL(url));
+};
+recorder.start(5_000);
+
+recorder.stop();
+for (const track of stream.getTracks()) track.stop();`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Start it on the screen.</strong> Android shows a notification with the page's title until the last track is stopped, and an
+                      iPhone its orange dot. Neither lets an app begin to record behind another one.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>화면에서 시작합니다.</strong> 마지막 트랙을 멈출 때까지 Android는 페이지 제목으로 알림을, iPhone은 주황색 점을 보여 줍니다. 다른 앱 뒤에서 녹음을
+                      시작하는 것은 둘 다 막습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A file outlives the page.</strong> Swiping the app away ends the page and the recording, and what was only in
+                      memory is gone.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>파일은 페이지보다 오래 남습니다.</strong> 앱을 밀어서 끄면 페이지와 녹음이 끝나고, 메모리에만 있던 것은 사라집니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Only the microphone goes on.</strong> The camera stops when the app leaves the screen, and so does Web Audio on an iPhone:
+                      give the recorder the stream itself. A phone call interrupts both.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>이어지는 것은 마이크뿐입니다.</strong> 카메라는 앱이 화면을 떠나면 멈추고, iPhone에서는 Web Audio도 멈춥니다. 녹음기에는 스트림을 그대로 줍니다. 전화가
+                      오면 끊깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
         <DocsToc />
       </Scroll>
     );

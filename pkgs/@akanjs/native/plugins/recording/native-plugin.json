@@ -1,0 +1,21 @@
+{
+  "id": "recording",
+  "apiVersion": 1,
+  "methods": ["begin", "end"],
+  "events": [],
+  "codegen": true,
+  "web": null,
+  "desktop": null,
+  "ios": null,
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.recording.RecordingPlugin",
+    "pageScript": "./src/page.ts",
+    "permissions": [
+      "android.permission.FOREGROUND_SERVICE",
+      "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+      "android.permission.POST_NOTIFICATIONS"
+    ],
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.recording.RecordingService\" android:exported=\"false\" android:foregroundServiceType=\"microphone\" />"
+  }
+}
