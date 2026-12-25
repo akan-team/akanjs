@@ -92,15 +92,15 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
         }}
         type="button"
       >
-        <AiOutlineSearch className="shrink-0 text-foreground/50" />
-        <span id={valueId} className={cn("truncate", value ? (selected ? "" : "font-mono") : "text-foreground/45")}>
+        <AiOutlineSearch className="shrink-0 text-foreground/60" />
+        <span id={valueId} className={cn("truncate", value ? (selected ? "" : "font-mono") : "text-foreground/60")}>
           {selected ?? value ?? selectLabel}
         </span>
       </button>
       {value ? (
         <button
           aria-label={l("base.clear")}
-          className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/50")}
+          className={buttonRecipe({ variant: "ghost", size: "icon" }, "size-8 shrink-0 text-foreground/60")}
           onClick={() => {
             setPicked(null);
             onChange(null);
@@ -154,7 +154,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
             >
               {l.trans({ en: "Prev", ko: "이전" })}
             </button>
-            <span className="text-xs text-foreground/45">{page}</span>
+            <span className="text-xs text-foreground/60">{page}</span>
             <button
               className={buttonRecipe({ variant: "ghost", size: "sm" })}
               disabled={!hasNext || !!failure || !ready}
