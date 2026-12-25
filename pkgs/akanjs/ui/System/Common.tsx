@@ -38,10 +38,6 @@ export interface ProviderProps {
   of: (props: unknown) => ReactNode | null;
 }
 
-export const Common = () => {
-  return null;
-};
-
 /** An SSR document links the URL its server answers, where `start_url`, `scope` and icons resolve; a CSR bundle,
  *  which no server serves in a native shell, carries the manifest inline. */
 export function ManifestLink({ manifest, basePath }: { manifest?: WebAppManifest; basePath?: string | null }) {

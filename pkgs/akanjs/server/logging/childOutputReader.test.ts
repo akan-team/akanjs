@@ -51,11 +51,12 @@ describe("ChildOutputReader stderr", () => {
     expect(blocks).toEqual([["1\n", "2\n"], ["3\n"]]);
   });
 
-  test("close flushes both partials and the pending block", () => {
+  test("a flush ends each stream's partial line, and stderr's pending block", () => {
     const { lines, blocks, instance } = reader({ blockIdleMs: 10_000 });
     instance.write("stdout", "tail");
     instance.write("stderr", "half");
-    instance.close();
+    instance.flush("stdout");
+    instance.flush("stderr");
     expect(lines).toEqual(["tail\n"]);
     expect(blocks).toEqual([["half\n"]]);
   });

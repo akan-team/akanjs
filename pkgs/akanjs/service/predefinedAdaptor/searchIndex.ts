@@ -19,7 +19,6 @@ import { descriptorHash, quoteIdent } from "./sql/values";
 export { Fts5SearchEngine } from "./sql/search/fts5";
 export { PostgresSearchEngine } from "./sql/search/postgres";
 export type { SearchEngine, SearchIndexOwner, SearchQuery } from "./sql/search/types";
-export { DOC_TABLE, FTS_TABLE } from "./sql/search/types";
 export const DEFAULT_TOKENIZER = "unicode61 remove_diacritics 2";
 
 const SCHEMA_META_KEY = "search:schema";
