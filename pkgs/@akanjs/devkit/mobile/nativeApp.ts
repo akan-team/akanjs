@@ -49,9 +49,9 @@ export interface NativeBuildOptions {
   installer?: boolean;
   /**
    * A package the next one updates, so its `updates` plugin asks no server: "deb" for Debian and Ubuntu, "pkg" for what a
-   * Mac's device management installs.
+   * Mac's device management installs, "msix" for the Microsoft Store and a PC's device management.
    */
-  packageAs?: "deb" | "pkg";
+  packageAs?: "deb" | "pkg" | "msix";
   /** The CPU the desktop app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
   arch?: DesktopArch;
   /** Sign with the identity AKAN_NATIVE_MACOS_* / AKAN_NATIVE_WINDOWS_* names; the env alone signs nothing. */
@@ -271,7 +271,13 @@ export class NativeApp {
         profile,
         ...(arch ? { arch } : {}),
         ...(platform === "windows"
-          ? { windows: { ...(installer ? { installer } : {}), ...distribution.windows } }
+          ? {
+              windows: {
+                ...(installer ? { installer } : {}),
+                ...(packageAs ? { msix: true } : {}),
+                ...distribution.windows,
+              },
+            }
           : {}),
         ...(platform === "macos"
           ? {
@@ -755,8 +761,13 @@ export class NativeApp {
   }
 
   static assertPackage(platform: NativePlatform, packageAs: NativeBuildOptions["packageAs"]) {
-    const [os, systems] = packageAs === "pkg" ? ["macos", "macOS"] : ["linux", "Linux, for Debian and Ubuntu"];
-    if (packageAs && platform !== os)
+    if (!packageAs) return;
+    const [os, systems] = {
+      deb: ["linux", "Linux, for Debian and Ubuntu"],
+      pkg: ["macos", "macOS"],
+      msix: ["windows", "Windows"],
+    }[packageAs];
+    if (platform !== os)
       throw new Error(`--package ${packageAs} is built on ${systems}; this build is for ${platform}.`);
   }
 

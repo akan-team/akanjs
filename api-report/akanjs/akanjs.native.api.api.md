@@ -129,6 +129,10 @@ export interface AkanNativeConfig {
         screenCapture?: "auto" | "picker";
         webview2?: "bootstrapper" | "standalone";
         publisher?: string;
+        msix?: {
+            identity: string;
+            publisher: string;
+        };
         server?: {
             dir: string;
             entry: string;
@@ -616,6 +620,7 @@ export type UpdateReportReason = (typeof UPDATE_REPORT_REASONS)[number];
 
 export interface WindowsBuild {
     installer?: boolean;
+    msix?: boolean;
     signing?: WindowsSigning;
 }
 

@@ -520,6 +520,28 @@ describe("NativeApp", () => {
     await expect(nativeApp.build("linux", { packageAs: "pkg" })).rejects.toThrow("is built on macOS");
   });
 
+  test("a Windows package is made beside the app folder, with the installer or without, and nowhere else", async () => {
+    const nativeApp = new NativeApp(fakeApp(), target(), "main");
+    const seen: unknown[] = [];
+    nativeApp.assembleWeb = async () => undefined as never;
+    nativeApp.prepare = async () =>
+      ({
+        config: {},
+        api: {
+          requestedDistribution: () => ({ notice: null, unused: [] }),
+          build: async ({ windows }: { windows?: object }) => {
+            seen.push(windows);
+            return { artifacts: [], warnings: [] };
+          },
+        },
+      }) as never;
+    await nativeApp.build("windows", { installer: true });
+    await nativeApp.build("windows", { packageAs: "msix" });
+    await nativeApp.build("windows", { packageAs: "msix", installer: true });
+    expect(seen).toEqual([{ installer: true }, { msix: true }, { installer: true, msix: true }]);
+    await expect(nativeApp.build("linux", { packageAs: "msix" })).rejects.toThrow("is built on Windows");
+  });
+
   test("opens a dev build on its target's home, the CSR shell under the locale, the device's language to pick", () => {
     expect(new NativeApp(fakeApp(), target({ indexPath: "/explore" })).startPath("en", "ios")).toBe(
       "/en/explore?csr=true&akanMobileTarget=default&akanMobileLang=device&akanMobileIndexPath=%2Fexplore",

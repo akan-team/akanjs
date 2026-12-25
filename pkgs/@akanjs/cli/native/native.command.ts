@@ -67,8 +67,8 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
       default: false,
     })
     .option("package", String, {
-      desc: "also a package that the next one updates, not the app itself: deb for Debian and Ubuntu (on Linux), pkg for a Mac's device management (on macOS)",
-      enum: ["deb", "pkg"] as const,
+      desc: "also a package that the next one updates, not the app itself: deb for Debian and Ubuntu (on Linux), pkg for a Mac's device management (on macOS), msix for the Microsoft Store and a PC's device management (on Windows)",
+      enum: ["deb", "pkg", "msix"] as const,
       nullable: true,
     })
     .option("arch", String, {

@@ -46,7 +46,7 @@ export interface AppInfoResult {
     name: string;
     version: string;
     build: number;
-    packagedAs?: "deb" | "pkg";
+    packagedAs?: "deb" | "msix" | "pkg";
     replacedBy?: {
         version: string;
         build: number;
