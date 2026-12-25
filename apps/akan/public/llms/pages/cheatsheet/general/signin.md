@@ -409,7 +409,7 @@ They are two tables and two sessions: the `Admin` guard asks for the one, `User`
 
 ### Passkeys
 
-A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Choose it once: after a change no passkey made before works.
+A passkey signs a member in with a fingerprint, a face or the screen lock. It is made for one domain, `rpId`, and works on its subdomains too. Write the domain alone, without `https://` or a port. Choose it once: after a change no passkey made before works.
 
 **apps/koyo/env/env.server.main.ts**
 
@@ -441,7 +441,7 @@ export default page()
   ));
 ```
 
-Members add, rename and remove theirs on a page of the account. Adding asks for the password again when the sign-in is more than ten minutes old:
+Members add, rename and remove theirs on a page of the account. Adding and removing ask for the password again when the sign-in is more than ten minutes old:
 
 **apps/koyo/page/passkeys.tsx**
 
@@ -466,13 +466,17 @@ A lost device locks nobody out.
 
 Only an account with an account id or a phone number can add a passkey, so its password, code or provider still signs in. The member then removes the lost one from the list.
 
-A password reset removes no passkey.
+A new password removes no passkey.
 
-The member gets a mail that names those still signing in. Adding or removing one sends a mail as well.
+Whoever sets it, the member gets a mail that names those still signing in. Adding or removing one sends a mail as well. An account made by a provider keeps its passkeys even when the account there is closed.
 
 An administrator sees and removes them.
 
-`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console. An administrator cannot add one or sign in with one.
+`Passkey.Zone.List` with `fetch.initPasskeyInUser(userId)` lists a member's passkeys in the console; look there after setting a new password for somebody. An administrator cannot add one or sign in with one.
+
+Moving an account removes them.
+
+When an administrator changes the address or phone number an account has, its passkeys go, since the account may be another person's now. The console says so first, and the address confirmed before gets a mail.
 
 Browsers only, for now.
 
