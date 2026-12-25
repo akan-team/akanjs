@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import type { UndeclaredIndex } from "akanjs/service";
 import { isOneOf } from "../../base/isOneOf";
 import { MigrationError, type MigrationErrorCode } from "./migrationError";
-import type { MigrationListItem, MigrationMissingField, MigrationRunner } from "./migrationRunner";
+import type { MigrationListItem, MigrationMissingField, MigrationRunner, UncarriedMigration } from "./migrationRunner";
 
 /** @internal */
 export const migrationActions = [
@@ -102,7 +102,8 @@ export class MigrationCommand {
   static async run(runner: MigrationRunner, args: MigrationArgs): Promise<MigrationCommandResult> {
     const { action, target, params, expect, actor, items } = args;
     try {
-      if (action === "list") return { ok: true, action, migrations: await runner.list() };
+      if (action === "list")
+        return { ok: true, action, migrations: await runner.list(), uncarried: await runner.uncarried() };
       if (action === "plan") return { ok: true, action, ...(await runner.plan(target, params, { actor, items })) };
       if (action === "rollback") return { ok: true, action, ...(await runner.rollback(target, { actor })) };
       if (action === "check") return { ok: true, action, fields: await runner.missingFields() };
@@ -162,7 +163,10 @@ export class MigrationCommand {
   static render(result: MigrationCommandResult, json: boolean) {
     if (json) return JSON.stringify(result);
     if (result.ok && result.action === "list")
-      return MigrationCommand.#renderList(result.migrations as MigrationListItem[]);
+      return [
+        MigrationCommand.#renderList(result.migrations as MigrationListItem[]),
+        ...MigrationCommand.#renderUncarried(result.uncarried as UncarriedMigration[] | undefined),
+      ].join("\n");
     if (result.ok && result.action === "check")
       return MigrationCommand.#renderMissing(result.fields as MigrationMissingField[]);
     if (result.ok && result.action === "indexes")
@@ -194,6 +198,16 @@ export class MigrationCommand {
       "Rows with no value in a field this release requires, which it reads as empty:",
       ...fields.map(({ table, field, missing, rows }) => `${table}.${field}  ${missing} of ${rows}`),
     ].join("\n");
+  }
+
+  static #renderUncarried(uncarried: UncarriedMigration[] = []) {
+    const [newest] = uncarried;
+    if (!newest) return [];
+    const others = uncarried.length > 1 ? ` and ${uncarried.length - 1} before it` : "";
+    return [
+      `Applied here and not in this release: ${newest.id}${others}.`,
+      "If a newer release ran it, this one may read its rows as empty: rollback <id>, newest first, works without the file.",
+    ];
   }
 
   static #renderIndexes(indexes: UndeclaredIndex[]) {

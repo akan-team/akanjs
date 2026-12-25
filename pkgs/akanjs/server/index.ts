@@ -154,6 +154,7 @@ export {
   type MigrationVerifyResult,
   migration,
   migrationActions,
+  type UncarriedMigration,
 } from "./migration";
 export { NativeFile, type NativeFileMode } from "./nativeFile";
 export { NativeSecret } from "./nativeSecret";

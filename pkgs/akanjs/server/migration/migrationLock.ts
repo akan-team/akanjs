@@ -63,6 +63,15 @@ export class MigrationLock {
     return true;
   }
 
+  /** Ms until a holder that renews no more is replaced; 0 when nobody holds the lease or it is free to take. */
+  async heldFor() {
+    const lease = await this.#connection()
+      .prepare(`SELECT "updatedAt" FROM "_akan_meta" WHERE "key" = ?`)
+      .get<{ updatedAt: number | string }>(MigrationLock.key);
+    if (!lease) return 0;
+    return Math.min(MigrationLock.ttlMs, Math.max(0, Number(lease.updatedAt) + MigrationLock.ttlMs - Date.now()));
+  }
+
   /**
    * Throws once another run has taken the lease over. Renews when due, or at once with `force`, so a run that stalled
    * past the TTL finds out before its next write. Off SQLite it leaves renewing to the timer inside any transaction,

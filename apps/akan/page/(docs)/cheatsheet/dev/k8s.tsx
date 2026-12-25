@@ -1101,8 +1101,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code> brings in the new build.
                       </strong>{" "}
                       The pipeline pushes each build as <code>{"<branch>-<build>"}</code> and keeps a branch's newest
-                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. A release without
-                      such a tag runs <code>{"<branch>-live"}</code>, which moves to a build once its pods are ready.
+                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. Data a migration
+                      changed stays changed. A release without such a tag runs <code>{"<branch>-live"}</code>, which
+                      moves to a build once its pods are ready.
                     </span>
                   ),
                   ko: (
@@ -1111,9 +1112,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code>가 새 빌드를 반영합니다.
                       </strong>{" "}
                       파이프라인은 빌드마다 <code>{"<branch>-<build>"}</code>로 올리고 branch마다 최근 다섯 개를
-                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다. 이런
-                      태그가 없는 릴리스는 <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로
-                      옮겨 갑니다.
+                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다.
+                      마이그레이션이 바꾼 데이터는 그대로입니다. 이런 태그가 없는 릴리스는{" "}
+                      <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로 옮겨 갑니다.
                     </span>
                   ),
                 })}
