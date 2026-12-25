@@ -278,14 +278,20 @@ export function writeDesktopResources(
  * Tells an app inside a package that the next package updates it: no other install of the same build carries the field.
  * Its page finds the calls that would replace the app unsupported.
  */
-export function markPackaged(bootFile: string, packagedAs: NonNullable<AppInfo["packagedAs"]>): void {
+export const markPackaged = (bootFile: string, packagedAs: NonNullable<AppInfo["packagedAs"]>): void =>
+  markReplacedByOthers(bootFile, { packagedAs });
+
+/** The same for an app in the App Sandbox, which may not write beside itself. */
+export const markSandboxed = (bootFile: string): void => markReplacedByOthers(bootFile, { sandboxed: true });
+
+function markReplacedByOthers(bootFile: string, mark: Pick<AppInfo, "packagedAs" | "sandboxed">): void {
   const { app, plugins, ...boot } = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins"> & {
     app: AppInfo;
   };
   const { updates } = plugins;
   if (typeof updates === "object")
     plugins.updates = { ...updates, methods: updates.methods.filter((method) => !NOT_IN_A_PACKAGE.includes(method)) };
-  writeFileSync(bootFile, JSON.stringify({ ...boot, app: { ...app, packagedAs }, plugins }));
+  writeFileSync(bootFile, JSON.stringify({ ...boot, app: { ...app, ...mark }, plugins }));
 }
 
 /**
