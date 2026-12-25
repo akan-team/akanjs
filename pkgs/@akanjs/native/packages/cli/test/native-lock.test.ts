@@ -132,7 +132,7 @@ describe("akan lock-native", () => {
     const other = new Uint8Array([1, 2, 3]);
     const sha256 = createHash("sha256").update(other).digest("hex");
     const changed = JSON.parse(text()) as ReturnType<typeof parseNativeLock>;
-    const net = changed.android.artifacts["org.example:net:1.0"];
+    const net = changed.android?.artifacts["org.example:net:1.0"];
     for (const url of ["https://elsewhere.example/net-1.0.aar", net?.url ?? ""]) {
       Object.assign(net ?? {}, { url: "https://elsewhere.example/net-1.0.aar", sha256 });
       const served = (async () => new Response(other)) as unknown as typeof fetch;
@@ -177,7 +177,7 @@ describe("akan lock-native", () => {
       exposes: exposes.map((name) => ({ name, libraries: by })),
       features: [{ name: "android.hardware.nfc", libraries: by }],
     });
-    expect(parseNativeLock(text(), "the lock").android.artifacts["org.example:login:1.0"]).toMatchObject({ exposes });
+    expect(parseNativeLock(text(), "the lock").android?.artifacts["org.example:login:1.0"]).toMatchObject({ exposes });
     expect(await lock([LOGIN], libraries)).toMatchObject({ state: "current", exposes: [], features: [] });
   });
 
