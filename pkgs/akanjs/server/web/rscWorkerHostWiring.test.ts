@@ -316,7 +316,8 @@ describe("RscWorker collaborator wiring", () => {
         await rsc.renderWithMeta(new Request(`http://localhost/metrics?rssMb=${rssMb}`));
         const sampled = () => rsc.getMetrics().rscWorkerRssBytes === rssMb * 1024 * 1024;
         await until(() => count() > before || sampled(), "a sample");
-        if (count() > before) await until(() => rsc.getMetrics().rscWorkerPid !== pid && rsc.status === "ready", "the next one");
+        if (count() > before)
+          await until(() => rsc.getMetrics().rscWorkerPid !== pid && rsc.status === "ready", "the next one");
         return count();
       };
       return { report, warnings };

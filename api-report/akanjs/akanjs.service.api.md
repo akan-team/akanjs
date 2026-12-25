@@ -796,6 +796,7 @@ export declare class BaseService extends BaseService_base {
 export declare class BlobStorage extends BlobStorage_base implements StorageAdaptor {
     static assertShared(storage: string): void;
     static writeWhole<T>(root: string, filePath: string, write: (partPath: string) => Promise<T>): Promise<T>;
+    static copyWhole(root: string, filePath: string, sourcePath: string): Promise<void>;
     onInit(): void;
     resolveLocalPath(path: string, access?: "private" | "public"): null | string;
     readData(path: string): Promise<ReadableStream>;
@@ -3229,7 +3230,7 @@ declare class UpdateCompiler {
         params: unknown[];
         setOnInsert: Record<string, unknown>;
     };
-    placeOf(path: string): {
+    placeOf(path: string, act?: string): {
         parents: string[];
         isList: boolean;
     };

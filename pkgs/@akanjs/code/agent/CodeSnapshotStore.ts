@@ -1,13 +1,19 @@
-import { existsSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { akanCodePaths } from "@akanjs/devkit/codeAgent";
 import { GitStatus } from "@akanjs/devkit/workspace/gitStatus";
 import { CodeSnapshotFolder } from "./CodeSnapshotFolder";
 import { type CodeSnapshotGitRun, CodeSnapshotSeed } from "./CodeSnapshotSeed";
+import { CodeSnapshotUnheld } from "./CodeSnapshotUnheld";
 
-export interface CodeSnapshot {
-  id: string;
+interface CodeSnapshotState {
   tree: string;
+  seenAt: number;
+  unheld: CodeSnapshotUnheld;
+}
+
+export interface CodeSnapshot extends CodeSnapshotState {
+  id: string;
   label: string;
   timestamp: number;
 }
@@ -16,10 +22,15 @@ export interface CodeSnapshotRevertResult {
   checkpointId: string;
   restored: string[];
   deleted: string[];
+  /** Changed since the checkpoint, which has no copy of them, so they stay as they are. */
+  leftOut: string[];
+  failed: string[];
 }
 
 //? Undo has to bring back the file's own bytes, so the workspace's attributes may convert nothing here.
 const rawAttributes = "* -text -ident !filter !working-tree-encoding\n";
+//? A file system stamps a new file with a clock that runs a few milliseconds behind.
+const clockLagMs = 50;
 
 export class CodeSnapshotStore {
   static readonly maxUntrackedBytes = 2 * 1024 * 1024;
@@ -28,7 +39,7 @@ export class CodeSnapshotStore {
   readonly #root: string;
   #gitDir = "";
   readonly #snapshots: CodeSnapshot[] = [];
-  readonly #redoStack: { tree: string; prevCursor: number | null }[] = [];
+  readonly #redoStack: (CodeSnapshotState & { prevCursor: number | null })[] = [];
   #undoCursor: number | null = null;
   #initialized: boolean = false;
   #disposed: boolean = false;
@@ -84,6 +95,7 @@ export class CodeSnapshotStore {
       ...(objects ? { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(objects.split(path.sep).join("/")) } : {}),
       GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_LITERAL_PATHSPECS: "1",
       GIT_TERMINAL_PROMPT: "0",
     };
   }
@@ -133,35 +145,57 @@ export class CodeSnapshotStore {
     return true;
   }
 
-  //? `.akan/` is ignored in an Akan workspace, but a plain folder keeps the running session's own record there.
-  #filterUntracked(stdout: string): string[] {
-    return stdout
-      .split("\0")
-      .filter((entry) => !!entry && !/^\.(?:git|akan)(?:\/|$)/.test(entry))
-      .filter((rel) => {
-        try {
-          const stat = statSync(path.join(this.#workTree, rel));
-          return stat.isFile() && stat.size <= CodeSnapshotStore.maxUntrackedBytes;
-        } catch {
-          return false;
-        }
-      });
+  #fits(file: string): boolean {
+    try {
+      const stat = statSync(path.join(this.#workTree, file));
+      return stat.isFile() && stat.size <= CodeSnapshotStore.maxUntrackedBytes;
+    } catch {
+      return false;
+    }
+  }
+
+  //? An entry `git add` could not renew still has the content git read before, which is not what the file holds.
+  async #updateAsync(): Promise<boolean> {
+    if (!existsSync(this.#indexFile)) return true;
+    if ((await this.#git(["add", "--update", "--ignore-errors"])).ok) return true;
+    const stale = await this.#git(["diff-files", "-z", "--name-only"]);
+    if (!stale.ok) return false;
+    return (await this.#git(["update-index", "-z", "--force-remove", "--stdin"], { stdin: stale.stdout })).ok;
+  }
+
+  //? One file that is gone by now makes `git add` take none of its list, also with `--ignore-errors`.
+  async #refusedAsync(files: string[]): Promise<string[]> {
+    const add = (names: string[]) => this.#git(["add", "--force", "--ignore-errors", "--", ...names]);
+    if ((await add(files)).ok) return [];
+    const left = files.filter((file) => this.#fits(file));
+    if (left.length) await add(left);
+    const held = await this.#git(["ls-files", "-z", "--", ...files]);
+    const names = new Set(held.stdout.split("\0"));
+    return files.filter((file) => !names.has(file));
   }
 
   // Keep the shadow index between captures so git's stat cache avoids re-hashing unchanged files on large repos.
   //? `--missing-ok`: a committed file is in the workspace's git alone, which `add` and `write-tree` must not write to.
-  async #stageCurrentTreeAsync(): Promise<string | undefined> {
-    if (!(await this.#ensureInitAsync())) return undefined;
-    if (existsSync(this.#indexFile)) await this.#git(["add", "--update"]);
-    const listed = await this.#git(["ls-files", "--others", "--exclude-standard", "-z"]);
+  async #stageCurrentTreeAsync(): Promise<CodeSnapshotState | undefined> {
+    if (!(await this.#ensureInitAsync()) || !(await this.#updateAsync())) return undefined;
+    const seenAt = Date.now();
+    const listing = ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignored=matching"];
+    const listed = await this.#git(listing);
     if (!listed.ok) return undefined;
-    const files = this.#filterUntracked(listed.stdout);
-    const batchSize = 200;
-    for (let i = 0; i < files.length; i += batchSize) {
-      await this.#git(["add", "--force", "--", ...files.slice(i, i + batchSize)]);
+    const unheld = new CodeSnapshotUnheld(this.#workTree);
+    const files: string[] = [];
+    for (const { code, file } of GitStatus.parse(listed.stdout)) {
+      //? `.akan/` is ignored in an Akan workspace, but a plain folder keeps the running session's own record there.
+      if (/^\.(?:git|akan)(?:\/|$)/.test(file)) continue;
+      if (code === "!!") unheld.add(file, true);
+      else if (code === "??" && this.#fits(file)) files.push(file);
+      else if (code === "??") unheld.add(file);
     }
+    const batchSize = 200;
+    for (let i = 0; i < files.length; i += batchSize)
+      for (const file of await this.#refusedAsync(files.slice(i, i + batchSize))) unheld.add(file);
     const written = await this.#git(["write-tree", "--missing-ok"]);
-    return written.ok ? written.stdout.trim() : undefined;
+    return written.ok ? { tree: written.stdout.trim(), seenAt, unheld } : undefined;
   }
 
   //? Without the workspace's git every file is new to the store, and a first checkpoint takes seconds, not milliseconds.
@@ -181,14 +215,14 @@ export class CodeSnapshotStore {
 
   captureAsync(label: string): Promise<CodeSnapshot | undefined> {
     return this.#enqueue(async () => {
-      const tree = await this.#stageCurrentTreeAsync();
-      if (!tree) return undefined;
+      const state = await this.#stageCurrentTreeAsync();
+      if (!state) return undefined;
       this.#redoStack.length = 0;
       this.#undoCursor = null;
       this.#seq += 1;
       const snap: CodeSnapshot = {
+        ...state,
         id: `snap-${this.#seq}`,
-        tree,
         label: label.slice(0, 80),
         timestamp: Date.now(),
       };
@@ -199,11 +233,11 @@ export class CodeSnapshotStore {
 
   diffAsync(fromId?: string): Promise<string> {
     return this.#enqueue(async () => {
-      const currentTree = await this.#stageCurrentTreeAsync();
-      if (!currentTree) return "";
+      const now = await this.#stageCurrentTreeAsync();
+      if (!now) return "";
       const base = fromId ? this.#snapshots.find((item) => item.id === fromId) : this.#snapshots.at(-1);
       if (!base) return "";
-      const res = await this.#git(["diff", "--no-ext-diff", base.tree, currentTree], this.#borrowed);
+      const res = await this.#git(["diff", "--no-ext-diff", base.tree, now.tree], this.#borrowed);
       return res.ok ? res.stdout.trim() : "";
     });
   }
@@ -212,12 +246,12 @@ export class CodeSnapshotStore {
     return this.#revert(async () => {
       const picked = this.#pickRevertTarget(checkpointId);
       if (!picked) return undefined;
-      const currentTree = await this.#stageCurrentTreeAsync();
-      if (!currentTree) return undefined;
-      const diff = await this.#restorableDiffAsync(currentTree, picked.target.tree, picked.target.id);
-      this.#redoStack.push({ tree: currentTree, prevCursor: this.#undoCursor });
+      const now = await this.#stageCurrentTreeAsync();
+      if (!now) return undefined;
+      const diff = await this.#restorableDiffAsync(now, picked.target, picked.target.id);
+      this.#redoStack.push({ ...now, prevCursor: this.#undoCursor });
       this.#undoCursor = picked.index;
-      return await this.#applyAsync(picked.target.tree, diff);
+      return await this.#applyAsync(picked.target, diff);
     });
   }
 
@@ -225,12 +259,12 @@ export class CodeSnapshotStore {
     return this.#revert(async () => {
       const entry = this.#redoStack.at(-1);
       if (!entry) return undefined;
-      const currentTree = await this.#stageCurrentTreeAsync();
-      if (!currentTree) return undefined;
-      const diff = await this.#restorableDiffAsync(currentTree, entry.tree, "redo");
+      const now = await this.#stageCurrentTreeAsync();
+      if (!now) return undefined;
+      const diff = await this.#restorableDiffAsync(now, entry, "redo");
       this.#redoStack.pop();
       this.#undoCursor = entry.prevCursor;
-      return await this.#applyAsync(entry.tree, diff);
+      return await this.#applyAsync(entry, diff);
     });
   }
 
@@ -271,8 +305,12 @@ export class CodeSnapshotStore {
     return target ? { index, target } : undefined;
   }
 
-  async #restorableDiffAsync(from: string, to: string, checkpointId: string): Promise<CodeSnapshotRevertResult> {
-    const diff = await this.#git(["diff-tree", "-r", "-z", "--no-renames", from, to]);
+  async #restorableDiffAsync(
+    now: CodeSnapshotState,
+    target: CodeSnapshotState,
+    checkpointId: string,
+  ): Promise<CodeSnapshotRevertResult> {
+    const diff = await this.#git(["diff-tree", "-r", "-z", "--no-renames", now.tree, target.tree]);
     if (!diff.ok) throw new Error(`The checkpoint ${checkpointId} cannot be read. No file was changed.`);
     const restored: string[] = [];
     const deleted: string[] = [];
@@ -295,14 +333,66 @@ export class CodeSnapshotStore {
       throw new Error(
         `git no longer has ${lost.length} of the files of ${checkpointId}, ${lost[0]} among them. No file was changed.`,
       );
-    return { checkpointId, restored, deleted };
+    const unsure = await this.#unsureAsync(deleted, now, target);
+    const changed = [...unsure].filter((file) => !target.unheld.isUnchanged(file));
+    const leftOut = new Set([...changed, ...target.unheld.changedUntil(now.unheld)]);
+    return {
+      checkpointId,
+      restored,
+      deleted: deleted.filter((file) => !unsure.has(file)),
+      leftOut: [...leftOut].filter((file) => !restored.includes(file)),
+      failed: [],
+    };
   }
 
-  async #applyAsync(tree: string, diff: CodeSnapshotRevertResult) {
-    for (const file of diff.deleted) rmSync(path.join(this.#workTree, file), { force: true });
+  //? A file of no checkpoint keeps the time it was made when it is moved, so its new name does not make it new.
+  async #unsureAsync(files: string[], now: CodeSnapshotState, target: CodeSnapshotState): Promise<Set<string>> {
+    const unsure = new Set(files.filter((file) => target.unheld.covers(file)));
+    const older = files.filter((file) => {
+      const made = CodeSnapshotUnheld.statOf(this.#workTree, file)?.birthtimeMs;
+      return !unsure.has(file) && !!made && made < target.seenAt - clockLagMs;
+    });
+    if (!older.length) return unsure;
+    const args = ["diff-tree", "-r", "-z", "-C", "--diff-filter=CR", "--name-status", target.tree, now.tree];
+    const moved = await this.#git(args, this.#borrowed);
+    const held = new Set(moved.ok ? moved.stdout.split("\0").filter((_, idx) => idx % 3 === 2) : []);
+    for (const file of older) if (!held.has(file)) unsure.add(file);
+    return unsure;
+  }
+
+  async #applyAsync(target: CodeSnapshotState, diff: CodeSnapshotRevertResult): Promise<CodeSnapshotRevertResult> {
+    for (const file of diff.deleted) {
+      try {
+        rmSync(path.join(this.#workTree, file), { force: true });
+      } catch {
+        // The comparison below names it.
+      }
+    }
+    //? Where a file belongs and a folder is, `git checkout` deletes the folder with all that is in it.
+    const files = diff.restored.filter((file) => !this.#isFolderInUse(file));
     const batchSize = 200;
-    for (let i = 0; i < diff.restored.length; i += batchSize)
-      await this.#git(["checkout", tree, "--", ...diff.restored.slice(i, i + batchSize)], this.#borrowed);
-    return diff;
+    for (let i = 0; i < files.length; i += batchSize)
+      await this.#git(["checkout", target.tree, "--", ...files.slice(i, i + batchSize)], this.#borrowed);
+    const after = await this.#stageCurrentTreeAsync();
+    const args = ["diff-tree", "-r", "-z", "--no-renames", "--name-only"];
+    const compared = after && (await this.#git([...args, after.tree, target.tree]));
+    const differing = compared?.ok ? new Set(compared.stdout.split("\0")) : undefined;
+    const isDone = (file: string) => !!differing && !differing.has(file);
+    return {
+      ...diff,
+      restored: diff.restored.filter(isDone),
+      deleted: diff.deleted.filter(isDone),
+      failed: [...diff.restored, ...diff.deleted].filter((file) => !isDone(file)),
+    };
+  }
+
+  #isFolderInUse(file: string): boolean {
+    if (!CodeSnapshotUnheld.statOf(this.#workTree, file)?.isDirectory()) return false;
+    try {
+      const inside = readdirSync(path.join(this.#workTree, file), { recursive: true, withFileTypes: true });
+      return inside.some((entry) => !entry.isDirectory());
+    } catch {
+      return true;
+    }
   }
 }

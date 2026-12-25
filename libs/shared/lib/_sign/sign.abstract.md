@@ -11,6 +11,9 @@ The user module owns an account's status and storage; the rules for codes, token
   the tightest of their `rateLimit`s.
 - A draft and its accountId or phone are made in one transaction, so a value already taken leaves no draft. The code is sent
   after the commit, so a mail or text that failed reaches the caller.
+- The answer of `startPhoneSign` decides the next page and carries the signup token of a new number. So a failure that leaves
+  open whether the text went out (`util.error.textUnanswered`) is answered as if it had, and a code that comes late can still
+  be entered. Sending again on that page tells the same failure.
 - `startPhoneSign` sends a known number a sign-in code only and answers null, which does not tell whose account it is. A new
   number goes onto the draft the signup token resumes, or onto a new one.
 - A number of `MASTER_PHONES` takes `MASTER_PHONECODE` without a text in a local run or a testing environment only. Anywhere
