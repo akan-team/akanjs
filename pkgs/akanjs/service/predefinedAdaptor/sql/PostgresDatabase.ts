@@ -432,8 +432,8 @@ export class PostgresDatabase
     StatementProbe.schemaChanged();
   }
 
-  async dropIndexConcurrently(name: string, table?: string) {
-    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name], table), async (send) => {
+  async dropIndexConcurrently(name: string, table?: string, declared: string[] = []) {
+    await this.#indexLock.hold(name, PostgresDatabase.#indexLocks([name, ...declared], table), async (send) => {
       await send(`DROP INDEX CONCURRENTLY IF EXISTS ${quoteIdent(name)}`);
     });
     StatementProbe.schemaChanged();

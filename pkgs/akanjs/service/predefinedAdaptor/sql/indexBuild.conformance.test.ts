@@ -189,6 +189,21 @@ for (const way of ["postgres", "pooler"] as const)
         expect(built).toEqual(declared);
       });
 
+      test("is dropped once a server of 4.0.0 has built another of the table's indexes", async () => {
+        const [spare, declared] = [`${table}_spare`, `${table}_declared`];
+        await outside.unsafe(`CREATE INDEX "${spare}" ON "${table}" ("title")`);
+        let dropped: Promise<void> | undefined;
+        await first.transaction(async () => {
+          const lock = `hashtext(current_schema() || 'akan:index:${declared}')`;
+          await first.getConnection().execute(`SELECT pg_advisory_xact_lock(${lock})`);
+          dropped = Bun.sleep(0).then(async () => await second.dropIndexConcurrently(spare, table, [declared]));
+          await Bun.sleep(300);
+          expect(await first.hasValidIndex(spare)).toBe(true);
+        });
+        await dropped;
+        expect(await first.hasValidIndex(spare)).toBe(false);
+      });
+
       test("gives way to a server of 4.0.0, whose wait for the lock is what the build waits for", async () => {
         const name = `${table}_beside`;
         const { built, build } = building(name, { replace: true });
