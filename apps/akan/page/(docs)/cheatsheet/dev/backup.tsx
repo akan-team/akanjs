@@ -184,8 +184,8 @@ export default page()
       {
         lead: l.trans({ en: "The old database is kept.", ko: "이전 데이터베이스는 남습니다." }),
         body: l.trans({
-          en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command names every file it moved. Delete them once you are sure. A restore that was cut short can simply be run again.",
-          ko: "새 파일 옆에 `<db>.pre-restore-<time>`으로 남고, 명령이 옮긴 파일을 모두 알려 줍니다. 문제가 없으면 지우세요. 중간에 끊긴 복원은 다시 실행하면 됩니다.",
+          en: "It stays beside the new one as `<db>.pre-restore-<time>`, and the command says how many such copies there are and how large they are. Delete them once you are sure. A restore that was cut short can simply be run again, which also removes the unfinished file it left.",
+          ko: "새 파일 옆에 `<db>.pre-restore-<time>`으로 남고, 이렇게 남은 사본이 몇 개이고 얼마나 큰지 명령이 알려 줍니다. 문제가 없으면 지우세요. 중간에 끊긴 복원은 다시 실행하면 되고, 그때 남은 미완성 파일도 지워집니다.",
         }),
       },
       {

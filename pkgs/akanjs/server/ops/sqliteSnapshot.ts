@@ -47,7 +47,7 @@ export class SqliteSnapshot {
   static readonly manifestName = "manifest.json";
   static readonly stagingPrefix = ".capture-";
   static staleAfterMs = 60 * 60 * 1000;
-  static readonly #stagingName = /^\.capture-([0-9a-f]{8})\.(\d+)\.([0-9a-z]+)-/;
+  static readonly #stagingName = /\.(?:capture|restore)-([0-9a-f]{8})\.(\d+)\.([0-9a-z]+)-/;
 
   static fileMode(value = process.env.AKAN_OPS_SNAPSHOT_FILE_MODE) {
     return envOctalMode("AKAN_OPS_SNAPSHOT_FILE_MODE", {
@@ -57,9 +57,13 @@ export class SqliteSnapshot {
   }
 
   //? A restarted container's server is PID 1 again, and another host's PIDs mean nothing here: the name says whose it is.
-  static stagingOwner(host = hostname(), pid = process.pid, startedAt = performance.timeOrigin) {
+  static owner(host = hostname(), pid = process.pid, startedAt = performance.timeOrigin) {
     const hostKey = createHash("sha256").update(host).digest("hex").slice(0, 8);
-    return `${SqliteSnapshot.stagingPrefix}${hostKey}.${pid}.${Math.floor(startedAt).toString(36)}`;
+    return `${hostKey}.${pid}.${Math.floor(startedAt).toString(36)}`;
+  }
+
+  static stagingOwner(...owner: Parameters<typeof SqliteSnapshot.owner>) {
+    return `${SqliteSnapshot.stagingPrefix}${SqliteSnapshot.owner(...owner)}`;
   }
 
   /** Answers the app's database mode, and refuses one a snapshot cannot be made in. */
@@ -128,6 +132,11 @@ export class SqliteSnapshot {
       await rm(staging, { recursive: true, force: true });
       throw error;
     }
+  }
+
+  /** Whether the capture or restore that was writing this is over, by the owner in its name. */
+  static async isAbandoned(staging: string) {
+    return await SqliteSnapshot.#abandoned(path.basename(staging), staging);
   }
 
   static async sweep(dir: string) {

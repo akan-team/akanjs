@@ -7,6 +7,7 @@ import { MigrationCommand } from "../migration/migrationCommand";
 import type { Migrations } from "../migration/migrations";
 import { isEnvEnabled } from "../serverEnv";
 import { OpsCommandError } from "./opsCommandError";
+import { RestoreLeftovers } from "./restoreLeftovers";
 import { SnapshotRestore } from "./snapshotRestore";
 import type { SnapshotSources } from "./snapshotTypes";
 import { SqliteFiles } from "./sqliteFiles";
@@ -92,15 +93,18 @@ export class OpsCommand {
         "appRunning",
         `${running} is answering on port ${process.env.PORT ?? "8282"}; stop it first (or pass --force if that is another app)`,
       );
+    const print = (line: string) => process.stdout.write(`${line}\n`);
     const { restored } = await SnapshotRestore.run({
       manifestPath: path.resolve(manifestPath),
       sources: OpsCommand.#sources(values.db, values["solid-db"]),
       decryptor: await OpsCommand.#decryptor(values.identity),
       allowPlaintext: values["allow-plaintext"],
+      print,
     });
     for (const { role, target, preservedAs, moved } of restored) {
-      process.stdout.write(`restored ${role} → ${target}${preservedAs ? ` (previous kept at ${preservedAs})` : ""}\n`);
-      for (const { from, to } of moved) process.stdout.write(`moved ${from} → ${to}\n`);
+      print(`restored ${role} → ${target}${preservedAs ? ` (previous kept at ${preservedAs})` : ""}`);
+      for (const { from, to } of moved) print(`moved ${from} → ${to}`);
+      await RestoreLeftovers.printEarlier(target, print);
     }
     return 0;
   }
