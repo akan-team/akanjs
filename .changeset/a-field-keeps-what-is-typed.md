@@ -24,8 +24,7 @@ the one typed, with nothing on the screen to say so.
 - A closed `Select` keeps no options in the page: 20 of them with 250 options each held 40,000 elements and now hold 200.
   A test that reads the options opens the list first.
 - `isEmail`, and with it `Field.Email`, goes by the rule an `email` field is saved by: `first+tag@gmail.com`,
-  `o'brien@example.com` and `x@example.photography` pass. `<>(),;:`, quotes and brackets are refused, since a mail header
-  reads them as another address.
+  `o'brien@example.com` and `x@example.photography` pass. `<>(),;:`, quotes and brackets are refused.
 - `isPhoneNumber`, and with it `Field.Phone`, takes `+` with a country's code and up to 15 digits in all, spaces, dots,
   dashes and parentheses between them or not, beside a Korean number with its dashes: 010 and the like as before, and
   now 02 and 050x too. `formatPhone` writes the dashes of these two where they belong: `0212345678` becomes
