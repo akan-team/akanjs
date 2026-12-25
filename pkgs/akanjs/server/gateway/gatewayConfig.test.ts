@@ -9,6 +9,20 @@ const configOf = (runtimeDir: string, replica = "0,0,1") => new GatewayConfig(se
 const socketOf = (config: GatewayConfig, idx: number) =>
   config.childUpstreamOf(idx, config.roleOf(idx)).http.socketPath;
 
+test("GatewayConfig hands a replica Bun's fetch cap raised, or the number the operator set", () => {
+  const previous = process.env.BUN_CONFIG_MAX_HTTP_REQUESTS;
+  const handed = () => configOf("/srv/app/runtime").childEnv(0, "all").BUN_CONFIG_MAX_HTTP_REQUESTS;
+  try {
+    delete process.env.BUN_CONFIG_MAX_HTTP_REQUESTS;
+    expect(handed()).toBe("65535");
+    process.env.BUN_CONFIG_MAX_HTTP_REQUESTS = "300";
+    expect(handed()).toBe("300");
+  } finally {
+    if (previous === undefined) delete process.env.BUN_CONFIG_MAX_HTTP_REQUESTS;
+    else process.env.BUN_CONFIG_MAX_HTTP_REQUESTS = previous;
+  }
+});
+
 describe("GatewayConfig child sockets", () => {
   test("names a child's socket by a random run id, with one length for every run and replica", () => {
     const configs = Array.from({ length: 20 }, () => configOf("/srv/app/runtime", "0,0,100"));

@@ -5,6 +5,7 @@ import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/base
 import type { RestartPolicy } from "../../common/restartSchedule";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { ClientReportId } from "../clientReportId";
+import { FetchCap } from "../lifecycle/fetchCap";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { isDevHosted } from "../routing/devBuild";
@@ -171,6 +172,7 @@ export class GatewayConfig {
       AKAN_API_PREFIX: this.prefix,
       AKAN_WS_PREFIX: this.websocketPrefix,
       AKAN_CLIENT_REPORT_KEY: this.#clientReportKey,
+      ...FetchCap.handed(),
       ...(this.openapi === undefined ? {} : { AKAN_OPENAPI: this.openapi ? "true" : "false" }),
       ...(this.modules.length ? { AKAN_MODULES: this.modules.join(",") } : {}),
       ...(this.disableModules.length ? { AKAN_DISABLE_MODULES: this.disableModules.join(",") } : {}),

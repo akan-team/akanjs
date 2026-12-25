@@ -284,6 +284,7 @@ describe("AkanAppConfig", () => {
       AKAN_LOG_TO_FILE: "0",
       AKAN_SSR: "false",
       AKAN_CSR: "false",
+      BUN_CONFIG_MAX_HTTP_REQUESTS: "65535",
     });
     const envBlock = Object.entries(config.getProductionEnv())
       .map(([key, value]) => `ENV ${key}=${value}`)
@@ -332,6 +333,7 @@ describe("AkanAppConfig", () => {
       "ENV AKAN_PUBLIC_OPERATION_MODE=cloud",
       "ENV AKAN_DATABASE_MODES=single",
       "ENV AKAN_LOG_TO_FILE=0",
+      "ENV BUN_CONFIG_MAX_HTTP_REQUESTS=65535",
       "",
       "USER 1000:1000",
       'ENTRYPOINT ["tini","-s","--"]',

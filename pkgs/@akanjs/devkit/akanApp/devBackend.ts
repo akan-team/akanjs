@@ -1,5 +1,6 @@
 import { type Logger, RestartSchedule } from "akanjs/common";
 import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
+import { FetchCap } from "akanjs/server/lifecycle/fetchCap";
 import type { App } from "../command";
 import type { DevStdioMode } from "../incrementalBuilder";
 import type { BackendImportGraph } from "./BackendImportGraph";
@@ -130,7 +131,11 @@ export class DevBackend {
       cwd: this.#app.workspace.workspaceRoot,
       stdio: this.#stdio === "pipe" ? ["ignore", "pipe", "pipe"] : ["inherit", "inherit", "inherit"],
       //? The first base build is still running: the backend boots beside it and holds its web surface for the artifact.
-      env: this.#links.awaitsArtifact() ? { ...this.#env, AKAN_DEV_AWAIT_ARTIFACT: "1" } : this.#env,
+      env: {
+        ...this.#env,
+        ...FetchCap.handed(this.#env),
+        ...(this.#links.awaitsArtifact() ? { AKAN_DEV_AWAIT_ARTIFACT: "1" } : {}),
+      },
       ipc: (msg: BuilderMessage) => {
         if (!msg || typeof msg !== "object") return;
         if (msg.type === "backend-ready") {

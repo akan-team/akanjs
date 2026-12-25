@@ -64,6 +64,7 @@ interface FakeBuilder {
 
 interface FakeBackend {
   awaitsArtifact: boolean;
+  fetchCap: string | undefined;
   sent: BuilderMessage[];
   signals: string[];
   lingers: boolean;
@@ -176,6 +177,7 @@ const fakeBackends = () => {
     };
     const backend: FakeBackend = {
       awaitsArtifact: options.env?.AKAN_DEV_AWAIT_ARTIFACT === "1",
+      fetchCap: options.env?.BUN_CONFIG_MAX_HTTP_REQUESTS,
       sent: [],
       signals: [],
       lingers: false,
@@ -869,6 +871,7 @@ describe("AkanAppHost boots the backend beside the first base build", () => {
   test("starts the backend while the builder still builds, told to hold its web surface for the artifact", async () => {
     const { dev, starting, outcome } = await building();
     expect(await until(() => dev.backends.length === 1)).toBe(true);
+    expect(dev.backend().fetchCap).toBe(process.env.BUN_CONFIG_MAX_HTTP_REQUESTS ?? "65535");
     expect(dev.backend().awaitsArtifact).toBe(true);
     expect(outcome.settled).toBe(false);
 

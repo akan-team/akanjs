@@ -30,6 +30,18 @@ describe("applyBuildEnv", () => {
     expect(env).toEqual({ PORT: "3100", AKAN_LOG_TO_FILE: "", AKAN_PUBLIC_APP_NAME: "portal", NODE_ENV: "production" });
   });
 
+  test("asks for a restart with the fetch cap of its build, never sets it in place, and keeps the host's own", () => {
+    const dir = makeBuild({ PORT: "8282", BUN_CONFIG_MAX_HTTP_REQUESTS: "65535" });
+    const asked: string[] = [];
+    const bare: NodeJS.ProcessEnv = {};
+    const set: NodeJS.ProcessEnv = { BUN_CONFIG_MAX_HTTP_REQUESTS: "300" };
+    applyBuildEnv(dir, bare, (cap) => asked.push(cap));
+    applyBuildEnv(dir, set, (cap) => asked.push(cap));
+    expect(asked).toEqual(["65535"]);
+    expect(bare).toEqual({ PORT: "8282" });
+    expect(set).toEqual({ PORT: "8282", BUN_CONFIG_MAX_HTTP_REQUESTS: "300" });
+  });
+
   test("leaves the env alone beside an entry no build wrote", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "akan-build-env-"));
     tempRoots.push(dir);
