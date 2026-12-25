@@ -144,15 +144,17 @@ export class PrivFileService extends serve(db.privFile, ({ plug }) => ({
     return await this.removePrivFile(privFile.id);
   }
 
-  /** Throws while the row still names the object the storage did not delete, so the caller can try again. */
+  /**
+   * Deletes one private file for good, object and row, a removed row included. Throws while the storage has not deleted
+   * the object, with the row still there, so the caller can try again.
+   */
   async erasePrivFile(privFileId: string) {
-    const privFile = await this.loadPrivFile(privFileId);
+    const privFile = await this.privFileModel.loadStored(privFileId);
     if (!privFile) return;
-    if (privFile.privatePath) {
-      if (!(await this._eraseObject(privFile.privatePath))) throw new Err("privFile.error.eraseFailed");
-      await privFile.set({ privatePath: undefined }).save();
-    }
-    await this.removePrivFile(privFile.id);
+    if (privFile.privatePath && !(await this._eraseObject(privFile.privatePath)))
+      throw new Err("privFile.error.eraseFailed");
+    if (!privFile.removedAt) await this.removePrivFile(privFile.id);
+    await this.privFileModel.PrivFile.purgeMany({ id: privFile.id });
   }
 
   /**
