@@ -3234,6 +3234,8 @@ declare class PostgresPool {
     });
     run<T>(work: PostgresWork<T>, asks?: PostgresAsks): Promise<T>;
     get pooled(): boolean;
+    get isDoubted(): boolean;
+    answers(): Promise<boolean>;
     lone(): PostgresPool;
     patiently<T>(work: () => Promise<T>): Promise<T>;
     end({ atOnce }?: {

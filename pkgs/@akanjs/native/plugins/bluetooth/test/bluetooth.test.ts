@@ -440,20 +440,16 @@ describe("where it works", () => {
     host = installMockHost({ platform, plugins: native ? { bluetooth: { methods } } : {} });
   };
 
-  test("phones and Macs scan, Chrome has its list, and Windows, Linux, Safari and Firefox have neither yet", async () => {
+  test("phones and computers scan, Chrome has its list, and Safari and Firefox have neither", async () => {
     as("ios", manifest.ios);
     expect(supported()).toEqual(["getState", "startScan", "connect"]);
     host.uninstall();
     as("android", manifest.android);
     expect(supported()).toEqual(["getState", "startScan", "connect"]);
     host.uninstall();
-    as("macos", desktopEntry(declared, "macos") as DesktopManifest);
-    expect(supported()).toEqual(["getState", "startScan", "connect"]);
-    host.uninstall();
-    for (const desktop of ["windows", "linux"] as const) {
-      expect(desktopEntry(declared, desktop)).toBeNull();
-      as(desktop, null);
-      expect(supported()).toEqual([]);
+    for (const desktop of ["macos", "linux", "windows"] as const) {
+      as(desktop, desktopEntry(declared, desktop) as DesktopManifest);
+      expect(supported()).toEqual(["getState", "startScan", "connect"]);
       host.uninstall();
     }
     page(strap());
