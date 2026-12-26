@@ -1536,10 +1536,18 @@ await ServerHold.during("export", () => this.writeExport(exportId));`}
 })) {}`}
             />
             <div>
-              {l.trans({
-                en: "The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.",
-                ko: "앱의 MCP 엔드포인트도 같은 방식으로 /apps/ticket/mcp에서 닿습니다. admit이 먼저 실행되므로 도구는 호스트가 지정한 호출자를 HostContext로 읽고, 호스트는 여기서 에이전트를 지정할 수 있습니다. 앱이 직접 토큰을 요구할 때는 리소스와 challenge가 가리키는 메타데이터 문서가 마운트 아래 주소로 표기됩니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.",
+                  ko: "앱의 MCP 엔드포인트도 같은 방식으로 /apps/ticket/mcp에서 닿습니다. admit이 먼저 실행되므로 도구는 호스트가 지정한 호출자를 HostContext로 읽고, 호스트는 여기서 에이전트를 지정할 수 있습니다. 앱이 직접 토큰을 요구할 때는 리소스와 challenge가 가리키는 메타데이터 문서가 마운트 아래 주소로 표기됩니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Where the app issues no token itself, admit has to sign MCP clients in: answer a call without a valid token with 401, and name the caller of any other in context. A client nobody signed in does not see the guarded tools, and the host's log says so once.",
+                  ko: "앱이 토큰을 직접 발급하지 않으면 admit이 MCP 클라이언트를 로그인시켜야 합니다. 유효한 토큰이 없는 호출에는 401로 답하고, 나머지는 호출자를 context로 알려 주세요. 로그인하지 않은 클라이언트에는 guard가 있는 도구가 보이지 않으며, 호스트 로그가 이를 한 번 알립니다.",
+                })}
+              </div>
             </div>
             <div>
               <div>

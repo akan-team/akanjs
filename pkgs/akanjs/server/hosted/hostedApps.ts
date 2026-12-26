@@ -1,6 +1,6 @@
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { AkanError, type PromiseOrObject } from "akanjs/base";
+import { AkanError, getEnv, type PromiseOrObject } from "akanjs/base";
 import { type Logger, trimSlashes } from "akanjs/common";
 import { ForwardedPrefix } from "../../signal/forwardedPrefix";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
@@ -38,6 +38,7 @@ export class HostedApps {
   readonly #groups: HostedGroup[];
   readonly #logger: Logger;
   readonly #runtimeDir: string;
+  readonly #toldOfMcp = new Set<string>();
   #closed = false;
 
   private constructor(options: HostedAppsOption[], logger: Logger, runtimeDir: string) {
@@ -170,7 +171,27 @@ export class HostedApps {
     const headers = HostedAppRelay.headers(req, app, mount, admitted);
     if (WsUpgrade.isRequested(req)) return await HostedAppSocket.upgrade(req, app, target, headers, sockets);
     const { frameAncestors } = admitted ?? {};
-    return await HostedAppRelay.http(req, { app, target, headers, mount, frameAncestors });
+    const response = await HostedAppRelay.http(req, { app, target, headers, mount, frameAncestors });
+    if (!this.#toldOfMcp.has(app.mount)) this.#tellOfMcp(group, app, { req, target, admitted });
+    return response;
+  }
+
+  //* An app cannot see whether its host signs MCP clients in, and one nobody signs in only misses the guarded tools
+  //* from its list. `Authorization` and headers `admit` adds may name the caller too, in the app's own way.
+  #tellOfMcp(group: HostedGroup, app: HostedApp, call: { req: Request; target: string; admitted?: HostedAdmission }) {
+    const { unsignedMcp } = app;
+    if (!unsignedMcp) return;
+    const { req, target, admitted } = call;
+    const { admit } = group.option;
+    //? A browser's preflight carries no credential, so only a call itself says whether its caller was named.
+    const isCall = req.method === "POST" && `${target.split("?", 1)[0]}/`.startsWith(`${unsignedMcp.path}/`);
+    const isNamed = !!admitted?.headers || (admitted?.context ?? null) !== null || req.headers.has("authorization");
+    if (admit && (!isCall || isNamed)) return;
+    this.#toldOfMcp.add(app.mount);
+    const why = admit ? "`admit` let a call there through without naming its caller" : "hostApps has no `admit`";
+    const line = `The app hosted at ${app.mount} publishes ${unsignedMcp.tools} guarded MCP tool(s) at ${app.mount}${unsignedMcp.path} and issues no token for them, and ${why}: a client does not see them and has nowhere to sign in. This server has to sign callers in for that path: in \`admit\`, answer 401 without a valid token, and name the caller in \`context\`.`;
+    if (getEnv().operationMode === "local") this.#logger.verbose(line);
+    else this.#logger.warn(line);
   }
 
   static #mountOf(appMount: string, pathname: string, segment: string | undefined): string | null {

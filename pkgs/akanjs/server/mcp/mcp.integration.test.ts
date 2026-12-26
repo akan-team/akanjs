@@ -29,6 +29,7 @@ import { endpoint } from "../../signal/endpoint";
 import { Exception } from "../../signal/exception";
 import type { Guard, GuardScope } from "../../signal/guard";
 import { None, Public } from "../../signal/guards";
+import { HostContext } from "../../signal/hostContext";
 import { internal } from "../../signal/internal";
 import { MCP_APP_META, McpProgress, type McpTool } from "../../signal/mcp";
 import type { PagePromptEntry, PagePromptRun, PagePromptSource } from "../../signal/mcp/pagePrompt";
@@ -776,6 +777,30 @@ describe("MCP over a booted container", () => {
       stopConfigured();
     }
     expect(configured.find((line) => line.includes("no authorization server is configured"))).toBeUndefined();
+  });
+
+  test("leaves the sign-in of its callers to the server hosting it, and tells that server what waits for one", async () => {
+    const lines: string[] = [];
+    const stop = Logger.addSink(({ message }) => void lines.push(message));
+    const own = process.env[HostContext.tokenEnv];
+    process.env[HostContext.tokenEnv] = "a host's token";
+    try {
+      const hosted = mcpRouter();
+      hosted.report();
+      expect(hosted.unsigned).toEqual({ path: "/mcp", tools: 7 });
+      const signing = mcpRouter({ auth: { authorizationServers: ["https://app.example.com"] } });
+      signing.report();
+      expect(signing.unsigned).toBeUndefined();
+    } finally {
+      if (own === undefined) delete process.env[HostContext.tokenEnv];
+      else process.env[HostContext.tokenEnv] = own;
+      stop();
+    }
+    expect(lines.join("\n")).not.toContain("no authorization server is configured");
+    expect(lines.join("\n")).toContain("the server hosting this app signs their callers in");
+    const alone = mcpRouter();
+    alone.report();
+    expect(alone.unsigned).toBeUndefined();
   });
 
   test("honours a bearer token and ignores a cookie, the one credential channel the spec admits", async () => {
