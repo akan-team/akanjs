@@ -80,7 +80,10 @@ export function profileFromPlist(path: string, p: Record<string, unknown>): Prov
 }
 
 /** Whether a profile's application-identifier covers the bundle id (exactly, or a wildcard like TEAM.* or TEAM.com.akanjs.*). */
-export function profileCovers(profile: ProvisioningProfile, bundleId: string): "exact" | "wildcard" | null {
+export function profileCovers(
+  profile: Pick<ProvisioningProfile, "appId" | "teamId">,
+  bundleId: string,
+): "exact" | "wildcard" | null {
   const id = profile.appId.slice(profile.teamId.length + 1);
   if (id === bundleId) return "exact";
   if (id.endsWith("*") && bundleId.startsWith(id.slice(0, -1))) return "wildcard";
@@ -235,7 +238,10 @@ export function chooseSigning(
  * refuse such a signature). A profile lists what the App ID has: an array value there is a set of
  * allowed values, where "*" or "TEAM.*" allows any.
  */
-export function entitlementProblems(requested: Record<string, PlistValue>, profile: ProvisioningProfile): string[] {
+export function entitlementProblems(
+  requested: Record<string, PlistValue>,
+  profile: Pick<ProvisioningProfile, "entitlements">,
+): string[] {
   const allowed = profile.entitlements;
   const problems: string[] = [];
   const matches = (value: PlistValue, pattern: PlistValue) =>

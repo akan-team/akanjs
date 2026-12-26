@@ -4,6 +4,7 @@
 //
 //   <Name>.app/Contents/
 //     Info.plist
+//     embedded.provisionprofile        with desktop.provisioningProfile and an Apple certificate
 //     MacOS/<exe>                      bun build --compile (main + plugin host Worker)
 //     Frameworks/libakan_native_desktop.dylib native/desktop (Rust cdylib)
 //     Resources/app/                   index.html (+ init script tag) and static files
@@ -34,6 +35,7 @@ import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import { localNetworkPlist } from "../lib/local-network.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { linkLibrary } from "../lib/macho.ts";
+import { claimedEntitlements, embedProfile, readMacosProfile } from "../lib/macosprofile.ts";
 import { INHERITED_SANDBOX, isProgram, sandboxEntitlements } from "../lib/macossandbox.ts";
 import {
   appEntitlements,
@@ -92,6 +94,8 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   const sandbox = !!ctx.macos?.sandbox;
   if (sandbox && (ctx.macos?.dmg || ctx.macos?.pkg || ctx.macos?.notarize))
     throw new CliError("a build for the App Sandbox is one to try on this Mac: it takes no dmg, no .pkg and no notary");
+  const profileFile = config.desktop.provisioningProfile;
+  const profile = profileFile && ctx.macos?.signing ? await readMacosProfile(profileFile) : null;
   const lib = await buildNativeLibrary("macos", !ctx.dev, targetArch(ctx));
 
   const appPath = join(outDir, `${config.app.name}.app`);
@@ -125,16 +129,20 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       if (art) writeFileSync(join(resources, "AppIcon.icns"), icns(macosIconImage(art)));
       writeFileSync(join(contents, "Info.plist"), toPlist(macosAppInfo(project, !!art)));
 
-      log.step(`sign: ${identity.name}`);
-      // Extended attributes break signing (Tauri clears them too, QA1940). Inner code first, then the bundle (no --deep).
-      await execOrThrow(["xattr", "-cr", appPath], { echo: false });
       //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
       const team = identity.kind === "development" || identity.kind === "distribution";
+      const asked = (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>;
+      const own = claimedEntitlements(asked, profile, { bundleId: config.app.id, identity });
+      log.step(`sign: ${identity.name}`);
+      if (profile && team) embedProfile(contents, profile);
+      else if (profileFile)
+        log.info(dim("the provisioning profile stays out: only an app signed with an Apple certificate takes one"));
+      // Extended attributes break signing (Tauri clears them too, QA1940). Inner code first, then the bundle (no --deep).
+      await execOrThrow(["xattr", "-cr", appPath], { echo: false });
       for (const warning of newerThanTheApp(resources, carriedNativeCode(resources))) log.warn(warning);
       const gen = join(outDir, "gen");
       await signCarriedCode(identity, resources, { hardened: team, ...(sandbox ? { inherited: gen } : {}) });
       await codesign(identity, join(contents, "Frameworks", NATIVE_LIB.macos), { hardened: team });
-      const own = (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>;
       const rights = team ? appEntitlements(entries, own) : own;
       const entitlements = sandbox
         ? writeEntitlements(gen, sandboxEntitlements(entries, rights))

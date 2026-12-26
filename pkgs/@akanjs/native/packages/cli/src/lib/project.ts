@@ -58,6 +58,8 @@ export interface ResolvedConfig extends Omit<
     server?: DesktopServerConfig;
     /** Absolute. */
     bin?: string;
+    /** Absolute. */
+    provisioningProfile?: string;
     dmg: ResolvedDmg;
   };
   updates: UpdatesConfig | null;
@@ -199,6 +201,10 @@ function checkDesktop(desktop: AkanNativeConfig["desktop"], problems: string[]):
   if (publisher !== undefined && (typeof publisher !== "string" || !publisher.trim() || /["\r\n]/.test(publisher)))
     problems.push("desktop.publisher must be a name on one line, without a double quote");
   checkMsix(desktop?.msix, problems);
+  // A signed Mac build looks for the file: every other build runs without it.
+  const profile = desktop?.provisioningProfile;
+  if (profile !== undefined && (typeof profile !== "string" || !profile))
+    problems.push(`desktop.provisioningProfile must be a path in the app folder (got ${JSON.stringify(profile)})`);
 }
 
 function checkPushAndroid(
@@ -335,6 +341,9 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
       },
       ...(desktopServer ? { server: desktopServer } : {}),
       ...(binDir ? { bin: binDir } : {}),
+      ...(raw.desktop?.provisioningProfile
+        ? { provisioningProfile: resolve(appDir, raw.desktop.provisioningProfile) }
+        : {}),
       dmg,
     },
     updates,

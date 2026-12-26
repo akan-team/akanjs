@@ -374,6 +374,7 @@ export class NativeConfig {
       window: NativeConfig.#compact({ ...desktop?.window }),
       server,
       bin,
+      provisioningProfile: desktop?.provisioningProfile ? abs(desktop.provisioningProfile) : undefined,
       dmg: NativeConfig.#dmg(desktop?.dmg, abs),
     });
   }

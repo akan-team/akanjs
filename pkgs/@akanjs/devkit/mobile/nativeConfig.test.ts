@@ -86,6 +86,23 @@ describe("NativeConfig.build", () => {
     expect(build(undefined)).toBeUndefined();
   });
 
+  test("hands a Mac app's provisioning profile over by its place in the app folder", () => {
+    const build = (desktop: AkanNativeTarget["desktop"]) =>
+      NativeConfig.build({
+        appPath: "/repo/apps/minimal",
+        target: { ...minimalTarget, desktop },
+        webDir: "/repo/dist/native/minimal/default/web",
+        contributions: [],
+        locales: ["en"],
+        platform: "macos",
+      }).config.desktop;
+
+    expect(build({ provisioningProfile: "native/minimal.provisionprofile" })?.provisioningProfile).toBe(
+      path.resolve("/repo/apps/minimal", "native/minimal.provisionprofile"),
+    );
+    expect(build(undefined)?.provisioningProfile).toBeUndefined();
+  });
+
   test("paints the window before its page with backgroundColor, and names the Windows publisher", () => {
     const build = (target: Partial<AkanNativeTarget>) =>
       NativeConfig.build({

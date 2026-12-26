@@ -123,6 +123,7 @@ export interface AkanNativeDesktopConfig {
         publisher: string;
     };
     entitlements?: Record<string, AkanNativeValue>;
+    provisioningProfile?: string;
     infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;
     externalView?: {

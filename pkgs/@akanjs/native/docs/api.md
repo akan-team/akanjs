@@ -138,6 +138,11 @@ interface MacosBuild {
 
 - `signing.identity`는 키체인에 이미 있는 인증서 이름(`Developer ID Application: …`) 또는 SHA-1이다. `signing.certificate`는 .p12 파일이다. 빌드 동안만 쓰는 키체인을 만들어 넣고(사용자 검색 목록에 잠시 올려 codesign이 체인을 찾게 한다), 끝나면 지운다. `security import`가 .p12 비밀번호를 인자로만 받으므로 그 값은 그 명령의 인자에만 있고, 실패 메시지에는 넣지 않는다.
 - Apple이 발급한 인증서(Developer ID, Apple Development)로 서명하면 모든 Mach-O 파일(`resources/server`·`resources/bin`, Frameworks dylib, 실행 파일)에 hardened runtime과 보안 타임스탬프를 붙이고 안쪽부터 서명한다. 실행 파일의 entitlements는 Bun JIT용 `com.apple.security.cs.allow-jit`·`allow-unsigned-executable-memory`, Info.plist의 사용 설명이 요구하는 것(`NSCameraUsageDescription` → `com.apple.security.device.camera`, 마이크 → `device.audio-input`, 위치·연락처·캘린더·사진), 그 위에 앱의 `native.macos.entitlements`(akanjs `native.desktop.entitlements`) 순서로 합친다. 다른 팀이 서명한 애드온을 싣는 앱은 `com.apple.security.cs.disable-library-validation`을 직접 더한다. 자체 서명(`akan-native signing setup`)과 ad-hoc은 예전 그대로 runtime 없이 서명한다.
+- `desktop.provisioningProfile`(akanjs `native.desktop.provisioningProfile`)은 앱의 `.provisionprofile`이다(`lib/macosprofile.ts`). Apple 인증서로 서명할 때만 `Contents/embedded.provisionprofile`로 넣고, `com.apple.application-identifier`와 `com.apple.developer.team-identifier`를 더한다. macOS는 앱 id를 늘 키체인 그룹으로 치므로, 데이터 보호 키체인을 쓰는 데에는 이 둘이면 된다. 앱의 entitlements 가운데 `com.apple.security.`로 시작하지 않는 것은 프로파일이 허용해야 한다.
+  - 파일이 없거나 프로파일이 아니면 컴파일 전에, 번들 id·만료·인증서·entitlements가 맞지 않으면 서명 전에 이유를 모두 적어 `SIGNING_FAILED`로 끝난다. 프로파일 없이 그런 entitlement를 적은 서명 빌드도 거부한다. macOS 26.5에서 재 보니 프로파일 없이 그것을 주장하는 프로그램은 시작하자마자 끝난다(모르는 이름도 마찬가지이고, 앱 id 하나만 예외다).
+  - ad-hoc과 자체 서명 빌드(debug 포함)는 프로파일과 그런 entitlement를 빼고 그 사실을 적는다.
+  - 만료가 90일 안이면 경고한다. Developer ID 프로파일이 만료되면 설치된 앱도 열리지 않는다(https://developer.apple.com/support/certificates/).
+  - 앱이 싣는 프로그램과 라이브러리는 프로파일을 쓰지 않는다. 푸시(`com.apple.developer.aps-environment`)는 앱이 `native.macos.entitlements`에 직접 적을 때만 들어간다.
 - shell.json `signing`은 팀 서명이면 `"team"`(secure-storage가 in-process Keychain 항목을 쓴다), 자체 서명이면 `"identity"`, 아니면 `"adhoc"`이다.
 - `notarize`가 있으면 앱을 zip(`ditto --keepParent`)으로 `xcrun notarytool submit --wait`에 내고, Accepted가 아니면 `notarytool log`의 문제 목록과 함께 `SIGNING_FAILED`로 끝난다. 받아들여지면 `stapler staple`과 `spctl --assess --type execute`로 확인한다. dmg도 같은 순서로 서명(타임스탬프만, runtime 없음)·공증·staple·확인(`--type open`)한다. Developer ID가 아닌 서명이나 debug 빌드의 공증은 거부한다.
 - release 빌드가 Developer ID로 서명되지 않았거나 공증되지 않았으면 경고한다. 내려받은 사본은 Gatekeeper가 막기 때문이다.
@@ -499,6 +504,7 @@ API는 설정을 그대로 받으므로, 새 기능은 설정 필드로 들어�
 |---|---|---|
 | `app.locales` | – | 앱의 언어, 기본 언어가 먼저. iOS·macOS의 `CFBundleDevelopmentRegion`·`CFBundleLocalizations`(위젯 확장도)가 되어 앱 안의 시스템 컨트롤(알림창 버튼, Mac의 파일 창)이 그 언어로 나온다. 기본 `["en"]`. akan은 `i18n.locales`를 넘긴다. 앱이 자기 `infoPlist`에 이 키를 적으면 합치지 않고 그 값만 쓴다 |
 | `native.macos.entitlements` | CLI-9 | 팀 서명한 macOS 실행 파일의 entitlements. hardened runtime의 것과 사용 설명이 요구하는 것 위에 합친다(§3 "macOS 배포 서명") |
+| `desktop.provisioningProfile` | #1512 | Mac 앱의 프로비저닝 프로파일. 앱 폴더 기준 경로이며 Apple 인증서로 서명한 빌드만 읽는다(§3 "macOS 배포 서명") |
 | `native.values` | #1542 | 플러그인의 `infoPlist`·`entitlements`·`applicationXml`·`manifestXml`과 라이브러리 manifest의 `${이름}`에 넣는 텍스트. XML에는 이스케이프해 넣는다. 없으면 플러그인이나 라이브러리 이름을 대고 멈춘다. `applicationId`는 앱 id의 것이라 쓸 수 없다. 앱에 그대로 들어가므로 비밀 값을 넣지 않는다 |
 | `native.ios.infoPlist`, `native.ios.entitlements` | O5-1 | 앱 수준 병합. 배열은 합치고 dict는 깊게 병합하며, 플러그인이 넣은 스칼라와 다르면 빌드 오류. 셸이 가진 키(번들 id, 실행 파일, 버전, 최소 OS)는 바꿀 수 없다 |
 | `native.android.manifest`, `native.android.application`, `native.android.activity` | O5-1 | XML 조각 목록. 차례로 `<manifest>`, `<application>`, 앱 activity 안에 들어간다. `${applicationId}`는 바뀐다 |

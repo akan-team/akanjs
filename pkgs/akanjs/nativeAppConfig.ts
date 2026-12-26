@@ -198,6 +198,11 @@ export interface AkanNativeDesktopConfig {
    */
   entitlements?: Record<string, AkanNativeValue>;
   /**
+   * macOS: the app's `.provisionprofile`, relative to the app folder, which a build signed with a Developer ID carries.
+   * It must allow each of `entitlements` outside `com.apple.security`. When it expires, installed copies stop opening.
+   */
+  provisioningProfile?: string;
+  /**
    * macOS: Info.plist entries of the app, merged over the usage texts the permissions put there — e.g. the camera's and
    * microphone's texts in the app's own language. The bundle id, executable, name and versions cannot be set.
    */
