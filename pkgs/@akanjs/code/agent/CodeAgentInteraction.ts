@@ -13,12 +13,15 @@ import type { CodeAgentAllowed } from "./CodeAgentAllowed";
 import { CodeAgentAsks } from "./CodeAgentAsks";
 import { CodeAgentSuspended } from "./CodeAgentSuspended";
 import { CodeApprovalCache } from "./CodePolicyEngine";
+import { inputWithLinesNow } from "./linesNow";
 import { type CodeAgentToolCall, toolCallDigest } from "./toolCallDigest";
+import { toolCallParts, visibleText } from "./toolCallParts";
 
 export interface CodeAgentInteractionHost {
   profile: CodeAgentProfile;
   allowed: CodeAgentAllowed;
   workspaceRoot: () => string;
+  cwd: () => string;
   emit: (body: CodeAgentEventBody) => void;
   /** Hands the session an input of its own. */
   prompt: (text: string, origin: CodeAgentInputOrigin) => Promise<void>;
@@ -113,9 +116,10 @@ export class CodeAgentInteraction {
       approvalId,
       toolCallId: call.toolCallId,
       name: call.toolName,
-      summary: codeAgentClip(summary, codeAgentLabelChars),
+      summary: codeAgentClip(visibleText(summary).shown, codeAgentLabelChars),
       policy: profile.approval,
       ...(remember ? { remember } : {}),
+      input: toolCallParts(inputWithLinesNow(this.#host.cwd(), call)),
     };
     emit({ type: "approval", request });
     if (suspends) {

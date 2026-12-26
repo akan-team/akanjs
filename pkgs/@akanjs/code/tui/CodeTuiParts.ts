@@ -1,4 +1,5 @@
 import { codeAgentClip, type CodeTranscriptPart } from "../wire";
+import { CodeTuiApproval } from "./CodeTuiApproval";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";
 import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
 
@@ -66,9 +67,12 @@ export class CodeTuiParts {
         return CodeTuiParts.#question(part);
       case "approval":
         return [
-          { prefix: { text: "? ", color: "yellow" }, spans: [{ text: part.request.summary, color: "yellow" }] },
+          {
+            prefix: { text: "? ", color: "yellow" },
+            spans: [{ text: CodeTuiApproval.title(part.request), color: "yellow" }],
+          },
           ...(part.approved === undefined
-            ? []
+            ? CodeTuiApproval.start(part.request, width)
             : [
                 {
                   prefix: { text: "  " },
