@@ -241,6 +241,12 @@ const nativeFields = [
     ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap), 폴더, 외부 라이브러리를 가진 lib 플러그인의 id로 적습니다.",
   },
   {
+    key: "localNetwork",
+    type: "{ access?: boolean; services?: string[] }",
+    en: "access: true lets the app connect to a device or server on the local network. services lists the types it looks for.",
+    ko: "access: true면 앱이 로컬 네트워크를 요청해 그 안의 기기나 서버에 연결할 수 있습니다. services에는 찾을 서비스 종류를 적습니다.",
+  },
+  {
     key: "values",
     type: "Record<string, string>",
     default: "{}",
@@ -394,8 +400,8 @@ const nativeFields = [
     key: "android.targetSdk",
     type: "36 | 37",
     default: "36",
-    en: "The Android version whose rules the app follows. Keep 36 to call a server on the local network or read all contacts.",
-    ko: "앱이 따르는 Android 버전의 규칙입니다. 로컬 네트워크의 서버를 부르거나 연락처 전체를 읽는 앱은 36으로 둡니다.",
+    en: "The Android version whose rules the app follows. Keep 36 to read all contacts. 37 needs localNetwork for a local server.",
+    ko: "앱이 따르는 Android 버전의 규칙입니다. 연락처 전체를 읽으면 36으로 두고, 37에서 로컬 서버를 부르려면 localNetwork가 필요합니다.",
   },
   {
     key: "android.manifest",

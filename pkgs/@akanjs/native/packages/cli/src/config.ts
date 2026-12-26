@@ -100,7 +100,7 @@ export interface AkanNativeConfig {
     defaults?: Record<string, string>;
     /**
      * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://127.0.0.1:8787" } } after
-     * `adb reverse tcp:8787 tcp:8787` (at `android.targetSdk: 37` the emulator's 10.0.2.2 needs a permission).
+     * `adb reverse tcp:8787 tcp:8787` (at `android.targetSdk: 37` the emulator's 10.0.2.2 needs `localNetwork.access`).
      * They win over every shared value; .env.<platform> and .env.<mode>.<platform> win over them.
      */
     platforms?: Partial<Record<Platform, Record<string, string>>>;
@@ -265,8 +265,8 @@ export interface AkanNativeConfig {
     minWebViewVersion?: number;
     /**
      * The Android version whose rules the app follows (targetSdkVersion). Default 36, what Google Play asks for. 37 is
-     * Android 17: a page then reaches a server on the local network, the emulator's 10.0.2.2 included, only with the
-     * ACCESS_LOCAL_NETWORK permission. On an older Android nothing differs.
+     * Android 17: a page then reaches a server on the local network, the emulator's 10.0.2.2 included, only once the
+     * user allowed it (`localNetwork.access`). On an older Android nothing differs.
      */
     targetSdk?: 36 | 37;
     /**
@@ -435,6 +435,8 @@ export interface AkanNativeConfig {
    * device build needs the App Group on the App IDs of the app and of "<bundle id>.widgets", and a profile for each.
    */
   widgets?: WidgetsConfig;
+  /** For an app that reaches devices on the network it is on. Google Play asks for a reason from 25 August 2027. */
+  localNetwork?: LocalNetworkConfig;
   /** Launch screen on iOS and Android (SH-6). Desktop windows stay hidden until the first page load instead. */
   splash?: {
     /** Default: shell.backgroundColor / shell.backgroundColorDark. */
@@ -488,6 +490,21 @@ export interface WidgetsConfig {
   appGroup?: string;
   /** PNGs a template draws with `w.image(name)`, each path from the app's folder; the extension carries them. */
   images?: Record<string, string>;
+}
+
+export interface LocalNetworkConfig {
+  /**
+   * The app connects to devices on the network it is on: the usage text iOS and macOS show with their question
+   * (`usageDescriptions.NSLocalNetworkUsageDescription` replaces it) and, at `android.targetSdk: 37`, the permission
+   * Android 17 wants. The page asks with the local-network plugin, which an akan.config.ts brings with this.
+   */
+  access?: boolean;
+  /**
+   * What the app may look for with `discoverServices` and `pickService`: the types devices announce with Bonjour, such
+   * as "_ipp._tcp" for printers. iOS and macOS want them in the app, so a new one is a store release. On Android 17
+   * `discoverServices` needs `access` too; the system's picker does not.
+   */
+  services?: string[];
 }
 
 export interface DmgConfig {

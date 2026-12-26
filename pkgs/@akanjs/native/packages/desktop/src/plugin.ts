@@ -109,6 +109,8 @@ export interface DesktopContext {
   onNativeEvent(type: string, listener: (event: NativeEvent) => void): () => void;
   /** The app's deep link schemes (deepLinks.schemes in akan-native.config.ts), lowercase. */
   readonly deepLinkSchemes: readonly string[];
+  /** The service types the app may look for on the local network (localNetwork.services). */
+  readonly localServices: readonly string[];
   /**
    * What may be handed to the OS (L0): http, https, mailto, tel and security.shell.externalSchemes.
    * Plugins that open URLs outside the app check them and call `externalOpenAllowed()` first.

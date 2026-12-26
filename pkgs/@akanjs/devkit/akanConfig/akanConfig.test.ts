@@ -1280,10 +1280,11 @@ describe("AkanAppConfig", () => {
       Unlisted<AkanNativeDmgConfig, typeof nativeKeys.dmg>,
       Unlisted<NonNullable<AkanNativeDesktopConfig["msix"]>, typeof nativeKeys.msix>,
       Unlisted<AkanNativeDeepLinks, typeof nativeKeys.deepLinks>,
+      Unlisted<NonNullable<AkanNativeSettings["localNetwork"]>, typeof nativeKeys.localNetwork>,
       Unlisted<NonNullable<AkanNativeSettings["widgets"]>, typeof nativeKeys.widgets>,
       Unlisted<NonNullable<AkanNativeSettings["serverUrl"]>, typeof nativeKeys.serverUrl>,
       Unlisted<NonNullable<AkanNativeSettings["allowedServerOrigins"]>, typeof nativeKeys.allowedServerOrigins>,
-    ] extends [never, never, never, never, never, never, never, never, never, never, never]
+    ] extends [never, never, never, never, never, never, never, never, never, never, never, never]
       ? "none"
       : "some" = "none";
     expect(unlisted).toBe("none");
