@@ -20,7 +20,6 @@ export const createDocumentId = (now = Date.now()): DocumentId => {
   return `${timestampHex}${processHex}${counterHex}` as DocumentId;
 };
 
-/** @internal */
 export const isDocumentId = (value: unknown): value is DocumentId =>
   typeof value === "string" && /^[0-9a-f]{24}$/i.test(value);
 
