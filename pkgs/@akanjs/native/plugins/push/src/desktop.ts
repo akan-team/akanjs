@@ -6,6 +6,7 @@ import { RetainedEvents } from "../../../packages/core/src/kernel.ts";
 import {
   createNotificationPermission,
   type NativeRequest,
+  notifiesAtStart,
   permissionStatus,
 } from "../../../packages/desktop/src/notifications.ts";
 import { defineDesktopPlugin, type EmitTarget, type NativeEvent } from "../../../packages/desktop/src/plugin.ts";
@@ -54,8 +55,7 @@ export function createDesktopPush(options: PushDeviceOptions = {}) {
       ctx.onNativeEvent("notification", onNotification);
       ctx.onNativeEvent("window", (event) => screen.onWindow(event));
       ctx.onQuit(async () => await device.quit());
-      //? The first notify.* op of an .msix registers the class Windows waits for when a click started the app.
-      if (ctx.app.packagedAs === "msix")
+      if (notifiesAtStart(ctx, options.platform))
         ctx.onNativeEvent("init", () => void permissionStatus(ctx).catch(() => undefined));
       if (device.knowsServer(ctx)) ctx.onNativeEvent("init", () => void device.reconnect(ctx));
     },

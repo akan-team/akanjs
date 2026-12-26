@@ -276,7 +276,7 @@ pkgs/@akanjs/native/examples/sample/src/selftest.ts
 pkgs/@akanjs/native/packages/cli/src/api-dev.ts
 pkgs/@akanjs/native/packages/cli/src/api.ts
 pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
-  casts 2
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/commands/test.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/acl.ts

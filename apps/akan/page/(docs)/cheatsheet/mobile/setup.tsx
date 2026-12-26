@@ -1999,9 +1999,9 @@ export const usePrintOrder = () => ({
                 en: (
                   <span>
                     A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
-                    <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
-                    one brings an outside library, <code>native.plugins</code> has to name it.
+                    <code>{"native/<id>/"}</code> folder. Every target ships it unlisted, and its manifest says what
+                    runs on each platform. A lib's plugins reach the apps that depend on it. Where one brings an outside
+                    library or an iOS extension, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
@@ -2009,8 +2009,8 @@ export const usePrintOrder = () => ({
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
                     manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
-                    아래의 외부 라이브러리를 Android나 iOS로 가져오는 플러그인은, 그 플랫폼에서는{" "}
-                    <code>native.plugins</code>에 적은 앱에만 들어갑니다.
+                    아래의 외부 라이브러리나 iOS 확장을 가져오는 플러그인은, 그 플랫폼에서는 <code>native.plugins</code>
+                    에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -2200,6 +2200,52 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
                 </li>
               ))}
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "An iOS extension", ko: "iOS 확장" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A preview of your files, a custom keyboard or a filter for push texts is an app extension: a small program of its own that iOS starts without your app. Your plugin brings it in Swift with `ios.extensions`, and may bring nothing else. It has no page. What it does, its memory and its review are your app's responsibility.",
+                  ko: "내 파일의 미리보기, 키보드, 푸시 문구를 바꾸는 필터는 앱 확장입니다. 앱 없이 iOS가 따로 켜는 작은 프로그램입니다. 플러그인이 `ios.extensions`에 적어 Swift로 가져오고, 확장만 있는 플러그인도 됩니다. 페이지는 없으며, 하는 일과 메모리, 심사는 앱의 책임입니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/native/board-preview/native-plugin.json"
+              code={`{
+  "id": "board-preview",
+  "apiVersion": 1,
+  "methods": [],
+  "ios": {
+    "extensions": [{
+      "name": "Preview",
+      "suffix": "preview",
+      "point": "com.apple.quicklook.preview",
+      "principalClass": "PreviewController",
+      "sources": ["ios/preview/*.swift"],
+      "frameworks": ["QuickLook"],
+      "appGroup": true,
+      "infoPlist": { "NSExtension": { "NSExtensionAttributes": { "QLSupportedContentTypes": ["com.myapp.board"] } } }
+    }]
+  }
+}`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The build gives it the app's version and signs it. An iPhone build needs an App ID for `<bundle id>.<suffix>` with a profile of its own, and `appGroup: true` needs the app's App Group on both App IDs; the name is in both Info.plists as `AkanNativeAppGroup`. `entitlements`, `privacyApis` and `resources` are optional.",
+                  ko: "버전은 앱과 같게 들어가고, 서명도 빌드가 합니다. iPhone 빌드에는 `<bundle id>.<suffix>` App ID와 그 프로파일이 필요합니다. `appGroup: true`면 두 App ID에 앱의 App Group도 추가합니다. 그 이름은 양쪽 Info.plist의 `AkanNativeAppGroup`에 있습니다. `entitlements`, `privacyApis`, `resources`는 필요할 때만 적습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and `push.ios.senderPhoto` already brings one.",
+                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이며, `push.ios.senderPhoto`를 켜면 이미 하나가 들어 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

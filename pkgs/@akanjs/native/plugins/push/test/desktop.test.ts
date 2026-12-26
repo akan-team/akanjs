@@ -81,18 +81,18 @@ interface RunOptions {
   isDev?: boolean;
   timing?: Timing;
   now?: () => number;
-  packagedAs?: "msix";
+  platform?: NodeJS.Platform;
 }
 
 /** One run of the app on a computer. */
 const run = (
   computer: Computer,
   server: PushServer,
-  { isDev = false, timing = FAST, now = Date.now, packagedAs }: RunOptions = {},
+  { isDev = false, timing = FAST, now = Date.now, platform = "darwin" }: RunOptions = {},
 ) => {
   const plugin = createDesktopPush({
     secrets: computer.secrets,
-    platform: "darwin",
+    platform,
     connection: {
       timing,
       now,
@@ -105,7 +105,7 @@ const run = (
     cancelSessionEnd: () => undefined,
     hideWindow: async () => undefined,
   });
-  const host = fakeHost(plugin, computer.answer, packagedAs, { appDataDir: computer.dir, dev: isDev, lifecycle });
+  const host = fakeHost(plugin, computer.answer, undefined, { appDataDir: computer.dir, dev: isDev, lifecycle });
   const quit = async () => await lifecycle.quit(0);
   quits.push(quit);
   const ask = async (method: string, args?: unknown, window = 1) => {
@@ -576,8 +576,8 @@ describe("push on a desktop", () => {
       await until(() => server.joined.length === 1);
     });
 
-    test("from an .msix registers for a click that starts it, before it shows anything", async () => {
-      const app = run(computer, server, { packagedAs: "msix" });
+    test("on Windows registers for a click that starts it, before it shows anything", async () => {
+      const app = run(computer, server, { platform: "win32" });
       app.boot();
       await until(() => app.shell.length);
       expect(app.shell).toMatchObject([{ op: "notify.status", args: { app: { id: "dev.test" } } }]);

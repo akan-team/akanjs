@@ -1,5 +1,6 @@
 // The shell's notify.* ops for the plugins that show notifications (local-notifications, push). Each tells its own by the
 // request's id: local-notifications uses numbers, push a prefix.
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { toastActivator } from "./msix.ts";
 import type { DesktopContext } from "./plugin.ts";
@@ -43,19 +44,34 @@ export function notificationData(r: NativeRequest): Record<string, unknown> | un
 export const pendingStorePath = (ctx: Pick<DesktopContext, "appDataDir">) => join(ctx.appDataDir, "notifications.json");
 
 /**
- * A notify.* op with the app it is for and, on Windows and Linux, the file the shell keeps the
- * pending notifications in, so they are scheduled again at the next launch (notify_schedule.rs).
+ * What a notify.* op carries besides its own arguments: the app it is for, on Windows with the COM class a click calls,
+ * and on Windows and Linux the file the shell keeps the pending notifications in, so they are scheduled again at the
+ * next launch (notify_schedule.rs).
  */
+export const notifyTarget = (
+  ctx: Pick<DesktopContext, "app" | "appDataDir">,
+  platform: NodeJS.Platform = process.platform,
+) => ({
+  app: {
+    id: ctx.app.id,
+    name: ctx.app.name,
+    ...(platform === "win32" ? { activator: toastActivator(ctx.app.id) } : {}),
+    ...(ctx.app.packagedAs === "msix" ? { packaged: true } : {}),
+  },
+  ...(platform === "darwin" ? {} : { store: pendingStorePath(ctx) }),
+});
+
 export const notifyShell = (ctx: DesktopContext, op: string, args: Record<string, unknown> = {}) =>
-  ctx.shell(op, {
-    ...args,
-    app: {
-      id: ctx.app.id,
-      name: ctx.app.name,
-      ...(ctx.app.packagedAs === "msix" ? { activator: toastActivator(ctx.app.id) } : {}),
-    },
-    ...(process.platform === "darwin" ? {} : { store: pendingStorePath(ctx) }),
-  });
+  ctx.shell(op, { ...args, ...notifyTarget(ctx) });
+
+/**
+ * Whether the shell needs a notify.* op as the app starts. On Windows always: it registers the class Windows waits for
+ * when a click started the app. On Linux for the pending notifications of the last run; macOS keeps them by itself.
+ */
+export const notifiesAtStart = (
+  ctx: Pick<DesktopContext, "appDataDir">,
+  platform: NodeJS.Platform = process.platform,
+): boolean => platform === "win32" || (platform !== "darwin" && existsSync(pendingStorePath(ctx)));
 
 export const permissionStatus = async (ctx: DesktopContext) =>
   ((await notifyShell(ctx, "notify.status")) as { status: number }).status;

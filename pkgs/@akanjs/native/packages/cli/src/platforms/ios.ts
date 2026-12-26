@@ -61,6 +61,7 @@ import {
 import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
+import { pluginExtensions } from "../lib/plugin-extensions.ts";
 import { type BuildContext, iosAppId, nativeAppName, SigningError } from "../lib/prepare.ts";
 import { privacyApiProblems, privacyManifest, withLibraryPrivacy } from "../lib/privacy.ts";
 import { dependencyProblems, type IosManifest } from "../lib/project.ts";
@@ -110,7 +111,7 @@ export function moduleName(fileName: string): string {
 
 /** What the app's settings ask for beside its plugins. */
 const appEntitlements = (ctx: BuildContext): Record<string, PlistValue> => ({
-  ...appIosEntitlements(ctx.project.config, iosAppId(ctx)),
+  ...appIosEntitlements(ctx.project.config, iosAppId(ctx), ctx.project.plugins),
   ...senderEntitlements(ctx.project.config),
 });
 
@@ -298,7 +299,6 @@ async function compileShell(
     shellSources,
     plugins: plugins.map((p) => ({
       id: p.plugin.manifest.id,
-      className: p.native.class,
       sources: p.sources,
       frameworks: [...(p.native.frameworks ?? []), ...libraries.names],
     })),
@@ -399,7 +399,7 @@ export async function iosAppInfo(
     ...(config.deepLinks.schemes.length
       ? { CFBundleURLTypes: [{ CFBundleURLName: iosAppId(ctx), CFBundleURLSchemes: config.deepLinks.schemes }] }
       : {}),
-    ...appExtensionEntries(config, iosAppId(ctx)),
+    ...appExtensionEntries(config, iosAppId(ctx), ctx.project.plugins),
     ...senderEntries(config),
     ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),
     ...appleShortcuts(config.shortcuts, config.app.locales),
@@ -713,7 +713,7 @@ export async function launchIos(
 
 /**
  * `akan-native plugin compile ios`: compiles the shell, these plugins and their generated bindings with a registry of
- * just them, and the extension a plugin may bring into the app, in a fresh temporary folder (so several checks can
+ * just them, and the extensions a plugin may bring into the app, in a fresh temporary folder (so several checks can
  * run at once). As far as SIL, where the compiler finds a missing return and what `-typecheck` lets through; nothing is
  * linked.
  */
@@ -767,6 +767,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
       ...(has("widget", "live-activity") ? [[WIDGET_MODULE, widgetCheckSources(dir)] as const] : []),
       ...(has("incoming") ? [[SHARE_MODULE, shareExtensionSources()] as const] : []),
       ...(has("push") ? [[NOTIFICATIONS_MODULE, notificationExtensionSources()] as const] : []),
+      ...pluginExtensions(resolved, "group.check").map(({ module, sources }) => [module, sources] as const),
     ]) {
       if (result.code !== 0) break;
       const extension = await compile(module, ["-application-extension", ...sources]);
