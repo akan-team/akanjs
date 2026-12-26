@@ -70,7 +70,9 @@ beforeAll(async () => {
   const source = path.join(root, "source.db");
   const db = new Database(source, { create: true });
   db.run("CREATE TABLE t (v TEXT)");
-  for (let idx = 0; idx < 2000; idx++) db.run("INSERT INTO t (v) VALUES (?)", [crypto.randomUUID().repeat(10)]);
+  db.transaction(() => {
+    for (let idx = 0; idx < 2000; idx++) db.run("INSERT INTO t (v) VALUES (?)", [crypto.randomUUID().repeat(10)]);
+  })();
   db.close();
   ({ manifestPath } = await SqliteSnapshot.capture({ id: "s1", dir: root, sources: { main: source, solid: null } }));
 });
