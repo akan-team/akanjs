@@ -115,7 +115,7 @@ export class FtsReplacement implements IndexReplacement {
 
   //? A disk that does not tell stops nothing: a write it refuses as full is what gives the room back then.
   #disk() {
-    const told = this.#owner.disk?.();
+    const told = this.#owner.searchFile?.disk();
     const { free, held, spare } = told ?? { free: Number.POSITIVE_INFINITY, held: 0, spare: 0 };
     const { least, share } = FtsReplacement.#reserve;
     return { free, spare, reserved: Math.max(least, held * share) };

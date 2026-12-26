@@ -12,6 +12,15 @@ export type SearchColumns = Record<(typeof textFieldRoles)[number], string> & {
 };
 export type ModelTriggers = [name: string, sql: string][];
 
+export interface SearchIndexFile {
+  /** Has what `run` writes outwait for minutes what another process writes, until `signal` is aborted. */
+  patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+  /** What the disk has free, how much the database takes of it, and what of that is unused; null where it is not told. */
+  disk(): { free: number; held: number; spare: number } | null;
+  /** Renames a table, also where a view or a trigger of the app's own names what is gone. */
+  renameTable(from: string, to: string): Promise<void>;
+}
+
 export interface SearchIndexOwner {
   getConnection(): AkanSqlClient;
   getMeta(key: string): Promise<string | undefined> | string | undefined;
@@ -20,12 +29,8 @@ export interface SearchIndexOwner {
   transaction?<T>(fn: () => Promise<T>): Promise<T>;
   /** The index and the ref's triggers as the database holds them now; absent where no release's differ from another's. */
   searchLayout?(ref: string): string;
-  /** Has what `run` writes outwait for minutes what another process writes, until `signal` is aborted. */
-  patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
-  /** What the disk has free, how much the database takes of it, and what of that is unused; null where it is not told. */
-  disk?(): { free: number; held: number; spare: number } | null;
-  /** Renames a table, also where a view or a trigger of the app's own names what is gone. */
-  renameTable?(from: string, to: string): Promise<void>;
+  /** Absent where the database is no file. */
+  readonly searchFile?: SearchIndexFile;
   /** The open transaction the caller is in. */
   transactionKey?(): object | undefined;
 }

@@ -43,14 +43,14 @@ describe("a SQLite file whose disk is full", () => {
 
   test("tells what its disk has free and what it takes itself", async () => {
     const database = driver.database as SqliteDatabase;
-    const told = await database.disk();
+    const told = await database.searchFile.disk();
     expect(told?.held).toBeGreaterThanOrEqual(Bun.file(database.config.filePath).size);
     expect(told?.free).toBeGreaterThan(0);
     expect(told?.spare).toBe(0);
     await allow(100);
     await insert(100_000);
     await connection().execute(`DELETE FROM "probe"`);
-    expect((await database.disk())?.spare).toBeGreaterThan(90_000);
+    expect((await database.searchFile.disk())?.spare).toBeGreaterThan(90_000);
   });
 
   test.each([

@@ -18,14 +18,13 @@ import { SqliteFailure } from "./driver/sqliteFailure";
 import { SqliteWriteLine } from "./driver/sqliteWriteLine";
 import { MetaTable } from "./MetaTable";
 import { MigrationTables } from "./MigrationTables";
-import { SearchLayouts } from "./search/searchLayouts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
-import { SqliteDisk } from "./SqliteDisk";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
-import { closeFile, isWal, mainFileOf, renameTable } from "./sqliteMain";
+import { closeFile, isWal, mainFileOf } from "./sqliteMain";
 import type { SqliteIndex } from "./SqliteSampler";
+import { SqliteSearchFile } from "./SqliteSearchFile";
 import { SqliteStatistics } from "./SqliteStatistics";
 import { SqlitePlans } from "./statementPlans";
 import { StatementProbe } from "./statementProbe";
@@ -77,7 +76,8 @@ export class SqliteDatabase
   #plans: SqlitePlans | null = null;
   #client!: BunSqliteClient;
   #steadyCounts!: SteadyCounts;
-  readonly #searchLayouts = new SearchLayouts();
+  /** @internal */
+  readonly searchFile = new SqliteSearchFile(() => ({ db: this.#db, line: this.#line, wait: this.#wait() }));
   readonly #stores = new DocumentStores();
   readonly #statistics = new SqliteStatistics();
   #insights = new SqliteInsightProcesses();
@@ -264,7 +264,7 @@ export class SqliteDatabase
   }
 
   searchLayout(ref: string) {
-    return this.#searchLayouts.of(this.#readerOf() ?? this.#db, ref);
+    return this.searchFile.layouts.of(this.#readerOf() ?? this.#db, ref);
   }
 
   async openInsight(): Promise<InsightSession> {
@@ -347,18 +347,6 @@ export class SqliteDatabase
 
   async preparing<T>(run: () => Promise<T>): Promise<T> {
     return await this.#line.preparing(run);
-  }
-
-  async patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
-    return await this.#line.patiently(signal, run);
-  }
-
-  disk() {
-    return SqliteDisk.of(this.#db);
-  }
-
-  async renameTable(from: string, to: string) {
-    await this.#line.outwait(() => renameTable(this.#db, from, to), this.#wait());
   }
 
   //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.
