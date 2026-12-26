@@ -6,6 +6,7 @@ import type { DesktopOs, Platform } from "../../../core/src/boot.ts";
 import { MEMBER_NAME, RESERVED_MEMBERS } from "../../../core/src/protocol.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import { manifestPermissionProblems, type PermissionSet, resolveAcl } from "./acl.ts";
+import { appGroupProblems } from "./app-group.ts";
 import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
@@ -694,6 +695,7 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets));
   problems.push(...incomingConfigProblems(raw.incoming));
+  problems.push(...appGroupProblems(raw));
   for (const domain of raw.deepLinks?.domains ?? []) {
     const host = typeof domain === "string" ? domain : domain?.host;
     if (typeof host !== "string" || !HOST.test(host))

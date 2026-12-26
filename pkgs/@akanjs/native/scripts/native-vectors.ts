@@ -14,6 +14,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { shareActivationRule, shareExtensionSources } from "../packages/cli/src/lib/share-extension.ts";
 import { androidSdkRoot, javaEnv, resolveJdk, resolveKotlin, TOOLCHAIN } from "../packages/cli/src/lib/toolchains.ts";
 import { kotlinVectorData, swiftVectorData } from "../packages/cli/src/lib/vectors.ts";
 
@@ -183,6 +184,23 @@ exit(failed == 0 ? 0 : 1)
   return (
     run(["xcrun", "swiftc", "-swift-version", "6", join(REPO, "plugins/http/ios/HttpUrl.swift"), main, "-o", exe]) &&
     run([exe])
+  );
+}
+
+/** The same shared texts in Swift, and all of the iPhone's share extension but its screen. */
+function swiftIncoming(): boolean {
+  const exe = join(work, "swift-incoming");
+  const sources = shareExtensionSources().filter((file) => !file.endsWith("AkanShareController.swift"));
+  const test = join(REPO, "plugins/incoming/test");
+  return (
+    run(["xcrun", "swiftc", "-swift-version", "6", ...sources, join(test, "ios/main.swift"), "-o", exe]) &&
+    run([
+      exe,
+      join(test, "vectors/shared-text.json"),
+      shareActivationRule({ text: true, links: true, files: ["image/*", "application/pdf"] }),
+      shareActivationRule({ links: true }),
+      shareActivationRule({ files: ["image/*"] }),
+    ])
   );
 }
 
@@ -546,7 +564,8 @@ let ok = true;
 try {
   if (!which || which === "kotlin") ok = (await kotlinSharedText()) && ok;
   if (!which || which === "ts") ok = typescript() && ok;
-  if (!which || which === "swift") ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && ok;
+  if (!which || which === "swift")
+    ok = swift() && swiftHttp() && swiftSqlite() && swiftTraces() && swiftIncoming() && ok;
   if (!which || which === "kotlin")
     ok =
       (await kotlin()) &&

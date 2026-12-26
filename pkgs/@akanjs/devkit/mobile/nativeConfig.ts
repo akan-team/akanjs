@@ -191,6 +191,7 @@ export class NativeConfig {
       ...(native ? { native } : {}),
       ...(target.widgets ? { widgets: target.widgets } : {}),
       ...(target.incoming ? { incoming: { share: target.incoming.share } } : {}),
+      ...(target.appGroup ? { appGroup: target.appGroup } : {}),
       ...(updates ? { updates } : {}),
       ...(push ? { push } : {}),
       ...(target.ios?.privacy ? { privacy: target.ios.privacy } : {}),

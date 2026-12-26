@@ -1,5 +1,5 @@
 {
-  "$comment": "What a shared text becomes: a link that stands alone or at its end is told apart from the words before it. src/sharedText.ts and android/SharedText.kt both answer these.",
+  "$comment": "What a shared text becomes: a link that stands alone or at its end is told apart from the words before it. src/sharedText.ts, android/SharedText.kt and ios/SharedText.swift all answer these.",
   "texts": [
     { "in": "", "text": null, "url": null },
     { "in": "  \n ", "text": null, "url": null },

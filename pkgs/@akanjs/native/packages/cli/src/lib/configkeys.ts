@@ -91,6 +91,7 @@ const KNOWN: Shape = {
     appGroup: true,
     images: true,
   },
+  appGroup: true,
   incoming: { share: { text: true, links: true, files: true, maxFiles: true } },
   icon: { image: true, backgroundColor: true },
   splash: { backgroundColor: { light: true, dark: true }, image: true, autoHide: true, timeout: true },

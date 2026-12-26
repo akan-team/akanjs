@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare const INCOMING_STORAGE_KEY = "akan:incoming";
 
 export interface IncomingApi {
@@ -44,6 +45,7 @@ export interface IncomingList {
     receiving: number;
 }
 
+/** @internal */
 export interface SharedText {
     text?: string;
     url?: string;
@@ -58,6 +60,7 @@ export interface SkippedPart {
 
 export declare const incoming: import("akanjs/client/native.ts").Plugin<IncomingApi, IncomingEvents>;
 
+/** @internal */
 export declare const splitSharedText: (shared: string) => SharedText;
 ```
 
