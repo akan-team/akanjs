@@ -5,6 +5,7 @@ import {
   Divider,
   Docs,
   DocsToc,
+  type ReferenceNote,
   type ReferenceRow,
 } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
@@ -176,7 +177,7 @@ export default page()
       },
     ];
 
-    const verifyNotes: ReferenceRow[] = [
+    const verifyNotes: ReferenceNote[] = [
       {
         name: l.trans({ en: "output", ko: "출력" }),
         desc: l.trans({
