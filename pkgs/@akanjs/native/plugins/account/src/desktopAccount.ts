@@ -43,8 +43,9 @@ export class DesktopAccountOwner {
   set(account: string | null, signedOut: boolean) {
     const owner = this.#owner;
     const hasLeft = owner !== null && (signedOut || (account !== null && account !== owner));
+    //? The owner is written last: what an ended app or a full disk left of theirs is deleted at the next sign-in.
+    if (hasLeft) DesktopAccountOwner.#forget();
     if (account !== null || hasLeft) this.#keep(account);
-    if (hasLeft) for (const keeper of keepers) keeper.forget();
     for (const listener of listeners.values()) listener(account);
   }
 
@@ -54,9 +55,22 @@ export class DesktopAccountOwner {
     );
   }
 
+  /** Every keeper gets its turn, also after one that failed. */
+  static #forget() {
+    const failures = [...keepers].flatMap((keeper) => {
+      try {
+        keeper.forget();
+        return [];
+      } catch (error) {
+        return [error];
+      }
+    });
+    if (failures.length) throw failures[0];
+  }
+
   #keep(owner: string | null) {
     if (owner === this.#owner) return;
-    this.#owner = owner;
     writeFileSync(this.#file, JSON.stringify({ owner }), { mode: 0o600 });
+    this.#owner = owner;
   }
 }

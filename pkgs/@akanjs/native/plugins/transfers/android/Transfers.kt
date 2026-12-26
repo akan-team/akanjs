@@ -127,8 +127,8 @@ object Transfers : AccountKeeper {
         val theirs = ordered()
         for (record in theirs) {
             records.remove(record.id)
+            record.forget() // before its end, which would be written otherwise
             finish(record, record.ended(TransfersTransferResult.CANCELLED))
-            record.forget()
         }
         for (record in theirs) stop(context, record)
     }
