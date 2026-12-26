@@ -18,6 +18,7 @@ import {
 import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import { type AccumulatedField, AggregateQuery } from "./AggregateQuery";
+import { AggregateReader } from "./AggregateReader";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { SqliteDialect } from "./dialect/sqlite";
 import { DocumentHydrator } from "./DocumentHydrator";
@@ -38,7 +39,6 @@ import { RowWires } from "./RowWires";
 import { SqlTableSchema } from "./SqlTableSchema";
 import { type StoredRead, StoredRows } from "./StoredRows";
 import type {
-  AggregateSql,
   DocumentDatabaseOwner,
   DocumentRecord,
   DocumentTextReader,
@@ -46,11 +46,9 @@ import type {
   FindIdOptions,
   FindManyOptions,
   FindOneOptions,
-  IndexedAggregate,
   ProjectedSqliteDocumentRow,
   PrunedIndex,
   SqlDialect,
-  SqlFrag,
   SqliteDocumentRow,
   TransferRow,
   UndeclaredIndex,
@@ -85,6 +83,7 @@ export class SqlDocumentStore {
   readonly #writer: DocumentWriter;
   readonly #queryWriter: QueryWriter;
   readonly #aggregates: AggregateQuery;
+  readonly #aggregateRows: AggregateReader;
   readonly #groups: GroupedQuery;
   readonly #writes: WriteListeners;
   readonly #lists: ListReader;
@@ -181,6 +180,7 @@ export class SqlDocumentStore {
       sides: memberRoutes,
     });
     this.#aggregates = new AggregateQuery(this.table, dialect, this.compiler, this.#scope, schema.indexes);
+    this.#aggregateRows = new AggregateReader(owner, this.#statements);
     this.#groups = new GroupedQuery({
       table: this.table,
       dialect,
@@ -412,14 +412,18 @@ export class SqlDocumentStore {
 
   async count(query?: DocumentQuery, options: DocumentScopeOptions = {}) {
     const found = await this.#members.matches(query, { ...options, isCount: true });
-    const row = await this.#aggregate<{ count: number }>(this.#aggregates.count(query, { ...options, found }));
+    const row = await this.#aggregateRows.first<{ count: number }>(
+      this.#aggregates.count(query, { ...options, found }),
+    );
     return row?.count ?? 0;
   }
 
   /** The stored numbers at `path` added up over the live rows the query matches; 0 when none. */
   async sum(path: string, query?: DocumentQuery) {
     const found = await this.#members.matches(query);
-    const row = await this.#aggregate<{ total: number | string | null }>(this.#aggregates.sum(path, query, { found }));
+    const row = await this.#aggregateRows.first<{ total: number | string | null }>(
+      this.#aggregates.sum(path, query, { found }),
+    );
     return Number(row?.total ?? 0);
   }
 
@@ -440,7 +444,7 @@ export class SqlDocumentStore {
       else accumulated.push({ key });
     }
     if (!accumulated.length) return result;
-    const row = await this.#aggregate<Record<string, number | string | null>>(
+    const row = await this.#aggregateRows.first<Record<string, number | string | null>>(
       this.#aggregates.insight(accumulated, query, {
         found: await this.#members.matches(query, { isCount: AggregateQuery.onlyCounts(accumulated) }),
       }),
@@ -483,28 +487,5 @@ export class SqlDocumentStore {
     if (!stored) return this.deserialize(this.serialize(doc));
     const copy = this.#rows.withStoredRow(this.#rows.hydrateStored(stored, String(doc.id)), stored);
     return this.#rows.readAs(copy, { removedAt: (doc as Record<symbol, unknown>)[StoredRows.readRemoved] });
-  }
-
-  async #aggregate<Row>({ sql, params, isSteady, indexed }: AggregateSql) {
-    const read = async () => await this.#statements.of(sql).get<Row>(...params);
-    if (indexed && (await this.#isServed(indexed)))
-      return await this.#steadily(indexed, async () => {
-        const row = await this.#statements.of(indexed.sql).get<Row & { exact: number }>(...indexed.params);
-        return row?.exact ? row : await read();
-      });
-    return isSteady ? await this.#steadily({ sql, params }, read) : await read();
-  }
-
-  async #steadily<Row>({ sql, params }: SqlFrag, read: () => Promise<Row>) {
-    return this.owner.readSteady ? await this.owner.readSteady(sql, params, read) : await read();
-  }
-
-  /** Whether an index holds all that is read, and leads to the rows where the statement it stands for has one that does. */
-  async #isServed({ reads }: IndexedAggregate) {
-    for (const { sql, plain } of reads) {
-      if (!(await this.owner.readsIndexOnly?.(sql))) return false;
-      if (!(await this.owner.narrowsByIndex?.(sql)) && (await this.owner.narrowsByIndex?.(plain))) return false;
-    }
-    return true;
   }
 }
