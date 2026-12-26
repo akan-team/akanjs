@@ -17,7 +17,7 @@ interface DevicePushOptions extends PushRegisterOptions {
  * gesture behind it and iOS throws, so asking here would only ever fail.
  */
 export const useDevicePush = (options: DevicePushOptions) => {
-  const pushNotification = usePushNotification({ buttons: options.buttons });
+  const pushNotification = usePushNotification({ buttons: options.buttons, answers: options.answers });
   const optionsRef = useRef(options);
   optionsRef.current = options;
   useEffect(() => {

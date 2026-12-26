@@ -181,6 +181,53 @@ describe("a push with buttons, at stand-ins for Apple and Google", () => {
     expect(aps).toEqual(sent.get("old-iphone")?.aps ?? {});
   });
 
+  test("each device that answers itself gets its own ticket, and one that only draws the buttons gets none", async () => {
+    const ticketOf = (name: string) => `${name}.${"t".repeat(300)}`;
+    const answering = [
+      { token: "android-1", provider: "fcm", platform: "android" },
+      { token: "android-2", provider: "fcm", platform: "android" },
+      { token: "browser", provider: "fcm", platform: "web" },
+      { token: "iphone", provider: "apns", platform: "ios" },
+    ] as const;
+    const drawing: PushTarget[] = [
+      { token: "android-draws", provider: "fcm", platform: "android", draws },
+      { token: "iphone-draws", provider: "apns", platform: "ios", draws },
+    ];
+    const targets = answering.map((each) => ({ ...each, draws: ["answers", ...draws], ticket: ticketOf(each.token) }));
+    await server.sendEach([...targets, ...drawing, ...old], { ...push, buttons: "chat" });
+    const wordOf = (token: string) => {
+      const { data, aps } = sent.get(token) ?? {};
+      return { ticket: data?.["akan.ticket"] ?? (sent.get(token) as never)?.["akan.ticket"], category: aps?.category };
+    };
+    for (const { token, provider } of answering)
+      expect(wordOf(token)).toEqual({
+        ticket: ticketOf(token),
+        category: provider === "apns" ? "akan.answer.chat" : undefined,
+      });
+    expect(wordOf("android-draws")).toEqual({ ticket: undefined, category: undefined });
+    expect(wordOf("iphone-draws")).toEqual({ ticket: undefined, category: "akan.push.chat" });
+    for (const { token } of old) expect(JSON.stringify(sent.get(token))).not.toMatch(/akan\.(ticket|push|answer)/);
+  });
+
+  test("a long text makes room for the ticket at both services", async () => {
+    const body = '"가\n'.repeat(700);
+    const ticket = "t".repeat(1_200);
+    const answers = { draws: ["answers", ...draws], ticket };
+    const targets: PushTarget[] = [
+      { token: "android", provider: "fcm", platform: "android", ...answers },
+      { token: "browser", provider: "fcm", platform: "web", ...answers },
+      { token: "iphone", provider: "apns", platform: "ios", ...answers },
+    ];
+    const data = { note: "n".repeat(900) };
+    await server.sendEach(targets, { ...push, title: "제목".repeat(60), body, buttons: "chat", data });
+    for (const { token } of targets) {
+      const { android: _, webpush: __, ...told } = sent.get(token) ?? {};
+      expect(JSON.stringify(told)).toContain(ticket);
+      expect(Buffer.byteLength(JSON.stringify(told))).toBeLessThanOrEqual(4_096);
+      expect(JSON.stringify(told)).toContain("…");
+    }
+  });
+
   test("a long text is cut until Google takes it, and stays readable for the app", () => {
     for (const isBrowser of [true, false]) {
       const body = '"가\n'.repeat(700);
