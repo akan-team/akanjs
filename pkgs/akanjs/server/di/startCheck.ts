@@ -76,7 +76,7 @@ export class StartCheck {
         const declared = [database, modelSchemaOf(constant, database), this.#props.modes] as const;
         const message = await declaredIndexRefusal(...declared);
         if (message) return { message, source: { refName, layer: "document" } };
-        const warning = declaredIndexWarning(...declared);
+        const warning = await declaredIndexWarning(...declared);
         return warning ? { message: warning, source: { refName, layer: "constant" }, isWarning: true } : null;
       }),
     );
