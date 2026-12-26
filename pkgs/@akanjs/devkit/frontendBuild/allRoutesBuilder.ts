@@ -39,6 +39,9 @@ export interface BuildAllRoutesResult {
   runtimeReport?: RouteRuntimeBuildReport;
 }
 
+//? The browser runtime fetches this one on every page once the page is idle (`PageArrival.watch`).
+const runtimeOpening = /[\\/]akanjs[\\/]client[\\/]pageGuide\.[cm]?[jt]s$/;
+
 export class AllRoutesBuilder {
   #app: App;
   #target: BuildTarget;
@@ -281,7 +284,14 @@ export class AllRoutesBuilder {
         urls,
       ]),
     );
-    return preloads.openedByRoute(this.#openedModulesByRoute, (module) => late.get(CsrDevPaths.realpath(module)) ?? []);
+    const byRuntime = [...runtimeLateChunkUrls.keys()].filter((module) => runtimeOpening.test(module));
+    const opened = new Map(
+      [...this.#ssrEntriesByRoute.keys()].map((routeId) => [
+        routeId,
+        new Set([...(this.#openedModulesByRoute.get(routeId) ?? []), ...byRuntime]),
+      ]),
+    );
+    return preloads.openedByRoute(opened, (module) => late.get(CsrDevPaths.realpath(module)) ?? []);
   }
 
   async writeModulePreloads(runtimeChunks: RuntimeChunks): Promise<RouteModulePreloads> {
