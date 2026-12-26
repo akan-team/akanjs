@@ -83,6 +83,15 @@ describe("the check", () => {
     expect(of("msg_send![view, _glass]")).toEqual(["a.rs: _glass is private: ask respondsToSelector for it first"]);
     expect(of("if view.respondsToSelector(sel!(_glass)) { msg_send![view, _glass] }")).toEqual([]);
   });
+
+  test("a selector the shell adds to a class is not sent, and a send of it elsewhere still is", () => {
+    const of = (text: string) => privateProblems([{ name: "a.rs", text }]);
+    expect(of('add(class, sel!(_webView:printFrame:), imp, c"v@:@@");')).toEqual([]);
+    expect(of("class_addMethod(class as *const AnyClass as *mut AnyClass, sel!(_glass), imp, types)")).toEqual([]);
+    expect(of('add(class, sel!(_glass), imp, c"v@:"); msg_send![view, _glass]')).toEqual([
+      "a.rs: _glass is private: ask respondsToSelector for it first",
+    ]);
+  });
 });
 
 test("reads clang's tree: a member is as new as its class, and a name as old as its first declaration", async () => {

@@ -9,6 +9,8 @@
 //
 // - A selector (msg_send!, sel!, an objc2 method) is allowed where the file asks respondsToSelector for it, and so is a
 //   private one (`_name`), which no header dates.
+// - A selector the shell adds to a class (`class_addMethod`, js_panels.rs `add`) is one the system sends, never the
+//   shell, so it needs no asking.
 // - A class is allowed as AnyClass::get(c"Name"), which answers None where there is none.
 // - A C function or constant is never allowed: a missing one keeps the whole shell from loading.
 // Not seen: an enum's value, a KVC key, a name built from text, and what a call newly does under an old name.
@@ -105,7 +107,8 @@ const withoutStrings = (code: string) => code.replace(/c?"(?:[^"\\]|\\.)*"/g, '"
 
 /** The selectors a file names and never asks `respondsToSelector` for; `methods` are the objc2 names to look for. */
 function unasked(code: string, methods = new Map<string, string>()): string[] {
-  const chosen = [...code.matchAll(/\bsel!\(([^)]*)\)/g)].map(([, selector = ""]) => selector);
+  const sending = code.replace(/\b(?:class_addMethod|add)\(\s*[^,()]+,\s*sel!\([^)]*\)/g, "");
+  const chosen = [...sending.matchAll(/\bsel!\(([^)]*)\)/g)].map(([, selector = ""]) => selector);
   const bound = new Map(
     [...code.matchAll(/let (\w+) = (?:objc2::)?sel!\(([^)]*)\)/g)].map(([, name = "", selector]) => [name, selector]),
   );
