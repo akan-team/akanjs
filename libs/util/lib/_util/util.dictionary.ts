@@ -13,6 +13,9 @@ export const dictionary = serviceDictionary(["en", "ko"])
     latitude: ["Latitude", "위도"],
     set: ["Set", "설정"],
     print: ["Print", "인쇄"],
+    openInNewTab: ["Open in new tab", "새 탭에서 열기"],
+    openInNewWindow: ["Open in new window", "새 창에서 열기"],
+    copyLink: ["Copy link", "링크 복사"],
     linkCopied: ["Link copied. Share it wherever you want!", "링크 복사 완료! 원하는 곳에 공유해보세요!"],
     uploadImageClick: ["Choose image", "이미지 선택"],
     uploadImageDrop: ["or drop one here", "끌어다 놓아도 됩니다"],
@@ -120,7 +123,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "{seconds}초 동안 응답이 없어 전송을 중단했습니다: {localPath}",
     ],
     storageUnanswered: [
-      "File storage did not answer within {seconds} seconds",
+      "File storage did not answer within {seconds, plural, one {# second} other {# seconds}}",
       "파일 저장소가 {seconds}초 안에 응답하지 않았습니다.",
     ],
     storageRequestFailed: ["File storage refused the request: {reason}", "파일 저장소가 요청을 거절했습니다: {reason}"],

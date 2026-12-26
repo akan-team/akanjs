@@ -75,7 +75,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
   }, [list, ready, failure, refName]);
 
   const modelLabel = dictLabel(l._, `${refName}.modelName`, refName);
-  const selectLabel = l.trans({ en: `Select ${modelLabel}`, ko: `${modelLabel} 선택` });
+  const selectLabel = l("base.selectModel", { model: modelLabel });
   const selected = picked?.id === value ? picked.label : undefined;
   const unlabeled = !!rows.length && rows.every((row) => !row.label);
 
@@ -123,10 +123,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
           <QueryMakerArgs className="mb-0" slice={slice} state={state} />
           {unlabeled ? (
             <div className="rounded-box border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground/70">
-              {l.trans({
-                en: `These rows show their id because "${refName}" has no label. Add a label() method to Light${capitalize(refName)}, or mark one field with { text: "title" }.`,
-                ko: `"${refName}"에 라벨이 없어 id를 표시합니다. Light${capitalize(refName)}에 label() 메서드를 추가하거나 필드 하나에 { text: "title" }을 지정하세요.`,
-              })}
+              {l("base.rowsWithoutLabel", { model: refName, light: `Light${capitalize(refName)}` })}
             </div>
           ) : null}
           {failure ? (
@@ -152,7 +149,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
               }}
               type="button"
             >
-              {l.trans({ en: "Prev", ko: "이전" })}
+              {l("base.prev")}
             </button>
             <span className="text-xs text-foreground/60">{page}</span>
             <button
@@ -163,7 +160,7 @@ export default function RefPicker({ className, refName, value, onChange }: RefPi
               }}
               type="button"
             >
-              {l.trans({ en: "Next", ko: "다음" })}
+              {l("base.next")}
             </button>
           </div>
         </div>

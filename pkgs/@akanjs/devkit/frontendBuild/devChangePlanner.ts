@@ -1,4 +1,5 @@
 import path from "node:path";
+import { localeOfFile } from "akanjs/common";
 import type { ChangeKind, DevChangeAction, DevChangePlan, DevChangeRole } from "akanjs/server/buildContract";
 import { MODULE_EXTS } from "../transforms/moduleResolution";
 
@@ -182,6 +183,7 @@ export class DevChangePlanner {
   }
 
   #isRuntimeMetadataFile(file: string): boolean {
+    if (localeOfFile(file)) return true;
     if (!DevChangePlanner.isSourceFile(file)) return false;
     const base = path.basename(file);
     const parts = path.relative(this.#workspaceRoot, file).split(path.sep).filter(Boolean);

@@ -29,7 +29,7 @@ describe.skipIf(!enabled)("a form in a browser, with the keyboard alone", () => 
     const toppings = expect.stringMatching(/^(textbox|combobox) Toppings$/);
     expect(run.unchipped).toMatchObject({ toppings: [], at: toppings });
     expect(run.searched).toMatchObject({ toppings: ["mango"], at: toppings });
-    expect([run.day, run.from, run.to]).toEqual(["Date Day", "Date Period From", "Date Period To"]);
+    expect([run.day, run.from, run.to]).toEqual(["Date Day", "Date Period base.dateFrom", "Date Period base.dateTo"]);
     // An arrow steps the part the browser's language writes first: the month in English, the year in Korean.
     expect(["2026-02-02", "2027-01-02"]).toContain(run.dated.day);
     expect(["2026-02-02,2026-02-03", "2027-01-02,2027-01-03"]).toContain(run.dated.period.join());

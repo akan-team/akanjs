@@ -615,6 +615,15 @@ export const errorCodes: ErrorCodeData = {
       file: "constant/constantDeclarationError.ts",
     },
     {
+      codes: ["invalidDate", "unknownTimeZone"],
+      byStatus: false,
+      statusCode: 500,
+      error: "TimeZoneError",
+      forwarded: false,
+      wire: true,
+      file: "base/timeZoneError.ts",
+    },
+    {
       codes: [
         "invalidDocument",
         "invalidQuery",
@@ -1195,7 +1204,7 @@ export const errorCodes: ErrorCodeData = {
     },
     {
       key: "base.error.tooManyRequests",
-      en: "Too many requests. Please try again in {seconds} seconds.",
+      en: "Too many requests. Please try again in {seconds, plural, one {# second} other {# seconds}}.",
       ko: "요청이 너무 많습니다. {seconds}초 후 다시 시도해주세요.",
     },
     {
@@ -1238,7 +1247,7 @@ export const errorCodes: ErrorCodeData = {
     { key: "base.error.requiredArgument", en: "{name} is required.", ko: "{name}은(는) 필수 값입니다." },
     {
       key: "base.error.tooManyItems",
-      en: "{name} takes at most {max} items.",
+      en: "{name} takes at most {max, plural, one {# item} other {# items}}.",
       ko: "{name}에는 최대 {max}개까지 보낼 수 있습니다.",
     },
     { key: "base.error.invalidField", en: "{field} has an invalid value.", ko: "{field} 값이 올바르지 않습니다." },

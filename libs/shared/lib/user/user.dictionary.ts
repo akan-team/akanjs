@@ -686,7 +686,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "This address is already in use in another spelling. Sign in with that account.",
       "이 주소는 다른 표기로 이미 가입되어 있어요. 그 계정으로 로그인해 주세요.",
     ],
-    resignupNotAvailable: ["Retry after {days} days", "{days}일 후에 다시 시도해주세요"],
+    resignupNotAvailable: ["Retry after {days, plural, one {# day} other {# days}}", "{days}일 후에 다시 시도해주세요"],
     noAccountIdInUser: ["No accountId in this user", "이 유저에 아이디가 없습니다"],
     invalidAccountId: ["Invalid accountId", "유효하지 않은 아이디입니다"],
     signupAccountIdNotEmail: ["Sign up with an email address", "이메일 주소로 가입해야 합니다."],

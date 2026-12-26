@@ -60,6 +60,7 @@ describe("dev entry module graphs", () => {
       update: [],
       db: ["@inquirer/prompts"],
       env: ["typescript"],
+      locale: [],
       library: [],
       localRegistry: ["@inquirer/prompts", "typescript"],
       package: [],
