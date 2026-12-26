@@ -5,9 +5,10 @@
 
 A built server that cannot start for what was set or declared says why in one line and exits with 1. It printed several
 lines of its minified bundle around the message, with a stack that led into Akan.js. This holds for a secret env value
-that is not set, a database mode or an environment the build does not carry, drivers that are not installed, a folder it
-may not write, and a declaration a start refuses, such as an endpoint with no `.exec()`. The line for a missing value now
-names the app and the environment.
+that is not set, a missing `REDIS_URI`, a database mode or an environment the build does not carry, drivers that are not
+installed, a folder it may not write, files kept on a disk the other servers cannot read, a wrong `AKAN_SEARCH_ENABLED`
+or `AKAN_SEARCH_TOKENIZER`, and a declaration a start refuses, such as an endpoint with no `.exec()` or no guards, or one
+path declared twice. The line for a missing secret value now names the app and the environment.
 
 Behind a gateway the same line ends the gateway. It started the replica again and again, up to every 30 seconds, for an
 env that could not change. A replica that refuses while another one serves is still started again.
