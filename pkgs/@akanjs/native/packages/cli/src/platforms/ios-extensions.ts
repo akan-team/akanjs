@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { appGroupOf } from "../lib/app-group.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { sha } from "../lib/fingerprint.ts";
-import { extensionBundleId, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
+import { extensionBundleId, extensionFlags, extensionInfoPlist, type IosExtension } from "../lib/ios-extension.ts";
 import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../lib/iossigning.ts";
 import { CliError, dim, log } from "../lib/log.ts";
 import { type NativePlugin, withXcodeNames } from "../lib/native-plugins.ts";
@@ -84,26 +84,8 @@ export async function embedExtension(build: ExtensionBuild, extension: IosExtens
   const sources = [...extension.sources, ...generated];
   const constValues = join(obj, `${extension.module}.swiftconstvalues`);
   const flags = [
-    "-target",
-    build.target,
-    "-sdk",
-    build.sdk,
-    "-swift-version",
-    "6",
-    "-parse-as-library",
-    "-application-extension",
-    "-module-name",
-    extension.module,
-    "-g",
-    ctx.dev ? "-Onone" : "-Osize",
-    "-whole-module-optimization",
+    ...extensionFlags(extension, { target: build.target, sdk: build.sdk, dev: ctx.dev }),
     ...(extension.appIntents ? constValueFlags(gen, constValues) : []),
-    ...(extension.frameworks ?? []).flatMap((name) => ["-framework", name]),
-    //? Xcode's LD_ENTRY_POINT for app extensions: from Swift's own main the process exits as soon as it starts.
-    "-Xlinker",
-    "-e",
-    "-Xlinker",
-    "_NSExtensionMain",
     ...(device
       ? []
       : ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__entitlements", "-Xlinker", entitlements]),

@@ -331,12 +331,12 @@ export interface AkanNativeSettings {
    */
   widgets?: AkanNativeConfig["widgets"];
   /**
-   * Puts the app into the system's share sheet for what `share` names (Android and iOS), and among the apps that open
-   * the files `documents` names (every platform). An item is kept on the device until the page is done with it:
+   * Puts the app into the system's share sheet for what `share` names (Android, iOS and macOS), and among the apps that
+   * open the files `documents` names (every platform). An item is kept on the device until the page is done with it:
    * `useIncoming()` (`akanjs/webkit`) lists them, and `page`, a route of this app, opens when one arrives. A web app
    * installed from the browser declares `shareTarget()` and `fileHandlers` in its web manifest. With `share` an iOS
    * device build signs the extension ("<appId>.share") with its own profile; both App IDs need the App Group
-   * (`appGroup`).
+   * (`appGroup`). A macOS build has the extension only when it is signed with an Apple certificate.
    */
   incoming?: { page: string } & NonNullable<AkanNativeConfig["incoming"]>;
   /**

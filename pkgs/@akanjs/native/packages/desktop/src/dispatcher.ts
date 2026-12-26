@@ -68,6 +68,8 @@ export interface HostServices {
   appDataDir: string;
   /** paths.ts appLocalDataDir; appDataDir when not given. */
   appLocalDataDir?: string;
+  /** paths.ts appGroupDir, or null. */
+  appGroupDir?: string | null;
   /** desktop.bin in the app's resources, or null. */
   binDir?: string | null;
   /** ctx.userPath, resolveCommand and spawn; made for `binDir` when not given. */
@@ -218,6 +220,7 @@ function pluginContexts(
         get appLocalDataDir() {
           return dirs.appLocalDataDir;
         },
+        appGroupDir: services.appGroupDir ?? null,
         binDir: services.binDir ?? null,
         userPath: commands.userPath,
         resolveCommand: commands.resolveCommand,

@@ -6,7 +6,7 @@
 // A .pkg takes a certificate of its own, a Developer ID Installer (platforms/macos-pkg.ts).
 // Only Apple's command line tools: security, codesign, notarytool, stapler, hdiutil, ditto, spctl.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, X509Certificate } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -105,6 +105,23 @@ export function identityKind(name: string): { kind: MacosSignature; teamId?: str
   }
   if (name.startsWith("Apple Development:") || name.startsWith("Mac Developer:")) return { kind: "development" };
   return { kind: "identity" };
+}
+
+/** The team of the certificate among `pems` whose SHA-1 is `hash`: Apple writes it as the certificate's unit. */
+export function certificateTeam(pems: string, hash: string): string | null {
+  const certificates = pems.match(/-----BEGIN CERTIFICATE-----[^-]+-----END CERTIFICATE-----/g) ?? [];
+  const own = certificates
+    .map((pem) => new X509Certificate(pem))
+    .find((c) => c.fingerprint.replaceAll(":", "") === hash);
+  return /^OU=([A-Z0-9]{10})$/m.exec(own?.subject ?? "")?.[1] ?? null;
+}
+
+/** The team `identity` signs for, or null for a signature that names none. */
+export async function teamOf({ kind, teamId, name, sign, keychain }: ResolvedMacosIdentity): Promise<string | null> {
+  if (kind !== "development" && kind !== "distribution") return null;
+  if (teamId) return teamId;
+  const find = ["/usr/bin/security", "find-certificate", "-a", "-c", name, "-p", ...(keychain ? [keychain] : [])];
+  return certificateTeam((await exec(find, { echo: false })).stdout, sign);
 }
 
 /**

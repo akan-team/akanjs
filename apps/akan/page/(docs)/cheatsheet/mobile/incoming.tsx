@@ -27,6 +27,7 @@ export default page()
     const platformColumns = [
       { key: "ios", label: "iPhone" },
       { key: "android", label: "Android" },
+      { key: "macos", label: "Mac" },
       { key: "web", label: l.trans({ en: "Installed web app", ko: "설치한 웹 앱" }) },
     ];
     const shareGroups = [
@@ -36,7 +37,7 @@ export default page()
           {
             name: "text",
             desc: l.trans({ en: "Plain text.", ko: "일반 텍스트입니다." }),
-            marks: { ios: true, android: true, web: true },
+            marks: { ios: true, android: true, macos: true, web: true },
           },
           {
             name: "links",
@@ -44,7 +45,7 @@ export default page()
               en: "A web address, told apart from the words before it.",
               ko: "웹 주소이며, 앞에 붙은 글과 나눠 줍니다.",
             }),
-            marks: { ios: true, android: true, web: true },
+            marks: { ios: true, android: true, macos: true, web: true },
           },
           {
             name: "files",
@@ -52,7 +53,7 @@ export default page()
               en: "MIME types, up to `maxFiles` (10) at once.",
               ko: "MIME 타입입니다. 한 번에 `maxFiles`(10)개까지 받습니다.",
             }),
-            marks: { ios: true, android: true, web: true },
+            marks: { ios: true, android: true, macos: true, web: true },
           },
         ],
       },
@@ -197,16 +198,16 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Android opens the app, an iPhone only saves.</strong> iOS lets no app open from the share
-                      sheet. It shows that the item is saved, and the page shows it the next time the app opens. With
-                      notifications allowed, one brings the person there.
+                      <strong>Android opens the app, an iPhone and a Mac only save.</strong> Their share sheet shows
+                      that the item is saved, and the page shows it the next time the app opens, at once in a Mac app
+                      that runs. On an iPhone with notifications allowed, one brings the person there.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>Android는 앱을 열고, iPhone은 저장만 합니다.</strong> iOS는 공유 목록에서 앱을 열지 못하게
-                      합니다. 저장했다고 알려 준 뒤, 다음에 앱을 열 때 페이지가 보여 줍니다. 알림을 허용했다면 알림을
-                      눌러 바로 갈 수 있습니다.
+                      <strong>Android는 앱을 열고, iPhone과 Mac은 저장만 합니다.</strong> 공유 목록이 저장했다고 알려 준
+                      뒤, 다음에 앱을 열 때 페이지가 보여 줍니다. 실행 중인 Mac 앱은 바로 보여 줍니다. iPhone에서 알림을
+                      허용했다면 알림을 눌러 바로 갈 수 있습니다.
                     </span>
                   ),
                 })}
@@ -233,14 +234,32 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
-                      Android phone.
+                      <strong>A Mac build needs an Apple certificate.</strong> Sign it with <code>--sign</code>; it
+                      needs no App Group on the developer site and no profile. Another build stays out of the share
+                      sheet and says so.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만
-                      확인했습니다.
+                      <strong>Mac 빌드에는 Apple 인증서가 필요합니다.</strong> <code>--sign</code>으로 서명합니다.
+                      개발자 사이트의 App Group이나 프로파일은 필요 없습니다. 인증서 없는 빌드는 공유 목록에 나타나지
+                      않으며, 빌드가 그렇게 알려 줍니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Tried on an iPhone 13 mini with iOS 27</strong> and on an Android emulator, not on a real
+                      Android phone. On a Mac its parts were tested, not yet the share sheet itself.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>iOS 27의 iPhone 13 mini에서 시험했습니다.</strong> Android는 에뮬레이터에서만 확인했고,
+                      Mac은 부분별로만 시험했으며 공유 목록에서는 아직 해 보지 않았습니다.
                     </span>
                   ),
                 })}
@@ -412,15 +431,15 @@ if (incoming.isSupported("setTargets"))
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A desktop app gets the file itself.</strong> Phones and browsers get a copy.{" "}
+                      <strong>A desktop app gets the file itself.</strong> Phones, browsers and a share get a copy.{" "}
                       <code>done</code> removes the copy and never the person's file; a file moved since is in{" "}
                       <code>skipped</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>데스크톱 앱은 원본 파일을 받습니다.</strong> 폰과 브라우저는 복사본을 받습니다.{" "}
-                      <code>done</code>은 복사본만 지우고 원본은 지우지 않습니다. 그 사이 옮긴 파일은{" "}
+                      <strong>데스크톱 앱은 원본 파일을 받습니다.</strong> 폰과 브라우저, 공유로 받은 파일은
+                      복사본입니다. <code>done</code>은 복사본만 지우고 원본은 지우지 않습니다. 그 사이 옮긴 파일은{" "}
                       <code>skipped</code>에 들어갑니다.
                     </span>
                   ),
