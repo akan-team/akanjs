@@ -148,6 +148,7 @@ interface HostBoot {
   dev?: boolean;
   acl?: unknown;
   plugins?: Record<string, unknown>;
+  windowed?: Record<string, string[]>;
 }
 
 interface HostCounters {
@@ -640,7 +641,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       onNativeEvent,
       lifecycle,
     },
-    { acl, declarations: boot.plugins },
+    { acl, declarations: boot.plugins, windowed: boot.windowed },
   );
 
   const alerts = serverAlerts(shell, boot.app.name);

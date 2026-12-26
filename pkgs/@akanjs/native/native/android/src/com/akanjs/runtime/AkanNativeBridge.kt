@@ -41,6 +41,9 @@ class AkanNativeBridge(private val webView: WebView) {
     /** boot.json `plugins`: what each plugin declares natively on Android (the L2 declaration gate). */
     var declarations: Map<*, *> = emptyMap<String, Any?>()
 
+    /** The background page's: methods of its plugins that show something (boot.json `windowed`), refused whatever the plugin does. */
+    var windowed: Map<String, Set<String>> = emptyMap()
+
     /**
      * "plugin\u0000event" of events whose payload is a snapshot (plugins[].coalesce): only the latest of
      * a burst is sent (architecture review stage 4). Read once the declarations are set.
@@ -238,6 +241,7 @@ class AkanNativeBridge(private val webView: WebView) {
             if (before > 0 && after == 0) safely(pluginId) { plugin.stopListening(event) }
             return call.resolve()
         }
+        if (method in windowed[pluginId].orEmpty()) return call.reject(AkanNativeErrorCode.UNSUPPORTED, "$pluginId.$method needs a window on the screen")
         if (method in plugin.unsupported) return call.reject(AkanNativeErrorCode.UNSUPPORTED, "$pluginId.$method() is not supported by this app or this device")
         try {
             plugin.handle(call)

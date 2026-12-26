@@ -54,6 +54,15 @@ export function windowlessPlugins(plugins: ResolvedPlugin[]): string[] {
   return plugins.filter(({ manifest }) => manifest.windowless).map(({ manifest }) => manifest.id);
 }
 
+/** Of those plugins, the methods that need a window after all (`windowless.except`). */
+export function windowedMethods(plugins: ResolvedPlugin[]): Record<string, string[]> {
+  return Object.fromEntries(
+    plugins.flatMap(({ manifest: { id, windowless } }) =>
+      typeof windowless === "object" ? [[id, windowless.except]] : [],
+    ),
+  );
+}
+
 /** What the page is told: the declarations without the methods a phone only refuses (`unsupported` in its entry). */
 export function pageDecls(
   decls: Record<string, PluginDecl>,

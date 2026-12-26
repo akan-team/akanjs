@@ -17,6 +17,7 @@ import {
   UNLISTEN,
   validateRequest,
 } from "../../core/src/protocol.ts";
+import { isBackgroundPage } from "./background.ts";
 import { createCommands, type DesktopCommands } from "./commands.ts";
 import {
   bridgeOp,
@@ -142,6 +143,8 @@ export interface DispatcherOptions {
    * platform is NOT_FOUND before the ACL and the plugin, whatever its module implements. Absent: no gate (tests).
    */
   declarations?: Record<string, unknown>;
+  /** boot.json `windowed`: methods the background page is refused, since they show something. */
+  windowed?: Record<string, readonly string[]>;
 }
 
 /** ctx.appDataDir and ctx.appLocalDataDir, each made at its first read. */
@@ -376,6 +379,8 @@ async function runCall(
   }
   try {
     if (req.method === LISTEN || req.method === UNLISTEN) return route.subscribe(plugin, req, window);
+    if (options.windowed?.[plugin.id]?.includes(req.method) && (await isBackgroundPage(window)))
+      return errorResponse(req.id, "UNSUPPORTED", `${req.plugin}.${req.method} needs a window on the screen`);
     const method = own(plugin.methods as Record<string, (args: unknown, ctx: DesktopContext) => unknown>, req.method);
     if (!method) return errorResponse(req.id, "NOT_FOUND", `method ${req.plugin}.${req.method} is not registered`);
     return okResponse(req.id, await method(req.args, route.callContext(plugin, window, scope, signal)));

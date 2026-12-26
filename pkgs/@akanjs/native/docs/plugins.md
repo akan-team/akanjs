@@ -303,6 +303,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - macOS: 셸 op `locked.*`(`native/desktop/src/locked.rs`)이 데이터 보호 키체인에 `WhenPasscodeSetThisDeviceOnly`와 `kSecAccessControlUserPresence`로 둔다. Touch ID나 암호로 열린다.
     - 이 키체인은 프로파일이 보증하는 앱 id가 있어야 열린다. 셸은 매번 자기 서명에서 `com.apple.application-identifier`를 먼저 찾고, 없으면 키체인을 부르지 않고 -34018을 준다. 프로파일 없는 빌드는 boot.json에서 두 메서드를 빼므로 `isSupported`가 false다.
     - 항목의 그룹은 앱 id로 적는다. 적지 않으면 `keychain-access-groups`의 첫 그룹, 곧 팀의 다른 앱과 나누는 그룹에 들어간다.
+    - 창 없는 페이지(`background.ts`)에서 `getLocked`는 `UNSUPPORTED`다(manifest의 `windowless.except`). 본인을 확인할 사람이 화면 앞에 없다. `setLocked`·`remove`·`clear`는 아무것도 묻지 않으므로 된다.
     - `remove`·`clear`는 잠근 값도 지우고, `keys`는 세지 않는다. 일반 값은 저절로 잠기지 않는다.
     - macOS는 실제 인증서와 프로파일로 아직 확인하지 않았다. 메모리 키체인으로만 시험했다.
     - 휴대폰: `biometric`을 `plugins`에 적은 앱만 된다. 그 플러그인이 `NSFaceIDUsageDescription`과 `USE_BIOMETRIC`을 가져온다. 없으면 플러그인의 `unsupported`가 두 메서드를 내놓아 `isSupported`가 false이고, iOS 앱에는 LocalAuthentication도 들어가지 않는다(swiftc 조건 `AKAN_NATIVE_BIOMETRIC`).

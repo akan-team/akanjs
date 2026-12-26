@@ -4,7 +4,7 @@
   "methods": ["get", "set", "remove", "keys", "clear", "setLocked", "getLocked"],
   "optional": ["setLocked", "getLocked"],
   "events": [],
-  "windowless": true,
+  "windowless": { "except": ["getLocked"] },
   "codegen": true,
   "web": null,
   "desktop": {

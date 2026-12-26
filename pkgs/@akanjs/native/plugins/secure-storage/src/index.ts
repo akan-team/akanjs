@@ -46,7 +46,8 @@ export interface SecureStorageApi {
    * `reason` is why the app asks. A phone shows it as it is; macOS makes it the end of a sentence: "<app> is trying to
    * <reason>."
    *
-   * Rejects with CANCELLED when the person cancels or another prompt of these is open, and PERMISSION_DENIED when the
+   * UNSUPPORTED in the background page (`background.ts`), where nobody is there to answer the prompt. Rejects with
+   * CANCELLED when the person cancels or another prompt of these is open, and PERMISSION_DENIED when the
    * system cannot confirm them.
    */
   getLocked(args: { key: string; reason: string }): Promise<{ value: string | null }>;

@@ -25,7 +25,9 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         webView.navigationDelegate = self
         bridge.webView = webView
         bridge.dev = config.dev
-        let windowless = Set(AkanNativeResources.json("boot.json")["windowless"] as? [String] ?? [])
+        let boot = AkanNativeResources.json("boot.json")
+        let windowless = Set(boot["windowless"] as? [String] ?? [])
+        bridge.windowed = boot["windowed"] as? [String: [String]] ?? [:]
         bridge.register(AkanNativeGeneratedPlugins.all.filter { windowless.contains($0.id) })
         webView.load(URLRequest(url: AkanNativeViewController.origin.appendingPathComponent(String(Self.path.dropFirst()))))
     }

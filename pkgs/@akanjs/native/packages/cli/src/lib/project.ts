@@ -516,9 +516,10 @@ export interface PluginManifest {
   coalesce?: string[];
   /**
    * The native code shows nothing and touches no view controller or activity, so the app's background page may call it
-   * while no window is on the screen. Android: it reads `context.app`, never `context.activity`.
+   * while no window is on the screen. Android: it reads `context.app`, never `context.activity`. `except`: the methods
+   * that do show something, which the shell refuses that page as UNSUPPORTED.
    */
-  windowless?: boolean;
+  windowless?: boolean | { except: string[] };
 }
 
 export interface ResolvedPlugin {
@@ -600,6 +601,9 @@ export function resolvePlugins(appDir: string, specs: string[], resolveFrom = ap
     const { methods, optional = [] } = manifest;
     if (!Array.isArray(optional) || !optional.every((name) => methods.includes(name)))
       throw new CliError(`plugin ${spec}: optional must list methods of the plugin`);
+    const windowed = typeof manifest.windowless === "object" ? manifest.windowless?.except : [];
+    if (!Array.isArray(windowed) || !windowed.every((name) => methods.includes(name)))
+      throw new CliError(`plugin ${spec}: windowless.except must list methods of the plugin`);
     for (const platform of ["ios", "android"] as const) {
       const entry = manifest[platform];
       if (typeof entry !== "object" || entry?.unsupported === undefined) continue;
