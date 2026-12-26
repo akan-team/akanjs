@@ -174,6 +174,14 @@ export default page()
         }),
       },
       {
+        key: "localNetwork",
+        type: "{ access?: boolean; services?: string[] }",
+        desc: l.trans({
+          en: "`access: true` to connect to devices or a server on the same network. `services` lists the types it looks for.",
+          ko: "같은 네트워크의 기기나 서버에 연결하는 앱은 `access: true`로 둡니다. `services`에는 찾을 서비스 종류를 적습니다.",
+        }),
+      },
+      {
         key: "indexPath",
         type: "string",
         default: "/",
@@ -509,6 +517,14 @@ export default page()
             desc: l.trans({
               en: "Opens the user's calendar with a filled-in event, with no permission.",
               ko: "권한 없이 내용을 채운 일정을 사용자의 캘린더에 엽니다.",
+            }),
+            marks: byName,
+          },
+          {
+            name: "local-network",
+            desc: l.trans({
+              en: "Asks for the local network and finds printers and servers on it. Brought by `localNetwork`.",
+              ko: "로컬 네트워크 권한을 묻고 그 안의 프린터와 서버를 찾습니다. `localNetwork`가 가져옵니다.",
             }),
             marks: byName,
           },

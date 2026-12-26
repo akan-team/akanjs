@@ -4,6 +4,7 @@ import { type BaseInsight, type BaseObject, MAX_PAGE_SIZE } from "akanjs/constan
 import type { BaseFilterSortKey, FilterInstance } from "akanjs/document";
 import type { FetchInitForm } from "akanjs/fetch";
 import { LiveReads } from "../fetch/client/liveReads";
+import { ReadRound } from "../fetch/client/readRound";
 import { expandQueryArgs, normalizeQueryArgs } from "../fetch/client/sliceQueryArgs";
 import { LiveRoomWatch } from "./liveRoomWatch";
 import type { ModelActionContext, SliceEntry } from "./modelActionContext";
@@ -231,6 +232,7 @@ export const sliceLoadActionsOf = (list: SliceListContext) => {
       const modelOperation = state[names.modelOperation] as string;
       const isShown = isSameWindow(next, shown);
       if (!invalidate && !["sleep", "reset"].includes(modelOperation) && isShown && isSameWindow(next, asked)) return;
+      if (!fresh) ReadRound.begin();
       // A cumulative list refetches every loaded row, or it would collapse back to the first page.
       const isCumulative = !fresh && isSameWindow(asked, shown) && (state[namesOfSlice.isCumulativeOfModel] as boolean);
       await loadWindow(this, next, fetchPolicy, {

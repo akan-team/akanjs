@@ -587,9 +587,11 @@ pkgs/akanjs/document/into.ts
 pkgs/akanjs/document/queryEvaluator.ts
   casts 1
 pkgs/akanjs/fetch/client/fetchClient.ts
-  casts 5
+  casts 3
 pkgs/akanjs/fetch/client/fetchHandle.ts
   suppressions 1
+pkgs/akanjs/fetch/client/sliceInitCall.ts
+  casts 2
 pkgs/akanjs/fetch/client/wsClient.ts
   casts 5
 pkgs/akanjs/server/adversarialInput.test.ts

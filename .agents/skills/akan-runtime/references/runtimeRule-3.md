@@ -83,6 +83,8 @@ const config: AppConfig = {
   `appId`, `0.0.1` and `1`.
 - **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
   adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
+- **An app that calls a local network device sets `localNetwork: { access: true }`** and first asks with
+  `localNetwork.requestPermission()`.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or

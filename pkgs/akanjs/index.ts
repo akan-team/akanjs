@@ -249,7 +249,7 @@ export interface AkanNativeAndroidConfig {
   push?: NonNullable<AkanNativeConfig["push"]>["android"];
   /** Media plays with sound without a tap first, as it does on iOS and the desktop: a signage screen. */
   autoplay?: boolean;
-  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37 to try the next. */
+  /** The Android version whose rules the app follows: 36, what Google Play asks for (the default), or 37, Android 17. */
   targetSdk?: 36 | 37;
   /** XML at the `<manifest>` level; `${applicationId}` is replaced. */
   manifest?: string[];
@@ -427,6 +427,8 @@ export interface AkanNativeSettings {
    * the id of a lib's plugin that brings outside libraries, which no Android app gets unasked.
    */
   plugins?: string[];
+  /** `access: true` for an app that reaches devices on the network it is on: brings the `local-network` plugin. */
+  localNetwork?: AkanNativeConfig["localNetwork"];
   /**
    * What the app gives its plugins and their libraries, such as the key a vendor issued: `${name}` in a plugin's
    * manifest entries and in an Android library's manifest. Anyone who has the app can read them.

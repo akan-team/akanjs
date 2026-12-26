@@ -37,7 +37,7 @@ export const normalizeDeepLinkHref = (
   return `${normalizeRoutePath(pathname) ?? "/"}${url.search}${url.hash}`;
 };
 
-const withoutNetworkPath = (pathname: string) => {
+export const withoutNetworkPath = (pathname: string) => {
   // eslint-disable-next-line eslint/no-control-regex -- the URL parser drops tabs and newlines anywhere and trims leading C0 controls
   const path = pathname.replace(/[\t\n\r]/g, "").replace(/^[\u0000-\u0020/\\]+/, "");
   return `/${path}`;
