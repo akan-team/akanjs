@@ -10,7 +10,8 @@ time in the image `akan build` writes, unless `docker: { env: { TZ: "UTC" } }` s
 takes it. An older backup is removed only after the new one was read back from that place and matched, so a full disk, a
 damaged database or a bucket that refuses costs none. Such a failure is an error in the log and reaches
 `option.setErrorReporter` as `internal:akan:backup`. `bun main.js ops backup` takes one at once with the same settings.
-Without the variable nothing changes.
+Without the variable nothing changes. Name the key to seal the backups for in `AKAN_BACKUP_RECIPIENT`, or set
+`AKAN_BACKUP_PLAINTEXT=1`: with neither, no backup is taken and the log says so.
 
 Several servers may share a target: each writes to a folder of its own there, such as `myapp-main-1a2b3c4d`, and removes
 only what it made itself. A database that was restored, copied or moved begins a new folder, and the backups from before
