@@ -134,8 +134,6 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         server = AkanNativeAssetServer(assets, bridge, ::initScript)
         server.root = AkanNativeApp.bundleRoot() // UP-2: a downloaded bundle, or null for assets/app; once per process
         AkanNativeApp.windows++
-        // A recreated activity (configuration, process restore) brings no new link.
-        AkanNativeLinks.connected(if (savedInstanceState == null) AkanNativeLinks.urlOf(this, intent) else null)
         // akan-native dev --hmr: debuggable builds only; the CLI never writes it into a release build either.
         if (debuggable) server.devServer = AkanNativeAssetServer.devServerOrNull(shell.optString("devServer").ifEmpty { null })
         server.devServer?.let { Log.i(TAG, "pages from $it (akan-native dev --hmr)") }
@@ -148,6 +146,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
                 Log.e(TAG, "plugin $id needs an API this Android version does not have", e)
             }
         }
+        // A recreated activity (configuration, process restore) brings no new link.
+        AkanNativeLinks.connected(if (savedInstanceState == null) AkanNativeLinks.urlOf(this, intent)?.takeUnless { claimed(intent) } else null)
 
         webView.webViewClient = Client()
         webView.webChromeClient = ChromeClient()
@@ -217,13 +217,14 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         super.onNewIntent(intent)
         if (unsupportedWebView) return
         setIntent(intent)
-        // A plugin's own answer (auth-session's callback) is not a deep link for app.urlOpen (R10).
-        val claimed = bridge.plugins().any { runCatching { it.claimsLink(intent) }.getOrDefault(false) }
-        if (!claimed) AkanNativeLinks.urlOf(this, intent)?.let(AkanNativeLinks::open)
+        if (!claimed(intent)) AkanNativeLinks.urlOf(this, intent)?.let(AkanNativeLinks::open)
         for (plugin in bridge.plugins()) runCatching { plugin.onNewIntent(intent) }
         // Dev builds: a relaunch with new env overrides (akan-native run) reloads the page with them.
         if (debuggable && intent.hasExtra(EXTRA_ENV)) webView.reload()
     }
+
+    /** A plugin's own answer (auth-session's callback) is not a deep link for app.urlOpen (R10). */
+    private fun claimed(intent: Intent) = bridge.plugins().any { runCatching { it.claimsLink(intent) }.getOrDefault(false) }
 
     override fun onResume() {
         super.onResume()
@@ -787,6 +788,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
             else Log.w(TAG, "activity result for ${restored.first}/${restored.second} after process restart dropped")
             return
         }
+        for (plugin in bridge.plugins()) runCatching { plugin.onActivityResult(requestCode, resultCode, data) }
         super.onActivityResult(requestCode, resultCode, data)
     }
 

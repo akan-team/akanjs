@@ -556,9 +556,11 @@ export default defineDesktopPlugin({
 @MainActor protocol AkanNativePlugin: AnyObject {
   static var id: String { get }
   init(context: AkanNativePluginContext)     // presenter, webView, windowScene, emit, registerFile, temporaryFile
+  static func launched()                     // 프로세스 시작, 화면이 없어도 (#1542)
   func handle(_ call: AkanNativeCall)        // call.method, call.args, call.resolve(...) / call.reject(.code, msg): 아무 스레드에서, 한 번만
   func startListening(_ event: String) // 첫 $listen
   func stopListening(_ event: String)  // 마지막 $unlisten 또는 페이지 재로드
+  func claimsLink(_ url: URL) -> Bool  // 라이브러리의 로그인 응답이면 true: 페이지에 딥링크로 가지 않는다 (R10)
 }
 ```
 ```kotlin
@@ -567,11 +569,14 @@ interface AkanNativePlugin {
   fun handle(call: AkanNativeCall)
   fun startListening(event: String) {}
   fun stopListening(event: String) {}
+  fun claimsLink(intent: Intent): Boolean = false        // R10
   fun onNewIntent(intent: Intent) {}                     // plugins.md C3
+  fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {}      // 라이브러리가 직접 연 화면의 결과 (#1542)
   fun onConfigurationChanged(config: Configuration) {}
   fun onRestoredActivityResult(key: String, resultCode: Int, data: Intent?) {}   // 프로세스 재생성 뒤 결과 (C6)
   fun destroy() {}
 }
+// 프로세스 시작: manifest `android.launched: true` + companion의 `fun launched(app: Application)` (#1542)
 // AkanNativePluginContext: activity, webView, emit, registerFile, captureTarget(name) → (File, content:// Uri) (C4),
 //   startActivityForResult(key, intent, cb), requestPermissions(perms, cb), permissionState(perm) (C1), insets, onInsetsChanged
 ```

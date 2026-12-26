@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.util.Base64
+import android.util.Log
+import com.akanjs.generated.AkanNativeGeneratedPlugins
 import java.io.File
 import java.security.SecureRandom
 import java.util.UUID
@@ -24,6 +26,15 @@ class AkanNativeApplication : Application() {
         AkanNativeEnds.start(applicationContext)
         AkanNativeApp.context = applicationContext
         Thread { AkanNativeApp.cleanSessionFiles(applicationContext) }.start()
+        for ((id, launched) in AkanNativeGeneratedPlugins.launched) {
+            try {
+                launched(this)
+            } catch (e: Exception) {
+                Log.e(TAG, "plugin $id failed at launch", e)
+            } catch (e: LinkageError) { // an API this Android lacks, reached without a version check
+                Log.e(TAG, "plugin $id needs an API this Android version does not have", e)
+            }
+        }
     }
 }
 

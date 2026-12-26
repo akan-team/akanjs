@@ -115,6 +115,12 @@ final class AkanNativeViewController: UIViewController, WKNavigationDelegate, WK
         view = root
     }
 
+    /// The first plugin that takes the link has it, in the order the app lists them.
+    func claimsLink(_ url: URL) -> Bool {
+        loadViewIfNeeded() // the plugins are made with the view
+        return AkanNativeGeneratedPlugins.all.contains { bridge.plugin($0.id)?.claimsLink(url) ?? false }
+    }
+
     private var webViewBottom: NSLayoutConstraint?
     private var keyboardObservers: [NSObjectProtocol] = []
     private var keyboardOverlap: CGFloat = 0

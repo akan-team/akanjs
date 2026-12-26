@@ -408,6 +408,11 @@ export interface AndroidManifest extends PhoneSubset {
    * package may use APIs up to this level without version checks (apilevel.ts).
    */
   minSdk?: number;
+  /**
+   * The class' companion has `fun launched(app: Application)`, called whenever the process starts: before the
+   * page, and without one when a notification or a job starts it. iOS needs no key: `static func launched()`.
+   */
+  launched?: boolean;
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
   res?: string;
 }
