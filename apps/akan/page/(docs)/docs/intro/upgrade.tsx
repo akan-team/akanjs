@@ -838,15 +838,15 @@ export default page()
       {
         name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
         desc: l.trans({
-          en: "A search finds less until the log says that the indexes `are whole`. With little text it says nothing: do not wait.",
-          ko: "로그에 인덱스가 `are whole`이라고 나올 때까지 검색 결과가 덜 나옵니다. 글이 적으면 로그가 없고, 기다리지 않아도 됩니다.",
+          en: "The new search index is built beside the old one, so a search finds everything meanwhile. The log says `The new search index is whole and in place` at the end.",
+          ko: "새 검색 인덱스를 옛것 옆에 만들기 때문에 그동안에도 검색 결과는 그대로입니다. 끝나면 로그에 `The new search index is whole and in place`가 나옵니다.",
         }),
       },
       {
         name: l.trans({ en: "A 4.0.0 server on the same file", ko: "같은 파일을 쓰는 4.0.0 서버" }),
         desc: l.trans({
-          en: "Its searches find less meanwhile too; nothing else waits. If you take the update back before that, restart it.",
-          ko: "그동안 이 서버의 검색 결과도 덜 나옵니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 이 서버를 다시 시작합니다.",
+          en: "After that line, a search on it for a model's own name, such as `note`, finds every row. Stop it then: nothing else on it changes.",
+          ko: "그 로그가 나온 뒤에는 이 서버에서 `note`처럼 모델 이름을 그대로 검색하면 모든 행이 나옵니다. 이때 내립니다. 다른 동작은 그대로입니다.",
         }),
       },
       {
