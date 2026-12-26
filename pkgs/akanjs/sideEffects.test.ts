@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { TestFolders } from "./test/testFolders";
@@ -105,5 +105,38 @@ describe("the `sideEffects` of package.json", () => {
       "QueryCompiler.ts: static { compileWrittenOut",
       "statementProbe.ts: probeStore.__akanStatementProbe",
     ]);
+  });
+
+  test("let a server on SQLite start without the Postgres code, and find it once it runs on Postgres", async () => {
+    const { metafile } = await Bun.build({
+      entrypoints: [path.join(root, "server/di/diLifecycle.ts")],
+      target: "bun",
+      splitting: true,
+      metafile: true,
+      external: ["react", "react-dom", "react-server-dom-webpack", "ioredis", "bullmq", "postgres"],
+    });
+    const outputs = metafile?.outputs ?? {};
+    const loaded = new Set<string>();
+    const queue = Object.keys(outputs).filter((name) => /diLifecycle\.ts$/.test(outputs[name]?.entryPoint ?? ""));
+    expect(queue).toHaveLength(1);
+    for (let name = queue.pop(); name; name = queue.pop()) {
+      if (loaded.has(name)) continue;
+      loaded.add(name);
+      for (const { path: to, kind } of outputs[name]?.imports ?? [])
+        if (kind === "import-statement" && outputs[to]) queue.push(to);
+    }
+    const codeOf = (names: string[]) =>
+      names.flatMap((name) =>
+        Object.entries(outputs[name]?.inputs ?? {}).flatMap(([input, { bytesInOutput }]) =>
+          bytesInOutput > 0 ? [slashed(input).split(mayGo)[1] ?? ""] : [],
+        ),
+      );
+    const atStart = codeOf([...loaded]);
+    const later = codeOf(Object.keys(outputs).filter((name) => !loaded.has(name)));
+    const postgres = ["PostgresDatabase.ts", "dialect/postgres.ts", "driver/postgresPool.ts", "search/postgres.ts"];
+    expect(postgres.every((file) => existsSync(path.join(root, mayGo, file)))).toBe(true);
+    expect(atStart).toContain("SqliteDatabase.ts");
+    expect(postgres.filter((file) => atStart.includes(file))).toEqual([]);
+    expect(postgres.filter((file) => !later.includes(file))).toEqual([]);
   });
 });

@@ -1177,6 +1177,13 @@ export default page()
 
     const nextRows = [
       {
+        name: "fetch.add<Model>Files",
+        desc: l.trans({
+          en: '`fetch.uploadFiles(fileList, "<model>", parentId?)`. A `libs/shared` older than 4.0.1 calls it too: update it as well.',
+          ko: '`fetch.uploadFiles(fileList, "<model>", parentId?)`를 씁니다. 4.0.1보다 오래된 `libs/shared`도 부르니 함께 올립니다.',
+        }),
+      },
+      {
         name: l.trans({ en: "An endpoint with no .exec()", ko: ".exec()가 없는 엔드포인트" }),
         desc: l.trans({
           en: "The server no longer starts; it only warned. `akan verify` names it. A `pubsub` may still go without one.",

@@ -37,13 +37,9 @@ import type { WebProxyRegistration } from "../proxy";
 import { CascadeRunner, DatabaseResolver, ServiceResolver, SignalResolver } from "../resolver";
 import { UnmountedRoutes } from "../resolver/unmountedRoutes";
 import type { SignalRoutes, WebsocketRoutes } from "../routeTypes";
+import { AdaptorChoice } from "./adaptorChoice";
 import { ModuleSelection } from "./moduleSelection";
-import {
-  collectPredefinedDependencies,
-  getPredefinedAdaptor,
-  predefinedAdaptorRole,
-  resolveDatabaseMode,
-} from "./predefinedAdaptor";
+import { predefinedAdaptorRole } from "./predefinedAdaptor";
 import { collectAdaptors, resolveAdaptorHierarchy, resolveServiceHierarchy } from "./resolveHierarchy";
 import { StartCheck } from "./startCheck";
 import {
@@ -54,7 +50,6 @@ import {
   normalizeServiceRefName,
   normalizeSignalRefName,
   reasonMessage,
-  type Registration,
   runStage,
   throwStageFailures,
 } from "./utils";
@@ -87,7 +82,7 @@ export class DiLifecycle {
   readonly disabledModules = new Map<string, string>();
   readonly #unmounted: DiModuleCandidate[] = [];
   readonly initTimings = new Map<string, number>();
-  readonly #predefinedAdaptor;
+  readonly #adaptorChoice: AdaptorChoice;
   readonly #cascade = new CascadeRunner();
 
   get modules(): {
@@ -121,10 +116,8 @@ export class DiLifecycle {
     //? A disabled lib's constants still register on import, and an app disables a lib to step around its clash.
     ConstantRegistry.assertConsistentRefNames(disableLibs);
     this.#env = env;
-    const databaseMode = resolveDatabaseMode();
-    this.logger.debug(`Database mode: ${DatabaseModes.describe(databaseMode)}`);
-    // Copied: "single" mode hands back the shared module-scope object, and applyAdaptor overrides mutate per app.
-    this.#predefinedAdaptor = { ...getPredefinedAdaptor(databaseMode) };
+    this.#adaptorChoice = new AdaptorChoice(this.#adaptor);
+    this.logger.debug(`Database mode: ${DatabaseModes.describe(this.#adaptorChoice.mode)}`);
     this.#libs = libs;
     this.#service.set("base", {
       service: srv.base,
@@ -152,12 +145,8 @@ export class DiLifecycle {
         this.#middleware.set(middleware.refName, middleware);
       });
       lib.option.getAdaptorOverrides().forEach(({ role, adaptor }) => {
-        const roleKey = Object.entries(predefinedAdaptorRole).find(([, roleCls]) => roleCls === role)?.[0];
-        if (!roleKey) {
+        if (!this.#adaptorChoice.override(role, adaptor))
           this.logger.warn(`applyAdaptor got an unknown role "${role.refName}" — override ignored`);
-          return;
-        }
-        (this.#predefinedAdaptor as Record<string, AdaptorCls>)[roleKey] = adaptor;
       });
       this.webProxies.push(...lib.option.getWebProxies());
       lib.database.forEach((mod) => {
@@ -202,37 +191,21 @@ export class DiLifecycle {
       this.#scalar.set("agentTurn", { constant: agentTurnConstant, database: agentTurnDocument });
     this.#assertUniqueInternalJobs();
     this.#assertUniqueSignalNames();
-    const adaptorClaims = new Map<string, AdaptorCls>();
-    const adaptorRegistrations: Registration[] = [];
-    const claimAdaptor = (adaptorCls: AdaptorCls, owner: string) => {
-      const claimed = adaptorClaims.get(adaptorCls.refName);
-      if (claimed === adaptorCls) return;
-      if (!claimed) adaptorClaims.set(adaptorCls.refName, adaptorCls);
-      adaptorRegistrations.push({ key: adaptorCls.refName, owner });
-    };
-    for (const [role, adaptorCls] of Object.entries(this.#predefinedAdaptor))
-      claimAdaptor(adaptorCls, `predefined adaptor "${role}"`);
-    for (const adaptor of collectPredefinedDependencies(this.#predefinedAdaptor)) {
-      this.#adaptor.set(adaptor.refName, adaptor);
-      claimAdaptor(adaptor, "a predefined adaptor's dependency");
-    }
     this.#database.forEach((mod) => {
       const { adaptor, schema } = DatabaseResolver.resolveDatabase(mod.constant, mod.database);
-      this.#adaptor.set(adaptor.refName, adaptor);
       this.#modelStores.push(adaptor.refName);
-      claimAdaptor(adaptor, `database module "${mod.constant.refName}"`);
+      this.#adaptorChoice.claim(adaptor, `database module "${mod.constant.refName}"`);
       this.#cascade.register(mod.constant, schema, mod.service.srv);
     });
     for (const service of this.#allModules().map((mod) => mod.service.srv)) {
-      for (const adaptor of collectAdaptors([service])) {
-        this.#adaptor.set(adaptor.refName, adaptor);
-        claimAdaptor(adaptor, `service "${service.refName}"`);
-      }
+      for (const adaptor of collectAdaptors([service]))
+        this.#adaptorChoice.claim(adaptor, `service "${service.refName}"`);
     }
-    assertUniqueRegistrations("adaptor", adaptorRegistrations);
+    this.#adaptorChoice.assertUnique();
   }
 
   async startProblems(modes: DatabaseMode[]) {
+    await this.#adaptorChoice.make();
     return await new StartCheck({
       database: this.#database,
       service: this.#service,
@@ -255,13 +228,14 @@ export class DiLifecycle {
     await this.#unwound(async () => {
       this.initTimings.clear();
       await this.#initStage("uses", () => this.#initializeUses());
-      const wanted = [this.#predefinedAdaptor[role].refName, ...(models ? this.#modelStores : [])];
+      const wanted = [this.#adaptorChoice.roles[role].refName, ...(models ? this.#modelStores : [])];
       await this.#initStage("adaptors", () => this.#initializeAdaptor(wanted));
     });
   }
 
   // Unwinds on failure: stage siblings that succeeded are live, and a retrying caller would accumulate them.
   async #unwound<T>(run: () => Promise<T>): Promise<T> {
+    await this.#adaptorChoice.make();
     try {
       return await run();
     } catch (error) {
@@ -561,13 +535,13 @@ export class DiLifecycle {
 
   #declaredAdaptors() {
     return new Map<string, AdaptorCls>([
-      ...Object.values(this.#predefinedAdaptor).map((adaptorCls) => [adaptorCls.refName, adaptorCls] as const),
+      ...Object.values(this.#adaptorChoice.roles).map((adaptorCls) => [adaptorCls.refName, adaptorCls] as const),
       ...this.#adaptor.entries(),
     ]);
   }
 
   #declaredRoles() {
-    return Object.entries(this.#predefinedAdaptor).map(
+    return Object.entries(this.#adaptorChoice.roles).map(
       ([role, adaptorCls]) =>
         [predefinedAdaptorRole[role as keyof typeof predefinedAdaptorRole], adaptorCls as AdaptorCls] as const,
     );
@@ -599,7 +573,7 @@ export class DiLifecycle {
             this.registry.adaptorCls.set(refName, adaptorCls);
             this.registry.adaptor.set(adaptorCls, adaptor);
             for (const [role, roleAdaptorCls] of Object.entries(predefinedAdaptorRole)) {
-              if (this.#predefinedAdaptor[role as keyof typeof predefinedAdaptorRole] === adaptorCls) {
+              if (this.#adaptorChoice.roles[role as keyof typeof predefinedAdaptorRole] === adaptorCls) {
                 this.registry.adaptor.set(roleAdaptorCls, adaptor);
               }
             }

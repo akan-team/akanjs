@@ -477,7 +477,8 @@ export const runCommands = async (...commands: CommandCls[]) => {
     }
   }
   program.exitOverride((error) => {
-    throw usageRefusalOf(error);
+    const isLost = error.code === "commander.unknownCommand" && !error.message.includes("Did you mean");
+    throw usageRefusalOf(error, isLost ? "`akan --help` lists the commands." : "");
   });
   const [runtime = "", entry = "", commandName = "", ...words] = process.argv;
   const named = program.commands.find((each) => each.name() === commandName);

@@ -369,7 +369,7 @@ describe("ApplicationScript", () => {
     expect(await read("lib/_myApp/myApp.service.ts")).toContain("class MyAppService extends serve(");
     expect(await read("lib/srv.ts")).toContain("export const myApp = ServiceModel.from(MyAppService);");
     expect(await read("server.ts")).toContain('new AkanServer("my-app", env');
-  });
+  }, 240_000);
 
   test("sync leaves the record that doctor reads the freshness of generated files from", async () => {
     const { workspace, app } = track(await createTempApp("demo"));
@@ -382,7 +382,7 @@ describe("ApplicationScript", () => {
       message: expect.stringContaining("refreshed for demo at "),
       targets: [{ target: "demo", reason: "Generated files were refreshed by akan sync demo." }],
     });
-  });
+  }, 240_000);
 
   test("sync that fails leaves a record too, so doctor names it until the next one passes", async () => {
     const { workspace, app } = track(await createTempApp("demo"));

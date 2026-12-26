@@ -11,7 +11,7 @@
 
 | 항목 | 상태 |
 |---|---|
-| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.19.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`; 0.19.0: 맥 최소 버전 `UpdateManifest.minimumOs`, 프로파일 폴더 `IosSigning.provisioningProfiles`, 데비안 패키지 `linux.deb`, Mac 설치 패키지 `macos.pkg`·`macos.pkgSigning`·`macos.sandbox`, Windows 패키지 `windows.msix`, 앱 플러그인의 외부 라이브러리를 고정하는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`·`swiftProblems`·`binaryHash`, 플러그인과 라이브러리에 주는 값 `native.values`, `BundleInfo.libraries`, 공유 받기 `incoming.share`, iOS App Group `appGroup`, 바코드 권한 `permissions.barcode`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
+| `build`, `run`, `validateConfig`, `AkanNativeError`, `API_VERSION` 0.20.0 (0.2.0: `desktop.server`; 0.3.0: `desktop.server.bin`; 0.4.0: `desktop.recovery`, `desktop.window`, `android.autoplay`; 0.5.0: `publishUpdate`, `updateKeygen`, `windows.installer`; 0.6.0: `desktop.bin`, `desktop.server.bin` 없앰; 0.7.0: `desktop.screenCapture`; 0.8.0: `packUpdate`, `compareBundles`; 0.9.0: `checkPublishUpdate`; 0.11.0: 폰 업데이트 프로토콜 v2 — `updates.publicKeys`, `<channel>/<nativeApi>.json` 봉투, `openEnvelope`·`keyIdOf`·`updateDecision`; 0.12.0: `publishUpdate`·`checkPublishUpdate`의 `revoke`·`resetSequence`, `updates.revokedKeys`, `updateKeygen`의 `keyId`, 보고 계약 `UpdateReportBody`·`UPDATE_REPORT_EVENTS`·`UPDATE_REPORT_REASONS`·`updateReportOutcome` 등, `MAX_REVOKE_KEYS`·`MAX_UPDATE_MANIFEST`, 타입 `BundleInfo`·`UpdateManifest`·`UpdateEnvelope`; 0.13.0: 데스크톱 업데이트 프로토콜 v2 — `<os>-<arch>/<channel>/app.json` 봉투, `updates.target`, `verifyManifest`, 데스크톱의 `revoke`·`resetSequence`; 0.14.0: 데스크톱 서명 분리 — `packAppUpdate`, `republishUpdate`, 서명하는 쪽의 `fillManifest`·`manifestBytes`·`updateEnvelope`·`sealManifest`, `<channel>/releases/<bundle>.json`, 데스크톱 보고의 `UPDATE_REPORT_DESKTOP_REASONS`; 0.15.0: CLI가 쓰는 옵션 — `build`의 `android`, `run`의 `android`·`windows`·`macos`·`linux`·`arch`·`startPath`·`port`·`hostname`·`onReady`·`onBuilt`·`ios.device`와 결과의 `appId`, `configPath`, `iosSigningFromEnv`·`androidSigningFromEnv`; 0.16.0: `akan-native dev`가 쓰는 `dev` — web 플랫폼, `hmr: false`(`LiveDevSession`), `watch`·`reloadConfig`, `port`, `envTypes`, `onBuilt`, `onServerLine`, `ios.device`, 빌드 대상 `android`·`windows`·`macos`·`linux`·`arch`; 0.17.0: 키 있는 컴퓨터에서 데스크톱 pack을 서명하는 `signAppUpdate`; 0.18.0: 앱의 언어 `app.locales`, 디버그 심볼 폴더 `BuildResult.symbols`; 0.19.0: 맥 최소 버전 `UpdateManifest.minimumOs`, 프로파일 폴더 `IosSigning.provisioningProfiles`, 데비안 패키지 `linux.deb`, Mac 설치 패키지 `macos.pkg`·`macos.pkgSigning`·`macos.sandbox`, Windows 패키지 `windows.msix`, 앱 플러그인의 외부 라이브러리를 고정하는 `lockLibraries`·`lockProblem`·`outsideLibraries`·`mavenProblems`·`swiftProblems`·`binaryHash`, 플러그인과 라이브러리에 주는 값 `native.values`, `BundleInfo.libraries`, 공유 받기 `incoming.share`, iOS App Group `appGroup`, 바코드 권한 `permissions.barcode`; 0.20.0: 웹 빌드 앞에서 이 컴퓨터를 보는 `checkToolchain`) | 구현(`packages/cli/src/api.ts`, `@akanjs/native/api`). 테스트 `packages/cli/test/api.test.ts` |
 | 로그 싱크 | 구현. 호출마다 AsyncLocalStorage로 분리한다. 동시 호출의 로그가 섞이지 않고, 이벤트에는 터미널 색이 없다. 자식 프로세스 출력(웹 빌드 등)은 `tool` 줄이다 |
 | `signal` | 구현. 실행 중인 도구를 죽이고 `CANCELLED`로 거절한다 |
 | `outDir`, `env`, `envFiles`, `resolveFrom`, `skipWebBuild` | 구현. 같은 `outDir`의 두 작업은 차례로 돈다(프로세스 안 잠금) |
@@ -26,7 +26,7 @@
 ## 1. 모양
 
 ```ts
-import { build, run, dev, release, publishUpdate, republishUpdate, signAppUpdate, updateKeygen, packUpdate, packAppUpdate, compareBundles, doctor, devices, validateConfig, AkanNativeError, API_VERSION } from "@akanjs/native/api";
+import { build, run, dev, release, publishUpdate, republishUpdate, signAppUpdate, updateKeygen, packUpdate, packAppUpdate, compareBundles, checkToolchain, doctor, devices, validateConfig, AkanNativeError, API_VERSION } from "@akanjs/native/api";
 ```
 
 - 함수마다 옵션 객체 하나를 받고 Promise를 돌려준다.
@@ -407,9 +407,10 @@ function binaryHash(url: string): Promise<string>;
 - 풀 수 없는 요구, 바뀐 파일, 앱보다 새 Android를 요구하는 라이브러리는 `CONFIG_INVALID`로 거절한다.
 - akanjs: `akan lock-native <app> [--check] [--no-audit] [--accept-signer]`(devkit `NativeLibraries`), `akan add-native-library <라이브러리> <app|lib> [--plugin] [--repository] [--product] [--no-audit]`(devkit `NativeLibraryPlan`), `native.audit`.
 
-### doctor와 devices
+### checkToolchain, doctor와 devices
 
 ```ts
+function checkToolchain(o: { platform: "ios" | "android"; device?: boolean; log?: (e: LogEvent) => void; signal?: AbortSignal }): Promise<void>;
 function doctor(o?: { platforms?: TaskOptions["platform"][]; fix?: boolean; log?: (e: LogEvent) => void; signal?: AbortSignal }): Promise<DoctorReport>;
 interface DoctorReport { ok: boolean; checks: DoctorCheck[] }
 interface DoctorCheck {
@@ -434,6 +435,7 @@ interface Device {
 type DeviceSelector = string | { id: string } | { name: string } | { kind: Device["kind"] };
 ```
 
+- `checkToolchain`은 이 컴퓨터가 그 플랫폼을 빌드할 수 없으면 `build`가 낼 말 그대로 거절한다(macOS가 아님, Xcode SDK, Android SDK, JDK). 오래 걸리는 웹 빌드를 스스로 하는 쪽이 그 앞에 부른다. 아무것도 설치하지 않고, kotlinc는 빌드가 처음 받는다.
 - `platforms` 기본값은 이 컴퓨터가 빌드할 수 있는 것이다. `fix: true`는 akan-native가 고정해 관리하는 툴체인(kotlinc, bundletool, 고정 Rust, 라이선스를 수락한 뒤의 SDK 패키지)만 설치하고 다시 검사한다. JDK는 명시적일 때만이고(CLI `toolchain install jdk`), Android SDK 라이선스는 절대 대신 수락하지 않는다. fix 명령의 출력은 `tool` 로그로 온다.
 - `devices()`는 실행 중·연결된 것을 먼저 준다. 페어링하지 않은 iPhone(`unpaired`)과 USB 디버깅을 허락하지 않은 Android(`unauthorized`)도 목록에 나온다.
 - 선택자: 문자열은 이름이나 id 그대로다. `{ id }`와 `{ name }`은 하나와 맞아야 한다. `{ kind }`는 그 종류 중 실행 중인 것, 없으면 켤 수 있는 것을 고른다. 쓸 수 없는 상태의 기기(unpaired, unavailable, unauthorized, offline)를 고르면 그 이유와 함께 `DEVICE_FAILED`다. 문자열이 어느 시뮬레이터와도 맞지 않으면(예: 페어링하지 않은 iPhone 이름) 조용히 다른 시뮬레이터로 넘어가지 않고 `DEVICE_FAILED`다.

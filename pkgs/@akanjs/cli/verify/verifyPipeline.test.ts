@@ -11,8 +11,10 @@ import { UnreadSignalNames } from "@akanjs/devkit/routeAnalysis/unreadSignalName
 import { createTempApp, createTempPackage, TestFolders, writeJson, writeText } from "@akanjs/devkit/test/testHelpers";
 import { TypecheckFailure } from "@akanjs/devkit/typecheck/typecheckFailure";
 import { VerifyComments } from "@akanjs/devkit/verify/verifyComments";
+import { VerifyDiagnostics } from "@akanjs/devkit/verify/verifyDiagnostics";
 import { ApplicationRunner } from "../application/application.runner";
 import { WorkspaceRunner } from "../workspace/workspace.runner";
+import { VerifyDrivers } from "./verifyDrivers";
 import { VerifyPipeline } from "./verifyPipeline";
 import { VerifyReport } from "./verifyReport";
 import { VerifyScope } from "./verifyScope";
@@ -290,6 +292,29 @@ describe("VerifyPipeline", () => {
     ]);
   }, 60_000);
 
+  test("warns of the drivers of each app it verifies, which fails nothing", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    await writeText(path.join(root, "apps/demo/common/value.ts"), "export const value = 1;\n");
+    const warning = VerifyDiagnostics.fromMessage("server", "bullmq 6.9.2 is newer", VerifyDrivers.code);
+    const found = spyOn(VerifyDrivers, "found").mockResolvedValue([{ ...warning, severity: "warning" }]);
+    spies.push(found);
+    const scope = VerifyScope.resolve([{ code: "??", file: "apps/demo/common/value.ts" }], {
+      apps: ["demo"],
+      libs: [],
+      pkgs: [],
+    });
+    const applicationRunner = { typecheck: async () => undefined } as unknown as ApplicationRunner;
+
+    const pipeline = new VerifyPipeline(workspace, new WorkspaceRunner(), applicationRunner);
+    const result = await pipeline.run(scope, { build: false });
+
+    expect(found.mock.calls.map(([apps]) => apps.map(({ name }) => name))).toEqual([["demo"]]);
+    expect(result.ok).toBe(true);
+    expect(result.diagnostics.map(({ code }) => code)).toEqual([VerifyDrivers.code]);
+  }, 60_000);
+
   test("warns of a changed component's class that the app's stylesheet makes no CSS of", async () => {
     const { root, workspace } = await createTempApp("demo");
     serverStarts();
@@ -450,6 +475,58 @@ export class Member extends via(MemberObject, LightMember, (resolve) => ({})) {}
 
     await writeText(path.join(root, "apps/demo/script/migration/202601010000_renameMemberNick.ts"), "export {};\n");
     expect(await linesOf(false)).toEqual([]);
+  }, 60_000);
+
+  test("warns of a changed method whose save can lose a write, in a line that shows the whole call to write instead", async () => {
+    const { root, workspace } = await createTempApp("demo");
+    serverStarts();
+    await linted(root);
+    const service = "apps/demo/lib/order/order.service.ts";
+    await writeText(
+      path.join(root, "apps/demo/lib/order/order.document.ts"),
+      `export class Order extends by(cnst.Order) {
+  process() {
+    if (this.status !== "active") throw new Err("order.error.notActive");
+    this.status = "processing";
+    return this;
+  }
+}
+`,
+    );
+    await writeText(
+      path.join(root, service),
+      `export class OrderService extends serve(db.order, () => ({})) {
+  async processOrder(orderId: string) {
+    const order = await this.getOrder(orderId);
+    return await order.process().save();
+  }
+}
+`,
+    );
+    const git = (...args: string[]) =>
+      Bun.spawnSync(["git", "-c", "user.email=dev@example.com", "-c", "user.name=dev", ...args], { cwd: root });
+    git("init", "-q", "-b", "main");
+    const commit = ["-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "--allow-empty", "-m", "release"];
+    expect(git(...commit).exitCode).toBe(0);
+    const runner = {
+      typecheck: async () => undefined,
+      build: async () => ({ artifactDir: root, runtimeWarnings: [] }),
+    };
+    const scope = VerifyScope.resolve([{ code: "??", file: service }], { apps: ["demo"], libs: [], pkgs: [] });
+
+    const result = await new VerifyPipeline(
+      workspace,
+      new WorkspaceRunner(),
+      runner as unknown as ApplicationRunner,
+    ).run(scope);
+
+    expect(
+      VerifyReport.text(result)
+        .split("\n")
+        .filter((line) => line.includes("akan.save")),
+    ).toEqual([
+      `${service}:4 warning akan.save.lost-write order.process() checks status before it writes it, so of two at once one is lost fix: this.changeOrder(orderId, (order) => order.process())`,
+    ]);
   }, 60_000);
 
   test("fails a lib change through an unchanged app that uses the lib, even when its synced manifest is stale, typechecking that app without a build", async () => {

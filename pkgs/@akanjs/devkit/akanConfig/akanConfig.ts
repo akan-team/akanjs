@@ -615,7 +615,8 @@ export class AkanAppConfig implements AppConfigResult {
     const akanPackageJson = getInstalledAkanjs(this.baseDevEnv);
     const version = akanPackageJson.dependencies?.[lib] ?? akanPackageJson.peerDependencies?.[lib];
     if (!version) throw new Error(`Dependency ${lib} not found in package.json`);
-    return version;
+    //? Of several majors the first is what Akan.js itself is tested with, and `||` would split the printed command.
+    return version.split("||")[0].trim();
   }
   #getProductionRuntimePackages({ externalLibs }: ImageParts) {
     return [
