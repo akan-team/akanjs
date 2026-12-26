@@ -2,7 +2,7 @@
 import { cn, type DataAction, type DataColumn } from "akanjs/client";
 import type { FilterInstance } from "akanjs/document";
 import type { FetchInitForm, SliceMeta } from "akanjs/fetch";
-import { type ReactNode, useEffect } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
 import { Model } from "../Model";
@@ -11,6 +11,7 @@ import { sliceNamesOf } from "../sliceNamesOf";
 import DataItem from "./Item";
 import DataPagination from "./Pagination";
 import SliceEditModal from "./SliceEditModal";
+import { useFirstLoad } from "./useFirstLoad";
 import { useSliceList } from "./useSliceList";
 
 const gridClassName = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
@@ -59,11 +60,15 @@ export default function CardList<
 }: CardListProps<T, Input, Full, Light, Filter>) {
   const { refName, sliceName } = slice;
   const { namesOfSlice } = sliceNamesOf(refName, sliceName);
-  const { initModel, modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
+  const { modelList, modelListLoading, isRefreshing } = useSliceList<Light>(slice);
   const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
   const RenderItem: any = renderItem;
+  const { load, loadFailure } = useFirstLoad(slice, () => [
+    ...(new Array(slice.argLength).fill(null) as unknown[]),
+    init,
+  ]);
   useEffect(() => {
-    if (init) void initModel(init);
+    if (init) load();
   }, []);
   return (
     <div className={className}>
@@ -74,14 +79,14 @@ export default function CardList<
             .map((_, idx) => `skeleton-${idx}`)
             .map((key) =>
               renderLoading ? (
-                renderLoading()
+                <Fragment key={key}>{renderLoading()}</Fragment>
               ) : (
                 <Loading.Skeleton key={key} className="rounded-box border border-border bg-card p-4" active />
               ),
             )}
         </div>
       ) : !modelList.length ? (
-        <Empty />
+        (loadFailure ?? <Empty />)
       ) : (
         <div className={cn(gridClassName, cardListClassName)}>
           {modelList.map((model, idx) => {

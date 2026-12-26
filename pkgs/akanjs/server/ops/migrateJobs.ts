@@ -32,6 +32,7 @@ export class MigrateJobs {
   static readonly targetPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
   static readonly paramNamePattern = /^[A-Za-z][A-Za-z0-9_]*$/;
   static readonly planHashPattern = /^[0-9a-f]{64}$/;
+  static readonly #unrecorded = new Set<MigrationAction>(["list", "check", "indexes"]);
   static readonly #fields = new Set(["id", "action", "target", "params", "expect", "items"]);
 
   readonly #jobs = new OpsJobs<MigrateJobState>("MigrateJobs", "Migrate job");
@@ -69,7 +70,7 @@ export class MigrateJobs {
       ...entries.map(([name, value]) => `--param=${name}=${value as string}`),
       ...(expect ? [`--expect=${expect}`] : []),
       ...(items === undefined ? [] : [`--items=${items}`]),
-      ...(actor && action !== "list" && action !== "indexes" ? [`--actor=${actor}`] : []),
+      ...(actor && !MigrateJobs.#unrecorded.has(action) ? [`--actor=${actor}`] : []),
       "--json",
     ];
     return { id, action, argv };

@@ -3,6 +3,8 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 
 import { usePage } from "@libs/util/client";
+import { useNearPages } from "@libs/util/webkit";
+import { cn } from "akanjs/client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 
@@ -10,16 +12,74 @@ import { fillPdfBuiltIns } from "./pdfViewer.util";
 
 //? Served from libs/util/public: the bundler emits no worker file, and pdf.js refuses a worker of another version.
 const pdfWorkerSrc = "/libs/util/pdf.worker.min.mjs";
+//? iOS WebKit draws nothing on a canvas past 16,777,216 pixels, so a zoomed page lowers its pixel ratio to stay under.
+const canvasPixelCap = 16_000_000;
+const pixelRatioOf = (width: number, height: number) =>
+  Math.min(window.devicePixelRatio || 1, Math.sqrt(canvasPixelCap / Math.max(width * height, 1)));
+
+interface ScrollPagesProps {
+  Page: typeof import("react-pdf").Page;
+  numPages: number;
+  width: number;
+  pageChange?: (page: number) => void;
+  renderSuccess?: () => void;
+}
+const ScrollPages = ({ Page, numPages, width, pageChange, renderSuccess }: ScrollPagesProps) => {
+  const { isNear, first, watchOf } = useNearPages();
+  const [ratios, setRatios] = useState<Record<number, number>>({});
+  useEffect(() => {
+    pageChange?.(first + 1);
+  }, [first]);
+  return Array.from({ length: numPages }, (_, idx) => {
+    const size = { width, height: width * (ratios[idx] ?? ratios[0] ?? Math.SQRT2) };
+    return (
+      <div key={idx} ref={watchOf(idx)} className="shrink-0">
+        {isNear(idx) ? (
+          <Page
+            pageNumber={idx + 1}
+            width={width}
+            devicePixelRatio={pixelRatioOf(size.width, size.height)}
+            className="overflow-hidden rounded-lg shadow-sm"
+            loading={<div style={size} />}
+            onLoadSuccess={({ originalWidth, originalHeight }) => {
+              const ratio = originalHeight / originalWidth;
+              setRatios((prev) => (prev[idx] === ratio ? prev : { ...prev, [idx]: ratio }));
+            }}
+            onRenderSuccess={() => {
+              renderSuccess?.();
+            }}
+          />
+        ) : (
+          <div className="rounded-lg bg-muted shadow-sm" style={size} />
+        )}
+      </div>
+    );
+  });
+};
 
 export interface PdfViewerProps {
   className?: string;
   file: string;
+  isScroll?: boolean;
+  scale?: number;
+  fitWidth?: number;
   navigation?: ({ numPages, currentPage }: { numPages: number; currentPage: number }) => ReactNode;
   loadSuccess?: ({ numPages }: { numPages: number }) => void;
+  pageChange?: (page: number) => void;
   renderSuccess?: () => void;
 }
 
-export const PdfViewer = ({ className, file, navigation, loadSuccess, renderSuccess }: PdfViewerProps) => {
+export const PdfViewer = ({
+  className,
+  file,
+  isScroll = false,
+  scale = 1,
+  fitWidth = Number.POSITIVE_INFINITY,
+  navigation,
+  loadSuccess,
+  pageChange,
+  renderSuccess,
+}: PdfViewerProps) => {
   const { l } = usePage();
   const [numPages, setNumPages] = useState<number>(1);
   const [currentPage, setCurrentPage] = useState<number>(1);
@@ -54,8 +114,30 @@ export const PdfViewer = ({ className, file, navigation, loadSuccess, renderSucc
     };
   }, []);
 
-  if (!pdfComponents) return <div className={className} ref={divRef} />;
+  if (!pdfComponents) return <div className={cn(isScroll && "overflow-auto", className)} ref={divRef} />;
   const { Document, Page } = pdfComponents;
+
+  if (isScroll)
+    return (
+      <div className={cn("overflow-auto", className)} ref={divRef}>
+        <Document
+          file={file}
+          className="flex flex-col items-center-safe gap-3"
+          onLoadSuccess={({ numPages }) => {
+            setNumPages(numPages);
+            loadSuccess?.({ numPages });
+          }}
+        >
+          <ScrollPages
+            Page={Page}
+            numPages={numPages}
+            width={Math.min(divWidth, fitWidth) * scale}
+            pageChange={pageChange}
+            renderSuccess={renderSuccess}
+          />
+        </Document>
+      </div>
+    );
 
   return (
     <div className={className} ref={divRef}>
@@ -69,6 +151,7 @@ export const PdfViewer = ({ className, file, navigation, loadSuccess, renderSucc
         <Page
           pageNumber={currentPage}
           width={divWidth}
+          devicePixelRatio={pixelRatioOf(divWidth, divWidth * Math.SQRT2)}
           onRenderSuccess={() => {
             renderSuccess?.();
           }}

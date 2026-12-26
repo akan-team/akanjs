@@ -113,6 +113,10 @@ export interface AkanNativeDesktopConfig {
     screenCapture?: "auto" | "picker";
     webview2?: "bootstrapper" | "standalone";
     publisher?: string;
+    msix?: {
+        identity: string;
+        publisher: string;
+    };
     entitlements?: Record<string, AkanNativeValue>;
     infoPlist?: Record<string, AkanNativeValue>;
     dmg?: AkanNativeDmgConfig;
@@ -132,6 +136,9 @@ export interface AkanNativeDesktopServerConfig {
     watchdog?: boolean | {
         intervalMs?: number;
         failures?: number;
+    };
+    migrate?: boolean | {
+        from: string;
     };
 }
 
@@ -349,6 +356,8 @@ export interface AppInfo {
         id: string;
         checksum: string;
     }[];
+    readonly localeTexts: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    readonly defaultLocale: string;
     getLibs(): string[];
     getLibInfos(): Map<string, LibInfo>;
     getDatabaseModules(): string[];

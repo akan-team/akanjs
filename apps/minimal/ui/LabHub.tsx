@@ -37,7 +37,7 @@ export const LabHub = () => (
           className="rounded-box border border-border bg-card p-4 text-card-foreground transition-colors hover:bg-muted"
         >
           <div className="font-semibold">{c.title}</div>
-          <div className="mt-1 text-sm text-foreground/55">{c.desc}</div>
+          <div className="mt-1 text-sm text-foreground/60">{c.desc}</div>
         </Link>
       ))}
     </div>

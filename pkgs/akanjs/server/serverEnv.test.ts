@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { awaitsDevArtifact, envList, envOctalMode, envPositiveNumber, isEnvEnabled, isEnvOff } from "./serverEnv";
+import {
+  awaitsDevArtifact,
+  awaitsDevReplay,
+  envList,
+  envOctalMode,
+  envPositiveNumber,
+  isEnvEnabled,
+  isEnvOff,
+} from "./serverEnv";
 
 const names = ["AKAN_ENV_TEST_A", "AKAN_ENV_TEST_B"];
 
@@ -72,5 +80,11 @@ describe("serverEnv values", () => {
     expect(awaitsDevArtifact({})).toBe(false);
     expect(awaitsDevArtifact({ AKAN_DEV_AWAIT_ARTIFACT: "true" })).toBe(false);
     expect(awaitsDevArtifact({ AKAN_DEV_AWAIT_ARTIFACT: "1" })).toBe(true);
+  });
+
+  test("a server waits for a replayed pages build only when `akan start` asks with 1", () => {
+    expect(awaitsDevReplay({})).toBe(false);
+    expect(awaitsDevReplay({ AKAN_DEV_AWAIT_REPLAY: "true" })).toBe(false);
+    expect(awaitsDevReplay({ AKAN_DEV_AWAIT_REPLAY: "1" })).toBe(true);
   });
 });

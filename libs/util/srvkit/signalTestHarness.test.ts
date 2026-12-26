@@ -3,23 +3,12 @@ import { getEnv } from "akanjs/base";
 import { getOrSetupSignalTestContext } from "akanjs/test";
 import { DiscordApi } from "./discordApi";
 import { EmailApi } from "./emailApi";
+import { FcmClient } from "./fcmClient";
 import { PurpleApi } from "./purpleApi";
 import { PushNotificationServer } from "./pushNotificationServer";
 
 const createTransport = mock(() => ({ sendMail: async () => ({ accepted: ["standin"] }) }));
 mock.module("nodemailer", () => ({ createTransport }));
-const firebaseCalls: string[] = [];
-mock.module("firebase-admin", () => ({
-  apps: [],
-  credential: { cert: () => firebaseCalls.push("credential.cert") },
-  initializeApp: () => firebaseCalls.push("initializeApp"),
-  messaging: () => ({
-    sendEachForMulticast: async () => {
-      firebaseCalls.push("sendEachForMulticast");
-      return { successCount: 1, failureCount: 0, responses: [{ success: true }] };
-    },
-  }),
-}));
 
 const mailer = { address: "smtp.invalid", auth: { user: "sender@example.test", pass: "standin" } };
 const message = { phone: "0200000000", apiKey: "standin", apiSecret: "standin" };
@@ -92,6 +81,8 @@ describe("Signal-test harness outbound suppression", () => {
       firebase: { type: "service_account", project_id: "p", private_key_id: "k", private_key: "x", client_email: "c" },
       apns: { teamId: "T", keyId: "K", privateKey: "x", bundleId: "b" },
     });
+    const fcmSend = spyOn(FcmClient.prototype, "send");
+    //? The keys above are unreadable, so building either client would throw.
     await pushServer.onInit();
     const result = await pushServer.sendEach(
       [
@@ -101,7 +92,8 @@ describe("Signal-test harness outbound suppression", () => {
       { title: "Ticket moved", body: "b" },
     );
     expect(result).toEqual({ successCount: 2, failureCount: 0, invalidTokens: [] });
-    expect(firebaseCalls).toEqual([]);
+    expect(fcmSend).not.toHaveBeenCalled();
+    fcmSend.mockRestore();
   });
 
   test("an adapter with no options still refuses exactly as before", async () => {

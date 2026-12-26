@@ -155,6 +155,33 @@ describe("makePageProto", () => {
     expect(page.l.trans({ ko: "Korean" } as unknown as Record<"en" | "ko", string>)).toBe("Korean");
   });
 
+  test("counts by the page's language, and a text of another language by that one's rules", async () => {
+    envState.mode = "browser";
+    installWindow("/ru/dashboard");
+    const { Translator } = await import("./translator");
+    const { makePageProto } = await import("./makePageProto");
+    const { usePage } = makePageProto({
+      en: { cart: { size: { t: "{n, plural, one {# item} other {# items}}" } } },
+      ru: {
+        cart: {
+          left: { t: "{n, plural, one {# товар} few {# товара} many {# товаров} other {# товара}}" },
+          sum: { t: "{name}: {n, number}{br}" },
+          filled: { t: "{n, plural, one {# item} other {# items}}", "@lang": "en" },
+        },
+      },
+    });
+    Translator.setActiveLocale("ru");
+    const { l, lang } = usePage();
+
+    expect(lang).toBe("ru");
+    expect([1, 3, 21].map((n) => l("cart.left" as never, { n }))).toEqual(["1 товар", "3 товара", "21 товар"]);
+    expect(l("cart.size" as never, { n: 21 })).toBe("21 items");
+    expect(l("cart.filled" as never, { n: 21 })).toBe("21 items");
+    expect(l.rich("cart.sum" as never, { name: "<b>", n: 1234.5 })).toMatchObject({
+      props: { dangerouslySetInnerHTML: { __html: "&lt;b&gt;: 1\u00a0234,5<br />" } },
+    });
+  });
+
   test("uses server-seeded browser path until hydration completes", async () => {
     envState.mode = "browser";
     installWindow("/en/client-path");
