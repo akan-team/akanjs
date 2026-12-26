@@ -3,6 +3,7 @@ import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TestFolders } from "../test/testFolders";
+import { until } from "../test/until";
 import { AkanApp } from "./akanApp";
 import { ListeningPort } from "./gateway/listeningPort";
 import { UnixSocketPath, UnixSocketPathTooLongError } from "./lifecycle/unixSocketPath";
@@ -68,7 +69,11 @@ test("a runtime folder too long for a socket serves from a folder under temp and
 
     expect(body).toBe("from-child");
     expect(await socketsIn(runtimeDir)).toEqual([]);
-    expect((await socketsIn(fallback)).sort()).toEqual([
+    const listening = await until(async () => {
+      const found = await socketsIn(fallback);
+      return found.length > 2 && found.sort();
+    });
+    expect(listening).toEqual([
       expect.stringMatching(/^akan-child-[0-9a-f]{8}-00\.sock$/),
       expect.stringMatching(/^akan-child-[0-9a-f]{8}-01\.sock$/),
       "akan-control.sock",
