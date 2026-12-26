@@ -61,9 +61,13 @@ beforeEach(() => {
   rows = new Map();
   isFull = false;
   host = installMockHost({ platform: "web" });
-  const localStorage = { getItem: () => null };
+  const window = {
+    localStorage: { getItem: () => null },
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  };
   Object.assign(globals, {
-    window: { localStorage },
+    window,
     indexedDB: {
       open: () => asked(() => ({ transaction })),
       databases: async () => [{ name: "akan-incoming" }],
@@ -203,6 +207,15 @@ describe("the worker", () => {
     ]);
     await incoming.done({ id: items[0]?.id ?? "" });
     expect(rows.size).toBe(0);
+  });
+
+  test("tells a page that is open: a film is kept long after the page of the next share opened", async () => {
+    const heard = Promise.withResolvers<void>();
+    const stop = incoming.listen("changed", () => heard.resolve());
+    await workerOf(target)(target.action, { form: formOf([png("cat.png")]) });
+    await heard.promise;
+    expect((await incoming.list()).items).toHaveLength(1);
+    stop();
   });
 
   test("names what it leaves out: another type, one too many, one there is no room for", async () => {

@@ -46,6 +46,9 @@ export class SharedFilesWorker {
       opened.transaction.oncomplete = resolve;
       opened.transaction.onabort = () => reject(opened.transaction.error);
     });
+    const pages = new BroadcastChannel("akan-incoming");
+    pages.postMessage(null);
+    pages.close();
   };
   const keep = async (form) => {
     const kept = await answered((await store("readonly")).getAll());
