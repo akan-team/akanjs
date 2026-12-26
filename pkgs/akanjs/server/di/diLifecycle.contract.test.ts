@@ -958,24 +958,30 @@ describe("DiLifecycle database mode", () => {
     ).rejects.toThrow("AKAN_DATABASE_MODE names neither");
   });
 
-  test("[CFG-2] refuses a mode whose drivers the build does not carry, naming them", async () => {
-    const drivers = DatabaseModes.drivers as { cluster: readonly string[] };
-    const carried = drivers.cluster;
-    drivers.cluster = [...carried, "akan-driver-that-is-not-installed"];
-    try {
-      const failure = await bootIn({
-        ...deployed,
-        AKAN_DATABASE_MODE: "cluster",
-        AKAN_DATABASE_MODES: undefined,
-      }).catch((error: unknown) => error);
-      expect(AkanError.is(failure, "invalidConfig")).toBe(true);
-      expect(failure).toMatchObject({
-        message: expect.stringContaining("imports akan-driver-that-is-not-installed, which this build does not carry"),
-      });
-    } finally {
-      drivers.cluster = carried;
-    }
-  });
+  test.each([
+    [undefined, 'which this build does not carry. Declare "cluster"'],
+    ["cluster", "not installed here. In the workspace run `bun add akan-driver-that-is-not-installed`"],
+  ])(
+    "[CFG-2] refuses a mode whose drivers are missing, naming them and the way out (declared: %p)",
+    async (declared, wayOut) => {
+      const drivers = DatabaseModes.drivers as { cluster: readonly string[] };
+      const carried = drivers.cluster;
+      drivers.cluster = [...carried, "akan-driver-that-is-not-installed"];
+      try {
+        const failure = await bootIn({
+          ...deployed,
+          AKAN_DATABASE_MODE: "cluster",
+          AKAN_DATABASE_MODES: declared,
+        }).catch((error: unknown) => error);
+        expect(AkanError.is(failure, "invalidConfig")).toBe(true);
+        expect(failure).toMatchObject({
+          message: expect.stringContaining(`imports akan-driver-that-is-not-installed, ${wayOut}`),
+        });
+      } finally {
+        drivers.cluster = carried;
+      }
+    },
+  );
 });
 
 describe("DiLifecycle before init", () => {
