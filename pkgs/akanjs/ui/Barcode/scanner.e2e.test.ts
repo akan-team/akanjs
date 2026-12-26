@@ -33,7 +33,10 @@ describe.skipIf(!enabled)("a scanner in a browser", () => {
     expect(run.dialogs).toBe(0);
 
     expect(run.inPhoto).toEqual([{ value: "small in a large photo", format: "qr_code" }]);
-    expect(run.onNothing).toEqual([{ value: "black on nothing", format: "qr_code" }]);
+    expect(run.onNothing).toEqual([
+      { value: "black on nothing", format: "qr_code" },
+      { value: "white on nothing", format: "qr_code" },
+    ]);
     expect([run.noCode, run.noPicture]).toEqual([[], "pictureNotRead"]);
 
     expect(run.refusals.NotAllowedError).toEqual({

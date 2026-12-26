@@ -15,6 +15,11 @@ interface DetectorClass {
 //? A small code in a large photo is lost once the photo is scaled down, and a large one is found faster in a small one.
 const pictureSides = [1600, 4096];
 
+const isSeeThrough = ({ data }: ImageData) => {
+  for (let alpha = 3; alpha < data.length; alpha += 4) if (data[alpha] !== 255) return true;
+  return false;
+};
+
 /**
  * Finds codes in a drawn picture: with the browser's own detector where it reads every format asked for, then with Vision
  * in Apple's apps, else in the page.
@@ -53,18 +58,26 @@ export class BarcodeReader {
     try {
       const longest = Math.max(picture.width, picture.height);
       const canvas = document.createElement("canvas");
+      let isTransparent = file.type === "image/jpeg" ? false : null;
       for (const side of pictureSides.filter((side, index) => !index || longest > (pictureSides[index - 1] ?? 0))) {
         const scale = Math.min(1, side / longest);
         canvas.width = Math.max(1, Math.round(picture.width * scale));
         canvas.height = Math.max(1, Math.round(picture.height * scale));
+        const box = [0, 0, canvas.width, canvas.height] as const;
         const pen = canvas.getContext("2d", { willReadFrequently: true });
         if (!pen) return [];
-        //? A decoder sees a transparent ground as black, and the black code on it is gone.
+        //? A decoder sees a transparent ground as black: a black code needs white under it, and a white one is lost on that.
         pen.fillStyle = "#fff";
-        pen.fillRect(0, 0, canvas.width, canvas.height);
-        pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+        pen.fillRect(...box);
+        pen.drawImage(picture, ...box);
         const codes = await this.read(canvas);
         if (codes.length) return codes;
+        if (isTransparent === false) continue;
+        pen.clearRect(...box);
+        pen.drawImage(picture, ...box);
+        isTransparent ??= isSeeThrough(pen.getImageData(...box));
+        const bare = isTransparent ? await this.read(canvas) : [];
+        if (bare.length) return bare;
       }
       return [];
     } finally {

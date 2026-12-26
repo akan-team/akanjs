@@ -132,9 +132,9 @@ describe("scan()", () => {
 });
 
 describe("scan() in an iOS app", () => {
+  const preferences = { methods: { get: () => ({ value: null }), set: () => undefined, remove: () => undefined } };
   const start = async (screen: (args: unknown, signal?: AbortSignal) => unknown) => {
     const scan = (args: unknown, _host: MockHost, _scope: unknown, signal?: AbortSignal) => screen(args, signal);
-    const preferences = { methods: { get: () => ({ value: null }), set: () => undefined, remove: () => undefined } };
     host = installMockHost({ platform: "ios", plugins: { barcode: { methods: { scan } }, preferences } });
     root = createRoot(document.createElement("div"));
     await draw("current");
@@ -167,6 +167,12 @@ describe("scan() in an iOS app", () => {
     await draw("prev");
     await turn();
     expect([answers, host?.cancels.length, isOpen(), cameras()]).toEqual([[null, null], 2, false, []]);
+  });
+
+  test("opens the page's own at once in an app from before the plugin, and asks that app nothing", async () => {
+    host = installMockHost({ platform: "ios", plugins: { preferences } });
+    await openScan();
+    expect(host.requests.filter(({ plugin }) => plugin !== "preferences")).toEqual([]);
   });
 
   test("opens the page's own where the phone has no such screen or the camera was refused", async () => {
