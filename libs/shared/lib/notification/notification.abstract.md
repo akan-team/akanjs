@@ -3,7 +3,7 @@ Sends push notifications per user and keeps the ones an administrator wrote.
 
 ## Rules
 - A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` to
-  FCM. Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
+  FCM, `akan` to a desktop app over the connection it keeps to this server (`_desktopPush`). Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
   topic does not reach an APNs token.
 - `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
   `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token
@@ -26,8 +26,8 @@ Sends push notifications per user and keeps the ones an administrator wrote.
   (`ApnsClient`, `FcmClient`). An APNs push that may have arrived is not, nor is one to a device that got a newer notification
   of the same `tag` in the meantime.
 - The server decides the number on an iOS app icon, which keeps whatever the last push wrote. An app that passes a function
-  counting a user's number to `useBadgeCounter` has `push()` carry the owner's number to each iPhone, and `syncBadgeOfUser`
-  sends the number alone, without a notification.
+  counting a user's number to `useBadgeCounter` has `push()` carry the owner's number to each iPhone and desktop, and
+  `syncBadgeOfUser` sends the number alone, without a notification.
 - A shared library cannot hold texts for every app, so it points to its own module's dictionary by `contentKey`. The locale is
   the app's `defaultLocale`; there is no locale per user yet.
 - A kept notification holds who received it (`userId`), and that field is not secret, so the slice's `get` is `Admin`.
