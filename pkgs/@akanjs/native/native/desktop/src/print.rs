@@ -3,6 +3,8 @@
 //!   print.open     {title?} → null when the print sheet is closed, printed or not
 //!   print.send     {title?,printer?,paper?,copies} → null when the queue has the job
 //!   print.pdf      {path,title?,paper?} → null when the file is written
+//!   print.openFile {path,title}, print.sendFile {path,title,printer?,paper?,copies}: the same for a PDF (print_pdf.rs)
+//!   print.queue    {printer?} → {"queue"}: CUPS' name of the printer, for `lp`
 //!
 //! WKWebView makes its pages in the web process while the operation runs, so every job runs modal for its window
 //! (runOperation would wait for pages this thread has to receive) and answers from the delegate. Without a print and a
@@ -44,7 +46,7 @@ define_class!(
       // Safety: `run` made it with Box::into_raw, and an operation reports its end once.
       let running = unsafe { Box::from_raw(context as *mut Running) };
       let ended = success.as_bool() || running.cancellable;
-      crate::reply(running.id, if ended { Ok("null".into()) } else { Err("INTERNAL: macOS did not print the page".into()) });
+      crate::reply(running.id, if ended { Ok("null".into()) } else { Err("INTERNAL: macOS did not print this".into()) });
     }
   }
 );
@@ -62,6 +64,8 @@ pub fn shell_op(id: u64, json_text: &str, windows: &crate::Windows) -> bool {
   let Some(op) = cmd.get("op").and_then(|v| v.as_str()).filter(|op| op.starts_with("print.")) else { return false };
   if op == "print.printers" {
     crate::reply(id, Ok(printers_answer(&printers())));
+  } else if op == "print.queue" {
+    crate::reply(id, crate::print_pdf::queue(cmd.get("printer").and_then(|v| v.as_str())));
   } else if let Err(e) = run(id, op, &cmd, windows) {
     crate::reply(id, Err(e));
   }
@@ -83,7 +87,7 @@ fn run(id: u64, op: &str, cmd: &json::V, windows: &crate::Windows) -> Result<(),
   let win = windows.map.get(&wid).ok_or_else(|| format!("no window {wid}"))?;
   let info = NSPrintInfo::sharedPrintInfo().copy();
   match op {
-    "print.open" => {
+    "print.open" | "print.openFile" => {
       if crate::unattended() {
         return Err("NOT_ALLOWED: an app nobody attends (desktop.recovery \"reload\") opens no print dialog".into());
       }
@@ -92,7 +96,7 @@ fn run(id: u64, op: &str, cmd: &json::V, windows: &crate::Windows) -> Result<(),
         win.window.set_visible(true);
       }
     }
-    "print.send" => {
+    "print.send" | "print.sendFile" => {
       if job.printer.is_some() || NSPrintInfo::defaultPrinter().is_none() {
         let printer = job.printer.as_deref().and_then(|name| NSPrinter::printerWithName(&NSString::from_str(name)));
         let printer = printer.ok_or_else(|| no_printer(job.printer.as_deref()))?;
@@ -117,19 +121,25 @@ fn run(id: u64, op: &str, cmd: &json::V, windows: &crate::Windows) -> Result<(),
     info.setLeftMargin(points(paper.margin));
     info.setRightMargin(points(paper.margin));
   }
-  let webview = win.webview.webview();
-  // Safety: the method WKWebView has since macOS 11, the shell's minimum.
-  let operation: Retained<NSPrintOperation> = unsafe { msg_send![&*webview, printOperationWithPrintInfo: &*info] };
-  let dialog = op == "print.open";
+  let operation: Retained<NSPrintOperation> = if matches!(op, "print.openFile" | "print.sendFile") {
+    let path = cmd.get("path").and_then(|v| v.as_str()).ok_or("path must be a string")?;
+    crate::print_pdf::operation(&info, path)?
+  } else {
+    let webview = win.webview.webview();
+    // Safety: the method WKWebView has since macOS 11, the shell's minimum.
+    let operation: Retained<NSPrintOperation> = unsafe { msg_send![&*webview, printOperationWithPrintInfo: &*info] };
+    //? WKWebView gives its printing view no size, and AppKit refuses to count the pages of an empty view.
+    if let Some(view) = operation.view() {
+      view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), info.paperSize()));
+    }
+    operation
+  };
+  let dialog = matches!(op, "print.open" | "print.openFile");
   operation.setShowsPrintPanel(dialog);
   operation.setShowsProgressPanel(dialog);
   operation.setCanSpawnSeparateThread(true);
   if let Some(title) = cmd.get("title").and_then(|v| v.as_str()).filter(|title| !title.is_empty()) {
     operation.setJobTitle(Some(&NSString::from_str(title)));
-  }
-  //? WKWebView gives its printing view no size, and AppKit refuses to count the pages of an empty view.
-  if let Some(view) = operation.view() {
-    view.setFrame(NSRect::new(NSPoint::new(0.0, 0.0), info.paperSize()));
   }
   let window = win.webview.ns_window();
   let running = Box::into_raw(Box::new(Running { id, cancellable: dialog }));
@@ -158,7 +168,7 @@ fn run(id: u64, op: &str, cmd: &json::V, windows: &crate::Windows) -> Result<(),
 }
 
 /// Safety: `value` must have the type AppKit documents for `key`.
-unsafe fn attribute(info: &NSPrintInfo, key: &NSString, value: &AnyObject) {
+pub unsafe fn attribute(info: &NSPrintInfo, key: &NSString, value: &AnyObject) {
   let attributes: Retained<AnyObject> = msg_send![info, dictionary];
   let _: () = msg_send![&*attributes, setObject: value, forKey: key];
 }
