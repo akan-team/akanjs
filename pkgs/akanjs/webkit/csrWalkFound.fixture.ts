@@ -149,4 +149,29 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "link", to: "/b" },
     ],
   },
+  "a press in the step a guard sends the visitor on in": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "stack", sends: { by: "guard", how: "replace", to: "/e", ms: 0 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: 0, does: "launch", to: "/d" },
+      { after: 10, does: "push", to: "/e" },
+    ],
+  },
+  "a back to the page a link was opened over, after a press in the step the link's page left in": {
+    opensOn: "/b",
+    pages: [
+      { name: "b", transition: "none" },
+      { name: "c", transition: "none", stackOn: "/b", sends: { by: "guard", how: "replace", to: "/d", ms: 0 } },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/c" },
+      { after: 10, does: "replace", to: "/d" },
+    ],
+  },
 };

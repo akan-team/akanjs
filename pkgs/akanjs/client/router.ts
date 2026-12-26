@@ -55,7 +55,7 @@ export interface RouterInstance {
   //? `void`: a router written before a prefetch could be withdrawn returns nothing.
   prefetch?: (href: string, priority?: PrefetchPriority) => (() => void) | void;
   /** A CSR app's: hears a `push`, `replace` or `back` as it is made, to lay it at the door of the guard that asked. */
-  noteMove?: () => void;
+  noteMove?: (options?: RouteOptions) => void;
   /** A CSR app's: lays the pages under a deep link in the one move that opens it; without it each is opened in turn. */
   laysUnder?: boolean;
   /** A CSR app's: makes the redirect to `href`, or drops one whose page has redirected already or was left. */
@@ -297,8 +297,11 @@ class Router {
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#moves.made += 1;
-    if (!this.#keepsPage(href, routeOptions)) this.#instance.noteMove?.();
-    const moved = this.#instance[kind](href, routeOptions);
+    const { noteMove } = this.#instance;
+    //? The guard that asked is told by the options, which a move has to carry for that.
+    const options = noteMove ? (routeOptions ?? {}) : routeOptions;
+    if (!this.#keepsPage(href, options)) noteMove?.(options);
+    const moved = this.#instance[kind](href, options);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);
     return moved;
