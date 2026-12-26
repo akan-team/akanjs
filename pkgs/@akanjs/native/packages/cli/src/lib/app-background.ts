@@ -23,7 +23,7 @@ export const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>> 
   },
   // http: the URL and header rules its native code shares with transfers. filesystem: the page's way to the files.
   transfers: {
-    plugins: ["http", "filesystem", "transfers"],
+    plugins: ["http", "filesystem", "account", "transfers"],
     backgroundModes: [],
     duties: {
       android:

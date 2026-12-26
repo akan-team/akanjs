@@ -10,8 +10,8 @@ export default page()
     const title = lang === "ko" ? "Native: 백그라운드 | Akan.js" : "Native: Background | Akan.js";
     const description =
       lang === "ko"
-        ? "앱이 화면에서 사라진 뒤에도 이어지는 소리와 파일 전송."
-        : "Sound that plays on and files that travel on after the app leaves the screen.";
+        ? "앱이 화면에서 사라진 뒤에도 이어지는 소리와 파일 전송, 창 없이 하는 일."
+        : "Sound that plays on, files that travel on and work done without a window after the app leaves the screen.";
     return (
       <>
         <title>{title}</title>
@@ -348,6 +348,267 @@ export const useMaps = (onEnd: (end: TransferEnd) => void) => {
                     <span>
                       <strong>데스크톱 앱은 켜져 있는 동안 옮깁니다.</strong> 브라우저에서는 할 수 없어{" "}
                       <code>transfers.isSupported("download")</code>가 false입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="background-page" title={l.trans({ en: "Work Without a Window", ko: "창 없이 하는 일" })}>
+          <Docs.Title>{l.trans({ en: "Work Without a Window", ko: "창 없이 하는 일" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>background.ts</code> beside <code>akan.config.ts</code> says what the app does while nobody
+                    looks at it. Its code runs in a page the user never sees, on the phones and the desktops:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>akan.config.ts</code> 옆의 <code>background.ts</code>에 아무도 보지 않는 동안 앱이 할 일을
+                    적습니다. 휴대폰과 데스크톱 모두 사용자에게 보이지 않는 페이지에서 실행합니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/background.ts"
+              code={`import { fetch } from "@apps/myapp/client";
+import { refreshSession } from "@libs/shared/webkit";
+import { background } from "akanjs/client";
+import { badge } from "akanjs/client/native/badge";
+
+export default background({
+  push: async ({ data }) => {
+    if (data.kind !== "chat") return false;
+    await refreshSession("user", fetch.refreshJwt);
+    if (badge.isSupported("set")) await badge.set({ count: await fetch.countUnreadChats() });
+  },
+  transfer: async (end) => {
+    if (end.result === "done") await fetch.markMapSaved(end.id);
+  },
+});`}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <code>push</code> needs <code>permissions: ["push"]</code>, and <code>transfer</code> needs{" "}
+                    <code>background: ["transfers"]</code>. The server wakes the app without showing anything:
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <code>push</code>는 <code>permissions: ["push"]</code>, <code>transfer</code>는{" "}
+                    <code>background: ["transfers"]</code>가 있어야 합니다. 서버는 화면에 아무것도 띄우지 않고 앱을
+                    깨웁니다:
+                  </span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/lib/chat/chat.service.ts"
+              code={`await this.pushNotificationServer.sendSilent(user.notiInfo.deviceTokens, {
+  data: { kind: "chat" },
+  tag: "chat",
+});`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>It is help, not a promise.</strong> A phone delivers a silent push when it sees fit, a few
+                      an hour at most, and an iPhone none after the user swiped the app away. Read the server again when
+                      the app opens.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>도움이지 약속이 아닙니다.</strong> 휴대폰은 조용한 푸시를 알맞은 때에 한 시간에 몇 번만
+                      전하고, iPhone은 사용자가 앱을 밀어서 끄면 전하지 않습니다. 앱이 열리면 서버를 다시 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A page in front comes first.</strong> If it listens for the push plugin's{" "}
+                      <code>received</code> or the transfer's <code>end</code>, it gets the event and the handler does
+                      not run.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>화면에 있는 페이지가 먼저입니다.</strong> 푸시 플러그인의 <code>received</code>나 전송의{" "}
+                      <code>end</code>를 듣고 있으면 그 페이지가 받고 핸들러는 실행되지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>One event at a time, 25 seconds each.</strong> The second argument's <code>signal</code>{" "}
+                      aborts at 20. An event whose handler fails goes to the next page that listens, a push with{" "}
+                      <code>late: true</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>한 번에 하나씩, 25초까지입니다.</strong> 두 번째 인자의 <code>signal</code>이 20초에
+                      중단을 알립니다. 핸들러가 실패한 이벤트는 다음에 듣는 페이지로 가며, 푸시에는{" "}
+                      <code>late: true</code>가 붙습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>No component and no store.</strong> The build refuses them and names the import. Plugins
+                      that need no window work: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
+                      <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
+                      <code>sqlite</code>, <code>widget</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>컴포넌트와 스토어는 없습니다.</strong> 빌드가 거부하고 import 경로를 알려 줍니다. 창이
+                      필요 없는 플러그인은 동작합니다: <code>badge</code>, <code>filesystem</code>, <code>http</code>,{" "}
+                      <code>local-notifications</code>, <code>preferences</code>, <code>secure-storage</code>,{" "}
+                      <code>sqlite</code>, <code>widget</code>.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Try it in a debug build.</strong>{" "}
+                      <code>await background.run("push", {'{ data: { kind: "chat" } }'})</code> runs the handler and
+                      answers with its outcome and time. A dev server has no such page: build the app first.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>디버그 빌드에서 시험합니다.</strong>{" "}
+                      <code>await background.run("push", {'{ data: { kind: "chat" } }'})</code>가 핸들러를 실행하고
+                      결과와 걸린 시간을 답합니다. 개발 서버에는 이 페이지가 없으니 먼저 앱을 빌드합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Scroll.Slide id="background-sign-out" title={l.trans({ en: "Signing Out", ko: "로그아웃" })}>
+          <Docs.Title>{l.trans({ en: "Signing Out", ko: "로그아웃" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    What waits on the device belongs to the person who was signed in when it came. It is given to nobody
+                    else, and goes when they sign out or somebody else signs in.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    기기에서 기다리는 것은 들어올 때 로그인해 있던 사람의 것입니다. 다른 사람에게는 가지 않으며, 그
+                    사람이 로그아웃하거나 다른 사람이 로그인하면 지워집니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.Table
+              stacked
+              columns={[
+                { key: "what", label: l.trans({ en: "What waits", ko: "기다리는 것" }) },
+                { key: "whose", label: l.trans({ en: "Whose", ko: "누구 것" }) },
+                { key: "goes", label: l.trans({ en: "At a sign-out", ko: "로그아웃하면" }) },
+                { key: "app", label: l.trans({ en: "What the app does before", ko: "그 전에 앱이 할 일" }) },
+              ]}
+              rows={[
+                {
+                  what: l.trans({ en: "An event no handler took", ko: "핸들러가 받지 못한 이벤트" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Goes", ko: "지워집니다" }),
+                  app: l.trans({ en: "Nothing.", ko: "없습니다." }),
+                },
+                {
+                  what: l.trans({ en: "A download or an upload", ko: "내려받기와 올리기" }),
+                  whose: l.trans({ en: "The person's", ko: "그 사람" }),
+                  goes: l.trans({ en: "Cancelled, no end told", ko: "취소되고 end가 오지 않습니다" }),
+                  app: l.trans({ en: "Asks whether to wait for it.", ko: "끝날 때까지 기다릴지 묻습니다." }),
+                },
+                {
+                  what: l.trans({ en: "Files, preferences, set notifications", ko: "파일, 설정값, 예약한 알림" }),
+                  whose: l.trans({ en: "The app's", ko: "앱" }),
+                  goes: l.trans({ en: "Stays", ko: "남습니다" }),
+                  app: l.trans({ en: "Deletes the person's own.", ko: "그 사람의 것을 지웁니다." }),
+                },
+              ]}
+            />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Ask what is left before you sign somebody out, by the names of the handlers. It is empty in a
+                    browser:
+                  </span>
+                ),
+                ko: (
+                  <span>로그아웃하기 전에 무엇이 남았는지 핸들러 이름으로 묻습니다. 브라우저에서는 비어 있습니다:</span>
+                ),
+              })}
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/ui/SignOut.tsx"
+              code={`const left = await background.left(); // { transfer: 2 }
+if (left.transfer) return setIsAsking(true); // "2 files are not sent yet"
+await st.do.signoutUser();`}
+            />
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A session that ends by itself deletes nothing.</strong> The same person finds it all when
+                      they sign in again. On a phone people share it waits, and goes on, until somebody signs in: sign
+                      each person out.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>세션이 저절로 끝나면 아무것도 지우지 않습니다.</strong> 같은 사람이 다시 로그인하면 모두
+                      그대로입니다. 여럿이 쓰는 휴대폰에서는 누군가 로그인할 때까지 남아 이어지므로, 쓰던 사람을
+                      로그아웃시킵니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>What came while nobody was signed in</strong> goes to whoever signs in next.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>아무도 로그인하지 않은 동안 들어온 것은</strong> 다음에 로그인하는 사람에게 갑니다.
                     </span>
                   ),
                 })}

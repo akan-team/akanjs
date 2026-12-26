@@ -17,6 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
+import type { WebPages } from "./html.ts";
 import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
 import { keyOf, lockedLibraries, versionOf } from "./native-lock.ts";
@@ -49,7 +50,7 @@ export interface BundleInfo {
   nativeApi: { hash: string; inputs: NativeApi };
   /** Android: the pinned Maven libraries in the binary, "group:artifact:version". No part of the hash. */
   libraries?: string[];
-  /** sha256 of the web files (index.html as served and public/), for update integrity later. */
+  /** sha256 of the web files (the documents as served and public/), for update integrity later. */
   web: {
     hash: string;
     files: number;
@@ -185,7 +186,7 @@ export function compatProblems(installed: NativeApi, bundle: NativeApi): string[
 export const webPath = (webDir: string, file: string, path = { relative, sep }) =>
   path.relative(webDir, file).split(path.sep).join("/");
 
-function webHash(webDir: string, html: string): { hash: string; files: number } {
+function webHash(webDir: string, pages: WebPages): { hash: string; files: number } {
   const hash = createHash("sha256");
   const files: string[] = [];
   const walk = (dir: string) => {
@@ -199,7 +200,7 @@ function webHash(webDir: string, html: string): { hash: string; files: number } 
   for (const file of files) {
     const rel = webPath(webDir, file);
     hash.update(`${rel}\0`);
-    hash.update(rel === "index.html" ? html : readFileSync(file));
+    hash.update(pages[rel] ?? readFileSync(file));
     hash.update("\0");
   }
   return { hash: hash.digest("hex"), files: files.length };
@@ -236,7 +237,7 @@ export function writeBundleInfo(
   runtimeVersion: string,
   api: NativeApi,
   webDir: string,
-  html: string,
+  pages: WebPages,
 ): BundleInfo {
   const { app } = project.config;
   const libraries = bundledLibraries(project, platform);
@@ -247,7 +248,7 @@ export function writeBundleInfo(
     runtimeVersion,
     nativeApi: { hash: nativeApiHash(api), inputs: api },
     ...(libraries.length ? { libraries } : {}),
-    web: webHash(webDir, html),
+    web: webHash(webDir, pages),
   };
   writeFileSync(join(outDir, BUNDLE_FILE), `${JSON.stringify(info, null, 2)}\n`);
   return info;

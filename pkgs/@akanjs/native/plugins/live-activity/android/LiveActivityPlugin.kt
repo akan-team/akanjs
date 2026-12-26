@@ -24,7 +24,7 @@ import org.json.JSONObject
  * reaches it through the page (a push the push plugin hands over).
  */
 class LiveActivityPlugin(private val context: AkanNativePluginContext) : LiveActivityPluginSpec {
-    private val app: Context = context.activity.applicationContext
+    private val app: Context = context.app
     private val manager: NotificationManager = app.getSystemService(NotificationManager::class.java)
     private val prefs = app.getSharedPreferences("akan.activity", Context.MODE_PRIVATE)
     private val events = LiveActivityEvents(context)

@@ -153,6 +153,14 @@ each name, so name what the app is for. `"audio"`: a sound the user started play
 `transfers.download` / `upload` (`akanjs/client/native/transfers`) behind another app and over a restart; the page hears
 the kept `end` event when it is open again (a `File` of the app: `st.do.sendFileInParts`).
 
+**`apps/<app>/background.ts` runs without a window**: `export default background({ push, transfer })` (`akanjs/client`),
+the names written out, for a silent push (`pushNotificationServer.sendSilent(targets, { data })`) and a transfer's end no
+page in front listens to. One event at a time, 25 seconds, the `signal` of the second argument aborting at 20; `false`
+says there was nothing to do. `fetch`, `storage` and the plugins that need no window work; the build refuses a component
+or a store. Phones drop such pushes at will, so what the app shows is read again when it opens. Call
+`refreshSession` before a signed-in `fetch`, and try a handler with `background.run("push", { data })` in a debug build.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
+
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),
 printing one element with or without a dialog (`print`), Touch ID and Windows Hello (`biometric`) and launch at login

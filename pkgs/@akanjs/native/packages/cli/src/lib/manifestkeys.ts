@@ -22,6 +22,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "scope",
     "defaultScope",
     "dependencies",
+    "windowless",
   ],
   ios: [
     "methods",

@@ -4,6 +4,7 @@ import { toError } from "akanjs/common";
 import type { AkanNativeConfig } from "akanjs/native/config";
 import type { App } from "../command";
 import { Executor } from "../executors";
+import { BackgroundSource } from "../frontendBuild/backgroundSource";
 import { type AndroidSigning, AndroidUploadKey } from "./androidUploadKey";
 import { type DesktopArch, DesktopBin } from "./desktopBin";
 import { DesktopRelease } from "./desktopRelease";
@@ -112,8 +113,7 @@ export class NativeApp {
         html: path.join(dist, "csr", targetHtmlFilename(this.target.config)),
         publicDir,
         webOnly,
-        fontsDir: path.join(dist, ".akan", "artifact", "fonts"),
-        stylesDir: path.join(dist, ".akan", "artifact", "styles"),
+        ...NativeWebDir.artifactsOf(dist),
       },
       NativeServerUrl.allowedOrigins({ ...this.target.config, name: this.target.name }, env ?? "debug"),
     );
@@ -144,11 +144,12 @@ export class NativeApp {
     arch?: DesktopArch;
     folders?: NativePluginFolder[];
   }) {
-    const [appConfig, plugins, folders, publicEnv] = await Promise.all([
+    const [appConfig, plugins, folders, publicEnv, background] = await Promise.all([
       this.app.getConfig(),
       this.app.collectPlugins(),
       given ?? NativePluginFolders.of(this.app),
       NativePublicEnv.inlined(this.app),
+      BackgroundSource.of(this.app),
     ]);
     const desktop = platform === "macos" || platform === "windows" || platform === "linux";
     const carried = desktop && stageBin ? await new DesktopBin(this.app, appConfig).stage(this.binDir, arch) : [];
@@ -166,6 +167,7 @@ export class NativeApp {
         nativePlugins,
         //? The runtime env's address wins over the inlined one, so the CSP names the server the page calls.
         publicEnv: serverUrl ? { ...publicEnv, AKAN_PUBLIC_SERVER_URL: serverUrl } : publicEnv,
+        ...(background ? { backgroundHandlers: background.handlers } : {}),
         ...(server ? { desktopServer: server } : {}),
         ...(carried.length ? { desktopBin: this.binDir } : {}),
       });

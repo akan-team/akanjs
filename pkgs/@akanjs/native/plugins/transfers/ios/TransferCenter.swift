@@ -4,10 +4,11 @@ import UIKit
 /// process of its own. It lasts over a suspended or ended app; the app is started again, without a window, to hear how
 /// it went (AkanNativeAppServices.sessionHandlers).
 @MainActor
-final class TransferCenter: NSObject {
+final class TransferCenter: NSObject, AccountKeeper {
     static let shared = TransferCenter()
     private static let patience: TimeInterval = 7 * 24 * 3600
     private static let maxAnswer = 64 * 1024
+    private static let start: TimeInterval = 5
     private static let identifier = "\(Bundle.main.bundleIdentifier ?? "app").transfers"
     /// Errors of a network that may come back; the system tries most of them again without a word.
     private static let network: Set<Int> = [
@@ -34,13 +35,19 @@ final class TransferCenter: NSObject {
         return URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }()
 
+    /// Ends the background page is working on.
+    private var handed: Set<String> = []
+    private var late: Timer?
+
     private lazy var front = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
         MainActor.assumeIsolated { TransferCenter.shared.tell() }
     }
 
     /// At every start of the process, before the system hands over what ended without it.
     func launched() {
+        AccountOwner.keeps(self)
         for record in TransferRecord.all() { records[record.id] = record }
+        _ = front
         TransferRecord.dropStrayForms(keeping: Set(records.keys))
         guard !records.isEmpty else { return }
         _ = session
@@ -68,16 +75,37 @@ final class TransferCenter: NSObject {
     func unlistenEnd(_ owner: ObjectIdentifier) { windows[owner] = nil }
     func unlistenProgress(_ owner: ObjectIdentifier) { progress[owner] = nil }
 
-    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen.
+    /// A page off the screen is suspended and may be gone before it reads anything, so an end waits for the screen, or
+    /// goes to the background page.
     private func tell() {
-        guard UIApplication.shared.applicationState != .background else { return }
-        for record in ordered() where !record.lost {
+        guard UIApplication.shared.applicationState != .background else { return tellAway() }
+        for record in ordered() where !record.lost && !handed.contains(record.id) {
             guard let end = record.end else { continue }
             var taken = false
             for (owner, window) in windows {
                 if window(end) { taken = true } else { windows[owner] = nil }
             }
-            if taken { forget(record) }
+            guard taken else { return tellLater() }
+            forget(record)
+        }
+    }
+
+    /// Nobody listens, though a page that has just started may in a moment.
+    private func tellLater() {
+        late?.invalidate()
+        late = Timer.scheduledTimer(withTimeInterval: Self.start, repeats: false) { _ in MainActor.assumeIsolated { TransferCenter.shared.tellAway() } }
+    }
+
+    /// To the app's background page, if that has a handler. What it cannot take waits for a page that listens.
+    private func tellAway() {
+        guard let page = AkanNativeBackground.pageFor("transfer") else { return }
+        for record in ordered() where !record.lost && !handed.contains(record.id) {
+            guard let end = record.end else { continue }
+            handed.insert(record.id)
+            page.run(AkanNativeBackgroundWork(kind: "transfer", data: end.akanNativeJSON)) { outcome in
+                self.handed.remove(record.id)
+                if outcome != .failed { self.forget(record) }
+            }
         }
     }
 
@@ -111,6 +139,23 @@ final class TransferCenter: NSObject {
         record.save()
         withTasks { tasks in
             for piece in record.left { if let task = tasks[piece.name] { task.resume() } else { self.go(record, piece) } }
+        }
+    }
+
+    func left(_ answer: @escaping @MainActor ([String: Int]) -> Void) { answer(["transfer": records.count]) }
+
+    /// Counts the times everything was forgotten: an upload whose form is still being written belongs to who asked for it.
+    private(set) var forgotten = 0
+
+    /// No page is told of it: whom an end was for has left.
+    func forget() {
+        forgotten += 1
+        for record in ordered() {
+            if record.end == nil {
+                stop(record)
+                close(record, record.ended(.cancelled))
+            }
+            forget(record)
         }
     }
 
@@ -164,16 +209,18 @@ final class TransferCenter: NSObject {
 
     private func finish(_ record: TransferRecord, _ end: TransfersTransferEnd) {
         guard record.end == nil else { return }
+        close(record, end)
+        if record.plan.forget, !record.lost { return forget(record) }
+        record.save()
+        tell()
+    }
+
+    private func close(_ record: TransferRecord, _ end: TransfersTransferEnd) {
         record.end = end
         record.dropBodies()
         misplaced[record.id] = nil
         for piece in record.pieces { drop(piece) }
-        if record.plan.forget {
-            if !record.plan.isFolder { try? FileManager.default.removeItem(at: record.plan.location) }
-            if !record.lost { return forget(record) }
-        }
-        record.save()
-        tell()
+        if record.plan.forget, !record.plan.isFolder { try? FileManager.default.removeItem(at: record.plan.location) }
     }
 
     private func drop(_ piece: TransferRecord.Piece) {

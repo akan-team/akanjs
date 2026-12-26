@@ -1,3 +1,11 @@
+export {
+  type BackgroundEvent,
+  type BackgroundHandlers,
+  type BackgroundKind,
+  type BackgroundResult,
+  type BackgroundRun,
+  background,
+} from "./background";
 export { BreakpointWatch } from "./BreakpointWatch";
 export { ClientRouteError, type ClientRouteErrorCode } from "./clientRouteError";
 export {
