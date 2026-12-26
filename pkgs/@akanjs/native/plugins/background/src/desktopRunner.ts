@@ -69,7 +69,11 @@ export class DesktopRunner implements DesktopBackground, DesktopAccountKeeper {
   }
 
   next(): BackgroundTask | undefined {
-    const item = this.#running ? undefined : this.#waiting.shift();
+    if (this.#running) {
+      this.#broken("its page started over");
+      return undefined;
+    }
+    const item = this.#waiting.shift();
     if (!item) {
       this.#leave();
       return undefined;

@@ -51,7 +51,7 @@ final class AkanShareIntake {
         for provider in items.flatMap({ $0.attachments ?? [] }) {
             switch Self.part(provider, rules) {
             case .link:
-                guard let url = await load(URL.self, from: provider) else { continue }
+                guard let url = await load(URL.self, from: provider) else { break }
                 if url.scheme?.lowercased().hasPrefix("http") == true { links.append(url.absoluteString) } else { texts.append(url.absoluteString) }
             case .text:
                 if let text = await load(String.self, from: provider) { texts.append(text) }

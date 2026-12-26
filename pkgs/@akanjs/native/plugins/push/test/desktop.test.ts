@@ -219,6 +219,22 @@ describe("push on a desktop", () => {
       expect(new Set(server.bearers)).toEqual(new Set([key ?? "", computer.secrets.values.get("key") ?? ""]));
     });
 
+    test("a token that changed while no page listened goes to the first that does, once", async () => {
+      const app = run(computer, server);
+      await app.signIn();
+      const connect = async (host: string) =>
+        await app.ask("connect", { url: `wss://${host}/api/ws`, userId: "user-9" });
+      expect(await connect("team.test")).toBe("NOT_ALLOWED");
+      expect(await connect("team.test")).toBe("done");
+      expect(await connect("other.test")).toBe("NOT_ALLOWED");
+      const latest = createHash("sha256")
+        .update(computer.secrets.values.get("key") ?? "")
+        .digest("hex");
+      await app.listen("token");
+      await app.listen("token", 2);
+      expect(app.heard("token")).toMatchObject([{ token: latest }]);
+    });
+
     test("goes to a server on https alone, but for one on this computer or a debug build", async () => {
       const app = run(computer, server);
       await app.ask("register");

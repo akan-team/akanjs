@@ -98,11 +98,16 @@ export function typeValues(appId: string, exe: string, type: FileType): [string,
   ];
 }
 
-/** Written last: a start that finds it reads nothing more, where a family of types has a dozen endings. */
+/**
+ * Written last: a start that finds it reads nothing more, where a family of types has a dozen endings. A hash: reg.exe
+ * answers in the OEM code page, which garbles a name or a profile folder that is not ASCII.
+ */
 export const typeMark = (appId: string, exe: string, type: FileType): [string, string, string] => [
   `${CLASSES}\\${progId(appId, type)}`,
   "AkanNative",
-  [exe, type.name, ...type.extensions].join("|"),
+  createHash("sha256")
+    .update([exe, type.name, ...type.extensions].join("|"))
+    .digest("hex"),
 ];
 
 /** Explorer reads new types at the next sign-in otherwise. */

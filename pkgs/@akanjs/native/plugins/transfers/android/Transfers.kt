@@ -58,9 +58,13 @@ object Transfers : AccountKeeper {
 
     private fun scheduler(context: Context): JobScheduler? = context.getSystemService(JobScheduler::class.java)
 
+    private fun pending(context: Context): Set<Int> =
+        scheduler(context)?.allPendingJobs.orEmpty().filter { it.service.className == TransferJobService::class.java.name }.mapTo(HashSet()) { it.id }
+
     @Synchronized
     fun add(context: Context, plan: TransferPlan, options: JSONObject, scope: AkanNativeScope?): String {
-        val jobId = (records.values.maxOfOrNull { it.jobId } ?: FIRST_JOB) + 1
+        // A transfer that was told is forgotten a moment before its job is over.
+        val jobId = (records.values.map { it.jobId } + pending(context) + FIRST_JOB).max() + 1
         val record = TransferRecord(folder(context), UUID.randomUUID().toString(), jobId, plan, options, scope)
         records[record.id] = record
         record.save()
@@ -90,7 +94,7 @@ object Transfers : AccountKeeper {
      */
     @Synchronized
     fun recover(context: Context, resumed: TransferRecord? = null) {
-        val jobs = scheduler(context)?.allPendingJobs.orEmpty().mapTo(HashSet()) { it.id }
+        val jobs = pending(context)
         for (line in ordered().filter { it.end == null && it.state != TransfersTransferState.PAUSED }.groupBy { it.plan.unmetered }.values) {
             val (held, rest) = line.partition { it !== resumed && (it.jobId in jobs || works.containsKey(it.id)) }
             for (record in rest.take(maxOf(0, LINE - held.size))) schedule(context, record)
@@ -98,7 +102,7 @@ object Transfers : AccountKeeper {
     }
 
     fun pause(context: Context, record: TransferRecord) {
-        record.state = TransfersTransferState.PAUSED
+        synchronized(record) { record.state = TransfersTransferState.PAUSED }
         record.save()
         stop(context, record)
     }
@@ -123,8 +127,8 @@ object Transfers : AccountKeeper {
         val theirs = ordered()
         for (record in theirs) {
             records.remove(record.id)
+            record.forget() // before its end, which would be written otherwise
             finish(record, record.ended(TransfersTransferResult.CANCELLED))
-            record.forget()
         }
         for (record in theirs) stop(context, record)
     }
