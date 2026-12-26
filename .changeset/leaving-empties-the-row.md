@@ -10,6 +10,8 @@ url.
   the member uploaded are deleted from the storage. The survey, a restriction and the agreed policies stay until the row is
   deleted, the given number of days after the removal. The keyed record the re-signup limit reads has a time of its own,
   `signup.leaveRecordDays`.
+- The record of the pushes they were sent (`pushLog`) goes after the same days, or after its own 30 if that is sooner. A push
+  that still names somebody who left is no longer recorded.
 - It covers whoever is removed, by themselves or by an administrator, and also everybody who left before the option was set.
   None of it can be undone.
 - A picture another record still names in a `File` field stays: a banner, say, or a notification. **One your app points at by an
