@@ -25,6 +25,8 @@ import type { DesktopServerBundle } from "./desktopServerStage";
 import { type NativePlatform, resolveAppId } from "./mobileTarget";
 import type { NativePluginFolder } from "./nativePluginFolders";
 
+type ShortcutConfig = NonNullable<AkanNativeConfig["shortcuts"]>[number];
+
 const DEBUG_SUFFIXES = { debugAppIdSuffix: ".debug", debugAppNameSuffix: " Dev" };
 
 export interface NativeConfigInput {
@@ -115,6 +117,7 @@ export class NativeConfig {
         liveActivities: !!target.widgets?.liveActivities,
         incoming: !!target.incoming,
         documents: !!target.incoming?.documents?.length,
+        shortcuts: !!target.shortcuts?.length || listed.includes("shortcuts"),
       },
       granted.plugins,
       [
@@ -199,6 +202,9 @@ export class NativeConfig {
             }),
           }
         : {}),
+      ...(target.shortcuts?.length
+        ? { shortcuts: target.shortcuts.map((shortcut) => NativeConfig.#shortcut(shortcut, abs)) }
+        : {}),
       ...(target.appGroup ? { appGroup: target.appGroup } : {}),
       ...(updates ? { updates } : {}),
       ...(push ? { push } : {}),
@@ -254,6 +260,11 @@ export class NativeConfig {
       ...(ios?.push ? { ios: ios.push } : {}),
       ...(android?.push ? { android: { ...android.push, ...(icon ? { smallIcon: abs(icon) } : {}) } } : {}),
     };
+  }
+
+  static #shortcut(shortcut: ShortcutConfig, abs: (relative: string) => string) {
+    const image = shortcut.icon?.image;
+    return image ? { ...shortcut, icon: { ...shortcut.icon, image: abs(image) } } : shortcut;
   }
 
   static #phoneSections(target: AkanNativeTarget, abs: (relative: string) => string) {

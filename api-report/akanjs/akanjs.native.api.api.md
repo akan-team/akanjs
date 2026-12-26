@@ -158,6 +158,7 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     incoming?: IncomingConfig;
+    shortcuts?: ShortcutConfig[];
     appGroup?: string;
     splash?: {
         backgroundColor?: string | {
