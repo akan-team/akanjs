@@ -178,7 +178,8 @@ describe("DesktopServerStage", () => {
       "public/favicon.ico",
       ".akan/artifact/base-artifact.json",
     ];
-    for (const file of [...carried, ...imageOnly]) await write(path.join(dist, file), file);
+    const dataOfAServerRunThere = ["sqlite/shop-main.db", "local/apps/shop/photo.png", "data/x.json", "runtime/log"];
+    for (const file of [...carried, ...imageOnly, ...dataOfAServerRunThere]) await write(path.join(dist, file), file);
 
     await stage.prepare("main");
 

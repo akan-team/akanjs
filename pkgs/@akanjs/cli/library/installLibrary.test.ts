@@ -94,6 +94,23 @@ describe("install-library", () => {
     expect(await status()).toEqual(before);
   });
 
+  test("names a library the installed one uses and the workspace lacks, until it is there", async () => {
+    const { root, install, printed } = await setup();
+    const shared = path.join(root, "node_modules/akanjs/libs/shared");
+    await writeJson(path.join(shared, "package.json"), { name: "@shared" });
+    await writeText(path.join(shared, "common/b.ts"), 'export { a } from "@libs/util/common";\n');
+    const hint = "libs/shared uses libs/util, which is not here yet: `akan install-library util`.";
+
+    await install("shared");
+    expect(printed).toContain(hint);
+
+    printed.length = 0;
+    await writeText(path.join(root, "node_modules/akanjs/libs/util/akan.config.ts"), "export default {};\n");
+    await install("util");
+    await install("shared");
+    expect(printed).not.toContain(hint);
+  });
+
   test("leaves a package.json with edits of the person's own uncommitted, and says so", async () => {
     const { root, install, committed, status, printed } = await setup();
     await writeJson(path.join(root, "package.json"), { name: "repo", version: "2.0.0", dependencies: {} });

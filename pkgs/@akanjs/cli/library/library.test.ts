@@ -62,6 +62,7 @@ describe("LibraryScript", () => {
     script.libraryRunner.commitLibrary = async () => null;
     script.libraryRunner.rootPackageChanges = async () => [];
     script.libraryRunner.commitDependencies = async () => null;
+    script.libraryRunner.missingFor = async () => [];
 
     await script.createLibrary("shared", workspace as never);
     await script.installLibrary(workspace as never, "shared");

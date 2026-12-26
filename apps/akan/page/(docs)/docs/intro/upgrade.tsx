@@ -1111,6 +1111,13 @@ export default page()
         }),
       },
       {
+        name: "dist/apps/<app>/sqlite",
+        desc: l.trans({
+          en: "`akan build` no longer deletes what a server run in that folder wrote: `sqlite`, `local`, `data`. To start empty, delete them.",
+          ko: "`akan build`가 그 폴더에서 띄운 서버의 데이터(`sqlite`, `local`, `data`)를 더는 지우지 않습니다. 빈 상태로 시작하려면 직접 지웁니다.",
+        }),
+      },
+      {
         name: "ingress.enabled: false",
         desc: l.trans({
           en: "Did nothing in your Helm values, and takes the Ingress away now. Remove the line if that Ingress serves your app.",

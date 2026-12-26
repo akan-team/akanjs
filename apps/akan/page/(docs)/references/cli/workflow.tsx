@@ -934,13 +934,13 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
               {l.trans({
                 en: (
                   <span>
-                    Eight workflows ship with the CLI. <code>akan workflow list</code> prints each with when to use it,
+                    Nine workflows ship with the CLI. <code>akan workflow list</code> prints each with when to use it,
                     and <code>{"akan workflow explain <name>"}</code> adds its inputs, steps and validation commands.
                   </span>
                 ),
                 ko: (
                   <span>
-                    CLI에는 워크플로 여덟 개가 들어 있습니다. <code>akan workflow list</code>는 각각을 언제 쓰는지 보여
+                    CLI에는 워크플로 아홉 개가 들어 있습니다. <code>akan workflow list</code>는 각각을 언제 쓰는지 보여
                     주고, <code>{"akan workflow explain <name>"}</code>은 입력, 단계, 검증 명령까지 보여 줍니다.
                   </span>
                 ),

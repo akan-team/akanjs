@@ -574,7 +574,7 @@ export function resolveBuildTools(sdk: string): BuildToolsChoice | null {
   return {
     version: usable,
     dir: join(sdk, "build-tools", usable),
-    warning: `using build-tools ${usable} instead of the pinned ${pinned}; run \`akan-native doctor android --fix\` or: sdkmanager "build-tools;${pinned}"`,
+    warning: `using build-tools ${usable} instead of the pinned ${pinned}; for the pinned one: sdkmanager "build-tools;${pinned}"`,
   };
 }
 
