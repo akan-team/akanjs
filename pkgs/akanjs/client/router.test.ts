@@ -28,6 +28,7 @@ type Call = [does: string, href?: string, options?: unknown];
 
 interface ShellOptions {
   type?: "csr" | "ssr";
+  lang?: string;
   prefix?: string;
   routes?: RouteManifest | string[];
   indexPath?: string;
@@ -35,7 +36,10 @@ interface ShellOptions {
 }
 
 /** A router over a shell that writes down what it is asked and moves the address as a browser would. */
-const routerOver = (calls: Call[], { type = "csr", prefix, routes, indexPath, shell = {} }: ShellOptions = {}) => {
+const routerOver = (
+  calls: Call[],
+  { type = "csr", lang = "en", prefix, routes, indexPath, shell = {} }: ShellOptions = {},
+) => {
   const router: RouterInstance = {
     push: (href, options) => void calls.push(["push", href, options]),
     replace: (href, options) => void calls.push(["replace", href, options]),
@@ -43,7 +47,7 @@ const routerOver = (calls: Call[], { type = "csr", prefix, routes, indexPath, sh
     refresh: (options) => void calls.push(["refresh", undefined, options]),
     ...shell,
   };
-  const options = { lang: "en", prefix, routeManifest: routes, indexPath, router };
+  const options = { lang, prefix, routeManifest: routes, indexPath, router };
   if (type === "csr") routerModule.router.init({ type, ...options });
   else routerModule.router.init({ type, side: "client", ...options });
   return routerModule.router;
@@ -73,6 +77,7 @@ beforeEach(() => {
 
 afterEach(() => {
   mock.restore();
+  delete process.env.AKAN_PUBLIC_LOCALE_PREFIX;
   PendingNavigation.clear();
   globalThis.__AKAN_DEV_SYNC_NAVIGATION__ = undefined;
   globalThis.__AKAN_DEV_SYNC_NAVIGATION_APPLYING__ = undefined;
@@ -370,14 +375,68 @@ describe("an address", () => {
     expect(router.getPath("/en/office")).toBe("/");
     expect(router.routeOf("/ko/office/docs", "ko")).toBe("/docs");
     expect(router.routeOf("/ko/office/docs")).toBe("/ko/office/docs");
-    expect(router.getFullPath()).toBe("/en/office/docs/7");
-    expect(router.getFullPath(false)).toBe("office/docs/7");
     expect(router.getPrefixedPath("/docs")).toBe("/en/office/docs");
 
     showAddress("/en/docs/7");
     const bare = routerOver([]);
     expect(bare.getPrefix()).toBe("");
     expect(bare.getPrefixedPath("/docs")).toBe("/docs");
+  });
+
+  describe("of the page on screen, whole, is what the router makes of its route", () => {
+    const fullPathsAt = (shown: string, options: ShellOptions = {}) => {
+      showAddress(shown);
+      const router = routerOver([], options);
+      const { href } = routerModule.getPathInfo(router.getPath(), options.lang ?? "en", options.prefix ?? "");
+      return { routed: href, full: router.getFullPath(), withoutLang: router.getFullPath(false) };
+    };
+
+    test("without a basePath", () => {
+      expect(fullPathsAt("/en/docs/7?tab=a#top")).toEqual({
+        routed: "/en/docs/7",
+        full: "/en/docs/7",
+        withoutLang: "/docs/7",
+      });
+      expect(fullPathsAt("/en")).toEqual({ routed: "/en", full: "/en", withoutLang: "/" });
+    });
+
+    test("with a basePath, which an address without it gains", () => {
+      const office = { routed: "/en/office/docs/7", full: "/en/office/docs/7", withoutLang: "/office/docs/7" };
+      expect(fullPathsAt("/en/office/docs/7", { prefix: "office" })).toEqual(office);
+      expect(fullPathsAt("/en/office", { prefix: "office" })).toEqual({
+        routed: "/en/office",
+        full: "/en/office",
+        withoutLang: "/office",
+      });
+      env.operationMode = "cloud";
+      expect(fullPathsAt("/en/docs/7", { type: "ssr", prefix: "office" })).toEqual(office);
+    });
+
+    test("where the default locale has no segment", () => {
+      process.env.AKAN_PUBLIC_LOCALE_PREFIX = "as-needed";
+      const ssr = (prefix?: string) => ({ type: "ssr" as const, prefix });
+      expect(fullPathsAt("/docs/7", ssr())).toEqual({ routed: "/docs/7", full: "/docs/7", withoutLang: "/docs/7" });
+      expect(fullPathsAt("/", ssr())).toEqual({ routed: "/", full: "/", withoutLang: "/" });
+      expect(fullPathsAt("/office/docs/7", ssr("office"))).toEqual({
+        routed: "/office/docs/7",
+        full: "/office/docs/7",
+        withoutLang: "/office/docs/7",
+      });
+      expect(fullPathsAt("/ko/docs/7", { type: "ssr", lang: "ko" })).toEqual({
+        routed: "/ko/docs/7",
+        full: "/ko/docs/7",
+        withoutLang: "/docs/7",
+      });
+    });
+
+    test("in a CSR app, whose addresses keep the segment", () => {
+      process.env.AKAN_PUBLIC_LOCALE_PREFIX = "as-needed";
+      expect(fullPathsAt("/en/docs/7")).toMatchObject({ full: "/en/docs/7", withoutLang: "/docs/7" });
+    });
+
+    test("starts with one slash where the address on screen has two", () => {
+      expect(fullPathsAt("/en//docs/7").withoutLang).toBe("/docs/7");
+    });
   });
 
   test("hides the basePath from a server-rendered app outside local mode, for a guard and the destination too", () => {

@@ -9,6 +9,10 @@ import {
   type RouteOptions,
 } from "akanjs/client";
 import { useCallback } from "react";
+import { LaidUnder } from "../client/laidUnder";
+import { VisitorMove } from "../client/visitorMove";
+import { CsrLaidPages } from "./CsrLaidPages";
+import { CsrLazyRoute } from "./CsrLazyRoute";
 import { CsrMoves } from "./CsrMoves";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrPendingNavigation } from "./csrPendingNavigation";
@@ -17,7 +21,7 @@ import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
 import type { CsrKeyboard } from "./useCsrKeyboard";
 import type { CsrLocationState } from "./useCsrLocationState";
-import { type CsrRefs, currentRouter } from "./useCsrRefs";
+import { type CsrRefs, currentRouter, type WaitingNavigation } from "./useCsrRefs";
 import {
   createFrameSnapshot,
   createTransitionPlan,
@@ -39,14 +43,36 @@ import { useBroadcastSyncNavigation } from "./useSyncNavigation";
 //? for its data, a tap paused before anything moved and still slid in with its fallbacks.
 const PAGE_DRAWN_TIMEOUT_MS = 2000;
 
-interface ForwardCommit {
+interface EntryWrite {
   kind: "push" | "replace";
   href: string;
-  intent: NavigationIntent;
-  fromLocation: Location;
   toLocation: Location;
+  /** The pages a deep link lays under it, bottom first. */
+  under: string[];
   scrollTop: number;
   scrollToTop?: boolean;
+}
+
+const writeEntry = (
+  { getLocation, setHistoryForward, setHistoryUnder }: CsrLocationState,
+  { kind, href, toLocation, under, scrollTop, scrollToTop }: EntryWrite,
+) => {
+  const laid = under.map((page) => getLocation(page));
+  setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
+  if (laid.length) setHistoryUnder(laid);
+  for (const location of laid) {
+    CsrLaidPages.lay(location);
+    CsrLazyRoute.warm(location.pathRoute, "low");
+  }
+  const entries = [...laid.map(({ entryId, href }) => ({ entryId, href })), { entryId: toLocation.entryId, href }];
+  entries.forEach(({ entryId, href }, idx) => {
+    if (kind === "replace" && idx === 0) csrLocation.replace({ akanEntryId: entryId }, href);
+    else csrLocation.push({ akanEntryId: entryId }, href);
+  });
+};
+
+interface ForwardCommit extends EntryWrite {
+  intent: NavigationIntent;
   viewport: ReturnType<typeof useFrameViewport>["viewport"];
   slots: ReturnType<typeof useFrameSlots>;
   setTransitionPageStateSnapshot: (snapshot: Map<string, PageState> | null) => void;
@@ -56,21 +82,19 @@ interface ForwardCommit {
 }
 
 const commitWhenFrameReady = ({
-  kind,
-  href,
   intent,
-  fromLocation,
-  toLocation,
-  scrollTop,
-  scrollToTop,
   viewport,
   slots: { promotePendingSlots, clearPendingSlots },
   setTransitionPageStateSnapshot,
   refs: { transitionPlanId, pendingNavigation, navigationLocked, waitingNavigation, latestRouter },
-  nav: { setHistoryForward, setLocationState, getCurrentLocation, getPrevLocation },
+  nav,
   frame: { latestPageStateByPath, latestFrameSlots, latestPendingFrameSlots },
+  ...entry
 }: ForwardCommit) => {
+  const { kind, href, toLocation } = entry;
+  const { setLocationState, getCurrentLocation, getPrevLocation } = nav;
   const commitNavigation = async (timedOut: boolean) => {
+    const fromLocation = getCurrentLocation();
     const latestPageStates = latestPageStateByPath.current;
     const fromPageState = latestPageStates.get(fromLocation.pathRoute.path) ?? fromLocation.pathRoute.pageState;
     const toPageState = latestPageStates.get(toLocation.pathRoute.path) ?? toLocation.pathRoute.pageState;
@@ -108,19 +132,19 @@ const commitWhenFrameReady = ({
     await prepareForFrameTransition();
     if (pendingNavigation.current !== intent) return;
     pendingNavigation.current = null;
+    //? Read again: the page left may have rewritten its address while the frame was prepared.
+    const left = getCurrentLocation();
     CsrStack.shown(toLocation);
     setTransitionPageStateSnapshot(new Map(latestPageStates));
-    setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
+    writeEntry(nav, entry);
     promotePendingSlots();
     setLocationState({
       location: getCurrentLocation(),
-      prevLocation: fromLocation,
+      prevLocation: left,
       pendingLocation: null,
       navigationIntent: intent,
       phase: "transitioning",
     });
-    if (kind === "push") csrLocation.push({ akanEntryId: toLocation.entryId }, href);
-    else csrLocation.replace({ akanEntryId: toLocation.entryId }, href);
     CsrMoves.settle(intent);
     debugFrame("navigation.commit", { id: intent.id, kind, to: href });
     window.setTimeout(
@@ -139,7 +163,12 @@ const commitWhenFrameReady = ({
         debugFrame("transition.actionEnd", { id: plan.id, phase: "idle" });
         const waiting = waitingNavigation.current;
         waitingNavigation.current = null;
-        if (waiting) CsrMoves.follow(waiting, currentRouter(latestRouter)[waiting.kind](waiting.href, waiting.options));
+        if (!waiting) return;
+        const { kind, href, options, isPressed } = waiting;
+        CsrMoves.follow(
+          waiting,
+          VisitorMove.as(isPressed, () => currentRouter(latestRouter)[kind](href, options)),
+        );
       },
       Math.max(360, plan.duration),
     );
@@ -182,11 +211,7 @@ const commitWhenDrawn = (
 };
 
 //? Run once the page sliding in has settled: dropped, a redirect from that page's guard would leave it blank.
-const queueAfterSlide = (
-  waitingNavigation: CsrRefs["waitingNavigation"],
-  move: { kind: "push" | "replace"; href: string; options?: RouteOptions },
-  from: string,
-) => {
+const queueAfterSlide = (waitingNavigation: CsrRefs["waitingNavigation"], move: WaitingNavigation, from: string) => {
   const waiting = waitingNavigation.current;
   const queued = { ...move, kind: waiting?.kind === "push" ? ("push" as const) : move.kind };
   waitingNavigation.current = queued;
@@ -195,6 +220,13 @@ const queueAfterSlide = (
   CsrMoves.follow(waiting, made);
   return made;
 };
+
+/** The move on its way that a new one takes the place of. */
+interface ReplacedMove {
+  to?: Location;
+  /** The pages laid under it, which the new one is made over as well. */
+  under?: string[];
+}
 
 interface CsrNavigationInput {
   viewport: ReturnType<typeof useFrameViewport>["viewport"];
@@ -257,11 +289,39 @@ const landingOf = (
   return { kind, toLocation: isKept ? kept : target };
 };
 
+//? The page on screen may be the lowest one a launch link lays: it stays as it is, and the rest goes over it.
+const approachOf = (asked: "push" | "replace", under: string[], from: Location) =>
+  under[0] === from.href ? { requested: "push" as const, under: under.slice(1) } : { requested: asked, under };
+
+const isSamePage = (target: Location, page: Location) =>
+  target.pathname === page.pathname &&
+  target.pathRoute.path === page.pathRoute.path &&
+  !CsrServer.isElsewhere(page.entryId);
+
+//? Like `history.replaceState` in a browser, a shallow move stops no other on its way: what the visitor pressed is made
+//? over the address it writes.
+const rewriteUnder = (
+  { refs: { pendingNavigation, waitingNavigation, pageContentRef }, nav }: CsrNavigationInput,
+  href: string,
+  options: RouteOptions | undefined,
+) => {
+  if (!options?.shallow || !(pendingNavigation.current || waitingNavigation.current)) return false;
+  const from = nav.getCurrentLocation();
+  const target = nav.getLocation(href);
+  if (!isSamePage(target, from)) return false;
+  if (from.href === href) return true;
+  const toLocation = { ...target, entryId: from.entryId };
+  const scrollTop = pageContentRef.current?.scrollTop ?? 0;
+  writeEntry(nav, { kind: "replace", href, toLocation, under: [], scrollTop, scrollToTop: options.scrollToTop });
+  nav.setLocationState((current) => ({ ...current, location: toLocation }));
+  return true;
+};
+
 export const useCsrNavigation = (input: CsrNavigationInput) => {
   const { viewport, slots, setTransitionPageStateSnapshot, refs, nav, frame } = input;
   const { clearPendingSlots, promotePendingSlots } = slots;
   const { navigationIntentId, navigationLocked, pendingNavigation, waitingNavigation, pageContentRef } = refs;
-  const { getLocation, getCurrentLocation, getPrevLocation, setHistoryForward, setLocationState, prevLocation } = nav;
+  const { getLocation, getCurrentLocation, getPrevLocation, setLocationState, prevLocation } = nav;
   const { shouldPrepareFrameTransition, startFrameTransition } = useFrameTransitionStart(input);
   //? A page asked for while a Back played the leave is still on its way as that Back lands: dropped from the stack here,
   //? it would never be drawn, and would open only once the wait for it ran out.
@@ -289,10 +349,13 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
   }, [clearPendingSlots]);
   const broadcastSyncNavigation = useBroadcastSyncNavigation(refs);
   const runForwardNavigation = useCallback(
-    (requested: "push" | "replace", href: string, options?: RouteOptions) => {
+    (asked: "push" | "replace", href: string, options?: RouteOptions, replaced: ReplacedMove = {}) => {
       const fromLocation = getCurrentLocation();
       const target = getLocation(href);
-      const { kind, toLocation } = landingOf(requested, fromLocation, target, nav.history.current);
+      const { requested, under } = approachOf(asked, replaced.under ?? LaidUnder.of(options), fromLocation);
+      const { kind, toLocation: landing } = landingOf(requested, fromLocation, target, nav.history.current);
+      const isOwnRewrite = !!options?.shallow && !!replaced.to && isSamePage(target, replaced.to);
+      const toLocation = isOwnRewrite ? { ...target, entryId: replaced.to?.entryId } : landing;
       const scrollTop = pageContentRef.current?.scrollTop ?? 0;
       const isStill = CsrSlide.settleMove(kind, fromLocation, toLocation);
       const slides =
@@ -300,13 +363,18 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         CsrStack.keyOf(toLocation) !== CsrStack.keyOf(fromLocation) &&
         shouldPrepareFrameTransition(href) &&
         toLocation.pathRoute.pageState.transition !== "none";
+      const entry = { kind, href, toLocation, under, scrollTop, scrollToTop: options?.scrollToTop };
       const commitInPlace = () => {
         CsrStack.shown(toLocation);
-        setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop: options?.scrollToTop });
+        writeEntry(nav, entry);
         settle(getPrevLocation());
-        if (kind === "push") csrLocation.push({ akanEntryId: toLocation.entryId }, href);
-        else csrLocation.replace({ akanEntryId: toLocation.entryId }, href);
       };
+      const waiting = waitingNavigation.current;
+      const isPressed = VisitorMove.isPressed;
+      const isQueued = slides && navigationLocked.current;
+      //? A page that leaves by itself as it slides in is no newer wish than the press made over it: in front again, it may
+      //? leave then.
+      if (isQueued && waiting?.isPressed && !isPressed) return CsrMoves.of(waiting);
       //? A page the stack holds shows what it last drew. While another page slides in, the move is made at once as
       //? well: that slide's end clears the pending page, so one drawn ahead would be dropped and drawn again.
       const isHeld = CsrStack.holds(
@@ -320,8 +388,8 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         commitInPlace();
         return;
       }
-      if (slides && navigationLocked.current)
-        return queueAfterSlide(waitingNavigation, { kind, href, options }, fromLocation.href);
+      if (isQueued)
+        return queueAfterSlide(waitingNavigation, { kind: asked, href, options, isPressed }, fromLocation.href);
       if (slides) navigationLocked.current = true;
       const intent: NavigationIntent = {
         id: ++navigationIntentId.current,
@@ -332,6 +400,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         scrollToTop: options?.scrollToTop,
         createdAt: Date.now(),
       };
+      LaidUnder.keep(intent, under);
       pendingNavigation.current = intent;
       const made = CsrMoves.open(intent);
       debugFrame(slides ? "navigation.intent" : "navigation.drawAhead", {
@@ -357,13 +426,8 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         return made;
       }
       commitWhenFrameReady({
-        kind,
-        href,
+        ...entry,
         intent,
-        fromLocation,
-        toLocation,
-        scrollTop,
-        scrollToTop: options?.scrollToTop,
         viewport,
         slots,
         setTransitionPageStateSnapshot,
@@ -381,7 +445,6 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       getPrevLocation,
       prevLocation,
       promotePendingSlots,
-      setHistoryForward,
       shouldPrepareFrameTransition,
       viewport,
     ],
@@ -392,6 +455,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
     settle,
     cancelPendingNavigation,
     broadcastSyncNavigation,
+    rewriteUnder: (href: string, options?: RouteOptions) => rewriteUnder(input, href, options),
     runForwardNavigation,
   };
 };

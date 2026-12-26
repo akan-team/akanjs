@@ -712,6 +712,22 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>A desktop app gets no push yet.</strong> The provider <code>akan</code> and the platforms{" "}
+            <code>macos</code>, <code>windows</code> and <code>linux</code> are the server&apos;s half: it can store
+            such a device and send to it over a connection of its own. No app registers one in this version.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>데스크톱 앱은 아직 푸시를 받지 않습니다.</strong> provider <code>akan</code>과 플랫폼{" "}
+            <code>macos</code>, <code>windows</code>, <code>linux</code>는 서버 쪽 준비입니다. 서버는 이런 기기를
+            저장하고 자체 연결로 보낼 수 있지만, 이 버전에는 그렇게 등록하는 앱이 없습니다.
+          </>
+        ),
+      }),
     ];
 
     const endpointRows = [
@@ -1810,9 +1826,12 @@ export const EnablePush = ({ className, children }: EnablePushProps) => {
             code={`import { dayjs, enumOf } from "akanjs/base";
 import { via } from "akanjs/constant";
 
-export class PushProvider extends enumOf("pushProvider", ["apns", "fcm"] as const) {}
+export class PushProvider extends enumOf("pushProvider", ["apns", "fcm", "akan"] as const) {}
 
-export class DevicePlatform extends enumOf("devicePlatform", ["ios", "android", "web"] as const) {}
+export class DevicePlatform extends enumOf(
+  "devicePlatform",
+  ["ios", "android", "web", "macos", "windows", "linux"] as const,
+) {}
 
 export class DeviceToken extends via((field) => ({
   token: field(String),

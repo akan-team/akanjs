@@ -91,9 +91,9 @@ export class CsrDeparture {
   /**
    * How the visitor stands to the location `asked` after `run`, a guard of its. A move under way from the entry is
    * waited out, since it may yet be given up; one from the page in front, before this entry has landed, leaves it at
-   * once. An entry a guard rewrote with another query is another location, which is asked for itself. A visitor still
-   * here after a move that may have been the guard's is not let in on its word: it may have refused. `isCutOff`: the app
-   * changed its server before the guard was answered.
+   * once. An entry the guard itself rewrote with another query is another location, which is asked for itself. A visitor
+   * still here after a move that may have been the guard's, or the page's own, is not let in on its word: it may have
+   * refused. `isCutOff`: the app changed its server before the guard was answered.
    */
   static async endOf(asked: Asked, run: RouteRun, isCutOff = false): Promise<CsrDepartureEnd> {
     await RouteRun.decided();
@@ -109,6 +109,7 @@ export class CsrDeparture {
       if (!target || target.entryId === entryId) {
         const { pathname, search } = target ?? csrLocation;
         if (
+          run.hasSentOn &&
           asked.pathname !== undefined &&
           addressOf(pathname, search) !== addressOf(asked.pathname, asked.search ?? "")
         )

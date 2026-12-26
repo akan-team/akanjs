@@ -7,6 +7,7 @@ import { type ClientSignal, HttpClient, restoreRemoteError } from "akanjs/fetch"
 import type { SerializedSignal } from "akanjs/signal";
 import { isValidElement } from "react";
 import { LiveReads, type LiveRoomReads, type LiveSubscribePolicy } from "../fetch/client/liveReads";
+import { ReadRound } from "../fetch/client/readRound";
 import type { RootStoreCls } from "./rootStore";
 import { store, type StoreCls } from "./store";
 import { MemoryStorage, setTestEnv } from "./store.fixture";
@@ -786,6 +787,18 @@ describe("signal generated store contract", () => {
     await Promise.all([more, refresh]);
     expect(instance.get().isCumulativeOfStoreTestItemByTitle).toBe(false);
     expect(instance.get().messages).toEqual([]);
+  });
+
+  test("a refresh reads in a round of its own, and a first load joins what is already asked", async () => {
+    setupEnv();
+    class RoundStore extends store(makeSignal(), () => ({})) {}
+    StoreRegistry.register(RoundStore);
+    const instance = new StoreInstance(makeRoot("roundRoot", RoundStore));
+    const round = ReadRound.current;
+    await instance.do.initStoreTestItemByTitle("Ada", { limit: 2 });
+    expect(ReadRound.current).toBe(round);
+    await instance.do.refreshStoreTestItemByTitle({ invalidate: true });
+    expect(ReadRound.current).toBe(round + 1);
   });
 
   test("ends a load its caller aborts without a write, an error or a spinner left on", async () => {
