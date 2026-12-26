@@ -26,6 +26,7 @@ const PLUGINS = [
   "geolocation",
   "contact-picker",
   "contacts",
+  "calendar",
   "local-notifications",
   "splash-screen",
   "window-state",
