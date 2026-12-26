@@ -94,6 +94,7 @@ export class DesktopInbox {
     writeFileSync(
       next,
       JSON.stringify({ v: 1, ...(this.#account ? { account: this.#account } : {}), items: this.#items }),
+      { mode: 0o600 },
     );
     renameSync(next, this.#file);
   }

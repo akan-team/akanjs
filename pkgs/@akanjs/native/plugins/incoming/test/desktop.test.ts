@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -70,6 +70,13 @@ const start = async (
 };
 
 describe("files a desktop app is opened with", () => {
+  test.skipIf(process.platform === "win32")("are kept in a file of the same mode as the account's", async () => {
+    const data = mkdtempSync(join(root, "data-"));
+    const app = await start(data);
+    await app.open(file("mode.board"));
+    expect(statSync(join(data, "akan-native-inbox.json")).mode & 0o777).toBe(0o600);
+  });
+
   test("are no links to the app, except in one that names no documents", async () => {
     const url = pathToFileURL(file("three.board")).href;
     await start(mkdtempSync(join(root, "data-")), { fileTypes: [] });
