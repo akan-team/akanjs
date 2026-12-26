@@ -13,6 +13,13 @@ export interface ModelPathRead {
   problem?: string;
 }
 
+/** What a field holds, or one step further in: a list of `arrDepth` levels, a `Map` of `of`, or one value. */
+interface HeldValue {
+  modelRef: ConstantModelRef;
+  arrDepth: number;
+  of?: unknown;
+}
+
 /**
  * Where a dotted path leads in a model. A key of a `Map` may hold dots, and `0` is a key of a `Map` and a place in a
  * list: only the declared fields tell them apart.
@@ -67,6 +74,24 @@ export class ModelPath {
         return { at, problem: ModelPath.#undeclared(path, names.slice(0, idx).join("."), inner) };
     }
     return { at };
+  }
+
+  /** The class of the one value at `path`: none for a list, a whole `Map` and what no field declares. */
+  static typeOf(fields: FieldObject, path: string): ConstantModelRef | null {
+    const [root = "", ...steps] = ModelPath.stepsOf(ModelPath.read(fields, path).at);
+    let held: HeldValue | undefined = Object.hasOwn(fields, root) ? fields[root] : undefined;
+    for (const step of steps) held = held && ModelPath.#within(held, step);
+    return held && !held.arrDepth && !held.of ? held.modelRef : null;
+  }
+
+  static #within({ modelRef, arrDepth, of }: HeldValue, step: string | number): HeldValue | undefined {
+    if (arrDepth) return typeof step === "number" ? { modelRef, arrDepth: arrDepth - 1, of } : undefined;
+    if (of) {
+      const [ref, depth]: [ConstantModelRef, number] = getNonArrayModel(of as ConstantModelRef);
+      return { modelRef: ref, arrDepth: depth };
+    }
+    const fields = ModelPath.#fieldsIn(modelRef);
+    return fields && Object.hasOwn(fields, step) ? fields[step] : undefined;
   }
 
   static #fieldsIn(modelRef: ConstantModelRef): FieldObject | null {

@@ -235,6 +235,19 @@ const describeDriver = (kind: SqlDriverKind) => {
       }
     });
 
+    test("a text at a key is put in order as one in a field of its own", async () => {
+      const texts = ["B", "a", "É", "한글"];
+      for (const text of ["한글", "a", "É", "B"])
+        await make({ title: text, names: new Map([["ko", text]]), prices: new Map([["x", { label: text }]]) });
+      const asked = { title: q.oneOf(texts) } as DocumentQuery;
+      const titlesOf = async (query: DocumentQuery, path: string) =>
+        (await store.find(query, { sort: { [path]: 1 } })).map(({ title }) => title);
+      for (const path of ["title", "names.ko", "prices.x.label"]) {
+        expect(await titlesOf(asked, path)).toEqual(texts);
+        expect(await titlesOf(q.all(asked, { [path]: q.gt("Z") } as DocumentQuery), path)).toEqual(texts.slice(1));
+      }
+    });
+
     test("of the indexes an earlier release built on a key, a start rebuilds the one it read level by level", async () => {
       const indexesNow = async () => {
         const { sql, params } = driver.dialect.indexesOf("mapKeyConf");
