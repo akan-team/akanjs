@@ -1,4 +1,4 @@
-import { Any, FIELD_META, Float, getNonArrayModel, ID, Int } from "akanjs/base";
+import { Any, type Cls, FIELD_META, Float, getNonArrayModel, ID, Int, PrimitiveRegistry } from "akanjs/base";
 import {
   type DefaultPlan,
   defaultPlanOf,
@@ -111,7 +111,7 @@ export class WireField {
     if (kind !== "value") return null;
     if (isMap) {
       const [valueRef, valueDepth] = getNonArrayModel(of);
-      if (arrDepth || (valueRef === Date && valueDepth > 1)) return null;
+      if (arrDepth || (valueRef === Date && valueDepth > 1) || !PrimitiveRegistry.has(valueRef as Cls)) return null;
       return valueRef === Date ? dateMapWriterOf(valueDepth ? listWriterOf(writeDate) : writeDate) : writeMap;
     }
     let write = primitiveWriters.get(primitive);

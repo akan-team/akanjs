@@ -1,24 +1,21 @@
 import { applyFnToArrayObjects, dayjs, FIELD_META, getNonArrayModel } from "akanjs/base";
-import { defaultPlanOf, FieldPlan, type FieldPlanEntry, missingFieldValue } from "akanjs/constant";
+import { type ConstantCls, defaultPlanOf, FieldPlan, type FieldPlanEntry, missingFieldValue } from "akanjs/constant";
 import { decodeDateValue } from "./values";
 
-const embeddedPlanOf = ({ field, isClass, isRelationRef }: FieldPlanEntry): FieldPlan | null =>
-  isClass && !isRelationRef ? FieldPlan.of(field.modelRef) : null;
-
-const decodeMapValue = (value: unknown, of: unknown) => {
-  if (value === undefined || value === null) return value;
-  if (getNonArrayModel(of)[0] === Date) return applyFnToArrayObjects(value, decodeDateValue);
-  return value;
+/** The class of the objects a field embeds, by itself, in a list or under the keys of a Map. */
+const embeddedOf = ({ field, isClass, isRelationRef, isMap, of }: FieldPlanEntry): ConstantCls | null => {
+  if (isClass) return isRelationRef ? null : (field.modelRef as unknown as ConstantCls);
+  if (!isMap) return null;
+  const [held] = getNonArrayModel(of as ConstantCls);
+  return held.modelType === "scalar" ? held : null;
 };
 
-const decodeNestedValue = (value: unknown, entry: FieldPlanEntry): unknown => {
-  if (!value || typeof value !== "object") return value;
-  const plan = embeddedPlanOf(entry);
-  if (!plan) return value;
+const decodeNestedValue = (value: unknown, embedded: ConstantCls | null): unknown => {
+  if (!embedded || !value || typeof value !== "object") return value;
   const source = value as Record<string, unknown>;
-  const defaults = defaultPlanOf(entry.field.modelRef[FIELD_META]);
+  const defaults = defaultPlanOf(embedded[FIELD_META]);
   const result: Record<string, unknown> = {};
-  for (const nestedEntry of plan.entries) {
+  for (const nestedEntry of FieldPlan.of(embedded).entries) {
     const nested = source[nestedEntry.key];
     const isMissing = nested === undefined || (nested === null && !nestedEntry.field.nullable);
     result[nestedEntry.key] = isMissing
@@ -35,23 +32,25 @@ export const decodeFieldValue = (value: unknown, entry: FieldPlanEntry): unknown
   if (value === undefined || value === null) return value;
   if (entry.isMap) {
     const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as Record<string, unknown>);
-    return new Map(entries.map(([key, item]) => [key, decodeMapValue(item, entry.of)]));
+    const embedded = embeddedOf(entry);
+    const isDate = getNonArrayModel(entry.of)[0] === Date;
+    const decode = isDate ? decodeDateValue : (item: unknown) => decodeNestedValue(item, embedded);
+    return new Map(entries.map(([key, item]) => [key, applyFnToArrayObjects(item, decode)]));
   }
   if ((entry.primitive as unknown) === Date) {
     if (Array.isArray(value)) return value.map((item) => (item === null ? item : decodeDateValue(item)));
     return decodeDateValue(value);
   }
-  if (Array.isArray(value)) return value.map((item) => decodeNestedValue(item, entry));
-  return decodeNestedValue(value, entry);
+  const embedded = embeddedOf(entry);
+  if (Array.isArray(value)) return value.map((item) => decodeNestedValue(item, embedded));
+  return decodeNestedValue(value, embedded);
 };
 
-const fillScalarDefaults = (value: unknown, entry: FieldPlanEntry): unknown => {
+const fillScalarDefaults = (value: unknown, embedded: ConstantCls): unknown => {
   if (!value || typeof value !== "object") return value;
-  const plan = embeddedPlanOf(entry);
-  if (!plan) return value;
-  const defaults = defaultPlanOf(entry.field.modelRef[FIELD_META]);
+  const defaults = defaultPlanOf(embedded[FIELD_META]);
   const result = { ...(value as Record<string, unknown>) };
-  for (const nestedEntry of plan.entries) {
+  for (const nestedEntry of FieldPlan.of(embedded).entries) {
     const { key } = nestedEntry;
     if (result[key] === undefined) result[key] = missingFieldValue(defaults, key);
     else result[key] = normalizeWriteValue(result[key], nestedEntry);
@@ -66,7 +65,10 @@ export const normalizeWriteValue = (value: unknown, entry: FieldPlanEntry): unkn
       return value.map((item) => (item === null || item === undefined ? item : dayjs(item as never)));
     return dayjs(value as never);
   }
-  if (!embeddedPlanOf(entry)) return value;
-  if (Array.isArray(value)) return value.map((item) => fillScalarDefaults(item, entry));
-  return fillScalarDefaults(value, entry);
+  const embedded = embeddedOf(entry);
+  if (!embedded) return value;
+  const fill = (item: unknown) => applyFnToArrayObjects(item, (each) => fillScalarDefaults(each, embedded));
+  if (!entry.isMap) return fill(value);
+  const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as Record<string, unknown>);
+  return new Map(entries.map(([key, item]) => [key, fill(item)]));
 };
