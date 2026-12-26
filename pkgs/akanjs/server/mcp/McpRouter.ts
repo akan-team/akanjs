@@ -253,7 +253,7 @@ export class McpRouter {
     }
     const line = `MCP publishes ${guarded} guarded tool(s) but no authorization server is configured: a client cannot obtain a token for them, and a bearer token's signature is not checked here. Set \`auth.verify\` and \`auth.authorizationServers\` through option.setMcp (a module that issues tokens does this), or AKAN_MCP_AUTH_SERVERS.`;
     if (getEnv().operationMode === "local") McpRouter.logger.verbose(line);
-    else McpRouter.logger.error(line);
+    else McpRouter.logger.warn(line);
   }
 
   static #kb(bytes: number) {

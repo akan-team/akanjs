@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AkanError, type BaseEnv, DatabaseModes, resetEnvCache } from "akanjs/base";
+import { AkanError, type BaseEnv, DatabaseModes, getEnv, resetEnvCache } from "akanjs/base";
 import { type ConstantCls, type ConstantModel, ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
 import {
@@ -11,6 +11,7 @@ import {
   InjectError,
   type LlmAdaptor,
   LlmAdaptorRole,
+  PostgresDatabase,
   serve,
   ServiceModel,
   SolidPubSub,
@@ -34,7 +35,7 @@ import {
   serverResolverTestModule,
   validId,
 } from "../resolver/resolver.contract.fixture";
-import type { DiLifecycleProps } from "./diLifecycle";
+import type { DiLifecycle, DiLifecycleProps } from "./diLifecycle";
 import { StageFailedError } from "./stageFailedError";
 
 const loadDiLifecycle = async (appName: string) => {
@@ -923,7 +924,10 @@ describe("DiLifecycle module selection", () => {
 
 // Ids are from `local/database-modes/05-mode-config.md`.
 describe("DiLifecycle database mode", () => {
-  const bootIn = async (env: Record<string, string | undefined>) => {
+  const inMode = async <T>(
+    env: Record<string, string | undefined>,
+    run: (Container: typeof DiLifecycle) => T | Promise<T>,
+  ) => {
     const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_OPERATION_MODE", "AKAN_DATABASE_MODE", "AKAN_DATABASE_MODES"];
     const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
     process.env.AKAN_PUBLIC_APP_NAME = "serverLifecycle";
@@ -933,12 +937,9 @@ describe("DiLifecycle database mode", () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
-    const { resetEnvCache, getEnv } = await import("akanjs/base");
     resetEnvCache();
     try {
-      const { DiLifecycle } = await import("./diLifecycle");
-      new DiLifecycle({ env: {} }, libOf("databaseModeTest"));
-      return getEnv().databaseMode;
+      return await run((await import("./diLifecycle")).DiLifecycle);
     } finally {
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];
@@ -947,6 +948,11 @@ describe("DiLifecycle database mode", () => {
       resetEnvCache();
     }
   };
+  const bootIn = async (env: Record<string, string | undefined>) =>
+    await inMode(env, (Container) => {
+      new Container({ env: {} }, libOf("databaseModeTest"));
+      return getEnv().databaseMode;
+    });
   const deployed = { AKAN_PUBLIC_ENV: "main", AKAN_PUBLIC_OPERATION_MODE: "cloud" };
 
   test("[CFG-1] boots a build's only mode without being told, and refuses to guess between several", async () => {
@@ -960,7 +966,7 @@ describe("DiLifecycle database mode", () => {
 
   test.each([
     [undefined, 'which this build does not carry. Declare "cluster"'],
-    ["cluster", "not installed here. In the workspace run `bun add akan-driver-that-is-not-installed`"],
+    ["cluster", "not installed here. In the workspace run `akan start`, which offers to install the versions"],
   ])(
     "[CFG-2] refuses a mode whose drivers are missing, naming them and the way out (declared: %p)",
     async (declared, wayOut) => {
@@ -982,6 +988,38 @@ describe("DiLifecycle database mode", () => {
       }
     },
   );
+
+  test.each([
+    ["single", "solidQueue"],
+    ["multiple", "bullQueue"],
+    ["cluster", "bullQueue"],
+    ["cluster", "postgresDatabase"],
+  ])("refuses at every start in %s an app's adaptor that takes the name %s", async (mode, name) => {
+    class RivalAdaptor extends adapt(name, () => ({})) {}
+    class RivalService extends serve(`diRivalOf${mode}`, ({ plug }) => ({ rival: plug(RivalAdaptor) })) {}
+    const env = { ...deployed, AKAN_DATABASE_MODE: mode, AKAN_DATABASE_MODES: undefined };
+    await inMode(env, async (Container) => {
+      const container = new Container(
+        { env: {} },
+        libOf("rivalTest", new AkanOption(), { services: [serviceModule(RivalService)] }),
+      );
+      const refusal = new RegExp(`"${name}" is registered by predefined adaptor .* and by service "diRivalOf${mode}"`);
+      await expect(container.startProblems([])).rejects.toThrow(refusal);
+      await expect(container.initializeAll()).rejects.toThrow(refusal);
+      await expect(container.initializeAll()).rejects.toThrow(refusal);
+    });
+  });
+
+  test("takes in cluster an app's service that plugs the `PostgresDatabase` of `akanjs/service`", async () => {
+    class PostgresReader extends serve("diPostgresReader", ({ plug }) => ({ database: plug(PostgresDatabase) })) {}
+    await inMode({ ...deployed, AKAN_DATABASE_MODE: "cluster", AKAN_DATABASE_MODES: undefined }, async (Container) => {
+      const container = new Container(
+        { env: {} },
+        libOf("readerTest", new AkanOption(), { services: [serviceModule(PostgresReader)] }),
+      );
+      expect(await container.startProblems([])).toEqual([]);
+    });
+  });
 });
 
 describe("DiLifecycle before init", () => {

@@ -1658,7 +1658,7 @@ export type SignalContractErrorCode = "bytesThroughAny" | "invalidStream" | "noH
 export declare class SignalDeclarationError extends AkanError<SignalDeclarationErrorCode> {
 }
 
-export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidConcurrency" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
+export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidConcurrency" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingHandler" | "missingModel" | "missingSlice" | "nullableLastArg";
 
 /** @internal */
 export declare class SignalFailure {

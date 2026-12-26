@@ -53,6 +53,26 @@ describe("VerifyDiagnostics", () => {
     expect(diagnostic?.fix).toContain("add titleTypo: [en, ko] to .translate({}) in memo.dictionary.ts");
   });
 
+  test("names the endpoints that lack a handler, not the builder's whole type", () => {
+    const builder =
+      "({ query, mutation }: BuildEndpoint<ServiceModel<typeof MinimalService>>) => { ping: EndpointInfo<...>; }";
+    const [diagnostic] = VerifyDiagnostics.fromTypecheck([
+      {
+        file: "apps/minimal/lib/_minimal/minimal.signal.ts",
+        line: 9,
+        col: 60,
+        code: "TS2345",
+        severity: "error",
+        message: `Argument of type '${builder}' is not assignable to parameter of type '(${builder}) & ...'.\n  Type '${builder}' is not assignable to type '{ "ping has no .exec()": never; "send has no .exec()": never; }'.`,
+      },
+    ]);
+    expect(diagnostic?.message).toBe(
+      "ping, send: declared with no .exec(), which also hides every other name of this signal",
+    );
+    expect(diagnostic?.fix).toBe("end each with .exec(…); only a pubsub may go without one");
+    expect(diagnostic?.detail).toBeUndefined();
+  });
+
   test("leaves a string-literal mismatch outside the dictionary as TS wrote it", () => {
     const message = 'Argument of type \'"a.b"\' is not assignable to parameter of type \'"c.d" | "e.f"\'.';
     const [diagnostic] = VerifyDiagnostics.fromTypecheck([

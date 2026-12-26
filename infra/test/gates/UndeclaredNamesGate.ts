@@ -14,7 +14,6 @@ interface LintReport {
  */
 export class UndeclaredNamesGate implements Gate {
   readonly name = "undeclared-names";
-  readonly recordsBaseline = false;
   static readonly #scripts = ["csr/**/*.js", ".akan/artifact/client/**/*.js"].map((pattern) => new Bun.Glob(pattern));
   //? Set before a script asks: by the page's own first scripts, and `google` by the maps script a map waits for.
   static readonly #setByPage = ["process", "__webpack_require__", "__webpack_chunk_load__", "google"];

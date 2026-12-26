@@ -113,6 +113,7 @@ export const dictionary = serviceDictionary(["en", "ko"])
       "문자 서비스가 응답하지 않아 문자가 발송되었는지 알 수 없습니다. 문자가 오지 않으면 새로 요청하면 됩니다.",
     ],
     receiptInvalid: ["The store does not confirm this purchase", "스토어에서 확인되지 않는 구매입니다."],
+    notificationInvalid: ["This is not a notification of a store", "스토어가 보낸 알림이 아닙니다."],
     receiptHoldsSeveral: [
       "This purchase holds several products at once and cannot be opened here. Google Play pays it back after three days",
       "여러 상품을 한 번에 산 구매라 여기서는 열 수 없습니다. 사흘 뒤 Google Play가 환불합니다.",

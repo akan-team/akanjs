@@ -54,6 +54,15 @@ async function failure(promise: Promise<unknown>): Promise<AkanNativeError> {
   throw new Error("expected an AkanNativeError");
 }
 
+async function runInChild(script: string, env: Record<string, string>): Promise<string> {
+  const child = Bun.spawn([process.execPath, "-e", script], {
+    env: { ...process.env, ...env },
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  return await new Response(child.stdout).text();
+}
+
 describe("programmatic API", () => {
   test("a semver version", () => {
     expect(API_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
@@ -498,6 +507,34 @@ describe("programmatic API", () => {
       expect.objectContaining({ group: "Common", name: "Bun", ok: true, warn: false, fixable: false }),
     );
     expect(report.checks.every((c) => typeof c.detail === "string")).toBe(true);
+  });
+
+  const toolchainOf = async (platform: "ios" | "android", env: Record<string, string>) => {
+    const said = await runInChild(
+      `const { checkToolchain } = await import(${JSON.stringify(join(import.meta.dir, "../src/api.ts"))});
+       const { code, message } = await checkToolchain({ platform: ${JSON.stringify(platform)} }).catch((e) => e) ?? {};
+       console.log(JSON.stringify({ code, message }));`,
+      env,
+    );
+    return JSON.parse(said) as { code?: string; message?: string };
+  };
+
+  test("checkToolchain: refuses what the build would, in its words", async () => {
+    const empty = join(root, "no-sdk");
+    mkdirSync(join(empty, "sdk"), { recursive: true });
+    const bare = { HOME: empty, USERPROFILE: empty, ANDROID_HOME: "", ANDROID_SDK_ROOT: "" };
+    expect(await toolchainOf("android", bare)).toEqual({
+      code: "TOOLCHAIN_MISSING",
+      message: "Android SDK not found: install Android Studio, or set ANDROID_HOME to the SDK's folder.",
+    });
+    expect((await toolchainOf("android", { ...bare, ANDROID_HOME: join(empty, "sdk") })).message).toContain(
+      "Android build-tools",
+    );
+    const ios = await toolchainOf("ios", { DEVELOPER_DIR: join(empty, "Xcode") });
+    expect(ios.code).toBe("NATIVE_BUILD_FAILED");
+    expect(ios.message).toContain(
+      process.platform === "darwin" ? "missing DEVELOPER_DIR path" : "iOS apps can only be built on macOS",
+    );
   });
 
   test("build: in-memory config, chosen outDir, structured result, log only in the sink", async () => {

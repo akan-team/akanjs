@@ -227,6 +227,13 @@ export default page()
         }),
       },
       {
+        name: "akan.save.lost-write",
+        desc: l.trans({
+          en: "A warning where a method you changed can lose a write to a plain `save()`, with the `change<Model>` call to use.",
+          ko: "바꾼 메서드가 그냥 `save()`해서 변경을 잃을 수 있으면 경고하고, 대신 쓸 `change<Model>` 호출을 알려 줍니다.",
+        }),
+      },
+      {
         name: "akan.endpoint.old-build",
         desc: l.trans({
           en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",
@@ -236,8 +243,15 @@ export default page()
       {
         name: l.trans({ en: "server", ko: "서버" }),
         desc: l.trans({
-          en: "Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service the app does not mount, a cycle of injections, a cascade to a model that is not mounted. It opens no database or port and runs no `onInit`.",
-          ko: "앱마다 `server.ts`를 켜지 않고 불러와, 시작을 막을 것을 알려 줍니다. 이름이 같은 서로 다른 인덱스 둘, 앱에 없는 서비스 주입, 돌고 도는 주입, 앱에 없는 모델로 이어지는 cascade입니다. 바뀐 라이브러리를 쓰기만 하는 앱도 확인합니다. 데이터베이스나 포트를 열지 않고 `onInit`도 실행하지 않습니다.",
+          en: "Loads each app's `server.ts` without starting it, an app that only uses a changed library included, and says what would refuse the start: two different indexes of one name, an injected service or a cascade's model that is not mounted, a cycle of injections, an endpoint with no `.exec()`. It opens no database or port and runs no `onInit`.",
+          ko: "앱마다 `server.ts`를 켜지 않고 불러와, 시작을 막을 것을 알려 줍니다. 이름이 같은 서로 다른 인덱스 둘, 앱에 없는 서비스 주입, 돌고 도는 주입, 앱에 없는 모델로 이어지는 cascade, `.exec()`가 없는 endpoint입니다. 바뀐 라이브러리를 쓰기만 하는 앱도 확인합니다. 데이터베이스나 포트를 열지 않고 `onInit`도 실행하지 않습니다.",
+        }),
+      },
+      {
+        name: "akan.database.driver",
+        desc: l.trans({
+          en: "A warning per `bullmq`, `ioredis` or `postgres` of a newer major than Akan.js works with, in an app whose database modes use it. The line ends with the `bun add` that takes the right one.",
+          ko: "데이터베이스 모드가 쓰는 `bullmq`, `ioredis`, `postgres`가 Akan.js가 지원하는 것보다 새 메이저 버전이면 하나씩 경고합니다. 맞는 버전을 받는 `bun add` 명령이 줄 끝에 나옵니다.",
         }),
       },
       {

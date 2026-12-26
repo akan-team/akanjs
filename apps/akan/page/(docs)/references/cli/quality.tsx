@@ -519,6 +519,13 @@ akan quality baseline`,
         }),
       },
       {
+        name: "akan.save.lost-write",
+        desc: l.trans({
+          en: "A plain `save()` after a check of a field, or of a value made from the old one: of two at once, one is lost.",
+          ko: "필드를 확인한 뒤나 이전 값으로 만든 값을 그냥 `save()`하는 곳입니다. 동시에 두 번이면 하나가 사라집니다.",
+        }),
+      },
+      {
         name: "akan.style.no-css",
         desc: l.trans({
           en: "`akan verify`: a class in a `className` reads as Tailwind's, and the app's stylesheet makes no CSS of it.",

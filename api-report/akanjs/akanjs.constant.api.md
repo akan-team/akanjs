@@ -530,10 +530,13 @@ export declare const dateSlotOf: (key: string) => symbol;
 /** @internal */
 export declare const defaultPlanOf: (fieldObj: FieldObject, use?: MissingFieldUse) => DefaultPlan;
 
-export declare const deserialize: (argRef: ConstantModelRef | PrimitiveScalar, arrDepth: number, value: unknown, { key, nullable, convertFn, enum: enumRef }: DeserializeOption) => null | object[];
+export declare const deserialize: (argRef: ConstantModelRef | PrimitiveScalar, arrDepth: number, value: unknown, { key, nullable, convertFn, enum: enumRef, isKept }: DeserializeOption) => null | object[];
 
 /** @internal */
-export declare const deserializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[]) => Value;
+export declare const deserializeKept: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean) => Value;
+
+/** @internal */
+export declare const deserializeValue: <Value>(modelRef: Cls | Cls[], value: Value, nullable?: boolean, of?: Cls | Cls[], isKept?: boolean) => Value;
 
 export declare const field: {
     <ExplicitType, Value extends ConstantFieldTypeInput = PlainTypeToFieldType<ExplicitType>, MapValue = Value extends MapConstructor ? typeof PrimitiveScalar : never>(value: Value, option?: FieldOption<Value, MapValue>): FieldInfo<"property", Value, ExplicitType, MapValue>;
@@ -762,6 +765,8 @@ interface DeserializeOption {
     nullable?: boolean;
     convertFn?: (value: unknown) => unknown;
     enum?: EnumInstance;
+    /** @internal */
+    isKept?: boolean;
 }
 
 type Docify<T, Unset, _StateKeys extends keyof GetStateObject<T> = keyof GetStateObject<T>> = unknown extends T ? T : {

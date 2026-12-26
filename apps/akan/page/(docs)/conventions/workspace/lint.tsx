@@ -793,6 +793,17 @@ async refreshStock() {
           ko: "메시지가 말하는 `maxlength`.",
         }),
       },
+      {
+        code: "akan.database.driver",
+        refuses: l.trans({
+          en: "A warning: `bullmq`, `ioredis` or `postgres` of a newer major than Akan.js works with.",
+          ko: "경고: Akan.js가 지원하는 것보다 새 메이저 버전인 `bullmq`, `ioredis`, `postgres`.",
+        }),
+        write: l.trans({
+          en: "The `bun add` its message ends with.",
+          ko: "메시지 끝에 나오는 `bun add` 명령.",
+        }),
+      },
     ];
 
     const builtinRows = [

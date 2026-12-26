@@ -4,6 +4,7 @@ import {
   type Cls,
   type Dayjs,
   type EnumInstance,
+  FIELD_META,
   getNonArrayModel,
   ID,
   PrimitiveRegistry,
@@ -15,6 +16,7 @@ import { ConstantRegistry } from "./constantRegistry";
 import { ConstantValueError } from "./constantValueError";
 import { withSharedInstances } from "./crystalize";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
+import { defaultPlanOf, hasMissingFieldValue, missingFieldValue } from "./getDefault";
 import { mapEntriesOf } from "./mapEntries";
 import type { ConstantCls, ConstantModelRef } from "./via";
 
@@ -134,15 +136,38 @@ const getDeserializeFn = (inputRef: ConstantModelRef | PrimitiveScalar) =>
   PrimitiveRegistry.has(inputRef as Cls)
     ? (value: unknown) => (inputRef as unknown as typeof PrimitiveScalar)._parse(value as never)
     : (value: unknown) => value as object;
-const deserializeMap = (value: unknown, of: unknown) => {
+const deserializeMap = (value: unknown, of: unknown, isKept: boolean) => {
   if (!of) return value;
   const [valueRef] = getNonArrayModel(of as ConstantModelRef);
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>).map(([key, val]) => [
       key,
-      applyFnToArrayObjects(val, (v: never) => deserializeInput(v, valueRef, 0)),
+      applyFnToArrayObjects(val, (v: never) => deserializeInput(v, valueRef, 0, undefined, isKept)),
     ]),
   );
+};
+
+/** As a stored document reads the same gap, except that a required field nothing declares a value for is refused. */
+const keptGapValue = (ref: ConstantCls, { key, field }: FieldPlanEntry, kept: Record<string, unknown>) => {
+  const declared = defaultPlanOf(ref[FIELD_META], "write");
+  if (!field.nullable && !hasMissingFieldValue(declared, key)) throw missingValueError(field.modelRef, key);
+  return missingFieldValue(declared, key, kept) ?? null;
+};
+
+const deserializeField = (
+  ref: ConstantCls,
+  entry: FieldPlanEntry,
+  source: Record<string, unknown>,
+  isKept: boolean,
+): unknown => {
+  const { key, field, isMap, of, arrDepth } = entry;
+  const { nullable } = field;
+  const value = source[key];
+  if (isKept && (value === undefined || (value === null && !nullable))) return keptGapValue(ref, entry, source);
+  if (!isMap) return deserialize(field.modelRef, arrDepth, value, { key, nullable, enum: field.enum, isKept });
+  if (value !== null && value !== undefined) return deserializeMap(value, of, isKept);
+  if (nullable) return null;
+  throw missingValueError(field.modelRef, key);
 };
 
 const deserializeInput = <Input = unknown>(
@@ -150,9 +175,12 @@ const deserializeInput = <Input = unknown>(
   inputRef: ConstantModelRef<Input> | PrimitiveScalar,
   arrDepth: number,
   convertFn: (value: unknown) => unknown = (value: unknown) => value,
+  isKept = false,
 ): Input | Input[] => {
   if (arrDepth && Array.isArray(value))
-    return value.map((v) => deserializeInput(v, inputRef, arrDepth - 1, convertFn) as Input) as unknown as Input[];
+    return value.map(
+      (v) => deserializeInput(v, inputRef, arrDepth - 1, convertFn, isKept) as Input,
+    ) as unknown as Input[];
   if ((inputRef as ConstantCls).prototype === Map.prototype) {
     const deserializeFn = getDeserializeFn(inputRef);
     const entries = value instanceof Map ? [...value.entries()] : Object.entries(value as Record<string, unknown>);
@@ -164,15 +192,9 @@ const deserializeInput = <Input = unknown>(
   if (!ConstantRegistry.isScalar(inputRef as Cls)) return convertFn(value) as Input;
   return convertFn(
     Object.fromEntries(
-      FieldPlan.of(inputRef as ConstantCls).entries.map(({ key, field, isMap, of, arrDepth: fieldArrDepth }) => [
-        key,
-        isMap
-          ? deserializeMap((value as Record<string, unknown>)[key], of)
-          : deserialize(field.modelRef, fieldArrDepth, (value as Record<string, unknown>)[key], {
-              key,
-              nullable: field.nullable,
-              enum: field.enum,
-            }),
+      FieldPlan.of(inputRef as ConstantCls).entries.map((entry) => [
+        entry.key,
+        deserializeField(inputRef as ConstantCls, entry, value as Record<string, unknown>, isKept),
       ]),
     ),
   ) as Input;
@@ -183,6 +205,8 @@ interface DeserializeOption {
   nullable?: boolean;
   convertFn?: (value: unknown) => unknown;
   enum?: EnumInstance;
+  /** @internal For what this app stored itself, maybe before a field was added: one it lacks reads as its default. */
+  isKept?: boolean;
 }
 
 // An `enumOf` erases to its `type` in every `argRef` and `modelRef`, so the parser accepts any string the schema
@@ -203,13 +227,13 @@ export const deserialize = (
   argRef: ConstantModelRef | PrimitiveScalar,
   arrDepth: number,
   value: unknown,
-  { key, nullable = false, convertFn, enum: enumRef }: DeserializeOption,
+  { key, nullable = false, convertFn, enum: enumRef, isKept }: DeserializeOption,
 ) => {
   if (nullable && (value === null || value === undefined)) return null;
   else if (!nullable && (value === null || value === undefined) && argRef !== Any) throw missingValueError(argRef, key);
   // One response is one pass, so a relation repeated across its rows is built once. Nested `deserialize` calls
   // join the pass their caller opened rather than starting one of their own.
-  const result = withSharedInstances(() => deserializeInput(value, argRef, arrDepth, convertFn)) as object[];
+  const result = withSharedInstances(() => deserializeInput(value, argRef, arrDepth, convertFn, isKept)) as object[];
   if (enumRef) assertEnumValue(enumRef, result, key);
   return result;
 };
@@ -243,18 +267,27 @@ export const deserializeValue = <Value>(
   value: Value,
   nullable: boolean = false,
   of?: Cls | Cls[],
+  isKept: boolean = false,
 ): Value => {
   if (Array.isArray(value) && Array.isArray(modelRef)) {
     const singleModelRef = modelRef.at(0);
     if (!singleModelRef) throw new ConstantValueError("unserializableValue", "No model ref found");
-    return value.map((v: object) => deserializeValue(singleModelRef as Cls, v)) as unknown as Value;
+    return value.map((v: object) =>
+      deserializeValue(singleModelRef as Cls, v, false, undefined, isKept),
+    ) as unknown as Value;
   } else if (modelRef === Map && value !== null && typeof value === "object") {
     if (!of) throw new ConstantDeclarationError("mapWithoutOf", "A Map needs its value type (of) to deserialize");
     const entries: [string, unknown][] = value instanceof Map ? [...value.entries()] : Object.entries(value);
-    return new Map(entries.map(([key, entry]) => [key, deserializeValue(of, entry)])) as unknown as Value;
+    return new Map(
+      entries.map(([key, entry]) => [key, deserializeValue(of, entry, false, undefined, isKept)]),
+    ) as unknown as Value;
   } else if (PrimitiveRegistry.has(modelRef as Cls)) {
     return (modelRef as typeof PrimitiveScalar)._parse(value as PrimitiveValue) as unknown as Value;
   } else if (ConstantRegistry.modelRefNameMap.has(modelRef as Cls)) {
-    return deserialize(modelRef as ConstantCls, 0, value, { nullable }) as unknown as Value;
+    return deserialize(modelRef as ConstantCls, 0, value, { nullable, isKept }) as unknown as Value;
   } else throw new ConstantValueError("unserializableValue", `No deserialize function for ${typeNameOf(modelRef)}`);
 };
+
+/** @internal `deserializeValue` for what this app stored itself, maybe before a field was added. */
+export const deserializeKept = <Value>(modelRef: Cls | Cls[], value: Value, nullable: boolean = false): Value =>
+  deserializeValue(modelRef, value, nullable, undefined, true);

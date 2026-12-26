@@ -17,7 +17,7 @@ export interface AppleTransaction {
   appAccountToken?: string;
 }
 
-/** A purchase the App Store signed on the device, read once its signature leads to Apple's own root certificate. */
+/** What the App Store signed, read once its signature leads to Apple's own root certificate. */
 export class AppleReceipt {
   //? SHA-256 of "Apple Root CA - G3" (https://www.apple.com/certificateauthority/), which is valid until 2039.
   static rootFingerprint = "63343abfb89a6a03ebb57e9b3f5fa7be7c4f5c756f3017b3a8c488c3653e9179";
@@ -27,6 +27,12 @@ export class AppleReceipt {
   static readonly #receiptAuthority = "2a864886f76364060201";
 
   static async read(jws: string): Promise<AppleTransaction> {
+    const transaction = await AppleReceipt.open<AppleTransaction>(jws);
+    //? The same key signs the app's own download and its notifications, which name no sale.
+    if (!transaction.transactionId || !transaction.productId) throw new TypeError("it is not about a sale");
+    return transaction;
+  }
+  static async open<Signed extends { signedDate: number }>(jws: string): Promise<Signed> {
     const [leaf, authority, root] = AppleReceipt.#chainOf(jws);
     if (root.fingerprint256.replaceAll(":", "").toLowerCase() !== AppleReceipt.rootFingerprint)
       throw new TypeError("its certificates end at another root");
@@ -38,13 +44,11 @@ export class AppleReceipt {
     )
       throw new TypeError("its certificate is not one for receipts");
     const { payload } = await compactVerify(jws, leaf.publicKey, { algorithms: ["ES256"] });
-    const transaction = JSON.parse(new TextDecoder().decode(payload)) as AppleTransaction;
-    //? The same key signs the app's own download and its notifications, which name no sale.
-    if (!transaction.transactionId || !transaction.productId) throw new TypeError("it is not about a sale");
+    const signed = JSON.parse(new TextDecoder().decode(payload)) as Signed;
     //? Held against the day it was signed, as Apple's own library does: a purchase may be redeemed much later.
-    if (![leaf, authority, root].every((certificate) => AppleReceipt.#isValidAt(certificate, transaction.signedDate)))
+    if (![leaf, authority, root].every((certificate) => AppleReceipt.#isValidAt(certificate, signed.signedDate)))
       throw new TypeError("a certificate was not valid on the day it was signed");
-    return transaction;
+    return signed;
   }
   static #chainOf(jws: string) {
     const { x5c } = decodeProtectedHeader(jws);

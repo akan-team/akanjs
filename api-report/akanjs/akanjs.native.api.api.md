@@ -713,6 +713,14 @@ export declare function checkPublishUpdate(options: PublishCheckOptions): {
     out: string;
 };
 
+/** @internal */
+export declare function checkToolchain(options: {
+    platform: "android" | "ios";
+    device?: boolean;
+    log?: LogSink;
+    signal?: AbortSignal;
+}): Promise<void>;
+
 export declare function compareBundles(shipped: string, bundle: string): {
     compatible: boolean;
     problems: string[];
