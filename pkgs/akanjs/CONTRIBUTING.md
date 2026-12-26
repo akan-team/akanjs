@@ -162,17 +162,30 @@ past the 125,000 characters a GitHub release holds), or no green CI run of the c
 `bun run akan deploy-akan --registry npm --test false --pack-to <dir>` packs the same tarballs with their
 `publish.json` and `release-notes.md`.
 
+A fix for an earlier major is released from a branch of its own, `release/<major>.x`, cut from that major's last tag. The
+steps are the same with that branch in place of `main`, down to `gh workflow run npm-publish.yml --ref release/3.x`:
+
+- npm tags it `latest-<major>`, since it refuses `v3`, which reads as a version range. The GitHub release is not marked
+  as the latest one, and the editor extension is not released again.
+- The run refuses a version of another major, one below what npm already has of that major, and a major that still is
+  npm's `latest`. On `main` it refuses a version below `latest`.
+- It runs the workflow and the tooling of that branch. One cut from a tag before 4.0.2 first needs these from `main`:
+  `npm-publish.yml`, the branches `ci.yml` runs on, and `pkgs/@akanjs/cli/maintainer` with its line in
+  `commandModules.ts`.
+- An earlier major has no rc. `--registry local` below takes a test build of the branch.
+
 When a job fails after the pack, re-run the failed jobs of that run rather than dispatching again: the publish job
 goes on from the first package npm lacks, and a new dispatch is refused once npm has one package of the version. If a
 change with a changeset reaches `main` between the merge and the dispatch, run `bun run changeset:version` again and
-release the version that gives.
+release the version that gives. GitHub can refuse the workflow's token the tag, or the release, on a commit whose
+workflow files are not those of `main`: push the tag or create the release by hand, and the re-run takes it as done.
 
 `akan deploy-akan` publishes nothing to npm from a machine. `--registry local` publishes to a local registry: a
 release version only from a clean and pushed tree, and with `--prerelease <id>` a test build of any tree.
 
-The repository settings this relies on: the `npm-publish` environment admits the branches `rc` and `main` and no
-other, since entering it is what lets a run publish, and each package's trusted publisher on npm names
-`npm-publish.yml` and that environment.
+The repository settings this relies on: the `npm-publish` environment admits the branches `rc` and `main`, each open
+`release/<major>.x` by its full name, and no other, since entering it is what lets a run publish, and each package's
+trusted publisher on npm names `npm-publish.yml` and that environment.
 
 ## Coding Style
 
