@@ -268,11 +268,11 @@ test("an answer for the session settles whatever else waits for the same command
   const [first, second] = events.flatMap((event) => (event.type === "approval" ? [event.request.approvalId] : []));
 
   expect(await interaction.approve(first ?? "", true, "session")).toBe(true);
-  expect(await Promise.all([one, two])).toEqual([true, true]);
+  expect(await Promise.all([one, two])).toEqual(["approved", "approved"]);
   expect(events.filter(({ type }) => type === "approval_resolved")).toEqual([
     { type: "approval_resolved", approvalId: first, approved: true, remembered: ["echo"] },
     { type: "approval_resolved", approvalId: second, approved: true },
   ]);
   interaction.clear();
-  expect(await list).toBe(false);
+  expect(await list).toBe("declined");
 });

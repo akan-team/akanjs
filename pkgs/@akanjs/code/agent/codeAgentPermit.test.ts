@@ -53,6 +53,7 @@ describe("an approval in a session that suspends", () => {
     try {
       const approvalId = await parkNote();
       expect(noteIn(root)).toBeUndefined();
+      expect(all("tool_end")[0]?.output).toStartWith("This waits for the user's approval.");
       calls.push(write({ content: "hi\n", path: "note.txt" }), write());
       await answer(approvalId, true);
 

@@ -26,6 +26,8 @@ export interface CodeAgentInteractionHost {
   onAwaiting: () => void;
 }
 
+export type CodeAgentApprovalOutcome = "approved" | "declined" | "parked";
+
 // What a session asks its person: an ask holds its turn open, or is parked and answered by a turn of its own.
 export class CodeAgentInteraction {
   readonly #host: CodeAgentInteractionHost;
@@ -97,7 +99,11 @@ export class CodeAgentInteraction {
     return true;
   }
 
-  async requestApproval(call: CodeAgentToolCall, summary: string, offered?: string[]) {
+  async requestApproval(
+    call: CodeAgentToolCall,
+    summary: string,
+    offered?: string[],
+  ): Promise<CodeAgentApprovalOutcome> {
     const { profile, allowed, emit, onAwaiting } = this.#host;
     const approvalId = this.#asks.nextId("a");
     const suspends = profile.interaction.approval === "suspend";
@@ -115,12 +121,12 @@ export class CodeAgentInteraction {
     if (suspends) {
       this.#suspended.addApproval(request, toolCallDigest(call));
       onAwaiting();
-      return false;
+      return "parked";
     }
     if (remember) allowed.offer(approvalId, remember);
     const approved = await this.#asks.openApproval(approvalId);
     allowed.settle(approvalId, false);
-    return approved;
+    return approved ? "approved" : "declined";
   }
 
   async approve(approvalId: string, approved: boolean, remember?: "session") {
