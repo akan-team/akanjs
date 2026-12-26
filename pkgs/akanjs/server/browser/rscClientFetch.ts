@@ -1,5 +1,6 @@
 import { AkanError } from "../../base/akanError";
 import { RedirectCircle } from "../../client/redirectCircle";
+import { isUnansweredStatus } from "../../client/unansweredStatus";
 import {
   AKAN_RSC_CURRENT_ROUTE_HEADER,
   AKAN_RSC_IMPORT_MAP_HEADER,
@@ -107,7 +108,7 @@ export async function fetchRscNavigationResponse(
       options,
     ));
   if (response.type === "opaqueredirect") throw new RscFetchFailed(response.status, { isForeign: true });
-  if (RscFetchFailed.isUnansweredStatus(response.status)) {
+  if (isUnansweredStatus(response.status)) {
     await response.body?.cancel();
     throw new RscFetchFailed(response.status);
   }

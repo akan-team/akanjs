@@ -1332,13 +1332,15 @@ volumes:
                   en: (
                     <span>
                       <strong>A reverse proxy in front balances the replicas.</strong> They publish no port of their
-                      own.
+                      own. Let it keep a visitor on one replica with a cookie: during a deploy each has the scripts of
+                      its own version alone.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>앞단의 리버스 프록시가 replica들에 요청을 나눕니다.</strong> replica는 따로 포트를
-                      게시하지 않습니다.
+                      게시하지 않습니다. 쿠키로 방문자마다 replica 하나에 붙여 둡니다. 배포하는 동안 replica마다 자기
+                      버전의 스크립트만 있습니다.
                     </span>
                   ),
                 })}

@@ -1,3 +1,4 @@
+import { keepRecent } from "../common/keepRecent";
 import type { PageGuide } from "./pageGuide";
 import { whenIdle } from "./whenIdle";
 
@@ -26,6 +27,8 @@ export const hrefOf = (element: Element | null) =>
 
 /** Takes the keyboard and a screen reader along to a page that comes without a document load. */
 export class PageArrival {
+  //? No browser goes back further: Chrome and Firefox keep 50 entries of a tab, WebKit 100.
+  static readonly #keptPlaces = 100;
   static readonly #places = new Map<string, Place>();
   static #isWatching = false;
   static #path: string | undefined;
@@ -59,7 +62,8 @@ export class PageArrival {
     const left = PageArrival.#last;
     const href = hrefOf(left);
     //? A field focused on the way back would raise a phone's keyboard.
-    if (entry && left && !left.matches(FIELDS)) PageArrival.#places.set(entry, { element: new WeakRef(left), href });
+    if (entry && left && !left.matches(FIELDS))
+      keepRecent(PageArrival.#places, entry, { element: new WeakRef(left), href }, PageArrival.#keptPlaces);
     const [text, bar] = [left?.textContent, left?.closest(BARS) ?? null];
     PageArrival.#from = { title: document.title, left, href, text, bar };
     PageArrival.#arrived = null;

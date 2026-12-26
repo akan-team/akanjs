@@ -2,7 +2,7 @@ import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
 import type { FetchPolicy } from "akanjs/common";
 import { restoreRemoteError } from "akanjs/fetch";
-import { quietAnswered } from "../common/answeredFailure";
+import { isTold, quietAnswered } from "../common/answeredFailure";
 import { store } from "./store";
 import { setTestEnv } from "./store.fixture";
 import { StoreInstance } from "./storeInstance";
@@ -85,5 +85,6 @@ describe("answered failures", () => {
     expect(rejectUnhandled(elsewhere).defaultPrevented).toBe(false);
     expect(rejectUnhandled("text").defaultPrevented).toBe(false);
     expect(reported).toEqual([bug, elsewhere, "text"]);
+    expect([isTold(bug), isTold(elsewhere)]).toEqual([true, false]);
   });
 });
