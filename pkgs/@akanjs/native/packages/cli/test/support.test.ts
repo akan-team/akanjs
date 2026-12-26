@@ -20,11 +20,17 @@ const REFUSALS = {
   ios: /func (\w+)\([^{]*\{\s*reply\.reject\(\.unsupported,[^\n]*\)\s*\}/g,
   android: /override fun (\w+)\([^=]*=\s*reply\.reject\(AkanNativeErrorCode\.UNSUPPORTED,[^\n]*\)\n/g,
 };
+/** What a build leaves out by itself: the shell takes a plugin's own `unsupported` out of what the page is told. */
+const LEFT_OUT = /var unsupported: Set<String> \{ \[([^\]]+)\] \}/;
 const refused = (platform: "ios" | "android") =>
   (platform === "ios" ? iosPlugins(plugins) : androidPlugins(plugins)).flatMap(({ plugin, sources }) =>
-    sources.flatMap((file) =>
-      [...readFileSync(file, "utf8").matchAll(REFUSALS[platform])].map((m) => `${plugin.manifest.id}.${m[1]}`),
-    ),
+    sources.flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      const leftOut = LEFT_OUT.exec(text)?.[1] ?? "";
+      return [...text.matchAll(REFUSALS[platform])]
+        .filter((m) => !leftOut.includes(`"${m[1]}"`))
+        .map((m) => `${plugin.manifest.id}.${m[1]}`);
+    }),
   );
 
 describe("what the page is told a phone can do (PL-4)", () => {

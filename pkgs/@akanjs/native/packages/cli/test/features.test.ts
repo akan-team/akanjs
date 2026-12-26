@@ -1,8 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { kotlinFeatures } from "../src/lib/native-plugins.ts";
-import { shellFeatureFlags } from "../src/platforms/ios.ts";
+import { kotlinFeatures, shellFeatureFlags } from "../src/lib/native-plugins.ts";
 
 // Architecture review stage 6: the shell's optional parts are compiled only when used, and the shell
 // reaches them only through the generated flags (Capacitor #8436, #8580).

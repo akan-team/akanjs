@@ -254,6 +254,21 @@ export function pluginMinSdk(id: string, native: AndroidManifest, appMinSdk: num
 }
 
 /**
+ * swiftc conditions for the shell's optional parts: AKAN_NATIVE_DEV (the self-test's $host methods and
+ * shared vectors) and AKAN_NATIVE_UPDATES (web bundle updates, AkanNativeUpdates.swift). AKAN_NATIVE_BIOMETRIC is the
+ * same for secure-storage's guarded secrets, whose Face ID text the biometric plugin brings. Code outside a condition
+ * reaches these parts only under it (architecture review stage 6; Capacitor #8436, #8580: an
+ * optional part that is still referenced breaks the builds without it).
+ */
+export function shellFeatureFlags(features: { dev: boolean; updates: boolean; plugins: string[] }): string[] {
+  return [
+    ...(features.dev ? ["-D", "AKAN_NATIVE_DEV"] : []),
+    ...(features.updates ? ["-D", "AKAN_NATIVE_UPDATES"] : []),
+    ...(features.plugins.includes("biometric") ? ["-D", "AKAN_NATIVE_BIOMETRIC"] : []),
+  ];
+}
+
+/**
  * AkanNativeFeatures.kt: the shell's optional parts as constants (architecture review stage 6). The shell
  * reaches them only under these; kotlinc drops the branches of a false constant and R8 the classes
  * nothing reaches, so a release build without updates carries no update code.
