@@ -297,7 +297,10 @@ export class QueryWriter {
     for (const [path, raw] of Object.entries(update)) if (raw !== undefined) this.#assertWritable(path, raw);
     const { assignments, params } = this.#store.updateCompiler.compile(update);
     const updatedAt = quoteIdent("updatedAt");
-    if (touch) return { assignments: [`${updatedAt} = ?`, ...assignments], params: [Date.now(), ...params] };
+    //? SQLite takes the last of two values for one column, Postgres refuses the statement.
+    const isNamed = assignments.some((assignment) => assignment.startsWith(`${updatedAt} = `));
+    if (touch && !isNamed)
+      return { assignments: [`${updatedAt} = ?`, ...assignments], params: [Date.now(), ...params] };
     //? A SET needs one assignment: a write left with none still matches and counts, and changes nothing.
     return { assignments: assignments.length ? assignments : [`${updatedAt} = ${updatedAt}`], params };
   }

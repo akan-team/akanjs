@@ -219,6 +219,8 @@ export type AkanIpcMessage =
       webPending?: boolean;
       /** Paths under which the replica relays to hosted apps, sockets included, so a gateway upgrades those too. */
       hostedPaths?: string[];
+      /** From a hosted app: its MCP endpoint, and how many guarded tools there it issues no token for. */
+      unsignedMcp?: { path: string; tools: number };
     }
   | { type: "pubsub.publish"; roomId: string; data: object | object[]; origin?: string }
   | { type: "pubsub.deliver"; roomId: string; data: object | object[]; origin?: string }

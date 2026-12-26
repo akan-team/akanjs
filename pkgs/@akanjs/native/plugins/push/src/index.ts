@@ -58,7 +58,10 @@ export interface PushApi {
   requestPermission(): Promise<{ display: PushPermissionState }>;
   /** Registers with APNs or FCM; resolves with the token. A later change arrives as "token". */
   register(): Promise<PushToken>;
-  /** Stops pushes to this installation (APNs unregister; FCM deletes the token). */
+  /**
+   * Stops pushes to this installation (APNs unregister; FCM deletes the token) and forgets who wrote, which the system
+   * keeps for `push.ios.senderPhoto` and `push.android.senderPhoto`: call it when a person signs out of such an app.
+   */
   unregister(): Promise<void>;
   setForegroundPresentation(args: PushPresentation): Promise<void>;
 }

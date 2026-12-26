@@ -229,6 +229,8 @@ function checkPushAndroid(
     (typeof pushAndroid.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(pushAndroid.color))
   )
     problems.push(`push.android.color must be a color like "#1a73e8" (got ${JSON.stringify(pushAndroid.color)})`);
+  if (pushAndroid?.senderPhoto !== undefined && typeof pushAndroid.senderPhoto !== "boolean")
+    problems.push("push.android.senderPhoto must be a boolean");
 }
 
 export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options: ProjectOptions = {}): Project {
@@ -286,6 +288,8 @@ export function projectFromConfig(raw: AkanNativeConfig, appDir: string, options
   if (raw.ios?.hideFormAccessoryBar !== undefined && typeof raw.ios.hideFormAccessoryBar !== "boolean")
     problems.push("ios.hideFormAccessoryBar must be a boolean");
   checkPushAndroid(raw.push?.android, appDir, problems);
+  if (raw.push?.ios?.senderPhoto !== undefined && typeof raw.push.ios.senderPhoto !== "boolean")
+    problems.push("push.ios.senderPhoto must be a boolean");
   if (problems.length) throw new ConfigError(configPath, problems);
 
   const shell = {

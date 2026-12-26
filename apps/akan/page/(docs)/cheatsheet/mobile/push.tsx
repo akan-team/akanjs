@@ -372,6 +372,24 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>Sender&apos;s photo.</strong> With <code>native.android.push.senderPhoto</code>, a push whose{" "}
+            <code>sender</code> has an <code>avatarUrl</code> shows that photo where the app icon would be. The phone
+            loads it itself, over https and without a session, and after 5 seconds shows the push without it. Another
+            server puts <code>senderName</code> and <code>senderAvatarUrl</code> into the data.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>보낸 사람 사진.</strong> <code>native.android.push.senderPhoto</code>를 켜면 <code>sender</code>에{" "}
+            <code>avatarUrl</code>이 있는 푸시가 앱 아이콘 자리에 그 사진을 보여줍니다. 사진은 폰이 세션 없이 https로
+            직접 받고, 5초 안에 오지 않으면 사진 없이 알립니다. 다른 서버라면 데이터에 <code>senderName</code>과{" "}
+            <code>senderAvatarUrl</code>을 넣습니다.
+          </>
+        ),
+      }),
     ];
 
     const iosNotes = [
@@ -424,6 +442,40 @@ export default page()
             </strong>{" "}
             시뮬레이터에 payload를 바로 넘겨 탭과 라우팅을 시험합니다. 서버처럼 <code>url</code>은 <code>aps</code> 옆,
             최상위에 둡니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Sender&apos;s photo.</strong> <code>native.ios.push.senderPhoto</code> does the same here. A device
+            build then needs Communication Notifications on the App ID, and an App ID and profile for{" "}
+            <code>&lt;appId&gt;.notifications</code>. Another server sends <code>mutable-content</code>, and{" "}
+            <code>sender</code> (<code>{"{ id, name, avatarUrl }"}</code>) beside <code>aps</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>보낸 사람 사진.</strong> <code>native.ios.push.senderPhoto</code>가 같은 일을 합니다. 기기 빌드에는
+            App ID의 Communication Notifications와 <code>&lt;appId&gt;.notifications</code>용 App ID·프로파일이
+            필요합니다. 다른 서버라면 <code>mutable-content</code>를 넣고, <code>aps</code> 옆에 <code>sender</code>(
+            <code>{"{ id, name, avatarUrl }"}</code>)를 둡니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Sign-out with sender photos.</strong> Both systems keep a list of who wrote, to suggest them. Call{" "}
+            <code>push.unregister()</code> from <code>akanjs/client/native/push</code> when someone signs out: nothing
+            else clears it. The next <code>register()</code> gets a token again.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>보낸 사람 사진과 로그아웃.</strong> 두 시스템 모두 추천에 쓰려고 누가 보냈는지 목록을 간직합니다.
+            로그아웃할 때 <code>akanjs/client/native/push</code>의 <code>push.unregister()</code>를 부르세요. 그 밖에는
+            목록을 지우는 것이 없습니다. 다음 <code>register()</code>가 토큰을 다시 받습니다.
           </>
         ),
       }),
@@ -942,8 +994,16 @@ export default page()
         key: "sender",
         type: "{ name, avatarUrl? }",
         desc: l.trans({
-          en: "Who a message is from: the name, and a picture's absolute URL, shown on the web in place of the app's icon.",
-          ko: "메시지를 보낸 사람입니다. 이름과, 웹에서 앱 아이콘 대신 보일 사진의 절대 URL을 씁니다.",
+          en: "Who it is from: a name, and a picture's absolute URL for the app icon's place (web, `push.senderPhoto`).",
+          ko: "보낸 사람입니다. 이름과, 앱 아이콘 자리에 보일 사진의 절대 URL을 씁니다(웹, `push.senderPhoto`).",
+        }),
+      },
+      {
+        key: "conversationTitle",
+        type: "string",
+        desc: l.trans({
+          en: "The room of a group talk, named beside the sender's photo.",
+          ko: "여럿이 하는 대화의 방 이름입니다. 보낸 사람 사진 옆에 나옵니다.",
         }),
       },
       {

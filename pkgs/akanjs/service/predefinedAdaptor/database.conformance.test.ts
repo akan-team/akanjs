@@ -457,6 +457,16 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await stamped(other.id)).toBeGreaterThanOrEqual(before - 1);
     });
 
+    test("a query-level write that names updatedAt stores that one", async () => {
+      const { id } = await store.create({ title: "dated", score: 0 });
+      const updatedAt = dayjs("2026-07-02T09:00:00Z");
+      expect(await store.updateOneByQuery({ id }, { score: 1, updatedAt })).toMatchObject({ modifiedCount: 1 });
+      expect(await store.pickById(id)).toMatchObject({ score: 1 });
+      expect((await store.pickById(id)).updatedAt.valueOf()).toBe(updatedAt.valueOf());
+      await store.updateManyByQuery({ id }, { updatedAt: updatedAt.add(1, "day") }, { touch: false });
+      expect((await store.pickById(id)).updatedAt.valueOf()).toBe(updatedAt.add(1, "day").valueOf());
+    });
+
     test("a save with `touch: false` runs the update hooks a live room hears and keeps updatedAt; without it updatedAt moves", async () => {
       type Heard = { score?: number; updatedAt: { valueOf(): number } };
       const heard: [number | undefined, number, number | undefined][] = [];

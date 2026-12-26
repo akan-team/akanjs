@@ -3,6 +3,7 @@ import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { configureTestEnv } from "../../test/testBaseEnv";
 import { TestFolders } from "../../test/testFolders";
 import { HostedApps, type HostedAppsOption } from "./hostedApps";
 import { HostedAppSocket, type HostedWsData } from "./hostedAppSocket";
@@ -23,6 +24,8 @@ interface Echo {
   hostHeaders: string[];
   hostContext: unknown;
 }
+
+configureTestEnv("hostedApps");
 
 const fixture = { dir: import.meta.dir, entry: "hostedApp.fixture.ts" };
 const stops: { dir?: string; stop: () => Promise<void> }[] = [];
@@ -140,6 +143,64 @@ describe("HostedApps", () => {
     socket.close();
     expect(opened).toBe(`open:/api/ws:${JSON.stringify(caller)}`);
   }, 20_000);
+
+  describe("an app that issues no token for its guarded MCP tools", () => {
+    const unsigned = { ...fixture, env: { HOSTED_FIXTURE_MCP_TOOLS: "3" } };
+    const saidWhile = async (run: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const stop = Logger.addSink(({ message }) => void lines.push(message));
+      try {
+        await run();
+      } finally {
+        stop();
+      }
+      return lines.filter((line) => line.includes("guarded MCP tool(s)"));
+    };
+    const post = async (url: string, headers: Record<string, string> = {}) =>
+      await fetch(url, { method: "POST", body: "{}", headers });
+
+    test("has its host say so once, where a call there got through with no caller named", async () => {
+      const { origin } = host({
+        apps: { ticket: unsigned },
+        admit: (req) => (req.headers.has("x-session") ? { context: { userId: "u1" } } : undefined),
+      });
+      const quiet = await saidWhile(async () => {
+        await post(`${origin}/apps/ticket/api/x`);
+        await fetch(`${origin}/apps/ticket/mcp`, { method: "OPTIONS" });
+        await post(`${origin}/apps/ticket/mcp`, { "x-session": "s" });
+        await post(`${origin}/apps/ticket/mcp`, { authorization: "Bearer own" });
+      });
+      expect(quiet).toEqual([]);
+      const said = await saidWhile(async () => {
+        await post(`${origin}/apps/ticket/mcp?a=1`);
+        await post(`${origin}/apps/ticket/mcp`);
+      });
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("publishes 3 guarded MCP tool(s) at /apps/ticket/mcp");
+      expect(said[0]).toContain("`admit` let a call there through without naming its caller");
+    }, 20_000);
+
+    test("has its host say so on the first request where there is no admit to name one", async () => {
+      const { origin } = host({ apps: { ticket: unsigned } });
+      const said = await saidWhile(async () => await fetch(`${origin}/apps/ticket/`));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("hostApps has no `admit`");
+    }, 20_000);
+
+    test("is not spoken of where its host refuses such a call, nor is an app that has nothing to say", async () => {
+      const refusing = host({
+        apps: { ticket: unsigned },
+        admit: (req) => (req.method === "POST" ? new Response("Sign in", { status: 401 }) : undefined),
+      });
+      const open = host({ apps: { ticket: fixture } });
+      const said = await saidWhile(async () => {
+        await fetch(`${refusing.origin}/apps/ticket/`);
+        await post(`${refusing.origin}/apps/ticket/mcp`);
+        await post(`${open.origin}/apps/ticket/mcp`);
+      });
+      expect(said).toEqual([]);
+    }, 20_000);
+  });
 
   test("keeps a redirect and the app's cookies under the mount", async () => {
     const { origin } = host({ apps: { ticket: fixture } });

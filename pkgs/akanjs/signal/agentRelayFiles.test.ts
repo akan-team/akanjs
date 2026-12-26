@@ -163,11 +163,14 @@ describe("a picture's address in a relayed turn, before a model server on this s
       await relay(attached(...urls.map((url) => picture(url))), ...rest);
       return pictures();
     };
+    const operationMode = process.env.AKAN_PUBLIC_OPERATION_MODE;
     beforeEach(() => AppHosts.declare(["app.example.com", "admin.example.com"]));
     afterEach(() => {
       AppHosts.reset();
       delete process.env.AKAN_API_PREFIX;
       delete process.env.AKAN_PUBLIC_SERVER_PORT;
+      if (operationMode === undefined) delete process.env.AKAN_PUBLIC_OPERATION_MODE;
+      else process.env.AKAN_PUBLIC_OPERATION_MODE = operationMode;
       resetEnvCache();
       HttpPeer.resolver = null;
     });
@@ -212,6 +215,7 @@ describe("a picture's address in a relayed turn, before a model server on this s
         },
       });
       process.env.AKAN_PUBLIC_SERVER_PORT = String(here.port);
+      process.env.AKAN_PUBLIC_OPERATION_MODE = "local";
       resetEnvCache();
       const { origin } = new URL(getEnv().serverHttpUri);
       expect([getEnv().operationMode, origin]).toEqual(["local", `http://localhost:${here.port}`]);

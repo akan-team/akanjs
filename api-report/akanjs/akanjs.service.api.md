@@ -515,6 +515,10 @@ export type AkanIpcMessage = {
     rscWorker?: AkanRscWorkerStatus;
     webPending?: boolean;
     hostedPaths?: string[];
+    unsignedMcp?: {
+        path: string;
+        tools: number;
+    };
 } | {
     type: "secret.answer";
     id: string;

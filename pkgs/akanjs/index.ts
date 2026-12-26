@@ -234,6 +234,8 @@ export interface AkanNativeIosConfig {
   files?: Record<string, string>;
   /** Leaves out the bar WebKit puts above the keyboard for a focused field, which a page cannot hide. Default false. */
   hideFormAccessoryBar?: boolean;
+  /** The sender's photo on a push in place of the app icon (`senderPhoto`), which needs signing of its own. */
+  push?: NonNullable<AkanNativeConfig["push"]>["ios"];
 }
 
 export interface AkanNativeAndroidConfig {

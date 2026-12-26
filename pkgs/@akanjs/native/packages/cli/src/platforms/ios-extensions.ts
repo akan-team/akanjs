@@ -9,6 +9,7 @@ import { chooseSigning, type ProvisioningProfile, type SigningQuery } from "../l
 import { dim, log } from "../lib/log.ts";
 import type { NativePlugin } from "../lib/native-plugins.ts";
 import { languagePlist } from "../lib/nativeconfig.ts";
+import { drawsSender, notificationExtension } from "../lib/notification-extension.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import { type BuildContext, iosAppId, nativeAppName } from "../lib/prepare.ts";
 import { privacyManifest } from "../lib/privacy.ts";
@@ -36,7 +37,10 @@ const INTENT_PROTOCOLS = [
 export function iosExtensions(ctx: BuildContext, plugins: NativePlugin<IosManifest>[]): IosExtension[] {
   const { config, appDir } = ctx.project;
   const pluginIds = new Set(plugins.map((p) => p.plugin.manifest.id));
-  return config.widgets ? [widgetExtension(config.widgets, { appId: iosAppId(ctx), appDir, pluginIds })] : [];
+  return [
+    ...(config.widgets ? [widgetExtension(config.widgets, { appId: iosAppId(ctx), appDir, pluginIds })] : []),
+    ...(drawsSender(config) ? [notificationExtension(pluginIds)] : []),
+  ];
 }
 
 export interface ExtensionBuild {
