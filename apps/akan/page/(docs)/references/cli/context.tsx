@@ -503,6 +503,17 @@ akan mcp-call plan_workflow --mode plan --args '{"workflow":"add-field","inputs"
         }),
       },
       {
+        code: "workspace-path-apostrophe",
+        level: l.trans({
+          en: "warning (error when the home folder has one too)",
+          ko: "경고 (홈 폴더 경로에도 있으면 오류)",
+        }),
+        meaning: l.trans({
+          en: 'The workspace path has an apostrophe, so your own `with { type: "macro" }` imports cannot load.',
+          ko: '워크스페이스 경로에 작은따옴표가 있어, 직접 쓴 `with { type: "macro" }` import를 불러올 수 없습니다.',
+        }),
+      },
+      {
         code: "module-shape-invalid",
         level: errorLevel,
         meaning: l.trans({

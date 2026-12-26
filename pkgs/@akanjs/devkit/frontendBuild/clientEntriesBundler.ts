@@ -30,6 +30,8 @@ import { GeneratedEntry } from "./generatedEntry";
 import { ModuleGraph } from "./moduleGraph";
 import { WorkerChunks } from "./workerChunks";
 
+const workspaceFile = /^(?:apps|libs)\//;
+
 export class ClientEntriesBundler {
   #app: BundleClientEntriesInternalOptions["app"];
   #entries: string[];
@@ -62,6 +64,7 @@ export class ClientEntriesBundler {
   #metafileOutputsByAbs = new Map<string, MetafileOutput>();
   #metafileInputs: Record<string, MetafileInput> = {};
   #workerChunks: readonly string[] = [];
+  readonly #lateTexts = new Map<string, string>();
 
   constructor(options: BundleClientEntriesInternalOptions) {
     this.#app = options.app;
@@ -180,6 +183,7 @@ export class ClientEntriesBundler {
       starts: this.#starts(),
       roots,
       routesByEntry: this.#routesByOutput(),
+      lateTexts: this.#lateTextsByOutput(),
       minify: this.#buildTarget.minify,
     });
     const assets = [...new Bun.Glob("**/*").scanSync({ cwd: this.#builtDir, dot: true })].filter(
@@ -210,6 +214,27 @@ export class ClientEntriesBundler {
         return routes ? [[output, routes] as const] : [];
       }),
     );
+  }
+
+  //? Only the workspace's own files name texts of its modules: a package opened late shows none.
+  #lateTextsByOutput(): Map<string, string> {
+    const byOutput = new Map<string, string>();
+    if (this.#target !== "browser") return byOutput;
+    const { workspaceRoot } = this.#app.workspace;
+    const opened = new Set(
+      Object.values(this.#metafileInputs).flatMap(({ imports = [] }) =>
+        imports.flatMap(({ entryPoint }) => (entryPoint ? [this.#absFromEntryPoint(entryPoint)] : [])),
+      ),
+    );
+    for (const [output, { entryPoint }] of this.#metafileOutputsByAbs) {
+      const module = entryPoint && output.endsWith(".js") ? this.#absFromEntryPoint(entryPoint) : "";
+      const file = path.relative(workspaceRoot, module).split(path.sep).join("/");
+      if (!opened.has(module) || !workspaceFile.test(file)) continue;
+      const id = Bun.hash(file).toString(36);
+      byOutput.set(output, id);
+      this.#lateTexts.set(module, id);
+    }
+    return byOutput;
   }
 
   #addReferences({ references }: LinkedClientChunks): void {
@@ -294,7 +319,14 @@ export class ClientEntriesBundler {
           .map((imported) => this.#absFromOutdir(imported.path)),
       );
     }
-    return { importsByModule, shownByModule, chunksByModule, importsByChunk, linked: [...linkedByInput.values()] };
+    return {
+      importsByModule,
+      shownByModule,
+      lateTexts: this.#lateTexts,
+      chunksByModule,
+      importsByChunk,
+      linked: [...linkedByInput.values()],
+    };
   }
 
   async #createOpaqueEntryAliases(): Promise<OpaqueEntryAliases> {

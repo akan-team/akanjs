@@ -189,7 +189,7 @@ describe("Field text inputs", () => {
     const { container, unmount } = mount(<Field.Text label="title" nullable value="" onChange={noop} />);
     expect(container.firstElementChild?.className).toContain("flex flex-col");
     expect(container.textContent).toContain("Title");
-    expect(container.textContent).toContain("(optional)");
+    expect(container.textContent).toContain("base.optional");
     unmount();
   });
 });

@@ -4,6 +4,8 @@ import { AkanOption } from "akanjs/server";
 import {
   AccountMiddleware,
   type CallerAccount,
+  DepartedMembers,
+  type LeaveOptions,
   MemberPolicy,
   type OAuthOptions,
   oauthResourceResolver,
@@ -85,6 +87,7 @@ export type ModulesOptions = LibOptions & {
   // The app's `setMcp({ excludeEndpoints })`, which the server keeps private; an OAuth client's token is refused there.
   offShelfEndpoints?: string[];
   signup?: SignupOptions;
+  leave?: LeaveOptions;
   nativeSso?: NativeSsoOptions;
   session?: SessionOptions;
   upload?: UploadOptions;
@@ -113,6 +116,7 @@ export const option = new AkanOption<ModulesOptions>()
         idlessActivateVerifies: options.signup?.activateVerifies ?? [...Verify.provesIdentity],
         oneAccountPerMailbox: options.signup?.oneAccountPerMailbox ?? false,
       } satisfies SignupPolicy,
+      leavePolicy: DepartedMembers.policyOf(options.leave),
       nativeSsoPolicy: {
         callbackSchemes: options.nativeSso?.callbackSchemes ?? [getEnv().appName],
         primaryHostFor: options.nativeSso?.primaryHostFor ?? [],

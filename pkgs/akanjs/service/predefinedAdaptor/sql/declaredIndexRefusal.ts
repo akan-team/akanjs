@@ -4,6 +4,7 @@ import type { DatabaseModel, DocumentSchema } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { PostgresDialect } from "./dialect/postgres";
 import { SqliteDialect } from "./dialect/sqlite";
+import { IndexedTexts } from "./IndexedTexts";
 import { QueryCompiler } from "./QueryCompiler";
 
 /** Why a boot would refuse the indexes a model declares, read without a database; `null` when it would take them. */
@@ -22,4 +23,12 @@ export const declaredIndexRefusal = async (database: DatabaseModel, schema: Docu
     }
   }
   return null;
+};
+
+/** What Postgres may refuse a write for later, of indexes a boot takes; `null` in an app that never runs on it. */
+export const declaredIndexWarning = (database: DatabaseModel, schema: DocumentSchema, modes: DatabaseMode[]) => {
+  if (!modes.includes("cluster")) return null;
+  const table = database.refName;
+  const compiler = new QueryCompiler(database.doc[FIELD_META], new PostgresDialect(), table, () => null);
+  return IndexedTexts.warningOf(table, schema.indexes, compiler);
 };

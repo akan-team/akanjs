@@ -803,7 +803,7 @@ export default config;`}
                 },
                 {
                   key: "permissions",
-                  type: '("camera" | "contacts" | "location" | "microphone" | "push" | "speech")[]',
+                  type: '("barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech")[]',
                   default: "[]",
                   desc: l.trans({
                     en: "Native permissions. Each one turns on the matching plugin's native setup.",
@@ -1405,13 +1405,13 @@ export default config;`}
                   en: (
                     <span>
                       <strong>Only availability lives here.</strong> Translated copy stays in the dictionary or page
-                      that owns the text.
+                      that owns the text, or in <code>{"lib/__locale/<lang>.json"}</code>.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>여기에는 지원 언어만 둡니다.</strong> 실제 번역 문구는 그 문구를 가진 dictionary나 page에
-                      둡니다.
+                      <strong>여기에는 지원 언어만 둡니다.</strong> 실제 번역 문구는 그 문구를 가진 dictionary나 page,
+                      또는 <code>{"lib/__locale/<lang>.json"}</code>에 둡니다.
                     </span>
                   ),
                 })}

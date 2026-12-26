@@ -9,7 +9,7 @@ import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
 import { NewName } from "../workflow/newName";
 
-export type VerifyStepName = "sync" | "lint" | "typecheck" | "server" | "build" | "ssr";
+export type VerifyStepName = "sync" | "lint" | "typecheck" | "native" | "server" | "build" | "ssr";
 
 export interface VerifyDiagnostic {
   step: VerifyStepName;

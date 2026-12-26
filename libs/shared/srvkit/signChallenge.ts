@@ -1,5 +1,5 @@
 import { createHmac, hkdfSync } from "node:crypto";
-import { foldAccountId } from "@libs/shared/common";
+import { foldAccountId, spellAccountId } from "@libs/shared/common";
 import { createOpaqueToken, hashToken } from "@libs/util/srvkit";
 import { dayjs } from "akanjs/base";
 import { addressBlockOf } from "akanjs/common";
@@ -54,7 +54,7 @@ export class SignChallenge {
     const callerTries = await this.#countSignin("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip), 1);
     if (callerTries > SignChallenge.maxSigninFails)
       return { accountId, ip, callerTries, accountTries: 0, lock: "caller" };
-    const accountTries = await this.#countSignin("accountSigninFails", hashToken(accountId), 1);
+    const accountTries = await this.#countSignin("accountSigninFails", SignChallenge.#signinKeyOf(accountId), 1);
     if (accountTries <= SignChallenge.maxAccountSigninFails)
       return { accountId, ip, callerTries, accountTries, lock: null };
     return { accountId, ip, callerTries, accountTries, lock: "account" };
@@ -72,17 +72,20 @@ export class SignChallenge {
   }
   async clearSigninFailures({ accountId, ip }: SigninTry) {
     await this.#cache.delete("signinFails", SignChallenge.#signinCallerKeyOf(accountId, ip));
-    await this.#countSignin("accountSigninFails", hashToken(accountId), -1);
+    await this.#countSignin("accountSigninFails", SignChallenge.#signinKeyOf(accountId), -1);
   }
   //? Called only once a mailed reset secret was used: an attacker without the mailbox cannot clear their own lock.
   async clearAccountSigninFailures(accountId: string) {
-    await this.#cache.delete("accountSigninFails", hashToken(accountId));
+    await this.#cache.delete("accountSigninFails", SignChallenge.#signinKeyOf(accountId));
   }
   async #countSignin(topic: "signinFails" | "accountSigninFails", key: string, by: number) {
     return await this.#cache.incr(topic, key, by, { expireAt: dayjs().add(15, "minute") });
   }
   static #signinCallerKeyOf(accountId: string, ip: string | null) {
-    return hashToken(JSON.stringify([accountId, ip ? addressBlockOf(ip) : ""]));
+    return hashToken(JSON.stringify([spellAccountId(accountId), ip ? addressBlockOf(ip) : ""]));
+  }
+  static #signinKeyOf(accountId: string) {
+    return hashToken(spellAccountId(accountId));
   }
   static #dummyHash: Promise<string> | undefined;
   //? An account with no password, or none at all, still pays for one bcrypt verify, so the answer time does not

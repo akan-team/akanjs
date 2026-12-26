@@ -107,6 +107,30 @@ describe("WebProxyRunner", () => {
     expect(response?.headers.get("cache-control")).toBe("private, no-store");
   });
 
+  test("leaves the cookies of a request it lets through as they are", async () => {
+    class PassProxy {
+      static refName = "pass";
+      use(): WebProxyReturn {
+        return undefined;
+      }
+    }
+    const runner = new WebProxyRunner([PassProxy]);
+    await using server = Bun.serve({
+      port: 0,
+      routes: {
+        "/": async (req) => {
+          const { request } = await runner.run(req);
+          return Response.json([...(request as Bun.BunRequest).cookies.keys()]);
+        },
+      },
+      error: (error) => new Response(error.name, { status: 500 }),
+    });
+
+    const answer = await fetch(server.url, { headers: { cookie: "a=1" } });
+
+    expect(await answer.json()).toEqual(["a"]);
+  });
+
   test("short-circuits when a proxy returns a response", async () => {
     class StopProxy {
       static refName = "stopProxy";

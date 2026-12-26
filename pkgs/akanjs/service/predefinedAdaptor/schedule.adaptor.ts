@@ -1,5 +1,5 @@
 import { hostname } from "node:os";
-import { dayjs } from "akanjs/base";
+import { dayjs, TimeZoneError } from "akanjs/base";
 import { LongTimer } from "../../common/longTimer";
 import { adapt } from "../adapt";
 import { DatabaseUnavailableError } from "../databaseUnavailableError";
@@ -97,7 +97,7 @@ export class Scheduler
     callback: () => Promise<void>,
     { lock = true, wake, timeZone }: { lock?: boolean; wake?: CronWake; timeZone?: string } = {},
   ) {
-    const zone = { tz: timeZone };
+    const zone = Scheduler.#zoneOf(key, timeZone);
     // Bun.cron schedules the next fire only after the callback settles, so `lock: false` cannot be honoured.
     if (!lock) this.logger.warn(`Schedule ${key} requested lock:false, but Bun.cron never overlaps a job`);
     const onTick = async () => {
@@ -133,6 +133,17 @@ export class Scheduler
     this.#wakes.set(key, { cron: cronStr, zone, wake });
     this.#unwatchWake ??= ServerWake.watch(() => this.nextWakeAt());
     return cron;
+  }
+  //? `Bun.cron` refuses a zone as well, and says neither which job named it nor by which code to tell that error.
+  static #zoneOf(key: string, timeZone: string | undefined): Bun.CronOptions {
+    const zone = { tz: timeZone };
+    try {
+      Bun.cron.parse("* * * * *", new Date(), zone);
+    } catch (cause) {
+      const why = `Schedule ${key}: "${timeZone}" is not a time zone: name one as "Asia/Seoul"`;
+      throw new TimeZoneError("unknownTimeZone", why, { cause });
+    }
+    return zone;
   }
   unregisterCron(key: string) {
     const cron = this.cronMap.get(key);

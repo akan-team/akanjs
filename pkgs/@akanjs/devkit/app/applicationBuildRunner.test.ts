@@ -963,6 +963,52 @@ export const said = [greet(), ...seen].join(" ");
     }
   });
 
+  test("the gateway's bundle leaves the commands of `main.js ops` in a file of their own, which main.js runs", async () => {
+    const { root, workspace } = await createTempApp("portal");
+    const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;
+    const shellEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    await writeFile(path.join(root, "apps", "portal", "server.ts"), "");
+    const gateway = Bun.resolveSync("akanjs/server", import.meta.dir).replace(/index\.ts$/, "akanApp.ts");
+    await writeFile(
+      path.join(root, "apps", "portal", "main.ts"),
+      `import { AkanApp } from ${JSON.stringify(gateway)};\nawait new AkanApp().start();\n`,
+    );
+    const app = AppExecutor.from(workspace, "portal");
+    app.prepareCommand = async () => ({ env: {} });
+    const bundler = Bun.build;
+    const built = ["loadBuildEnv.ts", "main.ts", "opsCommand.ts"];
+    const bundle = spyOn(Bun, "build").mockImplementation(async (config) =>
+      config.entrypoints.some((entry) => built.includes(path.basename(entry)))
+        ? await bundler({ ...config, banner: "" })
+        : ({ success: true, outputs: [], logs: [] } as unknown as Bun.BuildOutput),
+    );
+    try {
+      await new ApplicationBuildRunner(app, { verify: true }).build();
+      const ops = () => {
+        const { exitCode, stderr } = Bun.spawnSync([process.execPath, "main.js", "ops"], {
+          cwd: app.dist.cwdPath,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        return { exitCode, stderr: stderr.toString() };
+      };
+      expect(ops()).toEqual({ exitCode: 2, stderr: expect.stringContaining("bun main.js ops snapshot") });
+      expect(await Bun.file(path.join(app.dist.cwdPath, "main.bundle.js")).text()).not.toContain("ops snapshot");
+      await rm(path.join(app.dist.cwdPath, "ops.bundle.js"));
+      expect(ops()).toEqual({
+        exitCode: 1,
+        stderr: "ops: ops.bundle.js is missing beside main.js; copy all of dist/apps/<app>, not single files of it.\n",
+      });
+    } finally {
+      bundle.mockRestore();
+      for (const key of keys) {
+        if (shellEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = shellEnv[key];
+      }
+      await TestFolders.remove(root);
+    }
+  });
+
   test("a verify build writes to dist/verify/<app> and leaves the full build in dist/apps/<app> as it was", async () => {
     const { root, workspace } = await createTempApp("portal");
     const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;

@@ -103,7 +103,7 @@ describe("ImageOptimizer", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("image/webp");
-    expect(res.headers.get("Vary")).toBe("Accept");
+    expect(res.headers.get("Vary")).toBe("Accept, Origin");
     expect(await new Bun.Image(Buffer.from(await res.arrayBuffer())).metadata()).toMatchObject({
       width: 32,
       format: "webp",
