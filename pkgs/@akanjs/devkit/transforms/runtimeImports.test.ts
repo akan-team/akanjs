@@ -44,6 +44,16 @@ const packages: Record<string, Record<string, string>> = {
     "cjs/package.json": '{ "type": "commonjs" }',
     "package.json": '{ "main": "cjs/index.js", "type": "module" }',
   },
+  "typed-empty": {
+    "cjs/index.js": marked,
+    "cjs/package.json": "",
+    "package.json": '{ "main": "cjs/index.js", "type": "module" }',
+  },
+  "typed-loosely": {
+    "cjs/index.js": marked,
+    "cjs/package.json": '{ "type": "module", /* the files beside this one */ }',
+    "package.json": '{ "main": "cjs/index.js" }',
+  },
   "es-module": { "index.mjs": 'export default () => "thing";\nexport const other = "__esModule";\n' },
 };
 const names = Object.keys(packages);
@@ -144,9 +154,18 @@ describe("RuntimeImports", () => {
           ...Array(4).fill("default,other"),
         ],
         ["typed-inside", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        ["typed-empty", "function", "function", "string", "default,other", ...Array(4).fill("function")],
+        [
+          "typed-loosely",
+          "default,other",
+          "default,other",
+          "string",
+          "default,other",
+          ...Array(4).fill("default,other"),
+        ],
         ["es-module", "function", "function", "string", "default,other", ...Array(4).fill("function")],
       ]);
-      expect(JSON.parse(run)[2]).toBe(5);
+      expect(JSON.parse(run)[2]).toBe(7);
       expect(printed(await built("apps/demo/entry.ts", { target, splitting, plugins: [] }))).not.toBe(run);
       expect(printed(await built("apps/demo/entry.ts", { target, splitting }))).toBe(run);
     },

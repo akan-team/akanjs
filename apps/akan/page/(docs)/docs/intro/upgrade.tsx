@@ -1310,8 +1310,8 @@ akan verify`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "No check finds this one. Search your code for `.default`.",
-                ko: "어떤 검사도 찾아 주지 않습니다. 코드에서 `.default`를 검색합니다.",
+                en: "No check finds this one. Look at every default import of a CommonJS package that you read other exports from.",
+                ko: "어떤 검사도 찾아 주지 않습니다. CommonJS 패키지를 기본 import로 받아 다른 export까지 읽는 곳을 모두 살펴봅니다.",
               })}
             </div>
             <Docs.IntroTable

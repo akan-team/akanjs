@@ -76,9 +76,18 @@ export class RuntimeImports {
   //? Bun's runtime reads no mark in a package that says `"type": "module"`, though the file is CommonJS.
   static async #isTypedModule(file: string): Promise<boolean> {
     for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
-      const manifest = Bun.file(path.join(dir, "package.json"));
-      if (await manifest.exists()) return ((await manifest.json()) as { type?: string }).type === "module";
+      const manifest = await KeptFiles.read(path.join(dir, "package.json"));
+      if (manifest !== null) return RuntimeImports.#typeOf(manifest) === "module";
       if (path.dirname(dir) === dir) return false;
+    }
+  }
+
+  //? Bun takes a manifest with comments and an empty one, and names a broken one itself.
+  static #typeOf(manifest: string): string | undefined {
+    try {
+      return (Bun.JSONC.parse(manifest) as { type?: string } | null)?.type;
+    } catch {
+      return undefined;
     }
   }
 
