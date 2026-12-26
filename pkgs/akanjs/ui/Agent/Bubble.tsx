@@ -37,7 +37,7 @@ const Ask = ({ args, result }: AskProps) => {
         <span className="max-w-[85%] self-end rounded-box bg-primary/10 px-3 py-1 text-sm">{answered}</span>
       ) : null}
       {!answered && result.error ? (
-        <span className="self-end text-[10px] text-foreground/50">{result.error}</span>
+        <span className="self-end text-[10px] text-foreground/60">{result.error}</span>
       ) : null}
     </div>
   );
@@ -48,7 +48,7 @@ const Content = ({ className, message, progress, results }: BubbleProps) => {
   if (message.summary)
     return (
       <details className={cn("rounded-box border border-border bg-muted/60 px-3 py-2", className)}>
-        <summary className="cursor-pointer text-xs text-foreground/50">{l("base.agentSummary")}</summary>
+        <summary className="cursor-pointer text-xs text-foreground/60">{l("base.agentSummary")}</summary>
         <p className="mt-2 text-xs whitespace-pre-wrap text-foreground/70">{message.text}</p>
       </details>
     );

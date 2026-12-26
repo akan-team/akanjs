@@ -426,6 +426,9 @@ jobs:
         run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: Every name a built script uses is there, in both apps
+        if: ${{ !cancelled() }}
+        run: bun run testGates --only=names
       - name: Browser floor
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor

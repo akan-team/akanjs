@@ -2,17 +2,17 @@
 import { usePage } from "@libs/util/client";
 import { cn } from "akanjs/client";
 import type { ProtoLightFile } from "akanjs/constant";
-import { BottomSheet, type BottomSheetRef, Image } from "akanjs/ui";
+import { BottomSheet, type BottomSheetRef } from "akanjs/ui";
 import { lazy } from "akanjs/webkit";
 import { Fragment, type ReactNode, useRef, useState } from "react";
-import { BiImageAdd, BiLoaderAlt, BiTrash } from "react-icons/bi";
+import { BiLoaderAlt, BiTrash } from "react-icons/bi";
 
-import { formatBytes } from "../common/formatBytes";
 import { useFileDrop } from "../webkit/useFileDrop";
 import { usePhotoSource } from "../webkit/usePhotoSource";
 import type { CropRef } from "./cropImage.type";
 import { buttonRecipe } from "./Recipe";
-import { EmptyUpload, Progress, warnPhotoFailed, warnUploadRejected } from "./UploadParts";
+import { UploadImageRow, UploadImageTile } from "./UploadImageLook";
+import { useSending, warnPhotoFailed, warnUploadRejected } from "./UploadParts";
 
 const CropImage = lazy(() => import("./CropImage").then(({ CropImage }) => CropImage), { ssr: false });
 
@@ -68,11 +68,10 @@ export const UploadImage = ({
   const cropImageRef = useRef<CropRef | null>(null);
   const [image, setImage] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
+  const { isSending, send } = useSending();
   const isUploading = protoFile?.status === "uploading";
   const isMultiple = type === "image" && !!multiple;
   const isLocked = !!disabled || isUploading || isSaving;
-  const roundedClassName = styleType === "circle" ? "rounded-full" : "rounded-box";
-  const isInline = layout === "inline";
   const hasImage = protoFile?.status === "active";
   const { isDragging, inputRef, openPicker, onInputChange, dropProps } = useFileDrop({
     accept: imageAccept,
@@ -83,7 +82,7 @@ export const UploadImage = ({
       const first = files.item(0);
       if (!first) return;
       if (type === "crop") void readAsDataUrl(first).then(setImage);
-      else void onSave(isMultiple ? files : first);
+      else void send(() => onSave(isMultiple ? files : first));
     },
     onReject: warnUploadRejected,
   });
@@ -95,7 +94,7 @@ export const UploadImage = ({
       cancel: l("base.cameraPromptCancel"),
     },
     openPicker,
-    onPhoto: async (file) => (type === "crop" ? setImage(await readAsDataUrl(file)) : await onSave(file)),
+    onPhoto: async (file) => (type === "crop" ? setImage(await readAsDataUrl(file)) : await send(() => onSave(file))),
     onFail: warnPhotoFailed,
   });
 
@@ -111,7 +110,10 @@ export const UploadImage = ({
       if (!file) return;
       bottomSheetRef.current?.close();
       setImage(undefined);
-      await onSave(file);
+      await send(() => onSave(file));
+    } catch (error) {
+      setImage(image);
+      throw error;
     } finally {
       setIsSaving(false);
     }
@@ -157,65 +159,30 @@ export const UploadImage = ({
     />
   );
 
-  const inlineRow = hasImage ? (
-    <div
-      {...dropProps}
-      className={cn(
-        "flex w-full items-center gap-3 rounded-box border border-border bg-card p-2 pr-2.5 transition-colors",
-        isDragging && "border-dashed border-primary bg-primary/5",
-        className,
-      )}
-    >
-      <span className={cn("grid size-12 shrink-0 place-items-center overflow-hidden bg-muted", roundedClassName)}>
-        <Image className="size-full object-cover" file={protoFile} sizes="48px" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{protoFile.filename}</span>
-        <span className="block text-xs text-muted-foreground tabular-nums">{formatBytes(protoFile.size, 1)}</span>
-      </span>
+  const look = {
+    className,
+    file: protoFile,
+    roundedClassName: styleType === "circle" ? "rounded-full" : "rounded-box",
+    isSending,
+    isDragging,
+    isLocked,
+    failedText: l(canReplace ? "util.uploadFailed" : "util.uploadStatusFailed"),
+    dropProps,
+    onSelect: (anchor: HTMLElement) => void selectPhoto(anchor),
+  };
+  const actions = (
+    <>
       {changeButton}
       {removeButton}
-    </div>
-  ) : (
-    <button
-      type="button"
-      disabled={isLocked}
-      onClick={(event) => void selectPhoto(event.currentTarget)}
-      {...dropProps}
-      className={cn(
-        "flex w-full items-center gap-3 rounded-box border border-dashed border-border p-2 text-left transition-colors hover:bg-muted/60",
-        isDragging && "border-primary bg-primary/5",
-        className,
-      )}
-    >
-      <span
-        className={cn(
-          "grid size-12 shrink-0 place-items-center bg-muted text-xl text-muted-foreground",
-          roundedClassName,
-          isDragging && "text-primary",
-        )}
-      >
-        {isUploading ? <BiLoaderAlt className="animate-spin" /> : <BiImageAdd />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-foreground">{l("util.uploadImageClick")}</span>
-        {isUploading ? (
-          <span className="mt-1.5 block max-w-48">
-            <Progress value={protoFile.progress ?? 0} max={100} />
-          </span>
-        ) : (
-          <span className="block text-xs break-keep text-muted-foreground">{l("util.uploadImageHint")}</span>
-        )}
-      </span>
-    </button>
+    </>
   );
 
   return (
     <>
-      {isInline ? (
+      {layout === "inline" ? (
         <div className={cn("w-full", wrapperClassName)}>
           {fileInput}
-          {inlineRow}
+          <UploadImageRow {...look} actions={actions} />
         </div>
       ) : (
         <div className={cn("flex flex-col items-start gap-2", wrapperClassName)}>
@@ -223,45 +190,10 @@ export const UploadImage = ({
           {hasImage && renderComplete ? (
             renderComplete(protoFile)
           ) : (
-            <button
-              type="button"
-              disabled={isLocked}
-              aria-label={l(hasImage ? "util.uploadImageChange" : "util.uploadImageClick")}
-              onClick={(event) => void selectPhoto(event.currentTarget)}
-              {...dropProps}
-              className={cn(
-                "relative grid size-56 shrink-0 place-items-center overflow-hidden border border-border transition-colors",
-                roundedClassName,
-                hasImage ? "bg-background" : "border-dashed bg-muted/40 hover:bg-muted",
-                isDragging && "border-dashed border-primary bg-primary/5",
-                className,
-              )}
-            >
-              {hasImage ? (
-                <Image className="size-full object-cover" file={protoFile} />
-              ) : renderEmpty ? (
-                renderEmpty()
-              ) : (
-                <EmptyUpload
-                  isDragging={isDragging}
-                  type="image"
-                  desc={l("util.uploadImageClick")}
-                  dndDesc={l("util.uploadImageDrop")}
-                />
-              )}
-              {isUploading ? (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/60 px-4 backdrop-blur-sm">
-                  <BiLoaderAlt className="animate-spin text-lg" />
-                  <Progress value={protoFile.progress ?? 0} max={100} />
-                </div>
-              ) : null}
-            </button>
+            <UploadImageTile {...look} canReplace={canReplace} renderEmpty={renderEmpty} />
           )}
-          {hasImage && !renderComplete && !disabled ? (
-            <div className="flex items-center gap-0.5">
-              {changeButton}
-              {removeButton}
-            </div>
+          {((hasImage && !renderComplete) || protoFile?.status === "failed") && !disabled ? (
+            <div className="flex items-center gap-0.5">{actions}</div>
           ) : null}
         </div>
       )}

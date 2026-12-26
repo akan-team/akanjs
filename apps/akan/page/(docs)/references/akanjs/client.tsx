@@ -402,8 +402,8 @@ export default page()
           {
             name: ".head(node | fn)",
             desc: l.trans({
-              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX.",
-              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다.",
+              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.",
+              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다. CSR 앱은 `<title>`만 읽습니다.",
             }),
             marks: onEvery,
           },
