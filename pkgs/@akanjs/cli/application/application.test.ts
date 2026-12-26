@@ -19,6 +19,7 @@ import {
   createTempApp,
   createTempLib,
   createTempPackage,
+  isolateEnv,
   tempRoots,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
@@ -1002,6 +1003,30 @@ const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
     },
   );
 };
+
+describe("ApplicationRunner.start", () => {
+  isolateEnv();
+
+  test("refused for the server that already runs, it leaves the files that server reads", async () => {
+    const { app } = track(await createTempApp("demo"));
+    const answers: Record<string, object> = {
+      "/_akan/app/health": { status: "running", pid: 4242 },
+      "/_akan/app/info": { appName: "demo", workspaceRoot: app.workspace.workspaceRoot },
+    };
+    using server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => Response.json(answers[new URL(req.url).pathname] ?? {}),
+    });
+    app.getDevPort = async () => server.port ?? 0;
+    const served = `${app.cwdPath}/.akan/artifact/client/app.js`;
+    await writeText(served, "x");
+
+    await expect(new ApplicationRunner().start(app)).rejects.toThrow("demo already runs at");
+
+    expect(existsSync(served)).toBe(true);
+  });
+});
 
 describe("ApplicationRunner", () => {
   test("validates app script filenames and spawns bun with command env", async () => {

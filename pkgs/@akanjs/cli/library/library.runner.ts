@@ -313,6 +313,13 @@ export class LibraryRunner extends runner("library") {
     return behind.toSorted((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
   }
 
+  async missingFor(lib: Lib) {
+    const { workspace, name } = lib;
+    const imports = await VerifyScope.libDepsIn(workspace.workspaceRoot, { apps: [], libs: [name], pkgs: [] });
+    const present = await workspace.getLibs();
+    return (imports.get(`libs/${name}`) ?? []).filter((needed) => !present.includes(needed));
+  }
+
   async commitLibrary(lib: Lib) {
     const folder = `libs/${lib.name}`;
     if (!(await lib.workspace.tryChangedFiles([folder]))?.length) return null;

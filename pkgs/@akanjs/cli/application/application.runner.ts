@@ -1,6 +1,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { AkanAppHost, type DevHostEvent } from "@akanjs/devkit/akanApp";
+import { DevPort } from "@akanjs/devkit/akanApp/devPort";
 import type {
   ApplicationBuildRunnerOptions,
   BuildResult,
@@ -308,7 +309,11 @@ if (loaded) process.exitCode = await loaded.migrations.command(loaded.server, ar
       stdio?: DevStdioMode;
     } = {},
   ) {
-    const { env } = await app.prepareCommand("start");
+    const published = await app.publishCommandEnv("start");
+    //? Ahead of prepareCommand, which empties the build folder a server already on this port still reads.
+    const port = new DevPort(published.env);
+    if (!port.isFree) await port.whenFreeFor(app);
+    const { env } = await app.prepareCommand("start", published);
     const appHost = await new AkanAppHost(app, { env, stdio, onDevEvent }).start();
     onStart?.();
     if (open)

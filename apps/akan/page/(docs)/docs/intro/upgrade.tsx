@@ -838,15 +838,15 @@ export default page()
       {
         name: l.trans({ en: "The first start on SQLite", ko: "SQLite에서 첫 시작" }),
         desc: l.trans({
-          en: "A search finds less until the log says that the indexes `are whole`. With little text it says nothing: do not wait.",
-          ko: "로그에 인덱스가 `are whole`이라고 나올 때까지 검색 결과가 덜 나옵니다. 글이 적으면 로그가 없고, 기다리지 않아도 됩니다.",
+          en: "Searches find everything meanwhile. The log says `The new search index is whole and in place` once it has taken over.",
+          ko: "그동안에도 검색 결과는 그대로입니다. 새 인덱스로 바뀌면 로그에 `The new search index is whole and in place`가 나옵니다.",
         }),
       },
       {
         name: l.trans({ en: "A 4.0.0 server on the same file", ko: "같은 파일을 쓰는 4.0.0 서버" }),
         desc: l.trans({
-          en: "Its searches find less meanwhile too; nothing else waits. If you take the update back before that, restart it.",
-          ko: "그동안 이 서버의 검색 결과도 덜 나옵니다. 다른 동작은 기다리지 않습니다. 그 전에 업데이트를 되돌리면 이 서버를 다시 시작합니다.",
+          en: "After that line, a search on it for a model's own name, such as `note`, finds every row. Stop it then.",
+          ko: "그 로그가 나온 뒤에는 이 서버에서 `note`처럼 모델 이름을 그대로 검색하면 모든 행이 나옵니다. 이때 내립니다.",
         }),
       },
       {
@@ -1108,6 +1108,13 @@ export default page()
         desc: l.trans({
           en: "Those of 4.0.1 still reload over what somebody typed. Deploy at a quiet hour; from the next deploy on, a tab asks first.",
           ko: "4.0.1에서 연 탭은 이번 배포까지는 입력 중이어도 새로고침됩니다. 한가할 때 배포합니다. 다음 배포부터는 먼저 묻습니다.",
+        }),
+      },
+      {
+        name: "dist/apps/<app>/sqlite",
+        desc: l.trans({
+          en: "`akan build` now keeps `sqlite`, `local` and `data`, which a server run there wrote. Delete them to start empty.",
+          ko: "`akan build`가 그 폴더에서 띄운 서버의 데이터(`sqlite`, `local`, `data`)를 더는 지우지 않습니다. 빈 상태로 시작하려면 직접 지웁니다.",
         }),
       },
       {

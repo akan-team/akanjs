@@ -69,6 +69,9 @@ package script 두 개를 씁니다.
 `npm run build`로 빌드하고, `PORT=3000 npm start`로 빌드를 띄우고, 다른 명령은 `npx akan …`으로 실행하세요.
 `npm i -g bun`으로 설치한 Bun도 npm에서 온 것이므로 똑같이 둘 다 받습니다.
 
+이렇게 띄운 서버는 데이터베이스를 `dist/apps/<app>/sqlite`에, 업로드를 `dist/apps/<app>/local`에 둡니다. 다음 빌드는
+둘 다 그대로 둡니다. 데이터베이스를 다른 곳에 두려면 `AKAN_SQLITE_DIR`를 쓰세요.
+
 ```json
 "build": "akan build <app>",
 "start": "cd dist/apps/<app> && bun main.js"
