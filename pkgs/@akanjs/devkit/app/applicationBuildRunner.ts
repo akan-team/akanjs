@@ -28,6 +28,7 @@ import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
 import { DateLocales } from "../transforms/dateLocales";
 import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
 import { ServerEnvEvaluationError } from "../transforms/serverEnvEvaluationError";
@@ -577,7 +578,7 @@ export class ApplicationBuildRunner {
         "process.env.NODE_ENV": JSON.stringify("production"),
         [`process.env.${EnvProfile.carriedKey}`]: JSON.stringify(EnvProfile.format(this.#envProfiles)),
       },
-      plugins: [DateLocales.plugin(i18n.locales)],
+      plugins: [DateLocales.plugin(i18n.locales), RuntimeImports.plugin(this.#app.workspace)],
     } satisfies Omit<Bun.BuildConfig, "entrypoints">;
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {
