@@ -174,12 +174,17 @@ class Router {
       return CsrRuntimeParams.carry(fullHref);
     };
     const { noteMove, makeRedirect, laysUnder } = options.router;
+    const asked = new Set<() => void>();
+    //? A replace begins a timer turn after it is asked, and a move asked in between is the later one.
+    const beginAsked = () => {
+      for (const begin of [...asked]) begin();
+    };
     this.#instance = {
       noteMove,
       makeRedirect,
       laysUnder,
       push: (href: string, routeOptions) => {
-        this.#history.askedHref = null;
+        beginAsked();
         return options.router.push(posted(href), routeOptions);
       },
       replace: (href: string, routeOptions) => {
@@ -194,15 +199,20 @@ class Router {
         this.#history.askedHref = to;
         const isPressed = VisitorMove.isPressed;
         // for avoiding set state while rendering in redirect
-        return new Promise<void>((made) =>
-          setTimeout(() => {
+        return new Promise<void>((made) => {
+          const begin = () => {
+            clearTimeout(timer);
+            asked.delete(begin);
             if (this.#history.askedHref === to) this.#history.askedHref = null;
             made(VisitorMove.as(isPressed, () => options.router.replace(to, routeOptions)));
-          }, 0),
-        );
+          };
+          asked.add(begin);
+          const timer = setTimeout(begin, 0);
+        });
       },
       prefetch: (href, priority) => options.router.prefetch?.(this.#address.pathInfo(href).href, priority),
       back: (routeOptions) => {
+        beginAsked();
         this.#postPathAfterBack();
         return options.router.back(routeOptions);
       },

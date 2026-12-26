@@ -7,7 +7,8 @@ const PRESSES = new Set(["click", "submit", "pointerdown", "pointerup", "touchen
  */
 export class VisitorMove {
   static #isMade = false;
-  static #isPressed = false;
+  /** Told of a move held back until now, whatever goes on as it is made. */
+  static #isPressed: boolean | null = null;
 
   static get isMade(): boolean {
     return VisitorMove.#isMade;
@@ -18,7 +19,8 @@ export class VisitorMove {
    * guard whose wait ends within a press's event reads as pressed too.
    */
   static get isPressed(): boolean {
-    if (VisitorMove.#isMade || VisitorMove.#isPressed) return true;
+    if (VisitorMove.#isPressed !== null) return VisitorMove.#isPressed;
+    if (VisitorMove.#isMade) return true;
     const event = globalThis.window?.event;
     return !!event?.isTrusted && PRESSES.has(event.type);
   }

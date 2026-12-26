@@ -24,4 +24,16 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "back" },
     ],
   },
+  "a link pressed in the step a replace was asked in": {
+    opensOn: "/d",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "replace", to: "/b" },
+      { after: 0, does: "link", to: "/a" },
+    ],
+  },
 };
