@@ -2092,8 +2092,8 @@ akan build-desktop myapp --installer true --env main --sign true --notarize true
           {
             name: l.trans({ en: "naming the signing", ko: "서명 지정" }),
             desc: l.trans({
-              en: "When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (`.mobileprovision` files, relative to the app folder), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.",
-              ko: "여럿이 맞으면 환경 변수로 정합니다. `AKAN_NATIVE_IOS_IDENTITY`(인증서 이름이나 SHA-1), `AKAN_NATIVE_IOS_PROFILE`과 `AKAN_NATIVE_IOS_WIDGETS_PROFILE`(앱 폴더 기준 `.mobileprovision` 파일), `AKAN_NATIVE_IOS_TEAM`(`--team`이 우선)입니다. iPhone에서 돌리는 `start-ios`도 읽습니다.",
+              en: "When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILES` (a folder of `.mobileprovision` files, relative to the app folder, searched instead of Xcode's), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (one file each), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.",
+              ko: "여럿이 맞으면 환경 변수로 정합니다. `AKAN_NATIVE_IOS_IDENTITY`(인증서 이름이나 SHA-1), `AKAN_NATIVE_IOS_PROFILES`(앱 폴더 기준 `.mobileprovision` 폴더, Xcode의 폴더 대신 찾음), `AKAN_NATIVE_IOS_PROFILE`과 `AKAN_NATIVE_IOS_WIDGETS_PROFILE`(파일 하나씩), `AKAN_NATIVE_IOS_TEAM`(`--team`이 우선)입니다. iPhone에서 돌리는 `start-ios`도 읽습니다.",
             }),
           },
           outputNote("ios"),

@@ -346,6 +346,7 @@ export interface IosSigning {
     identity?: string;
     provisioningProfile?: string;
     widgetsProvisioningProfile?: string;
+    provisioningProfiles?: string;
     teamId?: string;
     distribution?: "ad-hoc" | "app-store";
 }
