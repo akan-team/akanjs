@@ -1,5 +1,6 @@
 import "../../test/registerDom";
 import { beforeAll, describe, expect, test } from "bun:test";
+import type { PageConfig } from "akanjs/client";
 import type { ReactNode } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
 import { mount, setTestEnv } from "../testHelpers.fixture";
@@ -34,6 +35,32 @@ describe("Layout chrome on the server", () => {
     expect(html).toContain("<span>extra</span>");
     expect(html).toContain('data-akan-frame-fallback="topLeftAction"');
     expect(html).toContain('<button type="button"');
+  });
+
+  test("the icon that goes back follows the width the transition does, by CSS, in the server HTML too", async () => {
+    const { pathContext, resolvePageState } = await import("akanjs/client");
+    const navbarOf = async (transition: PageConfig["transition"]) => {
+      const deviceSafeArea = { top: 0, bottom: 0 };
+      const pageState = resolvePageState({
+        configChain: [{ transition }],
+        path: "/a",
+        platform: "web",
+        deviceSafeArea,
+      });
+      const location = { pathRoute: { path: "/a", pageState } };
+      return renderToText(
+        <pathContext.Provider value={{ location } as never}>
+          <Layout.Navbar title="Ticket" back />
+        </pathContext.Provider>,
+      );
+    };
+    const svgClasses = (html: string) => [...html.matchAll(/<svg[^>]*?class="([^"]*)"/g)].map((found) => found[1]);
+
+    expect(svgClasses(await navbarOf({ base: "bottomUp", md: "none", xl: "fade" }))).toEqual([
+      "block sm:block md:hidden lg:hidden xl:block 2xl:block",
+      "hidden sm:hidden md:block lg:block xl:hidden 2xl:hidden",
+    ]);
+    expect((await navbarOf("stack")).match(/<svg/g)).toHaveLength(1);
   });
 
   test("bottom chrome is in the server HTML above the bottom safe area", async () => {

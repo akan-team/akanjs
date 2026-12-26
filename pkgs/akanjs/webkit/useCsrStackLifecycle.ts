@@ -76,16 +76,20 @@ export const useCsrStackLifecycle = ({
 
   const backFollow = useRef(csrTransition);
   backFollow.current = csrTransition;
+  const followedBack = useRef<UseCsrTransition | null>(null);
   const followBack = useCallback(({ phase, progress }: NativeBackProgress) => {
+    if (phase === "cancelled") {
+      //? By the transition the finger moved: turned since, the window may give the page another.
+      const { transUnit, transUnitRange } = followedBack.current ?? backFollow.current;
+      void transUnit.start(transUnitRange[1]);
+      return;
+    }
     const { transUnit, transUnitRange } = backFollow.current;
     const transition = CsrSlide.motionOf(getCurrentLocation());
     if (transition === "none" || history.current.idx === 0 || nativeBackStateRef.current.keyboardVisible) return;
     CsrLaidPages.reveal(history.current, getPrevLocation());
+    followedBack.current = backFollow.current;
     const [hidden, shown] = transUnitRange;
-    if (phase === "cancelled") {
-      void transUnit.start(shown);
-      return;
-    }
     //? A slide follows the finger all the way; a fade only half, as the system's own back preview just hints.
     const follow = transition === "stack" || transition === "bottomUp" ? progress : progress / 2;
     void transUnit.start(shown + (hidden - shown) * follow, { immediate: true });
