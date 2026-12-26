@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type DesktopContext, linkClaimed } from "../../../packages/desktop/src/plugin.ts";
 import { DesktopAccountOwner, hearsAccount } from "../../account/src/desktopAccount.ts";
+import { createDesktopDocuments } from "../../documents/src/desktop.ts";
+import { keepsDocuments } from "../../documents/src/desktopKeeper.ts";
 import { createDesktopIncoming } from "../src/desktop.ts";
 import type { IncomingList } from "../src/index.ts";
 
@@ -107,6 +109,29 @@ describe("files a desktop app is opened with", () => {
     expect(readFileSync(plan, "utf8")).toBe("a plan");
     await second.call("done", { id: "gone" });
     expect(second.events).toHaveLength(1);
+  });
+
+  test("come with the document they are saved by, for who opened them and until they sign out", async () => {
+    const data = mkdtempSync(join(root, "data-"));
+    const { open, list } = await start(data);
+    const ctx = { app: { id: "com.example" }, appLocalDataDir: data } as unknown as DesktopContext;
+    const documents = createDesktopDocuments();
+    await documents.setup?.(ctx);
+    signIn("ann");
+    const plan = file("saved.board", "a plan");
+    await open(plan);
+    const opened = async () => (await list())[0]?.files[0]?.document;
+    const document = await opened();
+    expect(document).toMatchObject({ name: "saved.board", writable: true, lasting: true });
+    await documents.methods.save?.({ id: document?.id ?? "", version: document?.version, data: btoa("my plan") }, ctx);
+    expect(readFileSync(plan, "utf8")).toBe("my plan");
+    expect((await opened())?.version).not.toBe(document?.version);
+    new DesktopAccountOwner(join(root, "account.json")).set(null, true);
+    signIn("ann");
+    expect((await list())[0]?.files[0]?.name).toBe("saved.board");
+    expect(await opened()).toBeUndefined();
+    keepsDocuments(null);
+    hearsAccount("documents", () => undefined);
   });
 
   test("one that was deleted since is named as unreadable", async () => {

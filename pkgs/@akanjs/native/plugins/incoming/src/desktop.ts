@@ -2,18 +2,17 @@
 // and Linux as a launch's arguments (packages/desktop/src/fileTypes.ts); both arrive as the shell's "opened" event.
 // The inbox keeps where a file is, never a copy: it is the person's own, and may be large.
 import { randomUUID } from "node:crypto";
-import { lstat, realpath, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openedType } from "../../../packages/core/src/fileTypes.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
+import { ANSWERS_WITHIN_MS, createFinder, type FoundFile, lookUp } from "../../../packages/desktop/src/personFiles.ts";
 import { claimLinks, defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import { hearsAccount } from "../../account/src/desktopAccount.ts";
+import { documentKeeper } from "../../documents/src/desktopKeeper.ts";
 import { DesktopInbox, type OpenedFile, type OpenedItem } from "./desktopInbox.ts";
 import type { IncomingApi, IncomingEvents, IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
 
-/** A drive that is gone answers after minutes, or never. */
-const ANSWERS_WITHIN_MS = 3000;
 /** A disk that sleeps takes some seconds to wake, and nothing else waits for a file just opened. */
 const OPENS_WITHIN_MS = 30_000;
 
@@ -27,35 +26,7 @@ const pathOf = (url: string) => {
   }
 };
 
-interface Found {
-  path: string;
-  size: number;
-  changedAt: number;
-}
-
-const look = async (path: string): Promise<Found | null> => {
-  //? A link is judged by the file it leads to: a stranger's archive can hold a plan.board that leads to a private key.
-  const real = (await lstat(path)).isSymbolicLink() ? await realpath(path) : path;
-  const found = await stat(real);
-  return found.isFile() ? { path: real, size: found.size, changedAt: found.mtimeMs } : null;
-};
-
-/** Looks a file up, at most once at a time for each path: null for one that is not there, or does not answer. */
-function createFinder(find: typeof look) {
-  const asked = new Map<string, Promise<Found | null>>();
-  return async (path: string, withinMs: number): Promise<Found | null> => {
-    const answer = asked.get(path) ?? find(path).catch(() => null);
-    asked.set(path, answer);
-    void answer.then(() => asked.delete(path));
-    let timer: Timer | undefined;
-    const late = new Promise<null>((resolve) => {
-      timer = setTimeout(resolve, withinMs, null);
-    });
-    return Promise.race([answer, late]).finally(() => clearTimeout(timer));
-  };
-}
-
-export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = look } = {}) {
+export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = lookUp } = {}) {
   let inbox: DesktopInbox | null = null;
   let receiving = 0;
   const finder = createFinder(find);
@@ -75,7 +46,9 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
           if (!found) return { name: path ? basename(path) : "file", reason: "unreadable" };
           const name = basename(found.path);
           const mime = openedType(ctx.fileTypes, name, mimeFor(name));
-          return mime ? { path: found.path, name, mime } : { name, reason: "type" };
+          if (!mime) return { name, reason: "type" };
+          const document = documentKeeper()?.keep(found.path, mime, account);
+          return { path: found.path, name, mime, ...(document ? { document } : {}) };
         }),
       );
       const files = parts.filter((part) => "path" in part);
@@ -88,7 +61,7 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
   };
 
   /** A browser asks no second time for a picture it has, so a file changed since gets another address. */
-  const addressOf = (ctx: DesktopContext, { size, changedAt }: Found, { path, mime }: OpenedFile) => {
+  const addressOf = (ctx: DesktopContext, { size, changedAt }: FoundFile, { path, mime }: OpenedFile) => {
     const known = served.get(path);
     if (known && known.size === size && known.changedAt === changedAt && ctx.servesFile(known.url)) return known.url;
     const { url } = ctx.registerFile(path, mime);
@@ -101,8 +74,16 @@ export function createDesktopIncoming({ withinMs = ANSWERS_WITHIN_MS, find = loo
       files.map(async (file): Promise<IncomingFile | SkippedPart> => {
         const { name, mime, path } = file;
         const found = await finder(path, withinMs);
+        const document = found && file.document ? await documentKeeper()?.read(file.document, found) : undefined;
         try {
-          if (found?.path === path) return { url: addressOf(ctx, found, file), mime, size: found.size, name };
+          if (found?.path === path)
+            return {
+              url: addressOf(ctx, found, file),
+              mime,
+              size: found.size,
+              name,
+              ...(document ? { document } : {}),
+            };
         } catch (error) {
           console.warn(`[akan-native] incoming: ${path} cannot be served`, error); // no longer the app's to read
         }

@@ -14,6 +14,7 @@
 // - forServer copies nothing: the FileRefs serve the originals, and each result carries a grant the
 //   app's server exchanges for the path (packages/desktop/src/grants.ts). A saveFile grant names where
 //   the user chose to save, and the server writes the file.
+// - keep hands the original to the documents plugin and serves it: a copy would be a second file of a large document.
 // - One panel at a time (a second call rejects CANCELLED, as on the other platforms).
 import { randomBytes } from "node:crypto";
 import { constants, copyFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -23,7 +24,9 @@ import { errorMessage } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, mimeFor } from "../../../packages/core/src/index.ts";
 import { grantFile } from "../../../packages/desktop/src/grants.ts";
 import { appTempDir, makePrivateDir } from "../../../packages/desktop/src/paths.ts";
+import { lookUp } from "../../../packages/desktop/src/personFiles.ts";
 import { defineDesktopPlugin, type DesktopContext } from "../../../packages/desktop/src/plugin.ts";
+import { documentKeeper } from "../../documents/src/desktopKeeper.ts";
 import { checkLimit, checkName, checkSaveSource, checkTypes } from "./common.ts";
 import type { DirectoryFile, FilePickerApi, PickedFile } from "./index.ts";
 
@@ -110,6 +113,14 @@ export function createDesktopFilePicker() {
     return { path: dst, name: basename(src), mime, size: statSync(dst).size };
   }
 
+  /** Null: the app has no documents plugin, or the file is gone already. */
+  async function keptFile(ctx: DesktopContext, picked: string, mime: string): Promise<PickedFile | null> {
+    const found = await lookUp(picked).catch(() => null);
+    const id = found && documentKeeper()?.keep(found.path, mime);
+    const document = id ? await documentKeeper()?.read(id, found) : undefined;
+    return found && document ? { ...ctx.registerFile(found.path, mime), name: basename(found.path), document } : null;
+  }
+
   const toPicked = (ctx: DesktopContext, file: Staged): PickedFile => ({
     ...ctx.registerFile(file.path, file.mime, { temporary: true }),
     name: file.name,
@@ -128,6 +139,12 @@ export function createDesktopFilePicker() {
         const types = checkTypes(o.types);
         const multiple = checkFlag(o.multiple, "multiple");
         const forServer = checkFlag(o.forServer, "forServer");
+        const keep = checkFlag(o.keep, "keep");
+        if (keep && forServer)
+          throw new AkanNativeError(
+            "INVALID_ARGS",
+            "keep is for the page's documents, and forServer hands the file away",
+          );
         return exclusive(async () => {
           const answer = (await ctx.shell("panel.open", { types, multiple })) as OpenAnswer;
           if ("cancelled" in answer) return { files: [] };
@@ -140,8 +157,9 @@ export function createDesktopFilePicker() {
                 grant: grantFile(p, "read", { dev: devGrant(ctx) }),
               })),
             };
+          const kept = await Promise.all(answer.paths.map((p) => (keep ? keptFile(ctx, p, mime(p)) : null)));
           const dir = stageDir(ctx);
-          return { files: answer.paths.map((p, i) => toPicked(ctx, stage(dir, p, i, mime(p)))) };
+          return { files: answer.paths.map((p, i) => kept[i] ?? toPicked(ctx, stage(dir, p, i, mime(p)))) };
         });
       },
 

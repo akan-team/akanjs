@@ -1,4 +1,5 @@
 import { definePlugin, type FileRef } from "../../../packages/core/src/index.ts";
+import type { ReadDocument } from "../../documents/src/common.ts";
 import { web } from "./web.ts";
 
 export { type SharedText, splitSharedText } from "./sharedText.ts";
@@ -16,6 +17,11 @@ export type SkipReason = "type" | "size" | "count" | "unreadable";
 export interface IncomingFile extends FileRef {
   /** What the other app calls the file. It comes from outside: show it, never build a path with it. */
   name: string;
+  /**
+   * Of a file the person opened with the app: what `documents` saves it by. Left out when only a copy reached the app,
+   * as from most chats and mails.
+   */
+  document?: ReadDocument;
 }
 
 export interface SkippedPart {
