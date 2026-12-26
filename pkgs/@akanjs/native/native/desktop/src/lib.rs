@@ -1829,7 +1829,7 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   // Release builds: the page's right-click menu without the browser's items.
   page_menu::install(shell.devtools, &webview);
   #[cfg(target_os = "macos")]
-  js_panels::install(shell.devtools, &webview); // D7, once WRY's delegate class exists
+  js_panels::install(shell.devtools, &webview, id); // D7 and D8 for frames, once WRY's delegate class exists
   // D7 on Windows and Linux: the webview's own dialogs, answered by a timer under AKAN_NATIVE_TEST_PANELS.
   #[cfg(target_os = "linux")]
   linux::dialogs::install_js_dialogs(shell.devtools, &webview);
