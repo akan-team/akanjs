@@ -1,5 +1,11 @@
 # create-akan-workspace
 
+## 4.0.2
+
+### Patch Changes
+
+- e9f477a: A new workspace installs fewer packages, commits `akan.baseline.json` and `akan.budget.json`, and its sample app starts, completes and removes a task. `akan build` leaves the database of a server that was started from the build folder.
+
 ## 4.0.1
 
 ### Patch Changes
@@ -35,7 +41,6 @@
   Upgrade note: 3.0.2 accepted Bun 1.4.0; run `bun upgrade --version 1.4.4` first.
 
 - bd6f9e6: Dependency refresh for the published packages:
-
   - **React 19.3.1** (`react`, `react-dom`, `react-server-dom-webpack`), together with the 19.0.9 / 19.1.10 / 19.2.9 backports of the same day.
   - **Majors**: `chalk` 6, `commander` 15, `fontaine` 1, `firebase` 13 (optional peer), `happy-dom` / `@happy-dom/global-registrator` 21 (optional peers; CSS and iframe loading are now off by default).
   - **Minors and patches**: `lexical` and every `@lexical/*` 0.52, `typebox` 1.3.37, `@biomejs/biome` 2.5.14, `@inquirer/prompts`, `@tailwindcss/node` / `tailwindcss` 4.3.3, `dayjs`, `immer`, `ignore`, `ora`, `string-width`, `subset-font`, `tailwind-merge`, `tailwind-variants`, `protobufjs`, `react-icons`, `@react-spring/web`, `@playwright/test`, `@types/bun`, and `bullmq` / `ioredis` to their latest 5.x.
@@ -81,7 +86,6 @@
 ### Minor Changes
 
 - 23d43b3: Harden dev host recovery during failed builds:
-
   - Defer builder/backend recycle while a generation's build is still failing
   - Merge deferred invalidate batches so restarts cover every skipped change
   - Recover the builder with exponential backoff instead of giving up
@@ -91,7 +95,6 @@
   - Announce recovered pages/css state after a degraded boot succeeds
 
 - 18abf71: Improve dev server stability:
-
   - Add `isPortInUseError` utility for detecting EADDRINUSE across Bun versions
   - Stop crash-looping replicas after max boot failures in dev mode (`akan start`)
   - Handle parent IPC disconnect to prevent orphaned gateway/child processes
@@ -103,7 +106,6 @@
   - Add integration tests for config-edit restart and boot-failure recovery
 
 - 23d43b3: Improve the mobile Capacitor workflow:
-
   - Auto-declare default Capacitor plugins in the app package.json before iOS/Android launch
   - Expand mobile runtime peer dependencies and workspace-root preflight installs
   - Derive repo-scoped default bundle ids to avoid Apple portal collisions
@@ -119,7 +121,6 @@
 ### Patch Changes
 
 - d56a8f0: Ship Pretendard as the default font for newly created apps:
-
   - Bundle Pretendard woff2 files under the app template `public/fonts`
   - Declare `fonts` with `default: true` in the generated root `_layout.tsx`
 
@@ -128,7 +129,6 @@
 ### Minor Changes
 
 - 595390a: feat: UiOverride 시스템 및 \_overrides.tsx 지원 추가
-
   - `akanjs/ui/UiOverride` 추가: `Provider`, `createOverridable`, `useUiOverride`, `override` API로 UI 컴포넌트 커스터마이징 지원
   - 모든 akanjs UI 컴포넌트(Button, Modal, Select, Table 등)에 `useUiOverride()` 통합
   - 라우트 시스템에 `_overrides.tsx` 지원 추가 (routeConvention, routeTreeBuilder)
@@ -169,7 +169,6 @@
 ### Patch Changes
 
 - 4bce7f9: Add initial LLM discovery docs and stabilize Akan client/runtime behavior.
-
   - Add `/llms.txt` documentation discovery for Akan docs.
   - Add `wsConnect` support for automatic WebSocket connections.
   - Delay client bootstrap module execution until the SSR fizz stream is ready.
