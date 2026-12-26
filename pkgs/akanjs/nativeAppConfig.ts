@@ -324,6 +324,12 @@ export interface AkanNativeSettings {
   /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
   openUrls?: string[];
   /**
+   * What `filesystem` may touch in the documents folder (`base: "documents"`), which on a phone is the app's own and on
+   * a computer the person's: globs below it, `["My App/**"]` for one folder and what is in it, `["**"]` for all of it.
+   * Neither reaches a name that starts with a dot unless it writes the dot. Default none.
+   */
+  documentPaths?: string[];
+  /**
    * Widgets and Live Activities; Android draws home screen widgets and ongoing notifications. `kinds` the widget
    * gallery offers, drawn from what the page stores with `widget` (`akanjs/client/native/widget`), and
    * `liveActivities.kinds` the page starts with `liveActivity` (`akanjs/client/native/live-activity`). An iOS device

@@ -59,6 +59,7 @@ export interface NativeConfigResult {
   warnings: string[];
 }
 
+type AppPolicy = Parameters<typeof connectUrls>[0];
 type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 
 export class NativeConfig {
@@ -70,6 +71,8 @@ export class NativeConfig {
     ["places", "location"],
     ["recording", "microphone"],
   ];
+  //? A carried server's port is known at launch only.
+  static readonly #carriedServer = "http://127.0.0.1:*";
   static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
@@ -166,7 +169,7 @@ export class NativeConfig {
       devtools: target.devtools ? true : undefined,
     });
     const csp = NativeConfig.#csp(target, NativeConfig.#plainOrigins(publicEnv, env, !!desktopServer));
-    const openUrls = target.openUrls ?? NativeConfig.defaultOpenUrls;
+    const reach = { openUrls: target.openUrls ?? NativeConfig.defaultOpenUrls, csp, carried: !!desktopServer };
     const config: AkanNativeConfig = {
       app: {
         id: resolveAppId(target.appId, platform),
@@ -184,7 +187,7 @@ export class NativeConfig {
         {
           identifier: "app",
           description: `The plugins ${target.appName} ships, each with its default permissions`,
-          permissions: NativeConfig.#permissions(pluginIds, target, { openUrls, csp }, warnings),
+          permissions: NativeConfig.#permissions(pluginIds, target, reach, warnings),
         },
       ],
       ...(csp ? { security: { csp } } : {}),
@@ -302,17 +305,45 @@ export class NativeConfig {
   static #permissions(
     pluginIds: string[],
     target: AkanNativeTarget,
-    { openUrls, csp }: { openUrls: readonly string[]; csp: Parameters<typeof connectUrls>[0] },
+    { openUrls, csp, carried }: { openUrls: readonly string[]; csp: AppPolicy; carried: boolean },
     warnings: string[],
   ) {
+    const transfers = connectUrls(csp);
+    //? The page reaches the server its app carries with fetch.
+    const http = carried ? transfers.filter((url) => url !== NativeConfig.#carriedServer) : transfers;
+    const servers = new Map([
+      ["http", http],
+      ["transfers", transfers],
+    ]);
+    const refused = pluginIds.filter((id) => servers.get(id)?.length === 0);
+    if (refused.length)
+      warnings.push(
+        `Native target '${target.name}': connect-src of native.csp names no server for ${refused.join(" and ")}, so every request is refused (NOT_ALLOWED).`,
+      );
+    const documents = NativeConfig.#documents(target);
+    if (documents.length && !pluginIds.includes("filesystem"))
+      warnings.push(
+        `Native target '${target.name}': native.documentPaths is for filesystem, which the app does not have: add it to native.plugins.`,
+      );
     return pluginIds.flatMap((id): (string | CapabilityPermission)[] => {
       if (id === "opener" && !openUrls.includes("*"))
         return [{ identifier: "opener:default", allow: openUrls.map((url) => ({ url })) }];
-      if (id === "transfers")
-        return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
+      const urls = servers.get(id);
+      if (urls) return [{ identifier: `${id}:default`, allow: urls.map((url) => ({ url })) }];
+      if (id === "filesystem" && documents.length)
+        return ["filesystem:default", { identifier: "filesystem:default", allow: documents }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
       return [`${id}:default`];
     });
+  }
+
+  static #documents({ name, documentPaths = [] }: AkanNativeTarget) {
+    const wrong = documentPaths.find((glob) => /^$|^~?\/|\\|(^|\/)\.{1,2}(\/|$)/.test(glob));
+    if (wrong !== undefined)
+      throw new Error(
+        `Native target '${name}': native.documentPaths holds "${wrong}"; it takes globs below the documents folder with "/" between folders, such as "My App/**".`,
+      );
+    return documentPaths.map((glob) => ({ base: "documents", path: glob }));
   }
 
   //? `external-view:default` alone opens no origin and leaves out evaluate and sendKey (the plugin's manifest).
@@ -339,7 +370,7 @@ export class NativeConfig {
     return url.origin;
   }
 
-  //? https: and wss: cover a cloud API, so only plain-http origins are named; a carried server's port comes at launch.
+  //? https: and wss: cover a cloud API, so only plain-http origins are named.
   static #plainOrigins(publicEnv: Record<string, string | undefined>, env: NativeEnv | undefined, carried: boolean) {
     const origins = new Set<string>();
     const pinned = publicEnv.AKAN_PUBLIC_SERVER_URL;
@@ -347,7 +378,7 @@ export class NativeConfig {
     const environment = publicEnv.AKAN_PUBLIC_ENV ?? env ?? "debug";
     const mode = publicEnv.AKAN_PUBLIC_OPERATION_MODE ?? (environment === "local" ? "local" : "cloud");
     if (mode === "local") origins.add("http://localhost:*");
-    if (carried) origins.add("http://127.0.0.1:*");
+    if (carried) origins.add(NativeConfig.#carriedServer);
     return [...origins];
   }
 

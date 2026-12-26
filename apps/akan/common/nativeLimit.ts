@@ -83,10 +83,10 @@ export const nativeLimits: Record<string, NativeLimit[]> = {
   ],
   http: [
     {
-      platforms: ["ios", "android", "macos", "windows", "linux"],
-      state: "none",
-      en: "answers `NOT_ALLOWED`: use `fetch`",
-      ko: "`NOT_ALLOWED`로 끝납니다. `fetch`를 쓰세요",
+      platforms: ["web"],
+      state: "partly",
+      en: "the page's `fetch`, with its CORS",
+      ko: "CORS를 따르는 페이지의 `fetch`",
     },
   ],
   "local-network": [
