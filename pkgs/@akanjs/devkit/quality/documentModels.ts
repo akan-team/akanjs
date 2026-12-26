@@ -1,7 +1,7 @@
 import { capitalize } from "akanjs/common";
 import { modulePathOf, moduleRoleFileOf } from "akanjs/common/moduleConvention.ts";
 import { forEachChild, ts } from "../util/typescript";
-import { DocumentChanges, type FieldChanges } from "./documentChanges";
+import { DocumentChanges, type FieldChanges, type GivenField, type ValuePath } from "./documentChanges";
 import type { SourceFileInfo } from "./qualityScanner";
 import { getLine } from "./sourceDeclarations";
 
@@ -12,6 +12,25 @@ export interface DocumentMethod extends FieldChanges {
   /** What it answers: `this`, or the method of the document whose answer it passes on. */
   answers: string | null;
   isAsync: boolean;
+  /** The fields that surely have a new value after it, and the methods it surely ran. */
+  replaced: Set<string>;
+}
+
+interface CheckedField {
+  field: string;
+  equals: ValuePath | null;
+  /** The fields written after the check. */
+  writtenAfter: ReadonlySet<string>;
+  /** Checked by a method that the code calls, not by itself. */
+  isCalled: boolean;
+}
+
+/** What a piece of code does together with the methods of the document it calls. */
+export interface WholeChanges {
+  checks: CheckedField[];
+  writes: Set<string>;
+  remakes: Set<string>;
+  given: GivenField[];
 }
 
 interface ModelClass {
@@ -25,7 +44,7 @@ interface ModelClass {
 /** One stored model as its document files write it, a library's class and the app's that extends it together. */
 export class DocumentModel {
   readonly #classes: ModelClass[];
-  readonly #changes = new Map<string, FieldChanges>();
+  readonly #changes = new Map<string, WholeChanges>();
 
   constructor(classes: ModelClass[]) {
     this.#classes = classes;
@@ -51,49 +70,82 @@ export class DocumentModel {
     return answers === "this" || (!!answers && this.isChained(answers, seen.add(name)));
   }
 
-  changesOf(name: string, seen = new Set<string>()): FieldChanges {
+  changesOf(name: string, callers: readonly string[] = []): WholeChanges {
     const known = this.#changes.get(name);
     if (known) return known;
     const method = this.method(name);
-    const changes: FieldChanges = {
-      reads: new Set(method?.reads),
-      checks: this.fieldsOf(method?.checks ?? []),
-      writes: new Set(method?.writes),
-      remakes: new Set(method?.remakes),
-      calls: new Set(method?.calls),
-    };
-    seen.add(name);
-    for (const called of method?.calls ?? []) {
-      if (seen.has(called) || !this.method(called)) continue;
-      const inner = this.changesOf(called, seen);
-      for (const kind of ["reads", "checks", "writes", "remakes"] as const)
-        for (const field of inner[kind]) changes[kind].add(field);
-    }
-    if (seen.size === 1) this.#changes.set(name, changes);
+    const changes = method
+      ? this.wholeOf(method, [...callers, name])
+      : { checks: [], writes: new Set<string>(), remakes: new Set<string>(), given: [] };
+    if (!callers.length) this.#changes.set(name, changes);
     return changes;
   }
 
-  /** A condition may ask a method of the document (`isPaid()`), which reads the fields for it. */
-  fieldsOf(names: Iterable<string>) {
-    return new Set([...names].flatMap((name) => (this.method(name) ? [...this.#readsOf(name)] : [name])));
+  wholeOf({ checks, writes, remakes, given, calls }: FieldChanges, callers: readonly string[] = []): WholeChanges {
+    const whole: WholeChanges = {
+      checks: checks.flatMap(({ name, after, before, equals }) => {
+        const [replaced, writtenAfter] = [this.#fieldsBy("replaced", after), this.#fieldsBy("writes", before)];
+        return [...this.#fieldsBy("reads", [name])]
+          .filter((field) => !replaced.has(field))
+          .map((field) => ({ field, equals: field === name ? equals : null, writtenAfter, isCalled: false }));
+      }),
+      writes: new Set(writes),
+      remakes: new Set(remakes.flatMap(({ name, after }) => (this.#fieldsBy("replaced", after).has(name) ? [] : name))),
+      given: [...given],
+    };
+    for (const { name, after, before, valueOf } of calls) {
+      if (callers.includes(name) || !this.method(name)) continue;
+      const inner = this.changesOf(name, callers);
+      const [replaced, later] = [this.#fieldsBy("replaced", after), this.#fieldsBy("writes", before)];
+      for (const { field, equals, writtenAfter } of inner.checks)
+        if (!replaced.has(field))
+          whole.checks.push({
+            field,
+            equals: equals && valueOf(equals),
+            writtenAfter: new Set([...writtenAfter, ...later]),
+            isCalled: true,
+          });
+      for (const field of inner.writes) whole.writes.add(field);
+      for (const field of inner.remakes) if (!replaced.has(field)) whole.remakes.add(field);
+      for (const { field, value: innerValue } of inner.given) {
+        const value = valueOf(innerValue);
+        if (value) whole.given.push({ field, value });
+      }
+    }
+    //* Whoever saves last wins with such a check as without it: `title !== this.title` before `this.title = title`.
+    const isWritten = ({ field, equals }: CheckedField) =>
+      whole.given.some((one) => one.field === field && one.value === equals);
+    return { ...whole, checks: whole.checks.filter((check) => !isWritten(check)) };
   }
 
-  #readsOf(name: string, seen = new Set<string>()): Set<string> {
-    seen.add(name);
-    const reads = [...(this.method(name)?.reads ?? [])];
-    return new Set(
-      reads.flatMap((read) => (this.method(read) ? (seen.has(read) ? [] : [...this.#readsOf(read, seen)]) : [read])),
-    );
+  /** The fields behind names of which some are methods: a condition may ask `isPaid()`, which reads them for it. */
+  #fieldsBy(kind: "reads" | "writes" | "replaced", names: Iterable<string>, seen = new Set<string>()): Set<string> {
+    const fields = new Set<string>();
+    for (const name of names) {
+      const method = this.method(name);
+      if (!method) fields.add(name);
+      if (!method || seen.has(name)) continue;
+      seen.add(name);
+      const called = kind === "writes" ? method.calls.map((call) => call.name) : [];
+      for (const field of this.#fieldsBy(kind, [...method[kind], ...called], seen)) fields.add(field);
+    }
+    return fields;
   }
 }
 
 /** The stored models whose documents are among the files, as an app or a lib sees them. */
 export class DocumentModels {
-  readonly #classes: ModelClass[];
+  /** The document files of each model, read once something asks for it. */
+  readonly #files = new Map<string, SourceFileInfo[]>();
+  readonly #classes = new Map<string, ModelClass[]>();
   readonly #models = new Map<string, DocumentModel | null>();
 
   constructor(files: SourceFileInfo[]) {
-    this.#classes = files.flatMap((file) => DocumentModels.#classOf(file) ?? []);
+    for (const file of files) {
+      const module = DocumentModels.moduleOf(file.file);
+      if (module?.kind === "database" && module.role === "document")
+        this.#files.set(module.name, [...(this.#files.get(module.name) ?? []), file]);
+    }
   }
 
   static moduleOf(file: string) {
@@ -107,7 +159,7 @@ export class DocumentModels {
     const key = `${owner}\n${model}`;
     const known = this.#models.get(key);
     if (known !== undefined) return known;
-    const named = this.#classes.filter((one) => one.model === model);
+    const named = this.#classesOf(model);
     const own = named.find((one) => one.owner === owner);
     const ofLibs = named.filter((one) => one !== own && one.owner.startsWith("libs/"));
     const classes = own ? [own, ...(own.extendsLibs ? ofLibs : [])] : ofLibs;
@@ -116,9 +168,17 @@ export class DocumentModels {
     return found;
   }
 
+  #classesOf(model: string) {
+    const known = this.#classes.get(model);
+    if (known) return known;
+    const classes = (this.#files.get(model) ?? []).flatMap((file) => DocumentModels.#classOf(file) ?? []);
+    this.#classes.set(model, classes);
+    return classes;
+  }
+
   static #classOf({ file, sourceFile }: SourceFileInfo): ModelClass | null {
     const module = DocumentModels.moduleOf(file);
-    if (module?.kind !== "database" || module.role !== "document") return null;
+    if (!module) return null;
     const name = capitalize(module.name);
     const classNamed = (className: string) =>
       sourceFile.statements.find(
@@ -147,9 +207,10 @@ export class DocumentModels {
     for (const member of cls.members) {
       if (!(ts.isMethodDeclaration(member) || ts.isGetAccessorDeclaration(member)) || !member.body) continue;
       if (member.modifiers?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword)) continue;
-      const changes = new DocumentChanges(member.body, (node) => node.kind === ts.SyntaxKind.ThisKeyword);
+      const changes = new DocumentChanges(member, (node) => node.kind === ts.SyntaxKind.ThisKeyword);
       methods.set(member.name.getText(sourceFile), {
-        ...changes.in(member.body),
+        ...changes.all(),
+        replaced: changes.replaced,
         file,
         line: getLine(sourceFile, member),
         lastLine: sourceFile.getLineAndCharacterOfPosition(member.getEnd()).line + 1,

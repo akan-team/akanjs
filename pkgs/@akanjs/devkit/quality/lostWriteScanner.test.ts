@@ -169,6 +169,108 @@ describe("LostWriteScanner", () => {
     ).toEqual([]);
   });
 
+  describe("a check of the new value", () => {
+    const setters = `  setTitle(title: string) {
+    this.title = title;
+    return this;
+  }
+  setImage(image: string) {
+    return this.set({ image });
+  }
+  setInfo({ title, image: photo }: { title: string; image: string }) {
+    this.title = title;
+    this.image = photo;
+    return this;
+  }
+  retitle(title: string) {
+    if (this.title === title) throw new Err("order.error.sameTitle");
+    return this.setTitle(title);
+  }
+  shorten(title: string) {
+    this.setTitle(title);
+    if (this.title.length > 9) throw new Err("order.error.longTitle");
+    return this;
+  }
+  close(status: string) {
+    if (this.status !== "active") throw new Err("order.error.notActive");
+    this.status = status;
+    return this;
+  }`;
+    const run = async (body: string) => {
+      const service = `  async run(orderId: string, title: string, data: Input) {\n${body}\n  }`;
+      return (await inOrders(service, setters)).map(({ message }) => message.replace(/, so of two.*/, ""));
+    };
+    const load = "const order = await this.getOrder(orderId);";
+
+    test("is quiet about a check that comes after the write, in the service or in the document", async () => {
+      for (const body of [
+        `const order = (await this.getOrder(orderId)).setTitle(title);
+    if (order.title.length > 9) throw new Err();
+    return (await order.save()).title;`,
+        `${load}\nif (title) order.setTitle(title);\nif (order.title.length > 9) throw new Err();\nawait order.save();`,
+        `${load}\norder.title = title;\nif (!order.title) return null;\nawait order.save();`,
+        `${load}\nawait order.shorten(title).save();`,
+        `${load}\nawait order.set({ status: "active" }).close("closed").save();`,
+      ])
+        expect({ body, told: await run(body) }).toEqual({ body, told: [] });
+      expect(await ofChange("this.rows = [];\nthis.rows.push(count);")).toEqual([]);
+    });
+
+    test("names one that comes before a write, or after a write that may not have run", async () => {
+      const checked = "run() checks order.title before it writes it";
+      expect(
+        await run(`${load}\nif (order.title.length > 9) throw new Err();\nawait order.setTitle(title).save();`),
+      ).toEqual([checked]);
+      expect(
+        await run(`${load}\nif (title) order.setTitle(title);
+    if (order.title.length > 9) throw new Err();
+    await order.setTitle("late").save();`),
+      ).toEqual([checked]);
+      expect(
+        await run(`${load}\nconst { title: old } = order;\norder.setTitle(title);
+    if (old.length > 9) throw new Err();
+    await order.save();`),
+      ).toEqual([checked]);
+      expect(await ofChange("if (count) this.rows = [];\nthis.rows.push(count);")).toHaveLength(1);
+      expect(await ofChange("this.rows.push(count);\nif (this.rows.length > 9) throw new Err();")).toEqual([
+        expect.stringContaining("order.change() makes rows from its old value"),
+      ]);
+    });
+
+    test("is quiet about a field compared with the value that is written into it", async () => {
+      for (const body of [
+        `if (title && title !== order.image && !(await this.fileService.isUploadedBy([title], orderId))) throw new Err();
+    await order.setImage(title).save();`,
+        `if (order.title === title) return null;\nawait order.setTitle(title).save();`,
+        `if (order.title === data.title) throw new Err();\nawait order.set({ title: data.title }).save();`,
+        `if (data.image === order.image) throw new Err();\nawait order.setInfo({ title, image: data.image }).save();`,
+        `if (data.image === order.image) throw new Err();\nawait order.setInfo(data).save();`,
+        "await order.retitle(title).save();",
+      ])
+        expect(await run(`${load}\n${body}`)).toEqual([]);
+    });
+
+    test("names one compared with another value than the one written, or with a state of its own", async () => {
+      const checked = ["run() checks order.title before it writes it"];
+      for (const condition of ["order.title === data.title", 'order.title === "sent"', "order.title.trim() === title"])
+        expect(await run(`${load}\nif (${condition}) throw new Err();\nawait order.setTitle(title).save();`)).toEqual(
+          checked,
+        );
+      expect(
+        await run(`${load}\nif (order.title === title && order.title !== "") throw new Err();
+    await order.setTitle(title).save();`),
+      ).toEqual(checked);
+      expect(
+        await run(
+          `${load}\nif (order.status === "closed") throw new Err();\nawait order.set({ status: "closed" }).save();`,
+        ),
+      ).toEqual(["run() checks order.status before it writes it"]);
+      expect(await run(`${load}\nawait order.close("closed").save();`)).toEqual([
+        "order.close() checks status before it writes it",
+      ]);
+    });
+  });
+
   test("reads a change and its save in statements of their own, and starts over after each save", async () => {
     expect(
       await saying(`const order = await this.getOrder(orderId);

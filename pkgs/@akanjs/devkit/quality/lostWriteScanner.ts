@@ -67,18 +67,20 @@ export class LostWriteScanner {
   static readonly #lock = /^(?:lock|hold|lease|claim|acquire)|(?:Lock|Hold|Lease|Claim|Mutex)(?![a-z])/;
   static readonly #rowWrite = /^(?:change|update)/;
   static readonly #argumentsMax = 48;
-  readonly #classes: SavingClass[];
-  /** The calls of each method by `<module>.<Service|Model>.<method>`. */
-  readonly #calls = new Map<string, CallSite[]>();
+  readonly #files: ReadonlyMap<string, SourceFileInfo>;
+  readonly #models: DocumentModels;
+  readonly #postgresApps: ReadonlySet<string>;
+  readonly #classes = new Map<string, SavingClass | null>();
+  /** The calls each file makes, by `<module>.<Service|Model>.<method>`. */
+  readonly #calls = new Map<string, Map<string, CallSite[]>>();
 
   /** `files` hold the documents the scanned ones may load, and the `akan.config.ts` of each app. */
   constructor(files: SourceFileInfo[]) {
-    const models = new DocumentModels(files);
-    const postgresApps = new Set(
+    this.#files = new Map(files.map((file) => [file.file, file]));
+    this.#models = new DocumentModels(files);
+    this.#postgresApps = new Set(
       files.filter((file) => LostWriteScanner.#runsOnPostgres(file)).map(({ file }) => file.replace(/\/[^/]+$/, "")),
     );
-    this.#classes = files.flatMap((file) => LostWriteScanner.#classOf(file, models, postgresApps) ?? []);
-    for (const at of this.#classes) for (const method of at.methods) this.#collectCalls(at, method);
   }
 
   static reads(file: string) {
@@ -86,10 +88,19 @@ export class LostWriteScanner {
   }
 
   scan(files: SourceFileInfo[]): LostWrite[] {
-    const scanned = new Set(files.map(({ file }) => file));
-    return this.#classes
-      .filter(({ file }) => scanned.has(file))
+    return files
+      .filter(({ content }) => content.includes("save("))
+      .flatMap(({ file }) => this.#classAt(file) ?? [])
       .flatMap((at) => at.methods.flatMap((method) => this.#lostIn(at, method)));
+  }
+
+  #classAt(file: string) {
+    const known = this.#classes.get(file);
+    if (known !== undefined) return known;
+    const source = this.#files.get(file);
+    const found = source ? LostWriteScanner.#classOf(source, this.#models, this.#postgresApps) : null;
+    this.#classes.set(file, found);
+    return found;
   }
 
   static #classOf(
@@ -119,8 +130,9 @@ export class LostWriteScanner {
     };
   }
 
-  static #runsOnPostgres({ file, sourceFile }: SourceFileInfo) {
-    if (!LostWriteScanner.#configFile.test(file)) return false;
+  static #runsOnPostgres(source: SourceFileInfo) {
+    if (!LostWriteScanner.#configFile.test(source.file) || !source.content.includes("cluster")) return false;
+    const { sourceFile } = source;
     let isFound = false;
     const visit = (node: ts.Node, isInDatabase: boolean) => {
       const name = ts.isPropertyAssignment(node) ? node.name.getText(sourceFile) : null;
@@ -136,20 +148,35 @@ export class LostWriteScanner {
     return ts.isPropertyDeclaration(member) && !!member.initializer && ts.isArrowFunction(member.initializer);
   }
 
-  #collectCalls(at: SavingClass, method: Method) {
-    const visit = (node: ts.Node) => {
-      if (LoadedDocuments.isPropertyCall(node)) {
-        const { expression: receiver, name } = node.expression;
-        const field = ts.isPropertyAccessExpression(receiver) ? receiver.name.text : null;
-        const callee = receiver.kind === ts.SyntaxKind.ThisKeyword ? LostWriteScanner.#fieldOf(at) : field;
-        if (callee && /(?:Service|Model)$/.test(callee)) {
-          const key = `${callee}.${name.text}`;
-          this.#calls.set(key, [...(this.#calls.get(key) ?? []), { at, method, call: node }]);
+  #callsOf(at: SavingClass, method: string) {
+    const callee = LostWriteScanner.#fieldOf(at);
+    return [...this.#files.values()]
+      .filter(({ file, content }) => {
+        if (!content.includes(`.${method}`)) return false;
+        return content.includes(callee) || DocumentModels.moduleOf(file)?.name === at.module;
+      })
+      .flatMap(({ file }) => this.#callsIn(file).get(`${callee}.${method}`) ?? []);
+  }
+
+  #callsIn(file: string) {
+    const known = this.#calls.get(file);
+    if (known) return known;
+    const calls = new Map<string, CallSite[]>();
+    this.#calls.set(file, calls);
+    const at = this.#classAt(file);
+    for (const method of at?.methods ?? []) {
+      const visit = (node: ts.Node) => {
+        if (at && LoadedDocuments.isPropertyCall(node)) {
+          const { expression: receiver, name } = node.expression;
+          const field = ts.isPropertyAccessExpression(receiver) ? receiver.name.text : null;
+          const key = `${receiver.kind === ts.SyntaxKind.ThisKeyword ? LostWriteScanner.#fieldOf(at) : field}.${name.text}`;
+          calls.set(key, [...(calls.get(key) ?? []), { at, method, call: node }]);
         }
-      }
-      forEachChild(node, visit);
-    };
-    visit(method);
+        forEachChild(node, visit);
+      };
+      visit(method);
+    }
+    return calls;
   }
 
   static #fieldOf({ module, isService }: SavingClass) {
@@ -238,34 +265,36 @@ export class LostWriteScanner {
     let relied: Loss | null = null;
     for (const { node, name } of steps) {
       const own = name && name !== "set" ? name : undefined;
-      const changes = own ? model.changesOf(own) : here.in(node);
-      for (const field of changes.writes) written.add(field);
+      const { checks, writes, remakes } = model.wholeOf(here.at(node));
+      for (const field of writes) written.add(field);
       const change = `${label}.${own ?? "set"}()`;
-      const checked = [...changes.checks].find((field) => changes.writes.has(field));
+      const checked = checks.find(({ field, writtenAfter }) => writes.has(field) && writtenAfter.has(field));
       if (checked)
         return {
-          message: `${change} checks ${checked} before it writes it, so of two at once one is lost`,
+          message: `${change} checks ${checked.field} before it writes it, so of two at once one is lost`,
           method: own,
         };
-      const [remade] = changes.remakes;
+      const [remade] = remakes;
       if (remade)
         return {
           message: `${name ? `${change} makes ${remade}` : `${label}.${remade} is made`} from its old value, so of two at once one is lost`,
           method: own,
         };
-      const reliedOn = [...changes.checks].find((field) => model.writtenFields.has(field));
-      if (reliedOn && changes.writes.size)
+      const reliedOn = checks.find(({ field }) => !writes.has(field) && model.writtenFields.has(field));
+      if (reliedOn && writes.size)
         relied ??= {
-          message: `${change} relies on ${reliedOn}, which another save can change before this one`,
+          message: `${change} relies on ${reliedOn.field}, which another save can change before this one`,
           method: own,
         };
     }
-    const checked = [...model.fieldsOf(here.in(method).checks)].find((field) => written.has(field));
+    const checked = model
+      .wholeOf(here.all())
+      .checks.find(({ field, writtenAfter, isCalled }) => !isCalled && written.has(field) && writtenAfter.has(field));
     if (!checked) return relied;
     const caller = method.name.getText(at.sourceFile);
     return {
-      message: `${caller}() checks ${label}.${checked} before it writes it, so of two at once one is lost`,
-      checked,
+      message: `${caller}() checks ${label}.${checked.field} before it writes it, so of two at once one is lost`,
+      checked: checked.field,
     };
   }
 
@@ -292,7 +321,7 @@ export class LostWriteScanner {
       LostWriteScanner.#isCalledBefore(call, holder, LostWriteScanner.#rowWrite);
     if (LoadedDocuments.holdersOf(call, method).some(isLock)) return true;
     const path = [...seen, method];
-    const calls = this.#calls.get(`${LostWriteScanner.#fieldOf(at)}.${method.name.getText(at.sourceFile)}`) ?? [];
+    const calls = this.#callsOf(at, method.name.getText(at.sourceFile));
     return calls.length > 0 && calls.every((site) => !path.includes(site.method) && this.#isHeld(site, path));
   }
 
