@@ -41,6 +41,7 @@ bun scripts/vm/linux.ts --shell        # 컨테이너 안의 셸
 
 - 실행 파일은 `scripts/hosted/selftest.ts`다. 러너의 설정을 바꾸므로 GitHub Actions 밖에서는 멈춘다.
 - 러너에 없는 것(프린터 등)은 `scripts/hosted/fixtures/<이름>.ts`가 만든다. `prepare()`가 답한 `AKAN_NATIVE_PUBLIC_*` 값은 셀프테스트의 `env`로 들어가고, `verify()`는 페이지가 스스로 볼 수 없는 결과를 앱이 끝난 뒤에 확인한다.
+- 설치한 앱은 `windows-package`(.msix, `infra/test/runWindowsPackage.ts`)와 `windows-setup`(설치 프로그램, `infra/test/runWindowsSetup.ts`)이 본다. 화면 앞의 사람처럼 알림 센터에서 토스트를 눌러, 꺼진 앱이 켜지고 페이지가 클릭을 한 번 받는지, 앱이 꺼진 동안 예약이 뜨고 취소한 것은 뜨지 않는지, 제거하면 무엇이 남는지 확인한다.
 - Linux 세션(Xvfb, D-Bus, 키링, 브라우저)은 `scripts/vm/linux-session.ts`로 컨테이너와 같이 쓴다. apt 목록은 `scripts/hosted/packages.txt`다.
 
 ## Windows: VM

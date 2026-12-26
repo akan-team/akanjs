@@ -1,7 +1,8 @@
-//! A toast's click in an app from an .msix: Windows asks for the COM class its manifest names
-//! (`windows.toastNotificationActivation`, packages/cli/src/platforms/windows-msix.ts) and calls Activate with the
-//! toast's `launch` text. While the app runs it is this process that answers; else Windows starts the app, which
-//! registers the class at launch (the plugin's notify.restore) and is then called.
+//! A toast's click: Windows asks for the COM class the app is registered with (`CustomActivator` in the user's
+//! registry, notify.rs, or `windows.toastNotificationActivation` in the manifest of an .msix,
+//! packages/cli/src/platforms/windows-msix.ts) and calls Activate with the text the clicked part of the toast carries.
+//! While the app runs it is this process that answers; else Windows starts the app, which registers the class at launch
+//! (the plugin's first notify.* op) and is then called.
 
 use std::sync::mpsc;
 

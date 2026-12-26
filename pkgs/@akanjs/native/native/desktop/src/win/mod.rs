@@ -21,6 +21,7 @@ pub mod kiosk;
 mod menu;
 pub(crate) mod msgwin;
 pub mod notify;
+mod notify_keep;
 pub mod open;
 pub mod power;
 mod print;

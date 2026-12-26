@@ -1,4 +1,4 @@
-# What a person does at the screen of a Windows PC, for runWindowsPackage.ts (windowsHand.ts). It is asked with the files
+# What a person does at the screen of a Windows PC, for windowsAppRun.ts (windowsHand.ts). It is asked with the files
 # 1.json, 2.json and so on of $Folder, each JSON { act, one, two }, and answers with JSON { result, error } in
 # 1.answer.json and so on, until it is asked to leave.
 param([Parameter(Mandatory)][string]$Folder)

@@ -11,7 +11,8 @@ import type { BuildContext } from "../lib/prepare.ts";
 import { akanNativeHome } from "../lib/toolchains.ts";
 import { hostArch } from "../lib/updates.ts";
 import { signWindowsFiles } from "../lib/windowssigning.ts";
-import { installerScript, STOP_SCRIPT } from "./windows-installer-script.ts";
+import { FORGET_NOTIFICATIONS_SCRIPT, installerScript, STOP_SCRIPT } from "./windows-installer-script.ts";
+import { notificationClass } from "./windows-msix.ts";
 
 /** Microsoft's permanent link to the Evergreen Bootstrapper (MicrosoftEdgeWebview2Setup.exe). */
 export const WEBVIEW2_BOOTSTRAPPER_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
@@ -155,6 +156,9 @@ export async function buildWindowsInstaller(ctx: BuildContext, folder: string): 
   mkdirSync(gen, { recursive: true });
   const stopScript = join(gen, "stop-app.ps1");
   writeFileSync(stopScript, STOP_SCRIPT);
+  const activator = notificationClass(ctx.project);
+  const forgetScript = join(gen, "forget-notifications.ps1");
+  if (activator) writeFileSync(forgetScript, FORGET_NOTIFICATIONS_SCRIPT);
   const icon = join(gen, "app.ico");
   const outFile = join(ctx.outDir, `${config.app.fileName}-${config.app.version}-${ctx.arch ?? hostArch()}-setup.exe`);
   const script = join(gen, "installer.nsi");
@@ -182,6 +186,7 @@ export async function buildWindowsInstaller(ctx: BuildContext, folder: string): 
         progId: progId(config.app.id, type),
         extensions: type.extensions,
       })),
+      ...(activator ? { notifications: { activator, forgetScript } } : {}),
       ...(existsSync(icon) ? { icon } : {}),
       ...(config.desktop.publisher ? { publisher: config.desktop.publisher } : {}),
       webview2Setup,

@@ -339,14 +339,18 @@ function serverAlerts(shell: Shell, appName: string) {
 }
 
 /**
- * A link or a file the app is opened with brings its window forward, which may be hidden or minimized. Until its first
- * page is there the shell holds the window back, so this waits too.
+ * A link or a file the app is opened with brings its window forward, which may be hidden or minimized. On Windows a
+ * clicked notification does too: macOS brings the app forward for one by itself. Until its first page is there the shell
+ * holds the window back, so this waits too.
  */
-export function forwardWhenOpened(front: () => Promise<void>): (event: Pick<NativeEvent, "type" | "event">) => void {
+export function forwardWhenOpened(
+  front: () => Promise<void>,
+  platform: NodeJS.Platform = process.platform,
+): (event: Pick<NativeEvent, "type" | "event">) => void {
   const page = Promise.withResolvers<void>();
   return ({ type, event }) => {
     if (type === "pageLoad" && event === "finished") page.resolve();
-    if (type === "opened")
+    if (type === "opened" || (platform === "win32" && type === "notification" && event === "action"))
       page.promise
         .then(front)
         .catch((error: unknown) => console.error("[akan-native] cannot bring the window forward", error));
@@ -589,6 +593,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   const forward = forwardWhenOpened(() => bringToFront(shell));
   onNativeEvent("pageLoad", forward);
   onNativeEvent("opened", forward);
+  onNativeEvent("notification", forward);
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
