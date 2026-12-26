@@ -1,7 +1,7 @@
 import { type ConstantModel, textFieldRoles } from "akanjs/constant";
 import { type DatabaseModel, type SearchColumn, searchColumns } from "akanjs/document";
 import { DocumentStoreError } from "../../../documentStoreError";
-import type { SearchFound } from "../types";
+import type { SearchFound, SqlFrag } from "../types";
 import { descriptorHash, jsonPath, quoteIdent } from "../values";
 import { type MirrorSegment, SearchMirror } from "./mirror";
 import { SearchScope } from "./scope";
@@ -27,6 +27,8 @@ const MAX_SCOPE_TOKENS = 64;
 const MAX_SCOPE_TESTS = 8;
 //? Scoring 180,000 matches takes 440 ms and these 43, and among so many the best scores are shared by thousands.
 const MOST_SCORED = 20_000;
+//* Sorts a row that has no score behind every one that has: those of bm25 stay far below it.
+const PAST_SCORES = Number.MAX_SAFE_INTEGER;
 
 /** The SQLite index: an fts5 table with `search_doc` as its external content. */
 export class Fts5SearchEngine implements SearchEngine {
@@ -231,12 +233,13 @@ export class Fts5SearchEngine implements SearchEngine {
     const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
     const params = [match, ref, ...tested.flat().map((token) => ` ${token} `)];
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
-    const scored =
-      `SELECT d."refId" AS rid, bm25(${FTS_TABLE}, ${weights.join(", ")}, 0) AS score ` +
+    const score = `bm25(${FTS_TABLE}, ${weights.join(", ")}, 0)`;
+    const found = (order: string) =>
+      `SELECT d."refId" AS rid, ${order} AS score ` +
       `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
       `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")}`;
     return {
-      sql: `(${scored})`,
+      sql: `(${found(score)})`,
       params,
       hits: {
         count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },
@@ -247,13 +250,44 @@ export class Fts5SearchEngine implements SearchEngine {
         ...(isAll &&
           lists.length === scopes.length && {
             newest: {
-              //? fts5 gives its matches from the newest row back without a sort.
-              sql: `(${scored} ORDER BY ${FTS_TABLE}."rowid" DESC LIMIT ${MOST_SCORED})`,
-              params,
               beyond: { sql: `SELECT 1 ${matching} LIMIT 1 OFFSET ${MOST_SCORED}`, params: [match] },
+              page: ({ sql, params: values }, limit, skip) =>
+                Fts5SearchEngine.#newestPage(
+                  (score) => ({
+                    sql: `${found(score)} AND EXISTS (SELECT 1 FROM ${quoteIdent(ref)} WHERE "id" = d."refId" AND (${sql}))`,
+                    params: [...params, ...values],
+                  }),
+                  { score, limit, skip },
+                ),
             },
           }),
       },
+    };
+  }
+
+  static #newestPage(
+    found: (order: string) => SqlFrag,
+    { score, limit, skip }: { score: string; limit: number; skip: number },
+  ): SqlFrag {
+    //? fts5 gives its matches from the newest row back without a sort.
+    const back = `ORDER BY ${FTS_TABLE}."rowid" DESC`;
+    const [scored, older] = [Math.min(limit, MOST_SCORED - skip), Math.min(limit, skip + limit - MOST_SCORED)];
+    const parts: SqlFrag[] = [];
+    if (scored > 0) {
+      const { sql, params } = found(score);
+      const newest = `${sql} ${back} LIMIT ${MOST_SCORED}`;
+      parts.push({
+        sql: `SELECT * FROM (${newest}) ORDER BY score, rid DESC LIMIT ${scored} OFFSET ?`,
+        params: [...params, skip],
+      });
+    }
+    if (older > 0) {
+      const { sql, params } = found(`${PAST_SCORES} - ${FTS_TABLE}."rowid"`);
+      parts.push({ sql: `${sql} ${back} LIMIT ${older} OFFSET ?`, params: [...params, Math.max(skip, MOST_SCORED)] });
+    }
+    return {
+      sql: `(${parts.map(({ sql }) => `SELECT * FROM (${sql})`).join(" UNION ALL ")})`,
+      params: parts.flatMap(({ params }) => params),
     };
   }
 

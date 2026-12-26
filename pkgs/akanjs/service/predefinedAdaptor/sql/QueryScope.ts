@@ -106,12 +106,13 @@ export class QueryScope {
       const [{ hits, ...join }] = joins;
       const newest = Object.keys(options.sort ?? {}).length ? null : hits?.newest;
       if (!newest) return this.#searchRaceOf(query, options, joins);
-      if (options.sample || !limitValue) return null;
+      if (options.sample || limitValue <= 0 || skipValue < 0 || !Number.isSafeInteger(limitValue + skipValue))
+        return null;
       return new NewestMatches(newest.beyond, () => {
-        const scored = [{ ...join, sql: newest.sql, params: newest.params }];
+        const found = [{ ...join, ...newest.page({ sql: where, params }, limitValue, skipValue) }];
         return {
-          tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(scored)} WHERE ${where} ${order}${page.sql}`,
-          args: [...this.joinParams(scored), ...params, ...page.params],
+          tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(found)} ${order}`,
+          args: this.joinParams(found),
         };
       });
     };

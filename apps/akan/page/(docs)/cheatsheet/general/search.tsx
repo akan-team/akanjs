@@ -736,17 +736,17 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 en: (
                   <span>
                     <strong>On SQLite, a word that very many rows have is ranked among the newest.</strong> With more
-                    than 20,000 matches, <code>"relevance"</code> scores the newest 20,000 only: an older row is left
-                    out even if it fits better, and the pages end there. The count still tells every match. A search
-                    with another condition scores every match, unless that condition is the indexed field of a tenant.
+                    than 20,000 matches, <code>"relevance"</code> scores the newest 20,000 and lists the older ones
+                    after them, newest first, even if one fits better. A search with another condition scores every
+                    match, unless that condition is the indexed field of a tenant.
                   </span>
                 ),
                 ko: (
                   <span>
                     <strong>SQLite에서는 아주 많은 행에 있는 단어라면 최신 행 안에서 순위를 매깁니다.</strong> 결과가
-                    20,000개를 넘으면 <code>"relevance"</code>는 최신 20,000개만 점수를 매깁니다. 더 잘 맞는 오래된 행도
-                    빠지고, 페이지도 거기서 끝납니다. 개수는 전체 결과 수 그대로입니다. 다른 조건을 함께 걸면 모든 결과에
-                    점수를 매기며, 테넌트처럼 인덱스를 이끄는 필드 조건만 예외입니다.
+                    20,000개를 넘으면 <code>"relevance"</code>는 최신 20,000개만 점수를 매기고, 그보다 오래된 행은 더 잘
+                    맞더라도 그 뒤에 최신순으로 나옵니다. 다른 조건을 함께 걸면 모든 결과에 점수를 매기며, 테넌트처럼
+                    인덱스를 이끄는 필드 조건만 예외입니다.
                   </span>
                 ),
               })}

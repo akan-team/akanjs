@@ -2854,8 +2854,9 @@ type ModelTriggers = [
     sql: string
 ][];
 
-interface NewestHits extends SqlFrag {
+interface NewestHits {
     beyond: SqlFrag;
+    page(filter: SqlFrag, limit: number, skip: number): SqlFrag;
 }
 
 interface OpenaiAnswer {

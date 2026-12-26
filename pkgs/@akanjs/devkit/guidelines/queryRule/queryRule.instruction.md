@@ -183,7 +183,7 @@ this is the full contract behind them.
 - **A slice endpoint never reaches "unspecified".** The resolver fills `latest` before the query is built, so a
   client asking for the score order has to name `relevance`; leaving `sort` off gets `latest`, not relevance.
 - On SQLite, `relevance` scores the newest 20,000 matches only, where the search is the whole filter or the rest is held
-  to a scope field: an older row that fits better is left out and the pages end there, while the count stays whole.
+  to a scope field: older rows come after them, newest first, even where one fits better.
 - `prefix: true` opens the last word (`Ken` finds `Kenny`) and every Korean word, whose particle is written attached
   (`회의` finds `회의에서`): pass it for any text a person typed. A word inside a word (`단가` in `판매단가`) is found by no
   tokenizer but `trigram`, which matches no word under three characters — most Korean nouns.
