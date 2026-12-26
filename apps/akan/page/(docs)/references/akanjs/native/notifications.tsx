@@ -121,13 +121,17 @@ export default page()
             en: "Notifications the device shows by itself at a time you set, without a server: a reminder, an alarm, a habit.",
             ko: "서버 없이 기기가 정한 시각에 스스로 띄우는 알림입니다. 할 일, 알람, 습관 같은 데 씁니다.",
           })}
+          task={{
+            href: "/cheatsheet/mobile/push#local-notifications",
+            label: l.trans({ en: "Put buttons in a reminder", ko: "알림에 버튼 넣기" }),
+          }}
           calls={[
             {
               key: "schedule({ notifications })",
               type: "{ ids }",
               desc: l.trans({
-                en: "Each has an `id`, a `title`, a time in `at`, and `every` to repeat. A known `id` is replaced.",
-                ko: "알림마다 `id`, `title`, 시각 `at`, 반복 `every`가 있습니다. 같은 `id`는 바뀝니다.",
+                en: "Each has a `title`, a time in `at`, `every` to repeat, `buttons` and a `group`. A known `id` is replaced.",
+                ko: "알림마다 `title`, 시각 `at`, 반복 `every`, `buttons`, `group`이 있습니다. 같은 `id`는 바뀝니다.",
               }),
             },
             {
@@ -188,10 +192,10 @@ export default page()
             },
             {
               key: "action",
-              type: "{ id, title, body, data }",
+              type: "{ actionId, text, message }",
               desc: l.trans({
-                en: "The person tapped one, also the one that started the app.",
-                ko: "사용자가 알림을 눌렀습니다. 앱을 켠 알림도 포함합니다.",
+                en: "The person tapped one or its button, also the one that started the app.",
+                ko: "사용자가 알림이나 버튼을 눌렀습니다. 앱을 켠 알림도 포함합니다.",
               }),
             },
             {
@@ -209,7 +213,14 @@ const { display } = await localNotifications.requestPermission();
 if (display === "granted")
   await localNotifications.schedule({
     notifications: [
-      { id: 1, title: "Water the plants", at: "2027-01-04T09:00", every: "week" },
+      {
+        id: 1,
+        title: "Water the plants",
+        at: "2027-01-04T09:00",
+        every: "week",
+        group: "plants",
+        buttons: [{ id: "done", title: "Done" }],
+      },
     ],
   });`}
           notes={[
@@ -226,6 +237,25 @@ if (display === "granted")
                   사용자가 알림을 켤 때 먼저 묻습니다.
                 </span>
               ),
+            }),
+            l.trans({
+              en: (
+                <span>
+                  <strong>`action` has the shape of a push's.</strong> `actionId` is `"tap"` or the button's `id`,
+                  `text` what the person typed, `message` the notification. Its `id`, `title`, `body` and `data` are on
+                  the event too.
+                </span>
+              ),
+              ko: (
+                <span>
+                  <strong>`action`의 모양은 푸시와 같습니다.</strong> `actionId`는 `"tap"`이나 버튼의 `id`, `text`는
+                  입력한 글, `message`는 그 알림입니다. 알림의 `id`, `title`, `body`, `data`는 이벤트에도 바로 있습니다.
+                </span>
+              ),
+            }),
+            l.trans({
+              en: "`buttons` takes up to three, also a set you made for pushes. Each opens the app, and `input: true` lets the person type first. With buttons, Windows takes about 1 KB of `data`.",
+              ko: "`buttons`에는 세 개까지 적으며, 푸시에 쓰는 묶음을 그대로 넣어도 됩니다. 모두 앱을 열고, `input: true`면 먼저 글을 입력받습니다. 버튼이 있으면 Windows에서는 `data`를 1KB쯤만 담습니다.",
             }),
             l.trans({
               en: "Android may bring a repeating one late, by up to three quarters of its interval. Windows keeps the next 32 of a repeating one, so the app has to be opened now and then.",

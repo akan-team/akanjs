@@ -719,6 +719,26 @@ openDiary();`}
               desc: l.trans({ en: "Asks on Android 17 and newer.", ko: "Android 17부터 묻습니다." }),
             },
           ]}
+          notes={[
+            l.trans({
+              en: (
+                <span>
+                  <strong>Name the types you look for.</strong> List them in `native.localNetwork.services`, such as
+                  `_ipp._tcp`: any other type answers `NOT_ALLOWED`.
+                </span>
+              ),
+              ko: (
+                <span>
+                  <strong>찾을 종류를 적어 둡니다.</strong> `native.localNetwork.services`에 `_ipp._tcp`처럼 적습니다.
+                  적지 않은 종류는 `NOT_ALLOWED`로 끝납니다.
+                </span>
+              ),
+            }),
+            l.trans({
+              en: "On Android 17 `discoverServices` and `requestPermission` need `access: true` beside it.",
+              ko: "Android 17에서 `discoverServices`와 `requestPermission`을 쓰려면 `access: true`도 적습니다.",
+            }),
+          ]}
         />
         <DocsToc />
       </Scroll>

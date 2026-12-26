@@ -37,7 +37,7 @@ import { http } from "@akanjs/native/plugins/http";
 import { keepAwake } from "@akanjs/native/plugins/keep-awake";
 import { keyboard } from "@akanjs/native/plugins/keyboard";
 import { discoverServices, localNetwork } from "@akanjs/native/plugins/local-network";
-import { localNotifications as ln } from "@akanjs/native/plugins/local-notifications";
+import { localNotifications as ln, type NotificationButtons } from "@akanjs/native/plugins/local-notifications";
 import { menu, type MenuClick, type MenuItem } from "@akanjs/native/plugins/menu";
 import { network } from "@akanjs/native/plugins/network";
 import { opener } from "@akanjs/native/plugins/opener";
@@ -1354,10 +1354,14 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(["granted", "denied", "prompt", "prompt-with-rationale"].includes(display), `display ${display}`);
     const id = 990001;
     const at = Date.now() + 30 * 86_400_000; // far away and cancelled at once: nothing is shown
+    const buttons: NotificationButtons = [
+      { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
+      { id: "mute", title: "Mute" },
+    ];
     const request = {
       notifications: [
-        { id, title: "akan-native selftest", at, data: { selftest: [1, null] } },
-        { id: id + 1, title: "akan-native selftest repeat", every: "week" as const },
+        { id, title: "akan-native selftest", at, data: { selftest: [1, null] }, buttons, group: "selftest" },
+        { id: id + 1, title: "akan-native selftest repeat", every: "week" as const, buttons },
       ],
     };
     if (display !== "granted") {
@@ -1397,7 +1401,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       };
       await ln.schedule({
         notifications: [
-          { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 } },
+          { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 }, buttons, group: "selftest" },
           { id: id + 3, title: "akan-native selftest", body: "shown after 1.5 s", at: Date.now() + 1500 },
         ],
       });

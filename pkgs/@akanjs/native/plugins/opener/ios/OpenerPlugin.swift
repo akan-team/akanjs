@@ -6,9 +6,9 @@ import UIKit
 ///   capacitor/ios/Capacitor/Capacitor/WebViewDelegationHandler.swift:67-125).
 /// - The completion reports whether an app took the URL: false (tel: on a simulator or iPad) is NOT_FOUND.
 /// - canOpenURL answers false for schemes missing from LSApplicationQueriesSchemes
-///   (capacitor-plugins/app-launcher/src/definitions.ts). That list is for other apps' custom
-///   schemes, which this plugin refuses anyway; http(s)/mailto/tel are expected to work without an
-///   entry (not yet confirmed on the simulator: see the self-test).
+///   (capacitor-plugins/app-launcher/src/definitions.ts). The build lists security.shell.externalSchemes
+///   there; http(s)/mailto/tel are expected to work without an entry (not yet confirmed on the
+///   simulator: see the self-test).
 /// Arguments arrive decoded by the generated OpenerPluginSpec (PL-10); the URL checks stay here.
 final class OpenerPlugin: OpenerPluginSpec {
     static let id = "opener"

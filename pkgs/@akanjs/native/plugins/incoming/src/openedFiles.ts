@@ -1,7 +1,9 @@
 // The files an installed web app is opened with (Chromium's launchQueue, from the manifest's file_handlers). The page
-// may read a file only for a while, so each is copied, and a copy is too large for localStorage.
+// may read a file only for a while, so each is copied, and a copy is too large for localStorage. akanjs's worker for a
+// share with files writes its items here too (`akanjs/server/web/sharedFilesWorker.ts`).
 import { fileRefSandboxed } from "../../../packages/core/src/kernel.ts";
 import type { IncomingFile, IncomingItem, SkippedPart } from "./index.ts";
+import { sharedWords } from "./sharedText.ts";
 
 interface StoredFiles {
   id: string;
@@ -9,6 +11,11 @@ interface StoredFiles {
   account?: string;
   files: { name: string; blob: Blob }[];
   skipped: SkippedPart[];
+  /** Missing: opened. */
+  kind?: "share";
+  title?: string;
+  text?: string;
+  url?: string;
 }
 
 interface LaunchParams {
@@ -20,6 +27,7 @@ interface LaunchQueue {
 }
 
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+const DATABASE = "akan-incoming";
 const STORE = "opened";
 
 const answered = <T>(request: IDBRequest<T>) =>
@@ -103,13 +111,14 @@ export class OpenedFiles {
     this.#changed();
   }
 
-  #itemOf({ id, at, files, skipped }: StoredFiles): IncomingItem {
+  #itemOf({ id, at, files, skipped, ...share }: StoredFiles): IncomingItem {
     const urls = this.#urls.get(id) ?? files.map(({ blob }) => URL.createObjectURL(served(blob)));
     this.#urls.set(id, urls);
     return {
       id,
-      kind: "open",
+      kind: share.kind ?? "open",
       at,
+      ...sharedWords(share),
       files: files.map(({ name, blob }, i): IncomingFile => ({
         url: urls[i] ?? "",
         mime: blob.type || "application/octet-stream",
@@ -121,7 +130,7 @@ export class OpenedFiles {
   }
 
   async #all(): Promise<StoredFiles[]> {
-    if (!this.#queue) return [];
+    if (!(await this.#isUsed())) return [];
     const stored = await this.#store("readonly")
       .then((store) => answered(store.getAll() as IDBRequest<StoredFiles[]>))
       .catch((error: unknown) => {
@@ -133,6 +142,13 @@ export class OpenedFiles {
     return stored.filter((item) => !old.includes(item));
   }
 
+  //? Asked by name: opening a database makes one, in every browser that will never hold a file for the app.
+  async #isUsed(): Promise<boolean> {
+    if (this.#queue || this.#database) return true;
+    const databases = await globalThis.indexedDB?.databases?.().catch(() => []);
+    return databases?.some(({ name }) => name === DATABASE) ?? false;
+  }
+
   async #store(mode: IDBTransactionMode): Promise<IDBObjectStore> {
     this.#database ??= this.#open().catch((error: unknown) => {
       this.#database = null;
@@ -142,7 +158,7 @@ export class OpenedFiles {
   }
 
   async #open(): Promise<IDBDatabase> {
-    const request = indexedDB.open("akan-incoming", 1);
+    const request = indexedDB.open(DATABASE, 1);
     request.onupgradeneeded = () => request.result.createObjectStore(STORE, { keyPath: "id" });
     return await answered(request);
   }

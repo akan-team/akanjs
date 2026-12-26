@@ -13,6 +13,7 @@ import { FetchClient } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { createElement, type ReactNode } from "react";
 import * as ReactDOM from "react-dom/client";
+import { errorStackOf } from "../common/errorStackOf";
 import { MCP_SCREEN_REFUSAL } from "../signal/mcp/mcpProtocol";
 import { McpAppAgent } from "./McpAppAgent";
 import { McpAppBridge, type McpAppRoute } from "./McpAppBridge";
@@ -110,7 +111,7 @@ export class McpAppBoot {
   }
 
   static #fail(view: McpAppView, what: string, error: unknown) {
-    Logger.error(`[mcp-app] ${what}: ${error instanceof Error ? (error.stack ?? error.message) : error}`);
+    Logger.error(`[mcp-app] ${what}: ${errorStackOf(error)}`);
     view.showUnavailable(McpAppBoot.#refusalOf(error));
   }
 

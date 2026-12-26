@@ -9,8 +9,8 @@ export { checkStart, isCallback } from "./args.ts";
  * exchanges the code itself (PKCE); this plugin does not parse or validate the result.
  *
  * The callback scheme must be one of the app's deep link schemes (akan-native.config.ts
- * `deepLinks.schemes`): Android and macOS receive the redirect as a deep link, so the app's
- * `urlOpen` listeners see it too there. iOS catches it inside the session.
+ * `deepLinks.schemes`): Android and the desktop receive the redirect as a deep link, which start()
+ * keeps from the app's `urlOpen` listeners. iOS catches it inside the session.
  *
  * | host    | how                                              | cancel detection                         |
  * |---------|--------------------------------------------------|------------------------------------------|

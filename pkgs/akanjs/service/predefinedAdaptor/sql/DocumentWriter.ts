@@ -1,4 +1,5 @@
 import { dayjs, FIELD_META } from "akanjs/base";
+import { plainFieldsOf } from "akanjs/common";
 import { Err } from "akanjs/dictionary";
 import {
   baseDocumentColumns,
@@ -130,7 +131,7 @@ export class DocumentWriter {
     if (!isDocumentId(id)) throw new DocumentStoreError("invalidDocument", `Invalid ID value: ${id}`);
     return this.#store.hydrate(
       this.#codec.prepareDocument({
-        ...data,
+        ...plainFieldsOf(data),
         id,
         createdAt: data.createdAt ?? dayjs(now),
         updatedAt: data.updatedAt ?? dayjs(now),
@@ -151,7 +152,7 @@ export class DocumentWriter {
     const now = dayjs();
     const keepsCreatedAt = preserveTimestamps && data.createdAt != null;
     const prepared = this.#codec.prepareDocument({
-      ...data,
+      ...plainFieldsOf(data),
       createdAt: keepsCreatedAt ? data.createdAt : now,
       updatedAt: preserveTimestamps ? (data.updatedAt ?? now) : now,
     });
@@ -201,7 +202,8 @@ export class DocumentWriter {
     };
   }
 
-  async update(id: string, patch: DocumentRecord, options: WriteHookOptions = {}) {
+  async update(id: string, changes: DocumentRecord, options: WriteHookOptions = {}) {
+    const patch = plainFieldsOf(changes);
     const current = await this.#pickByIdForWrite(id);
     if (options.expected) this.#assertUnchanged(id, options.expected, DocumentWriter.#storedRowOf(current));
     const unset = UnsetFields.of(current).filter((field) => !Object.hasOwn(patch, field));

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { renderToReadableStream } from "react-dom/server.edge";
+import { openBrowser } from "../../test/browserView.fixture";
 import { ScriptPolicy } from "../scriptPolicy";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
 import { EarlyInputDocument } from "./rscEarlyInput.document.fixture";
@@ -42,6 +43,7 @@ const server = Bun.serve({
       );
       return new Response(await documentOf(), { headers: { "content-type": "text/html", ...policy } });
     }
+    if (pathname === "/elsewhere") return new Response("elsewhere", { headers: { "content-type": "text/html" } });
     await holds.get(pathname)?.promise;
     if (pathname === "/client.js") return new Response(client, { headers: { "content-type": "text/javascript" } });
     return new Response("");
@@ -49,8 +51,7 @@ const server = Bun.serve({
 });
 
 const errors: string[] = [];
-const view = new Bun.WebView({
-  backend: "chrome",
+const view = openBrowser({
   width: 600,
   height: 600,
   console: (type: string, ...args: unknown[]) => {
@@ -72,6 +73,10 @@ const press = async (id: string) => {
     await view.cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
 };
 const type = (text: string) => view.cdp("Input.insertText", { text });
+const pickLarge = () =>
+  view.evaluate(
+    "(() => { const size = document.getElementById('size'); size.value = 'large'; for (const type of ['input', 'change']) size.dispatchEvent(new Event(type, { bubbles: true })); })()",
+  );
 const open = async () => {
   hold("/client.js");
   hold("/late-chunk");
@@ -109,9 +114,7 @@ try {
   await press("text");
   await type("hello");
   await press("agreed");
-  await view.evaluate(
-    "(() => { const size = document.getElementById('size'); size.value = 'large'; size.dispatchEvent(new Event('input', { bubbles: true })); })()",
-  );
+  await pickLarge();
   await goLive();
   const fields = await result();
 
@@ -174,6 +177,38 @@ try {
   await Bun.sleep(300);
   const draft = await lateField("lateDraft", "lateDraftState");
 
+  const fillIn = async () => {
+    await press("text");
+    await type("kept");
+    await press("agreed");
+    await pickLarge();
+    await press("pick");
+  };
+  const shown = async () => ({
+    ...(await result()),
+    shown: await view.evaluate(
+      `["text", "agreed", "size"].map((id) => document.getElementById(id)).map((field) => (field.type === "checkbox" ? field.checked : field.value)).join(" ")`,
+    ),
+    isNextOff: await view.evaluate("document.getElementById('next').disabled"),
+  });
+  await open();
+  await goLive();
+  release("/late-chunk");
+  await fillIn();
+  await view.reload();
+  await goLive();
+  const reloaded = await shown();
+
+  await open();
+  await goLive();
+  await fillIn();
+  const filled = await shown();
+  await view.navigate(`http://127.0.0.1:${server.port}/elsewhere`);
+  await view.evaluate("setTimeout(() => history.back())");
+  await until("document.getElementById('state') !== null");
+  await goLive();
+  const cameBack = await shown();
+
   process.stdout.write(
     JSON.stringify({
       before,
@@ -187,6 +222,9 @@ try {
       typedLate,
       typedOn,
       draft,
+      reloaded,
+      filled,
+      cameBack,
       errors,
     }),
   );

@@ -23,6 +23,12 @@ export const appGroupOf = ({ appGroup, widgets }: Grouped, appId: string) =>
 
 export const groupEntitlements = (group: string): Record<string, PlistValue> => ({ [GROUPS]: [group] });
 
+/** `own` with the group among those it lists already. */
+export function withGroup(own: Record<string, PlistValue> | undefined, group: string): Record<string, PlistValue> {
+  const listed = Array.isArray(own?.[GROUPS]) ? (own[GROUPS] as PlistValue[]) : [];
+  return { ...own, [GROUPS]: [...new Set([...listed, group])] };
+}
+
 const sharesFiles = ({ widgets, incoming }: Grouped, plugins: ResolvedPlugin[]) =>
   !!widgets || !!incoming?.share || plugins.flatMap(extensionsOf).some(({ appGroup }) => appGroup);
 
@@ -32,9 +38,7 @@ export function appIosEntitlements(
   plugins: ResolvedPlugin[] = [],
 ): Record<string, PlistValue> | undefined {
   const own = config.native?.ios?.entitlements as Record<string, PlistValue> | undefined;
-  if (!sharesFiles(config, plugins)) return own;
-  const listed = Array.isArray(own?.[GROUPS]) ? (own[GROUPS] as PlistValue[]) : [];
-  return { ...own, [GROUPS]: [...new Set([...listed, appGroupOf(config, appId)])] };
+  return sharesFiles(config, plugins) ? withGroup(own, appGroupOf(config, appId)) : own;
 }
 
 /** What the app's own Info.plist says of its extensions. */

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { AkanError, Binary, type Dayjs, dayjs, Int, INTERNAL_META } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
@@ -11,6 +11,8 @@ import {
   getDefaultLiveRegistry,
   type LiveRegistry,
 } from "akanjs/service";
+import { until } from "../test/until";
+import { EndpointIdempotency } from "./endpointIdempotency";
 import { buildEndpoint, type EndpointInfo } from "./endpointInfo";
 import { guard } from "./guard";
 import { Public } from "./guards";
@@ -106,7 +108,7 @@ const accountOf = (name: string) =>
 
 class ExpiringCache {
   readonly #entries = new Map<string, { value: string; expiresAt: number | null }>();
-  readonly failing: boolean;
+  failing: boolean;
   constructor({ failing = false }: { failing?: boolean } = {}) {
     this.failing = failing;
   }
@@ -115,6 +117,9 @@ class ExpiringCache {
   }
   get values() {
     return [...this.#entries.values()].map(({ value }) => value);
+  }
+  empty() {
+    this.#entries.clear();
   }
   #live(topic: string, key: string) {
     const entry = this.#entries.get(`${topic}:${key}`);
@@ -290,6 +295,46 @@ describe("EndpointIdempotency", () => {
     const second = await callWith(info, cache, { headers: device });
     expect([first.status, second.status]).toEqual([200, 200]);
     expect([await first.json(), await second.json()]).toEqual(["run-1", "run-2"]);
+  });
+
+  describe("whose cache goes away while the handler runs", () => {
+    beforeEach(() => {
+      EndpointIdempotency.keepAgain.min = 20;
+    });
+    afterEach(() => {
+      EndpointIdempotency.keepAgain.min = 1_000;
+    });
+    const lostWhile = (cache: ExpiringCache) => {
+      const ran: string[] = [];
+      const info = buildEndpoint.mutation(String, { guards: [Public] }).exec(() => {
+        ran.push(`run-${ran.length + 1}`);
+        cache.failing = ran.length === 1;
+        return ran.at(-1) ?? "";
+      });
+      return { ran, info };
+    };
+
+    test("keeps the answer once the cache is back, and a repeat is not run again", async () => {
+      const cache = new ExpiringCache();
+      const { ran, info } = lostWhile(cache);
+      expect(await (await callWith(info, cache, { headers: device })).json()).toBe("run-1");
+      cache.failing = false;
+      await until(() => cache.values.some((value) => value.startsWith("{")));
+      expect(await (await callWith(info, cache, { headers: device })).json()).toBe("run-1");
+      expect(ran).toEqual(["run-1"]);
+    });
+
+    test("leaves the key to a repeat that took it after the cache came back empty", async () => {
+      const cache = new ExpiringCache();
+      const { ran, info } = lostWhile(cache);
+      await callWith(info, cache, { headers: device });
+      cache.empty();
+      cache.failing = false;
+      expect(await (await callWith(info, cache, { headers: device })).json()).toBe("run-2");
+      await Bun.sleep(100);
+      expect(await (await callWith(info, cache, { headers: device })).json()).toBe("run-2");
+      expect(ran).toEqual(["run-1", "run-2"]);
+    });
   });
 
   test("refuses a repeat for as long as the first run holds the key, past its declared timeout", async () => {

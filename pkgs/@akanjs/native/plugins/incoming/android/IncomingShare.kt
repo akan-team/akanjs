@@ -53,6 +53,7 @@ internal class IncomingShare(
     val type: String?,
     val skipped: List<Skipped>,
     val maxFiles: Int,
+    val target: PickedTarget? = null,
     /** The type the app takes a file as, by its name and what its provider reports; null: it does not take it. */
     val typeOf: (name: String, reported: String) -> String?,
 ) {
@@ -74,7 +75,7 @@ internal class IncomingShare(
         }
 
         /** null for any other intent. The launcher activity is exported, so every app can send one, past the manifest's filters. */
-        fun of(intent: Intent, rules: ShareRules): IncomingShare? {
+        fun of(intent: Intent, rules: ShareRules, targetOf: (Intent) -> PickedTarget?): IncomingShare? {
             val several = intent.action == Intent.ACTION_SEND_MULTIPLE
             if (intent.action != Intent.ACTION_SEND && !several) return null
             val shared = if (several) intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.joinToString("\n") else null
@@ -95,6 +96,7 @@ internal class IncomingShare(
                 type = intent.type,
                 skipped = if (refused) listOf(Skipped("text", "type")) else emptyList(),
                 maxFiles = rules.maxFiles,
+                target = targetOf(intent),
                 typeOf = { _, reported -> reported.takeIf { SharedText.takesType(rules.files, it) } },
             )
         }
