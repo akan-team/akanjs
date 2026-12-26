@@ -13,10 +13,11 @@ enum PushButtonSets {
     static func hold(_ args: PushRegisterArgs) async {
         guard let sets = args.buttons else { return }
         if let kept = try? JSONSerialization.data(withJSONObject: args.akanNativeJSON) { UserDefaults.standard.set(kept, forKey: key) }
-        let center = UNUserNotificationCenter.current()
-        let others = await center.notificationCategories().filter { !$0.identifier.hasPrefix(opening) && !$0.identifier.hasPrefix(answering) }
         let closed = args.answers == nil ? [] : sets.map { category(answering, $0, options: options) }
-        center.setNotificationCategories(others.union(sets.map { category(opening, $0) { _ in .foreground } }).union(closed))
+        await AkanNativeNoticeButtons.change { all in
+            all.filter { !$0.identifier.hasPrefix(opening) && !$0.identifier.hasPrefix(answering) }
+                .union(sets.map { category(opening, $0) { _ in .foreground } }).union(closed)
+        }
     }
 
     static func held() -> PushRegisterArgs? {
