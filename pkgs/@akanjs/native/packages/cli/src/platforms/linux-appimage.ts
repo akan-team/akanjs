@@ -11,7 +11,9 @@
 
 import { chmodSync, cpSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ListedShortcut } from "../../../core/src/shortcuts.ts";
 import { entryMimeTypes } from "../../../desktop/src/fileTypes.ts";
+import { entryActions } from "../../../desktop/src/shortcuts.ts";
 import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { iconArt } from "../lib/icons.ts";
@@ -19,6 +21,7 @@ import { resize } from "../lib/image.ts";
 import { log, ToolchainError } from "../lib/log.ts";
 import { encodePng } from "../lib/png.ts";
 import type { BuildContext } from "../lib/prepare.ts";
+import { builtShortcuts, desktopShortcuts } from "../lib/shortcuts.ts";
 import { ensureInstalled, TOOLCHAIN } from "../lib/toolchains.ts";
 import { targetArch } from "./desktop.ts";
 
@@ -27,8 +30,15 @@ import { targetArch } from "./desktop.ts";
  * matched by the app id, the window's program name (native/desktop lib.rs): AppImageLauncher and appimaged rename the
  * file they install, so StartupWMClass is what still ties the window to it.
  */
-export function desktopEntry(input: { id: string; name: string; fileName: string; mimeTypes: string }): string {
+export function desktopEntry(input: {
+  id: string;
+  name: string;
+  fileName: string;
+  mimeTypes: string;
+  shortcuts?: readonly ListedShortcut[];
+}): string {
   const escape = (value: string) => value.replace(/\\/g, "\\\\").replace(/\n/g, "\\n");
+  const actions = entryActions(input.shortcuts ?? [], (argument) => `${input.fileName} ${argument}`);
   return [
     "[Desktop Entry]",
     "Type=Application",
@@ -39,6 +49,8 @@ export function desktopEntry(input: { id: string; name: string; fileName: string
     "Terminal=false",
     "Categories=Utility;",
     ...(input.mimeTypes ? [`MimeType=${input.mimeTypes}`] : []),
+    ...actions.key,
+    ...actions.groups,
     "",
   ].join("\n");
 }
@@ -81,6 +93,7 @@ export async function buildAppImage(ctx: BuildContext, folder: string): Promise<
       name: config.app.name,
       fileName: config.app.fileName,
       mimeTypes: entryMimeTypes(config.deepLinks.schemes, documentTypes(config.incoming?.documents)),
+      shortcuts: desktopShortcuts(builtShortcuts(ctx.project), config.app.locales),
     }),
   );
   const art = iconArt(config);

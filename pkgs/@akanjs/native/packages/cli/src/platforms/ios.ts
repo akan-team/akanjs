@@ -11,7 +11,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,6 +30,7 @@ import {
   signFrameworks,
 } from "../lib/ios-libraries.ts";
 import { IOS_MIN } from "../lib/ios-min.ts";
+import { appleShortcuts } from "../lib/ios-shortcuts.ts";
 import {
   chooseSigning,
   type ProfileKind,
@@ -78,6 +78,8 @@ import {
   simulatorDevice,
 } from "./ios-devices.ts";
 import { type EmbeddedExtension, embedExtension, iosExtensions, signExtension } from "./ios-extensions.ts";
+import { packIpa } from "./ios-ipa.ts";
+import { bundleIosShortcuts, type IosShortcuts, prepareIosShortcuts } from "./ios-shortcuts.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 const targetOf = (device: boolean) => `arm64-apple-ios${IOS_MIN}${device ? "" : "-simulator"}`;
@@ -178,6 +180,8 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     toPlist(iosEntitlements(iosAppId(ctx), plugins, config.deepLinks.domains, appEntitlements(ctx))),
   );
 
+  const shortcuts = prepareIosShortcuts(ctx, gen, obj);
+
   // 1. compile, skipped when no source changed
   const { exe, sdk, target } = await compileShell(ctx, {
     plugins,
@@ -189,6 +193,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     device,
     platformName,
     libraries,
+    shortcuts,
   });
 
   // 2. asset catalog: app icon and launch screen (CLI-8, SH-6)
@@ -226,6 +231,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
     mkdirSync(dirname(target), { recursive: true });
     cpSync(resolve(project.appDir, r.from), target, { recursive: true });
   }
+  await bundleIosShortcuts(ctx, shortcuts, { bundle: appPath, module, gen, sdk, target, appInfo: base });
   // O1-4: the App Store refuses a binary whose Required Reason APIs have no declared reason.
   const privacySources = plugins.map(({ plugin, native }) => ({
     who: `plugin ${plugin.manifest.id}`,
@@ -279,9 +285,10 @@ async function compileShell(
     device: boolean;
     platformName: string;
     libraries: IosLibraries;
+    shortcuts: IosShortcuts;
   },
 ): Promise<{ exe: string; sdk: string; target: string }> {
-  const { plugins, module, gen, obj, bindings, entitlements, device, platformName, libraries } = build;
+  const { plugins, module, gen, obj, bindings, entitlements, device, platformName, libraries, shortcuts } = build;
   const release = !ctx.dev;
   const { config } = ctx.project;
   const shellSources = [...new Bun.Glob("*.swift").scanSync({ cwd: SHELL_SRC, absolute: true })].sort();
@@ -289,6 +296,7 @@ async function compileShell(
     join(gen, "AkanNativeGeneratedPlugins.swift"),
     join(gen, "AkanNativeVectorData.swift"),
     ...bindings,
+    ...shortcuts.sources,
   ];
   const sources = [...shellSources, ...plugins.flatMap((p) => p.sources), ...generated];
   // One Swift module: a clash of types or file names is an error here, not a confusing one from swiftc.
@@ -323,6 +331,7 @@ async function compileShell(
       dev: ctx.dev,
       updates: usesUpdates(config, plugins),
     }),
+    ...shortcuts.flags,
     ...libraries.search,
     ...libraries.link,
     // The simulator reads entitlements from this section; a device from the code signature (below).
@@ -399,6 +408,7 @@ export async function iosAppInfo(
     ...appExtensionEntries(config, iosAppId(ctx)),
     ...senderEntries(config),
     ...appleDocuments(documentTypes(config.incoming?.documents), iosAppId(ctx), "ios"),
+    ...appleShortcuts(config.shortcuts, config.app.locales),
     ...assets.infoPlist, // CFBundleIcons from actool
     // O4-3: a dev build for an iPhone fetches pages from the Mac over the LAN (plain http, and the
     // local network permission). Never in release builds, and not for the loopback gateway.
@@ -410,24 +420,6 @@ export async function iosAppInfo(
         }
       : {}),
   };
-}
-
-async function packIpa(
-  ctx: BuildContext,
-  appPath: string,
-  obj: string,
-  targetDir: string,
-  module: string,
-): Promise<void> {
-  const payload = join(obj, "ipa", "Payload");
-  rmSync(join(obj, "ipa"), { recursive: true, force: true });
-  mkdirSync(payload, { recursive: true });
-  cpSync(appPath, join(payload, `${module}.app`), { recursive: true, verbatimSymlinks: true });
-  const ipa = join(targetDir, `${module}.ipa`);
-  rmSync(ipa, { force: true });
-  await execOrThrow(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", payload, ipa], { echo: false });
-  log.info(dim(`ipa ${(statSync(ipa).size / 1024).toFixed(0)} KiB: ${ipa}`));
-  ctx.artifacts.push({ kind: "ipa", path: ipa });
 }
 
 /**

@@ -1,5 +1,7 @@
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ShortcutConfig } from "../config.ts";
+import { type AndroidShortcutsInput, writeAndroidShortcuts } from "../lib/android-shortcuts.ts";
 import { writeAndroidWidgets } from "../lib/android-widgets.ts";
 import { androidIncoming } from "../lib/incoming.ts";
 import { log } from "../lib/log.ts";
@@ -12,6 +14,7 @@ export interface PluginResourcesInput {
   dev: boolean;
   config: ResolvedConfig;
   plugins: NativePlugin<AndroidManifest>[];
+  shortcuts: Omit<AndroidShortcutsInput, "res" | "locales"> & { entries: readonly ShortcutConfig[] };
 }
 
 const ACTIVITY_KINDS_META = "com.akanjs.activity.kinds";
@@ -26,7 +29,7 @@ const DEV_NETWORK_SECURITY = `<?xml version="1.0" encoding="utf-8"?>
 </network-security-config>
 `;
 
-export function writePluginResources({ res, kotlin, dev, config, plugins }: PluginResourcesInput): {
+export function writePluginResources({ res, kotlin, dev, config, plugins, shortcuts }: PluginResourcesInput): {
   application: string[];
   activity: string[];
 } {
@@ -51,6 +54,9 @@ export function writePluginResources({ res, kotlin, dev, config, plugins }: Plug
         : []),
       ...incoming.application,
     ],
-    activity: incoming.activity,
+    activity: [
+      ...incoming.activity,
+      ...writeAndroidShortcuts(shortcuts.entries, { ...shortcuts, res, locales: config.app.locales }),
+    ],
   };
 }

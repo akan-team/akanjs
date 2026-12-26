@@ -173,6 +173,12 @@ describe("app permissions (plugins.md C8)", () => {
       "incoming",
       "./native/kiosk",
     ]);
+    expect(appPlugins({ ...none, shortcuts: true }, [], [])).toEqual([
+      ...BASE_PLUGINS,
+      "single-instance",
+      "account",
+      "shortcuts",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false, documents: true })).toEqual([
       "documents",

@@ -17,6 +17,7 @@ import {
   UNLISTEN,
   validateRequest,
 } from "../../core/src/protocol.ts";
+import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import { createCommands, type DesktopCommands } from "./commands.ts";
 import {
   bridgeOp,
@@ -89,9 +90,11 @@ export interface HostServices {
   onNativeEvent?(type: string, listener: (event: NativeEvent) => void): () => void;
   deepLinkSchemes?: readonly string[];
   fileTypes?: readonly FileType[];
+  shortcuts?: readonly ListedShortcut[];
   /** security.shell.externalSchemes from shell.json (L0). */
   externalSchemes?: readonly string[];
   openLinks?(args: readonly string[], cwd?: string): void;
+  openPage?(path: string | null): void;
   openedUrls?(): Promise<string[]>;
   quit?(code: number): void;
   /** Quit and close sequence (lifecycle.ts). Without it, quit() ends the app at once and nothing can veto. */
@@ -226,8 +229,10 @@ function pluginContexts(
         onNativeEvent: (type, listener) => services.onNativeEvent?.(type, listener) ?? (() => {}),
         deepLinkSchemes: services.deepLinkSchemes ?? [],
         fileTypes: services.fileTypes ?? [],
+        shortcuts: services.shortcuts ?? [],
         externalSchemes: externalSchemes(services.externalSchemes ?? []),
         openLinks: (args, cwd) => services.openLinks?.(args, cwd),
+        openPage: (path) => services.openPage?.(path),
         quit: (code = 0) => quit(code),
         onQuit: (fn) => services.lifecycle?.onQuit(fn) ?? (() => {}),
         onDocumentEnd: (fn) => {

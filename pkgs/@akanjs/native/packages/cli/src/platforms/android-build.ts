@@ -23,6 +23,7 @@ import { writeAppPayload, writeLicenses } from "../lib/payload.ts";
 import { androidFeaturesFor, androidPermissionsFor } from "../lib/permissions.ts";
 import { type BuildContext, SigningError } from "../lib/prepare.ts";
 import { checkRuleFiles, missingClasses } from "../lib/r8.ts";
+import { builtShortcuts } from "../lib/shortcuts.ts";
 import { symbolsFolder } from "../lib/symbols.ts";
 import { resolveBundletool, TOOLCHAIN } from "../lib/toolchains.ts";
 import { usesUpdates } from "../lib/updates.ts";
@@ -136,7 +137,14 @@ function writeGeneratedSources(b: AndroidBuild): GeneratedSources {
   const res = join(gen, "res");
   rmSync(res, { recursive: true, force: true });
   const { icon } = writeAndroidRes(res, config);
-  const fromPlugins = writePluginResources({ res, kotlin: join(gen, "kotlin"), dev: ctx.dev, config, plugins });
+  const fromPlugins = writePluginResources({
+    res,
+    kotlin: join(gen, "kotlin"),
+    dev: ctx.dev,
+    config,
+    plugins,
+    shortcuts: { entries: builtShortcuts(project), appDir: project.appDir, appId: androidAppId(ctx), icon },
+  });
   // O6-2: the Firebase project's values, for the push plugin's FCM module.
   if (config.android?.googleServices) {
     const googleServices = resolve(project.appDir, config.android.googleServices);

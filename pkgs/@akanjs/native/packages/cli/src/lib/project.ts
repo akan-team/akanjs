@@ -27,6 +27,7 @@ import { type PermissionsConfig, validatePermissions } from "./permissions.ts";
 import type { PlistValue } from "./plist.ts";
 import { privacyApiProblems } from "./privacy.ts";
 import { PACKAGE_ROOT } from "./root.ts";
+import { shortcutProblems } from "./shortcuts.ts";
 import { type SwiftNeeds, swiftProblems } from "./swift-needs.ts";
 import { TOOLCHAIN } from "./toolchains.ts";
 import { type UpdatesConfig, validateUpdates } from "./updates.ts";
@@ -695,6 +696,8 @@ function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]):
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets));
   problems.push(...incomingConfigProblems(raw.incoming));
+  const locales = raw.app?.locales;
+  problems.push(...shortcutProblems(raw.shortcuts, Array.isArray(locales) ? locales : undefined));
   problems.push(...appGroupProblems(raw));
   for (const domain of raw.deepLinks?.domains ?? []) {
     const host = typeof domain === "string" ? domain : domain?.host;

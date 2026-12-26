@@ -4,6 +4,7 @@
 import { EXTERNAL_OPENS_PER_SECOND } from "../../core/src/contract.ts";
 import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, CallScope, FileRef } from "../../core/src/index.ts";
+import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import type { DesktopProcess, DesktopSpawnOptions, ResolvedCommand } from "./commands.ts";
 import type { QuitReason, Veto } from "./lifecycle.ts";
 import type { ReplacedBy } from "./replaced.ts";
@@ -114,6 +115,8 @@ export interface DesktopContext {
   readonly deepLinkSchemes: readonly string[];
   /** The file types the app opens (native.incoming.documents). */
   readonly fileTypes: readonly FileType[];
+  /** What the app's icon offers (native.shortcuts). */
+  readonly shortcuts: readonly ListedShortcut[];
   /**
    * What may be handed to the OS (L0): http, https, mailto, tel and security.shell.externalSchemes.
    * Plugins that open URLs outside the app check them and call `externalOpenAllowed()` first.
@@ -123,9 +126,11 @@ export interface DesktopContext {
    * Hands a launch's arguments to the "opened" listeners when they are a deep link (D6) or, in an app
    * that opens files, existing files. Windows and Linux start a new process for either;
    * single-instance passes that process's arguments and folder here. Other command lines are ignored
-   * (deeplinks.ts, fileTypes.ts).
+   * (deeplinks.ts, fileTypes.ts). A shortcut's argument goes to the "shortcut" listeners (shortcuts.ts).
    */
   openLinks(args: readonly string[], cwd?: string): void;
+  /** Opens a page of the app the way a deep link does, and brings the window forward. null: only brings it forward. */
+  openPage(path: string | null): void;
   /** Ends the app with an exit code, after the onQuit hooks. Does not ask onBeforeQuit. */
   quit(code?: number): void;
   /**
