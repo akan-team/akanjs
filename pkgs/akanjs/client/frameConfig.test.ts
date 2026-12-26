@@ -384,6 +384,25 @@ describe("a transition by width", () => {
   });
 });
 
+describe("previousPageStays", () => {
+  test("is milliseconds or `untilDrawn`, held by a layout for its pages, and left out where nothing declares it", () => {
+    const resolved = (...configChain: PageConfig[]) =>
+      resolvePageState({ path: "/a/b", platform: "web", deviceSafeArea: { top: 0, bottom: 0 }, configChain });
+    expect(resolved({ previousPageStays: "untilDrawn" }, { cache: true }).previousPageStays).toBe("untilDrawn");
+    expect(resolved({ previousPageStays: "untilDrawn" }, { previousPageStays: 0 }).previousPageStays).toBe(0);
+    expect(resolved({ cache: true })).not.toHaveProperty("previousPageStays");
+  });
+
+  test("is refused as anything else", () => {
+    for (const previousPageStays of [0, 5000, "untilDrawn"] as const)
+      expect(() => validatePageConfig("./a.tsx", { previousPageStays })).not.toThrow();
+    for (const previousPageStays of [-1, Number.POSITIVE_INFINITY, "forever", true])
+      expect(() => validatePageConfig("./a.tsx", { previousPageStays: previousPageStays as never })).toThrow(
+        'pageConfig.previousPageStays in ./a.tsx must be a non-negative number of milliseconds or "untilDrawn".',
+      );
+  });
+});
+
 describe("breakpoints", () => {
   test("queries the width a Tailwind variant matches from, or the widths below it", () => {
     expect(breakpointQuery("md")).toBe("(width >= 48rem)");

@@ -49,6 +49,12 @@ export interface PageConfig {
    * width as the page moves decides, so one that slid in leaves in place once the window is wide.
    */
   transition?: TransitionType | ResponsiveValue<TransitionType>;
+  /**
+   * How long the page before this one stays on screen, and usable, while this one is drawn, where it is switched in
+   * place (`transition: "none"`): milliseconds, 2000 by default, after which this page shows with its loading views, or
+   * `"untilDrawn"`. A page that slides in does not wait. On a layout it holds for every page under it.
+   */
+  previousPageStays?: number | "untilDrawn";
   safeArea?: PageSafeAreaConfig;
   /** Top chrome reservation in px, or px per breakpoint. Use true for the default 48px reservation. */
   topInset?: number | boolean | ResponsiveInset;
@@ -119,6 +125,7 @@ export interface CsrState {
   transition: TransitionType;
   /** The declared per-breakpoint transition; `transition` and `gesture` hold their value at the width they resolved at. */
   responsiveTransition?: ResponsiveValue<TransitionType>;
+  previousPageStays?: PageConfig["previousPageStays"];
   topSafeArea: number;
   bottomSafeArea: number;
   topInset: number;

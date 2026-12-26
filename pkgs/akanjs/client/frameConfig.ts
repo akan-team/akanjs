@@ -69,6 +69,7 @@ export const breakpointQuery = (name: TailwindBreakpoint, { below = false }: { b
 
 const pageConfigKeys = new Set<keyof PageConfig>([
   "transition",
+  "previousPageStays",
   "safeArea",
   "topInset",
   "bottomInset",
@@ -121,13 +122,18 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
         `[route-convention] pageConfig.${key} in ${routeKey} must be a boolean.`,
       );
   }
-  const { transition } = pageConfig;
+  const { transition, previousPageStays } = pageConfig;
   if (transition !== undefined && !isTransition(transition) && !isByBreakpoint(transition, isTransition)) {
     throw new ClientRouteError(
       "invalidPageConfig",
       `[route-convention] unsupported pageConfig.transition ${JSON.stringify(transition)} in ${routeKey}: it is one of ${transitionTypes.join(", ")}, or { base, sm?, md?, lg?, xl?, "2xl"? } of them.`,
     );
   }
+  if (previousPageStays !== undefined && previousPageStays !== "untilDrawn" && !isNonNegative(previousPageStays))
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.previousPageStays in ${routeKey} must be a non-negative number of milliseconds or "untilDrawn".`,
+    );
   if (pageConfig.navbarMotion !== undefined && !navbarMotions.has(pageConfig.navbarMotion)) {
     throw new ClientRouteError(
       "invalidPageConfig",
@@ -321,6 +327,7 @@ export const resolvePageState = ({
   return {
     transition,
     ...(isResponsive(config.transition) ? { responsiveTransition: config.transition } : {}),
+    ...(config.previousPageStays === undefined ? {} : { previousPageStays: config.previousPageStays }),
     topSafeArea: safeArea.top,
     bottomSafeArea: safeArea.bottom,
     topInset: insetAt(config.topInset, width),

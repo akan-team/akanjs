@@ -135,6 +135,7 @@ export interface CsrStackEntry {
 export interface CsrState {
     transition: TransitionType;
     responsiveTransition?: ResponsiveValue<TransitionType>;
+    previousPageStays?: PageConfig["previousPageStays"];
     topSafeArea: number;
     bottomSafeArea: number;
     topInset: number;
@@ -591,6 +592,7 @@ export interface PageCacheConfig {
 
 export interface PageConfig {
     transition?: ResponsiveValue<TransitionType> | TransitionType;
+    previousPageStays?: "untilDrawn" | number;
     safeArea?: PageSafeAreaConfig;
     topInset?: ResponsiveInset | boolean | number;
     bottomInset?: ResponsiveInset | boolean | number;
