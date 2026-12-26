@@ -717,11 +717,13 @@ fn started(answer: Result<Variant, glib::Error>) {
     radio.turning = false;
     radio.discovery = None;
     let was_on = radio.while_on().is_ok();
-    if was_on {
-      radio.scan = None;
+    let why = format!("BlueZ does not look for devices: {text}");
+    // A `scan` that was answered before goes on at another adapter, and nobody waits for that.
+    if was_on && radio.scan.take().is_some() && radio.scans.is_empty() {
+      system::push_event(&calls::scan_error_event(&why));
     }
     for call in std::mem::take(&mut radio.scans) {
-      system::reply(call, Err(if was_on { format!("INTERNAL: BlueZ does not look for devices: {text}") } else { IS_OFF.into() }));
+      system::reply(call, Err(if was_on { format!("INTERNAL: {why}") } else { IS_OFF.into() }));
     }
   });
 }

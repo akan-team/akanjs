@@ -514,6 +514,18 @@ fn a_start_without_an_answer_does_not_end_all_scans() {
 }
 
 #[test]
+fn a_scan_that_another_adapter_refuses_is_told() {
+  world(|bus| {
+    bus.op("open", "");
+    bus.op("scan", r#""services":[]"#);
+    bus.know(&[("/org/bluez/hci1".into(), adapter(true))]);
+    bus.refuses("StartDiscovery", "org.bluez.Error.Failed", "No discovery started");
+    bus.set(HCI0, ADAPTER, &[("Powered", false.to_variant())]);
+    assert_eq!(bus.said(), [r#"{"event":"scanError","code":"INTERNAL","message":"BlueZ does not look for devices: No discovery started"}"#]);
+  });
+}
+
+#[test]
 fn a_connection_from_its_services_to_its_values() {
   world(|bus| {
     bus.op("open", "");
