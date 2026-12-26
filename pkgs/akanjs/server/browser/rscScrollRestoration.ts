@@ -1,9 +1,12 @@
 import { csrLocation } from "../../client/csrLocation";
 import { PageArrival } from "../../client/pageArrival";
+import { keepRecent } from "../../common/keepRecent";
 
 const RESTORE_WINDOW_MS = 2000;
 const FRAGMENT_WAIT_MS = 10_000;
 const PERSIST_DELAY_MS = 200;
+//? No browser goes back further: Chrome and Firefox keep 50 entries of a tab, WebKit 100.
+const KEPT_POSITIONS = 100;
 const userScrollEvents = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
 export interface ScrollRequest {
@@ -48,7 +51,7 @@ export class RscScrollRestoration {
     PageArrival.leave(this.#key);
     this.#manual = true;
     window.history.scrollRestoration = "manual";
-    this.#positions.set(this.#key, window.scrollY);
+    keepRecent(this.#positions, this.#key, window.scrollY, KEPT_POSITIONS);
     this.#persist();
     this.#key = RscScrollRestoration.#mintKey();
     this.#idx = this.#liveIdx() + 1;
@@ -92,7 +95,7 @@ export class RscScrollRestoration {
   traverseTo(state: unknown): number | undefined {
     this.#settle();
     PageArrival.leave(this.#key);
-    this.#positions.set(this.#key, window.scrollY);
+    keepRecent(this.#positions, this.#key, window.scrollY, KEPT_POSITIONS);
     const entry = RscScrollRestoration.#entryOf(state);
     if (entry.key) {
       this.#key = entry.key;

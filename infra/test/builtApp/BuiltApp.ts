@@ -22,7 +22,7 @@ export class BuiltApp {
     const cwd = path.resolve(distDir);
     if (!existsSync(path.join(cwd, "main.js"))) throw new Error(`${cwd} holds no main.js: build the app first.`);
     const data = await mkdtemp(path.join(tmpdir(), "akan-built-app-"));
-    const port = BuiltApp.#freePort();
+    const port = BuiltApp.freePort();
     const server = Bun.spawn([process.execPath, "main.js"], {
       cwd,
       //? The build's own env alone, as in the image: this repository's .env is not among what it was built with.
@@ -57,7 +57,7 @@ export class BuiltApp {
     return (performance.now() - from) / 1000;
   }
 
-  static #freePort() {
+  static freePort() {
     const probe = Bun.serve({ port: 0, fetch: () => new Response() });
     const { port } = probe;
     probe.stop(true);
