@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { getApiPrefix, Int } from "akanjs/base";
+import { getApiPrefix, Int, type PrimitiveScalar } from "akanjs/base";
 import { ConstantRegistry, makePurify, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
 import type { DatabaseModule } from "akanjs/server";
@@ -11,6 +11,8 @@ import { type WireClient, wireServerOf } from "./wireServer.fixture";
 
 class MapStat extends via((f) => ({ label: f(String, { default: "" }), byDay: f(Map, { of: Int }) })) {}
 ConstantRegistry.buildScalar("mapStat", MapStat, { MapStat });
+class MapRegion extends via((f) => ({ byCity: f(Map, { of: MapStat as unknown as typeof PrimitiveScalar }) })) {}
+ConstantRegistry.buildScalar("mapRegion", MapRegion, { MapRegion });
 
 class MapShopInput extends via((f) => ({
   name: f(String),
@@ -76,6 +78,10 @@ class MapShopEndpoint extends endpoint(shopSrv, (builder) => ({
     .mutation(MapStat, { guards: [Public] })
     .body("stat", MapStat)
     .exec((stat) => stat as never),
+  echoRegion: builder
+    .mutation(MapRegion, { guards: [Public] })
+    .body("region", MapRegion)
+    .exec((region) => region as never),
 })) {}
 
 class MapOrderFilter extends from(MapOrder, () => ({ query: {}, sort: {} })) {}
@@ -236,6 +242,14 @@ describe("a scalar with a Map field, as an argument", () => {
       ["mon", 1],
     ]);
     expect(await client.echoStat?.(statOf(byDay))).toMatchObject({ byDay });
+  });
+
+  test("goes back as it came when its Map holds scalars with a Map of their own", async () => {
+    const byCity = new Map([["seoul", statOf(new Map([["mon", 1]]))]]);
+    const answer = (await client.echoRegion?.({ byCity })) as { byCity: Map<string, { byDay: unknown }> };
+    expect(answer.byCity.get("seoul")?.byDay).toEqual(new Map([["mon", 1]]));
+    const built = (await client.echoRegion?.(new MapRegion({ byCity } as never))) as typeof answer;
+    expect(built.byCity.get("seoul")?.byDay).toEqual(new Map([["mon", 1]]));
   });
 
   test("names one room whatever the order of its entries, the room an earlier server names", () => {
