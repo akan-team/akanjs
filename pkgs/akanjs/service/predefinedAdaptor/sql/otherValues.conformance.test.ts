@@ -25,6 +25,7 @@ class TaskInput extends via((f) => ({
   state: f(String).optional(),
   level: f(Int).optional(),
   org: f(ID),
+  stage: f(String),
   rank: f(Int),
   note: f(String),
   tags: f([String]),
@@ -57,6 +58,7 @@ const schema = new DocumentSchema()
   .index({ removedAt: 1, rank: -1, id: -1 })
   .index({ removedAt: 1, state: 1, createdAt: -1 })
   .index({ removedAt: 1, level: 1 })
+  .index({ removedAt: 1, stage: 1 })
   .index({ removedAt: 1, org: 1, createdAt: -1, id: -1 })
   .index({ removedAt: 1, org: 1, state: 1 }, { name: "byOrgState" })
   .index({ removedAt: 1, note: 1 }, { where: { state: "open" } })
@@ -79,6 +81,7 @@ const docOf = (idx: number) => ({
   state: idx % 41 === 7 ? stored[idx % stored.length] : ["done", "done", "open", "waiting"][idx % 4],
   level: idx % 43 === 5 ? stored[(idx * 7) % stored.length] : [0, 0, 0, 1, 2][idx % 5],
   org: idx % 3 ? "o0" : `o${idx % 60}`,
+  stage: idx < 400 ? "first" : idx < 2800 ? "later" : "done",
   rank: Math.floor(idx / 3),
   note: `n${idx % 11}`,
   tags: idx % 5 ? [`t${idx % 5}`] : [],
@@ -278,7 +281,7 @@ const describeDriver = (kind: SqlDriverKind) => {
         const { count, plan } = await pageSent(query);
         expect(plan).toContain(index);
         expect(plan).not.toContain("stateTask_removedAt_rank_id");
-        expect(count).toBeLessThanOrEqual(kind === "postgres" ? 2 : 5);
+        expect(count).toBeLessThanOrEqual(kind === "postgres" ? 2 : 6);
       }
     });
 
@@ -286,8 +289,25 @@ const describeDriver = (kind: SqlDriverKind) => {
       for (const query of [{ state: q.ne("waiting") }, { state: q.ne("lost") }, { level: q.ne(2), note: q.ne("n1") }]) {
         const { count, plan } = await pageSent(query);
         expect(plan).toContain("stateTask_removedAt_rank_id");
-        expect(count).toBeLessThanOrEqual(kind === "postgres" ? 3 : 4);
+        expect(count).toBeLessThanOrEqual(3);
       }
+    });
+
+    test("a value only the newest rows have is walked past where most rows have another", async () => {
+      const page = { sort: latest, limit: 20 };
+      for (const query of [{ stage: q.ne("done") }, { stage: q.notOneOf(["done", "lost"]), note: q.ne("n1") }]) {
+        const list = async () => await store.find(query, page);
+        const [plain] = await unraced(async () => await sentQueries(driver, list));
+        const sent = await sentQueries(driver, list);
+        const [last] = sent.slice(-1);
+        if (kind === "postgres") expect(last).toEqual(plain);
+        else expect(await queryPlanOf(driver, last)).toContain("stateTask_removedAt_rank_id");
+        const passed = sent.flatMap(({ sql }) => /LIMIT (\d+)\) AS "walk"/.exec(sql)?.[1] ?? []);
+        expect(passed).toEqual([kind === "postgres" ? "512" : "64"]);
+      }
+      const few = await pageSent({ stage: q.notOneOf(["done", "later"]) });
+      expect(few.plan).toContain("stateTask_removedAt_stage");
+      expect(few.plan).not.toContain("stateTask_removedAt_rank_id");
     });
 
     test("a date is left out as a text of digits too", async () => {

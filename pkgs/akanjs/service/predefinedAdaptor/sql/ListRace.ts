@@ -43,6 +43,10 @@ export class ListRace {
   static readonly #stride = 4;
   //? Measured on SQLite: a row found through an index and sorted costs four passed on the walk in a list read whole.
   static readonly #passedPerFound = 4;
+  //? And a look passes sixty entries of an index and more in the time it takes to test one row. The rows behind a value
+  //? are counted anew each time the race goes on, so they get a smaller part of it.
+  static readonly #heldPerTested = 64;
+  static readonly #countedPerTested = 8;
   readonly #options: ListRaceOptions;
   readonly #from: string;
 
@@ -62,14 +66,48 @@ export class ListRace {
     const narrow: IndexRoute[] = [];
     for (const route of routes.narrow) if (await referee.narrows(this.#beyond(route).sql)) narrow.push(route);
     if (!narrow.length) return null;
+    const unsettled = new Set(routes.walks);
     for (let reach = ListRace.#firstReach; ; reach *= ListRace.#stride) {
       for (const route of narrow) if (!(await this.#goesBeyond(referee, route, reach))) return this.#through(route);
-      if (reach < rows) continue;
-      const passed = rows ? reach : reach * ListRace.#passedPerFound;
-      for (const walk of routes.walks) if (!(await this.#goesBeyond(referee, walk, passed))) return this.#walk(walk);
-      if (!rows) continue;
-      for (const walk of routes.walks) if (await this.#isFilledWithin(referee, walk, reach)) return this.#walk(walk);
+      if (!rows) {
+        const passed = reach * ListRace.#passedPerFound;
+        for (const walk of routes.walks) if (!(await this.#goesBeyond(referee, walk, passed))) return this.#walk(walk);
+        continue;
+      }
+      if (reach >= rows)
+        for (const walk of routes.walks) if (await this.#isFilledWithin(referee, walk, reach)) return this.#walk(walk);
+      for (const walk of unsettled) {
+        const isShorter = await this.#passesFewer(referee, walk, narrow, reach * ListRace.#stride);
+        if (isShorter) return this.#walk(walk);
+        if (isShorter === false) unsettled.delete(walk);
+      }
     }
+  }
+
+  /**
+   * Whether the walk passes fewer rows than any index finds even where all the matches are at its far end; null where
+   * a look at `reach` rows costs less than the answer.
+   */
+  async #passesFewer(referee: ListReferee, walk: IndexRoute, narrow: IndexRoute[], reach: number) {
+    const rows = await this.#lengthOf(referee, walk, reach);
+    if (rows === null) return null;
+    for (const route of narrow) if (!(await this.#goesBeyond(referee, route, Math.floor(rows / 2)))) return false;
+    return true;
+  }
+
+  /** How many rows the walk has at most. The last rowid tells it of a whole table, removed rows among them. */
+  async #lengthOf(referee: ListReferee, { paths, held }: IndexRoute, reach: number) {
+    if (!paths.size) {
+      const last = await referee.first<{ rows: number | null }>(`SELECT max(rowid) AS "rows" ${this.#from}`, []);
+      return last?.rows && last.rows <= reach * ListRace.#heldPerTested ? last.rows : null;
+    }
+    const most = reach * ListRace.#countedPerTested;
+    const some = `SELECT 1 ${this.#from} WHERE ${held.sql} LIMIT ?`;
+    const counted = await referee.first<{ rows: number }>(`SELECT count(*) AS "rows" FROM (${some})`, [
+      ...held.params,
+      most + 1,
+    ]);
+    return counted && counted.rows <= most ? counted.rows : null;
   }
 
   #walk(route: IndexRoute): SettledList {
