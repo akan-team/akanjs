@@ -6,14 +6,13 @@ import { Button } from "../Button";
 import { LoadFailed } from "../Load/LoadFailed";
 import type { ToastMessage } from "../Toast";
 import { tellLineLost, watchPart } from "./overdueParts";
-
-type Field = Element & { value?: string };
+import { carriedBy, type Field, textOf } from "./sentFields";
 
 let typed = new WeakSet<EventTarget>();
-//? A sent message leaves its field empty.
-const isFilled = (field: Field) => typed.has(field) && !!(field.value ?? field.textContent);
-const wouldLose = () =>
-  [...document.querySelectorAll("*")].some(isFilled) || !!globalThis.__AKAN_SHELL_MIRROR__?.hasChangedForm();
+//? A sent message leaves its field empty. A picked file is sent as it is picked, and its field goes on naming it.
+const isFilled = (field: Field) => typed.has(field) && field.type !== "file" && !!textOf(field);
+const filled = () => [...document.querySelectorAll<Field>("*")].filter(isFilled);
+const wouldLose = () => !!filled().length || !!globalThis.__AKAN_SHELL_MIRROR__?.hasChangedForm();
 
 let asked: { reload: () => void; words: ReloadWords } | undefined;
 //? A page that loads itself anew for a part that is gone has left by then.
@@ -72,6 +71,12 @@ const serveParts = ({ newVersion: asks, lineLost = true }: PageNotices) => {
 /** Has the page tell from now on of a newer version and of a lost line. */
 export const giveNotices = (typedSoFar: WeakSet<EventTarget>, notices: PageNotices = {}) => {
   typed = typedSoFar;
+  globalThis.__AKAN_WRITE_SENT__ = (sent) => {
+    const taken = carriedBy(filled(), [...sent.values()]);
+    return () => {
+      for (const field of taken()) typed.delete(field);
+    };
+  };
   serveParts(notices);
   askBeforeReload(notices.newVersion);
 };
