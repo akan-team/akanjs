@@ -26,7 +26,8 @@ const readOf = async (
     new Map(Object.entries(asked).map(([name, names]) => [at(name), names])),
     evaluated.map(at),
   );
-  const named = (found: Iterable<string>) => [...found].map((file) => path.relative(root, file)).sort();
+  const named = (found: Iterable<string>) =>
+    [...found].map((file) => path.relative(root, file).replaceAll("\\", "/")).sort();
   return { opened: named(opened), unread: named(openings.unread.keys()) };
 };
 const openedOf = async (...input: Parameters<typeof readOf>) => (await readOf(...input)).opened;
