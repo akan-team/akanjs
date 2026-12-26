@@ -20,7 +20,7 @@ import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
 import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
 import { keyOf, lockedLibraries, versionOf } from "./native-lock.ts";
-import type { Project } from "./project.ts";
+import type { PluginManifest, Project } from "./project.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
 export const BUNDLE_FILE = "bundle.json";
@@ -32,7 +32,10 @@ export interface NativeApi {
   /** @akanjs/native/core major.minor, or major alone from 1.0 on (semver caret compatibility). */
   runtime: string;
   platform: Platform;
-  /** Every plugin the binary declares, without its `optional` methods, and the package version of native implementations. */
+  /**
+   * Every plugin the binary declares, without its `optional` methods, and the package version of native implementations.
+   * A plugin that is `optional` as a whole is left out: a page goes on without it.
+   */
   plugins: Record<string, { decl: PluginDecl; version?: string }>;
   /** The capabilities the binary enforces (PL-11). */
   acl: ResolvedAcl | null;
@@ -83,6 +86,9 @@ function packageVersion(dir: string): string | undefined {
   return typeof version === "string" ? version : undefined;
 }
 
+const isOptional = ({ methods, optional, events }: PluginManifest) =>
+  methods.length > 0 && events.length === 0 && methods.every((name) => optional?.includes(name));
+
 /** The capabilities without the methods a page asks for first (a manifest's `optional`). */
 function comparedAcl(acl: ResolvedAcl, compared: (id: string, items: string[]) => string[]): ResolvedAcl {
   const denied = Object.entries(acl.denied ?? {}).map(([id, items]) => [id, compared(id, items)] as const);
@@ -105,8 +111,10 @@ export function nativeApi(
   const dirs = new Map(project.plugins.map((p) => [p.manifest.id, p.dir]));
   const optional = new Map(project.plugins.map((p) => [p.manifest.id, p.manifest.optional ?? []]));
   const compared = (id: string, names: string[]) => names.filter((name) => !optional.get(id)?.includes(name));
+  const left = new Set(project.plugins.filter((p) => isOptional(p.manifest)).map((p) => p.manifest.id));
   const plugins: NativeApi["plugins"] = {};
   for (const [id, decl] of Object.entries(decls)) {
+    if (left.has(id)) continue;
     // A builtin plugin ships with the runtime and has its version; another one its package's.
     const dir = dirs.get(id) ?? "";
     const version =

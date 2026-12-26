@@ -101,6 +101,16 @@ describe("barcode", () => {
     expect(await answer.catch((error: unknown) => isAkanNativeError(error, "UNSUPPORTED"))).toBe(true);
   });
 
+  test("an app from before the plugin says no to both, and is asked nothing", () => {
+    for (const platform of ["ios", "macos"] as const) {
+      const acl = { grants: [{ plugin: "app", windows: "*" as const, items: ["getInfo"] }] };
+      host = installMockHost({ platform, plugins: { app: { methods: { getInfo: () => ({}) } } }, acl });
+      expect([barcode.isSupported("read"), barcode.isSupported("scan")]).toEqual([false, false]);
+      expect(host.requests).toEqual([]);
+      host.uninstall();
+    }
+  });
+
   //? The App Store's upload check asks for a camera text once the code is there, and two plugins with two texts end a build.
   test("carries the camera text of the camera plugin", () => {
     const { NSCameraUsageDescription } = camera.ios.infoPlist;

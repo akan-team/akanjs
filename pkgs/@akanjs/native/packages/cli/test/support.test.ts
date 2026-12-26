@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { makeBoot } from "../src/lib/boot.ts";
 import { nativeApi, nativeApiHash } from "../src/lib/compat.ts";
 import { androidPlugins, iosPlugins, pageDecls, pluginDecls } from "../src/lib/native-plugins.ts";
-import { loadProject, type PluginManifest, resolvePlugins } from "../src/lib/project.ts";
+import { loadProject, type PluginManifest, type ResolvedPlugin, resolvePlugins } from "../src/lib/project.ts";
 import { readPluginSpec } from "../src/lib/spec.ts";
 
 const ROOT = join(import.meta.dir, "../../..");
@@ -70,23 +70,38 @@ describe("what the page is told a phone can do (PL-4)", () => {
     expect(fingerprint({ methods: [...methods, "later"] }).hash).not.toBe(before.hash);
   });
 
-  //? `permissions: ["barcode"]` named no plugin in 4.0.2, and akanjs grants every plugin of the list on every platform.
-  test("the barcode plugin changes nothing where it has no part, so those apps still take web updates", async () => {
-    const project = await loadProject(join(ROOT, "examples/sample"));
-    const fingerprint = (platform: "ios" | "android" | "macos" | "windows" | "linux", ids: string[]) => {
-      const plugins = resolvePlugins(ROOT, ids);
-      const config = {
-        ...project.config,
-        capabilities: [{ identifier: "app", permissions: ids.map((id) => `${id}:default`) }],
-      };
-      return makeBoot(config, platform, pluginDecls(plugins, platform), false, { ...project, config, plugins })
-        .nativeApi;
+  describe("a plugin whose every method is optional", () => {
+    const platforms = ["ios", "android", "macos", "windows", "linux"] as const;
+    const only = (id: string) => plugins.filter(({ manifest }) => manifest.id === id);
+    //? As akanjs does it: every plugin of the list is granted on every platform.
+    const hashes = async (added: ResolvedPlugin[]) => {
+      const project = await loadProject(join(ROOT, "examples/sample"));
+      const listed = [...only("app"), ...added];
+      const permissions = listed.map(({ manifest }) => `${manifest.id}:default`);
+      const config = { ...project.config, capabilities: [{ identifier: "app", permissions }] };
+      return platforms.map((platform) => {
+        const decls = pluginDecls(listed, platform);
+        return makeBoot(config, platform, decls, false, { ...project, config, plugins: listed }).nativeApi;
+      });
     };
-    const changed = (["ios", "android", "macos", "windows", "linux"] as const).filter(
-      (platform) =>
-        fingerprint(platform, ["app", "preferences", "barcode"]) !== fingerprint(platform, ["app", "preferences"]),
-    );
-    expect(changed).toEqual(["ios", "macos"]);
+
+    test("leaves an app's native API as it is, and no other plugin does", async () => {
+      const without = await hashes([]);
+      const leaving: string[] = [];
+      for (const plugin of plugins.filter(({ manifest }) => manifest.id !== "app"))
+        if ((await hashes([plugin])).some((hash, index) => hash === without[index])) leaving.push(plugin.manifest.id);
+      expect(leaving).toEqual(["barcode"]);
+      expect(await hashes(only("barcode"))).toEqual(without);
+    });
+
+    test("counts again with a method that is not optional, or with an event", async () => {
+      const without = await hashes([]);
+      for (const changed of [{ methods: ["read", "scan", "later"] }, { optional: ["read"] }, { events: ["seen"] }]) {
+        const plugin = only("barcode").map((p) => ({ ...p, manifest: { ...p.manifest, ...changed } }));
+        const same = (await hashes(plugin)).filter((hash, index) => hash === without[index]);
+        expect(same, JSON.stringify(changed)).toEqual([]);
+      }
+    });
   });
 
   test("a permission type lists every state Android answers with", () => {
