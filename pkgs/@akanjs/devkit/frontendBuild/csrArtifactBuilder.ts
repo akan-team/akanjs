@@ -88,6 +88,7 @@ export class CsrArtifactBuilder {
       throw new Error(`[csr-build] failed${logs ? `\n${logs}` : ""}`);
     }
 
+    if (this.#isSplit) await CsrChunks.writeLateImports(this.#outputDir);
     await this.#inlineCsrArtifacts(cssAssets);
     await dictionaries?.write(this.#outputDir);
     await this.#bootReads?.write(this.#outputDir);

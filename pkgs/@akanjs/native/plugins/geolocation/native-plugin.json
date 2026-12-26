@@ -6,7 +6,7 @@
   "coalesce": ["position", "highAccuracyPosition"],
   "codegen": true,
   "web": "./src/web.ts",
-  "desktop": null,
+  "desktop": { "windows": "web", "linux": "web" },
   "ios": {
     "sources": ["ios/*.swift"],
     "class": "GeolocationPlugin",

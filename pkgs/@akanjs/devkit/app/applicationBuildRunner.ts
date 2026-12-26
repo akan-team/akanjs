@@ -28,6 +28,7 @@ import { ServerBundleSecrets } from "../mobile/serverBundleSecrets";
 import { DateLocales } from "../transforms/dateLocales";
 import { RouteRuntimeCosts, type RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import { RouteRuntimeReport } from "../transforms/routeRuntimeReport";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { SecretEnvDeclaration, type SecretEnvDeclared } from "../transforms/secretEnvDeclaration";
 import { SecretEnvFile } from "../transforms/secretEnvFile";
 import { createServerDirnamePlugin } from "../transforms/serverDirnamePlugin";
@@ -105,6 +106,14 @@ export interface BuildPhaseRunOptions {
 }
 
 const MAIN_BUNDLE = "main.bundle.js";
+const OPS_BUNDLE = "ops.bundle.js";
+//? A build without splitting takes a lazy import in, so every gateway would hold the commands of `main.js ops`.
+const opsApart: BunPlugin = {
+  name: "akan-ops-apart",
+  setup(build) {
+    build.onResolve({ filter: /^\.\/ops\/opsCommand$/ }, () => ({ path: `./${OPS_BUNDLE}`, external: true }));
+  },
+};
 const BUILD_PHASE_EMOJIS: Record<BuildPhaseId, string> = {
   prepare: "🧹",
   typecheck: "🔎",
@@ -551,7 +560,7 @@ export class ApplicationBuildRunner {
         "process.env.NODE_ENV": JSON.stringify("production"),
         [`process.env.${EnvProfile.carriedKey}`]: JSON.stringify(EnvProfile.format(this.#envProfiles)),
       },
-      plugins: [DateLocales.plugin(i18n.locales)],
+      plugins: [DateLocales.plugin(i18n.locales), RuntimeImports.plugin(this.#app.workspace)],
     } satisfies Omit<Bun.BuildConfig, "entrypoints">;
     const serverEnvPlugin = this.#serverEnvPlugin(baseDevEnv.env, branches);
     const backendConfig = {
@@ -570,12 +579,18 @@ export class ApplicationBuildRunner {
       naming: { entry: BUILD_ENV_MODULE },
     });
     //* Built apart so main.js keeps its own module copies; splitting moves lazy vendor `import()`s out of the boot parse.
-    const [mainResult, serverResult] = [
+    const [mainResult, opsResult, serverResult] = [
       await this.#buildOrThrow("backend", {
         ...backendConfig,
         entrypoints: [backendEntryPoints[0]],
         naming: { entry: MAIN_BUNDLE },
+        plugins: [opsApart, ...backendConfig.plugins],
         ...(this.#verify ? { banner: this.#verifyBanner() } : {}),
+      }),
+      await this.#buildOrThrow("ops", {
+        ...backendConfig,
+        entrypoints: [this.#resolveServerFile("ops/opsCommand.ts")],
+        naming: { entry: OPS_BUNDLE },
       }),
       await this.#buildOrThrow("backend", { ...backendConfig, entrypoints: [backendEntryPoints[1]], splitting: true }),
     ];
@@ -601,12 +616,20 @@ export class ApplicationBuildRunner {
     await this.#writeConsoleShim();
     const workerResults = await this.#buildWorkers(backendConfig);
     await NativePackageGuard.assert(
-      [mainResult, serverResult, rscWorkerResult, ...workerResults].map((result) => result?.metafile),
+      [mainResult, opsResult, serverResult, rscWorkerResult, ...workerResults].map((result) => result?.metafile),
       this.#app,
     );
-    const results = [buildEnvResult, mainResult, serverResult, rscWorkerResult, consoleRuntimeResult, ...workerResults];
+    const results = [
+      buildEnvResult,
+      mainResult,
+      opsResult,
+      serverResult,
+      rscWorkerResult,
+      consoleRuntimeResult,
+      ...workerResults,
+    ];
     return {
-      entrypoints: backendEntryPoints.length + (rscWorkerResult ? 2 : 1) + workerResults.length,
+      entrypoints: backendEntryPoints.length + (rscWorkerResult ? 3 : 2) + workerResults.length,
       outputs: results.reduce((sum, result) => sum + (result?.outputs.length ?? 0), 2),
     };
   }
@@ -690,6 +713,7 @@ void run().catch((error) => {
       vendorExports,
       vendorsByRoute: routes.vendorsByRoute(),
       dictionaryRoutes: allRoutes.dictionaryRoutes,
+      dictionaryLate: allRoutes.dictionaryLate,
       clientManifest: allRoutes.manifest.clientManifest,
     }).build();
     this.#modulesByRoute = (await routes.writeModulePreloads(base.runtimeChunks)).modulesByRoute();

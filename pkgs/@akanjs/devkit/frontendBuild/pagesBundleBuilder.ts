@@ -8,6 +8,7 @@ import { createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { DateLocales } from "../transforms/dateLocales";
 import { createExternalizeFrameworkPlugin } from "../transforms/externalizeFrameworkPlugin";
 import { transformUseClient } from "../transforms/rscUseClientTransform";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { createServerDirnamePlugin } from "../transforms/serverDirnamePlugin";
 import { ServerFetchRewrites } from "../transforms/serverFetchRewrites";
 import { createUseClientBundlePlugin } from "../transforms/useClientBundlePlugin";
@@ -78,6 +79,7 @@ export class PagesBundleBuilder {
         //? First: the use-client plugins below load every module, and an env file must be swapped before they do.
         ...(this.#serverEnv ? [this.#serverEnv] : []),
         DateLocales.plugin(),
+        RuntimeImports.plugin(this.#target),
         PagesBundleBuilder.createPagesEntryPlugin(entrySource),
         PagesBundleBuilder.createCssStubPlugin(),
         ServerFetchRewrites.plugin(),

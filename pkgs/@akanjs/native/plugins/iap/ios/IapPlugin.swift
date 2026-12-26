@@ -104,6 +104,9 @@ final class IapPlugin: IapPluginSpec {
                 guard let product = try await product(args.productId) else {
                     return reply.reject(.notFound, "no App Store product \(args.productId)")
                 }
+                if let replaces = args.replaces, let refusal = await refusal(of: product, replacing: replaces.transactionId) {
+                    return reply.reject(refusal.code, refusal.message)
+                }
                 let result: Product.PurchaseResult
                 if #available(iOS 17.0, *), let scene = context.windowScene {
                     result = try await product.purchase(confirmIn: scene, options: options)
@@ -125,6 +128,23 @@ final class IapPlugin: IapPluginSpec {
                 reply.reject(Self.code(error), "purchase failed: \(error.localizedDescription)")
             }
         }
+    }
+
+    func changePlan(_ args: IapPurchaseArgs, _ reply: AkanNativeReply<IapPurchaseResult>) { purchase(args, reply) }
+
+    /// Within a subscription group the App Store replaces the old plan by itself, and in another group it would
+    /// go on beside the new one, both paid.
+    private func refusal(of product: Product, replacing id: String) async -> (code: AkanNativeErrorCode, message: String)? {
+        guard let group = product.subscription?.subscriptionGroupID else {
+            return (.invalidArgs, "replaces is for subscriptions; \(product.id) is not one")
+        }
+        for await result in Transaction.currentEntitlements {
+            let owned = result.unsafePayloadValue
+            guard String(owned.id) == id || String(owned.originalID) == id else { continue }
+            if owned.subscriptionGroupID == group { return nil }
+            return (.invalidArgs, "\(product.id) is in another subscription group than \(owned.productID): the App Store would run and charge both")
+        }
+        return (.notFound, "this App Store account has no subscription with that transactionId (getEntitlements() lists them)")
     }
 
     func finish(_ args: IapFinishArgs, _ reply: AkanNativeReply<Void>) {

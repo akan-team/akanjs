@@ -42,3 +42,14 @@ describe("Bubble progress steps", () => {
     unmount();
   });
 });
+
+test("a page that draws an agent's messages does not load the chat's session", async () => {
+  const built = await Bun.build({
+    entrypoints: [`${import.meta.dir}/Bubble.tsx`],
+    target: "browser",
+    external: ["react", "react-dom", "react/*", "akanjs/*"],
+  });
+  const code = await built.outputs[0]?.text();
+  expect(code).toContain("ToolOutput");
+  for (const absent of ["AgentSession", "SessionCompaction", "TurnLoop"]) expect(code).not.toContain(`class ${absent}`);
+});

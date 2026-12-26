@@ -56,6 +56,7 @@ export class ListRace {
     const { routes, rows, looksOnce } = this.#options;
     if (looksOnce) {
       const [[walk], [route]] = [routes.walks, routes.narrow];
+      if (!route) return (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : null;
       const isWide = await this.#goesBeyond(referee, route, looksOnce);
       return isWide && (await this.#isFilledWithin(referee, walk, looksOnce)) ? this.#walk(walk) : this.#through(route);
     }

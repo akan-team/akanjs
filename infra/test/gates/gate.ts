@@ -8,6 +8,8 @@ export interface GateRow {
   /** The most the value may be; `null` for a metric that is reported and never fails the run. */
   limit: number | null;
   unit: "count" | "bytes" | "ms" | "ratio";
+  /** What the value is made of, printed beside it. */
+  note?: string;
 }
 
 export interface Gate {

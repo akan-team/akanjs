@@ -57,7 +57,7 @@ export default page()
         }),
       },
       {
-        name: ["Req", "Res", "Ip", "HostContext", "Ws"],
+        name: ["Req", "Res", "Ip", "CallerApp", "HostContext", "Ws"],
         desc: l.trans({
           en: "Internal arguments: handler arguments the server fills in, such as the request.",
           ko: "내부 인자(internal argument)입니다. 요청 객체처럼 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다.",
@@ -309,6 +309,14 @@ export default page()
             desc: l.trans({
               en: "The caller's IP as the nearest proxy recorded it, or `null`.",
               ko: "가장 가까운 프록시가 기록한 호출자 IP입니다. 알 수 없으면 `null`입니다.",
+            }),
+            marks: { http: true, ws: true },
+          },
+          {
+            name: "CallerApp",
+            desc: l.trans({
+              en: "The installed app that calls, `{ platform, version, build }`, or `null` for a browser. It is the app's own word.",
+              ko: "호출한 설치 앱의 `{ platform, version, build }`이고, 브라우저면 `null`입니다. 앱이 스스로 밝힌 값입니다.",
             }),
             marks: { http: true, ws: true },
           },
@@ -981,6 +989,12 @@ export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message 
                 {l.trans({
                   en: '`invalidate("bannerInPublic", [category])` drops the one call with those arguments: pass every declared argument, `null` for an omitted search argument; a slice list carries skip, limit and sort, so drop it with the endpoint-wide form. Every instance sees it at once.',
                   ko: '특정 인자로 한 호출의 응답은 `invalidate("bannerInPublic", [category])`로 버리는데, 선언한 인자를 모두 넘기고 생략한 search 인자는 `null`로 넘깁니다. 슬라이스 목록은 skip, limit, sort를 함께 받으므로 엔드포인트 전체 형태로 버립니다. 모든 인스턴스에 곧바로 반영됩니다.',
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Drop the pages made from those answers after them, with `PageCacheControl` (Caching, Page Cache).",
+                  ko: "그 응답으로 만든 페이지는 그다음에 `PageCacheControl`로 버립니다(캐싱의 페이지 캐시).",
                 })}
               </div>
             </div>

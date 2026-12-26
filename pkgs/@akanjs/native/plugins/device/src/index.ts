@@ -20,8 +20,9 @@ export interface DeviceInfo {
    */
   isVirtual: boolean;
   /**
-   * Version of the engine rendering the page: WebKit ships with iOS, the WebView package on Android,
-   * Safari on macOS, the WebView2 runtime on Windows, WebKitGTK on Linux, the browser on the web.
+   * Version of the engine rendering the page: WebKit ships with iOS and macOS (18.4 with macOS 15.4, whatever Safari is
+   * installed), the WebView package on Android, the WebView2 runtime on Windows, WebKitGTK on Linux, the browser on the
+   * web.
    */
   webViewVersion: string | null;
 }
