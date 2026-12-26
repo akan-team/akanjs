@@ -228,6 +228,14 @@ describe("the worker", () => {
     });
   });
 
+  test("one the browser could not read, which it hands over empty, is named and not kept", async () => {
+    const film = new File([], "film.png", { type: "image/png" });
+    await workerOf(target)(target.action, { form: formOf([png("cat.png"), film]) });
+    const { items } = await incoming.list();
+    expect(items[0]?.files.map(({ name }) => name)).toEqual(["cat.png"]);
+    expect(items[0]?.skipped).toEqual([{ name: "film.png", reason: "size" }]);
+  });
+
   test("holds a bounded number of shares, and nothing of an empty form", async () => {
     const post = workerOf(target);
     await post(target.action, { form: formOf([new File([], "")]) });

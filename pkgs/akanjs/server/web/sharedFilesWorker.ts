@@ -58,7 +58,9 @@ export class SharedFilesWorker {
     for (const file of form.getAll("${sharedFilesField}")) {
       if (typeof file === "string" || (!file.name && !file.size)) continue;
       const taken = takes(file.type.split(";")[0].trim().toLowerCase());
-      const reason = item.files.length >= maxFiles ? "count" : !taken ? "type" : file.size > room ? "size" : null;
+      //* Chromium hands a file it had no room to read over as an empty one: on a computer, one of some 500 MB.
+      const fits = file.size > 0 && file.size <= room;
+      const reason = item.files.length >= maxFiles ? "count" : !taken ? "type" : fits ? null : "size";
       if (reason) item.skipped.push({ name: nameOf(file), reason });
       else {
         item.files.push({ name: nameOf(file), blob: file });
