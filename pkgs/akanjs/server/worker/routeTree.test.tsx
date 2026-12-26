@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import type { PathRoute } from "akanjs/client";
 import type { ReactNode } from "react";
 import { isValidElement, Suspense } from "react";
 import { renderToReadableStream } from "react-dom/server.browser";
@@ -6,6 +7,7 @@ import { layout, page } from "../../client/route/routeBuilders";
 import { createRequestStore, requestStorage } from "../../fetch/requestStorage";
 import { type AkanModalComponent, createOverridable, override, UiOverrideProvider } from "../../ui/UiOverride";
 import { RouteLevelBoundary } from "../../webkit/RouteLevelBoundary";
+import { createAkanRouteSegments, createAkanSegmentOutletKey } from "../shared/routeState";
 import { RouteElementComposer } from "./routeElementComposer";
 import { RouteTreeBuilder } from "./routeTreeBuilder";
 import { AkanPressLoadingReference, AkanSegmentOutletReference } from "./rscSegmentOutletReference";
@@ -76,6 +78,12 @@ function findElementProp(node: ReactNode, type: unknown, propName: string): unkn
   if (node.type === type) return props[propName];
   return findElementProp(props.children, type, propName) ?? findElementProp(props.fallback, type, propName);
 }
+
+const outletKeyOf = (pathRoute: PathRoute) =>
+  createAkanSegmentOutletKey(
+    createAkanRouteSegments(pathRoute).map(({ key }) => key),
+    2,
+  );
 
 describe("RouteTreeBuilder implicit locale", () => {
   test("matches locale-prefixed routes", () => {
@@ -636,8 +644,42 @@ describe("RouteTreeBuilder implicit locale", () => {
     const full = RouteElementComposer.compose(pageInput(matched));
     const suffix = RouteElementComposer.composeSuffix({ ...pageInput(matched), patchStartIndex: 2 });
 
-    expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe("slot:layout:/:lang:1:2");
+    expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe(outletKeyOf(matched.pathRoute));
     expect(containsElementType(suffix, AkanSegmentOutletReference)).toBe(false);
+  });
+});
+
+describe("the names of a route's layouts", () => {
+  const routes = new RouteTreeBuilder({
+    "./__root_layout.tsx": passthroughModule,
+    "./(work)/__root_layout.tsx": passthroughModule,
+    "./(work)/room/[roomId].tsx": async () => ({
+      default: page()
+        .param("roomId", String)
+        .render(() => null),
+    }),
+    "./(work)/hall.tsx": async () => ({ default: page().render(() => null) }),
+    "./(guest)/__root_layout.tsx": passthroughModule,
+    "./(guest)/room.tsx": async () => ({ default: page().render(() => null) }),
+  } as never).build();
+  const layoutsOf = (pathname: string) => {
+    const matched = RouteTreeBuilder.match(pathname, routes);
+    if (!matched) throw new Error(`route did not match: ${pathname}`);
+    return createAkanRouteSegments(matched.pathRoute)
+      .slice(0, -1)
+      .map(({ key }) => key);
+  };
+
+  test("are the same on every page under them, whatever the first word of its address", () => {
+    expect(layoutsOf("/en/room/a")).toHaveLength(2);
+    expect(layoutsOf("/en/room/a")).toEqual(layoutsOf("/en/hall"));
+  });
+
+  test("differ between two groups at one address, and tell the browser nothing of the app's files", () => {
+    const [root, guest] = layoutsOf("/en/room");
+    expect(layoutsOf("/en/room/a")[0]).toBe(root ?? "");
+    expect(layoutsOf("/en/room/a")[1]).not.toBe(guest ?? "");
+    expect(layoutsOf("/en/room/a").join()).not.toContain("work");
   });
 });
 
@@ -750,7 +792,7 @@ describe("RouteElementComposer level boundary", () => {
     const full = RouteElementComposer.compose(bounded);
     const suffix = RouteElementComposer.composeSuffix({ ...bounded, patchStartIndex: 2 });
 
-    expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe("slot:layout:/:lang:1:2");
+    expect(findElementProp(full, AkanSegmentOutletReference, "segmentKey")).toBe(outletKeyOf(bounded.pathRoute));
     expect(levelsInside(full, RouteLevelBoundary)).toEqual([false, true, true]);
     expect(containsElementType(suffix, AkanSegmentOutletReference)).toBe(false);
     expect(levelsInside(suffix, RouteLevelBoundary)).toEqual([true]);

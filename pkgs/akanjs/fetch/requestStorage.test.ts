@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { CookieJar } from "../common/cookieJar";
 import { AppWsData } from "../server/routing/appWsData";
+import { type AkanRouterStateV1, appendAkanRouterStateRequestHeaders } from "../server/shared/routeState";
+import { movedFrom } from "./movedFrom";
 import {
   cookieJar,
   cookies,
@@ -45,5 +47,25 @@ describe("request cookies", () => {
   test("read nothing outside a request", () => {
     expect(cookieJar().names()).toEqual([]);
     expect(cookies()).toEqual(new Map());
+  });
+});
+
+describe("movedFrom", () => {
+  const state: AkanRouterStateV1 = { version: 1, href: "/en/room/a", routeId: "/:lang/room/:roomId", segments: [] };
+
+  test("names the route a move leaves, and marks the page as drawn for that request", () => {
+    if (!requestStorage) return;
+    const sent = new Headers();
+    appendAkanRouterStateRequestHeaders(sent, state);
+    requestStorage.run(new Request("https://app.example.com/__rsc", { headers: sent }), () => {
+      expect(movedFrom()).toBe("/:lang/room/:roomId");
+      expect(getRequestDynamicUsage()?.headers).toBe(true);
+    });
+  });
+
+  test("is null for a document, a refresh and outside a request", () => {
+    if (!requestStorage) return;
+    expect(requestStorage.run(new Request("https://app.example.com/en/room/a"), movedFrom)).toBeNull();
+    expect(movedFrom()).toBeNull();
   });
 });

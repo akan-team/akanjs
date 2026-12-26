@@ -6,6 +6,7 @@ import path from "node:path";
 import { TransformStream } from "node:stream/web";
 import { act } from "react";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { lateTextsGlobal } from "../../client/dictionaryTextGroup";
 import { NavigationGuards } from "../../client/navigationGuards";
 import { PendingNavigation } from "../../client/pendingNavigation";
 import { RedirectCircle } from "../../client/redirectCircle";
@@ -13,6 +14,7 @@ import { router } from "../../client/router";
 import { RouterHistory } from "../../client/routerHistory";
 import { readRscShallowQuery } from "../../client/rscShallowQuery";
 import { Translator } from "../../client/translator";
+import { TranslatorState } from "../../client/translatorState";
 import { StaleReads } from "../../fetch/staleReads";
 import {
   AKAN_RSC_CURRENT_ROUTE_HEADER,
@@ -1824,7 +1826,13 @@ describe("rscClient patch cache", () => {
     headKey,
   });
   const flight = (value: unknown) => `0:${JSON.stringify(value)}\n`;
-  const wholeResponseOf = (pathname: string, frame: string, state: AkanRouterStateV1, page: unknown = pathname) => {
+  const wholeResponseOf = (
+    pathname: string,
+    frame: string,
+    state: AkanRouterStateV1,
+    page: unknown = pathname,
+    { hasRouteHead = true }: { hasRouteHead?: boolean } = {},
+  ) => {
     const head = {
       layouts: { version: 1, nodes: [] },
       page: { version: 1, nodes: [{ tag: "title", text: pathname }] },
@@ -1838,7 +1846,7 @@ describe("rscClient patch cache", () => {
     };
     const html = {
       children: [
-        ["$", "head", "h", { children: ["$", "$L2", null, head] }],
+        ["$", "head", "h", { children: hasRouteHead ? ["$", "$L2", null, head] : null }],
         ["$", "body", "b", body],
       ],
     };
@@ -1847,8 +1855,8 @@ describe("rscClient patch cache", () => {
       headers: { "Content-Type": "text/x-component", [AKAN_RSC_RESPONSE_STATE_HEADER]: encodeAkanRouterState(state) },
     });
   };
-  const patchResponseOf = (pathname: string, state: AkanRouterStateV1) =>
-    new Response(flight(`${pathname} patched`), {
+  const patchResponseOf = (pathname: string, state: AkanRouterStateV1, text = `${pathname} patched`) =>
+    new Response(flight(text), {
       headers: {
         "Content-Type": "text/x-component",
         "X-Akan-Rsc-Partial": "patch",
@@ -1857,7 +1865,7 @@ describe("rscClient patch cache", () => {
         [AKAN_RSC_PATCH_SEGMENT_PATH_HEADER]: encodeAkanRscPatchSegmentPath(state.segments.map(({ key }) => key)),
         [AKAN_RSC_PATCH_HEAD_SAFE_HEADER]: "1",
         [AKAN_RSC_PATCH_HEAD_SNAPSHOT_HEADER]:
-          encodeAkanHeadSnapshot({ version: 1, nodes: [{ tag: "title", text: `${pathname} patched` }] }) ?? "",
+          encodeAkanHeadSnapshot({ version: 1, nodes: [{ tag: "title", text }] }) ?? "",
         [AKAN_RSC_RESPONSE_STATE_HEADER]: encodeAkanRouterState(state),
       },
     });
@@ -2042,20 +2050,158 @@ describe("rscClient patch cache", () => {
     expect(ends).toEqual(["/shelf/a"]);
   });
 
-  test("a page laid as a patch is read again whole when it is shown again a while later", async () => {
+  test("a page laid as a patch is read again alone when it is shown again a while later", async () => {
     framed("/drawer/a", "drawer");
     framed("/drawer/b", "drawer");
     framed("/drawer/c", "drawer");
     await navigate("/drawer/a");
     await navigate("/drawer/b");
     await navigate("/drawer/c");
+    served.set("/drawer/b", (headers) => {
+      const from = decodeAkanRouterState(headers.get(AKAN_RSC_CURRENT_STATE_HEADER));
+      expect(from?.routeId).toBe("/drawer/c");
+      return patchResponseOf("/drawer/b", stateOf("/drawer/b", "drawer layouts"), "/drawer/b anew");
+    });
     await later(16_000, async () => {
       await navigate("/drawer/b");
-      await waitFor(() => shown() === "/drawer/b");
+      await waitFor(() => shown() === "/drawer/b anew");
     });
-    expect(shown()).toBe("/drawer/b");
-    expect(document.title).toBe("/drawer/b");
+    expect(shown()).toBe("/drawer/b anew");
+    expect(document.title).toBe("/drawer/b anew");
     expect(fetchCountOf("/drawer/b")).toBe(2);
+    await navigate("/drawer/a");
+    await navigate("/drawer/b");
+    expect(shown()).toBe("/drawer/b anew");
+    expect(fetchCountOf("/drawer/b")).toBe(2);
+  });
+
+  //? A document whose head holds a script has no route head, and is drawn from memory before the answer comes.
+  test("a page read again alone needs no route head on screen: it brings the page it goes under", async () => {
+    const state = stateOf("/porch/a", "porch layouts");
+    served.set("/porch/a", () => wholeResponseOf("/porch/a", "porch", state, "/porch/a", { hasRouteHead: false }));
+    framed("/porch/b", "porch", "other layouts");
+    await navigate("/porch/a");
+    await navigate("/porch/b");
+    const answer = Promise.withResolvers<void>();
+    served.set("/porch/a", async (headers) => {
+      await answer.promise;
+      return headers.has(AKAN_RSC_CURRENT_STATE_HEADER)
+        ? patchResponseOf("/porch/a", stateOf("/porch/a", "other layouts"), "/porch/a anew")
+        : wholeResponseOf("/porch/a", "porch", state, "/porch/a whole");
+    });
+    await later(16_000, async () => {
+      await navigate("/porch/a");
+      await waitFor(() => shown() === "/porch/a");
+      await act(async () => answer.resolve());
+      await waitFor(() => shown() !== "/porch/a");
+    });
+    expect(shown()).toBe("/porch/a anew");
+    expect(fetchCountOf("/porch/a")).toBe(2);
+  });
+
+  test("a page read again alone by a newer build is laid once the texts of the parts already open are in", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "akan-rsc-client-late-"));
+    const buildOf = (build: string, gate = "") => {
+      const fileOf = (name: string) => path.join(dir, `lk-${build}-${name}.js`);
+      const head = `export const lang = "lk"; export const table = ${JSON.stringify(fileOf("groups"))};`;
+      const textsOf = (group: string) => JSON.stringify({ [group]: { title: { t: `${group} ${build}` } } });
+      fs.writeFileSync(fileOf("base"), `${head} export const groups = ["base"]; export default ${textsOf("base")};`);
+      fs.writeFileSync(
+        fileOf("memo"),
+        `${gate} ${head} export const groups = ["memo"]; export default ${textsOf("memo")};`,
+      );
+      fs.writeFileSync(
+        fileOf("list"),
+        `${head} export const late = ${JSON.stringify({ memoPart: [fileOf("memo")] })};`,
+      );
+      return `${fileOf("base")},${fileOf("list")}`;
+    };
+    const withTexts = (response: Response, url: string) => {
+      response.headers.set(AKAN_RSC_DICTIONARY_HEADER, url);
+      return response;
+    };
+    const titleOf = (group: string) => Translator.translateByLocale("lk", `${group}.title`);
+    const [gate, asked] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    Object.assign(globalThis, { __lateGate: { asked: asked.resolve, opened: gate.promise } });
+    const [first, second] = [buildOf("1"), buildOf("2", "__lateGate.asked(); await __lateGate.opened;")];
+    const state = stateOf("/garret/a", "garret layouts");
+    served.set("/garret/a", () => withTexts(wholeResponseOf("/garret/a", "garret", state), first));
+    framed("/garret/b", "garret");
+    TranslatorState.get().activeLocale = "lk";
+    try {
+      await navigate("/garret/a");
+      const open = (globalThis as unknown as Record<string, (part: string) => Promise<void>>)[lateTextsGlobal];
+      await open?.("memoPart");
+      expect(titleOf("memo")).toBe("memo 1");
+      await navigate("/garret/b");
+
+      served.set("/garret/a", () => withTexts(patchResponseOf("/garret/a", state, "/garret/a anew"), second));
+      await later(16_000, async () => {
+        await navigate("/garret/a");
+        await asked.promise;
+        expect([shown(), titleOf("base")]).toEqual(["/garret/a", "base 1"]);
+        await act(async () => gate.resolve());
+        await waitFor(() => shown() === "/garret/a anew");
+      });
+      expect(shown()).toBe("/garret/a anew");
+      expect([titleOf("base"), titleOf("memo")]).toEqual(["base 2", "memo 2"]);
+      expect(fetchCountOf("/garret/a")).toBe(2);
+    } finally {
+      delete TranslatorState.get().activeLocale;
+      Reflect.deleteProperty(globalThis, "__lateGate");
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a page read again behind itself is laid whole where the layouts do not hold for it any more", async () => {
+    framed("/chest/a", "chest");
+    framed("/chest/b", "chest");
+    await navigate("/chest/a");
+    await navigate("/chest/b");
+    await navigate("/chest/a");
+    framed("/chest/b", "chest", "other layouts");
+    await later(16_000, async () => {
+      await navigate("/chest/b");
+      await waitFor(() => shown() === "/chest/b");
+    });
+    expect(shown()).toBe("/chest/b");
+    expect(document.title).toBe("/chest/b");
+  });
+
+  test("a page is read again whole where a part of the layouts drawn last had failed", async () => {
+    framed("/attic/a", "attic");
+    await navigate("/attic/a");
+    const failed = `9:E${JSON.stringify({ digest: "AKAN_RENDER_ERROR", name: "Error", message: "Boom" })}\n`;
+    const broken = wholeResponseOf("/attic/b", "a broken attic", stateOf("/attic/b", "other layouts"));
+    served.set("/attic/b", async () => new Response(`${await broken.text()}${failed}`, { headers: broken.headers }));
+    await navigate("/attic/b");
+    served.set("/attic/a", (headers) =>
+      headers.has(AKAN_RSC_CURRENT_STATE_HEADER)
+        ? patchResponseOf("/attic/a", stateOf("/attic/a", "other layouts"))
+        : wholeResponseOf("/attic/a", "a mended attic", stateOf("/attic/a", "attic layouts")),
+    );
+    await later(16_000, async () => {
+      await navigate("/attic/a");
+      await waitFor(() => frameShown() !== "attic");
+    });
+    expect(frameShown()).toBe("a mended attic");
+  });
+
+  test("a page whose line breaks as it is read again behind itself stays as it was", async () => {
+    framed("/safe/a", "safe");
+    framed("/safe/b", "safe");
+    await navigate("/safe/a");
+    await navigate("/safe/b");
+    await navigate("/safe/a");
+    served.set("/safe/b", () => Promise.reject(new TypeError("Failed to fetch")));
+    const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+    await later(16_000, async () => {
+      await navigate("/safe/b");
+      await waitFor(() => warn.mock.calls.length > 0);
+    });
+    warn.mockRestore();
+    expect(shown()).toBe("/safe/b patched");
+    expect(sentRouterStateFor("/safe/b")).toBe(false);
   });
 
   test("a patch cached under one fragment of a page is replayed for another fragment of it", async () => {

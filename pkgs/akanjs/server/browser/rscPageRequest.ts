@@ -1,4 +1,3 @@
-import { AkanError } from "../../base/akanError";
 import * as LateTexts from "../../client/lateTexts";
 import { type FlightRowPass, flightRowPassOf, flightRowsEndWatcher } from "../shared/flightRowReader";
 import { AKAN_RSC_DICTIONARY_HEADER, readAkanRouterStateResponseHeader } from "../shared/routeState";
@@ -8,14 +7,13 @@ import { normalizeHref } from "./rscClientCache";
 import { chunkRecorderOf } from "./rscClientChunks";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import { validateRscPatchForGuardedCommit } from "./rscClientPatch";
-import { getAkanHeadSnapshotPatchFailureReason } from "./rscHeadPatch";
 import { loadLaterDictionaries } from "./rscLateDictionary";
 import { forgetMove } from "./rscLoadingMove";
 import { RscFetchFailed } from "./rscMoveErrors";
 import type { RscMoveLine } from "./rscMoveLine";
 import type { RscNavigation } from "./rscNavigation";
 import { createRscNavigationCacheNode, deleteRscCacheEntryIfCurrent } from "./rscNavigationState";
-import type { RscPageNode, RscPatched } from "./rscScreen";
+import type { RscFrame, RscPageNode, RscPatched } from "./rscScreen";
 
 export type RscFetchResult =
   | { type: "rsc"; node: RscPageNode; notFound?: boolean }
@@ -29,7 +27,8 @@ export interface RscPageAsked {
   line: Pick<RscMoveLine, "silence"> & Partial<Pick<RscMoveLine, "isHeld">>;
   replaceOnRedirect: () => boolean;
   buildId?: number;
-  sendRouterState?: boolean;
+  /** The layouts to read the page on screen again for, in place of those it is shown under; `null` for all of it. */
+  rereadUnder?: RscFrame | null;
   prefetched?: Response;
   /** For a refresh, whose page stays on screen if this one does not come. */
   keepsPage?: boolean;
@@ -50,6 +49,7 @@ export const fetchRscPage = async (
       screen.forgetLayouts();
   };
   const askedAt = caches.askedNow();
+  const frame = asked.rereadUnder === undefined ? screen.frame : asked.rereadUnder;
   let whole = Promise.resolve();
   const thenableOf = (rows: FlightRowPass) => {
     const thenable = navigation.thenableOf(rows, chunkRecorderOf(chunkNavigation));
@@ -59,10 +59,10 @@ export const fetchRscPage = async (
   };
   const answer = await fetchRscNavigationResponse(href, {
     buildId: asked.buildId,
-    currentRouterState: screen.routerState,
+    currentRouterState: frame?.routerState,
     navigate: globalThis.__AKAN_RSC_NAVIGATE__,
     replaceOnRedirect: asked.replaceOnRedirect,
-    sendRouterState: asked.sendRouterState,
+    isReread: asked.rereadUnder !== undefined,
     shouldApplyNavigation: isCurrent,
     onRefused,
     signal: asked.signal,
@@ -88,23 +88,19 @@ export const fetchRscPage = async (
   if (answer.type === "patch") {
     const [patchResult] = await Promise.all([
       validateRscPatchForGuardedCommit({
-        currentTree: screen.tree,
+        currentTree: frame?.tree,
         response,
         patch: answer.patch,
         href,
         createThenable: thenableOf,
         navId: asked.navId,
         getCurrentNavId: () => requests.navId,
-        getHeadSnapshotPatchFailureReason: getAkanHeadSnapshotPatchFailureReason,
       }),
       dictionaryReady,
     ]);
     if (patchResult.status !== "patched")
-      return fetchRscPage(navigation, href, { ...asked, prefetched: undefined, sendRouterState: false });
-    const { tree, patchedNode, outletKey, headSnapshot } = patchResult;
-    if (!headSnapshot)
-      throw new AkanError("invalidRscResponse", "[rscClient] validated RSC patch is missing a head snapshot");
-    return { type: "patched", tree, patchedNode, patch: answer.patch, outletKey, headSnapshot };
+      return fetchRscPage(navigation, href, { ...asked, prefetched: undefined, rereadUnder: null });
+    return { ...patchResult, type: "patched", patch: answer.patch };
   }
   const stream = getRscPayloadStream(response);
   if (!stream) throw new RscFetchFailed(res.status);

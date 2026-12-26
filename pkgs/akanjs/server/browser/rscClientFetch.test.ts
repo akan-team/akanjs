@@ -212,7 +212,6 @@ describe("fetchRscNavigationResponse", () => {
     try {
       const result = await fetchRscNavigationResponse("https://example.test/docs", {
         currentRouterState: null,
-        sendRouterState: false,
       });
 
       expect(sent).toEqual(["k1"]);

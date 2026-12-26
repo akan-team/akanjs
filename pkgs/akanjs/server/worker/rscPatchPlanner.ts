@@ -1,7 +1,9 @@
 import type { PageState, PathRoute, RouteRender } from "akanjs/client";
 import { type Logger, parseSearchParams } from "akanjs/common";
 import type { ReactNode } from "react";
+import { valuesByBreakpoint } from "../../client/frameConfig";
 import { RouteHead } from "../../client/route/RouteHead";
+import { isClosingTransition } from "../../client/transitionTypes";
 import {
   AKAN_RSC_HEAD_SNAPSHOT_MAX_HEADER_BYTES,
   type AkanHeadSnapshotV1,
@@ -185,8 +187,7 @@ export class RscPatchPlanner {
 
   //? A patch keeps every layout above it as the page left from rendered it, and the SSR wrapper with them: the same
   //? layouts, the params and query they read and the frame settings must hold for the target, or the kept layouts are
-  //? the old page's. Segment keys name URL prefixes only, so two route groups' layouts at one prefix pass as the same
-  //? segment.
+  //? the old page's.
   async #frameChangeOf(
     url: URL,
     match: RouteMatch,
@@ -246,8 +247,19 @@ export class RscPatchPlanner {
     return reads.some(({ search }) => search.some(moved)) ? "search-changed" : undefined;
   }
 
-  //? `cache` and `ssr` steer how the target is served, not how the kept layouts or the SSR wrapper render it.
-  static #keptFrameOf({ cache: _cache, ssr: _ssr, previousPageStays: _stays, ...frame }: PageState) {
-    return frame;
+  //? `cache` and `ssr` steer how the target is served, and `gesture`, `navbarMotion` and `previousPageStays` a native
+  //? app's screens. Of `transition` the SSR wrapper only hands on at which widths the navbar's back button is a cross.
+  static #keptFrameOf({
+    cache: _cache,
+    ssr: _ssr,
+    gesture: _gesture,
+    navbarMotion: _navbarMotion,
+    previousPageStays: _previousPageStays,
+    transition,
+    responsiveTransition,
+    ...frame
+  }: PageState) {
+    const byWidth = valuesByBreakpoint(responsiveTransition ?? { base: transition });
+    return { ...frame, closes: Object.values(byWidth).map((type) => isClosingTransition(type)) };
   }
 }

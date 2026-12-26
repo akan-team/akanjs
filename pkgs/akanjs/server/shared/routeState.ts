@@ -232,20 +232,28 @@ export function createAkanRouterState({
   };
 }
 
+/** What names a layout among the levels of a route: its file, the same on every page under it. */
+export interface NamedRouteLevel {
+  levelId?: string;
+}
+
 export function createAkanRouteSegments(pathRoute: PathRoute): AkanRouteSegmentState[] {
   const segments: AkanRouteSegmentState[] = [];
   const routePaths = pathRoute.pathSegments.length ? pathRoute.pathSegments : [pathRoute.path || "/"];
   const segmentPathAt = (index: number) => routePaths[Math.min(index, routePaths.length - 1)] ?? "/";
+  //? Not the path beside it in the stack: a group adds a layout and no path, so one layout went by the first word of
+  //? each page under it, and two groups' layouts at one prefix by the same.
+  const nameOf = (render: PathRoute["renderPage"], path: string) => (render as NamedRouteLevel).levelId ?? path;
 
-  for (let index = 0; index < pathRoute.renderRootLayouts.length; index++) {
+  for (const [index, render] of pathRoute.renderRootLayouts.entries()) {
     const path = segmentPathAt(index);
-    segments.push({ kind: "root-layout", path, key: `root:${path}:${index}` });
+    segments.push({ kind: "root-layout", path, key: `root:${nameOf(render, path)}:${index}` });
   }
 
-  for (let index = 0; index < pathRoute.renderLayouts.length; index++) {
+  for (const [index, render] of pathRoute.renderLayouts.entries()) {
     const stackIndex = pathRoute.renderRootLayouts.length + index;
     const path = segmentPathAt(stackIndex);
-    segments.push({ kind: "layout", path, key: `layout:${path}:${stackIndex}` });
+    segments.push({ kind: "layout", path, key: `layout:${nameOf(render, path)}:${stackIndex}` });
   }
 
   const pageIndex = pathRoute.renderRootLayouts.length + pathRoute.renderLayouts.length;

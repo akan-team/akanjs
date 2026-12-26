@@ -38,6 +38,18 @@ export const pages: PagesContext = {
       .head(headOf("patient"))
       .render(() => <p>patient body</p>),
   }),
+  "./sliding.tsx": async () => ({
+    default: page()
+      .config({ rscPatchHeadSafe: true, gesture: true, transition: { base: "stack", lg: "none" } })
+      .head(headOf("sliding"))
+      .render(() => <p>sliding body</p>),
+  }),
+  "./rising.tsx": async () => ({
+    default: page()
+      .config({ rscPatchHeadSafe: true, gesture: true, transition: { base: "bottomUp", lg: "stack" } })
+      .head(headOf("rising"))
+      .render(() => <p>rising body</p>),
+  }),
   "./wordy.tsx": async () => ({
     default: page()
       .config({ rscPatchHeadSafe: true })
