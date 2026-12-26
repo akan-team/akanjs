@@ -314,7 +314,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `camera` | P0 ✓ | (구현됨) `takePhoto`. P2: `pickImages({ limit })`, `saveToGallery({ url })` | ✓ | `web` (`saveToGallery`는 네이티브) | ✓ | ✓ |
-| 바코드 | 구현됨 (Q-P2) | 플러그인 없음: `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | ✓ | `web` | `web` | `web` |
+| `barcode` | ✓ (Q-P2) | `read({ picture, formats }) → { codes: [{ value, format }] }`, `scan({ formats }) → { code }`(iOS). 화면은 `akanjs/ui/Barcode`의 `Scanner`, `useBarcode` | `web` | ✓ | ✓ | `web` |
 
 - **camera: 데스크톱의 `saveToGallery`**
   - 사용자의 사진 폴더에 `<앱 이름> 2026-12-27 15.04.09.jpg`로 저장하고, 같은 이름이 있으면 번호를 붙인다. 폴더는 macOS `~/Pictures`, Windows `FOLDERID_Pictures`(OneDrive가 옮긴 곳도), Linux `XDG_PICTURES_DIR`다.
@@ -340,10 +340,17 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - iOS: `PHPickerViewController`
   - Android: `MediaStore.ACTION_PICK_IMAGES` + `EXTRA_PICK_IMAGES_MAX`
   - 둘 다 권한이 필요 없다.
-- **바코드**: 플러그인 대신 WebView의 `getUserMedia`로 읽는다 (Q-P2). 나중에 네이티브 디코더가 필요해지면:
-  - iOS는 VisionKit `DataScannerViewController`나 `AVCaptureMetadataOutput`으로 된다.
-  - Android는 프레임워크에 디코더가 없다. Tauri는 CameraX와 MLKit(Play Services)를 쓴다 (`tauri-plugins-workspace/plugins/barcode-scanner/android/build.gradle.kts`).
-  - 시뮬레이터에는 카메라가 없어서 어차피 실기기 단계에서 다룬다.
+- **barcode**: 카메라는 WebView의 `getUserMedia`로 열고, 페이지가 프레임을 작은 JPEG로 넘기면 Vision이 읽는다. Android, Windows, Linux에는 시스템 디코더가 없어 페이지의 디코더가 읽는다 (Q-P2).
+  - 한 번에 한 장, 1초에 여덟 장까지 보낸다. 95 KB 한 장이 다리를 건너는 데 2 ms가 들고, 나머지는 Vision의 시간이다.
+  - 시뮬레이터에는 neural engine이 없다. 새 revision 3·4는 "Could not create inference context"로 실패하고 CPU로 돌리면 조용히 아무것도 찾지 못하므로, 시뮬레이터에서만 revision 2를 CPU로 쓴다. 이 revision은 막대 코드를 훑은 줄마다 하나씩 내놓아 같은 것을 하나로 줄인다.
+  - Vision에는 UPC-A가 없다. 앞에 0이 붙은 EAN-13으로 오고, `akanjs/ui/Barcode`가 되돌린다.
+  - macOS: 셸 op `barcode.read`(`native/desktop/src/barcode.rs`). 프레임워크는 처음 부를 때 읽고, 긴 JSON을 메인 스레드에서 읽지 않도록 다른 op보다 먼저 글의 끝만 보고 가려낸다.
+  - iOS의 `scan`은 시스템의 스캔 화면(VisionKit `DataScannerViewController`)을 연다. A12 칩이 필요하고 시뮬레이터에는 없다. 없거나 카메라가 거부되면 `useBarcode`가 페이지의 화면을 연다.
+    - 닫는 버튼이 없는 화면이라 셸이 얹는다. iOS 26의 `UIButton(type: .close)`은 바탕 없는 흰 X라서 흰 종이 위에서 보이지 않는다.
+    - UPC-A만 원하면 스캐너는 모든 EAN-13을 찾으므로 0으로 시작하지 않는 것은 넘긴다.
+    - 손전등은 없다. 이 화면에 켜는 API가 없다.
+  - 두 메서드 모두 manifest `optional`이고 이벤트가 없어 플러그인이 지문(`nativeApi`)에 들지 않는다. 스토어에 있는 앱은 웹 업데이트를 계속 받고, 다음 스토어 빌드부터 Vision으로 읽는다. 그래서 페이지는 부르기 전에 `isSupported`를 묻는다.
+  - `read`는 권한이 필요 없다. iOS 매니페스트의 카메라 문구는 스토어의 업로드 검사 때문에 있고, 두 플러그인의 문구가 다르면 빌드가 멈추므로 `camera`와 같다. 앱의 문구와 `CAMERA`는 `permissions: ["barcode"]`가 넣는다.
 - **녹음·녹화**: 웹 표준(getUserMedia, MediaRecorder)을 쓰고, S6과 C8로 권한을 연결한다.
 
 ### 4.5 공유·외부 연동
@@ -351,10 +358,22 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `share` | P1 ✓ | `share({ title, text, url, files: [url] }) → { completed, target? }`, `canShare()` | ✓ | `web` | ✓ | ✓ |
+| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `takeArrived`는 akanjs가 부른다. 항목은 `account` 플러그인이 알려 준 사람의 것이라 그 플러그인이 있어야 한다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (파일) | ✓ | ✓ |
 | `opener` | P1 ✓ | `openUrl(url)`, `canOpenUrl(url)`, `openSettings()`. 데스크톱은 `openPath`, `revealInFolder`, `moveToTrash` 추가(이후) | ✓ | ✓ | ✓ | △ (`canOpenUrl` UNSUPPORTED) |
 | `browser` (인앱 브라우저) | P2 ✓ | `open({ url, toolbarColor })`, `close()`, 이벤트 `finished` | ✓ | – | ✓ | ✓ |
 | `auth-session`† | P2 ✓ | `start({ url, callbackScheme }) → { url }` | △ | ✓ | ✓ | ✓ |
 
+- **incoming** (다른 앱이 보낸 것과 앱으로 연 파일)
+  - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다. 항목마다 스레드가 따로라서, 답하지 않는 앱이 다른 항목을 막지 않는다.
+  - 이 앱 자신의 provider를 가리키는 URI(`0@authority` 꼴 포함)와 `file:`은 받지 않는다. 다른 앱이 이 앱의 비공개 파일을 끌어내는 길이 된다.
+  - iOS: 공유 확장(`native/ios/Share`, `<bundle id>.share`)이 App Group의 `akan-native-inbox/<id>/`에 같은 형식으로 쓰고, 앱이 앞으로 나올 때 읽는다. 확장은 메모리 한도가 작으므로 `loadFileRepresentation`이 준 파일을 그대로 복사한다. 확장이 앱을 여는 공개 API는 없어서, 앱이 알림 권한을 이미 받은 경우에만 알림으로 이어 준다.
+  - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
+  - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
+  - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).
+  - iOS·macOS: `CFBundleDocumentTypes`를 쓰고, `owner` 타입은 `UTExportedTypeDeclarations`로, 시스템이 이름을 모르는 타입은 `UTImportedTypeDeclarations`로 선언한다. 다른 앱이 정한 타입은 그 앱의 식별자를 `uti`로 받는다. 그 앱이 깔린 기기는 파일을 그 이름으로만 알기 때문이다. iOS에서는 `LSSupportsOpeningDocumentsInPlace`를 켠다. 꺼 두면 파일 앱이 탭에 미리 보기만 띄운다. 받은 원본은 플러그인이 보관함에 복사하고(공유 확장과 같은 한도: 500 MB, 빈 공간 100 MB), iOS가 `Documents/Inbox`에 만들어 준 복사본은 옮긴다. `share`가 없으면 App Group 없이 앱 안의 보관함을 쓴다.
+  - Android: BROWSABLE이 없는 `ACTION_VIEW` 필터다. 시스템이 모르는 타입에는 주소의 끝을 보는 필터가 하나 더 붙는다. `pathPattern`은 되돌아가지 않으므로 이름 안의 점 개수마다(셋까지) 하나씩 쓴다.
+  - 데스크톱: 보관함은 앱 데이터 폴더의 JSON 하나이고, 파일은 복사하지 않고 경로만 둔다. macOS는 `Event::Opened`로, Windows·Linux는 실행 인자로 받는다. 등록은 딥링크와 같이 앱이 시작할 때 한다(`packages/desktop/src/fileTypes.ts`). Windows에서는 여는 앱이 없는 자기 타입만 기본으로 삼는다. Linux의 GLib은 사용자 폴더의 항목을 먼저 고르므로, 등록 전에 열던 앱을 `gio mime`으로 적어 되돌린다(`install.sh`도 같다). `gio`가 없으면 적지 않는다. macOS는 순위와 상관없이 타입을 정확히 적은 앱을 고르므로, 그런 앱이 없던 타입은 이 앱이 기본이 될 수 있다. 심볼릭 링크는 실제 파일의 이름으로 타입을 본다. 3초 안에 답하지 않는 파일은 그 목록에서만 `unreadable`이고, 막 연 파일은 30초를 기다린다. 연 뒤에 링크로 바뀐 파일은 내주지 않는다. App Store용 샌드박스 앱은 다시 시작하면 전에 연 파일을 읽지 못한다.
+  - 웹: 매니페스트의 `file_handlers`로 열리면 `launchQueue`가 준 파일을 IndexedDB에 복사한다. `blob:` 주소에는 헤더가 없으므로, 호스트가 sandbox로 내주는 타입은 `application/octet-stream`으로 내준다(`fileRefSandboxed`). SVG는 타입이 없으면 `<img>`가 그리지 못해 그대로 두고, `mime`은 언제나 원래 타입이다.
 - **share**
   - 플랫폼별 구현
     - iOS: `UIActivityViewController`
@@ -390,7 +409,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
-| `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action` | – | – | ✓ (APNs) | ✓ (옵트인 FCM) |
+| `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action`. 데스크톱만: `connect`, 이벤트 `revoked` | – | ✓ (Windows·Linux도, 앱 서버와의 연결) | ✓ (APNs) | ✓ (옵트인 FCM) |
 | `badge` | P3 ✓ | `set({ count })`, `clear()`, `checkPermission()`, `requestPermission()` | △ | ✓ (Dock, `dock.setBadge` op) | ✓ | – |
 
 - **local-notifications**
@@ -416,7 +435,14 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android는 옵트인 FCM 모듈이다(Q-P1 결정). manifest `android.maven: ["com.google.firebase:firebase-messaging:25.1.3", "androidx.core:core:1.10.0"]`(고정 폐포, architecture.md "고정 Maven 라이브러리". core 1.10.0은 play-services-basement가 부르는 `PendingIntentCompat` 때문에 함께 고정한다. FCM 그래프만으로는 core가 1.9.0으로 풀려 R8이 멈춘다)와 `AkanNativeMessagingService`(`FirebaseMessagingService`). 앱 설정 `android.googleServices`의 google-services.json을 Gradle 플러그인 대신 CLI가 `res/values/google_services.xml`로 바꾼다(`lib/googleservices.ts`: google_app_id, gcm_defaultSenderId, google_api_key, project_id …, debug 접미사면 기본 id의 client). 파일이 없으면 `register()`가 `UNSUPPORTED`와 안내를 준다.
     - foreground 메시지는 페이지에 `received`로 가고, `setForegroundPresentation({ banner: true })`면 셸이 알림을 직접 띄운다. background의 notification 메시지는 FCM이 띄우고 탭하면 인텐트 extras로 들어와 `action`이 된다.
     - 권한은 local-notifications와 같다(33 미만은 요청 없이 `areNotificationsEnabled`).
-  - 웹과 데스크톱은 `UNSUPPORTED`다. akanjs 서버는 토큰의 `provider`로 APNs 발송기와 FCM 발송기를 고른다(akanjs-change-requests.md).
+  - 데스크톱은 백그라운드 부분(플러그인 호스트)이 앱 서버와 WebSocket 하나를 유지한다(#1512). 앱이 꺼져 있으면 오지 않는다. APNs로 받는 서명된 macOS 앱은 아직 없다.
+    - 키: `register()`가 임의의 32바이트를 만들어 시스템 비밀 저장소에 두고, 페이지에는 그 SHA-256(`provider: "akan"`)만 준다. 키는 서버와의 handshake(`Authorization: Bearer`)에만 쓰고, 다른 서버로는 보내지 않는다. `connect()`가 다른 서버를 대면 키를 버리고 새 키를 만들어 `token` 이벤트로 알린 뒤 `NOT_ALLOWED`로 거절한다.
+    - 페이지가 서버에 토큰을 저장한 다음 `connect({ url, userId })`를 부른다. 다음 실행부터는 페이지 없이 연결한다. 이 컴퓨터의 서버(`localhost`)만은 포트가 실행마다 바뀌므로 페이지를 기다린다.
+    - 끊기면 최대 10초에서 5분까지 늘려 가며 다시 연결하고, 매번 그 길이의 10~100% 안에서 무작위로 고른다. 45초 동안 조용하면 ping을 보낸다. 타이머가 3배 넘게 늦으면 컴퓨터가 잤던 것이므로 바로 확인한다.
+    - 메시지마다 "보여 주는 중"을 파일에 적고, 띄우고, "보여 줌"을 적고, 서버에 확인을 보낸다. 앱이 중간에 끝나면 다음 실행 때 알림 센터를 보고 이미 떠 있으면 다시 띄우지 않는다. 종료할 때는 남은 확인을 최대 1초 안에 보낸다. 파일에는 id만 있고 내용은 없다.
+    - 서버의 401·403 답만이 등록의 끝이다. 키, 파일, 떠 있는 알림을 지우고 `revoked`를 페이지에 보낸다. 소켓이 4401로 닫히면 다시 물어보기만 한다.
+    - 알림 표시·권한은 local-notifications와 같은 셸 op을 쓴다(`packages/desktop/src/notifications.ts`). id가 `push-`로 시작하는 것만 push의 것이다.
+  - 웹은 `UNSUPPORTED`다. akanjs 서버는 토큰의 `provider`로 APNs 발송기, FCM 발송기, 데스크톱 연결을 고른다(akanjs-change-requests.md).
 - **badge**
   - iOS: `UNUserNotificationCenter.setBadgeCount`
   - macOS: dock badge label (`tao/src/platform_impl/macos/badge.rs:5`)
@@ -486,7 +512,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 기능 | 단계 | iOS | Android |
 |---|---|---|---|
 | 인앱 결제 (`@akanjs/native/plugins/iap`) | ✓ (akanjs O6-3) | StoreKit 2 (OS 프레임워크) | Play Billing Library 9.1.0 (옵트인 고정 폐포) |
-| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
+| 스토어 리뷰 요청 (`@akanjs/native/plugins/store-review`; 데스크톱은 아래) | iOS ✓ / Android 결정 (Q-P4) | `AppStore.requestReview(in:)` | – (Play In-App Review는 Play Core 라이브러리라 앱 플러그인으로) |
 | Sign in with Apple | P3 | AuthenticationServices (entitlement, 서명 필요) | – |
 | Google 로그인 | 결정 (Q-P5) | auth-session | Credential Manager (androidx.credentials) |
 | 추적 허용 요청† | P3 | `ATTrackingManager` (광고 SDK를 쓸 때만) | – |
@@ -499,6 +525,10 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Android: BillingClient 하나, 연결이 끊겼으면 호출이 다시 연결한다(자동 재연결은 쓰지 않는다: Play 결제가 없는 기기에서 설정을 OK로 알리고 호출마다 3초 재시도 뒤 SERVICE_DISCONNECTED가 된다). 일회성 상품의 결제 대기를 켠다. 상품 종류는 `oneTime`과 `subscription`뿐이다(소모 여부는 앱이 `finish`에서 정한다). `accountId`는 obfuscatedAccountId(64자 이하).
   - 요금제 변경: `purchase({ replaces: { transactionId, mode? } })`. 페이지는 이 호출을 `changePlan` 메서드로 보낸다. 인자만 더하면 전 바이너리가 무시하고 두 번째 구독을 팔기 때문이다. manifest `optional`이라 `nativeApi`는 그대로다. Android는 보유 구독에서 옛 토큰과 상품 id를 찾아 `SubscriptionProductReplacementParams`(Billing 8.1+)로 넘긴다. 같은 상품의 다른 요금제에서 `mode`가 없으면 아무것도 넘기지 않아 Play Console의 설정이 쓰인다. `startAtRenewal`(DEFERRED)의 새 구매는 갱신 때까지 옛 상품 id를 달고 온다. iOS는 같은 구독 그룹인지 확인하고 시점은 App Store가 정한다.
   - 오류: 사용자 취소 `CANCELLED`, 없는 상품 `NOT_FOUND`, 결제를 못 하는 기기 `UNSUPPORTED`, 이미 소유·잘못된 인자 `INVALID_ARGS`, 네트워크·서비스 `INTERNAL`.
+- **store-review** 데스크톱(셸 op `review.request`): 스토어에서 받은 앱만 창을 띄우고, 나머지는 `UNSUPPORTED`다. 스토어에 없는 앱의 별점을 묻게 되기 때문이다. 앞에 있지 않은 창과 `recovery: "reload"` 앱은 묻지 않고 `asked: false`다.
+  - macOS(`native/desktop/src/review.rs`): App Store가 넣는 영수증(`appStoreReceiptURL`의 파일)이 있거나 `--sandbox` 빌드일 때 부른다. Mac App Store용 앱은 아직 만들지 않으므로 지금은 `--sandbox`로만 볼 수 있다. `AppStore.requestReview(in:)`은 Swift에만 있어 `SKStoreReviewController.requestReview`를 부른다(macOS 15부터 deprecated).
+  - Windows(`win/review.rs`): 패키지의 `SignatureKind`가 `Store`일 때만이다. 폴더, 설치 프로그램, 직접 서명한 `.msix`는 아니다. 창이 닫힌 뒤에 답하고, 네트워크가 없거나 관리자 권한으로 켠 앱이면 `asked: false`다.
+  - `openPage({ productId })`는 Windows의 Store 앱에서 리뷰 쓰기 화면을 연다. `opener`는 `ms-windows-store:`를 받지 않는다. 나중에 더한 메서드라 `optional`이고, 그래서 iOS와 Android의 지문은 그대로다.
 
 ## 5. 데스크톱 전용 플러그인
 
@@ -516,8 +546,16 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | `dock` | P3 ✓ | `setBadge({ label })`, `setProgress({ progress, state })`, `setVisible({ visible })`, `getState()` | TAO `set_badge_label`, `set_progress_bar`, `set_activation_policy` | 구현: Windows는 창마다 작업 표시줄 버튼(배지를 그린 overlay icon, `ITaskbarList3` 진행률, `DeleteTab`). Linux는 libunity 대신 `com.canonical.Unity.LauncherEntry` 신호를 GDBus로 보낸다(`<app id>.desktop`, 숫자 배지만) (`tauri/crates/tauri-runtime-wry/src/lib.rs:3527-3545`) | |
 | `screen` | P3 ✓ | `getDisplays() → [{ id, name, bounds, workArea, scale, primary }]`, `getCursorPoint()`, 이벤트 `change`, `useDisplays()` | TAO monitor. work area는 없어서 직접 구한다 | 구현: Windows `GetMonitorInfoW`의 rcWork, Linux GDK monitor의 workarea. 커서는 Windows `GetCursorPos`, Linux X11 seat pointer(Wayland는 `UNSUPPORTED`) | Electrobun Screen (`electrobun/package/src/sdks/main/proc/native.ts:3143-3258`) |
 | `volume` | P3 ✓ | `getVolume() → { level, muted, settable }`, `setVolume({ level })`, `setMuted({ muted })`, 이벤트 `change` | CoreAudio 기본 출력 장치의 virtual main volume('vmvc')과 mute, 변경은 property listener. HDMI·DisplayPort 오디오처럼 볼륨이 없는 장치는 `level: null`, `settable: false` | 구현: Windows 기본 렌더 엔드포인트의 `IAudioEndpointVolume`(작업 표시줄 슬라이더와 같은 값, 변경은 1초마다 다시 읽음), Linux는 `pactl`(PulseAudio, PipeWire 공용)과 `pactl subscribe`. 오디오 서버가 없으면 `NOT_FOUND`. Android는 미디어 볼륨(STREAM_MUSIC, 볼륨 키가 움직이는 값), 변경은 시스템 방송 `VOLUME_CHANGED_ACTION`·`STREAM_MUTE_CHANGED_ACTION`. 음량을 바꾸면 음소거가 풀리므로 원래 음소거를 되돌린다. 고정 볼륨 기기는 `settable: false` | 전광판·키오스크 요구(2026-09-29). Electrobun·Tauri에는 없다 |
+| `media-session` | P3 ✓ | `update(state)`, `stop()`, 이벤트 `action`. 앱은 부르지 않는다: 페이지는 `<audio>`와 `navigator.mediaSession`만 쓰고, `src/page.ts`가 init.js 끝에서 그것을 플러그인에 잇는다 | WebKit 자체 | Windows·Linux도 웹뷰 자체. iOS는 WebKit 자체와 `UIBackgroundModes: ["audio"]`(앱 설정 `background: ["audio"]`가 더한다). Android만 네이티브: WebView에는 Media Session이 없어서(`aw_main_delegate.cc`의 `kDisableMediaSessionAPI`) `MediaSession`, 미디어 알림, `mediaPlayback` 포그라운드 서비스를 만든다. 서비스는 앱이 앞에 있을 때 소리가 나면 시작하고, 일시정지 10분 뒤나 페이지가 끝나면 멈춘다. 오디오 포커스는 WebView가 갖는다 | Android 17은 이런 서비스 없이 화면을 떠난 앱의 소리를 끈다 |
 | `print` | ✓ | `open({ element, title })`, `printers() → { printers: [{ name, isDefault }] }`, `send({ element, title, paper, printer, copies })`, `toPdf({ element, title, paper }) → { file }`, `sendRaw({ printer, data, title })`. `open`과 `send`에 `file`(PDF의 바이트·Blob·FileRef)을 주면 페이지 대신 그 PDF를 인쇄한다. `paper`는 밀리미터 | WKWebView의 `printOperationWithPrintInfo:`(macOS 11+). `open`은 창에 붙는 인쇄 시트, `toPdf`는 `NSPrintSaveJob`. 샌드박스 앱은 `com.apple.security.print`를 `native.macos.entitlements`에 직접 적는다. PDF는 PDFKit의 `printOperationForPrintInfo:`(처음 쓸 때 불러온다), `sendRaw`는 `lp -o raw`. `lp`는 CUPS의 큐 이름을 받으므로 화면의 이름(`Office Printer`)을 `PMPrinterGetID`로 바꾼다 | 구현: Windows `open`은 페이지의 `window.print()`, `send`는 `ICoreWebView2_16::Print`(런타임 111+), `toPdf`는 `PrintToPdf`. Linux는 `WebKitPrintOperation`, `toPdf`는 GTK의 파일 프린터(`GtkPrintBackendFile`). **iOS**: `open`은 AirPrint 시트(`UIPrintInteractionController`), `toPdf`는 같은 `viewPrintFormatter`를 `UIPrintPageRenderer`로 그린다. 용지를 주지 않으면 지역에 따라 A4나 Letter에 여백 12.7mm. `printers`·`send`는 없다(전에 고른 프린터로 보내도 iOS가 진행 창을 띄운다). **Android**: `open`만 된다. `WebView.createPrintDocumentAdapter`를 `PrintManager`에 넘기고, `onFinish`에 답한다. 용지를 바꿀 때마다 페이지를 다시 그리므로 그때까지 페이지는 인쇄할 모습 그대로다. `toPdf`에 필요한 콜백은 생성자가 숨겨져 있다. 웹은 `open`만 된다. **PDF와 원시 바이트**: `file`은 메서드 `openFile`·`sendFile`로 간다. 인자만 더하면 전 바이너리가 무시하고 페이지를 인쇄하기 때문이다(manifest의 `optional`). 호스트가 FileRef를 찾지 못하므로 페이지가 바이트를 읽어 base64로 보낸다. Windows에는 PDF를 받는 프린터가 없어 `Windows.Data.Pdf`로 300dpi까지 그려 GDI로 찍고, `sendRaw`는 스풀러의 `RAW` 작업이다. Linux의 `openFile`은 GTK의 인쇄 대화상자와 `GtkPrintJob`이다(Print portal을 쓰지 않은 이유: 페이지의 `open`과 같은 대화상자이고, 새 의존성도 포털 서비스도 필요 없다). GTK는 페이지 범위가 여럿이면 CUPS에 첫 범위만 알리므로 범위마다 작업을 하나씩 보낸다. `sendFile`·`sendRaw`는 `lp`이고, 없으면 `UNSUPPORTED`다. Android는 파일을 그대로 넘기는 `PrintDocumentAdapter`, iOS는 `printingItem`. 한 요소만 인쇄할 때는 페이지가 나머지를 `@media print`로 감춘다. 앱에서는 그 전에 그림과 글꼴을 5초까지 기다리고 `loading="lazy"`인 그림도 부른다. 셸은 기다리지 않기 때문이다. 폰의 PDF를 읽어 보는 확인: `scripts/vm/phone-print-check.ts` | 영수증·라벨을 묻지 않고 뽑는 키오스크 요구 |
+| `transfers` | P3 ✓ | `download({url,headers,to,network,title})`, `upload({url,method,headers,from,form,network,title})`→`{id}`, `list()`, `pause/resume/cancel({id})`, 이벤트 `progress`(합침), `end`. 앱이 화면에 없어도 파일이 오간다. `end`는 화면에 있는 페이지가 들을 때까지 기기에 남고 한 번만 온다. 스코프 `{url}`; 헤더 규칙과 URL 정규화는 `http`의 것이라 `http` 플러그인이 있어야 한다 | — | iOS는 백그라운드 `URLSession`(`<번들 id>.transfers`), Android는 전송마다 `JobScheduler` 작업 하나: `title`이 있으면 Android 14부터 user-initiated job과 알림, 없거나 그 전이면 한 번에 10분인 일반 작업. 데스크톱은 앱이 켜져 있는 동안 Bun이 옮긴다. 기록은 플러그인 폴더에 파일로 남아 다시 켜면 이어진다(내려받기는 `Range`·`If-Range`, 올리기는 처음부터). 네트워크가 없으면 7일까지 기다린다. 내려받을 자리가 폴더면 `INVALID_ARGS`. Android는 작업을 40개씩(Wi-Fi 전용은 따로 40개) 맡기고 나머지는 차례를 기다린다. 본문을 다 받기 전에 4xx로 끊는 서버의 답은 본문 없이 헤더만 다시 보내 읽는다 | iOS는 리다이렉트를 스스로 따라가므로 스코프 밖에서 온 파일은 마지막에 버리고, 올리기는 파일과 헤더가 이미 그 서버에 닿은 뒤다. 사용자가 앱을 밀어서 끄면 iOS가 전송을 끝내고, 다음 시작 때 이어진다 |
 | `autostart` | P3 ✓ | `enable()`, `disable()`, `isEnabled() → { enabled, status }`, `openSettings()` | `SMAppService` | Windows Run 레지스트리(.msix는 `StartupTask`), Linux `~/.config/autostart` | Tauri autostart |
+| `recording` | P3 ✓ | `begin({ title })`, `end()`. 앱은 부르지 않는다: 페이지는 `getUserMedia`만 쓰고, `src/page.ts`가 살아 있는 마이크 트랙(복제본 포함)이 하나라도 있는 동안 서비스를 잡는다 | WebKit 자체 | iOS는 WebKit 자체와 `UIBackgroundModes: ["audio"]`(앱 설정 `background: ["recording"]`이 더한다): 캡처 중인 페이지의 프로세스를 WebKit이 깨워 둔다. Android만 네이티브: `microphone` 포그라운드 서비스(`AkanNativeOngoing`)와 알림. 없으면 화면을 떠난 앱에는 무음이 들어온다 | 카메라는 두 휴대폰 모두 앱이 화면을 떠나면 멈춘다 |
+| `background` | P3 ✓ | `task() → { task }`, `done({ id, outcome })`, `run({ kind, data }) → { outcome, ms }`(디버그 빌드만). 앱은 부르지 않는다: `background.ts`를 `akanjs/webkit`의 `bootBackground`가 이 플러그인에 잇는다. 빌드가 웹 번들에 `_akan/background.html`과 핸들러 이름을 적은 `background.json`을 넣고, 셸은 핸들러가 있는 일만 창 없는 페이지를 띄워 넘긴다. 한 번에 하나, 25초. 실패한 이벤트는 다음 페이지를 기다린다(20개까지) | 숨은 보조 창 | iOS는 창에 붙이지 않은 `WKWebView`, Android는 액티비티 없는 `WebView`와 `JobScheduler` 작업, 데스크톱은 보이지 않는 보조 창. 확인된 웹 번들만 연다(방금 받아 아직 `notifyReady`하지 않은 번들은 열지 않는다) | 사용자가 앱을 밀어서 끄면 iOS는 푸시로 앱을 깨우지 않는다. 강제 종료한 Android 앱도 같다 |
+| `schedule` | P3 ✓ | `list() → { schedules: [{ name, every, charging, last }] }`. `background.ts`의 `schedule` 핸들러를 되풀이해서 실행한다. 이름과 간격은 웹 번들의 `_akan/background.json`에 있어서 OTA로 바뀌고, 셸이 시작할 때마다 읽는다. `background` 플러그인이 있어야 한다 | — | iOS는 `BGAppRefreshTask` 하나로 모두를, `charging`이면 `BGProcessingTask`로 돌린다(식별자 둘, 모드 `fetch`·`processing`). Android는 이름마다 재부팅 뒤에도 남는 주기 작업 하나(15분 이상, 네트워크가 있을 때). 데스크톱은 앱이 켜져 있는 동안 Bun이 1분마다 시계를 본다 | 시뮬레이터에는 BGTaskScheduler가 없어서 `background.run()`으로만 시험한다 |
+| `track` | P3 ✓ | `start({ title, distance, append })`, `stop()`, `getState() → { recording, since, count }`, `points({ after, limit }) → { points }`, 이벤트 `point`. 지점은 백업에서 빠지는 CSV 파일에 한 줄씩 남고, 1분쯤마다 `background.ts`의 `positions`로 간다(실패하면 다음에 다시). 포그라운드 서비스와 모드가 위치만 묻는 앱에 실리지 않도록 `geolocation`과 따로 둔다 | — | iOS는 화면에서 시작한 `CLLocationManager` 갱신을 `allowsBackgroundLocationUpdates`로 이어 간다(모드 `location`, 위치 표시). Android는 `location` 포그라운드 서비스(`AkanNativeOngoing`)와 알림. 둘 다 "앱을 사용하는 동안" 권한이면 된다 | 앱을 밀어서 끄면 iOS는 기록을 끝내고 Android는 이어 간다 |
+| `places` | P3 ✓ | `checkPermission()`, `requestPermission() → { location, precise, always }`(두 번 부른다: 먼저 `location`, 다음에 `always`), `set({ places })`(20곳, 반지름 100m 이상, 앞의 목록을 대신한다), `list()`, 이벤트 `place`. 화면에 듣는 페이지가 없으면 `background.ts`의 `place`로 가고, 받지 못한 것은 `late: true`로 남는다. `background` 플러그인이 있어야 한다 | — | iOS는 `CLCircularRegion` 감시로, 시스템이 앱을 켠다(배경 모드 없음, `CLMonitor`는 iOS 17부터라 쓰지 않는다). Android는 Google 라이브러리 없이 `LocationManager.addProximityAlert`이며, 재부팅과 앱 업데이트 뒤, 그리고 백업으로 옮겨 온 새 휴대폰에서(iOS도) 다시 건다. 같은 상태를 두 번 알리지 않도록 안팎을 기기에 적어 둔다 | Android는 30분마다, 또는 다른 앱이 위치를 물을 때 확인한다(`GeofenceManager`의 `location_background_throttle_proximity_alert_interval_ms`). 강제 종료한 앱은 다시 열 때까지 깨우지 않는다 |
+| `account` | P3 ✓ | `set({ account, signedOut })`, `left() → { left }`. 앱은 부르지 않는다: 페이지가 뜰 때와 로그인·로그아웃할 때 akanjs가 부르고, 앱은 `background.left()`로 묻는다. 사람을 위해 무언가 남겨 두는 플러그인(`background`, `track`, `places`, `transfers`)이 `dependencies`로 부른다: `AccountOwner.keeps(keeper)`로 등록하면 로그아웃하거나 다른 사람이 로그인할 때 `forget()`이 온다. 사람마다 따로 남기는 `incoming`은 `AccountOwner.hears(plugin, listener)`로 지금 로그인한 사람을 듣는다. 브라우저에서도 `incoming`이 이 플러그인으로 듣는다 | — | 세션이 저절로 끝나면(`account: null`, `signedOut` 없음) 주인을 그대로 둔다 | — |
 | `updates` | ✓ (UP-1·UP-2) | `getState`, `check`, `download`, `apply`, `notifyReady`, `reset`, 이벤트 `progress` (iOS·Android는 웹 번들, macOS는 앱) | | Windows는 예약 작업으로 적용한다 (`electrobun/package/src/sdks/main/core/WindowsUpdateTask.ts`) | Electrobun Updater bsdiff 체인 (`electrobun/package/src/sdks/main/core/Updater.ts:1235-1258`), Tauri updater 서명 |
 
 파일 대화상자, 메시지 박스, 알림, 클립보드, 경로는 공통 플러그인(`file-picker`, `dialog`, `local-notifications`, `clipboard`, `filesystem`)의 desktop 구현으로 처리한다.
@@ -539,7 +577,7 @@ macOS를 먼저 구현하고, Windows·Linux 메모는 이후 단계를 위해 �
 | # | 항목 | 문제 | 선택지 | 제안 |
 |---|---|---|---|---|
 | Q-P1 | Android push | FCM은 Firebase SDK(`firebase-messaging`)가 필요하고 프레임워크 대안이 없다 (`capacitor-plugins/push-notifications`) | (a) push 플러그인에 한해 Firebase 허용 (b) UnifiedPush (c) Android push 미지원 | **결정(2026-09-26, akanjs): (a)** push 플러그인의 옵트인 FCM 모듈에 한해 firebase-messaging과 그 전이 의존성을 버전·SHA-256으로 고정해 허용한다. push를 켠 앱에만 들어간다 |
-| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: (b).** `BarcodeDetector`가 원하는 형식을 모두 읽으면 쓰고, 없거나 한 번이라도 실패하면 앱이 설치한 `zxing-wasm`으로 읽는다(Android의 `BarcodeDetector`는 Play Services에 기댈 수 있다). 앱의 `permissions: ["barcode"]`가 카메라 문구와 `CAMERA`를 넣는다 |
+| Q-P2 | Android 바코드 | 프레임워크에 디코더가 없다. Tauri는 CameraX + MLKit(Play Services)를 쓴다 | (a) Kotlin으로 디코더 직접 구현 (b) WebView 안 JS 디코더 + getUserMedia (c) MLKit 허용 | **결정: (b).** `BarcodeDetector`가 원하는 형식을 모두 읽으면 쓰고, 없거나 한 번이라도 실패하면 iOS와 macOS 앱은 `barcode` 플러그인의 Vision으로, 그 밖에는 앱이 설치한 `zxing-wasm`으로 읽는다(Android의 `BarcodeDetector`는 Play Services에 기댈 수 있다). 앱의 `permissions: ["barcode"]`가 카메라 문구와 `CAMERA`를 넣는다 |
 | Q-P3 | Android 인앱 결제 | Google Play 정책상 Play Billing Library를 써야 한다 | 허용 / 미지원 | **결정(2026-09-26, akanjs): 허용.** iap 플러그인이 Play Billing Library를 고정 폐포로 쓰고, iap를 쓰는 앱에만 들어간다 |
 | Q-P4 | Android 스토어 리뷰 | In-App Review는 Play Core 라이브러리다 | 허용 / 스토어 페이지 열기(`market://details?id=`)로 대체 | **결정: 대체**(스토어 페이지 열기). `akanjs/webkit`의 `useStoreReview`가 페이지를 열고, 앱이 만든 플러그인을 `ask`로 받는다 |
 | Q-P5 | Google 로그인 | Credential Manager는 androidx.credentials다 | auth-session(OAuth + Custom Tabs)으로 대체 | **결정: 대체**(auth-session) |

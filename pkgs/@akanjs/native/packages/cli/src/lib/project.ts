@@ -6,6 +6,7 @@ import type { DesktopOs, Platform } from "../../../core/src/boot.ts";
 import { MEMBER_NAME, RESERVED_MEMBERS } from "../../../core/src/protocol.ts";
 import type { AkanNativeConfig } from "../config.ts";
 import { manifestPermissionProblems, type PermissionSet, resolveAcl } from "./acl.ts";
+import { appGroupProblems } from "./app-group.ts";
 import { unknownConfigKeys } from "./configkeys.ts";
 import { validateCsp, validateExternalSchemes } from "./csp.ts";
 import { checkDebugSuffixes } from "./debugsuffix.ts";
@@ -15,6 +16,7 @@ import { type ResolvedDmg, validateDmg } from "./dmg.ts";
 import { type EnvConfig, validateEnvConfig } from "./env.ts";
 import { defaultFileName, FILE_NAME } from "./filename.ts";
 import { checkIconAndSplash } from "./icon-splash.ts";
+import { incomingConfigProblems } from "./incoming.ts";
 import { localNetworkProblems } from "./local-network.ts";
 import { CliError } from "./log.ts";
 import { unknownManifestKeys } from "./manifestkeys.ts";
@@ -421,6 +423,11 @@ export interface AndroidManifest extends PhoneSubset {
   launched?: boolean;
   /** A res/ folder of the plugin's, merged into the app's resources; its names carry the plugin's own prefix. */
   res?: string;
+  /**
+   * A script the shell runs at the end of init.js, before any script of the page: for a web API this platform's web
+   * view leaves out, which a page may look for as it loads.
+   */
+  pageScript?: string;
 }
 
 /** Desktop Bun module that implements only some methods (the rest are UNSUPPORTED, or web with `web: true`). */
@@ -440,6 +447,7 @@ export interface PluginManifest {
   /**
    * Methods added after apps with the plugin were in the stores, which a page asks `isSupported()` for first.
    * They are left out of the native API a web update is compared by, so those apps go on taking updates.
+   * With every method in this list and no event, so is the plugin itself: the page has to do without it.
    */
   optional?: string[];
   events: string[];
@@ -497,6 +505,11 @@ export interface PluginManifest {
    * cumulative or absolute, never a delta; an end state is a method's result, not an event.
    */
   coalesce?: string[];
+  /**
+   * The native code shows nothing and touches no view controller or activity, so the app's background page may call it
+   * while no window is on the screen. Android: it reads `context.app`, never `context.activity`.
+   */
+  windowless?: boolean;
 }
 
 export interface ResolvedPlugin {
@@ -683,6 +696,8 @@ const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 function checkNative(raw: AkanNativeConfig, appDir: string, problems: string[]): void {
   checkDebugSuffixes(raw, problems);
   problems.push(...widgetConfigProblems(raw.widgets), ...localNetworkProblems(raw.localNetwork));
+  problems.push(...incomingConfigProblems(raw.incoming));
+  problems.push(...appGroupProblems(raw));
   for (const domain of raw.deepLinks?.domains ?? []) {
     const host = typeof domain === "string" ? domain : domain?.host;
     if (typeof host !== "string" || !HOST.test(host))

@@ -426,6 +426,8 @@ pkgs/@akanjs/native/plugins/live-activity/src/index.ts
   casts 1
 pkgs/@akanjs/native/plugins/preferences/src/desktop.ts
   casts 1
+pkgs/@akanjs/native/plugins/push/src/connection.ts
+  casts 1 -- Bun's WebSocket takes headers, which the DOM library's type of the same name hides; the desktop push connection sends its key in one
 pkgs/@akanjs/native/plugins/screen/src/web.ts
 pkgs/@akanjs/native/plugins/share/src/web.ts
   casts 1

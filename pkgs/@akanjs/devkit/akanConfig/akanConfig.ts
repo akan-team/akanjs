@@ -1,25 +1,21 @@
-import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { AkanPlugin, AkanPreviewConfig } from "akanjs";
 import { DatabaseModes, normalizeRoutePrefix } from "akanjs/base";
-import { type AkanI18nConfig, resolveAkanI18nConfig, trimSlashes } from "akanjs/common";
+import { type AkanI18nConfig, resolveAkanI18nConfig } from "akanjs/common";
 import type { AkanImageConfig } from "akanjs/server/buildContract";
-import { FetchCap } from "akanjs/server/lifecycle/fetchCap";
 import type { App, Lib } from "../command";
-import { akanjsFileOf } from "../workspace/akanjsFile";
 import { DevEnv } from "../workspace/devEnv";
 import type { BaseDevEnv, PackageJson } from "../workspace/types";
 import { AkanBin } from "./akanBin";
 import { AkanConfigKeys } from "./akanConfigKeys";
 import { AkanPreview } from "./akanPreview";
 import { AkanWorkers, type LibWorkers } from "./akanWorkers";
+import { AppRoutes } from "./appRoutes";
 import { AppTimeZone } from "./appTimeZone";
-import { DesktopServerConfig } from "./desktopServerConfig";
-import { dockerfileOf } from "./dockerImage";
 import { AppImageParts, type ImageParts, imagePartsOf, type LibImageParts, mergeLibImageParts } from "./imageParts";
-import { NativeFileSettings } from "./nativeFileSettings";
-import { nativeKeys } from "./nativeKeys";
+import { InstalledAkanjs } from "./installedAkanjs";
+import { NativeConfigResolver } from "./nativeConfigResolver";
+import { type DockerfileOptions, ProductionImage } from "./productionImage";
 import type {
   AkanApiConfig,
   AkanAssetsConfig,
@@ -27,10 +23,6 @@ import type {
   AkanDatabaseConfig,
   AkanNativeAppConfig,
   AkanNativeAppResult,
-  AkanNativeDeepLinks,
-  AkanNativeSettings,
-  AkanNativeTarget,
-  AkanNativeUpdatesConfig,
   AkanRouteConfig,
   AkanWebConfig,
   AkanWebOption,
@@ -46,6 +38,8 @@ import type {
   LibDockerConfig,
 } from "./types";
 
+export { deriveDefaultAppId } from "./nativeConfigResolver";
+
 const DEFAULT_BARREL_IMPORTS = ["akanjs/webkit", "akanjs/common", "akanjs/ui", "akanjs/server", "akanjs/client/native"];
 const DEFAULT_OPTIMIZE_IMPORTS = [
   "lucide-react date-fns lodash-es ramda antd react-bootstrap ahooks @ant-design/icons @headlessui/react",
@@ -54,7 +48,6 @@ const DEFAULT_OPTIMIZE_IMPORTS = [
   "@material-ui/icons @tabler/icons-react mui-core react-icons/*",
 ].flatMap((line) => line.split(" "));
 const WORKSPACE_BARREL_FACETS = ["ui", "webkit", "common", "client", "server"] as const;
-const SSR_RUNTIME_PACKAGES = ["react", "react-dom", "react-server-dom-webpack"] as const;
 const DEFAULT_AKAN_IMAGE_CONFIG: AkanImageConfig = {
   deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
   imageSizes: [32, 48, 64, 96, 128, 256, 384],
@@ -68,50 +61,6 @@ const DEFAULT_AKAN_IMAGE_CONFIG: AkanImageConfig = {
   fetchTimeoutMs: 7000,
   maxRemoteBytes: 25 * 1024 * 1024,
   maxConcurrency: 0,
-};
-
-const normalizeIndexPath = (indexPath: string | undefined): string | undefined => {
-  const normalized = indexPath?.trim();
-  if (!normalized) return undefined;
-  const path = `/${normalized.replace(/^\/+|\/+$/g, "")}`;
-  return path === "/" ? "/" : path;
-};
-
-const normalizeStringList = (values: string[] | undefined) => {
-  const normalized = values?.map((value) => value.trim()).filter(Boolean) ?? [];
-  return normalized.length > 0 ? [...new Set(normalized)] : undefined;
-};
-
-// A reverse-DNS / Android package segment: lowercase alphanumerics, never empty, never starting with a digit.
-const sanitizeAppIdSegment = (value: string): string => {
-  const cleaned = value.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  if (!cleaned) return "app";
-  return /^[a-z]/.test(cleaned) ? cleaned : `app${cleaned}`;
-};
-
-// The repo name is the org segment: a bare `com.<appName>.app` is routinely already claimed on Apple's portal.
-export const deriveDefaultAppId = (orgName: string, appName: string): string =>
-  `com.${sanitizeAppIdSegment(orgName)}.${sanitizeAppIdSegment(appName)}`;
-
-const normalizeDeepLinkDomain = (domain: string) => {
-  const normalized = domain.trim();
-  if (!normalized) return "";
-  try {
-    const url = new URL(normalized.includes("://") ? normalized : `https://${normalized}`);
-    return url.host.toLowerCase();
-  } catch {
-    return normalized
-      .replace(/^https?:\/\//, "")
-      .replace(/\/+$/g, "")
-      .toLowerCase();
-  }
-};
-
-const normalizeDeepLinks = (deepLinks: AkanNativeDeepLinks | undefined): AkanNativeDeepLinks | undefined => {
-  const schemes = normalizeStringList(deepLinks?.schemes);
-  const domains = normalizeStringList(deepLinks?.domains?.map(normalizeDeepLinkDomain));
-  if (!schemes && !domains) return undefined;
-  return { ...(schemes ? { schemes } : {}), ...(domains ? { domains } : {}) };
 };
 
 type AppConfigDeclaration = Omit<DeepPartial<AppConfigResult>, "docker" | "web" | "bin" | "native"> & {
@@ -197,12 +146,13 @@ export class AkanAppConfig implements AppConfigResult {
   /** Live-only: `akan preview` reads it from this app's `akan.config.ts` (never serialized). */
   preview: AkanPreviewConfig = {};
   routes: AkanRouteConfig[];
-  domains = new Set<string>();
-  subRoutes = new Map<string, Set<string>>();
-  basePaths = new Set<string>();
+  domains: Set<string>;
+  subRoutes: Map<string, Set<string>>;
+  basePaths: Set<string>;
   /** Live-only: `ImageLibs` takes the image's parts from it. */
   imageParts: AppImageParts;
-  branches = new Set<string>(["debug", "develop", "main"]);
+  branches: Set<string>;
+  readonly #image = new ProductionImage(this);
   constructor(
     app: App,
     libs: string[],
@@ -218,7 +168,11 @@ export class AkanAppConfig implements AppConfigResult {
     this.baseDevEnv = baseDevEnv;
     this.plugins = plugins;
     this.routes = config?.routes ?? [];
-    this.#applyRoutes(this.routes);
+    const routes = new AppRoutes(this.routes, { app: app.name, serveDomain: baseDevEnv.serveDomain });
+    this.domains = routes.domains;
+    this.subRoutes = routes.subRoutes;
+    this.basePaths = routes.basePaths;
+    this.branches = routes.branches;
     this.database = AkanAppConfig.#database(app, config);
     const owner = `apps/${app.name}/akan.config.ts`;
     const own = {
@@ -273,9 +227,13 @@ export class AkanAppConfig implements AppConfigResult {
     const stray = AkanConfigKeys.problemInApp(config, owner);
     if (stray) throw new Error(stray);
     this.hasNativeConfig = Boolean(config.native);
-    this.native = this.#resolveNativeConfig(config.native);
+    this.native = new NativeConfigResolver({
+      app: app.name,
+      repoName: baseDevEnv.repoName,
+      basePaths: this.basePaths,
+    }).resolve(config.native);
     this.web = this.#resolveWebConfig(config.web);
-    this.dockerfile = this.#makeDockerfile();
+    this.dockerfile = this.#image.dockerfile();
   }
   #resolveWebConfig(web: AkanWebOption | undefined): AkanWebConfig {
     const resolved = typeof web === "object" ? { ssr: true, csr: web.csr } : { ssr: web ?? true, csr: web ?? true };
@@ -286,242 +244,13 @@ export class AkanAppConfig implements AppConfigResult {
       );
     return resolved;
   }
-  #resolveNativeConfig(native: AkanNativeAppConfig | undefined): AkanNativeAppResult {
-    const configPath = `apps/${this.app.name}/akan.config.ts`;
-    const { targets: rawTargets, audit, ...root } = native ?? {};
-    AkanAppConfig.#assertNativeKeys(root, "native", configPath);
-    NativeFileSettings.assert(root, "native", configPath);
-    const appName = root.appName ?? this.app.name;
-    const appId = root.appId ?? deriveDefaultAppId(this.baseDevEnv.repoName, this.app.name);
-    const version = root.version ?? "0.0.1";
-    const buildNum = root.buildNum ?? 1;
-    const named = rawTargets !== undefined && Object.keys(rawTargets).length > 0;
-    const entries: [string, AkanNativeSettings][] = named
-      ? Object.entries(rawTargets)
-      : [[this.basePaths.has(this.app.name) ? this.app.name : "default", {}]];
-    const targets = Object.fromEntries(
-      entries.map(([name, own]) => {
-        const where = named ? `native.targets.${name}` : "native";
-        AkanAppConfig.#assertNativeKeys(own ?? {}, where, configPath);
-        const merged = AkanAppConfig.#overlay(root, own ?? {});
-        const fallbackBasePath = !named && this.basePaths.has(name) ? name : undefined;
-        const basePath = (merged.basePath ?? fallbackBasePath)?.replace(/^\/+|\/+$/g, "") || undefined;
-        if (basePath && !this.basePaths.has(basePath))
-          throw new Error(`Native target '${name}' uses unknown basePath '${basePath}' in ${configPath}`);
-        const { updates } = merged;
-        if (updates && (!updates.url || !(updates.publicKey || updates.publicKeys?.length)))
-          throw new Error(
-            `${where}.updates in ${configPath} has no url or publicKeys${named ? "; give them in native.updates or the target's own" : ""}.`,
-          );
-        //? NativeConfig prefers publicKeys to publicKey, so a target's own key beside the section's list would be lost.
-        if (updates?.publicKey !== undefined && updates.publicKeys !== undefined)
-          throw new Error(
-            `${where}.updates in ${configPath} has both publicKey and publicKeys${named ? ", native.updates merged in: give one, in native.updates' own form when overriding its keys" : ": give one"}.`,
-          );
-        NativeFileSettings.assert(own ?? {}, where, configPath);
-        const {
-          basePath: _basePath,
-          indexPath: rawIndexPath,
-          deepLinks: rawDeepLinks,
-          updates: _updates,
-          ...rest
-        } = merged;
-        const indexPath = normalizeIndexPath(rawIndexPath);
-        const deepLinks = normalizeDeepLinks(rawDeepLinks);
-        const { teamId: rawTeamId, ...iosRest } = AkanAppConfig.#platformIndexPath(merged.ios ?? {});
-        const teamId = rawTeamId?.trim();
-        const { sha256CertFingerprints: rawFingerprints, ...androidRest } = AkanAppConfig.#platformIndexPath(
-          merged.android ?? {},
-        );
-        const fingerprints = normalizeStringList(rawFingerprints);
-        const target: AkanNativeTarget = {
-          ...rest,
-          name,
-          ...(basePath ? { basePath } : {}),
-          ...(indexPath ? { indexPath } : {}),
-          ...(deepLinks ? { deepLinks } : {}),
-          ...(merged.ios ? { ios: { ...iosRest, ...(teamId ? { teamId } : {}) } } : {}),
-          ...(merged.android
-            ? { android: { ...androidRest, ...(fingerprints ? { sha256CertFingerprints: fingerprints } : {}) } }
-            : {}),
-          ...(merged.desktop
-            ? {
-                desktop: DesktopServerConfig.resolve(
-                  AkanAppConfig.#platformIndexPath(merged.desktop),
-                  `${where}.desktop.server`,
-                  configPath,
-                ),
-              }
-            : {}),
-          appName: merged.appName ?? this.app.name,
-          appId: merged.appId ?? appId,
-          version: merged.version ?? version,
-          buildNum: merged.buildNum ?? buildNum,
-          ...(updates ? { updates: updates as AkanNativeUpdatesConfig } : {}),
-        };
-        return [name, target];
-      }),
-    );
-    return {
-      appName,
-      appId,
-      ...(root.fileName ? { fileName: root.fileName } : {}),
-      version,
-      buildNum,
-      ...(audit === undefined ? {} : { audit }),
-      targets,
-    };
-  }
-  static #platformIndexPath<T extends { indexPath?: string }>(section: T): T {
-    const { indexPath: rawIndexPath, ...rest } = section;
-    const indexPath = normalizeIndexPath(rawIndexPath);
-    return { ...rest, ...(indexPath ? { indexPath } : {}) } as T;
-  }
-  /** `own` over `base`: plain objects merge key by key, and any other value, a list included, replaces. */
-  static #overlay(base: AkanNativeSettings, own: AkanNativeSettings): AkanNativeSettings {
-    const merge = (kept: unknown, value: unknown, top: boolean, key: string): unknown => {
-      if (!AkanAppConfig.#isPlainObject(kept) || !AkanAppConfig.#isPlainObject(value)) return value;
-      //? An icon or splash given as an object is one value: its image and color go together.
-      if (top && (key === "icon" || key === "splash" || key === "backgroundColor")) return value;
-      const out: Record<string, unknown> = { ...kept };
-      for (const [inner, next] of Object.entries(value))
-        if (next !== undefined) out[inner] = merge(out[inner], next, false, inner);
-      return out;
-    };
-    const out: Record<string, unknown> = { ...base };
-    for (const [key, value] of Object.entries(own))
-      if (value !== undefined) out[key] = merge(out[key], value, true, key);
-    return out as AkanNativeSettings;
-  }
-  static #isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-  }
-  //* Settings that moved when `mobile` became `native` are named with where they went, instead of "unknown".
-  static readonly #movedKeys: Readonly<Record<string, string>> = {
-    native: "the platform sections and plugins sit directly in the native section: ios, android, desktop, plugins",
-    assets: "icon and splash sit directly in the native section",
-    files:
-      "ios.files (keyed by the path in the app bundle) or android.files (keyed res/<type>/<file> or assets/<path>)",
-    push: "android.push",
-    privacy: "ios.privacy",
-    "deepLinks.ios": "ios.teamId",
-    "deepLinks.android": "android.sha256CertFingerprints",
-  };
-  static #assertNativeKeys(section: object, where: string, configPath: string) {
-    const check = (value: unknown, known: readonly string[], at: string, kind: string) => {
-      if (!AkanAppConfig.#isPlainObject(value)) return;
-      for (const key of Object.keys(value)) {
-        if (known.includes(key)) continue;
-        const moved = AkanAppConfig.#movedKeys[kind === "native" ? key : `${kind}.${key}`];
-        throw new Error(
-          moved
-            ? `${at}.${key} in ${configPath} has moved: ${moved}.`
-            : `${at}.${key} in ${configPath} is not a native setting. Known: ${known.join(", ")}.`,
-        );
-      }
-    };
-    check(section, nativeKeys.native, where, "native");
-    const settings = section as AkanNativeSettings;
-    check(settings.ios, nativeKeys.ios, `${where}.ios`, "ios");
-    check(settings.android, nativeKeys.android, `${where}.android`, "android");
-    check(settings.desktop, nativeKeys.desktop, `${where}.desktop`, "desktop");
-    check(settings.desktop?.server, nativeKeys.desktopServer, `${where}.desktop.server`, "desktopServer");
-    check(settings.desktop?.dmg, nativeKeys.dmg, `${where}.desktop.dmg`, "dmg");
-    check(settings.desktop?.msix, nativeKeys.msix, `${where}.desktop.msix`, "msix");
-    check(settings.desktop?.externalView, nativeKeys.externalView, `${where}.desktop.externalView`, "externalView");
-    check(settings.deepLinks, nativeKeys.deepLinks, `${where}.deepLinks`, "deepLinks");
-    check(settings.localNetwork, nativeKeys.localNetwork, `${where}.localNetwork`, "localNetwork");
-    check(settings.widgets, nativeKeys.widgets, `${where}.widgets`, "widgets");
-    check(settings.serverUrl, nativeKeys.serverUrl, `${where}.serverUrl`, "serverUrl");
-    check(
-      settings.allowedServerOrigins,
-      nativeKeys.allowedServerOrigins,
-      `${where}.allowedServerOrigins`,
-      "allowedServerOrigins",
-    );
-  }
-  #applyRoutes(routes: AkanRouteConfig[]) {
-    const routePageLibs = new Map<string, string[] | boolean>();
-    for (const route of routes) {
-      const basePath = route.basePath ? trimSlashes(route.basePath) : null;
-      if (basePath !== null) this.basePaths.add(basePath);
-      if (route.syncPageLibs !== undefined) {
-        if (basePath === null)
-          throw new Error(
-            `A route in apps/${this.app.name}/akan.config.ts sets syncPageLibs without a basePath: only a basePath has lib pages of its own, so set the app's syncPageLibs.`,
-          );
-        const earlier = routePageLibs.get(basePath);
-        if (earlier !== undefined && JSON.stringify(earlier) !== JSON.stringify(route.syncPageLibs))
-          throw new Error(
-            `Two routes in apps/${this.app.name}/akan.config.ts share basePath "${basePath}" and set different syncPageLibs: a basePath mounts one set of lib pages, so set it on one of them.`,
-          );
-        routePageLibs.set(basePath, route.syncPageLibs);
-      }
-      const domains = basePath !== null ? this.subRoutes.getOrInsert(basePath, new Set()) : this.domains;
-      for (const branch of Object.keys(route.domains)) this.branches.add(branch);
-      for (const domain of Object.values(route.domains).flat())
-        if (domain) domains.add(domain.toLowerCase().replace(/:\d+$/, ""));
-    }
-    const appName = this.app.name.toLowerCase();
-    const serveDomain = this.baseDevEnv.serveDomain.toLowerCase();
-    if (this.subRoutes.size === 0)
-      this.branches.forEach((branch) => void this.domains.add(`${appName}-${branch}.${serveDomain}`));
-    else
-      Array.from(this.subRoutes.entries()).forEach(([basePath, domains]) => {
-        this.branches.forEach((domain) => void domains.add(`${basePath}-${domain}.${serveDomain}`));
-      });
-  }
   /** What the built server runs with in its image; a desktop app's carried server starts from the same values. */
-  getProductionEnv(environment: string = this.baseDevEnv.env): Record<string, string> {
-    return {
-      PORT: "8282",
-      NODE_ENV: "production",
-      AKAN_PUBLIC_REPO_NAME: this.baseDevEnv.repoName,
-      AKAN_PUBLIC_SERVE_DOMAIN: this.baseDevEnv.serveDomain,
-      AKAN_PUBLIC_APP_NAME: this.app.name,
-      AKAN_PUBLIC_ENV: environment,
-      ...(this.basePaths.size ? { AKAN_PUBLIC_BASE_PATHS: [...this.basePaths].join(",") } : {}),
-      AKAN_PUBLIC_DEFAULT_LOCALE: this.i18n.defaultLocale,
-      AKAN_PUBLIC_LOCALES: this.i18n.locales.join(","),
-      ...(this.i18n.localePrefix === "as-needed" ? { AKAN_PUBLIC_LOCALE_PREFIX: this.i18n.localePrefix } : {}),
-      ...(this.i18n.timeZone ? { AKAN_PUBLIC_TIME_ZONE: this.i18n.timeZone } : {}),
-      AKAN_PUBLIC_API_PREFIX: this.api.prefix,
-      AKAN_PUBLIC_WS_PREFIX: this.api.websocketPrefix,
-      AKAN_PUBLIC_OPERATION_MODE: "cloud",
-      AKAN_DATABASE_MODES: this.database.modes.join(","),
-      // File logging is off: a container's writable layer is ephemeral and stdout is the collection path.
-      AKAN_LOG_TO_FILE: "0",
-      // The web env matches what was built (a deployment can only narrow it).
-      ...(this.web.ssr ? {} : { AKAN_SSR: "false" }),
-      ...(this.web.csr ? {} : { AKAN_CSR: "false" }),
-      [FetchCap.key]: String(FetchCap.most),
-    };
+  getProductionEnv(environment?: string): Record<string, string> {
+    return this.#image.env(environment);
   }
-  //? An image runs where the build cannot see, and AKAN_PUBLIC_ENV=local turns off its rate limits and boot checks there.
-  static readonly localImageGuard = [
-    "ARG AKAN_ALLOW_LOCAL_IMAGE",
-    `RUN if [ "$AKAN_ALLOW_LOCAL_IMAGE" != "1" ]; then echo "This build ran with AKAN_PUBLIC_ENV=local, so the server runs without endpoint rate limits and on local defaults for Redis and the database mode. Build for the environment it deploys to with akan build --env, or pass --build-arg AKAN_ALLOW_LOCAL_IMAGE=1." >&2; exit 1; fi`,
-  ].join("\n");
-  dockerfileFor(
-    environment: string,
-    options: { lockfile?: boolean; env?: Record<string, string>; variant?: string; parts?: ImageParts } = {},
-  ): string {
-    return this.#makeDockerfile(environment, options.lockfile ?? true, options.env, options.variant, options.parts);
-  }
-  #makeDockerfile(
-    environment?: string,
-    lockfile = true,
-    env = this.getProductionEnv(environment),
-    variant?: string,
-    parts: ImageParts = this,
-  ): string {
-    if (typeof parts.docker === "string") return parts.docker;
-    const docker = variant === undefined ? parts.docker : parts.dockerVariants[variant];
-    if (!docker)
-      throw new Error(`[docker] apps/${this.app.name}/akan.config.ts declares no docker variant "${variant}"`);
-    const isLocal = (environment ?? this.baseDevEnv.env) === "local";
-    const guard = isLocal ? AkanAppConfig.localImageGuard : undefined;
-    return dockerfileOf(docker, { env, lockfile, guard, timeZone: this.i18n.timeZone });
+  static readonly localImageGuard = ProductionImage.localGuard;
+  dockerfileFor(environment: string, options: DockerfileOptions = {}): string {
+    return this.#image.dockerfile(environment, options);
   }
   static #importGeneration = 0;
   // Bun caches dynamic imports by path; a fresh query string re-evaluates the config module (its imports stay cached).
@@ -612,34 +341,11 @@ export class AkanAppConfig implements AppConfigResult {
       ),
     };
   }
-  #resolveProductionDependencyVersion(lib: string) {
-    const rootVersion = this.rootPackageJson.dependencies?.[lib] ?? this.rootPackageJson.devDependencies?.[lib];
-    if (rootVersion) return rootVersion;
-    // The framework's own (peer)dependencies resolve plugin runtime packages without a hardcoded list.
-    const akanPackageJson = getInstalledAkanjs(this.baseDevEnv);
-    const version = akanPackageJson.dependencies?.[lib] ?? akanPackageJson.peerDependencies?.[lib];
-    if (!version) throw new Error(`Dependency ${lib} not found in package.json`);
-    //? Of several majors the first is what Akan.js itself is tested with, and `||` would split the printed command.
-    return version.split("||")[0].trim();
-  }
-  #getProductionRuntimePackages({ externalLibs }: ImageParts) {
-    return [
-      ...externalLibs,
-      ...SSR_RUNTIME_PACKAGES,
-      ...this.database.modes.flatMap((mode) => this.getDatabaseModeRuntimePackages(mode)),
-    ];
-  }
   getDatabaseModeRuntimePackages(databaseMode: DatabaseMode) {
-    return [...DatabaseModes.drivers[databaseMode]];
+    return this.#image.drivers(databaseMode);
   }
   getMissingDatabaseModeDependencySpecs(databaseMode: DatabaseMode) {
-    const rootDependencies = {
-      ...this.rootPackageJson.dependencies,
-      ...this.rootPackageJson.devDependencies,
-    };
-    return this.getDatabaseModeRuntimePackages(databaseMode)
-      .filter((lib) => !rootDependencies[lib])
-      .map((lib) => `${lib}@${this.#resolveProductionDependencyVersion(lib)}`);
+    return this.#image.missingDriverSpecs(databaseMode);
   }
   /** The mode a CLI command runs this app in: the shell's `AKAN_DATABASE_MODE` if the app declares it, else the first. */
   resolveDatabaseMode() {
@@ -656,74 +362,14 @@ export class AkanAppConfig implements AppConfigResult {
   }
   //? What a build bundles, where the static one below is the akanjs beside this CLI.
   get akanVersion() {
-    return getInstalledAkanjs(this.baseDevEnv).version;
+    return InstalledAkanjs.of(this.baseDevEnv).version;
   }
   static get akanVersion() {
-    return getAkanPackageJson().version;
-  }
-  //? The image installs from the registry alone: a pin to a path or a workspace package resolves nowhere there.
-  static #registryPins(pins: Record<string, string> | undefined) {
-    if (!pins) return undefined;
-    const kept = Object.entries(pins).filter(([, spec]) => !/^(?:file:|link:|workspace:|portal:|[./~])/.test(spec));
-    return kept.length ? Object.fromEntries(kept) : undefined;
+    return InstalledAkanjs.besideCli().version;
   }
   getProductionPackageJson(data: Partial<PackageJson> = {}, parts: ImageParts = this): PackageJson {
-    const overrides = AkanAppConfig.#registryPins(this.rootPackageJson.overrides);
-    const resolutions = AkanAppConfig.#registryPins(this.rootPackageJson.resolutions);
-    return {
-      name: this.app.name,
-      description: this.app.name,
-      version: "1.0.0",
-      main: "./main.js",
-      dependencies: Object.fromEntries(
-        [...new Set(this.#getProductionRuntimePackages(parts))].map((lib) => [
-          lib,
-          this.#resolveProductionDependencyVersion(lib),
-        ]),
-      ),
-      ...(parts.trustedDependencies.length ? { trustedDependencies: parts.trustedDependencies } : {}),
-      ...(overrides ? { overrides } : {}),
-      ...(resolutions ? { resolutions } : {}),
-      ...data,
-    };
+    return this.#image.packageJson(data, parts);
   }
-}
-
-let akanPackageJson: PackageJson | null = null;
-
-function getInstalledAkanjs({ workspaceRoot = process.cwd() }: BaseDevEnv): PackageJson {
-  const file = akanjsFileOf(workspaceRoot, "akanjs/package.json");
-  return file ? (JSON.parse(fs.readFileSync(file, "utf8")) as PackageJson) : getAkanPackageJson();
-}
-
-function getAkanPackageJson() {
-  if (akanPackageJson) return akanPackageJson;
-  const sourceDir = path.dirname(fileURLToPath(import.meta.url));
-  const packageJsonPaths = [
-    path.join(sourceDir, "../../../akanjs/package.json"),
-    path.join(process.cwd(), "pkgs/akanjs/package.json"),
-    path.join(path.dirname(Bun.main), "node_modules/akanjs/package.json"),
-  ];
-  try {
-    packageJsonPaths.unshift(Bun.resolveSync("akanjs/package.json", sourceDir));
-  } catch {
-    // Monorepo source execution usually resolves Akan packages through tsconfig paths, not node_modules.
-  }
-  for (const packageJsonPath of packageJsonPaths) {
-    try {
-      akanPackageJson = JSON.parse(fs.readFileSync(packageJsonPath, "utf8")) as PackageJson;
-      return akanPackageJson;
-    } catch {
-      // Try the next known layout: source package first, bundled CLI package second.
-    }
-  }
-  akanPackageJson = {
-    name: "akanjs",
-    version: "0.0.0",
-    description: "akanjs",
-    dependencies: {},
-  };
-  return akanPackageJson;
 }
 
 function mergeImageConfig(config: Partial<AkanImageConfig> = {}): AkanImageConfig {

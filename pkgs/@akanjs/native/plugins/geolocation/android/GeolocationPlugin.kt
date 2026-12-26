@@ -148,9 +148,9 @@ class GeolocationPlugin(private val context: AkanNativePluginContext) : Geolocat
         val lm = manager ?: return reply.reject(AkanNativeErrorCode.UNSUPPORTED, "no location service")
         if (!lm.isLocationEnabled) return reply.reject(AkanNativeErrorCode.NOT_FOUND, "location is turned off")
         val fine = fine()
-        if (maximumAge > 0) cached(lm, maximumAge)?.let { return reply.resolve(position(it)) }
+        if (maximumAge > 0) cached(lm, maximumAge)?.let { return reply.resolve(Locations.position(it)) }
         if (timeout == 0L) return reply.reject(AkanNativeErrorCode.NOT_FOUND, "no position within 0 ms")
-        val provider = provider(lm, high, fine, enabledOnly = true)
+        val provider = Locations.provider(lm, high, fine, enabledOnly = true)
             ?: return reply.reject(AkanNativeErrorCode.NOT_FOUND, "no location provider is enabled")
         val signal = CancellationSignal()
         var done = false
@@ -170,7 +170,7 @@ class GeolocationPlugin(private val context: AkanNativePluginContext) : Geolocat
             }
         }
         val deliver: (Location?) -> Unit = { location ->
-            settle { if (location == null) reject(AkanNativeErrorCode.NOT_FOUND, "no position from $provider") else resolve(position(location)) }
+            settle { if (location == null) reject(AkanNativeErrorCode.NOT_FOUND, "no position from $provider") else resolve(Locations.position(location)) }
         }
         try {
             when {
@@ -215,32 +215,14 @@ class GeolocationPlugin(private val context: AkanNativePluginContext) : Geolocat
         lm.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
     }
 
-    /** Whether the provider exists. hasProvider is API 31; before it the fused provider is hidden. */
-    private fun has(lm: LocationManager, provider: String): Boolean = when {
-        Build.VERSION.SDK_INT >= 31 -> Api31.hasProvider(lm, provider)
-        provider == LocationManager.FUSED_PROVIDER -> false
-        else -> provider in lm.allProviders
-    }
-
     /** The newest last known fix of any provider, if it is at most [maximumAge] ms old. */
     private fun cached(lm: LocationManager, maximumAge: Long): Location? {
         val now = SystemClock.elapsedRealtimeNanos()
         return PROVIDERS.asSequence()
-            .filter { has(lm, it) }
+            .filter { Locations.has(lm, it) }
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
             .filter { (now - it.elapsedRealtimeNanos) / 1_000_000 <= maximumAge }
             .maxByOrNull { it.elapsedRealtimeNanos }
-    }
-
-    private fun provider(lm: LocationManager, high: Boolean, fine: Boolean, enabledOnly: Boolean): String? {
-        fun usable(p: String) = has(lm, p) && (!enabledOnly || lm.isProviderEnabled(p))
-        return when {
-            usable(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            high && fine && usable(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            usable(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            fine && usable(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> null
-        }
     }
 
     // ------------------------------------------------------------ watch
@@ -259,14 +241,14 @@ class GeolocationPlugin(private val context: AkanNativePluginContext) : Geolocat
         val fine = fine()
         val high = "highAccuracyPosition" in listening && fine
         // Registered even while location is off: updates start when it is turned on.
-        val provider = provider(lm, high, fine, enabledOnly = false) ?: return report(GeolocationErrorCode.NOT_FOUND, "no location provider")
+        val provider = Locations.provider(lm, high, fine, enabledOnly = false) ?: return report(GeolocationErrorCode.NOT_FOUND, "no location provider")
         val current = watch
         if (current != null && current.provider == provider && current.high == high) return
         stopWatch()
         val listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 lastReport = null
-                val fix = position(location)
+                val fix = Locations.position(location)
                 for (event in listening.toList()) if (event == "highAccuracyPosition") events.highAccuracyPosition(fix) else events.position(fix)
             }
 
@@ -280,12 +262,7 @@ class GeolocationPlugin(private val context: AkanNativePluginContext) : Geolocat
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
         }
         try {
-            val interval = if (high) 1_000L else 5_000L
-            when {
-                Build.VERSION.SDK_INT >= 31 -> Api31.requestUpdates(lm, provider, high, activity.mainExecutor, listener)
-                Build.VERSION.SDK_INT >= 30 -> Api30.requestUpdates(lm, provider, interval, activity.mainExecutor, listener)
-                else -> lm.requestLocationUpdates(provider, interval, 0f, listener, Looper.getMainLooper())
-            }
+            Locations.request(activity, lm, provider, high, 0f, listener)
             watch = Watch(provider, high, listener)
         } catch (e: RuntimeException) { // SecurityException, IllegalArgumentException
             Log.w("AkanNative", "geolocation: cannot watch $provider", e)
@@ -308,47 +285,18 @@ class GeolocationPlugin(private val context: AkanNativePluginContext) : Geolocat
         events.error(GeolocationError(code = code, message = message))
     }
 
-    // ------------------------------------------------------------ Location → Position
-
-    /** Float → Double through its shortest decimal form: 3.9f stays 3.9, not 3.9000000953674316. */
-    private fun num(value: Float): Double = value.toString().toDouble()
-
-    private fun position(l: Location) = GeolocationPosition(
-        latitude = l.latitude,
-        longitude = l.longitude,
-        accuracy = num(l.accuracy),
-        altitude = if (l.hasAltitude()) l.altitude else null, // WGS84 ellipsoid, as W3C
-        altitudeAccuracy = if (l.hasVerticalAccuracy()) num(l.verticalAccuracyMeters) else null,
-        heading = if (l.hasBearing() && l.hasSpeed() && l.speed > 0f) num(l.bearing) else null,
-        speed = if (l.hasSpeed()) num(l.speed) else null,
-        timestamp = l.time.toDouble(), // epoch ms: exact in a Double, and written without a fraction
-    )
-
     private object Api30 {
         fun currentLocation(lm: LocationManager, provider: String, signal: CancellationSignal, executor: Executor, done: (Location?) -> Unit) =
             lm.getCurrentLocation(provider, signal, executor, Consumer { done(it) })
-
-        fun requestUpdates(lm: LocationManager, provider: String, interval: Long, executor: Executor, listener: LocationListener) =
-            lm.requestLocationUpdates(provider, interval, 0f, executor, listener)
     }
 
     private object Api31 {
-        fun hasProvider(lm: LocationManager, provider: String): Boolean = lm.hasProvider(provider)
-
         fun currentLocation(lm: LocationManager, provider: String, high: Boolean, timeout: Long, signal: CancellationSignal, executor: Executor, done: (Location?) -> Unit) {
             val request = LocationRequest.Builder(0)
                 .setQuality(if (high) LocationRequest.QUALITY_HIGH_ACCURACY else LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
                 .setDurationMillis(timeout)
                 .build()
             lm.getCurrentLocation(provider, request, signal, executor, Consumer { done(it) })
-        }
-
-        fun requestUpdates(lm: LocationManager, provider: String, high: Boolean, executor: Executor, listener: LocationListener) {
-            val request = LocationRequest.Builder(if (high) 1_000 else 5_000)
-                .setQuality(if (high) LocationRequest.QUALITY_HIGH_ACCURACY else LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
-                .setMinUpdateIntervalMillis(if (high) 500 else 2_000)
-                .build()
-            lm.requestLocationUpdates(provider, request, executor, listener)
         }
     }
 

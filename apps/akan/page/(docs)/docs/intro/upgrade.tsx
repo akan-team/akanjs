@@ -1175,7 +1175,7 @@ export default page()
       },
     ];
 
-    const typecheckRows = [
+    const changedRows = [
       {
         name: "bun check",
         desc: l.trans({
@@ -1190,9 +1190,30 @@ export default page()
           ko: '루트 `package.json`에 두면 `tsc`로만 검사합니다. `"bun"`이면 새 워크스페이스처럼 `bun check`로만 검사합니다.',
         }),
       },
+      {
+        name: l.trans({ en: "An endpoint with cache", ko: "cache를 쓰는 엔드포인트" }),
+        desc: l.trans({
+          en: "Runs again after the update. A 4.0.2 server beside the new one does too, and logs `Cache read failed` each time.",
+          ko: "업데이트 뒤 한 번 다시 실행됩니다. 함께 도는 4.0.2 서버도 매번 `Cache read failed`를 남기고 다시 실행합니다.",
+        }),
+      },
     ];
 
     const nextRows = [
+      {
+        name: l.trans({ en: "Any app with libs/util", ko: "libs/util이 있는 앱" }),
+        desc: l.trans({
+          en: "`akan update-library util`, then `akan update-library shared`. Until then `akan verify` fails on the push token's type.",
+          ko: "`akan update-library util`, `akan update-library shared`를 차례로 실행합니다. 둘 다 올리기 전에는 `akan verify`가 푸시 토큰의 타입에서 실패합니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A PushToken in a type of your own", ko: "직접 만든 타입에 담은 PushToken" }),
+        desc: l.trans({
+          en: "It can be a desktop's now: add the provider `akan` and the platforms `macos`, `windows` and `linux` to your type.",
+          ko: "이제 데스크톱의 토큰일 수도 있습니다. 내 타입에 provider `akan`과 플랫폼 `macos`, `windows`, `linux`를 더합니다.",
+        }),
+      },
       {
         name: "fetch.add<Model>Files",
         desc: l.trans({
@@ -1854,6 +1875,24 @@ export default migration("Count each vote under its whole key").apply(async ({ t
         <Scroll.Slide id="from-4-0-2" title={l.trans({ en: "From 4.0.2 To 4.0.3", ko: "4.0.2에서 4.0.3으로" })}>
           <Docs.Title>{l.trans({ en: "From 4.0.2 To 4.0.3", ko: "4.0.2에서 4.0.3으로" })}</Docs.Title>
           <Docs.Description>
+            <Code.Snippet
+              className="w-full"
+              title="Terminal"
+              language="bash"
+              code={`akan update
+akan agent install
+git add -A && git commit -m "chore: akan 4.0.3"
+
+akan update-library util
+akan update-library shared
+akan verify <app>`}
+            />
+            <div>
+              {l.trans({
+                en: "Leave the library lines out if you have no `libs/util` and `libs/shared`.",
+                ko: "`libs/util`과 `libs/shared`가 없으면 라이브러리 줄은 건너뜁니다.",
+              })}
+            </div>
             <Docs.IntroTable
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What to do", ko: "할 일" })}
@@ -1863,7 +1902,7 @@ export default migration("Count each vote under its whole key").apply(async ({ t
             <Docs.IntroTable
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
-              items={typecheckRows}
+              items={changedRows}
             />
           </Docs.Description>
         </Scroll.Slide>

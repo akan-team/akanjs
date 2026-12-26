@@ -17,10 +17,11 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, relative, sep } from "node:path";
 import type { Platform, PluginDecl, ResolvedAcl } from "../../../core/src/index.ts";
 import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
+import type { WebPages } from "./html.ts";
 import { iosLibraryNames } from "./ios-libraries.ts";
 import { CliError } from "./log.ts";
 import { keyOf, lockedLibraries, versionOf } from "./native-lock.ts";
-import type { Project } from "./project.ts";
+import type { PluginManifest, Project } from "./project.ts";
 import { PACKAGE_ROOT } from "./root.ts";
 
 export const BUNDLE_FILE = "bundle.json";
@@ -32,7 +33,10 @@ export interface NativeApi {
   /** @akanjs/native/core major.minor, or major alone from 1.0 on (semver caret compatibility). */
   runtime: string;
   platform: Platform;
-  /** Every plugin the binary declares, without its `optional` methods, and the package version of native implementations. */
+  /**
+   * Every plugin the binary declares, without its `optional` methods, and the package version of native implementations.
+   * A plugin that is `optional` as a whole is left out: a page goes on without it.
+   */
   plugins: Record<string, { decl: PluginDecl; version?: string }>;
   /** The capabilities the binary enforces (PL-11). */
   acl: ResolvedAcl | null;
@@ -49,7 +53,7 @@ export interface BundleInfo {
   nativeApi: { hash: string; inputs: NativeApi };
   /** Android: the pinned Maven libraries in the binary, "group:artifact:version". No part of the hash. */
   libraries?: string[];
-  /** sha256 of the web files (index.html as served and public/), for update integrity later. */
+  /** sha256 of the web files (the documents as served and public/), for update integrity later. */
   web: {
     hash: string;
     files: number;
@@ -83,6 +87,9 @@ function packageVersion(dir: string): string | undefined {
   return typeof version === "string" ? version : undefined;
 }
 
+const isOptional = ({ methods, optional, events }: PluginManifest) =>
+  methods.length > 0 && events.length === 0 && methods.every((name) => optional?.includes(name));
+
 /** The capabilities without the methods a page asks for first (a manifest's `optional`). */
 function comparedAcl(acl: ResolvedAcl, compared: (id: string, items: string[]) => string[]): ResolvedAcl {
   const denied = Object.entries(acl.denied ?? {}).map(([id, items]) => [id, compared(id, items)] as const);
@@ -105,8 +112,10 @@ export function nativeApi(
   const dirs = new Map(project.plugins.map((p) => [p.manifest.id, p.dir]));
   const optional = new Map(project.plugins.map((p) => [p.manifest.id, p.manifest.optional ?? []]));
   const compared = (id: string, names: string[]) => names.filter((name) => !optional.get(id)?.includes(name));
+  const left = new Set(project.plugins.filter((p) => isOptional(p.manifest)).map((p) => p.manifest.id));
   const plugins: NativeApi["plugins"] = {};
   for (const [id, decl] of Object.entries(decls)) {
+    if (left.has(id)) continue;
     // A builtin plugin ships with the runtime and has its version; another one its package's.
     const dir = dirs.get(id) ?? "";
     const version =
@@ -189,7 +198,7 @@ export function compatProblems(installed: NativeApi, bundle: NativeApi): string[
 export const webPath = (webDir: string, file: string, path = { relative, sep }) =>
   path.relative(webDir, file).split(path.sep).join("/");
 
-function webHash(webDir: string, html: string): { hash: string; files: number } {
+function webHash(webDir: string, pages: WebPages): { hash: string; files: number } {
   const hash = createHash("sha256");
   const files: string[] = [];
   const walk = (dir: string) => {
@@ -203,7 +212,7 @@ function webHash(webDir: string, html: string): { hash: string; files: number } 
   for (const file of files) {
     const rel = webPath(webDir, file);
     hash.update(`${rel}\0`);
-    hash.update(rel === "index.html" ? html : readFileSync(file));
+    hash.update(pages[rel] ?? readFileSync(file));
     hash.update("\0");
   }
   return { hash: hash.digest("hex"), files: files.length };
@@ -240,7 +249,7 @@ export function writeBundleInfo(
   runtimeVersion: string,
   api: NativeApi,
   webDir: string,
-  html: string,
+  pages: WebPages,
 ): BundleInfo {
   const { app } = project.config;
   const libraries = bundledLibraries(project, platform);
@@ -251,7 +260,7 @@ export function writeBundleInfo(
     runtimeVersion,
     nativeApi: { hash: nativeApiHash(api), inputs: api },
     ...(libraries.length ? { libraries } : {}),
-    web: webHash(webDir, html),
+    web: webHash(webDir, pages),
   };
   writeFileSync(join(outDir, BUNDLE_FILE), `${JSON.stringify(info, null, 2)}\n`);
   return info;

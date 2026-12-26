@@ -88,7 +88,15 @@ export interface ScreenScopeItem {
 
 export interface StoreReviewOptions {
     appStoreId?: string;
+    microsoftStoreId?: string;
     ask?: () => Promise<unknown>;
+}
+
+export interface UseIncoming {
+    items: IncomingItem[];
+    receiving: number;
+    ready: boolean;
+    done: (id: string) => Promise<void>;
 }
 
 export interface VisualViewportFrame {
@@ -183,6 +191,8 @@ export declare const useGeoLocation: () => {
     }) => Promise<import("@akanjs/native/plugins/geolocation").Position | undefined>;
 };
 
+export declare const useIncoming: () => UseIncoming;
+
 export declare const useInterval: (callback: (() => Promise<void>) | (() => void), delay: number) => import("react").RefObject<(() => Promise<void>) | (() => void) | null>;
 
 export declare const useMergedRef: <T>(...refs: (Ref<T> | undefined)[]) => RefCallback<T>;
@@ -205,7 +215,7 @@ export declare const usePageTool: ({ name, model, page, lastPage, total, onSelec
 
 export declare const useScreenScope: ({ id, kind, label, items }: ScreenScopeOptions) => string;
 
-export declare const useStoreReview: ({ appStoreId, ask }?: StoreReviewOptions) => {
+export declare const useStoreReview: ({ appStoreId, microsoftStoreId, ask }?: StoreReviewOptions) => {
     askForReview: ({ minDays }?: AskForReviewOptions) => Promise<{
         asked: boolean;
     }>;

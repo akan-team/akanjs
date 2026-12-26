@@ -25,6 +25,9 @@ export type DesktopOs = (typeof DESKTOP_OSES)[number];
  */
 export type PluginDecl = "web" | { methods: string[]; events: string[]; web?: true; coalesce?: string[] };
 
+/** The page without a window (background plugin), by its path in the web bundle. */
+export const BACKGROUND_PAGE = "_akan/background.html";
+
 export interface AppInfo {
   id: string;
   name: string;
@@ -49,6 +52,8 @@ export interface AkanNativeBoot {
   unattended?: true;
   env: Record<string, string>;
   plugins: Record<string, PluginDecl>;
+  /** With the background plugin: the plugins that need no window, all that BACKGROUND_PAGE is told of. */
+  windowless?: string[];
   /** Desktop: this page's window (1 = the window the app opened, SH-6). Absent elsewhere. */
   windowId?: number;
   /** The resolved capabilities (PL-11). The host enforces them; the page applies them to web implementations. */
@@ -85,6 +90,12 @@ export function akanNativeGlobal(): AkanNativeGlobal {
   return g.__AKAN_NATIVE__;
 }
 
+/** A dialog or a camera has nowhere to show in the page without a window, so there `isSupported()` is false for them. */
+function pagePlugins({ plugins = {}, windowless }: AkanNativeGlobal): Record<string, PluginDecl> {
+  if (!windowless || typeof location === "undefined" || location.pathname !== `/${BACKGROUND_PAGE}`) return plugins;
+  return Object.fromEntries(Object.entries(plugins).filter(([id]) => windowless.includes(id)));
+}
+
 /**
  * Reads the boot data. Without init.js (plain dev server, unit tests) the page
  * behaves as the web platform with an empty env.
@@ -99,7 +110,7 @@ export function readBoot(): AkanNativeBoot {
     dev: g.dev === true,
     app: g.app ?? null,
     env: Object.freeze({ ...(g.env ?? {}) }),
-    plugins: g.plugins ?? {},
+    plugins: pagePlugins(g),
     ...(typeof g.windowId === "number" ? { windowId: g.windowId } : {}),
     // A malformed ACL denies everything, as on the hosts (acl.ts loadAcl).
     ...(acl ? { acl } : {}),

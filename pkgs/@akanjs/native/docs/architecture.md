@@ -238,6 +238,7 @@ Akan Native Sample.app/Contents/
     - 콜드 스타트는 host가 `process.argv`를 보고 `opened` 이벤트로 넘긴다.
     - 실행 중일 때는 single-instance가 넘겨받은 인자를 `ctx.openLinks`로 넘긴다.
     - 인자가 하나이고 앱 스킴의 URL일 때만 링크로 본다(Tauri deep-link와 같은 규칙).
+    - host는 링크나 파일이 오면 창을 보이고 최소화를 풀고 앞으로 가져온다(`bringToFront`). 첫 페이지가 뜨기 전이면 뜬 뒤에 한다.
   - single-instance 없이 딥 링크를 쓰면 빌드가 경고한다. 링크마다 앱이 하나 더 뜨기 때문이다.
 - 패키지:
   ```
@@ -1159,7 +1160,7 @@ void     akan_native_shell(uint64_t id, const char* json);   // {"op":"window.se
   - 브리지 프로토콜 버전
   - `@akanjs/native/core` 버전의 caret 범위. 0.x는 minor(`0.1`), 1.0부터는 major
   - 플랫폼
-  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전. manifest `optional`에 적은, 나중에 더한 메서드는 뺀다
+  - 그 플랫폼 boot.json의 플러그인 선언(메서드·이벤트·`web`)과 네이티브 구현 플러그인의 package 버전. manifest `optional`에 적은, 나중에 더한 메서드는 뺀다. 모든 메서드가 `optional`이고 이벤트가 없는 플러그인은 통째로 뺀다
   - 해석된 capabilities(`optional` 메서드는 뺀다)
   - 앱 권한(C8), 딥링크 스킴
 

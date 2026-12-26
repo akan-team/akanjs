@@ -89,7 +89,7 @@ export interface LiveValue<T> {
 export interface NativePushToken {
     token: string;
     provider: PushProvider;
-    platform: "android" | "ios";
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
 }
 
 export interface Photo extends FileRef {
@@ -145,6 +145,7 @@ export interface PushMessage {
     title?: string;
     body?: string;
     data: Record<string, unknown>;
+    late?: boolean;
 }
 
 export type PushPermissionState = "denied" | "granted" | "prompt" | "prompt-with-rationale";

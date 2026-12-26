@@ -21,6 +21,7 @@ final class WidgetPlugin: WidgetPluginSpec {
         defaults = group.flatMap { UserDefaults(suiteName: $0) }
         kinds = Bundle.main.object(forInfoDictionaryKey: "AkanNativeWidgetKinds") as? [String] ?? []
         controls = Bundle.main.object(forInfoDictionaryKey: "AkanNativeControls") as? [String] ?? []
+        guard context.hasWindow else { return }
         observer = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in

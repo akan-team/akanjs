@@ -47,6 +47,8 @@ const PLUGINS = [
   "http",
   "print",
   "external-view",
+  "barcode",
+  "store-review",
 ];
 
 /** Their default permissions name what they may reach, below. */

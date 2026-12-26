@@ -10,8 +10,8 @@ export default page()
     const title = lang === "ko" ? "Native: Push Notifications | Akan.js" : "Native: Push Notifications | Akan.js";
     const description =
       lang === "ko"
-        ? "네이티브 플러그인 하나와 웹·Android·iOS push, 토큰, APNs 환경 선택."
-        : "One native plugin plus web, Android and iOS push, tokens and the APNs environment.";
+        ? "네이티브 플러그인 하나와 웹·Android·iOS·데스크톱 push, 토큰, APNs 환경 선택."
+        : "One native plugin plus web, Android, iOS and desktop push, tokens and the APNs environment.";
     return (
       <>
         <title>{title}</title>
@@ -51,8 +51,8 @@ export default page()
       {
         name: "provider",
         desc: l.trans({
-          en: "`apns` on iOS, `fcm` on Android and the web. The server picks the sender by it.",
-          ko: "iOS는 `apns`, Android와 웹은 `fcm`입니다. 서버는 이 값으로 발송기를 고릅니다.",
+          en: "`apns` on iOS, `fcm` on Android and the web, `akan` on desktops. The server picks the sender by it.",
+          ko: "iOS는 `apns`, Android와 웹은 `fcm`, 데스크톱은 `akan`입니다. 서버는 이 값으로 발송기를 고릅니다.",
         }),
       },
       {
@@ -205,6 +205,79 @@ export default page()
           ko: "런타임과 함께 고정된 FCM 모듈입니다. 빌드가 `google-services.json`을 직접 읽으므로 Gradle 플러그인이 필요 없습니다.",
         }),
       },
+      {
+        title: "macOS · Windows · Linux",
+        chip: 'push.register() → { provider: "akan" }',
+        desc: l.trans({
+          en: "A connection to your own server, kept by the app's background part. No console and no credential.",
+          ko: "앱의 백그라운드 부분이 직접 운영하는 서버와 연결을 유지합니다. 콘솔 등록도 인증 정보도 없습니다.",
+        }),
+      },
+    ];
+
+    const desktopNotes = [
+      l.trans({
+        en: (
+          <>
+            <strong>
+              <code>quitOnLastWindowClosed</code>
+            </strong>{" "}
+            is <code>true</code> unless you set it: the app quits with its last window. With <code>false</code> the
+            window only hides.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              <code>quitOnLastWindowClosed</code>
+            </strong>
+            는 적지 않으면 <code>true</code>이고, 마지막 창을 닫으면 앱이 종료됩니다. <code>false</code>이면 창만
+            숨깁니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Launch at login is the person&apos;s choice.</strong> Call <code>autostart.enable()</code> from{" "}
+            <code>akanjs/client/native/autostart</code> behind a switch.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>로그인 시 실행은 사용자가 고릅니다.</strong> 스위치를 두고{" "}
+            <code>akanjs/client/native/autostart</code>의 <code>autostart.enable()</code>을 부르세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>One running copy.</strong> Two copies of an app would each show a push; <code>single-instance</code>{" "}
+            prevents the second.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>앱은 하나만 실행합니다.</strong> 앱이 두 개 떠 있으면 푸시도 두 번 뜹니다.{" "}
+            <code>single-instance</code>가 두 번째 실행을 막습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>Installed apps need a new release.</strong> Push is native code, so an app built before it answers{" "}
+            <code>unsupported</code> until it is updated. The server has to be on <code>https</code>.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>이미 설치된 앱은 새로 배포해야 합니다.</strong> 푸시는 네이티브 코드라, 이전에 빌드한 앱은
+            업데이트하기 전까지 <code>unsupported</code>로 답합니다. 서버는 <code>https</code>여야 합니다.
+          </>
+        ),
+      }),
     ];
 
     const webNotes = [
@@ -603,16 +676,18 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>PushToken</strong> holds <code>token</code>, <code>platform</code> (<code>web</code> |{" "}
-            <code>android</code> | <code>ios</code>), <code>provider</code> (<code>apns</code> | <code>fcm</code>) and{" "}
-            <code>deviceId</code>, the installation id <code>getPushDeviceId()</code> keeps in the app&apos;s storage.
+            <strong>PushToken</strong> holds <code>token</code>, <code>platform</code> (<code>web</code>,{" "}
+            <code>android</code>, <code>ios</code>, <code>macos</code>, <code>windows</code> or <code>linux</code>),{" "}
+            <code>provider</code> (<code>apns</code>, <code>fcm</code> or <code>akan</code>) and <code>deviceId</code>,
+            the installation id <code>getPushDeviceId()</code> keeps in the app&apos;s storage.
           </>
         ),
         ko: (
           <>
-            <strong>PushToken</strong>에는 <code>token</code>, <code>platform</code>(<code>web</code> |{" "}
-            <code>android</code> | <code>ios</code>), <code>provider</code>(<code>apns</code> | <code>fcm</code>),
-            그리고 <code>getPushDeviceId()</code>가 앱 저장소에 두는 설치 id인 <code>deviceId</code>가 들어 있습니다.
+            <strong>PushToken</strong>에는 <code>token</code>, <code>platform</code>(<code>web</code>,{" "}
+            <code>android</code>, <code>ios</code>, <code>macos</code>, <code>windows</code>, <code>linux</code>),{" "}
+            <code>provider</code>(<code>apns</code>, <code>fcm</code>, <code>akan</code>), 그리고{" "}
+            <code>getPushDeviceId()</code>가 앱 저장소에 두는 설치 id인 <code>deviceId</code>가 들어 있습니다.
           </>
         ),
       }),
@@ -715,16 +790,15 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>A desktop app gets no push yet.</strong> The provider <code>akan</code> and the platforms{" "}
-            <code>macos</code>, <code>windows</code> and <code>linux</code> are the server&apos;s half: it can store
-            such a device and send to it over a connection of its own. No app registers one in this version.
+            <strong>A desktop&apos;s token opens nothing.</strong> It is the SHA-256 of a random key that stays in the
+            computer&apos;s secret store, so neither a page nor your database holds what the app connects with. Signing
+            out throws the key away.
           </>
         ),
         ko: (
           <>
-            <strong>데스크톱 앱은 아직 푸시를 받지 않습니다.</strong> provider <code>akan</code>과 플랫폼{" "}
-            <code>macos</code>, <code>windows</code>, <code>linux</code>는 서버 쪽 준비입니다. 서버는 이런 기기를
-            저장하고 자체 연결로 보낼 수 있지만, 이 버전에는 그렇게 등록하는 앱이 없습니다.
+            <strong>데스크톱의 토큰으로는 아무것도 열 수 없습니다.</strong> 토큰은 컴퓨터의 비밀 저장소에만 있는 임의
+            키의 SHA-256입니다. 앱이 연결할 때 쓰는 키는 페이지에도 데이터베이스에도 없으며, 로그아웃하면 버립니다.
           </>
         ),
       }),
@@ -1002,8 +1076,8 @@ export default page()
         key: "badge",
         type: "number",
         desc: l.trans({
-          en: "The app icon's badge count. Unset, each iPhone gets its owner's own count from `useBadgeCounter`.",
-          ko: "앱 아이콘의 배지 숫자입니다. 비우면 iPhone마다 `useBadgeCounter`가 센 주인의 숫자를 넣습니다.",
+          en: "The app icon's badge count. Unset, each iPhone and desktop gets its owner's own from `useBadgeCounter`.",
+          ko: "앱 아이콘의 배지 숫자입니다. 비우면 iPhone과 데스크톱마다 `useBadgeCounter`가 센 주인의 숫자를 넣습니다.",
         }),
       },
       {
@@ -1057,14 +1131,22 @@ export default page()
                   <span>
                     Push is one client API, <code>usePushNotification()</code>, and two senders on the server: APNs for
                     iOS, FCM for Android and the web. A token sent without its sender&apos;s credential is skipped with
-                    one log line, so prepare every row that applies to you.
+                    one log line, so prepare every row that applies to you. A{" "}
+                    <a href="#desktop-push" className="text-primary">
+                      desktop app
+                    </a>{" "}
+                    needs only the permission.
                   </span>
                 ),
                 ko: (
                   <span>
                     푸시는 클라이언트 API <code>usePushNotification()</code> 하나와 서버의 발송기 둘로 이루어집니다.
                     iOS는 APNs, Android와 웹은 FCM입니다. 발송기 인증 정보가 없는 토큰은 로그 한 줄만 남기고 건너뛰니,
-                    아래 표에서 해당하는 줄을 빠짐없이 준비하세요.
+                    아래 표에서 해당하는 줄을 빠짐없이 준비하세요.{" "}
+                    <a href="#desktop-push" className="text-primary">
+                      데스크톱 앱
+                    </a>
+                    은 권한만 있으면 됩니다.
                   </span>
                 ),
               })}
@@ -1612,6 +1694,55 @@ export default config;`}
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="desktop-push" title={l.trans({ en: "Desktop Push", ko: "데스크톱 푸시" })}>
+          <Docs.Title>{l.trans({ en: "Desktop Push", ko: "데스크톱 푸시" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A macOS, Windows or Linux app gets its pushes from your own server, with the same{" "}
+                    <code>push()</code> call and the same page code. The app holds one connection while it runs, with no
+                    window open too. <strong>Nothing arrives while the app is closed:</strong> the newest 20 wait on the
+                    server for an hour and show at the next start.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    macOS, Windows, Linux 앱은 직접 운영하는 서버에서 푸시를 받습니다. 서버의 <code>push()</code>도
+                    페이지 코드도 그대로입니다. 앱이 켜져 있는 동안 연결 하나를 유지하며, 창을 모두 닫아도 이어집니다.{" "}
+                    <strong>앱이 꺼져 있으면 오지 않습니다.</strong> 최근 20개가 서버에서 한 시간까지 기다렸다가 다음
+                    실행 때 뜹니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "So keep the app running: let it outlive its last window, reachable from the tray, and open at login.",
+                ko: "그래서 앱을 계속 켜 두는 설정이 필요합니다. 마지막 창을 닫아도 트레이에 남고, 로그인할 때 열리게 합니다.",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/akan.config.ts"
+            code={`native: {
+  permissions: ["push"],
+  plugins: ["tray", "autostart", "single-instance"],
+  desktop: { quitOnLastWindowClosed: false },
+},`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              {desktopNotes.map((note, idx) => (
+                <li key={idx}>{note}</li>
+              ))}
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="client-registration" title={l.trans({ en: "Client Registration", ko: "클라이언트 등록" })}>
           <Docs.Title>{l.trans({ en: "Client Registration", ko: "클라이언트 등록" })}</Docs.Title>
           <Docs.Description>
@@ -2010,25 +2141,25 @@ export class OrderService extends serve(db.order, ({ service }) => ({
             <Docs.SubSubTitle>{l.trans({ en: "What push() takes", ko: "push()가 받는 값" })}</Docs.SubSubTitle>
             <Docs.OptionTable items={payloadRows} />
             <Docs.SubSubTitle>
-              {l.trans({ en: "The number on an iPhone's icon", ko: "iPhone 아이콘의 숫자" })}
+              {l.trans({ en: "The number on the app's icon", ko: "앱 아이콘의 숫자" })}
             </Docs.SubSubTitle>
             <div>
               {l.trans({
                 en: (
                   <span>
-                    An iOS icon keeps the number the last push named, so the server has to bring it down too. Hand{" "}
-                    <code>notificationService.useBadgeCounter</code> a function that counts what each person has not
-                    read, in your service&apos;s <code>onInit</code>, and call <code>syncBadgeOfUser(userId)</code>{" "}
+                    An iOS or desktop icon keeps the number the last push named, so the server has to bring it down too.
+                    Hand <code>notificationService.useBadgeCounter</code> a function that counts what each person has
+                    not read, in your service&apos;s <code>onInit</code>, and call <code>syncBadgeOfUser(userId)</code>{" "}
                     after someone has read: it sends the number alone, without a notification. Android and browsers
                     count for themselves.
                   </span>
                 ),
                 ko: (
                   <span>
-                    iOS 아이콘은 마지막 푸시가 적은 숫자를 그대로 둡니다. 그래서 숫자를 줄이는 일도 서버가 합니다.
-                    서비스의 <code>onInit</code>에서 <code>notificationService.useBadgeCounter</code>에 사람마다 안 읽은
-                    수를 세는 함수를 넘기고, 누가 읽고 나면 <code>syncBadgeOfUser(userId)</code>를 부르세요. 알림 없이
-                    숫자만 보냅니다. Android와 브라우저는 스스로 셉니다.
+                    iOS와 데스크톱 앱의 아이콘은 마지막 푸시가 적은 숫자를 그대로 둡니다. 그래서 숫자를 줄이는 일도
+                    서버가 합니다. 서비스의 <code>onInit</code>에서 <code>notificationService.useBadgeCounter</code>에
+                    사람마다 안 읽은 수를 세는 함수를 넘기고, 누가 읽고 나면 <code>syncBadgeOfUser(userId)</code>를
+                    부르세요. 알림 없이 숫자만 보냅니다. Android와 브라우저는 스스로 셉니다.
                   </span>
                 ),
               })}

@@ -3,7 +3,10 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.21.0";
+export declare const API_VERSION = "0.23.0";
+
+/** @internal */
+export declare const APP_BACKGROUND: Readonly<Record<AppBackgroundName, AppBackground>>;
 
 /** @internal */
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
@@ -12,6 +15,7 @@ export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 export declare const APP_PERMISSIONS: {
     readonly barcode: {
         readonly plugins: readonly [
+            "barcode"
         ];
         readonly usage: {
             readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes.";
@@ -238,6 +242,8 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    incoming?: IncomingConfig;
+    appGroup?: string;
     splash?: {
         backgroundColor?: string | {
             light: string;
@@ -250,6 +256,22 @@ export interface AkanNativeConfig {
 }
 
 /** @internal */
+export interface AppBackground {
+    plugins: readonly string[];
+    backgroundModes: readonly string[];
+    duties: Readonly<Partial<Record<"android" | "ios", string>>>;
+}
+
+/** @internal */
+export type AppBackgroundName = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
+
+/** @internal */
+export interface AppBackgroundSettings {
+    plugins: string[];
+    backgroundModes: string[];
+}
+
+/** @internal */
 export interface AppFeatures {
     deepLinkSchemes: boolean;
     desktopServer: boolean;
@@ -257,6 +279,8 @@ export interface AppFeatures {
     widgets: boolean;
     liveActivities: boolean;
     localNetwork: boolean;
+    incoming?: boolean;
+    documents?: boolean;
 }
 
 /** @internal */
@@ -324,6 +348,26 @@ export interface DmgConfig {
     };
 }
 
+export interface IncomingConfig {
+    share?: IncomingShareConfig;
+    documents?: IncomingDocumentConfig[];
+}
+
+export interface IncomingDocumentConfig {
+    name: string;
+    mime: string;
+    extensions?: string[];
+    role?: "owner" | "viewer";
+    uti?: string;
+}
+
+export interface IncomingShareConfig {
+    text?: boolean;
+    links?: boolean;
+    files?: string[];
+    maxFiles?: number;
+}
+
 export interface LiveActivitiesConfig {
     kinds: string[];
     frequentUpdates?: boolean;
@@ -381,6 +425,9 @@ export interface WidgetsConfig {
 }
 
 /** @internal */
+export declare function appBackgroundSettings(names: readonly AppBackgroundName[]): AppBackgroundSettings;
+
+/** @internal */
 export declare function appCsp(asked?: CspDirectives, plainOrigins?: readonly string[]): Record<string, string[]>;
 
 /** @internal */
@@ -392,6 +439,9 @@ export declare function appPermissionSettings(input: {
 
 /** @internal */
 export declare function appPlugins(features: AppFeatures, permissionPlugins: readonly string[], listed: readonly string[]): string[];
+
+/** @internal */
+export declare function connectUrls(config: CspConfig | undefined): string[];
 
 export declare function defineConfig(config: AkanNativeConfig): AkanNativeConfig;
 
@@ -413,6 +463,8 @@ export declare function usagePlistKeys(descriptions: Record<string, string>): Re
 The declarations above name these, and no entry point exports them.
 
 ```ts
+type CspConfig = "strict" | CspDirectives | string;
+
 type CspDirectives = Record<string, string | string[]>;
 
 declare const PERMISSION_NAMES: readonly [

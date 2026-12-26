@@ -130,6 +130,16 @@ describe("NativeNavigation", () => {
     expect(shell.subscriptions("app", "urlOpen")).toBe(0);
   });
 
+  test("the page for what other apps send opens as a link does, and stays when it is the one on screen", async () => {
+    installShell();
+    const away = await navigationOf();
+    away.openIncoming("/incoming?tab=new");
+    expect(routerState.entered).toEqual([{ href: "/incoming?tab=new", resetStack: true }]);
+    const there = await navigationOf({ path: "/:lang/admin/incoming" });
+    there.openIncoming("/incoming?tab=new");
+    expect(routerState.entered).toHaveLength(1);
+  });
+
   test("a link that arrives before the router is up is handed to it at once, which holds it until init", async () => {
     installShell();
     routerState.isInitialized = false;

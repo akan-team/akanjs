@@ -3,6 +3,7 @@
   "apiVersion": 1,
   "methods": ["get", "set", "remove", "keys", "clear"],
   "events": [],
+  "windowless": true,
   "codegen": true,
   "web": null,
   "desktop": "./src/desktop.ts",

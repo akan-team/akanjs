@@ -16,8 +16,9 @@ interface FcmAndroidOptions {
 }
 
 export interface FcmPayload {
-  notification: { title: string; body: string; imageUrl?: string };
-  android?: FcmAndroidOptions;
+  // A push without one is silent.
+  notification?: { title: string; body: string; imageUrl?: string };
+  android?: Partial<FcmAndroidOptions> & { priority?: "normal"; collapseKey?: string };
   webpush?: {
     notification: Record<string, unknown>;
     headers: Record<string, string>;
@@ -110,7 +111,7 @@ export class FcmSender {
   //? One request a phone, answered in the order of `tokens`. Never rejects: what failed for a phone is its answer.
   async send(tokens: string[], payload: FcmPayload): Promise<FcmSendResponse[]> {
     const failAll = (error: FcmFailure) => tokens.map((): FcmSendResponse => ({ success: false, error }));
-    const { imageUrl } = payload.notification;
+    const imageUrl = payload.notification?.imageUrl;
     if (imageUrl !== undefined && !(FcmSender.webAddress.test(imageUrl) && URL.canParse(imageUrl)))
       return failAll({ code: "messaging/invalid-payload", message: "imageUrl is not a web address" });
     const access = await this.#accessToken.get();
@@ -131,27 +132,34 @@ export class FcmSender {
     return responses;
   }
 
-  static messageOf({ notification: { imageUrl, ...notification }, android, webpush, data, fcmOptions }: FcmPayload) {
+  static messageOf({ notification, android, webpush, data, fcmOptions }: FcmPayload) {
+    const { imageUrl, ...notice } = notification ?? {};
     return {
       android: android && FcmSender.#androidOf(android),
       data,
-      notification: { ...notification, image: imageUrl },
+      notification: notification && { ...notice, image: imageUrl },
       webpush,
       fcmOptions,
     };
   }
 
-  static #androidOf({ ttl, notification }: FcmAndroidOptions) {
+  static #androidOf({ priority, ttl, collapseKey, notification }: NonNullable<FcmPayload["android"]>) {
+    return {
+      priority,
+      ttl: ttl === undefined ? undefined : `${(ttl / 1_000).toFixed(ttl % 1_000 ? 9 : 0)}s`,
+      collapse_key: collapseKey,
+      notification: notification && FcmSender.#androidNoticeOf(notification),
+    };
+  }
+
+  static #androidNoticeOf(notification: FcmAndroidOptions["notification"]) {
     const { imageUrl, defaultSound, defaultVibrateTimings, defaultLightSettings, ...rest } = notification;
     return {
-      ttl: ttl === undefined ? undefined : `${(ttl / 1_000).toFixed(ttl % 1_000 ? 9 : 0)}s`,
-      notification: {
-        ...rest,
-        image: imageUrl,
-        default_vibrate_timings: defaultVibrateTimings,
-        default_sound: defaultSound,
-        default_light_settings: defaultLightSettings,
-      },
+      ...rest,
+      image: imageUrl,
+      default_vibrate_timings: defaultVibrateTimings,
+      default_sound: defaultSound,
+      default_light_settings: defaultLightSettings,
     };
   }
 

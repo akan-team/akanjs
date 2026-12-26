@@ -195,8 +195,8 @@ export class WebRouter {
       ...parts.wellKnownRoutes(),
       "/*": async (req) => {
         const url = new URL(req.url);
-        const image = parts.image(req, url);
-        if (image) return image;
+        const own = parts.answer(req, url);
+        if (own) return own;
         if (this.web.csr) {
           const csrResponse = await this.#csr.answer(req, url, csrOutputDir);
           if (csrResponse) return csrResponse;

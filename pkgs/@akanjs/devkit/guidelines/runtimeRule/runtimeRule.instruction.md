@@ -685,6 +685,9 @@ const config: AppConfig = {
   on a desktop, `updates.setChannel({ channel })` moves the installed app to another manifest until set back with
   `null` — a server putting a device on a pilot channel — and never to a release older than the one running. A
   release that does not come up is rolled back to the one before.
+- **Push on a desktop comes from the app's own server**: `permissions: ["push"]` brings it, the app holds one
+  connection while it runs, and nothing arrives while it is closed. `desktop.quitOnLastWindowClosed: false` (default
+  `true`) keeps it running with its windows closed.
 - **An unattended screen** — signage, a kiosk — takes `desktop.recovery: "reload"` (a crashed page loads again,
   and the app relaunches when the webview ends), `desktop.window: { fullscreen, skipTaskbar, frameless }`,
   `desktop.screenCapture: "auto"` (Windows answers `getDisplayMedia()` with the first screen, no picker) and
@@ -861,6 +864,31 @@ store of the server's own, apart from the page's `secretStorage`, so no page scr
 server `NativeSecret.available` is false and every call rejects: keep secrets in the env there. On macOS without a
 Team ID signature, any program of the same user can read the store's key through `security`, as with
 `secretStorage`.
+
+**A phone app goes on doing only what `native.background` names** once it leaves the screen, and the stores ask why for
+each name, so name what the app is for. `"audio"`: a sound the user started plays on, with `navigator.mediaSession`
+(title, picture, handlers) on the lock screen; Android's web view has none without it. `"transfers"`: files move with
+`transfers.download` / `upload` (`akanjs/client/native/transfers`) behind another app and over a restart; the page hears
+the kept `end` event when it is open again (a `File` of the app: `st.do.sendFileInParts`).
+
+**`apps/<app>/background.ts` runs without a window**: `export default background({ push, transfer })` (`akanjs/client`),
+the names written out, for a silent push (`pushNotificationServer.sendSilent(targets, { data })`) and a transfer's end no
+page in front listens to. One event at a time, 25 seconds, the `signal` of the second argument aborting at 20; `false`
+says there was nothing to do. `fetch`, `storage` and the plugins that need no window work; the build refuses a component
+or a store. Phones drop such pushes at will, so what the app shows is read again when it opens. Call
+`refreshSession` before a signed-in `fetch`, and try a handler with `background.run("push", { data })` in a debug build.
+With `native.background: ["schedule"]`, `schedule: { news: { every: "6h", run } }` runs again and again, never sooner than
+`every` (`"15m"` at least) and on a phone often much later; `charging: true` waits for a charger and gets five minutes. A
+desktop app keeps the time while it runs, with `native.desktop.quitOnLastWindowClosed: false` after its window is closed.
+With `native.background: ["location"]` beside `permissions: ["location"]`, `track` (`akanjs/client/native/track`) writes the
+user's way to a file behind other apps: `start({ title, distance })` on the screen, `point` to draw, `points({ after })`
+for what came without the page, `stop()`. The `positions` handler gets the new ones about once a minute.
+`native.background: ["places"]` wakes the `place` handler (`{ id, event: "enter" | "leave", at }`) at the 20 places of
+`places.set()` (`akanjs/client/native/places`), on Android up to half an hour late. It needs the "always" permission in two steps and the app's
+own `native.ios.infoPlist.NSLocationAlwaysAndWhenInUseUsageDescription`; both stores ask why.
+`native.background: ["recording"]` beside `permissions: ["microphone"]` lets a `getUserMedia` recording that began on the
+screen go on behind other apps; write the `MediaRecorder` pieces to a file as they come. The camera stops.
+What waits on the device is the signed-in person's and goes when they sign out: ask `background.left()` first.
 
 **Devices belong to the shell, not the server.** Displays and their changes (`screen`), windows placed on them
 (`window`), the system volume and mute (`volume`), global shortcuts (`global-shortcut`), keep-awake (`keep-awake`),

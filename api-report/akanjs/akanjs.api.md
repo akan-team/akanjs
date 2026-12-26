@@ -108,6 +108,7 @@ export interface AkanNativeDeepLinks {
 export interface AkanNativeDesktopConfig {
     indexPath?: string;
     server?: AkanNativeDesktopServerConfig | boolean;
+    quitOnLastWindowClosed?: boolean;
     recovery?: "errorPage" | "reload";
     window?: {
         fullscreen?: boolean;
@@ -202,6 +203,7 @@ export interface AkanNativeSettings {
         dark: string;
     };
     permissions?: NativePermission[];
+    background?: NativeBackground[];
     plugins?: string[];
     localNetwork?: AkanNativeConfig["localNetwork"];
     values?: Record<string, string>;
@@ -211,6 +213,10 @@ export interface AkanNativeSettings {
     csp?: Record<string, string | string[]> | false | string;
     openUrls?: string[];
     widgets?: AkanNativeConfig["widgets"];
+    incoming?: {
+        page: string;
+    } & NonNullable<AkanNativeConfig["incoming"]>;
+    appGroup?: string;
     ios?: AkanNativeIosConfig;
     android?: AkanNativeAndroidConfig;
     desktop?: AkanNativeDesktopConfig;
@@ -543,6 +549,8 @@ export interface LibInfo {
 export interface LibScanResult extends ScanResult {
     akanConfig: LibConfigResult;
 }
+
+export type NativeBackground = "audio" | "location" | "places" | "recording" | "schedule" | "transfers";
 
 export type NativeEnv = "debug" | "develop" | "local" | "main";
 

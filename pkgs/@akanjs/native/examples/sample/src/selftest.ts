@@ -48,6 +48,7 @@ import { share } from "@akanjs/native/plugins/share";
 import { singleInstance } from "@akanjs/native/plugins/single-instance";
 import { splashScreen } from "@akanjs/native/plugins/splash-screen";
 import { sqlite } from "@akanjs/native/plugins/sqlite";
+import { storeReview } from "@akanjs/native/plugins/store-review";
 import { toast } from "@akanjs/native/plugins/toast";
 import { tray } from "@akanjs/native/plugins/tray";
 import { updates } from "@akanjs/native/plugins/updates";
@@ -61,6 +62,7 @@ import {
   type WindowHandle,
 } from "@akanjs/native/plugins/window";
 import { windowState } from "@akanjs/native/plugins/window-state";
+import { checkBarcode } from "./selftest-barcode.ts";
 import { checkExternalView } from "./selftest-external.ts";
 import { checkSaveToGallery } from "./selftest-pictures.ts";
 import { checkPrint } from "./selftest-print.ts";
@@ -616,9 +618,10 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(res.ok, `status ${res.status}`);
     assert(res.headers.get("content-type")?.includes("svg"), `type ${res.headers.get("content-type")}`);
   });
-  //? What a bundler's code splitting leaves in the web folder: the specifier is a variable so this build keeps the files apart.
+  //? What a bundler's code splitting leaves in the web folder: made at run time, since a minifier writes a constant into the
+  //? import() and the bundler then looks for the file.
   await check("a module of the web folder imports its siblings", async () => {
-    const chunk = "/_akan/csr/selftest0.js";
+    const chunk = new URL("/_akan/csr/selftest0.js", location.href).href;
     const loaded = (await import(chunk)) as { sibling: string; later: () => Promise<{ default: string }> };
     assert(loaded.sibling === "static", `static import gave ${loaded.sibling}`);
     assert((await loaded.later()).default === "dynamic", "the import() of a sibling gave something else");
@@ -1605,6 +1608,17 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
   });
   await check("external-view", checkExternalView);
   await check("print", checkPrint);
+  await check("barcode", checkBarcode);
+  await check("store review", async () => {
+    //? iOS shows its sheet in every development build, and macOS in one built with --sandbox.
+    if (platform === "ios" || platform === "macos") {
+      assert(storeReview.isSupported("request") && !storeReview.isSupported("openPage"), "a sheet and no page");
+      return "has the sheet; not asked here";
+    }
+    const refused = await rejects(storeReview.request());
+    assert(isAkanNativeError(refused, "UNSUPPORTED"), `expected UNSUPPORTED: ${refused}`);
+    return `UNSUPPORTED: ${refused.message}`;
+  });
   await check("volume", async () => {
     if (!desktop && platform !== "android") {
       assert(isAkanNativeError(await rejects(volume.getVolume()), "UNSUPPORTED"), "expected UNSUPPORTED");

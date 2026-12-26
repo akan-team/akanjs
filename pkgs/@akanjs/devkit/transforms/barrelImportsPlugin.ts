@@ -30,6 +30,8 @@ export interface BarrelImportsPluginOptions {
   modelRuntime?: string;
   /** Gives each client module the runtime pieces of the modules it names, in a build loading only the page runtime. */
   routeRuntime?: RouteRuntime | null;
+  /** `false` where no store may come along with a client barrel: a page without a window. */
+  stores?: boolean;
   /** Takes each workspace file apart by export, so a chunk holds the exports asked for. */
   inParts?: boolean;
   /** Keeps what each file reads as for the other plugins made with it: only while no file changes. */
@@ -47,6 +49,7 @@ export const barrelImportsPlugins = async (
     pipeAfter,
     external = [],
     modelRuntime,
+    stores,
     inParts = false,
     files,
   }: Omit<BarrelImportsPluginOptions, "routeRuntime">,
@@ -68,7 +71,7 @@ export const barrelImportsPlugins = async (
     if (!macroHost) {
       const throughBarrels = async (text: string) =>
         (barrels.length > 0
-          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, reexports: true })
+          ? await rewriteBarrelImports(text, barrels, analyzer, { perModule, stores, reexports: true })
           : null) ?? text;
       source = await throughBarrels(source);
       const narrowed = await objects.rewrite(source, realPath);
@@ -273,6 +276,7 @@ export interface RewriteBarrelImportsOptions {
   onImport?: (barrel: string, names: string[]) => void;
   /** The file names its runtime per module, so a client barrel stands for the page runtime alone. */
   perModule?: boolean;
+  stores?: boolean;
   /** Rewrites `export { a, b as c } from "<barrel>"` as it rewrites an import of the same names. */
   reexports?: boolean;
 }
@@ -289,6 +293,7 @@ export const rewriteBarrelImports = async (
     specifierOf = (subpath: string) => subpath,
     onImport,
     perModule = false,
+    stores,
     reexports = false,
   }: RewriteBarrelImportsOptions = {},
 ): Promise<string | null> => {
@@ -309,7 +314,7 @@ export const rewriteBarrelImports = async (
     if (names.length > 0) onImport?.(stmt.specifier, names);
     const map = await analyzer.analyze(stmt.specifier);
     if (!map || map.size === 0) continue;
-    const lines = rewriteSingleStatement(stmt, map, specifierOf, perModule);
+    const lines = rewriteSingleStatement(stmt, map, specifierOf, { perModule, stores });
     if (lines === null) continue;
     const replacement = keepLines
       ? `${lines.join(" ")}${"\n".repeat(source.slice(stmt.start, stmt.end).split("\n").length - 1)}`
@@ -331,7 +336,7 @@ const rewriteSingleStatement = (
   stmt: ModuleStatement,
   map: BarrelExportMap,
   specifierOf: (subpath: string) => string,
-  perModule: boolean,
+  runtime: { perModule: boolean; stores?: boolean },
 ): string[] | null => {
   const { kind, names, default: defaultImport } = stmt;
   // Namespace imports need the whole barrel — cannot rewrite safely.
@@ -365,7 +370,7 @@ const rewriteSingleStatement = (
   if (rewrites.size === 0 && namespaceLines.length === 0) return null;
 
   //? An app or lib client barrel's import-time side effects are its client runtime and store, not its module UI.
-  const lines = (StoreBootstrap.ofClientBarrel(stmt.specifier, map, valueNamesOf(stmt), { perModule }) ?? []).map(
+  const lines = (StoreBootstrap.ofClientBarrel(stmt.specifier, map, valueNamesOf(stmt), runtime) ?? []).map(
     (specifier) => `import ${JSON.stringify(specifierOf(specifier))};`,
   );
 

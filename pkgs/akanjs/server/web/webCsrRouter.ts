@@ -81,8 +81,8 @@ export class WebCsrRouter {
       ...parts.wellKnownRoutes(),
       "/*": SessionRefresh.answering(async (req: Request) => {
         const url = new URL(req.url);
-        const image = parts.image(req, url);
-        if (image) return image;
+        const own = parts.answer(req, url);
+        if (own) return own;
         //? `?csr=true` is a page here as any other: the surface would answer it ahead of the head an app names.
         const asked = WebCsrRouter.#reads(req) && url.searchParams.get("csr") === "true";
         const file = asked ? null : ((await csr.answer(req, url, this.#csrDir)) ?? (await siteFiles.answer(req, url)));

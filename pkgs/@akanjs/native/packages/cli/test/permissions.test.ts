@@ -86,7 +86,7 @@ describe("app permissions (plugins.md C8)", () => {
       warnings: [],
     });
     expect(appPermissionSettings({ permissions: ["barcode"], contributions: [], appName: "Notes" })).toMatchObject({
-      plugins: [],
+      plugins: ["barcode"],
       usageDescriptions: { NSCameraUsageDescription: "Notes requires access to the camera to scan codes." },
       permissions: { camera: true },
       warnings: [],
@@ -159,6 +159,7 @@ describe("app permissions (plugins.md C8)", () => {
           widgets: true,
           liveActivities: true,
           localNetwork: true,
+          incoming: true,
         },
         ["push"],
         ["./native/kiosk"],
@@ -171,9 +172,14 @@ describe("app permissions (plugins.md C8)", () => {
       "widget",
       "live-activity",
       "local-network",
+      "account",
+      "incoming",
       "./native/kiosk",
     ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: true, desktopServer: true })).toEqual(["deepLinks", "desktopServer"]);
+    expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false, documents: true })).toEqual([
+      "documents",
+    ]);
     expect(singleInstanceNeeds({ deepLinkSchemes: false, desktopServer: false })).toEqual([]);
   });
 
