@@ -67,6 +67,15 @@ export interface IndexReplacement {
   lacking(after: number, limit: number): Promise<{ rows: LackedRow[]; upTo: number } | null>;
   /** Indexes the rows it lacks between the two. */
   copy(from: number, to: number): Promise<void>;
+  /** Notes that the one `begun` tells lacks none any more, for a start to put in place what this run does not. */
+  noteWhole(begun: string): Promise<void>;
+  /** As `begunFor`, for one that is noted as whole and lacks none. */
+  wholeFor(hash: string): Promise<string | null>;
+  /**
+   * Reads the one in place from the disk, so that taking it away does not wait for that; `onStep` tells whether to
+   * go on. False where it is too large for a server to take away while it answers.
+   */
+  readAhead(onStep: (ms: number) => Promise<boolean>): Promise<boolean>;
   /** Runs under the owner's schema lock, on an index that lacks none. */
   takePlace(): Promise<void>;
 }

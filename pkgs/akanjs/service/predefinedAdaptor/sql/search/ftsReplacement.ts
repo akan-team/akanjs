@@ -1,8 +1,10 @@
 import { quoteIdent } from "../values";
+import { FtsReadAhead } from "./ftsReadAhead";
 import { FTS_COLUMNS, FtsTable } from "./ftsTable";
 import { DOC_TABLE, type IndexReplacement, type IndexRoom, type LackedRow, type SearchIndexOwner } from "./types";
 
 const REPLACEMENT_META_KEY = "search:next";
+const WHOLE = ":whole";
 
 interface FtsReplacementOptions {
   columns: readonly string[];
@@ -47,7 +49,34 @@ export class FtsReplacement implements IndexReplacement {
 
   async begunFor(hash: string) {
     const mark = await this.#owner.getMeta(REPLACEMENT_META_KEY);
-    return mark?.startsWith(hash) && (await this.isOpen()) ? mark : null;
+    return mark?.startsWith(hash) && (await this.isOpen()) ? mark.replace(WHOLE, "") : null;
+  }
+
+  async noteWhole(begun: string) {
+    //? Not over the mark of one that a start with another setting began meanwhile.
+    await this.#owner
+      .getConnection()
+      .execute(`UPDATE "_akan_meta" SET "value" = ? WHERE "key" = ? AND "value" = ?`, [
+        `${begun}${WHOLE}`,
+        REPLACEMENT_META_KEY,
+        begun,
+      ]);
+  }
+
+  async wholeFor(hash: string) {
+    const mark = await this.#owner.getMeta(REPLACEMENT_META_KEY);
+    const begun = mark?.endsWith(WHOLE) ? await this.begunFor(hash) : null;
+    for (let after = 0; begun;) {
+      const rest = await this.lacking(after, 1);
+      if (!rest) return begun;
+      if (rest.rows.length) return null;
+      after = rest.upTo;
+    }
+    return null;
+  }
+
+  async readAhead(onStep: (ms: number) => Promise<boolean>) {
+    return await new FtsReadAhead(this.#owner, this.#current.name).run(onStep);
   }
 
   /** Goes on with the one an earlier start left for the same `hash`, or begins it where there is room. */

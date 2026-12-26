@@ -147,6 +147,7 @@ export class SearchIndex {
       return;
     }
     const hash = await descriptorHash(this.#engine.schemaDescriptor());
+    await this.#takeLeftOver(hash);
     const ensure = async () => {
       if (await this.#owner.getMeta(DISABLED_META_KEY)) {
         await this.#clearRefHashes();
@@ -183,6 +184,25 @@ export class SearchIndex {
     this.#replacedBy = hash;
     this.#askedAt = performance.now();
     this.#keepLooking();
+  }
+
+  /** Puts in place what an earlier run left whole. No gateway waits for the answers of a server that starts. */
+  async #takeLeftOver(hash: string) {
+    const { replacement } = this.#engine;
+    const begun = await replacement?.wholeFor(hash);
+    if (!replacement || !begun) return;
+    try {
+      await this.#withSchemaLock(async () => {
+        if ((await replacement.begunFor(hash)) !== begun) return;
+        await replacement.takePlace();
+        await this.#owner.setMeta(SCHEMA_META_KEY, hash);
+      });
+      this.#logger.info("The new search index of an earlier start is in place");
+    } catch (error) {
+      this.#logger.warn(
+        `The new search index of an earlier start is tried again later: ${error instanceof Error ? error.message : error}`,
+      );
+    }
   }
 
   async #withSchemaLock<T>(run: () => Promise<T>) {
@@ -387,6 +407,9 @@ export class SearchIndex {
       if (!(await this.#renewLock(REPLACE_LOCK_REF)) && !(await this.#claimLock(REPLACE_LOCK_REF))) return false;
       try {
         if (!(await StatementProbe.unplanned(async () => await this.#copyRest(replacement)))) return false;
+        //? Before the drop: a server that is restarted in the middle of it would come back to it again and again.
+        await replacement.noteWhole(begun);
+        if (!(await StatementProbe.unplanned(async () => await this.#readAhead(replacement)))) return false;
         return await this.#withSchemaLock(async () => {
           //? A start with another setting begins it anew meanwhile, and that one lacks what was copied before.
           if ((await replacement.begunFor(hash)) !== begun) return false;
@@ -406,6 +429,27 @@ export class SearchIndex {
       const plan = await this.#planOf(...model);
       if (plan) await this.#note(plan.ref, await this.#isWritten(plan));
     }
+  }
+
+  /** Returns whether to put the new index in place now. Without the reading that only holds the server for longer. */
+  async #readAhead(replacement: IndexReplacement) {
+    const isWanted = () => !this.#isClosed && !!this.#replacedBy;
+    const isFit = await replacement
+      .readAhead(async (ms) => {
+        await this.#rest(ms);
+        return isWanted() && (await this.#renewLock(REPLACE_LOCK_REF));
+      })
+      .catch((error: unknown) => {
+        this.#logger.verbose(`The search index in place was not read ahead: ${error}`);
+        return true;
+      });
+    if (!isFit && isWanted()) {
+      this.#replacedBy = null;
+      this.#logger.info(
+        "The new search index is whole. The one in place is too large to be taken away while this server answers, so the next start does that. Searches go on with it and find every row",
+      );
+    }
+    return isWanted();
   }
 
   /** Indexes what no ref brought into the new index: rows of a model this app no longer has, or that read as before. */

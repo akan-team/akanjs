@@ -230,4 +230,151 @@ describe("a new search index beside the one in place", () => {
       await wholeFor(earlierStore);
     });
   });
+
+  describe("and the drop of the one in place", () => {
+    const whole = async (store: SqlDocumentStore) => {
+      expect([await inPlace(), await found(store), await foundOf(store, TEAMS[0])]).toEqual([
+        [`search_fts: ${TOKENIZER.next}`],
+        ROWS,
+        ROWS / 2,
+      ]);
+    };
+    const statementsOf = (database: SqliteDatabase, onStatement: (sql: string) => void) => {
+      const connection = database.getConnection();
+      return spyOn(database, "getConnection").mockReturnValue(
+        Object.assign(Object.create(connection), {
+          execute: async (sql: string, params?: unknown[]) => {
+            onStatement(sql);
+            return await connection.execute(sql, params);
+          },
+          prepare: (sql: string) => {
+            onStatement(sql);
+            return connection.prepare(sql);
+          },
+        }),
+      );
+    };
+    const isReading = (sql: string) => /"search_fts_(data|docsize)" WHERE "id" > \?/.test(sql);
+    const isDrop = (sql: string) => sql === 'DROP TABLE IF EXISTS "search_fts"';
+
+    test("comes after all of it was read a little at a time", async () => {
+      await open("unicode61");
+      const { database, store, look } = await start(TOKENIZER.next);
+      const pages = await database
+        .getConnection()
+        .prepare(
+          `SELECT (SELECT count(*) FROM "search_fts_data") AS "data", (SELECT count(*) FROM "search_fts_docsize") AS "size"`,
+        )
+        .get<{ data: number; size: number }>();
+      const read: string[] = [];
+      const spied = statementsOf(database, (sql) => void (isReading(sql) || isDrop(sql) ? read.push(sql) : null));
+      await look();
+      spied.mockRestore();
+      expect(read.at(-1)).toBe('DROP TABLE IF EXISTS "search_fts"');
+      const limits = (table: string) =>
+        read
+          .filter((sql) => sql.includes(`"search_fts_${table}"`))
+          .reduce((sum, sql) => sum + Number(/LIMIT (\d+)/.exec(sql)?.[1]), 0);
+      expect(limits("data")).toBeGreaterThanOrEqual(pages?.data ?? Infinity);
+      expect(limits("docsize")).toBeGreaterThanOrEqual(pages?.size ?? Infinity);
+      expect(Number(/LIMIT (\d+)/.exec(read[0])?.[1])).toBeLessThan(100);
+      await whole(store);
+    });
+
+    test("goes on where the reading fails", async () => {
+      await open("unicode61");
+      const { database, store, look } = await start(TOKENIZER.next);
+      let failed = 0;
+      const spied = statementsOf(database, (sql) => {
+        if (!isReading(sql)) return;
+        failed++;
+        throw new Error("disk I/O error");
+      });
+      await look();
+      spied.mockRestore();
+      expect([failed, warned]).toEqual([1, []]);
+      await whole(store);
+    });
+
+    test("is left to the next start where that one is larger than the memory for it", async () => {
+      await open("unicode61");
+      const memory = spyOn(process, "constrainedMemory").mockReturnValue(64 * 1024);
+      const drops: string[] = [];
+      const running = await start(TOKENIZER.next);
+      const spied = statementsOf(running.database, (sql) => void (isDrop(sql) ? drops.push(sql) : null));
+      try {
+        await running.look();
+        await running.look();
+      } finally {
+        memory.mockRestore();
+        spied.mockRestore();
+      }
+      const both = ["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`];
+      expect([drops, warned, await inPlace(), await found(running.store)]).toEqual([[], [], both, ROWS]);
+      const added = await running.store.create({ headline: "Kenny again", team: TEAMS[0] });
+      await running.store.updateOneByQuery({ id: added.id }, { headline: "Kenny anew" });
+
+      const next = await start(TOKENIZER.next);
+      expect(await inPlace()).toEqual([`search_fts: ${TOKENIZER.next}`]);
+      for (const { store } of [next, running])
+        expect([await found(store), await foundOf(store, TEAMS[0]), await store.count(q.search("anew"))]).toEqual([
+          ROWS + 1,
+          ROWS / 2 + 1,
+          1,
+        ]);
+      expect(await next.store.count(q.search("again"))).toBe(0);
+    });
+
+    test("is done by the start after a server that was stopped in the middle of it", async () => {
+      await open("unicode61");
+      const first = await start(TOKENIZER.next);
+      const cut = spyOn(first.database, "renameTable").mockRejectedValue(new Error("stopped"));
+      await first.look();
+      cut.mockRestore();
+      expect(await inPlace()).toEqual(["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`]);
+      const { store } = await start(TOKENIZER.next);
+      await whole(store);
+    });
+
+    test("is not done by a start that finds a row missing in the new one", async () => {
+      await open("unicode61");
+      const memory = spyOn(process, "constrainedMemory").mockReturnValue(64 * 1024);
+      const first = await start(TOKENIZER.next);
+      await first.look();
+      memory.mockRestore();
+      const row = await driver.database
+        .getConnection()
+        .prepare(`SELECT max("fid") AS "fid" FROM "search_doc"`)
+        .get<{ fid: number }>();
+      const values = `SELECT 'delete', "fid", "title", "desc", "tag", "filter", "scope" FROM "search_doc" WHERE "fid" = ${row?.fid}`;
+      await driver.database
+        .getConnection()
+        .execute(
+          `INSERT INTO "search_fts_next"("search_fts_next", rowid, "title", "desc", "tag", "filter", "scope") ${values}`,
+        );
+      const both = ["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`];
+      const again = await start(TOKENIZER.next);
+      expect(await inPlace()).toEqual(both);
+      await again.look();
+      await whole(again.store);
+    });
+
+    test("does not fail a start that cannot do it", async () => {
+      await open("unicode61");
+      const memory = spyOn(process, "constrainedMemory").mockReturnValue(64 * 1024);
+      const first = await start(TOKENIZER.next);
+      await first.look();
+      memory.mockRestore();
+      const refused = spyOn(SqliteDatabase.prototype, "renameTable").mockRejectedValue(new Error("no such column: x"));
+      const { store, look } = await start(TOKENIZER.next);
+      expect(warned).toEqual(["The new search index of an earlier start is tried again later: no such column: x"]);
+      expect([await inPlace(), await found(store)]).toEqual([
+        ["search_fts: unicode61", `search_fts_next: ${TOKENIZER.next}`],
+        ROWS,
+      ]);
+      refused.mockRestore();
+      await look();
+      await whole(store);
+    });
+  });
 });
