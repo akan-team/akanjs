@@ -6,7 +6,7 @@ import { HeldMessages } from "../../client/heldMessages";
 import type { PageNotices } from "../../client/pageNotices";
 import { timerMs } from "../../common/timerMs";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
-import { typedFields } from "./typedFields";
+import { useNotices } from "./useNotices";
 
 interface MsgOption {
   key?: string;
@@ -22,7 +22,6 @@ interface ArmedMessage {
 // An override with no exit animation never fires `onClosed`, so a leaving message is dropped after this anyway.
 const exitGraceMs = 2000;
 const readAgainMs = 1000;
-const noticesAfterMs = 2000;
 
 //? After a tap a phone holds `:hover` until the next tap elsewhere, which would keep the toast up.
 const isBeingRead = (toasts: Element) =>
@@ -35,7 +34,7 @@ export const Messages = ({ notices }: MessagesProps) => {
   const messages = ShellState.use("messages");
   const pageState = ShellState.use("pageState");
   const { l, lang } = usePage();
-  const [drawer, setDrawer] = useState<typeof import("./PageNotices") | null>(null);
+  const drawer = useNotices(notices);
   const [portalElement, setPortalElement] = useState<HTMLElement | null>(null);
   const [leavingKeys, setLeavingKeys] = useState<string[]>([]);
   const timers = useRef(new Map<string, ArmedMessage>());
@@ -142,14 +141,6 @@ export const Messages = ({ notices }: MessagesProps) => {
     });
     for (const { type, key, option } of HeldMessages.take()) msg[type](key, option);
   }, []);
-  useEffect(() => {
-    //? Held in memory before it is needed: a lost line keeps this file away, and a deploy takes it with the others.
-    const hold = () =>
-      void import("./PageNotices").then(setDrawer, () => window.addEventListener("online", hold, { once: true }));
-    const timer = setTimeout(hold, noticesAfterMs);
-    return () => clearTimeout(timer);
-  }, []);
-  useEffect(() => drawer?.giveNotices(typedFields, notices), [drawer]);
   if (!portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({
     ...message,
