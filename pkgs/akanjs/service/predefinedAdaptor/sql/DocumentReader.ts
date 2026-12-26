@@ -73,15 +73,7 @@ export class DocumentReader {
     const projection = this.#codec.resolveProjection(options.select);
     if (projection) {
       const rows = await this.#lists.read<ProjectedSqliteDocumentRow>(this.#codec.projectionSql(projection), list);
-      return this.#lists.map(rows, (row) =>
-        this.#rows.readAs(
-          this.#rows.withStoredRow(
-            this.#store.hydrate(this.#codec.fromProjectedRow(row, projection), undefined, { track: false }),
-            { row, fields: projection },
-          ),
-          row,
-        ),
-      );
+      return this.#projectedOf(rows, projection);
     }
     return this.#documentsOf(await this.#lists.read<SqliteDocumentRow>(list.star, list));
   }
@@ -96,6 +88,18 @@ export class DocumentReader {
     return this.#lists.map(rows, (row) =>
       this.#rows.readAs(
         this.#rows.withStoredRow(this.#store.hydrate(this.#codec.fromRow(row), undefined, { track: false }), row),
+        row,
+      ),
+    );
+  }
+
+  #projectedOf(rows: ProjectedSqliteDocumentRow[], fields: string[]) {
+    return this.#lists.map(rows, (row) =>
+      this.#rows.readAs(
+        this.#rows.withStoredRow(
+          this.#store.hydrate(this.#codec.fromProjectedRow(row, fields), undefined, { track: false }),
+          { row, fields },
+        ),
         row,
       ),
     );
@@ -190,7 +194,10 @@ export class DocumentReader {
   }
 
   async latestPer(query: DocumentQuery | undefined, options: LatestPerOptions) {
-    const { sql, params } = this.#groups.latestPer(query, options);
+    const fields = this.#codec.resolveProjection(undefined);
+    const { sql, params } = this.#groups.latestPer(query, options, fields ? this.#codec.projectionSql(fields) : "*");
+    if (fields)
+      return this.#projectedOf(await this.#statements.of(sql).all<ProjectedSqliteDocumentRow>(...params), fields);
     return this.#documentsOf(await this.#statements.of(sql).all<SqliteDocumentRow>(...params));
   }
 }

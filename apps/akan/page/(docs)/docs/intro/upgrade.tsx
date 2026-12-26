@@ -1235,6 +1235,13 @@ export default page()
           ko: '지금까지는 빈 채로 왔습니다. 이제 핸들러가 항목이 든 진짜 `Map`을 받습니다. `counts["tea"]`가 아니라 `counts.get("tea")`입니다.',
         }),
       },
+      {
+        name: l.trans({ en: "A secret field read from latestPer", ko: "latestPer에서 읽던 secret 필드" }),
+        desc: l.trans({
+          en: "`latestPer` answers the fields that `find` answers. Read the field with `find(query, { select: { token: true } })`.",
+          ko: "`latestPer`는 `find`가 답하는 필드를 답합니다. 그 필드는 `find(query, { select: { token: true } })`로 읽습니다.",
+        }),
+      },
     ];
 
     const verifyRows = [
