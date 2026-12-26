@@ -3,9 +3,6 @@ import type { SerializedEndpoint, SerializedSignal } from "akanjs/signal";
 import { FetchClientError } from "./fetchClientError";
 import type { FetchHandler } from "./fetchClientTypes";
 
-//? No endpoint can be named this, so an app's own `uploadFiles` never takes `add<Model>Files` with it.
-export const UPLOAD_HANDLER_KEY = "akan:uploadFiles";
-
 export interface UploadHost {
   serializedSignal(): { [key: string]: SerializedSignal };
   bridged(): boolean;
