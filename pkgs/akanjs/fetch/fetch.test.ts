@@ -33,6 +33,7 @@ import { AppScope } from "./appScope";
 import { type FetchBridgeCall, FetchClient, type FetchProxy } from "./client/fetchClient";
 import { HttpClient } from "./client/httpClient";
 import type { LiveRoomReads } from "./client/liveReads";
+import { ReadRound } from "./client/readRound";
 import { type ErrorResponsePayload, type RestoredError, restoreRemoteError } from "./client/remoteError";
 import { WsClient } from "./client/wsClient";
 import type { FetchClientType, FetchTypeOfSignal, MergeAllFetchTypes, SliceMeta } from "./fetchType";
@@ -2018,6 +2019,27 @@ describe("FetchClient HTTP generation", () => {
       expect(requests).toHaveLength(3);
       requests[2]?.answer("fresh");
       expect(await later).toBe("fresh");
+    } finally {
+      Reflect.deleteProperty(globalThis, "window");
+    }
+  });
+
+  test("a query of a new round joins none sent before it, and each caller gets the answer it waits for", async () => {
+    const requests = setGatedFetch();
+    const client = new FetchClient("https://api.example", {}, { service: serviceSignal });
+    const ask = () => client.handler.getThing("1234567890abcdef12345678", [], null) as Promise<string>;
+    Object.assign(globalThis, { window: {} });
+    try {
+      const before = ask();
+      ReadRound.begin();
+      const after = ask();
+      expect(requests).toHaveLength(2);
+      requests[0]?.answer("before");
+      expect(await before).toBe("before");
+      const joined = ask();
+      expect(requests).toHaveLength(2);
+      requests[1]?.answer("after");
+      expect(await Promise.all([after, joined])).toEqual(["after", "after"]);
     } finally {
       Reflect.deleteProperty(globalThis, "window");
     }

@@ -1,5 +1,6 @@
 import { getEnv } from "akanjs/base";
 import { LangChoice, LocalePath, Logger, parseAkanI18nEnv } from "akanjs/common";
+import { ReadRound } from "../fetch/client/readRound";
 import { closeAppOpenedTab } from "./appOpenedTab";
 import { ClientRuntimeError } from "./clientRuntimeError";
 import { csrLocation } from "./csrLocation";
@@ -367,6 +368,7 @@ class Router {
     if (getEnv().side === "server")
       throw new ClientRuntimeError("clientOnly", "refresh is only available in client side");
     this.#checkInitialized();
+    ReadRound.begin();
     this.#instance.refresh(options);
     return undefined as never;
   }
