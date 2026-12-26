@@ -86,7 +86,7 @@ describe("app permissions (plugins.md C8)", () => {
       warnings: [],
     });
     expect(appPermissionSettings({ permissions: ["barcode"], contributions: [], appName: "Notes" })).toMatchObject({
-      plugins: [],
+      plugins: ["barcode"],
       usageDescriptions: { NSCameraUsageDescription: "Notes requires access to the camera to scan codes." },
       permissions: { camera: true },
       warnings: [],

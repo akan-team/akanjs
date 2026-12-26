@@ -68,6 +68,7 @@
     "./client/native/autostart": "./client/native/autostart.ts",
     "./client/native/background": "./client/native/background.ts",
     "./client/native/badge": "./client/native/badge.ts",
+    "./client/native/barcode": "./client/native/barcode.ts",
     "./client/native/biometric": "./client/native/biometric.ts",
     "./client/native/browser": "./client/native/browser.ts",
     "./client/native/calendar": "./client/native/calendar.ts",

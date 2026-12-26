@@ -260,10 +260,7 @@ export default page()
     const permissionRows = [
       {
         permission: "barcode",
-        plugin: l.trans({
-          en: "None: `Scanner` and `useBarcode` use the page's camera",
-          ko: "없음. `Scanner`와 `useBarcode`가 페이지의 카메라를 씁니다",
-        }),
+        plugin: "`barcode`",
         ios: l.trans({ en: "Camera usage text, on macOS too", ko: "카메라 사용 안내 문구 (macOS도)" }),
         android: "`CAMERA`",
       },
@@ -551,10 +548,18 @@ export default page()
             marks: byName,
           },
           {
+            name: "barcode",
+            desc: l.trans({
+              en: "Apple's own code reader on iOS and macOS, for `Scanner` and `useBarcode`. Alone it asks for no camera.",
+              ko: "iOS와 macOS에서 `Scanner`와 `useBarcode`가 쓰는 Apple의 코드 인식기입니다. 이것만으로는 카메라를 묻지 않습니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "store-review",
             desc: l.trans({
-              en: "The App Store's review sheet on iOS, called with `useStoreReview`.",
-              ko: "iOS에 App Store 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
+              en: "The store's review sheet, on iOS and in an app from the Microsoft Store. Called with `useStoreReview`.",
+              ko: "iOS와 Microsoft Store에서 받은 앱에 스토어의 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
             }),
             marks: byName,
           },
