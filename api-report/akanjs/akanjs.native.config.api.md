@@ -336,6 +336,9 @@ export declare const BASE_PLUGINS: readonly [
     "splash-screen"
 ];
 
+/** @internal */
+export declare const CARRIED_SERVER = "http://127.0.0.1:$server";
+
 export interface Capability {
     identifier: string;
     description?: string;
