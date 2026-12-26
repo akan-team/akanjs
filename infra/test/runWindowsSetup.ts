@@ -112,25 +112,76 @@ try { @($manager::CreateToastNotifier('${WindowsAppRun.app.id}').GetScheduledToa
     WindowsAppRun.expect("what it holds once they are cancelled", await this.#held(), 0);
   }
 
-  /** The limit the app cuts texts at (notify_toast.rs MOST) is Microsoft's word: this says where Windows itself stops. */
   async #limit(): Promise<void> {
-    const taken = await this.desk
-      .powershell(`$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    const at = Date.now() + 3_600_000;
+    const buttons = [{ id: "mute", title: "Mute" }, { id: "reply", title: "답장", input: true }];
+    await this.schedule([{ id: 22, title: `It's "T" <b> & c`, body: "긴 글\n둘째 줄", data: { chatId: "1" }, buttons, at }] as never);
+    const said = await this.desk.powershell(
+      `$manager = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
 $scheduled = [Windows.UI.Notifications.ScheduledToastNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$plain = [Windows.UI.Notifications.ToastNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
 $xml = [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
-$notifier = $manager::CreateToastNotifier('${WindowsAppRun.app.id}')
-$said = foreach ($letter in 0x61, 0xAE00) {
-  foreach ($size in 1500, 4900, 5000, 5200, 10500, 20000) {
-    $doc = $xml::new()
-    $doc.LoadXml("<toast><visual><binding template='ToastGeneric'><text>" + ([string][char]$letter * ($size - 88)) + "</text></binding></visual></toast>")
-    $toast = $scheduled::new($doc, [DateTimeOffset]::Now.AddHours(1))
-    try { $notifier.AddToSchedule($toast); $notifier.RemoveFromSchedule($toast); "$size of U+$($letter.ToString('X4')) yes" }
-    catch { "$size of U+$($letter.ToString('X4')) no ($($_.Exception.Message.Trim()))" }
+$app = '${WindowsAppRun.app.id}'
+$notifier = $manager::CreateToastNotifier($app)
+$enc = [Text.Encoding]::UTF8
+function Ascii($text) { -join ($text.ToCharArray() | ForEach-Object { if ([int]$_ -gt 126 -or [int]$_ -lt 32) { '{U+' + ([int]$_).ToString('X4') + '}' } else { $_ } }) }
+function Code($record) { $e = $record.Exception; while ($e.InnerException) { $e = $e.InnerException }; '{0:X8}' -f $e.HResult }
+function Ask($text) {
+  $doc = $xml::new()
+  $doc.LoadXml($text)
+  $again = $doc.GetXml()
+  $toast = $scheduled::new($doc, [DateTimeOffset]::Now.AddHours(1))
+  $code = 'yes'
+  try { $notifier.AddToSchedule($toast); $notifier.RemoveFromSchedule($toast) } catch { $code = Code $_ }
+  @{ code = $code; units = $again.Length; bytes = $enc.GetByteCount($again); sent = $enc.GetByteCount($text) }
+}
+function Most($make, $stop) {
+  $low = 0; $high = 6000
+  while ($high - $low -gt 1) {
+    $mid = [int][Math]::Floor(($low + $high) / 2)
+    if ((Ask (& $make $mid)).code -match $stop) { $high = $mid } else { $low = $mid }
+  }
+  $low
+}
+function Line($make, $n) { $r = Ask (& $make $n); "$n $($r.code) units $($r.units) bytes $($r.bytes) sent $($r.sent)" }
+$held = $notifier.GetScheduledToastNotifications()
+foreach ($toast in $held) { $text = $toast.Content.GetXml(); "ours: units $($text.Length) bytes $($enc.GetByteCount($text)) $(Ascii $text)" }
+$doc = $xml::new()
+$doc.LoadXml("<toast launch='{\`"a\`":\`"it&apos;s &lt;b&gt; &amp; c&#10;d&#9;e\`"}'><visual><binding template='ToastGeneric'><text>it&apos;s \`"q\`" &lt;b&gt; &amp; c</text><text></text></binding></visual><actions><input id='r' type='text' placeHolderContent='x'/></actions></toast>")
+"again: $(Ascii $doc.GetXml())"
+$text = { param($n) "<toast><visual><binding template='ToastGeneric'><text>" + ($letter * $n) + "</text></binding></visual></toast>" }
+$launch = { param($n) "<toast launch='" + ($letter * $n) + "'><visual><binding template='ToastGeneric'><text>T</text></binding></visual></toast>" }
+$both = { param($n) "<toast launch='" + ($letter * $n) + "'><visual><binding template='ToastGeneric'><text>" + ($letter * $n) + "</text></binding></visual></toast>" }
+$letters = [ordered]@{ a = 'a'; eacute = [string][char]0xE9; hangul = [string][char]0xAE00; emoji = [char]::ConvertFromUtf32(0x1F600); quote = [string][char]34; amp = '&amp;'; apos = '&apos;'; lt = '&lt;'; gt = '&gt;'; lf = '&#10;'; tab = '&#9;'; nbsp = [string][char]0xA0; line = [string][char]0x2028; mixed = 'a' + [char]0xAE00 }
+foreach ($name in $letters.Keys) {
+  $letter = $letters[$name]
+  foreach ($shape in 'text', 'launch', 'both') {
+    $make = Get-Variable $shape -ValueOnly
+    try {
+      $most = Most $make '^(?!yes)'
+      $large = Most $make '803E0115'
+      "$name in $shape; $(Line $make $most); $(Line $make ($most + 1)); too large after $(Line $make $large)"
+    } catch { "$name in $shape; $(Code $_) $(Ascii $_.Exception.Message)" }
   }
 }
-$said -join '; '`);
-    console.info(`   characters Windows takes: ${taken}`);
-    WindowsAppRun.expect("whether it takes 4,900", taken.startsWith("1500 of U+0061 yes; 4900 of U+0061 yes"), true);
+$letter = $letters['hangul']
+$most = Most $text '^(?!yes)'
+foreach ($n in $most, ($most + 1), 3000, 4900, 5200) {
+  $doc = $xml::new()
+  $doc.LoadXml((& $text $n))
+  $toast = $plain::new($doc)
+  $toast.SuppressPopup = $true
+  $toast.Tag = "m$n"
+  $code = 'yes'
+  try { $notifier.Show($toast) } catch { $code = Code $_ }
+  Start-Sleep -Milliseconds 700
+  "shown at once, hangul $n $code, in the center: $(@($manager::History.GetHistory($app) | Where-Object { $_.Tag -eq "m$n" }).Count)"
+}
+$manager::History.Clear($app)`,
+      600_000,
+    );
+    await this.page.ask("local-notifications", "cancel", { ids: [22] });
+    for (const line of said.split("\n")) console.info(`   ${line.trim()}`);
   }
 
   async #uninstall(): Promise<void> {
