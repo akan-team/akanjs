@@ -227,6 +227,13 @@ export default page()
         }),
       },
       {
+        name: "akan.save.lost-write",
+        desc: l.trans({
+          en: "A warning where a method you changed can lose a write to a plain `save()`, with the `change<Model>` call to use.",
+          ko: "바꾼 메서드가 그냥 `save()`해서 변경을 잃을 수 있으면 경고하고, 대신 쓸 `change<Model>` 호출을 알려 줍니다.",
+        }),
+      },
+      {
         name: "akan.endpoint.old-build",
         desc: l.trans({
           en: "A warning per endpoint the branch takes from the installed builds of an app with `native`, by removing or reshaping it.",
