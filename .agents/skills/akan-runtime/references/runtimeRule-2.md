@@ -267,11 +267,13 @@ place a developer writes them; the build turns each into a read of an environmen
   `:json` or `:multiline` after an array or a multi-line value and `|MY_URL` after one the developer's own variable
   comes ahead of, never a value. The build prints the names.
 - **At boot**, in `AkanApp.start` before the server is loaded, a replica is spawned or a port is opened, the list is
-  compared with the process env. A variable not set, or set empty, stops the server: it exits non-zero with
-  `secretEnvMissing`, naming every such variable and `akan secret-env <app> --env <env>`. A `:json` variable that
-  does not parse as an array is refused (`secretEnvInvalid`). A `:multiline` variable holding a backslash and an n
+  compared with the process env. A variable not set, or set empty, stops the server (`secretEnvMissing`), naming each
+  and `akan secret-env <app> --env <env>`. A `:json` variable that does not parse as an array is refused
+  (`secretEnvInvalid`). A `:multiline` variable holding a backslash and an n
   in place of its line breaks is warned about by name. No message carries a value. `bun console.js` and
   `bun main.js ops …` do not check.
+- **A refused start** (these, a wrong database mode, a failed start check, an env file that throws) is one line with no
+  stack and exit 1, a gateway's too.
 - **`akan secret-env <app> [--env <env>]`** lists each variable with its kind, whether the shell sets it, and its key
   in the env file. `--out <file>` writes the values the env file evaluates to: `--format k8s` (the default) a
   `kind: Secret` with base64 `data`, named by `--name` (default `<app>-env`); `--format dotenv` `NAME=value` lines
