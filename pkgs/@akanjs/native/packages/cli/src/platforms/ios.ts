@@ -19,12 +19,13 @@ import { dirname, join, resolve } from "node:path";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
 import { sha, treeParts } from "../lib/fingerprint.ts";
 import { writeIosAssets } from "../lib/icons.ts";
+import { extensionBundleId, type IosExtension, neededAppId } from "../lib/ios-extension.ts";
 import {
   chooseSigning,
-  localProfiles,
   type ProfileKind,
+  profileSource,
   type ProvisioningProfile,
-  readProfile,
+  type SigningQuery,
 } from "../lib/iossigning.ts";
 import { type Launched, type LaunchOptions, pipeLines, printLine } from "../lib/launch.ts";
 import { CliError, dim, log } from "../lib/log.ts";
@@ -49,7 +50,7 @@ import { validIdentities } from "../lib/signing.ts";
 import { stripSwift, symbolsFolder } from "../lib/symbols.ts";
 import { usesUpdates } from "../lib/updates.ts";
 import { swiftVectorData } from "../lib/vectors.ts";
-import { WIDGET_EXTENSION } from "../lib/widgets.ts";
+import { appIosEntitlements, appWidgetEntries, WIDGET_MODULE, widgetCheckSources } from "../lib/widget-extension.ts";
 import {
   ensureSimulator,
   phoneDevice,
@@ -58,13 +59,7 @@ import {
   physicalIosDevices,
   simulatorDevice,
 } from "./ios-devices.ts";
-import {
-  appIosEntitlements,
-  appWidgetEntries,
-  embedWidgetExtension,
-  signWidgetExtension,
-  widgetCheckSources,
-} from "./ios-widgets.ts";
+import { type EmbeddedExtension, embedExtension, iosExtensions, signExtension } from "./ios-extensions.ts";
 
 const SHELL_SRC = join(PACKAGE_ROOT, "native", "ios", "Sources");
 export const IOS_MIN = "18.4";
@@ -127,6 +122,7 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const { config } = project;
   const release = !ctx.dev;
   const plugins = iosPlugins(project.plugins, project.config.native?.values ?? {});
+  const extensions = iosExtensions(ctx, plugins);
   const module = moduleName(config.app.fileName);
   // O1-2: an iPhone build is its own target (iphoneos SDK, signed), next to the simulator's.
   const device = ctx.ios?.device === true;
@@ -205,13 +201,14 @@ export async function buildIos(ctx: BuildContext): Promise<string> {
   const privacyProblems = privacySources.flatMap(privacyApiProblems);
   if (privacyProblems.length) throw new CliError(privacyProblems.join("\n"));
   writeFileSync(join(appPath, "PrivacyInfo.xcprivacy"), toPlist(privacyManifest(privacySources, config.privacy)));
-  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, plugins, appInfo: base, symbols };
-  const appex = await embedWidgetExtension(embed);
+  const embed = { ctx, appPath, gen, obj, platformName, sdk, target, device, appInfo: base, symbols };
+  const embedded: EmbeddedExtension[] = [];
+  for (const extension of extensions) embedded.push(await embedExtension(embed, extension));
   if (!device) {
     await execOrThrow(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", appPath], { echo: false });
     return appPath;
   }
-  await signForDevice(ctx, appPath, plugins, gen, appex);
+  await signForDevice(ctx, appPath, plugins, gen, embedded);
   // O1-3: release builds for the App Store come as an .ipa too (Payload/<App>.app, zipped by ditto as Xcode does).
   if (release) await packIpa(ctx, appPath, obj, targetDir, module);
   return appPath;
@@ -385,7 +382,7 @@ async function signForDevice(
   appPath: string,
   plugins: NativePlugin<IosManifest>[],
   gen: string,
-  appex: string | null,
+  extensions: EmbeddedExtension[],
 ): Promise<void> {
   const { config } = ctx.project;
   const release = !ctx.dev;
@@ -393,8 +390,7 @@ async function signForDevice(
   const distribution = signing?.distribution ?? "app-store";
   const kinds: ProfileKind[] = release ? [distribution] : ["development"];
   const fromApp = (file: string | undefined) => (file ? resolve(ctx.project.appDir, file) : undefined);
-  const profilePath = fromApp(signing?.provisioningProfile);
-  if (profilePath && !existsSync(profilePath)) throw new SigningError(`provisioning profile ${profilePath} not found`);
+  const profilesOf = profileSource(fromApp(signing?.provisioningProfiles));
   const entitlementsFor = (profile: ProvisioningProfile): Record<string, PlistValue> => {
     const requested: Record<string, PlistValue> = {
       ...iosEntitlements(
@@ -413,34 +409,37 @@ async function signForDevice(
     if (requested["aps-environment"] !== undefined && typeof aps === "string") requested["aps-environment"] = aps;
     return requested;
   };
+  const query: SigningQuery = {
+    bundleId: iosAppId(ctx),
+    kinds,
+    identityKind: release ? "distribution" : "development",
+    teamId: signing?.teamId,
+    identity: signing?.identity,
+    ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
+    ...(signing?.provisioningProfiles ? { place: `in ${signing.provisioningProfiles}` } : {}),
+    needs: neededAppIds(ctx, plugins, extensions),
+    entitlementsFor,
+  };
   const { identity, profile } = chooseSigning(
     await validIdentities(),
-    profilePath ? [await readProfile(profilePath)] : await localProfiles(),
-    {
-      bundleId: iosAppId(ctx),
-      kinds,
-      identityKind: release ? "distribution" : "development",
-      teamId: signing?.teamId,
-      identity: signing?.identity,
-      ...(ctx.ios?.target?.udid ? { device: ctx.ios.target } : {}),
-      entitlementsFor,
-    },
+    await profilesOf("provisioning profile", fromApp(signing?.provisioningProfile)),
+    query,
   );
   const requested = entitlementsFor(profile);
   const entitlements = join(gen, "Entitlements.device.plist");
   writeFileSync(entitlements, toPlist(requested));
   copyFileSync(profile.path, join(appPath, "embedded.mobileprovision"));
-  const widgetsProfile = fromApp(signing?.widgetsProvisioningProfile);
-  if (appex)
-    await signWidgetExtension({
+  const ownProfile = ({ id, profileSetting }: IosExtension) =>
+    profilesOf(`${id} extension provisioning profile`, profileSetting && fromApp(signing?.[profileSetting.key]));
+  for (const extension of extensions)
+    await signExtension(extension, {
       ctx,
-      appex,
       gen,
       identity,
-      appProfile: profile,
-      kinds,
+      query,
+      teamId: profile.teamId,
       release,
-      profilePath: widgetsProfile,
+      profilesOf: ownProfile,
     });
   try {
     await execOrThrow(
@@ -478,6 +477,21 @@ async function signForDevice(
       `signed with ${identity.name}, profile "${profile.name}" (${profile.kind}, ${profile.uuid}, team ${profile.teamId}, until ${expires})`,
     ),
   );
+}
+
+/** The App IDs to make on the developer site; an app without extensions has one, which the refusal names already. */
+function neededAppIds(
+  ctx: BuildContext,
+  plugins: NativePlugin<IosManifest>[],
+  extensions: EmbeddedExtension[],
+): string[] {
+  if (!extensions.length) return [];
+  const { config } = ctx.project;
+  const appId = iosAppId(ctx);
+  return [
+    neededAppId(appId, iosEntitlements(appId, plugins, config.deepLinks.domains, appIosEntitlements(config, appId))),
+    ...extensions.map(({ extension }) => neededAppId(extensionBundleId(appId, extension), extension.entitlements)),
+  ];
 }
 
 /** DTXcode, DTSDKName and friends: the build environment App Store Connect checks. */
@@ -707,7 +721,7 @@ export async function compileIosPlugins(plugins: NativePlugin<IosManifest>[], ap
     ]);
     const drawsWidgets = plugins.some(({ plugin }) => ["widget", "live-activity"].includes(plugin.manifest.id));
     if (shell.code !== 0 || !drawsWidgets) return shell;
-    const extension = await compile(WIDGET_EXTENSION.module, ["-application-extension", ...widgetCheckSources(dir)]);
+    const extension = await compile(WIDGET_MODULE, ["-application-extension", ...widgetCheckSources(dir)]);
     return { ...extension, stderr: `${shell.stderr}${extension.stderr}` };
   } finally {
     rmSync(dir, { recursive: true, force: true });

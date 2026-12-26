@@ -31,9 +31,15 @@ const LOGIN_KEYCHAIN = join(userInfo().homedir, "Library", "Keychains", "login.k
 export const identityName = () => `akan-native dev: ${userInfo().username}`;
 const recordPath = (env = process.env) => join(akanNativeHome(env), "signing.json");
 
-/** Valid (trusted) code-signing identities in the keychains, or in `keychain` only. */
-export async function validIdentities(keychain?: string): Promise<SigningIdentity[]> {
-  const args = ["/usr/bin/security", "find-identity", "-v", "-p", "codesigning", ...(keychain ? [keychain] : [])];
+/**
+ * Valid (trusted) code-signing identities in the keychains, or in `keychain` only. "basic" answers every valid one: a
+ * Developer ID Installer certificate signs no code.
+ */
+export async function validIdentities(
+  keychain?: string,
+  policy: "codesigning" | "basic" = "codesigning",
+): Promise<SigningIdentity[]> {
+  const args = ["/usr/bin/security", "find-identity", "-v", "-p", policy, ...(keychain ? [keychain] : [])];
   return parseIdentities((await exec(args, { echo: false })).stdout);
 }
 

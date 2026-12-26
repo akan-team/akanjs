@@ -66,6 +66,11 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
       desc: "also what a person downloads: a Windows setup program (NSIS, /S for silent), a macOS dmg, a Linux AppImage and a tar.gz whose install.sh installs for the user",
       default: false,
     })
+    .option("package", String, {
+      desc: "also a package that the next one updates, not the app itself: deb for Debian and Ubuntu (on Linux), pkg for a Mac's device management (on macOS), msix for the Microsoft Store and a PC's device management (on Windows)",
+      enum: ["deb", "pkg", "msix"] as const,
+      nullable: true,
+    })
     .option("arch", String, {
       desc: "the CPU the app runs on, arm64 or x64 of this OS (default this computer's); a macOS app is arm64 only",
       enum: ["arm64", "x64"] as const,
@@ -75,7 +80,7 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
     .option("notarize", Boolean, { desc: notarizeDesc, default: false })
     .option("write", Boolean, writeOption)
     .option("publicEnv", String, publicEnvOption("the build"))
-    .exec(async function (app, target, env, debug, installer, arch, sign, notarize, write, publicEnv) {
+    .exec(async function (app, target, env, debug, installer, packageAs, arch, sign, notarize, write, publicEnv) {
       await this.nativeScript.buildDesktop(app, {
         target,
         env,
@@ -84,6 +89,7 @@ const nativeBuildTargets = ({ public: target }: NativeBuilderContext) => ({
         write,
         ...(sign ? { sign } : {}),
         ...(notarize ? { notarize } : {}),
+        ...(packageAs ? { packageAs } : {}),
         ...(arch ? { arch } : {}),
         ...(publicEnv ? { publicEnv } : {}),
       });

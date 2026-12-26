@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { outsideCall } from "akanjs/server";
 import { adapt } from "akanjs/service";
 import { Err } from "../lib/dict";
 import type { ModulesOptions } from "../lib/option";
@@ -36,9 +37,9 @@ export class PurpleApi extends adapt("purpleApi", ({ env }) => ({
     const signature = createHmac("sha256", apiSecret).update(`${date}${salt}`).digest("hex");
     return `HMAC-SHA256 apiKey=${apiKey}, date=${date}, salt=${salt}, signature=${signature}`;
   }
-  #failed(key: "util.error.textNotSent" | "util.error.textUnanswered", to: string, why: string) {
+  #failed(key: "util.error.textNotSent" | "util.error.textUnanswered", to: string, why: string, cause?: unknown) {
     this.logger.error(`send to ***${to.slice(-4)}: ${why}`);
-    return new Err(key, undefined, { statusCode: 500 });
+    return Object.assign(new Err(key, undefined, { statusCode: 500 }), { cause });
   }
   //? Asked once and never again: a text whose answer was lost may be on its way. The provider's own SDK waits without a
   //? limit and sends the text up to three times more when the connection breaks.
@@ -53,8 +54,8 @@ export class PurpleApi extends adapt("purpleApi", ({ env }) => ({
     } catch (error) {
       const { code, message: why } = error as { code?: unknown; message?: string };
       if (PurpleApi.#unreachedCodes.includes(String(code)))
-        throw this.#failed("util.error.textNotSent", message.to, `the provider was not reached: ${why}`);
-      throw this.#failed("util.error.textUnanswered", message.to, `it may or may not have gone: ${why}`);
+        throw this.#failed("util.error.textNotSent", message.to, `the provider was not reached: ${why}`, error);
+      throw this.#failed("util.error.textUnanswered", message.to, `it may or may not have gone: ${why}`, error);
     }
     const { status } = response;
     if (status >= 500)
@@ -72,12 +73,13 @@ export class PurpleApi extends adapt("purpleApi", ({ env }) => ({
       this.logger.debug(`send suppressed in the signal-test harness: ***${to.slice(-4)}`);
       return true;
     }
-    const { failedMessageList = [] } = await this.#ask({ from: phone, to: to.replace(/-/g, ""), text }, at);
-    const [refused] = failedMessageList;
-    if (refused) {
+    await outsideCall("sms", async () => {
+      const { failedMessageList = [] } = await this.#ask({ from: phone, to: to.replace(/-/g, ""), text }, at);
+      const [refused] = failedMessageList;
+      if (!refused) return;
       const why = [refused.statusCode, refused.statusMessage].filter(Boolean).join(" ").trim();
       throw this.#failed("util.error.textNotSent", to, `the provider refused it: ${why}`);
-    }
+    });
     //? Never log the text (it carries one-time codes) or the full number.
     this.logger.info(`send: ***${to.slice(-4)} (${text.length} chars)`);
     return true;

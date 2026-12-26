@@ -12,6 +12,7 @@ import { AkanNotFoundError, getRequestRoutePath } from "../router";
 import { ScreenBreakpoint } from "../screenBreakpoint";
 import { Translator } from "../translator";
 import {
+  declaredArgsOf,
   RouteArgError,
   type RouteArgInfo,
   type RouteArgInput,
@@ -266,9 +267,7 @@ export abstract class RouteDefinition<
     props: { params: Record<string, string>; searchParams?: Record<string, string | string[]> },
     { isPage, paramNames }: { isPage: boolean; paramNames?: string[] },
   ): string {
-    const declared = (render as { [routeArgsMarker]?: Pick<RouteArgInfo, "kind" | "name">[] } | null)?.[
-      routeArgsMarker
-    ];
+    const declared = declaredArgsOf(render);
     const searchParams = props.searchParams ?? {};
     if (!declared) {
       const params = paramNames ? paramNames.map((name) => props.params[name]) : props.params;
@@ -286,7 +285,7 @@ export abstract class RouteDefinition<
 
   /** Declares that `wrapper`, which only draws `render`, reads what `render` does. */
   static carryArgs(wrapper: object, render: unknown) {
-    const declared = (render as { [routeArgsMarker]?: unknown } | null | undefined)?.[routeArgsMarker];
+    const declared = declaredArgsOf(render);
     if (declared) Object.defineProperty(wrapper, routeArgsMarker, { value: declared });
   }
 

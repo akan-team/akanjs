@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { type Logger, RestartSchedule } from "akanjs/common";
 import type { BuilderMessage, DevBuildStatus } from "akanjs/server/buildContract";
+import { FetchCap } from "akanjs/server/lifecycle/fetchCap";
 import type { App } from "../command";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { DevStdioMode } from "../incrementalBuilder";
@@ -135,8 +136,14 @@ export class DevBackend {
     const backend = Bun.spawn(["bun", `apps/${this.#app.name}/main.ts`], {
       cwd: this.#app.workspace.workspaceRoot,
       stdio: this.#stdio === "pipe" ? ["ignore", "pipe", "pipe"] : ["inherit", "inherit", "inherit"],
-      //? The first base build is still running: the backend boots beside it and holds its web surface for the artifact.
-      env: this.#links.awaitsArtifact() ? { ...this.#env, AKAN_DEV_AWAIT_ARTIFACT: "1" } : this.#env,
+      env: {
+        ...this.#env,
+        ...FetchCap.handed(this.#env),
+        //? The first base build is still running: the backend boots beside it and holds its web surface for the artifact.
+        ...(this.#links.awaitsArtifact() ? { AKAN_DEV_AWAIT_ARTIFACT: "1" } : {}),
+        //? It boots the base artifact's pages, and greets no tab before `replay` has brought it this build.
+        ...(this.#statuses.lastGood.pages ? { AKAN_DEV_AWAIT_REPLAY: "1" } : {}),
+      },
       ipc: (msg: BuilderMessage) => {
         if (!msg || typeof msg !== "object") return;
         if (msg.type === "backend-ready") {

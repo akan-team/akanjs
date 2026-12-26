@@ -148,6 +148,18 @@ describe("native host (mock)", () => {
     expect(host.requests.map((r) => r.method)).toEqual(["$listen", "$unlisten"]);
     expect(host.emit("echo", "tick", { n: 3 })).toBe(false);
   });
+
+  test("the host listens before it hears the call that causes the event", async () => {
+    host = installMockHost({ plugins: { echo: { events: ["tick"], methods: { echo: (args) => args } } } });
+    const stop = echo.listen("tick", () => undefined);
+    await echo.echo({ text: "a" });
+    stop();
+    await tick();
+    const again = echo.listen("tick", () => undefined);
+    await echo.echo({ text: "b" });
+    expect(host.requests.map((r) => r.method)).toEqual(["$listen", "echo", "$unlisten", "$listen", "echo"]);
+    again();
+  });
 });
 
 describe("a plugin's own state and refusals", () => {

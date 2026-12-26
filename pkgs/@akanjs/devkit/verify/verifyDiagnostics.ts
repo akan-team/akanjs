@@ -169,6 +169,13 @@ export class VerifyDiagnostics {
   static readonly #prefix = /^\[([\w.-]+)\]\s*/;
   static readonly #location = /((?:apps|libs|pkgs)\/[^\s:()`'"]+\.[a-z]+)(?::(\d+)(?::(\d+))?)?/;
 
+  /** One for each line where every line names its own `[code]`, as a check of several files writes them; else one. */
+  static fromMessages(step: VerifyStepName, message: string): VerifyDiagnostic[] {
+    const lines = message.split("\n").filter((line) => line.trim());
+    const isList = lines.length > 1 && lines.every((line) => VerifyDiagnostics.#prefix.test(line));
+    return (isList ? lines : [message]).map((line) => VerifyDiagnostics.fromMessage(step, line));
+  }
+
   static fromMessage(step: VerifyStepName, message: string, code = `akan.${step}`): VerifyDiagnostic {
     const prefix: RegExpExecArray | null = VerifyDiagnostics.#prefix.exec(message);
     const location: RegExpExecArray | null = VerifyDiagnostics.#location.exec(message);

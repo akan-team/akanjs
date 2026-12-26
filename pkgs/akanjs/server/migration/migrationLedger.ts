@@ -1,6 +1,7 @@
 import { type AkanSqlClient, MigrationTables } from "akanjs/service";
 import { MigrationChangeLog } from "./migrationChangeLog";
 import { MigrationError } from "./migrationError";
+import { migrationStateOf } from "./migrationStateOf";
 
 export type MigrationRunKind = "plan" | "apply" | "verify" | "rollback";
 /** `aborted` is a refusal before any write: the plan no longer hashed to what was approved. */
@@ -125,19 +126,12 @@ export class MigrationLedger {
       .run(Date.now());
   }
 
-  async state(runs: MigrationRun[]): Promise<MigrationState> {
-    const reverted = new Set(
-      runs.filter((run) => run.kind === "rollback" && run.status === "done").map((run) => run.target),
-    );
-    const live = runs.filter((run) => run.kind === "apply" && !reverted.has(run.id)).reverse();
-    const failed = live.filter((run) => run.status === "failed");
-    const changed = await Promise.all(
-      failed.map(async (run) => (await MigrationChangeLog.count(this.#connection(), run.id)) > 0),
-    );
-    return {
-      applied: live.find((run) => run.status === "done") ?? null,
-      partial: failed.filter((_, idx) => changed[idx]),
-    };
+  /** `isHeld` false when no run holds the lock, so one still `running` was cut off. */
+  async state(runs: MigrationRun[], { isHeld = true }: { isHeld?: boolean } = {}): Promise<MigrationState> {
+    return await migrationStateOf(runs, {
+      isHeld,
+      changesOf: async (runId) => await MigrationChangeLog.count(this.#connection(), runId),
+    });
   }
 
   static #toRow(run: MigrationRun): Partial<MigrationRunRow> {

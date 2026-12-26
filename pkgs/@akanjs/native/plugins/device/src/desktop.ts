@@ -34,10 +34,19 @@ function readText(path: string): string {
   }
 }
 
-/** A <string> value from an XML property list (SystemVersion.plist and Safari's Info.plist are XML). */
+/** A <string> value from an XML property list (SystemVersion.plist is XML). */
 export function plistString(xml: string, key: string): string | null {
   const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return xml.match(new RegExp(`<key>${escaped}</key>\\s*<string>([^<]*)</string>`))?.[1] ?? null;
+}
+
+/**
+ * The WebKit a WKWebView runs, by Safari's numbers: macOS's own, whatever Safari is installed. Until 26, when the
+ * numbers became one, macOS was three behind (native/desktop/src/lib.rs webkit_of_macos).
+ */
+export function webKitOfMacos(osVersion: string): string | null {
+  const [, major, minor = "0"] = /^(\d+)(?:\.(\d+))?/.exec(osVersion) ?? [];
+  return major === undefined ? null : `${Number(major) < 26 ? Number(major) + 3 : major}.${minor}`;
 }
 
 /**
@@ -223,8 +232,6 @@ export function createDesktopDevice(
     );
     // The file sw_vers reads; plain XML, so no process is needed.
     const osVersion = plistString(readText("/System/Library/CoreServices/SystemVersion.plist"), "ProductVersion") ?? "";
-    // WKWebView is the system WebKit, which Safari updates install; Safari's version names it.
-    const safari = plistString(readText("/Applications/Safari.app/Contents/Info.plist"), "CFBundleShortVersionString");
     return {
       platform: "macos",
       model: model.trim() || "Mac",
@@ -232,7 +239,7 @@ export function createDesktopDevice(
       osName: "macOS",
       osVersion,
       isVirtual: vmm.trim() === "1",
-      webViewVersion: safari,
+      webViewVersion: webKitOfMacos(osVersion),
     };
   };
 

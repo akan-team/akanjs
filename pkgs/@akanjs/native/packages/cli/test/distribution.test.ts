@@ -29,6 +29,31 @@ describe("requestedDistribution", () => {
     );
   });
 
+  test("a .pkg is signed with an identity of its own, which a build without one never names", () => {
+    const env = {
+      ...macosEnv,
+      AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE: "/keys/installer.p12",
+      AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE_PASSWORD: "secret",
+    };
+    const pkgSigning = { certificate: { path: "/keys/installer.p12", password: "secret" } };
+    const signed = requestedDistribution("macos", "release", { sign: true, pkg: true }, env);
+    expect(signed.macos).toEqual({ signing: { identity: macosEnv.AKAN_NATIVE_MACOS_IDENTITY }, pkgSigning });
+    expect(signed.notice).toBe(
+      "Signs the macOS app as Developer ID Application: Akan (TEAM123) and its .pkg as the certificate in installer.p12; nothing is uploaded without --notarize.",
+    );
+    const notarized = requestedDistribution("macos", "release", { sign: true, notarize: true, pkg: true }, env);
+    expect(notarized.notice).toEndWith(
+      "installer.p12, and uploads both to Apple's notary service (notarytool profile akan-notary).",
+    );
+    expect(requestedDistribution("macos", "release", { sign: true }, env).macos).not.toHaveProperty("pkgSigning");
+    expect(requestedDistribution("macos", "release", {}, env).unused).toContain(
+      "AKAN_NATIVE_MACOS_INSTALLER_CERTIFICATE",
+    );
+    expect(() => requestedDistribution("macos", "release", { sign: true, pkg: true }, macosEnv)).toThrow(
+      "AKAN_NATIVE_MACOS_INSTALLER_IDENTITY",
+    );
+  });
+
   test("a Windows signing command is named as one that may send the files away", () => {
     const env = { AKAN_NATIVE_WINDOWS_SIGN_COMMAND: JSON.stringify(["/opt/trusted-signing/sign", "{file}"]) };
     expect(requestedDistribution("windows", "release", { sign: true }, env).notice).toBe(

@@ -2,14 +2,16 @@ import { Fragment } from "react";
 
 import { type EditorFeature, type EditorFeatureKey, isPlainOnly } from "./feature";
 import type { MentionLinkReader, MentionSource } from "./mention.type";
-import type { EditorPlugin, EditorSlashOption } from "./plugin";
+import { collectPluginSelectionActions, type EditorPlugin, type EditorSlashOption } from "./plugin";
 import { CalloutPlugin } from "./plugins/CalloutPlugin";
 import { CollapsiblePlugin } from "./plugins/CollapsiblePlugin";
 import { DraggableBlockPlugin } from "./plugins/DraggableBlockPlugin";
 import { FloatingToolbarPlugin } from "./plugins/FloatingToolbarPlugin";
+import { FormatBarPlugin } from "./plugins/FormatBarPlugin";
 import { LineHintPlugin } from "./plugins/LineHintPlugin";
 import { MentionPastePlugin } from "./plugins/MentionPastePlugin";
 import { MentionPlugin } from "./plugins/MentionPlugin";
+import { NotionPastePlugin } from "./plugins/NotionPastePlugin";
 import { PasteFilterPlugin } from "./plugins/PasteFilterPlugin";
 import { PlainPastePlugin } from "./plugins/PlainPastePlugin";
 import { SlashMenuPlugin } from "./plugins/SlashMenuPlugin";
@@ -47,7 +49,7 @@ export const EditingPlugins = ({
   const has = (key: EditorFeatureKey) => enabled.has(key);
   return (
     <>
-      {isPlainOnly(editorFeatures) ? <PlainPastePlugin /> : null}
+      {isPlainOnly(editorFeatures) ? <PlainPastePlugin /> : <NotionPastePlugin features={editorFeatures} />}
       {isFiltered ? <PasteFilterPlugin features={editorFeatures} /> : null}
       {slashMenu ? (
         <SlashMenuPlugin features={enabled} extraOptions={extraSlashOptions} mentionSources={mentionSources} />
@@ -55,7 +57,8 @@ export const EditingPlugins = ({
       {lineHint ? <LineHintPlugin hint={lineHint} /> : null}
       {has("mention") && mentionSources.length ? <MentionPlugin sources={mentionSources} /> : null}
       {has("mention") && mentionLinkReaders.length ? <MentionPastePlugin readers={mentionLinkReaders} /> : null}
-      {toolbar ? <FloatingToolbarPlugin features={enabled} /> : null}
+      {toolbar ? <FloatingToolbarPlugin features={enabled} actions={collectPluginSelectionActions(plugins)} /> : null}
+      {toolbar ? <FormatBarPlugin features={enabled} hasSlashHint={slashMenu} /> : null}
       {anchorElem ? <DraggableBlockPlugin anchorElem={anchorElem} /> : null}
       {has("callout") ? <CalloutPlugin /> : null}
       {has("collapsible") ? <CollapsiblePlugin /> : null}

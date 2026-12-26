@@ -1,17 +1,27 @@
-import { msg } from "@libs/shared/client";
-import { safeRedirectPath, withRedirectQuery } from "@libs/shared/common";
+import { Err, msg } from "@libs/shared/client";
+import {
+  safeRedirectPath,
+  type SignProblem,
+  signProblemOf,
+  type SignStep,
+  withRedirectQuery,
+} from "@libs/shared/common";
 import {
   clearSignupToken,
+  dropRefreshTokens,
+  loadRefreshToken,
   loadSignupToken,
+  PhoneCodeSend,
   refreshSession,
   saveRefreshToken,
   saveSignupToken,
   setAppBadge,
+  SignProblemNotes,
 } from "@libs/shared/webkit";
 import { loadPushDeviceId } from "@libs/util/webkit";
 import { type Dayjs, dayjs } from "akanjs/base";
 import { router, setAuth } from "akanjs/client";
-import { formatPhone, hasErrKey, isEmail, isPhoneNumber, isUnreachable } from "akanjs/common";
+import { formatPhone, isEmail, isPhoneNumber } from "akanjs/common";
 import { store } from "akanjs/store";
 
 import * as cnst from "../cnst";
@@ -37,32 +47,17 @@ export class UserStore extends store(sig.user, () => ({
   signToken: null as string | null,
   leaveInfo: new cnst.LeaveInfo(),
   agreePolicies: [] as string[],
+  signBusy: null as SignStep | null,
+  signProblem: null as SignProblem | null,
 })) {
-  static silent = ["refreshUserSession"] satisfies (keyof UserStore)[];
-  // A resend within 20 seconds of the last code is dropped, which also absorbs a double tap on the send button.
-  private static readonly resendCooldownSec = 20;
-  //? A 4xx comes before the text service is asked; a failure of the server may come after.
-  private static textAfter(error: unknown): "none" | "maybe" | "answerLost" {
-    if (hasErrKey(error, ["util.error.textNotSent", "base.error.tooManyRequests"])) return "none";
-    if (isUnreachable(error)) return "answerLost";
-    return ((error as { statusCode?: number }).statusCode ?? 500) < 500 ? "none" : "maybe";
-  }
-  //? Counted as sent before the answer, against a double tap; a refused one must not hold back the next press.
-  private static async sendPhoneCode<T>(store: UserStore, send: () => Promise<T>) {
-    const { phoneCodeAt } = store.get();
-    const sentAt = dayjs();
-    store.set({ phoneCode: "", phoneCodeAt: sentAt });
-    try {
-      return await send();
-    } catch (error) {
-      const text = UserStore.textAfter(error);
-      const isLatest = !!store.get().phoneCodeAt?.isSame(sentAt);
-      if (isLatest && text === "none") store.set({ phoneCodeAt });
-      if (isLatest && text === "answerLost")
-        store.set({ phoneCodeAt: sentAt.subtract(UserStore.resendCooldownSec, "second") });
-      throw error;
-    }
-  }
+  static silent = [
+    "refreshUserSession",
+    "signinWithPassword",
+    "generatePrepareUserWithAccountId",
+    "requestEmailCodeInPrepareUser",
+    "verifyEmailInPrepareUser",
+    "setPasswordInPrepareUser",
+  ] satisfies (keyof UserStore)[];
 
   async getSelf({ jwt }: { jwt?: string } = {}) {
     this.set({ self: (await fetch.getSelf({ token: jwt })) ?? new cnst.User() });
@@ -89,13 +84,12 @@ export class UserStore extends store(sig.user, () => ({
   async removeSelf({ redirect }: { redirect?: string }) {
     const { leaveInfo } = this.get();
     const { type, reason, satisfaction, voc } = leaveInfo;
-    // voc 는 선택 항목이고 satisfaction 은 1이 유효한 값이라, 빈 값 검사로 설문 전체를 버리면 안 된다.
-    const isSurveyed = !!reason && satisfaction !== null;
+    const isSurveyed = !!reason || !!voc;
     // Date fields live on prototype accessors, so the survey steps' `{ ...leaveInfo }` spreads drop `at`; the constructor restores it.
     const survey = isSurveyed ? new cnst.LeaveInfo({ type, reason, satisfaction, voc }) : null;
-    const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId());
+    const { jwt } = await fetch.leaveAndSignoutSelf(survey, await loadPushDeviceId(), await loadRefreshToken("admin"));
     setAuth({ jwt });
-    await saveRefreshToken("user", null);
+    await dropRefreshTokens();
     (this as unknown as RootStore).set({
       me: new cnst.Admin(),
       self: new cnst.User(),
@@ -201,22 +195,24 @@ export class UserStore extends store(sig.user, () => ({
   }) {
     const { accountId } = this.get();
     if (!accountId) return;
-    if (await fetch.userExistsHasAccountId(accountId)) {
-      msg.error("user.accountIdAlreadyExistsError");
-      return;
-    }
-    const { userId, signupToken } = await fetch.generatePrepareUserWithAccountId(accountId, requestEmailCode);
-    saveSignupToken(signupToken);
-    if (requestEmailCode) {
-      this.set({ emailCode: "" });
-      msg.success("user.emailCodeSentSuccess", { key: "emailCode" });
-    }
-    router.push(withRedirectQuery(redirect, { userId }));
+    await this.runSignStep("accountId", async () => {
+      if (await fetch.userExistsHasAccountId(accountId)) throw new Err("user.error.accountIdAlreadyExists");
+      const { userId, signupToken } = await fetch.generatePrepareUserWithAccountId(accountId, requestEmailCode);
+      saveSignupToken(signupToken);
+      if (requestEmailCode) {
+        this.set({ emailCode: "" });
+        msg.success("user.emailCodeSentSuccess", { key: "emailCode" });
+      }
+      router.push(withRedirectQuery(redirect, { userId }));
+    });
   }
   async requestEmailCodeInPrepareUser(userId: string) {
-    await fetch.requestEmailCodeInPrepareUser(userId, loadSignupToken());
-    this.set({ emailCode: "" });
-    msg.success("user.emailCodeSentSuccess", { key: "emailCode" });
+    const { emailCode } = this.get();
+    await this.runSignStep("resendCode", async () => {
+      await fetch.requestEmailCodeInPrepareUser(userId, loadSignupToken());
+      if (this.get().emailCode === emailCode) this.set({ emailCode: "" });
+      msg.success("user.emailCodeSentSuccess", { key: "emailCode" });
+    });
   }
   async requestEmailCodeInActiveUser() {
     const { emailToVerify } = this.get();
@@ -241,26 +237,48 @@ export class UserStore extends store(sig.user, () => ({
   async verifyEmailInPrepareUser(userId: string, { redirect }: { redirect?: string } = {}) {
     const { emailCode } = this.get();
     if (emailCode.length !== 6) return;
-    await fetch.verifyEmailInPrepareUser(userId, emailCode, loadSignupToken());
-    this.set({ emailCode: "" });
-    if (redirect) router.push(withRedirectQuery(redirect, { userId }));
+    await this.runSignStep("emailCode", async () => {
+      await fetch.verifyEmailInPrepareUser(userId, emailCode, loadSignupToken());
+      this.set({ emailCode: "" });
+      if (redirect) router.replace(withRedirectQuery(redirect, { userId }));
+    });
   }
   async setPasswordInPrepareUser(userId: string, { redirect }: { redirect: string }) {
     const { accountId, password, passwordConfirm } = this.get();
     if (!password || password !== passwordConfirm) return;
-    await fetch.setPasswordInPrepareUser(userId, accountId || null, password, loadSignupToken());
-    this.set({ password: "", passwordConfirm: "" });
-    router.push(withRedirectQuery(redirect, { userId }));
+    await this.runSignStep("password", async () => {
+      await fetch.setPasswordInPrepareUser(userId, accountId || null, password, loadSignupToken());
+      this.set({ password: "", passwordConfirm: "" });
+      router.push(withRedirectQuery(redirect, { userId }));
+    });
   }
   async signinWithPassword({ redirect, replace }: { redirect: string; replace?: boolean }) {
     const { accountId, password } = this.pick("accountId", "password");
-    const accessToken = await fetch.signinWithPassword(accountId, password);
-    this.set({ password: "" });
-    setAuth(accessToken);
-    await saveRefreshToken("user", accessToken.refreshToken);
-    await this.getSelf(accessToken);
-    if (replace) router.replace(safeRedirectPath(redirect));
-    else router.push(safeRedirectPath(redirect));
+    await this.runSignStep("signin", async () => {
+      const accessToken = await fetch.signinWithPassword(accountId, password);
+      this.set({ password: "" });
+      setAuth(accessToken);
+      await saveRefreshToken("user", accessToken.refreshToken);
+      await this.getSelf(accessToken);
+      if (replace) router.replace(safeRedirectPath(redirect));
+      else router.push(safeRedirectPath(redirect));
+    });
+  }
+  private async runSignStep(step: SignStep, run: () => Promise<void>) {
+    if (this.get().signBusy === step) return;
+    this.set({ signBusy: step });
+    try {
+      await run();
+      this.set({ signProblem: null });
+    } catch (error) {
+      const signProblem = signProblemOf(step, error);
+      this.set({ signProblem });
+      if (!SignProblemNotes.isShown(step))
+        msg.error(signProblem.key as "user.signFailed", { key: step, data: signProblem.data });
+      throw error;
+    } finally {
+      if (this.get().signBusy === step) this.set({ signBusy: null });
+    }
   }
   async changePassword() {
     const { password, prevPassword } = this.pick("password", "prevPassword");
@@ -269,10 +287,9 @@ export class UserStore extends store(sig.user, () => ({
   }
   async requestPhoneCodeForSetPassword(hash = "signin") {
     const { phone } = this.get();
-    if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone))
-      return;
+    if (PhoneCodeSend.isCoolingDown(this.get().phoneCodeAt) || !isPhoneNumber(phone)) return;
     this.set({ phoneVerifiedAt: null, signToken: null });
-    await UserStore.sendPhoneCode(this, () => fetch.requestPhoneCodeForSetPassword(phone, hash));
+    await PhoneCodeSend.run(this, () => fetch.requestPhoneCodeForSetPassword(phone, hash));
   }
   async getSignTokenForSetPassword() {
     const { phone, phoneCode } = this.pick("phone", "phoneCode");
@@ -305,29 +322,28 @@ export class UserStore extends store(sig.user, () => ({
     phone: string,
     { hash = "dummy", redirect }: { hash?: string; redirect?: string } = {},
   ) {
-    if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone))
-      return;
+    if (PhoneCodeSend.isCoolingDown(this.get().phoneCodeAt) || !isPhoneNumber(phone)) return;
     const goOn = () => {
       if (redirect) router.push(withRedirectQuery(redirect, { userId, phone, hash }));
     };
     try {
-      await UserStore.sendPhoneCode(this, () => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
+      await PhoneCodeSend.run(this, () => fetch.setPhoneInPrepareUser(userId, phone, hash, loadSignupToken()));
     } catch (error) {
-      if (UserStore.textAfter(error) === "maybe") goOn();
+      if (PhoneCodeSend.textAfter(error) === "maybe") goOn();
       throw error;
     }
     goOn();
   }
-  async verifyPhoneInPrepareUser(userId: string, { redirect }: { redirect?: string } = {}) {
-    const { phone, phoneCode } = this.get();
+  async verifyPhoneInPrepareUser(userId: string, phone: string | null, { redirect }: { redirect?: string } = {}) {
+    const { phoneCode } = this.get();
     if (!phoneCode) return;
     await fetch.verifyPhoneInPrepareUser(userId, phone || null, phoneCode, loadSignupToken());
     this.set({ phoneCode: "" });
     if (redirect) router.push(withRedirectQuery(redirect, { userId }));
   }
   async requestPhoneCodeForSignin(phone: string, hash = "signin") {
-    if (dayjs().diff(this.get().phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec) return;
-    await UserStore.sendPhoneCode(this, () => fetch.requestPhoneCodeForSignin(phone, hash));
+    if (PhoneCodeSend.isCoolingDown(this.get().phoneCodeAt)) return;
+    await PhoneCodeSend.run(this, () => fetch.requestPhoneCodeForSignin(phone, hash));
   }
   async signinWithPhoneCode(phone: string, { redirect }: { redirect: string }) {
     const { phoneCode } = this.pick("phoneCode");
@@ -350,9 +366,9 @@ export class UserStore extends store(sig.user, () => ({
     hash?: string;
   }) {
     const { phone, phoneCodeAt } = this.get();
-    if (dayjs().diff(phoneCodeAt ?? 0, "second") < UserStore.resendCooldownSec || !isPhoneNumber(phone)) return;
+    if (PhoneCodeSend.isCoolingDown(phoneCodeAt) || !isPhoneNumber(phone)) return;
     const query = `phone=${encodeURIComponent(phone)}&hash=${hash}`;
-    const ticket = await UserStore.sendPhoneCode(this, () =>
+    const ticket = await PhoneCodeSend.run(this, () =>
       fetch.startPhoneSign(phone, hash, loadSignupToken() || null),
     ).catch((error: unknown) => {
       this.set({ phoneCodeAt }); // the code is entered on the next page, which a failure does not name

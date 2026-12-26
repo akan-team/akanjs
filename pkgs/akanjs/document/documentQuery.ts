@@ -117,12 +117,13 @@ export interface DocumentTouchOptions {
   touch?: boolean;
 }
 
-export interface DocumentSaveOptions extends DocumentTouchOptions {
+export interface DocumentSaveOptions<Field extends string = never> extends DocumentTouchOptions {
   /**
    * Refused with a 409 `base.error.changedMeanwhile` when a field this save changes is stored no longer as the document
-   * read it. Nothing is written: `refresh()` the document, make the change on what it holds now and save again.
+   * read it. Nothing is written: `refresh()` the document, make the change on what it holds now and save again. Field
+   * names compare those too, for a change that was only right while they held what was read.
    */
-  refuseOverwrite?: boolean;
+  refuseOverwrite?: boolean | readonly Field[];
 }
 
 export interface DocumentPurgeOptions {

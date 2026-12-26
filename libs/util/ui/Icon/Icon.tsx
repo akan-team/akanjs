@@ -57,18 +57,22 @@ export const Google = ({ className, viewBox = "5 5 25 25", width = "40" }: IconP
     >
       <path
         className="logo"
-        fill="#4285f4"
+        fill="var(--google-blue)"
         d="M26.64,18.2a10.34,10.34,0,0,0-.16-1.84H18v3.48h4.84A4.14,4.14,0,0,1,21,22.56v2.26H24a8.78,8.78,0,0,0,2.68-6.62Z"
       />
       <path
         className="bottom logo"
-        fill="#34a853"
+        fill="var(--google-green)"
         d="M18,27a8.59,8.59,0,0,0,6-2.18L21,22.56A5.43,5.43,0,0,1,13,19.71H10V22a9,9,0,0,0,8,5Z"
       />
-      <path className="left logo" fill="#fbbc05" d="M13,19.71a5.32,5.32,0,0,1,0-3.42V14H10A9,9,0,0,0,10,22l3-2.33Z" />
+      <path
+        className="left logo"
+        fill="var(--google-yellow)"
+        d="M13,19.71a5.32,5.32,0,0,1,0-3.42V14H10A9,9,0,0,0,10,22l3-2.33Z"
+      />
       <path
         className="top logo"
-        fill="#ea4335"
+        fill="var(--google-red)"
         d="M18,12.58a4.86,4.86,0,0,1,3.44,1.35L24,11.34A8.65,8.65,0,0,0,18,9a9,9,0,0,0-8,5l3,2.33a5.36,5.36,0,0,1,5-3.71Z"
       />
     </svg>
@@ -87,7 +91,7 @@ export const Facebook = ({ className = "fill-white", viewBox = "5 5 38 38", widt
     >
       <path d="M24 5A19 19 0 1 0 24 43A19 19 0 1 0 24 5Z" />
       <path
-        fill="#ffffff"
+        fill="var(--facebook-ink)"
         d="M26.572,29.036h4.917l0.772-4.995h-5.69v-2.73c0-2.075,0.678-3.915,2.619-3.915h3.119v-4.359c-0.548-0.074-1.707-0.236-3.897-0.236c-4.573,0-7.254,2.415-7.254,7.917v3.323h-4.701v4.995h4.701v13.729C22.089,42.905,23.032,43,24,43c0.875,0,1.729-0.08,2.572-0.194V29.036z"
       />
     </svg>
@@ -289,12 +293,18 @@ export const Metamask = ({ className = "", viewBox = "0 0 33.9 31.3", width = 30
 
 export const Ethereum = () => (
   <svg width="18" height="28" viewBox="0 0 18 28" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M8.99753 0L8.80967 0.638088V19.1523L8.99753 19.3397L17.5914 14.2598L8.99753 0Z" fill="#E7E7E7" />
+    <path
+      d="M8.99753 0L8.80967 0.638088V19.1523L8.99753 19.3397L17.5914 14.2598L8.99753 0Z"
+      fill="var(--ethereum-facet-light)"
+    />
     <path d="M8.99753 0L0.403564 14.2598L8.99753 19.3397L8.99769 10.3534L8.99753 0Z" fill="white" />
-    <path d="M8.99759 20.9668L8.89172 21.0959V27.6909L8.99759 28L17.5968 15.8895L8.99759 20.9668Z" fill="#E7E7E7" />
+    <path
+      d="M8.99759 20.9668L8.89172 21.0959V27.6909L8.99759 28L17.5968 15.8895L8.99759 20.9668Z"
+      fill="var(--ethereum-facet-light)"
+    />
     <path d="M8.99759 28V20.9668L0.403564 15.8895L8.99759 28Z" fill="white" />
-    <path d="M8.99753 19.3397L17.5914 14.2598L8.99769 10.3534L8.99753 19.3397Z" fill="#ACA9A9" />
-    <path d="M0.403564 14.2598L8.99753 19.3397L8.99769 10.3534L0.403564 14.2598Z" fill="#DADADA" />
+    <path d="M8.99753 19.3397L17.5914 14.2598L8.99769 10.3534L8.99753 19.3397Z" fill="var(--ethereum-facet-dark)" />
+    <path d="M0.403564 14.2598L8.99753 19.3397L8.99769 10.3534L0.403564 14.2598Z" fill="var(--ethereum-facet-mid)" />
   </svg>
 );
 

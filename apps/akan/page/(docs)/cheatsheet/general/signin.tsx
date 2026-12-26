@@ -87,10 +87,10 @@ export default page()
 
     const installNotes: Note[] = [
       {
-        lead: l.trans({ en: "Commit your own work first.", ko: "하던 작업을 먼저 커밋하세요." }),
+        lead: l.trans({ en: "The copy is yours to edit.", ko: "가져온 코드는 고쳐 써도 됩니다." }),
         body: l.trans({
-          en: "`install-library` commits everything in the working tree along with the library.",
-          ko: "`install-library`는 작업 트리에 있는 것을 모두 라이브러리와 함께 커밋합니다.",
+          en: "Commit your edits, and `akan update-library shared` keeps them when it brings a newer release in.",
+          ko: "수정을 커밋해 두면 `akan update-library shared`가 새 릴리스를 가져올 때 그대로 지켜 줍니다.",
         }),
       },
       {
@@ -211,6 +211,16 @@ export default page()
         body: l.trans({
           en: "`signup: { requireVerifiedEmail: false }` in the server env accepts another proof, such as a phone. A password alone is never one.",
           ko: "서버 env에 `signup: { requireVerifiedEmail: false }`를 적으면 휴대폰 같은 다른 확인도 받습니다. 비밀번호만으로는 열리지 않습니다.",
+        }),
+      },
+      {
+        lead: l.trans({
+          en: "`Kang@…` and `kang@…` are one account.",
+          ko: "`Kang@…`과 `kang@…`은 같은 계정입니다.",
+        }),
+        body: l.trans({
+          en: "Before 4.0.2 they could be two, and both still sign in. To list them, make a migration whose file is `export default mailboxReport()`, from `@libs/shared/srvkit`, and run its `plan`.",
+          ko: "4.0.2 전에는 둘이 될 수 있었고, 그 계정들은 지금도 각각 로그인됩니다. 목록은 `@libs/shared/srvkit`의 `export default mailboxReport()`로 마이그레이션 파일을 만들고 `plan`을 돌려 봅니다.",
         }),
       },
       {

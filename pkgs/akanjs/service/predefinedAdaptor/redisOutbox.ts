@@ -22,6 +22,8 @@ interface BufferedMessage extends OutboxMessage {
 /** Publishes in the order sent, and holds back what a Redis that is away cannot take yet. */
 export class RedisOutbox {
   static readonly #maxBufferSize = 10000;
+  //? ioredis sends what a lost link left unanswered again once Redis is back, which can be an outage away.
+  static readonly #answerWaitMs = 3_000;
   readonly #host: RedisOutboxHost;
   readonly #buffer: BufferedMessage[] = [];
   readonly #refusals = new OnceAMinute();
@@ -57,20 +59,39 @@ export class RedisOutbox {
     });
   }
 
-  //? Behind a non-empty buffer a message waits its turn: published now, it would overtake the ones still draining.
   send(message: OutboxMessage) {
+    void this.#publish(message);
+  }
+
+  /** Whether Redis has the message; one it could not take yet is held back all the same, and goes out later. */
+  async deliver(message: OutboxMessage): Promise<boolean> {
+    const stalled = Promise.withResolvers<false>();
+    const timer = setTimeout(() => stalled.resolve(false), RedisOutbox.#answerWaitMs);
+    try {
+      return await Promise.race([this.#publish(message), stalled.promise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  //? Behind a non-empty buffer a message waits its turn: published now, it would overtake the ones still draining.
+  #publish(message: OutboxMessage): false | Promise<boolean> {
     const buffered = { ...message, seq: this.#sent++ };
     if (!this.#ready || this.#draining || this.#buffer.length) {
       this.#hold(buffered);
       void this.#flush();
-      return;
+      return false;
     }
-    this.#host.publisher.publish(buffered.channel, buffered.message).catch((err: Error) => {
-      if (this.#refused(buffered, err)) return;
-      this.#host.logger.warn(`Publish failed, buffering: ${err.message}`);
-      this.#requeue([buffered]);
-      void this.#flush();
-    });
+    return this.#host.publisher.publish(buffered.channel, buffered.message).then(
+      () => true,
+      (err: Error) => {
+        if (this.#refused(buffered, err)) return false;
+        this.#host.logger.warn(`Publish failed, buffering: ${err.message}`);
+        this.#requeue([buffered]);
+        void this.#flush();
+        return false;
+      },
+    );
   }
 
   async close() {
