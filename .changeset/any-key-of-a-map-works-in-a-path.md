@@ -37,9 +37,10 @@ const votesOf = (held: object, at?: string): [string, number][] =>
 
 export default migration("Count each vote under its whole key").apply(async ({ table }) => {
   await table("poll").rewrite(({ _doc }) => {
-    const votes: Record<string, number> = {};
-    for (const [key, count] of votesOf(_doc.votes ?? {})) votes[key] = (votes[key] ?? 0) + count;
-    return { votes };
+    if (!_doc.votes) return null;
+    const votes = new Map<string, number>();
+    for (const [key, count] of votesOf(_doc.votes)) votes.set(key, (votes.get(key) ?? 0) + count);
+    return { votes: Object.fromEntries(votes) };
   });
 });
 ```
