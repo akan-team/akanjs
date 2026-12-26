@@ -7,6 +7,7 @@ import {
   type Adaptor,
   type AdaptorCls,
   AgentSecret,
+  type CacheAdaptor,
   getDefaultInjectRegistry,
   getDefaultLiveRegistry,
   InjectError,
@@ -458,6 +459,10 @@ export class DiLifecycle {
 
   getWebsocketAdaptor(): WebsocketAdaptor | undefined {
     return this.#ofRole<WebsocketAdaptor>("websocket");
+  }
+
+  getCache(): CacheAdaptor | undefined {
+    return this.#ofRole<CacheAdaptor>("cache");
   }
 
   getByClass(cls: ServiceCls): Service;

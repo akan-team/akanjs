@@ -3,6 +3,7 @@ import { RouteClientCache } from "../artifact";
 import type { HttpRoutes } from "../routeTypes";
 import { ImageOptimizer } from "./imageOptimizer";
 import type { RscWorker } from "./rscWorkerHost";
+import type { SharedClientFiles } from "./sharedClientFiles";
 import { SharedLinkPage } from "./sharedLinkPage";
 import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
@@ -17,6 +18,7 @@ interface WebSurfaceSite {
   csrDir?: string;
   publicDir?: string;
   storedFiles?: StoredFiles | null;
+  sharedFiles?: SharedClientFiles | null;
 }
 
 export class WebSurfaceParts {
@@ -25,6 +27,7 @@ export class WebSurfaceParts {
   readonly imageOptimizer: ImageOptimizer;
   readonly #context: WebRouteContext;
   readonly #artifactDir: string;
+  readonly #sharedFiles: SharedClientFiles | null;
 
   constructor(
     context: WebRouteContext,
@@ -34,10 +37,12 @@ export class WebSurfaceParts {
       csrDir = WebArtifact.csrDir(artifactDir),
       publicDir = WebArtifact.publicDir(),
       storedFiles = null,
+      sharedFiles = null,
     }: WebSurfaceSite,
   ) {
     this.#context = context;
     this.#artifactDir = artifactDir;
+    this.#sharedFiles = sharedFiles;
     this.csrDir = csrDir;
     this.siteFiles = new WebSiteFiles(context, { rsc, publicDir });
     this.imageOptimizer = new ImageOptimizer({
@@ -61,6 +66,7 @@ export class WebSurfaceParts {
     return WebAssetRoutes.build(this.#context, {
       artifactDir: this.#artifactDir,
       imageOptimizer: this.imageOptimizer,
+      sharedFiles: this.#sharedFiles,
     });
   }
 

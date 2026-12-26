@@ -12,6 +12,8 @@ import { RouteHosts } from "../routing/routeHosts";
 import type { AkanAppPrepared, ServerListener } from "../routing/serverListener";
 import type { WebSurfaceHold } from "../routing/webSurfaceHold";
 import { awaitsDevArtifact } from "../serverEnv";
+import { ArtifactRouting } from "./artifactRouting";
+import { SharedClientFiles } from "./sharedClientFiles";
 import { StoredFiles } from "./storedFiles";
 import type { WebRouter } from "./webRouter";
 
@@ -42,6 +44,7 @@ export class WebMount {
   readonly #builtinRoutes: BuiltinRoutes;
   #router: WebRouter | null = null;
   #held: HeldSurface | null = null;
+  #sharedFiles: SharedClientFiles | null = null;
 
   constructor({ owner, di, start, listener, logging, builtinRoutes }: WebMountProps) {
     this.#owner = owner;
@@ -76,9 +79,13 @@ export class WebMount {
     const storedFiles = StoredFiles.of(api.routes, (route) =>
       ApiRouter.applyGlobalPrefix(this.#owner.prefix, route, api.routeOptions?.[route]),
     );
-    return web.ssr
+    this.#sharedFiles = SharedClientFiles.of(this.#di.getCache(), ArtifactRouting.dir(), this.#owner.logger);
+    const shared = this.#sharedFiles?.start();
+    const prepared = web.ssr
       ? await this.#mountPages(api, web, storedFiles, timings)
       : await this.#mountCsrDocument(api, web, storedFiles, timings);
+    if (prepared) await shared;
+    return prepared;
   }
 
   async holdBack(api: ApiSurface, web: AkanWebConfig): Promise<AkanAppPrepared> {
@@ -115,6 +122,8 @@ export class WebMount {
   }
 
   dispose() {
+    this.#sharedFiles?.stop();
+    this.#sharedFiles = null;
     this.#router?.dispose();
     this.#router = null;
   }
@@ -143,7 +152,7 @@ export class WebMount {
     this.#owner.web = router.web;
     this.#di.getWebsocketAdaptor()?.onPageDrop?.((drop) => router.invalidateRouteCaches(drop));
     logger.verbose(`web on: ssr=${router.web.ssr} csr=${router.web.csr}`);
-    const { renderEnvRoutes, hmrHub } = await router.initializeRoute({ storedFiles });
+    const { renderEnvRoutes, hmrHub } = await router.initializeRoute({ storedFiles, sharedFiles: this.#sharedFiles });
     timings.set("web", performance.now() - start);
     return {
       ...api,
@@ -172,7 +181,7 @@ export class WebMount {
     logger.verbose("web on: ssr=false csr=true");
     return {
       ...apiOnly,
-      renderEnvRoutes: csrRouter.routes({ storedFiles }),
+      renderEnvRoutes: csrRouter.routes({ storedFiles, sharedFiles: this.#sharedFiles }),
       webProxyRunner: WebProxyRunner.create(this.#di.webProxies),
     };
   }
