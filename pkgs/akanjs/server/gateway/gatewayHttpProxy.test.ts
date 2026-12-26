@@ -158,7 +158,9 @@ describe("GatewayHttpProxy", () => {
 
       expect([readAnswer.status, await readAnswer.text()]).toEqual([200, "GET "]);
       expect([writeAnswer.status, await writeAnswer.text()]).toEqual([200, "POST one order"]);
-      expect([...read.dials, ...write.dials]).toEqual(["gone", "gone"]);
+      //? Windows says "refused" of a socket file that is not there, so the supervisor waits for more of them there.
+      const said = process.platform === "win32" ? "refused" : "gone";
+      expect([...read.dials, ...write.dials]).toEqual([said, said]);
     });
 
     test("asks it again for a read whose replica hung up, and never for a write", async () => {
