@@ -6,6 +6,7 @@ import { afterAll, describe, expect, jest, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until as untilTime } from "../../../../../akanjs/test/until.ts";
 import { createDesktopShortcuts } from "../../../plugins/shortcuts/src/desktop.ts";
 import * as paths from "../src/paths.ts";
 import type { DesktopPlugin, DesktopServerStatus } from "../src/plugin.ts";
@@ -77,9 +78,7 @@ const eventFrame = (event: Record<string, unknown>) => {
   return frame;
 };
 
-const until = async (check: () => boolean) => {
-  for (let i = 0; i < 200 && !check(); i++) await Bun.sleep(10);
-};
+const until = (check: () => boolean) => untilTime(check, 4_000, 10);
 
 const home = { HOME: process.env.HOME, XDG_DATA_HOME: process.env.XDG_DATA_HOME };
 afterAll(() => {
