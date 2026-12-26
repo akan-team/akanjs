@@ -924,6 +924,8 @@ const describeDriver = (kind: SqlDriverKind) => {
       const warnings: string[] = [];
       const removeSink = Logger.addSink((entry) => void warnings.push(entry.plainMessage), { minLevel: "info" });
       const textIndexes = () => new DocumentSchema().index({ note: "text" }).index({ title: "text" });
+      const appName = process.env.AKAN_PUBLIC_APP_NAME;
+      process.env.AKAN_PUBLIC_APP_NAME = "probe";
       try {
         const booted = await storeOf(await sibling(), confConstant, confDatabase, textIndexes());
         expect((await validIndexNamesOf(driver, "dialectConf")).sort()).toEqual([
@@ -935,6 +937,7 @@ const describeDriver = (kind: SqlDriverKind) => {
             message.includes("dialectConf_note_0 on dialectConf is no longer built by a declaration"),
           ),
         ).toHaveLength(1);
+        expect(warnings.join("\n")).toContain("`akan migrate probe prune-indexes`");
         expect(warnings.filter((message) => message.includes("dialectConf_title_1"))).toHaveLength(0);
 
         expect(await booted.pruneUndeclaredIndexes()).toEqual([
@@ -956,6 +959,8 @@ const describeDriver = (kind: SqlDriverKind) => {
         expect(warnings.filter((message) => message.includes("changed its descriptor"))).toHaveLength(0);
       } finally {
         removeSink();
+        if (appName === undefined) delete process.env.AKAN_PUBLIC_APP_NAME;
+        else process.env.AKAN_PUBLIC_APP_NAME = appName;
       }
     });
 
@@ -1287,6 +1292,36 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await validIndexNamesOf(driver, "uniqueConf")).toEqual(["uniqueConf_code"]);
       await store.create({ label: "again", code: "A" });
     });
+
+    test.if(onPostgres)(
+      "[DDL-4] an index that a start left beside the declared one goes at the next start",
+      async () => {
+        await storeOf(driver, uniqueConstant, uniqueDatabase, codeIndex(false));
+        await driver.database
+          .getConnection()
+          .execute(`CREATE UNIQUE INDEX "uniqueConf_code_next" ON "uniqueConf" (("_doc"->>'code'))`);
+        const next = await storeOf(await sibling(), uniqueConstant, uniqueDatabase, codeIndex(false));
+        expect(await validIndexNamesOf(driver, "uniqueConf")).toEqual(["uniqueConf_code"]);
+        await next.create({ label: "first", code: "A" });
+        await next.create({ label: "repeat", code: "A" });
+      },
+    );
+
+    test.if(onPostgres)(
+      "[DDL-4] a start does not wait for a server that builds an index beside the declared one",
+      async () => {
+        await storeOf(driver, uniqueConstant, uniqueDatabase, codeIndex(false));
+        await driver.database.getConnection().execute(`CREATE INDEX "uniqueConf_code_next" ON "uniqueConf" ("id")`);
+        const builder = await sibling();
+        await builder.database.transaction(async () => {
+          await builder.database
+            .getConnection()
+            .execute(`SELECT pg_advisory_xact_lock(hashtext(current_schema() || 'akan:index:uniqueConf_code'))`);
+          await storeOf(await sibling(), uniqueConstant, uniqueDatabase, codeIndex(false));
+        });
+        expect(await validIndexNamesOf(driver, "uniqueConf")).toContain("uniqueConf_code_next");
+      },
+    );
 
     test("a unique index with `where` binds only the rows it matches, so a removed row gives its key back", async () => {
       const store = await storeOf(
@@ -2461,15 +2496,31 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await store.count({})).toBe(0);
     });
 
-    test.if(!onPostgres)("a purge leaves a row that stopped matching after it was found", async () => {
+    test("a purge leaves a row that stopped matching after it was found", async () => {
       const rows = oldRows(1_500);
       const { id } = rows[rows.length - 1];
       await store.importRows(rows);
-      const changed = new Promise<void>((resolve) =>
-        setTimeout(() => void store.updateOneByQuery({ id }, { status: "kept" }).then(() => resolve()), 0),
-      );
-      expect(await store.purgeManyByQuery({ status: "old" })).toBe(1_499);
-      await changed;
+      const connection = driver.database.getConnection();
+      const spy = spyOn(driver.database as { getConnection: () => AkanSqlClient }, "getConnection").mockReturnValue({
+        execute: (sql, params) => connection.execute(sql, params),
+        close: () => connection.close(),
+        prepare: (sql) => {
+          const statement = connection.prepare(sql);
+          if (!sql.startsWith("DELETE")) return statement;
+          const run = async (...params: unknown[]) => {
+            const written = await statement.run(...params);
+            spy.mockRestore();
+            await store.updateOneByQuery({ id }, { status: "kept" });
+            return written;
+          };
+          return Object.assign(Object.create(statement) as typeof statement, { run });
+        },
+      });
+      try {
+        expect(await store.purgeManyByQuery({ status: "old" })).toBe(1_499);
+      } finally {
+        spy.mockRestore();
+      }
       expect((await store.find({})).map((row) => row.id)).toEqual([id]);
     });
 

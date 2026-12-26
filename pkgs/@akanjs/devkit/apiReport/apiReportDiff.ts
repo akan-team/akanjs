@@ -73,6 +73,10 @@ export class ApiReportDiff {
     });
   }
 
+  static isInternal(block: string) {
+    return /^(?:\/\/ .*\n)?\/\*\* (?:@\w+ )*@internal\b/.test(block);
+  }
+
   static #successorsOf(name: string, report: string, nextReports: ReadonlyMap<string, ReadonlyMap<string, string>>) {
     const others = [...nextReports].filter(([other]) => other !== report).map(([, blocks]) => blocks);
     const found = [nextReports.get(report) ?? new Map<string, string>(), ...others].flatMap((blocks) =>

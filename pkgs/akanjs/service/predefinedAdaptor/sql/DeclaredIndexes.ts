@@ -1,8 +1,16 @@
 import type { DocumentIndexDescriptor, DocumentQuery, DocumentSchema } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
+import { IndexOrder } from "./IndexOrder";
 import { DeclaredMembers } from "./members/DeclaredMembers";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
-import { type CreateIndexProps, REF_NAME_RE, RESERVED_RE, type SqlDialect, toSafeRefName } from "./types";
+import {
+  type CreateIndexProps,
+  type IndexColumn,
+  REF_NAME_RE,
+  RESERVED_RE,
+  type SqlDialect,
+  toSafeRefName,
+} from "./types";
 import { descriptorHash, inlineParams } from "./values";
 
 export interface DeclaredIndex {
@@ -11,6 +19,8 @@ export interface DeclaredIndex {
   metaKey: string;
   /** The name it is built under instead while an index made outside akan holds `name`. */
   aside: string;
+  /** As a release before directed indexes built it, under the same name or, in its turn, under `aside`. */
+  earlier?: Pick<DeclaredIndex, "aside" | "hash" | "props">;
   hash: string;
   /** Every descriptor that declares this very index, so a copy an earlier release built under any of them serves it. */
   hashes: Set<string>;
@@ -52,37 +62,38 @@ export class DeclaredIndexes {
         const base =
           descriptor.name ??
           [this.#table, ...paths.map(toSafeRefName), ...(descriptor.unique ? ["unique"] : [])].join("_");
-        const columns = paths.map((path) => ({
-          path,
-          expr: this.#compiler.fieldExpr(path),
-          isArray: this.#compiler.isArrayPath(path),
-        }));
+        const columns = this.#columnsOf(descriptor);
         const predicate = descriptor.where ? this.#indexPredicate(descriptor.where, base) : undefined;
         const props = { table: this.#table, unique: !!descriptor.unique, columns, where: predicate };
         const create = (target: string, concurrently: boolean) =>
           this.#dialect.createIndex({ ...props, name: target, concurrently });
         const definition = create("", false);
+        const isDirected = columns.some(({ descending }) => descending);
         return {
           named: !!descriptor.name,
+          isDirected,
+          earlier: isDirected ? await this.#earlierOf(props) : undefined,
           base,
           definition,
           // Hashed with the predicate: before a `where` reached the DDL, the same descriptor built a whole index.
-          hash: await descriptorHash(predicate ? { ...descriptor, predicate } : descriptor),
+          hash: await descriptorHash({ ...descriptor, ...(predicate && { predicate }), ...this.#keysOf(columns) }),
           suffix: (await descriptorHash(definition)).slice(0, 8),
           props,
           create,
         };
       }),
     );
-    const definitionsOf = new Map<string, Set<string>>();
-    for (const { base, definition } of candidates)
-      definitionsOf.set(base, (definitionsOf.get(base) ?? new Set()).add(definition));
+    const earlierHashes = await this.#earlierHashes();
     const namedDefinitions = new Set(candidates.filter(({ named }) => named).map(({ definition }) => definition));
     const indexes = new Map<string, DeclaredIndex>();
-    for (const { named, base, definition, hash, suffix, props, create } of candidates) {
+    for (const { named, isDirected, earlier, base, definition, hash, suffix, props, create } of candidates) {
       if (!named && namedDefinitions.has(definition)) continue;
-      // Two different indexes claiming one name: a named one keeps it, an automatic one adds what tells it apart.
-      const shared = (definitionsOf.get(base)?.size ?? 0) > 1;
+      // Two different indexes claiming one name: a named one keeps it, an automatic one adds what tells it apart. Next to
+      // one that is written in directions, the ascending one keeps the name an earlier release built it under.
+      const shared = candidates.some(
+        (other) =>
+          other.base === base && other.definition !== definition && (isDirected || other.named || !other.isDirected),
+      );
       const rival = candidates.find((other) => other.named && other.base === base && other.definition !== definition);
       if (named && rival)
         throw new DocumentStoreError(
@@ -100,13 +111,44 @@ export class DeclaredIndexes {
       indexes.set(naming.name, {
         ...naming,
         aside: `${declared}_${suffix}`,
+        ...(earlier && { earlier: { ...earlier, aside: `${declared}_${earlier.hash.slice(0, 8)}` } }),
         hash,
-        hashes: new Set([hash]),
+        hashes: new Set([hash, ...(earlierHashes.get(definition) ?? [])]),
         props,
         create,
       });
     }
     return [...indexes.values()];
+  }
+
+  async #earlierOf(props: DeclaredIndex["props"]) {
+    const columns = props.columns.map(({ descending: _, ...column }) => column);
+    const definition = this.#dialect.createIndex({ ...props, columns, name: "", concurrently: false });
+    return { props: { ...props, columns }, hash: await descriptorHash(definition) };
+  }
+
+  /** By definition, the hashes under which an earlier release recorded an ascending index it built for a mixed sort. */
+  async #earlierHashes(): Promise<Map<string, string[]>> {
+    const earlier = new Map<string, string[]>();
+    for (const { fields, directed, where, unique } of this.#built()) {
+      if (!directed || where || unique) continue;
+      const columns = this.#columnsOf({ fields });
+      const mirror = Object.entries(fields).map(([path, order]) => [path, path === "removedAt" ? 1 : -Number(order)]);
+      earlier.set(
+        this.#dialect.createIndex({ name: "", table: this.#table, unique: false, columns, concurrently: false }),
+        [await descriptorHash({ fields }), await descriptorHash({ fields: Object.fromEntries(mirror) })],
+      );
+    }
+    return earlier;
+  }
+
+  #columnsOf(index: Pick<DocumentIndexDescriptor, "fields" | "directed">): IndexColumn[] {
+    return Object.keys(index.fields).map((path) => ({
+      path,
+      expr: this.#compiler.fieldExpr(path),
+      isArray: this.#compiler.isArrayPath(path),
+      ...(IndexOrder.directionOf(index, path) === -1 && { descending: true }),
+    }));
   }
 
   // The elements of a list are found through a table beside this one, so what is left to a B-tree are the fields before
@@ -132,6 +174,18 @@ export class DeclaredIndexes {
 
   predicateOf({ where, name, fields }: DocumentIndexDescriptor) {
     return where && this.#indexPredicate(where, name ?? Object.keys(fields).join("_"));
+  }
+
+  /**
+   * What the hash takes in for a path an earlier release indexed level by level: one to a key of a `Map` with a dot in it
+   * or, on SQLite, to a place in a list.
+   */
+  #keysOf(columns: IndexColumn[]) {
+    const keys = columns
+      .filter(({ path }) => path.includes("."))
+      .filter(({ path, expr }) => expr !== this.#dialect.extract(path, this.#compiler.pathKind(path)))
+      .map(({ expr }) => expr);
+    return keys.length ? { keys } : {};
   }
 
   static #keyOf({ columns, unique, where }: DeclaredIndex["props"]) {

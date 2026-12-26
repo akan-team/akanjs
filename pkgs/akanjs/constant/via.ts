@@ -215,6 +215,7 @@ export interface ConstantStatics<
   [PURIFIED_VALUE]: PurifiedModel<Schema>;
 }
 
+/** @internal */
 export interface DatabaseConstantStatics<Schema = any, FieldObj extends FieldObject = FieldObject> {
   [FIELD_META]: FieldObj;
   getDefault: () => DefaultOf<Schema>;

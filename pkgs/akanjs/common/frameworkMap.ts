@@ -1,11 +1,13 @@
 import type { AkanGraphLocation } from "./akanGraph";
 
+/** @internal */
 export interface FrameworkClass {
   name: string;
   members: number;
   at: AkanGraphLocation;
 }
 
+/** @internal */
 export interface FrameworkFacet {
   id: string;
   name: string;
@@ -15,6 +17,7 @@ export interface FrameworkFacet {
   classes: FrameworkClass[];
 }
 
+/** @internal */
 export interface FrameworkImport {
   from: string;
   to: string;
@@ -24,12 +27,14 @@ export interface FrameworkImport {
   at: AkanGraphLocation;
 }
 
+/** @internal */
 export interface FrameworkSite {
   owner: string;
   count: number;
   at: AkanGraphLocation;
 }
 
+/** @internal */
 export interface FrameworkMessage {
   type: string;
   at: AkanGraphLocation;
@@ -37,6 +42,7 @@ export interface FrameworkMessage {
   handlers: FrameworkSite[];
 }
 
+/** @internal */
 export interface FrameworkChannel {
   name: string;
   label: string;
@@ -44,11 +50,13 @@ export interface FrameworkChannel {
   messages: FrameworkMessage[];
 }
 
+/** @internal */
 export interface FrameworkPackage {
   name: string;
   root: string;
 }
 
+/** @internal */
 export interface FrameworkMap {
   version: 1;
   packages: FrameworkPackage[];

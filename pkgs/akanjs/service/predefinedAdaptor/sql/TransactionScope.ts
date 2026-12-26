@@ -1,6 +1,7 @@
 import type { AsyncLocalStorage } from "node:async_hooks";
 import type { PromiseOrObject } from "akanjs/base";
 import type { PostgresLine } from "./driver/postgresLine";
+import type { HeldWrites } from "./HeldWrites";
 import type { AfterCommitOptions } from "./types";
 
 export interface TransactionContext {
@@ -12,6 +13,9 @@ export interface TransactionContext {
   failure?: unknown;
   /** Of Postgres: the connection it runs on. */
   line?: PostgresLine;
+  held?: HeldWrites;
+  /** Of the context a held write runs in: the transaction's own. */
+  root?: TransactionContext;
 }
 
 export class TransactionScope {

@@ -48,6 +48,7 @@ export type ServerSignalClsStatics = {
 export type ServerSignalMethods<EnpCls, IntCls> = EndpointServerSignalMethods<EnpCls> &
   InternalServerSignalMethods<IntCls>;
 
+/** @internal */
 export type TypedServerSignalCls<EnpCls, IntCls> = AdaptorCls<ServerSignalMethods<EnpCls, IntCls> & ServerSignal> &
   ServerSignalClsStatics;
 

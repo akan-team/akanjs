@@ -1736,6 +1736,45 @@ describe("ServiceResolver declaration contracts", () => {
     expect(typeof service.__createMany).toBe("function");
   });
 
+  test("changes a stored document through the service in one call, typed as the document, and a service's own change<Model> stays", async () => {
+    const driver = await ConformanceEnv.openSqlDriver("sqlite", { memory: true });
+    const resolved = <Service>(srvRef: Parameters<typeof ServiceResolver.resolveDatabaseService>[1]) => {
+      const cascade = new CascadeRunner();
+      cascade.register(serverResolverTestConstant, new DocumentSchema(), srvRef);
+      cascade.seal(() => null as never);
+      const ServiceRef = ServiceResolver.resolveDatabaseService(serverResolverTestDatabase, srvRef, cascade);
+      return new ServiceRef() as unknown as Service;
+    };
+    try {
+      const { instance } = await bootModel(driver.database as unknown as FakeSqliteDatabase);
+      class ChangingService extends serve(serverResolverTestDatabase, () => ({})) {
+        async rename(id: string, title: string) {
+          return await this.changeServerResolverTestItem(id, (item) => item.set({ title: `${item.title} ${title}` }));
+        }
+        async renameLater(id: string) {
+          // @ts-expect-error A change that awaits would hold the row for as long as what it waits for takes.
+          return await this.changeServerResolverTestItem(id, async (item) => await Promise.resolve(item));
+        }
+      }
+      const service = Object.assign(resolved<ChangingService>(ChangingService), { __databaseModel: instance });
+      const row = { ownerId: validId, category: "news", nested: { label: "n" }, secret: "s", resolvedLabel: "r" };
+      const { id } = (await service.__databaseModel.__create({ ...row, title: "Alpha" } as never)) as { id: string };
+      const changed = await Promise.all([service.rename(id, "b"), service.rename(id, "c")]);
+      expect(changed.map(({ title }) => title)).toEqual(["Alpha b", "Alpha b c"]);
+      await expect(service.renameLater(id)).rejects.toThrow("returns the document it was given");
+
+      class OwnChangeService extends serve(serverResolverTestDatabase, () => ({})) {
+        // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.
+        async changeServerResolverTestItem(title: string) {
+          return `own ${title}`;
+        }
+      }
+      expect(await resolved<OwnChangeService>(OwnChangeService).changeServerResolverTestItem("one")).toBe("own one");
+    } finally {
+      await driver.close();
+    }
+  });
+
   test("keeps a create<Model>Many a lib service declares, mixed in through serve()", async () => {
     class LibBatchService extends serve(serverResolverTestDatabase, () => ({})) {
       // @ts-expect-error A service written before the generated method takes its own arguments, and typechecks no more.

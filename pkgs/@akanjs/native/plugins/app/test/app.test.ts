@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import { createDispatcher } from "../../../packages/desktop/src/dispatcher.ts";
 import { createLifecycle } from "../../../packages/desktop/src/lifecycle.ts";
+import { replacedBy } from "../../../packages/desktop/src/replaced.ts";
 import { createServerStatus } from "../../../packages/desktop/src/server.ts";
 import manifest from "../native-plugin.json";
 import desktop from "../src/desktop.ts";
@@ -40,6 +41,57 @@ describe("app plugin routing", () => {
 });
 
 describe("app desktop implementation", () => {
+  test("getInfo names the package a package manager updates the app by", async () => {
+    const dispatcher = createDispatcher([desktop], {
+      app: { id: "dev.test", name: "Test", version: "1.2.3", build: 4, packagedAs: "deb" },
+      appDataDir: join(mkdtempSync(join(tmpdir(), "akan-native-app-")), "data"),
+      emit: () => {},
+      registerFile: () => ({ url: "", mime: "", size: 0 }),
+    });
+    expect(await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "app", method: "getInfo" }))).toMatchObject({
+      result: { packagedAs: "deb" },
+    });
+  });
+
+  test("getInfo names the version a package's upgrade put under the running app", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "akan-native-app-")), "boot.json");
+    const install = (version: string, build: number, packagedAs?: string) =>
+      writeFileSync(file, JSON.stringify({ app: { id: "dev.test", name: "Test", version, build, packagedAs } }));
+    const started = (packagedAs?: "deb", settledMs = 0) => {
+      install("1.2.3", 4, packagedAs);
+      const app = { id: "dev.test", name: "Test", version: "1.2.3", build: 4, packagedAs };
+      const dispatcher = createDispatcher([desktop], {
+        app,
+        replacedBy: replacedBy(file, app, settledMs),
+        appDataDir: join(mkdtempSync(join(tmpdir(), "akan-native-app-")), "data"),
+        emit: () => {},
+        registerFile: () => ({ url: "", mime: "", size: 0 }),
+      });
+      const info = async () =>
+        (await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "app", method: "getInfo" }))) as {
+          result: { version: string; replacedBy?: unknown };
+        };
+      return async () => (await info()).result;
+    };
+
+    const packaged = started("deb");
+    expect(await packaged()).not.toHaveProperty("replacedBy");
+    install("1.3.0", 1, "deb");
+    expect(await packaged()).toMatchObject({ version: "1.2.3", replacedBy: { version: "1.3.0", build: 1 } });
+    writeFileSync(file, '{"app":');
+    expect(await packaged()).not.toHaveProperty("replacedBy");
+    rmSync(file);
+    expect(await packaged()).not.toHaveProperty("replacedBy");
+
+    const amongItsFiles = started("deb", 60_000);
+    install("1.3.0", 1, "deb");
+    expect(await amongItsFiles()).not.toHaveProperty("replacedBy");
+
+    const own = started();
+    install("1.3.0", 1);
+    expect(await own()).not.toHaveProperty("replacedBy");
+  });
+
   test("keeps the launch URL and buffers links until the page listens", async () => {
     let opened: ((e: any) => void) | undefined;
     const emitted: unknown[] = [];
@@ -57,7 +109,9 @@ describe("app desktop implementation", () => {
       dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "app", method, args }));
     opened!({ type: "opened", urls: ["akansample://launch"] });
     opened!({ type: "opened", urls: ["akansample://second"] });
-    expect(await call("getInfo")).toMatchObject({ result: { id: "dev.test", version: "1.2.3", build: 4 } });
+    const info = await call("getInfo");
+    expect(info).toMatchObject({ result: { id: "dev.test", version: "1.2.3", build: 4 } });
+    expect(info).not.toHaveProperty("result.packagedAs");
     expect(await call("getLaunchUrl")).toMatchObject({ result: { url: "akansample://launch" } });
     await call("$listen", { event: "urlOpen" });
     expect(emitted).toEqual([

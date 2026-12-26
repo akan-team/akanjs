@@ -18,6 +18,7 @@ import { afterOwn } from "./afterOwn";
 import { agentAttrs } from "./agentAttrs";
 import { createOverridableControl, joinIds } from "./controlName";
 import { isEnterPress, isEscapePress } from "./enterPress";
+import { InvalidMessage, invalidMessageOf } from "./InvalidMessage";
 import { inputRecipe } from "./recipe";
 import { decimalMarkOf, isNumber, keypadOf, readNumber, stripFormat } from "./typedNumber";
 import { useUiRecipe } from "./UiOverride";
@@ -47,14 +48,10 @@ const blurOnEscape =
 
 const LeadingIcon = ({ icon, className }: { icon: ReactNode; className?: string }) => {
   if (!icon) return null;
-  return <div className={cn("absolute inset-y-0 left-4 z-10 flex items-center justify-center", className)}>{icon}</div>;
+  return (
+    <div className={cn("absolute inset-y-0 inset-s-4 z-10 flex items-center justify-center", className)}>{icon}</div>
+  );
 };
-
-export const invalidMessageOf = (
-  skip: unknown,
-  result: boolean | string | undefined,
-  l: (key: "base.invalidValueError") => string,
-) => (skip || result === true ? null : result === false ? l("base.invalidValueError") : result);
 
 export type InputStyleType = "bordered" | "borderless" | "underline";
 const styleTypeClassOf = (inputStyleType: InputStyleType | undefined) =>
@@ -84,17 +81,6 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
     },
   };
 };
-
-interface InvalidMessageProps {
-  id: string;
-  message: ReactNode;
-}
-// Mounted while empty: a reader announces a change in a live region it already knows, not one that arrives with its text.
-export const InvalidMessage = ({ id, message }: InvalidMessageProps) => (
-  <div id={id} aria-live="polite" className="absolute -bottom-4">
-    {message ? <div className="animate-fadeIn text-xs text-destructive">{message}</div> : null}
-  </div>
-);
 
 /** Ties the message drawn under a control to the control, for as long as it shows. */
 export const invalidAttrsOf = (describedBy: string | undefined, messageId: string, message: ReactNode) =>
@@ -308,13 +294,13 @@ const DefaultPassword = ({
           className={cn(
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             styleTypeClassOf(inputStyleType),
             statusClass,
             inputClassName,
           )}
         />
-        <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center">
+        <div className="absolute inset-e-2 top-1/2 flex -translate-y-1/2 items-center justify-center">
           <button
             type="button"
             aria-label={l("base.showPassword")}
@@ -397,7 +383,7 @@ const DefaultEmail = ({
           }}
           className={cn(
             "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             inputType,
             statusClass,
             inputClassName,
@@ -527,7 +513,7 @@ const DefaultNumber = ({
           className={cn(
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             statusClass,
             inputClassName,
           )}

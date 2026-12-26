@@ -76,6 +76,57 @@ reader.skip(3);
     ]);
   });
 
+  test("counts a wait in a test that goes on when it was in vain, and not one that says so", async () => {
+    const source = `const until = async (done: () => boolean) => {
+  for (let tries = 0; tries < 9 && !done(); tries++) await Bun.sleep(5);
+};
+const drawn = async () => {
+  const end = Date.now() + 100;
+  while (Date.now() < end && !isDrawn()) await act(async () => { await sleep(5); });
+  await press("Tab");
+};
+const loud = async () => {
+  for (let tries = 0; !isDrawn() && tries < 9; tries++) await Bun.sleep(5);
+  if (!isDrawn()) throw new Error("nothing was drawn");
+};
+const asked = async () => {
+  for (let tries = 0; !isDrawn() && tries < 9; tries++) await Bun.sleep(5);
+  return isDrawn();
+};
+const claimed = async () => {
+  for (let tries = 0; !isDrawn() && tries < 9; tries++) await Bun.sleep(5);
+  expect(isDrawn()).toBe(true);
+};
+for (let idx = 0; idx < 9; idx++) await Bun.sleep(5);
+`;
+    expect(await placesIn({ "pkgs/one/a.test.ts": source, "pkgs/one/a.ts": source })).toEqual([
+      "waits pkgs/one/a.test.ts:2 goes on whether or not this came: tries < 9 && !done()",
+      "waits pkgs/one/a.test.ts:6 goes on whether or not this came: Date.now() < end && !isDrawn()",
+    ]);
+  });
+
+  test("counts a claim on the time something took, held in a name or not, and no claim on another number", async () => {
+    const source = `test("a", async () => {
+  const startedAt = performance.now();
+  await work();
+  expect(performance.now() - startedAt).toBeLessThan(500);
+  const took = Date.now() - before;
+  expect(took).not.toBeGreaterThanOrEqual(limitMs * 2);
+  expect(turns).toBeLessThan(5);
+  expect(record.at).toBeLessThan(Date.now());
+  expect(took).toBe(3);
+});
+test("b", () => {
+  const took = steps.length - 1;
+  expect(took).toBeLessThan(4);
+});
+`;
+    expect(await placesIn({ "pkgs/one/a.test.ts": source, "pkgs/one/a.bench.ts": source })).toEqual([
+      "clocks pkgs/one/a.test.ts:4 performance.now() - startedAt toBeLessThan 500",
+      "clocks pkgs/one/a.test.ts:6 took toBeGreaterThanOrEqual limitMs * 2",
+    ]);
+  });
+
   test("counts each import on a circle, through an alias and a barrel too", async () => {
     expect(
       await placesIn({

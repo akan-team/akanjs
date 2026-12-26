@@ -12,16 +12,7 @@ import {
   type SqliteDocumentRow,
   type TransferRow,
 } from "./types";
-import {
-  assertStorableJson,
-  BASE_COLUMN_LEAF,
-  decodeDateValue,
-  invalidField,
-  isLostInJson,
-  isPlainObject,
-  jsonStr,
-  quoteIdent,
-} from "./values";
+import { BASE_COLUMN_LEAF, decodeDateValue, isPlainObject, quoteIdent, storableDoc } from "./values";
 
 export interface RawFilterOperators {
   $ne?: unknown;
@@ -77,6 +68,18 @@ export class RawDocumentTable {
     this.#lists = new BoundList(dialect);
   }
 
+  /** Every table of the database that holds documents, one no model owns any more too. */
+  static async namesIn(connection: AkanSqlClient, dialect: SqlDialect) {
+    const rows = await connection
+      .prepare(
+        dialect.name === "postgres"
+          ? `SELECT table_name AS "name" FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = '_doc'`
+          : `SELECT "name" FROM "sqlite_master" WHERE "type" = 'table' AND instr("sql", '"_doc"') > 0`,
+      )
+      .all<{ name: string }>();
+    return rows.map(({ name }) => name).filter((name) => REF_NAME_RE.test(name) && !RESERVED_RE.test(name));
+  }
+
   async exists() {
     if (this.#exists) return true;
     const isPostgres = this.#dialect.name === "postgres";
@@ -112,6 +115,20 @@ export class RawDocumentTable {
     return Number(row?.count ?? 0);
   }
 
+  /** How many rows there are, removed ones too, and of them how many lack each path or hold `null` there. */
+  async countMissing(paths: string[]): Promise<{ rows: number; missing: Record<string, number> }> {
+    if (!(await this.exists())) return { rows: 0, missing: {} };
+    const wheres = paths.map((path) => this.#where({ [path]: null }, {}));
+    const counts = wheres.map(({ sql }, idx) => `, COUNT(CASE WHEN ${sql} THEN 1 END) AS "m${idx}"`).join("");
+    const row = await this.#connection()
+      .prepare(`SELECT COUNT(*) AS "count"${counts} FROM ${quoteIdent(this.name)}`)
+      .get<Record<string, unknown>>(...wheres.flatMap(({ params }) => params));
+    return {
+      rows: Number(row?.count ?? 0),
+      missing: Object.fromEntries(paths.map((path, idx) => [path, Number(row?.[`m${idx}`] ?? 0)])),
+    };
+  }
+
   async get(id: string, { lock = false }: Pick<RawFindOptions, "lock"> = {}) {
     if (!(await this.exists())) return null;
     const row = await this.#connection()
@@ -128,7 +145,7 @@ export class RawDocumentTable {
       .prepare(
         `INSERT INTO ${quoteIdent(this.name)} (${RawDocumentTable.#columns}) VALUES (?, ?, ?, ?, ${this.#dialect.docValuePlaceholder()})`,
       )
-      .run(row.id, row.createdAt, row.updatedAt, row.removedAt, this.#json(row._doc));
+      .run(row.id, row.createdAt, row.updatedAt, row.removedAt, storableDoc(row._doc, this.name));
   }
 
   async write(id: string, { _doc, removedAt }: Pick<TransferRow, "_doc" | "removedAt">) {
@@ -137,7 +154,7 @@ export class RawDocumentTable {
       .prepare(
         `UPDATE ${quoteIdent(this.name)} SET "_doc" = ${this.#dialect.docValuePlaceholder()}, "removedAt" = ? WHERE "id" = ?`,
       )
-      .run(this.#json(_doc), removedAt, id);
+      .run(storableDoc(_doc, this.name), removedAt, id);
     return this.#dialect.affectedRows(result) > 0;
   }
 
@@ -155,12 +172,6 @@ export class RawDocumentTable {
 
   async #assertExists() {
     if (!(await this.exists())) throw new DocumentStoreError("tableMissing", `Table "${this.name}" does not exist`);
-  }
-
-  #json(doc: Record<string, unknown>) {
-    const lost = Object.keys(doc).find((key) => isLostInJson(doc[key]));
-    if (lost) throw invalidField(lost, this.name);
-    return assertStorableJson(jsonStr(doc), this.name);
   }
 
   #where(filter: RawFilter = {}, { after, withRemoved = true }: RawFindOptions): SqlFrag {

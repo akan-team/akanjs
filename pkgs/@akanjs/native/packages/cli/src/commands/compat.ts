@@ -6,7 +6,14 @@ import { PLATFORMS } from "../../../core/src/boot.ts";
 import { resolveAcl } from "../lib/acl.ts";
 import { parseArgs, stringFlag } from "../lib/args.ts";
 import { runtimeVersion } from "../lib/boot.ts";
-import { compatProblems, nativeApi, nativeApiHash, readBundleInfo } from "../lib/compat.ts";
+import {
+  bundledLibraries,
+  compatProblems,
+  libraryChanges,
+  nativeApi,
+  nativeApiHash,
+  readBundleInfo,
+} from "../lib/compat.ts";
 import { bold, CliError, dim, log } from "../lib/log.ts";
 import { type NativePlatform, pluginDecls } from "../lib/native-plugins.ts";
 import { findAppDir, loadProject } from "../lib/project.ts";
@@ -28,11 +35,13 @@ export async function compat(argv: string[]): Promise<number> {
     runtimeVersion(),
   );
   const hash = nativeApiHash(current);
+  const libraries = bundledLibraries(project, platform);
   const against = stringFlag(args, "against");
   if (!against) {
     log.info(
       `${platform} native API ${bold(hash)} ${dim(`(runtime ${current.runtime}, ${Object.keys(current.plugins).length} plugins)`)}`,
     );
+    for (const library of libraries) log.info(dim(`  ${library}`));
     log.info(
       dim(
         "Builds write it to .akan/native/build/<platform>/bundle.json; keep the one of each store release for --against.",
@@ -45,6 +54,9 @@ export async function compat(argv: string[]): Promise<number> {
   if (shipped.app.id !== project.config.app.id)
     throw new CliError(`${against} is for ${shipped.app.id}, this app is ${project.config.app.id}`);
   const problems = compatProblems(shipped.nativeApi.inputs, current);
+  const changes = libraryChanges(shipped.libraries ?? [], libraries);
+  if (changes.length) log.info(`libraries that a web-only update leaves as they are in the app:`);
+  for (const change of changes) log.info(`- ${change}`);
   if (!problems.length) {
     log.ok(`compatible with ${where}: a web-only update can run in that binary`);
     return 0;

@@ -55,6 +55,7 @@ export interface InjectRegistry {
   endpointCls: Map<string, EndpointCls>;
   endpoint: Map<EndpointCls, Endpoint>;
 }
+/** @internal */
 export const getDefaultInjectRegistry = (): InjectRegistry => ({
   uses: new Map<string, unknown>(),
   adaptorCls: new Map<string, AdaptorCls>(),
@@ -82,6 +83,7 @@ export interface LiveRegistry {
   endpointCls: Map<string, EndpointCls>;
   syncHub: LiveSyncHub;
 }
+/** @internal */
 export const getDefaultLiveRegistry = (): LiveRegistry => ({
   adaptor: new Map<string, Adaptor>(),
   service: new Map<string, Service>(),

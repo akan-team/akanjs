@@ -25,7 +25,7 @@ export type EnumInstance<RefName extends string = string, T = string | number> =
   }
 >;
 
-/** True for a `class X extends enumOf(...) {}`, not for the bare `enumOf(...)` result. */
+/** @internal True for a `class X extends enumOf(...) {}`, not for the bare `enumOf(...)` result. */
 export const isEnum = (enumRef: Cls) => Object.getPrototypeOf(Object.getPrototypeOf(enumRef) ?? {}) === EnumPrototype;
 
 /** `type` is `String` for string values, else `Int` when every value is an integer, else `Float`. */

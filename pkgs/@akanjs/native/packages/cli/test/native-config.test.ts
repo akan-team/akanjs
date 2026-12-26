@@ -159,6 +159,26 @@ describe("Android native config", () => {
     expect(xml).toContain("    <queries />");
     expect(xml).toContain('<action android:name="x.Y" />');
   });
+
+  test("the app targets API 36, or 37 when the config says so", () => {
+    const manifest = (android?: AkanNativeConfig["android"]) =>
+      androidManifest(
+        {
+          dev: false,
+          project: {
+            config: {
+              app: { id: "com.akanjs.x", name: "X", version: "1.0.0", build: 1 },
+              android,
+              deepLinks: { schemes: [], domains: [] },
+            },
+          },
+        } as unknown as BuildContext,
+        [],
+        [],
+      );
+    expect(manifest()).toContain('android:targetSdkVersion="36"');
+    expect(manifest({ targetSdk: 37 })).toContain('android:targetSdkVersion="37"');
+  });
 });
 
 describe("validation", () => {

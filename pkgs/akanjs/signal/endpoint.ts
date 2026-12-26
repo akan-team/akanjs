@@ -88,6 +88,7 @@ export function endpoint<
   return endpointCls as any; // the declared return is a generic instantiation built from this call's own type arguments, so there is no `T` to name
 }
 
+/** @internal */
 export function sliceEndpoint<SrvModule extends ServiceModel, Builder extends EndpointBuilder<SrvModule>>(
   srv: SrvModule,
   builder: Builder,

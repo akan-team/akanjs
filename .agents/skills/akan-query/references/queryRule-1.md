@@ -85,12 +85,17 @@ this is the full contract behind them.
 - **An insight field counts or sums.** `accumulate: {}` counts the rows the query matches and `accumulate: { status:
   "active" }` those that also match the condition; `accumulate: { $sum: "totalValue", status: "active" }` adds the
   field up over the same rows (`field(Float, { default: 0, accumulate: … })`), a stored value that is not a number
-  counting as nothing — the same answer on SQLite and Postgres.
+  counting as nothing — the same answer on SQLite and Postgres. A live list on screen reads such a field again within
+  seconds of an event (`count` moves with it); elsewhere call `refresh<Model><Slice>()` after the write that changes it.
 - **Totals per group are one statement, not a read of every row nor a `count` per value.** `this.<Model>.group(query, {
   by: ["status"], sum: ["bytes"], max: ["createdAt"] })` answers `{ key, count, sum, min, max }` per group that holds a
-  live row; `day: { of: "createdAt", utcOffset: 540 }` (minutes) adds `day: "YYYY-MM-DD"`. `this.<Model>.latestPer(query,
-  { by: "room", at: "createdAt" })` is the newest document of each value, one row read per value when an index holds
-  `by` and then `at` after the fields the query pins. Pass a filter's own query: `this.queryInOrg(orgId)`.
+  live row; `day: { of: "createdAt", timeZone: "Asia/Seoul" }` adds `day: "YYYY-MM-DD"`, and
+  `TimeZone.of(name).range("month", "2026-03")` of `akanjs/base` is the `{ from, to }` to filter by.
+  `this.<Model>.latestPer(query, { by: "room", at: "createdAt" })` is the newest document of each value, one row read
+  per value when an index holds `by` and then `at` after the fields the query pins. Pass a filter's own query:
+  `this.queryInOrg(orgId)`.
+- **A declared sort that mixes directions has an index in them.** One of your own serves it only where it is written in
+  the same ones: `schema.index({ removedAt: 1, org: 1, pinned: -1, order: 1 })`.
 - **A filter for one element of a list field needs an index that names the list.** `schema.index({ removedAt: 1,
   members: 1, createdAt: -1 })` serves `{ members: userId }`, `q.has`, `q.oneOf` and a `q.any` over such lists on both
   databases: a sorted page, a count, a write. The filter names every field before the list; those after it narrow or
@@ -98,6 +103,9 @@ this is the full contract behind them.
   entry to write. A raw `INSERT OR REPLACE` leaves the replaced row's entries: write `ON CONFLICT DO UPDATE`.
 - **An object in a filter is the whole object.** `{ place: { city, floor } }` and `q.has({ … })` match one with those
   keys and values and no other, in any key order, and read no index on SQLite: for a part, name it (`"place.city"`).
+- **A path to a `Map` of single values takes any key**, dots included. In a `Map` of objects, set a key that has a dot on
+  the document and `save()` it. In a filter a number below a list is a place: `{ "tags.0": "new" }`; a name there finds
+  nothing (`"items.kind"`), and no write takes either.
 - **"Has no value" is `q.empty`, never `q.missing`.** `q.exists` is the key being present, `q.missing` is the key
   being *absent from the stored JSON*, and `q.empty` is either — absent, or present and null. An optional field is
   written both ways over its life: an insert that omits it leaves the key out, while a document read back and saved
@@ -145,7 +153,11 @@ this is the full contract behind them.
   into it and save it, so the save hooks do run; reach for those when the write has to be seen by them. A third
   argument `{ touch: false }`, like `doc.save({ touch: false })`, keeps `updatedAt` while the hooks and live sync
   still run — a nudge that re-sends a row its rooms must re-read, with no edit to stamp.
-  `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read.
+  `doc.save({ refuseOverwrite: true })` throws `base.error.changedMeanwhile` over a field written since it was read;
+  `["status"]` for `true` compares a field only checked too.
+- **`this.change<Model>(id, (doc) => doc.take(n))` on a service loads, runs the function and saves, no other
+  write to it in between**: checks and counts hold for two at once. The function returns the document and never
+  awaits. It stays locked to a transaction's end.
 - A `unique` index refuses with 409 `duplicateKey` (`data.field`); `AkanError.is(error, "duplicateKey")` tells it.
 - `upsertById(data, { preserveTimestamps })` writes a record whole under its own id, new or in place, with no
   hook: the write a sync or a backfill repeats safely, keeping the record's `createdAt`/`updatedAt` when asked.
@@ -164,7 +176,7 @@ this is the full contract behind them.
   `database.sqlite.busyTimeoutMs` (5 seconds); past it nothing was written and the call answers 503 `databaseLocked`.
   On Postgres a transaction ends with its connection: what is left of its body is refused, not written outside it.
   There a refused write also fails the rest of the transaction: catch it outside. A row it only read can be written
-  by another request before the save: `save({ refuseOverwrite: true })`.
+  by another request before the save: use `change<Model>`.
   A Postgres that answers nothing for 15 seconds, not even a login, counts as away (`database.postgres.hangTimeoutMs`,
   0 for never); a long statement or a wait for a lock does not, so bound those with the endpoint's `timeout`.
   Behind PgBouncer nothing is set: a pooler without a connection for 60 seconds (`poolerTimeoutMs`) counts as away.
