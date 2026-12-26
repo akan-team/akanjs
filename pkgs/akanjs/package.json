@@ -92,6 +92,7 @@
     "./client/native/local-notifications": "./client/native/local-notifications.ts",
     "./client/native/menu": "./client/native/menu.ts",
     "./client/native/network": "./client/native/network.ts",
+    "./client/native/nfc": "./client/native/nfc.ts",
     "./client/native/opener": "./client/native/opener.ts",
     "./client/native/preferences": "./client/native/preferences.ts",
     "./client/native/print": "./client/native/print.ts",
