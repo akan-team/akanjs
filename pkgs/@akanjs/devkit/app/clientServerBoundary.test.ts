@@ -104,6 +104,11 @@ describe("ClientServerBoundary", () => {
     expect(ClientServerBoundary.serverImportsOf("apps/a/ui/A.tsx", silencedImport).map(({ line }) => line)).toEqual([
       4,
     ]);
+    const silencedAtTheEnd = [
+      'import { fetch } from "@apps/a/client"; // eslint-disable-next-line akan/no-import-server-in-client -- a build id',
+      'import { buildId } from "../srvkit/buildId";',
+    ].join("\n");
+    expect(ClientServerBoundary.serverImportsOf("apps/a/ui/A.tsx", silencedAtTheEnd)).toEqual([]);
     const silencedFile = [
       "/* eslint-disable akan/no-import-server-in-client -- quotes banned imports */",
       'import "../srvkit";',

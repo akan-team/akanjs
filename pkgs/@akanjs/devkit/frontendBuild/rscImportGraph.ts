@@ -1,5 +1,6 @@
 import { realpathSync } from "node:fs";
 import path from "node:path";
+import { RuntimeImports } from "../transforms/runtimeImports";
 
 interface ImportEdge {
   from: string;
@@ -66,7 +67,7 @@ export class RscImportGraph {
   }
 
   lines(chain: RscChainLink[]): string[] {
-    const files = chain.filter(({ input }) => !input.startsWith("akan-virtual:"));
+    const files = chain.filter(({ input }) => !input.startsWith("akan-virtual:") && !RuntimeImports.isStandIn(input));
     return files.map(
       ({ input, dynamic }, idx) => `  ${idx === 0 ? "" : dynamic ? "→ import() " : "→ "}${this.shown(input)}`,
     );

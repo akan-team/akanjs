@@ -148,6 +148,12 @@ export class ServiceModel<
       async [names.updateModel](this: DatabaseService, id: string, data: DataInputOf) {
         return this.__update(id, data);
       },
+      async __change(this: DatabaseService, id: string, change: (doc: Doc) => Doc): Promise<Doc> {
+        return await this.__databaseModel.__change(id, change);
+      },
+      async [names.changeModel](this: DatabaseService, id: string, change: (doc: Doc) => Doc): Promise<Doc> {
+        return this.__change(id, change);
+      },
       async __remove(this: DatabaseService, id: string): Promise<Doc> {
         if (this.__libsPreRemove) await this.__libsPreRemove(id);
         else await this._preRemove?.(id);

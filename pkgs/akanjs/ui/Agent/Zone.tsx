@@ -13,8 +13,10 @@ import {
   type SessionHistory,
   useScopePath,
 } from "use-agentic";
-import { agentSessionOf, type BuiltinOption, type PersistOption } from "./agentSessionOf";
+import { agentSessionOf, type BuiltinOption } from "./agentSessionOf";
+import type { PersistOption } from "./agentTranscripts";
 import { Guide } from "./Guide";
+import { TurnCode } from "./TurnCode";
 import { useAccountBoundSession } from "./useAccountBoundSession";
 
 export interface ZoneProps {
@@ -86,6 +88,9 @@ export const Zone = ({
     () => (provided ? undefined : () => session.abort()),
     [],
   );
+  useEffect(() => {
+    if (!provided && !runner) void TurnCode.preload();
+  }, []);
   useEffect(() => {
     onSession?.(session);
   }, [session]);

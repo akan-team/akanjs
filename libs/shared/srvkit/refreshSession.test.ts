@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { refreshRetryDelayMs } from "@libs/shared/common";
 import { dayjs } from "akanjs/base";
 import { CacheDatabase } from "akanjs/document";
 import { ConformanceEnv } from "akanjs/test";
@@ -44,8 +45,8 @@ const pauseListing = (cache: CacheDatabase, refreshTokenHash: string) => {
   return { paused, reached, release };
 };
 
-// Every case runs on the real cache adaptors: an in-memory Map hands objects back by reference, which is what hid
-// [A-1] (`local/database-modes/03-single-instance-assumptions.md`).
+// Every case runs on the real cache adaptors: an in-memory Map hands objects back by reference, which hides
+// a write that never reaches the store.
 for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
   describe(`refresh sessions on the ${kind} cache`, () => {
     let opened: Awaited<ReturnType<typeof ConformanceEnv.openCache>>;
@@ -153,12 +154,99 @@ for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
         }
         await Bun.sleep(0);
         expect(signals).toEqual([
-          { kind: "refreshReuse", subject: "user", subjectId: "u1", revokes: "lineage" },
-          { kind: "refreshReuse", subject: "user", subjectId: "u1", revokes: "lineage", clientId: "dcr_claude" },
+          {
+            kind: "refreshReuse",
+            subject: "user",
+            subjectId: "u1",
+            revokes: "lineage",
+            rotatedAgoMs: expect.any(Number),
+          },
+          {
+            kind: "refreshReuse",
+            subject: "user",
+            subjectId: "u1",
+            revokes: "lineage",
+            clientId: "dcr_claude",
+            rotatedAgoMs: expect.any(Number),
+          },
         ]);
       } finally {
         setSecuritySignalHook({});
       }
+    });
+
+    test("carries the reusing caller device and rotation elapsed time in the refreshReuse signal", async () => {
+      const signals: SecuritySignal[] = [];
+      setSecuritySignalHook({ onSignal: (signal) => void signals.push(signal) });
+      try {
+        const start = dayjs();
+        await createRefreshSession(cache, {
+          subject: "user",
+          subjectId: "u1",
+          refreshTokenHash: "h0",
+          expiresAt: start.add(30, "day").toDate(),
+          kind: "browser",
+          userAgent: "Mozilla/5.0 (Macintosh)",
+          network: "198.51.100.0/24",
+        });
+        await rotateRefreshSession(cache, "h0", "h1", start.add(30, "day").toDate(), {
+          graceMs: browserRefreshGraceMs,
+          now: start,
+          device: { kind: "browser", userAgent: "Mozilla/5.0 (Macintosh)", network: "198.51.100.0/24" },
+        });
+        const replayer = {
+          kind: "browser",
+          userAgent: "Mozilla/5.0 (Linux; Android 14) Chrome/131.0.0.0 Mobile Safari/537.36",
+          network: "203.0.113.77",
+        } as const;
+        await expect(
+          rotateRefreshSession(cache, "h0", "h2", start.add(30, "day").toDate(), {
+            graceMs: browserRefreshGraceMs,
+            now: start.add(12_500, "millisecond"),
+            device: replayer,
+          }),
+        ).rejects.toThrow("shared.error.refreshTokenReuseDetected");
+        await Bun.sleep(0);
+        expect(signals).toEqual([
+          {
+            kind: "refreshReuse",
+            subject: "user",
+            subjectId: "u1",
+            revokes: "account",
+            device: {
+              kind: "browser",
+              userAgent: replayer.userAgent,
+              network: "203.0.113.0/24",
+            },
+            rotatedAgoMs: 12_500,
+          },
+        ]);
+        await expect(
+          rotateRefreshSession(cache, "h1", "h3", start.add(30, "day").toDate(), {
+            now: start.add(13_000, "millisecond"),
+          }),
+        ).rejects.toThrow("shared.error.revokedRefreshToken");
+      } finally {
+        setSecuritySignalHook({});
+      }
+    });
+
+    test("a page whose refresh lost its answers tries twice more before the account is signed out", async () => {
+      const start = dayjs();
+      for (const refreshTokenHash of ["h0", "phone"])
+        await createRefreshSession(cache, {
+          subject: "user",
+          subjectId: "u1",
+          refreshTokenHash,
+          expiresAt: expiresAt(),
+        });
+      const option = { graceMs: browserRefreshGraceMs };
+      await rotateRefreshSession(cache, "h0", "h1", expiresAt(), { ...option, now: start });
+      const second = start.add(refreshRetryDelayMs(1), "millisecond");
+      await rotateRefreshSession(cache, "h0", "h2", expiresAt(), { ...option, now: second });
+      const third = second.add(refreshRetryDelayMs(2), "millisecond");
+      expect((await rotateRefreshSession(cache, "h0", "h3", expiresAt(), { ...option, now: third })).id).toBeTruthy();
+      expect((await rotateRefreshSession(cache, "phone", "phone1", expiresAt(), option)).id).toBeTruthy();
     });
 
     describe("a refresh attempt that names itself", () => {
@@ -203,6 +291,7 @@ for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
             graceMs: browserRefreshGraceMs,
             now: after(180),
             attemptId: "phone-attempt",
+            caller: { kind: "browser", network: "203.0.113.77" },
           }),
         ).rejects.toThrow(reuse);
         await expect(rotate("h2", "h3", 200)).rejects.toThrow("shared.error.revokedRefreshToken");
@@ -630,6 +719,18 @@ for (const kind of ConformanceEnv.cacheKinds("refresh session")) {
       });
       const app = await rotateRefreshSession(cache, "a0", "a1", expiresAt(), { clientId: "dcr_claude", device: phone });
       expect([app.kind, app.network]).toEqual([undefined, undefined]);
+    });
+
+    test("records nothing on a legacy session from the caller a reuse signal is told about", async () => {
+      await createRefreshSession(cache, {
+        subject: "user",
+        subjectId: "u1",
+        refreshTokenHash: "c0",
+        expiresAt: expiresAt(),
+      });
+      const caller = { kind: "browser", userAgent: "Mozilla/5.0 (Android)", network: "203.0.113.0/24" } as const;
+      const renewed = await rotateRefreshSession(cache, "c0", "c1", expiresAt(), { caller });
+      expect([renewed.kind, renewed.network]).toEqual([undefined, undefined]);
     });
 
     test("still finds sessions an earlier version listed as one array value", async () => {

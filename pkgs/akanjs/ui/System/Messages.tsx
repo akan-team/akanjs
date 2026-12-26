@@ -3,8 +3,10 @@ import { msg, ShellState, Translator, usePage } from "akanjs/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeldMessages } from "../../client/heldMessages";
+import type { PageNotices } from "../../client/pageNotices";
 import { timerMs } from "../../common/timerMs";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
+import { useNotices } from "./useNotices";
 
 interface MsgOption {
   key?: string;
@@ -25,10 +27,14 @@ const readAgainMs = 1000;
 const isBeingRead = (toasts: Element) =>
   toasts.contains(document.activeElement) || (matchMedia("(hover: hover)").matches && toasts.matches(":hover"));
 
-export const Messages = () => {
+interface MessagesProps {
+  notices?: PageNotices;
+}
+export const Messages = ({ notices }: MessagesProps) => {
   const messages = ShellState.use("messages");
   const pageState = ShellState.use("pageState");
   const { l, lang } = usePage();
+  const drawer = useNotices(notices);
   const [portalElement, setPortalElement] = useState<HTMLElement | null>(null);
   const [leavingKeys, setLeavingKeys] = useState<string[]>([]);
   const timers = useRef(new Map<string, ArmedMessage>());
@@ -138,6 +144,7 @@ export const Messages = () => {
   if (!portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({
     ...message,
+    content: drawer ? drawer.contentOf(message, l) : message.content,
     leaving: leavingKeys.includes(message.key),
   }));
   // Portalled: `#pageContainers` is `isolation: isolate`, so no z-index inside it rises above a body-level overlay.

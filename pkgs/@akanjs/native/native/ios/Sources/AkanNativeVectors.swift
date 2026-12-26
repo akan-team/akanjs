@@ -175,10 +175,23 @@ enum AkanNativeVectors {
             }
             check(got.verdict.rawValue == c[4] as? String, "update envelope \(c[5]): \(got.verdict.rawValue)")
         }
-        let limits = [AkanNativeKernel.maxRevokeKeys, AkanNativeKernel.maxUpdateManifest, AkanNativeKernel.updateReportLimit, AkanNativeKernel.updateReportBatch]
+        let limits = [AkanNativeKernel.maxRevokeKeys, AkanNativeKernel.maxUpdateManifest, AkanNativeKernel.updateReportLimit, AkanNativeKernel.updateReportBatch, AkanNativeKernel.maxTrialStarts]
         let declared = updates["limits"] as? [String: Any]
-        let expectedLimits = ["revokeKeys", "manifestBytes", "reportEvents", "reportBatch"].map { (declared?[$0] as? NSNumber)?.intValue ?? -1 }
+        let expectedLimits = ["revokeKeys", "manifestBytes", "reportEvents", "reportBatch", "trialStarts"].map { (declared?[$0] as? NSNumber)?.intValue ?? -1 }
         check(limits == expectedLimits, "update limits: \(limits)")
+        for c in rows(updates, "trials") {
+            let got = AkanNativeKernel.trialVerdict(starts: (c[0] as! NSNumber).intValue, newer: c[1] as! Bool)
+            check(got.rawValue == c[2] as? String, "trial \(c[3]): \(got.rawValue)")
+        }
+        for c in rows(updates, "clocks") {
+            var clock = AkanNativeTrialClock(timeout: (c[0] as! NSNumber).doubleValue)
+            for turn in c[1] as! [[Any]] {
+                let at = (turn[1] as! NSNumber).doubleValue
+                if turn[0] as? String == "run" { clock.run(at) } else { clock.stop(at) }
+            }
+            let got = clock.left((c[2] as! NSNumber).doubleValue)
+            check(got == (c[3] as? NSNumber)?.doubleValue, "trial clock \(c[4]): \(got)")
+        }
 
         // What a phone posts to updates.report.url (AkanNativeUpdateReports).
         let reports = updates["reports"] as? [String: Any] ?? [:]
@@ -204,6 +217,31 @@ enum AkanNativeVectors {
         for c in rows(reports, "times") {
             let got = AkanNativeKernel.updateReportTime((c[0] as! NSNumber).int64Value)
             check(got == c[1] as? String, "report time \(c[0]): \(got)")
+        }
+
+        // What is kept of runs that ended badly (AkanNativeEndRules).
+        let ends = load("ends")
+        let endLimits = ends["limits"] as? [String: Any]
+        let ownEndLimits = [Int64(AkanNativeEndRules.kept), AkanNativeEndRules.keptForMs, AkanNativeEndRules.repeatMs, Int64(AkanNativeEndRules.stackLimit)]
+        check(ownEndLimits == ["kept", "keptForMs", "repeatMs", "stack"].map { (endLimits?[$0] as? NSNumber)?.int64Value ?? -1 }, "end limits: \(ownEndLimits)")
+        for c in rows(ends, "stacks") {
+            let got = AkanNativeEndRules.stack(Array(repeating: c[0] as! String, count: (c[1] as! NSNumber).intValue).joined(separator: "\n")).utf16.count
+            check(got == (c[2] as! NSNumber).intValue, "end stack \(c): \(got)")
+        }
+        for c in rows(ends, "cases") {
+            var kept: [AkanNativeEnd] = []
+            for step in c[1] as! [[Any]] {
+                let now = (step[1] as! NSNumber).int64Value
+                switch step[0] as! String {
+                case "note":
+                    kept = AkanNativeEndRules.note(kept, AkanNativeEnd(kind: .crash, name: step[2] as! String, stack: "at \(step[2])", version: step[3] as! String, build: "1", bundle: nil, at: now))
+                case "sent":
+                    kept = AkanNativeEndRules.sent(kept, at: (step[2] as! [NSNumber]).map(\.int64Value), now: now)
+                default:
+                    let got = AkanNativeEndRules.toSend(kept, now: now).map { "\($0.name) \($0.version) x\($0.count) @\($0.at)" }
+                    check(got == step[2] as? [String], "end \(c[0]): \(got)")
+                }
+            }
         }
 
         // A missing or truncated file must not pass as fewer checks.

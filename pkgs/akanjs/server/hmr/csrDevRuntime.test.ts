@@ -364,12 +364,38 @@ describe("CSR_DEV_RUNTIME_SCRIPT", () => {
 
   test("toESM keeps an ESM-compiled namespace whole and wraps a CommonJS one with a default", () => {
     const harness = createHarness(baseModules());
-    const esm = Object.defineProperty({ named: 1 }, "__esModule", { value: true });
+    const esm = harness.api.compiledFromEsm(Object.defineProperty({ named: 1 }, "__esModule", { value: true }));
     expect(harness.api.toESM(esm, 1)).toBe(esm);
     const cjs = { named: 2 };
     const wrapped = harness.api.toESM(cjs, 1) as Record<string, unknown>;
     expect(wrapped.default).toBe(cjs);
     expect(Object.keys(wrapped).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(["default", "named"]);
+  });
+
+  test("toESM gives a CommonJS package marked __esModule its own default, and the package itself where it has none", () => {
+    const harness = createHarness(baseModules());
+    const marked = (exports: object) => Object.defineProperty(exports, "__esModule", { value: true });
+    const withDefault = marked({ default: "thing", other: 1 });
+    const without = marked({ other: 1 });
+
+    expect(harness.api.toESM(withDefault, 1)).toMatchObject({ default: "thing", other: 1 });
+    expect(harness.api.toESM(without, 1)).toMatchObject({ default: without, other: 1 });
+  });
+
+  test("a dynamic import of a CommonJS module gives it as the default, as a static one does", async () => {
+    const value = Object.assign(() => "value", { other: 1 });
+    let imported: Promise<unknown> | undefined;
+    const harness = createHarness({
+      "app/entry.ts": (_require, _record, _exports, _register, _signature, __akanImport) => {
+        imported = __akanImport("akan-module:node_modules/value/index.js");
+      },
+      "node_modules/value/index.js": (_require, record) => {
+        record.exports = value;
+      },
+    });
+    harness.api.start({ generation: 1, refresh: REFRESH_ID });
+
+    expect(await imported).toMatchObject({ default: value, other: 1 });
   });
 
   test("reExport skips default and the __esModule marker", () => {

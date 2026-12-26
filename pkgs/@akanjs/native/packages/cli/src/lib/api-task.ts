@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import type { AkanNativeConfig } from "../config.ts";
 import { PLATFORM_TARGETS, type TargetPlatform } from "../platforms/index.ts";
 import { CancelledError, withSignal } from "./exec.ts";
-import { CliError, log, type LogSink, TERMINAL_LOG, ToolchainError, ToolError, withLogSink } from "./log.ts";
+import { CliError, log, type LogSink, printable, TERMINAL_LOG, ToolchainError, ToolError, withLogSink } from "./log.ts";
 import type { MacosBuild } from "./macossigning.ts";
 import {
   type AndroidRelease,
@@ -41,7 +41,7 @@ export class AkanNativeError extends Error {
     message: string,
     readonly details: { problems?: string[]; hint?: string; logTail?: string[]; cause?: unknown } = {},
   ) {
-    super(message);
+    super(printable(message));
     this.name = "AkanNativeError";
   }
   get problems(): string[] | undefined {

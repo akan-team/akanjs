@@ -2,6 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { App } from "../command";
 import { AsyncDefaultExportDetector } from "../transforms/asyncDefaultExportDetector";
+import { MacroStandIn } from "../transforms/macroStandIn";
 import { ModelReference } from "../transforms/modelReference";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
 import { FileSys } from "../util/fileSys";
@@ -164,9 +165,10 @@ async function assertEnvClientConvention(appCwdPath: string, appName: string) {
 
 async function writeGeneratedDictionaryMacroFile(appCwdPath: string, appName: string): Promise<string> {
   const absPath = path.join(path.resolve(appCwdPath), IMPLICIT_DICT_DIR, "useDict.ts");
+  const dict = await MacroStandIn.specifierOf(path.resolve(appCwdPath, "lib/dict"), `@apps/${appName}/lib/dict`);
   await writeGeneratedFile(
     absPath,
-    `import { getAllDictionary } from "@apps/${appName}/lib/dict" with { type: "macro" };
+    `import { getAllDictionary } from "${dict}" with { type: "macro" };
 
 export const allDictionary = getAllDictionary();
 `,
@@ -290,6 +292,7 @@ ${layoutExports}(
       layoutStyle={userLayout.layoutStyle ?? inheritedLayout.layoutStyle}
       reconnect={userLayout.reconnect ?? inheritedLayout.reconnect ?? false}
       wsConnect={userLayout.wsConnect ?? inheritedLayout.wsConnect}
+      notices={userLayout.notices ?? inheritedLayout.notices}
       allDictionary={process.env.AKAN_PUBLIC_RENDER_ENV === "ssr" ? allDictionary : undefined}
     >
       {process.env.AKAN_PUBLIC_RENDER_ENV === "csr" ? layout : <RouteLevelBoundary>{layout}</RouteLevelBoundary>}

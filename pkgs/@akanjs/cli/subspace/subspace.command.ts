@@ -28,7 +28,7 @@ export class SubspaceCommand extends command("subspace", [SubspaceScript], ({ pu
       desc: "upload-env: host of the cloud to target (default: cloud.host of the root akan.config.ts, else Akan Cloud)",
       nullable: true,
     })
-    .option("overwrite", String, {
+    .option("replace", String, {
       desc: "push: replace the customer's changes that a refused push names, up to this commit, the subspace's newest",
       nullable: true,
     })
@@ -38,7 +38,7 @@ export class SubspaceCommand extends command("subspace", [SubspaceScript], ({ pu
       desc: "upload-env: replace the subspace's env archive without asking",
       default: false,
     })
-    .exec(async function (action, subspace, workspace, format, verify, adoptLibs, filePath, host, overwrite, force) {
+    .exec(async function (action, subspace, workspace, format, verify, adoptLibs, filePath, host, replace, force) {
       const output = format as "text" | "json";
       const all = action === "status-all" || action === "push-all";
       const base = all ? (action.slice(0, -"-all".length) as "status" | "push") : action;
@@ -57,13 +57,13 @@ export class SubspaceCommand extends command("subspace", [SubspaceScript], ({ pu
         throw new Error(
           `\`akan subspace ${action}\` takes no name. Run \`akan subspace ${base} ${subspace}\` instead.`,
         );
-      if (overwrite && (base !== "push" || !subspace))
+      if (replace && (base !== "push" || !subspace))
         throw new Error(
-          "`--overwrite` names one commit of one subspace: `akan subspace push <name> --overwrite <commit>`.",
+          "`--replace` names one commit of one subspace: `akan subspace push <name> --replace <commit>`.",
         );
       const names = subspace ? [subspace] : all ? [] : await this.subspaceScript.select(workspace, base);
       if (base === "status") await this.subspaceScript.status(workspace, names, output);
-      else if (base === "push") await this.subspaceScript.push(workspace, names, { verify, overwrite, format: output });
+      else if (base === "push") await this.subspaceScript.push(workspace, names, { verify, replace, format: output });
       else {
         const [name] = names;
         if (!name) throw new Error(`\`akan subspace ${base}\` needs a name — it is reviewed one repo at a time.`);

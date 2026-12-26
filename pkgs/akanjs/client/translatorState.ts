@@ -24,6 +24,8 @@ interface TranslatorStateValue {
   seededDicts: WeakSet<object>;
   // The snapshot each locale was last replaced with: a tab may get an older build's dictionary back mid-deploy.
   replacedByLang: Map<string, object>;
+  // Browser-only: each locale's texts of the builds before its snapshot's, for the page still on the screen.
+  formerByLang: Map<string, Dictionary>;
   // The files each locale's snapshot left out, by name, merged where a page shows them (`DictionaryPart`).
   partsByLang: Map<string, Record<string, string> | undefined>;
   // The table naming the route file of each of the locale's groups, for a key whose group no loaded file holds.
@@ -53,6 +55,7 @@ export class TranslatorState {
       langDictionaryMap: new Map<string, Dictionary>(),
       seededDicts: new WeakSet<object>(),
       replacedByLang: new Map<string, object>(),
+      formerByLang: new Map<string, Dictionary>(),
       partsByLang: new Map<string, Record<string, string> | undefined>(),
       tableByLang: new Map<string, string | undefined>(),
     };

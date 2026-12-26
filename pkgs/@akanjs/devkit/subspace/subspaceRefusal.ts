@@ -7,7 +7,7 @@ export interface UndoingPush {
   /** Those of `undone` that `akan subspace pull` leaves alone. */
   byHand: string[];
   tip: string;
-  overwrite?: string | null;
+  replace?: string | null;
 }
 
 export class SubspaceRefusal {
@@ -18,15 +18,15 @@ export class SubspaceRefusal {
     return !!commit && commit.length >= 7 && tip.startsWith(commit);
   }
 
-  static untold({ tip, overwrite }: Pick<UndoingPush, "tip" | "overwrite">) {
+  static untold({ tip, replace }: Pick<UndoingPush, "tip" | "replace">) {
     return [
       "this checkout is shallow, and lacks the history that would tell whether the push undoes a customer's change:",
       "  `git fetch --unshallow` brings it, or `fetch-depth: 0` where actions/checkout made the checkout. Then push again.",
-      ...SubspaceRefusal.#notTip(tip, overwrite),
+      ...SubspaceRefusal.#notTip(tip, replace),
     ].join("\n");
   }
 
-  static undoing({ name, known, undone, byHand, tip, overwrite }: UndoingPush) {
+  static undoing({ name, known, undone, byHand, tip, replace }: UndoingPush) {
     const isFirst = !known.commit && !known.isRewritten;
     const pulled = undone.filter((file) => !byHand.includes(file));
     const adopt = pulled.some((file) => file.startsWith("libs/")) ? " --adopt-libs" : "";
@@ -53,15 +53,13 @@ export class SubspaceRefusal {
       ...(byHand.length && !isFirst && known.commit
         ? ["`pull` leaves these alone, so carry them over by hand:", ...SubspaceRefusal.#list(byHand)]
         : []),
-      ...SubspaceRefusal.#notTip(tip, overwrite),
-      `Settled another way, or not wanted: \`akan subspace push ${name} --overwrite ${tip.slice(0, 12)}\``,
+      ...SubspaceRefusal.#notTip(tip, replace),
+      `Settled another way, or not wanted: \`akan subspace push ${name} --replace ${tip.slice(0, 12)}\``,
     ].join("\n");
   }
 
-  static #notTip(tip: string, overwrite?: string | null) {
-    return overwrite
-      ? [`--overwrite ${overwrite} is not the subspace's newest commit, which is ${tip.slice(0, 12)}.`]
-      : [];
+  static #notTip(tip: string, replace?: string | null) {
+    return replace ? [`--replace ${replace} is not the subspace's newest commit, which is ${tip.slice(0, 12)}.`] : [];
   }
 
   static #list(lines: string[]) {

@@ -251,7 +251,7 @@ export const RestApiTry = ({
           {requestPath}
         </span>
         <Copy text={`${httpUri ?? ""}${requestPath}`}>
-          <button className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/50")} type="button">
+          <button className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/60")} type="button">
             <AiOutlineCopy />
           </button>
         </Copy>
