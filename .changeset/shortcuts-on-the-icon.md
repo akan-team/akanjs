@@ -14,5 +14,8 @@ A phone shows about four. The Mac shows them while the app runs, Windows after i
 add any, and an `.msix` has none. An installed web app lists its own as `shortcuts` in its manifest. An app that is
 already in a store needs a new build.
 
+It ran on the iPhone simulator, an Android emulator and a Mac, not on a real phone yet, and not on Windows or a Linux
+desktop. The simulator does not open a spoken phrase or a Spotlight entry, so those two are untried.
+
 API-compatible: `shortcuts` in the native config and `akanjs/client/native/shortcuts` are new, and an app that lists
 none is built as before.
