@@ -292,6 +292,22 @@ export const markPackaged = (bootFile: string, packagedAs: NonNullable<AppInfo["
 /** The same for an app in the App Sandbox, which may not write beside itself. */
 export const markSandboxed = (bootFile: string): void => markReplacedByOthers(bootFile, { sandboxed: true });
 
+/**
+ * What the page of a Mac app without a provisioning profile finds unsupported: the Keychain keeps a guarded secret only
+ * for an app whose id a profile vouches for.
+ */
+const NEEDS_A_PROFILE: Readonly<Record<string, readonly string[]>> = { "secure-storage": ["setLocked", "getLocked"] };
+
+export function markWithoutProfile(bootFile: string): void {
+  const boot = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins">;
+  for (const [id, methods] of Object.entries(NEEDS_A_PROFILE)) {
+    const decl = boot.plugins[id];
+    if (typeof decl === "object")
+      boot.plugins[id] = { ...decl, methods: decl.methods.filter((method) => !methods.includes(method)) };
+  }
+  writeFileSync(bootFile, JSON.stringify(boot));
+}
+
 function markReplacedByOthers(bootFile: string, mark: Pick<AppInfo, "packagedAs" | "sandboxed">): void {
   const { app, plugins, ...boot } = JSON.parse(readFileSync(bootFile, "utf8")) as Pick<AkanNativeBoot, "plugins"> & {
     app: AppInfo;

@@ -1186,6 +1186,21 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(isAkanNativeError(await rejects(secureStorage.set({ key: "", value: "x" })), "INVALID_ARGS"), "bad args");
     return secureStorage.implementation("get");
   });
+  await check("guarded secrets", async () => {
+    const key = "selftest.guarded";
+    const read = () => secureStorage.getLocked({ key, reason: "run the self-test" });
+    if (!secureStorage.isSupported("setLocked")) {
+      assert(isAkanNativeError(await rejects(read()), "UNSUPPORTED"), "expected UNSUPPORTED");
+      return "UNSUPPORTED";
+    }
+    //? Only what asks nobody: reading a kept one shows the system's prompt.
+    await secureStorage.setLocked({ key, value: "one" });
+    await secureStorage.setLocked({ key, value: "two" });
+    assert(!(await secureStorage.keys()).keys.includes(key), "keys lists a guarded secret");
+    await secureStorage.remove({ key });
+    assert((await read()).value === null, "read after remove");
+    return "kept, replaced and removed";
+  });
   await check("biometric status", async () => {
     if (!biometric.isSupported("isAvailable")) {
       assert(isAkanNativeError(await rejects(biometric.isAvailable()), "UNSUPPORTED"), "expected UNSUPPORTED");

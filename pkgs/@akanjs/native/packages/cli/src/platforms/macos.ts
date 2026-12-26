@@ -65,6 +65,7 @@ import {
   folderSize,
   launchExecutable,
   markSandboxed,
+  markWithoutProfile,
   NATIVE_LIB,
   requireHost,
   targetArch,
@@ -118,7 +119,10 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
           `notarization takes a Developer ID Application identity, and the build is signed with "${identity.name}"`,
         );
       if (ctx.macos?.notarize && ctx.dev) throw new SigningError("a debug build is never notarized: build a release");
+      //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
+      const team = identity.kind === "development" || identity.kind === "distribution";
       writeDesktopResources(ctx, resources, "macos", { signing: shellSigning(identity) });
+      if (!profile || !team) markWithoutProfile(join(resources, "boot.json"));
 
       if (sandbox) {
         markSandboxed(join(resources, "boot.json"));
@@ -129,8 +133,6 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       if (art) writeFileSync(join(resources, "AppIcon.icns"), icns(macosIconImage(art)));
       writeFileSync(join(contents, "Info.plist"), toPlist(macosAppInfo(project, !!art)));
 
-      //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
-      const team = identity.kind === "development" || identity.kind === "distribution";
       const asked = (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>;
       const own = claimedEntitlements(asked, profile, { bundleId: config.app.id, identity });
       log.step(`sign: ${identity.name}`);
