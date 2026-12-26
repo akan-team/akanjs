@@ -34,6 +34,14 @@ bun scripts/vm/linux.ts --shell        # 컨테이너 안의 셸
 - 이미지는 Dockerfile의 해시를 라벨로 가진다. Dockerfile이 바뀌면 `linux.ts`가 다시 빌드한다.
 - 화면을 직접 보고 싶으면: UTM에 Ubuntu 24.04 데스크톱 VM을 만들어 같은 명령을 실행하면 된다. 그 VM에 필요한 패키지는 Dockerfile의 apt 목록과 같다.
 
+## GitHub 호스트 러너 (Linux, Windows)
+
+`nightly-e2e.yml`의 `native-selftest`가 두 OS의 호스트 러너에서 샘플 앱을 빌드하고 셀프테스트를 돌린다. 브랜치에서 하나만 돌리려면 워크플로를 수동 실행하고 `suites`에 `native-selftest`를 적는다.
+
+- 실행 파일은 `scripts/hosted/selftest.ts`다. 러너의 설정을 바꾸므로 GitHub Actions 밖에서는 멈춘다.
+- 러너에 없는 것(프린터 등)은 `scripts/hosted/fixtures/<이름>.ts`가 만든다. `prepare()`가 답한 `AKAN_NATIVE_PUBLIC_*` 값은 셀프테스트의 `env`로 들어가고, `verify()`는 페이지가 스스로 볼 수 없는 결과를 앱이 끝난 뒤에 확인한다.
+- Linux 세션(Xvfb, D-Bus, 키링, 브라우저)은 `scripts/vm/linux-session.ts`로 컨테이너와 같이 쓴다. apt 목록은 `scripts/hosted/packages.txt`다.
+
 ## Windows: VM
 
 ### 한 번만: VM 준비 (사람이 할 일)

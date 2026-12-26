@@ -2,7 +2,6 @@ import { capitalize, lowerlize } from "./capitalize";
 
 // `@akanjs/language` bundles this file into a CommonJS editor core: it must import nothing but `./capitalize`.
 
-/** @internal */
 export const sliceNames = (refName: string, suffix = "") => {
   const [Model, Suffix] = [capitalize(refName), capitalize(suffix)];
   const live = `${refName}Live${Suffix}`;
@@ -101,6 +100,7 @@ export const modelNames = (refName: string) => {
     createModel: `create${Model}`,
     createModelMany: `create${Model}Many`,
     updateModel: `update${Model}`,
+    changeModel: `change${Model}`,
     removeModel: `remove${Model}`,
     modelModel: `${refName}Model`,
     modelLoader: `${refName}Loader`,

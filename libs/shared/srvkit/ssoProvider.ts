@@ -1,6 +1,7 @@
 import type { option as utilOption } from "@libs/util/server";
 import { getApiPrefix } from "akanjs/base";
 import { Logger } from "akanjs/common";
+import { outsideCall, type OutsideCallOptions } from "akanjs/server";
 import { createRemoteJWKSet, importPKCS8, jwtVerify, type JWTVerifyGetKey, SignJWT } from "jose";
 
 import { Err } from "../lib/dict";
@@ -14,7 +15,7 @@ export interface SsoIdentity {
   nickname: string;
   legacyAccountId?: string; // the id the account was stored under before, rewritten to `accountId` on sign-in
   verifiedEmails?: string[]; // addresses the provider verified for the account; the old row must hold one to move
-  appleRefreshToken?: string; // Apple wants it revoked when the account is deleted (App Store Review 5.1.1(v))
+  appleRefreshToken?: string; // Apple requires revoking it when the account is deleted (App Store Review 5.1.1(v))
 }
 
 interface OAuthSpec {
@@ -170,8 +171,23 @@ export class SsoProvider {
       if (credential) SsoProvider.#credentials.set(type, credential);
   }
 
+  static isConfigured(type: SsoType) {
+    const credential = SsoProvider.#credentials.get(type);
+    if (!credential?.clientID) return false;
+    if (type === "apple") {
+      const apple = credential as utilOption.AppleCredential;
+      return !!(apple.teamID && apple.keyID && (apple.privateKey || apple.keyFilePath));
+    }
+    if (type === "google") return !!credential.clientSecret;
+    return true;
+  }
+
+  static configuredTypes(): SsoType[] {
+    return [...SsoProvider.#credentials.keys()].filter((type) => SsoProvider.isConfigured(type));
+  }
+
   static assertConfigured(type: SsoType) {
-    if (!SsoProvider.#credentials.has(type)) throw new Err("shared.error.ssoNotConfigured", { type });
+    if (!SsoProvider.isConfigured(type)) throw new Err("shared.error.ssoNotConfigured", { type });
   }
 
   static callbackUrl(type: SsoType, origin: string) {
@@ -246,11 +262,17 @@ export class SsoProvider {
       code,
       ...(credential.clientSecret ? { client_secret: credential.clientSecret } : {}),
     });
-    const data = await SsoProvider.#api<{ access_token?: string }>(type, tokenUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-      body,
-    });
+    const data = await SsoProvider.#api<{ access_token?: string }>(
+      type,
+      tokenUrl,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+        body,
+      },
+      //? GitHub refuses a code with status 200 and an error in the body.
+      { outcomeOfAnswer: ({ access_token }) => (access_token ? "ok" : "failed") },
+    );
     if (!data.access_token)
       throw Object.assign(new Err("shared.error.failedToGetAccessToken", { type }), {
         cause: `${tokenUrl} answered 200${SsoProvider.#wordsOf(data, body)}`,
@@ -274,7 +296,11 @@ export class SsoProvider {
     );
     if (!tokens.id_token) throw new Err("shared.error.noAppleIdToken");
     const subject = await SsoProvider.verifyAppleIdToken(tokens.id_token, credential.clientID);
-    return { accountId: `apple:${subject}`, nickname: "", appleRefreshToken: tokens.refresh_token };
+    return {
+      accountId: `apple:${subject}`,
+      nickname: "",
+      ...(tokens.refresh_token ? { appleRefreshToken: tokens.refresh_token } : {}),
+    };
   }
 
   static async revokeApple(refreshToken: string) {
@@ -287,13 +313,16 @@ export class SsoProvider {
         token: refreshToken,
         token_type_hint: "refresh_token",
       });
-      const response = await fetch("https://appleid.apple.com/auth/revoke", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-        signal: AbortSignal.timeout(SsoProvider.#timeoutMs),
+      return await outsideCall("apple", async () => {
+        const response = await fetch("https://appleid.apple.com/auth/revoke", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+          signal: AbortSignal.timeout(SsoProvider.#timeoutMs),
+        });
+        if (!response.ok) throw SsoProvider.#failed("apple", `the revocation answered ${response.status}`);
+        return true;
       });
-      return response.ok;
     } catch {
       //? A key that no longer signs or a network failure ends the same as a refusal: the caller logs it.
       return false;
@@ -302,7 +331,7 @@ export class SsoProvider {
 
   // Apple's client secret is a short-lived ES256 JWT signed with the team's private key, not a static value.
   static async #appleClientSecret(credential: utilOption.AppleCredential) {
-    const pem = credential.privateKey ?? (credential.keyFilePath && (await Bun.file(credential.keyFilePath).text()));
+    const pem = credential.privateKey || (credential.keyFilePath ? await Bun.file(credential.keyFilePath).text() : "");
     if (!pem) throw new Err("shared.error.ssoNotConfigured", { type: "apple" });
     const key = await importPKCS8(pem, "ES256");
     return await new SignJWT({})
@@ -320,18 +349,25 @@ export class SsoProvider {
     return SsoProvider.#appleKeys;
   }
 
-  static async #api<T>(type: SsoType, url: string, init: RequestInit = {}): Promise<T> {
+  static async #api<T>(
+    type: SsoType,
+    url: string,
+    init: RequestInit = {},
+    options?: OutsideCallOptions<T>,
+  ): Promise<T> {
     const [step = url] = url.split("?");
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) }).catch(
-      (error: unknown) => {
-        const why = error instanceof Error ? error.message : String(error);
-        throw SsoProvider.#failed(type, `${step} did not answer (${why})`);
-      },
-    );
-    const body = (await response.json().catch(() => null)) as T | null;
-    if (response.ok && body) return body;
-    const words = SsoProvider.#wordsOf(body, init.body, new Headers(init.headers).get("authorization"));
-    throw SsoProvider.#failed(type, `${step} answered ${response.status}${words}`);
+    const call = async () => {
+      const response = await fetch(url, { ...init, signal: AbortSignal.timeout(SsoProvider.#timeoutMs) });
+      const body = (await response.json().catch(() => null)) as T | null;
+      if (response.ok && body) return body;
+      const words = SsoProvider.#wordsOf(body, init.body, new Headers(init.headers).get("authorization"));
+      throw SsoProvider.#failed(type, `${step} answered ${response.status}${words}`);
+    };
+    return await outsideCall(type, call, options).catch((error: unknown) => {
+      if (error instanceof Err) throw error;
+      const why = error instanceof Error ? error.message : String(error);
+      throw SsoProvider.#failed(type, `${step} did not answer (${why})`);
+    });
   }
 
   static #failed(type: SsoType, cause: string) {

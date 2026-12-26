@@ -1,2 +1,2 @@
 [test]
-preload = ["./test/tempFolder.preload.ts"]
+preload = ["./test/tempFolder.preload.ts", "./test/uiTest.preload.ts"]

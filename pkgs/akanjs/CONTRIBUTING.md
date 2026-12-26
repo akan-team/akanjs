@@ -60,10 +60,12 @@ reverse-engineering unrelated context.
 
 ## Health Numbers
 
-`infra/test/health/record.txt` records, per file, four things that no other check holds: unchecked casts
+`infra/test/health/record.txt` records, per file, six things that no other check holds: unchecked casts
 (`as unknown as`, `as any`, `as never` and the non-null `!`, tests aside), comments that suppress the linter or the
 type checker, tests that never run (`.skip`, `.todo`, `.failing`), and value imports that lead back to their own file.
-A package may hold as many as its files are recorded for, and no more.
+The last two make a test fail by chance: a wait that goes on when what it waits for never came, and a claim on how
+long something took. Wait with `until` of `akanjs/test`, which throws at its end, and set the clock or count the steps
+instead of timing them. A package may hold as many as its files are recorded for, and no more.
 
 `bun run health` prints them per package and lowers the record to what the source holds now. Run it when you removed
 one of them or moved one to another file, and commit the record with the change. CI runs the same check in the Lint job.
@@ -81,6 +83,16 @@ A path with nothing under it is a file that holds none any more. It stays so tha
 above and below it, and `bun run health --tidy` drops such paths at a moment with few branches open.
 
 How large a file, a function and a class may be is held by `akan lint` and each package's `akan.baseline.json`.
+
+## Coverage
+
+The Coverage job of CI merges the reports of every suite, of the processes the suites start and of the Postgres and
+Redis run into one table, in the summary of the run. On a pull request it is red when tests run less than half of the
+code the change adds to a file, counted from 20 new lines on. A line that only moved is not new.
+
+When it is red, add a test that runs the lines it names. Code that no machine of CI can run, such as a build with Xcode,
+goes into `CoverageFloor.elsewhere` with what does run it. `bun infra/test/runCoverage.ts` prints the table for the
+reports that `akan test <package> --coverage` left in `local/coverage`.
 
 ## Public API
 
@@ -159,17 +171,30 @@ past the 125,000 characters a GitHub release holds), or no green CI run of the c
 `bun run akan deploy-akan --registry npm --test false --pack-to <dir>` packs the same tarballs with their
 `publish.json` and `release-notes.md`.
 
+A fix for an earlier major is released from a branch of its own, `release/<major>.x`, cut from that major's last tag. The
+steps are the same with that branch in place of `main`, down to `gh workflow run npm-publish.yml --ref release/3.x`:
+
+- npm tags it `latest-<major>`, since it refuses `v3`, which reads as a version range. The GitHub release is not marked
+  as the latest one, and the editor extension is not released again.
+- The run refuses a version of another major, one below what npm already has of that major, and a major that still is
+  npm's `latest`. On `main` it refuses a version below `latest`.
+- It runs the workflow and the tooling of that branch. One cut from a tag before 4.0.2 first needs these from `main`:
+  `npm-publish.yml`, the branches `ci.yml` runs on, and `pkgs/@akanjs/cli/maintainer` with its line in
+  `commandModules.ts`.
+- An earlier major has no rc. `--registry local` below takes a test build of the branch.
+
 When a job fails after the pack, re-run the failed jobs of that run rather than dispatching again: the publish job
 goes on from the first package npm lacks, and a new dispatch is refused once npm has one package of the version. If a
 change with a changeset reaches `main` between the merge and the dispatch, run `bun run changeset:version` again and
-release the version that gives.
+release the version that gives. GitHub can refuse the workflow's token the tag, or the release, on a commit whose
+workflow files are not those of `main`: push the tag or create the release by hand, and the re-run takes it as done.
 
 `akan deploy-akan` publishes nothing to npm from a machine. `--registry local` publishes to a local registry: a
 release version only from a clean and pushed tree, and with `--prerelease <id>` a test build of any tree.
 
-The repository settings this relies on: the `npm-publish` environment admits the branches `rc` and `main` and no
-other, since entering it is what lets a run publish, and each package's trusted publisher on npm names
-`npm-publish.yml` and that environment.
+The repository settings this relies on: the `npm-publish` environment admits the branches `rc` and `main`, each open
+`release/<major>.x` by its full name, and no other, since entering it is what lets a run publish, and each package's
+trusted publisher on npm names `npm-publish.yml` and that environment.
 
 ## Coding Style
 

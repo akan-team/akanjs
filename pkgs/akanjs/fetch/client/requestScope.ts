@@ -1,5 +1,6 @@
 import { getEnv, getWsPrefix } from "akanjs/base";
 import { CookieJar, type RetryPolicy, trimTrailingSlashes } from "akanjs/common";
+import { TraceContext } from "../../common/TraceContext";
 import { SessionCookie } from "../sessionCookie";
 import { LiveReads } from "./liveReads";
 
@@ -36,8 +37,9 @@ export const normalizeOrigin = (origin: string) => {
 export const sameOrigin = (a: string, b: string) => {
   return normalizeOrigin(a) === normalizeOrigin(b);
 };
-//? Whether the server can keep an Idempotency-Key for this call, which it does only for a caller it can name. A page
-//? whose session is an HttpOnly cookie sends no token, and holds the cookie's readable twin.
+//? Whether every server runs this call once under its Idempotency-Key. For a caller it cannot name, 4.0.0 runs each
+//? repeat, and a page may reach one during a deploy. A page whose session is an HttpOnly cookie sends no token, and
+//? holds the cookie's readable twin.
 export const namesCaller = ({ Authorization }: Record<string, string>, toOwnOrigin: boolean): boolean => {
   if (Authorization) return true;
   if (!toOwnOrigin || typeof document === "undefined") return false;
@@ -57,6 +59,14 @@ export const originFromEnv = () => {
   } catch {
     return "";
   }
+};
+
+//? Whether a call there reaches this very server over loopback, and passes no proxy or other machine on its way.
+const isSelfOrigin = (origin: string) =>
+  /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(?=[:/]|$)/.test(origin) && sameOrigin(origin, originFromEnv());
+export const ownCallHeaders = (origin: string | undefined): Record<string, string> => {
+  const mark = origin && isSelfOrigin(origin) ? TraceContext.ownCall() : undefined;
+  return mark ? { [TraceContext.ownCallHeader]: mark } : {};
 };
 
 //? `HostContext.tokenHeader` and `valueHeader`, spelled out so a browser bundle never loads the `akanjs/signal` barrel.

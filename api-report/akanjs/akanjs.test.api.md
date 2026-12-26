@@ -97,6 +97,8 @@ export declare class SignalSandbox {
     static install(): void;
     static envOf<T>(value: T): T;
     static calls(): readonly OutboundCall[];
+    static forgetCalls(): void;
+    static replyOf(request: Request): Promise<Response | null>;
     static stub(match: OutboundMatch, reply: OutboundReply): () => void;
 }
 

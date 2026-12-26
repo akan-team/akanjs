@@ -8,6 +8,8 @@ apps/akan/ui/Code/Shiki_Client.tsx
   suppressions 2
 apps/minimal/lib/memo/memo.service.ts
   casts 1
+apps/minimal/srvkit/guards.signal.test.ts
+  clocks 1 -- held when the count came in
 apps/minimal/ui/RegistryProbe.tsx
   casts 2
 apps/minimal/ui/StackProbe.tsx
@@ -17,7 +19,7 @@ infra/lint/fixedWait.ts
 libs/shared/common/queryMeta.ts
   casts 3
 libs/shared/lib/_shared/shared.store.ts
-  casts 4
+  casts 3
 libs/shared/lib/_sign/sign.signal.ts
   casts 3
 libs/shared/lib/_sign/sign.store.ts
@@ -25,7 +27,7 @@ libs/shared/lib/_sign/sign.store.ts
 libs/shared/lib/admin/admin.signal.ts
   casts 4
 libs/shared/lib/admin/admin.store.ts
-  casts 1
+  casts 2
 libs/shared/lib/file/file.service.ts
   casts 2
 libs/shared/lib/user/user.document.ts
@@ -92,7 +94,6 @@ libs/shared/ui/Editor/Lexical/nodes/mermaidNode.util.ts
 libs/shared/ui/Editor/Lexical/nodes/videoNode.util.ts
   cycles 1
 libs/shared/ui/Editor/Lexical/plugins/UploadPlugin.tsx
-  casts 1
 libs/shared/ui/Editor/Lexical/softGuard.ts
   casts 1
 libs/shared/ui/Editor/StaticContent.tsx
@@ -106,15 +107,26 @@ libs/shared/ui/field.util.ts
 libs/shared/webkit/addFileUntilActive.ts
   casts 1
 libs/shared/webkit/cookie.ts
-  casts 2
 libs/shared/webkit/refreshToken.ts
   suppressions 1
+libs/util/common/validate.test.ts
+  clocks 1 -- held when the count came in
 libs/util/lib/_util/util.store.ts
   casts 2
+libs/util/srvkit/apnsClient.test.ts
+  clocks 1 -- held when the count came in
+libs/util/srvkit/discordApi.test.ts
+  clocks 1 -- held when the count came in
+libs/util/srvkit/faultText.test.ts
+  clocks 2 -- in the tree on the day this began to be counted
+libs/util/srvkit/githubApp.test.ts
+  clocks 1 -- in the tree on the day this began to be counted
+libs/util/srvkit/photoPlace.test.ts
+  clocks 1 -- held when the count came in
 libs/util/srvkit/pushNotificationServer.ts
-  casts 1
 libs/util/srvkit/secret.ts
-  casts 1
+libs/util/srvkit/sesMailer.test.ts
+  clocks 1 -- in the tree on the day this began to be counted
 libs/util/ui/DndKit/DraggableUnit.tsx
   casts 3
 libs/util/ui/DndKit/DroppableColumn.tsx
@@ -138,6 +150,8 @@ libs/util/webkit/usePushNotification.tsx
   casts 1
 libs/util/webkit/useSpeech.tsx
   casts 1
+pkgs/@akanjs/cli/native/native.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/cli/tunnel/TunnelGate.ts
   casts 1
 pkgs/@akanjs/code/agent/AkanCodeServices.ts
@@ -151,21 +165,35 @@ pkgs/@akanjs/code/agent/CodeAgentProxy.ts
 pkgs/@akanjs/code/agent/CodeAgentUi.ts
   casts 1
 pkgs/@akanjs/code/agent/codeAgentCommandLine.test.ts
+pkgs/@akanjs/code/agent/codeCommandJudge.test.ts
   suppressions 1
+  clocks 1 -- in the tree on the day this began to be counted
+pkgs/@akanjs/code/agent/codeCommandTools.test.ts
+  clocks 1 -- in the tree on the day this began to be counted
 pkgs/@akanjs/code/agent/consoleToStderr.ts
   casts 1
+pkgs/@akanjs/code/agent/m5SecurityPolicy.test.ts
+  clocks 3 -- held when the count came in
+pkgs/@akanjs/code/tools/akanCodePlugins.test.ts
+  waits 1 -- held when the count came in
+pkgs/@akanjs/code/tools/mcpClientLifetime.test.ts
+  clocks 3 -- held when the count came in
 pkgs/@akanjs/code/tui/CodeTuiCommandRunner.ts
   cycles 1
 pkgs/@akanjs/code/tui/CodeTuiCommands.ts
   cycles 1
 pkgs/@akanjs/devkit/akanApp/devBackend.ts
   casts 2
+pkgs/@akanjs/devkit/cloud/cloudApi.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/cloud/cloudApi.ts
   casts 1
 pkgs/@akanjs/devkit/cloud/constants.ts
   cycles 1
 pkgs/@akanjs/devkit/cloud/globalConfig.ts
   cycles 1
+pkgs/@akanjs/devkit/cloud/updatePackUpload.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/command/commandBuilder.ts
   casts 2
 pkgs/@akanjs/devkit/command/dependencyBuilder.ts
@@ -180,6 +208,8 @@ pkgs/@akanjs/devkit/csrE2e/csrFastRefresh.e2e.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/csrE2e/csrPageStack.e2e.test.ts
   suppressions 1
+pkgs/@akanjs/devkit/csrE2e/csrPatchFirst.e2e.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/csrE2e/csrPromise.e2e.test.ts
   suppressions 1 -- came with rc.13, held when the record came in
 pkgs/@akanjs/devkit/csrE2e/csrRootLayout.e2e.test.ts
@@ -196,6 +226,8 @@ pkgs/@akanjs/devkit/csrE2e/ssrRegistry.e2e.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/csrE2e/uiLab.e2e.test.ts
   suppressions 1 -- held when the record came in
+pkgs/@akanjs/devkit/executors/executors.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/executors/sysExecutor.ts
   casts 4
 pkgs/@akanjs/devkit/frontendBuild/bundledChunk.test.ts
@@ -209,6 +241,8 @@ pkgs/@akanjs/devkit/frontendBuild/csrDevResolver.ts
 pkgs/@akanjs/devkit/frontendBuild/csrRouteDeclaration.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/incrementalBuilder/incrementalBuilder.host.ts
+pkgs/@akanjs/devkit/incrementalBuilder/incrementalBuilder.proc.test.ts
+  waits 2 -- held when the count came in
 pkgs/@akanjs/devkit/integration/devStability.integration.test.ts
   skips 2
 pkgs/@akanjs/devkit/lint/plugin/ruleKit.ts
@@ -218,17 +252,34 @@ pkgs/@akanjs/devkit/lint/plugin/rules/noInterpolatedArbitraryClass.ts
 pkgs/@akanjs/devkit/mobile/nativePublicEnv.ts
   suppressions 1
 pkgs/@akanjs/devkit/preview/PreviewView.ts
+pkgs/@akanjs/devkit/preview/previewStepRunner.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/routeAnalysis/routeSourceValidator.ts
   casts 1
 pkgs/@akanjs/devkit/routeAnalysis/runtimeModuleFacts.ts
   casts 1
 pkgs/@akanjs/devkit/transforms/browserDirnamePlugin.test.ts
   suppressions 1
+pkgs/@akanjs/devkit/transforms/moduleSyntax.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/devkit/transforms/objectModule.test.ts
   suppressions 1
 pkgs/@akanjs/devkit/transforms/routeRuntime.ts
+pkgs/@akanjs/devkit/transforms/serverEnvProfile.test.ts
+  waits 1 -- held when the count came in
+  clocks 1 -- held when the count came in
+pkgs/@akanjs/devkit/transforms/serverFetchRewrites.test.ts
+  clocks 1 -- held when the count came in
+pkgs/@akanjs/devkit/transforms/signalDescriptors.test.ts
+  waits 1 -- held when the count came in
+pkgs/@akanjs/devkit/util/boundedChild.test.ts
+  clocks 1 -- held when the count came in
+pkgs/@akanjs/devkit/workspace/codegenLock.test.ts
+  clocks 3 -- held when the count came in
 pkgs/@akanjs/devkit/workspace/gitHooks.test.ts
   skips 1
+pkgs/@akanjs/native/examples/sample/src/selftest.ts
+  waits 2 -- in the tree on the day this began to be counted
 pkgs/@akanjs/native/packages/cli/src/api-dev.ts
 pkgs/@akanjs/native/packages/cli/src/api.ts
 pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
@@ -270,9 +321,8 @@ pkgs/@akanjs/native/packages/cli/src/lib/iossigning.ts
 pkgs/@akanjs/native/packages/cli/src/lib/manifestkeys.ts
   casts 2
 pkgs/@akanjs/native/packages/cli/src/lib/manifestmerge.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/maven.ts
-  casts 7
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/names.ts
   casts 13
 pkgs/@akanjs/native/packages/cli/src/lib/plist.ts
@@ -280,7 +330,7 @@ pkgs/@akanjs/native/packages/cli/src/lib/plist.ts
 pkgs/@akanjs/native/packages/cli/src/lib/png.ts
   casts 33
 pkgs/@akanjs/native/packages/cli/src/lib/project.ts
-  casts 4
+  casts 3
 pkgs/@akanjs/native/packages/cli/src/lib/spec.ts
   casts 11
 pkgs/@akanjs/native/packages/cli/src/lib/toolchains.ts
@@ -290,11 +340,10 @@ pkgs/@akanjs/native/packages/cli/src/lib/vectors.ts
 pkgs/@akanjs/native/packages/cli/src/lib/xml.ts
   casts 5
 pkgs/@akanjs/native/packages/cli/src/platforms/android-build.ts
-  casts 3
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/android-devices.ts
   casts 4
 pkgs/@akanjs/native/packages/cli/src/platforms/android.ts
-  casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/desktop.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/ios.ts
@@ -303,6 +352,8 @@ pkgs/@akanjs/native/packages/cli/src/platforms/macos.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/platforms/windows-installer.ts
 pkgs/@akanjs/native/packages/cli/src/platforms/windows.ts
+pkgs/@akanjs/native/packages/cli/test/api.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/native/packages/cli/test/windows-installer.test.ts
   suppressions 1
 pkgs/@akanjs/native/packages/core/src/acl.ts
@@ -338,6 +389,19 @@ pkgs/@akanjs/native/packages/desktop/src/host.ts
   casts 2
 pkgs/@akanjs/native/packages/desktop/src/page-veto.ts
   casts 1
+pkgs/@akanjs/native/packages/desktop/test/commands.test.ts
+  clocks 4 -- held when the count came in
+pkgs/@akanjs/native/packages/desktop/test/dispatcher.test.ts
+  clocks 1 -- held when the count came in
+pkgs/@akanjs/native/packages/desktop/test/host.test.ts
+  waits 1 -- held when the count came in
+pkgs/@akanjs/native/packages/desktop/test/lifecycle.test.ts
+  clocks 1 -- held when the count came in
+pkgs/@akanjs/native/packages/desktop/test/relaunch.test.ts
+  waits 2 -- held when the count came in
+pkgs/@akanjs/native/packages/desktop/test/server.test.ts
+  waits 1 -- held when the count came in
+  clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/accessibility/src/announce.ts
   casts 1
 pkgs/@akanjs/native/plugins/auth-session/src/desktop.ts
@@ -367,6 +431,8 @@ pkgs/@akanjs/native/plugins/http/src/common.ts
   casts 4
 pkgs/@akanjs/native/plugins/http/src/index.ts
   casts 1
+pkgs/@akanjs/native/plugins/http/test/http.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/native/plugins/live-activity/src/index.ts
   casts 1
 pkgs/@akanjs/native/plugins/preferences/src/desktop.ts
@@ -376,12 +442,16 @@ pkgs/@akanjs/native/plugins/share/src/web.ts
   casts 1
 pkgs/@akanjs/native/plugins/single-instance/src/index.ts
   suppressions 1
+pkgs/@akanjs/native/plugins/single-instance/test/single-instance.test.ts
+  waits 1 -- held when the count came in
+  clocks 2 -- held when the count came in
 pkgs/@akanjs/native/plugins/sqlite/src/common.ts
   casts 4
 pkgs/@akanjs/native/plugins/sqlite/src/index.ts
   casts 1
 pkgs/@akanjs/native/plugins/toast/src/web.ts
   casts 1
+pkgs/@akanjs/native/plugins/updates/test/desktop.test.ts
 pkgs/@akanjs/native/plugins/widget/src/index.ts
   casts 1
 pkgs/@akanjs/native/scripts/contract.ts
@@ -390,8 +460,12 @@ pkgs/@akanjs/native/scripts/declarations.ts
   casts 1
 pkgs/@akanjs/native/scripts/maven-licenses.ts
   casts 4
+pkgs/@akanjs/native/scripts/record-maven.ts
+  casts 1
 pkgs/@akanjs/native/scripts/third-party-notices.ts
   casts 3
+pkgs/@akanjs/native/scripts/vm/test/harness.test.ts
+  clocks 1 -- held when the count came in
 pkgs/@akanjs/native/scripts/vm/update-check.ts
   casts 4
 pkgs/@akanjs/vscode/verifyCommand.ts
@@ -406,6 +480,8 @@ pkgs/akanjs/base/requestDateLocale.ts
 pkgs/akanjs/base/symbols.ts
 pkgs/akanjs/base/utils.ts
   casts 1
+pkgs/akanjs/client/client.router.test.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/client/clientRuntime.ts
   casts 1
 pkgs/akanjs/client/cookie.ts
@@ -420,6 +496,8 @@ pkgs/akanjs/client/keptLang.ts
   suppressions 1
 pkgs/akanjs/client/makePageProto.tsx
   suppressions 1
+pkgs/akanjs/client/reportText.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/client/route/LayoutDefinition.ts
   casts 3
 pkgs/akanjs/client/route/PageDefinition.ts
@@ -429,6 +507,8 @@ pkgs/akanjs/client/route/RouteDefinition.ts
 pkgs/akanjs/client/router.ts
   casts 14
   suppressions 1
+pkgs/akanjs/common/IpLiteral.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/common/Logger.ts
   casts 1
 pkgs/akanjs/common/TraceContext.ts
@@ -445,6 +525,10 @@ pkgs/akanjs/common/objectPath.ts
 pkgs/akanjs/common/objectify.ts
 pkgs/akanjs/common/pageStorage.ts
   suppressions 1
+pkgs/akanjs/common/restClient.test.ts
+  clocks 1 -- held when the count came in
+pkgs/akanjs/common/trimSlashes.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/constant/cascadePaths.ts
   casts 1
 pkgs/akanjs/constant/constantReferenceIndex.ts
@@ -455,6 +539,8 @@ pkgs/akanjs/constant/constantRegistry.ts
 pkgs/akanjs/constant/crystalize.ts
   casts 7
   cycles 1
+pkgs/akanjs/constant/fieldConstraint.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/constant/fieldInfo.ts
   casts 2
   suppressions 2
@@ -508,10 +594,24 @@ pkgs/akanjs/fetch/client/wsClient.ts
   casts 5
 pkgs/akanjs/server/adversarialInput.test.ts
   skips 2
+pkgs/akanjs/server/akanApp.test.ts
+  clocks 1 -- held when the count came in
+pkgs/akanjs/server/akanServer.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/browser/rscClient.test.tsx
   suppressions 1
+pkgs/akanjs/server/browser/rscClientBlankPage.test.tsx
+  waits 1 -- held when the count came in
+pkgs/akanjs/server/browser/rscClientFailedRender.test.tsx
+  waits 1 -- held when the count came in
+pkgs/akanjs/server/browser/rscClientLiveDocument.test.tsx
+  waits 1 -- held when the count came in
 pkgs/akanjs/server/browser/rscClientModel.test.tsx
   suppressions 1 -- came with rc.13, held when the record came in
+pkgs/akanjs/server/browser/rscClientModelRuntime.test.tsx
+  waits 1 -- held when the count came in
+pkgs/akanjs/server/browser/rscNavigationState.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/clientReport.ts
   suppressions 1
 pkgs/akanjs/server/devtools/constantSerializer.ts
@@ -521,6 +621,8 @@ pkgs/akanjs/server/di/utils.ts
   casts 1
 pkgs/akanjs/server/dialWebSocket.ts
   casts 1
+pkgs/akanjs/server/gateway/gatewayAnswers.test.ts
+  clocks 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/gateway/gatewayWebSocketRelay.ts
 pkgs/akanjs/server/hmr/browser/csrDevRuntimeEntry.ts
 pkgs/akanjs/server/hmr/browser/hmrClient.ts
@@ -528,13 +630,37 @@ pkgs/akanjs/server/hmr/browser/hmrClient.ts
 pkgs/akanjs/server/hmr/browser/hmrHost.ts
 pkgs/akanjs/server/hmr/browser/ssrDevShimEntry.ts
   casts 1
+pkgs/akanjs/server/hmr/clientScript.test.ts
+  waits 2 -- held when the count came in
+pkgs/akanjs/server/hmr/csrDevShell.test.ts
+  clocks 3 -- held when the count came in
 pkgs/akanjs/server/hosted/hostedAppSocket.ts
+pkgs/akanjs/server/hosted/hostedApps.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/htmlResponseHeaders.fixture.tsx
   suppressions 2
+pkgs/akanjs/server/htmlResponseHeaders.test.ts
+  waits 1 -- held when the count came in
+pkgs/akanjs/server/jobAtStop.conformance.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/server/jobAtStop.process.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/server/lifecycle/childProcess.test.ts
+  clocks 1 -- held when the count came in
+pkgs/akanjs/server/lifecycle/leavingNotice.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/lifecycle/leavingNotice.ts
   casts 1
+pkgs/akanjs/server/lifecycle/listenerDrain.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/server/liveFirstRead.test.ts
+  waits 1 -- in the tree on the day this began to be counted
+pkgs/akanjs/server/liveOrder.test.ts
+  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/mcp/McpExecutionContext.ts
   casts 2
+pkgs/akanjs/server/mcp/McpSearch.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/mcp/mcpAppViewRuntime.ts
 pkgs/akanjs/server/metrics/metricRegistry.ts
 pkgs/akanjs/server/metrics/statementMetrics.ts
@@ -542,9 +668,20 @@ pkgs/akanjs/server/metrics/statementMetrics.ts
 pkgs/akanjs/server/migration/migrationDefinition.ts
   casts 2
 pkgs/akanjs/server/migration/migrationParams.ts
+pkgs/akanjs/server/nativeFile.test.ts
+  waits 1 -- held when the count came in
+pkgs/akanjs/server/nativeSecret.test.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/server/ops/ageMlKem768X25519.ts
   casts 1
+pkgs/akanjs/server/otlp/otlpBatcher.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/server/otlp/otlpExporter.test.ts
+  waits 1 -- held when the count came in
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/otlp/otlpExporter.ts
+pkgs/akanjs/server/remote/remote.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/resolver/CascadeRunner.ts
   casts 1
 pkgs/akanjs/server/resolver/databaseModelInstance.ts
@@ -561,7 +698,13 @@ pkgs/akanjs/server/resolver/sliceCrud.ts
   casts 2
 pkgs/akanjs/server/resolver/sliceResolver.ts
   casts 6
+pkgs/akanjs/server/roomArguments.test.ts
+  waits 1 -- in the tree on the day this began to be counted
 pkgs/akanjs/server/routing/apiRouter.ts
+pkgs/akanjs/server/routing/socketCaps.test.ts
+  waits 1 -- in the tree on the day this began to be counted
+pkgs/akanjs/server/routing/wsPipe.test.ts
+  waits 2 -- held when the count came in
 pkgs/akanjs/server/routing/wsPipe.ts
 pkgs/akanjs/server/selfExec.ts
 pkgs/akanjs/server/shared/rscPagePrompts.ts
@@ -587,6 +730,12 @@ pkgs/akanjs/server/vendor/react.ts
   suppressions 1
 pkgs/akanjs/server/vendor/scheduler.ts
   suppressions 1
+pkgs/akanjs/server/web/csrHead.test.ts
+  clocks 1 -- held when the count came in
+pkgs/akanjs/server/web/htmlResultCache.test.ts
+  waits 1 -- in the tree on the day this began to be counted
+pkgs/akanjs/server/web/rscWorkerIdle.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/server/web/ssrFromRscRenderer.tsx
   casts 1
 pkgs/akanjs/server/web/ssrStaticApp.tsx
@@ -596,9 +745,15 @@ pkgs/akanjs/server/worker/routeElementComposer.tsx
 pkgs/akanjs/server/worker/routeLevelRuns.ts
 pkgs/akanjs/server/worker/routeTreeBuilder.ts
   casts 2
+pkgs/akanjs/server/worker/rscFirstRenderMemory.test.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/server/worker/rscSegmentOutletReference.ts
 pkgs/akanjs/server/worker/rscStaticApp.fixture.tsx
   suppressions 1
+pkgs/akanjs/server/worker/rscStaticApp.test.ts
+  clocks 3 -- held when the count came in
+pkgs/akanjs/server/worker/rscWorkerStop.test.ts
+  clocks 3 -- held when the count came in
 pkgs/akanjs/service/adapt.ts
   suppressions 3
 pkgs/akanjs/service/injectInfo.ts
@@ -606,25 +761,60 @@ pkgs/akanjs/service/injectInfo.ts
 pkgs/akanjs/service/loopTurn.ts
 pkgs/akanjs/service/predefinedAdaptor/compress.adaptor.ts
   casts 17
+pkgs/akanjs/service/predefinedAdaptor/jobRuns.test.ts
+  clocks 1 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/llmWire.conformance.test.ts
+  clocks 2 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/queue.adaptor.ts
   casts 1
+pkgs/akanjs/service/predefinedAdaptor/queue.conformance.test.ts
+  waits 2 -- in the tree on the day this began to be counted
+  clocks 1 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/redisAway.conformance.test.ts
+  clocks 1 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/searchIndex.test.ts
+  clocks 2 -- in the tree on the day this began to be counted
+pkgs/akanjs/service/predefinedAdaptor/solidCache.adaptor.test.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/GroupedQuery.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/PostgresInsightSession.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/SqlTableSchema.ts
   casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/SqliteInsightProcesses.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/WireField.ts
   casts 1
 pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresReach.ts
   casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/driver/postgresStrays.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/fieldValues.ts
   casts 2
+pkgs/akanjs/service/predefinedAdaptor/sql/indexBuild.conformance.test.ts
+  clocks 1 -- in the tree on the day this began to be counted
+pkgs/akanjs/service/predefinedAdaptor/sql/postgresAway.conformance.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/sql/postgresHang.conformance.test.ts
+  clocks 3 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/sql/postgresPooler.conformance.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/sql/postgresStalled.conformance.test.ts
+  clocks 2 -- held when the count came in
+pkgs/akanjs/service/predefinedAdaptor/sql/postgresStranded.conformance.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/search/mirror.ts
   casts 1
 pkgs/akanjs/service/predefinedAdaptor/sql/search/scope.ts
   casts 1
+pkgs/akanjs/service/predefinedAdaptor/sql/sqliteLock.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/service/predefinedAdaptor/sql/statementProbe.ts
 pkgs/akanjs/service/predefinedAdaptor/sql/values.ts
   casts 1
+pkgs/akanjs/service/predefinedAdaptor/websocket.adaptor.test.ts
+  clocks 1 -- in the tree on the day this began to be counted
+pkgs/akanjs/service/predefinedAdaptor/websocket.conformance.test.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/service/serve.ts
   suppressions 5 -- came with rc.13, held when the record came in
 pkgs/akanjs/service/serviceModule.ts
@@ -648,6 +838,8 @@ pkgs/akanjs/signal/endpointInfo.ts
   casts 9
 pkgs/akanjs/signal/endpointRateLimit.ts
   casts 1
+pkgs/akanjs/signal/errorReporting.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/signal/internal.ts
   casts 2
 pkgs/akanjs/signal/internalInfo.ts
@@ -667,7 +859,11 @@ pkgs/akanjs/signal/webSocketExecutionContext.ts
   casts 1
 pkgs/akanjs/store/actionTag.ts
   casts 1
+pkgs/akanjs/store/agent/AgentVisual.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/store/agent/ScreenReader.ts
+pkgs/akanjs/store/agent/StoreSurfaceSettle.test.ts
+  clocks 1 -- held when the count came in
 pkgs/akanjs/store/agentic/AgentValue.ts
   suppressions 1
 pkgs/akanjs/store/agentic/StStateBuilder.ts
@@ -700,8 +896,16 @@ pkgs/akanjs/store/storeInstance.ts
   casts 2
 pkgs/akanjs/store/storeRegistry.ts
   casts 2
+pkgs/akanjs/ui/Agent/Chat.test.tsx
+  waits 1 -- held when the count came in
+pkgs/akanjs/ui/Agent/ChatBody.tsx
+  suppressions 1 -- a rule against physical directions: the launcher's corner, its hint and a turned square stay physical
+pkgs/akanjs/ui/Agent/ChatCommands.test.ts
+pkgs/akanjs/ui/Agent/Launcher.tsx
+  suppressions 1 -- a rule against physical directions: the launcher's corner, its hint and a turned square stay physical
 pkgs/akanjs/ui/Agent/RichInput.tsx
   casts 1
+pkgs/akanjs/ui/BottomSheet.test.tsx
 pkgs/akanjs/ui/Button.tsx
   casts 1
 pkgs/akanjs/ui/Data/Item.tsx
@@ -756,6 +960,9 @@ pkgs/akanjs/ui/Model/ViewWrapper.tsx
 pkgs/akanjs/ui/Model/useEditSeed.ts
 pkgs/akanjs/ui/Model/useModalReset.ts
 pkgs/akanjs/ui/Model/useSubmitButton.tsx
+pkgs/akanjs/ui/Popconfirm.tsx
+  suppressions 1 -- a rule against physical directions: the launcher's corner, its hint and a turned square stay physical
+pkgs/akanjs/ui/ScreenNavigator.test.tsx
 pkgs/akanjs/ui/ScreenNavigator.tsx
   casts 2
 pkgs/akanjs/ui/Select.tsx
@@ -780,9 +987,15 @@ pkgs/akanjs/ui/UiOverride/UiOverride.tsx
   casts 3
 pkgs/akanjs/ui/controlName.tsx
   casts 2
+pkgs/akanjs/ui/formKeys.browser.fixture.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/ui/namedStore.ts
   casts 1
+pkgs/akanjs/ui/overlayPosition.browser.fixture.ts
+  waits 1 -- held when the count came in
 pkgs/akanjs/ui/recipe/factory.ts
+pkgs/akanjs/ui/touch.browser.fixture.ts
+  waits 3 -- held when the count came in
 pkgs/akanjs/webkit/CsrLazyRoute.tsx
   casts 4
 pkgs/akanjs/webkit/CsrRouteTable.ts
@@ -791,8 +1004,11 @@ pkgs/akanjs/webkit/McpAppApprovals.ts
 pkgs/akanjs/webkit/RenderLayer.tsx
   casts 6
 pkgs/akanjs/webkit/lazy.tsx
-  casts 2
+  casts 1
 pkgs/akanjs/webkit/lazyCode.ts
   suppressions 1
+pkgs/akanjs/webkit/nativeNavigation.mac.test.ts
+  waits 1 -- held when the count came in
 pkgs/use-agentic/wire/Compaction.ts
+pkgs/use-agentic/wire/TokenEstimate.ts
   suppressions 1

@@ -8,8 +8,16 @@ interface ResolvedToken {
   appName: string;
   environment: Environment;
 }
-const isOwnToken = (claims: Record<string, unknown>) =>
+const isOwnToken = (claims: { appName?: unknown; environment?: unknown }) =>
   claims.appName === getEnv().appName && claims.environment === getEnv().environment;
+
+const isOfSomeoneElse = (claims: object, former: object) =>
+  ["self", "me"].some((key) => {
+    const [id, formerId] = [claims, former].map(
+      (one) => (one as Record<string, { id?: unknown } | undefined>)[key]?.id,
+    );
+    return !!id && !!formerId && id !== formerId;
+  });
 
 export const resolveJwt = async <Resolved extends ResolvedToken>(
   secret: string,
@@ -22,12 +30,14 @@ export const resolveJwt = async <Resolved extends ResolvedToken>(
   if (!token) return defaultResolved;
   try {
     const resolved = (await jwtVerify(token, secret)) as Resolved;
-    if (!isOwnToken(resolved as unknown as Record<string, unknown>)) return defaultResolved;
-    return resolved;
+    return isOwnToken(resolved) ? resolved : defaultResolved;
   } catch (e) {
-    //? Security: only this app's own expired token yields to `afterExpiry`, which its caller could have sent alone.
+    //? Security: only this app's own expired token yields, and never to someone else who signed in since in that browser.
     const expired = afterExpiry ? expiredJwtClaims(e) : null;
-    if (expired && isOwnToken(expired)) return await resolveJwt(secret, afterExpiry, defaultResolved);
+    if (expired && isOwnToken(expired)) {
+      const renewed = await resolveJwt(secret, afterExpiry, defaultResolved);
+      return isOfSomeoneElse(renewed, expired) ? defaultResolved : renewed;
+    }
     const message = e instanceof Error ? e.message : String(e);
     Logger.verbose(`failed to verify a bearer token: ${message}`);
     return defaultResolved;

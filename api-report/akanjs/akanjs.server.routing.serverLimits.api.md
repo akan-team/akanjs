@@ -21,7 +21,7 @@ export declare class ServerLimits {
         backpressureLimit: number;
         closeOnBackpressureLimit: boolean;
     };
-    static holdOpen<T extends Response | undefined>(server: Pick<Bun.Server<unknown>, "timeout">, req: Request, idleTimeout: number, handle: () => Promise<T> | T): Promise<T>;
+    static holdOpen<T extends Response | undefined>(server: Pick<Bun.Server<unknown>, "timeout">, req: Request, idleTimeout: number, handle: (body: ArrivingBody | null) => Promise<T> | T): Promise<T>;
     static listenHostname(env?: Env, inContainer?: boolean): string | undefined;
     static serveOwnerOnly<T>(socketPath: string, serve: () => T): T;
     bodyLimitOf(req: Request): null | number;
@@ -37,5 +37,13 @@ export declare class ServerLimits {
 The declarations above name these, and no entry point exports them.
 
 ```ts
+declare class ArrivingBody {
+    private constructor();
+    static of(req: Request, wait?: (waits: boolean) => void): ArrivingBody | null;
+    get isSpent(): boolean;
+    content(): Promise<ArrayBuffer | ReadableStream<Uint8Array>>;
+    request(): Promise<Request>;
+}
+
 type Env = Record<string, string | undefined>;
 ```

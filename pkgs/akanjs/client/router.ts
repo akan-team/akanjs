@@ -144,7 +144,6 @@ const normalizeRouteManifestPath = (href: string, prefix = "") => {
   return segments.length === 0 ? "/" : `/${segments.join("/")}`;
 };
 
-/** @internal */
 export const normalizeDeepLinkHref = (
   href: string,
   origin = globalThis.window?.location?.origin ?? "http://localhost",

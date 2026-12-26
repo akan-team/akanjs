@@ -1,6 +1,7 @@
 import { dayjs } from "akanjs/base";
 import { Err } from "akanjs/dictionary";
 import { encodeDocumentValue, sanitizeJson } from "akanjs/document";
+import { ModelPath, type ModelPathRef } from "../../../document/modelPath";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { QueryLeafOps, SqlFrag } from "./types";
 
@@ -11,11 +12,25 @@ export const isJsonRecord = (value: unknown): value is Record<string, unknown> =
   const proto = Object.getPrototypeOf(value);
   return proto === Object.prototype || proto === null;
 };
+// A string, a quoted name, a comment or a `$tag$` body: a `?` or a `$name` inside one is text.
+const quotedSpans = [
+  String.raw`\b[eE]'(?:[^'\\]|\\[^]|'')*'`,
+  "'[^']*'",
+  '"[^"]*"',
+  "--[^\n]*",
+  String.raw`/\*[^]*?\*/`,
+  String.raw`(\$(?:[A-Za-z_]\w*)?\$)[^]*?\1`,
+].join("|");
+const placeholders = new RegExp(`${quotedSpans}|\\?`, "g");
+const namedPlaceholders = new RegExp(String.raw`${quotedSpans}|\$[A-Za-z_]\w*`, "g");
+const isNamed = /^\$\w+$/;
+
 export const toPostgresSql = (sql: string, params: unknown[]) => {
   if (params.length === 1 && isPlainObject(params[0])) {
     const named = params[0];
     const values: unknown[] = [];
-    const text = sql.replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, (token) => {
+    const text = sql.replace(namedPlaceholders, (token) => {
+      if (!isNamed.test(token)) return token;
       values.push(named[token.slice(1)]);
       return `$${values.length}`;
     });
@@ -23,7 +38,7 @@ export const toPostgresSql = (sql: string, params: unknown[]) => {
   }
   let index = 0;
   return {
-    sql: sql.replace(/\?/g, () => `$${++index}`),
+    sql: sql.replace(placeholders, (token) => (token === "?" ? `$${++index}` : token)),
     params,
   };
 };
@@ -81,38 +96,38 @@ export const holdsObject = (value: unknown): boolean => {
 export const likePattern = (value: unknown) => `%${String(value).replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
 export const BASE_COLUMN_LEAF: QueryLeafOps = {
-  eq: (path, value) =>
+  eq: (path: string, value) =>
     value === null
       ? { sql: `${quoteIdent(path)} IS NULL`, params: [] }
       : { sql: `${quoteIdent(path)} = ?`, params: [encodeSqlValue(value)] },
-  ne: (path, value) =>
+  ne: (path: string, value) =>
     value === null
       ? { sql: `${quoteIdent(path)} IS NOT NULL`, params: [] }
       : { sql: `${quoteIdent(path)} != ?`, params: [encodeSqlValue(value)] },
-  compare: (path, op, value) => {
+  compare: (path: string, op, value) => {
     const operators = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
     return { sql: `${quoteIdent(path)} ${operators[op]} ?`, params: [encodeSqlValue(value)] };
   },
-  between: (path, from, to) => ({
+  between: (path: string, from, to) => ({
     sql: `(${quoteIdent(path)} >= ? AND ${quoteIdent(path)} <= ?)`,
     params: [encodeSqlValue(from), encodeSqlValue(to)],
   }),
-  inList: (path, values) => ({
+  inList: (path: string, values) => ({
     sql: `${quoteIdent(path)} IN (${values.map(() => "?").join(", ")})`,
     params: values.map(encodeSqlValue),
   }),
-  notInList: (path, values) => ({
+  notInList: (path: string, values) => ({
     sql: `${quoteIdent(path)} NOT IN (${values.map(() => "?").join(", ")})`,
     params: values.map(encodeSqlValue),
   }),
-  exists: (path) => ({ sql: `${quoteIdent(path)} IS NOT NULL`, params: [] }),
-  missing: (path) => ({ sql: `${quoteIdent(path)} IS NULL`, params: [] }),
-  empty: (path) => ({ sql: `${quoteIdent(path)} IS NULL`, params: [] }),
-  arrayHas: (path, value) => ({
+  exists: (path: string) => ({ sql: `${quoteIdent(path)} IS NOT NULL`, params: [] }),
+  missing: (path: string) => ({ sql: `${quoteIdent(path)} IS NULL`, params: [] }),
+  empty: (path: string) => ({ sql: `${quoteIdent(path)} IS NULL`, params: [] }),
+  arrayHas: (path: string, value) => ({
     sql: `EXISTS (SELECT 1 FROM json_each(${quoteIdent(path)}) WHERE json_each.value = ?)`,
     params: [encodeSqlValue(value)],
   }),
-  contains: (path, value) => ({ sql: `${quoteIdent(path)} LIKE ? ESCAPE '\\'`, params: [likePattern(value)] }),
+  contains: (path: string, value) => ({ sql: `${quoteIdent(path)} LIKE ? ESCAPE '\\'`, params: [likePattern(value)] }),
 };
 
 export const quoteIdent = (identifier: string) => `"${identifier.replaceAll('"', '""')}"`;
@@ -149,7 +164,7 @@ const sqlLiteral = (value: unknown) => {
 // DDL binds no parameter on either dialect, so each `?` outside a quoted span becomes its value's literal.
 export const inlineParams = (sql: string, params: unknown[]) => {
   let next = 0;
-  const text = sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\?/g, (token) => {
+  const text = sql.replace(placeholders, (token) => {
     if (token !== "?") return token;
     if (next >= params.length)
       throw new DocumentStoreError("invalidQuery", `More placeholders than the ${params.length} values in: ${sql}`);
@@ -160,11 +175,19 @@ export const inlineParams = (sql: string, params: unknown[]) => {
   return text;
 };
 
-export const jsonPath = (path: string) =>
-  `$.${path
-    .split(".")
-    .map((part) => part.replaceAll('"', '\\"'))
-    .join(".")}`;
+//? Quoted only where a bare name reads as something else: index and trigger texts hold these paths, and one spelled
+//? anew is a changed index, which the next start rebuilds.
+export const jsonPath = (path: ModelPathRef) => {
+  //? SQLite reads the first item at `list[0]`, which a path written out may ask for and a key of a `Map` never does.
+  const misread = typeof path === "string" ? /"/ : /[."[]/;
+  return ModelPath.stepsOf(path).reduce<string>(
+    (text, step) =>
+      typeof step === "number"
+        ? `${text}[${step}]`
+        : `${text}.${!step || misread.test(step) ? JSON.stringify(step) : step}`,
+    "$",
+  );
+};
 
 /** @internal */
 export const stableJson = (value: unknown): string => {

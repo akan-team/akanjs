@@ -70,11 +70,11 @@ export interface ScreenReadOptions {
  */
 export class ScreenReader {
   static readonly limit = 8000;
-  //? A CSR link draws no `href`, and names its path as `data-href` instead.
+  //? A CSR link names its path as `data-href`: its `href` is a browser's address, and a shell draws none.
   static readonly links = "a[href], a[data-href]";
 
   static hrefOf(link: Element): string {
-    return link.getAttribute("href") ?? link.getAttribute("data-href") ?? "";
+    return link.getAttribute("data-href") ?? link.getAttribute("href") ?? "";
   }
 
   static read(root?: HTMLElement | null, options: ScreenReadOptions = {}): string {

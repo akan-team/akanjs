@@ -111,7 +111,7 @@ export function createDesktopFilePicker() {
   }
 
   const toPicked = (ctx: DesktopContext, file: Staged): PickedFile => ({
-    ...ctx.registerFile(file.path, file.mime),
+    ...ctx.registerFile(file.path, file.mime, { temporary: true }),
     name: file.name,
   });
 

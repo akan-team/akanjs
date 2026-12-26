@@ -289,7 +289,6 @@ export interface FieldObject {
     [key: string]: ConstantField;
 }
 
-/** @internal */
 export declare class FieldPlan {
     static of(cls: PlanOwner): FieldPlan;
     static find(model: unknown): FieldPlan | null;
@@ -300,7 +299,6 @@ export declare class FieldPlan {
     get resolvesAsync(): boolean;
 }
 
-/** @internal */
 export interface FieldPlanEntry {
     key: string;
     field: ConstantField;
@@ -318,7 +316,6 @@ export interface FieldPlanEntry {
     visual: boolean;
 }
 
-/** @internal */
 export type FieldPlanKind = "computed" | "masked" | "relation" | "scalar" | "value";
 
 export type FieldPreset = (typeof fieldPresets)[number];

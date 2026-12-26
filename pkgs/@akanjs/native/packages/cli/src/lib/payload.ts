@@ -1,6 +1,8 @@
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeNativeBoot } from "./boot.ts";
+import { CliError } from "./log.ts";
+import type { LicenseNotices } from "./maven.ts";
 import type { NativePlatform } from "./native-plugins.ts";
 import type { BuildContext } from "./prepare.ts";
 import { updatesResource, writePhoneUpdates } from "./updates.ts";
@@ -34,4 +36,15 @@ export function writeAppPayload(
       );
   }
   writeFileSync(join(data, "env.runtime.json"), JSON.stringify(ctx.env, null, 2));
+}
+
+const LICENSES_FILE = "akan-native-licenses.json";
+
+/** Served at /akan-native-licenses.json for the app's licence screen, and kept next to the app for the release notes. */
+export function writeLicenses(ctx: BuildContext, notices: LicenseNotices, webRoot: string, outDir: string): string {
+  if (existsSync(join(ctx.webDir, LICENSES_FILE)))
+    throw new CliError(`${LICENSES_FILE} in web.dir is reserved: akan-native writes the build's license notices there`);
+  const text = `${JSON.stringify(notices, null, 1)}\n`;
+  for (const dir of [webRoot, outDir]) writeFileSync(join(dir, LICENSES_FILE), text);
+  return join(outDir, LICENSES_FILE);
 }

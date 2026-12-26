@@ -3,13 +3,23 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
-export declare const API_VERSION = "0.18.0";
+export declare const API_VERSION = "0.19.0";
 
 /** @internal */
 export declare const APP_CSP: Readonly<Record<string, readonly string[]>>;
 
 /** @internal */
 export declare const APP_PERMISSIONS: {
+    readonly barcode: {
+        readonly plugins: readonly [
+        ];
+        readonly usage: {
+            readonly cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes.";
+        };
+        readonly web: readonly [
+            "camera"
+        ];
+    };
     readonly camera: {
         readonly plugins: readonly [
             "camera"
@@ -137,6 +147,7 @@ export interface AkanNativeConfig {
         })[];
     };
     native?: {
+        values?: Record<string, string>;
         ios?: {
             infoPlist?: Record<string, NativeValue>;
             entitlements?: Record<string, NativeValue>;
@@ -163,6 +174,7 @@ export interface AkanNativeConfig {
     };
     android?: {
         minWebViewVersion?: number;
+        targetSdk?: 36 | 37;
         autoplay?: boolean;
         debugAppIdSuffix?: string;
         debugAppNameSuffix?: string;
@@ -199,6 +211,10 @@ export interface AkanNativeConfig {
         screenCapture?: "auto" | "picker";
         webview2?: "bootstrapper" | "standalone";
         publisher?: string;
+        msix?: {
+            identity: string;
+            publisher: string;
+        };
         server?: {
             dir: string;
             entry: string;
