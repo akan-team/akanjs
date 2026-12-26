@@ -151,8 +151,7 @@ impl Radio {
 
   fn fail_scan(&mut self, why: &str) {
     if self.scan.take().is_some() {
-      let message = json::quote(&format!("Windows does not look for devices: {why}"));
-      crate::push_event(&format!(r#"{{"type":"bluetooth","event":"scanError","code":"INTERNAL","message":{message}}}"#));
+      crate::push_event(&calls::scan_error_event(&format!("Windows does not look for devices: {why}")));
     }
   }
 
