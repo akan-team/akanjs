@@ -490,6 +490,14 @@ export default page()
             marks: byName,
           },
           {
+            name: "store-review",
+            desc: l.trans({
+              en: "The App Store's review sheet on iOS, called with `useStoreReview`.",
+              ko: "iOS에 App Store 리뷰 창을 띄웁니다. `useStoreReview`로 부릅니다.",
+            }),
+            marks: byName,
+          },
+          {
             name: "appearance",
             desc: l.trans({
               en: "Light or dark for the whole app, and status bar icons that follow the page's theme color.",

@@ -95,6 +95,14 @@ export default page()
         }),
       },
       {
+        name: "useStoreReview",
+        href: "#useStoreReview",
+        desc: l.trans({
+          en: "Asks for a review in the App Store's own sheet, and opens the app's store page.",
+          ko: "App Store의 리뷰 창으로 리뷰를 부탁하고, 앱의 스토어 페이지를 엽니다.",
+        }),
+      },
+      {
         name: "LoginForm",
         href: "#LoginForm",
         desc: l.trans({
@@ -655,6 +663,49 @@ export default page()
         desc: l.trans({
           en: "Starts at the next renewal, the usual downgrade. Until then the purchase carries the old product id.",
           ko: "다음 갱신일에 시작합니다. 보통 더 싼 요금제로 갈 때 씁니다. 그때까지 구매에는 이전 상품 id가 적혀 있습니다.",
+        }),
+      },
+    ];
+
+    const reviewOptionRows = [
+      {
+        key: "appStoreId",
+        type: "string",
+        desc: l.trans({
+          en: "The number in the app's App Store address, for the store page on iOS and macOS.",
+          ko: "앱의 App Store 주소에 있는 번호입니다. iOS와 macOS에서 스토어 페이지를 열 때 씁니다.",
+        }),
+      },
+      {
+        key: "ask",
+        type: "() => Promise<unknown>",
+        desc: l.trans({
+          en: "Shows the sheet on Android, from a plugin of your own with Google's review library.",
+          ko: "Android에서 리뷰 창을 띄웁니다. Google 리뷰 라이브러리를 넣은 앱의 플러그인을 부릅니다.",
+        }),
+      },
+    ];
+
+    const reviewRows = [
+      {
+        name: "askForReview({ minDays? })",
+        desc: l.trans({
+          en: "Asks once per app version and at most every 122 days, and answers `{ asked }`. `minDays: 0` always asks.",
+          ko: "앱 버전마다 한 번, 122일에 한 번까지만 묻고 `{ asked }`로 답합니다. `minDays: 0`이면 늘 묻습니다.",
+        }),
+      },
+      {
+        name: "openStorePage()",
+        desc: l.trans({
+          en: "Opens the App Store's page for writing a review, or the app's Google Play page. Answers `{ opened }`.",
+          ko: "App Store의 리뷰 쓰기 페이지나 앱의 Google Play 페이지를 열고 `{ opened }`로 답합니다.",
+        }),
+      },
+      {
+        name: "canOpenStorePage",
+        desc: l.trans({
+          en: "`false` in a browser, on Windows and Linux, and on Apple devices without `appStoreId`: hide the button.",
+          ko: "브라우저, Windows, Linux에서, 그리고 `appStoreId` 없는 Apple 기기에서 `false`입니다. 이때 버튼을 숨깁니다.",
         }),
       },
     ];
@@ -2004,6 +2055,144 @@ await purchaseProduct("pro_yearly", {
                 },
               ]}
             />
+          </Docs.Description>
+        </Scroll.Slide>
+
+        <Divider />
+
+        <Scroll.Slide id="useStoreReview" title="useStoreReview">
+          <Docs.Title>useStoreReview</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`useStoreReview` asks for a review without leaving the app, in the sheet iOS draws. Elsewhere `askForReview` answers `{ asked: false }` and does nothing, so a shared page may call it anywhere.",
+                ko: "`useStoreReview`는 앱을 떠나지 않고 iOS가 그리는 창으로 리뷰를 부탁합니다. 다른 곳에서 `askForReview`는 아무 일도 하지 않고 `{ asked: false }`로 답하므로, 함께 쓰는 페이지에서 그대로 불러도 됩니다.",
+              })}
+            </div>
+            <code className={chip}>{'import { useStoreReview } from "akanjs/webkit";'}</code>
+            <Docs.SubSubTitle>{l.trans({ en: "Options", ko: "옵션" })}</Docs.SubSubTitle>
+            <Docs.OptionTable items={reviewOptionRows} />
+            <Docs.IntroTable type={memberLabel} items={reviewRows} />
+            <div>
+              {l.trans({
+                en: "A finished order asks for a review, and the settings page keeps a button to the store:",
+                ko: "주문이 끝나면 리뷰를 부탁하고, 설정 페이지에는 스토어로 가는 버튼을 둡니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/ui/Review.tsx"
+            language="tsx"
+            code={`"use client";
+import { buttonRecipe } from "akanjs/ui";
+import { useStoreReview } from "akanjs/webkit";
+import { useEffect } from "react";
+
+export const AskAfterOrder = () => {
+  const { askForReview } = useStoreReview();
+  useEffect(() => {
+    void askForReview();
+  }, []);
+  return null;
+};
+
+interface RateButtonProps {
+  className?: string;
+}
+export const RateButton = ({ className }: RateButtonProps) => {
+  const { canOpenStorePage, openStorePage } = useStoreReview({ appStoreId: "1234567890" });
+  if (!canOpenStorePage) return null;
+  return (
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "secondary" }, className)}
+      onClick={() => void openStorePage()}
+    >
+      Rate us
+    </button>
+  );
+};`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Add the plugin to the native app.</strong> Name it with{" "}
+                      <code>native: {'{ plugins: ["store-review"] }'}</code> in <code>akan.config.ts</code>. The store
+                      page needs no plugin.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>네이티브 앱에 플러그인을 넣습니다.</strong> <code>akan.config.ts</code>에{" "}
+                      <code>native: {'{ plugins: ["store-review"] }'}</code>로 적습니다. 스토어 페이지를 여는 데에는
+                      플러그인이 필요 없습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Never ask from a button.</strong> Apple shows the sheet at most three times in 365 days,
+                      so a tap may do nothing. Ask when something went well, and give a button{" "}
+                      <code>openStorePage</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>버튼에서 부탁하지 않습니다.</strong> Apple은 365일에 세 번까지만 창을 띄우므로, 눌러도
+                      아무 일이 없을 수 있습니다. 일이 잘 끝난 순간에 부탁하고, 버튼에는 <code>openStorePage</code>를
+                      답니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>asked</code> is not a review.
+                      </strong>{" "}
+                      No store tells whether the sheet was shown or what came of it. A development build always shows
+                      it, TestFlight never does.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>asked</code>는 리뷰를 받았다는 뜻이 아닙니다.
+                      </strong>{" "}
+                      창이 떴는지, 리뷰를 남겼는지는 어느 스토어도 알려 주지 않습니다. 개발 빌드에서는 늘 뜨고
+                      TestFlight에서는 뜨지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>No question before, no reward after.</strong> Google forbids asking &quot;Do you like the
+                      app?&quot; first and drawing over its sheet, Apple forbids a review prompt of your own, and both
+                      forbid paying for reviews.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>먼저 묻지도, 보상하지도 않습니다.</strong> Google은 &quot;앱이 마음에 드나요?&quot;를 먼저
+                      묻거나 창 위에 무엇을 그리는 일을, Apple은 직접 만든 리뷰 창을 금지합니다. 리뷰에 보상을 주는 일은
+                      두 스토어 모두 금지합니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
           </Docs.Description>
         </Scroll.Slide>
 

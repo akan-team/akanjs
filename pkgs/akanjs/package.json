@@ -77,6 +77,7 @@
     "./client/native/single-instance": "./client/native/single-instance.ts",
     "./client/native/splash-screen": "./client/native/splash-screen.ts",
     "./client/native/sqlite": "./client/native/sqlite.ts",
+    "./client/native/store-review": "./client/native/store-review.ts",
     "./client/native/toast": "./client/native/toast.ts",
     "./client/native/tray": "./client/native/tray.ts",
     "./client/native/updates": "./client/native/updates.ts",
