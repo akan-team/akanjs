@@ -29,6 +29,7 @@ import { StatementProbe } from "./statementProbe";
 import { TransactionScope } from "./TransactionScope";
 import type {
   AfterCommitOptions,
+  AkanSqlClient,
   ConcurrentIndexBuild,
   CreateIndexProps,
   DatabaseAdaptor,
@@ -62,6 +63,7 @@ export class PostgresDatabase
   }))
   implements DatabaseAdaptor
 {
+  static readonly #probe = "_akan_index_probe";
   readonly dialect = new PostgresDialect();
   #pool!: PostgresPool;
   #client!: PostgresAkanClient;
@@ -367,27 +369,16 @@ export class PostgresDatabase
     return !!row?.valid;
   }
 
-  // Built on an empty copy of the table under a savepoint: a failed statement would abort the schema transaction.
   async indexDefinitions(table: string, indexes: Omit<CreateIndexProps, "name">[]) {
-    const probe = "_akan_index_probe";
     try {
-      return await this.transaction(async () => {
-        const { session, transaction } = this.getConnection().link as PostgresSessionLink;
-        await transaction.held?.send();
-        const probed = async (savepoint: TransactionSql) =>
-          await PostgresTransaction.whileOpen(transaction, async () => {
-            const client = new PostgresAkanClient({ session: savepoint, transaction });
-            await client.execute(`CREATE TEMP TABLE ${quoteIdent(probe)} (LIKE ${quoteIdent(table)})`);
-            for (const [idx, index] of indexes.entries())
-              await client.execute(this.dialect.createIndex({ ...index, name: `${probe}_${idx}`, table: probe }));
-            const { sql, params } = this.dialect.indexesOf(probe);
-            const rows = await client.prepare(sql).all<{ name: string; definition: string }>(...params);
-            await client.execute(`DROP TABLE ${quoteIdent(probe)}`);
-            const definitions = new Map(rows.map(({ name, definition }) => [name, definition]));
-            return indexes.map((_, idx) => definitions.get(`${probe}_${idx}`));
-          });
-        return await session.savepoint(probed);
+      const rows = await this.#onEmptyCopy(quoteIdent(table), async (client, probe) => {
+        for (const [idx, index] of indexes.entries())
+          await client.execute(this.dialect.createIndex({ ...index, name: `${probe}_${idx}`, table: probe }));
+        const { sql, params } = this.dialect.indexesOf(probe);
+        return await client.prepare(sql).all<{ name: string; definition: string }>(...params);
       });
+      const definitions = new Map(rows.map(({ name, definition }) => [name, definition]));
+      return indexes.map((_, idx) => definitions.get(`${PostgresDatabase.#probe}_${idx}`));
     } catch (error) {
       this.logger.warn(
         `Could not compare the indexes on ${table} with its declared ones, so none of them is taken for a declared index: ${error instanceof Error ? error.message : String(error)}`,
@@ -401,6 +392,53 @@ export class PostgresDatabase
   static #indexLocks(names: string[], table?: string) {
     const locks = [...new Set(names)].sort().map((name) => `akan:index:${name}`);
     return table ? [`akan:indexes:${table}`, ...locks] : locks;
+  }
+
+  //? Postgres prints a trigger in its own words, so two are the same only as it prints them both.
+  async holdsTriggers(table: string, triggers: [name: string, sql: string][]) {
+    const printedOn = async (client: AkanSqlClient, on: string) => {
+      const rows = await client
+        .prepare(
+          `SELECT tgname AS "name", pg_get_triggerdef(oid) AS "definition" FROM pg_trigger WHERE tgrelid = to_regclass(?) AND tgname = ANY(?::text[])`,
+        )
+        .all<{ name: string; definition: string }>(
+          on,
+          triggers.map(([name]) => name),
+        );
+      return new Map(rows.map(({ name, definition }) => [name, definition.replace(/ ON .+? FOR EACH ROW/, "")]));
+    };
+    const held = await printedOn(this.getConnection(), table);
+    if (held.size !== triggers.length) return false;
+    try {
+      const wanted = await this.#onEmptyCopy(table, async (client, probe) => {
+        for (const [, sql] of triggers) await client.execute(sql.replace(` ON ${table} `, ` ON ${quoteIdent(probe)} `));
+        return [...(await printedOn(client, quoteIdent(probe)))];
+      });
+      return wanted.length === triggers.length && wanted.every(([name, definition]) => held.get(name) === definition);
+    } catch (error) {
+      this.logger.warn(
+        `Could not compare the search triggers of ${table} with the ones this release makes, so they are replaced: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return false;
+    }
+  }
+
+  // Under a savepoint: a failed statement would abort the schema transaction.
+  async #onEmptyCopy<Row>(table: string, run: (client: AkanSqlClient, probe: string) => Promise<Row[]>) {
+    const probe = PostgresDatabase.#probe;
+    return await this.transaction(async () => {
+      const { session, transaction } = this.getConnection().link as PostgresSessionLink;
+      await transaction.held?.send();
+      const probed = async (savepoint: TransactionSql) =>
+        await PostgresTransaction.whileOpen(transaction, async () => {
+          const client = new PostgresAkanClient({ session: savepoint, transaction });
+          await client.execute(`CREATE TEMP TABLE ${quoteIdent(probe)} (LIKE ${table})`);
+          const rows = await run(client, probe);
+          await client.execute(`DROP TABLE ${quoteIdent(probe)}`);
+          return rows;
+        });
+      return (await session.savepoint(probed)) as Row[];
+    });
   }
 
   // `CREATE INDEX` blocks writes; `CONCURRENTLY` cannot run in a transaction, and a failed build leaves an invalid

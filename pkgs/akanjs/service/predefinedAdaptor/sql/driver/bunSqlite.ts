@@ -22,6 +22,16 @@ const changedRows = (changes: Changes) => changes.changes;
 const foundRow = (row: unknown) => (row ? 1 : 0);
 const listedRows = (rows: unknown[]) => rows.length;
 
+//? SQLite refuses a statement before it runs where another process changes the schema again while it reads the last one.
+const sentAgain = <T>(send: () => T): T => {
+  try {
+    return send();
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== "SQLITE_SCHEMA") throw error;
+    return send();
+  }
+};
+
 class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   readonly #reads: boolean;
   readonly shape: StatementShape;
@@ -75,7 +85,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     const attempt = () => {
       startedAt = performance.now();
       try {
-        const result = this.#reads ? this.#read(use) : use(this.statement);
+        const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.statement)));
         rows = rowsOf(result);
         return result;
       } finally {
@@ -137,7 +147,7 @@ export class BunSqliteClient implements AkanSqlClient {
     return new BunSqliteStatement(
       sql,
       this.db,
-      this.db.query(sql),
+      sentAgain(() => this.db.query(sql)),
       this.line,
       this.writerOf,
       this.readerOf,
