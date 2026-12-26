@@ -441,7 +441,14 @@ export class SearchIndex {
         expected: `at most ${this.#maxTerms} words and ${this.#maxLength} characters`,
       });
     const isWhole = this.#scoped.has(query.ref) && this.#isOwnLayout(query.ref);
-    return this.#engine.join({ ...query, text, scopes: isWhole ? this.#scopesOf(query.ref, within) : [], isWhole });
+    const isAll = SearchScope.isAll(within, isWhole ? (this.#scopePaths.get(query.ref) ?? []) : []);
+    return this.#engine.join({
+      ...query,
+      text,
+      scopes: isWhole ? this.#scopesOf(query.ref, within) : [],
+      isWhole,
+      isAll,
+    });
   }
 
   // A model with no scope field is one scope of its own, told apart by the empty value.

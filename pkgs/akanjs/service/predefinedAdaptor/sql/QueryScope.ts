@@ -13,6 +13,7 @@ import { ListRace } from "./ListRace";
 import type { ListRoutes, Routes } from "./ListRoutes";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
+import { NewestMatches } from "./NewestMatches";
 import type { QueryCompiler } from "./QueryCompiler";
 import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
@@ -100,7 +101,21 @@ export class QueryScope {
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
-    const raceOf = () => (joins.length ? this.#searchRaceOf(query, options, joins) : this.raceOf(query, options));
+    const raceOf = () => {
+      if (!joins.length) return this.raceOf(query, options);
+      const [{ hits, ...join }] = joins;
+      const newest = Object.keys(options.sort ?? {}).length ? null : hits?.newest;
+      if (!newest) return this.#searchRaceOf(query, options, joins);
+      if (options.sample || limitValue <= 0 || skipValue < 0 || !Number.isSafeInteger(limitValue + skipValue))
+        return null;
+      return new NewestMatches(newest.beyond, () => {
+        const found = [{ ...join, ...newest.page({ sql: where, params }, limitValue, skipValue) }];
+        return {
+          tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(found)} ${order}`,
+          args: this.joinParams(found),
+        };
+      });
+    };
     return {
       race: raws.length ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
