@@ -326,7 +326,10 @@ export default page()
         feature: l.trans({ en: "Camera, microphone", ko: "카메라, 마이크" }),
         macos: l.trans({ en: "The system asks once", ko: "시스템이 한 번 묻습니다" }),
         windows: l.trans({ en: "WebView2 asks once", ko: "WebView2가 한 번 묻습니다" }),
-        linux: l.trans({ en: "Open to the app's own pages", ko: "앱의 페이지에 바로 열립니다" }),
+        linux: l.trans({
+          en: "Open to the app's own pages. Set a time limit on `play()`: with WebKitGTK 2.52 on Ubuntu 26.04 some cameras never show a picture",
+          ko: "앱의 페이지에 바로 열립니다. Ubuntu 26.04의 WebKitGTK 2.52에서는 화면이 나오지 않는 카메라가 있으니 `play()`에 시간 제한을 두세요",
+        }),
       },
       {
         feature: l.trans({ en: "Screen: `getDisplayMedia`", ko: "화면: `getDisplayMedia`" }),
