@@ -3,8 +3,8 @@ Sends push notifications per user and keeps the ones an administrator wrote.
 
 ## Rules
 - A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` to
-  FCM, `akan` to a desktop app over the connection it keeps to this server (`_desktopPush`). Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
-  topic does not reach an APNs token.
+  FCM, `akan` to a desktop app over the connection it keeps to this server (`_desktopPush`). Topics are not used: what a
+  person accepts is judged on the server, dead tokens have to be cut, and an FCM topic does not reach an APNs token.
 - `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
   `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token
   is sent to. An announcement to everybody (`type: all`) passes the same judgement.
