@@ -70,13 +70,6 @@ const start = async (
 };
 
 describe("files a desktop app is opened with", () => {
-  test.skipIf(process.platform === "win32")("are kept in a file of the same mode as the account's", async () => {
-    const data = mkdtempSync(join(root, "data-"));
-    const app = await start(data);
-    await app.open(file("mode.board"));
-    expect(statSync(join(data, "akan-native-inbox.json")).mode & 0o777).toBe(0o600);
-  });
-
   test("are no links to the app, except in one that names no documents", async () => {
     const url = pathToFileURL(file("three.board")).href;
     await start(mkdtempSync(join(root, "data-")), { fileTypes: [] });
@@ -213,5 +206,12 @@ describe("files a desktop app is opened with", () => {
       { files: [], skipped: [{ name: "far.board", reason: "unreadable" }] },
       { files: [{ name: "near.board" }] },
     ]);
+  });
+
+  test.skipIf(process.platform === "win32")("are kept in a file of the same mode as the account's", async () => {
+    const data = mkdtempSync(join(root, "data-"));
+    const app = await start(data);
+    await app.open(file("mode.board"));
+    expect(statSync(join(data, "akan-native-inbox.json")).mode & 0o777).toBe(0o600);
   });
 });
