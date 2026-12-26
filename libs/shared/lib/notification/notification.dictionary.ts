@@ -44,12 +44,30 @@ export const dictionary = modelDictionary(["en", "ko"])
       .arg((t) => ({
         notificationInput: t(["Notification input", "알림 입력"]).desc(["Notification input", "알림 입력"]),
       })),
+    answerPush: fn(["Answer a push", "푸시에 답하기"])
+      .desc([
+        "What a person pressed or typed in a notification, sent by the device while the app is closed",
+        "앱이 닫힌 동안 알림에서 누르거나 입력한 것을 기기가 보낸다",
+      ])
+      .arg((t) => ({
+        ticket: t(["Ticket", "티켓"]).desc(["What the push carried for its buttons", "푸시가 버튼을 위해 싣고 온 값"]),
+        button: t(["Button", "버튼"]).desc(["The id of the pressed button", "누른 버튼의 id"]),
+        text: t(["Text", "글"]).desc(["What was typed", "입력한 글"]),
+      })),
   }))
   .error({
     recipientRequired: [
       "A notification for one user needs that user",
       "한 사람에게 보내는 알림에는 받는 사람이 있어야 합니다.",
     ],
+    answerOver: ["This notification takes no answer any more", "이 알림에는 더 이상 답할 수 없습니다."],
+    answerMalformed: [
+      "An answer is a button and a text of 4,000 letters at most",
+      "답은 버튼과 4,000자 이하의 글입니다.",
+    ],
+    answeredOtherwise: ["This notification was already answered", "이미 답한 알림입니다."],
+    answerRunning: ["This answer is still being carried out", "이 답을 처리하는 중입니다."],
+    answerUnheard: ["Nothing on this server takes this answer", "이 서버에는 이 답을 받을 곳이 없습니다."],
   })
   .translate({
     pushOnThisDevice: ["Push on this device", "이 기기에서 푸시 받기"],
@@ -85,6 +103,7 @@ export const dictionary = modelDictionary(["en", "ko"])
       "On iPhone and iPad, Safari only delivers notifications to a site added to the Home Screen.",
       "아이폰과 아이패드의 Safari는 홈 화면에 추가한 사이트에만 알림을 보냅니다.",
     ],
+    answerNotSent: ["Not sent", "보내지 못함"],
     notiSetting: ["How much to notify", "알림 수신 범위"],
     setNotiSettingSuccess: ["Notification setting saved.", "알림 설정을 저장했습니다."],
   });

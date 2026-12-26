@@ -37,6 +37,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "infoPlist",
     "privacyApis",
     "entitlements",
+    "extensions",
   ],
   android: [
     "methods",

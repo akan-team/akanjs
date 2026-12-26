@@ -1,23 +1,38 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { kotlinFeatures } from "../src/lib/native-plugins.ts";
-import { shellFeatureFlags } from "../src/platforms/ios.ts";
+import { kotlinFeatures, shellFeatureFlags } from "../src/lib/native-plugins.ts";
 
 // Architecture review stage 6: the shell's optional parts are compiled only when used, and the shell
 // reaches them only through the generated flags (Capacitor #8436, #8580).
 
 test("swiftc conditions and Kotlin constants for dev tooling and web bundle updates", () => {
-  expect(shellFeatureFlags({ dev: true, updates: true })).toEqual([
+  expect(shellFeatureFlags({ dev: true, updates: true, plugins: ["secure-storage"] })).toEqual([
     "-D",
     "AKAN_NATIVE_DEV",
     "-D",
     "AKAN_NATIVE_UPDATES",
   ]);
-  expect(shellFeatureFlags({ dev: false, updates: false })).toEqual([]);
+  expect(shellFeatureFlags({ dev: false, updates: false, plugins: [] })).toEqual([]);
   const kotlin = kotlinFeatures({ dev: false, updates: true });
   expect(kotlin).toContain("const val DEV = false");
   expect(kotlin).toContain("const val UPDATES = true");
+});
+
+test("guarded secrets are compiled for iOS only beside the biometric plugin, which brings the Face ID text", () => {
+  expect(shellFeatureFlags({ dev: false, updates: false, plugins: ["secure-storage", "biometric"] })).toEqual([
+    "-D",
+    "AKAN_NATIVE_BIOMETRIC",
+  ]);
+  const plugins = join(import.meta.dir, "../../../plugins");
+  const biometric = JSON.parse(readFileSync(join(plugins, "biometric/native-plugin.json"), "utf8"));
+  expect(biometric.ios.infoPlist.NSFaceIDUsageDescription).toBeString();
+  const ios = join(plugins, "secure-storage/ios");
+  const locked = readFileSync(join(ios, "LockedSecrets.swift"), "utf8");
+  const [before = "", guarded = "", without = ""] = locked.split(/^#(?:if AKAN_NATIVE_BIOMETRIC|else)$/m);
+  expect(guarded).toContain("import LocalAuthentication");
+  for (const text of [before, without, readFileSync(join(ios, "SecureStoragePlugin.swift"), "utf8")])
+    expect(text).not.toMatch(/^import LocalAuthentication|\bLAContext\(/m);
 });
 
 test("the iOS shell names AkanNativeUpdates and AkanNativeVectors only under their conditions", () => {

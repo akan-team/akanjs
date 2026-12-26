@@ -105,6 +105,41 @@ export default layout()
         ],
       },
       {
+        name: l.trans({ en: "Native Features", ko: "네이티브 기능" }),
+        subMenus: [
+          {
+            name: l.trans({ en: "Every Feature", ko: "기능 한눈에 보기" }),
+            href: "/references/akanjs/native/overview",
+            audience: "both",
+          },
+          {
+            name: l.trans({ en: "App and Screen", ko: "앱과 화면" }),
+            href: "/references/akanjs/native/app",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Files and Links", ko: "파일과 링크" }),
+            href: "/references/akanjs/native/files",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Device and Sensors", ko: "기기와 센서" }),
+            href: "/references/akanjs/native/device",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Notifications and Background", ko: "알림과 백그라운드" }),
+            href: "/references/akanjs/native/notifications",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "Desktop", ko: "데스크톱" }),
+            href: "/references/akanjs/native/desktop",
+            audience: "agent",
+          },
+        ],
+      },
+      {
         name: l.trans({ en: "UI Reference", ko: "UI 레퍼런스" }),
         subMenus: [
           { name: l.trans({ en: "Overview", ko: "Overview" }), href: "/references/ui/overview", audience: "agent" },

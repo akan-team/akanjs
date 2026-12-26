@@ -1,6 +1,7 @@
 import type { AkanNativeConfig } from "../config.ts";
+import { extensionsOf } from "./extension-needs.ts";
 import type { PlistValue } from "./plist.ts";
-import type { ResolvedConfig } from "./project.ts";
+import type { ResolvedConfig, ResolvedPlugin } from "./project.ts";
 import { APP_GROUP, appWidgetInfoPlist } from "./widgets.ts";
 
 const GROUPS = "com.apple.security.application-groups";
@@ -22,17 +23,26 @@ export const appGroupOf = ({ appGroup, widgets }: Grouped, appId: string) =>
 
 export const groupEntitlements = (group: string): Record<string, PlistValue> => ({ [GROUPS]: [group] });
 
-const hasExtension = ({ widgets, incoming }: Grouped) => !!widgets || !!incoming?.share;
+const sharesFiles = ({ widgets, incoming }: Grouped, plugins: ResolvedPlugin[]) =>
+  !!widgets || !!incoming?.share || plugins.flatMap(extensionsOf).some(({ appGroup }) => appGroup);
 
-export function appIosEntitlements(config: ResolvedConfig, appId: string): Record<string, PlistValue> | undefined {
+export function appIosEntitlements(
+  config: ResolvedConfig,
+  appId: string,
+  plugins: ResolvedPlugin[] = [],
+): Record<string, PlistValue> | undefined {
   const own = config.native?.ios?.entitlements as Record<string, PlistValue> | undefined;
-  if (!hasExtension(config)) return own;
+  if (!sharesFiles(config, plugins)) return own;
   const listed = Array.isArray(own?.[GROUPS]) ? (own[GROUPS] as PlistValue[]) : [];
   return { ...own, [GROUPS]: [...new Set([...listed, appGroupOf(config, appId)])] };
 }
 
 /** What the app's own Info.plist says of its extensions. */
-export const appExtensionEntries = (config: ResolvedConfig, appId: string): Record<string, PlistValue> =>
-  hasExtension(config)
+export const appExtensionEntries = (
+  config: ResolvedConfig,
+  appId: string,
+  plugins: ResolvedPlugin[] = [],
+): Record<string, PlistValue> =>
+  sharesFiles(config, plugins)
     ? { AkanNativeAppGroup: appGroupOf(config, appId), ...(config.widgets ? appWidgetInfoPlist(config.widgets) : {}) }
     : {};

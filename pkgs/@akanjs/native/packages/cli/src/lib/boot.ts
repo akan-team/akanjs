@@ -11,7 +11,7 @@ import { BRIDGE_FEATURES } from "../../../core/src/protocol.ts";
 import { VERSION } from "../../../core/src/version.ts";
 import { resolveAcl } from "./acl.ts";
 import { nativeApi, nativeApiHash, writeBundleInfo } from "./compat.ts";
-import { type NativePlatform, pageDecls, pluginDecls, windowlessPlugins } from "./native-plugins.ts";
+import { type NativePlatform, pageDecls, pluginDecls, windowedMethods, windowlessPlugins } from "./native-plugins.ts";
 import type { BuildContext } from "./prepare.ts";
 import type { Project, ResolvedConfig } from "./project.ts";
 
@@ -28,6 +28,8 @@ export interface BootData {
   plugins: Record<string, PluginDecl>;
   /** With the background plugin: what its page without a window is told of and may call. */
   windowless?: string[];
+  /** Of those plugins, the methods the shell refuses that page. */
+  windowed?: Record<string, string[]>;
   /** Resolved capabilities (PL-11): the host enforces them before dispatching a call. */
   acl?: ResolvedAcl;
   /** Native builds: what web bundles this binary can run (UP-3, lib/compat.ts). */
@@ -54,7 +56,9 @@ export function makeBoot(
     app: { id: config.app.id, name: config.app.name, version: config.app.version, build: config.app.build },
     ...(isUnattended ? { unattended: true as const } : {}),
     plugins: project ? pageDecls(plugins, project.plugins, platform) : plugins,
-    ...(plugins.background && project ? { windowless: windowlessPlugins(project.plugins) } : {}),
+    ...(plugins.background && project
+      ? { windowless: windowlessPlugins(project.plugins), windowed: windowedMethods(project.plugins) }
+      : {}),
     ...(acl ? { acl } : {}),
     ...(project && platform !== "web"
       ? { nativeApi: nativeApiHash(nativeApi(project, platform, plugins, acl, runtimeVersion())) }

@@ -15,6 +15,7 @@ export type PermissionsConfig = Partial<Record<PermissionName, string | true>>;
 
 /** Apple's Info.plist keys do not follow the description names (photo → NSPhotoLibrary…), so each one is spelled out. */
 const USAGE_KEYS: Record<string, readonly string[]> = {
+  bluetoothAlwaysUsageDescription: ["NSBluetoothAlwaysUsageDescription"],
   cameraUsageDescription: ["NSCameraUsageDescription"],
   photoAddUsageDescription: ["NSPhotoLibraryAddUsageDescription"],
   photoUsageDescription: ["NSPhotoLibraryUsageDescription"],
@@ -25,6 +26,7 @@ const USAGE_KEYS: Record<string, readonly string[]> = {
   locationWhenInUseUsageDescription: ["NSLocationWhenInUseUsageDescription", "NSLocationUsageDescription"],
   microphoneUsageDescription: ["NSMicrophoneUsageDescription"],
   speechRecognitionUsageDescription: ["NSSpeechRecognitionUsageDescription"],
+  nfcReaderUsageDescription: ["NFCReaderUsageDescription"],
 };
 
 const capitalized = (name: string) => name.slice(0, 1).toUpperCase() + name.slice(1);
@@ -58,6 +60,13 @@ export const APP_PERMISSIONS = {
     usage: { cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes." },
     web: ["camera"],
   },
+  bluetooth: {
+    plugins: ["bluetooth"],
+    usage: {
+      bluetoothAlwaysUsageDescription: "$(PRODUCT_NAME) requires access to Bluetooth to connect to your devices.",
+    },
+    web: [],
+  },
   camera: {
     plugins: ["camera"],
     usage: {
@@ -86,6 +95,11 @@ export const APP_PERMISSIONS = {
       microphoneUsageDescription: "$(PRODUCT_NAME) requires access to the microphone for calls and recordings.",
     },
     web: ["microphone"],
+  },
+  nfc: {
+    plugins: ["nfc"],
+    usage: { nfcReaderUsageDescription: "$(PRODUCT_NAME) requires access to NFC to read and write tags." },
+    web: [],
   },
   push: { plugins: ["push"], usage: {}, web: [] },
   speech: {

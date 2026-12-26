@@ -45,8 +45,8 @@ export class NotificationStore extends store(sig.notification, () => ({
     await NotificationStore.keepOff(false);
   }
 
-  async renewPushToken({ token, provider, platform, deviceId }: PushToken) {
-    const deviceToken = { token, provider, platform, deviceId, updatedAt: dayjs() };
+  async renewPushToken({ token, provider, platform, deviceId, draws }: PushToken) {
+    const deviceToken = { token, provider, platform, deviceId, draws, updatedAt: dayjs() };
     const isStored = await fetch.addNotiDeviceTokenOfSelf(deviceToken);
     if (provider === "akan") {
       const selfId = getLiveSelf()?.id;

@@ -12,8 +12,8 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         self.ended = ended
         let config = AkanNativeShellConfig.load()
         let configuration = WKWebViewConfiguration()
-        let files = AkanNativeSchemeHandler(root: bundle ?? AkanNativeResources.url("app"), devServer: config.devServer) {
-            Data(AkanNativeInitScript.text(bundle: bundle, dev: config.dev).utf8)
+        let files = AkanNativeSchemeHandler(root: bundle ?? AkanNativeResources.url("app"), devServer: config.devServer) { [bridge] in
+            Data(AkanNativeInitScript.text(bridge, bundle: bundle, dev: config.dev).utf8)
         }
         configuration.setURLSchemeHandler(files, forURLScheme: "app")
         configuration.userContentController.addScriptMessageHandler(AkanNativeScriptHandler(bridge), contentWorld: .page, name: "akanNative")
@@ -25,7 +25,9 @@ final class BackgroundPage: NSObject, WKNavigationDelegate {
         webView.navigationDelegate = self
         bridge.webView = webView
         bridge.dev = config.dev
-        let windowless = Set(AkanNativeResources.json("boot.json")["windowless"] as? [String] ?? [])
+        let boot = AkanNativeResources.json("boot.json")
+        let windowless = Set(boot["windowless"] as? [String] ?? [])
+        bridge.windowed = boot["windowed"] as? [String: [String]] ?? [:]
         bridge.register(AkanNativeGeneratedPlugins.all.filter { windowless.contains($0.id) })
         webView.load(URLRequest(url: AkanNativeViewController.origin.appendingPathComponent(String(Self.path.dropFirst()))))
     }

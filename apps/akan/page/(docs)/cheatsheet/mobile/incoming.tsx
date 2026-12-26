@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
+import { Code, Divider, Docs, DocsToc, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -516,6 +516,7 @@ export const SharedNotes = () => {
                 })}
               </li>
             </ul>
+            <NativeMore to="files#incoming" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

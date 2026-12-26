@@ -271,7 +271,8 @@ class Router {
     if (this.#moves.deferredUntilInit(() => this.#replaceWith(href, routeOptions, isBack))) return;
     this.#checkInitialized();
     if (this.#moves.refusesOffsite("replace", href, routeOptions?.external)) return;
-    this.#moves.guarded("replace", href, () => this.#move("replace", href, routeOptions), isBack);
+    const move = () => this.#move("replace", href, routeOptions);
+    this.#moves.guarded("replace", href, () => (isBack ? move() : this.#deepLinks.makeAfterStep(move)), isBack);
   }
   //? Production only: a dev server compiles each route on its first request, so a prefetch would compile pages unasked.
   /** Returns the call that withdraws the request while it still waits behind others. */
@@ -283,7 +284,7 @@ class Router {
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#moves.made += 1;
-    if (!this.#keepsPage(href, routeOptions)) this.#instance.noteMove?.();
+    if (this.#instance.noteMove && !this.#keepsPage(href, routeOptions)) this.#instance.noteMove();
     const moved = this.#instance[kind](href, routeOptions);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);

@@ -64,6 +64,7 @@ const KNOWN: Shape = {
     msix: { identity: true, publisher: true },
     server: { dir: true, entry: true, env: true, restart: true, watchdog: { intervalMs: true, failures: true } },
     bin: true,
+    provisioningProfile: true,
     dmg: {
       background: true,
       background2x: true,
@@ -96,6 +97,9 @@ const KNOWN: Shape = {
   incoming: {
     share: { text: true, links: true, files: true, maxFiles: true },
     documents: { "[]": { name: true, mime: true, extensions: true, role: true, uti: true } },
+  },
+  shortcuts: {
+    "[]": { id: true, title: true, icon: { image: true, symbol: true }, url: true, phrases: true },
   },
   icon: { image: true, backgroundColor: true },
   splash: { backgroundColor: { light: true, dark: true }, image: true, autoHide: true, timeout: true },

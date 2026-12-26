@@ -10,6 +10,9 @@ import UserNotifications
 ///   plugins.md C5): a remote notification is one whose trigger is UNPushNotificationTrigger, so the
 ///   local-notifications plugin keeps its own. The tap that launched the app waits in the router until
 ///   the page listens for "action" (C2).
+/// - register({ buttons }) keeps the buttons a push may name (PushButtonSets). One that is pressed opens the app, and its
+///   "action" says which and what was typed; with { answers }, one of a push that brought a ticket is answered without
+///   the app (PushAnswering).
 /// - Foreground presentation follows setForegroundPresentation (default: not shown, like iOS without a
 ///   delegate); the page always gets "received".
 /// - Silent pushes (content-available) reach the page in front as "received" while it listens. With no page in front they
@@ -31,6 +34,7 @@ final class PushPlugin: PushPluginSpec {
 
     /// A push while no page is in front goes to the app's background page, if that has a handler for it.
     static func launched() {
+        AkanNativeNotifications.shared.away = PushAnswering.take
         AkanNativeRemoteNotifications.shared.away = { userInfo, answer in
             guard let page = AkanNativeBackground.pageFor(Self.id) else { return false }
             let alert = (userInfo["aps"] as? [String: Any])?["alert"]
@@ -53,8 +57,9 @@ final class PushPlugin: PushPluginSpec {
             return true
         }
         AkanNativeNotifications.shared.register(Self.id, owner: context.owner, AkanNativeNotifications.Handler(
-            claims: { $0.trigger is UNPushNotificationTrigger },
+            claims: { $0.trigger is UNPushNotificationTrigger || PushAnswering.isReturned($0.identifier) },
             willPresent: { [weak self] notification in
+                if PushAnswering.isReturned(notification.request.identifier) { return [.banner, .list, .sound] }
                 guard let self else { return [] }
                 self.events.received(Self.message(notification.request))
                 if let except = self.except, let value = notification.request.content.userInfo[except.key] as? String,
@@ -65,7 +70,8 @@ final class PushPlugin: PushPluginSpec {
                 guard let self, self.listening.contains("action") else { return false }
                 let id = response.actionIdentifier
                 let actionId = id == UNNotificationDefaultActionIdentifier ? "tap" : id == UNNotificationDismissActionIdentifier ? "dismiss" : id
-                self.events.action(PushAction(actionId: actionId, message: Self.message(response.notification.request)))
+                let text = (response as? UNTextInputNotificationResponse)?.userText
+                self.events.action(PushAction(actionId: actionId, text: text, message: Self.message(response.notification.request)))
                 return true
             }
         ))
@@ -102,10 +108,13 @@ final class PushPlugin: PushPluginSpec {
 
     // MARK: registration
 
-    func register(_ reply: AkanNativeReply<PushToken>) {
-        waiting.append(reply)
-        // Every call asks again: iOS answers with the current token (and a new one after a restore).
-        UIApplication.shared.registerForRemoteNotifications()
+    func register(_ args: PushRegisterArgs, _ reply: AkanNativeReply<PushToken>) {
+        Task {
+            await PushButtonSets.hold(args)
+            waiting.append(reply)
+            // Every call asks again: iOS answers with the current token (and a new one after a restore).
+            UIApplication.shared.registerForRemoteNotifications()
+        }
     }
 
     func unregister(_ reply: AkanNativeReply<Void>) {
@@ -121,12 +130,13 @@ final class PushPlugin: PushPluginSpec {
         waiting = []
         switch result {
         case .success(let data):
-            let token = PushToken(token: Self.hex(data), provider: .apns, platform: .ios)
+            let hex = Self.hex(data)
+            let isNew = lastToken.map { $0 != hex } ?? false
+            lastToken = hex
+            let token = PushToken(token: hex, provider: .apns, platform: .ios, draws: PushButtonSets.draws())
             for reply in replies { reply.resolve(token) }
-            if let previous = lastToken, previous != token.token {
-                if listening.contains("token") { events.token(token) } else { pendingToken = token }
-            }
-            lastToken = token.token
+            guard isNew else { return }
+            if listening.contains("token") { events.token(token) } else { pendingToken = token }
         case .failure(let error):
             // The simulator and a missing aps-environment entitlement end here.
             for reply in replies { reply.reject(.unsupported, "APNs registration failed: \(error.localizedDescription)") }
@@ -187,11 +197,11 @@ final class PushPlugin: PushPluginSpec {
         return PushMessage(id: request.identifier, title: content.title.isEmpty ? nil : content.title, body: content.body.isEmpty ? nil : content.body, data: data(content.userInfo), late: nil)
     }
 
-    /// The payload's own keys (not "aps"), as JSON values.
+    /// The payload's own keys (not "aps", nor the ticket, which is no page's business), as JSON values.
     private static func data(_ userInfo: [AnyHashable: Any]) -> [String: Any] {
         var out: [String: Any] = [:]
         for (key, value) in userInfo {
-            guard let key = key as? String, key != "aps" else { continue }
+            guard let key = key as? String, key != "aps", key != PushAnswering.ticket else { continue }
             out[key] = json(value)
         }
         return out

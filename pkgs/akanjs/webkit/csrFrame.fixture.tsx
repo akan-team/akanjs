@@ -1,6 +1,14 @@
 import "../test/registerDom";
 import { afterAll, afterEach, jest } from "bun:test";
-import type { CsrContextType, Head, PageConfig, PathRoute, RouteGuide, TransitionType } from "akanjs/client";
+import type {
+  CsrContextType,
+  Head,
+  PageConfig,
+  PathRoute,
+  RouteGuide,
+  RouteRender,
+  TransitionType,
+} from "akanjs/client";
 import { act, Activity, type ReactNode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { setTestEnv } from "../ui/testHelpers.fixture";
@@ -15,6 +23,8 @@ export interface Screen {
   /** The page's own render, in place of its name. */
   draw?: () => ReactNode | Promise<ReactNode>;
   layout?: () => Promise<void>;
+  /** A layout over the page that draws at once, as most do: what it wraps the page in. */
+  wrap?: (page: ReactNode) => ReactNode;
   /** The guard of a layout over the page, which reads nothing of the address. */
   layoutGuard?: () => void | Promise<void>;
   head?: Head | ((args: never) => Head | Promise<Head>);
@@ -93,6 +103,12 @@ export const loadCsrFrame = async () => {
     },
   });
 
+  const wrappingLayoutOf = (wrap: (page: ReactNode) => ReactNode) => ({
+    kind: "layout",
+    isDrawn: true,
+    render: ({ children }: { children: ReactNode }) => wrap(children),
+  });
+
   const guardedLayoutOf = (guard: () => void | Promise<void>) => {
     const mod = client
       .layout()
@@ -109,6 +125,7 @@ export const loadCsrFrame = async () => {
     body,
     draw,
     layout,
+    wrap,
     layoutGuard,
     head,
     search,
@@ -148,6 +165,7 @@ export const loadCsrFrame = async () => {
       },
       renderLayouts: [
         ...(isKept ? [keptLayout] : []),
+        ...(wrap ? [wrappingLayoutOf(wrap)] : []),
         ...(layoutGuard ? [guardedLayoutOf(layoutGuard)] : []),
         ...(layout ? [layoutRenderOf(layout)] : []),
       ],
@@ -159,6 +177,8 @@ export const loadCsrFrame = async () => {
       ...pathRouteOf("*"),
       renderPage: { kind: "page", isAsync: true, render: async () => <main>{`missing ${pathname}`}</main> },
     }) as unknown as PathRoute;
+
+  const isDrawnLayout = (render: RouteRender & { isDrawn?: boolean }) => !!render.isAsync || !!render.isDrawn;
 
   let unmountFrame: (() => void) | null = null;
 
@@ -224,7 +244,7 @@ export const loadCsrFrame = async () => {
                   <CsrPageBoundary location={location} isWanted={activity === "current" || activity === "pending"}>
                     <RenderLayer
                       renders={[
-                        ...location.pathRoute.renderLayouts.filter(({ isAsync }) => isAsync),
+                        ...location.pathRoute.renderLayouts.filter(isDrawnLayout),
                         location.pathRoute.renderPage,
                       ]}
                       index={0}

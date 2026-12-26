@@ -228,7 +228,7 @@ const nativeFields = [
   },
   {
     key: "permissions",
-    type: "camera | contacts | location | push | speech",
+    type: "barcode | bluetooth | camera | contacts | location | microphone | nfc | push | speech",
     default: "[]",
     en: "Native permission hints; each activates the matching plugin's native configuration.",
     ko: "네이티브 권한 힌트이며, 각 값이 해당 플러그인의 네이티브 설정을 켭니다.",
@@ -270,6 +270,12 @@ const nativeFields = [
     type: "{ page, share?: { text?, links?, files?, maxFiles? }, documents?: { name, mime, extensions?, role?, uti? }[] }",
     en: "What other apps may share with it (phones), the files it opens (every platform), and the route that shows them.",
     ko: "다른 앱이 이 앱에 공유할 수 있는 것(iPhone, Android), 이 앱으로 여는 파일(모든 플랫폼), 그것을 보여 줄 경로입니다.",
+  },
+  {
+    key: "shortcuts",
+    type: "{ id, title, url, icon?: { image?, symbol? }, phrases? }[]",
+    en: "What the app's icon offers by a long press or a right click, each a route of the app; phrases teach it to Siri.",
+    ko: "앱 아이콘을 길게 누르거나 오른쪽 클릭하면 나오는 항목입니다. 저마다 앱의 경로를 열고, phrases는 Siri에 알려 줄 말입니다.",
   },
   {
     key: "appGroup",
@@ -531,6 +537,13 @@ const nativeFields = [
     default: "none",
     en: "Partner Center's Identity/Name and Publisher, for `--package msix`. Changed later, Windows takes it for another app.",
     ko: "`--package msix`가 쓰는 Partner Center의 Identity/Name과 Publisher입니다. 나중에 바꾸면 Windows가 다른 앱으로 봅니다.",
+  },
+  {
+    key: "desktop.provisioningProfile",
+    type: "string",
+    default: "none",
+    en: "The Mac app's provisioning profile, for a build with `--sign`. Entitlements outside com.apple.security need one.",
+    ko: "Mac 앱의 프로비저닝 프로파일이며 `--sign`으로 만든 빌드에 실립니다. com.apple.security에 속하지 않는 entitlement에 필요합니다.",
   },
   {
     key: "desktop.externalView.allowOrigins",

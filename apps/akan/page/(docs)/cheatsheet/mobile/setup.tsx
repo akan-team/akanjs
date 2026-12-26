@@ -161,8 +161,8 @@ export default page()
         key: "permissions",
         type: "NativePermission[]",
         desc: l.trans({
-          en: "Device features to prepare. They are `barcode`, `camera`, `contacts`, `location`, `microphone`, `push` and `speech`.",
-          ko: "준비할 기기 기능입니다. `barcode`, `camera`, `contacts`, `location`, `microphone`, `push`, `speech` 일곱 가지입니다.",
+          en: "Features to prepare: `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech`.",
+          ko: "준비할 기기 기능입니다. `barcode`, `bluetooth`, `camera`, `contacts`, `location`, `microphone`, `nfc`, `push`, `speech` 아홉 가지입니다.",
         }),
       },
       {
@@ -265,6 +265,15 @@ export default page()
         android: "`CAMERA`",
       },
       {
+        permission: "bluetooth",
+        plugin: "`bluetooth`",
+        ios: l.trans({ en: "Bluetooth usage text, on macOS too", ko: "블루투스 사용 안내 문구 (macOS도)" }),
+        android: l.trans({
+          en: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. On Android 10 and 11 `ACCESS_FINE_LOCATION`",
+          ko: "`BLUETOOTH_SCAN`, `BLUETOOTH_CONNECT`. Android 10과 11에서는 `ACCESS_FINE_LOCATION`",
+        }),
+      },
+      {
         permission: "camera",
         plugin: l.trans({
           en: "`camera`: takes, picks and saves photos. On a desktop `saveToGallery` writes into the Pictures folder",
@@ -302,6 +311,15 @@ export default page()
         }),
         ios: l.trans({ en: "Microphone usage text, on macOS too", ko: "마이크 사용 안내 문구 (macOS도)" }),
         android: "`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`",
+      },
+      {
+        permission: "nfc",
+        plugin: "`nfc`",
+        ios: l.trans({
+          en: "NFC usage text and the tag-reading entitlement, for which the App ID needs NFC Tag Reading",
+          ko: "NFC 사용 안내 문구와 태그 읽기 entitlement. App ID에 NFC Tag Reading이 켜져 있어야 합니다",
+        }),
+        android: "`NFC`",
       },
       {
         permission: "push",
@@ -508,6 +526,22 @@ export default page()
             marks: byPermission,
           },
           {
+            name: "bluetooth",
+            desc: l.trans({
+              en: "Finds Bluetooth LE devices and talks to them, on phones and Macs. A preview, brought by `bluetooth`.",
+              ko: "폰과 Mac에서 Bluetooth LE 장치를 찾아 통신합니다. 미리 보기이며, `bluetooth`가 가져옵니다.",
+            }),
+            marks: byPermission,
+          },
+          {
+            name: "nfc",
+            desc: l.trans({
+              en: "Reads and writes NFC tags on phones. A preview, brought by `nfc`.",
+              ko: "폰에서 NFC 태그를 읽고 씁니다. 미리 보기이며, `nfc`가 가져옵니다.",
+            }),
+            marks: byPermission,
+          },
+          {
             name: "push",
             desc: l.trans({
               en: "APNs on iOS, FCM on Android, your own server on desktops. Brought by `push`.",
@@ -693,6 +727,54 @@ export default page()
           </>
         ),
       }),
+      l.trans({
+        en: (
+          <>
+            <strong>
+              <code>biometric</code> guards no value.
+            </strong>{" "}
+            It only answers whether the person is there. With it, <code>secureStorage.setLocked</code> and{" "}
+            <code>getLocked</code> keep a secret that the phone hands out only after a face, a finger or the passcode.
+            On a Mac they need a provisioning profile instead: see{" "}
+            <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
+              Desktop Release
+            </Link>
+            .
+          </>
+        ),
+        ko: (
+          <>
+            <strong>
+              <code>biometric</code>은 값을 지켜 주지 않습니다.
+            </strong>{" "}
+            본인이 있는지만 답합니다. 이 플러그인이 있으면 <code>secureStorage.setLocked</code>와 <code>getLocked</code>
+            로, 휴대폰이 얼굴, 지문, 암호를 확인한 뒤에만 내주는 비밀 값을 둘 수 있습니다. Mac에서는 대신 프로비저닝
+            프로파일이 필요합니다.{" "}
+            <Link href="/cheatsheet/mobile/desktop-release#signing" className={inlineLink}>
+              데스크톱 배포
+            </Link>
+            를 보세요.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>A guarded secret stays on its phone.</strong> No backup carries it, and removing the passcode or
+            screen lock deletes it: <code>getLocked</code> then gives <code>null</code> without asking. Look at{" "}
+            <code>{`secureStorage.isSupported("setLocked")`}</code> first. It is false on Android 10 and in an app from
+            an older store build.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>잠근 비밀 값은 그 휴대폰에만 있습니다.</strong> 백업에 들어가지 않고, 암호나 화면 잠금을 없애면
+            지워져 <code>getLocked</code>가 묻지 않고 <code>null</code>을 줍니다. 먼저{" "}
+            <code>{`secureStorage.isSupported("setLocked")`}</code>를 보세요. Android 10과 이전 스토어 빌드의 앱에서는
+            false입니다.
+          </>
+        ),
+      }),
     ];
 
     const printNotes = [
@@ -721,8 +803,8 @@ export default page()
         ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
       }),
       l.trans({
-        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` and `sendRaw` work in both.',
-        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 두 경우 모두 됩니다.',
+        en: 'An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close its dialog. `send` and `sendRaw` work in it.',
+        ko: '`desktop.recovery: "reload"`인 앱은 대화상자를 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 됩니다.',
       }),
     ];
 
@@ -778,8 +860,8 @@ export default page()
 
     const printFileNotes = [
       l.trans({
-        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`.",
-        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다.",
+        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`. Linux does not look: the queue takes it, and nothing is printed.",
+        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다. Linux는 확인하지 않습니다. 대기열이 받지만 아무것도 인쇄되지 않습니다.",
       }),
       l.trans({
         en: "A PDF keeps its own size, and is made smaller where it is larger than the paper. For a label, give `paper` the size of the label, without `margin`.",
@@ -1483,6 +1565,14 @@ export default page()
 
     const nextLinks = [
       {
+        href: "/references/akanjs/native/overview",
+        title: l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" }),
+        desc: l.trans({
+          en: "What an app can call, and where each feature works.",
+          ko: "앱이 부를 수 있는 기능과 기능마다 되는 플랫폼입니다.",
+        }),
+      },
+      {
         href: "/cheatsheet/mobile/push",
         title: l.trans({ en: "Push Notifications", ko: "푸시 알림" }),
         desc: l.trans({
@@ -1821,6 +1911,18 @@ export default config;`}
             />
             <div>
               {l.trans({
+                en: "What each one does, call by call:",
+                ko: "플러그인마다 하는 일과 호출은 여기에 있습니다:",
+              })}{" "}
+              <Link
+                href="/references/akanjs/native/overview"
+                className="font-semibold text-primary underline underline-offset-4"
+              >
+                {l.trans({ en: "Every Native Feature", ko: "네이티브 기능 전체" })}
+              </Link>
+            </div>
+            <div>
+              {l.trans({
                 en: "Beyond the base set and the permissions, name only the plugins the app actually calls. In-app purchase, for example, has no permission of its own:",
                 ko: "기본 묶음과 권한 밖의 플러그인은 앱이 실제로 호출하는 것만 적습니다. 예를 들어 인앱 결제에는 따로 권한이 없습니다:",
               })}
@@ -1917,9 +2019,9 @@ export const usePrintOrder = () => ({
                 en: (
                   <span>
                     A device feature no builtin covers, such as a kiosk's boot receiver, is a plugin in the app's{" "}
-                    <code>{"native/<id>/"}</code> folder. Nothing lists it: every target ships it, and its manifest says
-                    what runs on each platform. A lib's plugins reach the apps that depend on it. On a platform where
-                    one brings an outside library, <code>native.plugins</code> has to name it.
+                    <code>{"native/<id>/"}</code> folder. Every target ships it unlisted, and its manifest says what
+                    runs on each platform. A lib's plugins reach the apps that depend on it. Where one brings an outside
+                    library or an iOS extension, <code>native.plugins</code> has to name it.
                   </span>
                 ),
                 ko: (
@@ -1927,8 +2029,8 @@ export const usePrintOrder = () => ({
                     키오스크의 부팅 수신처럼 빌트인에 없는 장치 기능은 앱의 <code>{"native/<id>/"}</code> 폴더에
                     플러그인으로 둡니다. 어디에도 적지 않습니다. 모든 target에 들어가고, 플랫폼마다 무엇이 도는지는
                     manifest가 정합니다. lib의 <code>native/</code> 플러그인은 그 lib에 의존하는 앱에 들어갑니다. 다만
-                    아래의 외부 라이브러리를 Android나 iOS로 가져오는 플러그인은, 그 플랫폼에서는{" "}
-                    <code>native.plugins</code>에 적은 앱에만 들어갑니다.
+                    아래의 외부 라이브러리나 iOS 확장을 가져오는 플러그인은, 그 플랫폼에서는 <code>native.plugins</code>
+                    에 적은 앱에만 들어갑니다.
                   </span>
                 ),
               })}
@@ -2118,6 +2220,52 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
                 </li>
               ))}
             </ul>
+            <Docs.SubSubTitle>{l.trans({ en: "An iOS extension", ko: "iOS 확장" })}</Docs.SubSubTitle>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A preview of your files, a custom keyboard or a filter for push texts is an app extension: a small program of its own that iOS starts without your app. Your plugin brings it in Swift with `ios.extensions`, and may bring nothing else. It has no page. What it does, its memory and its review are your app's responsibility.",
+                  ko: "내 파일의 미리보기, 키보드, 푸시 문구를 바꾸는 필터는 앱 확장입니다. 앱 없이 iOS가 따로 켜는 작은 프로그램입니다. 플러그인이 `ios.extensions`에 적어 Swift로 가져오고, 확장만 있는 플러그인도 됩니다. 페이지는 없으며, 하는 일과 메모리, 심사는 앱의 책임입니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <Code.Snippet
+              className="w-full"
+              title="apps/myapp/native/board-preview/native-plugin.json"
+              code={`{
+  "id": "board-preview",
+  "apiVersion": 1,
+  "methods": [],
+  "ios": {
+    "extensions": [{
+      "name": "Preview",
+      "suffix": "preview",
+      "point": "com.apple.quicklook.preview",
+      "principalClass": "PreviewController",
+      "sources": ["ios/preview/*.swift"],
+      "frameworks": ["QuickLook"],
+      "appGroup": true,
+      "infoPlist": { "NSExtension": { "NSExtensionAttributes": { "QLSupportedContentTypes": ["com.myapp.board"] } } }
+    }]
+  }
+}`}
+            />
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "The build gives it the app's version and signs it. An iPhone build needs an App ID for `<bundle id>.<suffix>` with a profile of its own, and `appGroup: true` needs the app's App Group on both App IDs; the name is in both Info.plists as `AkanNativeAppGroup`. `entitlements`, `privacyApis` and `resources` are optional.",
+                  ko: "버전은 앱과 같게 들어가고, 서명도 빌드가 합니다. iPhone 빌드에는 `<bundle id>.<suffix>` App ID와 그 프로파일이 필요합니다. `appGroup: true`면 두 App ID에 앱의 App Group도 추가합니다. 그 이름은 양쪽 Info.plist의 `AkanNativeAppGroup`에 있습니다. `entitlements`, `privacyApis`, `resources`는 필요할 때만 적습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "Not built: storyboards, Swift packages inside an extension, and the ExtensionKit kinds without a principal class. An app has one notification service, and `push.ios.senderPhoto` already brings one.",
+                  ko: "스토리보드, 확장 안의 Swift 패키지, 주 클래스가 없는 ExtensionKit 종류는 빌드하지 않습니다. 알림 서비스 확장은 앱에 하나뿐이며, `push.ios.senderPhoto`를 켜면 이미 하나가 들어 있습니다.",
+                })}
+              </Docs.CodeText>
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

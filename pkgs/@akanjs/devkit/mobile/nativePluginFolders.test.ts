@@ -7,10 +7,10 @@ import { NativePluginFolders } from "./nativePluginFolders";
 
 const makeTempRoot = tempDirs("akan-native-plugin-folders-");
 
-const writePlugin = async (root: string, folder: string, id: unknown = folder) => {
+const writePlugin = async (root: string, folder: string, id: unknown = folder, extra: object = {}) => {
   const dir = path.join(root, "native", folder);
   await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, "native-plugin.json"), JSON.stringify({ id, apiVersion: 1, methods: [] }));
+  await writeFile(path.join(dir, "native-plugin.json"), JSON.stringify({ id, apiVersion: 1, methods: [], ...extra }));
   return dir;
 };
 
@@ -74,6 +74,30 @@ describe("NativePluginFolders", () => {
     expect(NativePluginFolders.leftOut({ ...login, platform: "android", libraries })).toBe(
       'The plugin "login" of libs/account is left out of the Android app: it brings org.example:login:1.0. Name it in native.plugins to ship it.',
     );
+  });
+
+  test("a lib's iOS extension waits for the app to name it, and the app's own ships by itself", async () => {
+    const root = await makeTempRoot();
+    const ios = { extensions: [{ name: "Preview", suffix: "preview" }] };
+    const own = await writePlugin(path.join(root, "apps", "board"), "cards", "cards", { ios });
+    const brought = await writePlugin(path.join(root, "libs", "signage"), "posters", "posters", { ios });
+    const app = fakeApp(root, ["signage"]);
+    const folders = await NativePluginFolders.of(app);
+    const shipped = async (platform: "ios" | "android", named: string[] = []) => {
+      const { shipped, unnamed } = await NativePluginFolders.forPlatform(app, platform, folders, named, () => []);
+      return {
+        dirs: shipped.map(({ dir }) => dir),
+        left: unnamed.map((plugin) => NativePluginFolders.leftOut(plugin)),
+      };
+    };
+    expect(await shipped("ios")).toEqual({
+      dirs: [own],
+      left: [
+        'The plugin "posters" of libs/signage is left out of the iOS app: it brings the extension Preview. Name it in native.plugins to ship it.',
+      ],
+    });
+    expect(await shipped("ios", ["posters"])).toEqual({ dirs: [own, brought], left: [] });
+    expect(await shipped("android")).toEqual({ dirs: [own, brought], left: [] });
   });
 
   test("a lib's plugin takes the place it is planned for, and only in the apps that use the lib", async () => {
