@@ -77,6 +77,26 @@ export function createDesktopPrint({
     }
   }
 
+  /**
+   * The dialog belongs to its call: taken back, or with its page gone, it closes. The page has put itself back by then,
+   * and the dialog would print all of it.
+   */
+  async function showDialog(ctx: DesktopContext, op: string, args: Record<string, unknown>) {
+    const tag = crypto.randomUUID();
+    const dismiss = () =>
+      void ctx
+        .shell("print.dismiss", { tag })
+        .catch((error: unknown) => console.warn("[akan-native] print: print.dismiss failed", error));
+    //? On Windows the page opens its dialog itself, and nothing closes the one a PDF has.
+    const signal = platform === "win32" ? undefined : ctx.signal;
+    signal?.addEventListener("abort", dismiss, { once: true });
+    try {
+      await ctx.shell(op, { ...args, tag });
+    } finally {
+      signal?.removeEventListener("abort", dismiss);
+    }
+  }
+
   async function sendWithLp(ctx: DesktopContext, printer: string | undefined, args: string[]) {
     const command = lp();
     if (!command)
@@ -94,12 +114,12 @@ export function createDesktopPrint({
     },
     methods: {
       async open(options, ctx) {
-        await ctx.shell("print.open", { title: checkTitle(checkObject(options ?? {}).title) });
+        await showDialog(ctx, "print.open", { title: checkTitle(checkObject(options ?? {}).title) });
       },
       async openFile(options, ctx) {
         const o = checkObject(options);
         const title = checkTitle(o.title) ?? ctx.app.name;
-        await withFile(ctx, "pdf", checkData(o.data), (path) => ctx.shell("print.openFile", { path, title }));
+        await withFile(ctx, "pdf", checkData(o.data), (path) => showDialog(ctx, "print.openFile", { path, title }));
       },
       async printers(_args, ctx) {
         return (await ctx.shell("print.printers")) as { printers: Printer[] };

@@ -1,7 +1,8 @@
 //! The print plugin on Linux: WebKitPrintOperation, and GTK's list of printers (CUPS and what else GTK has a print
 //! backend for).
 //!   print.printers → {"printers":[{"name","isDefault"}]}
-//!   print.open     → null when the dialog is closed, printed or not
+//!   print.open     {tag?} → null when the dialog is closed, printed or not
+//!   print.dismiss  {tag} → null; closes that dialog (print_dialog.rs)
 //!   print.send     {printer?,paper?,copies} → null when the queue has the job
 //!   print.pdf      {path,paper?} → null when the file is written
 //!   print.openFile → print_file.rs
@@ -18,10 +19,10 @@ use std::{
 
 use gtk::{gio, glib, prelude::*};
 use tao::platform::unix::WindowExtUnix;
-use webkit2gtk::{PrintError, PrintOperation, PrintOperationExt, PrintOperationResponse};
+use webkit2gtk::{PrintError, PrintOperation, PrintOperationExt};
 use wry::WebViewExtUnix;
 
-use super::dialogs::later;
+use super::print_dialog;
 use crate::dialog_args::TestAnswers;
 use crate::json::{self, V};
 use crate::print_args::{no_printer, printers_answer, Job, Paper};
@@ -86,6 +87,9 @@ pub fn async_op(id: u64, json_text: &str, windows: &crate::Windows) -> bool {
       let real: Vec<(String, bool)> = all.into_iter().filter(|p| !p.is_virtual).map(|p| (p.name, p.is_default)).collect();
       crate::reply(id, Ok(printers_answer(&real)));
     });
+  } else if op == "print.dismiss" {
+    print_dialog::dismiss(cmd.get("tag").and_then(|v| v.as_str()).unwrap_or(""));
+    crate::reply(id, Ok("null".into()));
   } else if op == "print.openFile" {
     if let Err(e) = super::print_file::open(id, &cmd, windows) {
       crate::reply(id, Err(e));
@@ -130,12 +134,14 @@ fn run(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Strin
     if !win.window.is_visible() {
       win.window.set_visible(true);
     }
-    if let Some(t) = TestAnswers::get(windows.shell.devtools) {
-      later(t, cancel_dialog);
-    }
-    if operation.run_dialog(Some(win.window.gtk_window())) != PrintOperationResponse::Print {
-      crate::reply(id, Ok("null".into()));
-    }
+    let test = TestAnswers::get(windows.shell.devtools);
+    let tag = cmd.get("tag").and_then(|v| v.as_str()).unwrap_or("");
+    print_dialog::ask(id, tag, None, win.window.gtk_window().upcast_ref(), print_dialog::PAGE, test, move |picked| {
+      operation.set_print_settings(&picked.settings);
+      operation.set_page_setup(&picked.page_setup);
+      operation.print();
+      Ok(())
+    });
     return Ok(());
   }
   let settings = gtk::PrintSettings::new();
@@ -167,13 +173,6 @@ fn run(id: u64, op: &str, cmd: &V, windows: &crate::Windows) -> Result<(), Strin
       Ok(())
     }
     _ => Err(format!("unknown op {op}")),
-  }
-}
-
-pub fn cancel_dialog() {
-  let dialogs = gtk::Window::list_toplevels().into_iter().filter(|w| w.type_().name() == "GtkPrintUnixDialog");
-  for dialog in dialogs.filter_map(|w| w.downcast::<gtk::Dialog>().ok()) {
-    dialog.response(gtk::ResponseType::Cancel);
   }
 }
 

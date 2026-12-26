@@ -284,7 +284,7 @@ class Router {
   }
   #move(kind: "push" | "replace", href: string, routeOptions?: RouteOptions) {
     this.#moves.made += 1;
-    if (!this.#keepsPage(href, routeOptions)) this.#instance.noteMove?.();
+    if (this.#instance.noteMove && !this.#keepsPage(href, routeOptions)) this.#instance.noteMove();
     const moved = this.#instance[kind](href, routeOptions);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);

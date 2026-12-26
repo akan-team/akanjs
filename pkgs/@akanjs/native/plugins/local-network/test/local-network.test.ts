@@ -1,4 +1,6 @@
+import { dlopen, type Pointer } from "bun:ffi";
 import { afterEach, describe, expect, test } from "bun:test";
+import { closeSync, openSync } from "node:fs";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { installMockHost, type MockHost } from "../../../packages/core/src/testing.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
@@ -219,6 +221,96 @@ describe("local-network on the desktop", () => {
       } finally {
         announced.kill();
         stop();
+      }
+    },
+    30_000,
+  );
+
+  test.skipIf(process.platform !== "darwin")(
+    "macOS finds a device whose name is not UTF-8, and the others beside it",
+    async () => {
+      const system = dlopen("libSystem.B.dylib", {
+        DNSServiceRegister: {
+          args: ["ptr", "u32", "u32", "ptr", "ptr", "ptr", "ptr", "u16", "u16", "ptr", "ptr", "ptr"],
+          returns: "i32",
+        },
+        DNSServiceRefDeallocate: { args: ["ptr"], returns: "void" },
+      });
+      const type = "_akantest3._tcp";
+      const announce = (name: Buffer) => {
+        const out = new BigUint64Array(1);
+        const [bytes, kind] = [Buffer.concat([name, Buffer.alloc(1)]), Buffer.from(`${type}\0`)];
+        const localOnly = 0xffffffff;
+        expect(
+          system.symbols.DNSServiceRegister(out, 0, localOnly, bytes, kind, null, null, 631, 0, null, null, null),
+        ).toBe(0);
+        return Number(out[0]) as Pointer;
+      };
+      const announced = [
+        announce(Buffer.from("Büro", "latin1")),
+        announce(Buffer.alloc(40, 0xfc)),
+        announce(Buffer.from("Shop printer")),
+      ];
+      const found = Promise.withResolvers<string[]>();
+      const stop = browse(
+        type,
+        {
+          onServices: (services) => services.length === 3 && found.resolve(services.map(({ name }) => name)),
+          onError: found.reject,
+        },
+        0xffffffff,
+      );
+      try {
+        expect(await found.promise).toEqual(["B\ufffdro", "Shop printer", "\ufffd".repeat(40)]);
+      } finally {
+        stop();
+        for (const each of announced) system.symbols.DNSServiceRefDeallocate(each);
+        system.close();
+      }
+    },
+    10_000,
+  );
+
+  //? The computer's Bonjour service starts again after a crash, and every connection to it ends.
+  test.skipIf(process.platform !== "darwin")(
+    "a device that left while macOS's Bonjour was away is off the list",
+    async () => {
+      const libc = dlopen("libSystem.B.dylib", { shutdown: { args: ["i32", "i32"], returns: "i32" } });
+      const type = "_akantest2._tcp";
+      const announced = Bun.spawn(["dns-sd", "-lo", "-R", "Shop printer", type, "local", "8931"], {
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      //? `browse` opens its socket next, under the number that is free now.
+      const socket = openSync("/dev/null", "r");
+      closeSync(socket);
+      const lists: string[][] = [];
+      const errors: string[] = [];
+      const stop = browse(
+        type,
+        {
+          onServices: (services) => lists.push(services.map(({ name }) => name)),
+          onError: ({ code }) => errors.push(code),
+        },
+        0xffffffff,
+      );
+      const listOf = async (length: number) => {
+        for (let i = 0; i < 100; i++) {
+          if (lists.at(-1)?.length === length) return lists.at(-1);
+          await Bun.sleep(100);
+        }
+        throw new Error(`no list of ${length} came: ${JSON.stringify(lists)}`);
+      };
+      try {
+        expect(await listOf(1)).toEqual(["Shop printer"]);
+        announced.kill();
+        expect(libc.symbols.shutdown(socket, 2)).toBe(0);
+        await listOf(0);
+        expect(errors).toEqual(["INTERNAL"]);
+      } finally {
+        announced.kill();
+        stop();
+        libc.close();
       }
     },
     30_000,

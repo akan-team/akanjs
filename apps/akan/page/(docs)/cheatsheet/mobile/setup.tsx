@@ -721,8 +721,8 @@ export default page()
         ko: "`toPdf`의 PDF는 앱을 다시 켤 때까지 디스크에 남습니다. `akanjs/client/native`의 `releaseFile(file)`이 바로 지웁니다.",
       }),
       l.trans({
-        en: 'On Linux every window of the app waits while the dialog is open, as with `window.print()`. An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close it. `send` and `sendRaw` work in both.',
-        ko: 'Linux에서는 `window.print()`처럼 대화상자가 열려 있는 동안 앱의 모든 창이 멈춥니다. `desktop.recovery: "reload"`인 앱은 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 두 경우 모두 됩니다.',
+        en: 'An app with `desktop.recovery: "reload"` refuses `open`, since nobody is there to close its dialog. `send` and `sendRaw` work in it.',
+        ko: '`desktop.recovery: "reload"`인 앱은 대화상자를 닫을 사람이 없으므로 `open`을 거부합니다. `send`와 `sendRaw`는 됩니다.',
       }),
     ];
 
@@ -778,8 +778,8 @@ export default page()
 
     const printFileNotes = [
       l.trans({
-        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`.",
-        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다.",
+        en: "`file` takes the bytes of a PDF, a `Blob`, or a file the app holds, such as one of `toPdf` or `filePicker`. A PDF that asks for a password is refused with `INVALID_ARGS`. Linux does not look: the queue takes it, and nothing is printed.",
+        ko: "`file`에는 PDF의 바이트, `Blob`, 또는 `toPdf`나 `filePicker`가 준 파일처럼 앱이 가진 파일을 넣습니다. 암호가 걸린 PDF는 `INVALID_ARGS`로 거절됩니다. Linux는 확인하지 않습니다. 대기열이 받지만 아무것도 인쇄되지 않습니다.",
       }),
       l.trans({
         en: "A PDF keeps its own size, and is made smaller where it is larger than the paper. For a label, give `paper` the size of the label, without `margin`.",
