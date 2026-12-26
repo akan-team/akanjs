@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import type { BuilderMessage, BuilderReq } from "akanjs/server/buildContract";
-import { createTempApp, tempRoots, writeText } from "../test/testHelpers";
+import { checkoutTempDir, createTempApp, tempRoots, writeText } from "../test/testHelpers";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -14,7 +14,7 @@ const pageRendering = (node: string, imports = "") =>
   `import { page } from "akanjs/client";\n${imports}export default page().render(() => ${node});\n`;
 
 //? Inside the checkout: with no node_modules above it, `Bun.resolveSync` blocks the builder on an npm download.
-const tempApp = async () => track(await createTempApp("demo", path.join(import.meta.dir, "..", "local")));
+const tempApp = async () => track(await createTempApp("demo", checkoutTempDir));
 
 const linesOf = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").slice(0, -1) : []);
 
@@ -1113,4 +1113,69 @@ process.send({ type: "build-batch-result", data: { generation, errors, artifact:
       "ssr 8",
     ]);
   }, 60_000);
+
+  test("names the sync for a module that came while no builder ran, and for one that comes after a failed boot", async () => {
+    const { root } = await tempApp();
+    const appDir = path.join(root, "apps/demo");
+    const module = async (name: string) =>
+      await writeText(path.join(appDir, `lib/${name}/${name}.constant.ts`), "export {};\n");
+    const hintOf = (name: string) =>
+      `apps/demo/lib/${name}/${name}.constant.ts is in no generated list of apps/demo/lib, so the app runs without it: run \`akan sync demo\`.`;
+    await writeText(
+      path.join(root, "pkgs/@akanjs/devkit/incrementalBuilder/buildBatch.proc.ts"),
+      `const { generation } = JSON.parse(process.argv[2]);
+const errors = process.env.AKAN_TEST_BOOT === "broken" ? { base: "the boot is broken" } : {};
+process.once("disconnect", () => {});
+process.send({ type: "build-batch-result", data: { generation, errors, artifact: {}, optimizedFonts: { css: "", files: [] } } });
+`,
+    );
+    await writeText(path.join(appDir, "page/_index.tsx"), pageRendering("null"));
+    await writeText(
+      path.join(appDir, "tsconfig.json"),
+      JSON.stringify({ compilerOptions: { target: "ESNext", paths: { "@apps/*": ["./apps/*"] } } }),
+    );
+    await writeText(path.join(appDir, "lib/cnst.ts"), 'import * as listedCnst from "./listed/listed.constant";\n');
+    await module("listed");
+    await module("pulled");
+    for (const [boot, later] of [
+      ["green", "second"],
+      ["broken", "third"],
+    ] as const) {
+      const proc = Bun.spawn(["bun", path.join(import.meta.dir, "incrementalBuilder.proc.ts")], {
+        cwd: appDir,
+        env: {
+          ...process.env,
+          AKAN_WORKSPACE_ROOT: root,
+          AKAN_PUBLIC_APP_NAME: "demo",
+          AKAN_PUBLIC_REPO_NAME: "repo",
+          AKAN_PUBLIC_SERVE_DOMAIN: "localhost",
+          AKAN_PUBLIC_ENV: "local",
+          AKAN_DEV_CSR_PATCHER: "off",
+          AKAN_LOG_STDOUT_LEVEL: "verbose",
+          AKAN_TEST_BOOT: boot,
+        },
+        stdio: ["ignore", "pipe", "ignore"],
+        serialization: "advanced",
+        ipc: () => undefined,
+      });
+      let stdout = "";
+      const decoder = new TextDecoder();
+      const reading = (async () => {
+        for await (const chunk of proc.stdout) stdout += decoder.decode(chunk, { stream: true });
+      })();
+      try {
+        await until(proc, `the ${boot} builder's watcher`, () => stdout.includes("watching "));
+        await until(proc, `the ${boot} builder's hint for what came before it`, () =>
+          stdout.includes("pulled.constant.ts"),
+        );
+        await module(later);
+        await until(proc, `the ${boot} builder's hint for what came after`, () => stdout.includes(hintOf(later)));
+      } finally {
+        proc.kill();
+        await proc.exited;
+        await reading;
+      }
+      expect(stdout).not.toContain("listed.constant.ts");
+    }
+  }, 90_000);
 });

@@ -70,6 +70,9 @@ export class SolidQueue
   #line!: SolidJobLine;
   #report!: SolidJobReport;
   #cleanupTimer: Timer | null = null;
+  #clockTimer: Timer | null = null;
+  /** What the clock showed at the last three turns of a timer that goes as often as a renewal, the oldest first. */
+  #readings: number[] = [];
   #unwatchWake: (() => void) | null = null;
   #closed = false;
   readonly #messageHandler = (message: unknown) => {
@@ -81,6 +84,8 @@ export class SolidQueue
     this.#file = await SolidDatabase.open(this.config as Required<SolidConfig>, jobSchema);
     this.#line = await this.#file.read((db) => new SolidJobLine(db, this.queueName));
     this.#report = await this.#file.read((db) => new SolidJobReport(db, this.queueName));
+    this.#readClock();
+    this.#clockTimer = setInterval(() => this.#readClock(), this.#renewalMs);
     process.on("message", this.#messageHandler);
     this.#unwatchWake = ServerWake.watch(async () => this.#nextDueAt());
     this.#cleanupTimer = setInterval(() => this.#startCleanup(), this.config.cleanupIntervalMs);
@@ -97,10 +102,26 @@ export class SolidQueue
   override async onDestroy() {
     this.#closed = true;
     if (this.#cleanupTimer) clearInterval(this.#cleanupTimer);
+    if (this.#clockTimer) clearInterval(this.#clockTimer);
     process.off("message", this.#messageHandler);
     this.#unwatchWake?.();
     await this.drain();
     await this.#file?.close();
+  }
+
+  get #renewalMs() {
+    return Math.max(1, Math.floor(this.config.queueLeaseMs / 3));
+  }
+
+  #readClock() {
+    this.#readings = [...this.#readings.slice(-2), this.now()];
+  }
+
+  //? After a sleep or a set clock every lease is over at once, though a server that lives renews within a turn of the
+  //? timer. So a lease counts as let go once nobody wrote it since the oldest reading, that millisecond included.
+  #lapsedBy(now: number) {
+    const [oldest = now] = this.#readings;
+    return Math.min(now, oldest + this.config.queueLeaseMs - 1);
   }
 
   drain(budgetMs = Number.POSITIVE_INFINITY): Promise<void> {
@@ -184,7 +205,7 @@ export class SolidQueue
   #claimNext(db: Database, name: string, now: number): AkanJob | null {
     this.#keepHeld(db, now);
     for (;;) {
-      const row = this.#line.next(name, now);
+      const row = this.#line.next(name, now, this.#lapsedBy(now));
       if (!row) return null;
       const payload = SolidQueue.#payloadOf(row.payload);
       if (!payload) {
@@ -289,14 +310,11 @@ export class SolidQueue
     handler: (job: AkanJob) => Promise<unknown>,
   ): Promise<{ error: unknown } | typeof JobRuns.takenBack | null> {
     let renewing: Promise<void> | null = null;
-    const renewal = setInterval(
-      () => {
-        renewing ??= this.#renewLease(job, renewal).finally(() => {
-          renewing = null;
-        });
-      },
-      Math.max(1, Math.floor(this.config.queueLeaseMs / 3)),
-    );
+    const renewal = setInterval(() => {
+      renewing ??= this.#renewLease(job, renewal).finally(() => {
+        renewing = null;
+      });
+    }, this.#renewalMs);
     try {
       const outcome = await this.#runs.outcomeOf(job, async () => await handler({ ...job, data: job.data }));
       return outcome === JobRuns.takenBack ? outcome : null;
@@ -342,7 +360,7 @@ export class SolidQueue
            AND "attempts" >= "maxAttempts"
          RETURNING "id", "name", "payload", "attempts"`,
         )
-        .all(message, now, this.queueName, name, now);
+        .all(message, now, this.queueName, name, this.#lapsedBy(now));
     })) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
     for (const row of rows) {
       const payload = SolidQueue.#payloadOf(row.payload);

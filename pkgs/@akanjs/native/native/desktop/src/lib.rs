@@ -583,6 +583,11 @@ static UNATTENDED: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "windows")]
 static SCREEN_CAPTURE_AUTO: AtomicBool = AtomicBool::new(false);
 
+/// The app lists `location` or the geolocation plugin. Linux may have no location prompt of its own (a desktop without a
+/// GeoClue agent), so a page of an app that never said it needs the place gets none.
+#[cfg(target_os = "linux")]
+static LOCATION: AtomicBool = AtomicBool::new(false);
+
 fn unattended() -> bool {
   UNATTENDED.load(Ordering::Acquire)
 }
@@ -876,6 +881,9 @@ struct Config {
   frameless: bool,
   /// desktop.screenCapture "auto" (Windows): the page captures the first screen without the picker.
   screen_capture_auto: bool,
+  /// permissions.location, or the geolocation plugin (Linux: LOCATION).
+  #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+  location: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -953,6 +961,7 @@ fn parse_config(s: &str) -> Result<Config, String> {
       Some("auto") => true,
       Some(other) => return Err(format!("screenCapture must be \"picker\" or \"auto\", not {other:?}")),
     },
+    location: get_b("location", false),
   })
 }
 
@@ -1404,6 +1413,12 @@ fn recovery_wait(streak: u32) -> Option<std::time::Duration> {
 #[cfg(target_os = "linux")]
 static TOP_URLS: Mutex<Option<HashMap<u32, String>>> = Mutex::new(None);
 
+#[cfg(target_os = "linux")]
+fn for_app_page(id: u32) -> PermissionResponse {
+  let top = TOP_URLS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).cloned()).unwrap_or_default();
+  if on_origin(&top) { PermissionResponse::Allow } else { PermissionResponse::Deny }
+}
+
 /// The web content's permission requests (L0: the app origin's main frame only).
 fn permission_for(id: u32, kind: PermissionKind) -> PermissionResponse {
   let _ = id;
@@ -1415,14 +1430,21 @@ fn permission_for(id: u32, kind: PermissionKind) -> PermissionResponse {
       if navigation::mac::media_trusted() { PermissionResponse::Allow } else { PermissionResponse::Deny }
     }
     // WebKitGTK does not say which frame asks: allow only while the window's page is the app's
-    // (navigation.rs keeps it there); WebKit's Permissions Policy keeps camera and microphone
-    // from cross-origin frames unless the page grants them with allow=. Linux has no OS prompt.
+    // (navigation.rs keeps it there); WebKit's Permissions Policy keeps camera, microphone, screen and
+    // location from cross-origin frames unless the page grants them with allow=. Linux has no OS prompt.
     #[cfg(target_os = "linux")]
-    PermissionKind::Camera | PermissionKind::Microphone => {
-      let top = TOP_URLS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&id).cloned()).unwrap_or_default();
-      if on_origin(&top) { PermissionResponse::Allow } else { PermissionResponse::Deny }
+    PermissionKind::Camera | PermissionKind::Microphone => for_app_page(id),
+    // WebKitGTK then asks the desktop's ScreenCast portal, whose dialog the person answers. Nobody does in an
+    // unattended app.
+    #[cfg(target_os = "linux")]
+    PermissionKind::DisplayCapture if !unattended() => for_app_page(id),
+    #[cfg(target_os = "linux")]
+    PermissionKind::Geolocation if LOCATION.load(Ordering::Acquire) => for_app_page(id),
+    #[cfg(target_os = "linux")]
+    PermissionKind::Geolocation => {
+      log!("refused a page the location: list `location` in the app's permissions, or the geolocation plugin");
+      PermissionResponse::Deny
     }
-    // Screen sharing is never given on its own, nor anything this code does not know.
     #[cfg(target_os = "linux")]
     PermissionKind::DisplayCapture | PermissionKind::Other => PermissionResponse::Deny,
     #[cfg(target_os = "windows")]
@@ -1756,6 +1778,8 @@ fn open_window(target: &EventLoopWindowTarget<UserEvent>, shell: &Shell, context
   #[cfg(not(target_os = "linux"))]
   let webview = builder.build(&window);
   let webview = webview.map_err(|e| format!("webview: {e}"))?;
+  #[cfg(target_os = "linux")]
+  linux::enable_media(&webview);
   navigation::install(&webview, id);
   watch_web_process(&webview, id);
   if unattended() {
@@ -2203,6 +2227,8 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
   UNATTENDED.store(cfg.recovery_reload, Ordering::Release);
   #[cfg(target_os = "windows")]
   SCREEN_CAPTURE_AUTO.store(cfg.screen_capture_auto, Ordering::Release);
+  #[cfg(target_os = "linux")]
+  LOCATION.store(cfg.location, Ordering::Release);
   // Linux: GTK names the window after the program (X11 WM_CLASS, Wayland app_id), and a dock shows the <name>.desktop
   // that matches it, so the name is the app id the deep links and the dock plugin write their entry under. Not tao's
   // with_app_id: a second launch would then hand itself to the first over D-Bus and exit before single-instance runs.
@@ -2800,6 +2826,8 @@ mod recovery_tests {
     assert!(super::parse_config(&format!(r#"{{{base},"recovery":"always"}}"#)).is_err());
     assert!(super::parse_config(&format!(r#"{{{base},"screenCapture":"auto"}}"#)).unwrap().screen_capture_auto);
     assert!(super::parse_config(&format!(r#"{{{base},"screenCapture":"any"}}"#)).is_err());
+    assert!(!super::parse_config(&format!("{{{base}}}")).unwrap().location);
+    assert!(super::parse_config(&format!(r#"{{{base},"location":true}}"#)).unwrap().location);
   }
 }
 

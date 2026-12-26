@@ -12,5 +12,6 @@ statement that began before it ended. So each held up the other:
   start. When that was the one building, the next server dropped the unfinished index and began again.
 - Behind a pooler in transaction mode, Postgres could not see that they waited for each other, and neither went on.
 
-A server now asks for its turn up to four times a second and holds nothing between. The first builds the index, and the
-others find it built.
+A server now asks for its turn about four times a second and holds nothing between. The first builds the index, and the
+others find it built, unless a pooler's only connection is busy with that build for more than 60 seconds: they then end
+with the pooler's error and come up at their next start.

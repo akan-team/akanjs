@@ -312,4 +312,13 @@ describe("Field.Switch", () => {
       "data-[state=checked]:bg-accent",
     );
   });
+
+  test("keeps an edge in the accent variant, whose fill may be the grey of a hovered row", () => {
+    const { container, unmount } = mount(<Field.Switch value variant="accent" onChange={() => undefined} />);
+    const track = container.querySelector('[role="switch"]');
+    expect(track?.className).toContain("data-[state=checked]:border-muted-foreground");
+    expect(track?.className).not.toContain("data-[state=checked]:border-transparent");
+    expect(track?.firstElementChild?.className).toContain("border-muted-foreground");
+    unmount();
+  });
 });

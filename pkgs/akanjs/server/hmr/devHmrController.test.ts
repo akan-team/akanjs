@@ -42,6 +42,12 @@ describe("DevHmrController runtime metadata detection", () => {
     expect(isAkanRuntimeMetadataFile("/repo/libs/shared/lib/admin/admin.signal.ts")).toBe(true);
   });
 
+  test("detects an app's own texts by language", () => {
+    expect(isAkanRuntimeMetadataFile("/repo/apps/demo/lib/__locale/ja.json")).toBe(true);
+    expect(isAkanRuntimeMetadataFile("C:\\repo\\apps\\demo\\lib\\__locale\\pt-BR.json")).toBe(true);
+    expect(isAkanRuntimeMetadataFile("/repo/apps/demo/lib/task/ja.json")).toBe(false);
+  });
+
   test("ignores unrelated source files", () => {
     expect(isAkanRuntimeMetadataFile("/repo/apps/demo/page/_index.tsx")).toBe(false);
     expect(isAkanRuntimeMetadataFile("/repo/apps/demo/lib/task/task.service.ts")).toBe(false);
@@ -705,6 +711,102 @@ describe("DevHmrController saves during a route's first build", () => {
   test("builds the route again when the save names a file the build read, and keeps it when it does not", async () => {
     expect(await buildsFor(["/repo/apps/demo/ui/Card.tsx", "/repo/apps/demo/ui/Button.tsx"])).toBe(2);
     expect(await buildsFor(["/repo/apps/demo/ui/Card.tsx"])).toBe(1);
+  });
+});
+
+describe("DevHmrController started again after a save's pages build", () => {
+  const seedIndex: RouteSeedIndex = {
+    entries: [{ routeId: "/:lang/blog", pattern: "/:lang/blog", seeds: ["/repo/apps/demo/page/blog.tsx"] }],
+    globalLayoutFiles: [],
+  };
+  const restarted = async (reload: (input: RscWorkerReloadInput) => Promise<RscAdoptedBundle>) => {
+    const originalSend = process.send;
+    process.send = ((message: { type?: string; id?: number }): boolean => {
+      if (message.type !== "build-route") return true;
+      const data = { manifestDelta: {}, ssrManifestDelta: {}, newEntries: [], clientDeps: [] };
+      queueMicrotask(
+        () => void process.emit("message", { type: "build-route-res", id: message.id, ok: true, data } as never),
+      );
+      return true;
+    }) as typeof process.send;
+    process.env.AKAN_DEV_AWAIT_REPLAY = "1";
+    const renderState: RenderState = { buildId: 0, cssAssets: {}, cssBytesByUrl: {} };
+    const controller = new DevHmrController({
+      artifactDir: await artifactDirWith(seedIndex),
+      renderState,
+      rsc: fakeRsc(reload),
+      seedIndex,
+      upgradeHmrWs: () => true,
+      pagesBundlePath: "/repo/pages-boot.js",
+    });
+    const seen: string[] = [];
+    void controller.builderRpc.replay.taken?.then(() => seen.push(`greeted at build ${renderState.buildId}`));
+    void controller.routeCache.ensure("/:lang/blog", seedIndex.entries[0]?.seeds ?? []).then(
+      () => seen.push(`drawn at build ${renderState.buildId}`),
+      () => seen.push("not drawn"),
+    );
+    return {
+      controller,
+      seen,
+      replay: () =>
+        process.emit("message", {
+          type: "pages-updated",
+          data: {
+            bundlePath: "/repo/pages-2.js",
+            buildId: 8,
+            generation: 9,
+            changedFiles: ["/repo/apps/demo/lib/blog/blog.signal.ts"],
+            serverTouched: true,
+          },
+        } as never),
+      until: async (count: number) => {
+        for (let tick = 0; tick < 2_000 && seen.length < count; tick++) await Bun.sleep(1);
+      },
+      [Symbol.dispose]: () => {
+        controller.dispose();
+        process.send = originalSend;
+        delete process.env.AKAN_DEV_AWAIT_REPLAY;
+      },
+    };
+  };
+
+  test("greets no tab and draws no page before its worker runs the replayed build", async () => {
+    const taken = Promise.withResolvers<void>();
+    using backend = await restarted(async (input) => {
+      await taken.promise;
+      return adoptedOf(input);
+    });
+    expect(process.env.AKAN_DEV_AWAIT_REPLAY).toBeUndefined();
+
+    backend.replay();
+    await Bun.sleep(20);
+    expect(backend.seen).toEqual([]);
+
+    taken.resolve();
+    await backend.until(2);
+    expect(backend.seen.toSorted()).toEqual(["drawn at build 8", "greeted at build 8"]);
+    expect(backend.controller.builderRpc.replay.taken).toBeNull();
+  });
+
+  test("goes on with its boot's pages when the replayed build does not load", async () => {
+    using backend = await restarted(async () => {
+      throw new Error("Cannot access 'x' before initialization");
+    });
+
+    backend.replay();
+    await backend.until(2);
+
+    expect(backend.seen.toSorted()).toEqual(["drawn at build 0", "greeted at build 0"]);
+    expect(backend.controller.buildErrorMessages()).toMatchObject([{ phase: "pages", status: "error" }]);
+  });
+
+  test("lets those who wait go once it is stopped", async () => {
+    using backend = await restarted(async (input) => adoptedOf(input));
+
+    backend.controller.dispose();
+    await backend.until(2);
+
+    expect(backend.seen).toHaveLength(2);
   });
 });
 

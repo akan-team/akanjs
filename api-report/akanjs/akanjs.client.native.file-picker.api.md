@@ -15,11 +15,13 @@ export interface FilePickerApi {
     }>;
     saveFile(options: SaveFileOptions): Promise<SaveFileResult>;
     pickDirectory(options?: PickDirectoryOptions): Promise<PickDirectoryResult>;
+    takeRestored(args: TakeRestoredArgs): Promise<RestoredFiles>;
 }
 
 export interface PickDirectoryOptions {
     limit?: number;
     forServer?: boolean;
+    restoreKey?: string;
 }
 
 export interface PickDirectoryResult {
@@ -33,11 +35,23 @@ export interface PickFilesOptions {
     types?: string[];
     multiple?: boolean;
     forServer?: boolean;
+    restoreKey?: string;
 }
 
 export interface PickedFile extends FileRef {
     name: string;
     grant?: string;
+}
+
+export interface RestoredFile extends PickedFile {
+    path?: string;
+}
+
+export interface RestoredFiles {
+    method?: "pickDirectory" | "pickFiles";
+    files: RestoredFile[];
+    name?: string;
+    truncated?: boolean;
 }
 
 export interface SaveFileOptions {
@@ -55,6 +69,10 @@ export interface SaveFileResult {
     grant?: string;
 }
 
+export interface TakeRestoredArgs {
+    restoreKey: string;
+}
+
 export interface UseFilePicker {
     supported: {
         pickFiles: boolean;
@@ -63,6 +81,7 @@ export interface UseFilePicker {
     };
     pending: boolean;
     error: AkanNativeError | null;
+    restored: RestoredFiles | null;
     pickFiles(options?: PickFilesOptions): Promise<PickedFile[] | null>;
     saveFile(options: SaveFileOptions): Promise<SaveFileResult | null>;
     pickDirectory(options?: PickDirectoryOptions): Promise<PickDirectoryResult | null>;
@@ -70,7 +89,9 @@ export interface UseFilePicker {
 
 export declare const filePicker: FilePicker;
 
-export declare function useFilePicker(): UseFilePicker;
+export declare function useFilePicker({ restoreKey }?: {
+    restoreKey?: string;
+}): UseFilePicker;
 ```
 
 ## Referenced, not exported

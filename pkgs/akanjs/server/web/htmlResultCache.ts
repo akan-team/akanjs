@@ -4,7 +4,6 @@ import { encodeBody, type EncodedBody } from "../contentEncoding";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
 import {
   createRouteCacheKey,
-  hasRouteCacheInvalidationScope,
   LruTtlCache,
   parsePositiveInt,
   resolvePublicRouteCacheEntryDecision,
@@ -12,9 +11,9 @@ import {
   type RouteCacheEntry,
   type RouteCacheInvalidation,
   type RouteCacheRenderState,
-  shouldInvalidateRouteCacheEntry,
   shouldStoreRouteCache,
 } from "../shared/cachePolicy";
+import { RouteCacheDrops, type RouteCacheSite } from "../shared/routeCacheDrops";
 import { canonicalRouteCacheUrl, type RouteCacheQueryForm } from "../shared/routeCacheQuery";
 import { type RouteCacheLookupReason, RouteCacheTally } from "../shared/routeCacheTally";
 import type { SsrLateControl } from "../shared/ssrTypes";
@@ -133,6 +132,8 @@ interface HtmlStoreSkip extends HtmlCacheMetadata {
 //? The host learns a route's query form only from its render, so it looks a page up under both its query's keys.
 export interface HtmlCacheEntry extends RouteCacheEntry {
   exactKey: string;
+  /** The count of `RouteCacheDrops` when the page was asked for. */
+  since: number;
 }
 
 export interface HtmlCacheDecision {
@@ -143,6 +144,7 @@ export interface HtmlCacheDecision {
 interface HtmlResultCacheOptions {
   prodMode: boolean;
   devRegistry: boolean;
+  site?: () => RouteCacheSite;
 }
 
 interface HtmlStoreInput {
@@ -170,13 +172,15 @@ export class HtmlResultCache {
   readonly #skips = new LruTtlCache<HtmlStoreSkip>(HTML_STORE_SKIP_MAX_ENTRIES, {
     sweepIntervalMs: ROUTE_CACHE_SWEEP_INTERVAL_MS,
   });
+  readonly #drops: RouteCacheDrops;
   readonly #prodMode: boolean;
   readonly #devRegistry: boolean;
   #hits = 0;
   #misses = 0;
   #bypass = 0;
 
-  constructor({ prodMode, devRegistry }: HtmlResultCacheOptions) {
+  constructor({ prodMode, devRegistry, site }: HtmlResultCacheOptions) {
+    this.#drops = new RouteCacheDrops(site);
     this.#prodMode = prodMode;
     this.#devRegistry = devRegistry;
   }
@@ -210,7 +214,8 @@ export class HtmlResultCache {
       RouteCacheTally.bypass("html", decision.reason);
       return decision;
     }
-    const entry = { ...decision.entry, exactKey: createRouteCacheKey({ request: req, url, theme, variant }) };
+    const exactKey = createRouteCacheKey({ request: req, url, theme, variant });
+    const entry = { ...decision.entry, exactKey, since: this.#drops.count };
     const skip = HtmlResultCache.#lookup(this.#skips, entry);
     if (skip) {
       this.#bypass += 1;
@@ -310,9 +315,10 @@ export class HtmlResultCache {
             );
           return;
         }
-        void encodeBody(bytes).then((body) =>
-          this.#cache.set(htmlStoreKey, { body, scriptHashes, ...htmlCacheMetadata }, htmlStoreTtl),
-        );
+        void encodeBody(bytes).then((body) => {
+          if (!this.#drops.dropped(htmlCacheMetadata, entry.since))
+            this.#cache.set(htmlStoreKey, { body, scriptHashes, ...htmlCacheMetadata }, htmlStoreTtl);
+        });
       },
       {
         shouldCache: () => shouldCacheHtml,
@@ -333,17 +339,9 @@ export class HtmlResultCache {
     );
   }
 
-  invalidate(invalidation?: string | RouteCacheInvalidation): void {
-    const payload = typeof invalidation === "string" ? { reason: invalidation } : invalidation;
-    if (!hasRouteCacheInvalidationScope(payload)) {
-      this.#cache.clear();
-      this.#skips.clear();
-    } else if (payload) {
-      const matches = (_key: string, { pathname, routeId, tags }: HtmlCacheMetadata) =>
-        shouldInvalidateRouteCacheEntry({ pathname, routeId, tags }, payload);
-      this.#cache.invalidate(matches);
-      this.#skips.invalidate(matches);
-    }
+  invalidate(invalidation: string | RouteCacheInvalidation = {}): void {
+    const named = typeof invalidation === "string" ? { reason: invalidation } : invalidation;
+    this.#drops.drop(named, this.#cache, this.#skips);
   }
 
   metrics() {

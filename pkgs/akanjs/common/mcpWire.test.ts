@@ -13,6 +13,7 @@ describe("McpWire", () => {
     expect(
       McpWire.headers({ token: "t", sessionId: "s", extra: { authorization: "Basic x", "x-team": "a" } }),
     ).toMatchObject({ authorization: "Bearer t", "mcp-session-id": "s", "x-team": "a" });
+    expect(McpWire.headers({ version: "2025-11-25" })["mcp-protocol-version"]).toBe("2025-11-25");
     expect(McpWire.headers({ token: null, extra: { authorization: "Basic x" } }).authorization).toBe("Basic x");
   });
 
@@ -29,7 +30,7 @@ describe("McpWire", () => {
     });
   });
 
-  test("takes a JSON answer only under its request's id, or an error under id null", () => {
+  test("takes a JSON answer only under its request's id, or an error under id null or none", () => {
     expect(McpWire.answerOf('{"jsonrpc":"2.0","id":2,"result":{"ok":true}}', "application/json", 2)).toMatchObject({
       result: { ok: true },
     });
@@ -38,6 +39,10 @@ describe("McpWire", () => {
     expect(McpWire.answerOf('{"jsonrpc":"2.0","id":null,"error":{"message":"bad"}}', null, 2)).toMatchObject({
       error: { message: "bad" },
     });
+    expect(McpWire.answerOf('{"jsonrpc":"2.0","error":{"message":"bad"}}', null, 2)).toMatchObject({
+      error: { message: "bad" },
+    });
+    expect(McpWire.answerOf('{"jsonrpc":"2.0","result":{}}', null, 2)).toBeUndefined();
     expect(McpWire.answerOf("<html>502</html>", "text/html", 2)).toBeUndefined();
   });
 

@@ -29,6 +29,7 @@ describe("RegistryMetadataFingerprint", () => {
       "lib/user/user.dictionary.ts",
       "lib/user/User.Zone.tsx",
       "lib/user/user.signal.test.ts",
+      "lib/__locale/ja.json",
     ])
       await Bun.write(file(relative), "export {};\n");
   });
@@ -52,7 +53,10 @@ describe("RegistryMetadataFingerprint", () => {
     touch("lib/user/user.dictionary.ts");
     touch("lib/dict.ts");
     expect(await stamp(ssrMetadata)).toBe(ssrBefore);
-    expect(await stamp()).not.toBe(csrBefore);
+    const csrAfter = await stamp();
+    expect(csrAfter).not.toBe(csrBefore);
+    touch("lib/__locale/ja.json");
+    expect(await stamp()).not.toBe(csrAfter);
   });
 
   test("a root without a lib folder counts for nothing", async () => {
