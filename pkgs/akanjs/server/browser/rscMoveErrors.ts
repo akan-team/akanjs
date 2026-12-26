@@ -1,5 +1,6 @@
 import { AkanError } from "../../base/akanError";
 import { RedirectCircle } from "../../client/redirectCircle";
+import { isUnansweredStatus } from "../../client/unansweredStatus";
 
 export class RscRedirectNavigationStarted extends AkanError<"rscRedirectStarted"> {
   constructor(readonly location: string) {
@@ -13,7 +14,6 @@ export class RscRedirectNavigationStarted extends AkanError<"rscRedirectStarted"
  * status, or what the app itself refused with.
  */
 export class RscFetchFailed extends AkanError<"rscFetchFailed"> {
-  static readonly #proxyStatuses = new Set([408, 425, 429, 502, 503, 504]);
   //? A string digest, so an answer that breaks off under a page ends in the level's own notice, not in a blank document.
   readonly digest = "AKAN_LINE_LOST";
 
@@ -21,7 +21,7 @@ export class RscFetchFailed extends AkanError<"rscFetchFailed"> {
     readonly status: number | null,
     { cause, isForeign = false }: { cause?: unknown; isForeign?: boolean } = {},
   ) {
-    const isUnanswered = status === null || RscFetchFailed.isUnansweredStatus(status);
+    const isUnanswered = status === null || isUnansweredStatus(status);
     const message = isUnanswered ? "base.error.serverUnreachable" : `[rscClient] RSC fetch failed ${status}`;
     super("rscFetchFailed", message, { statusCode: 502, cause });
     this.name = "RscFetchFailed";
@@ -30,15 +30,9 @@ export class RscFetchFailed extends AkanError<"rscFetchFailed"> {
 
   readonly #isForeign: boolean;
 
-  static isUnansweredStatus(status: number): boolean {
-    return RscFetchFailed.#proxyStatuses.has(status) || (status >= 520 && status <= 530);
-  }
-
   /** A later try may answer, and a document load now would only trade the page on screen for an error page. */
   static isUnanswered(error: unknown): boolean {
-    return (
-      error instanceof RscFetchFailed && (error.status === null || RscFetchFailed.isUnansweredStatus(error.status))
-    );
+    return error instanceof RscFetchFailed && (error.status === null || isUnansweredStatus(error.status));
   }
 
   /**

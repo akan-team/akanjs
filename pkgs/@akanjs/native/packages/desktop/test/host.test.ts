@@ -6,6 +6,7 @@ import { afterAll, describe, expect, jest, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createDesktopShortcuts } from "../../../plugins/shortcuts/src/desktop.ts";
 import * as paths from "../src/paths.ts";
 import type { DesktopPlugin, DesktopServerStatus } from "../src/plugin.ts";
 
@@ -16,7 +17,11 @@ writeFileSync(
   join(resources, "boot.json"),
   JSON.stringify({ app: { id: "dev.test.host", name: "Host Test", version: "1.0.0" } }),
 );
-writeFileSync(join(resources, "shell.json"), JSON.stringify({ deepLinks: ["akantest"] }));
+const inbox = { id: "inbox", title: "Inbox", url: "/inbox" };
+writeFileSync(
+  join(resources, "shell.json"),
+  JSON.stringify({ deepLinks: ["akantest"], shortcuts: [inbox], serverOrigins: ["https://acme.test"] }),
+);
 writeFileSync(join(resources, "server.json"), JSON.stringify({ env: {} }));
 
 const encoder = new TextEncoder();
@@ -110,6 +115,19 @@ describe("a link or a file the app is opened with", () => {
     const front = ["window.show", "window.unminimize", "window.focus"];
     expect(ops).toEqual(["the first page", ...front, ...front]);
   });
+
+  test("a clicked notification brings it forward on Windows, where the system does not", async () => {
+    const { forwardWhenOpened } = await import("../src/host.ts");
+    const fronts: string[] = [];
+    for (const platform of ["win32", "darwin", "linux"] as const) {
+      const tell = forwardWhenOpened(async () => void fronts.push(platform), platform);
+      tell({ type: "pageLoad", event: "finished" });
+      tell({ type: "notification", event: "received" });
+      tell({ type: "notification", event: "action" });
+      await Bun.sleep(1);
+    }
+    expect(fronts).toEqual(["win32"]);
+  });
 });
 
 describe("shell calls", () => {
@@ -194,6 +212,46 @@ describe.skipIf(process.platform === "win32")("the plugin host", () => {
     expect(shellOps[0]).toMatchObject({ op: "alert.show", tag: "akan-server", title: "Host Test" });
   });
 
+  test("a start by a shortcut opens its page once, as a link would, and an unlisted one opens none", async () => {
+    process.env.HOME = root;
+    process.env.XDG_DATA_HOME = join(root, "share");
+    const { startHost } = await import("../src/host.ts");
+    const opened: unknown[] = [];
+    const listener: DesktopPlugin = {
+      id: "app",
+      methods: {},
+      setup: (ctx) => void ctx.onNativeEvent("opened", ({ urls }) => opened.push(urls)),
+    };
+    const argv = process.argv;
+    for (const id of ["app:inbox", "app:/admin"]) {
+      posted.length = 0;
+      process.argv = [argv[0] ?? "bun", argv[1] ?? "test", `--akan-shortcut=${id}`];
+      try {
+        startHost([listener, createDesktopShortcuts("linux")]);
+        await until(() => posted.length > 0);
+      } finally {
+        process.argv = argv;
+      }
+    }
+    expect(opened).toEqual([["/inbox"], []]);
+  });
+
+  test("a plugin finds the folder the app shares with its share sheet entry, and none in an app without one", async () => {
+    const { startHost } = await import("../src/host.ts");
+    const shell = join(resources, "shell.json");
+    const plain = readFileSync(shell, "utf8");
+    const found: (string | null)[] = [];
+    const setup: DesktopPlugin["setup"] = (ctx) => void found.push(ctx.appGroupDir);
+    for (const settings of [plain, JSON.stringify({ appGroup: "ABCDE12345.dev.test.host" })]) {
+      writeFileSync(shell, settings);
+      posted.length = 0;
+      startHost([{ id: "incoming", methods: {}, setup }]);
+      await until(() => posted.length > 0);
+    }
+    writeFileSync(shell, plain);
+    expect(found).toEqual([null, paths.appGroupDir("ABCDE12345.dev.test.host")]);
+  });
+
   test("the server migrates under the session a plugin's setup went on with, and a plugin can take that back", async () => {
     const { startHost } = await import("../src/host.ts");
     writeFileSync(
@@ -218,14 +276,18 @@ process.send({ type: "ready" });`,
     );
     posted.length = 0;
     let server: DesktopServerStatus | null = null;
+    let atSetup: unknown;
     const setup: DesktopPlugin["setup"] = (ctx) => {
       server = ctx.server;
+      atSetup = { url: ctx.server?.url, serverOrigins: ctx.serverOrigins };
       ctx.server?.resume("the trial's first start");
     };
     startHost([{ id: "updates", methods: {}, setup }]);
     await until(() => posted.length > 0);
     const status = server as DesktopServerStatus | null;
     expect([await status?.ready, status?.state]).toEqual([true, "up"]);
+    expect(atSetup).toEqual({ url: null, serverOrigins: ["https://acme.test"] });
+    expect(posted[0]).toMatchObject({ env: { PUBLIC_AKAN_SERVER_URL: status?.url } });
     const database = join(dataDir, "app.db");
     expect(readFileSync(database, "utf8")).toBe("newer all");
     expect(await status?.takeBack("the trial's first start")).toBe(true);

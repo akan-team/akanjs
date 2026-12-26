@@ -54,6 +54,8 @@ pub enum Source {
   Context(u32),
   /// The menu of this tray.
   Tray(String),
+  /// The menu of the Dock icon (shortcuts.rs).
+  Dock,
 }
 
 impl Source {
@@ -64,6 +66,7 @@ impl Source {
       Source::App => format!(r#"{{"type":"menu","source":"app","id":{id}"#),
       Source::Context(window) => format!(r#"{{"type":"menu","source":"context","window":{window},"id":{id}"#),
       Source::Tray(tray) => format!(r#"{{"type":"tray","event":"menuClick","tray":{},"item":{id}"#, crate::json::quote(tray)),
+      Source::Dock => format!(r#"{{"type":"shortcut","shortcut":{id}"#),
     }
   }
 }
@@ -510,6 +513,7 @@ mod tests {
     assert_eq!(finish(Source::App.event_start("save")), r#"{"type":"menu","source":"app","id":"save"}"#);
     assert_eq!(finish(Source::Context(3).event_start("copy \"x\"")), r#"{"type":"menu","source":"context","window":3,"id":"copy \"x\""}"#);
     assert_eq!(finish(Source::Tray("main".into()).event_start("quit")), r#"{"type":"tray","event":"menuClick","tray":"main","item":"quit"}"#);
+    assert_eq!(finish(Source::Dock.event_start("page:chat%2042")), r#"{"type":"shortcut","shortcut":"page:chat%2042"}"#);
     for s in [Source::App.event_start("a"), Source::Context(1).event_start("b"), Source::Tray("t".into()).event_start("c")] {
       assert!(crate::json::parse(&finish(s)).is_ok());
     }

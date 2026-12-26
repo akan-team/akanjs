@@ -82,7 +82,7 @@ export interface HttpResponse<T = string> extends Omit<NativeResponse, "data"> {
  * - The app's capabilities (PL-11) limit URLs with scopes { url }: URL patterns whose scheme,
  *   host, port and path are compared separately (urlMatch in @akanjs/native/core; no port = the default port
  *   in allow, any port in deny), e.g. { identifier: "http:default", allow: [{ url: "https://api.example.com/*" }] }.
- *   http:default allows no URL until the app lists them.
+ *   http:default allows no URL until the app lists them. akanjs lists the servers of the app's connect-src (native.csp).
  * - Bodies travel over the bridge as text or base64: fine for API calls, not for large downloads. On Android an
  *   answer that does not fit in the app's memory rejects INTERNAL.
  */

@@ -12,6 +12,7 @@ final class ServiceDiscovery {
     private var browser: NWBrowser?
     private var lookups: [String: ServiceLookup] = [:]
     private var telling: DispatchWorkItem?
+    private var told: [LocalNetworkLocalService] = []
 
     init(type: String, onServices: @escaping ([LocalNetworkLocalService]) -> Void,
          onError: @escaping (LocalNetworkErrorCode, String) -> Void)
@@ -26,6 +27,11 @@ final class ServiceDiscovery {
         browser.browseResultsChangedHandler = { [weak self] results, _ in MainActor.assumeIsolated { self?.found(results) } }
         self.browser = browser
         browser.start(queue: .main)
+        // The system tells what is there now, and not what left while the app was in the background.
+        guard !told.isEmpty else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self, weak browser] in
+            MainActor.assumeIsolated { if let self, let browser, self.browser === browser { self.tell() } }
+        }
     }
 
     func stop() {
@@ -74,7 +80,8 @@ final class ServiceDiscovery {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.telling = nil
-                self.onServices(self.lookups.values.compactMap(\.service).sorted { $0.name < $1.name })
+                self.told = self.lookups.values.compactMap(\.service).sorted { $0.name < $1.name }
+                self.onServices(self.told)
             }
         }
         telling = work

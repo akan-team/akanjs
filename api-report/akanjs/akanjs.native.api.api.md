@@ -149,7 +149,9 @@ export interface AkanNativeConfig {
                 failures: number;
             };
         };
+        serverOrigins?: string[];
         bin?: string;
+        provisioningProfile?: string;
         dmg?: DmgConfig;
     };
     icon?: string | {
@@ -158,7 +160,9 @@ export interface AkanNativeConfig {
     };
     widgets?: WidgetsConfig;
     localNetwork?: LocalNetworkConfig;
+    health?: HealthConfig;
     incoming?: IncomingConfig;
+    shortcuts?: ShortcutConfig[];
     appGroup?: string;
     splash?: {
         backgroundColor?: string | {
@@ -350,6 +354,11 @@ export interface IosBuild {
         udid: string;
         name?: string;
     };
+}
+
+/** @internal */
+export interface IosNeeds extends SwiftNeeds {
+    extensions?: ExtensionNeed[];
 }
 
 export interface IosSigning {
@@ -936,6 +945,20 @@ interface DistributionRequest {
     pkg?: boolean;
 }
 
+interface ExtensionNeed {
+    name: string;
+    suffix: string;
+    point: string;
+    principalClass: string;
+    sources: string[];
+    frameworks?: string[];
+    appGroup?: boolean;
+    infoPlist?: Record<string, PlistValue>;
+    entitlements?: Record<string, PlistValue>;
+    privacyApis?: Record<string, string[]>;
+    resources?: Record<string, string>;
+}
+
 interface IosLockReport {
     packages: {
         url: string;
@@ -1002,6 +1025,10 @@ declare const PLATFORMS: readonly [
 ];
 
 type Platform = (typeof PLATFORMS)[number];
+
+type PlistValue = Date | PlistValue[] | boolean | number | string | {
+    [key: string]: PlistValue | undefined;
+};
 
 type PluginDecl = "web" | {
     methods: string[];

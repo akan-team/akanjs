@@ -18,6 +18,7 @@ import { authSession } from "@akanjs/native/plugins/auth-session";
 import { autostart } from "@akanjs/native/plugins/autostart";
 import { badge } from "@akanjs/native/plugins/badge";
 import { biometric } from "@akanjs/native/plugins/biometric";
+import { bluetooth, connectDevice, pickDevice } from "@akanjs/native/plugins/bluetooth";
 import { browser } from "@akanjs/native/plugins/browser";
 import { calendar } from "@akanjs/native/plugins/calendar";
 import { camera } from "@akanjs/native/plugins/camera";
@@ -36,7 +37,7 @@ import { http } from "@akanjs/native/plugins/http";
 import { keepAwake } from "@akanjs/native/plugins/keep-awake";
 import { keyboard } from "@akanjs/native/plugins/keyboard";
 import { discoverServices, localNetwork } from "@akanjs/native/plugins/local-network";
-import { localNotifications as ln } from "@akanjs/native/plugins/local-notifications";
+import { localNotifications as ln, type NotificationButtons } from "@akanjs/native/plugins/local-notifications";
 import { menu, type MenuClick, type MenuItem } from "@akanjs/native/plugins/menu";
 import { network } from "@akanjs/native/plugins/network";
 import { opener } from "@akanjs/native/plugins/opener";
@@ -1187,6 +1188,27 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(isAkanNativeError(await rejects(secureStorage.set({ key: "", value: "x" })), "INVALID_ARGS"), "bad args");
     return secureStorage.implementation("get");
   });
+  await check("guarded secrets", async () => {
+    const key = "selftest.guarded";
+    const read = () => secureStorage.getLocked({ key, reason: "run the self-test" });
+    if (!secureStorage.isSupported("setLocked")) {
+      assert(isAkanNativeError(await rejects(read()), "UNSUPPORTED"), "expected UNSUPPORTED");
+      return "UNSUPPORTED";
+    }
+    if (!(await biometric.isAvailable()).deviceCredential) {
+      const refused = await rejects(secureStorage.setLocked({ key, value: "one" }));
+      assert(isAkanNativeError(refused, "PERMISSION_DENIED"), `kept without a screen lock: ${refused}`);
+      assert((await read()).value === null, "read what was refused");
+      return "PERMISSION_DENIED without a screen lock";
+    }
+    //? Only what asks nobody: reading a kept one shows the system's prompt.
+    await secureStorage.setLocked({ key, value: "one" });
+    await secureStorage.setLocked({ key, value: "two" });
+    assert(!(await secureStorage.keys()).keys.includes(key), "keys lists a guarded secret");
+    await secureStorage.remove({ key });
+    assert((await read()).value === null, "read after remove");
+    return "kept, replaced and removed";
+  });
   await check("biometric status", async () => {
     if (!biometric.isSupported("isAvailable")) {
       assert(isAkanNativeError(await rejects(biometric.isAvailable()), "UNSUPPORTED"), "expected UNSUPPORTED");
@@ -1243,6 +1265,21 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     const looks = ["android", "ios", "macos"].includes(platform);
     assert(code === (looks ? "NOT_ALLOWED" : "UNSUPPORTED"), code);
     return code;
+  });
+
+  //? A scan would ask the person, and nobody answers here.
+  await check("bluetooth without asking", async () => {
+    if (platform === "web") {
+      assert(!bluetooth.isSupported("startScan"), "no browser scans");
+      return `pickDevice ${bluetooth.isSupported("pickDevice")}`;
+    }
+    assert(isAkanNativeError(await rejects(pickDevice()), "UNSUPPORTED"), "only a browser has a list of its own");
+    const { state } = await bluetooth.getState();
+    assert(["on", "off", "prompt", "denied", "unsupported"].includes(state), state);
+    //? Windows and Linux ask nobody, so a computer without a radio answers a connection too.
+    if (state === "unsupported" && (platform === "windows" || platform === "linux"))
+      assert(isAkanNativeError(await rejects(connectDevice("any")), "UNSUPPORTED"), "expected UNSUPPORTED");
+    return state;
   });
 
   await check("contacts", async () => {
@@ -1317,10 +1354,14 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(["granted", "denied", "prompt", "prompt-with-rationale"].includes(display), `display ${display}`);
     const id = 990001;
     const at = Date.now() + 30 * 86_400_000; // far away and cancelled at once: nothing is shown
+    const buttons: NotificationButtons = [
+      { id: "reply", title: { en: "Reply", ko: "답장" }, input: true },
+      { id: "mute", title: "Mute" },
+    ];
     const request = {
       notifications: [
-        { id, title: "akan-native selftest", at, data: { selftest: [1, null] } },
-        { id: id + 1, title: "akan-native selftest repeat", every: "week" as const },
+        { id, title: "akan-native selftest", at, data: { selftest: [1, null] }, buttons, group: "selftest" },
+        { id: id + 1, title: "akan-native selftest repeat", every: "week" as const, buttons },
       ],
     };
     if (display !== "granted") {
@@ -1360,7 +1401,7 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
       };
       await ln.schedule({
         notifications: [
-          { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 } },
+          { id: id + 2, title: "akan-native selftest", body: "shown now", data: { n: 2 }, buttons, group: "selftest" },
           { id: id + 3, title: "akan-native selftest", body: "shown after 1.5 s", at: Date.now() + 1500 },
         ],
       });

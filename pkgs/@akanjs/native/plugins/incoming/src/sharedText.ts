@@ -27,6 +27,27 @@ export const splitSharedText = (shared: string): SharedText => {
   return before ? { text: before, url: last } : { url: last };
 };
 
+const trimmed = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+
+/**
+ * What a browser's share says in words.
+ *
+ * @internal
+ */
+export const sharedWords = (shared: { title?: unknown; text?: unknown; url?: unknown }) => {
+  const [title, text, address] = [trimmed(shared.title), trimmed(shared.text), trimmed(shared.url)];
+  //? Chrome on Android hands a shared address over as `text`, and leaves `url` empty.
+  const words =
+    address && isWebAddress(address)
+      ? { text, url: address }
+      : splitSharedText([text, address].filter((part) => part !== undefined).join("\n"));
+  return {
+    ...(title ? { title } : {}),
+    ...(words.text ? { text: words.text } : {}),
+    ...(words.url ? { url: words.url } : {}),
+  };
+};
+
 export const takesType = (accepts: readonly string[], mime: string): boolean => {
   const type = (mime.split(";")[0] ?? "").trim().toLowerCase();
   return accepts.some((accept) => {

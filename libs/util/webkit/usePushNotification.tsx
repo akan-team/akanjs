@@ -3,12 +3,15 @@
 import type { Messaging } from "@firebase/messaging";
 import { desktopPlatform, isNativeApp, isNativeShell, router } from "akanjs/client";
 import type { NativePushToken } from "akanjs/client/native";
+import type { PushRegisterOptions } from "akanjs/client/native/push";
 import { Logger } from "akanjs/common";
 import { useEffect } from "react";
 import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import { type PushEnvironment, type PushFailure, PushSupport } from "../common/pushSupport";
 import { getPushDeviceId } from "./pushDeviceId";
+import { untilWorkerStarts } from "./untilWorkerStarts";
+import { WebPushButtons } from "./webPushButtons";
 
 export type PushNotificationPlatform = "web" | "ios" | "android" | "macos" | "windows" | "linux";
 export type PushNotificationProvider = "apns" | "fcm" | "akan";
@@ -31,6 +34,8 @@ export interface PushToken {
   provider: PushNotificationProvider;
   // This installation, so the server replaces the token a device had instead of keeping both.
   deviceId: string;
+  // What this device draws in a push; the server keeps it with the token.
+  draws?: string[];
 }
 
 export type { PushFailure };
@@ -123,12 +128,16 @@ export const applyPushBadge = (count: string | number | undefined) => {
   void navigator.setAppBadge(parsed);
 };
 
-const withDeviceId = async ({ token, provider, platform }: NativePushToken): Promise<PushToken> => ({
+const withDeviceId = async ({ token, provider, platform, draws }: NativePushToken): Promise<PushToken> => ({
   token,
   provider,
   platform,
+  draws,
   deviceId: await getPushDeviceId(),
 });
+
+//? Kept for the page: a switch that registers the device knows nothing of the buttons its layout named.
+let pageOptions: PushRegisterOptions = {};
 
 type TokenListener = (pushToken: PushToken) => void;
 
@@ -181,13 +190,21 @@ const initForegroundDisplay = async (messaging: Messaging, registration: Service
     if (!title && !body) return;
     // Drawing through the worker's own registration keeps the click on `notificationclick`, so a foreground
     // and a background notification take the one deep-link path instead of two that can drift apart.
-    void registration.showNotification(title ?? "", {
+    const options = {
       body,
       icon: payload.notification?.icon ?? data.senderAvatarUrl ?? data.icon,
       //? The worker hands one push to every open tab, and each of them draws it: only a tag of the push's own keeps it to one.
       tag: data.tag ?? payload.messageId,
       data: { url: data.url ?? payload.fcmOptions?.link, FCM_MSG: payload },
-    });
+    };
+    const show = async (buttons: object = {}) =>
+      await registration.showNotification(title ?? "", { ...options, ...buttons });
+    if (payload.notification || !data.buttons) void show();
+    else
+      void WebPushButtons.actionsOf(data.buttons).then(
+        (actions) => show({ actions }),
+        () => show(),
+      );
   });
 };
 
@@ -213,10 +230,12 @@ const getWebToken = async (): Promise<PushToken | undefined> => {
   if (!messaging) return undefined;
   const [, { getToken }] = await loadFirebase();
   const serviceWorkerRegistration = await navigator.serviceWorker.register("/firebase-messaging-sw.js");
+  await untilWorkerStarts(serviceWorkerRegistration);
   const token = await getToken(messaging, { vapidKey: firebaseConfig.vapidKey, serviceWorkerRegistration });
   await initForegroundDisplay(messaging, serviceWorkerRegistration);
   if (!token) return undefined;
-  return { token, platform: "web", provider: "fcm", deviceId: await getPushDeviceId() };
+  const draws = await WebPushButtons.hold(serviceWorkerRegistration.active, pageOptions);
+  return { token, platform: "web", provider: "fcm", deviceId: await getPushDeviceId(), draws };
 };
 
 //* 워커가 이미 열린 탭을 찾아 넘긴 알림 클릭을 받아 클라이언트 라우팅으로 잇는다(풀 리로드 방지).
@@ -279,10 +298,14 @@ export const initPushNotificationClickBridge = async () => {
   }
 };
 
-export const usePushNotification = () => {
+/** `buttons`: what a push may name, for every registration of this page from here on, and `answers` where to tell them. */
+export const usePushNotification = ({ buttons, answers }: PushRegisterOptions = {}) => {
   useEffect(() => {
     void initPushNotificationClickBridge();
   }, []);
+  useEffect(() => {
+    if (buttons) pageOptions = { buttons, answers };
+  }, [buttons, answers?.url, answers?.notSent]);
 
   const getWebBlock = () => (isWebPush() ? PushSupport.blockOf(pushEnvironment()) : "unsupported");
 
@@ -322,7 +345,7 @@ export const usePushNotification = () => {
     try {
       if (isNativeShell()) {
         const push = await loadPush();
-        return push ? await withDeviceId(await push.register()) : undefined;
+        return push ? await withDeviceId(await push.register(pageOptions)) : undefined;
       }
       return await getWebToken();
     } catch (error) {

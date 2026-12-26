@@ -109,7 +109,7 @@ export interface IosNameInput {
   /** The app's Swift module name. */
   module: string;
   shellSources: string[];
-  plugins: { id: string; className: string; sources: string[]; frameworks: string[] }[];
+  plugins: { id: string; sources: string[]; frameworks: string[] }[];
   /** Generated Swift files (bindings, registry). */
   generated: string[];
 }

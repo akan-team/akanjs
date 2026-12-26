@@ -83,6 +83,24 @@ export function loadAcl(boot: { acl?: unknown }): { acl: ResolvedAcl | null; pro
   return problem ? { acl: DENY_ALL, problem } : { acl: boot.acl as ResolvedAcl, problem: null };
 }
 
+/**
+ * @internal In a URL scope, the server a desktop app carries. Its port is known once it runs; until then this names no
+ * port at all, so it matches nothing.
+ */
+export const CARRIED_SERVER = "http://127.0.0.1:$server";
+
+/** @internal The ACL with the carried server in it, which answers at `url`. */
+export function withCarriedServer(acl: ResolvedAcl, url: string): ResolvedAcl {
+  const known = (entry: ScopeEntry) =>
+    Object.fromEntries(
+      Object.entries(entry).map(([field, pattern]) => [field, pattern === CARRIED_SERVER ? url : pattern]),
+    );
+  return {
+    ...acl,
+    grants: acl.grants.map((grant) => (grant.allow ? { ...grant, allow: grant.allow.map(known) } : grant)),
+  };
+}
+
 /** The ACL item of a `$listen` for `event`. */
 export const listenItem = (event: string) => `listen:${event}`;
 

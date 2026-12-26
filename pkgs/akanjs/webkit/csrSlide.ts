@@ -72,7 +72,7 @@ export class CsrSlide {
     if (kind === "replace" && to.entryId && to.pathRoute.pageState.transition === "none") {
       const route = CsrSlide.#routeOf(from);
       const { transition, responsiveTransition } = CsrSlide.#stateOf(route);
-      const isStillAlways = transition === "none" && !responsiveTransition;
+      const isStillAlways = (transition === "none" && !responsiveTransition) || CsrSlide.#isSeated(from);
       if (isStillAlways || to.pathRoute.pageState.cache) CsrSlide.#routes.delete(to.entryId);
       else CsrSlide.#routes.set(to.entryId, route);
     }

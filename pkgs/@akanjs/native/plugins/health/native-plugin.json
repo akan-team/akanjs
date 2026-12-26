@@ -1,0 +1,20 @@
+{
+  "id": "health",
+  "apiVersion": 1,
+  "methods": ["requestAccess", "readDaily", "readSamples", "writeSamples"],
+  "events": [],
+  "codegen": true,
+  "web": null,
+  "desktop": null,
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "HealthPlugin",
+    "frameworks": ["HealthKit"],
+    "entitlements": { "com.apple.developer.healthkit": true }
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.health.HealthPlugin",
+    "minSdk": 34
+  }
+}

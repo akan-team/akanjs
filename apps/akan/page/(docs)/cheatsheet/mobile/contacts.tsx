@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { Code, Docs, DocsToc, ExternalLink } from "@apps/akan/ui";
+import { Code, Docs, DocsToc, ExternalLink, NativeMore } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 import { Link } from "akanjs/ui";
@@ -246,6 +246,7 @@ export const useContactPicker = () => ({
                 ),
               })}
             </div>
+            <NativeMore to="device#contact-picker" />
           </Docs.Description>
         </Scroll.Slide>
         <Scroll.Slide id="add-an-event" title={l.trans({ en: "Add An Event", ko: "일정 추가" })}>
@@ -353,6 +354,7 @@ export const useCalendar = () => ({
                 })}
               </li>
             </ul>
+            <NativeMore to="device#calendar" />
           </Docs.Description>
         </Scroll.Slide>
         <DocsToc />

@@ -1,13 +1,14 @@
 import type { ReactNode } from "react";
 import { layout, page, rootLayout } from "../../client/route/routeBuilders";
 import { router } from "../../client/router";
+import { shareTarget } from "../../client/shareTarget";
 import type { PagesContext } from "../worker/routeTreeBuilder";
 import { untilSent } from "./ssrSentPart.fixture";
 
 export const pages: PagesContext = {
   "./__root_layout.tsx": async () =>
     rootLayout()
-      .manifest({ name: "Dex" })
+      .manifest({ name: "Dex", shareTarget: shareTarget("/incoming", { files: ["image/*"] }) })
       .head(
         <>
           <title>Dex</title>

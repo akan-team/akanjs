@@ -137,6 +137,16 @@ const describeDriver = (kind: SqlDriverKind) => {
       expect(await storedOf(id)).toMatchObject({ stat: null, counts: null, meta: null });
     });
 
+    test("what takes something away makes no object where there is none", async () => {
+      const id = await absent();
+      await store.updateManyByQuery({ id }, { "stat.tags": u.pull("a"), "stat.place": u.unset(), title: "kept" });
+      expect(await storedOf(id)).toEqual({ title: "kept", tags: [] });
+
+      const { id: other } = await store.create({ title: "other", stat: { tags: ["a", "b"] } });
+      await store.updateManyByQuery({ id: other as string }, { "stat.tags": u.pull("a") });
+      expect(await storedOf(other as string)).toMatchObject({ stat: { tags: ["b"] } });
+    });
+
     test("a path through a field that holds no object is refused, not lost", async () => {
       const id = await absent();
       for (const update of [{ "title.x": 1 }, { "tags.0": "a" }, { "stat.views.x": u.inc(1) }, { "stat.tags.0": "a" }])

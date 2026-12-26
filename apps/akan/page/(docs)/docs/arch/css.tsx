@@ -203,6 +203,22 @@ export default page()
                 ko: "토큰은 page/styles.css에 선언하고, 이 파일이 Tailwind와 Akan UI 스타일도 함께 import합니다. 그 파일은 아래 '테마 시스템 선언 방식'에서, recipe 계층은 UI 레시피 문서에서 다룹니다.",
               })}
             </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The Akan UI styles hide scrollbars in every browser. Put <code>scrollbar-thin</code> on an element
+                    that should show one.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    Akan UI 스타일은 모든 브라우저에서 스크롤바를 숨깁니다. 스크롤바를 보여 줄 요소에는{" "}
+                    <code>scrollbar-thin</code>을 붙이세요.
+                  </span>
+                ),
+              })}
+            </div>
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

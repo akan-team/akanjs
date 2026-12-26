@@ -33,6 +33,7 @@ export class NetworkWaits {
   ]);
   readonly #classes: SavingClasses;
   readonly #waiting = new Map<Method, boolean>();
+  readonly #targets = new Map<Method, (MethodSite | "network")[]>();
 
   constructor(classes: SavingClasses) {
     this.#classes = classes;
@@ -69,16 +70,22 @@ export class NetworkWaits {
     return null;
   }
 
-  #leaves(at: CallSite["at"], call: ts.CallExpression, path: Method[] = []): boolean {
+  #leaves(at: CallSite["at"], call: ts.CallExpression): boolean {
+    const target = this.#targetOf(at, call);
+    return target === "network" || (!!target && this.#waits(target));
+  }
+
+  /** Whether a call leaves the server, or else the method of a service or a model it runs. */
+  #targetOf(at: CallSite["at"], call: ts.CallExpression): MethodSite | "network" | null {
     const callee = call.expression;
-    if (ts.isIdentifier(callee)) return callee.text === "fetch" || NetworkWaits.#sleeps.has(callee.text);
-    if (!LoadedDocuments.isPropertyCall(call)) return false;
-    if (NetworkWaits.#sleeps.has(callee.getText())) return true;
+    if (ts.isIdentifier(callee))
+      return callee.text === "fetch" || NetworkWaits.#sleeps.has(callee.text) ? "network" : null;
+    if (!LoadedDocuments.isPropertyCall(call)) return null;
+    if (NetworkWaits.#sleeps.has(callee.getText())) return "network";
     const field = NetworkWaits.#fieldOf(call);
     const adaptor = field && this.#classes.injectedInto(at, field);
-    if (adaptor) return !NetworkWaits.#near.test(adaptor);
-    const called = this.#classes.calledBy(at, call);
-    return !!called && !path.includes(called.method) && this.#waits(called, path);
+    if (adaptor) return NetworkWaits.#near.test(adaptor) ? null : "network";
+    return this.#classes.calledBy(at, call);
   }
 
   #isPromise(at: CallSite["at"], call: ts.CallExpression) {
@@ -94,20 +101,38 @@ export class NetworkWaits {
     return ts.isPropertyAccessExpression(node) ? node.name.text : null;
   }
 
-  //? What a called method waits for on one branch alone is left out: most calls of it may never get there.
-  #waits({ at, method }: MethodSite, path: Method[]): boolean {
-    const known = this.#waiting.get(method);
+  #waits(site: MethodSite): boolean {
+    const known = this.#waiting.get(site.method);
     if (known !== undefined) return known;
+    const reached = new Map([[site.method, site]]);
     let isWaiting = false;
+    //? A loop over a Map still comes to what is added during it, so each method is read once, whatever leads to it.
+    for (const one of reached.values()) {
+      const targets = this.#waitedIn(one);
+      isWaiting = targets.includes("network");
+      if (isWaiting) break;
+      for (const target of targets) if (target !== "network") reached.set(target.method, target);
+    }
+    this.#waiting.set(site.method, isWaiting);
+    return isWaiting;
+  }
+
+  //? What a called method waits for on one branch alone is left out: most calls of it may never get there.
+  #waitedIn({ at, method }: MethodSite) {
+    const known = this.#targets.get(method);
+    if (known) return known;
+    const targets: (MethodSite | "network")[] = [];
     const visit = (node: ts.Node) => {
-      if (isWaiting || NetworkWaits.#isOnOneBranch(node)) return;
-      if (ts.isCallExpression(node) && this.#leaves(at, node, [...path, method]))
-        isWaiting = NetworkWaits.#waitedAt(node, method, this.#isPromise(at, node)).length > 0;
+      if (NetworkWaits.#isOnOneBranch(node)) return;
+      if (ts.isCallExpression(node)) {
+        const target = this.#targetOf(at, node);
+        if (target && NetworkWaits.#waitedAt(node, method, this.#isPromise(at, node)).length) targets.push(target);
+      }
       forEachChild(node, visit);
     };
     visit(method);
-    if (isWaiting || !path.length) this.#waiting.set(method, isWaiting);
-    return isWaiting;
+    this.#targets.set(method, targets);
+    return targets;
   }
 
   static #isOnOneBranch(node: ts.Node) {

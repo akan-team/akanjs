@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Translator } from "akanjs/client";
+import { ClientRuntimeError } from "../client/clientRuntimeError";
 import { DictionaryAsset } from "../client/dictionaryAsset";
 import { DictionaryGroups } from "../client/dictionaryGroups";
 import { restoreRemoteError } from "../fetch/client/remoteError";
@@ -63,5 +64,24 @@ describe("showActionErrorMessage", () => {
     expect(shownOf({ error: "Bad Gateway", statusCode: 502 })).toEqual(["Try again"]);
     expect(shownOf({ error: "Access denied by guard: Admin", statusCode: 403 })).toEqual(["Not allowed"]);
     expect(shownOf({ error: "Ask the owner first", statusCode: 403 })).toEqual(["Ask the owner first"]);
+  });
+
+  test("words a script that did not load, and leaves the text of any other error as it is", async () => {
+    const table = path.join(root, "zd-groups.js");
+    const base = writePart("zd", table, "base", { t: "Base", loadFailed: { t: "Not loaded" } });
+    fs.writeFileSync(table, `export const files = ${JSON.stringify([base])}; export default { base: 0 };`);
+    await DictionaryAsset.load(base);
+    Translator.setActiveLocale("zd");
+    const shownOf = (error: unknown) => {
+      const shown: string[] = [];
+      showActionErrorMessage(error, (content) => shown.push(content));
+      return shown;
+    };
+    const lost = "Failed to fetch dynamically imported module: http://localhost/_akan/client/chunks/say.js";
+
+    expect(shownOf(new TypeError(lost))).toEqual(["Not loaded"]);
+    expect(shownOf(new ClientRuntimeError("scriptNotLoaded", lost))).toEqual(["Not loaded"]);
+    expect(shownOf(new TypeError("Importing a module script failed."))).toEqual(["Not loaded"]);
+    expect(shownOf(new TypeError("rows is undefined"))).toEqual(["rows is undefined"]);
   });
 });

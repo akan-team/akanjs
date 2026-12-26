@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { appBadgeCache } from "../common/appBadgeCache";
+import { pushButtonsPlace } from "../common/pushButtonsPlace";
 import { pushColdOpenParam } from "../common/pushColdOpenParam";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import {
@@ -13,8 +14,15 @@ interface PushEvent {
   waitUntil: (promise: Promise<unknown>) => void;
 }
 
+interface MessageEvent {
+  data: unknown;
+  ports: { postMessage: (answer: unknown) => void }[];
+  waitUntil: (promise: Promise<unknown>) => void;
+}
+
 interface ClickEvent {
-  notification: { data: unknown; close: () => void };
+  action: string;
+  notification: { data: unknown; close: () => void; title?: string; actions?: unknown };
   stopImmediatePropagation: () => void;
   waitUntil: (promise: Promise<unknown>) => void;
 }
@@ -24,10 +32,18 @@ interface ClickEvent {
 const runWorker = (
   body: string,
   openUrls: string[] = [],
-  { visible = false, badgeState = null }: { visible?: boolean; badgeState?: unknown } = {},
+  {
+    visible = false,
+    badgeState = null,
+    maxActions = 2,
+    serverSays = [200],
+  }: { visible?: boolean; badgeState?: unknown; maxActions?: number; serverSays?: number[] } = {},
 ) => {
   const clickListeners: ((event: ClickEvent) => void)[] = [];
   const pushListeners: ((event: PushEvent) => void)[] = [];
+  const messageListeners: ((event: MessageEvent) => void)[] = [];
+  let drawInBackground: (payload: unknown) => Promise<void> = async () => undefined;
+  const shown: [string, unknown][] = [];
   const badges: number[] = [];
   const stored = new Map<string, string>(badgeState ? [[appBadgeCache.path, JSON.stringify(badgeState)]] : []);
   const opened: string[] = [];
@@ -42,7 +58,9 @@ const runWorker = (
   }));
   const self = {
     location: { origin: "https://app.example" },
-    addEventListener: (type: string, listener: (event: ClickEvent & PushEvent) => void) => {
+    Notification: maxActions ? { maxActions } : {},
+    addEventListener: (type: string, listener: (event: ClickEvent & PushEvent & MessageEvent) => void) => {
+      if (type === "message") messageListeners.push(listener as (event: MessageEvent) => void);
       if (type === "notificationclick") clickListeners.push(listener as (event: ClickEvent) => void);
       if (type === "push") pushListeners.push(listener as (event: PushEvent) => void);
     },
@@ -53,7 +71,11 @@ const runWorker = (
       },
       claim: async () => undefined,
     },
-    registration: { showNotification: async () => undefined },
+    registration: {
+      showNotification: async (title: string, options: unknown) => {
+        shown.push([title, options]);
+      },
+    },
     skipWaiting: () => undefined,
   };
   const firebase = {
@@ -64,7 +86,11 @@ const runWorker = (
         event.stopImmediatePropagation();
         event.notification.close();
       });
-      return { onBackgroundMessage: () => undefined };
+      return {
+        onBackgroundMessage: (listener: typeof drawInBackground) => {
+          drawInBackground = listener;
+        },
+      };
     },
   };
   const navigator = {
@@ -83,12 +109,21 @@ const runWorker = (
       },
     }),
   };
-  new Function("self", "importScripts", "firebase", "navigator", "caches", body)(
+  const told: { url: string; body: unknown; credentials: unknown }[] = [];
+  const fetch = async (url: string, { body, credentials }: { body: string; credentials: unknown }) => {
+    told.push({ url, body: JSON.parse(body), credentials });
+    const status = serverSays[told.length - 1] ?? 0;
+    if (!status) throw new TypeError("Failed to fetch");
+    return new Response(null, { status });
+  };
+  new Function("self", "importScripts", "firebase", "navigator", "caches", "fetch", "setTimeout", body)(
     self,
     () => undefined,
     firebase,
     navigator,
     caches,
+    fetch,
+    (run: () => void) => run(),
   );
   const push = async (payload: unknown) => {
     const pending: Promise<unknown>[] = [];
@@ -96,11 +131,12 @@ const runWorker = (
       listener({ data: { json: () => payload }, waitUntil: (promise) => pending.push(promise) });
     await Promise.all(pending);
   };
-  const click = async (data: unknown) => {
+  const click = async (data: unknown, action = "", { title, actions }: { title?: string; actions?: unknown } = {}) => {
     const pending: Promise<unknown>[] = [];
     let isStopped = false;
     const event: ClickEvent = {
-      notification: { data, close: () => undefined },
+      action,
+      notification: { data, title, actions, close: () => undefined },
       stopImmediatePropagation: () => {
         isStopped = true;
       },
@@ -114,7 +150,20 @@ const runWorker = (
     }
     await Promise.all(pending);
   };
-  return { click, push, opened, posted, badges };
+  const ask = async (data: unknown) => {
+    const pending: Promise<unknown>[] = [];
+    const answers: unknown[] = [];
+    const ports = [{ postMessage: (answer: unknown) => void answers.push(answer) }];
+    for (const listener of messageListeners) listener({ data, ports, waitUntil: (promise) => pending.push(promise) });
+    await Promise.all(pending);
+    return answers;
+  };
+  const draw = async (payload: unknown) => {
+    await drawInBackground(payload);
+    return shown.splice(0);
+  };
+  const drawn = () => shown.splice(0);
+  return { click, push, ask, draw, drawn, opened, posted, badges, told };
 };
 
 const configOf = () =>
@@ -239,6 +288,114 @@ describe("createFirebaseMessagingServiceWorker", () => {
     const worker = runWorker(createFirebaseMessagingServiceWorker(configOf()));
     await worker.click({ FCM_MSG: { notification: { title: "Console message" } } });
     expect(worker.opened).toEqual([]);
+  });
+
+  test("draws the buttons the page left, and tells the page which", async () => {
+    const worker = runWorker(createFirebaseMessagingServiceWorker(configOf()));
+    const buttons = [
+      { id: "reply", title: "답장", input: true },
+      { id: "mute", title: "알림 끄기" },
+    ];
+    const payload = { data: { title: "Mina", body: "Look", url: "/chat/1", buttons: "chat" } };
+    expect(await worker.draw(payload)).toEqual([["Mina", expect.objectContaining({ body: "Look", actions: [] })]]);
+
+    const sets = [{ name: "chat", buttons }];
+    expect(await worker.ask({ type: pushButtonsPlace.message, sets })).toEqual([["buttons:chat"]]);
+    const actions = [
+      { action: "reply", title: "답장" },
+      { action: "mute", title: "알림 끄기" },
+    ];
+    expect(await worker.draw(payload)).toEqual([["Mina", expect.objectContaining({ body: "Look", actions })]]);
+    const plain = { data: { title: "Mina", body: "Look" } };
+    expect((await worker.draw(plain))[0]?.[1]).not.toHaveProperty("actions");
+  });
+
+  describe("a button of a push that brought a ticket", () => {
+    const buttons = [
+      { id: "mute", title: "알림 끄기" },
+      { id: "reply", title: "답장", input: true },
+      { id: "see", title: "보기", opens: true },
+    ];
+    const answers = { url: "https://app.example/api/notification/answerPush", notSent: "보내지 못함" };
+    const data = (more = {}) => {
+      const pushed = { title: "Mina", url: "/chat/1", buttons: "chat", "akan.ticket": "signed", ...more };
+      return { url: "/chat/1", FCM_MSG: { data: pushed } };
+    };
+    const look = { title: "Mina", actions: [{ action: "mute", title: "알림 끄기" }] };
+    const answering = async (serverSays: number[], held: { answers?: typeof answers } = { answers }) => {
+      const worker = runWorker(createFirebaseMessagingServiceWorker(configOf()), [], { serverSays });
+      const drawn = await worker.ask({
+        type: pushButtonsPlace.message,
+        sets: [{ name: "chat", buttons }],
+        ...held,
+      });
+      return { ...worker, drawn: worker.drawn, says: drawn };
+    };
+    const opened = [`https://app.example/chat/1?${pushColdOpenParam}=1`];
+    const post = {
+      url: answers.url,
+      body: { ticket: "signed", button: "mute" },
+      credentials: "omit",
+    };
+
+    test("is told to the server without a window, and the page hears that this browser does so", async () => {
+      const worker = await answering([200]);
+      expect(worker.says).toEqual([["answers", "buttons:chat"]]);
+      await worker.click(data(), "mute", look);
+      expect({ told: worker.told, opened: worker.opened, drawn: worker.drawn() }).toEqual({
+        told: [post],
+        opened: [],
+        drawn: [],
+      });
+    });
+
+    test("is tried again while the server may still take it", async () => {
+      const worker = await answering([0, 425, 200]);
+      await worker.click(data(), "mute", look);
+      expect(worker.told).toEqual([post, post, post]);
+      expect(worker.drawn()).toEqual([]);
+    });
+
+    test("comes back to the tray when the server refuses it or is never reached", async () => {
+      for (const [serverSays, tries] of [
+        [[403], 1],
+        [[409], 1],
+        [[], 3],
+        [[503, 503, 503], 3],
+      ] as const) {
+        const worker = await answering([...serverSays]);
+        await worker.click(data(), "mute", look);
+        expect(worker.told).toHaveLength(tries);
+        expect(worker.opened).toEqual([]);
+        const back = { body: "보내지 못함: 알림 끄기", data: data(), actions: look.actions, icon: undefined };
+        expect(worker.drawn()).toEqual([["Mina", back]]);
+      }
+    });
+
+    test("opens the app when it says so, asks for a text, is not known, or brought no ticket", async () => {
+      for (const [action, more] of [
+        ["reply", {}],
+        ["see", {}],
+        ["gone", {}],
+        ["", {}],
+        ["mute", { "akan.ticket": undefined }],
+      ] as const) {
+        const worker = await answering([200]);
+        await worker.click(data(more), action, look);
+        expect({ action, told: worker.told, opened: worker.opened }).toEqual({ action, told: [], opened });
+      }
+      const without = await answering([200], {});
+      expect(without.says).toEqual([["buttons:chat"]]);
+      await without.click(data(), "mute", look);
+      expect({ told: without.told, opened: without.opened }).toEqual({ told: [], opened });
+    });
+  });
+
+  test("says it draws none in Safari, and answers no other message", async () => {
+    const worker = runWorker(createFirebaseMessagingServiceWorker(configOf()), [], { maxActions: 0 });
+    const sets = [{ name: "chat", buttons: [] }];
+    expect(await worker.ask({ type: pushButtonsPlace.message, sets })).toEqual([[]]);
+    expect(await worker.ask({ type: "another" })).toEqual([]);
   });
 
   test("sets the count a push names", async () => {

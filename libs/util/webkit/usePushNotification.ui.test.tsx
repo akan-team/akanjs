@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import type { PushRegisterOptions } from "akanjs/client/native/push";
 import { mount } from "akanjs/test/ui";
 import { pushNavigateMessage } from "../common/pushNavigateMessage";
 import type { PushNotificationGlobals, usePushNotification } from "./usePushNotification";
@@ -9,6 +10,9 @@ const shell = {
   display: "granted" as "granted" | "denied" | "prompt",
   requested: 0,
   registered: 0,
+  buttons: [] as unknown[],
+  answers: [] as unknown[],
+  draws: undefined as string[] | undefined,
   withDesktopPush: false,
   connected: [] as unknown[],
   tokenListeners: [] as Array<
@@ -16,11 +20,16 @@ const shell = {
   >,
   revokedListeners: [] as Array<() => void>,
 };
+interface Registration {
+  active: object | null;
+  installing: { state: string; addEventListener: (name: string, listener: () => void) => void } | null;
+}
 const swMessageListeners: Array<(event: { data: unknown }) => void> = [];
 let firebaseImports = 0;
 const tabs: ((payload: { messageId: string; notification: object; data?: object }) => void)[] = [];
 
 mock.module("akanjs/client/native/push", () => ({
+  pushDrawnSets: (buttons: object) => Object.keys(buttons).map((name) => ({ name, buttons: [] })),
   push: {
     isSupported: (method: string) =>
       page.__AKAN_NATIVE__?.platform === "ios" ? method !== "connect" : shell.withDesktopPush,
@@ -29,11 +38,13 @@ mock.module("akanjs/client/native/push", () => ({
       shell.requested += 1;
       return { display: shell.display };
     },
-    register: async () => {
+    register: async (args?: { buttons?: unknown; answers?: unknown }) => {
       shell.registered += 1;
+      shell.answers.push(args?.answers);
+      shell.buttons.push(args?.buttons);
       return page.__AKAN_NATIVE__?.platform === "macos"
         ? { token: "hash", provider: "akan", platform: "macos" }
-        : { token: "apns-token", provider: "apns", platform: "ios" };
+        : { token: "apns-token", provider: "apns", platform: "ios", draws: shell.draws };
     },
     unregister: async () => {
       shell.registered = 0;
@@ -59,7 +70,11 @@ mock.module("@firebase/app", () => {
 });
 mock.module("@firebase/messaging", () => ({
   getMessaging: () => ({}),
-  getToken: async () => "",
+  //? As a browser does: it subscribes nothing while no worker is at work.
+  getToken: async (_messaging: unknown, { serviceWorkerRegistration }: { serviceWorkerRegistration: Registration }) => {
+    if (!serviceWorkerRegistration.active) throw new Error("Subscription failed - no active Service Worker");
+    return "web-token";
+  },
   onMessage: (_messaging: unknown, listener: (typeof tabs)[number]) => void tabs.push(listener),
 }));
 
@@ -78,11 +93,11 @@ define(navigator, {
 
 //? A fresh module per test: the hook keeps one native token subscription per page in module state.
 let instance = 0;
-const hookOf = async () => {
+const hookOf = async (options?: PushRegisterOptions) => {
   const module = (await import(`./usePushNotification?instance=${instance}`)) as typeof import("./usePushNotification");
   const drawn: { push?: ReturnType<typeof usePushNotification> } = {};
   const Probe = () => {
-    drawn.push = module.usePushNotification();
+    drawn.push = module.usePushNotification(options);
     return null;
   };
   await mount(<Probe />);
@@ -96,6 +111,9 @@ afterEach(() => {
     display: "granted",
     requested: 0,
     registered: 0,
+    buttons: [],
+    answers: [],
+    draws: undefined,
     withDesktopPush: false,
     connected: [],
     tokenListeners: [],
@@ -129,6 +147,23 @@ describe("usePushNotification", () => {
     expect(first?.deviceId).toBe(localStorage.getItem("akan:pushDeviceId") ?? "");
     expect([shell.requested, shell.registered]).toEqual([1, 2]);
     expect(firebaseImports).toBe(0);
+  });
+
+  test("registers with the buttons its page named, and hands on what the shell says it draws", async () => {
+    page.__AKAN_NATIVE__ = { platform: "ios" };
+    const buttons = { chat: [{ id: "reply", title: "Reply", input: true }] } as const;
+    shell.draws = ["buttons:chat"];
+    const answers = { url: "https://app.example/api/notification/answerPush", notSent: "Not sent" };
+    expect((await (await hookOf({ buttons, answers })).getToken())?.draws).toEqual(["buttons:chat"]);
+    expect((await (await hookOf()).register())?.draws).toEqual(["buttons:chat"]);
+    expect(shell.buttons).toEqual([buttons, buttons]);
+    expect(shell.answers).toEqual([answers, answers]);
+  });
+
+  test("an app from before the buttons takes them and names none, so its token says nothing of them", async () => {
+    page.__AKAN_NATIVE__ = { platform: "ios" };
+    const push = await hookOf({ buttons: { chat: [{ id: "reply", title: "Reply" }] } });
+    expect(await push.getToken()).toMatchObject({ token: "apns-token", draws: undefined });
   });
 
   test("hands back nothing when the person refuses, and asks for nothing just to read the token", async () => {
@@ -386,6 +421,29 @@ describe("usePushNotification", () => {
 
       expect(await push.enable()).toEqual({ failure: "failed" });
       expect(prompts).toEqual(["granted"]);
+    });
+
+    test("a browser's first visit waits for the worker it brings, and one whose worker never starts fails", async () => {
+      const registrationThat = (ends: "activated" | "redundant") => {
+        const registration: Registration = { active: null, installing: null };
+        const addEventListener = (_name: string, listener: () => void) =>
+          setTimeout(() => {
+            worker.state = ends;
+            if (ends === "activated") registration.active = {};
+            registration.installing = null;
+            listener();
+          }, 5);
+        const worker = { state: "installing", addEventListener };
+        registration.installing = worker;
+        return registration;
+      };
+      const workers = navigator.serviceWorker as unknown as { register?: () => Promise<Registration> };
+      browser("default", "granted");
+      workers.register = async () => registrationThat("activated");
+      expect(await (await hookOf()).enable()).toMatchObject({ pushToken: { token: "web-token", platform: "web" } });
+      workers.register = async () => registrationThat("redundant");
+      expect(await (await hookOf()).enable()).toEqual({ failure: "failed" });
+      delete workers.register;
     });
   });
 

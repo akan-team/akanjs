@@ -130,6 +130,18 @@ describe("NetworkWaits", () => {
     expect(await linesOf({ document: attach, service: `${service}\n${replaceFiles}` }, files)).toHaveLength(1);
   });
 
+  test("reads each method once, however many ways through the others lead to it", async () => {
+    const last = 24;
+    const step = (idx: number, body: string) => `  async step${idx}(value: string) {\n${body}\n  }`;
+    const next = (idx: number) =>
+      [1, 2, 3].map((by) => `await this.step${Math.min(idx + by, last)}(value);`).join("\n");
+    const steps = (end: string) =>
+      [...Array.from({ length: last }, (_, idx) => step(idx, next(idx))), step(last, end)].join("\n");
+    const body = `${load}\nconst urls = [order.id];\nawait this.step0(value);\n${save}`;
+    expect(await saying(body, steps("return value;"))).toEqual([]);
+    expect(await saying(body, steps("await this.storageApi.purge(value);"))).toHaveLength(1);
+  });
+
   test("is quiet about a row that is read, or read again, after the call", async () => {
     const wait = "    const urls = await this.storageApi.download(value);";
     expect(await saying(`${wait}\n${load}\n${save}`)).toEqual([]);

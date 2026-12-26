@@ -1,6 +1,7 @@
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { DesktopContext } from "../../../packages/desktop/src/plugin.ts";
 import type { SecretStore } from "../../../packages/desktop/src/secretStore.ts";
+import { mayStay } from "./appServer.ts";
 import { type PushAddress, PushConnection, type PushConnectionOptions } from "./connection.ts";
 import type { PushToken } from "./index.ts";
 import { type Arrived, arrivedOf } from "./message.ts";
@@ -21,7 +22,8 @@ const warn = (what: string) => (error: unknown) =>
 
 /** This installation as the server knows it: its key, the one connection opened with it, and what came over that. */
 export class PushDevice {
-  readonly tokens = new Set<(token: PushToken) => unknown>();
+  readonly #tokens = new Set<(token: PushToken) => unknown>();
+  #unheardToken: PushToken | null = null;
   readonly revoked = new Set<(ended: { token: string }) => unknown>();
   readonly #screen: PushScreen;
   readonly #options: PushDeviceOptions;
@@ -38,6 +40,13 @@ export class PushDevice {
     this.#options = options;
   }
 
+  listenToken(emit: (token: PushToken) => unknown) {
+    this.#tokens.add(emit);
+    if (this.#unheardToken) emit(this.#unheardToken);
+    this.#unheardToken = null;
+    return () => this.#tokens.delete(emit);
+  }
+
   async register(ctx: DesktopContext) {
     return this.#tokenOf(await this.#inTurn(async () => await this.#registrationOf(ctx).makeKey()));
   }
@@ -51,15 +60,14 @@ export class PushDevice {
     await this.#inTurn(async () => await this.#connect(ctx, address));
   }
 
-  /** Whether the app can connect again by itself. A server of this computer may answer on another port by now. */
+  /** Whether an earlier run was connected, which `reconnect` goes on from. */
   knowsServer(ctx: DesktopContext) {
     const registration = this.#registrationOf(ctx);
-    const address = registration.exists ? registration.address : null;
-    return address !== null && !isLocalServer(address.url);
+    return registration.exists && registration.address !== null;
   }
 
   async reconnect(ctx: DesktopContext) {
-    await this.#inTurn(async () => await this.#open(ctx)).catch(warn("the kept key cannot be read"));
+    await this.#inTurn(async () => await this.#goOn(ctx)).catch(warn("the kept key cannot be read"));
   }
 
   async quit() {
@@ -112,7 +120,19 @@ export class PushDevice {
     const registration = this.#registrationOf(ctx);
     const hadShown = registration.exists;
     registration.forget();
+    this.#unheardToken = null;
     if (hadShown) await this.#screen.clear(ctx).catch(() => undefined);
+  }
+
+  async #goOn(ctx: DesktopContext) {
+    const { address } = this.#registrationOf(ctx);
+    if (!address) return;
+    if (!mayStay(address.url, ctx)) {
+      console.info("[akan-native] push: the kept server is none of this app's; the next page registers again");
+      return await this.#forget(ctx);
+    }
+    //? It may answer on another port by now, so a page has to name it.
+    if (!isLocalServer(address.url)) await this.#open(ctx);
   }
 
   async #open(ctx: DesktopContext) {
@@ -157,7 +177,8 @@ export class PushDevice {
     if (!registration.serves(address)) {
       await this.#forget(ctx);
       const token = this.#tokenOf(await registration.makeKey());
-      for (const emit of this.tokens) emit(token);
+      if (!this.#tokens.size) this.#unheardToken = token;
+      for (const emit of this.#tokens) emit(token);
       throw new AkanNativeError(
         "NOT_ALLOWED",
         "the key belongs to another server; the new one came as the event token",

@@ -92,7 +92,8 @@ const eagerInputsOfAPage = async (store: string) => {
 const repoPaths = async (): Promise<Record<string, string[]>> =>
   (await Bun.file(path.join(repoRoot, "tsconfig.json")).json()).compilerOptions.paths;
 
-const isCore = (input: string) => /native\/packages\/core\//.test(input);
+//? `serverOrigin.ts` imports nothing and is `akanjs/base`'s own rule for an origin, which every page holds.
+const isCore = (input: string) => /native\/packages\/core\/(?!src\/serverOrigin\.ts$)/.test(input);
 
 //? `akan sync` generates these, which a fresh checkout lacks; CI's sync job sets REQUIRE_SYNCED_LIBS after syncing.
 const syncedLibFiles = [

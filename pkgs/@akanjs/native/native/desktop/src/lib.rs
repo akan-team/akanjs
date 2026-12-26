@@ -30,10 +30,18 @@ mod routes;
 mod vectors;
 #[cfg(target_os = "macos")]
 mod notify;
+mod notify_buttons;
 mod notify_id;
-// The local notifications' schedule on Windows and Linux (win/notify.rs, linux/notify.rs).
-#[cfg(not(target_os = "macos"))]
+// The local notifications' schedule on Windows and Linux (win/notify.rs, linux/notify.rs), unit tested everywhere.
+#[cfg(any(test, not(target_os = "macos")))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod notify_schedule;
+#[cfg(any(test, not(target_os = "macos")))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod notify_kept;
+#[cfg(any(test, target_os = "windows"))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod notify_toast;
 #[cfg(target_os = "macos")]
 mod camera;
 #[cfg(target_os = "macos")]
@@ -61,6 +69,8 @@ mod tray;
 #[cfg(target_os = "macos")]
 mod dock;
 #[cfg(target_os = "macos")]
+mod shortcuts;
+#[cfg(target_os = "macos")]
 mod screen;
 #[cfg(target_os = "macos")]
 mod volume;
@@ -73,6 +83,10 @@ mod barcode;
 #[cfg(target_os = "macos")]
 mod biometric;
 #[cfg(target_os = "macos")]
+mod bluetooth;
+#[cfg(not(target_os = "macos"))]
+mod bluetooth_calls;
+#[cfg(target_os = "macos")]
 mod contacts;
 #[cfg(target_os = "macos")]
 mod frameworks;
@@ -82,6 +96,8 @@ mod haptics;
 mod location;
 #[cfg(target_os = "macos")]
 mod keychain;
+#[cfg(target_os = "macos")]
+mod locked;
 #[cfg(target_os = "macos")]
 mod review;
 #[cfg(target_os = "macos")]
@@ -621,7 +637,19 @@ const KIOSK_SCRIPT: &str = include_str!("kiosk.js");
 
 /// A test hook's variable, read by a dev build only.
 fn dev_env(name: &str) -> Option<String> {
-  dev_build().then(|| std::env::var(name).ok()).flatten()
+  dev_build().then(|| std::env::var(name).ok().or_else(|| user_env(name))).flatten()
+}
+
+/// A click on a notification starts the app with the environment Windows' own shell got when the user signed in. What the
+/// user's environment took in since then is in the registry alone.
+#[cfg(target_os = "windows")]
+fn user_env(name: &str) -> Option<String> {
+  win::registry::read_string(win::registry::HKEY_CURRENT_USER, "Environment", name).ok().flatten()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn user_env(_: &str) -> Option<String> {
+  None
 }
 
 /// Called by main.ts before it starts the plugin host Worker, so no other akan-native thread runs yet.
@@ -1244,7 +1272,7 @@ fn open_external(url: &str, window: u32) {
 
 /// Op families of the plugins' native parts (menu.rs, tray.rs, … on macOS; win/, linux/).
 #[cfg(not(target_os = "macos"))]
-const PLATFORM_OPS: [&str; 13] = ["menu.", "tray.", "hotkey.", "dock.", "screen.", "notify.", "camera.", "panel.", "alert.", "autostart.", "keychain.", "clipboard.", "activity."];
+const PLATFORM_OPS: [&str; 14] = ["menu.", "tray.", "hotkey.", "dock.", "screen.", "notify.", "camera.", "panel.", "alert.", "autostart.", "keychain.", "clipboard.", "activity.", "shortcuts."];
 #[cfg(target_os = "windows")]
 const OS_NAME: &str = "Windows";
 #[cfg(target_os = "linux")]
@@ -2081,8 +2109,9 @@ impl Windows {
       "debug.stats" if dev_build() => return Ok(stats_json()),
       _ => {}
     }
-    // App-wide ops, not a window's: menu, tray, global shortcut, dock, screen, volume and haptics plugins, and the
-    // updates plugin's App Nap hold (menu.rs, tray.rs, hotkey.rs, dock.rs, screen.rs, volume.rs, haptics.rs, activity.rs).
+    // App-wide ops, not a window's: menu, tray, global shortcut, dock, screen, volume, haptics and shortcuts plugins,
+    // and the updates plugin's App Nap hold (menu.rs, tray.rs, hotkey.rs, dock.rs, screen.rs, volume.rs, haptics.rs,
+    // shortcuts.rs, activity.rs).
     #[cfg(target_os = "macos")]
     if let Some(result) = menu::shell_op(op, &cmd)
       .or_else(|| tray::shell_op(op, &cmd, &self.shell.app_dir))
@@ -2090,6 +2119,7 @@ impl Windows {
       .or_else(|| dock::shell_op(op, &cmd, target))
       .or_else(|| screen::shell_op(op, target))
       .or_else(|| volume::shell_op(op, &cmd))
+      .or_else(|| shortcuts::shell_op(op, &cmd))
       .or_else(|| activity::shell_op(op, &cmd))
       .or_else(|| haptics::shell_op(op, &cmd))
     {
@@ -2461,11 +2491,11 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.*, contacts.* and location.* answer later,
-        // from completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs, biometric.rs,
-        // contacts.rs, location.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.*, locked.*, contacts.*, location.* and
+        // bluetooth.* answer later, from completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs,
+        // autostart.rs, biometric.rs, locked.rs, contacts.rs, location.rs, bluetooth.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || contacts::shell_op(id, &json) || location::shell_op(id, &json) || keychain::shell_op(id, &json) || review::shell_op(id, &json, &windows) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || locked::shell_op(id, &json) || contacts::shell_op(id, &json) || location::shell_op(id, &json) || bluetooth::shell_op(id, &json) || keychain::shell_op(id, &json) || review::shell_op(id, &json, &windows) {
           return;
         }
         #[cfg(target_os = "windows")]
@@ -2546,6 +2576,8 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
       Event::UserEvent(UserEvent::Quit(code)) => {
         // Drop pending responders on the main thread before the webviews go away.
         PENDING.lock().unwrap().clear();
+        #[cfg(target_os = "linux")]
+        linux::bluetooth::quit();
         #[cfg(target_os = "macos")]
         if TERMINATE_LATER.swap(false, Ordering::AcqRel) {
           // AppKit's pending terminate: finishes (applicationWillTerminate, exit) and the logout goes on.
@@ -2900,6 +2932,9 @@ mod dev_build_tests {
     assert!(!super::dev_build());
     assert!(std::env::var_os("PATH").is_some());
     assert_eq!(super::dev_env("PATH"), None);
+    #[cfg(target_os = "windows")]
+    assert!(super::user_env("TEMP").is_some());
+    assert_eq!(super::dev_env("TEMP"), None);
     // Its callers pass shell.devtools, which a release build may carry.
     assert!(crate::dialog_args::TestAnswers::get(true).is_none());
   }

@@ -1,5 +1,5 @@
 import { dayjs, FIELD_META } from "akanjs/base";
-import { Logger } from "akanjs/common";
+import { Logger, plainFieldsOf } from "akanjs/common";
 import { defaultPlanOf, FieldPlan, missingFieldValue } from "akanjs/constant";
 import {
   baseDocumentColumns,
@@ -345,9 +345,10 @@ export class QueryWriter {
     let target = doc;
     for (const part of names.slice(0, -1)) {
       const held = target[part];
-      const copy = held instanceof Map ? Object.fromEntries(held) : typeof held === "object" ? { ...held } : {};
+      const isObject = !!held && typeof held === "object";
+      const copy = held instanceof Map ? Object.fromEntries(held) : isObject ? plainFieldsOf(held) : {};
       target[part] = copy;
-      target = copy as MutableDocumentRecord;
+      target = copy;
     }
     target[last] = value;
   }

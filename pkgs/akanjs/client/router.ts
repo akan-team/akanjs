@@ -303,7 +303,7 @@ class Router {
     const { noteMove } = this.#instance;
     //? The guard that asked is told by the options, which a move has to carry for that.
     const options = noteMove ? (routeOptions ?? {}) : routeOptions;
-    if (!this.#keepsPage(href, options)) noteMove?.(options);
+    if (noteMove && !this.#keepsPage(href, options)) noteMove(options);
     const moved = this.#instance[kind](href, options);
     this.#history.remember(kind);
     this.#postDevSyncNavigation(kind, href);

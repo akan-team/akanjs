@@ -1,4 +1,5 @@
 import path from "node:path";
+import { browserName, openBrowser } from "../test/browserView.fixture";
 
 const built = await Bun.build({
   entrypoints: [path.join(import.meta.dir, "formKeys.page.fixture.tsx")],
@@ -35,8 +36,7 @@ const server = Bun.serve({
 });
 
 const errors: string[] = [];
-const view = new Bun.WebView({
-  backend: "chrome",
+const view = openBrowser({
   width: 600,
   height: 700,
   console: (type: string, ...args: unknown[]) => {
@@ -50,6 +50,8 @@ interface AxNode {
 }
 /** The role and the name the browser itself hands a screen reader for `expression`'s element. */
 const heard = async (expression: string) => {
+  //? WebDriver BiDi finds an element by its role and name and does not tell them, so the page reads them there.
+  if (browserName === "firefox") return await view.evaluate<string>(`heard(${expression})`);
   const { result } = await view.cdp<{ result: { objectId: string } }>("Runtime.evaluate", { expression });
   const { nodes } = await view.cdp<{ nodes: AxNode[] }>("Accessibility.getPartialAXTree", {
     objectId: result.objectId,

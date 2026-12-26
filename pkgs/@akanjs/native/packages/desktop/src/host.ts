@@ -10,18 +10,20 @@
 import { JSCallback } from "bun:ffi";
 import { readFileSync, watch } from "node:fs";
 import { join } from "node:path";
+import { withCarriedServer } from "../../core/src/acl.ts";
 import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, ErrorCode, ResolvedAcl } from "../../core/src/index.ts";
 import { aclCheck, AkanNativeError, loadAcl } from "../../core/src/index.ts";
 import { CONSOLE_PLUGIN, ERROR_CODES, errorResponse, HOST_PLUGIN } from "../../core/src/protocol.ts";
+import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import { appBinFirst, createCommands } from "./commands.ts";
 import { claimForPackage, linkArguments, registerDeepLinks } from "./deeplinks.ts";
-import { createDispatcher, type Dispatcher, type HostServices } from "./dispatcher.ts";
+import { createDispatcher, type Dispatcher, type DispatcherOptions, type HostServices } from "./dispatcher.ts";
 import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
-import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
+import { appDataDir, appGroupDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
 import { replacedBy } from "./replaced.ts";
@@ -29,6 +31,7 @@ import { createSecretStore } from "./secretStore.ts";
 import { createDesktopServer, createServerStatus, readServerManifest, type ServerManifest } from "./server.ts";
 import { MIGRATE_ENV_KEY } from "./serverData.ts";
 import { fileServing } from "./serving.ts";
+import { shortcutArgument } from "./shortcuts.ts";
 
 declare const self: Worker;
 
@@ -117,8 +120,11 @@ interface ShellJson {
   quitOnLastWindowClosed?: boolean;
   deepLinks?: string[];
   localServices?: string[];
+  serverOrigins?: string[];
   fileTypes?: FileType[];
+  shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
+  appGroup?: string;
   recovery?: "errorPage" | "reload";
   devServer?: string;
   startPath?: string;
@@ -148,6 +154,7 @@ interface HostBoot {
   dev?: boolean;
   acl?: unknown;
   plugins?: Record<string, unknown>;
+  windowed?: Record<string, string[]>;
 }
 
 interface HostCounters {
@@ -335,14 +342,18 @@ function serverAlerts(shell: Shell, appName: string) {
 }
 
 /**
- * A link or a file the app is opened with brings its window forward, which may be hidden or minimized. Until its first
- * page is there the shell holds the window back, so this waits too.
+ * A link or a file the app is opened with brings its window forward, which may be hidden or minimized. On Windows a
+ * clicked notification does too: macOS brings the app forward for one by itself. Until its first page is there the shell
+ * holds the window back, so this waits too.
  */
-export function forwardWhenOpened(front: () => Promise<void>): (event: Pick<NativeEvent, "type" | "event">) => void {
+export function forwardWhenOpened(
+  front: () => Promise<void>,
+  platform: NodeJS.Platform = process.platform,
+): (event: Pick<NativeEvent, "type" | "event">) => void {
   const page = Promise.withResolvers<void>();
   return ({ type, event }) => {
     if (type === "pageLoad" && event === "finished") page.resolve();
-    if (type === "opened")
+    if (type === "opened" || (platform === "win32" && type === "notification" && event === "action"))
       page.promise
         .then(front)
         .catch((error: unknown) => console.error("[akan-native] cannot bring the window forward", error));
@@ -511,6 +522,7 @@ function serverStarter(host: {
       serverStatus.follow(server);
       lifecycle.onQuit(() => server.stop());
       const { url, ready } = await server.start();
+      serverStatus.setUrl(url);
       console.info(`[akan-native] server ${ready ? "ready" : "not ready"} on ${url}`);
       return { PUBLIC_AKAN_SERVER_URL: url };
     } catch (error) {
@@ -545,6 +557,17 @@ function reloadOnDevChange(appDir: string, windows: Set<number>, emitJs: (window
   });
 }
 
+// D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
+const argumentOpener =
+  (schemes: readonly string[], fileTypes: readonly FileType[], onEvent: (event: NativeEvent) => void) =>
+  (args: readonly string[], cwd = process.cwd()) => {
+    const shortcut = shortcutArgument(args);
+    if (shortcut !== null) return onEvent({ type: "shortcut", shortcut });
+    const links = linkArguments(args, schemes);
+    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
+    if (urls.length) onEvent({ type: "opened", urls });
+  };
+
 export function startHost(plugins: DesktopPlugin[]): void {
   const paths = resolvePaths();
   const binDir = appBinFirst(paths.resources);
@@ -568,17 +591,13 @@ export function startHost(plugins: DesktopPlugin[]): void {
   // Quit and close sequence (plugins.md D4). shell.json carries desktop.quitOnLastWindowClosed.
   const shellConfig = JSON.parse(readFileSync(join(paths.resources, "shell.json"), "utf8")) as ShellJson;
   const deepLinkSchemes = (shellConfig.deepLinks ?? []).map((s) => s.toLowerCase());
-  // D6 on Windows and Linux (deeplinks.ts): a link is a launch argument, delivered like macOS's Event::Opened.
-  const fileTypes = shellConfig.fileTypes ?? [];
-  const openLinks = (args: readonly string[], cwd = process.cwd()) => {
-    const links = linkArguments(args, deepLinkSchemes);
-    const urls = links.length || !fileTypes.length ? links : fileArguments(args, cwd);
-    if (urls.length) onEvent({ type: "opened", urls });
-  };
+  const { fileTypes = [], shortcuts = [] } = shellConfig;
+  const openLinks = argumentOpener(deepLinkSchemes, fileTypes, (event) => onEvent(event));
   const onNativeEvent = onNativeEventOf(nativeListeners);
   const forward = forwardWhenOpened(() => bringToFront(shell));
   onNativeEvent("pageLoad", forward);
   onNativeEvent("opened", forward);
+  onNativeEvent("notification", forward);
   const lifecycle = createLifecycle({
     quitOnLastWindowClosed: shellConfig.quitOnLastWindowClosed !== false,
     exit(code) {
@@ -595,6 +614,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
   if (ends) lifecycle.onQuit(ends.quit);
 
   const server = readServer(paths.resources, serverDataDir(boot.app.id, boot.dev === true));
+  const access: DispatcherOptions = { acl, declarations: boot.plugins, windowed: boot.windowed };
   const dispatcher = createDispatcher(
     plugins,
     {
@@ -604,6 +624,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       devServer: devServerOf(boot.dev === true, shellConfig),
       appDataDir: appDataDir(boot.app.id),
       appLocalDataDir: appLocalDataDir(boot.app.id),
+      appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,
       commands: createCommands({ binDir }),
       server: server.serverStatus?.status ?? null,
@@ -635,12 +656,15 @@ export function startHost(plugins: DesktopPlugin[]): void {
       deepLinkSchemes,
       localServices: shellConfig.localServices ?? [],
       fileTypes,
+      shortcuts,
       externalSchemes: shellConfig.externalSchemes ?? [],
+      serverOrigins: shellConfig.serverOrigins ?? [],
       openLinks,
+      openPage: (path) => onEvent({ type: "opened", urls: path === null ? [] : [path] }),
       onNativeEvent,
       lifecycle,
     },
-    { acl, declarations: boot.plugins },
+    access,
   );
 
   const alerts = serverAlerts(shell, boot.app.name);
@@ -676,13 +700,18 @@ export function startHost(plugins: DesktopPlugin[]): void {
     .then(async (launch) => {
       if (typeof launch.exit === "number") ends?.quit();
       const env = typeof launch.exit === "number" ? undefined : await startServer();
+      if (acl && env?.PUBLIC_AKAN_SERVER_URL) access.acl = withCarriedServer(acl, env.PUBLIC_AKAN_SERVER_URL);
       self.postMessage({ type: "ready", ...launch, ...(env ? { env } : {}) });
       if (typeof launch.exit === "number") return;
       // A cold start by deep link or file (Windows, Linux); the app or incoming plugin keeps it for the page (C2).
       openLinks(process.argv.slice(2));
       const links = boot.app.packagedAs
         ? claimForPackage(boot.app.id, deepLinkSchemes)
-        : registerDeepLinks(boot.app, deepLinkSchemes, { icon: join(paths.resources, "icon.png"), types: fileTypes });
+        : registerDeepLinks(boot.app, deepLinkSchemes, {
+            icon: join(paths.resources, "icon.png"),
+            types: fileTypes,
+            shortcuts,
+          });
       links.catch((error) => console.warn("[akan-native] cannot register the deep link schemes and file types", error));
     })
     .catch((error: unknown) => console.error("[akan-native] the launch phase failed", error));

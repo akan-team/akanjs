@@ -1633,10 +1633,24 @@ export declare const setCookie: (key: string, value: string, { path, sameSite, s
 
 export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
-export declare const shareTarget: (page: string) => {
+export declare const shareTarget: (page: string, { files, maxFiles }?: Partial<ShareTargetFiles>) => {
     action: string;
     method: "GET";
     params: {
+        title: "akan-share-title";
+        text: "akan-share-text";
+        url: "akan-share-url";
+    };
+} | {
+    maxFiles?: number | undefined;
+    action: string;
+    method: "POST";
+    enctype: "multipart/form-data";
+    params: {
+        files: {
+            name: string;
+            accept: string[];
+        }[];
         title: "akan-share-title";
         text: "akan-share-text";
         url: "akan-share-url";
@@ -1850,6 +1864,11 @@ type RuntimeWs = {
 
 interface SetAuthOption {
     jwt?: null | string;
+}
+
+interface ShareTargetFiles {
+    files: string[];
+    maxFiles?: number;
 }
 
 interface SsrClientRouterOption extends RouterOptions {

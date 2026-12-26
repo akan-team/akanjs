@@ -4,6 +4,7 @@
 import { EXTERNAL_OPENS_PER_SECOND } from "../../core/src/contract.ts";
 import type { FileType } from "../../core/src/fileTypes.ts";
 import type { AppInfo, CallScope, FileRef } from "../../core/src/index.ts";
+import type { ListedShortcut } from "../../core/src/shortcuts.ts";
 import type { DesktopProcess, DesktopSpawnOptions, ResolvedCommand } from "./commands.ts";
 import type { QuitReason, Veto } from "./lifecycle.ts";
 import type { ReplacedBy } from "./replaced.ts";
@@ -65,6 +66,11 @@ export interface DesktopContext {
    */
   readonly appLocalDataDir: string;
   /**
+   * The folder a Mac app shares with its share sheet entry (native.incoming.share), or null: a build that no team
+   * signed has no entry, nor has another system's.
+   */
+  readonly appGroupDir: string | null;
+  /**
    * The executables the app carries (desktop.bin, akanjs `bin`), or null. The host puts the folder first on
    * process.env.PATH, which node:child_process and `Bun.spawn(cmd, { env: process.env })` use; a Bun.spawn or
    * Bun.which without `env` reads the environment the app started with, so name a file here or pass the env.
@@ -116,18 +122,27 @@ export interface DesktopContext {
   readonly localServices: readonly string[];
   /** The file types the app opens (native.incoming.documents). */
   readonly fileTypes: readonly FileType[];
+  /** What the app's icon offers (native.shortcuts). */
+  readonly shortcuts: readonly ListedShortcut[];
   /**
    * What may be handed to the OS (L0): http, https, mailto, tel and security.shell.externalSchemes.
    * Plugins that open URLs outside the app check them and call `externalOpenAllowed()` first.
    */
   readonly externalSchemes: readonly string[];
   /**
+   * The servers the app is made for, as origins: the one its page calls and those of native.allowedServerOrigins,
+   * `https://*.example.com` for any one label. The one it carries is `server`.
+   */
+  readonly serverOrigins: readonly string[];
+  /**
    * Hands a launch's arguments to the "opened" listeners when they are a deep link (D6) or, in an app
    * that opens files, existing files. Windows and Linux start a new process for either;
    * single-instance passes that process's arguments and folder here. Other command lines are ignored
-   * (deeplinks.ts, fileTypes.ts).
+   * (deeplinks.ts, fileTypes.ts). A shortcut's argument goes to the "shortcut" listeners (shortcuts.ts).
    */
   openLinks(args: readonly string[], cwd?: string): void;
+  /** Opens a page of the app the way a deep link does, and brings the window forward. null: only brings it forward. */
+  openPage(path: string | null): void;
   /** Ends the app with an exit code, after the onQuit hooks. Does not ask onBeforeQuit. */
   quit(code?: number): void;
   /**
@@ -178,6 +193,8 @@ export type DesktopServerState = "starting" | "up" | "restarting" | "gaveUp" | "
 export interface DesktopServerStatus {
   readonly ready: Promise<boolean>;
   readonly state: DesktopServerState;
+  /** Its address on this computer, as the page gets it; null until it was started, which is after every setup. */
+  readonly url: string | null;
   /** Every later change of `state`. Returns an unsubscribe function. */
   onState(listener: (state: DesktopServerState) => void): () => void;
   /** What a migration of its server is recorded under: this run of the app, or the one it goes on from. */

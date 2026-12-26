@@ -8,6 +8,7 @@ import android.content.Intent
 import android.os.Build
 import com.akanjs.runtime.AkanNativeCall
 import com.akanjs.runtime.AkanNativeErrorCode
+import com.akanjs.runtime.AkanNativeNotices
 import com.akanjs.runtime.AkanNativePermission
 import com.akanjs.runtime.AkanNativePluginContext
 import com.akanjs.runtime.AkanNativeReply
@@ -63,12 +64,12 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
 
     override fun removeDelivered(args: LocalNotificationsRemoveDeliveredArgs, reply: AkanNativeVoidReply) {
         val ids = ids(args.ids, reply) ?: return
-        for (id in ids) manager.cancel(id)
+        AkanNativeNotices.cancel(app) { it.tag == null && it.id in ids }
         reply.resolve()
     }
 
     override fun removeAllDelivered(reply: AkanNativeVoidReply) {
-        for (sbn in manager.activeNotifications) if (sbn.notification.extras.getBoolean(LocalNotifications.EXTRA_MARKER)) manager.cancel(sbn.tag, sbn.id)
+        AkanNativeNotices.cancel(app) { it.notification.extras.getBoolean(LocalNotifications.EXTRA_MARKER) }
         reply.resolve()
     }
 
@@ -114,7 +115,10 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
             if (channelId != null && manager.getNotificationChannel(channelId) == null) {
                 return call.reject(AkanNativeErrorCode.INVALID_ARGS, "notifications[$i]: no channel \"$channelId\" (createChannel first)")
             }
-            items.add(LocalNotifications.Item(id, title, raw.opt("body") as? String ?: "", at, every, channelId, raw.optJSONObject("data")?.toString()))
+            val buttons = if (!raw.has("buttons")) emptyList() else raw.optJSONArray("buttons")?.let(LocalNotificationButtons::from)
+                ?: return call.reject(AkanNativeErrorCode.INVALID_ARGS, "notifications[$i].buttons must be one to three of { id, title }")
+            val group = raw.optString("group").ifEmpty { null }
+            items.add(LocalNotifications.Item(id, title, raw.opt("body") as? String ?: "", at, every, channelId, raw.optJSONObject("data")?.toString(), group = group, buttons = buttons))
         }
         if (!manager.areNotificationsEnabled()) return call.reject(AkanNativeErrorCode.PERMISSION_DENIED, "notification permission is not granted (call requestPermission)")
         LocalNotifications.schedule(app, items)
@@ -191,16 +195,21 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
         if (instance?.get() === this) instance = null
     }
 
-    /** The "action" event of a notification tap intent, once per delivery. */
-    private fun tapOf(intent: Intent?): LocalNotificationsNotificationEvent? {
+    /** The "action" event of a notification's tap or button intent, once per delivery. */
+    private fun tapOf(intent: Intent?): LocalNotificationsNotificationPress? {
         val text = intent?.getStringExtra(LocalNotifications.EXTRA_TAP) ?: return null
         // Reopening from Recents after the process died replays the intent that started the task.
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         // Only a tap of a notification this app posted, once (LocalNotifications.EXTRA_TOKEN).
         val token = intent.getStringExtra(LocalNotifications.EXTRA_TOKEN) ?: return null
         if (!LocalNotifications.redeemToken(app, token)) return null
+        val button = LocalNotificationButtons.pressed(intent)
+        val typed = LocalNotificationButtons.typed(intent)
         return try {
-            notificationEvent(JSONObject(text))
+            val e = notificationEvent(JSONObject(text))
+            // The system takes a tapped notification away, and leaves one whose button was pressed.
+            if (button != null) AkanNativeNotices.end(app, null, e.id.toInt(), typed != null)
+            LocalNotificationsNotificationPress(id = e.id, title = e.title, body = e.body, data = e.data, actionId = button ?: "tap", text = typed)
         } catch (e: JSONException) {
             null
         }
@@ -224,7 +233,7 @@ class LocalNotificationsPlugin(private val context: AkanNativePluginContext) : L
 
     companion object {
         /** Taps before the page listened (C2), the process's: an activity made again keeps them. Main thread only. */
-        private val pendingActions = ArrayList<LocalNotificationsNotificationEvent>()
+        private val pendingActions = ArrayList<LocalNotificationsNotificationPress>()
 
         private var instance: WeakReference<LocalNotificationsPlugin>? = null
 

@@ -1,8 +1,10 @@
-//! A toast's click in an app from an .msix: Windows asks for the COM class its manifest names
-//! (`windows.toastNotificationActivation`, packages/cli/src/platforms/windows-msix.ts) and calls Activate with the
-//! toast's `launch` text. While the app runs it is this process that answers; else Windows starts the app, which
-//! registers the class at launch (the plugin's notify.restore) and is then called.
+//! A toast's click: Windows asks for the COM class the app is registered with (`CustomActivator` in the user's
+//! registry, notify.rs, or `windows.toastNotificationActivation` in the manifest of an .msix,
+//! packages/cli/src/platforms/windows-msix.ts) and calls Activate with the text the clicked part of the toast carries.
+//! While the app runs it is this process that answers; else Windows starts the app, which registers the class at launch
+//! (the plugin's first notify.* op) and is then called.
 
+use std::collections::HashMap;
 use std::sync::mpsc;
 
 use windows::core::{implement, ComObjectInner, IUnknown, Interface, Ref, BOOL, GUID, PCWSTR};
@@ -10,8 +12,8 @@ use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_POINTER};
 use windows::Win32::System::Com::{CoInitializeEx, CoRegisterClassObject, IClassFactory, IClassFactory_Impl, CLSCTX_LOCAL_SERVER, COINIT_MULTITHREADED, REGCLS_MULTIPLEUSE};
 use windows::Win32::UI::Notifications::{INotificationActivationCallback, INotificationActivationCallback_Impl, NOTIFICATION_USER_INPUT_DATA};
 
-/// Called with a clicked toast's `launch` text, on a thread of COM's.
-type Clicked = fn(&str);
+/// Called with the text of the clicked part of a toast and what stands in its fields by their names, on a thread of COM's.
+type Clicked = fn(&str, &HashMap<String, String>);
 
 #[implement(INotificationActivationCallback)]
 struct Activator {
@@ -19,10 +21,14 @@ struct Activator {
 }
 
 impl INotificationActivationCallback_Impl for Activator_Impl {
-  fn Activate(&self, _app: &PCWSTR, launch: &PCWSTR, _data: *const NOTIFICATION_USER_INPUT_DATA, _count: u32) -> windows::core::Result<()> {
-    if !launch.is_null() {
-      (self.clicked)(&unsafe { launch.to_string() }?);
+  fn Activate(&self, _app: &PCWSTR, launch: &PCWSTR, data: *const NOTIFICATION_USER_INPUT_DATA, count: u32) -> windows::core::Result<()> {
+    if launch.is_null() {
+      return Ok(());
     }
+    let fields = if data.is_null() { &[] } else { unsafe { std::slice::from_raw_parts(data, count as usize) } };
+    let typed = fields.iter().filter(|field| !field.Key.is_null() && !field.Value.is_null());
+    let typed = typed.map(|field| Ok((unsafe { field.Key.to_string() }?, unsafe { field.Value.to_string() }?))).collect::<windows::core::Result<_>>()?;
+    (self.clicked)(&unsafe { launch.to_string() }?, &typed);
     Ok(())
   }
 }

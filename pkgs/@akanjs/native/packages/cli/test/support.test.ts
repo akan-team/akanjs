@@ -20,11 +20,17 @@ const REFUSALS = {
   ios: /func (\w+)\([^{]*\{\s*reply\.reject\(\.unsupported,[^\n]*\)\s*\}/g,
   android: /override fun (\w+)\([^=]*=\s*reply\.reject\(AkanNativeErrorCode\.UNSUPPORTED,[^\n]*\)\n/g,
 };
+/** What a build leaves out by itself: the shell takes a plugin's own `unsupported` out of what the page is told. */
+const LEFT_OUT = /var unsupported: Set<String> \{ \[([^\]]+)\] \}/;
 const refused = (platform: "ios" | "android") =>
   (platform === "ios" ? iosPlugins(plugins) : androidPlugins(plugins)).flatMap(({ plugin, sources }) =>
-    sources.flatMap((file) =>
-      [...readFileSync(file, "utf8").matchAll(REFUSALS[platform])].map((m) => `${plugin.manifest.id}.${m[1]}`),
-    ),
+    sources.flatMap((file) => {
+      const text = readFileSync(file, "utf8");
+      const leftOut = LEFT_OUT.exec(text)?.[1] ?? "";
+      return [...text.matchAll(REFUSALS[platform])]
+        .filter((m) => !leftOut.includes(`"${m[1]}"`))
+        .map((m) => `${plugin.manifest.id}.${m[1]}`);
+    }),
   );
 
 describe("what the page is told a phone can do (PL-4)", () => {
@@ -34,6 +40,7 @@ describe("what the page is told a phone can do (PL-4)", () => {
       "app.minimize",
       "camera.takeRestored",
       "file-picker.takeRestored",
+      "incoming.setTargets",
       "widget.requestPin",
     ]);
     expect(refused("android")).toEqual(["widget.setControl"]);
@@ -71,6 +78,20 @@ describe("what the page is told a phone can do (PL-4)", () => {
     const added = fingerprint({ methods: [...methods, "later"], optional: ["later"] });
     expect(added).toEqual({ hash: before.hash, told: [...before.told, "later"] });
     expect(fingerprint({ methods: [...methods, "later"] }).hash).not.toBe(before.hash);
+  });
+
+  test("what print leaves to the app's config was never counted, so installed apps still take web updates", async () => {
+    const project = await loadProject(join(ROOT, "examples/sample"));
+    const fingerprint = (platform: "ios" | "android", defaultPermissions?: string[]) => {
+      const plugins = project.plugins.map((plugin) =>
+        plugin.manifest.id === "print" ? { ...plugin, manifest: { ...plugin.manifest, defaultPermissions } } : plugin,
+      );
+      return makeBoot(project.config, platform, pluginDecls(plugins, platform), false, { ...project, plugins })
+        .nativeApi;
+    };
+    const kept = project.plugins.find(({ manifest }) => manifest.id === "print")?.manifest.defaultPermissions;
+    expect(kept).toBeArray();
+    for (const platform of ["ios", "android"] as const) expect(fingerprint(platform, kept)).toBe(fingerprint(platform));
   });
 
   describe("a plugin whose every method is optional", () => {
@@ -112,10 +133,14 @@ describe("what the page is told a phone can do (PL-4)", () => {
     const named = /object AkanNativePermission \{([^}]*)\}/.exec(shell)?.[1] ?? "";
     const states = [...named.matchAll(/"([a-z-]+)"/g)].map((m) => m[1] ?? "");
     expect(states).toHaveLength(4);
+    // One that is compared on the spot goes no further: bluetooth answers states of its own.
+    const compared = /context\.permissionState\(\w+\) == AkanNativePermission\.\w+/g;
     const asking = androidPlugins(plugins).filter(({ sources }) =>
-      sources.some((file) => readFileSync(file, "utf8").includes("context.permissionState(")),
+      sources.some((file) => readFileSync(file, "utf8").replace(compared, "").includes("context.permissionState(")),
     );
-    expect(asking.map(({ plugin }) => plugin.manifest.id)).toContain("camera");
+    const ids = asking.map(({ plugin }) => plugin.manifest.id);
+    expect(ids).toContain("camera");
+    expect(ids).not.toContain("bluetooth");
     for (const { plugin } of asking) {
       const { declarations } = readPluginSpec(plugin.dir);
       const type = [...declarations.values()].find((d) => d.name.endsWith("PermissionState"));

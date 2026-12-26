@@ -1237,6 +1237,37 @@ export default page()
       },
     ];
 
+    const besideRows = [
+      {
+        name: l.trans({ en: "A load balancer of your own", ko: "직접 둔 로드 밸런서" }),
+        desc: l.trans({
+          en: "Keep a visitor on one server, as the chart's Ingress does with a cookie: each has its own version's scripts alone.",
+          ko: "차트의 Ingress가 쿠키로 하듯 방문자마다 서버 하나에 붙여 둡니다. 서버에는 자기 버전의 스크립트만 있습니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A job 4.0.2 queued with a Map", ko: "4.0.2가 Map을 담아 넣은 작업" }),
+        desc: l.trans({
+          en: "Its `Map` is empty on the new server too. Queue it again if it needs the entries.",
+          ko: "새 서버에서도 `Map`이 비어 있습니다. 항목이 필요하면 다시 넣습니다.",
+        }),
+      },
+      {
+        name: "st.do.sendFileInParts",
+        desc: l.trans({
+          en: "Call it once every server runs 4.0.3. An older one does not know the parts of a file.",
+          ko: "모든 서버가 4.0.3이 된 뒤에 부릅니다. 이전 서버는 나뉜 파일을 모릅니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A desktop app with push", ko: "푸시를 받는 데스크톱 앱" }),
+        desc: l.trans({
+          en: "Release it after the servers. 4.0.2 refuses its token and sends it nothing.",
+          ko: "서버를 먼저 올리고 출시합니다. 4.0.2는 그 토큰을 거절하고 아무것도 보내지 않습니다.",
+        }),
+      },
+    ];
+
     const verifyRows = [
       {
         name: "akan lint-all",
@@ -1903,6 +1934,20 @@ akan verify <app>`}
               type={l.trans({ en: "What", ko: "대상" })}
               descLabel={l.trans({ en: "What changed", ko: "달라진 점" })}
               items={changedRows}
+            />
+            <Docs.SubSubTitle>
+              {l.trans({ en: "While both versions run", ko: "두 버전이 함께 도는 동안" })}
+            </Docs.SubSubTitle>
+            <div>
+              {l.trans({
+                en: "Servers of 4.0.2 and 4.0.3 can run over one database and one Redis, and you can go back to 4.0.2: the tables stay the same.",
+                ko: "4.0.2와 4.0.3 서버는 데이터베이스 하나와 Redis 하나를 함께 쓸 수 있습니다. 테이블이 그대로라 4.0.2로 되돌릴 수도 있습니다.",
+              })}
+            </div>
+            <Docs.IntroTable
+              type={l.trans({ en: "What", ko: "대상" })}
+              descLabel={l.trans({ en: "Meanwhile", ko: "그동안" })}
+              items={besideRows}
             />
           </Docs.Description>
         </Scroll.Slide>
