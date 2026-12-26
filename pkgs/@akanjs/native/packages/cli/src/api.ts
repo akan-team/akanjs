@@ -54,9 +54,10 @@ import { iosTargets, selectDevice } from "./lib/select-device.ts";
 import type { DesktopArch } from "./lib/updates.ts";
 import { type WindowsSigning, windowsSigningFromEnv } from "./lib/windowssigning.ts";
 import { androidDevices } from "./platforms/android-devices.ts";
-import { androidAppId, androidSigningFromEnv } from "./platforms/android.ts";
+import { androidAppId, androidJdk, androidSigningFromEnv, androidTools } from "./platforms/android.ts";
 import { hostTargets, PLATFORM_TARGETS, type TargetPlatform } from "./platforms/index.ts";
 import { iosDevices } from "./platforms/ios-devices.ts";
+import { iosSdk } from "./platforms/ios.ts";
 import type { WebLaunchOptions } from "./platforms/web-run.ts";
 
 export {
@@ -315,6 +316,30 @@ export function devices(options: {
       return options.platform === "ios" ? await iosDevices() : await androidDevices();
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
+    }
+  });
+}
+
+/**
+ * Rejects with what a build for the platform would say of this computer (its system, its SDK, its JDK), for a caller
+ * that has a long web build of its own to do first. It installs nothing; kotlinc comes with the build.
+ */
+export function checkToolchain(options: {
+  platform: "ios" | "android";
+  /** iOS: for an iPhone build, not a simulator's. */
+  device?: boolean;
+  log?: LogSink;
+  signal?: AbortSignal;
+}): Promise<void> {
+  return task(options, async () => {
+    try {
+      if (options.platform === "ios") await iosSdk(options.device ? "iphoneos" : "iphonesimulator");
+      else {
+        androidTools();
+        androidJdk();
+      }
+    } catch (error) {
+      throw toAkanNativeError(error, "NATIVE_BUILD_FAILED");
     }
   });
 }
