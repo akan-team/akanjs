@@ -74,6 +74,37 @@ export class ScriptedDevice {
   }
 }
 
+export const RATE = "180d";
+export const MEASUREMENT = "2a37";
+export const BATTERY = "180f";
+export const LEVEL = "2a19";
+export const UART = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+export const INTO = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+
+export const strap = (id = "strap") =>
+  new ScriptedDevice({
+    id,
+    name: "Strap",
+    services: {
+      [RATE]: { [MEASUREMENT]: { properties: ["notify"] }, "2a39": { properties: ["write"] } },
+      [BATTERY]: { [LEVEL]: { properties: ["read", "notify"], value: [87] } },
+      [UART]: { [INTO]: { properties: ["write", "writeWithoutResponse"] } },
+    },
+  });
+
+/** Lets what waits for an answer go on, without a timer. */
+export const settled = async () => {
+  for (let turn = 0; turn < 60; turn++) await Promise.resolve();
+};
+
+export const failure = async (promise: Promise<unknown>) => {
+  const error = await promise.then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  return error instanceof AkanNativeError ? `${error.code} ${error.message}` : error;
+};
+
 /** The native side of the plugin in the mock host, with scripted devices in place of a radio. */
 export class ScriptedBluetooth {
   readonly links = new Map<string, BluetoothLink>();

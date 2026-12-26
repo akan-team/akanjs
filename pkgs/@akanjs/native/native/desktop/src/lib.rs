@@ -75,6 +75,8 @@ mod barcode;
 #[cfg(target_os = "macos")]
 mod biometric;
 #[cfg(target_os = "macos")]
+mod bluetooth;
+#[cfg(target_os = "macos")]
 mod contacts;
 #[cfg(target_os = "macos")]
 mod frameworks;
@@ -2467,11 +2469,11 @@ pub unsafe extern "C" fn akan_native_run(config_json: *const c_char) -> i32 {
         if windows.external_async(id, &json) {
           return;
         }
-        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.*, locked.*, contacts.* and location.*
-        // answer later, from completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs, autostart.rs,
-        // biometric.rs, locked.rs, contacts.rs, location.rs).
+        // notify.*, camera.*, panel.*, alert.*, print.*, autostart.*, biometric.*, locked.*, contacts.*, location.* and
+        // bluetooth.* answer later, from completion handlers or a thread (notify.rs, camera.rs, panels.rs, print.rs,
+        // autostart.rs, biometric.rs, locked.rs, contacts.rs, location.rs, bluetooth.rs).
         #[cfg(target_os = "macos")]
-        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || locked::shell_op(id, &json) || contacts::shell_op(id, &json) || location::shell_op(id, &json) || keychain::shell_op(id, &json) || review::shell_op(id, &json, &windows) {
+        if notify::shell_op(id, &json) || camera::shell_op(id, &json) || panels::shell_op(id, &json, &windows) || print::shell_op(id, &json, &windows) || autostart::shell_op(id, &json) || biometric::shell_op(id, &json) || locked::shell_op(id, &json) || contacts::shell_op(id, &json) || location::shell_op(id, &json) || bluetooth::shell_op(id, &json) || keychain::shell_op(id, &json) || review::shell_op(id, &json, &windows) {
           return;
         }
         #[cfg(target_os = "windows")]
