@@ -1600,6 +1600,7 @@ export declare class PostgresDialect implements SqlDialect {
 }
 
 export interface ProcessWorkerOptions {
+    concurrency?: number;
     onFailed?: (job: AkanJob, error: unknown) => Promise<void> | void;
 }
 
@@ -1973,7 +1974,7 @@ export declare class SolidQueue extends SolidQueue_base implements QueueAdaptor 
     registerProcessQueue(key: string, args: unknown[], jobOptions?: AkanJobOptions): Promise<AkanJob>;
     wake(name?: string): void;
     claimJob(name: string): Promise<AkanJob | null>;
-    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }?: ProcessWorkerOptions): Promise<void>;
+    runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options?: ProcessWorkerOptions): Promise<void>;
     failStalled(name: string, { onFailed }?: ProcessWorkerOptions): Promise<void>;
 }
 
@@ -3112,6 +3113,7 @@ declare class QueryCompiler {
 }
 
 interface QueueLike extends BullEmitter {
+    toKey(type: string): string;
     add(name: string, args: unknown[], options?: AkanJobOptions & {
         jobId: string;
     }): Promise<unknown>;
@@ -3362,6 +3364,7 @@ interface WireMessage {
 
 type WorkerLike = AkanWorker & BullEmitter & {
     readonly client: Promise<Redis>;
+    on(event: "completed", listener: (job: BullJob) => void): unknown;
     on(event: "failed", listener: (job: BullJob | undefined, error: Error) => void): unknown;
 };
 

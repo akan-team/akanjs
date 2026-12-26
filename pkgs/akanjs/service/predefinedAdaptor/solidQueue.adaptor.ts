@@ -64,6 +64,8 @@ export class SolidQueue
   #file!: SolidDatabase;
   #workers = new Map<string, SolidWorker>();
   readonly #runs = new JobRuns();
+  /** The jobs that run here, until the file has their outcome. */
+  readonly #held = new Set<AkanJob>();
   #line!: SolidJobLine;
   #cleanupTimer: Timer | null = null;
   #clockTimer: Timer | null = null;
@@ -194,6 +196,7 @@ export class SolidQueue
   }
 
   #claimNext(db: Database, name: string, now: number): AkanJob | null {
+    this.#keepHeld(db, now);
     for (;;) {
       const row = this.#line.next(name, now, this.#lapsedBy(now));
       if (!row) return null;
@@ -234,7 +237,23 @@ export class SolidQueue
     return [job.id, this.workerId, job.attemptsMade] as const;
   }
 
-  async runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }: ProcessWorkerOptions = {}) {
+  //? The clock jumps or the process stands still, and a free lane comes before the renewal: it must not find its own
+  //? running jobs dead.
+  #keepHeld(db: Database, now: number) {
+    const keep = db.query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = ? WHERE ${ownClaim} AND "lockedUntil" <= ?`);
+    for (const job of this.#held) keep.run(now + this.config.queueLeaseMs, ...this.#claimOf(job), now);
+  }
+
+  async runJob(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, options: ProcessWorkerOptions = {}) {
+    this.#held.add(job);
+    try {
+      await this.#runHeld(job, handler, options);
+    } finally {
+      this.#held.delete(job);
+    }
+  }
+
+  async #runHeld(job: AkanJob, handler: (job: AkanJob) => Promise<unknown>, { onFailed }: ProcessWorkerOptions) {
     const failure = await this.#runLeased(job, handler);
     if (failure === JobRuns.takenBack) {
       await this.#putBack(job);
@@ -324,8 +343,9 @@ export class SolidQueue
   async failStalled(name: string, { onFailed }: ProcessWorkerOptions = {}) {
     const now = this.now();
     const { message } = JobRuns.stalled();
-    const rows = (await this.#file.write((db) =>
-      db
+    const rows = (await this.#file.write((db) => {
+      this.#keepHeld(db, now);
+      return db
         .query(
           `UPDATE "_akan_solid_jobs"
          SET "status" = 'failed', "lockedBy" = NULL, "lockedUntil" = NULL, "lastError" = ?, "updatedAt" = ?
@@ -333,8 +353,8 @@ export class SolidQueue
            AND "attempts" >= "maxAttempts"
          RETURNING "id", "name", "payload", "attempts"`,
         )
-        .all(message, now, this.queueName, name, this.#lapsedBy(now)),
-    )) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
+        .all(message, now, this.queueName, name, this.#lapsedBy(now));
+    })) as Pick<SolidJobRow, "id" | "name" | "payload" | "attempts">[];
     for (const row of rows) {
       const payload = SolidQueue.#payloadOf(row.payload);
       const job = {
