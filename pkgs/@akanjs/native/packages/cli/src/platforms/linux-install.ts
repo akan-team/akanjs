@@ -106,18 +106,28 @@ MIME_TYPES=${shellQuote(input.mimeTypes)}
 ${COMMON}`;
 }
 
-/** The lines of write_entry for the app's shortcuts, none for an app without. */
-function actionLines(shortcuts: readonly ListedShortcut[] = []): { key: string; groups: string } {
-  if (!shortcuts.length) return { key: "", groups: "" };
+/** The shell function that writes the launcher entry; an app without shortcuts has no line of them. */
+function writeEntry(shortcuts: readonly ListedShortcut[] = []): string {
   const { key, groups } = entryActions(shortcuts, (argument) => argument);
   const line = (text: string) =>
     text.startsWith("Exec=")
       ? `    printf 'Exec="%s" %s\\n' "$(desktop_quote "$APP/$FILE_NAME")" ${shellQuote(text.slice("Exec=".length))}\n`
       : `    printf '%s\\n' ${shellQuote(text)}\n`;
-  return { key: key.map(line).join(""), groups: groups.map(line).join("") };
+  return `
+write_entry() {
+  mkdir -p "$DATA_HOME/applications" || return
+  {
+    printf '%s\\n' '[Desktop Entry]' 'Type=Application' "Name=$ENTRY_NAME"
+    printf 'Exec="%s" %%u\\n' "$(desktop_quote "$APP/$FILE_NAME")"
+    printf '%s\\n' "Icon=$APP_ID" "StartupWMClass=$APP_ID" 'Terminal=false' 'Categories=Utility;'
+    if [ -n "$MIME_TYPES" ]; then printf '%s\\n' "MimeType=$MIME_TYPES"; fi
+${key.map(line).join("")}    printf '%s\\n' '${INSTALLED_MARKER}'
+${groups.map(line).join("")}  } > "$ENTRY.tmp-$$" && mv -f "$ENTRY.tmp-$$" "$ENTRY"
+}
+`;
 }
 
-const install = (actions: ReturnType<typeof actionLines>) => `
+const INSTALL = `
 usage() {
   printf '%s\\n' "usage: $0 [--dir <folder>] [--allow-root]" \\
     "Installs $APP_NAME $VERSION for this user in <folder>/$FILE_NAME (default: $HOME/.local/opt/$APP_ID)."
@@ -214,18 +224,9 @@ cp "$HERE/uninstall.sh" "$PARENT/uninstall.sh" && chmod 755 "$PARENT/uninstall.s
 desktop_quote() {
   printf '%s' "$1" | sed -e 's/[\\\\"\`$]/\\\\&/g' -e 's/\\\\/\\\\\\\\/g' -e 's/%/%%/g'
 }
+`;
 
-write_entry() {
-  mkdir -p "$DATA_HOME/applications" || return
-  {
-    printf '%s\\n' '[Desktop Entry]' 'Type=Application' "Name=$ENTRY_NAME"
-    printf 'Exec="%s" %%u\\n' "$(desktop_quote "$APP/$FILE_NAME")"
-    printf '%s\\n' "Icon=$APP_ID" "StartupWMClass=$APP_ID" 'Terminal=false' 'Categories=Utility;'
-    if [ -n "$MIME_TYPES" ]; then printf '%s\\n' "MimeType=$MIME_TYPES"; fi
-${actions.key}    printf '%s\\n' '${INSTALLED_MARKER}'
-${actions.groups}  } > "$ENTRY.tmp-$$" && mv -f "$ENTRY.tmp-$$" "$ENTRY"
-}
-
+const REGISTER = `
 # The desktop file each type opens with, one "<type> <file>" a line; the app does the same at a start that adds a type
 # (packages/desktop/src/fileTypes.ts keepOpeners).
 opener() {
@@ -431,7 +432,7 @@ fi
 `;
 
 export const installScript = (input: LinuxInstallInput): string =>
-  `${head(input)}${install(actionLines(input.shortcuts))}`;
+  `${head(input)}${INSTALL}${writeEntry(input.shortcuts)}${REGISTER}`;
 
 export const uninstallScript = (input: LinuxInstallInput): string => `${head(input)}${UNINSTALL}`;
 
