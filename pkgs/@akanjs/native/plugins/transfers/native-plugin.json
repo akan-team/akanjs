@@ -1,0 +1,35 @@
+{
+  "id": "transfers",
+  "apiVersion": 1,
+  "methods": ["download", "upload", "list", "pause", "resume", "cancel"],
+  "events": ["progress", "end"],
+  "coalesce": ["progress"],
+  "codegen": true,
+  "dependencies": ["http"],
+  "web": null,
+  "desktop": "./src/desktop.ts",
+  "ios": {
+    "sources": ["ios/*.swift"],
+    "class": "TransfersPlugin"
+  },
+  "android": {
+    "sources": ["android/*.kt"],
+    "class": "com.akanjs.plugins.transfers.TransfersPlugin",
+    "permissions": [
+      "android.permission.ACCESS_NETWORK_STATE",
+      "android.permission.RUN_USER_INITIATED_JOBS",
+      "android.permission.POST_NOTIFICATIONS"
+    ],
+    "applicationXml": "<service android:name=\"com.akanjs.plugins.transfers.TransferJobService\" android:exported=\"false\" android:permission=\"android.permission.BIND_JOB_SERVICE\" /><receiver android:name=\"com.akanjs.plugins.transfers.TransferCancelReceiver\" android:exported=\"false\" />"
+  },
+  "scope": {
+    "description": "Which URLs files may come from and go to, checked for the first URL and every redirect.",
+    "fields": {
+      "url": "URL pattern: scheme, host, port and path compared separately (* in the host spans dots, in the path crosses /; no port = the default port in allow and any port in deny, :* = any port, no path = any path; query ignored), on the normalized URL"
+    },
+    "urlFields": ["url"]
+  },
+  "defaultScope": {
+    "allow": []
+  }
+}

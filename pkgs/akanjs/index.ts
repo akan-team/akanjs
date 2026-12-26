@@ -152,7 +152,7 @@ export type LibAssetsConfig = Pick<AkanAssetsConfig, "keepFonts" | "webOnly">;
 export type DatabaseMode = "single" | "multiple" | "cluster";
 export type NativeEnv = "local" | "debug" | "develop" | "main";
 export type NativePermission = "barcode" | "camera" | "contacts" | "location" | "microphone" | "push" | "speech";
-export type NativeBackground = "audio";
+export type NativeBackground = "audio" | "transfers";
 
 export type AkanNativeValue = string | number | boolean | AkanNativeValue[] | { [key: string]: AkanNativeValue };
 
@@ -422,6 +422,8 @@ export interface AkanNativeSettings {
    * What the app goes on with while it is not on the screen; each name puts only its own part into the app. `"audio"`:
    * the sound of an `<audio>` plays on, with the controls of the lock screen that `navigator.mediaSession` fills in.
    * On Android it also lets media play without a tap first, as the next track of a list does (`android.autoplay`).
+   * `"transfers"`: downloads and uploads of files with `transfers` (`akanjs/client/native/transfers`), from and to the
+   * servers the page itself may reach (`csp`).
    */
   background?: NativeBackground[];
   /**

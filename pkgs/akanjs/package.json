@@ -104,6 +104,7 @@
     "./client/native/sqlite": "./client/native/sqlite.ts",
     "./client/native/store-review": "./client/native/store-review.ts",
     "./client/native/toast": "./client/native/toast.ts",
+    "./client/native/transfers": "./client/native/transfers.ts",
     "./client/native/tray": "./client/native/tray.ts",
     "./client/native/updates": "./client/native/updates.ts",
     "./client/native/volume": "./client/native/volume.ts",
