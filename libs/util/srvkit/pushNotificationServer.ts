@@ -269,6 +269,11 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
     const fcmTokens = targets.filter(({ provider }) => provider === "fcm").map(({ token }) => token);
     const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);
+    const desktopNum = targets.length - fcmTokens.length - apnsTokens.length;
+    if (desktopNum) {
+      result.failureCount += desktopNum;
+      this.logger.warn(`Skipped ${desktopNum} desktops: only NotificationService.push() reaches them.`);
+    }
     const apnsMessage = PushNotificationServer.resolveMessage(message, this.#webOrigin());
     await Promise.all([
       this.#sendFcm(fcmTokens, message, result),
