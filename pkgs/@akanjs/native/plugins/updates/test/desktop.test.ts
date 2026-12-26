@@ -37,9 +37,13 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-const writeApp = (dir: string, marker: string, { server = false } = {}) => {
+const writeApp = (
+  dir: string,
+  marker: string,
+  { server = false, packagedAs }: { server?: boolean; packagedAs?: "deb" } = {},
+) => {
   mkdirSync(join(dir, "resources"), { recursive: true });
-  writeFileSync(join(dir, "resources", "boot.json"), JSON.stringify({ app: { id: APP_ID }, marker }));
+  writeFileSync(join(dir, "resources", "boot.json"), JSON.stringify({ app: { id: APP_ID, packagedAs }, marker }));
   if (server) writeFileSync(join(dir, "resources", "server.json"), "{}");
   writeFileSync(join(dir, EXE), "");
 };
@@ -60,6 +64,8 @@ interface HarnessOptions {
   target?: string;
   /** The installed app carries a server (resources/server.json). */
   carries?: boolean;
+  /** The app was installed from a package (boot.json `app.packagedAs`). */
+  packagedAs?: "deb";
   platform?: NodeJS.Platform;
   embeddedSequence?: number;
   dev?: boolean;
@@ -84,7 +90,7 @@ async function harness(options: HarnessOptions = {}) {
   if (!options.root) roots.push(root);
   const install = join(root, "install");
   const app = join(install, "Renamed App");
-  if (!existsSync(app)) writeApp(app, "installed", { server: options.carries });
+  if (!existsSync(app)) writeApp(app, "installed", { server: options.carries, packagedAs: options.packagedAs });
   const stateDir = join(root, "local", options.dev ? "akan-native-updates-debug" : "akan-native-updates");
   if (options.state) {
     mkdirSync(stateDir, { recursive: true });
@@ -283,6 +289,42 @@ describe("desktop updates: the channel a server moves this device to", () => {
     } finally {
       release.stop();
     }
+  });
+});
+
+describe("desktop updates: an app its package manager updates", () => {
+  test("asks no server, takes nothing up and refuses to replace itself", async () => {
+    const asked: string[] = [];
+    using server = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        asked.push(new URL(req.url).pathname.split("/")[1] ?? "");
+        return new Response("{}");
+      },
+    });
+    const checking = { automatic: true, autoCheckDelay: 1 };
+    const { app, call, relaunches, stateDir } = await harness({
+      packagedAs: "deb",
+      url: `http://127.0.0.1:${server.port}/package`,
+      ...checking,
+      //? What an install that did update itself left in this user's folder.
+      state: (app) => ({ v: 1, pending: { bundle: "1.3.0-1001", sequence: 1001, staged: app } }),
+    });
+    expect(await call("check")).toMatchObject({ ok: true, result: { available: false, bundle: null } });
+    expect(await call("getState")).toMatchObject({
+      result: { bundle: null, sequence: BUILD, pending: null, trial: false, channel: "main" },
+    });
+    for (const method of ["download", "apply"])
+      expect(await call(method)).toMatchObject({ ok: false, error: { code: "UNSUPPORTED" } });
+    expect(await call("setChannel", { channel: "beta" })).toMatchObject({ error: { code: "UNSUPPORTED" } });
+    expect(await call("notifyReady")).toMatchObject({ ok: true });
+    //? Started after it with the same delay: once this one has asked, the package's app would have too.
+    await harness({ ...checking, url: `http://127.0.0.1:${server.port}/folder` });
+    await until(() => asked.includes("folder"));
+    expect(new Set(asked)).toEqual(new Set(["folder"]));
+    expect(relaunches).toEqual([]);
+    expect(markerOf(app)).toBe("installed");
+    expect(JSON.parse(readFileSync(join(stateDir, "state.json"), "utf8"))).toHaveProperty("pending");
   });
 });
 

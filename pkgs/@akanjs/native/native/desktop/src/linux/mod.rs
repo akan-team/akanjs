@@ -85,7 +85,7 @@ pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEven
     .or_else(|| menu::shell_op(op, cmd, &shell.title))
     .or_else(|| tray::shell_op(op, cmd, &shell.app_dir, &shell.title))
     .or_else(|| hotkey::shell_op(op, cmd))
-    .or_else(|| dock::shell_op(op, cmd, &shell.app_id))
+    .or_else(|| dock::shell_op(op, cmd, &shell.launcher_entry))
     .or_else(|| screen::shell_op(op))
 }
 

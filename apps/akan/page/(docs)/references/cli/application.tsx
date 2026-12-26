@@ -1971,7 +1971,7 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
       {
         name: "build-desktop",
         signature:
-          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
+          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: (
           <>
             <div>
@@ -2005,6 +2005,15 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
             desc: l.trans({
               en: "Also what a person downloads: on Windows `<file>-<version>-<arch>-setup.exe` with NSIS (`winget install NSIS.NSIS`), on macOS a `.dmg`, on Linux an `.AppImage` (needs `mksquashfs`) and a `.tar.gz` whose `install.sh` installs the folder that updates itself.",
               ko: "내려받을 파일도 만듭니다. Windows는 NSIS로 `<file>-<version>-<arch>-setup.exe`(`winget install NSIS.NSIS`), macOS는 `.dmg`, Linux는 `.AppImage`(`mksquashfs` 필요)와, `install.sh`가 스스로 업데이트하는 폴더를 설치하는 `.tar.gz`입니다.",
+            }),
+          },
+          {
+            name: "--package",
+            type: "String",
+            defaultValue: l.trans({ en: "none", ko: "없음" }),
+            desc: l.trans({
+              en: "On Linux, `deb`: also a package for Debian and Ubuntu, which their package manager updates.",
+              ko: "Linux에서 `deb`를 주면 Debian·Ubuntu 패키지도 만듭니다. 업데이트는 패키지 관리자가 합니다.",
             }),
           },
           {

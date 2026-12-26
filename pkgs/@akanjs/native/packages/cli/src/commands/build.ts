@@ -39,6 +39,7 @@ export const BUILD_FLAGS = [
   "skip-web-build",
   "aab",
   "installer",
+  "package",
   "device",
   "build",
   "arch",
@@ -48,7 +49,7 @@ export const BUILD_FLAGS = [
 /** Flags of launching a build (web server, simulators, emulators). */
 export const LAUNCH_FLAGS = ["port", "host", "open", "headless", "device", "avd"];
 
-export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
+export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--package deb] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
 export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>]`;
 
 export interface BuildDefaults {
@@ -115,6 +116,9 @@ export async function buildOptionsFromArgs(
       "--installer is for windows (a setup program), macos (a dmg) and linux (an AppImage and a tar.gz that installs)",
       2,
     );
+  const packageAs = stringFlag(args, "package");
+  if (packageAs !== undefined && (packageAs !== "deb" || platform !== "linux"))
+    throw new CliError("--package is deb, for linux (a package for Debian and Ubuntu)", 2);
   const distribution = requestedDistribution(platform, profile, {
     sign: args.flags.sign === true,
     notarize: args.flags.notarize === true,
@@ -154,7 +158,14 @@ export async function buildOptionsFromArgs(
       ...(platform === "macos"
         ? { macos: { ...distribution.macos, ...(args.flags.installer === true ? { dmg: true } : {}) } }
         : {}),
-      ...(platform === "linux" && args.flags.installer === true ? { linux: { appImage: true } } : {}),
+      ...(platform === "linux"
+        ? {
+            linux: {
+              ...(args.flags.installer === true ? { appImage: true } : {}),
+              ...(packageAs === "deb" ? { deb: true } : {}),
+            },
+          }
+        : {}),
       ...(arch ? { arch: arch as DesktopArch } : {}),
     },
   };

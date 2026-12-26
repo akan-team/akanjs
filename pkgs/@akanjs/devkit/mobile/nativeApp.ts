@@ -47,6 +47,8 @@ export interface NativeBuildOptions {
   server?: DesktopServerBundle;
   /** What a person downloads beside the app: a Windows NSIS setup program, a macOS dmg, a Linux AppImage and tar.gz. */
   installer?: boolean;
+  /** Linux: a package for Debian and Ubuntu, which their package manager updates; its `updates` plugin asks no server. */
+  packageAs?: "deb";
   /** The CPU the desktop app runs on, of the same OS; a macOS app is arm64 only. Default this computer's. */
   arch?: DesktopArch;
   /** Sign with the identity AKAN_NATIVE_MACOS_* / AKAN_NATIVE_WINDOWS_* names; the env alone signs nothing. */
@@ -234,10 +236,19 @@ export class NativeApp {
 
   async build(
     platform: NativePlatform,
-    { profile = "release", server, installer = false, arch, sign = false, notarize = false }: NativeBuildOptions = {},
+    {
+      profile = "release",
+      server,
+      installer = false,
+      packageAs,
+      arch,
+      sign = false,
+      notarize = false,
+    }: NativeBuildOptions = {},
   ) {
     NativeApp.#assertServerPlatform(platform, server);
     NativeApp.assertInstaller(platform, installer);
+    NativeApp.assertPackage(platform, packageAs);
     await this.assembleWeb(platform);
     const publicEnv = await this.#publicEnv();
     const { api, config } = await this.prepare(platform, server, arch);
@@ -255,7 +266,9 @@ export class NativeApp {
           ? { windows: { ...(installer ? { installer } : {}), ...distribution.windows } }
           : {}),
         ...(platform === "macos" ? { macos: { ...distribution.macos, ...(installer ? { dmg: true } : {}) } } : {}),
-        ...(platform === "linux" && installer ? { linux: { appImage: true } } : {}),
+        ...(platform === "linux" && (installer || packageAs)
+          ? { linux: { ...(installer ? { appImage: true } : {}), ...(packageAs ? { deb: true } : {}) } }
+          : {}),
       }),
     );
   }
@@ -760,6 +773,13 @@ export class NativeApp {
   static assertInstaller(platform: NativePlatform, installer: boolean) {
     if (installer && (platform === "ios" || platform === "android"))
       throw new Error(`An installer is built for a desktop app (Windows, macOS, Linux), not for ${platform}.`);
+  }
+
+  static assertPackage(platform: NativePlatform, packageAs: NativeBuildOptions["packageAs"]) {
+    if (packageAs && platform !== "linux")
+      throw new Error(
+        `--package ${packageAs} is built on Linux, for Debian and Ubuntu; this build is for ${platform}.`,
+      );
   }
 
   //? A phone runs no Bun, so only a desktop app can carry the server.

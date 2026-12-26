@@ -174,7 +174,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `app-state` | P0 ✓ | (구현됨) | ✓ | ✓ | ✓ | ✓ |
-| `app` | P1 ✓ | `getInfo() → { id, name, version, build }`, `getLaunchUrl()`, `exit()`, `minimize()`, `relaunch()`, 이벤트 `urlOpen`, `backButton` | △ | ✓ | ✓ | ✓ |
+| `app` | P1 ✓ | `getInfo() → { id, name, version, build, packagedAs?, replacedBy? }`, `getLaunchUrl()`, `exit()`, `minimize()`, `relaunch()`, 이벤트 `urlOpen`, `backButton` | △ | ✓ | ✓ | ✓ |
 | `device` | P1 ✓ | `getInfo() → { platform, model, manufacturer, osName, osVersion, isVirtual, webViewVersion }`, `getId()`, `getLanguage() → { tag, code }`, `getBattery() → { level: 0..1 \| null, charging: bool \| null }` | △ | ✓ | ✓ | ✓ |
 | `network` | P1 ✓ | `getStatus() → { connected, type: wifi \| cellular \| ethernet \| none \| unknown }`, 이벤트 `change` | ✓ | `web` | ✓ | ✓ |
 | `screen-orientation` | P2 ✓ | `get()`, `lock({ orientation })`, `unlock()`, 이벤트 `change` | ✓ | – | ✓ | ✓ |
