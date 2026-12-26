@@ -1,27 +1,44 @@
 import { readModuleSource } from "./moduleSource";
 
-interface Replacements {
-  __dirname: string;
-  __filename: string;
+const DIRNAME = "__akanDirname";
+const FILENAME = "__akanFilename";
+const REQUIRE = "__akanRequire";
+const PROBE = "__akanProbe";
+
+interface VendorPathUse {
+  source: string;
+  dirname: boolean;
+  filename: boolean;
+  /** Its `require` is a variable of its own, without a value until the line that declares it has run. */
+  declaresRequire: boolean;
 }
 
 export class VendorDirname {
   static readonly script = /[\\/]node_modules[\\/].+\.[cm]?js$/;
 
-  /** A vendor script with the free uses of the two names replaced, or null where Bun is to read it as it is. */
-  static replaced(file: string, target: "browser" | "bun", define: Replacements): string | null {
+  /** A vendor script naming `__dirname` or `__filename`, or null for one Bun is to read as it is. */
+  static sourceOf(file: string): string | null {
     const source = readModuleSource(file);
-    if (!source.includes("__dirname") && !source.includes("__filename")) return null;
+    return source.includes("__dirname") || source.includes("__filename") ? source : null;
+  }
+
+  /** Which of the two names a script takes from outside itself, or null for one with neither. */
+  static useIn(file: string): VendorPathUse | null {
+    const source = VendorDirname.sourceOf(file);
+    if (source === null) return null;
     const transpiler = new Bun.Transpiler({
-      loader: "js",
-      target,
-      //? Undefined here, the transpiler reads it as development, before the bundle's own definition is applied.
-      define: { ...define, "process.env.NODE_ENV": "process.env.NODE_ENV" },
+      loader: "jsx",
+      //? Otherwise a use in a branch for production or for a server goes unseen, and Bun writes the path into it.
+      deadCodeElimination: false,
+      define: { __dirname: DIRNAME, __filename: FILENAME, require: REQUIRE },
     });
     try {
-      return transpiler.transformSync(source);
+      const code = transpiler.transformSync(`${source}\n;${PROBE}(require);`);
+      const [dirname, filename] = [code.includes(DIRNAME), code.includes(FILENAME)];
+      if (!dirname && !filename) return null;
+      return { source, dirname, filename, declaresRequire: !code.includes(`${PROBE}(${REQUIRE})`) };
     } catch {
-      //? The bundler takes JSX in a `.js` file and the transpiler does not; it also names the place of a real fault.
+      //? The bundler names the place of the fault.
       return null;
     }
   }
