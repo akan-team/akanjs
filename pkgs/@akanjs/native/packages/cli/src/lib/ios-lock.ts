@@ -2,13 +2,15 @@
 
 import type { License } from "./maven.ts";
 import type { ResolvedPlugin } from "./project.ts";
-import { packagesOf, productKey, xcframeworksOf } from "./swift-needs.ts";
+import { packagesOf, productKey, VERSION, xcframeworksOf } from "./swift-needs.ts";
 import { PART_NAME } from "./xcframework.ts";
 
 export interface LockedPackage {
   version: string;
   /** The commit the version's tag named when it was locked. */
   revision: string;
+  /** Of all its files as git-tree.ts packs them, where Xcode builds the package from source. */
+  sha256?: string;
   licenses?: License[];
 }
 
@@ -17,6 +19,8 @@ export interface LockedProduct {
   packages: string[];
   /** Addresses of the binaries it links. */
   binaries: string[];
+  /** Every package Xcode reads to build it, by address; none when binaries are all it is. */
+  sources?: string[];
   /** Of the system. */
   frameworks?: string[];
   libraries?: string[];
@@ -69,6 +73,14 @@ export function iosLockProblems({ packages, products, binaries }: Partial<IosLoc
     ...Object.entries(packages).flatMap(([url, { revision }]) =>
       isHttps(url) && /^[0-9a-f]{40,64}$/.test(revision) ? [] : `${url} has no commit`,
     ),
+    ...listed
+      .flatMap(({ sources = [] }) => sources)
+      .flatMap((url) => {
+        const { sha256 = "", version = "" } = packages[url] ?? {};
+        return /^[0-9a-f]{64}$/.test(sha256) && VERSION.test(version)
+          ? []
+          : `${url} is built from source and has no SHA-256 or no exact version`;
+      }),
     ...systems.flatMap((name) => (/^[\w.+-]+$/.test(name) ? [] : `${JSON.stringify(name)} is no system library`)),
   ];
 }

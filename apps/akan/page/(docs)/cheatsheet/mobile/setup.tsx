@@ -1903,8 +1903,8 @@ native: { values: { loginKey: "a1b2c3" } },
             <div>
               <Docs.CodeText>
                 {l.trans({
-                  en: "The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. The package has to bring finished frameworks; one that ships source is refused.",
-                  ko: "같은 명령에 Swift 패키지나 XCFramework의 `.zip` 주소를 줍니다. 패키지에는 플러그인이 링크할 것을 `--product`로 적습니다. 회사가 패키지를 내놓았다면 패키지를 쓰세요. 라이브러리에 필요한 다른 프레임워크까지 적혀 있습니다. 완성된 프레임워크로 된 패키지만 되고, 소스로 된 것은 거절합니다.",
+                  en: "The same command takes a Swift package, with `--product` for what the plugin links of it, or the address of an XCFramework's `.zip`. Take the package when the vendor has one: it also names the other frameworks the library needs. It can bring finished frameworks or source.",
+                  ko: "같은 명령에 Swift 패키지나 XCFramework의 `.zip` 주소를 줍니다. 패키지에는 플러그인이 링크할 것을 `--product`로 적습니다. 회사가 패키지를 내놓았다면 패키지를 쓰세요. 라이브러리에 필요한 다른 프레임워크까지 적혀 있습니다. 완성된 프레임워크로 된 패키지도, 소스로 된 패키지도 됩니다.",
                 })}
               </Docs.CodeText>
             </div>
@@ -1919,6 +1919,14 @@ akan add-native-library https://example.com/Login.xcframework.zip myapp --plugin
                 {l.trans({
                   en: "Locking them needs a Mac with Xcode. On another computer the iOS part stays as it is, and the command says what is missing. A framework without a part for the simulator on Apple silicon is left out there, and its plugin's methods answer `UNSUPPORTED`; an iPhone gets it.",
                   ko: "iOS 라이브러리를 고정하려면 Xcode가 있는 Mac이 필요합니다. 다른 컴퓨터에서는 iOS 부분이 그대로 남고, 빠진 것을 명령이 알려 줍니다. Apple silicon용 시뮬레이터 부분이 없는 프레임워크는 시뮬레이터 앱에서 빠지고, 그 플러그인의 메서드는 `UNSUPPORTED`로 답합니다. iPhone에는 들어갑니다.",
+                })}
+              </Docs.CodeText>
+            </div>
+            <div>
+              <Docs.CodeText>
+                {l.trans({
+                  en: "A package of source is built by Xcode at the first build that needs it, which takes about as long as a small app. The result is kept and used again until the lock or Xcode changes. A package that runs a program of its own while it is built, such as a macro or a build plugin, is refused.",
+                  ko: "소스로 된 패키지는 처음 필요한 빌드에서 Xcode가 빌드하고, 작은 앱 하나만큼 걸립니다. 결과는 남겨 두고, 고정 파일이나 Xcode가 바뀔 때까지 다시 씁니다. 매크로나 빌드 플러그인처럼 빌드 중에 자기 프로그램을 실행하는 패키지는 거절합니다.",
                 })}
               </Docs.CodeText>
             </div>

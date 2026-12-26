@@ -1,5 +1,6 @@
-// Builds an iOS app for the simulator with frameworks akanjs does not know, made up here: one linked in, one beside
-// the program, one without a part for the simulator. Then it looks into the app. No library is downloaded.
+// Builds an iOS app for the simulator with libraries akanjs does not know, made up here: a framework linked in, one
+// beside the program, one without a part for the simulator, and a Swift package of source with C++ and Objective-C in
+// it, which needs a second one. Then it looks into the app. No library is downloaded.
 //
 //   bun scripts/outside-library-ios.ts
 
@@ -18,6 +19,7 @@ import { toPlist } from "../packages/cli/src/lib/plist.ts";
 import { projectFromConfig } from "../packages/cli/src/lib/project.ts";
 import { readPlist } from "../packages/cli/src/lib/xcframework.ts";
 import { compileIosPlugins } from "../packages/cli/src/platforms/ios.ts";
+import { madeUpCommit } from "../packages/cli/test/fixtures/made-up-repository.ts";
 import { type MadeUpFramework, madeUpXcframeworks } from "../packages/cli/test/fixtures/made-up-xcframework.ts";
 
 const work = mkdtempSync(join(tmpdir(), "akan-native-outside-library-ios-"));
@@ -127,12 +129,106 @@ final class ${className}: AkanNativePlugin {
 plugin("linked", [await framework("Linked", false)]);
 plugin("beside", [await framework("Beside", true)]);
 plugin("phone", [await framework("Phone", false, false)]);
+
+/** Git reads this address from the folder below, as long as it is told so; a build is not. */
+const gitHost = "https://git.example.com/";
+const gitSettings = join(work, "gitconfig");
+writeFileSync(gitSettings, `[url "file://${join(work, "git")}/"]\n\tinsteadOf = ${gitHost}\n`);
+const manifest = (name: string, dependencies: string, targets: string) => `// swift-tools-version: 5.9
+import PackageDescription
+let package = Package(
+  name: "${name}",
+  platforms: [.iOS(.v15)],
+  products: [.library(name: "${name}", targets: ["${name}"])],
+  dependencies: [${dependencies}],
+  targets: [${targets}]
+)
+`;
+await madeUpCommit(
+  join(work, "git", "Words.git"),
+  [
+    { path: "Package.swift", text: manifest("Words", "", '.target(name: "Words")') },
+    { path: "Sources/Words/Words.swift", text: 'public let greetingWord = "hello"\n' },
+  ],
+  "v2.1.0",
+);
+await madeUpCommit(
+  join(work, "git", "Greeting"),
+  [
+    {
+      path: "Package.swift",
+      text: manifest(
+        "Greeting",
+        `.package(url: "${gitHost}Words.git", from: "2.0.0")`,
+        `.target(name: "Greeting", dependencies: ["GreetingC", "Counting", "Words"], resources: [.process("PrivacyInfo.xcprivacy")]),
+    .target(name: "GreetingC", publicHeadersPath: "Public"),
+    .target(name: "Counting")`,
+      ),
+    },
+    {
+      path: "Sources/Greeting/Greeting.swift",
+      text: `import Counting
+import Foundation
+import GreetingC
+import Words
+public func greeting() -> String {
+    let manifest = Bundle.module.url(forResource: "PrivacyInfo", withExtension: "xcprivacy")
+    return "\\(greetingWord) \\(GreetingObject().words()) \\(count_letters(greetingWord)) \\(manifest != nil)"
+}
+`,
+    },
+    { path: "Sources/Greeting/PrivacyInfo.xcprivacy", text: toPlist({ NSPrivacyTracking: false }) },
+    {
+      path: "Sources/GreetingC/GreetingObject.h",
+      text: "#import <Foundation/Foundation.h>\n@interface GreetingObject : NSObject\n@end\n@interface GreetingObject (Words)\n- (NSString *)words;\n@end\n",
+    },
+    { path: "Sources/GreetingC/Public/GreetingObject.h", link: "../GreetingObject.h" },
+    {
+      path: "Sources/GreetingC/GreetingObject.m",
+      text: '#import "GreetingObject.h"\n@implementation GreetingObject\n@end\n@implementation GreetingObject (Words)\n- (NSString *)words { return @"from Objective-C"; }\n@end\n',
+    },
+    {
+      path: "Sources/Counting/include/module.modulemap",
+      text: 'module Counting {\n  header "count.h"\n  export *\n}\n',
+    },
+    {
+      path: "Sources/Counting/include/count.h",
+      text: '#ifdef __cplusplus\nextern "C"\n#endif\nint count_letters(const char *text);\n',
+    },
+    {
+      path: "Sources/Counting/count.cpp",
+      text: '#include "count.h"\n#include <string>\nint count_letters(const char *text) { return (int)std::string(text).size(); }\n',
+    },
+  ],
+  "1.4.0",
+);
+write(join(appDir, "native", "source"), {
+  "native-plugin.json": JSON.stringify({
+    id: "source",
+    apiVersion: 1,
+    methods: ["greeting"],
+    events: [],
+    ios: {
+      sources: ["ios/*.swift"],
+      class: "SourcePlugin",
+      swiftPackages: [{ url: `${gitHost}Greeting`, version: "1.4.0", products: ["Greeting"] }],
+    },
+  }),
+  "ios/SourcePlugin.swift": `import Greeting
+import GreetingC
+final class SourcePlugin: AkanNativePlugin {
+    static let id = "source"
+    init(context: AkanNativePluginContext) {}
+    func handle(_ call: AkanNativeCall) { call.resolve(greeting() + GreetingObject().words()) }
+}
+`,
+});
 write(appDir, { "web/index.html": "<!doctype html><title>outside</title>" });
 
 const config = defineConfig({
   app: { id: "org.example.outside", name: "Outside", version: "1.0.0" },
   web: { dir: "web" },
-  plugins: ["./native/linked", "./native/beside", "./native/phone"],
+  plugins: ["./native/linked", "./native/beside", "./native/phone", "./native/source"],
 });
 const { plugins } = projectFromConfig(config, appDir);
 const asked: string[] = [];
@@ -142,8 +238,16 @@ const answer = (input: string | URL | Request) => {
   return Promise.resolve(new Response(zips.get(url)?.slice().buffer ?? null, { status: zips.has(url) ? 200 : 404 }));
 };
 const fetcher = Object.assign(answer, { preconnect: fetch.preconnect });
+process.env.GIT_CONFIG_GLOBAL = gitSettings;
 const locked = await lockNativeLibraries({ appDir, targets: [plugins], fetcher });
+process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 expected("three frameworks are locked, each downloaded once", locked.ios?.binaries.length === 3 && asked.length === 3);
+
+const packages = locked.ios?.packages.map(({ url, version, isSource }) => `${url} ${version} ${isSource}`);
+expected(
+  "source: locked with the package it needs, whose version is the newest it takes",
+  packages?.join() === `${gitHost}Greeting 1.4.0 true,${gitHost}Words.git 2.1.0 true`,
+);
 
 const outDir = join(work, "out");
 const buildApp = () => build({ appDir, config, platform: "ios", profile: "debug", outDir, envFiles: false });
@@ -163,18 +267,29 @@ expected("linked: in the program, its category too", symbols.stdout.includes("-[
 expected("linked: its resources beside the program", text("Linked.bundle/words.txt") === "words");
 const privacy = JSON.stringify(readPlist(new Uint8Array(readFileSync(join(app, "PrivacyInfo.xcprivacy")))));
 expected(
+  "source: Swift, Objective-C and C++ in the program, its resources beside it",
+  ["-[GreetingObject(Words) words]", "_count_letters", "$s8Greeting8greetingSSyF"].every((name) =>
+    symbols.stdout.includes(name),
+  ) && existsSync(join(app, "Greeting_Greeting.bundle", "PrivacyInfo.xcprivacy")),
+);
+expected(
   "the privacy manifest names the linked one's reason",
   privacy.includes("CA92.1") && !privacy.includes("1C8F.1"),
 );
 const signed = await exec(["/usr/bin/codesign", "--verify", "--deep", "--strict", app], { echo: false });
 expected("the signature of the app and its framework holds", signed.code === 0);
 const { plugins: declared } = JSON.parse(text("boot.json")) as { plugins: object };
-expected("phone: left out in the simulator", Object.keys(declared).sort().join() === "beside,linked");
+expected("phone: left out in the simulator", Object.keys(declared).sort().join() === "beside,linked,source");
 const licenses = JSON.parse(text("app/akan-native-licenses.json")) as { libraries: { name: string }[] };
-expected("the licence list names what the app holds", licenses.libraries.length === 2);
+expected("the licence list names what the app holds", licenses.libraries.length === 4);
 const compiled = await compileIosPlugins(iosPlugins(plugins), appDir);
 if (compiled.code !== 0) console.info(compiled.stderr);
 expected("phone: compiles for the iPhone", compiled.code === 0);
+
+const built = () => readdirSync(join(iosCache(), "built"));
+expected("source: built once for the simulator and once for the iPhone", built().length === 2);
+await buildApp();
+expected("source: not built again", built().length === 2);
 
 const files = join(iosCache(), "files");
 const kept =

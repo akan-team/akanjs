@@ -925,6 +925,7 @@ interface IosLockReport {
     packages: {
         url: string;
         version: string;
+        isSource: boolean;
     }[];
     binaries: ({
         url: string;

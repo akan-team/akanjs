@@ -78,7 +78,10 @@ describe("akan lock-native", () => {
   test("says what comes with an iOS app, and what only a Mac can lock", () => {
     const url = "https://maps.example.com/Maps.zip";
     const ios: NativeLockReport["ios"] = {
-      packages: [{ url: "https://github.com/example/maps", version: "3.1.0" }],
+      packages: [
+        { url: "https://github.com/example/maps", version: "3.1.0", isSource: false },
+        { url: "https://github.com/example/login-ios.git", version: "2.0.0", isSource: true },
+      ],
       binaries: [
         {
           url,
@@ -95,12 +98,13 @@ describe("akan lock-native", () => {
     };
     const { summary, details } = nativeLockLines({ ...report, ios }, "shop");
     expect(summary).toBe(
-      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com for Android; 1 Swift packages and 2 frameworks, 9.0 MB, for iOS",
+      "apps/shop/native/native.lock.json written: 3 libraries, 11.4 MB, 2 of them from maven.example.com for Android; 2 Swift packages and 2 frameworks, 9.0 MB, for iOS",
     );
     expect(details).toContain(
       "  iOS frameworks: Maps (dynamic, signed by Example (ABCDE12345)), Ads (static, not signed)",
     );
     expect(details).toContain("  left out in the simulator: Ads");
+    expect(details).toContain("  built from source by Xcode, once for each lock: login-ios");
     const open = { ...ios, open: ["https://github.com/example/login 1.0.0 Login"] };
     expect(nativeLockLines({ ...report, ios: open }, "shop").details).toContain(
       "  iOS not locked, which needs a Mac with Xcode: https://github.com/example/login 1.0.0 Login",

@@ -14,7 +14,7 @@ import { type ResolvedPackages, resolveSwiftPackages } from "./swift-packages.ts
 import { rootOf, xcframeworksIn, zipLicense } from "./xcframework.ts";
 
 export interface IosLockReport {
-  packages: { url: string; version: string }[];
+  packages: { url: string; version: string; isSource: boolean }[];
   binaries: ({ url: string } & Pick<LockedBinary, "size" | "frameworks">)[];
   /** Addresses, with the version of a package, against the lock there was. */
   added: string[];
@@ -68,17 +68,14 @@ export async function lockIos(options: IosLockOptions): Promise<{ lock: IosLock 
   const products = [...resolved.products]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([key, linked]): [string, LockedProduct] => {
-      if (linked.sources.length) {
-        const names = linked.sources.map(({ target }) => target.name).join(", ");
-        throw new CliError(`${key} comes as source (${names}), and akanjs links packages of binaries only`);
-      }
-      const { packages, frameworks, libraries } = linked;
+      const { packages, sources, frameworks, libraries } = linked;
       const urls = linked.binaries.map(({ url }) => url);
       return [
         key,
         {
           packages,
           binaries: urls,
+          ...(sources.length ? { sources } : {}),
           ...(frameworks.length ? { frameworks } : {}),
           ...(libraries.length ? { libraries } : {}),
         },
@@ -93,11 +90,16 @@ export async function lockIos(options: IosLockOptions): Promise<{ lock: IosLock 
 }
 
 function sameCommits(now: Record<string, LockedPackage>, before: Record<string, LockedPackage>): void {
-  for (const [url, { version, revision }] of Object.entries(now)) {
+  for (const [url, { version, revision, sha256 }] of Object.entries(now)) {
     const locked = before[url];
-    if (locked?.version === version && locked.revision !== revision)
+    if (locked?.version !== version) continue;
+    if (locked.revision !== revision)
       throw new CliError(
         `${url} ${version} is not the commit that was locked\n  locked ${locked.revision}\n  now    ${revision}`,
+      );
+    if (locked.sha256 && sha256 && locked.sha256 !== sha256)
+      throw new CliError(
+        `${url} ${version} has other files than were locked\n  locked ${locked.sha256}\n  now    ${sha256}`,
       );
   }
 }
@@ -178,7 +180,11 @@ export function iosReport(
   const [now, old] = [names(lock), names(before)];
   if (!now.length && !old.length && !open.length) return null;
   return {
-    packages: Object.entries(lock?.packages ?? {}).map(([url, { version }]) => ({ url, version })),
+    packages: Object.entries(lock?.packages ?? {}).map(([url, { version, sha256 }]) => ({
+      url,
+      version,
+      isSource: sha256 !== undefined,
+    })),
     binaries: Object.entries(lock?.binaries ?? {}).map(([url, { size, frameworks }]) => ({ url, size, frameworks })),
     added: now.filter((name) => !old.includes(name)),
     removed: old.filter((name) => !now.includes(name)),
