@@ -1,0 +1,75 @@
+import { type History, isRedirectMove, type Location, type RouteOptions } from "akanjs/client";
+import { LaidUnder } from "../client/laidUnder";
+import { isSamePath } from "./csrLanding";
+import { CsrPendingNavigation } from "./csrPendingNavigation";
+import { makeWaiting } from "./csrWaiting";
+import { RouteRun } from "./RouteRun";
+import type { CsrRefs } from "./useCsrRefs";
+
+interface LeaveOption {
+  /** Its place in the stack, which may hold a kept page twice. */
+  idx: number;
+  /** The page the back takes off the screen. */
+  page: Location;
+  to: Location | undefined;
+  /** The browser stands on another entry than the stack: one written now would be the wrong one. */
+  isSplit?: boolean;
+}
+
+/** A back on its way, the app's or the browser's own, from the press until the stack and the browser have both landed. */
+export class CsrLeave {
+  readonly #refs: CsrRefs;
+  readonly #idx: number;
+  readonly #page: Location;
+  readonly #to: Location | undefined;
+  isSplit: boolean;
+  readonly landed: Promise<void>;
+  #land: () => void = () => undefined;
+
+  private constructor(refs: CsrRefs, { idx, page, to, isSplit = false }: LeaveOption) {
+    this.#refs = refs;
+    this.#idx = idx;
+    this.#page = page;
+    this.#to = to;
+    this.isSplit = isSplit;
+    this.landed = new Promise((resolve) => (this.#land = resolve));
+  }
+
+  static begin(refs: CsrRefs, option: LeaveOption): CsrLeave {
+    const leave = new CsrLeave(refs, option);
+    refs.leave.current = leave;
+    return leave;
+  }
+
+  /** Makes what waited for it. */
+  end() {
+    this.#land();
+    if (this.#refs.leave.current !== this) return;
+    this.#refs.leave.current = null;
+    const { pendingNavigation, waitingNavigation } = this.#refs;
+    //? A page that rewrote its address as it left is not drawn again, which would have ended that move.
+    if (!pendingNavigation.current && !waitingNavigation.current) CsrPendingNavigation.end();
+    makeWaiting(this.#refs);
+  }
+
+  isOf({ locations, idx }: History): boolean {
+    return idx === this.#idx && locations[idx].entryId === this.#page.entryId;
+  }
+
+  /** Whether a move is made only once this has landed: it is to the page being left or the one under it, or of the latter. */
+  holds(history: History, target: Location, options: RouteOptions | undefined, isPressed: boolean): boolean {
+    const asker = RouteRun.askerOf(options);
+    const isOnPage = this.isOf(history);
+    const isOfPage = isSamePath(target, this.#page);
+    const isOwn = asker ? asker === this.#page.entryId : !isPressed && !isRedirectMove(options);
+    if (isOfPage && (isOwn || options?.shallow) && isOnPage) return false;
+    //? A page pressed as the browser's own back plays is drawn ahead meanwhile, which a slide on its way does not allow.
+    if (this.isSplit && (!isOnPage || this.#refs.navigationLocked.current)) return true;
+    if (!isOnPage) return false;
+    //? A page its route keeps is mounted once for all its addresses, so none is drawn ahead beside the one coming back.
+    const isOfPageUnder = target.pathRoute.path === this.#to?.pathRoute.path;
+    //? What a link lays under its page is told by the page it was pressed on, and is not to be laid on that page twice.
+    const laysUnder = LaidUnder.of(options).length > 0;
+    return laysUnder || isOfPage || isOfPageUnder || (!!asker && asker === this.#to?.entryId);
+  }
+}

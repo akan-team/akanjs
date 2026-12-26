@@ -3,7 +3,7 @@ import { VisitorMove } from "../client/visitorMove";
 import { CsrMoves } from "./CsrMoves";
 import { type CsrRefs, currentRouter, type WaitingNavigation } from "./useCsrRefs";
 
-/** Keeps a move until the page sliding in has settled. */
+/** Keeps a move until the page sliding in has settled, or the one being left is gone. */
 export const queueMove = ({ waitingNavigation }: CsrRefs, move: WaitingNavigation, from: string) => {
   const waiting = waitingNavigation.current;
   const queued = { ...move, kind: waiting?.kind === "push" ? ("push" as const) : move.kind };
@@ -29,6 +29,7 @@ export const makeWaiting = ({ waitingNavigation, latestRouter }: CsrRefs) => {
   waitingNavigation.current = null;
   if (!waiting) return;
   const { kind, href, options, isPressed } = waiting;
-  const make = () => currentRouter(latestRouter)[kind](href, options);
+  const router = currentRouter(latestRouter);
+  const make = () => (kind === "back" ? router.back(options) : router[kind](href, options));
   CsrMoves.follow(waiting, VisitorMove.as(isPressed, make));
 };

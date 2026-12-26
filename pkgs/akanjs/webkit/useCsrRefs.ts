@@ -9,9 +9,10 @@ import type {
   TransitionType,
 } from "akanjs/client";
 import { useRef } from "react";
+import type { CsrLeave } from "./CsrLeave";
 
 export interface WaitingNavigation {
-  kind: "push" | "replace";
+  kind: "push" | "replace" | "back";
   href: string;
   options?: RouteOptions;
   isPressed: boolean;
@@ -24,6 +25,7 @@ export const useCsrRefs = () => {
   const navigationLocked = useRef(false);
   const pendingNavigation = useRef<NavigationIntent | null>(null);
   const waitingNavigation = useRef<WaitingNavigation | null>(null);
+  const leave = useRef<CsrLeave | null>(null);
   const renderCountRef = useRef(0);
   const basePageStateMap = useRef(new WeakMap<PathRoute, PathRoute["pageState"]>());
   const topSafeAreaRef = useRef<HTMLDivElement>(null);
@@ -43,6 +45,7 @@ export const useCsrRefs = () => {
     navigationLocked,
     pendingNavigation,
     waitingNavigation,
+    leave,
     renderCountRef,
     basePageStateMap,
     topSafeAreaRef,

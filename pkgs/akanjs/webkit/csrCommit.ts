@@ -54,6 +54,9 @@ export const writeEntry = (
   { getLocation, history, setHistoryForward, setHistoryUnder }: CsrLocationState,
   { kind, href, toLocation, under, scrollTop, scrollToTop }: EntryWrite,
 ) => {
+  //? The browser's own back moves its entry before the page has slid away: an address written now is another page's.
+  const browserIdx = BrowserEntry.idxIn(history.current);
+  if (browserIdx >= 0 && browserIdx !== history.current.idx) return;
   const laid = under.map((page) => getLocation(page));
   setHistoryForward({ type: kind, location: toLocation, scrollTop, scrollToTop });
   if (laid.length) setHistoryUnder(laid);
@@ -165,7 +168,8 @@ export const commitWhenFrameReady = (input: CsrCommitInput, intent: NavigationIn
       pendingFrameSlots: input.frame.latestPendingFrameSlots.current,
       elapsedMs,
     });
-    if (isFrameReady) void slideIn(input, intent, entry, elapsedMs >= PENDING_FRAME_READY_TIMEOUT_MS);
+    if (isFrameReady && !input.refs.leave.current?.isSplit)
+      void slideIn(input, intent, entry, elapsedMs >= PENDING_FRAME_READY_TIMEOUT_MS);
     else window.setTimeout(waitUntilReady, 16);
   };
   window.setTimeout(waitUntilReady, 16);
@@ -173,7 +177,7 @@ export const commitWhenFrameReady = (input: CsrCommitInput, intent: NavigationIn
 
 export const commitWhenDrawn = (
   intent: NavigationIntent,
-  pendingNavigation: CsrRefs["pendingNavigation"],
+  { pendingNavigation, leave }: CsrRefs,
   commit: () => void,
 ) => {
   const { previousPageStays = PAGE_DRAWN_TIMEOUT_MS } = intent.to.pathRoute.pageState;
@@ -182,7 +186,7 @@ export const commitWhenDrawn = (
     if (pendingNavigation.current !== intent) return;
     const elapsedMs = Date.now() - intent.createdAt;
     const isWaiting = !CsrPageReadiness.isDrawn(intent.to.entryId) && !CsrPageReadiness.isShutOut(intent.to);
-    if (isWaiting && elapsedMs < waitMs) {
+    if (leave.current?.isSplit || (isWaiting && elapsedMs < waitMs)) {
       window.setTimeout(waitUntilDrawn, 16);
       return;
     }

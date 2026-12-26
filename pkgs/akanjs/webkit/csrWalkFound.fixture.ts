@@ -149,6 +149,21 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "link", to: "/b" },
     ],
   },
+  "a link pressed during a back, whose pages under it begin with the page left": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack", stackOn: "/a" },
+      { name: "c", transition: "none", stackOn: "/b" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "replace", to: "/d" },
+      { after: "rest", does: "push", to: "/a?q=1" },
+      { after: "rest", does: "back" },
+      { after: 10, does: "link", to: "/c" },
+    ],
+  },
   "a back from a page about to redirect": {
     opensOn: "/a",
     pages: [
@@ -159,6 +174,104 @@ export const foundWalks: { [visit: string]: Walk } = {
     moves: [
       { after: "rest", does: "push", to: "/d" },
       { after: 100, does: "back" },
+    ],
+  },
+  "a press on the page the browser's own back is leaving": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/d" },
+      { after: "rest", does: "browserBack" },
+      { after: 0, does: "push", to: "/d" },
+    ],
+  },
+  "a press on the page under, during a back to it": {
+    opensOn: "/d",
+    pages: [
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/b" },
+      { after: 100, does: "back" },
+      { after: 10, does: "push", to: "/d" },
+    ],
+  },
+  "an address written by a page the visitor is leaving": {
+    opensOn: "/e",
+    pages: [
+      { name: "b", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "back" },
+      { after: 0, does: "shallow", query: "q=1" },
+    ],
+  },
+  "an address written late by a page that slides down": {
+    opensOn: "/b",
+    pages: [
+      { name: "b", transition: "stack" },
+      { name: "d", transition: "bottomUp" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/d" },
+      { after: "rest", does: "back" },
+      { after: 200, does: "shallow", query: "q=2" },
+    ],
+  },
+  "an address written by a page the browser's own back is leaving": {
+    opensOn: "/b",
+    pages: [
+      { name: "b", transition: "none", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "link", to: "/b" },
+      { after: "rest", does: "browserBack" },
+      { after: 30, does: "shallow", query: "q=2" },
+      { after: "rest", does: "browserForward" },
+    ],
+  },
+  "a back to a page that leaves by itself as it is revealed": {
+    opensOn: "/c",
+    pages: [
+      { name: "b", transition: "stack", sends: { by: "render", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "stack" },
+      { name: "d", transition: "none", stackOn: "/b" },
+    ],
+    moves: [{ after: "rest", does: "launch", to: "/d" }],
+  },
+  "a press after the browser went back and forward": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack" },
+      { name: "b", transition: "stack" },
+      { name: "e", transition: "none" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/b" },
+      { after: "rest", does: "browserBack" },
+      { after: 60, does: "browserForward" },
+      { after: 60, does: "replace", to: "/e" },
+    ],
+  },
+  "a back after the browser went back and forward": {
+    opensOn: "/b",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "effect", how: "replace", to: "/e", ms: 0 } },
+      { name: "b", transition: "none", sends: { by: "guard", how: "redirect", to: "/e", ms: 0 } },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/a" },
+      { after: "rest", does: "browserBack" },
+      { after: 16, does: "browserForward" },
+      { after: 1, does: "back" },
     ],
   },
   "a tab pressed after a page that waits for a slide to end": {
@@ -211,6 +324,44 @@ export const foundWalks: { [visit: string]: Walk } = {
     moves: [
       { after: "rest", does: "launch", to: "/c" },
       { after: 10, does: "replace", to: "/d" },
+    ],
+  },
+  "a kept tab opened on another server while the browser goes back to it": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none", cache: true },
+      { name: "c", transition: "stack" },
+    ],
+    moves: [
+      { after: "rest", does: "push", to: "/c" },
+      { after: "rest", does: "browserBack" },
+      { after: 340, does: "switch", to: "/a" },
+    ],
+  },
+  "a back right after the browser went forward to the same kept page": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none" },
+      { name: "b", transition: "none", sends: { by: "effect", how: "replace", to: "/e", ms: 0 } },
+      { name: "e", transition: "none", cache: true, stackOn: "/b" },
+    ],
+    moves: [
+      { after: "rest", does: "launch", to: "/e" },
+      { after: 100, does: "back" },
+      { after: 60, does: "browserForward" },
+      { after: 10, does: "back" },
+    ],
+  },
+  "a back to a page of the last server that leaves by itself": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "stack", sends: { by: "effect", how: "replace", to: "/c", ms: 0 } },
+      { name: "c", transition: "none" },
+      { name: "d", transition: "none", cache: true, layoutMs: 0 },
+    ],
+    moves: [
+      { after: 10, does: "push", to: "/d" },
+      { after: "rest", does: "switch" },
     ],
   },
 };

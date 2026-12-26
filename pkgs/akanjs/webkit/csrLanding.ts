@@ -48,9 +48,16 @@ const entryOf = (
   return { kind, toLocation: isKept ? kept : target };
 };
 
+const pathnameOf = (href: string) => href.split(/[?#]/)[0];
+
 //? The page on screen may be the lowest one a launch link lays: it stays as it is, and the rest goes over it.
-const approachOf = (asked: "push" | "replace", under: string[], from: Location) =>
-  under[0] === from.href ? { requested: "push" as const, under: under.slice(1) } : { requested: asked, under };
+const approachOf = (asked: "push" | "replace", under: string[], from: Location) => {
+  if (asked === "push") {
+    const at = under.findIndex((page) => pathnameOf(page) === from.pathname);
+    return { requested: asked, under: under.slice(at + 1) };
+  }
+  return under[0] === from.href ? { requested: "push" as const, under: under.slice(1) } : { requested: asked, under };
+};
 
 /** Whether `target` is the page of the same path, though the app may call another server by now. */
 export const isSamePath = (target: Location, page: Location) =>

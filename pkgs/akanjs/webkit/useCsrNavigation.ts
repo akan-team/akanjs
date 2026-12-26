@@ -60,7 +60,7 @@ const rewriteUnder = (
   const toLocation = { ...target, entryId: from.entryId };
   const scrollTop = pageContentRef.current?.scrollTop ?? 0;
   writeEntry(nav, { kind: "replace", href, toLocation, under: [], scrollTop, scrollToTop: options.scrollToTop });
-  nav.setLocationState((current) => ({ ...current, location: toLocation }));
+  nav.setLocationState((current) => ({ ...current, location: nav.getCurrentLocation() }));
   return true;
 };
 
@@ -156,7 +156,9 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
         toLocation,
       );
       const drawsLater = CsrPageReadiness.drawsLater(toLocation);
-      const isDrawnAtOnce = navigationLocked.current || !drawsLater || (isHeld && CsrStack.wasShown(toLocation));
+      const isReady = navigationLocked.current || !drawsLater || (isHeld && CsrStack.wasShown(toLocation));
+      const isRewrite = toLocation.entryId === fromLocation.entryId;
+      const isDrawnAtOnce = isReady && (isRewrite || !refs.leave.current?.isSplit);
       CsrPendingNavigation.begin(href, fromLocation, toLocation, slides ? drawsLater && !isHeld : !isDrawnAtOnce);
       if (!isQueued) CsrLinkOpening.begin(fromLocation, toLocation, landing.isLink);
       if (!slides && isDrawnAtOnce) {
@@ -169,7 +171,7 @@ export const useCsrNavigation = (input: CsrNavigationInput) => {
       const intent = beginMove(input, landing);
       if (slides) commitWhenFrameReady(input, intent, entry);
       else
-        commitWhenDrawn(intent, pendingNavigation, () => {
+        commitWhenDrawn(intent, refs, () => {
           commitInPlace();
           promotePendingSlots();
           CsrMoves.settle(intent);
