@@ -99,7 +99,8 @@ export interface AkanNativeConfig {
     /** Lowest-precedence values. Only PUBLIC_ keys are passed to the app. */
     defaults?: Record<string, string>;
     /**
-     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://10.0.2.2:8787" } }.
+     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://127.0.0.1:8787" } } after
+     * `adb reverse tcp:8787 tcp:8787` (at `android.targetSdk: 37` the emulator's 10.0.2.2 needs a permission).
      * They win over every shared value; .env.<platform> and .env.<mode>.<platform> win over them.
      */
     platforms?: Partial<Record<Platform, Record<string, string>>>;
@@ -258,6 +259,12 @@ export interface AkanNativeConfig {
      */
     minWebViewVersion?: number;
     /**
+     * The Android version whose rules the app follows (targetSdkVersion). Default 36, what Google Play asks for. 37 is
+     * Android 17: a page then reaches a server on the local network, the emulator's 10.0.2.2 included, only with the
+     * ACCESS_LOCAL_NETWORK permission. On an older Android nothing differs.
+     */
+    targetSdk?: 36 | 37;
+    /**
      * Media plays with sound without a tap first, as it does on iOS and the desktop (WebView's
      * mediaPlaybackRequiresUserGesture off): an app nobody taps, such as a signage screen. Default false.
      */
@@ -346,8 +353,18 @@ export interface AkanNativeConfig {
      * behind a proxy at install. Either runs only where no runtime is installed.
      */
     webview2?: "bootstrapper" | "standalone";
-    /** Windows: the installed app's Publisher (Apps & features) and its executable's company name (default: the app name). */
+    /**
+     * Who gives the app out. Windows: the installed app's Publisher (Apps & features), and its executable's company name
+     * (default: the app name). Linux: the Maintainer of a `--package deb` (default: the app name).
+     */
     publisher?: string;
+    /**
+     * Windows, `--package msix`: the app's names in Partner Center (Product identity). `identity` is
+     * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+     * certificate that signs, e.g. "CN=Acme Ltd, C=KR". Windows knows an installed app by both, so a changed one is
+     * another app.
+     */
+    msix?: { identity: string; publisher: string };
     /**
      * A server the app starts beside its window (akanjs `native.desktop.server`). `dir` is copied to
      * the app's resources (`server/`), and `entry` there runs on the app's own Bun with `env`, bound to

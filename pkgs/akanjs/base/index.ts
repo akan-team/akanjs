@@ -7,5 +7,7 @@ export * from "./enumLookupError";
 export * from "./primitiveRegistry";
 export * from "./scalarError";
 export * from "./symbols";
+export * from "./timeZone";
+export * from "./timeZoneError";
 export * from "./types";
 export * from "./utils";

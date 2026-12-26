@@ -203,7 +203,7 @@ export interface BrowserErrorData {
     shell: BrowserErrorShell | null;
 }
 
-export type BrowserErrorKind = "caught" | "error" | "recoverable" | "rejection" | "uncaught";
+export type BrowserErrorKind = "caught" | "crash" | "error" | "recoverable" | "rejection" | "uncaught";
 
 export type BrowserErrorShell = "android" | "ios" | "linux" | "macos" | "windows";
 
@@ -265,6 +265,10 @@ export type BuildInternal<SrvModule extends ServiceModel, ParentDoc = DbDoc<SrvM
 
 export declare class CallerAccount implements InternalArg<unknown> {
     getArg(context: SignalContext): unknown;
+}
+
+export declare class CallerApp implements InternalArg<AppBuild | null> {
+    getArg(context: SignalContext): AppBuild | null;
 }
 
 export type CanonicalLineMode = "all" | "off" | "slow";
@@ -1572,6 +1576,7 @@ export declare class SignalContext<Ctx extends HttpExecutionContext | WebSocketE
     getHttpContext<Appended = unknown>(): HttpExecutionContext<Appended>;
     getWebSocketContext<Appended = unknown>(): WebSocketExecutionContext<Appended>;
     get<T = unknown>(key: string): T | null;
+    getAppBuild(): AppBuild | null;
     getClientIp(): null | string;
     static carryClientIp(target: Request, source: Request): void;
     static clientIpOf(req: Request): null | string;
@@ -1592,7 +1597,7 @@ export type SignalContractErrorCode = "bytesThroughAny" | "invalidStream" | "noH
 export declare class SignalDeclarationError extends AkanError<SignalDeclarationErrorCode> {
 }
 
-export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
+export type SignalDeclarationErrorCode = "baseMismatch" | "handlerAlreadySet" | "invalidArgOption" | "invalidArgType" | "invalidConcurrency" | "invalidErrors" | "invalidStream" | "liveAlreadySet" | "missingModel" | "missingSlice" | "nullableLastArg";
 
 export declare class SignalFailure {
     static readonly message = "Internal Server Error";
@@ -1627,6 +1632,7 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
     path?: string;
     serverMode?: "all" | "batch" | "federation";
     timeout?: number;
+    concurrency?: number;
     onFailed?: (this: any, job: AkanJob, error: unknown) => Promise<void> | void;
     partial?: _Key[] | readonly _Key[];
     cache?: number;

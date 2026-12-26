@@ -1,6 +1,5 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { Translator } from "akanjs/client";
 import type { AkanI18nConfig } from "akanjs/common";
 import { CSR_CHUNK_DIR } from "akanjs/server/csrChunks";
 import type { App } from "../command";
@@ -29,7 +28,7 @@ export class CsrDictionaryFiles {
   static async of(app: App, i18n: AkanI18nConfig): Promise<CsrDictionaryFiles | null> {
     const allDictionary = await DictionaryFileSource.loadAll(app);
     if (!allDictionary) return null;
-    const { of: source, splitApi, apiPart } = DictionaryFileSource;
+    const { of: source, ofLocale, splitApi, apiPart } = DictionaryFileSource;
     const files: CsrDictionaryFile[] = [];
     const add = (fileSource: string) => {
       const name = `${Bun.hash(fileSource).toString(36)}.js`;
@@ -39,7 +38,7 @@ export class CsrDictionaryFiles {
     const urls = Object.fromEntries(
       i18n.locales.map((lang) => {
         //? Filled from the default locale: a page reads one locale's file, so the fallback texts ride in each.
-        const { page, api } = splitApi(Translator.fillFromDefault(allDictionary, lang, i18n.defaultLocale));
+        const { page, api } = splitApi(ofLocale(allDictionary, lang, i18n.defaultLocale));
         const parts = Object.keys(api).length
           ? { [apiPart]: add(source(lang, api, undefined, { part: apiPart })) }
           : undefined;

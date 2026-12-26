@@ -177,7 +177,7 @@ export const Postcode = ({
           setPostModalOpen(false);
         }}
         bodyClassName="p-0"
-        title={l.trans({ en: "Select Address", ko: "주소 선택" })}
+        title={l("shared.selectAddress")}
       >
         <div className="size-full">
           <DaumPostcode

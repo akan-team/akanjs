@@ -31,6 +31,10 @@ export const dictionary = scalarDictionary(["en", "ko"])
       "The MCP endpoint the token will be for",
       "토큰이 향하는 MCP 엔드포인트",
     ]),
+    spansTeams: t(["Spans Teams", "모든 팀에 적용"]).desc([
+      "Whether the grant acts as the person in every team they belong to",
+      "허용하면 그 사람이 속한 모든 팀에서 그 사람으로 동작하는지",
+    ]),
     scope: t(["Scope", "스코프"]).desc([
       "Scope the client asked for, recorded only",
       "클라이언트가 요청한 스코프(기록만)",

@@ -1,31 +1,21 @@
+import { getEnv } from "akanjs/base";
 import { adapt } from "akanjs/service";
 
 import type { ModulesOptions } from "../lib/option";
 import { ApnsClient, type ApnsCredentials, type ApnsResult } from "./apnsClient";
-import { FcmClient, type FcmSender, type FcmSendResponse } from "./fcmClient";
+import { FcmClient } from "./fcmClient";
+import type { FcmSender, FcmSendResponse } from "./fcmSender.helper";
 import { PreviewMode } from "./previewMode";
 import type {
-  MessageOptions,
   PushNotificationMessage,
   PushNotificationSender,
+  PushSenderKind,
   PushSendResult,
   PushTarget,
 } from "./pushNotificationServer.type";
 import { SignalTestHarness } from "./signalTestHarness";
 
-export type { PushNotificationMessage, PushNotificationSender, PushTarget };
-
-type FirebaseAdmin = typeof import("firebase-admin");
-
-let firebaseLoad: Promise<FirebaseAdmin> | null = null;
-
-async function loadFirebase(): Promise<FirebaseAdmin> {
-  firebaseLoad ??= import("firebase-admin").then((mod) => {
-    const loaded = mod as unknown as { default?: FirebaseAdmin } & FirebaseAdmin;
-    return loaded.default ?? loaded;
-  });
-  return await firebaseLoad;
-}
+export type { PushNotificationMessage, PushNotificationSender, PushSenderKind, PushTarget };
 
 // Apple and Google refuse a payload over 4 KB, and FCM's names each text twice; no screen shows more than this of it.
 const bodyMaxChars = 500;
@@ -33,9 +23,7 @@ const titleMaxChars = 100;
 const fcmMaxBytes = 4_096;
 
 const webTtlSec = 86_400;
-
-// FCM answers with one of these when the device has uninstalled the app or cleared its site data.
-const goneTokenCodes = ["messaging/registration-token-not-registered", "messaging/invalid-registration-token"];
+const reasonMaxChars = 200;
 
 // FCM v1 sends this for a bad token and a bad payload alike: only a batch that also succeeded blames the token.
 const ambiguousTokenCode = "messaging/invalid-argument";
@@ -57,119 +45,194 @@ export interface PushNotificationServerOptions {
   webBadge?: string;
 }
 
-export class PushNotificationServer extends adapt("pushNotificationServer", ({ env }) => ({
+interface FcmPayloadOption {
+  origin?: string | null;
+  webIcon?: string;
+  webBadge?: string;
+}
+
+export class PushNotificationServer extends adapt("pushNotificationServer", ({ env, use }) => ({
   firebase: env((env: ModulesOptions) => env.pushNoti?.firebase),
   apns: env((env: ModulesOptions) => env.pushNoti?.apns),
   webIcon: env((env: ModulesOptions) => env.pushNoti?.webIcon),
   webBadge: env((env: ModulesOptions) => env.pushNoti?.webBadge),
+  host: use<string>(),
 })) {
   #apnsClient: ApnsClient | null = null;
+  #fcmSender: FcmSender | null = null;
   readonly #fcmClient = new FcmClient();
+
+  //? Google fetches a picture from outside, so a path of the app needs its host in front.
+  static webUrlOf(url: string | undefined, origin: string | null) {
+    if (!url || !origin || !url.startsWith("/") || url.startsWith("//")) return url;
+    return new URL(url, origin).href;
+  }
 
   static classifyFcmBatch(batch: string[], responses: FcmSendResponse[]) {
     const isPayloadAccepted = responses.some(({ success }) => success);
     const goneTokens: string[] = [];
     const failureCounts = new Map<string, number>();
+    const reasons = new Map<string, string>();
     responses.forEach(({ error }, idx) => {
       if (!error) return;
       const token = batch[idx];
-      const isGone = goneTokenCodes.includes(error.code) || (isPayloadAccepted && error.code === ambiguousTokenCode);
+      const isGone =
+        FcmClient.goneCodes.includes(error.code) || (isPayloadAccepted && error.code === ambiguousTokenCode);
       if (token && isGone) goneTokens.push(token);
-      else failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
+      else {
+        failureCounts.set(error.code, (failureCounts.get(error.code) ?? 0) + 1);
+        if (error.message && !reasons.has(error.code))
+          reasons.set(error.code, PushNotificationServer.#reasonOf(error.message, token));
+      }
     });
-    return { goneTokens, failureCounts };
+    return { goneTokens, failureCounts, reasons };
   }
 
-  #warnFailures(provider: string, failureCounts: Map<string, number>, batchSize: number) {
+  //? A token is the address of somebody's phone, so the log holds none, whatever words FCM answers with.
+  static #reasonOf(message: string, token: string | undefined) {
+    return PushNotificationServer.#cut(token ? message.replaceAll(token, "<token>") : message, reasonMaxChars);
+  }
+
+  static failuresOf(failureCounts: Map<string, number>, reasons: Map<string, string> = new Map()) {
+    return [...failureCounts]
+      .map(([key, count]) => `${key} x${count}${reasons.has(key) ? ` (${reasons.get(key)})` : ""}`)
+      .join(", ");
+  }
+
+  #warnFailures(
+    provider: string,
+    failureCounts: Map<string, number>,
+    batchSize: number,
+    reasons?: Map<string, string>,
+  ) {
     if (!failureCounts.size) return;
     const failedNum = [...failureCounts.values()].reduce((sum, count) => sum + count, 0);
-    const summary = [...failureCounts].map(([key, count]) => `${key} x${count}`).join(", ");
+    const summary = PushNotificationServer.failuresOf(failureCounts, reasons);
     this.logger.warn(`${provider} push failed for ${failedNum}/${batchSize} tokens: ${summary}`);
   }
 
   override async onInit() {
     if (SignalTestHarness.isRunning()) return;
     if (this.apns) this.#apnsClient = new ApnsClient(this.apns);
+    if (this.apns && !this.apns.environment && getEnv().environment !== "main")
+      this.logger.warn(
+        "iOS pushes go to both of Apple's environments, so to store builds too; pushNoti.apns.environment names one.",
+      );
     if (!this.firebase) return;
-    const admin = await loadFirebase();
-    if (admin.apps.length === 0) {
-      admin.initializeApp({
-        credential: admin.credential.cert({
-          projectId: this.firebase.project_id,
-          clientEmail: this.firebase.client_email,
-          privateKey: this.firebase.private_key.replace(/\\n/g, "\n"),
-        }),
-      });
-    }
+    const { FcmSender } = await import("./fcmSender.helper");
+    this.#fcmSender = new FcmSender(this.firebase);
   }
 
   override async onDestroy() {
     this.#apnsClient?.close();
   }
 
+  static displayBodyOf(body: string, subtitle?: string) {
+    if (!subtitle) return body;
+    if (!body) return subtitle;
+    return body.startsWith(`${subtitle}:`) ? body : `${subtitle}: ${body}`;
+  }
+
+  static resolveMessage(message: PushNotificationMessage, origin: string | null): PushNotificationMessage {
+    const imageUrl = PushNotificationServer.webUrlOf(message.imageUrl, origin);
+    const senderAvatarUrl = PushNotificationServer.webUrlOf(message.sender?.avatarUrl, origin);
+    return {
+      ...message,
+      ...(imageUrl !== undefined ? { imageUrl } : {}),
+      ...(message.sender
+        ? {
+            sender: {
+              ...message.sender,
+              ...(senderAvatarUrl !== undefined ? { avatarUrl: senderAvatarUrl } : {}),
+            },
+          }
+        : {}),
+    };
+  }
+
   /**
-   * The FCM payload shared by every Android and web target. `data` carries the deep link, the badge count and the
-   * sender because the browser service worker and the native click bridge both read them from there, and a `data`
-   * value must be a string.
+   * The FCM payload shared by every Android and web target. `data` carries the deep link, badge count, and
+   * sender metadata because the browser service worker, Android MessagingStyle handler, and native click bridge
+   * all read them from there, and a `data` value must be a string.
    *
    * `webpush.notification` keys are passed verbatim to `showNotification`, so the image key is `image` — not the
    * `imageUrl` the other platform blocks use — and `tag` is what makes a second notification for the same
    * conversation replace the first instead of stacking.
    */
-  static #wholeFcmPayloadOf(message: PushNotificationMessage, icons: { webIcon?: string; webBadge?: string }) {
-    const { title, subtitle, imageUrl, url, tag, badge, expireAt, sender, data } = message;
-    const leadIn = subtitle ?? sender?.name;
-    const body = leadIn ? [leadIn, message.body].filter(Boolean).join(": ") : message.body;
+  static #wholeFcmPayloadOf(message: PushNotificationMessage, { origin = null, webIcon, webBadge }: FcmPayloadOption) {
+    const { title, body, imageUrl, url, tag, badge, conversationTitle, sender, data, expireAt } =
+      PushNotificationServer.resolveMessage(message, origin);
+    const subtitle = ApnsClient.secondLineOf(message);
     const leftMs = expireAt && Math.max(1_000, expireAt.getTime() - Date.now());
+    const displayBody = PushNotificationServer.displayBodyOf(body, subtitle);
+    //? Firebase refuses the whole message over a picture without a host, which is what a path stays on a local server.
+    const androidImageUrl = [imageUrl, sender?.avatarUrl].find((picture) => picture && URL.canParse(picture));
     const messageData = {
       ...(data ?? {}),
       ...(url ? { url } : {}),
       ...(tag ? { tag } : {}),
       ...(badge !== undefined ? { badgeCount: `${badge}` } : {}),
-      ...(sender ? { senderName: sender.name } : {}),
-      ...(sender?.avatarUrl ? { senderAvatarUrl: sender.avatarUrl } : {}),
+      ...(subtitle ? { subtitle } : {}),
+      ...(conversationTitle ? { conversationTitle } : {}),
+      ...(sender
+        ? {
+            ...(sender.id ? { senderId: sender.id } : {}),
+            senderName: sender.name,
+            ...(sender.avatarUrl ? { senderAvatarUrl: sender.avatarUrl } : {}),
+            ...(sender.kind ? { senderKind: sender.kind } : {}),
+          }
+        : {}),
+      ...(subtitle ? { rawBody: body } : {}),
     };
-    const android: MessageOptions["android"] = {
-      ...(leftMs ? { ttl: leftMs } : {}),
-      notification: {
-        sound: "default",
-        defaultVibrateTimings: true,
-        defaultSound: true,
-        defaultLightSettings: true,
-        imageUrl,
-        tag,
-      },
-    };
+    const { webUrl } = message;
     return {
-      notification: { title, body, imageUrl },
-      android,
+      notification: { title, body: displayBody, imageUrl: androidImageUrl },
+      android: {
+        ...(leftMs ? { ttl: leftMs } : {}),
+        notification: {
+          sound: "default",
+          defaultVibrateTimings: true,
+          defaultSound: true,
+          defaultLightSettings: true,
+          imageUrl: androidImageUrl,
+          tag,
+        },
+      },
       fcmOptions: {},
       webpush: {
         notification: {
           title,
-          body,
+          body: displayBody,
           image: imageUrl,
-          icon: sender?.avatarUrl ?? icons.webIcon,
-          badge: icons.webBadge,
+          icon: sender?.avatarUrl ?? webIcon,
+          badge: webBadge,
           tag,
           renotify: !!tag,
         },
-        headers: { TTL: String(leftMs ? Math.min(webTtlSec, Math.ceil(leftMs / 1000)) : webTtlSec) },
+        headers: { TTL: String(Math.min(webTtlSec, Math.ceil((leftMs ?? Infinity) / 1000))) },
+        // The browser's worker opens a bare path on the host the person subscribed on, so only a named address goes here.
+        // FCM replaces the message's data with this one for a browser instead of merging the two.
+        ...(webUrl && webUrl !== url ? { data: { ...messageData, url: webUrl } } : {}),
       },
       ...(Object.keys(messageData).length ? { data: messageData } : {}),
     };
   }
 
-  //? A letter is at most four bytes and FCM's payload holds the body twice, so no step takes more of it than it must.
-  static fcmPayloadOf(message: PushNotificationMessage, icons: { webIcon?: string; webBadge?: string } = {}) {
+  //? A letter is at most four bytes and FCM's payload holds the body up to four times, so no step takes more of it than it
+  //? must.
+  static buildFcmPayload(message: PushNotificationMessage, options: FcmPayloadOption = {}) {
     let { body } = message;
     for (;;) {
-      const payload = PushNotificationServer.#wholeFcmPayloadOf({ ...message, body }, icons);
+      const payload = PushNotificationServer.#wholeFcmPayloadOf({ ...message, body }, options);
       const excess = Buffer.byteLength(JSON.stringify(payload)) - fcmMaxBytes;
       const bodyChars = [...body].length;
       if (excess <= 0 || bodyChars <= 1) return payload;
-      body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 8)));
+      body = PushNotificationServer.#cut(body, Math.max(1, bodyChars - Math.ceil(excess / 16)));
     }
+  }
+
+  #webOrigin() {
+    return getEnv().operationMode === "local" || !this.host ? null : `https://${this.host}`;
   }
 
   static #cut(text: string, maxChars: number) {
@@ -206,9 +269,10 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
     }
     const fcmTokens = targets.filter(({ provider }) => provider === "fcm").map(({ token }) => token);
     const apnsTokens = targets.filter(({ provider }) => provider === "apns").map(({ token }) => token);
+    const apnsMessage = PushNotificationServer.resolveMessage(message, this.#webOrigin());
     await Promise.all([
       this.#sendFcm(fcmTokens, message, result),
-      this.#sendApns(apnsTokens, (client, token) => client.send(token, message), result),
+      this.#sendApns(apnsTokens, (client, token) => client.send(token, apnsMessage), result),
     ]);
     if (targets.length)
       this.logger.info(
@@ -229,28 +293,26 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
 
   async #sendFcm(tokens: string[], message: PushNotificationMessage, result: PushSendResult) {
     if (!tokens.length) return;
-    if (!this.firebase) {
+    const sender = this.#fcmSender;
+    if (!sender) {
       result.failureCount += tokens.length;
       this.logger.warn(`Skipped ${tokens.length} FCM tokens: pushNoti.firebase is not configured.`);
       return;
     }
-    const payload = PushNotificationServer.fcmPayloadOf(message, this);
-    const admin = await loadFirebase();
-    const sender: FcmSender = {
-      sendEachForMulticast: async (multicast) => await admin.messaging().sendEachForMulticast(multicast),
-    };
+    const { webIcon, webBadge } = this;
+    const payload = PushNotificationServer.buildFcmPayload(message, { origin: this.#webOrigin(), webIcon, webBadge });
     const batches = Array.from({ length: Math.ceil(tokens.length / FcmClient.batchSize) }, (_, idx) =>
       tokens.slice(idx * FcmClient.batchSize, (idx + 1) * FcmClient.batchSize),
     );
     await Promise.all(
       batches.map(async (batch) => {
         const responses = await this.#fcmClient.send(sender, batch, payload, message.tag);
-        const { goneTokens, failureCounts } = PushNotificationServer.classifyFcmBatch(batch, responses);
+        const { goneTokens, failureCounts, reasons } = PushNotificationServer.classifyFcmBatch(batch, responses);
         const successNum = responses.filter(({ success }) => success).length;
         result.successCount += successNum;
         result.failureCount += batch.length - successNum;
         result.invalidTokens.push(...goneTokens);
-        this.#warnFailures("FCM", failureCounts, batch.length);
+        this.#warnFailures("FCM", failureCounts, batch.length, reasons);
       }),
     );
   }
@@ -276,7 +338,7 @@ export class PushNotificationServer extends adapt("pushNotificationServer", ({ e
       }
       result.failureCount += 1;
       const token = tokens[idx];
-      if (token && ApnsClient.isGone(response)) result.invalidTokens.push(token);
+      if (token && ApnsClient.isGone(response, this.apns?.environment)) result.invalidTokens.push(token);
       else {
         const key = `${response.status} ${response.reason}`;
         failureCounts.set(key, (failureCounts.get(key) ?? 0) + 1);

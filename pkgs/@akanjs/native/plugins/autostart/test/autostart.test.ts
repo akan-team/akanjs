@@ -1,7 +1,7 @@
 // Never calls SMAppService: the shell is scripted. Registering for real adds a login item to the Mac.
 // The Linux entries go to a temporary folder.
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pluginDecls } from "../../../packages/cli/src/lib/native-plugins.ts";
@@ -71,6 +71,23 @@ describe("autostart plugin", () => {
     expect(failure("enable", { status: "notRegistered", error: win32Error }, "win32")?.message).toContain(
       "Access is denied. (Win32 5)",
     );
+  });
+
+  test("Windows: an app from an .msix switches the startup task its manifest declares", async () => {
+    const byPolicy = { reason: "other" as const, code: 3, domain: "StartupTask", message: "a policy" };
+    const answers: Record<string, unknown> = {
+      "autostart.status": { status: "notRegistered", error: byPolicy },
+      "autostart.enable": { status: "notRegistered", error: byPolicy },
+    };
+    const host = fakeHost(createDesktopAutostart("win32"), (op) => answers[op], "msix");
+    expect(await host.call("isEnabled")).toMatchObject({ ok: true, result: { enabled: false } });
+    expect(host.shell[0]?.args).toMatchObject({ id: "dev.test", task: "AkanNativeAutostart" });
+    const refused = await host.call("enable");
+    expect(refused).toMatchObject({ ok: false });
+    expect(JSON.stringify(refused)).toContain("a policy");
+    const installed = fakeHost(createDesktopAutostart("win32"), () => ({ status: "enabled" }));
+    await installed.call("isEnabled");
+    expect(installed.shell[0]?.args).not.toHaveProperty("task");
   });
 
   test("enable and disable resolve when the app ends up where it was asked to be", async () => {
@@ -174,5 +191,29 @@ describe("autostart on Linux (XDG autostart)", () => {
     expect(existsSync(file)).toBe(false);
     expect(await host.call("openSettings")).toMatchObject({ ok: false, error: { code: "UNSUPPORTED" } });
     expect(host.shell).toEqual([]); // no shell ops on Linux
+  });
+
+  test("a package's app takes the login start an AppImage of it left, as the person set it", async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), "akan-native-autostart-")), "autostart");
+    mkdirSync(dir, { recursive: true });
+    const file = join(dir, "dev.test.desktop");
+    const started = (packagedAs?: "deb") => {
+      const linux = linuxAutostart(
+        () => dir,
+        () => "/opt/dev.test/test",
+      );
+      return fakeHost(createDesktopAutostart("linux", linux), undefined, packagedAs).call("isEnabled");
+    };
+    const left = desktopEntry("Test", "/home/x/Downloads/test.AppImage").replace("enabled=true", "enabled=false");
+    writeFileSync(file, left);
+
+    expect(await started()).toMatchObject({ result: { status: "requiresApproval" } });
+    expect(readFileSync(file, "utf8")).toBe(left);
+    expect(await started("deb")).toMatchObject({ result: { status: "requiresApproval" } });
+    expect(readFileSync(file, "utf8")).toBe(left.replace("/home/x/Downloads/test.AppImage", "/opt/dev.test/test"));
+
+    rmSync(file);
+    expect(await started("deb")).toMatchObject({ result: { status: "notRegistered" } });
+    expect(existsSync(file)).toBe(false);
   });
 });

@@ -38,7 +38,7 @@ export default page()
       {
         href: "/references/ui/display",
         title: l.trans({ en: "Display", ko: "표시 (Display)" }),
-        components: "Data, RecentTime, Loading, Empty, Table, Pagination, Badge",
+        components: "Data, RecentTime, Time, Loading, Empty, Table, Pagination, Badge",
         desc: l.trans({
           en: "Showing data and feedback: admin lists, relative times, loading and empty states, badges, tables.",
           ko: "데이터와 피드백을 보여 줍니다. 관리자 목록, 상대 시각, 로딩·빈 상태, 배지, 표가 있습니다.",
@@ -276,8 +276,8 @@ export default page()
       {
         name: "CsrImage",
         area: core,
-        en: "`Image` without the optimizer: a plain `img` for a CSR-only bundle.",
-        ko: "최적화를 거치지 않는 `Image`입니다. CSR 전용 번들을 위해 일반 `img`를 그립니다.",
+        en: "What `Image` draws in a CSR bundle; on a server-rendered page, a plain `img`.",
+        ko: "CSR 번들에서 `Image`가 그리는 것입니다. 서버가 그리는 페이지에서는 일반 `img`입니다.",
       },
       {
         name: "Data",
@@ -600,6 +600,13 @@ export default page()
         area: display,
         en: "Draws rows you already have, with columns and an optional pager.",
         ko: "이미 가진 행을 컬럼과 선택적인 페이지 버튼으로 그립니다.",
+      },
+      {
+        name: "Time",
+        href: "/references/ui/display#Time",
+        area: display,
+        en: "A date in the visitor's time zone, or in the one you name.",
+        ko: "날짜를 방문자의 시간대나 지정한 시간대로 보여 줍니다.",
       },
       {
         name: "Toast",

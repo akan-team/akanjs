@@ -100,20 +100,59 @@ describe("AkanCodeRunner.profileOf", () => {
     }
   });
 
-  test("a session started with --no-ask says once that it runs commands and network requests without asking", () => {
-    const local = codeAgentPresets.local("/w");
-    const lines = AkanCodeRunner.startWarnings(local, true).filter((line) => line.includes("not a sandbox"));
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toStartWith("--no-ask: this session runs shell commands and network requests without asking.");
-    expect(AkanCodeRunner.startWarnings(local).join(" ")).not.toContain("--no-ask");
-    expect(AkanCodeRunner.startWarnings(codeAgentPresets.pod("/w"), true)).toEqual(
-      AkanCodeRunner.startWarnings(codeAgentPresets.pod("/w")),
-    );
-  });
+  describe("the start line", () => {
+    const line = (patch: Partial<CodeRunOptions>, mode = { hostAttached: false, interactive: false }) => {
+      const lines = AkanCodeRunner.startWarnings(AkanCodeRunner.profileOf(runOptions(patch), mode));
+      expect(lines).toHaveLength(1);
+      return lines[0] ?? "";
+    };
+    const onScreen = { hostAttached: false, interactive: true };
 
-  test("the local profile warns at start that it is not a sandbox, and a pod does not", () => {
-    expect(AkanCodeRunner.startWarnings(codeAgentPresets.local("/w")).join(" ")).toContain("not a sandbox");
-    expect(AkanCodeRunner.startWarnings(codeAgentPresets.pod("/w"))).toEqual([]);
+    test("local says that it asks only where somebody can answer, and what it refuses where nobody can", () => {
+      const asks = "The local profile asks before a shell command, and asks before an unlisted host.";
+      expect(line({}, onScreen)).toStartWith(asks);
+      expect(line({}, { hostAttached: true, interactive: false })).toStartWith(asks);
+      const alone = line({});
+      expect(alone).toStartWith("Nobody can be asked in this run. The local profile runs the project's own commands");
+      expect(alone).not.toContain("asks before");
+      for (const said of [
+        "refuses a shell command that runs other code, throws work away, reaches the network or cannot be read",
+        "--no-ask-commands lets it run",
+        "refuses an unlisted host (--no-ask-network lets it through)",
+      ])
+        expect(alone).toContain(said);
+      for (const mode of [onScreen, undefined]) expect(line({}, mode)).toContain("not a sandbox");
+    });
+
+    test("local says which of its questions an option turned off", () => {
+      const quiet = "--no-ask: this session runs shell commands and network requests without asking.";
+      expect(line({ ask: false }, onScreen)).toStartWith(quiet);
+      expect(line({ askCommands: false, askNetwork: false })).toStartWith(quiet);
+      expect(line({ askCommands: false }, onScreen)).toContain(
+        "runs a shell command without asking, and asks before an unlisted host",
+      );
+      expect(line({ askNetwork: false }, onScreen)).toContain(
+        "asks before a shell command, and reaches any host without asking",
+      );
+    });
+
+    test("every other profile says what it does unasked", () => {
+      expect(line({ profile: "pod" })).toContain(
+        "writes files, runs shell commands and reaches any host without asking",
+      );
+      expect(line({ profile: "office" })).toContain("without asking");
+      expect(line({ profile: "review" })).toContain("only reads");
+      expect(line({ profile: "web" }, onScreen)).toContain("asks before it writes a file");
+      expect(line({ profile: "web" })).toStartWith("Nobody can be asked in this run: the web profile writes files");
+    });
+
+    test("a sandbox is named with what it holds, and a run without a shell names none", () => {
+      expect(line({ sandbox: "workspace-write" })).toContain("write only in the workspace and the temporary folders");
+      expect(line({ sandbox: "workspace-write" })).not.toContain("not a sandbox");
+      expect(line({ sandbox: "read-only" })).toContain("The file tools still write.");
+      expect(line({ sandbox: "danger-full-access" })).toContain("not a sandbox");
+      expect(line({ profile: "review", sandbox: "read-only" })).not.toContain("sandbox");
+    });
   });
 });
 
