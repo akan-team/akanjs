@@ -21,6 +21,7 @@ import { MigrationTables } from "./MigrationTables";
 import { SearchLayouts } from "./search/searchLayouts";
 import { searchConfigOf } from "./searchConfig";
 import { SqlDocumentStore } from "./SqlDocumentStore";
+import { SqliteDisk } from "./SqliteDisk";
 import { SqliteInsightProcesses } from "./SqliteInsightProcesses";
 import { SqliteInsightSession } from "./SqliteInsightSession";
 import { isWal, mainFileOf } from "./sqliteMain";
@@ -351,6 +352,10 @@ export class SqliteDatabase
 
   async patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
     return await this.#line.patiently(signal, run);
+  }
+
+  async disk() {
+    return await SqliteDisk.of(this.#db);
   }
 
   //? A rollback takes rows back and leaves `total_changes()` where it was, so nothing is kept from an open transaction.

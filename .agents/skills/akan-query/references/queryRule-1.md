@@ -236,4 +236,5 @@ this is the full contract behind them.
   `unicode61 remove_diacritics 2`. Changing it writes a new index from the mirror on the next boot — the model
   tables are never re-read — so it is a safe knob, unlike a `text` role change, which re-reads every row. A fleet
   restarted at once writes it once. On SQLite it is written beside the old one, in steps behind the start: searches
-  read the old one until the new one is whole, and the file needs room for both.
+  read the old one until the new one is whole, and the file needs room for both. On a disk with too little the old
+  one stays, with a warning at each start.

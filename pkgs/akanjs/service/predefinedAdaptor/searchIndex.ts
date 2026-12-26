@@ -4,6 +4,7 @@ import type { ConstantModel } from "akanjs/constant";
 import { Err } from "akanjs/dictionary";
 import type { DatabaseModel, DocumentQuery } from "akanjs/document";
 import { DocumentStoreError } from "../documentStoreError";
+import { SqliteFailure } from "./sql/driver/sqliteFailure";
 import { BackfillPace } from "./sql/search/backfillPace";
 import { Fts5SearchEngine } from "./sql/search/fts5";
 import { SearchMirror } from "./sql/search/mirror";
@@ -94,6 +95,8 @@ export class SearchIndex {
   #watch: Promise<void> | null = null;
   /** The descriptor of the index that is still filled beside the one searches read. */
   #replacedBy: string | null = null;
+  /** Whether searches read the index of an earlier release or setting, which every write keeps whole. */
+  #keepsEarlier = false;
   #askedAt = 0;
   readonly #models = new Map<string, SearchedModel>();
   readonly #scopePaths = new Map<string, readonly string[]>();
@@ -148,16 +151,32 @@ export class SearchIndex {
         this.#logger.info("Search index re-enabled; every ref will be reconciled");
       }
       const current = (await this.#owner.getMeta(SCHEMA_META_KEY)) === hash;
-      const { gained, isWhole } = await this.#engine.ensureSchema(current, hash);
+      const { gained, room } = await this.#engine.ensureSchema(current, hash);
       if (gained.length) {
         await this.#clearRefHashes();
         this.#logger.info(`Search mirror gained ${gained.join(", ")}; every ref will be reconciled`);
       }
-      if (!current && isWhole) await this.#owner.setMeta(SCHEMA_META_KEY, hash);
-      return isWhole;
+      if (!current && !room) await this.#owner.setMeta(SCHEMA_META_KEY, hash);
+      return room;
     };
     // One locked turn reads and writes the hash (SQLite's write transaction spans processes): only the first rebuilds.
-    if (await this.#withSchemaLock(ensure)) return;
+    const room = await this.#withSchemaLock(ensure);
+    if (!room) return;
+    this.#keepsEarlier = true;
+    const [needed, kept, free] = [room.needed, room.reserved, room.free].map(
+      (size) => `${Math.ceil(size / 1024 ** 2)} MB`,
+    );
+    if (!(await this.#engine.replacement?.isOpen())) {
+      this.#logger.warn(
+        `The new search index is not written: it needs up to ${needed} beside the one in place and leaves ${kept} for everything else, but the disk of the database has ${free} free. Searches go on with the one in place; the next start looks again`,
+      );
+      return;
+    }
+    this.#logger.info(
+      room.needed
+        ? `A new search index is written beside the one in place, which searches read until the new one is whole. It takes up to ${needed} of the disk`
+        : "The new search index of an earlier start is written on beside the one in place, which searches read until it is whole",
+    );
     this.#replacedBy = hash;
     this.#askedAt = performance.now();
     this.#keepLooking();
@@ -204,20 +223,16 @@ export class SearchIndex {
 
   #goOnWithout(model: SearchedModel, written: Promise<boolean>) {
     const ref = model[1].refName;
-    if (!this.#behindStart.size)
-      this.#logger.info(
-        this.#replacedBy
-          ? "A new search index is written behind the start; until that is done searches read the one in place"
-          : "Search indexes are written on behind the start; until that is done a search finds less",
-      );
+    if (!this.#behindStart.size && !this.#keepsEarlier)
+      this.#logger.info("Search indexes are written on behind the start; until that is done a search finds less");
     this.#behindStart.add(ref);
     void written
-      .catch((error: unknown) => {
-        this.#failed(model, error);
+      .catch(async (error: unknown) => {
+        await this.#failed(model, error);
       })
       .then(() => {
         this.#behindStart.delete(ref);
-        if (!this.#behindStart.size && !this.#pending.size && !this.#replacedBy && !this.#isClosed)
+        if (!this.#behindStart.size && !this.#pending.size && !this.#keepsEarlier && !this.#isClosed)
           this.#logger.info("The search indexes written behind the start are whole");
       });
     return false;
@@ -328,15 +343,16 @@ export class SearchIndex {
         try {
           if (!(await this.#isClaimedElsewhere(ref))) await this.#ensureWhole(...model);
         } catch (error) {
-          this.#failed(model, error);
+          await this.#failed(model, error);
         }
       }
       //? A start asks for one ref after another, and one that comes later is written again for its scope.
       if (performance.now() - this.#askedAt >= LOOK_MS)
-        await this.#changeOver().catch((error: unknown) => {
+        await this.#changeOver().catch(async (error: unknown) => {
           this.#askedAt = performance.now() + RETRY_MS;
-          if (!this.#isClosed)
-            this.#logger.warn(`The new search index is tried again: ${error instanceof Error ? error.message : error}`);
+          if (this.#isClosed) return;
+          this.#logger.warn(`The new search index is tried again: ${error instanceof Error ? error.message : error}`);
+          await this.#giveRoomBack(error);
         });
     }
     this.#watch = null;
@@ -365,7 +381,8 @@ export class SearchIndex {
     });
     if (!isInPlace) return;
     this.#replacedBy = null;
-    this.#logger.info("The new search index is whole and in place");
+    this.#keepsEarlier = (await this.#owner.getMeta(SCHEMA_META_KEY)) !== hash;
+    if (!this.#keepsEarlier) this.#logger.info("The new search index is whole and in place");
     for (const model of this.#models.values()) {
       const plan = await this.#planOf(...model);
       if (plan) await this.#note(plan.ref, await this.#isWritten(plan));
@@ -384,18 +401,36 @@ export class SearchIndex {
         await replacement.copy(rest.rows[at].fid, rest.rows[next - 1].fid);
         await this.#rest(this.#pace.took(performance.now() - from, sizes.slice(at, next)));
         at = next;
-        if (this.#isClosed || !(await this.#renewLock(REPLACE_LOCK_REF))) return false;
+        if (this.#isClosed || !this.#replacedBy || !(await this.#renewLock(REPLACE_LOCK_REF))) return false;
       }
       after = rest.upTo;
     }
   }
 
-  #failed(model: SearchedModel, error: unknown) {
+  /** Takes the new index away where it leaves others too little to write: the one in place is whole all the while. */
+  async #giveRoomBack(error?: unknown) {
+    const { replacement } = this.#engine;
+    if (!this.#replacedBy || !replacement) return;
+    if (!(error ? SqliteFailure.isFull(error) : await replacement.isCramped())) return;
+    //? On a disk without a single page left this is refused as well: the step after the next failure comes back to it.
+    const isGiven = await this.#withSchemaLock(async () => await replacement.drop()).then(
+      () => true,
+      () => false,
+    );
+    if (!isGiven) return;
+    this.#replacedBy = null;
+    this.#logger.warn(
+      "The disk is nearly full, so the new search index is given up. Searches go on with the one in place; the next start looks again",
+    );
+  }
+
+  async #failed(model: SearchedModel, error: unknown) {
     if (this.#isClosed) return;
     this.#putOff(model, RETRY_MS);
     this.#logger.warn(
       `Writing the search index of ${model[1].refName} stopped and is tried again: ${error instanceof Error ? error.message : error}`,
     );
+    await this.#giveRoomBack(error);
   }
 
   /**
@@ -464,6 +499,7 @@ export class SearchIndex {
   }
 
   async #rest(ms: number) {
+    await this.#giveRoomBack();
     if (ms && !this.#isClosed && !this.#owner.transactionKey?.())
       await Promise.race([Bun.sleep(ms), this.#closed.promise]);
   }

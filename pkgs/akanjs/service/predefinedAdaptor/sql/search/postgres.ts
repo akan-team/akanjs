@@ -177,7 +177,7 @@ export class PostgresSearchEngine implements SearchEngine {
   }
 
   async ensureSchema(current: boolean) {
-    return { gained: await this.#ensureDoc(current), isWhole: true };
+    return { gained: await this.#ensureDoc(current) };
   }
 
   async #ensureDoc(current: boolean) {

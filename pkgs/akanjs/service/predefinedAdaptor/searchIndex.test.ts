@@ -1,6 +1,7 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
+import { Logger } from "akanjs/common";
 import { ConstantRegistry, via } from "akanjs/constant";
 import {
   by,
@@ -714,6 +715,84 @@ describe("SearchIndex reconcile", () => {
       expect(statements.filter((sql) => sql.startsWith("DROP TABLE") || sql.startsWith("CREATE VIRTUAL"))).toEqual([]);
       await next.retryPending();
       expect([tables(), checked()]).toEqual([["search_fts"], [...ids, "a5"]]);
+    });
+
+    describe("on a disk with little room", () => {
+      const mb = 1024 ** 2;
+      let warned: string[];
+      let warn: ReturnType<typeof spyOn<Logger, "warn">>;
+      const disk = { free: 0, held: 0 };
+      const roomFor = (free: number, held = 0) =>
+        Object.assign(owner, { disk: async () => Object.assign(disk, { free, held }) });
+      beforeEach(() => {
+        warned = [];
+        warn = spyOn(Logger.prototype, "warn").mockImplementation((text: string) => void warned.push(text));
+      });
+      afterEach(() => {
+        warn.mockRestore();
+      });
+      const scopeOf = (id: string) =>
+        (db.query(`SELECT "scope" FROM "search_doc" WHERE "refId" = ?`).get(id) as { scope: string }).scope;
+
+      test("goes on with the index in place and says why, until a start finds room", async () => {
+        roomFor(32 * mb);
+        const index = await build();
+        expect(warned).toEqual([
+          expect.stringMatching(/needs up to 1 MB .+ leaves 32 MB for everything else, .+ has 32 MB free/),
+        ]);
+        expect([tables(), scopeOf("a1")]).toEqual([["search_fts"], `${TABLE}x`]);
+        insert("a5", { headline: "Kenny a5" });
+        db.run(`DELETE FROM "${TABLE}" WHERE "id" = 'a1'`);
+        expect(checked()).toEqual(["a2", "a3", "a4", "a5"]);
+        await index.close();
+        expect(owner.getMeta("search:schema")).toBe("hash-from-an-older-build");
+
+        roomFor(1000 * mb, 40_000 * mb);
+        await (await build()).close();
+        expect(warned.at(-1)).toMatch(/leaves 2000 MB for everything else, .+ has 1000 MB free/);
+        expect(tables()).toEqual(["search_fts"]);
+
+        roomFor(34 * mb);
+        const next = await build();
+        expect(tables()).toHaveLength(2);
+        await next.retryPending();
+        expect([tables(), checked()]).toEqual([["search_fts"], ["a2", "a3", "a4", "a5"]]);
+        expect(columnsOf("search_fts")).toContain("scope");
+        expect(warned).toHaveLength(2);
+      });
+
+      test("gives the new index up when the disk runs short on the way", async () => {
+        roomFor(1000 * mb);
+        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER });
+        await index.ensureSchema();
+        expect(tables()).toHaveLength(2);
+        roomFor(15 * mb);
+        await index.ensureRef(searchTestConstant as never, searchTestDatabase as never);
+        expect(warned).toEqual([expect.stringContaining("The disk is nearly full")]);
+        await index.retryPending();
+        expect([tables(), checked()]).toEqual([["search_fts"], ids]);
+        insert("a5", { headline: "Kenny a5" });
+        expect(checked()).toEqual([...ids, "a5"]);
+        await index.close();
+      });
+
+      test("gives the new index up when a write of it finds a disk full that does not tell", async () => {
+        Object.assign(owner, { disk: async () => null });
+        const index = new SearchIndex(owner as never, { enabled: true, tokenizer: DEFAULT_TOKENIZER, startWaitMs: 1 });
+        await index.ensureSchema();
+        const client = owner.getConnection();
+        const execute = client.execute.bind(client);
+        client.execute = async (sql: string, params?: unknown[] | Record<string, unknown>) => {
+          if (sql.startsWith(`INSERT INTO "search_fts_next"`))
+            throw Object.assign(new Error("database or disk is full"), { code: "SQLITE_FULL" });
+          return await execute(sql, params);
+        };
+        await index.ensureRef(searchTestConstant as never, searchTestDatabase as never).catch(() => false);
+        while (tables().length > 1) await Bun.sleep(5);
+        expect(warned.at(-1)).toContain("The disk is nearly full");
+        expect(checked()).toEqual(ids);
+        await index.close();
+      });
     });
 
     test("is written by the start itself where it is short", async () => {

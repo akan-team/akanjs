@@ -958,14 +958,16 @@ export class ProductObject extends via(ProductInput, (field) => ({
                     <span>
                       <strong>On SQLite, a new index is written beside the old one.</strong> The server is ready after a
                       few seconds, and searches read the old index until the new one is whole, even if the update is
-                      taken back. Until then the file needs room for a second index.
+                      taken back. Until then the file needs room for a second index; without it the old one stays, with
+                      a warning in the log.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>SQLite에서는 새 인덱스를 기존 인덱스 옆에 만듭니다.</strong> 서버는 몇 초 안에 준비되고, 새
-                      인덱스가 완성될 때까지 검색은 기존 인덱스를 읽습니다. 그 사이 업데이트를 되돌려도 모두 검색됩니다.
-                      완성될 때까지는 파일에 인덱스 하나만큼의 공간이 더 필요합니다.
+                      <strong>SQLite에서는 새 인덱스를 기존 인덱스 옆에 만듭니다.</strong> 서버는 몇 초 안에 준비되고,
+                      새 인덱스가 완성될 때까지 검색은 기존 인덱스를 읽습니다. 그 사이 업데이트를 되돌려도 모두
+                      검색됩니다. 완성될 때까지는 파일에 인덱스 하나만큼의 공간이 더 필요하며, 모자라면 기존 인덱스를
+                      계속 쓰고 로그로 경고합니다.
                     </span>
                   ),
                 })}

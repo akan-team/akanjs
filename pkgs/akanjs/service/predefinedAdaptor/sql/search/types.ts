@@ -21,6 +21,8 @@ export interface SearchIndexOwner {
   searchLayout?(ref: string): string;
   /** Has what `run` writes outwait for minutes what another process writes, until `signal` is aborted. */
   patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+  /** What the file system of the database has free for it and how much the database takes; null where it is not told. */
+  disk?(): Promise<{ free: number; held: number } | null>;
   /** The open transaction the caller is in. */
   transactionKey?(): object | undefined;
 }
@@ -41,9 +43,19 @@ export interface LackedRow {
   size: number;
 }
 
+/** In bytes, what a second index may take in all, what stays free beside it, and what the disk has free. */
+export interface IndexRoom {
+  needed: number;
+  reserved: number;
+  free: number;
+}
+
 /** An index that is filled beside the one in place, and takes its place once it holds every row of the mirror. */
 export interface IndexReplacement {
   isOpen(): Promise<boolean>;
+  drop(): Promise<void>;
+  /** Whether the disk has so little left that whatever else is written to it needs the rest. */
+  isCramped(): Promise<boolean>;
   /** The next rows it lacks after `after`, `limit` at most, and how far that look went; null at the end. */
   lacking(after: number, limit: number): Promise<{ rows: LackedRow[]; upTo: number } | null>;
   /** Indexes the rows it lacks between the two. */
@@ -59,9 +71,10 @@ export interface SearchEngine {
   /**
    * Runs under the owner's schema lock or write transaction. `current` means the stored descriptor matches, so only a
    * missing index is rebuilt. `hash` names the descriptor. Returns the columns the mirror gained, for which every ref
-   * is written anew, and whether the index in place is the one described, or a `replacement` is still to be filled.
+   * is written anew. `room` is told where the index in place is not the one described: a `replacement` is open
+   * then and still to be filled, unless there is too little.
    */
-  ensureSchema(current: boolean, hash: string): Promise<{ gained: string[]; isWhole: boolean }>;
+  ensureSchema(current: boolean, hash: string): Promise<{ gained: string[]; room?: IndexRoom }>;
   readonly replacement?: IndexReplacement;
   /**
    * One SQL expression per role over the `alias` row, or null when the model declares no text role. `isForTable` where

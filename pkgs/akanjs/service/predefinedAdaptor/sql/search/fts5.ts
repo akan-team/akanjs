@@ -53,6 +53,8 @@ export class Fts5SearchEngine implements SearchEngine {
     this.replacement = new FtsReplacement(owner, this.#table, {
       columns: this.#ftsColumns(),
       tokenizer,
+      //* Measured: 0.2 to 0.8 bytes for one of a text cut into words, 1.5 to 3 for one cut into trigrams.
+      bytesPerByte: /^\s*trigram\b/.test(tokenizer) ? 3 : 1,
       lengthOf: () => this.#lengthOf,
     });
   }
@@ -99,14 +101,10 @@ export class Fts5SearchEngine implements SearchEngine {
     if (current && held.length) {
       await this.replacement.drop();
       await this.#ensureMirrorTriggers();
-      return { gained: [], isWhole: true };
+      return { gained: [] };
     }
     const added = await this.#addMissingDocColumns();
-    if (held.length && !(await this.#isOneStep())) {
-      const isNew = await this.replacement.open(hash);
-      const missing = isNew ? FTS_COLUMNS.filter((column) => !held.includes(column)) : [];
-      return { gained: [...new Set([...added, ...missing])], isWhole: false };
-    }
+    if (held.length && !(await this.#isOneStep())) return { gained: added, room: await this.replacement.open(hash) };
     await this.replacement.drop();
     // Mirror triggers drop first: left up, a failed create makes every indexed write raise "no such table"; down,
     // `rebuild` still recovers it all.
@@ -114,7 +112,7 @@ export class Fts5SearchEngine implements SearchEngine {
     await this.#table.create(this.#ftsColumns(), this.#tokenizer);
     await this.#ensureMirrorTriggers({ resync: false });
     await this.#table.rebuild();
-    return { gained: added, isWhole: true };
+    return { gained: added };
   }
 
   async indexRows(ref: string, after: string, upTo: string | null) {

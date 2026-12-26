@@ -2105,6 +2105,10 @@ export declare class SqliteDatabase extends SqliteDatabase_base implements Datab
     lockSchema<T>(fn: () => Promise<T>): Promise<T>;
     preparing<T>(run: () => Promise<T>): Promise<T>;
     patiently<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk(): Promise<null | {
+        free: number;
+        held: number;
+    }>;
     readSteady<T>(sql: string, params: readonly unknown[], read: () => Promise<T>): Promise<T>;
     readsIndexOnly(sql: string): Promise<boolean>;
     narrowsByIndex(sql: string): Promise<boolean>;
@@ -2800,12 +2804,20 @@ interface IndexColumn {
 
 interface IndexReplacement {
     isOpen(): Promise<boolean>;
+    drop(): Promise<void>;
+    isCramped(): Promise<boolean>;
     lacking(after: number, limit: number): Promise<null | {
         rows: LackedRow[];
         upTo: number;
     }>;
     copy(from: number, to: number): Promise<void>;
     takePlace(): Promise<void>;
+}
+
+interface IndexRoom {
+    needed: number;
+    reserved: number;
+    free: number;
 }
 
 interface InjectBuilderOptions<ReturnType> {
@@ -3103,7 +3115,7 @@ interface SearchEngine {
     schemaDescriptor(): unknown;
     ensureSchema(current: boolean, hash: string): Promise<{
         gained: string[];
-        isWhole: boolean;
+        room?: IndexRoom;
     }>;
     readonly replacement?: IndexReplacement;
     columns(constant: ConstantModel, database: DatabaseModel, alias: "NEW" | "OLD", scopePaths?: readonly string[], isForTable?: boolean): SearchColumns | null;
@@ -3132,6 +3144,10 @@ interface SearchIndexOwner {
     transaction?<T>(fn: () => Promise<T>): Promise<T>;
     searchLayout?(ref: string): string;
     patiently?<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T>;
+    disk?(): Promise<null | {
+        free: number;
+        held: number;
+    }>;
     transactionKey?(): object | undefined;
 }
 

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { ConformanceEnv, type SqlDriver } from "../../../test/conformance";
 import { DatabaseUnavailableError } from "../../databaseUnavailableError";
+import type { SqliteDatabase } from "../database.adaptor";
+import { SqliteDisk } from "./SqliteDisk";
 
 describe("a SQLite file whose disk is full", () => {
   let driver: SqlDriver;
@@ -31,6 +33,22 @@ describe("a SQLite file whose disk is full", () => {
     await allow(3);
   });
   afterEach(async () => await driver.close());
+
+  test("tells what its disk has free and what it takes itself", async () => {
+    const database = driver.database as SqliteDatabase;
+    const told = await database.disk();
+    expect(told?.held).toBeGreaterThanOrEqual(Bun.file(database.config.filePath).size);
+    expect(told?.free).toBeGreaterThan(0);
+  });
+
+  test.each([
+    ["zeros", { blocks: 0, bavail: 0, bsize: 4096 }, false],
+    ["less than the file takes", { blocks: 10, bavail: 10, bsize: 4096 }, false],
+    ["more free than there is", { blocks: 1_000_000, bavail: 2_000_000, bsize: 4096 }, false],
+    ["that nothing is free", { blocks: 1_000_000, bavail: 0, bsize: 4096 }, true],
+  ])("a disk that answers %s", (_, answer, isBelieved) => {
+    expect(SqliteDisk.isSound(answer, 65_536)).toBe(isBelieved);
+  });
 
   test("answers a write as one that was not saved, still reads, and saves again once there is room", async () => {
     expect(await refusalOf(insert(100_000))).toBe("databaseUnwritable");
