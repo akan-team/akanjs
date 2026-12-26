@@ -1,6 +1,6 @@
 import path from "node:path";
+import { TrackedSource } from "../lint/trackedSource";
 import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
-import { GitRevision } from "../workspace/gitRevision";
 
 export type ApiNameUser = "import" | "template" | "page";
 
@@ -22,8 +22,7 @@ export class ApiNameUse {
   readonly #users = new Map<string, ApiNameUser>();
 
   static async read(root: string, packageName: string) {
-    const listed = (await new GitRevision(root).run(["ls-files", "--cached", "--others", "--exclude-standard"])) ?? "";
-    const files = listed.split("\n").filter(Boolean);
+    const files = await TrackedSource.files(root, ["ts", "tsx", "md"]);
     const textOf = async (file: string) => {
       const source = Bun.file(path.join(root, file));
       return (await source.exists()) ? await source.text() : "";

@@ -84,6 +84,31 @@ above and below it, and `bun run health --tidy` drops such paths at a moment wit
 
 How large a file, a function and a class may be is held by `akan lint` and each package's `akan.baseline.json`.
 
+## Sizes
+
+CI holds what a pull request adds itself against its base, so two that each add a little pass one after the other, and
+no recorded number is there for both to change:
+
+- **What a build ships and a page loads.** The Route JS budget and bundle size job builds `minimal` and the docs site of
+  both, on one machine. A file of the server may grow by 8 KB, and a page or the client by 4 KB or 1%. Locally:
+  `bun run testGates --only=bundle,pages --build --base=upstream/main`, which keeps the base's build in
+  `local/gate-base`.
+- **What an agent reads**, in the Lint job: a document may grow by 256 bytes or 2%. `bun run agent:budget` writes the
+  documents and compares them with main.
+
+More than that needs a reason, on a line of its own in the message of any commit of the branch. The check prints the
+line to fill in, and a branch that joins others brings theirs along:
+
+```text
+Grows: server.js by 12 KB: the gRPC client is part of the server now
+Grows: akan pages by 6 KB: the menu is drawn on the client
+Grows: .claude/rules/akan/page.md by 900 bytes: what a page may load
+```
+
+What all branches add up to is bounded too: a tenth above `infra/test/gates/baselines.json` for a build, and the
+ceilings in `infra/test/agentDocs/AgentDocs.ts` for the documents. Only the branch that takes a size past one is asked
+to shrink it or to raise the number, with `bun run testGates --only=bundle,pages --update` or by hand.
+
 ## Coverage
 
 The Coverage job of CI merges the reports of every suite, of the processes the suites start and of the Postgres and

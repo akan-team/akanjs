@@ -79,7 +79,7 @@ describe("a macOS package", () => {
       );
 
       const installed = join(opened, "app.pkg", "Payload", "Board & Co.app");
-      expect(Bun.spawnSync(["codesign", "--verify", "--deep", "--strict", installed]).exitCode).toBe(0);
+      expect(Bun.spawnSync(["/usr/bin/codesign", "--verify", "--deep", "--strict", installed]).exitCode).toBe(0);
       const bootOf = (dir: string) =>
         JSON.parse(readFileSync(join(dir, "Contents", "Resources", "boot.json"), "utf8")) as unknown;
       expect(bootOf(installed)).toEqual({ app: { id: board.id, packagedAs: "pkg" }, plugins: {} });

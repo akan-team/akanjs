@@ -85,7 +85,7 @@ jobs:
         run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/coverage ./infra/test/speed ./infra/test/browserFloor && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/coverage ./infra/test/speed ./infra/test/browserFloor ./infra/test/gates ./infra/test/agentDocs ./infra/test/growth && bun run audit:deps
       - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
@@ -94,6 +94,11 @@ jobs:
       - name: Generated agent files match their sources
         if: ${{ !cancelled() }}
         run: bun run runAkan agent install --check
+      - name: Size of what an agent reads against the base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: bun infra/test/runAgentDocs.ts --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
       - name: Akan lint
         if: ${{ !cancelled() }}
         run: bun run runAkan lint-all --no-fix
@@ -419,23 +424,30 @@ jobs:
 
   route-js-budget:
     name: Route JS budget and bundle size
-    # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: an app's budget never holds a release.
+    # A called workflow sees its caller's `github` context, so this skips the run npm-publish.yml calls: a page's size never holds a release.
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Full history: a commit of the branch may say on a `Grows:` line why a size rises.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      # --fast skips the typecheck, which fails on the empty env files a fresh checkout seeds; the budget reads only bundles.
+      # --fast skips the typecheck, which fails on the empty env files a fresh checkout seeds; the size gates read only bundles.
       # The metafile lets a failing entry of the size gate list the inputs that put the most bytes into it.
-      - run: bun run runAkan build minimal --fast --check-budget
+      - run: bun run runAkan build minimal --fast
         env:
           AKAN_BUILD_METAFILE: "1"
-      - name: Bundle size
+      - if: ${{ !cancelled() }}
+        run: bun run runAkan build akan --fast
+      # A pull request is tested as a merge commit, whose first parent is the base. Its build is made here too, so a pull
+      # request answers for what it adds itself, and two that each add a little pass one after the other.
+      - name: Sizes of the server, the client and each page against the base
         if: ${{ !cancelled() }}
-        run: bun run testGates --only=bundle
+        run: bun run testGates --only=bundle,pages ${{ github.event_name == 'pull_request' && '--base=HEAD^1' || '' }}
       - name: Start the build and ask it for two pages
         if: ${{ !cancelled() }}
         run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
@@ -444,8 +456,6 @@ jobs:
         run: bun test --isolate ./infra/test/builtApp && bun infra/test/runPageScripts.ts minimal /en/explore /en/memo
         env:
           AKAN_PUBLIC_OPERATION_MODE: edge
-      - if: ${{ !cancelled() }}
-        run: bun run runAkan build akan --fast --check-budget
       - name: The same for two pages of akan
         if: ${{ !cancelled() }}
         run: bun infra/test/runPageScripts.ts akan /en/docs/arch/overview /en/references/ui/core

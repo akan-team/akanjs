@@ -8,17 +8,25 @@
     "main.js": 58,
     "main.bundle.js": 324691,
     "ops.bundle.js": 140007,
-    "server.js": 1957816,
+    "server.js": 1889123,
     "rscWorker.js": 332657,
     "console-runtime.js": 48899,
     "chunk-*.js": 2557714,
     "public/": 2524262,
-    "csr/": 1432033,
-    "page files (median)": 20,
-    "page files (most)": 31,
-    "page JS (median)": 232100,
-    "page JS (most)": 258091,
-    "page opens (median)": 1782,
-    "page opens (most)": 12247
+    "csr/": 1432033
+  },
+  "page-size": {
+    "minimal page files (median)": 20,
+    "minimal page files (most)": 31,
+    "minimal page JS (median)": 232100,
+    "minimal page JS (most)": 258091,
+    "minimal page opens (median)": 1782,
+    "minimal page opens (most)": 12247,
+    "akan page files (median)": 26,
+    "akan page files (most)": 34,
+    "akan page JS (median)": 261772,
+    "akan page JS (most)": 291158,
+    "akan page opens (median)": 1659,
+    "akan page opens (most)": 5391
   }
 }

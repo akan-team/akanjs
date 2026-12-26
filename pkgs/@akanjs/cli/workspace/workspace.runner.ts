@@ -19,6 +19,7 @@ import {
 import { LintCheck } from "@akanjs/devkit/lint/lintCheck";
 import { MaintainabilityContract } from "@akanjs/devkit/quality/maintainabilityContract";
 import { MaintainabilityReport } from "@akanjs/devkit/quality/maintainabilityReport";
+import type { WorkspaceSourceFiles } from "@akanjs/devkit/quality/workspaceSourceFiles";
 import { FileSys } from "@akanjs/devkit/util/fileSys";
 import { GitHooks } from "@akanjs/devkit/workspace/gitHooks";
 import type { PackageJson } from "@akanjs/devkit/workspace/types";
@@ -344,7 +345,7 @@ export class WorkspaceRunner extends runner("workspace") {
   }
 
   /** The gates `lint` stops at one by one, run to the end so a caller can report every breach at once. */
-  async lintGateFailures(exec: Exec, fix: boolean) {
+  async lintGateFailures(exec: Exec, fix: boolean, sources?: WorkspaceSourceFiles) {
     const messages: string[] = [];
     for (const gate of [
       () => this.#enforceStyleContract(exec),
@@ -353,7 +354,7 @@ export class WorkspaceRunner extends runner("workspace") {
     ])
       await gate().catch((error: unknown) => messages.push(error instanceof Error ? error.message : String(error)));
     if (!(exec instanceof SysExecutor) && !(exec instanceof PkgExecutor)) return { messages, maintainability: [] };
-    const contract = await this.maintainabilityContractOf(exec);
+    const contract = await this.maintainabilityContractOf(exec, sources);
     const failures = await contract.enforce({ fix });
     const lostBaseline = failures.length ? await contract.lostBaselineNote() : null;
     if (lostBaseline) messages.push(lostBaseline);
@@ -365,9 +366,9 @@ export class WorkspaceRunner extends runner("workspace") {
     return { messages, maintainability };
   }
 
-  async maintainabilityContractOf(exec: SysExecutor | PkgExecutor) {
+  async maintainabilityContractOf(exec: SysExecutor | PkgExecutor, sources?: WorkspaceSourceFiles) {
     if (exec instanceof PkgExecutor)
-      return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: "pkg", name: exec.name });
+      return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: "pkg", name: exec.name }, [], sources);
     const libNames = new Set<string>();
     const visit = async (sys: SysExecutor) => {
       for (const libName of (await sys.scan({ write: false })).getScanResult().libDeps) {
@@ -377,9 +378,8 @@ export class WorkspaceRunner extends runner("workspace") {
       }
     };
     await visit(exec);
-    return new MaintainabilityContract(exec.workspace.workspaceRoot, { type: exec.type, name: exec.name }, [
-      ...libNames,
-    ]);
+    const scope = { type: exec.type, name: exec.name };
+    return new MaintainabilityContract(exec.workspace.workspaceRoot, scope, [...libNames], sources);
   }
 
   // Agents trust the committed index, so a silent drift from the sources becomes a loud diagnostic here.
