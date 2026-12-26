@@ -105,6 +105,7 @@ Generated from the akanjs sources of this release: every code a framework error 
 | `rscFetchFailed` | 502 | `RscFetchFailed` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscRedirectStarted` | 303 | `RscRedirectNavigationStarted` | no | yes | `server/browser/rscMoveErrors.ts` |
 | `rscWorkerFailed`, `rscWorkerStopped` | set when thrown | `AkanError` | no | yes | `base/akanError.ts` |
+| `serialPortClosed`, `serialPortDenied`, `serialPortInUse`, `serialPortNoLine`, `serialPortNotFound`, `serialPortSettingRefused`, `serialPortUnplugged` | 500 | `SerialPortError` | no | yes | `server/serial/serialPortError.ts` |
 | `serviceUnavailable` | 503 | `ImageOptimizerError` | no | yes | `server/web/imageOptimizerError.ts` |
 | `ssrDevRegistryMissing`, `ssrDevScriptLoadFailed` | 500 | `SsrDevShimError` | no | yes | `server/hmr/browser/ssrDevShimError.ts` |
 | `stageFailed` | 500 | `StageFailedError` | no | yes | `server/di/stageFailedError.ts` |
