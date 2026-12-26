@@ -170,6 +170,7 @@ export {
   NavigationRefused,
 } from "./navigationGuards";
 export { isNotFoundView } from "./notFoundView";
+export type { PageNotices } from "./pageNotices";
 export type { PendingLocation } from "./pendingLocation";
 export { isRedirectMove } from "./redirectMove";
 export { resolveServerUrl } from "./resolveServerUrl";

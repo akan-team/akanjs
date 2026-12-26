@@ -22,6 +22,8 @@ export interface ClientChunkLinkerInput {
   roots: ReadonlyMap<string, ClientBundleRoot>;
   /** The routes loading each entry output that is not a root. */
   routesByEntry?: ReadonlyMap<string, readonly string[]>;
+  /** The entry outputs whose `import()` brings their texts along, by the id it asks for them by. */
+  lateTexts?: ReadonlyMap<string, string>;
   minify: boolean;
 }
 
@@ -362,6 +364,7 @@ export class ClientChunkLinker {
       linked: this.#linked,
       home: this.#home,
       builtFiles: [...this.#built.keys()],
+      lateTexts: this.#input.lateTexts ?? new Map(),
     }).write();
     return {
       outputs,

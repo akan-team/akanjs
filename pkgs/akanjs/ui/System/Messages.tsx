@@ -3,8 +3,10 @@ import { msg, ShellState, Translator, usePage } from "akanjs/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeldMessages } from "../../client/heldMessages";
+import type { PageNotices } from "../../client/pageNotices";
 import { timerMs } from "../../common/timerMs";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
+import { typedFields } from "./typedFields";
 
 interface MsgOption {
   key?: string;
@@ -20,15 +22,20 @@ interface ArmedMessage {
 // An override with no exit animation never fires `onClosed`, so a leaving message is dropped after this anyway.
 const exitGraceMs = 2000;
 const readAgainMs = 1000;
+const noticesAfterMs = 2000;
 
 //? After a tap a phone holds `:hover` until the next tap elsewhere, which would keep the toast up.
 const isBeingRead = (toasts: Element) =>
   toasts.contains(document.activeElement) || (matchMedia("(hover: hover)").matches && toasts.matches(":hover"));
 
-export const Messages = () => {
+interface MessagesProps {
+  notices?: PageNotices;
+}
+export const Messages = ({ notices }: MessagesProps) => {
   const messages = ShellState.use("messages");
   const pageState = ShellState.use("pageState");
   const { l, lang } = usePage();
+  const [drawer, setDrawer] = useState<typeof import("./PageNotices") | null>(null);
   const [portalElement, setPortalElement] = useState<HTMLElement | null>(null);
   const [leavingKeys, setLeavingKeys] = useState<string[]>([]);
   const timers = useRef(new Map<string, ArmedMessage>());
@@ -135,9 +142,18 @@ export const Messages = () => {
     });
     for (const { type, key, option } of HeldMessages.take()) msg[type](key, option);
   }, []);
+  useEffect(() => {
+    //? Held in memory before it is needed: a lost line keeps this file away, and a deploy takes it with the others.
+    const hold = () =>
+      void import("./PageNotices").then(setDrawer, () => window.addEventListener("online", hold, { once: true }));
+    const timer = setTimeout(hold, noticesAfterMs);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => drawer?.giveNotices(typedFields, notices), [drawer]);
   if (!portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({
     ...message,
+    content: drawer ? drawer.contentOf(message, l) : message.content,
     leaving: leavingKeys.includes(message.key),
   }));
   // Portalled: `#pageContainers` is `isolation: isolate`, so no z-index inside it rises above a body-level overlay.
