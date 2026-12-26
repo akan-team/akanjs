@@ -196,6 +196,7 @@
   "oauth.consentSpansTeams": "option of libs/shared, told in its README",
   "FileService.eraseUploadsOf": "service method of libs/shared, whose source the workspace holds",
   "PrivFileService.eraseGroup": "service method of libs/shared, whose source the workspace holds",
+  "PrivFileService.erasePrivFile": "service method of libs/shared, whose source the workspace holds",
   "readFileStream": "service method of libs/shared, whose source the workspace holds",
   "UserService.renewPageSession": "service method of libs/shared, whose source the workspace holds",
   "calendarLanes": "helper of libs/util, whose source the workspace holds",

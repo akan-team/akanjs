@@ -4,6 +4,7 @@ import { ScaffoldTarget } from "@akanjs/devkit/workflow/scaffoldTarget";
 import { formatLibStatuses } from "@akanjs/devkit/workspace/libSource";
 import { Logger } from "akanjs/common";
 import { LibraryRunner } from "./library.runner";
+import type { LeftFiles } from "./outgrownFiles";
 
 export class LibraryScript extends script("library", [LibraryRunner]) {
   async syncLibrary(lib: Lib) {
@@ -34,11 +35,26 @@ export class LibraryScript extends script("library", [LibraryRunner]) {
     spinner.succeed(`Checked ${statuses.length} libraries (${drifted} drifted)`);
     Logger.rawLog(format === "json" ? JSON.stringify(statuses, null, 2) : formatLibStatuses(statuses));
   }
+  #printLeft({ removed, edited, unknown }: LeftFiles) {
+    const shown = (files: string[]) =>
+      files.length > 20 ? `${files.slice(0, 20).join(", ")} and ${files.length - 20} more` : files.join(", ");
+    if (removed.length) Logger.rawLog(`Removed, since this release has no such file: ${shown(removed)}`);
+    if (edited.length)
+      Logger.rawLog(
+        `Kept, since they were edited here, though this release has no such file: ${shown(edited)}. Code of an earlier release may not run with this one: delete what you do not need.`,
+      );
+    if (unknown.length)
+      Logger.rawLog(
+        `Not in this release: ${shown(unknown)}. Keep what you added yourself, and delete what an earlier release left: it may not run with this one.`,
+      );
+  }
+
   async installLibrary(workspace: Workspace, libName: string, { commit = true }: { commit?: boolean } = {}) {
     NewName.assert(NewName.libProblem(libName, await NewName.takenBeside(workspace, "lib")));
     const installSpinner = workspace.spinning(`Installing ${libName} library`);
-    const lib = await this.libraryRunner.installLibrary(workspace, libName);
+    const { lib, left } = await this.libraryRunner.installLibrary(workspace, libName);
     installSpinner.succeed(`${libName} library (libs/${libName}) is installed`);
+    this.#printLeft(left);
     const leftLibrary = commit ? await this.libraryRunner.commitLibrary(lib) : null;
     const changedBefore = commit ? await this.libraryRunner.rootPackageChanges(workspace) : [];
     const mergeSpinner = lib.spinning("Merging library dependencies...");
