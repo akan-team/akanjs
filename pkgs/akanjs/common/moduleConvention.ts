@@ -29,9 +29,14 @@ export const moduleRequiredRoleOf = {
 } as const satisfies Record<ModuleKind, ModuleRole>;
 
 export const scalarLibDir = "__scalar";
-export const internalLibDirs = ["__lib", scalarLibDir, "__client"] as const;
+export const localeLibDir = "__locale";
+export const internalLibDirs = ["__lib", scalarLibDir, "__client", localeLibDir] as const;
 
 export const isInternalLibDir = (dirname: string) => internalLibDirs.some((dir) => dir === dirname);
+
+/** @internal The language whose texts a file under `lib/__locale/` holds, or `null` for any other file. */
+export const localeOfFile = (file: string) =>
+  /(?:^|[/\\])lib[/\\]__locale[/\\]([^/\\]+)\.json$/.exec(file)?.[1] ?? null;
 
 export const moduleKindOfLibDir = (dirname: string): Exclude<ModuleKind, "scalar"> | null =>
   dirname.startsWith("__") ? null : dirname.startsWith("_") ? "service" : "database";

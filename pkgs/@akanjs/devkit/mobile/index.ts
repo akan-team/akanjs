@@ -13,6 +13,7 @@ export * from "./nativePublicEnv";
 export * from "./nativeServerUrl";
 export * from "./nativeWebDir";
 export * from "./placeholderAppId";
+export * from "./storePrivacy";
 export * from "./tarWriter";
 export * from "./updatePackFolder";
 export * from "./updateUploader";

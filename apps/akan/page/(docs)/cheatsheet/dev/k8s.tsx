@@ -1060,8 +1060,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code> brings in the new build.
                       </strong>{" "}
                       The pipeline pushes each build as <code>{"<branch>-<build>"}</code> and keeps a branch's newest
-                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. A release without
-                      such a tag runs <code>{"<branch>-live"}</code>, which moves to a build once its pods are ready.
+                      five, so <code>helm rollback app -n myapp-main</code> starts the one before. Data a migration
+                      changed stays changed. A release without such a tag runs <code>{"<branch>-live"}</code>, which
+                      moves to a build once its pods are ready.
                     </span>
                   ),
                   ko: (
@@ -1070,9 +1071,9 @@ kubectl rollout status deployment/app-deployment -n myapp-main --timeout=5m`}
                         <code>image.tag</code>가 새 빌드를 반영합니다.
                       </strong>{" "}
                       파이프라인은 빌드마다 <code>{"<branch>-<build>"}</code>로 올리고 branch마다 최근 다섯 개를
-                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다. 이런
-                      태그가 없는 릴리스는 <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로
-                      옮겨 갑니다.
+                      남기므로, <code>helm rollback app -n myapp-main</code>으로 이전 빌드를 다시 띄울 수 있습니다.
+                      마이그레이션이 바꾼 데이터는 그대로입니다. 이런 태그가 없는 릴리스는{" "}
+                      <code>{"<branch>-live"}</code>를 쓰고, 이 태그는 pod가 준비된 뒤에 그 빌드로 옮겨 갑니다.
                     </span>
                   ),
                 })}
@@ -1281,19 +1282,20 @@ volumePermissions: { enabled: false }`}
               {l.trans({
                 en: (
                   <span>
-                    With a single process there is no gateway to restart it, so the kubelet does. The startup and
-                    liveness probes call <code>/_akan/app/health</code>, which answers 200 while the process is up. The
-                    readiness probe calls <code>readinessPath</code>; <code>/_akan/app/ready</code> answers 503 while
-                    the pod cannot serve: no replica is ready, or a solo server's page renderer is not.
+                    A single process has no gateway to restart it, so the kubelet does. The startup and liveness probes
+                    call <code>/_akan/app/health</code>, 200 while the process is up. The readiness probe calls{" "}
+                    <code>readinessPath</code>; <code>/_akan/app/ready</code> is 503 while no replica, or a solo
+                    server's page renderer, is ready. It stays 200 while the database is away, or every pod would drop
+                    out.
                   </span>
                 ),
                 ko: (
                   <span>
                     프로세스가 하나면 재시작해 줄 gateway가 없어서 kubelet이 그 일을 맡습니다. startup probe와 liveness
                     probe는 <code>/_akan/app/health</code>를 부르며, 이 경로는 프로세스가 떠 있는 동안 200으로 답합니다.
-                    readiness probe는 <code>readinessPath</code>를 부릅니다. <code>/_akan/app/ready</code>는 pod가
-                    요청을 처리할 수 없는 동안, 곧 준비된 replica가 없거나 solo 서버의 페이지 렌더러가 준비되지 않았을
-                    때 503으로 답합니다.
+                    readiness probe는 <code>readinessPath</code>를 부릅니다. <code>/_akan/app/ready</code>는 준비된
+                    replica가 없거나 solo 서버의 페이지 렌더러가 준비되지 않은 동안 503으로 답합니다. 데이터베이스가
+                    끊겼을 때는 200을 유지합니다. 그렇지 않으면 모든 pod가 한꺼번에 빠지기 때문입니다.
                   </span>
                 ),
               })}

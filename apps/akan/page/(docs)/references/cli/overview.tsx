@@ -506,6 +506,14 @@ export default page()
             }),
           },
           {
+            name: "update-library <lib>",
+            href: "/references/cli/library#update-library",
+            desc: l.trans({
+              en: "Merges a newer release into an installed library and keeps your edits.",
+              ko: "설치한 라이브러리에 새 릴리스를 병합하고 내 수정은 지킵니다.",
+            }),
+          },
+          {
             name: "library-status",
             href: "/references/cli/library#library-status",
             desc: l.trans({

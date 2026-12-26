@@ -34,6 +34,7 @@ describe("VerifyServerStart", () => {
         { message: "clash", source: { refName: "user", layer: "document" } },
         { message: "lone", source: { refName: "mailer", layer: "service" } },
         { message: "round" },
+        { message: "long", source: { refName: "user", layer: "document" }, isWarning: true },
       ]),
     );
     await writeText(path.join(root, "libs/shared/lib/user/user.document.ts"), "export {};\n");
@@ -47,6 +48,7 @@ describe("VerifyServerStart", () => {
       ["apps/demo/lib/user/user.document.ts", "The server of demo would not start: clash", "error"],
       ["libs/shared/lib/_mailer/mailer.service.ts", "The server of demo would not start: lone", "error"],
       ["apps/demo/server.ts", "The server of demo would not start: round", "error"],
+      ["apps/demo/lib/user/user.document.ts", "long", "warning"],
     ]);
   });
 

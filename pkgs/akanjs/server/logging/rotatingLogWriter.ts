@@ -256,7 +256,10 @@ export class RotatingLogWriter {
     return mb ? Math.floor(mb * 1024 * 1024) : RotatingLogWriter.defaultMaxSizeBytes;
   }
 
-  static fileMode(value = process.env.AKAN_LOG_FILE_MODE, warn = RotatingLogWriter.#defaultWarn) {
+  static fileMode(
+    value = process.env.AKAN_LOG_FILE_MODE,
+    warn: (message: string) => void = RotatingLogWriter.#defaultWarn,
+  ) {
     return envOctalMode("AKAN_LOG_FILE_MODE", { value, fallback: RotatingLogWriter.defaultFileMode, warn });
   }
 

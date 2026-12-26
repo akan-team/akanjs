@@ -24,7 +24,7 @@ Generate client state coordination for a module. Store connects generated fetch 
 ## Form Saves And Drafts
 - A form save writes only the fields that changed since the form opened, so it undoes nobody else's change: do not read
   the record again before a save, or write a patch endpoint for that. `submit<Model>({ refuseOverwrite: true })` refuses
-  once, with `base.error.changedMeanwhile`, when another changed the same field.
+  once, with `base.error.changedWhileEditing`, when another changed the same field.
 - `Load.Edit`, `Model.EditModal` and `Model.New` save the `<model>Form` as the user types and offer it back on the next
   open. The scope is the record id for an edit and the seed plus the route for a new form, both keyed to the signed-in
   user.

@@ -33,13 +33,13 @@ export const LabEssentials = () => {
         <div className={appCard({ tone: "card" }, "max-w-sm overflow-hidden rounded-box")}>
           <div className="border-b border-border px-4 py-3">
             <div className="font-semibold">프로 플랜</div>
-            <div className="text-xs text-card-foreground/55">월 정기 결제</div>
+            <div className="text-xs text-card-foreground/60">월 정기 결제</div>
           </div>
           <div className="px-4 py-4 text-sm text-card-foreground/75">
             무제한 프로젝트와 우선 지원이 포함됩니다.
             <div className="mt-3 flex items-baseline gap-1">
               <span className="text-2xl font-bold text-foreground">₩12,000</span>
-              <span className="text-xs text-card-foreground/55">/월</span>
+              <span className="text-xs text-card-foreground/60">/월</span>
             </div>
           </div>
           <div className="flex gap-2 border-t border-border px-4 py-3">

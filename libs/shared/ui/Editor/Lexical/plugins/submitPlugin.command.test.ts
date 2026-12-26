@@ -146,3 +146,35 @@ describe("$closeCodeFence", () => {
     expect(await read(editor, $closeCodeFence)).toBe(false);
   });
 });
+
+describe("$dropSent", () => {
+  const leftOf = async (sent: string[], current: string[]) => {
+    const { editor } = await makeEditor();
+    const { $getRoot } = await lexical();
+    const { $dropSent } = await commands();
+    await writeParagraphs(editor, sent);
+    const sentState = editor.getEditorState();
+    await writeParagraphs(editor, current);
+    const currentState = editor.getEditorState();
+    editor.update(() => $dropSent(sentState, currentState), { discrete: true });
+    return editor.getEditorState().read(() =>
+      $getRoot()
+        .getChildren()
+        .map((block) => block.getTextContent()),
+    );
+  };
+
+  it("empties a document nobody touched since it was sent", async () => {
+    expect(await leftOf(["first", "second"], ["first", "second"])).toEqual([""]);
+  });
+
+  it("leaves what was typed on in the last paragraph and below it", async () => {
+    expect(await leftOf(["first", "second"], ["first", "second and more", "third"])).toEqual([" and more", "third"]);
+    expect(await leftOf(["a|b"], ["a|b|c"])).toEqual(["\nc"]);
+  });
+
+  it("leaves a paragraph that was changed rather than written on", async () => {
+    expect(await leftOf(["frist", "second"], ["first", "second"])).toEqual(["first", "second"]);
+    expect(await leftOf(["first"], ["other"])).toEqual(["other"]);
+  });
+});

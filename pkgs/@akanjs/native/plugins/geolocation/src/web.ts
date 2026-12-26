@@ -1,4 +1,4 @@
-import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
+import { AkanNativeError, defineWebPlugin, platform } from "../../../packages/core/src/index.ts";
 import type {
   GeolocationApi,
   GeolocationError,
@@ -17,6 +17,7 @@ import type {
 // per-origin prompt on top of the app's with no public API to answer it (plugins.md §4.7).
 
 export const DEFAULT_TIMEOUT = 30_000;
+const QUESTION_MS = 30_000;
 
 function api(): Geolocation {
   const geo = typeof navigator === "undefined" ? undefined : navigator.geolocation;
@@ -64,15 +65,23 @@ export function positionOptions(options: PositionOptions | undefined): globalThi
   };
 }
 
-function current(options: globalThis.PositionOptions): Promise<Position> {
+async function current(options: globalThis.PositionOptions): Promise<Position> {
   const geo = api();
-  return new Promise((resolve, reject) =>
+  const asks = platform === "windows" && (await state()) === "prompt";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return new Promise<Position>((resolve, reject) => {
+    //? WebView2's question stays until somebody answers it, and the web's timeout only starts with the answer.
+    if (asks)
+      timer = setTimeout(async () => {
+        if ((await state()) === "prompt")
+          reject(new AkanNativeError("NOT_FOUND", "the question for the location was not answered"));
+      }, QUESTION_MS);
     geo.getCurrentPosition(
       (p) => resolve(toPosition(p)),
       (e) => reject(toError(e)),
       options,
-    ),
-  );
+    );
+  }).finally(() => clearTimeout(timer));
 }
 
 async function state(): Promise<PermissionState> {

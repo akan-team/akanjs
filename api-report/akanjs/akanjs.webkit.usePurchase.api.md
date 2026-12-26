@@ -20,6 +20,11 @@ export interface PurchaseProductInfo {
     type: PurchaseProductType;
 }
 
+export interface PurchaseProductOptions {
+    offerToken?: string;
+    replaces?: IapReplacement;
+}
+
 export type PurchaseProductType = "consumable" | "nonConsumable" | "subscription";
 
 export type PurchaseResult = "cancelled" | "pending" | "purchased" | "unverified";
@@ -27,7 +32,7 @@ export type PurchaseResult = "cancelled" | "pending" | "purchased" | "unverified
 export declare const usePurchase: ({ platform, ...options }: UsePurchaseOptions) => {
     isLoading: boolean;
     products: IapProduct[];
-    purchaseProduct: (product: IapProduct | string, offerToken?: string) => Promise<PurchaseResult>;
+    purchaseProduct: (product: IapProduct | string, options?: PurchaseProductOptions | string) => Promise<PurchaseResult>;
     restorePurchases: () => Promise<IapTransaction[]>;
 };
 ```
@@ -45,6 +50,7 @@ interface NativePurchaseOptions {
     verify?: BillingVerifier;
     onPay?: PurchaseCallback;
     onSubscribe?: PurchaseCallback;
+    accountId?: null | string;
 }
 
 interface UsePurchaseOptions extends NativePurchaseOptions {

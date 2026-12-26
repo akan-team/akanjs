@@ -19,9 +19,9 @@ export class NativeUpdates {
   static readonly recheckAfterMs = 10 * 60 * 1000;
   static readonly lookEveryMs = 50;
   //? Half a second in all, for every page on the way together. A page still waiting on the network by then is confirmed
-  //? by its modules alone: every shell also takes a second start before that for a failure, and never installs the
-  //? release again, so an app closed during a slow first request would lose a good one. Looks are counted, not time, or
-  //? a busy device would run out of them before the page had a turn.
+  //? by its modules alone: an app closed before that costs the release one of its three starts, and in an older shell
+  //? the release itself, so waiting out a slow first request would lose a good one. Looks are counted, not time, or a
+  //? busy device would run out of them before the page had a turn.
   static readonly maxLooks = 10;
   //? In all too, for what looks do not end: a hidden window's timers come once a second, so ten would outlast
   //? updates.readyTimeout, and pages that send the visitor on for ever are left before a look.

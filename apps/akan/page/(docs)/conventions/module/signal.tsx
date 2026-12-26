@@ -153,6 +153,15 @@ export default page()
         }),
       },
       {
+        key: "concurrency",
+        type: "number",
+        default: "1",
+        desc: l.trans({
+          en: "`process` only: how many jobs of its name one server runs at once. Only `1` keeps their order.",
+          ko: "`process` 전용입니다. 서버 하나가 이 이름의 job을 한 번에 몇 개 실행할지 정합니다. 순서는 `1`일 때만 지켜집니다.",
+        }),
+      },
+      {
         key: "lock",
         type: "boolean",
         default: "true",

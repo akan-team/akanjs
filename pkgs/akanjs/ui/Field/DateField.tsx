@@ -153,10 +153,7 @@ export const DateRange = <Nullable extends boolean>({
       nullable={nullable}
     >
       <div className="relative flex w-full flex-col items-start gap-2 pt-2 text-center md:flex-row md:items-center">
-        <RangeEnd
-          className="relative flex w-full flex-col items-start justify-start"
-          word={l.trans({ en: "From", ko: "시작" })}
-        >
+        <RangeEnd className="relative flex w-full flex-col items-start justify-start" word={l("base.dateFrom")}>
           <Date
             nullable={nullable}
             className="w-full"
@@ -170,7 +167,7 @@ export const DateRange = <Nullable extends boolean>({
         </RangeEnd>
         <RangeEnd
           className="relative flex w-full flex-col items-start gap-2 text-center md:flex-row md:items-center"
-          word={l.trans({ en: "To", ko: "끝" })}
+          word={l("base.dateTo")}
         >
           <Date
             nullable={nullable}
