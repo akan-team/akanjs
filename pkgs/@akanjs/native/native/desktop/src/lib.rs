@@ -626,6 +626,8 @@ pub extern "C" fn akan_native_init(dev: u8) -> i32 {
       log!("release build: ignoring the engine settings {}", dropped.join(", "));
     }
   }
+  #[cfg(target_os = "linux")]
+  linux::let_camera_videos_play();
   0
 }
 

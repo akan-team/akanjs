@@ -73,6 +73,14 @@ pub fn enable_media(webview: &wry::WebView) {
   }
 }
 
+/// WebKitGTK 2.54 holds back a muted video nobody sees, takes a camera's for one as it begins, and never lets it go on
+/// (webkit.org/b/331962, mended after 2.54.6). The page's process reads the variable as it starts.
+pub fn let_camera_videos_play() {
+  if crate::engine_version().is_some_and(|version| version.starts_with("2.54.")) {
+    std::env::set_var("WEBKIT_GST_ALLOW_PLAYBACK_OF_INVISIBLE_VIDEOS", "1");
+  }
+}
+
 /// App-wide ops. None: not one of this OS's ops.
 pub fn shell_op(op: &str, cmd: &json::V, target: &EventLoopWindowTarget<UserEvent>, shell: &Shell) -> Option<Result<String, String>> {
   let _ = (target, shell);
