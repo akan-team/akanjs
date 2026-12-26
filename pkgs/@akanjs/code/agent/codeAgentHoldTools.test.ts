@@ -58,7 +58,7 @@ test("no tool runs until what it was told to wait for is over", async () => {
   const { agent, asked, note } = await createAgent();
   try {
     const checkpoint = Promise.withResolvers<void>();
-    agent.holdTools(checkpoint.promise);
+    agent.changes.holdTools(checkpoint.promise);
     const turn = agent.prompt("write a note");
     await asked;
     await Bun.sleep(200);
@@ -75,7 +75,7 @@ test("no tool runs until what it was told to wait for is over", async () => {
 test("a turn stopped while its tool waits ends at once, and the tool never runs", async () => {
   const { agent, asked, events, note } = await createAgent();
   try {
-    agent.holdTools(new Promise(() => {}));
+    agent.changes.holdTools(new Promise(() => {}));
     const turn = agent.prompt("write a note");
     await asked;
     await agent.abort();

@@ -137,9 +137,14 @@ export class QueryScope {
   /** The order Postgres walks an index of the sort for, and how far to look along it for a page of `rows`. */
   walkOf(sort: Record<string, 1 | -1>, rows: number): { order: string; looks: number } | null {
     const lead = rows > 0 && rows <= QueryScope.#ledRows ? this.#leadingNulls?.of({}, sort) : null;
-    if (!lead?.length) return null;
-    const order = `${this.#ledBy(lead, sort)}, ${this.#compiler.orderBy(sort)}`;
+    if (!lead) return null;
+    const order = this.#ledBy(lead, sort);
     return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
+  }
+
+  /** The order that has the newest match first, read from an index of the filter where one has it. */
+  newestOrder(query: DocumentQuery, { withRemoved }: DocumentScopeOptions = {}) {
+    return this.#pageOrder(query, { limit: 1, withRemoved }, []);
   }
 
   page(limit: number, skip: number): SqlFrag {
@@ -169,7 +174,9 @@ export class QueryScope {
     const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
     if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
     const keys = QueryScope.#keysOf(options.sort);
-    const routes = this.#listRoutes?.of(query, keys);
+    const routes =
+      this.#listRoutes?.of(query, keys) ??
+      (this.#dialect.name === "postgres" ? this.#listRoutes?.unserved(query, keys) : null);
     if (!routes) return null;
     const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
@@ -183,8 +190,8 @@ export class QueryScope {
       const others = [...routes.walks.slice(1), ...routes.narrow];
       const isServed = !limit || limit + skip > QueryScope.#ledRows || others.some(({ isExact }) => isExact);
       const lead = this.#leadingNulls?.of({}, keys);
-      if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
-      const led = `${this.#ledBy(lead, keys)}, ${order}`;
+      if (isServed || !lead || this.#leadingNulls?.of(query, keys)) return null;
+      const led = this.#ledBy(lead, keys);
       const filter = this.#filterOf(query);
       return new ListRace({
         ...race,
@@ -272,7 +279,7 @@ export class QueryScope {
     if (!each || each.queries.length > QueryScope.#eachValues) return null;
     if (each.queries.length * rows > QueryScope.#eachValueRows) return null;
     const table = quoteIdent(this.#table);
-    const order = `ORDER BY ${this.#ledBy(each.lead, keys)}, ${this.#compiler.orderBy(keys)} LIMIT ${rows}`;
+    const order = `ORDER BY ${this.#ledBy(each.lead, keys)} LIMIT ${rows}`;
     const pages = each.queries.map((one) => this.safeQuery(one, operation, options));
     return {
       sql: `FROM (${pages.map(({ where }) => `(SELECT * FROM ${table} WHERE ${where} ${order})`).join(" UNION ALL ")}) AS ${table}`,
@@ -284,9 +291,9 @@ export class QueryScope {
     return sort && Object.keys(sort).length ? sort : QueryScope.#latest;
   }
 
-  #ledBy(lead: string[], keys: Record<string, 1 | -1>) {
-    const [direction] = Object.values(keys);
-    return lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)).join(", ");
+  #ledBy(lead: Record<string, 1 | -1>, keys: Record<string, 1 | -1>) {
+    const led = Object.entries(lead).map(([path, way]) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), way));
+    return [...led, this.#compiler.orderBy(keys)].join(", ");
   }
 
   // One statement, so the time found and the rows read from it are of the same moment.
@@ -401,7 +408,7 @@ export class QueryScope {
     if (!this.#leadingNulls || !Number(limit ?? 0) || withRemoved || joins.length) return order;
     const keys = QueryScope.#keysOf(sort);
     const lead = this.#leadingNulls.of(query, keys);
-    return lead.length ? `${this.#ledBy(lead, keys)}, ${order}` : order;
+    return lead ? this.#ledBy(lead, keys) : order;
   }
 
   // Scores sort best-first ascending (bm25 is negative; Postgres negates its rank), `id` keeping paging stable on ties.

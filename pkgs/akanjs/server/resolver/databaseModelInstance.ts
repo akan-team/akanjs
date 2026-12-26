@@ -6,6 +6,7 @@ import {
   type DatabaseModel,
   type DataInputOf,
   type DataLoader,
+  type DocumentBatchOptions,
   type DocumentPurgeOptions,
   type DocumentSchema,
   type DocumentTouchOptions,
@@ -27,13 +28,14 @@ import {
   type DatabaseAdaptor,
   DatabaseAdaptorRole,
   type DocumentStore,
+  DocumentStoreError,
 } from "akanjs/service";
 import { Exception } from "akanjs/signal";
 import { ListRows, type RowsFn } from "./listRows";
 import { missedById, modelFacadeOf } from "./modelFacade";
-import { declaredLoaderOf, forgetWritten, idLoaderOf } from "./modelLoaders";
+import { addDeclaredLoaders, forgetWritten, idLoaderOf } from "./modelLoaders";
 import { schemaListenerOf } from "./modelSchema";
-import { timedQuery, touchArgs } from "./timedQuery";
+import { manyArgs, type ManyWriteOptions, timedQuery, touchArgs } from "./timedQuery";
 
 const modelQueryOptionsOf = (database: DatabaseModel) => {
   const modelName = database.refName;
@@ -105,12 +107,7 @@ export const databaseModelInstanceOf = (
       const copy = (doc: Record<string, unknown> | null) => (doc ? this.__store.rehydrate(doc) : doc);
       this.__loader = idLoaderOf(this, names.modelLoader, copy);
       Object.assign(this, { [className]: this.__model, [names.modelLoader]: this.__loader });
-      const declared = Object.entries(getLoaderInfos(database.model)).map(([key, loaderInfo]) => {
-        const loader = declaredLoaderOf(this, key, loaderInfo, copy);
-        Object.assign(this, { [key]: loader });
-        return { loaderInfo, loader };
-      });
-      const kept = declared.filter(({ loaderInfo }) => loaderInfo.cache);
+      const kept = addDeclaredLoaders(this, getLoaderInfos(database.model), copy).filter((one) => one.loaderInfo.cache);
       if (kept.length) this.#stopForgetting = this.__store.onWrite?.(forgetWritten(kept)) ?? this.#stopForgetting;
     }
 
@@ -197,11 +194,16 @@ export const databaseModelInstanceOf = (
     async [names.updateModel](id: string, data: DataInputOf<any, any>) {
       return this.__update(id, data);
     }
+    async __change(id: string, change: (doc: any) => unknown) {
+      const store = this.__store;
+      if (!store.change) throw new DocumentStoreError("invalidQuery", "This document store cannot change a row alone");
+      return await timedQuery(modelName, "change", async () => (await store.change?.(id, change)) as unknown);
+    }
     async __remove(id: string) {
       return await timedQuery(modelName, "remove", () => this.__store.remove(id));
     }
-    async __removeMany(query: QueryOf<any>) {
-      return await timedQuery(modelName, "removeMany", () => this.__store.removeManyByQuery(query));
+    async __removeMany(query: QueryOf<any>, ...options: [DocumentBatchOptions?]) {
+      return await timedQuery(modelName, "removeMany", () => this.__store.removeManyByQuery(query, ...options));
     }
     async __removeOne(query: QueryOf<any>) {
       return await timedQuery(modelName, "removeOne", () => this.__store.removeOneByQuery(query));
@@ -209,9 +211,9 @@ export const databaseModelInstanceOf = (
     async __purgeMany(query: QueryOf<any>, options?: DocumentPurgeOptions) {
       return await timedQuery(modelName, "purgeMany", () => this.__store.purgeManyByQuery(query, options));
     }
-    async __updateMany(query: QueryOf<any>, update: DocumentUpdateInput, options?: DocumentTouchOptions) {
-      const touch = touchArgs(options);
-      return await timedQuery(modelName, "updateMany", () => this.__store.updateManyByQuery(query, update, ...touch));
+    async __updateMany(query: QueryOf<any>, update: DocumentUpdateInput, options?: ManyWriteOptions) {
+      const given = manyArgs(options);
+      return await timedQuery(modelName, "updateMany", () => this.__store.updateManyByQuery(query, update, ...given));
     }
     async __updateOne(query: QueryOf<any>, update: DocumentUpdateInput, options?: DocumentTouchOptions) {
       const touch = touchArgs(options);

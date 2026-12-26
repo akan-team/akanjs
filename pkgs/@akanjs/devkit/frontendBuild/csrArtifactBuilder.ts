@@ -9,6 +9,7 @@ import { CsrBundle } from "./csrBundle";
 import { CsrChunks } from "./csrChunks";
 import { CsrDictionaryFiles } from "./csrDictionaryFiles";
 import { CsrEntryFiles } from "./csrEntryFiles";
+import { GeneratedEntry } from "./generatedEntry";
 import { HtmlInliner } from "./htmlInliner";
 import { type McpAppView, McpAppViewBuilder } from "./mcpAppViewBuilder";
 import { PagesEntrySourceGenerator } from "./pagesEntrySourceGenerator";
@@ -68,13 +69,16 @@ export class CsrArtifactBuilder {
       ).flat(),
     );
 
+    if (this.#isSplit) for (const [file, source] of Object.entries(generatedFiles)) GeneratedEntry.write(file, source);
+
     const result = await Bun.build({
       ...options,
       ...(this.#isSplit ? CsrChunks.bundleOptions : {}),
       ...(dictionaries ? { define: { ...options.define, ...CsrDictionaryFiles.define } } : {}),
       plugins: [...options.plugins, await CsrBundle.barrelImportsPlugin(this.#app)],
       entrypoints: htmlBasePaths.map((basePath) => this.#generatedPath(CsrArtifactBuilder.htmlFilename(basePath))),
-      files: generatedFiles,
+      //? Bun names a chunk after its entry's path from the workspace, but of an entry held in memory after the whole path.
+      ...(this.#isSplit ? {} : { files: generatedFiles }),
       root: this.#generatedDir,
       outdir: this.#outputDir,
     });
@@ -84,6 +88,7 @@ export class CsrArtifactBuilder {
       throw new Error(`[csr-build] failed${logs ? `\n${logs}` : ""}`);
     }
 
+    if (this.#isSplit) await CsrChunks.writeLateImports(this.#outputDir);
     await this.#inlineCsrArtifacts(cssAssets);
     await dictionaries?.write(this.#outputDir);
     await this.#bootReads?.write(this.#outputDir);

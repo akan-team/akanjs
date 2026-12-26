@@ -141,7 +141,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
       return (
         <div key={key} className="flex items-baseline justify-between gap-3 text-xs">
           <span className="shrink-0 whitespace-nowrap text-muted-foreground">{title}</span>
-          <span className="truncate text-right text-sm text-foreground/90">
+          <span className="truncate text-end text-sm text-foreground/90">
             {render ? render(value as never, model) : formatCell(value)}
           </span>
         </div>
@@ -191,7 +191,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
         {hasActions ? (
           <div className="mt-auto flex items-center gap-1 border-t border-border/60 pt-1">
             {isTimeInFooter ? time : null}
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ms-auto flex items-center gap-1">
               {strActions}
               {customActions.length ? (
                 <Dropdown
@@ -327,14 +327,14 @@ const RoleTags = ({ role, renderRole = (value) => value }: RoleTagsProps) => {
   return Array.isArray(role) ? (
     role.map((role) => (
       <div
-        className={badgeRecipe({ variant: "outline" }, ["mr-1", roleColors[role as keyof typeof roleColors]])}
+        className={badgeRecipe({ variant: "outline" }, ["me-1", roleColors[role as keyof typeof roleColors]])}
         key={role}
       >
         {renderRole(role)}
       </div>
     ))
   ) : (
-    <div className={badgeRecipe({ variant: "outline" }, ["mr-1", roleColors[role as keyof typeof roleColors]])}>
+    <div className={badgeRecipe({ variant: "outline" }, ["me-1", roleColors[role as keyof typeof roleColors]])}>
       {renderRole(role)}
     </div>
   );

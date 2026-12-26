@@ -1,5 +1,6 @@
 import type { ClientManifest } from "./clientManifest";
 
+/** @internal */
 export interface ModulePreloadTable {
   /** The rsc client and the client references every page renders, each with the chunks it imports statically. */
   runtime: string[];
@@ -9,6 +10,7 @@ export interface ModulePreloadTable {
   chunkVendors: Record<string, string[]>;
 }
 
+/** @internal */
 export class ModulePreloadPlan {
   readonly #table: ModulePreloadTable;
   readonly #chunkUrls: ReadonlySet<string>;

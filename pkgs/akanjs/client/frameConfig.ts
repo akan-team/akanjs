@@ -13,8 +13,10 @@ import type {
 import { transitionTypes } from "./transitionTypes";
 
 export type DevicePlatform = "ios" | "android" | "web" | (string & {});
+/** @internal */
 export type SafeAreaInsets = { top: number; bottom: number };
 
+/** @internal */
 export interface ResolvePageStateOptions {
   configChain?: PageConfig[];
   path: string;
@@ -39,9 +41,11 @@ export type InsetBreakpoint = "base" | TailwindBreakpoint;
 
 const breakpointRem = Object.fromEntries(insetBreakpoints) as { [name in TailwindBreakpoint]: number };
 
+/** @internal */
 export const breakpointAt = (widthPx: number): InsetBreakpoint =>
   insetBreakpoints.reduce<InsetBreakpoint>((current, [name, rem]) => (widthPx >= rem * 16 ? name : current), "base");
 
+/** @internal */
 export type AkanFrameCssVarName =
   | "--akan-top-safe-area"
   | "--akan-bottom-safe-area"
@@ -56,6 +60,7 @@ export type AkanFrameCssVarName =
   | `--akan-${"top" | "bottom"}-inset-${InsetBreakpoint}`
   | `--akan-${"top" | "bottom"}-inset-visibility-${InsetBreakpoint}`;
 
+/** @internal */
 export type AkanFrameCssVars = CSSProperties & { [name in AkanFrameCssVarName]?: string };
 
 /** The media query Tailwind's `<name>:` variant matches, or with `below` its `max-<name>:` one. */
@@ -82,6 +87,8 @@ const pageConfigKeys = new Set<keyof PageConfig>([
 //* Read by the build off the source file, never merged into a page's runtime state — keep it out of
 //* `pageConfigKeys` so `mergePageConfigs` cannot leak it down the layout chain.
 const buildPageConfigKeys = new Set<keyof PageConfig>(["devOnly"]);
+//* Read by the page worker alone, which adds up the tags of a page and its layouts instead of taking the nearest.
+const serverPageConfigKeys = new Set<keyof PageConfig>(["pageCache"]);
 //* A layout's own, read off its module by the route table: a page under it is not a layout that keeps.
 const layerPageConfigKeys = new Set<keyof PageConfig>(["keep"]);
 const ssrRenderModes = new Set<SsrRenderMode>(["stream", "block", "static"]);
@@ -90,13 +97,14 @@ const DEFAULT_BOOLEAN_INSET = 48;
 
 const hasOwn = <Key extends PropertyKey>(value: object, key: Key) => Object.hasOwn(value, key);
 
+/** @internal */
 export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
   if (config === undefined) return;
   if (!isRecord(config))
     throw new ClientRouteError("invalidPageConfig", `[route-convention] pageConfig in ${routeKey} must be an object.`);
   const pageConfig = config as PageConfig;
   for (const key of Object.keys(pageConfig)) {
-    const known = [pageConfigKeys, buildPageConfigKeys, layerPageConfigKeys].some((keys) =>
+    const known = [pageConfigKeys, buildPageConfigKeys, serverPageConfigKeys, layerPageConfigKeys].some((keys) =>
       keys.has(key as keyof PageConfig),
     );
     if (!known) {
@@ -152,7 +160,19 @@ export const validatePageConfig = (routeKey: string, config?: PageConfig) => {
       "invalidPageConfig",
       `[route-convention] pageConfig.overlay in ${routeKey} must be a boolean, "top" or "bottom".`,
     );
+  if (pageConfig.pageCache !== undefined && !isValidPageCache(pageConfig.pageCache))
+    throw new ClientRouteError(
+      "invalidPageConfig",
+      `[route-convention] pageConfig.pageCache in ${routeKey} must be { ttl?, tags? }: milliseconds above 0, and a list of names.`,
+    );
   validateSafeAreaConfig(routeKey, pageConfig.safeArea);
+};
+
+const isValidPageCache = (value: unknown) => {
+  if (!isRecord(value) || Object.keys(value).some((key) => key !== "ttl" && key !== "tags")) return false;
+  const { ttl, tags = [] } = value;
+  if (ttl !== undefined && !(typeof ttl === "number" && Number.isFinite(ttl) && ttl > 0)) return false;
+  return Array.isArray(tags) && tags.every((tag) => typeof tag === "string" && tag !== "");
 };
 
 const isInsetPx = (value: unknown): value is number =>
@@ -167,7 +187,7 @@ const isValidInsetValue = (value: unknown): value is NonNullable<PageConfig["top
 
 const isResponsiveInset = (inset: PageConfig["topInset"]): inset is ResponsiveInset => isRecord(inset);
 
-/** The inset at each breakpoint, each one the nearest declared value at or below it. */
+/** @internal The inset at each breakpoint, each one the nearest declared value at or below it. */
 export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in InsetBreakpoint]: number } => {
   const base = isResponsiveInset(inset) ? inset.base : resolveInset(inset);
   const values = { base } as { [bp in InsetBreakpoint]: number };
@@ -179,7 +199,7 @@ export const insetsByBreakpoint = (inset: PageConfig["topInset"]): { [bp in Inse
   return values;
 };
 
-/** The inset in force at `width` px, assuming a 16px rem. */
+/** @internal The inset in force at `width` px, assuming a 16px rem. */
 export const insetAt = (inset: PageConfig["topInset"], width?: number): number => {
   if (!isResponsiveInset(inset)) return resolveInset(inset);
   if (width === undefined) return inset.base;
@@ -221,6 +241,7 @@ const validateSafeAreaConfig = (routeKey: string, safeArea?: PageSafeAreaConfig)
   }
 };
 
+/** @internal */
 export const mergePageConfigs = (configChain: PageConfig[] = []): PageConfig => {
   const merged: PageConfig = {};
   for (const config of configChain) {
@@ -237,6 +258,7 @@ export const mergePageConfigs = (configChain: PageConfig[] = []): PageConfig => 
   return merged;
 };
 
+/** @internal */
 export const getExplicitPageConfigKeys = (
   configChain: PageConfig[] = [],
 ): Partial<Record<keyof PageConfig, boolean>> => {
@@ -251,6 +273,7 @@ export const getExplicitPageConfigKeys = (
 
 //? Not in `csrTypes.ts`: under `react-server`, `react` exports no `createContext` or hooks, so the RSC worker (via
 //? `routeTreeBuilder.ts`) needs this react-free half of the page frame contract.
+/** @internal */
 export const defaultPageState: PageState = {
   transition: "none",
   topSafeArea: 0,
@@ -264,6 +287,7 @@ export const defaultPageState: PageState = {
   bottomSafeAreaColor: "var(--color-background, Canvas)",
 };
 
+/** @internal */
 export const resolvePageState = ({
   configChain = [],
   path,
@@ -407,6 +431,7 @@ const maxInsets = (a: SafeAreaInsets, b?: SafeAreaInsets): SafeAreaInsets => ({
   bottom: Math.max(a.bottom, b?.bottom ?? 0),
 });
 
+/** @internal */
 export const readCssSafeAreaInsets = (): SafeAreaInsets => {
   if (typeof window === "undefined") return { top: 0, bottom: 0 };
   const style = window.getComputedStyle?.(document.documentElement);

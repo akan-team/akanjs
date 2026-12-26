@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileEntry, writeZip } from "../src/lib/apk.ts";
 import {
   closureFor,
@@ -13,6 +13,7 @@ import {
   type MavenArtifact,
   unpackLibrary,
 } from "../src/lib/maven.ts";
+import { pinFile, pinnedFile } from "../src/lib/pinned-files.ts";
 
 // akanjs readiness O8: the pinned closures and what a build does with them.
 
@@ -108,6 +109,102 @@ describe("fetching and unpacking", () => {
     ).toBe(file);
   });
 
+  test("a cached file that changed stops the build with its name, and nothing is downloaded over it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const file = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
+    writeFileSync(file, enc("something else"));
+    const changed = await fetchArtifact(artifact, home, (async () => {
+      throw new Error("no network needed");
+    }) as never).then(String, String);
+    expect(changed).toContain("com.example:lib:1.0");
+    expect(changed).toContain(file);
+    expect(readFileSync(file, "utf8")).toBe("something else");
+  });
+
+  test("a file that 4.0.0 kept is taken without network, and only when its hash is the pinned one", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const earlier = join(home, "files", "com", "example", "lib", "1.0", "lib-1.0.aar");
+    mkdirSync(dirname(earlier), { recursive: true });
+    writeFileSync(earlier, aar);
+    const offline = (async () => {
+      throw new Error("Unable to connect");
+    }) as never;
+    const file = await fetchArtifact(artifact, home, offline);
+    expect(file).not.toBe(earlier);
+    expect(sha(new Uint8Array(readFileSync(file)))).toBe(artifact.sha256);
+    expect(existsSync(earlier)).toBe(true);
+    const other = { ...artifact, sha256: "0".repeat(64) };
+    await expect(fetchArtifact(other, home, offline)).rejects.toThrow(/could not be downloaded/);
+  });
+
+  test("two locks that pin one coordinate to different files each get their own", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const other = writeZip([fileEntry("classes.jar", classes, true)]);
+    const twin = { ...artifact, sha256: sha(other), size: other.length };
+    const first = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
+    const second = await fetchArtifact(twin, home, (async () => new Response(Buffer.from(other))) as never);
+    expect([first, second].map((file) => sha(new Uint8Array(readFileSync(file))))).toEqual([
+      artifact.sha256,
+      twin.sha256,
+    ]);
+  });
+
+  test("an address on the way that is not https stops a download", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const route: Record<string, string> = {
+      [artifact.url]: "http://example.invalid/b",
+      "http://example.invalid/b": "https://example.invalid/c",
+    };
+    const through = (steps: Record<string, string>) =>
+      (async (url: string) => {
+        const to = steps[url];
+        return to ? new Response(null, { status: 302, headers: { location: to } }) : new Response(Buffer.from(aar));
+      }) as never;
+    await expect(fetchArtifact(artifact, home, through(route))).rejects.toThrow(
+      "it leads to http://example.invalid/b, which is not https",
+    );
+    await expect(fetchArtifact(artifact, home, through({ [artifact.url]: artifact.url }))).rejects.toThrow("an end");
+    expect(existsSync(await fetchArtifact(artifact, home, through({ [artifact.url]: "/moved.aar" })))).toBe(true);
+  });
+
+  test("a file is kept only under its hash, by a name that is no path", async () => {
+    const cache = join(mkdtempSync(join(tmpdir(), "akan-cache-")), "maven");
+    const served = (async () => new Response("a library")) as unknown as typeof fetch;
+    const file = { label: "a library", url: "https://maven.example.com/x", fileName: "x.jar" };
+    for (const fileName of ["../../../x.jar", "a/x.jar", "a\\x.jar", "..", ""])
+      await expect(pinFile({ ...file, fileName }, cache, served)).rejects.toThrow("cannot be kept");
+    await expect(pinnedFile({ ...file, sha256: "../../..", earlier: "x" }, cache, served)).rejects.toThrow(
+      "cannot be kept",
+    );
+    expect(readdirSync(dirname(cache), { recursive: true })).toEqual([]);
+  });
+
+  test("a file that cannot be downloaded is named with its address", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const offline = await fetchArtifact(artifact, home, (async () => {
+      throw new Error("Unable to connect");
+    }) as never).then(String, String);
+    expect(offline).toContain("com.example:lib:1.0");
+    expect(offline).toContain(artifact.url);
+    expect(offline).toContain("Unable to connect");
+  });
+
+  test("an unpacked copy that no longer matches its archive is made again", async () => {
+    const home = mkdtempSync(join(tmpdir(), "akan-native-maven-"));
+    const file = await fetchArtifact(artifact, home, (async () => new Response(Buffer.from(aar))) as never);
+    const lib = unpackLibrary(artifact, file, home);
+    const so = lib.nativeLibs[0]?.path ?? "";
+    const planted = join(lib.res ?? "", "values", "planted.xml");
+    expect(so).toEndWith(join(artifact.sha256, "jni", "arm64-v8a", "libx.so"));
+    writeFileSync(so, enc("another ELF"));
+    writeFileSync(planted, enc("<resources />"));
+    writeFileSync(join(so, "..", "libplanted.so"), enc("ELF"));
+    const again = unpackLibrary(artifact, file, home);
+    expect(readFileSync(so, "utf8")).toBe("ELF");
+    expect(again.nativeLibs.map((n) => n.name)).toEqual(["libx.so"]);
+    expect(existsSync(planted)).toBe(false);
+  });
+
   test("notices built into an AAR, merged by name with the POM licenses", () => {
     const text = enc("\n\nLib A:\nMIT text\n\nLib B:\nApache text\n");
     const index = enc(JSON.stringify({ "Lib A": { start: 9, length: 8 }, "Lib B": { start: 26, length: 11 } }));
@@ -144,7 +241,7 @@ describe("fetching and unpacking", () => {
     const file = await fetchArtifact(artifact, cache, (async () => new Response(Buffer.from(aar))) as never);
     const lib = unpackLibrary(artifact, file, cache);
     expect(lib.package).toBe("com.example.lib");
-    expect(lib.hasResources).toBe(true);
+    expect(existsSync(lib.symbols ?? "")).toBe(true);
     expect(lib.jars.map((jar) => basename(jar))).toEqual(["classes.jar", "repackaged.jar"]);
     expect(lib.jars.every((jar) => existsSync(jar)) && existsSync(lib.res!) && existsSync(lib.proguard!)).toBe(true);
     expect(lib.nativeLibs.map((n) => `${n.abi}/${n.name}`)).toEqual(["arm64-v8a/libx.so"]);

@@ -227,8 +227,6 @@ export class Fts5SearchEngine implements SearchEngine {
     );
     const match = this.#indexesScope ? [...scoped, words].join(" AND ") : words;
     const matching = `FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`;
-    //* Every row of a model without a scope field has the same token, and no row of another model has it.
-    const isOneModel = this.#indexesScope && scopes.some(([value, ...others]) => value === "" && !others.length);
     const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?`;
     const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
     const params = [match, ref, ...tested.flat().map((token) => ` ${token} `)];
@@ -245,7 +243,8 @@ export class Fts5SearchEngine implements SearchEngine {
         count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },
         holds: { sql: `${fid} IN (SELECT rowid ${matching})`, params: [ref, match] },
         ...(isWhole && {
-          live: isOneModel ? { sql: matching, params: [match] } : { sql: ofModel, params: [match, ref] },
+          //? By `ref` and not by the model's token alone: another model's scope value may hold that word.
+          live: { sql: ofModel, params: [match, ref] },
         }),
         ...(isAll &&
           lists.length === scopes.length && {

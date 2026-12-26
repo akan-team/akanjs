@@ -2,8 +2,8 @@
 Sends push notifications per user and keeps the ones an administrator wrote.
 
 ## Rules
-- A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` through
-  firebase-admin. Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
+- A push goes to `user.notiInfo.deviceTokens`, each token by its own `provider`: `apns` straight to APNs, `fcm` to
+  FCM. Topics are not used: what a person accepts is judged on the server, dead tokens have to be cut, and an FCM
   topic does not reach an APNs token.
 - `NotificationService.accepts` is the one place that decides whether a person gets it: `block` and `disagree` take nothing,
   `fewer` takes `actionRequired` and `essential` alone, a `pauseUntil` in the future takes nothing, and nobody without a token
@@ -14,7 +14,8 @@ Sends push notifications per user and keeps the ones an administrator wrote.
   device gets the last person's notifications.
 - `push()` makes no Notification document; those are kept for what an administrator writes (`sendPushNotification`). It writes
   one `pushLog` row for each recipient instead, before the settings are judged, so somebody who muted pushes or has no device
-  can still read what they were told. The rows are deleted after 30 days. A caller whose own row is already the record passes
+  can still read what they were told. The rows are deleted after 30 days, a departed member's with `leave.purgeAfterDays` if
+  that is sooner. A caller whose own row is already the record passes
   `isRecorded: false`.
 - A push of the level `advertise` goes to those `UserService.pickAdvertisable` names alone. It names everybody; an app that
   records consent to advertising overrides it.

@@ -69,6 +69,7 @@ export type ExtractLoaderInfoObject<LoaderInfoMap extends { [key: string]: Loade
     : never;
 };
 
+/** @internal */
 export const getLoaderInfos = (modelRef: ModelCls): { [key: string]: LoaderInfo } => {
   const loaderInfos = modelRef[LOADER_META];
   if (!loaderInfos)

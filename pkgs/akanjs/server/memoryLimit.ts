@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 
 // Its own module: `akanjs/server` and the devkit dev host both need it without importing each other's stack.
+/** @internal */
 export class MemoryLimit {
   static readonly #cgroupLimitFiles = ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"];
   /** Host-level cgroup files report effectively-unlimited sentinels; anything this large means "no limit". */

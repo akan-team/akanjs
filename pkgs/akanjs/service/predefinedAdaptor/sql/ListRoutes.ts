@@ -8,6 +8,7 @@ import {
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
+import { IndexOrder } from "./IndexOrder";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { SqlFrag } from "./types";
 import { encodeSqlValue, holdsObject, inlineParams } from "./values";
@@ -31,6 +32,8 @@ export interface IndexRoute {
   rest: DocumentQuery;
   /** Whether it reads the rows of one value of each field. */
   isExact: boolean;
+  /** How many comparisons `held` makes on the columns of the index. */
+  terms: number;
 }
 
 export interface Routes {
@@ -68,6 +71,16 @@ export class ListRoutes {
     return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
   }
 
+  /**
+   * The index of the sort alone, for a filter no index is known to narrow; null for any other. One may answer it all the
+   * same, as for a field left out or an element of a list. It gives every match to be sorted, and those can be most rows.
+   */
+  unserved(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
+    const routes = this.besides(query ?? {}, new Set(), sort);
+    const [walk] = routes?.walks ?? [];
+    return routes && walk && !routes.narrow.length && !walk.paths.size ? routes : null;
+  }
+
   /** The indexes that narrow a filter by a condition on none of `paths`, and those in the order of its sort. */
   besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query);
@@ -78,16 +91,16 @@ export class ListRoutes {
 
   #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
     const keys = Object.keys(sort);
-    //? `SqliteDialect.createIndex` writes no direction, so an index is in the order of a sort in one direction alone.
-    if (!keys.length || new Set(Object.values(sort)).size > 1) return [];
-    const ordered = ListRoutes.#untied.has(keys[keys.length - 1]) ? keys : [...keys, "id"];
-    const walks = this.#indexes.flatMap(({ fields, where }) => {
-      const columns = Object.keys(fields);
-      const at = columns.indexOf(keys[0]);
-      if (at < 0 || ordered.some((key, idx) => columns[at + idx] !== key)) return [];
-      const lead = columns.slice(0, at);
+    if (!keys.length) return [];
+    const last = keys[keys.length - 1];
+    const terms = Object.entries(sort);
+    const ordered = ListRoutes.#untied.has(last) ? terms : [...terms, ["id", sort[last]] as const];
+    const walks = this.#indexes.flatMap((index) => {
+      const at = IndexOrder.placeOf(index, ordered);
+      if (at < 0 || !IndexOrder.wayOf(index, ordered)) return [];
+      const lead = Object.keys(index.fields).slice(0, at);
       if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return [];
-      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, where) ?? [];
+      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, index.where) ?? [];
     });
     return ListRoutes.#widest(walks);
   }
@@ -131,10 +144,12 @@ export class ListRoutes {
   ): IndexRoute | null {
     const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
-    const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const written = new Set<Written>(conditions);
+    const isLive = columns.includes("removedAt");
     const { where: sql, params } = this.#compiler.compile(
       documentQueryHelper.all(
-        columns.includes("removedAt") && documentQueryHelper.empty("removedAt"),
+        isLive && documentQueryHelper.empty("removedAt"),
         ...conditions.map(({ query }) => query),
       ),
     );
@@ -145,9 +160,8 @@ export class ListRoutes {
       paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
       known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
-      rest: documentQueryHelper.all(
-        ...conjuncts.filter((part) => !conditions.includes(part)).map(({ query: written }) => written),
-      ),
+      rest: documentQueryHelper.all(...conjuncts.filter((part) => !written.has(part)).map(({ query }) => query)),
+      terms: Number(isLive) + conditions.reduce((sum, { node }) => sum + (node.op === "between" ? 2 : 1), 0),
       held: { sql: known ? `${sql} AND ${known}` : sql, params },
     };
   }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Err } from "akanjs/dictionary";
-import { Compaction, ToolOutput, Transcript } from "use-agentic/wire";
+import { ToolOutput, Transcript } from "use-agentic/wire";
 import { AgentService } from "../agent.service";
 import { AgentAccounts } from "../agentAccounts";
 import { AgentMeter, type AgentUsageReport } from "../agentMeter";
@@ -1480,7 +1480,7 @@ describe("AgentLoop compaction", () => {
     const { port, requests } = harness([saying("notes so far"), saying("Here.")]);
     const events = await drain(port, { ...ask("unused"), messages: history, compact: { at: 100, keep: 1 } });
     expect(requests[0]?.tools).toEqual([]);
-    expect(requests[0]?.instructions).toBe(Compaction.instruction);
+    expect(requests[0]?.instructions).toBe(LoopCompaction.instruction);
     const summary = LoopCompaction.message("notes so far", false);
     expect(requests[1]?.messages).toEqual([summary, { role: "user", text: "and now?" }]);
     expect(events).toContainEqual({ type: "compacted", replaced: 8, summary });

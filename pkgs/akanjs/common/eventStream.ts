@@ -1,6 +1,7 @@
 import { EventStreamError } from "./eventStreamError";
 import { timerMs } from "./timerMs";
 
+/** @internal */
 export interface EventStreamOptions {
   keepAliveMs?: number;
   /** What the keep-alive sends; a line starting with `:` is a comment every SSE client discards. */
@@ -12,6 +13,7 @@ export interface EventStreamOptions {
 }
 
 // The keep-alive interval stays below common proxy idle timeouts so a quiet stream is not reaped.
+/** @internal */
 export class EventStream {
   static readonly defaultKeepAliveMs = 15_000;
 

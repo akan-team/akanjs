@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -454,5 +454,78 @@ describe("FileService.addFileFromLocal content type", () => {
     const file = await service.addFileFromLocal(await localFileOf("doc", "application/pdf", "%PDF-1.4"), "test");
     expect(file.mimetype).toBe("application/pdf");
     expect(file.url.endsWith(".pdf")).toBe(true);
+  });
+});
+
+describe("FileService.eraseSomeUploadsOf on object storage", () => {
+  const pathname = "/bucket/shop/backend/default/f1-내 사진.png";
+  const url = `https://cdn.test/shop/backend/default/${encodeURIComponent("f1-내 사진.png")}`;
+  const objects = new Set<string>();
+  let refuses = false;
+  let bucketServer: ReturnType<typeof Bun.serve>;
+
+  beforeAll(() => {
+    bucketServer = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        const asked = decodeURIComponent(new URL(req.url).pathname);
+        if (req.method === "DELETE") {
+          if (refuses) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+          objects.delete(asked);
+          return new Response(null, { status: 204 });
+        }
+        const listed = [...objects].map(
+          (path) => `<Contents><Key>${path.slice("/bucket/".length)}</Key><Size>4</Size></Contents>`,
+        );
+        return new Response(`<ListBucketResult><IsTruncated>false</IsTruncated>${listed.join("")}</ListBucketResult>`);
+      },
+    });
+  });
+  afterAll(() => {
+    bucketServer.stop(true);
+  });
+  beforeEach(() => {
+    objects.clear();
+    objects.add(pathname);
+    refuses = false;
+  });
+
+  const serviceOnBucket = () => {
+    const service = new FileService();
+    const endpoint = `http://127.0.0.1:${bucketServer.port}`;
+    const storageApi = new ObjectStorageApi("shop", {
+      ...{ service: "custom", region: "auto", accessKey: "standin", secretAccessKey: "standin", bucket: "bucket" },
+      ...{ distributionId: null, host: "cdn.test", endpoint },
+    });
+    const stored = new Map([["f1", docOf({ id: "f1", url, uploader: "leaver", removedAt: dayjs() })]]);
+    const fileModel = {
+      listUploadsOf: async (uploader: string) => [...stored.values()].filter((file) => file.uploader === uploader),
+    };
+    const purgeByIds = async (ids: string[]) => {
+      for (const id of ids) stored.delete(id);
+    };
+    Object.defineProperties(service, {
+      storageApi: { value: storageApi },
+      fileModel: { value: fileModel },
+      purgeByIds: { value: purgeByIds },
+    });
+    return { service, stored };
+  };
+
+  test("keeps the row while the bucket refuses, and finishes on a later call", async () => {
+    const { service, stored } = serviceOnBucket();
+    refuses = true;
+    expect(await service.eraseSomeUploadsOf("leaver", ["f1"])).toBe(1);
+    expect([objects.size, stored.has("f1")]).toEqual([1, true]);
+
+    refuses = false;
+    expect(await service.eraseSomeUploadsOf("leaver", ["f1"])).toBe(0);
+    expect([objects.size, stored.has("f1")]).toEqual([0, false]);
+  });
+
+  test("leaves another member's upload where it is", async () => {
+    const { service, stored } = serviceOnBucket();
+    expect(await service.eraseSomeUploadsOf("somebody-else", ["f1"])).toBe(0);
+    expect([objects.size, stored.has("f1")]).toEqual([1, true]);
   });
 });

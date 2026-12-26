@@ -69,8 +69,9 @@ export class CsrDevModuleCompiler {
   static readonly #factoryArgument =
     /(?<![\w$.])(?:require|module|exports|__akanImport|\$RefreshReg\$|\$RefreshSig\$)(?![\w$]|\s*:)/;
   static readonly #helperPatches = [
-    ["__toESM", "(mod, isNodeMode, target)", "toESM"],
-    ["__reExport", "(target, mod, secondTarget)", "reExport"],
+    ["__toESM", "(mod, isNodeMode, target)", "__akan.toESM"],
+    ["__reExport", "(target, mod, secondTarget)", "__akan.reExport"],
+    ["__toCommonJS", "(from)", "(from) => __akan.compiledFromEsm(__bun__toCommonJS(from))"],
   ] as const;
   readonly #app: App;
   readonly #paths: CsrDevPaths;
@@ -490,10 +491,10 @@ export class CsrDevModuleCompiler {
     //? preamble, and Bun then emits none. Only a copy there is exempt: one in the preamble is Bun's own, changed.
     const marker = patched.search(/^\/\/ /m);
     const body = marker < 0 ? "" : patched.slice(marker);
-    for (const [name, params, method] of CsrDevModuleCompiler.#helperPatches) {
+    for (const [name, params, ours] of CsrDevModuleCompiler.#helperPatches) {
       const definition = `var ${name} = ${params} => {`;
       if (patched.includes(definition))
-        patched = patched.replace(definition, `var ${name} = __akan.${method}, __bun${name} = ${params} => {`);
+        patched = patched.replace(definition, `var ${name} = ${ours}, __bun${name} = ${params} => {`);
       else if (patched.includes(`${name}(`) && !new RegExp(`\\b(?:var|let|const|function)\\s+${name}\\b`).test(body))
         throw new Error(
           `[csr-dev] ${id}: Bun's ${name} helper no longer reads "${definition}"; CsrDevModuleCompiler must follow`,

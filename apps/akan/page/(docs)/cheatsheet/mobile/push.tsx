@@ -72,8 +72,8 @@ export default page()
       {
         name: l.trans({ en: "service account", ko: "서비스 계정" }),
         desc: l.trans({
-          en: "The Firebase Admin credential the server sends to FCM with. It never reaches the client.",
-          ko: "서버가 FCM에 발송할 때 쓰는 Firebase Admin 인증 정보입니다. 클라이언트로 가지 않습니다.",
+          en: "The Firebase service account the server sends to FCM with. It never reaches the client.",
+          ko: "서버가 FCM에 발송할 때 쓰는 Firebase 서비스 계정입니다. 클라이언트로 가지 않습니다.",
         }),
       },
       {
@@ -845,6 +845,22 @@ export default page()
             <strong>오류를 던지지 않습니다.</strong> 푸시는 최선을 다할 뿐입니다. <code>push()</code>는 닿은 범위(
             <code>targetUserIds</code>, <code>tokenNum</code>, <code>successCount</code>, <code>prunedTokens</code>)를
             돌려주고, 발송 실패가 호출한 쪽의 일을 실패시키지 않습니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>The log says why.</strong> One warning counts the failures of a batch by code, each with its first
+            reason. <code>app/unsent</code> means Google never had the push: no connection, or a line that answered
+            nobody for 15 seconds. <code>app/invalid-credential</code> means Google refused your service account.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>이유는 로그에 남습니다.</strong> 경고 한 줄이 묶음의 실패를 code별로 세고 code마다 첫 이유를
+            적습니다. <code>app/unsent</code>는 연결이 없었거나 15초 동안 아무에게도 답이 없어 Google에 닿지 않은
+            푸시입니다. <code>app/invalid-credential</code>은 Google이 서비스 계정을 거절했다는 뜻입니다.
           </>
         ),
       }),

@@ -9,14 +9,17 @@ export type DataInputOf<Input = any, Obj = any> = {
 
 export type GetDocObject<D> = GetStateObject<Omit<D, "set" | "save" | "refresh">>;
 
+/** @internal */
 export interface ConstantFilterMeta {
   query: { [key: string]: FilterInfo };
   sort: Record<string, unknown>;
 }
+/** @internal */
 export interface FilterKeyProps {
   type?: "database";
 }
 
+/** @internal */
 export interface FilterArgProps {
   nullable?: boolean;
   ref?: string;

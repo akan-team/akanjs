@@ -53,13 +53,33 @@ export default layout()
             audience: "agent",
           },
           {
-            name: l.trans({ en: "akanjs/fetch", ko: "akanjs/fetch" }),
-            href: "/references/akanjs/fetch",
+            name: l.trans({ en: "akanjs/dictionary", ko: "akanjs/dictionary" }),
+            href: "/references/akanjs/dictionary",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "akanjs/document", ko: "akanjs/document" }),
+            href: "/references/akanjs/document",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "akanjs/service", ko: "akanjs/service" }),
+            href: "/references/akanjs/service",
             audience: "agent",
           },
           {
             name: l.trans({ en: "akanjs/signal", ko: "akanjs/signal" }),
             href: "/references/akanjs/signal",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "akanjs/store", ko: "akanjs/store" }),
+            href: "/references/akanjs/store",
+            audience: "agent",
+          },
+          {
+            name: l.trans({ en: "akanjs/fetch", ko: "akanjs/fetch" }),
+            href: "/references/akanjs/fetch",
             audience: "agent",
           },
           {

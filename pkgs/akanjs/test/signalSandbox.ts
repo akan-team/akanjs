@@ -22,6 +22,7 @@ const standInLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 /**
  * A signal test's server runs on stand-ins for its secrets and reaches no host but its own, unless the run is
  * `akan test <target> --live`. A refused connection fails where it was made and is listed in `outboundCalls()`.
+ * @internal
  */
 export class SignalSandbox {
   static #isInstalled = false;
@@ -51,6 +52,18 @@ export class SignalSandbox {
 
   static calls(): readonly OutboundCall[] {
     return SignalSandbox.#calls;
+  }
+
+  static forgetCalls() {
+    SignalSandbox.#calls = [];
+  }
+
+  /** Lists a request about to leave, and answers it where a stub does. */
+  static async replyOf(request: Request) {
+    const url = new URL(request.url);
+    const stub = SignalSandbox.#stubs.findLast(({ match }) => SignalSandbox.#matches(match, url));
+    SignalSandbox.#calls.push({ host: url.host, url: url.href, via: "fetch", stubbed: !!stub });
+    return stub ? await stub.reply(request) : null;
   }
 
   static stub(match: OutboundMatch, reply: OutboundReply) {
@@ -171,9 +184,8 @@ export class SignalSandbox {
       }
       if ((init as { unix?: string } | undefined)?.unix || SignalSandbox.#isAllowedHost(url.hostname))
         return await original(input, init);
-      const stub = SignalSandbox.#stubs.findLast(({ match }) => SignalSandbox.#matches(match, url));
-      SignalSandbox.#calls.push({ host: url.host, url: url.href, via: "fetch", stubbed: !!stub });
-      if (stub) return await stub.reply(new Request(input, init));
+      const reply = await SignalSandbox.replyOf(new Request(input, init));
+      if (reply) return reply;
       throw SignalSandbox.#refusalOf(url.host, "fetch");
     };
     globalThis.fetch = Object.assign(guarded, original);

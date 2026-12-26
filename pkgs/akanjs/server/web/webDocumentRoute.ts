@@ -6,6 +6,7 @@ import { PageCall } from "../metrics/requestMetrics";
 import { MAX_RESPONSE_SCRIPT_HASHES, ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
 import { SessionRefresh } from "../sessionRefresh";
 import { SsrInlineScripts } from "../shared/ssrInlineScripts";
+import { UnreadyAnswer } from "../shared/unready";
 import { isCrawlerUserAgent } from "./crawler";
 import type { HtmlResultCache } from "./htmlResultCache";
 import { PageFailure } from "./pageFailure";
@@ -121,7 +122,10 @@ export class WebDocumentRoute {
       return createDocumentRedirectResponse(lateControl.location, url, lateControl.status);
     }
     const responseStatus = lateControl?.type === "not-found" ? 404 : (rscResult.status ?? 200);
-    const responseHeaders = this.#pageHeaders(responseStatus, req, url, scripts);
+    const responseHeaders = UnreadyAnswer.name(
+      this.#pageHeaders(responseStatus, req, url, scripts),
+      responseStatus === UnreadyAnswer.status ? rscResult.unready : null,
+    );
     if (req.method === "HEAD") {
       const headers = new Headers(responseHeaders);
       if (htmlCacheEntry && responseStatus === 200) headers.set("X-Akan-Cache", "MISS");

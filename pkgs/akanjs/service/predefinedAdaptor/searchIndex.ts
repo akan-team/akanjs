@@ -11,6 +11,7 @@ import { SearchScope } from "./sql/search/scope";
 import {
   DOC_TABLE,
   type ModelTriggers,
+  REF_META_PREFIX,
   type SearchColumns,
   type SearchEngine,
   type SearchIndexOwner,
@@ -22,11 +23,11 @@ import { descriptorHash, quoteIdent } from "./sql/values";
 export { Fts5SearchEngine } from "./sql/search/fts5";
 export { PostgresSearchEngine } from "./sql/search/postgres";
 export type { SearchEngine, SearchIndexOwner, SearchQuery } from "./sql/search/types";
+/** @internal */
 export const DEFAULT_TOKENIZER = "unicode61 remove_diacritics 2";
 
 const SCHEMA_META_KEY = "search:schema";
 const DISABLED_META_KEY = "search:disabled";
-const REF_META_PREFIX = "search:ref:";
 const LOCK_META_PREFIX = "search:lock:";
 // The claim of a process that died counts for this long; a live backfill renews its own after every step.
 const CLAIM_TTL_MS = 30_000;
