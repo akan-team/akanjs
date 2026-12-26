@@ -85,7 +85,7 @@ jobs:
         run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/coverage ./infra/test/speed ./infra/test/browserFloor && bun run audit:deps
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/coverage ./infra/test/speed ./infra/test/browserFloor ./infra/test/gates ./infra/test/agentDocs ./infra/test/growth && bun run audit:deps
       - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
         run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
@@ -94,6 +94,11 @@ jobs:
       - name: Generated agent files match their sources
         if: ${{ !cancelled() }}
         run: bun run runAkan agent install --check
+      - name: Size of what an agent reads against the base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: bun infra/test/runAgentDocs.ts --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
       - name: Akan lint
         if: ${{ !cancelled() }}
         run: bun run runAkan lint-all --no-fix
