@@ -67,7 +67,7 @@ export type {
 } from "./frameworkMap";
 export { hasErrKey } from "./hasErrKey";
 export { IpLiteral } from "./IpLiteral";
-export { interpolateTranslation } from "./interpolateTranslation";
+export { interpolateTranslation, type TextData } from "./interpolateTranslation";
 export { isDayjs } from "./isDayjs";
 export { isEmail } from "./isEmail";
 export { isGuardRefusal } from "./isGuardRefusal";

@@ -971,6 +971,8 @@ export interface TableBlock {
     rows: string[][];
 }
 
+export type TextData = Record<string, Date | Dayjs | number | string>;
+
 export declare class TrustedProxy {
     static configure(list: null | string | undefined): void;
     static reset(): void;
