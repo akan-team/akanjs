@@ -75,10 +75,14 @@ describe("what the page is told a phone can do (PL-4)", () => {
     const named = /object AkanNativePermission \{([^}]*)\}/.exec(shell)?.[1] ?? "";
     const states = [...named.matchAll(/"([a-z-]+)"/g)].map((m) => m[1] ?? "");
     expect(states).toHaveLength(4);
+    // One that is compared on the spot goes no further: bluetooth answers states of its own.
+    const compared = /context\.permissionState\(\w+\) == AkanNativePermission\.\w+/g;
     const asking = androidPlugins(plugins).filter(({ sources }) =>
-      sources.some((file) => readFileSync(file, "utf8").includes("context.permissionState(")),
+      sources.some((file) => readFileSync(file, "utf8").replace(compared, "").includes("context.permissionState(")),
     );
-    expect(asking.map(({ plugin }) => plugin.manifest.id)).toContain("camera");
+    const ids = asking.map(({ plugin }) => plugin.manifest.id);
+    expect(ids).toContain("camera");
+    expect(ids).not.toContain("bluetooth");
     for (const { plugin } of asking) {
       const { declarations } = readPluginSpec(plugin.dir);
       const type = [...declarations.values()].find((d) => d.name.endsWith("PermissionState"));

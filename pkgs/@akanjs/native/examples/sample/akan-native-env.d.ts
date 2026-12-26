@@ -4,9 +4,9 @@ export {};
 
 declare module "@akanjs/native/core" {
   interface AkanNativeEnv {
-    /** .env, .env.development, .env.development.android */
-    readonly PUBLIC_API_URL: string;
-    /** akan-native.config, .env, akan-native.config (android) */
+    /** .env.development, .env.development.android (not in every mode and platform) */
+    readonly PUBLIC_API_URL?: string;
+    /** akan-native.config, akan-native.config (android) */
     readonly PUBLIC_GREETING: string;
   }
 }
