@@ -2,11 +2,12 @@ import { dlopen, FFIType } from "bun:ffi";
 import { closeSync, constants, openSync, readSync, writeSync } from "node:fs";
 import { errorCodeOf } from "../../common/errorCodeOf";
 
-const libc = dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
-  grantpt: { args: [FFIType.i32], returns: FFIType.i32 },
-  unlockpt: { args: [FFIType.i32], returns: FFIType.i32 },
-  ptsname: { args: [FFIType.i32], returns: FFIType.cstring },
-}).symbols;
+const openLibc = () =>
+  dlopen(process.platform === "darwin" ? "/usr/lib/libSystem.B.dylib" : "libc.so.6", {
+    grantpt: { args: [FFIType.i32], returns: FFIType.i32 },
+    unlockpt: { args: [FFIType.i32], returns: FFIType.i32 },
+    ptsname: { args: [FFIType.i32], returns: FFIType.cstring },
+  }).symbols;
 
 //* Stands in for the device at the other end of a serial port, whose own end is `path`.
 export class PseudoTerminal {
@@ -14,6 +15,7 @@ export class PseudoTerminal {
   readonly #device: number;
 
   constructor() {
+    const libc = openLibc();
     this.#device = openSync("/dev/ptmx", constants.O_RDWR | constants.O_NOCTTY | constants.O_NONBLOCK);
     if (libc.grantpt(this.#device) !== 0 || libc.unlockpt(this.#device) !== 0) throw new Error("no pseudo terminal");
     this.path = String(libc.ptsname(this.#device));
