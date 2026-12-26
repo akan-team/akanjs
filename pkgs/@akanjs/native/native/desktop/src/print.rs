@@ -1,16 +1,17 @@
 //! The print plugin on macOS: NSPrintOperation over the window's WKWebView.
 //!   print.printers → {"printers":[{"name","isDefault"}]}
-//!   print.open     {title?} → null when the print sheet is closed, printed or not
+//!   print.open     {title?,tag?} → null when the print sheet is closed, printed or not
+//!   print.dismiss  {tag} → null; closes that sheet
 //!   print.send     {title?,printer?,paper?,copies} → null when the queue has the job
 //!   print.pdf      {path,title?,paper?} → null when the file is written
-//!   print.openFile {path,title}, print.sendFile {path,title,printer?,paper?,copies}: the same for a PDF (print_pdf.rs)
+//!   print.openFile {path,title,tag?}, print.sendFile {path,title,printer?,paper?,copies}: the same for a PDF (print_pdf.rs)
 //!   print.queue    {printer?} → {"queue"}: CUPS' name of the printer, for `lp`
 //!
 //! WKWebView makes its pages in the web process while the operation runs, so every job runs modal for its window
 //! (runOperation would wait for pages this thread has to receive) and answers from the delegate. Without a print and a
 //! progress panel nothing is shown.
 
-use std::ffi::c_void;
+use std::{cell::RefCell, collections::HashMap, ffi::c_void};
 
 use objc2::{
   define_class, msg_send,
@@ -18,7 +19,7 @@ use objc2::{
   runtime::{AnyObject, Bool, NSObject},
   sel, ClassType, MainThreadMarker,
 };
-use objc2_app_kit::{NSModalResponseCancel, NSPrintCopies, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrinter};
+use objc2_app_kit::{NSModalResponseCancel, NSPrintCopies, NSPrintInfo, NSPrintJobSavingURL, NSPrintOperation, NSPrintSaveJob, NSPrinter, NSWindow};
 use objc2_foundation::{NSCopying, NSNumber, NSPoint, NSRect, NSSize, NSString, NSURL};
 use wry::WebViewExtMacOS;
 
@@ -32,6 +33,7 @@ const POINTS_PER_INCH: f64 = 72.0;
 struct Running {
   id: u64,
   cancellable: bool,
+  tag: String,
 }
 
 define_class!(
@@ -45,13 +47,19 @@ define_class!(
     fn did_run(&self, _operation: &NSPrintOperation, success: Bool, context: *mut c_void) {
       // Safety: `run` made it with Box::into_raw, and an operation reports its end once.
       let running = unsafe { Box::from_raw(context as *mut Running) };
+      OPEN.with(|open| open.borrow_mut().remove(&running.tag));
       let ended = success.as_bool() || running.cancellable;
       crate::reply(running.id, if ended { Ok("null".into()) } else { Err("INTERNAL: macOS did not print this".into()) });
     }
   }
 );
 
+/// A window with a print sheet, and the sheet it had before: a second one waits for the first to close.
+type Asked = (Retained<NSWindow>, Option<Retained<NSWindow>>);
+
 thread_local! {
+  /// By the tag the plugin gave the print sheet.
+  static OPEN: RefCell<HashMap<String, Asked>> = RefCell::default();
   static DELEGATE: Retained<PrintDelegate> = unsafe { msg_send![PrintDelegate::class(), new] };
 }
 
@@ -66,10 +74,22 @@ pub fn shell_op(id: u64, json_text: &str, windows: &crate::Windows) -> bool {
     crate::reply(id, Ok(printers_answer(&printers())));
   } else if op == "print.queue" {
     crate::reply(id, crate::print_pdf::queue(cmd.get("printer").and_then(|v| v.as_str())));
+  } else if op == "print.dismiss" {
+    let asked = OPEN.with(|open| open.borrow_mut().remove(cmd.get("tag").and_then(|v| v.as_str()).unwrap_or("")));
+    if let Some((window, _)) = asked.filter(|(window, before)| window.attachedSheet() != *before) {
+      close_sheet(&window);
+    }
+    crate::reply(id, Ok("null".into()));
   } else if let Err(e) = run(id, op, &cmd, windows) {
     crate::reply(id, Err(e));
   }
   true
+}
+
+fn close_sheet(window: &NSWindow) {
+  if let Some(sheet) = window.attachedSheet() {
+    window.endSheet_returnCode(&sheet, NSModalResponseCancel);
+  }
 }
 
 fn printers() -> Vec<(String, bool)> {
@@ -142,7 +162,11 @@ fn run(id: u64, op: &str, cmd: &json::V, windows: &crate::Windows) -> Result<(),
     operation.setJobTitle(Some(&NSString::from_str(title)));
   }
   let window = win.webview.ns_window();
-  let running = Box::into_raw(Box::new(Running { id, cancellable: dialog }));
+  let tag = cmd.get("tag").and_then(|v| v.as_str()).unwrap_or("").to_string();
+  if dialog {
+    OPEN.with(|open| open.borrow_mut().insert(tag.clone(), (window.clone(), window.attachedSheet())));
+  }
+  let running = Box::into_raw(Box::new(Running { id, cancellable: dialog, tag }));
   let _ = mtm;
   DELEGATE.with(|delegate| {
     let delegate: &AnyObject = delegate;
@@ -158,11 +182,7 @@ fn run(id: u64, op: &str, cmd: &json::V, windows: &crate::Windows) -> Result<(),
   });
   if let Some(t) = TestAnswers::get(windows.shell.devtools).filter(|_| dialog) {
     let window = window.clone();
-    t.later(move || {
-      if let Some(sheet) = window.attachedSheet() {
-        window.endSheet_returnCode(&sheet, NSModalResponseCancel);
-      }
-    });
+    t.later(move || close_sheet(&window));
   }
   Ok(())
 }

@@ -62,6 +62,21 @@ export const permissionStatus = async (ctx: DesktopContext) =>
 
 export type NotificationPermission = ReturnType<typeof createNotificationPermission>;
 
+interface Prompt {
+  //? From the moment its prompt is on screen until it is answered, macOS reports the permission as denied and fails a
+  //? second request.
+  prompting: boolean;
+  asking?: Promise<ReturnType<typeof permissionState>>;
+}
+
+const prompts = new WeakMap<DesktopContext["app"], Prompt>();
+
+const promptOf = ({ app }: DesktopContext): Prompt => {
+  const prompt = prompts.get(app) ?? { prompting: false };
+  prompts.set(app, prompt);
+  return prompt;
+};
+
 /** The one permission an app has for its notifications, whichever plugin asks for it. */
 export function createNotificationPermission(plugin: string) {
   let deniedReported = false;
@@ -74,35 +89,33 @@ export function createNotificationPermission(plugin: string) {
         : `notifications for ${ctx.app.name} are turned off (Settings › System › Notifications)`;
     console.warn(`[akan-native] ${plugin}: requestPermission answers "denied" without a prompt: ${why}`);
   };
-  //? From the moment its prompt is on screen until it is answered, macOS reports the permission as denied and fails a
-  //? second request.
-  let prompting = false;
-  let asking: Promise<ReturnType<typeof permissionState>> | undefined;
   // provisional: quiet delivery without a prompt; a later request without it still prompts (iOS).
   const request = async (ctx: DesktopContext, provisional: boolean) => {
+    const prompt = promptOf(ctx);
     const now = await permissionStatus(ctx);
     if (now === 1) reportDenied(ctx);
     if (now !== 0 && !(now === 3 && !provisional)) return permissionState(now);
-    if (!provisional) prompting = true;
+    if (!provisional) prompt.prompting = true;
     try {
       const after = (await notifyShell(ctx, "notify.request", { provisional })) as { status: number };
       return permissionState(after.status);
     } finally {
-      if (!provisional) prompting = false;
+      if (!provisional) prompt.prompting = false;
     }
   };
   return {
     async check(ctx: DesktopContext) {
       const now = await permissionStatus(ctx);
-      return prompting && now === 1 ? ("prompt" as const) : permissionState(now);
+      return promptOf(ctx).prompting && now === 1 ? ("prompt" as const) : permissionState(now);
     },
     async request(ctx: DesktopContext, { provisional = false }: { provisional?: boolean } = {}) {
-      if (asking) return await asking;
+      const prompt = promptOf(ctx);
+      if (prompt.asking) return await prompt.asking;
       if (provisional) return await request(ctx, true);
-      asking = request(ctx, false).finally(() => {
-        asking = undefined;
+      prompt.asking = request(ctx, false).finally(() => {
+        prompt.asking = undefined;
       });
-      return await asking;
+      return await prompt.asking;
     },
   };
 }
