@@ -103,7 +103,7 @@ export class RowWire {
   }
 
   static #isBase({ key, kind, primitive, arrDepth, field }: FieldPlanEntry) {
-    const declared = primitive as unknown;
+    const declared = primitive;
     return (
       kind === "value" &&
       !arrDepth &&

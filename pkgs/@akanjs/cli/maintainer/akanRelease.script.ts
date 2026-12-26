@@ -5,6 +5,7 @@ import { Logger } from "akanjs/common";
 import { ApplicationScript } from "../application/application.script";
 import { PackageScript } from "../package/package.script";
 import { AkanReleaseRunner } from "./akanRelease.runner";
+import { ReleaseRuns } from "./releaseRuns";
 
 export class AkanReleaseScript extends script("akanRelease", [AkanReleaseRunner, ApplicationScript, PackageScript]) {
   async deployAkan(
@@ -65,9 +66,13 @@ export class AkanReleaseScript extends script("akanRelease", [AkanReleaseRunner,
   }
   async checkRelease(workspace: Workspace) {
     const akanPkgs = await this.akanReleaseRunner.getAkanPkgs(workspace);
-    const { version, sha } = await this.akanReleaseRunner.checkStableRelease(workspace, akanPkgs);
+    const runs = new ReleaseRuns();
+    const nightly = await runs.lastNightly();
+    if (nightly.passed) Logger.info(nightly.text);
+    else Logger.warn(nightly.text);
+    const { version, sha, tag } = await this.akanReleaseRunner.checkStableRelease(workspace, akanPkgs, { runs });
     Logger.info(
-      `akanjs ${version} can be released from ${sha.slice(0, 9)}: no changeset is left, and npm has no ${version}`,
+      `akanjs ${version} can be released from ${sha.slice(0, 9)} under the npm tag ${tag}: no changeset is left, npm has no ${version}, and CI passed on it`,
     );
   }
   async testPlatforms(workspace: Workspace, { platforms, pkgs }: { platforms: RemoteTestPlatform[]; pkgs?: string[] }) {

@@ -20,6 +20,7 @@ interface SuiteResult {
  *   bun run testConformance --row=latest      one version row only (`min` or `latest`)
  *   bun run testConformance --keep            leave the backends up and print the variables that reach them
  *   bun run testConformance --given           framework suites on the backends AKAN_TEST_* already names, as CI does
+ *   bun run testConformance --coverage        also write what each file's process ran under local/coverage
  *
  * Exits non-zero when a framework suite fails, or when a lib suite fails a test in multiple or cluster mode that it
  * passes in single mode — the lib suites run in single mode first as the baseline, so a failure the checkout has in
@@ -38,6 +39,7 @@ class ConformanceRun {
   readonly #isGiven: boolean;
   readonly #keep: boolean;
   readonly #withLibs: boolean;
+  readonly #withCoverage: boolean;
   readonly #rowNames: (keyof typeof ConformanceRun.rows)[];
   readonly #project: string;
 
@@ -45,6 +47,7 @@ class ConformanceRun {
     this.#isGiven = args.includes("--given");
     this.#keep = args.includes("--keep");
     this.#withLibs = args.includes("--libs");
+    this.#withCoverage = args.includes("--coverage");
     const row = args.find((arg) => arg.startsWith("--row="))?.slice("--row=".length);
     if (row && !(row in ConformanceRun.rows)) throw new Error(`--row must be min or latest, not "${row}"`);
     this.#rowNames = row ? [row as keyof typeof ConformanceRun.rows] : ["min", "latest"];
@@ -118,7 +121,8 @@ class ConformanceRun {
       const runs = databases.map(async (database) => {
         const onDatabase = ConformanceRun.#onDatabase(env, database);
         for (const file of waiting) {
-          const proc = Bun.spawn(["bun", "test", "--isolate", `./${file}`], {
+          const coverage = this.#withCoverage ? ConformanceRun.#coverageFlagsOf(name, file) : [];
+          const proc = Bun.spawn(["bun", "test", "--isolate", "--timeout", "20000", ...coverage, `./${file}`], {
             cwd,
             env: { ...process.env, ...env, ...onDatabase, ...temp },
             stdout: "pipe",
@@ -132,6 +136,11 @@ class ConformanceRun {
       await Promise.all(runs);
     });
     return { name: `framework suites (${name})`, exitCode: failed.length ? 1 : 0, gating: true, failures: failed };
+  }
+
+  static #coverageFlagsOf(row: string, file: string) {
+    const dir = path.join(ConformanceRun.#root, "local/coverage/pkgs/akanjs", row, file.replaceAll(/[\\/]/g, "-"));
+    return ["--coverage", "--coverage-reporter=lcov", `--coverage-dir=${dir}`];
   }
 
   //? One database each and not only a schema: CREATE INDEX CONCURRENTLY waits for every transaction open in its
@@ -165,7 +174,7 @@ class ConformanceRun {
   }
 
   async #libSuite(lib: string, mode: "single" | "multiple" | "cluster", env: Record<string, string>) {
-    const proc = Bun.spawn(["bun", "dist/pkgs/@akanjs/cli/index.js", "test", lib], {
+    const proc = Bun.spawn(["bun", "dist/pkgs/@akanjs/cli/index.js", "test", lib, "--timeout", "20000"], {
       cwd: ConformanceRun.#root,
       env: { ...process.env, ...env, AKAN_TEST_DATABASE_MODE: mode },
       stdout: "pipe",

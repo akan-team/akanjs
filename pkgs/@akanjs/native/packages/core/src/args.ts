@@ -14,9 +14,12 @@ export function checkFlag(value: unknown, key: string): boolean {
   return value;
 }
 
+/** Whether `value` is one of `items`. `includes` alone takes nothing wider than an item, and narrows nothing. */
+export const isOneOf = <T>(items: readonly T[], value: unknown): value is T => items.includes(value as T);
+
 export function choice<T extends string>(value: unknown, allowed: readonly T[], fallback: T, name: string): T {
   if (value === undefined || value === null) return fallback;
-  if (typeof value === "string" && (allowed as readonly string[]).includes(value)) return value as T;
+  if (isOneOf(allowed, value)) return value;
   throw invalidArgs(`${name} must be one of ${allowed.join(", ")}`);
 }
 

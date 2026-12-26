@@ -73,8 +73,8 @@ export default page()
       {
         name: "--fix false",
         desc: l.trans({
-          en: "A boolean option takes `true` or `false`. The flag alone means `true`.",
-          ko: "불리언 옵션은 `true`나 `false`를 받습니다. 값 없이 쓰면 `true`입니다.",
+          en: "A boolean option takes `true` or `false`. The flag alone is `true`: `--fix myapp` fixes `myapp`.",
+          ko: "불리언 옵션은 `true`나 `false`를 받습니다. 값 없이 쓰면 `true`라서, `--fix myapp`은 `myapp`을 고칩니다.",
         }),
       },
       {
@@ -444,6 +444,14 @@ export default page()
             }),
           },
           {
+            name: ["add-native-library <library> <app|lib>", "lock-native <app>"],
+            href: ["/references/cli/application#add-native-library", "/references/cli/application#lock-native"],
+            desc: l.trans({
+              en: "Gives a native plugin an outside Android or iOS library, or pins those your plugins bring.",
+              ko: "네이티브 플러그인에 외부 Android·iOS 라이브러리를 넣거나, 플러그인이 가져오는 것을 고정합니다.",
+            }),
+          },
+          {
             name: ["update-keygen <app>", "publish-update <app>", "pack-update <app>"],
             href: [
               "/references/cli/application#update-keygen",
@@ -495,6 +503,14 @@ export default page()
             desc: l.trans({
               en: "Installs a pre-built library such as `shared` or `util`.",
               ko: "`shared`, `util` 같은 미리 만들어 둔 라이브러리를 설치합니다.",
+            }),
+          },
+          {
+            name: "update-library <lib>",
+            href: "/references/cli/library#update-library",
+            desc: l.trans({
+              en: "Merges a newer release into an installed library and keeps your edits.",
+              ko: "설치한 라이브러리에 새 릴리스를 병합하고 내 수정은 지킵니다.",
             }),
           },
           {

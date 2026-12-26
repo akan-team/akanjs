@@ -6,7 +6,7 @@ export interface AgentToolsCaller {
   allow?: readonly string[];
   /** Handed to the endpoint without `authorization`, `cookie` or `origin`: the account is the only identity a call carries. */
   headers?: HeadersInit;
-  /** What `getClientIp()` and an ip-scoped rate limit read; omitted, every such call shares the unknown-address budget. */
+  /** What `getClientIp()` and an ip-scoped rate limit read; omitted, that limit counts the call by its account. */
   ip?: string | null;
 }
 

@@ -13,7 +13,5 @@ export default function Edit<T extends string, Full extends { id: string }>({ ed
     return editType === "edit" ? edit : deepObjectify(edit, { serializable: true });
   };
   const objEdit = isThenable(edit) ? Promise.resolve(edit).then(getObjEdit) : getObjEdit(edit);
-  return (
-    <Edit_Client edit={objEdit as unknown as ServerEdit<T, Full> | Partial<Full> | Promise<Partial<Full>>} {...props} />
-  );
+  return <Edit_Client edit={objEdit as ServerEdit<T, Full> | Partial<Full> | Promise<Partial<Full>>} {...props} />;
 }

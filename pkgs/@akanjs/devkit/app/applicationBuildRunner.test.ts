@@ -18,7 +18,7 @@ import {
   writeComputedSecretFixture,
   writeSecretEnvFixture,
 } from "../test/secretEnvFixture";
-import { createTempApp } from "../test/testHelpers";
+import { createTempApp, TestFolders } from "../test/testHelpers";
 import { ProjectTypecheck } from "../typecheck/projectTypecheck";
 import { AKAN_BACKEND_MINIFY, ApplicationBuildRunner } from "./applicationBuildRunner";
 
@@ -44,7 +44,7 @@ console.info(new SampleService().name);
       expect(await build(true)).not.toBe("SampleService");
       expect(await build({ whitespace: true, syntax: true, identifiers: true, keepNames: true })).toBe("SampleService");
     } finally {
-      await rm(dir, { recursive: true, force: true });
+      await TestFolders.remove(dir);
     }
   });
 
@@ -77,7 +77,7 @@ console.info(new SampleService().name);
       await new ApplicationBuildRunner(app).buildAppMeta();
       expect(await readFile(path.join(root, "Dockerfile"), "utf8")).toContain("ENV AKAN_PUBLIC_ENV=local\n");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -108,7 +108,7 @@ console.info(new SampleService().name);
       expect(edge).toContain("ENV AKAN_PUBLIC_ENV=debug\n");
       expect((await readFile(path.join(root, ".dockerignore"), "utf8")).split("\n")).toContain("Dockerfile.*");
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -138,7 +138,7 @@ console.info(new SampleService().name);
       expect(image).not.toContain("AKAN_ENV_PROFILE");
       expect(mirror).toBe(image);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -181,7 +181,7 @@ console.info(new SampleService().name);
       expect(await builtEnv()).toMatchObject({ AKAN_PUBLIC_ENV: "local" });
       expect(await builtEnv()).toEqual(await dockerfileEnv());
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -228,7 +228,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -297,7 +297,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -329,7 +329,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -385,7 +385,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -426,7 +426,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -491,7 +491,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -531,7 +531,7 @@ console.info(new SampleService().name);
       ]);
     } finally {
       prune.mockRestore();
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -586,7 +586,7 @@ console.info(new SampleService().name);
       else process.env.AKAN_PUBLIC_ENV = shellEnv;
       if (otherShellEnv.repo !== undefined) process.env.AKAN_PUBLIC_REPO_NAME = otherShellEnv.repo;
       if (otherShellEnv.domain !== undefined) process.env.AKAN_PUBLIC_SERVE_DOMAIN = otherShellEnv.domain;
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -625,7 +625,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -648,7 +648,7 @@ console.info(new SampleService().name);
       await expect(new ApplicationBuildRunner(app, { environment: "local" }).build()).rejects.toThrow("prepared");
     } finally {
       if (shellDomain !== undefined) process.env.AKAN_PUBLIC_SERVE_DOMAIN = shellDomain;
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -684,7 +684,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -734,7 +734,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   };
 
@@ -766,7 +766,7 @@ console.info(new SampleService().name);
       expect(built).toBeUndefined();
     } finally {
       run.mockRestore();
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -790,7 +790,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -826,7 +826,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -869,7 +869,56 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
+    }
+  });
+
+  test("a server file takes a CommonJS package's default, and calls its decorators, as where Bun runs the file", async () => {
+    const { root, workspace } = await createTempApp("portal");
+    const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;
+    const shellEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    const at = (file: string) => path.join(root, file);
+    await Promise.all([
+      Bun.write(at("node_modules/greeter/package.json"), '{ "name": "greeter", "version": "1.0.0" }\n'),
+      Bun.write(
+        at("node_modules/greeter/index.js"),
+        'Object.defineProperty(exports, "__esModule", { value: true });\nexports.default = () => "hello";\n',
+      ),
+      Bun.write(at("apps/portal/package.json"), '{ "name": "portal", "version": "1.0.0", "type": "module" }\n'),
+      Bun.write(at("apps/portal/tsconfig.json"), '{ "compilerOptions": { "experimentalDecorators": true } }\n'),
+      Bun.write(
+        at("apps/portal/srvkit/greet.ts"),
+        `import greet from "greeter";
+const seen: unknown[] = [];
+const mark = (...args: unknown[]) => void seen.push(args.length, args[1]);
+export class Held { @mark run() {} }
+export const said = [greet(), ...seen].join(" ");
+`,
+      ),
+      Bun.write(at("apps/portal/server.ts"), 'import { said } from "./srvkit/greet";\nconsole.info(said);\n'),
+      Bun.write(at("apps/portal/main.ts"), ""),
+    ]);
+    const app = AppExecutor.from(workspace, "portal");
+    app.prepareCommand = async () => ({ env: {} });
+    const bundler = Bun.build;
+    const bundle = spyOn(Bun, "build").mockImplementation(async (config) =>
+      config.entrypoints.some((entry) => entry.endsWith("server.ts"))
+        ? bundler(config)
+        : ({ success: true, outputs: [], logs: [] } as unknown as Bun.BuildOutput),
+    );
+    try {
+      await new ApplicationBuildRunner(app, { verify: true }).build();
+      const proc = Bun.spawnSync([process.execPath, path.join(app.dist.cwdPath, "server.js")]);
+
+      expect(proc.stderr.toString()).toBe("");
+      expect(proc.stdout.toString()).toBe("hello 3 run\n");
+    } finally {
+      bundle.mockRestore();
+      for (const key of keys) {
+        if (shellEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = shellEnv[key];
+      }
+      await TestFolders.remove(root);
     }
   });
 
@@ -910,7 +959,53 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
+    }
+  });
+
+  test("the gateway's bundle leaves the commands of `main.js ops` in a file of their own, which main.js runs", async () => {
+    const { root, workspace } = await createTempApp("portal");
+    const keys = ["AKAN_PUBLIC_ENV", "AKAN_PUBLIC_REPO_NAME", "AKAN_PUBLIC_SERVE_DOMAIN"] as const;
+    const shellEnv = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    await writeFile(path.join(root, "apps", "portal", "server.ts"), "");
+    const gateway = Bun.resolveSync("akanjs/server", import.meta.dir).replace(/index\.ts$/, "akanApp.ts");
+    await writeFile(
+      path.join(root, "apps", "portal", "main.ts"),
+      `import { AkanApp } from ${JSON.stringify(gateway)};\nawait new AkanApp().start();\n`,
+    );
+    const app = AppExecutor.from(workspace, "portal");
+    app.prepareCommand = async () => ({ env: {} });
+    const bundler = Bun.build;
+    const built = ["loadBuildEnv.ts", "main.ts", "opsCommand.ts"];
+    const bundle = spyOn(Bun, "build").mockImplementation(async (config) =>
+      config.entrypoints.some((entry) => built.includes(path.basename(entry)))
+        ? await bundler({ ...config, banner: "" })
+        : ({ success: true, outputs: [], logs: [] } as unknown as Bun.BuildOutput),
+    );
+    try {
+      await new ApplicationBuildRunner(app, { verify: true }).build();
+      const ops = () => {
+        const { exitCode, stderr } = Bun.spawnSync([process.execPath, "main.js", "ops"], {
+          cwd: app.dist.cwdPath,
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        return { exitCode, stderr: stderr.toString() };
+      };
+      expect(ops()).toEqual({ exitCode: 2, stderr: expect.stringContaining("bun main.js ops snapshot") });
+      expect(await Bun.file(path.join(app.dist.cwdPath, "main.bundle.js")).text()).not.toContain("ops snapshot");
+      await rm(path.join(app.dist.cwdPath, "ops.bundle.js"));
+      expect(ops()).toEqual({
+        exitCode: 1,
+        stderr: "ops: ops.bundle.js is missing beside main.js; copy all of dist/apps/<app>, not single files of it.\n",
+      });
+    } finally {
+      bundle.mockRestore();
+      for (const key of keys) {
+        if (shellEnv[key] === undefined) delete process.env[key];
+        else process.env[key] = shellEnv[key];
+      }
+      await TestFolders.remove(root);
     }
   });
 
@@ -958,7 +1053,7 @@ console.info(new SampleService().name);
         if (shellEnv[key] === undefined) delete process.env[key];
         else process.env[key] = shellEnv[key];
       }
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 });

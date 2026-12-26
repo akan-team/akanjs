@@ -642,6 +642,126 @@ describe("HMR_CLIENT_SCRIPT", () => {
     expect(hmr.label()).toBe("Build failed: css");
   });
 
+  test("a render error of another page is not shown, and one of this page goes with its build's recovery or the page", () => {
+    const hmr = createHmrHarness();
+    hmr.ws.sendMessage({ type: "error", message: "elsewhere", path: "/en/other" });
+    expect(hmr.overlay()).toBeNull();
+
+    for (const phase of ["pages", "ssr", "route"]) {
+      hmr.ws.sendMessage({ type: "error", message: "render broke", path: "/" });
+      expect(hmr.label()).toBe("Build failed: build");
+      hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 4, phase: "css" });
+      expect(hmr.status()).toBe("error");
+      hmr.ws.sendMessage({ type: "build-status", status: "ok", generation: 4, phase });
+      expect(hmr.label()).toBe("Build recovered");
+    }
+
+    hmr.ws.sendMessage({ type: "error", message: "render broke", path: "/" });
+    const navigate = hmr.self.__AKAN_DEV_SYNC_NAVIGATION__ as (href: string, kind?: string) => void;
+    navigate("/?page=2");
+    expect(hmr.overlay()?.getAttribute("data-show")).toBe("true");
+    navigate("/en/other");
+    expect(hmr.overlay()?.getAttribute("data-show")).toBe("false");
+  });
+
+  test("a page an error emptied reloads onto the next save, a client patch, a refresh or a server restart alike", async () => {
+    const saves = [
+      { type: "ssr-update", generation: 3, url: "/_akan/ssr-dev/patch-3.js" },
+      { type: "rsc-refresh", buildId: 2, generation: 3 },
+      { type: "hello", buildId: 1, ssrEpoch: 5, startedAt: 200 },
+    ];
+    for (const save of saves) {
+      const hot: unknown[] = [];
+      const hmr = createHmrHarness({
+        selfOverrides: { __AKAN_SSR_EPOCH__: 5, __akan: { generation: 2, hot: (update: unknown) => hot.push(update) } },
+        runTimers: true,
+      });
+      hmr.ws.sendMessage({ type: "hello", buildId: 1, ssrEpoch: 5, startedAt: 100 });
+      for (let wait = 0; wait < 100 && !hmr.self.__AKAN_REACT_REFRESH_READY__; wait++) await Bun.sleep(5);
+      const hook = hmr.self.__REACT_DEVTOOLS_GLOBAL_HOOK__ as {
+        onCommitFiberRoot: (rendererId: number, root: unknown, priority: number, didError: boolean) => void;
+      };
+      const commit = (containerInfo: unknown, element: unknown, didError: boolean) =>
+        hook.onCommitFiberRoot(1, { containerInfo, current: { memoizedState: { element } } }, 0, didError);
+
+      commit(hmr.document, {}, false);
+      commit({}, null, true);
+      hmr.ws.sendMessage(saves[0]);
+      expect([hmr.reloadCount, hot.length]).toEqual([0, 1]);
+
+      commit(hmr.document, null, true);
+      hmr.ws.sendMessage(save);
+      expect([hmr.reloadCount, hot.length]).toEqual([1, 1]);
+    }
+  });
+
+  test("a server that started again has the page ask for its data again, and an answer that fails leaves the page", async () => {
+    const calls: unknown[][] = [];
+    let answer = () => Promise.resolve();
+    const refresh = (...args: unknown[]) => {
+      calls.push(args);
+      return answer();
+    };
+    const settle = async () => {
+      for (let tick = 0; tick < 10; tick++) await Promise.resolve();
+    };
+    const hello = { type: "hello", buildId: 0, ssrEpoch: 5 };
+    const hmr = createHmrHarness({
+      selfOverrides: { __AKAN_SSR_EPOCH__: 5, __AKAN_RSC_REFRESH__: refresh },
+      runTimers: true,
+    });
+    hmr.ws.sendMessage({ ...hello, startedAt: 100 });
+    hmr.ws.sendMessage({ ...hello, startedAt: 100 });
+    await settle();
+    expect(calls).toEqual([]);
+
+    hmr.ws.sendMessage({ ...hello, startedAt: 200 });
+    await settle();
+    expect(calls).toEqual([[]]);
+
+    answer = () => Promise.reject(new Error("the service throws"));
+    hmr.ws.sendMessage({ ...hello, startedAt: 300 });
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(hmr.reloadCount).toBe(0);
+
+    answer = () => Promise.resolve();
+    const failing = createHmrHarness({
+      selfOverrides: {
+        __AKAN_SSR_EPOCH__: 5,
+        __AKAN_RSC_REFRESH__: () => {
+          failing.ws.sendMessage({ type: "error", message: "the service throws", path: "/" });
+          return Promise.resolve();
+        },
+      },
+    });
+    failing.ws.sendMessage({ ...hello, startedAt: 100 });
+    failing.ws.sendMessage({ ...hello, startedAt: 200 });
+    await settle();
+    expect(failing.detail()).toContain("the service throws");
+
+    calls.length = 0;
+    const csr = createHmrHarness({
+      selfOverrides: { __AKAN_HMR_CLIENT__: "csr", __AKAN_CSR_GENERATION__: 1, __AKAN_CSR_REFRESH__: refresh },
+      runTimers: true,
+    });
+    for (const startedAt of [100, 100, 200]) csr.ws.sendMessage({ ...hello, csrGeneration: 1, startedAt });
+    await settle();
+    expect(calls).toEqual([[]]);
+    const broke = csr.self.__AKAN_DEV_RENDER_ERROR__ as (error: unknown) => void;
+    broke(new Error("the service throws"));
+    expect([csr.status(), csr.detail()]).toEqual(["error", expect.stringContaining("the service throws")]);
+    broke(null);
+    expect(csr.status()).not.toBe("error");
+    csr.ws.sendMessage({ ...hello, csrGeneration: 2, startedAt: 300 });
+    expect([calls.length, csr.reloadCount]).toEqual([1, 1]);
+
+    const errorPage = createHmrHarness({ selfOverrides: { __AKAN_HMR_SYSTEM_PAGE__: true }, runTimers: true });
+    errorPage.ws.sendMessage({ ...hello, startedAt: 100 });
+    errorPage.ws.sendMessage({ ...hello, startedAt: 200 });
+    expect(errorPage.reloadCount).toBe(1);
+  });
+
   test("a refresh that finishes after a newer one leaves the tab on the newer build", async () => {
     const pending: (() => void)[] = [];
     const harness = createHmrHarness({

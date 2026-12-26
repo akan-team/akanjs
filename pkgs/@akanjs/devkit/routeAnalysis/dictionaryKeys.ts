@@ -1,5 +1,5 @@
 import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
-import ts from "typescript";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { DictionaryStaticKeys } from "./dictionaryConstantKeys";
 import { DictionaryKeyKinds } from "./dictionaryKeyKinds";
 import { DictionaryKeyValues } from "./dictionaryKeyValues";
@@ -30,6 +30,9 @@ export interface DictionaryKeyRead {
   //? The functions of other files it hands its translator to, whose keys are read there if they take it as one.
   passed: TranslatorPass[];
   takers: TranslatorTakers;
+  //? Whether anything in the file can put a text on the screen: a translator, a component, a message, an error. Without
+  //? one its `names` are strings that happen to be spelled as a module, such as a route's or a storage key's.
+  shows: boolean;
   //? A framework surface that shows the texts of whichever module its data names, not of the modules a page loads.
   anyModule: string | null;
 }
@@ -40,6 +43,8 @@ const apiKey = /\.signal\.[^.\s]*\.(?:desc|arg)\b/;
 const anyModuleSurfaces = new Set(["Signal", "Constant"]);
 const frameworkUi = /^akanjs\/ui(?:\/(Signal|Constant)(?:\/|$)|$)/;
 const oneName = /^[A-Za-z_$][\w$]*$/;
+const errorKey = /^[A-Za-z_$][\w$]*\.error\./;
+const tellers = new Set(["msg", "Err", "createElement"]);
 //? `Data.Dashboard` labels its columns `summary.<column>` unless it is handed another `summaryRefName`.
 const impliedNames = new Map([["Dashboard", "summary"]]);
 const memberCalls = new Set(["field", "enum", "trans"]);
@@ -60,6 +65,7 @@ export class DictionaryKeys {
   readonly #kinds = new DictionaryKeyKinds((node) => this.#isTranslator(uncast(node)));
   readonly #unread: DictionaryKeyUnread[] = [];
   #isKept = false;
+  #shows = false;
   #api = false;
   #anyModule: string | null = null;
 
@@ -77,7 +83,7 @@ export class DictionaryKeys {
 
   static read(text: string, fileName: string, staticKeys?: DictionaryStaticKeys): DictionaryKeyRead {
     const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+    const sourceFile = parseSource(fileName, text, kind);
     return new DictionaryKeys(sourceFile, staticKeys).#read();
   }
 
@@ -97,6 +103,7 @@ export class DictionaryKeys {
       unread: this.#unread,
       passed: this.#passes.passed,
       takers: this.#passes.takers(),
+      shows: this.#shows || this.#unread.length > 0,
       anyModule: this.#anyModule,
     };
   }
@@ -106,11 +113,15 @@ export class DictionaryKeys {
       const property = node.propertyName;
       if (ts.isIdentifier(property) && property.text === "l") this.#translators.add(node.name.text);
     }
-    ts.forEachChild(node, (child) => this.#collectAliases(child));
+    forEachChild(node, (child) => this.#collectAliases(child));
   }
 
   #visit(node: ts.Node) {
-    if (ts.isExpression(node) && this.#isTranslator(node) && this.#isReference(node)) this.#checkTranslatorUse(node);
+    if (ts.isExpression(node) && this.#isTranslator(node) && this.#isReference(node)) {
+      this.#shows = true;
+      this.#checkTranslatorUse(node);
+    }
+    if (DictionaryKeys.#canShow(node)) this.#shows = true;
     if (ts.isImportDeclaration(node)) this.#readImport(node);
     else if (ts.isStringLiteralLike(node)) this.#addText(node.text, node.text, node);
     else if (ts.isTemplateExpression(node))
@@ -131,11 +142,21 @@ export class DictionaryKeys {
       this.#names.add(implied);
       this.#propNames.add(implied);
     }
-    ts.forEachChild(node, (child) => this.#visit(child));
+    forEachChild(node, (child) => this.#visit(child));
+  }
+
+  //? A component of another file may show the texts of whatever module a prop names.
+  static #canShow(node: ts.Node): boolean {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
+      return !ts.isIdentifier(node.tagName) || className.test(node.tagName.text);
+    if (!ts.isIdentifier(node) || !tellers.has(node.text)) return false;
+    const { parent } = node;
+    return !ts.isPropertyAccessExpression(parent) || parent.expression.getText() !== "document";
   }
 
   #addText(lead: string, pattern: string, node?: ts.Node) {
     const name = lead.match(leadName)?.[1];
+    if (errorKey.test(pattern)) this.#shows = true;
     if (name) this.#names.add(name);
     this.#kinds.add(pattern, node);
     if (apiKey.test(pattern)) this.#api = true;
@@ -153,6 +174,7 @@ export class DictionaryKeys {
     const specifier = node.moduleSpecifier.text;
     const [matched, surface] = specifier.match(frameworkUi) ?? [];
     if (!matched) return;
+    this.#shows = true;
     const bindings = node.importClause?.namedBindings;
     const named =
       bindings && ts.isNamedImports(bindings)
@@ -166,6 +188,7 @@ export class DictionaryKeys {
 
   #readCall(call: ts.CallExpression) {
     const key = this.#keyOf(call);
+    if (key) this.#shows = true;
     if (!key || this.#values.isWritten(key)) return;
     this.#fail(key, this.#whyOf(uncast(key)));
   }

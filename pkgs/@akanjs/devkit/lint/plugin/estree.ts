@@ -326,6 +326,11 @@ export interface ExportAllDeclaration extends BaseNode {
   exportKind: "type" | "value";
 }
 
+export interface ImportExpression extends BaseNode {
+  type: "ImportExpression";
+  source: AstNode;
+}
+
 export interface JSXIdentifier extends BaseNode {
   type: "JSXIdentifier";
   name: string;
@@ -473,6 +478,7 @@ export type AstNode =
   | ExportSpecifier
   | ExportDefaultDeclaration
   | ExportAllDeclaration
+  | ImportExpression
   | JSXIdentifier
   | JSXNamespacedName
   | JSXAttribute

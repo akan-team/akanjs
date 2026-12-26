@@ -1,3 +1,4 @@
+import { isOneOf } from "../../base/isOneOf";
 import { type MigrationAction, migrationActions, type MigrationCommandResult } from "../migration/migrationCommand";
 import { OpsCommandError } from "./opsCommandError";
 import { OpsJobs } from "./opsJobs";
@@ -31,6 +32,7 @@ export class MigrateJobs {
   static readonly targetPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
   static readonly paramNamePattern = /^[A-Za-z][A-Za-z0-9_]*$/;
   static readonly planHashPattern = /^[0-9a-f]{64}$/;
+  static readonly #unrecorded = new Set<MigrationAction>(["list", "check", "indexes"]);
   static readonly #fields = new Set(["id", "action", "target", "params", "expect", "items"]);
 
   readonly #jobs = new OpsJobs<MigrateJobState>("MigrateJobs", "Migrate job");
@@ -49,8 +51,7 @@ export class MigrateJobs {
     if (unknown.length) return `unknown fields: ${unknown.join(", ")}`;
     const { id, action, target, params = {}, expect, items } = fields;
     if (typeof id !== "string" || !OpsJobs.idPattern.test(id)) return `id must match ${OpsJobs.idPattern.source}`;
-    if (typeof action !== "string" || !migrationActions.includes(action as MigrationAction))
-      return `action must be one of ${migrationActions.join(", ")}`;
+    if (!isOneOf(migrationActions, action)) return `action must be one of ${migrationActions.join(", ")}`;
     if ((action === "apply" || action === "rollback" || action === "prune-indexes") && !actor)
       return `${action} needs the token's sub, the person it runs for`;
     if (target !== undefined && (typeof target !== "string" || !MigrateJobs.targetPattern.test(target)))
@@ -69,10 +70,10 @@ export class MigrateJobs {
       ...entries.map(([name, value]) => `--param=${name}=${value as string}`),
       ...(expect ? [`--expect=${expect}`] : []),
       ...(items === undefined ? [] : [`--items=${items}`]),
-      ...(actor && action !== "list" && action !== "indexes" ? [`--actor=${actor}`] : []),
+      ...(actor && !MigrateJobs.#unrecorded.has(action) ? [`--actor=${actor}`] : []),
       "--json",
     ];
-    return { id, action: action as MigrationAction, argv };
+    return { id, action, argv };
   }
 
   get(id: string) {

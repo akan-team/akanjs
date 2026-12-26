@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { ClientErrorSession } from "../client/clientErrorSession";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
 import { RequestTrace } from "../signal/requestTrace";
@@ -255,6 +256,72 @@ describe("ClientErrorReport route", () => {
   });
 });
 
+describe("ClientErrorReport to a page whose id it takes no longer", () => {
+  const stale = { ...report, requestId: ClientReportId.sign(pageId, Date.now() - 2 * ClientReportId.bucketMs) };
+  const send = (
+    body: unknown = stale,
+    { trace = RequestTrace.fresh(), ...from }: Parameters<typeof post>[1] & { trace?: RequestTrace } = {},
+  ) => RequestTrace.run(trace, () => answerOf(post(body, from)));
+
+  test("answers a page of the app's own origin, or a shell's, with the next id, which it then takes", async () => {
+    ClientErrorReport.configure(true);
+    const trace = RequestTrace.fresh();
+    const answer = await send(stale, { trace });
+    expect([answer.status, ClientReportId.verify(answer.body)]).toEqual([200, trace.traceId]);
+    expect(answer.headers).toMatchObject({ "cache-control": "no-store" });
+    expect(answer.headers["access-control-allow-origin"]).toBeUndefined();
+    await ErrorReporting.flush();
+    expect(reported).toEqual([]);
+
+    await answerOf(post({ ...stale, requestId: answer.body, message: "ten hours in" }));
+    await ErrorReporting.flush();
+    expect(reported.map(([error, { traceId }]) => [(error as BrowserError).data.message, traceId])).toEqual([
+      ["ten hours in", trace.traceId],
+    ]);
+
+    expect((await send({})).status).toBe(200);
+    const shell = { origin: "app://localhost", "sec-fetch-site": "cross-site" };
+    expect((await send(stale, { headers: shell })).headers["access-control-allow-origin"]).toBe("app://localhost");
+    //? Safari before 16.4 names its origin and sends no `Sec-Fetch-Site`.
+    const unnamed = post(stale);
+    unnamed.headers.delete("sec-fetch-site");
+    expect((await RequestTrace.run(trace, () => answerOf(unnamed))).status).toBe(200);
+  });
+
+  test("gives none to another site's page, for a body it cannot read, or while reports are off or sampled at none", async () => {
+    expect(await send()).toEqual(constantAnswer);
+    ClientErrorReport.configure({ perAddress: 100 });
+    const elsewhere: Record<string, string>[] = [
+      { "sec-fetch-site": "cross-site", origin: "https://elsewhere.test" },
+      { "sec-fetch-site": "same-site", origin: "http://admin.shop.test" },
+      { "sec-fetch-site": "none" },
+      { origin: "null" },
+      { "content-type": "application/json" },
+    ];
+    for (const headers of elsewhere) expect(await send(stale, { headers })).toEqual(constantAnswer);
+    expect(await send("{not json")).toEqual(constantAnswer);
+    expect(await send({ ...report, message: "one it takes" })).toEqual(constantAnswer);
+    ClientErrorReport.configure({ sampleRate: 0 });
+    expect(await send()).toEqual(constantAnswer);
+    await ErrorReporting.flush();
+    expect(reported.map(([error]) => (error as BrowserError).data.message)).toEqual(["one it takes"]);
+  });
+
+  test("counts it against the address, and draws no page view a second time", async () => {
+    ClientErrorReport.configure({ perAddress: 2, sampleRate: 0.01 });
+    const trace = new RequestTrace({
+      traceId: `ffffffff${pageId.slice(8)}`,
+      parentSpanId: null,
+      sampled: false,
+      link: null,
+    });
+    const answers = [];
+    for (let i = 0; i < 3; i += 1) answers.push(await send(stale, { trace }));
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 204]);
+    expect((await send(stale, { trace, address: "203.0.113.9" })).status).toBe(200);
+  });
+});
+
 describe("ClientErrorReport from a native shell's page", () => {
   const shellOrigin = "https://app.localhost";
   const ask = (origin: string | null = shellOrigin, address = "198.51.100.7", trace = RequestTrace.fresh()) => {
@@ -309,7 +376,7 @@ describe("ClientErrorReport from a native shell's page", () => {
     expect(answers.map(({ status, body }) => [status, body === "" ? "" : ClientReportId.verify(body)])).toEqual([
       [204, ""],
       [200, inSample.traceId],
-      [204, ""],
+      [429, ""],
     ]);
     expect(answers.map(({ headers }) => headers["access-control-allow-origin"])).toEqual(
       answers.map(() => shellOrigin),
@@ -334,19 +401,63 @@ describe("ClientErrorReport from a native shell's page", () => {
       expect(await answerOf(fromShell(sent))).toEqual(emptyShellAnswer);
       await answerOf(fromShell({ ...sent, message: "a shell it cannot be", shell: "playstation" }));
       await answerOf(post({ ...sent, message: "a browser page that claims a shell" }));
+      await answerOf(fromShell({ ...sent, kind: "crash", name: "SIGSEGV", message: "The app's native code crashed" }));
       await ErrorReporting.flush();
 
       expect(reported.map(([error, context]) => [(error as BrowserError).data.shell, context])).toEqual([
         ["android", { source: "client", traceId, endpoint: null, routeId: null, accountId: null, digest: null }],
         [null, expect.objectContaining({ traceId })],
         [null, expect.objectContaining({ traceId })],
+        ["android", expect.objectContaining({ traceId })],
       ]);
+      expect(String(emitted.mock.calls[3]?.[0].message)).toBe(
+        "Native android app error (crash) on an unknown route: SIGSEGV: The app's native code crashed",
+      );
       expect(String(emitted.mock.calls[0]?.[0].message)).toBe(
         "Native android page error (rejection) on an unknown route: AkanNativeError: price was undefined",
       );
     } finally {
       emitted.mockRestore();
     }
+  });
+
+  test("lets no phone take a crash for told that a limit turned away", async () => {
+    const crash = {
+      name: "SIGSEGV",
+      message: "The app's native code crashed in 1.4.0 (57)",
+      stack: "at libshop.so 0x10",
+    };
+    const url = `http://shop.test${ClientErrorReport.path}`;
+    let address = "";
+    const fetched = spyOn(globalThis, "fetch").mockImplementation((async (_url: string, init: RequestInit = {}) => {
+      const req = new Request(url, {
+        ...init,
+        headers: { origin: shellOrigin, ...(init.body ? { "content-type": "text/plain;charset=UTF-8" } : {}) },
+      });
+      addresses.set(req, address);
+      return await RequestTrace.run(RequestTrace.fresh(), () => ClientErrorReport.handle(req));
+    }) as unknown as typeof fetch);
+    try {
+      for (const phones of [Array(8).fill("203.0.113.7"), Array.from({ length: 150 }, (_, i) => `198.51.100.${i}`)]) {
+        ClientErrorReport.configure(true);
+        reported = [];
+        const told: boolean[] = [];
+        for (address of phones as string[])
+          told.push(await new ClientErrorSession({ url, shell: "android" }).send(crash, "crash", null));
+        await ErrorReporting.flush();
+        expect(told.filter(Boolean)).toHaveLength(reported.length);
+        expect(told).toContain(false);
+      }
+    } finally {
+      fetched.mockRestore();
+    }
+  });
+
+  test("tells a browser page over a limit nothing", async () => {
+    ClientErrorReport.configure({ perAddress: 1 });
+    await answerOf(post());
+    expect(await answerOf(post())).toEqual(constantAnswer);
+    await ErrorReporting.flush();
   });
 
   test("spends only the address's minute on a shell's body that names no id this server signed", async () => {

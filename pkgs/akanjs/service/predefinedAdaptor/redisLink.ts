@@ -77,7 +77,7 @@ export class RedisLink {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
     if (!oldest) return;
-    this.#awaySince ??= Date.now() - RedisLink.patienceMs;
+    this.#awaySince ??= performance.now() - RedisLink.patienceMs;
     this.#logger.warn("Redis does not answer; what needs it is refused at once until it does");
     for (const { refuse } of this.#waits) refuse();
     this.#waits.clear();
@@ -102,7 +102,7 @@ export class RedisLink {
 
   #answered() {
     if (this.#awaySince === null) return;
-    this.#logger.warn(`Redis answers again after ${((Date.now() - this.#awaySince) / 1000).toFixed(1)} s`);
+    this.#logger.warn(`Redis answers again after ${((performance.now() - this.#awaySince) / 1000).toFixed(1)} s`);
     this.#awaySince = null;
   }
 

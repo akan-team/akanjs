@@ -45,6 +45,7 @@ interface PushNotificationSwitchProps {
 }
 
 export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProps) => {
+  const { l } = usePage();
   const pushNotification = usePushNotification();
   const deviceToken = st.use.deviceToken();
   const pushRegistered = st.use.pushRegistered();
@@ -80,9 +81,83 @@ export const PushNotificationSwitch = ({ className }: PushNotificationSwitchProp
     .desc("Turn push notifications on or off for this device.")
     .arg("on", Boolean)
     .exec(toggle);
+  return <Switch className={className} aria-label={l("user.pushNotifications")} checked={checked} onChange={toggle} />;
+};
+
+interface AdminFieldProps {
+  className?: string;
+  label: string;
+  saved: string | null;
+  isValid: (value: string) => boolean;
+  onSave: (value: string) => Promise<void>;
+  renderInput: (input: {
+    "aria-label": string;
+    value: string;
+    disabled: boolean;
+    onChange: (value: string) => void;
+    onPressEnter: () => Promise<void>;
+  }) => ReactNode;
+}
+const AdminField = ({ className, label, saved, isValid, onSave, renderInput }: AdminFieldProps) => {
+  const { l } = usePage();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const canSave = !isSaving && draft !== null && draft !== saved && isValid(draft);
+  const save = async () => {
+    if (!canSave) return;
+    setIsSaving(true);
+    try {
+      await onSave(draft);
+      setDraft(null);
+    } finally {
+      setIsSaving(false);
+    }
+  };
   return (
-    <div className={className}>
-      <Switch checked={checked} onChange={toggle} />
+    <div className={cn("flex items-center gap-2", className)}>
+      <span className="w-24">{label}</span>
+      {renderInput({
+        "aria-label": label,
+        value: draft ?? saved ?? "",
+        disabled: draft === null || isSaving,
+        onChange: setDraft,
+        onPressEnter: save,
+      })}
+      {draft === null ? (
+        <button
+          type="button"
+          aria-label={l("base.edit")}
+          className={buttonRecipe({ variant: "default" })}
+          onClick={() => {
+            setDraft(saved ?? "");
+          }}
+        >
+          <AiOutlineEdit />
+        </button>
+      ) : (
+        <>
+          <button
+            type="button"
+            aria-label={l("base.save")}
+            className={buttonRecipe({ variant: "primary" })}
+            disabled={!canSave}
+            onClick={save}
+          >
+            <AiOutlineSave />
+          </button>
+          <button
+            type="button"
+            aria-label={l("base.cancel")}
+            className={buttonRecipe({ variant: "outline" })}
+            disabled={isSaving}
+            onClick={() => {
+              setDraft(null);
+            }}
+          >
+            <AiOutlineClose />
+          </button>
+        </>
+      )}
     </div>
   );
 };
@@ -93,79 +168,42 @@ interface SetAccountIdByAdminProps {
 }
 export const SetAccountIdByAdmin = ({ className, accountId }: SetAccountIdByAdminProps) => {
   const { l } = usePage();
-  const [changeId, setChangeId] = useState(accountId ?? "empty");
-  const [editState, setEditState] = useState<"edit" | "saving" | null>(null);
-  const invalid =
-    changeId === accountId || changeId.length < 4 || (isEmail(accountId) && !isEmail(changeId))
-      ? l("user.setAccountIdByAdminInvalid")
-      : null;
+  const [changedId, setChangedId] = useState<string | null>(null);
+  const saved = changedId ?? accountId;
+  const isValid = (value: string) => value.length >= 4 && (!isEmail(saved) || isEmail(value));
+  const save = async (next: string) => {
+    await st.do.setAccountIdByAdmin(next);
+    setChangedId(next);
+  };
   st.tool("setAccountIdByAdmin", {
     confirm: "Change the sign-in id of this account?",
     guard: ({ accountId: next }) =>
       typeof next !== "string" || next.length < 4
         ? "An account id is at least four characters."
-        : isEmail(accountId) && !isEmail(next)
+        : isEmail(saved) && !isEmail(next)
           ? "This account signs in with an email, so the new id has to be an email too."
           : true,
   })
     .desc("Change the account id this user signs in with.")
     .arg("accountId", String)
-    .exec(async (next) => {
-      await st.do.setAccountIdByAdmin(next);
-      setChangeId(next);
-    });
+    .exec(save);
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <span className="w-24">{l("user.accountId")}</span>
-      <Input
-        value={changeId}
-        onChange={setChangeId}
-        disabled={!editState}
-        validate={() => invalid ?? true}
-        onPressEnter={() => {
-          if (invalid || editState !== "edit") return;
-          void st.do.setAccountIdByAdmin(changeId);
-          setEditState(null);
-        }}
-      />
-      {editState ? (
-        <>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "primary" })}
-            disabled={editState === "saving" || !!invalid}
-            onClick={async () => {
-              setEditState("saving");
-              await st.do.setAccountIdByAdmin(changeId);
-              setEditState(null);
-            }}
-          >
-            <AiOutlineSave />
-          </button>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "outline" })}
-            disabled={editState === "saving"}
-            onClick={() => {
-              setChangeId(accountId ?? "");
-              setEditState(null);
-            }}
-          >
-            <AiOutlineClose />
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          className={buttonRecipe({ variant: "default" })}
-          onClick={() => {
-            setEditState("edit");
-          }}
-        >
-          <AiOutlineEdit />
-        </button>
+    <AdminField
+      className={className}
+      label={l("user.accountId")}
+      saved={saved}
+      isValid={isValid}
+      onSave={save}
+      renderInput={(input) => (
+        <Input
+          {...input}
+          autoCapitalize="none"
+          inputMode="email"
+          placeholder="-"
+          validate={(value) => (value !== saved && isValid(value)) || l("user.setAccountIdByAdminInvalid")}
+        />
       )}
-    </div>
+    />
   );
 };
 
@@ -177,62 +215,22 @@ interface SetPasswordByAdminProps {
 // stays a thing an operator does by hand.
 export const SetPasswordByAdmin = ({ className }: SetPasswordByAdminProps) => {
   const { l } = usePage();
-  const [password, setPassword] = useState("");
-  const [editState, setEditState] = useState<"edit" | "saving" | null>(null);
+  const isValid = (value: string) => value.length >= 8 && value.length <= 20;
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <span className="w-24">{l("user.password")}</span>
-      <Input.Password
-        value={password}
-        onChange={setPassword}
-        placeholder="********"
-        disabled={!editState}
-        validate={(value: string) =>
-          value.length < 8 || value.length > 20 ? l("user.setPasswordByAdminInvalid") : true
-        }
-      />
-      {editState ? (
-        <>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "primary" })}
-            disabled={editState === "saving" || password.length < 8 || password.length > 20}
-            onClick={async () => {
-              setEditState("saving");
-              try {
-                await st.do.setPasswordByAdmin(password);
-                setPassword("");
-              } finally {
-                setEditState(null);
-              }
-            }}
-          >
-            <AiOutlineSave />
-          </button>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "outline" })}
-            disabled={editState === "saving"}
-            onClick={() => {
-              setPassword("");
-              setEditState(null);
-            }}
-          >
-            <AiOutlineClose />
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          className={buttonRecipe({ variant: "default" })}
-          onClick={() => {
-            setEditState("edit");
-          }}
-        >
-          <AiOutlineEdit />
-        </button>
+    <AdminField
+      className={className}
+      label={l("user.password")}
+      saved={null}
+      isValid={isValid}
+      onSave={(password) => st.do.setPasswordByAdmin(password)}
+      renderInput={(input) => (
+        <Input.Password
+          {...input}
+          placeholder="********"
+          validate={(value) => isValid(value) || l("user.setPasswordByAdminInvalid")}
+        />
       )}
-    </div>
+    />
   );
 };
 
@@ -242,8 +240,11 @@ interface SetPhoneByAdminProps {
 }
 export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
   const { l } = usePage();
-  const [changePhone, setChangePhone] = useState(phone ?? "empty");
-  const [editState, setEditState] = useState<"edit" | "saving" | null>(null);
+  const [changedPhone, setChangedPhone] = useState<string | null>(null);
+  const save = async (next: string) => {
+    await st.do.setPhoneByAdmin(next);
+    setChangedPhone(next);
+  };
   st.tool("setPhoneByAdmin", {
     confirm: "Change the verified phone number of this account?",
     guard: ({ phone: next }) =>
@@ -253,60 +254,25 @@ export const SetPhoneByAdmin = ({ className, phone }: SetPhoneByAdminProps) => {
   })
     .desc("Change the phone number this user verifies with.")
     .arg("phone", String)
-    .exec(async (next) => {
-      const formatted = formatPhone(next);
-      await st.do.setPhoneByAdmin(formatted);
-      setChangePhone(formatted);
-    });
+    .exec((next) => save(formatPhone(next)));
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <span className="w-24">{l("user.phone")}</span>
-      <Input
-        value={changePhone}
-        onChange={(value) => {
-          setChangePhone(formatPhone(value));
-        }}
-        disabled={!editState}
-        validate={(value: string) => isPhoneNumber(value) || l("user.setPhoneByAdminInvalid")}
-      />
-      {editState ? (
-        <>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "primary" })}
-            disabled={editState === "saving" || !isPhoneNumber(changePhone) || changePhone === phone}
-            onClick={async () => {
-              setEditState("saving");
-              await st.do.setPhoneByAdmin(changePhone);
-              setEditState(null);
-            }}
-          >
-            <AiOutlineSave />
-          </button>
-          <button
-            type="button"
-            className={buttonRecipe({ variant: "outline" })}
-            disabled={editState === "saving"}
-            onClick={() => {
-              setChangePhone(phone ?? "");
-              setEditState(null);
-            }}
-          >
-            <AiOutlineClose />
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          className={buttonRecipe({ variant: "default" })}
-          onClick={() => {
-            setEditState("edit");
+    <AdminField
+      className={className}
+      label={l("user.phone")}
+      saved={changedPhone ?? phone}
+      isValid={isPhoneNumber}
+      onSave={save}
+      renderInput={({ onChange, ...input }) => (
+        <Input
+          {...input}
+          placeholder="-"
+          onChange={(value) => {
+            onChange(formatPhone(value));
           }}
-        >
-          <AiOutlineEdit />
-        </button>
+          validate={(value) => isPhoneNumber(value) || l("user.setPhoneByAdminInvalid")}
+        />
       )}
-    </div>
+    />
   );
 };
 

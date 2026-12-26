@@ -6,6 +6,7 @@ import { brotliCompressSync, brotliDecompressSync } from "node:zlib";
 import { AkanError } from "akanjs/base";
 import { DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { createRequestStore } from "akanjs/fetch";
+import { TestFolders } from "../../test/testFolders";
 import type { RouteSeedIndex, RoutesManifest } from "../artifact";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { encodeBody } from "../contentEncoding";
@@ -1006,7 +1007,7 @@ const withArtifactFiles = async <T>(files: Record<string, string | Uint8Array>, 
     return await run();
   } finally {
     process.chdir(cwd);
-    fs.rmSync(root, { recursive: true, force: true });
+    TestFolders.removeNow(root);
   }
 };
 
@@ -1061,6 +1062,7 @@ describe("WebRouter dictionary assets", () => {
         "base-artifact.json": "{}",
         "dict/en-abc.js": 'export const lang = "en";',
         "dict/en-abc.js.br": brotliCompressSync('export const lang = "en";'),
+        "dict/en.json": "{}",
       },
       run,
     );
@@ -1084,6 +1086,9 @@ describe("WebRouter dictionary assets", () => {
         expect(brotliDecompressSync(new Uint8Array(await res.arrayBuffer())).toString()).toBe(
           'export const lang = "en";',
         );
+        const current = await route(new Request("https://example.test/_akan/dict/en.json"));
+        expect(current.headers.get("Cache-Control")).toBe("no-cache");
+        expect(current.headers.get("Content-Type")).toStartWith("application/json");
         expect((await route(new Request("https://example.test/_akan/dict/en-gone.js"))).status).toBe(404);
         expect((await route(new Request("https://example.test/_akan/dict/..%2Fbase-artifact.json"))).status).toBe(404);
       }),
@@ -1250,7 +1255,7 @@ describe("WebRouter public files and the web manifest", () => {
         { appDir },
       );
     } finally {
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
   });
 
@@ -1274,7 +1279,7 @@ describe("WebRouter public files and the web manifest", () => {
         { appDir },
       );
     } finally {
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
   });
 
@@ -1400,7 +1405,7 @@ describe("WebRouter page request metrics", () => {
       );
     } finally {
       process.chdir(cwd);
-      fs.rmSync(appDir, { recursive: true, force: true });
+      TestFolders.removeNow(appDir);
     }
 
     expect(countOf("/docs") - docsBefore).toBe(1);
@@ -2638,8 +2643,8 @@ describe("WebRouter full SSR cache orchestration", () => {
       await response.text();
       return [response.headers.get("X-Akan-Cache"), response.headers.get("X-Akan-Cache-Reason")];
     };
-    const startedAt = Date.now();
-    const now = spyOn(Date, "now");
+    const startedAt = performance.now();
+    const now = spyOn(performance, "now");
     try {
       await withFullSsrCacheHarness(
         async ({ fullSsr }) => {

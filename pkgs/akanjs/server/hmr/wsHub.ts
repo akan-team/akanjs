@@ -38,10 +38,11 @@ export class HmrWsHub {
     if (audience !== "ssr") this.#publish?.(HMR_CSR_WS_TOPIC, payload);
   }
 
-  // A CSR tab renders no RSC and loads its own bundle, which its builder answers with `csr-update` when it changes.
+  // A CSR tab renders no RSC and loads its own bundle, which its builder answers with `csr-update` when it changes: no
+  // failed render is its page's.
   static #audienceOf(msg: HmrMessage): HmrClientKind | "all" {
     if (msg.type === "csr-update") return "csr";
-    if (msg.type === "reload" || msg.type === "rsc-refresh" || msg.type === "ssr-update") return "ssr";
+    if (["reload", "rsc-refresh", "ssr-update", "error"].includes(msg.type)) return "ssr";
     return "all";
   }
 

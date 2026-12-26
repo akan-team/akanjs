@@ -57,7 +57,7 @@ export default page()
         }),
       },
       {
-        name: ["Req", "Res", "Ip", "HostContext", "Ws"],
+        name: ["Req", "Res", "Ip", "CallerApp", "HostContext", "Ws"],
         desc: l.trans({
           en: "Internal arguments: handler arguments the server fills in, such as the request.",
           ko: "내부 인자(internal argument)입니다. 요청 객체처럼 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다.",
@@ -313,6 +313,14 @@ export default page()
             marks: { http: true, ws: true },
           },
           {
+            name: "CallerApp",
+            desc: l.trans({
+              en: "The installed app that calls, `{ platform, version, build }`, or `null` for a browser. It is the app's own word.",
+              ko: "호출한 설치 앱의 `{ platform, version, build }`이고, 브라우저면 `null`입니다. 앱이 스스로 밝힌 값입니다.",
+            }),
+            marks: { http: true, ws: true },
+          },
+          {
             name: "HostContext",
             desc: l.trans({
               en: "What the server hosting this app named for the caller in `admit`, or `null`; a guard reads `HostContext.of(context)`.",
@@ -488,7 +496,7 @@ export default page()
                         Role checks are <code>"account"</code>.
                       </strong>{" "}
                       In <code>libs/shared</code>, <code>Every</code>, <code>Admin</code> and <code>Person</code> are{" "}
-                      <code>"account"</code>; <code>Owner</code>, <code>SelfOrAdmin</code> and any{" "}
+                      <code>"account"</code>; <code>SelfOrAdmin</code>, <code>SignupHolder</code> and any{" "}
                       <code>{"Can<Verb><Model>"}</code> guard are <code>"resource"</code>.
                     </span>
                   ),
@@ -498,7 +506,7 @@ export default page()
                         역할 검사는 <code>"account"</code>입니다.
                       </strong>{" "}
                       <code>libs/shared</code>의 <code>Every</code>, <code>Admin</code>, <code>Person</code>은{" "}
-                      <code>"account"</code>이고, <code>Owner</code>, <code>SelfOrAdmin</code>, 그리고{" "}
+                      <code>"account"</code>이고, <code>SelfOrAdmin</code>, <code>SignupHolder</code>, 그리고{" "}
                       <code>{"Can<Verb><Model>"}</code> 형태의 가드는 <code>"resource"</code>입니다.
                     </span>
                   ),
@@ -898,14 +906,17 @@ export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message 
                     <span>
                       <strong>Cleanup belongs to the call that registered it.</strong>{" "}
                       <code>on("disconnect" | "unsubscribe", fn)</code> is scoped to the room for a <code>pubsub</code>{" "}
-                      and to the socket for a <code>message</code>. Register both when it must run either way.
+                      and to the socket for a <code>message</code>. Register both when it must run either way, and pass
+                      a key third, <code>on("disconnect", fn, wallpadId)</code>, when a later call should replace it.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>정리 함수는 등록한 호출의 범위를 따릅니다.</strong>{" "}
                       <code>on("disconnect" | "unsubscribe", fn)</code>은 <code>pubsub</code>에서는 room에,{" "}
-                      <code>message</code>에서는 소켓에 묶입니다. 어느 쪽이든 실행돼야 하면 둘 다 등록하세요.
+                      <code>message</code>에서는 소켓에 묶입니다. 어느 쪽이든 실행돼야 하면 둘 다 등록하고, 나중 호출이
+                      앞의 것을 대신해야 하면 <code>on("disconnect", fn, wallpadId)</code>처럼 세 번째 인자로 key를
+                      주세요.
                     </span>
                   ),
                 })}
@@ -978,6 +989,12 @@ export class WallpadEndpoint extends endpoint(srv.wallpad, ({ mutation, message 
                 {l.trans({
                   en: '`invalidate("bannerInPublic", [category])` drops the one call with those arguments: pass every declared argument, `null` for an omitted search argument; a slice list carries skip, limit and sort, so drop it with the endpoint-wide form. Every instance sees it at once.',
                   ko: '특정 인자로 한 호출의 응답은 `invalidate("bannerInPublic", [category])`로 버리는데, 선언한 인자를 모두 넘기고 생략한 search 인자는 `null`로 넘깁니다. 슬라이스 목록은 skip, limit, sort를 함께 받으므로 엔드포인트 전체 형태로 버립니다. 모든 인스턴스에 곧바로 반영됩니다.',
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Drop the pages made from those answers after them, with `PageCacheControl` (Caching, Page Cache).",
+                  ko: "그 응답으로 만든 페이지는 그다음에 `PageCacheControl`로 버립니다(캐싱의 페이지 캐시).",
                 })}
               </div>
             </div>

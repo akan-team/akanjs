@@ -10,11 +10,11 @@ import {
   type ModelProps,
   usePage,
 } from "akanjs/client";
-import { type BaseInsight, ConstantRegistry, labelOf } from "akanjs/constant";
+import { ConstantRegistry, labelOf } from "akanjs/constant";
 import type { FetchInitForm, QuerySetting, SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
 import { usePageLocation, useScreenScope } from "akanjs/webkit";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   AiOutlineAppstore,
   AiOutlineFileExcel,
@@ -37,12 +37,21 @@ import { UiError } from "../uiError";
 import DataCardList from "./CardList";
 import { columnKey, downloadBlob, toCsvBlob, toJsonBlob } from "./dataExport";
 import { dictLabel } from "./dataText";
-import { QueryMakerArgs, QueryMakerKey, type QueryMakerState, resolveQuerySetting, useQueryMaker } from "./QueryMaker";
+import {
+  QueryMakerArgs,
+  QueryMakerKey,
+  type QueryMakerState,
+  type ResolvedQuerySetting,
+  resolveQuerySetting,
+  useQueryMaker,
+} from "./QueryMaker";
 import SliceEditModal from "./SliceEditModal";
 import DataTableList from "./TableList";
+import { useFirstLoad } from "./useFirstLoad";
 import { useViewModal } from "./useViewModal";
 import ViewActions from "./ViewActions";
 import "../modelRuntime";
+import { modelStateNow, namedStore, useModelState } from "../namedStore";
 
 const controlClassName = "h-9";
 const pageLimits = [10, 20, 50, 100];
@@ -112,31 +121,37 @@ type ListProps<Input, Full extends { id: string }, Light extends { id: string }>
   Full,
   Light
 >;
-type StoreDo = { [key: string]: (...args: unknown[]) => Promise<void> };
 
 interface ListQuerySetup<Input> extends Pick<
   ListProps<Input, { id: string }, { id: string }>,
   "slice" | "query" | "queryMap" | "sort" | "init"
 > {
   namesOfSlice: SliceNames;
-  storeDo: StoreDo;
 }
 
-const useListQuery = <Input,>({ slice, namesOfSlice, storeDo, query, queryMap, sort, init }: ListQuerySetup<Input>) => {
+const useListQuery = <Input,>({ slice, namesOfSlice, query, queryMap, sort, init }: ListQuerySetup<Input>) => {
   const { searchParams } = usePageLocation();
   const filter = Array.isArray(searchParams.filter) ? searchParams.filter[0] : searchParams.filter;
   const initQuery = query ?? (filter ? queryMap?.[filter] : undefined);
-  const queryState = useQueryMaker({ slice, query: initQuery });
-  useEffect(() => {
+  // Kept here as well, since a filter whose load failed is nowhere in the store.
+  const applied = useRef<ResolvedQuerySetting | null>(null);
+  const queryState = useQueryMaker({
+    slice,
+    query: initQuery,
+    onApply: (setting) => {
+      applied.current = setting;
+      void namedStore.do[namesOfSlice.setQueryArgsOfModel](setting.queryKey, setting.args);
+    },
+  });
+  const { load, loadFailure } = useFirstLoad(slice, () => {
     // The init form rides the argument after the slice's own, so every positional slot has to be filled first.
     const queryArgs = new Array(slice.argLength).fill(null) as unknown[];
-    if (initQuery) {
-      const { queryKey, args } = resolveQuerySetting(initQuery);
-      [queryArgs[0], queryArgs[1]] = [queryKey, args];
-    }
-    void storeDo[namesOfSlice.initModel](...queryArgs, { sort, ...init });
-  }, []);
-  return queryState;
+    const setting = applied.current ?? (initQuery ? resolveQuerySetting(initQuery) : null);
+    if (setting) [queryArgs[0], queryArgs[1]] = [setting.queryKey, setting.args];
+    return [...queryArgs, { sort, ...init }];
+  });
+  useEffect(load, []);
+  return { queryState, loadFailure };
 };
 
 const useViewActions = <Full extends { id: string }, Light extends { id: string }>(
@@ -145,10 +160,9 @@ const useViewActions = <Full extends { id: string }, Light extends { id: string 
   inUrl: boolean,
   namesOfSlice: SliceNames,
 ) => {
-  const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const { editInView } = useViewModal(slice, { inUrl });
   return (model: Full) => {
-    const loaded = storeGet<DataList<Light>>()[namesOfSlice.modelList] as DataList<Light>;
+    const loaded = modelStateNow(namesOfSlice, "modelList");
     const actionsOfModel = Array.isArray(actions)
       ? actions
       : actions(
@@ -168,11 +182,8 @@ const useListDashboard = (
   renderDashboard: ListProps<unknown, { id: string }, { id: string }>["renderDashboard"],
   queryState: QueryMakerState,
 ) => {
-  const storeSel = st.sel as <Ret>(selector: (state: unknown) => Ret) => Ret;
-  const summary = storeSel<Record<string, unknown> | undefined>(
-    (state) => (state as { summary?: Record<string, unknown> }).summary,
-  );
-  const summaryLoading = storeSel<boolean>((state) => !!(state as { summaryLoading?: boolean }).summaryLoading);
+  const summary = namedStore.sel((state) => state.summary as Record<string, unknown> | undefined);
+  const summaryLoading = namedStore.sel((state) => !!state.summaryLoading);
   return !renderDashboard || !summary ? null : summaryLoading ? (
     <Loading.Skeleton className="mb-4" active />
   ) : (
@@ -191,8 +202,6 @@ interface ListToolsSetup<Full extends { id: string }, Light extends { id: string
     Required<Pick<ListProps<unknown, Full, Light>, "columns" | "actions" | "create">> {
   l: ReturnType<typeof usePage>["l"];
   namesOfSlice: SliceNames;
-  storeDo: StoreDo;
-  storeGet: <T>() => { [key: string]: T };
   setView: (view: "card" | "list") => void;
   modelListLoading: string | boolean;
 }
@@ -201,8 +210,6 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
   l,
   slice,
   namesOfSlice,
-  storeDo,
-  storeGet,
   setView,
   columns,
   actions,
@@ -218,7 +225,7 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
     typeof column !== "string" && column.title
       ? column.title
       : dictLabel(l._, `${sliceName}.${columnKey(column)}`, columnKey(column));
-  const loadedList = () => [...(storeGet<DataList<Light>>()[namesOfSlice.modelList] as DataList<Light>)];
+  const loadedList = () => [...(namedStore.get()[namesOfSlice.modelList] as DataList<Light>)];
   const whileLoaded = () => (modelListLoading ? `The ${refName} list is still loading.` : true);
   const setViewOfModel = st
     .tool(namesOfSlice.setViewOfModel, { taint: "exempt" })
@@ -231,25 +238,25 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
     .tool(sortKeys.length > 1 ? namesOfSlice.setSortOfModel : null, { taint: "exempt" })
     .desc(`Reorder the ${refName} list.`)
     .arg("sortKey", String, { oneOf: sortKeys })
-    .exec((sortKey) => storeDo[namesOfSlice.setSortOfModel](sortKey));
+    .exec((sortKey) => namedStore.do[namesOfSlice.setSortOfModel](sortKey));
   const setLimitOfModel = st
     .tool(namesOfSlice.setLimitOfModel, { taint: "exempt" })
     .desc(`Set how many ${refName} rows one page holds.`)
     .arg("limit", Int, { oneOf: pageLimits })
-    .exec((limit) => storeDo[namesOfSlice.setLimitOfModel](limit));
+    .exec((limit) => namedStore.do[namesOfSlice.setLimitOfModel](limit));
   const refreshModel = st
     .tool(namesOfSlice.refreshModel, { settle: false })
     .desc(`Reload the ${refName} list from the server.`)
-    .exec(() => storeDo[namesOfSlice.refreshModel]());
+    .exec(() => namedStore.do[namesOfSlice.refreshModel]());
   const newModel = st
     .tool(renderTemplate && create ? namesOfSlice.newModel : null)
     .desc(`Open the form that creates a ${refName}.`)
-    .exec(() => storeDo[namesOfSlice.newModel]());
+    .exec(() => namedStore.do[namesOfSlice.newModel]());
   const exportCsvOfModel = st
     .tool(namesOfSlice.exportCsvOfModel, { guard: whileLoaded })
     .desc(`Download the loaded page of ${refName} rows as a CSV file.`)
     .exec(() => {
-      downloadBlob(toCsvBlob(columns, loadedList() as Record<string, unknown>[], columnTitle), `${sliceName}.csv`);
+      downloadBlob(toCsvBlob(columns, loadedList(), columnTitle), `${sliceName}.csv`);
     });
   const exportJsonOfModel = st
     .tool(namesOfSlice.exportJsonOfModel, { guard: whileLoaded })
@@ -264,13 +271,13 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
   const rowVerbName = (verb: RowVerb, shown: unknown) =>
     rowActions.includes(verb) && shown ? namesOfSlice[`${verb}Model`] : null;
   useRowVerbTool("edit", refName, rowVerbName("edit", renderTemplate), (modelId) =>
-    storeDo[namesOfSlice.editModel](modelId),
+    namedStore.do[namesOfSlice.editModel](modelId),
   );
   useRowVerbTool("view", refName, rowVerbName("view", renderView), (modelId) =>
-    storeDo[namesOfSlice.viewModel](modelId),
+    namedStore.do[namesOfSlice.viewModel](modelId),
   );
   useRowVerbTool("remove", refName, rowVerbName("remove", true), (modelId) =>
-    storeDo[namesOfSlice.removeModel](modelId),
+    namedStore.do[namesOfSlice.removeModel](modelId),
   );
   return {
     sortKeys,
@@ -286,40 +293,24 @@ const useListTools = <Full extends { id: string }, Light extends { id: string }>
 
 type ListTools = ReturnType<typeof useListTools>;
 
-const exportToolsOf = (
-  exportCsvOfModel: ListTools["exportCsvOfModel"],
-  exportJsonOfModel: ListTools["exportJsonOfModel"],
-  l: ReturnType<typeof usePage>["l"],
-): DataTool[] => [
-  {
-    key: "export-csv",
-    render: () => (
-      <button
-        type="button"
-        className={buttonRecipe({ variant: "ghost", size: "sm" }, menuItemClassName)}
-        onClick={exportCsvOfModel}
-        {...agentAttrs(exportCsvOfModel)}
-      >
-        <AiOutlineFileExcel />
-        <span>{l("base.exportCsv")}</span>
-      </button>
-    ),
-  },
-  {
-    key: "export-json",
-    render: () => (
-      <button
-        type="button"
-        className={buttonRecipe({ variant: "ghost", size: "sm" }, menuItemClassName)}
-        onClick={exportJsonOfModel}
-        {...agentAttrs(exportJsonOfModel)}
-      >
-        <AiOutlineFileText />
-        <span>{l("base.exportJson")}</span>
-      </button>
-    ),
-  },
-];
+interface ExportItemProps {
+  icon: ReactNode;
+  label: string;
+  onExport: ListTools["exportCsvOfModel"];
+}
+const ExportItem = ({ icon, label, onExport }: ExportItemProps) => (
+  <li>
+    <button
+      type="button"
+      className={buttonRecipe({ variant: "ghost", size: "sm" }, menuItemClassName)}
+      onClick={onExport}
+      {...agentAttrs(onExport)}
+    >
+      {icon}
+      <span>{label}</span>
+    </button>
+  </li>
+);
 
 interface ListToolbarProps<Light extends { id: string }>
   extends
@@ -334,9 +325,47 @@ interface ListToolbarProps<Light extends { id: string }>
   namesOfSlice: SliceNames;
   queryState: QueryMakerState;
   sortOfModel: string;
-  storeUse: { [key: string]: () => unknown };
   view: "card" | "list";
 }
+
+const ListMenu = <Light extends { id: string }>({
+  l,
+  listTools,
+  modelListLoading,
+  namesOfSlice,
+  tools,
+}: Pick<ListToolbarProps<Light>, "l" | "listTools" | "modelListLoading" | "namesOfSlice" | "tools">) => {
+  const modelList = namedStore.use[namesOfSlice.modelList]() as DataList<Light>;
+  const isRefreshing = useModelState(namesOfSlice, "isRefreshingOfModel", { agent: false });
+  return (
+    <Dropdown
+      buttonClassName={buttonRecipe({ variant: "outline", size: "icon" }, ["size-9", controlClassName])}
+      aria-label={l("base.more")}
+      value={<AiOutlineMore />}
+      content={
+        modelListLoading && !isRefreshing ? null : (
+          <>
+            {(Array.isArray(tools) ? tools : tools([...modelList])).map((tool) => (
+              <li key={tool.key}>
+                <tool.render />
+              </li>
+            ))}
+            <ExportItem
+              icon={<AiOutlineFileExcel />}
+              label={l("base.exportCsv")}
+              onExport={listTools.exportCsvOfModel}
+            />
+            <ExportItem
+              icon={<AiOutlineFileText />}
+              label={l("base.exportJson")}
+              onExport={listTools.exportJsonOfModel}
+            />
+          </>
+        )
+      }
+    />
+  );
+};
 
 const ListToolbar = <Light extends { id: string }>({
   count,
@@ -352,59 +381,12 @@ const ListToolbar = <Light extends { id: string }>({
   renderTemplate,
   slice,
   sortOfModel,
-  storeUse,
   title,
   tools,
   view,
 }: ListToolbarProps<Light>) => {
   const { refName } = slice;
-  const {
-    sortKeys,
-    setViewOfModel,
-    setSortOfModel,
-    setLimitOfModel,
-    refreshModel,
-    newModel,
-    exportCsvOfModel,
-    exportJsonOfModel,
-  } = listTools;
-  const RenderTools = (): ReactNode => {
-    const modelList = storeUse[namesOfSlice.modelList]() as DataList<Light>;
-    const toolList: DataTool[] = modelListLoading
-      ? []
-      : [
-          ...(Array.isArray(tools) ? tools : tools([...modelList])),
-          ...exportToolsOf(exportCsvOfModel, exportJsonOfModel, l),
-        ];
-    return (
-      <Dropdown
-        buttonClassName={buttonRecipe({ variant: "outline", size: "icon" }, ["size-9", controlClassName])}
-        aria-label={l("base.more")}
-        value={<AiOutlineMore />}
-        content={toolList.map((tool) => (
-          <li key={tool.key}>
-            <tool.render />
-          </li>
-        ))}
-      />
-    );
-  };
-  const RenderSort = (): ReactNode => {
-    if (sortKeys.length < 2) return null;
-    return (
-      <Select<string>
-        className="w-36 min-w-0"
-        selectClassName={cn("min-h-0", controlClassName)}
-        aria-label={l("base.sortBy")}
-        value={sortOfModel}
-        options={sortKeys.map((sortKey) => ({
-          label: dictLabel(l._, `${refName}.sort.${sortKey}`, sortKey),
-          value: sortKey,
-        }))}
-        onChange={setSortOfModel}
-      />
-    );
-  };
+  const { sortKeys, setViewOfModel, setSortOfModel, setLimitOfModel, refreshModel, newModel } = listTools;
   return (
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex min-w-0 items-center gap-2">
@@ -440,7 +422,19 @@ const ListToolbar = <Light extends { id: string }>({
             state={queryState}
           />
         )}
-        <RenderSort />
+        {sortKeys.length < 2 ? null : (
+          <Select<string>
+            className="w-36 min-w-0"
+            selectClassName={cn("min-h-0", controlClassName)}
+            aria-label={l("base.sortBy")}
+            value={sortOfModel}
+            options={sortKeys.map((sortKey) => ({
+              label: dictLabel(l._, `${refName}.sort.${sortKey}`, sortKey),
+              value: sortKey,
+            }))}
+            onChange={setSortOfModel}
+          />
+        )}
         <Select<number>
           className="w-36 min-w-0"
           selectClassName={cn("min-h-0", controlClassName)}
@@ -461,7 +455,13 @@ const ListToolbar = <Light extends { id: string }>({
         >
           <AiOutlineRedo className={modelListLoading ? "animate-spin" : ""} />
         </button>
-        <RenderTools />
+        <ListMenu
+          l={l}
+          listTools={listTools}
+          modelListLoading={modelListLoading}
+          namesOfSlice={namesOfSlice}
+          tools={tools}
+        />
         {renderTemplate && create ? (
           <button
             type="button"
@@ -510,24 +510,19 @@ export default function ListContainer<
   renderLoading,
 }: ListContainerProps<T, State, Input, Full, Light>) {
   const { l } = usePage();
-  const storeUse = st.use as { [key: string]: () => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const { refName, sliceName } = slice;
   if (refName !== sliceName) throw new UiError("sliceMismatch", "ListContainer: sliceName must be the same as refName");
   const { namesOfSlice } = sliceNamesOf(refName, sliceName);
   const [view, setView] = useState(type);
-  const limitOfModel = storeUse[namesOfSlice.limitOfModel]() as number;
-  const sortOfModel = storeUse[namesOfSlice.sortOfModel]() as string;
-  const modelInsight = storeUse[namesOfSlice.modelInsight]() as BaseInsight;
-  const modelListLoading = storeUse[namesOfSlice.modelListLoading]() as string | boolean;
-  const queryState = useListQuery({ slice, namesOfSlice, storeDo, query, queryMap, sort, init });
+  const limitOfModel = useModelState(namesOfSlice, "limitOfModel");
+  const sortOfModel = useModelState(namesOfSlice, "sortOfModel");
+  const modelInsight = useModelState(namesOfSlice, "modelInsight");
+  const modelListLoading = useModelState(namesOfSlice, "modelListLoading");
+  const { queryState, loadFailure } = useListQuery({ slice, namesOfSlice, query, queryMap, sort, init });
   const listTools = useListTools({
     l,
     slice,
     namesOfSlice,
-    storeDo,
-    storeGet,
     setView,
     columns,
     actions,
@@ -540,7 +535,7 @@ export default function ListContainer<
     id: sliceName,
     kind: refName,
     items: () =>
-      [...(storeGet<DataList<Light>>()[namesOfSlice.modelList] as DataList<Light>)].map((item) => {
+      [...modelStateNow(namesOfSlice, "modelList")].map((item) => {
         const label = labelOf(ConstantRegistry.getDatabase(refName).full, item);
         return { id: item.id, ...(label ? { label } : {}) };
       }),
@@ -556,7 +551,6 @@ export default function ListContainer<
   ) : query ? null : (
     <QueryMakerArgs slice={slice} state={queryState} />
   );
-  const RenderInsight = (): ReactNode => (renderInsight ? renderInsight({ insight: modelInsight }) : null);
   return (
     <div className={cn("w-full p-4", className)} data-agent-scope={scopePath}>
       <ListToolbar
@@ -573,26 +567,26 @@ export default function ListContainer<
         renderTemplate={renderTemplate}
         slice={slice}
         sortOfModel={sortOfModel}
-        storeUse={storeUse}
         title={title}
         tools={tools}
         view={view}
       />
       {query ? null : modelDashboard}
       {queryMakerArgs}
-      <RenderInsight />
-      {view === "card" ? (
-        <DataCardList
-          slice={slice}
-          renderItem={renderItem ?? (() => null)}
-          renderLoading={renderLoading}
-          columns={columns}
-          actions={actions}
-          cardListClassName={cardListClassName}
-        />
-      ) : (
-        <DataTableList columns={columns} slice={slice} actions={actions} />
-      )}
+      {renderInsight?.({ insight: modelInsight })}
+      {loadFailure ??
+        (view === "card" ? (
+          <DataCardList
+            slice={slice}
+            renderItem={renderItem ?? (() => null)}
+            renderLoading={renderLoading}
+            columns={columns}
+            actions={actions}
+            cardListClassName={cardListClassName}
+          />
+        ) : (
+          <DataTableList columns={columns} slice={slice} actions={actions} />
+        ))}
       <SliceEditModal slice={slice} renderTitle={RenderTitle} renderTemplate={renderTemplate} newForm />
       {/* One for the container, not one per row, so a record off the loaded page opens too. */}
       {renderView ? (

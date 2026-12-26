@@ -91,6 +91,13 @@ describe("Executor filesystem helpers", () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 20_000);
 
+  test("reads output longer than one chunk without breaking the characters its ends cut", async () => {
+    const exec = new Executor("fixture", await makeTempRoot());
+    const text = "안녕".repeat(200_000);
+    const written = await exec.spawn(process.execPath, ["--eval", 'process.stdout.write("안녕".repeat(200_000));']);
+    expect(written === text).toBe(true);
+  });
+
   test("reports inherited stdio command failures with a fallback message", async () => {
     const root = await makeTempRoot();
     const exec = new Executor("fixture", root);
@@ -723,6 +730,35 @@ describe("Workspace and app executor environment contracts", () => {
       expect(existsSync(path.join(akan, file))).toBe(false);
   });
 
+  //? One app is named as a folder its build writes, a name `getPath` folds into the build folder itself.
+  test.each(["buildkept", "csr"])("a build of %s empties its folder but for the data a server wrote", async (name) => {
+    const root = await makeTempRoot();
+    process.env.AKAN_PUBLIC_REPO_NAME = "repo";
+    process.env.AKAN_PUBLIC_SERVE_DOMAIN = "example.com";
+    process.env.AKAN_PUBLIC_ENV = "local";
+    process.env.PORT_OFFSET = "0";
+    await writeJson(path.join(root, "package.json"), rootPackageJson());
+    await mkdir(path.join(root, `apps/${name}/page`), { recursive: true });
+    await writeFile(path.join(root, `apps/${name}/akan.config.ts`), "export default {};\n");
+    const dist = path.join(root, "dist/apps", name);
+    const data = ["sqlite/shop-main.db", "local/apps/shop/photo.png", "data/own.json"];
+    const built = ["main.js", "csr/index.html", ".akan/artifact/a.js", "runtime/akan.sock"];
+    const app = AppExecutor.from(new WorkspaceExecutor({ workspaceRoot: root, repoName: "repo" }), name);
+    const said: string[] = [];
+    app.logger.info = (message: string) => void said.push(message);
+
+    for (const file of built) await writeText(path.join(dist, file), "x");
+    await app.prepareCommand("build");
+    expect(existsSync(path.join(dist, "main.js"))).toBe(false);
+    expect(said).toEqual([]);
+
+    for (const file of [...built, ...data]) await writeText(path.join(dist, file), "x");
+    await app.prepareCommand("build");
+    for (const file of data) expect(await Bun.file(path.join(dist, file)).text()).toBe("x");
+    for (const file of built) expect(existsSync(path.join(dist, file))).toBe(false);
+    expect(said).toEqual([expect.stringContaining(`dist/apps/${name} keeps sqlite, local, data`)]);
+  });
+
   test("akan start keeps the client modules the last server built, and nothing a tab could load them through", async () => {
     const root = await makeTempRoot();
     process.env.AKAN_PUBLIC_REPO_NAME = "repo";
@@ -1251,6 +1287,22 @@ describe("Workspace and app executor environment contracts", () => {
       );
 
       await expect(app.getPageKeys({ refresh: true })).resolves.toEqual(["./admin/_layout.tsx"]);
+    });
+
+    test("names every file that breaks the convention, by its path in the workspace", async () => {
+      const app = await makeRouteValidationApp("many-old-pages", "export default {};\n", {
+        "_index.tsx": 'import { page } from "akanjs/client";\n\nexport default page().render(() => null);\n',
+        "about.tsx": "export default function Page() {\n  return null;\n}\n",
+        "team/_layout.tsx": "export default function Layout() {\n  return null;\n}\n",
+      });
+
+      const error = await app.getPageKeys({ refresh: true }).catch((thrown: unknown) => thrown);
+      const where = "[route-convention] apps/many-old-pages/page/";
+      const recipe = 'see "Migrating page/" in `akan guideline show workspaceRecipes`';
+      expect((error as Error).message.split("\n")).toEqual([
+        `${where}about.tsx has no route chain as its default export; write \`export default page()…\` — ${recipe}`,
+        `${where}team/_layout.tsx has no route chain as its default export; write \`export default layout()…\` — ${recipe}`,
+      ]);
     });
 
     test("rejects wsConnect on a nested layout", async () => {

@@ -38,7 +38,8 @@ export const focusOnceShown = (target: () => HTMLElement | null | undefined) => 
 /** Tab goes round inside `panel` instead of on to the page drawn under it. */
 export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElement | null) => {
   // React hands over keys of an overlay portalled out of the panel too; those are that overlay's.
-  if (event.key !== "Tab" || event.defaultPrevented || !panel?.contains(event.target as Node)) return;
+  if (event.key !== "Tab" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+  if (!panel?.contains(event.target as Node)) return;
   const stops = focusablesIn(panel);
   const at = document.activeElement;
   const isAtEdge = event.shiftKey ? at === stops[0] || at === panel : at === stops.at(-1) || !stops.length;
@@ -47,29 +48,45 @@ export const keepTabInside = (event: KeyboardEvent<HTMLElement>, panel: HTMLElem
   (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 };
 
-/** What had the focus as `open` turned true. */
-export const useOpenedFrom = (open: boolean) => {
-  const openedFrom = useRef<Element | null>(null);
-  const wasOpen = useRef(false);
-  // Read while rendering: by the time an effect runs, an `autoFocus` field in the surface already has the focus.
-  if (open !== wasOpen.current && typeof document !== "undefined") {
-    wasOpen.current = open;
-    if (open) openedFrom.current = document.activeElement;
+/** A dialog, sheet, drawer or question on screen, what had the focus as it opened, and the one that was in. */
+interface Surface {
+  panelRef: RefObject<HTMLElement | null>;
+  from: Element | null;
+  under?: Surface;
+}
+const openSurfaces = new Set<Surface>();
+
+/** What to go back to: one that has closed took its buttons along, so the focus goes to what that one was opened from. */
+const openerOf = (surface: Surface) => {
+  while (surface.under && !openSurfaces.has(surface.under)) {
+    const { from, under } = surface.under;
+    Object.assign(surface, { from, under });
   }
-  return openedFrom;
+  return surface.from;
 };
 
 /** Moves focus into a surface as it opens and back to where it was as it closes. */
 export const useFocusInside = (open: boolean, panelRef: RefObject<HTMLElement | null>) => {
-  const openedFrom = useOpenedFrom(open);
+  const surface = useRef<Surface | null>(null);
+  // Read while rendering: by the time an effect runs, an `autoFocus` field in the surface already has the focus.
+  if (open !== !!surface.current && typeof document !== "undefined") {
+    const from = document.activeElement;
+    const under = [...openSurfaces].reverse().find((other) => other.panelRef.current?.contains(from));
+    surface.current = open ? { panelRef, from, under } : null;
+  }
   useEffect(() => {
-    if (!open) return;
+    const own = surface.current;
+    if (!open || !own) return;
+    openSurfaces.add(own);
+    openerOf(own);
     const cancel = panelRef.current?.contains(document.activeElement) ? null : focusOnceShown(() => panelRef.current);
     return () => {
       cancel?.();
-      const from = openedFrom.current;
+      openSurfaces.delete(own);
+      const from = openerOf(own);
       const at = document.activeElement;
-      const isLeftBehind = !at || at === document.body || !!panelRef.current?.contains(at);
+      const layer = panelRef.current?.closest("[data-akan-overlay]") ?? panelRef.current;
+      const isLeftBehind = !at || at === document.body || !!layer?.contains(at);
       if (isLeftBehind && from instanceof HTMLElement && document.contains(from)) from.focus({ preventScroll: true });
     };
   }, [open]);
@@ -88,6 +105,10 @@ export const pressableProps = {
     event.currentTarget.click();
   },
 } as const;
+
+/** A box of `display: contents` draws no focus ring and takes no focus in some browsers, so one that is a button is laid out. */
+export const classOfPressable = (className: string | undefined, isPressable: boolean) =>
+  isPressable && className === "contents" ? "inline" : className;
 
 /** For a wrapper whose click opens something: with nothing in it that a key can reach, the wrapper is the button. */
 export const usePressable = (ref: RefObject<HTMLElement | null>) => {

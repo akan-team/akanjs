@@ -7,18 +7,18 @@ import type {
   BuilderMessage,
   BuilderReq,
   BuilderRes,
-  ChangeBatch,
 } from "akanjs/server/buildContract";
 // Module paths, never a barrel: the devkit and `frontendBuild` barrels would hold tailwindcss (~40MB), ssh2, ink
 // and the cloud stack for the whole dev session (`entryModuleGraph.test.ts` enforces it).
 import { ApplicationBuildReporter } from "../app/applicationBuildReporter";
 import type { App } from "../command";
-import { AppExecutor, type PageRoot, WorkspaceExecutor } from "../executors";
+import { AppExecutor, WorkspaceExecutor } from "../executors";
 import { BuildTarget } from "../frontendBuild/buildTarget";
 import type { ClientEntryDiscovery, ClientModuleImport } from "../frontendBuild/clientBuildTypes";
 import { GraphClientEntryDiscovery } from "../frontendBuild/clientEntryDiscovery";
 import { DictionaryRoutes } from "../frontendBuild/dictionaryRoutes";
 import { RouteClientBuilder, type RouteClientBuildResult } from "../frontendBuild/routeClientBuilder";
+import { WatchRootResolver } from "../frontendBuild/watchRootResolver";
 import { DevEnv } from "../workspace/devEnv";
 import { BootRouteBuild } from "./bootRouteBuild";
 import type { BatchWork, BuildBatchRequest, BuildBatchResult, OptimizedFonts } from "./buildBatchProtocol";
@@ -32,7 +32,9 @@ import { BuilderWatch } from "./builderWatch";
 import type { BatchJob, DiscoveryJob } from "./builderWorkQueue";
 import { CsrRegistry } from "./csrRegistry";
 import { PendingMetadata } from "./pendingMetadata";
+import { RouteSignals } from "./routeSignals";
 import { SsrRegistry } from "./ssrRegistry";
+import { UnlistedModules } from "./unlistedModules";
 
 class IncrementalBuilder {
   #logger = new Logger("IncrementalBuilder");
@@ -53,12 +55,14 @@ class IncrementalBuilder {
   readonly #dictionaryGraph = new Map<string, readonly ClientModuleImport[]>();
   #bootRoutes: BootRouteBuild | null;
   readonly #metadata = new PendingMetadata();
+  readonly #signals: RouteSignals;
   readonly #lanes: BuilderLanes;
   readonly #csr: CsrRegistry;
   readonly #ssr: SsrRegistry;
   readonly #watcher: BuilderWatch;
-  constructor(options: IncrementalBuilderOptions) {
+  constructor(options: IncrementalBuilderOptions & { signals: RouteSignals }) {
     this.#app = options.app;
+    this.#signals = options.signals;
     this.#artifact = options.artifact;
     this.#watch = options.watch;
     this.#optimizedFonts = options.optimizedFonts;
@@ -101,6 +105,7 @@ class IncrementalBuilder {
         ssr: this.#ssr,
         graphPayloads: this.#graphPayloads,
         metadata: this.#metadata,
+        unlisted: options.unlisted,
         baseline: options.baseline,
       },
       { nextGeneration: () => this.#nextGeneration(), refreshDiscovery: (job) => this.#refreshDiscovery(job) },
@@ -181,6 +186,7 @@ class IncrementalBuilder {
       discovery: this.#discovery,
       browser: "registry",
       buildTarget: this.#target,
+      ssrPlugins: await this.#signals.plugins(),
     }).build();
   }
 
@@ -222,15 +228,6 @@ class IncrementalBuilder {
 
   get shuttingDown(): boolean {
     return this.#lanes.shuttingDown;
-  }
-  batchTouchesPagesTree(roots: PageRoot[], batch: ChangeBatch): boolean {
-    return this.#watcher.batchTouchesPagesTree(roots, batch);
-  }
-  batchMayChangePageKeys(roots: PageRoot[], batch: ChangeBatch): Promise<boolean> {
-    return this.#watcher.batchMayChangePageKeys(roots, batch);
-  }
-  scheduleCssRebuild(rebuild: { generation?: number; changedFiles?: string[] }) {
-    this.#lanes.scheduleCssRebuild(rebuild);
   }
   installWatcher(): Promise<void> {
     return this.#watcher.installWatcher();
@@ -449,12 +446,24 @@ class IncrementalBuilder {
     const bootRunner = new BuildBatchRunner({ workspaceRoot, cwd: app.cwdPath });
     const initialGeneration = BuilderBoot.initialGeneration();
     const baseline = watch ? await BuilderBoot.baselineOf(app) : undefined;
+    const unlisted = new UnlistedModules({ workspaceRoot, logger });
+    if (watch) await unlisted.noteAll(await new WatchRootResolver(app).resolveScopes());
+    const signals = new RouteSignals(app);
     //? Not in a builder that takes over from another: the backend still holds the routes that one built.
     const bootRoutes = initialGeneration === 0 ? new BootRouteBuild(app) : null;
     try {
       const deps = await BuilderBoot.buildBootDeps(app, bootRunner, bootRoutes);
       BuilderChannel.emit({ type: "base-built", phaseMs: deps.basePhaseMs });
-      builder = new IncrementalBuilder({ app, watch, initialGeneration, baseline, bootRoutes, ...deps });
+      builder = new IncrementalBuilder({
+        app,
+        watch,
+        initialGeneration,
+        baseline,
+        unlisted,
+        bootRoutes,
+        signals,
+        ...deps,
+      });
     } catch (err) {
       if (!watch) throw err;
       const recovered = await BuilderBoot.recoverBoot(
@@ -462,8 +471,8 @@ class IncrementalBuilder {
         err,
         logger,
         bootRunner,
-        { initialGeneration, baseline },
-        (options) => new IncrementalBuilder(options),
+        { initialGeneration, baseline, unlisted },
+        (options) => new IncrementalBuilder({ ...options, signals }),
       );
       builder = recovered.builder;
       recoveredFiles = recovered.changedFiles;

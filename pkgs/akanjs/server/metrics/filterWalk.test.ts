@@ -70,6 +70,14 @@ describe("filter walk advice", () => {
   });
 
   const sqliteHas = (path: string) => `EXISTS (SELECT 1 FROM json_each(${extract(path)}) WHERE json_each.value = ?)`;
+  test("names it for one of several elements asked in one test (SQLite)", () => {
+    const oneOf = `(EXISTS (SELECT 1 FROM json_each(${extract("tags")}) WHERE json_each.value IN (?, ?, ?)))`;
+    expect(adviceOf(list(oneOf))).toBe("schema.index({ removedAt: 1, tags: 1, createdAt: -1 });");
+    expect(adviceOf(list(`${oneOf} AND ${extract("ownerId")} = ?`))).toBe(
+      "schema.index({ removedAt: 1, tags: 1, ownerId: 1, createdAt: -1 });",
+    );
+    expect(adviceOf(list(`NOT ${oneOf}`))).toBeNull();
+  });
   const postgresHas = (path: string) =>
     `(("_doc" #> '{${path}}') @> ?::text::jsonb AND ("_doc" #> '{${path}}') IS NOT NULL)`;
   for (const [dialect, has] of [

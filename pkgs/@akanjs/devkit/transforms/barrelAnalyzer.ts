@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { ModuleRecord } from "./moduleRecord";
 import { MODULE_EXTS, resolveModuleFile } from "./moduleResolution";
 import { readModuleSource } from "./moduleSource";
-import { parseNamedList } from "./moduleSyntax";
+import { isUseClient, type NamedItem } from "./moduleSyntax";
 
 export interface BarrelExportTarget {
   subpath: string;
@@ -34,20 +35,11 @@ export interface BarrelAnalyzerOptions {
   packageRoot?: string;
 }
 
-// `Transpiler.scan` gives the export names but not their sources; this regex supplies the name↔source mapping.
-const REEXPORT_RE =
-  /(?:^|\n)\s*export\s+(?:type\s+)?(?:(\*)(?:\s+as\s+(\w+))?|\{\s*([^}]*?)\s*\})\s+from\s+(["'])([^"']+)\4;?/g;
-
-// `Transpiler.scan` omits `export { A, B as C };`. The lookahead sits right after `}` so whitespace backtracking
-// cannot also match `export type { X } from "./y"`.
-const LOCAL_NAMED_RE = /(?:^|\n)\s*export\s+\{\s*([^}]*?)\s*\}(?!\s*from)/g;
-
-// `Transpiler.scan` has no file path to resolve a macro import from, so a module calling one fails as "Parse error".
-const MACRO_ATTR_RE = /\swith\s*\{\s*type\s*:\s*["']macro["']\s*\}/g;
-
 interface BarrelWalk {
   visited: Set<string>;
   read: Set<string>;
+  /** The subpaths of the `"use client"` files read so far. */
+  client: Set<string>;
   following: Set<string>;
 }
 
@@ -57,8 +49,6 @@ export class BarrelAnalyzer {
   readonly #cache = new Map<string, Promise<BarrelExportMap | null>>();
   readonly #read = new Map<string, Set<string>>();
   readonly #realDirs = new Map<string, string>();
-  readonly #tsTranspiler = new Bun.Transpiler({ loader: "ts" });
-  readonly #tsxTranspiler = new Bun.Transpiler({ loader: "tsx" });
 
   constructor(opts: BarrelAnalyzerOptions) {
     this.#opts = opts;
@@ -109,7 +99,8 @@ export class BarrelAnalyzer {
       const map: BarrelExportMap = new Map();
       const read = new Set<string>();
       this.#read.set(pkgName, read);
-      await this.#walk(pkg.entryFile, pkg, map, { visited: new Set(), read, following: new Set([pkg.entryFile]) });
+      const following = new Set([pkg.entryFile]);
+      await this.#walk(pkg.entryFile, pkg, map, { visited: new Set(), read, client: new Set(), following });
       return map;
     } catch (err) {
       this.#logger.error(`analyze failed for ${pkgName}: ${(err as Error).message}`);
@@ -124,63 +115,56 @@ export class BarrelAnalyzer {
     const file = Bun.file(absFile);
     if (!(await file.exists())) return;
     const source = readModuleSource(absFile);
+    const record = ModuleRecord.of(absFile, source);
     const currentSubpath = this.#subpathFor(pkg, absFile);
     if (!currentSubpath) return;
+    const useClient = isUseClient(source);
+    if (useClient) walk.client.add(currentSubpath);
 
-    // scan leaves out `export *` names (they surface only as imports), so star re-exports are walked below.
-    const authoritative = this.#scanExports(source, absFile);
+    // The record leaves out the names behind `export *`, so star re-exports are walked below.
+    const authoritative = this.#exportedBy(record, absFile);
     // Barrels rarely proxy defaults, and rewriting `import X from "pkg"` needs different semantics.
     authoritative.delete("default");
 
     const attributed = new Set<string>();
-    const attribute = (listBody: string, subpath: string, source?: BarrelExportMap | null) => {
-      for (const item of parseNamedList(listBody)) {
+    const attribute = (items: NamedItem[], subpath: string, source?: BarrelExportMap | null) => {
+      for (const item of items) {
         if (item.isType || item.imported === "default" || !authoritative.has(item.local)) continue;
+        const target = source?.get(item.imported) ?? { subpath, originalName: item.imported };
+        //? Only the file passing the name on makes it client code: imported from its own file, it would run on the server.
+        if (useClient && !walk.client.has(target.subpath)) continue;
         attributed.add(item.local);
-        if (map.has(item.local)) continue;
-        map.set(item.local, source?.get(item.imported) ?? { subpath, originalName: item.imported });
+        if (!map.has(item.local)) map.set(item.local, target);
       }
     };
 
     // A module's own exports shadow the names its stars bring (ES), so every one is mapped before a star is walked.
     const starSpecs: string[] = [];
-    for (const m of source.matchAll(REEXPORT_RE)) {
-      const star = m[1];
-      const nsAs = m[2];
-      const namedList = m[3];
-      const spec = m[5] ?? "";
+    for (const { isType, specifier: spec, namespace, names } of record.reexports) {
+      if (isType) continue;
       if (!isRelative(spec)) {
-        if (namedList !== undefined && absFile === pkg.entryFile && this.#isSamePackage(spec, absFile))
-          attribute(namedList, spec);
+        if (names && absFile === pkg.entryFile && this.#isSamePackage(spec, absFile)) attribute(names, spec);
         continue;
       }
 
-      if (star) {
-        if (!nsAs) starSpecs.push(spec);
-        else if (authoritative.has(nsAs)) {
-          attributed.add(nsAs);
-          const targetAbs = await this.#resolveRel(absFile, spec);
-          const targetSubpath = targetAbs ? this.#subpathFor(pkg, targetAbs) : null;
-          if (targetSubpath && !map.has(nsAs))
-            map.set(nsAs, { subpath: targetSubpath, originalName: nsAs, namespace: true });
-        }
-        continue;
-      }
-
-      if (namedList !== undefined) {
+      if (namespace !== null) {
+        if (!authoritative.has(namespace)) continue;
+        attributed.add(namespace);
         const targetAbs = await this.#resolveRel(absFile, spec);
-        if (!targetAbs) continue;
-        const targetSubpath = this.#subpathFor(pkg, targetAbs);
-        if (targetSubpath) attribute(namedList, targetSubpath, await this.#exportsOf(targetAbs, pkg, walk));
+        const targetSubpath = targetAbs ? this.#subpathFor(pkg, targetAbs) : null;
+        if (targetSubpath && !map.has(namespace))
+          map.set(namespace, { subpath: targetSubpath, originalName: namespace, namespace: true });
+        continue;
       }
-    }
 
-    LOCAL_NAMED_RE.lastIndex = 0;
-    let n: RegExpExecArray | null = LOCAL_NAMED_RE.exec(source);
-    while (n !== null) {
-      const body = n[1] ?? "";
-      n = LOCAL_NAMED_RE.exec(source);
-      attribute(body, currentSubpath);
+      if (!names) {
+        starSpecs.push(spec);
+        continue;
+      }
+      const targetAbs = await this.#resolveRel(absFile, spec);
+      if (!targetAbs) continue;
+      const targetSubpath = this.#subpathFor(pkg, targetAbs);
+      if (targetSubpath) attribute(names, targetSubpath, await this.#exportsOf(targetAbs, pkg, walk));
     }
 
     for (const name of authoritative) {
@@ -201,15 +185,13 @@ export class BarrelAnalyzer {
     if (walk.following.has(absFile)) return null;
     const map: BarrelExportMap = new Map();
     const following = new Set([...walk.following, absFile]);
-    await this.#walk(absFile, pkg, map, { visited: new Set(), read: walk.read, following });
+    await this.#walk(absFile, pkg, map, { ...walk, visited: new Set(), following });
     return map;
   }
 
-  #scanExports(source: string, absFile: string): Set<string> {
+  #exportedBy(record: ModuleRecord, absFile: string): Set<string> {
     try {
-      const transpiler = [".tsx", ".jsx"].includes(path.extname(absFile)) ? this.#tsxTranspiler : this.#tsTranspiler;
-      const { exports } = transpiler.scan(source.replaceAll(MACRO_ATTR_RE, ""));
-      return new Set(exports);
+      return new Set(record.exports);
     } catch (err) {
       this.#logger.error(`scan failed for ${absFile}: ${(err as Error).message}`);
       return new Set();

@@ -1,8 +1,0 @@
-{
-  "akan.service.call-in-loop": {
-    "lib/file/file.service.ts#addFiles": 1
-  },
-  "reasons": {
-    "lib/file/file.service.ts#addFiles": "The rows are one createFileMany insert; only the upload streams start per file after commit, since each file is its own storage object and reports its own progress and completion."
-  }
-}

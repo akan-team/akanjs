@@ -42,9 +42,17 @@ export class SubspaceReport {
         const pruned = result.prunedDependencies?.length
           ? [`    ${result.prunedDependencies.length} unused root dependenc(ies) left out of package.json`]
           : [];
+        const replaced =
+          result.outcome === "pushed" && result.undone?.length
+            ? [
+                `    replaced ${result.undone.length} file(s) the customer had changed:`,
+                ...result.undone.map((file) => `      ${file}`),
+              ]
+            : [];
         return [
           `  ${result.outcome.padEnd(8)} ${result.name}  ${first}`,
           ...rest.map((line) => `    ${line}`),
+          ...replaced,
           ...pruned,
         ];
       }),
@@ -65,6 +73,32 @@ export class SubspaceReport {
       `Applied to the working tree, uncommitted (${result.applied.length}):`,
       "",
       ...(result.applied.length ? result.applied.map((file) => `  ${file}`) : ["  (none)"]),
+      ...(result.present.length
+        ? [
+            "",
+            `Already in this workspace (${result.present.length}):`,
+            "",
+            ...result.present.map((file) => `  ${file}`),
+          ]
+        : []),
+      ...(result.conflicts.length
+        ? [
+            "",
+            `Conflicts to settle (${result.conflicts.length}) — both sides changed the same lines:`,
+            "",
+            ...result.conflicts.map((file) => `  ${file}`),
+          ]
+        : []),
+      ...(result.undecided
+        ? [
+            "",
+            `Deleted on one side and changed on the other (${result.undecided.files.length}) — left for you to decide:`,
+            "",
+            ...result.undecided.files.map((file) => `  ${file}`),
+            "",
+            `  patch: ${result.undecided.path}`,
+          ]
+        : []),
       ...(result.libPatch
         ? [
             "",
@@ -77,7 +111,12 @@ export class SubspaceReport {
           ]
         : []),
       ...(result.ignored.length
-        ? ["", `Ignored (workspace-owned or subspace-owned): ${result.ignored.length} file(s)`]
+        ? [
+            "",
+            `Ignored (workspace-owned or subspace-owned): ${result.ignored.length} file(s)`,
+            "",
+            ...result.ignored.map((file) => `  ${file}`),
+          ]
         : []),
     ];
     return sections.join("\n");
@@ -153,6 +192,7 @@ export class SubspaceReport {
       "",
       blockers.length ? "A push would be refused:" : "Nothing here would make a push refuse.",
       ...blockers.map((reason) => `  - ${reason}`),
+      "A push also looks at the subspace, and is refused where it would undo a customer's change this checkout lacks.",
       ...(plan.warnings.length
         ? ["", `Warnings (${plan.warnings.length}):`, ...plan.warnings.map((w) => `  - ${w}`)]
         : []),

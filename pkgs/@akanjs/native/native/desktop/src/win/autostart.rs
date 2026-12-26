@@ -19,6 +19,12 @@
 //! disable() removes both values, so that a later enable() starts over.
 //! The exe path is quoted, as Electron's FormatCommandLineString does (auto-launch does not, which
 //! breaks paths with spaces).
+//!
+//! An app from an .msix writes to a Run key of its own that Windows never reads. Its manifest declares a StartupTask
+//! instead, and the ops name it in `task`: the same switch in Settings, the same answers.
+
+use windows::core::HSTRING;
+use windows::ApplicationModel::{StartupTask, StartupTaskState};
 
 use super::registry::{self, HKEY_CURRENT_USER};
 use crate::json;
@@ -53,6 +59,45 @@ fn change(op: &str, id: &str) -> Result<String, String> {
   };
   let error = result.err().map_or_else(|| "null".to_string(), error_json);
   Ok(format!(r#"{{"status":"{}","error":{error}}}"#, status(id)?))
+}
+
+/// (status, error): a policy's answer is an error on enable, as no page in Settings changes it.
+fn task_answer(state: StartupTaskState) -> (&'static str, String) {
+  let by_policy = r#"{"reason":"other","code":3,"domain":"StartupTask","message":"a policy of this PC keeps apps from starting at login"}"#;
+  match state {
+    StartupTaskState::Enabled | StartupTaskState::EnabledByPolicy => ("enabled", "null".into()),
+    StartupTaskState::DisabledByUser => ("requiresApproval", "null".into()),
+    StartupTaskState::DisabledByPolicy => ("notRegistered", by_policy.into()),
+    _ => ("notRegistered", "null".into()),
+  }
+}
+
+fn task_op(op: &str, task: &str) -> Result<String, String> {
+  let failed = |e: windows::core::Error| format!("INTERNAL: the app's startup task: {} ({})", e.message(), e.code());
+  let task = StartupTask::GetAsync(&HSTRING::from(task)).and_then(|found| found.join()).map_err(failed)?;
+  // Neither asks the user nor overrides a switch they turned off (StartupTask, Microsoft Learn).
+  let state = match op {
+    "autostart.enable" => task.RequestEnableAsync().and_then(|asked| asked.join()).map_err(failed)?,
+    "autostart.disable" => task.Disable().and_then(|()| task.State()).map_err(failed)?,
+    _ => task.State().map_err(failed)?,
+  };
+  let (status, error) = task_answer(state);
+  Ok(format!(r#"{{"status":"{status}","error":{error}}}"#))
+}
+
+/// `autostart.*` ops with a `task`, answered from a thread: Windows answers later, and the main thread must not wait.
+pub fn async_op(id: u64, json_text: &str) -> bool {
+  if !json_text.contains("\"autostart.") {
+    return false;
+  }
+  let Ok(cmd) = json::parse(json_text) else { return false };
+  let field = |name: &str| cmd.get(name).and_then(|v| v.as_str()).map(str::to_string);
+  let (Some(op), Some(task)) = (field("op"), field("task")) else { return false };
+  if !matches!(op.as_str(), "autostart.status" | "autostart.enable" | "autostart.disable") {
+    return false;
+  }
+  std::thread::spawn(move || crate::reply(id, task_op(&op, &task)));
+  true
 }
 
 /// `autostart.*` ops; None for other ops.

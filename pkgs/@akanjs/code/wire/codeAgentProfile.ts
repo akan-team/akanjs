@@ -35,6 +35,8 @@ export interface CodeAgentMcpServerRef {
   url?: string;
   env?: Record<string, string>;
   headers?: Record<string, string>;
+  /** Milliseconds one tool call may take before it is cancelled; ten minutes when absent. */
+  timeout?: number;
   /** For a server that answers `401` and whose OAuth client or scopes cannot be discovered. */
   oauth?: { clientId?: string; clientSecret?: string; scope?: string };
 }

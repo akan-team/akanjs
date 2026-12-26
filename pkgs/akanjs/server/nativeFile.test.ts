@@ -1,11 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Logger, type LogRecord } from "akanjs/common";
 import { grantFile } from "../../@akanjs/native/packages/desktop/src/grants.ts";
 import { createDesktopServer } from "../../@akanjs/native/packages/desktop/src/server.ts";
 import type { AkanIpcMessage } from "../service/ipcTypes";
+import { TestFolders } from "../test/testFolders";
 import { NativeFile } from "./nativeFile";
 
 const home = mkdtempSync(path.join(tmpdir(), "akan-native-file-"));
@@ -31,7 +32,7 @@ afterEach(() => {
 afterAll(() => {
   removeSink();
   delete process.env.AKAN_NATIVE_DEV_GRANT_KEY;
-  rmSync(home, { recursive: true, force: true });
+  TestFolders.removeNow(home);
 });
 
 /** Plays the desktop shell: answers each file.resolve from `granted`, as packages/desktop/src/server.ts does. */

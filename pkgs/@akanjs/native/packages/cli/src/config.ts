@@ -67,6 +67,12 @@ export interface AkanNativeConfig {
     version: string;
     /** Integer build number. Default 1. `akan-native build --build <n>` or AKAN_NATIVE_BUILD overrides it for one build. */
     build?: number;
+    /**
+     * The languages the app's pages have, its default first, e.g. ["en", "ko", "pt-BR"]. What iOS and macOS draw inside
+     * the app (the buttons of an alert, a Mac's file dialog) is in the user's language only when it is one of these,
+     * else in the first. Default ["en"].
+     */
+    locales?: string[];
   };
   web: {
     /** Folder with the built SPA: index.html (JS inlined) plus any static files such as public/ assets. */
@@ -93,7 +99,8 @@ export interface AkanNativeConfig {
     /** Lowest-precedence values. Only PUBLIC_ keys are passed to the app. */
     defaults?: Record<string, string>;
     /**
-     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://10.0.2.2:8787" } }.
+     * Per-platform values (ENV-6), e.g. { android: { PUBLIC_API_URL: "http://127.0.0.1:8787" } } after
+     * `adb reverse tcp:8787 tcp:8787` (at `android.targetSdk: 37` the emulator's 10.0.2.2 needs a permission).
      * They win over every shared value; .env.<platform> and .env.<mode>.<platform> win over them.
      */
     platforms?: Partial<Record<Platform, Record<string, string>>>;
@@ -195,6 +202,11 @@ export interface AkanNativeConfig {
    * last, over the shell's and the plugins' (arrays union, dictionaries merged, the app's values win).
    */
   native?: {
+    /**
+     * What an app gives its plugins and their libraries: `${name}` in a plugin's infoPlist, entitlements, applicationXml
+     * and manifestXml and in a library's manifest becomes the text here. Anyone can read them in the app.
+     */
+    values?: Record<string, string>;
     ios?: {
       /** Info.plist entries. Keys akan-native owns (bundle id, executable, versions, minimum OS) cannot be set. */
       infoPlist?: Record<string, NativeValue>;
@@ -252,6 +264,12 @@ export interface AkanNativeConfig {
      */
     minWebViewVersion?: number;
     /**
+     * The Android version whose rules the app follows (targetSdkVersion). Default 36, what Google Play asks for. 37 is
+     * Android 17: a page then reaches a server on the local network, the emulator's 10.0.2.2 included, only with the
+     * ACCESS_LOCAL_NETWORK permission. On an older Android nothing differs.
+     */
+    targetSdk?: 36 | 37;
+    /**
      * Media plays with sound without a tap first, as it does on iOS and the desktop (WebView's
      * mediaPlaybackRequiresUserGesture off): an app nobody taps, such as a signage screen. Default false.
      */
@@ -286,6 +304,27 @@ export interface AkanNativeConfig {
       smallIcon?: string;
       /** The notification's accent color, e.g. "#1a73e8". */
       color?: string;
+      /**
+       * Draws the photo of the person a push is from in place of the app icon, which moves to its corner, the way a
+       * messenger's do: for a notification message whose data carries `senderName` and an https `senderAvatarUrl`
+       * (`senderId`, and `conversationTitle` for the room of a group talk, `rawBody` for the words without the
+       * sender's name). Each sender or room becomes a shortcut of the app, which Android asks for, until
+       * push.unregister(). Any other push, or a photo that is not there within 5 seconds, shows as it does without
+       * this. Default false.
+       */
+      senderPhoto?: boolean;
+    };
+    ios?: {
+      /**
+       * Draws the photo of the person a push is from in place of the app icon, which moves to its corner, the way a
+       * messenger's do. The build adds a notification service extension ("<bundle id>.notifications", with a
+       * provisioning profile of its own) and the app's Communication Notifications capability, so the App ID needs
+       * both. A push is drawn this way when it carries "mutable-content": 1 and, beside aps, `sender`
+       * { id, name, avatarUrl } with an https avatarUrl; `conversationTitle` names the room of a group talk. iOS
+       * remembers each sender until push.unregister(). Any other push, or a photo that is not there within 8 seconds,
+       * shows as it does without this. Default false.
+       */
+      senderPhoto?: boolean;
     };
   };
   /**
@@ -340,8 +379,18 @@ export interface AkanNativeConfig {
      * behind a proxy at install. Either runs only where no runtime is installed.
      */
     webview2?: "bootstrapper" | "standalone";
-    /** Windows: the installed app's Publisher (Apps & features) and its executable's company name (default: the app name). */
+    /**
+     * Who gives the app out. Windows: the installed app's Publisher (Apps & features), and its executable's company name
+     * (default: the app name). Linux: the Maintainer of a `--package deb` (default: the app name).
+     */
     publisher?: string;
+    /**
+     * Windows, `--package msix`: the app's names in Partner Center (Product identity). `identity` is
+     * Package/Identity/Name; `publisher` is Package/Identity/Publisher, which outside the Store is the subject of the
+     * certificate that signs, e.g. "CN=Acme Ltd, C=KR". Windows knows an installed app by both, so a changed one is
+     * another app.
+     */
+    msix?: { identity: string; publisher: string };
     /**
      * A server the app starts beside its window (akanjs `native.desktop.server`). `dir` is copied to
      * the app's resources (`server/`), and `entry` there runs on the app's own Bun with `env`, bound to

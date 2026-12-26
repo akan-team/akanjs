@@ -1,4 +1,5 @@
-import ts from "typescript";
+import { statementsIn } from "../transforms/moduleRecord";
+import { forEachChild, getModifiers, parseSource, resolvedFileOf, ts } from "../util/typescript";
 import { ApiDeclarationPrinter } from "./apiDeclarationPrinter";
 
 export interface ApiTarget {
@@ -128,7 +129,7 @@ export class ApiTargets {
       else if (ts.isComputedPropertyName(node))
         found.push(...this.#resolve(ApiTargets.#segmentsOf(node.expression), node, file, origin));
       else if (ts.isImportTypeNode(node)) found.push(...this.#resolveImportType(node, origin));
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(root);
     return found;
@@ -190,8 +191,7 @@ export class ApiTargets {
   #moduleOf(specifier: string, origin: string) {
     const key = `${origin}\0${specifier}`;
     if (this.#modules.has(key)) return this.#modules.get(key) ?? null;
-    const resolved = ts.resolveModuleName(specifier, origin, this.#program.getCompilerOptions(), ts.sys).resolvedModule;
-    const fileName = resolved?.resolvedFileName;
+    const fileName = resolvedFileOf(specifier, origin, this.#program.getCompilerOptions());
     const module = fileName && !ApiTargets.packageOf(fileName) ? (this.#program.getSourceFile(fileName) ?? null) : null;
     this.#modules.set(key, module);
     return module;
@@ -203,7 +203,7 @@ export class ApiTargets {
     const text = this.#emitted.get(sourceFile.fileName);
     if (text === undefined) return null;
     const fileName = sourceFile.fileName.replace(/\.tsx?$/, ".d.ts");
-    const parsed = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+    const parsed = parseSource(fileName, text);
     this.#parsed.set(sourceFile.fileName, parsed);
     return parsed;
   }
@@ -231,16 +231,11 @@ export class ApiTargets {
     const cached = this.#imports.get(file);
     if (cached) return cached;
     const bindings = new Map<string, ImportBinding>();
-    for (const statement of file.statements) {
-      if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const specifier = statement.moduleSpecifier.text;
-      const clause = statement.importClause;
-      if (clause?.name) bindings.set(clause.name.text, { specifier, imported: "default" });
-      const named = clause?.namedBindings;
-      if (named && ts.isNamespaceImport(named)) bindings.set(named.name.text, { specifier, imported: "*" });
-      if (named && ts.isNamedImports(named))
-        for (const element of named.elements)
-          bindings.set(element.name.text, { specifier, imported: (element.propertyName ?? element.name).text });
+    for (const { kind, specifier, default: name, namespace, names } of statementsIn(file)) {
+      if (kind !== "import") continue;
+      if (name) bindings.set(name, { specifier, imported: "default" });
+      if (namespace) bindings.set(namespace, { specifier, imported: "*" });
+      for (const { imported, local } of names ?? []) bindings.set(local, { specifier, imported });
     }
     this.#imports.set(file, bindings);
     return bindings;
@@ -250,7 +245,7 @@ export class ApiTargets {
     const name = ts.getNameOfDeclaration(declaration);
     if (name && ts.isIdentifier(name)) return name.text;
     if (name) return null;
-    const modifiers = ts.canHaveModifiers(declaration) ? ts.getModifiers(declaration) : undefined;
+    const modifiers = ts.canHaveModifiers(declaration) ? getModifiers(declaration) : undefined;
     return modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword) ? "default" : null;
   }
 
@@ -306,6 +301,6 @@ export class ApiTargets {
 
   static #infers(node: ts.Node, name: string): boolean {
     if (ts.isInferTypeNode(node) && node.typeParameter.name.text === name) return true;
-    return ts.forEachChild(node, (child) => ApiTargets.#infers(child, name) || undefined) ?? false;
+    return forEachChild(node, (child) => ApiTargets.#infers(child, name) || undefined) ?? false;
   }
 }

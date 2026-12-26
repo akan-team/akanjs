@@ -42,7 +42,14 @@ const done = (what: string): never => {
   process.stdout.write(JSON.stringify({ build: config.embeddedSequence, what, changes }));
   process.exit(0);
 };
-const gaveUp = { state: "gaveUp", ready: Promise.resolve(false), onState: () => () => {} };
+const gaveUp: DesktopServerStatus = {
+  state: "gaveUp",
+  ready: Promise.resolve(false),
+  onState: () => () => {},
+  session: "this start",
+  resume: () => undefined,
+  takeBack: () => Promise.resolve(false),
+};
 const root = dirname(dirname(app));
 const dispatcher = createDispatcher(
   [
@@ -57,7 +64,7 @@ const dispatcher = createDispatcher(
     app: { id: "dev.test.updates", name: "Test", version: "1.0.0" },
     appDataDir: join(root, "roaming"),
     appLocalDataDir: join(root, "local"),
-    server: existsSync(join(app, "resources", "server.json")) ? (gaveUp as unknown as DesktopServerStatus) : null,
+    server: existsSync(join(app, "resources", "server.json")) ? gaveUp : null,
     emit: () => {},
     registerFile: () => ({ url: "", mime: "", size: 0 }),
     onNativeEvent: () => () => {},
@@ -69,6 +76,6 @@ if (launch.exit !== undefined) done("quit");
 if (action === "wait") await Bun.sleep(1000);
 if (action) {
   const answer = await dispatcher.handle(JSON.stringify({ v: 1, id: 1, plugin: "updates", method: action }), 1);
-  if (!(answer as { ok: boolean }).ok) done(JSON.stringify(answer));
+  if (!answer.ok) done(JSON.stringify(answer));
 }
 done("ran");

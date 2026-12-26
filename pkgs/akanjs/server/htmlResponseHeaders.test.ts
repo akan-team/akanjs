@@ -2,13 +2,14 @@
 //? beside the development `react` this process already holds cannot render.
 import "react-dom/server.browser";
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AkanError, type BaseEnv } from "akanjs/base";
 import { DEFAULT_AKAN_I18N, type Logger } from "akanjs/common";
 import { SCRIPT_NONCE_HEADER } from "akanjs/fetch";
 import { getDefaultInjectRegistry, getDefaultLiveRegistry } from "akanjs/service";
+import { TestFolders } from "../test/testFolders";
 import { RouteClientCache } from "./artifact";
 import { outletClientManifest, outletSsrModuleMap } from "./browser/rscOutletManifest.fixture";
 import type { BaseBuildArtifact } from "./buildArtifact";
@@ -193,7 +194,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   rsc.kill();
-  await rm(tmpDir, { recursive: true, force: true });
+  await TestFolders.remove(tmpDir);
   for (const [key, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -864,7 +865,7 @@ describe("HTML response classes", () => {
     expect(naming).toEqual([
       "devtools/devtoolsAccess.ts",
       "devtools/devtoolsUnlockPage.ts",
-      "gateway/gatewayHttpProxy.ts",
+      "gateway/gatewayAnswers.ts",
       "gateway/gatewayStatusPage.ts",
       "mcp/McpAppFrame.ts",
       "mcp/McpApps.ts",

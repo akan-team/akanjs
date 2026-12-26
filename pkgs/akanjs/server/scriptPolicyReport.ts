@@ -1,4 +1,4 @@
-import { Logger } from "akanjs/common";
+import { isRecord, Logger } from "akanjs/common";
 import { ReportText } from "../client/reportText";
 import { SignalContext } from "../signal/signalContext";
 import { ClientErrorReport } from "./clientErrorReport";
@@ -6,8 +6,6 @@ import { ClientReport } from "./clientReport";
 import { FailureLimiter } from "./ops/failureLimiter";
 import type { HttpRoutes } from "./routeTypes";
 import { SCRIPT_POLICY_REPORT_PATH } from "./scriptPolicy";
-
-type Fields = Record<string, unknown>;
 
 interface ReportedFields {
   documentUrl: unknown;
@@ -88,9 +86,9 @@ export class ScriptPolicyReport {
   }
 
   static #violationOf(entry: unknown): ScriptPolicyViolation | null {
-    if (!ScriptPolicyReport.#isFields(entry)) return null;
+    if (!isRecord(entry)) return null;
     const legacy = entry["csp-report"];
-    if (ScriptPolicyReport.#isFields(legacy))
+    if (isRecord(legacy))
       return ScriptPolicyReport.#violation({
         documentUrl: legacy["document-uri"],
         directive: legacy["effective-directive"] ?? legacy["violated-directive"],
@@ -101,7 +99,7 @@ export class ScriptPolicyReport {
         sample: legacy["script-sample"],
       });
     const { type, url, body } = entry;
-    if (!ScriptPolicyReport.#isFields(body) || (type !== undefined && type !== "csp-violation")) return null;
+    if (!isRecord(body) || (type !== undefined && type !== "csp-violation")) return null;
     return ScriptPolicyReport.#violation({
       documentUrl: body.documentURL ?? url,
       directive: body.effectiveDirective,
@@ -139,10 +137,6 @@ export class ScriptPolicyReport {
   static #text(value: unknown, limit: number): string {
     if (typeof value !== "string") return "";
     return ClientReport.line(ReportText.scrub(ClientReport.clean(value, ScriptPolicyReport.maxBodyBytes)), limit);
-  }
-
-  static #isFields(value: unknown): value is Fields {
-    return !!value && typeof value === "object" && !Array.isArray(value);
   }
 
   //? One line per kind of violation a process sees, so a page that breaks for every visitor logs once.

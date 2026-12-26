@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { createProgram, diagnosticText, parseConfig, readConfigFile, type ts } from "../util/typescript";
 import { ApiDeclarationPrinter } from "./apiDeclarationPrinter";
 import { type ApiTarget, ApiTargets } from "./apiTargets";
 
@@ -71,9 +71,9 @@ export class ApiReport {
 
   constructor(packageDir: string, entries: ApiEntry[], tsconfigPath: string) {
     this.#packageDir = packageDir;
-    const configFile = ts.readConfigFile(tsconfigPath, ts.sys.readFile);
-    if (configFile.error) throw new Error(ts.flattenDiagnosticMessageText(configFile.error.messageText, "\n"));
-    const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, path.dirname(tsconfigPath), {
+    const configFile = readConfigFile(tsconfigPath);
+    if (configFile.error) throw new Error(diagnosticText(configFile.error));
+    const parsed = parseConfig(configFile.config, path.dirname(tsconfigPath), {
       declaration: true,
       declarationMap: false,
       emitDeclarationOnly: true,
@@ -84,7 +84,7 @@ export class ApiReport {
       composite: false,
     });
     const rootNames = entries.map((entry) => entry.file);
-    const reached = ts.createProgram({ rootNames, options: parsed.options });
+    const reached = createProgram(rootNames, parsed.options);
     //? A workspace package the build embeds is reached through a node_modules link, so tsc treats it as external and
     //? emits nothing for it until it is named as a root.
     const embedded = reached
@@ -92,7 +92,7 @@ export class ApiReport {
       .filter((sourceFile) => !sourceFile.isDeclarationFile && reached.isSourceFileFromExternalLibrary(sourceFile))
       .map((sourceFile) => sourceFile.fileName);
     this.#program = embedded.length
-      ? ts.createProgram({ rootNames: [...rootNames, ...embedded], options: parsed.options, oldProgram: reached })
+      ? createProgram([...rootNames, ...embedded], parsed.options, { oldProgram: reached })
       : reached;
     const emitted = new Map<string, string>();
     this.#program.emit(

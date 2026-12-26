@@ -1,13 +1,14 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../test/testFolders";
 import { applyBuildEnv, BUILD_ENV_FILE } from "./buildEnv";
 
 const tempRoots: string[] = [];
 
 afterAll(() => {
-  for (const root of tempRoots) rmSync(root, { recursive: true, force: true });
+  for (const root of tempRoots) TestFolders.removeNow(root);
 });
 
 const makeBuild = (env: Record<string, string>) => {
@@ -28,6 +29,18 @@ describe("applyBuildEnv", () => {
     const env: NodeJS.ProcessEnv = { PORT: "3100", AKAN_LOG_TO_FILE: "" };
     applyBuildEnv(dir, env);
     expect(env).toEqual({ PORT: "3100", AKAN_LOG_TO_FILE: "", AKAN_PUBLIC_APP_NAME: "portal", NODE_ENV: "production" });
+  });
+
+  test("asks for a restart with the fetch cap of its build, never sets it in place, and keeps the host's own", () => {
+    const dir = makeBuild({ PORT: "8282", BUN_CONFIG_MAX_HTTP_REQUESTS: "65535" });
+    const asked: string[] = [];
+    const bare: NodeJS.ProcessEnv = {};
+    const set: NodeJS.ProcessEnv = { BUN_CONFIG_MAX_HTTP_REQUESTS: "300" };
+    applyBuildEnv(dir, bare, (cap) => asked.push(cap));
+    applyBuildEnv(dir, set, (cap) => asked.push(cap));
+    expect(asked).toEqual(["65535"]);
+    expect(bare).toEqual({ PORT: "8282" });
+    expect(set).toEqual({ PORT: "8282", BUN_CONFIG_MAX_HTTP_REQUESTS: "300" });
   });
 
   test("leaves the env alone beside an entry no build wrote", () => {

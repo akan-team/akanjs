@@ -1,7 +1,5 @@
-import ts from "typescript";
 import { ModuleParts } from "./moduleParts";
-import { importsHead } from "./moduleSyntax";
-import { ObjectModule } from "./objectModule";
+import { ModuleRecord, type ModuleStatement } from "./moduleRecord";
 
 export interface PartImportsOptions {
   resolve: (specifier: string, importer: string) => Promise<string | null>;
@@ -72,46 +70,25 @@ export class PartImports {
   }
 
   async #read(source: string, importer: string): Promise<AskedStatement[]> {
-    const sourceFile = ts.createSourceFile(
-      importer,
-      importsHead(source),
-      ts.ScriptTarget.Latest,
-      true,
-      ObjectModule.scriptKindOf(importer),
-    );
     const statements: AskedStatement[] = [];
-    for (const statement of sourceFile.statements) {
-      const asked = PartImports.#askedBy(statement);
+    for (const statement of ModuleRecord.of(importer, source).statements) {
+      const asked = PartImports.#askedBy(statement, source);
       const file = asked ? await this.#resolve(asked.specifier, importer) : null;
       if (!asked || !file || file === importer) continue;
-      statements.push({ start: statement.getStart(sourceFile), end: statement.end, asked, file });
+      statements.push({ start: statement.start, end: statement.end, asked, file });
     }
     return statements;
   }
 
-  static #askedBy(statement: ts.Statement): Statement | null {
-    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return null;
-    const { moduleSpecifier, attributes } = statement;
-    if (!moduleSpecifier || !ts.isStringLiteral(moduleSpecifier) || attributes) return null;
-    if (ModuleParts.specifier.test(moduleSpecifier.text)) return null;
-    const from = { specifier: moduleSpecifier.text, written: moduleSpecifier.getText() };
-    const namesOf = (elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[]) =>
-      elements
-        .filter((element) => !element.isTypeOnly)
-        .map((element) => ({ imported: (element.propertyName ?? element.name).text, local: element.name.text }));
-    if (ts.isExportDeclaration(statement)) {
-      const clause = statement.exportClause;
-      if (statement.isTypeOnly || !clause || !ts.isNamedExports(clause)) return null;
-      const names = namesOf(clause.elements);
-      return names.length ? { kind: "export", ...from, names } : null;
-    }
-    const clause = statement.importClause;
-    if (!clause || clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return null;
-    const bindings = clause.namedBindings;
-    if (bindings && ts.isNamespaceImport(bindings)) return null;
-    const names = namesOf(bindings?.elements ?? []);
-    if (clause.name) names.unshift({ imported: "default", local: clause.name.text });
-    return names.length ? { kind: "import", ...from, names } : null;
+  static #askedBy(statement: ModuleStatement, source: string): Statement | null {
+    const { kind, specifier, specifierStart, specifierEnd } = statement;
+    if (statement.isType || statement.namespace || statement.hasAttributes) return null;
+    if (ModuleParts.specifier.test(specifier)) return null;
+    const names: Asked[] = (statement.names ?? [])
+      .filter(({ isType }) => !isType)
+      .map(({ imported, local }) => ({ imported, local }));
+    if (statement.default) names.unshift({ imported: "default", local: statement.default });
+    return names.length ? { kind, specifier, written: source.slice(specifierStart, specifierEnd), names } : null;
   }
 
   //? A name the file's parts do not hold stays asked of the file, so the bundler reports it as it did before.

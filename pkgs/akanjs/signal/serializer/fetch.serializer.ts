@@ -1,8 +1,9 @@
-import { type Cls, PrimitiveRegistry, type PrimitiveScalar, SLICE_META } from "akanjs/base";
+import { type Cls, PrimitiveRegistry, SLICE_META } from "akanjs/base";
 import { Logger, type McpShelf } from "akanjs/common";
 import { ConstantRegistry, type ConstantType } from "akanjs/constant";
 import { type FilterArgInfo, getFilterArgInfos, getFilterMeta } from "akanjs/document";
 import type { LiveRegistry } from "akanjs/service";
+import { isScalarRef } from "../../constant/refKind";
 import type { EndpointCls } from "../endpoint";
 import { type ArgInfo, type EndpointArgProps, EndpointInfo } from "../endpointInfo";
 import { type GuardCls, refusesAgents } from "../guard";
@@ -24,15 +25,14 @@ export class FetchSerializer {
   static logger = new Logger("FetchSerializer");
 
   static #resolveRefInfo(modelRef: Cls): { refName: string; modelType?: ConstantType } {
-    if (PrimitiveRegistry.has(modelRef))
-      return { refName: PrimitiveRegistry.getName(modelRef as typeof PrimitiveScalar) };
+    if (isScalarRef(modelRef)) return { refName: PrimitiveRegistry.getName(modelRef) };
     const refName = ConstantRegistry.getRefName(modelRef);
     const modelType = (modelRef as Cls<unknown, { modelType?: ConstantType }>).modelType;
     return { refName, modelType };
   }
 
   static #serializeArg(argInfo: ArgInfo<EndpointArgProps<boolean>>): SerializedArg {
-    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef as Cls);
+    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef);
     return {
       type: argInfo.type,
       refName,
@@ -85,7 +85,7 @@ export class FetchSerializer {
   }
 
   static #serializeFilterArg(argInfo: FilterArgInfo): SerializedArg {
-    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef as Cls);
+    const { refName, modelType } = FetchSerializer.#resolveRefInfo(argInfo.argRef);
     return {
       type: "search",
       refName,
@@ -173,7 +173,7 @@ export class FetchSerializer {
   // A `None`-only list is sent as `["None"]`: dropped, a denied verb reads as undeclared and a client merge refills it.
   static #guardNames<Key extends string>(key: Key, guards: GuardCls[], emit = true) {
     if (!emit || !guards.length) return {};
-    return { [key]: guards.map((guard) => guard.name) } as { [K in Key]: string[] };
+    return { [key]: guards.map((guard) => guard.name) };
   }
 
   static #serializeEndpoints(endpointCls: EndpointCls) {
@@ -215,7 +215,7 @@ export class FetchSerializer {
       Object.entries(verbs ?? {})
         .filter(([, on]) => !on)
         .map(([verb]) => [verb, false]),
-    ) as SerializedSignalMcp;
+    );
   }
 
   static serializeServiceSignal(endpointCls: EndpointCls): SerializedSignal {

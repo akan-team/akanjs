@@ -1,6 +1,8 @@
 import type { DatabaseMode } from "./baseEnv";
 import { ConfigValueError } from "./configValueError";
+import { isOneOf } from "./isOneOf";
 
+/** @internal */
 export interface DatabaseModeRequest {
   /** `AKAN_DATABASE_MODE`: the mode a deployment names. */
   requested: string | undefined;
@@ -10,7 +12,7 @@ export interface DatabaseModeRequest {
   local: boolean;
 }
 
-/** Shared by the CLI and the server. */
+/** @internal Shared by the CLI and the server. */
 export class DatabaseModes {
   static readonly all = ["single", "multiple", "cluster"] as const satisfies readonly DatabaseMode[];
   /** Packages a mode imports at runtime. A build carries them for every mode the app declares. */
@@ -31,7 +33,7 @@ export class DatabaseModes {
 
   static parse(value: string, source: string): DatabaseMode {
     const mode = value.trim();
-    if ((DatabaseModes.all as readonly string[]).includes(mode)) return mode as DatabaseMode;
+    if (isOneOf(DatabaseModes.all, mode)) return mode;
     throw new ConfigValueError(
       "invalidDatabaseMode",
       `${source} must be one of ${DatabaseModes.all.join(", ")}, not "${value}"`,
@@ -63,7 +65,7 @@ export class DatabaseModes {
       return mode;
     }
     if (!modes) return "single";
-    if (modes.length === 1 || local) return modes[0] as DatabaseMode;
+    if (modes.length === 1 || local) return modes[0];
     throw new ConfigValueError(
       "databaseModeUnset",
       `This build runs in ${modes.join(" or ")} mode, and AKAN_DATABASE_MODE names neither. Set it to say which this deployment is.`,

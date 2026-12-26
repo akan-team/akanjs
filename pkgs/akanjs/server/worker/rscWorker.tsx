@@ -3,6 +3,7 @@ import type { LayoutFallbackRoute, PathRoute } from "akanjs/client";
 import { type AkanI18nConfig, DEFAULT_AKAN_I18N, Logger } from "akanjs/common";
 import { RenderScope, requestStorage, setRequestSplitFontSrcs } from "akanjs/fetch";
 import { toManifestJson } from "../../client/webManifest";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import type { PagePromptRunInput, PagePromptVisibleInput } from "../../signal/mcp/pagePrompt";
 import type { TraceParentRef } from "../../signal/requestTrace";
 import { runTraced, SignalTrace } from "../../signal/trace";
@@ -11,6 +12,7 @@ import type { CssAsset } from "../buildArtifact";
 import type { ContentEncoding } from "../contentEncoding";
 import { LogForwarder } from "../logging/logForwarder";
 import { metricRegistry } from "../metrics/metricRegistry";
+import "../metrics/outsideCall";
 import { OtlpExporter } from "../otlp/otlpExporter";
 import { ProcessMetricsCollector } from "../processMetricsCollector";
 import { isEnvEnabled } from "../serverEnv";
@@ -31,7 +33,6 @@ import { RscRenderStats } from "./rscRenderStats";
 import { RscResultCaches } from "./rscResultCaches";
 import { RscRouteDocument } from "./rscRouteDocument";
 import { RscStaticApp } from "./rscStaticApp";
-import { invalidateCachedRscResults } from "./rscWorkerCache";
 
 export { isAkanNotFoundError, isAkanRedirectError } from "./rscRenderControl";
 
@@ -111,6 +112,9 @@ interface PublicRoutesMsg {
   type: "public-routes";
   requestId: string;
 }
+interface LivenessMsg {
+  type: "liveness";
+}
 interface StopMsg {
   type: "stop";
 }
@@ -128,8 +132,10 @@ type InMsg =
   | PagePromptsVisibleMsg
   | WebManifestMsg
   | PublicRoutesMsg
+  | LivenessMsg
   | StopMsg;
 
+/** @internal */
 export class RscRenderer {
   readonly #logger = new Logger("RscWorker");
   readonly #logForwarder: LogForwarder;
@@ -145,7 +151,10 @@ export class RscRenderer {
   #reloadSeq = 0;
   #metricsTimer: Timer | null = null;
   readonly #stats = new RscRenderStats();
-  readonly #caches = new RscResultCaches(this.#logger);
+  readonly #caches = new RscResultCaches(this.#logger, () => ({
+    locales: this.#i18n.locales,
+    basePaths: this.#basePaths,
+  }));
   readonly #renderManifest = new RscRenderManifest();
   readonly #flights = new RscFlightRenderer(this.#logger, (message) => this.#send(message));
   readonly #staticApps = new RscStaticApp(this.#logger, this.#flights);
@@ -275,11 +284,13 @@ export class RscRenderer {
         return;
       case "invalidate-cache":
         this.#logger.verbose(`received invalidate-cache reason=${msg.reason ?? "(none)"}`);
-        invalidateCachedRscResults(this.#caches.resultCache, msg);
-        invalidateCachedRscResults(this.#caches.patchResultCache, msg);
+        this.#caches.invalidate(msg);
         return;
       case "log-level":
         this.#logForwarder.setMinSev(msg.minSev);
+        return;
+      case "liveness":
+        this.#send({ type: "alive" });
         return;
       case "stop":
         OtlpExporter.exitAfterFlush(0);
@@ -345,7 +356,7 @@ export class RscRenderer {
     try {
       this.#send({ type, requestId, result: await fn() });
     } catch (error) {
-      this.#send({ type: "error", requestId, message: error instanceof Error ? error.message : String(error) });
+      this.#send({ type: "error", requestId, message: OutsideRefusal.messageOf(error) });
     }
   }
 

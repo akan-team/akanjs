@@ -43,14 +43,6 @@ export class GaugeSeries {
   set(value: number) {
     this.value = value;
   }
-
-  inc(by = 1) {
-    this.value += by;
-  }
-
-  dec(by = 1) {
-    this.value -= by;
-  }
 }
 
 export class HistogramSeries {
@@ -159,10 +151,6 @@ export class Gauge {
     return this.#table.labelNames;
   }
 
-  series(labels: MetricLabels = {}) {
-    return this.#table.get(labels);
-  }
-
   set(value: number, labels: MetricLabels = {}) {
     this.#table.get(labels).set(value);
   }
@@ -268,6 +256,6 @@ export class MetricRegistry {
 }
 
 // Pinned to `process`, as the trace aggregator is: the app bundle and the framework runtime may each load this module.
-const metricProcessStore = process as unknown as { __akanMetricRegistry?: MetricRegistry };
+const metricProcessStore = process as { __akanMetricRegistry?: MetricRegistry };
 metricProcessStore.__akanMetricRegistry ??= new MetricRegistry();
 export const metricRegistry: MetricRegistry = metricProcessStore.__akanMetricRegistry;

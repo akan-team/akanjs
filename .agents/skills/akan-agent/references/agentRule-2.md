@@ -8,10 +8,8 @@
   one. It runs ahead of the built-in, so it is also where an image is downscaled before it costs a megabyte of
   prompt. **What the provider cannot read is replaced by a note naming the file**, never dropped: an attachment the
   model never saw is one it answers about from the filename. An adaptor declares `accepts: { image, document }` and
-  `AgentService.readable` degrades the rest, so a text-only provider needs no attachment code at all — DeepSeek
-  declares none, which is why an image against the *default* provider is refused out loud while an extracted PDF
-  works, `text` being readable by every model there is. Swap in `OpenaiLlm` or `AnthropicLlm` and the same image
-  arrives as an image. `accepts.document` is one boolean over every non-image type, so an adaptor whose API has a
+  `AgentService.readable` degrades the rest, so a text-only provider needs no attachment code at all, and an
+  extracted PDF still works, `text` being readable by every model there is. `accepts.document` is one boolean over every non-image type, so an adaptor whose API has a
   block for only some of them — Anthropic's `document` is PDF and nothing else — names the rest in the text rather
   than dropping them, which is the wire's own rule applied at the one layer that knows which blocks exist. Persisting keeps each
   attachment's name, type, address and `ref` and drops only its content: web storage is a few megabytes, one
@@ -24,8 +22,8 @@
   `<Agent.Chat attachLimits={{ perFileBytes, perMessageBytes, perMessageCount }} />` — because what one request can
   carry belongs to the configured provider and not to the framework. The per-file one is measured on **what the
   reader produced**, not on the file that was picked: a reader that uploads and answers a `url` has already paid
-  what the ceiling exists for, so refusing its 6 MB photo would refuse it for a cost it does not incur. Only the
-  built-in path checks the source size, and there the file itself is the carrier.
+  what the ceiling exists for, so refusing its 6 MB photo would refuse it for a cost it does not incur. The built-in
+  path sends the file itself, a photo over 1 MB redrawn to the 2,576 pixels a model reads.
 - **An app may also build attachments itself and hand them to `session.send([{ role: "user", text, attachments }])`**,
   which is why `MessageAttachment` is exported from `akanjs/ui` — the composer's path is typed by the `AttachReader`
   callback, that one is not, and an object assembled with no nameable type is the one that gets a field wrong.
@@ -39,6 +37,11 @@
   default storage backend serves a path only the app can resolve, the adaptor would hand it over as written, and
   the model answers about a picture it never saw. Send a provider-reachable URL **alone** — paired with bytes it
   costs the provider hop whatever the bytes weigh, for a fetch the provider would have done itself.
+  The relay hands on an address on a public host, or one this app or its storage serves stored files under; any other
+  file is noted as not read. A model whose `host` is on the server's own network gets only the stored files' and what
+  `option.setLlm({ fileOrigins: ["https://cdn.example.com"] })` lists (on the app's own host, with a path). A turn
+  server code builds for `agentService.loop` or `runTurn` is not checked: store a person's file there as bytes, never
+  as an address they sent.
 - **An image type the provider has no block for is refused at the adaptor, not upstream.** `accepts.image` is one
   boolean, so `AgentService.readable` passes every `image/*` through, and the built-in composer reader base64s
   every `image/*` as well — an `AttachReader` answering `null` means "not mine" and falls through to it, so an app

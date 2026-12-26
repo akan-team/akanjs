@@ -1,10 +1,10 @@
-import { barrelFacetDirs, facetBarrelNamesOf } from "akanjs/common/facetBarrel.ts";
-import type * as TS from "typescript";
+import { barrelFacetDirs, facetBarrelNamesOf, isFacetFolderIndex } from "akanjs/common/facetBarrel.ts";
 import type { AkanGraphSource } from "./akanGraph";
 import { escapeRegExp } from "./escapeRegExp";
 import type { GuardCallFact, GuardFact, GuardFactoryFact } from "./guardFacts";
 import { type AkanSpan, type Extent, type FileFacts, ownerOf, testFilePattern } from "./moduleFacts";
 import type { RouteFactReader } from "./routeFacts";
+import { getModifiers, type TS } from "./typescript";
 
 export type GuardSite = Pick<FileFacts, "fileName" | "owner" | "imports">;
 
@@ -76,7 +76,7 @@ const maxMapDepth = 4;
 const identifierPattern = /^[\p{ID_Start}$_][\p{ID_Continue}$\u200c\u200d]*$/u;
 const starExportPattern = /export\s*\*\s*from\s*["']([^"']+)["']/g;
 const facetEntryPattern = new RegExp(
-  `^((?:apps|libs)/[^/]+/(${barrelFacetDirs.map(escapeRegExp).join("|")}))/([^/]+)(/)?`,
+  `^((?:apps|libs)/[^/]+/(${barrelFacetDirs.map(escapeRegExp).join("|")}))/([^/]+)(?:/(.+))?$`,
 );
 
 const exportingPatternOf = (name: string) =>
@@ -515,7 +515,7 @@ export class GuardResolver {
           exportClause.elements.some((element) => !element.isTypeOnly && element.name.text === name)
         );
       }
-      const modifiers = ts.canHaveModifiers(statement) ? (ts.getModifiers(statement) ?? []) : [];
+      const modifiers = ts.canHaveModifiers(statement) ? (getModifiers(ts, statement) ?? []) : [];
       if (
         !modifiers.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword) ||
         modifiers.some(({ kind }) => kind === ts.SyntaxKind.DefaultKeyword)
@@ -590,7 +590,8 @@ export class GuardResolver {
         const [, folder, facet, entry, nested] = this.#source.relative(fileName).match(facetEntryPattern) ?? [];
         if (!folder || !facet || !entry) continue;
         const found = entries.get(folder) ?? { facet, files: new Set<string>(), dirs: new Set<string>() };
-        (nested ? found.dirs : found.files).add(entry);
+        if (!nested) found.files.add(entry);
+        else if (isFacetFolderIndex(nested)) found.dirs.add(entry);
         entries.set(folder, found);
       }
       this.#barrels = new Map(

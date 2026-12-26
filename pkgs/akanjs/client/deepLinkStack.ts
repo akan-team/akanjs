@@ -1,4 +1,4 @@
-import { matchParts, routeParts } from "../common/routeConvention";
+import { matchPageParts, routeParts } from "../common/routeConvention";
 
 interface RouteMatch {
   path: string;
@@ -76,7 +76,7 @@ export class DeepLinkStack {
     const segments = DeepLinkStack.#segmentsOf(path);
     for (const route of this.#routes) {
       if (route.length !== segments.length) continue;
-      const params = matchParts(route, segments, (value) => value);
+      const params = matchPageParts(route, segments, (value) => value);
       if (params) return { path, route: `/${route.join("/")}`, params };
     }
     return null;

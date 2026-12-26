@@ -178,15 +178,15 @@ export default page()
         en: (
           <>
             <strong>Limits are per message:</strong> 4 MB per file, 8 MB and five files per message, and the same file
-            twice is refused by name. A provider refuses the sum, and a request that cannot be sent leaves the user
-            emptying the composer.
+            twice is refused by name. A photo over 1 MB is first redrawn to the 2,576 pixels a model reads. A provider
+            refuses the sum, and a request that cannot be sent leaves the user emptying the composer.
           </>
         ),
         ko: (
           <>
             <strong>상한은 메시지 단위입니다.</strong> 파일당 4MB, 메시지당 8MB와 5개이고, 같은 파일을 두 번 넣으면
-            이름을 밝혀 거절합니다. 프로바이더가 거절하는 것은 합계이고, 보낼 수 없는 요청은 사용자가 작성창을 비워야만
-            빠져나올 수 있기 때문입니다.
+            이름을 밝혀 거절합니다. 1MB가 넘는 사진은 먼저 모델이 읽는 2,576픽셀로 다시 그립니다. 프로바이더가 거절하는
+            것은 합계이고, 보낼 수 없는 요청은 사용자가 작성창을 비워야만 빠져나올 수 있습니다.
           </>
         ),
       }),
@@ -1212,15 +1212,15 @@ export default page()
       {
         name: "OpenaiLlm",
         desc: l.trans({
-          en: "The default. Speaks chat-completions to any host: OpenAI, DeepSeek, Groq, OpenRouter, Ollama.",
-          ko: "기본값입니다. host가 가리키는 곳에 chat-completions로 말합니다. OpenAI, DeepSeek, Groq, OpenRouter, Ollama.",
+          en: "The default. Speaks chat-completions to any host: OpenAI, DeepSeek, Gemini, Groq, OpenRouter, Ollama.",
+          ko: "기본값입니다. host가 가리키는 곳에 chat-completions로 말합니다. OpenAI, DeepSeek, Gemini, Groq, OpenRouter, Ollama.",
         }),
       },
       {
         name: "AnthropicLlm",
         desc: l.trans({
-          en: "Speaks the Messages API, and reads a PDF as well as a picture.",
-          ko: "Messages API로 말하고, 사진뿐 아니라 PDF도 읽습니다.",
+          en: "Speaks the Messages API, reads a PDF as well as a picture, and has Claude cache the conversation.",
+          ko: "Messages API로 말하고, 사진뿐 아니라 PDF도 읽으며, 대화를 Claude의 캐시에 남깁니다.",
         }),
       },
     ];
@@ -1251,6 +1251,22 @@ export default page()
           <>
             <strong>accepts는 모델이 읽는 것을 덮어씁니다.</strong> 어댑터는 API 하나를 대변하고, 한 API가 서로 다른
             모델을 섬기기 때문입니다.
+          </>
+        ),
+      }),
+      l.trans({
+        en: (
+          <>
+            <strong>timeoutMs is a limit on silence.</strong> A streamed answer takes as long as it needs while pieces
+            of it arrive; after 120 seconds without one it is given up. A busy provider is asked up to twice more, or as
+            often as retries says.
+          </>
+        ),
+        ko: (
+          <>
+            <strong>timeoutMs는 침묵의 한도입니다.</strong> 스트리밍 답변은 조각이 오는 동안 얼마든지 길어져도 되고,
+            120초 동안 아무것도 오지 않으면 그만둡니다. 바쁜 프로바이더에는 최대 두 번 더, 또는 retries에 적은 만큼 더
+            요청합니다.
           </>
         ),
       }),
@@ -1475,12 +1491,12 @@ export const option = new AkanOption<ModulesOptions>()
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="apps/akan/ui/DocsAgentChat.tsx"
+            title="apps/myapp/ui/VoiceChat.tsx"
             code={`"use client";
 import { useSpeech } from "@libs/util/webkit";
 import { Agent } from "akanjs/ui";
 
-export const DocsAgentChat = () => {
+export const VoiceChat = () => {
   const voice = useSpeech();
   return <Agent.Chat persist voice={voice} />;
 };`}
@@ -1520,8 +1536,12 @@ st.expose("selectedWaypointId", ID)
   .desc("The waypoint the map is centered on.")
   .value(selected?.id ?? null);
 
-<Button onClick={publish}>{l("plan.publishPlan")}</Button>
-<Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />`}
+return (
+  <>
+    <Button onClick={publish}>{l("plan.publishPlan")}</Button>
+    <Agent.Guide instructions="This screen edits the weekly flight plan. Focus a waypoint before editing it." />
+  </>
+);`}
           />
           <Docs.Description>
             <Docs.SubSubTitle>
@@ -1826,8 +1846,8 @@ export const AgentDefaults = () => null;`}
           <Docs.Description>
             <div>
               {l.trans({
-                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens and contextWindow for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
-                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
+                en: "The model is configured in option.ts, never in the environment. setLlm fills apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs, retries and fileOrigins for whichever adaptor holds LlmAdaptorRole, so the settings survive a provider swap.",
+                ko: "모델은 환경변수가 아니라 option.ts에서 설정합니다. setLlm은 LlmAdaptorRole을 차지한 어댑터에 apiKey, model, host, accepts, maxTokens, contextWindow, timeoutMs, retries, fileOrigins를 채우므로, 프로바이더를 바꿔도 설정은 그대로입니다.",
               })}
             </div>
             <div>

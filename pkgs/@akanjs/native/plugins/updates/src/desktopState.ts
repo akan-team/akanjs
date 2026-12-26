@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
 import { uptime } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { errorCode } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import { isUpdatePublicKey } from "../../../packages/core/src/kernel.ts";
 import { relaunchAfterExit, type RelaunchOptions } from "../../../packages/desktop/src/relaunch.ts";
-import { createUpdateReports, type ReportedRelease, type ReportReason } from "./reports.ts";
+import { createUpdateReports, macosVersion, type ReportedRelease, type ReportReason } from "./reports.ts";
 import { runSignatureTool, type SignatureTool } from "./signer.ts";
 
 export interface UpdatesConfig {
@@ -49,6 +50,7 @@ export type Trial = Entry & {
   attempts: number;
   pid?: number;
   boot?: number;
+  session?: string;
   from?: number;
   staged?: string;
 };
@@ -58,9 +60,10 @@ export interface State {
   pending?: Entry & { staged: string };
   /**
    * `pid` and `boot` (when the system started, s): the process running the trial, so a second instance of the app
-   * leaves it alone. `from` (Windows, where a helper swaps after the app exited): the build that applied it, which is
-   * still what runs when the swap failed, with the release still at `staged`. macOS and Linux exchange the two folders:
-   * a kill right after leaves the replaced app at `staged`.
+   * leaves it alone. `session`: what its server records a migration under (ctx.server.session). `from` (Windows, where
+   * a helper swaps after the app exited): the build that applied it, which is still what runs when the swap failed,
+   * with the release still at `staged`. macOS and Linux exchange the two folders: a kill right after leaves the
+   * replaced app at `staged`.
    */
   trial?: Trial;
   failed: string[];
@@ -70,7 +73,7 @@ export interface State {
   strikes?: Record<string, number>;
   rolledBack?: string;
   /** A rollback whose moves may not have happened: the failed build, while it still runs, makes them again. */
-  rollback?: { build: number; previous: string; to: string; attempts: number };
+  rollback?: { build: number; previous: string; to: string; attempts: number; session?: string };
   /** embeddedSequence of the build installed here: another one means the app was installed again. */
   installed?: number;
   /** setChannel(): the manifest read over updates.json's `channel`. */
@@ -94,6 +97,8 @@ export interface Manifest {
   patches?: { from: string; url: string; sha256: string; size: number }[];
   /** Whether the release carries a server (resources/server.json); a manifest published before it says nothing. */
   server?: boolean;
+  /** macOS: the first version the release's app opens on; a manifest published before it says nothing. */
+  minimumOs?: string;
   target?: string;
   revokeKeys?: string[];
   resetSequence?: boolean;
@@ -133,7 +138,7 @@ export function alive(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as { code?: string }).code === "EPERM";
+    return errorCode(error) === "EPERM";
   }
 }
 
@@ -165,15 +170,17 @@ function appPath(mac: boolean): string | null {
   return basename(exeDir) === "MacOS" && app.endsWith(".app") ? app : null;
 }
 
-const resourcesOf = (app: string, mac: boolean) => (mac ? join(app, "Contents", "Resources") : join(app, "resources"));
+export const resourcesOf = (app: string, mac: boolean) =>
+  mac ? join(app, "Contents", "Resources") : join(app, "resources");
+
+const plistValue = (app: string, key: string): string => {
+  const plist = join(app, "Contents", "Info.plist");
+  const { success, stdout } = Bun.spawnSync(["/usr/bin/plutil", "-extract", key, "raw", "-o", "-", plist]);
+  return success ? stdout.toString().trim() : "";
+};
 
 export function appIdOf(app: string, mac: boolean): string {
-  if (mac) {
-    const plist = join(app, "Contents", "Info.plist");
-    return Bun.spawnSync(["/usr/bin/plutil", "-extract", "CFBundleIdentifier", "raw", "-o", "-", plist])
-      .stdout.toString()
-      .trim();
-  }
+  if (mac) return plistValue(app, "CFBundleIdentifier");
   try {
     const boot = JSON.parse(readFileSync(join(resourcesOf(app, mac), "boot.json"), "utf8")) as {
       app?: { id?: string };
@@ -212,6 +219,8 @@ export interface DesktopUpdatesOptions {
   autoCheckInterval?: number;
   /** Runs codesign (macOS) or PowerShell (Windows) on a signature; runSignatureTool by default. */
   signatureTool?: SignatureTool;
+  /** The Mac's own version; read from the system by default. */
+  macosVersion?: string;
 }
 
 export interface Updater {
@@ -236,6 +245,7 @@ export interface Updater {
     executableIn: (app: string) => string;
   };
   readonly reports: ReturnType<typeof createUpdateReports>;
+  readonly macosVersion: string;
   readonly refusalsTold: Set<string>;
   dir: string;
   onTrial: boolean;
@@ -283,6 +293,7 @@ export const createUpdater = (options: DesktopUpdatesOptions): Updater => {
       executableIn,
     },
     reports: createUpdateReports({ url: config?.reportUrl, platform }),
+    macosVersion: options.macosVersion ?? (mac ? macosVersion() : ""),
     refusalsTold: new Set<string>(),
     dir: "",
     onTrial: false,
@@ -412,3 +423,17 @@ export const serverRefusal = (u: Updater, release: boolean, app: string) =>
   release === carries(u, app)
     ? null
     : `the release ${release ? "carries a server, and this app does not" : "carries no server, and this app does"}; install it instead`;
+
+const isOlder = (version: string, than: string) => {
+  const have = version.split(".").map(Number);
+  for (const [i, part] of than.split(".").map(Number).entries())
+    if ((have[i] ?? 0) !== part) return (have[i] ?? 0) < part;
+  return false;
+};
+//? LaunchServices opens no app whose LSMinimumSystemVersion is later than the Mac: installed, the release would take
+//? the working app's place and never open again.
+export const systemRefusal = (u: Updater, minimumOs: string | undefined) =>
+  u.macosVersion && minimumOs && isOlder(u.macosVersion, minimumOs)
+    ? `the release opens on macOS ${minimumOs} and later, and this Mac has ${u.macosVersion}; update macOS first`
+    : null;
+export const minimumOsOf = (app: string, mac: boolean) => (mac ? plistValue(app, "LSMinimumSystemVersion") : "");

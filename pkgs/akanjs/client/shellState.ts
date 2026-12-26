@@ -12,6 +12,7 @@ export interface ShellMessage {
   key: string;
 }
 
+/** @internal */
 export interface ShellStateValue {
   path: string;
   pathname: string;
@@ -38,9 +39,16 @@ declare global {
 
 const shownMessageLimit = 7;
 
+type UntimedMessage = Omit<ShellMessage, "duration"> & { duration?: number };
+
+//? What a sender that names no time gets: long enough to be read, and longer for an error, which is also acted on.
+const secondsToRead = ({ type, content }: UntimedMessage) =>
+  Math.min(20, Math.max(type === "error" ? 5 : 3, Math.ceil(String(content).length / 10)));
+
 /**
  * What the page shell (`System`, `Link`, the toasts) reads and writes, so a page that uses no store does not load one.
  * `akanjs/store` copies each key to and from its own state of the same name once it is on the page.
+ * @internal
  */
 export class ShellState {
   static readonly keys = [
@@ -126,7 +134,8 @@ export class ShellState {
     );
   }
 
-  static messagesWith(messages: ShellMessage[], message: ShellMessage): ShellMessage[] {
+  static messagesWith(messages: ShellMessage[], sent: UntimedMessage): ShellMessage[] {
+    const message = { ...sent, duration: sent.duration ?? secondsToRead(sent) };
     if (messages.some((shown) => shown.key === message.key))
       return messages.map((shown) => (shown.key === message.key ? message : shown));
     return [...(messages.length >= shownMessageLimit ? messages.slice(1) : messages), message];
@@ -134,8 +143,8 @@ export class ShellState {
 
   static showMessage(message: Omit<Partial<ShellMessage>, "content"> & { content: string | string[] }) {
     const key = message.key ?? Math.random().toString(36).slice(2, 15);
-    const shown = { type: "info", duration: 3, ...message, key };
-    ShellState.set({ messages: ShellState.messagesWith(ShellState.get().messages, shown as ShellMessage) });
+    const shown = { type: "info", ...message, key };
+    ShellState.set({ messages: ShellState.messagesWith(ShellState.get().messages, shown as UntimedMessage) });
   }
 
   static hideMessage(key: string) {

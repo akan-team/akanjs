@@ -10,7 +10,7 @@ export class HmrChangeClassifier {
     if (DevChangePlanner.isConfigFile(abs)) return "config";
     const ext = path.extname(abs).toLowerCase();
     if (CSS_EXTS.has(ext)) return "css";
-    if (DevChangePlanner.isSourceFile(abs)) return "code";
+    if (DevChangePlanner.isSourceFile(abs) || DevChangePlanner.isDataFile(abs)) return "code";
     return "ignore";
   }
 

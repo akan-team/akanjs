@@ -1,13 +1,16 @@
 import "../test/registerDom";
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, mock, test } from "bun:test";
 import { act } from "react";
+import { pass, useFakeClock } from "../test/fakeClock.fixture";
 import { l, mount, setTestEnv, waitFor } from "./testHelpers.fixture";
 
 let Button: typeof import("./Button").Button;
+let ShellState: typeof import("akanjs/client").ShellState;
 
 beforeAll(async () => {
   setTestEnv("buttontest");
-  const { registerClientRuntime } = await import("akanjs/client");
+  const { registerClientRuntime, ShellState: shellState } = await import("akanjs/client");
+  ShellState = shellState;
   registerClientRuntime({ usePage: () => ({ path: "/", lang: "en", l }) } as never);
   ({ Button } = await import("./Button"));
 });
@@ -62,5 +65,82 @@ describe("Button", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector("button")?.disabled).toBe(false);
     unmount();
+  });
+});
+
+describe("Button while it works", () => {
+  useFakeClock();
+  const later = (ms: number) => act(async () => void (await pass(ms)));
+
+  test("keeps the focus, takes no second press, and says that it works and that it is done", async () => {
+    const work = Promise.withResolvers<void>();
+    const onClick = mock(() => work.promise);
+    const onOuterClick = mock(() => undefined);
+    const { container, unmount } = mount(
+      <div onClick={onOuterClick}>
+        <Button onClick={onClick}>save</Button>
+      </div>,
+    );
+    const button = container.querySelector("button");
+    if (!button) throw new Error("no button");
+    button.focus();
+    await act(async () => button.click());
+    await act(async () => button.click());
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onOuterClick).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+    expect([button.disabled, button.getAttribute("aria-disabled"), button.getAttribute("aria-busy")]).toEqual([
+      false,
+      "true",
+      "true",
+    ]);
+    const said = () => document.body.querySelector("output")?.textContent;
+    await later(100);
+    expect(said()).toBe("base.processing");
+    await act(async () => work.resolve());
+    await later(100);
+    expect(said()).toBe("base.processed");
+    await later(1000);
+    expect([button.getAttribute("aria-disabled"), button.getAttribute("aria-busy")]).toEqual([null, null]);
+    unmount();
+  });
+
+  test("turns its spinner while it works, and not at rest, where nobody sees it", async () => {
+    for (const loadingMode of ["hold", "replace"] as const) {
+      const work = Promise.withResolvers<void>();
+      const { container, unmount } = mount(
+        <Button loadingMode={loadingMode} onClick={() => work.promise}>
+          save
+        </Button>,
+      );
+      const isTurning = () => !container.querySelector(".animate-spin")?.matches("[class*='play-state:paused']");
+      expect(isTurning()).toBe(false);
+      await act(async () => container.querySelector("button")?.click());
+      expect(isTurning()).toBe(true);
+      await act(async () => work.reject(new Error("refused")));
+      expect(isTurning()).toBe(false);
+      unmount();
+    }
+  });
+
+  test("calls onSuccess though its own dialog closed meanwhile, and not once the person is on another page", async () => {
+    const onSuccess = mock(() => undefined);
+    const press = async (meanwhile: () => void) => {
+      const { container, unmount } = mount(
+        <Button onClick={() => Promise.resolve("saved")} onSuccess={onSuccess}>
+          save
+        </Button>,
+      );
+      await act(async () => container.querySelector("button")?.click());
+      unmount();
+      meanwhile();
+      await later(1000);
+    };
+    await press(() => undefined);
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    const { pathname } = ShellState.get();
+    await press(() => ShellState.set({ pathname: "/en/elsewhere" }));
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    ShellState.set({ pathname });
   });
 });

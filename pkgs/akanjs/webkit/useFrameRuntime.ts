@@ -22,6 +22,7 @@ import {
 } from "akanjs/client";
 import { st } from "akanjs/store";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { prefersReducedMotion } from "./prefersReducedMotion";
 
 export type FrameSlotMap = Record<string, Record<string, FrameSlotRegistration>>;
 export type FrameSlotBucket = "active" | "pending";
@@ -568,7 +569,7 @@ export function createFrameSnapshot({
 }
 
 const getTransitionDuration = (type: TransitionType) => {
-  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return 1;
+  if (prefersReducedMotion()) return 1;
   if (type === "bottomUp" || type === "scaleOut") return 220;
   if (type === "stack") return STACK_TRANSITION_DURATION_MS;
   if (type === "fade") return 150;

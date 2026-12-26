@@ -1,3 +1,4 @@
+import { errorMessage, errorName } from "../../../packages/core/src/errors.ts";
 import { AkanNativeError, defineWebPlugin } from "../../../packages/core/src/index.ts";
 import type { ShareApi, ShareOptions, ShareResult } from "./index.ts";
 import { checkOptions } from "./options.ts";
@@ -71,11 +72,10 @@ function run(data: ShareData): Promise<ShareResult> {
   return navigator.share(data).then(
     () => ({ completed: true }),
     (error: unknown) => {
-      const name = (error as { name?: string })?.name;
+      const name = errorName(error);
       if (name === "AbortError") return { completed: false }; // the sheet was closed
       if (name === "InvalidStateError") throw new AkanNativeError("CANCELLED", "a share sheet is already open");
-      if (name === "TypeError" || name === "DataError")
-        throw new AkanNativeError("INVALID_ARGS", String((error as Error).message));
+      if (name === "TypeError" || name === "DataError") throw new AkanNativeError("INVALID_ARGS", errorMessage(error));
       throw AkanNativeError.from(error); // NotAllowedError (no user activation, permissions policy) → PERMISSION_DENIED
     },
   );

@@ -9,7 +9,6 @@ import React, {
   type ReactNode,
   type RefObject,
   type TextareaHTMLAttributes,
-  useEffect,
   useId,
   useRef,
   useState,
@@ -18,9 +17,12 @@ import { AiOutlineEye, AiOutlineEyeInvisible } from "react-icons/ai";
 import { afterOwn } from "./afterOwn";
 import { agentAttrs } from "./agentAttrs";
 import { createOverridableControl, joinIds } from "./controlName";
-import { isEnterPress } from "./enterPress";
+import { isEnterPress, isEscapePress } from "./enterPress";
+import { InvalidMessage, invalidMessageOf } from "./InvalidMessage";
 import { inputRecipe } from "./recipe";
+import { decimalMarkOf, isNumber, keypadOf, readNumber, stripFormat } from "./typedNumber";
 import { useUiRecipe } from "./UiOverride";
+import { useTypedText } from "./useTypedText";
 
 const statusClassOf = (status: string, firstFocus: boolean) =>
   status === "error"
@@ -38,7 +40,7 @@ const blurOnEscape =
   ) =>
   (e: KeyboardEvent<HTMLInputElement>) => {
     if (onPressEnter && isEnterPress(e)) onPressEnter(e.currentTarget.value, e);
-    if (e.key === "Escape") {
+    if (isEscapePress(e)) {
       e.currentTarget.blur();
       onPressEscape?.(e);
     }
@@ -46,14 +48,10 @@ const blurOnEscape =
 
 const LeadingIcon = ({ icon, className }: { icon: ReactNode; className?: string }) => {
   if (!icon) return null;
-  return <div className={cn("absolute inset-y-0 left-4 z-10 flex items-center justify-center", className)}>{icon}</div>;
+  return (
+    <div className={cn("absolute inset-y-0 inset-s-4 z-10 flex items-center justify-center", className)}>{icon}</div>
+  );
 };
-
-export const invalidMessageOf = (
-  skip: unknown,
-  result: boolean | string | undefined,
-  l: (key: "base.invalidValueError") => string,
-) => (skip || result === true ? null : result === false ? l("base.invalidValueError") : result);
 
 export type InputStyleType = "bordered" | "borderless" | "underline";
 const styleTypeClassOf = (inputStyleType: InputStyleType | undefined) =>
@@ -72,7 +70,7 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
   const { l } = usePage();
   const messageId = useId();
   const [firstFocus, setFirstFocus] = useState(true);
-  const status = !nullable && !filled ? "warning" : result === true ? "success" : "error";
+  const status = filled ? (result === true ? "success" : "error") : nullable ? "empty" : "warning";
   return {
     messageId,
     firstFocus,
@@ -83,17 +81,6 @@ const useInputStatus = ({ filled, nullable, result }: InputStatusOptions) => {
     },
   };
 };
-
-interface InvalidMessageProps {
-  id: string;
-  message: ReactNode;
-}
-// Mounted while empty: a reader announces a change in a live region it already knows, not one that arrives with its text.
-export const InvalidMessage = ({ id, message }: InvalidMessageProps) => (
-  <div id={id} aria-live="polite" className="absolute -bottom-4">
-    {message ? <div className="animate-fadeIn text-xs text-destructive">{message}</div> : null}
-  </div>
-);
 
 /** Ties the message drawn under a control to the control, for as long as it shows. */
 export const invalidAttrsOf = (describedBy: string | undefined, messageId: string, message: ReactNode) =>
@@ -285,7 +272,7 @@ const DefaultPassword = ({
   const invalidMessage = inputStatus.invalidMessage ?? "";
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (onPressEnter && isEnterPress(e)) onPressEnter(e.currentTarget.value, e);
-    if (onPressEscape && e.key === "Escape") onPressEscape(e);
+    if (onPressEscape && isEscapePress(e)) onPressEscape(e);
   };
 
   return (
@@ -307,13 +294,13 @@ const DefaultPassword = ({
           className={cn(
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             styleTypeClassOf(inputStyleType),
             statusClass,
             inputClassName,
           )}
         />
-        <div className="absolute top-1/2 right-2 flex -translate-y-1/2 items-center justify-center">
+        <div className="absolute inset-e-2 top-1/2 flex -translate-y-1/2 items-center justify-center">
           <button
             type="button"
             aria-label={l("base.showPassword")}
@@ -396,7 +383,7 @@ const DefaultEmail = ({
           }}
           className={cn(
             "text-foreground outline-hidden duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             inputType,
             statusClass,
             inputClassName,
@@ -408,11 +395,9 @@ const DefaultEmail = ({
   );
 };
 
-// A formatter adds separators and units: keep the digits, the first decimal point, and a leading minus.
-const parseTypedNumber = (text: string) => {
-  const kept = text.replace(/[^\d.-]/g, "");
-  const [whole = "", ...fraction] = kept.replace(/-/g, "").split(".");
-  return parseFloat(`${kept.startsWith("-") ? "-" : ""}${whole}${fraction.length ? `.${fraction.join("")}` : ""}`);
+const boundTo = (number: number, min?: string | number, max?: string | number) => {
+  const [low, high] = [parseFloat(String(min)), parseFloat(String(max))];
+  return number > high ? high : number < low ? low : number;
 };
 
 export type NumberProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "type" | "onChange"> & {
@@ -449,16 +434,25 @@ const DefaultNumber = ({
   ...rest
 }: NumberProps) => {
   useFieldTool(onChange, { disabled: rest.disabled });
-  const { l } = usePage();
+  const { l, lang } = usePage();
   const inputRef = useRef<HTMLInputElement>(null);
   const validateResult = validate ? validate(value) : undefined;
   const inputBase = (useUiRecipe("input") ?? inputRecipe)();
-  const generateFormat = () => {
-    return Number.isNaN(value ?? 0) ? "" : formatter ? formatter(value?.toString() ?? "") : (value?.toString() ?? "");
+  const isConverted = !!formatter || !!parser;
+  const plainOf = (text: string) => (parser ? parser(text) : formatter ? stripFormat(text) : text);
+  const read = (text: string) =>
+    readNumber(plainOf(text), isConverted ? ["."] : [decimalMarkOf(lang), decimalMarkOf(navigator.language)]);
+  const textOf = (number: number | null) => {
+    if (Number.isNaN(number)) return "";
+    const text = number?.toString() ?? "";
+    if (formatter) return formatter(text);
+    return parser || !text.includes(".") ? text : text.replace(".", decimalMarkOf(lang));
   };
 
   const { messageId, firstFocus, onBlur } = useInputStatus({ filled: !!value, nullable, result: validateResult });
-  const [formatValue, setFormatValue] = useState<string>(generateFormat());
+  const { typed, keep, settle } = useTypedText(value, read);
+  const [isLeft, setIsLeft] = useState(false);
+  const isUnread = isLeft && typed !== null && Number.isNaN(read(typed));
 
   const status: "error" | "warning" | "success" | "" =
     validate !== undefined
@@ -468,42 +462,28 @@ const DefaultNumber = ({
       : !nullable && value === null
         ? "warning"
         : "";
-  const invalidMessage = invalidMessageOf(value === null, validateResult, l);
-  const statusClass = validate !== undefined ? statusClassOf(status, firstFocus) : "";
+  const invalidMessage = isUnread ? l("base.invalidValueError") : invalidMessageOf(value === null, validateResult, l);
+  const statusClass = statusClassOf(isUnread ? "error" : validate !== undefined ? status : "", firstFocus);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!isEnterPress(e) && e.key !== "Escape") return;
-    const numberValue = parseTypedNumber(e.currentTarget.value);
-    if (Number.isNaN(numberValue)) {
-      e.currentTarget.value = "";
-      setFormatValue("");
-      onChange(null);
-      return;
-    }
-    const bound =
-      rest.max !== undefined && numberValue > parseFloat(rest.max as string)
-        ? rest.max
-        : rest.min !== undefined && numberValue < parseFloat(rest.min as string)
-          ? rest.min
-          : undefined;
-    const boundValue = bound === undefined ? undefined : formatter ? formatter(String(bound)) : String(bound);
+    if (!isEnterPress(e) && !isEscapePress(e)) return;
+    const text = e.currentTarget.value;
+    const number = text === textOf(value) ? value : read(text);
+    const bounded = isNumber(number) ? boundTo(number, rest.min, rest.max) : null;
+    if (bounded !== null && bounded !== number) onChange(bounded);
     if (e.key === "Escape") {
-      if (boundValue !== undefined) e.currentTarget.value = boundValue;
       e.currentTarget.blur();
       onPressEscape?.(e);
-    } else if (boundValue !== undefined) {
-      e.currentTarget.value = boundValue;
-      setFormatValue(boundValue);
-      onPressEnter?.(parseFloat(boundValue), e);
-    } else {
-      setFormatValue(formatter ? formatter(String(numberValue)) : String(numberValue));
-      onPressEnter?.(numberValue, e);
+    } else if (bounded === null) setIsLeft(true);
+    else {
+      settle();
+      onPressEnter?.(bounded, e);
     }
   };
-
-  useEffect(() => {
-    setFormatValue(generateFormat());
-  }, [value]);
+  const settleTyped = () => {
+    if (typed !== null && Number.isNaN(read(typed))) setIsLeft(true);
+    else settle();
+  };
 
   return (
     <div className={cn("relative isolate", className)}>
@@ -513,19 +493,27 @@ const DefaultNumber = ({
           {...rest}
           {...agentAttrs(onChange)}
           {...invalidAttrsOf(rest["aria-describedby"], messageId, invalidMessage)}
+          inputMode={rest.inputMode ?? keypadOf(rest.min)}
           ref={inputRef}
-          value={formatValue}
+          value={typed ?? textOf(value)}
           onKeyDown={afterOwn(rest.onKeyDown, handleKeyDown)}
-          onBlur={afterOwn(rest.onBlur, onBlur)}
+          onBlur={afterOwn(rest.onBlur, () => {
+            onBlur();
+            settleTyped();
+          })}
           onChange={(e) => {
-            const parsedValue = parser ? parser(e.target.value) : e.target.value;
-            setFormatValue(formatter ? formatter(parsedValue) : e.target.value);
-            onChange(parser ? parseFloat(parsedValue) : parseFloat(e.target.value), e);
+            const text = e.target.value;
+            const number = read(text);
+            //? A text written over a composition ends it, and the input method then types the same part again.
+            const isKept = !formatter || (e.nativeEvent as InputEvent).isComposing;
+            setIsLeft(false);
+            keep(isKept ? text : isNumber(number) ? formatter(plainOf(text)) : plainOf(text));
+            onChange(number, e);
           }}
           className={cn(
             inputBase,
             "text-foreground duration-300 focus:border-primary focus:outline-hidden",
-            icon && "pl-12",
+            icon && "ps-12",
             statusClass,
             inputClassName,
           )}

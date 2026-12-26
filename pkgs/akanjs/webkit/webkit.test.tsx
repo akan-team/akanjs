@@ -467,6 +467,34 @@ describe("promise and timer hooks", () => {
     expect(timers.intervalCount).toBe(0);
   });
 
+  test("an interval, a debounce and a throttle longer than a timer holds wait, and do not run at once", async () => {
+    const { useDebounce } = await import("./useDebounce");
+    const { useInterval } = await import("./useInterval");
+    const { useThrottle } = await import("./useThrottle");
+    installWindow();
+    const ran: string[] = [];
+    const month = 30 * 24 * 60 * 60 * 1000;
+
+    const interval = renderHook(() => useInterval(() => void ran.push("interval"), Number.POSITIVE_INFINITY));
+    await Bun.sleep(10);
+    expect(ran).toEqual([]);
+    interval.unmount();
+
+    const debounce = renderHook(() => useDebounce(() => ran.push("debounce"), month));
+    debounce.current();
+    await Bun.sleep(10);
+    expect(ran).toEqual([]);
+    debounce.unmount();
+
+    const throttle = renderHook(() => useThrottle(() => ran.push("throttle"), month));
+    ran.length = 0;
+    throttle.current();
+    await Bun.sleep(10);
+    throttle.current();
+    expect(ran).toEqual(["throttle"]);
+    throttle.unmount();
+  });
+
   test("useInterval leaves out the turns that come while its last run is still out", async () => {
     const { useInterval } = await import("./useInterval");
     installWindow();

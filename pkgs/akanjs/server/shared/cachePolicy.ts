@@ -17,6 +17,8 @@ export interface RouteCacheRenderState {
   cacheable: boolean;
   routeId?: string;
   revalidate?: number | false;
+  /** The time the page asked to be kept, in place of the server's. */
+  ttlSeconds?: number;
   tags?: string[];
   dynamicUsage?: AkanDynamicUsage;
   reason?: string;
@@ -187,11 +189,12 @@ export function resolvePublicRouteCacheEntryDecision(input: PublicRouteCacheEntr
   return { entry: isPublic ? entry : { ...entry, readOnly: true } };
 }
 
-export function resolveRouteCacheStoreTtl(baseTtl: number, state: RouteCacheRenderState): number | null {
-  if (!state.cacheable || state.revalidate === false) return null;
-  if (typeof state.revalidate !== "number") return baseTtl;
-  if (!Number.isFinite(state.revalidate) || state.revalidate <= 0) return null;
-  return Math.min(baseTtl, state.revalidate);
+export function resolveRouteCacheStoreTtl(serverTtl: number, state: RouteCacheRenderState): number | null {
+  const { cacheable, revalidate, ttlSeconds = serverTtl } = state;
+  if (!cacheable || revalidate === false) return null;
+  if (typeof revalidate !== "number") return ttlSeconds;
+  if (!Number.isFinite(revalidate) || revalidate <= 0) return null;
+  return Math.min(ttlSeconds, revalidate);
 }
 
 export function shouldStoreRouteCache(input: {
@@ -203,41 +206,17 @@ export function shouldStoreRouteCache(input: {
   const dynamicUsage = input.dynamicUsage ? { ...input.dynamicUsage } : undefined;
   const routeId = input.policy?.routeId;
   const tags = input.policy ? [...input.policy.tags] : undefined;
-  const revalidate = input.policy?.revalidate;
+  const { revalidate, ttlSeconds } = input.policy ?? {};
   if (input.renderControlType) {
     const reason =
       input.renderControlType === "redirect" && input.lateRedirect
         ? "late-redirect"
         : `render-${input.renderControlType}`;
-    return { cacheable: false, routeId, revalidate, tags, dynamicUsage, reason };
+    return { cacheable: false, routeId, revalidate, ttlSeconds, tags, dynamicUsage, reason };
   }
   if (dynamicUsage?.headers || dynamicUsage?.cookies)
-    return { cacheable: false, routeId, revalidate, tags, dynamicUsage, reason: "dynamic-request-api" };
-  return { cacheable: input.policy?.cacheable !== false, routeId, revalidate, tags, dynamicUsage };
-}
-
-export function hasRouteCacheInvalidationScope(invalidation?: RouteCacheInvalidation): boolean {
-  return Boolean(invalidation?.tags?.length || invalidation?.paths?.length);
-}
-
-export function shouldInvalidateRouteCacheEntry(
-  metadata: RouteCacheMetadata,
-  invalidation: RouteCacheInvalidation,
-): boolean {
-  if (invalidation.tags?.length) {
-    const entryTags = new Set(metadata.tags ?? []);
-    if (invalidation.tags.some((tag) => entryTags.has(tag))) return true;
-  }
-  if (invalidation.paths?.length) {
-    return invalidation.paths.some((path) => {
-      if (!path) return false;
-      const normalized = path.startsWith("/") ? path : `/${path}`;
-      return (
-        isAtOrUnder(metadata.pathname, normalized) || (!!metadata.routeId && isAtOrUnder(metadata.routeId, normalized))
-      );
-    });
-  }
-  return false;
+    return { cacheable: false, routeId, revalidate, ttlSeconds, tags, dynamicUsage, reason: "dynamic-request-api" };
+  return { cacheable: input.policy?.cacheable !== false, routeId, revalidate, ttlSeconds, tags, dynamicUsage };
 }
 
 export interface LruTtlCacheOptions<T> {
@@ -285,7 +264,7 @@ export class LruTtlCache<T> {
   get(key: string): T | null {
     const entry = this.#entries.get(key);
     if (!entry) return null;
-    if (entry.expiresAt <= Date.now()) {
+    if (entry.expiresAt <= performance.now()) {
       this.#remove(key);
       return null;
     }
@@ -306,13 +285,13 @@ export class LruTtlCache<T> {
     while (this.#maxBytes > 0 && this.#entries.size > 0 && this.#byteLength + byteLength > this.#maxBytes) {
       if (!this.#removeOldest()) break;
     }
-    this.#entries.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000, byteLength });
+    this.#entries.set(key, { value, expiresAt: performance.now() + ttlSeconds * 1000, byteLength });
     this.#byteLength += byteLength;
     return true;
   }
 
   // A full scan on purpose: map order is LRU (`get` reinserts) and TTLs differ, so expiry is not monotonic in it.
-  sweepExpired(now = Date.now()): number {
+  sweepExpired(now = performance.now()): number {
     let removed = 0;
     for (const [key, entry] of this.#entries) {
       if (entry.expiresAt > now) continue;

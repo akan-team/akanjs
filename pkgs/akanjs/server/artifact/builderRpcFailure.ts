@@ -1,7 +1,9 @@
+/** @internal */
 export interface BuilderRpcTimeout extends Error {
   timeoutMs: number;
 }
 
+/** @internal */
 export interface BuilderRpcUnavailable extends Error {
   kind: "unavailable";
 }

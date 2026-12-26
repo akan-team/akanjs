@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 import type { PackageEntry } from "./barrelAnalyzer";
 import { resolveModuleFile } from "./moduleResolution";
 import { importsHead, isNodeModule, isUseClient } from "./moduleSyntax";
@@ -67,6 +67,9 @@ const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 //* Rewrites an import of an object module's object to imports of the members the importer writes out
 //* (`Memo.Zone.View`, `<Field.Text />`, `const { Util } = Memo`); any other use keeps the whole object for that file.
+//* What a member's file does at load (a dayjs plugin, a global, a listener) comes with that member alone, as it does for
+//* an import from a barrel, which runs none of the files it does not name. It does not keep the object whole: such files
+//* mostly sit further down than the member's own, and nearly every member of an app reaches one.
 export class ObjectMemberImports {
   static readonly keyPrefix = "object:";
   readonly #modules: ObjectModuleAnalyzer;
@@ -131,8 +134,7 @@ export class ObjectMemberImports {
   async rewrite(source: string, importer: string): Promise<ObjectMemberRewrite | null> {
     const locals = ObjectMemberImports.#candidateLocals(source);
     if (locals.size === 0) return null;
-    const parse = (text: string) =>
-      ts.createSourceFile(importer, text, ts.ScriptTarget.Latest, true, ObjectModule.scriptKindOf(importer));
+    const parse = (text: string) => parseSource(importer, text, ObjectModule.scriptKindOf(importer));
     const read: ObjectLookupRead = { files: new Set(), barrels: new Set() };
     const objects = new Map<string, ObjectSource>();
     for (const [local, candidate] of ObjectMemberImports.#importsOf(parse(importsHead(source)), locals)) {
@@ -402,7 +404,7 @@ export class ObjectMemberImports {
         const candidate = candidates.get(node.text);
         if (candidate) ObjectMemberImports.#classify(node, candidate);
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
   }

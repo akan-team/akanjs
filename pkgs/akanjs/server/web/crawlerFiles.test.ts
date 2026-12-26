@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Logger } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { CrawlerFiles } from "./crawlerFiles";
 import type { RscWorker } from "./rscWorkerHost";
 import { routeContextOf } from "./webRouteContext.fixture";
@@ -64,7 +65,7 @@ describe("CrawlerFiles", () => {
       const own = new CrawlerFiles(context, { rsc, publicDir });
       expect((await ask(own, "/robots.txt"))?.body).toContain("\nSitemap: http://example.com/sitemap.xml\n");
     } finally {
-      fs.rmSync(publicDir, { recursive: true, force: true });
+      TestFolders.removeNow(publicDir);
     }
   });
 });

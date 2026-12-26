@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { WritePath } from "./writePath";
 
 export interface ServiceLoopCall {
@@ -18,6 +18,8 @@ export class ServiceLoopCallScanner {
   static readonly #reachingField = /(?:Service|Model)$/;
   static readonly #generatedQuery =
     /^_*(?:get|load|list|find|pick|exists|count|insight|create|update|remove|search)[A-Z]/;
+  //? As the framework's types name events; under another name (`retry({ run: … })`) a call may run it at once.
+  static readonly #eventName = /^(?:on[A-Z]\w*|updateProgress|uploadSuccess|uploadFail)$/;
 
   scan(
     sourceFile: ts.SourceFile,
@@ -34,6 +36,7 @@ export class ServiceLoopCallScanner {
         if (!answersCaller(method.name.text)) return [];
         const calls: ts.CallExpression[] = [];
         const visit = (node: ts.Node, perItem: PerItem) => {
+          if (ServiceLoopCallScanner.#isEventHandler(node)) return;
           if (
             perItem &&
             ts.isCallExpression(node) &&
@@ -46,7 +49,7 @@ export class ServiceLoopCallScanner {
             visit(node.statement, "loop");
             return;
           }
-          ts.forEachChild(node, (child) =>
+          forEachChild(node, (child) =>
             visit(child, perItem === "loop" || !WritePath.isPerElementCallback(child) ? perItem : "callback"),
           );
         };
@@ -104,7 +107,7 @@ export class ServiceLoopCallScanner {
     const visit = (node: ts.Node) => {
       if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName) && /^Promise(Like)?$/.test(node.typeName.text))
         promised = true;
-      else ts.forEachChild(node, visit);
+      else forEachChild(node, visit);
     };
     if (method.type) visit(method.type);
     return !promised;
@@ -119,7 +122,7 @@ export class ServiceLoopCallScanner {
         node.expression.expression.kind === ts.SyntaxKind.ThisKeyword
       )
         names.push(node.expression.name.text);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(method);
     return names;
@@ -135,10 +138,10 @@ export class ServiceLoopCallScanner {
         if (reaching.has(name)) continue;
         let found = false;
         const visit = (node: ts.Node) => {
-          if (found) return;
+          if (found || ServiceLoopCallScanner.#isEventHandler(node)) return;
           if (ts.isCallExpression(node) && ServiceLoopCallScanner.#reaches(node, declared, reaching, inProcess))
             found = true;
-          else ts.forEachChild(node, visit);
+          else forEachChild(node, visit);
         };
         visit(method);
         if (found) {
@@ -148,6 +151,18 @@ export class ServiceLoopCallScanner {
       }
     }
     return reaching;
+  }
+
+  static #isEventHandler(node: ts.Node) {
+    if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node) && !ts.isMethodDeclaration(node)) return false;
+    const member = ts.isMethodDeclaration(node) ? node : node.parent;
+    return (
+      (ts.isMethodDeclaration(member) || ts.isPropertyAssignment(member)) &&
+      ts.isIdentifier(member.name) &&
+      ServiceLoopCallScanner.#eventName.test(member.name.text) &&
+      ts.isObjectLiteralExpression(member.parent) &&
+      ts.isCallExpression(member.parent.parent)
+    );
   }
 
   //? `get<Model>` / `load<Model>` / `load<Model>Many` go through the model's DataLoader, so the calls a per-element

@@ -248,7 +248,7 @@ function config(dir: string, extra: Partial<ResolvedConfig> = {}): ResolvedConfi
   writeFileSync(icon, encodePng(opaqueIcon()));
   writeFileSync(splash, encodePng({ width: 20, height: 10, data: new Uint8Array(800).fill(200) }));
   return {
-    app: { id: "com.akanjs.test", name: "Test", fileName: "test", version: "1.0.0", build: 1 },
+    app: { id: "com.akanjs.test", name: "Test", fileName: "test", version: "1.0.0", build: 1, locales: ["en"] },
     web: { dir: "dist", base: "/" },
     plugins: [],
     env: { defaults: {}, platforms: {} },

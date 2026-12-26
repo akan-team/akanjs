@@ -4,6 +4,7 @@ import { isGuardRefusal, Logger, parseSearchParams } from "akanjs/common";
 import { AppScope, getRequestStore, RenderScope } from "akanjs/fetch";
 import type { ReactNode } from "react";
 import { RouteGuards } from "../../client/route/RouteGuards";
+import { OutsideRefusal } from "../../common/outsideRefusal";
 import type {
   PagePromptEntry,
   PagePromptRecord,
@@ -79,7 +80,7 @@ export class RscPagePrompts {
     const searchParams = Object.fromEntries(
       definition.args
         .filter((arg) => arg.kind === "search" && input.arguments[arg.name] !== undefined)
-        .map((arg) => [arg.name, RscPagePrompts.#searchValue(arg.list, input.arguments[arg.name] as string)]),
+        .map((arg) => [arg.name, RscPagePrompts.#searchValue(arg.list, input.arguments[arg.name])]),
     );
     let resolved: Record<string, unknown>;
     try {
@@ -109,7 +110,7 @@ export class RscPagePrompts {
         //? An app runs its load alone: no layout body and no `.render()`, so the snapshot holds only what it draws.
         if (entry.kind === "app")
           element = await (definition as PageDefinition).loadApp(entry.name, { lang, ...resolved });
-        else for (const render of renders) await render.render({ ...props, children: null } as never);
+        else for (const render of renders) await render.render({ ...props, children: null });
       } catch (error) {
         return refused(RscPagePrompts.#refusal(error));
       }
@@ -258,11 +259,11 @@ export class RscPagePrompts {
         message: `A query the screen makes refused the caller (${error.statusCode}).`,
       };
     const status = (error as { statusCode?: unknown } | null)?.statusCode;
-    if (status === 404)
+    if (status === 404 && !OutsideRefusal.is(error))
       return { ok: false, reason: "not-found", message: "A document the screen reads does not exist." };
     RscPagePrompts.logger.warn(
       `page prompt body threw: ${error instanceof Error ? (error.stack ?? error.message) : error}`,
     );
-    return { ok: false, reason: "error", message: error instanceof Error ? error.message : String(error) };
+    return { ok: false, reason: "error", message: OutsideRefusal.messageOf(error) };
   }
 }

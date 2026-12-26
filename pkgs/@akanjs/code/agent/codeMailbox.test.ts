@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -12,8 +12,10 @@ const open = (dir: string, id: string, name: string, onMail: (mail: { text: stri
   return box;
 };
 
+beforeEach(() => void jest.useFakeTimers());
 afterEach(() => {
   for (const box of boxes.splice(0)) box.close();
+  jest.useRealTimers();
 });
 
 describe("CodeMailbox", () => {
@@ -25,26 +27,26 @@ describe("CodeMailbox", () => {
     expect(two.peers().map((peer) => peer.name)).toEqual(["gateway-work"]);
   });
 
-  test("a message lands in the other session's inbox and is delivered once", async () => {
+  test("a message lands in the other session's inbox and is delivered once", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "akan-mail-"));
     const got: string[] = [];
     const one = open(dir, "aaaa1111", "gateway-work");
     open(dir, "bbbb2222", "store-work", (mail) => got.push(mail.text));
     one.send("bbbb2222", "the adapter moved to srvkit");
-    await Bun.sleep(CodeMailbox.pollMs + 400);
+    jest.advanceTimersByTime(CodeMailbox.pollMs);
     expect(got).toEqual(["the adapter moved to srvkit"]);
-    await Bun.sleep(CodeMailbox.pollMs + 200);
+    jest.advanceTimersByTime(CodeMailbox.pollMs * 3);
     expect(got).toEqual(["the adapter moved to srvkit"]);
   });
 
-  test("a session opening on a full inbox does not replay it", async () => {
+  test("a session opening on a full inbox does not replay it", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "akan-mail-"));
     open(dir, "cccc3333", "seeded").close();
     const inbox = path.join(dir, "inbox", "cccc3333.jsonl");
     writeFileSync(inbox, `${JSON.stringify({ from: "x", fromName: "x", text: "old" })}\n`);
     const got: string[] = [];
     open(dir, "cccc3333", "seeded", (mail) => got.push(mail.text));
-    await Bun.sleep(CodeMailbox.pollMs + 400);
+    jest.advanceTimersByTime(CodeMailbox.pollMs * 3);
     expect(got).toEqual([]);
   });
 

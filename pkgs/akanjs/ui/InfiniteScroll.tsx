@@ -1,6 +1,9 @@
 "use client";
+import { cn } from "akanjs/client";
+import { LineReturn } from "akanjs/common";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BiLoaderAlt } from "react-icons/bi";
+import { LoadFailed } from "./Load/LoadFailed";
 
 export interface InfiniteScrollProps {
   hasMore: boolean;
@@ -40,6 +43,7 @@ const scrollerOf = (sentinel: Element | null) => {
 
 export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading }: InfiniteScrollProps) => {
   const [isFetching, setIsFetching] = useState(false);
+  const [failure, setFailure] = useState<{ error: unknown } | null>(null);
   const isFetchingRef = useRef(false);
   const target = useRef<HTMLDivElement>(null);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -90,6 +94,7 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
 
     isFetchingRef.current = true;
     setIsFetching(true);
+    setFailure(null);
     try {
       await latestLoadMore.current();
 
@@ -109,21 +114,31 @@ export const InfiniteScroll = ({ hasMore, onLoadMore, children, reverse, loading
     } catch (error) {
       isFetchingRef.current = false;
       setIsFetching(false);
+      setFailure({ error });
       throw error;
     }
   };
+
+  // Nothing scrolls away a sentinel that stays on screen: the person asks again, or the line does as it comes back.
+  useEffect(() => (failure ? LineReturn.after(null, () => void fetchMoreItems()) : undefined), [failure]);
+
+  const mark = isFetching ? (
+    (loading ?? <BiLoaderAlt className={cn("animate-spin text-2xl", reverse && "h-10 pb-4")} />)
+  ) : failure ? (
+    <LoadFailed error={failure.error} onRetry={() => void fetchMoreItems()} />
+  ) : null;
 
   return (
     <>
       {reverse && hasMore ? (
         <div ref={target} className="flex w-full items-end justify-center">
-          {isFetching ? (loading ?? <BiLoaderAlt className="h-10 animate-spin pb-4 text-2xl" />) : null}
+          {mark}
         </div>
       ) : null}
       {children}
       {!reverse && hasMore ? (
-        <div ref={target} className="flex h-32 w-full justify-center pt-4">
-          {isFetching ? (loading ?? <BiLoaderAlt className="animate-spin text-2xl" />) : null}
+        <div ref={target} className="flex min-h-32 w-full justify-center pt-4">
+          {mark}
         </div>
       ) : null}
     </>

@@ -1,5 +1,6 @@
 import { round } from "akanjs/common";
 import type { AkanMetricsReport } from "akanjs/service";
+import { timerMs } from "../common/timerMs";
 import { getTraceSnapshot, isTraceEnabled } from "../signal/trace";
 
 type BunJscHeapStats = {
@@ -50,6 +51,7 @@ class EventLoopLagMonitor {
   }
 }
 
+/** @internal */
 export class ProcessMetricsCollector {
   static readonly #defaultMemoryLogIntervalMs = 60_000;
   static readonly #defaultLagWarnMs = 1_000;
@@ -62,7 +64,9 @@ export class ProcessMetricsCollector {
 
   static parseMemoryLogIntervalMs(value = process.env.AKAN_MEMORY_LOG_INTERVAL_MS) {
     const parsed = Number.parseInt(value ?? "", 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : ProcessMetricsCollector.#defaultMemoryLogIntervalMs;
+    return Number.isFinite(parsed) && parsed > 0
+      ? timerMs(parsed)
+      : ProcessMetricsCollector.#defaultMemoryLogIntervalMs;
   }
 
   /** Calls `report` now and then every AKAN_MEMORY_LOG_INTERVAL_MS; the caller owns the returned timer. */

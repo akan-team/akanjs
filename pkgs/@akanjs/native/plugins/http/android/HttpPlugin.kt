@@ -74,7 +74,7 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
                 reply.resolve(follow(plan, scope, current, timedOut))
             } catch (e: Failure) {
                 reply.reject(e.code, e.message ?: "request failed")
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // OutOfMemoryError too: it would end the app
                 if (timedOut.get() || e is SocketTimeoutException) {
                     reply.reject(AkanNativeErrorCode.INTERNAL, "request to ${plan.url} timed out after ${plan.timeout} ms")
                 } else {
@@ -187,17 +187,22 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
             }
         }
         if (stream == null) return ByteArray(0)
+        if (connection.contentLengthLong > MAX_BODY) throw tooLarge(connection)
         return stream.use { input ->
             val out = ByteArrayOutputStream()
             val buffer = ByteArray(64 * 1024)
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
+                if (out.size() + n > MAX_BODY) throw tooLarge(connection)
                 out.write(buffer, 0, n)
             }
             out.toByteArray()
         }
     }
+
+    private fun tooLarge(connection: HttpURLConnection) =
+        Failure(AkanNativeErrorCode.INTERNAL, "${connection.url} answered with more than ${MAX_BODY shr 20} MB, which does not fit in this app's memory")
 
     /** Lowercase names, repeated headers joined with ", ", no X-Android-* bookkeeping; see src/common.ts responseHeaders. */
     private fun headers(connection: HttpURLConnection): Map<String, String> {
@@ -221,6 +226,8 @@ class HttpPlugin(context: AkanNativePluginContext) : HttpPluginSpec {
 
     private companion object {
         const val MAX_REDIRECTS = 20
+        /** On the way to the page a body, its text and the message around it are in memory together: three times its size. */
+        val MAX_BODY = Runtime.getRuntime().maxMemory() / 3
         val REDIRECTS = setOf(301, 302, 303, 307, 308)
         val BODY_METHODS = setOf("POST", "PUT", "PATCH")
         val RESERVED = setOf("host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", "expect", "accept-encoding")

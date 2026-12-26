@@ -19,12 +19,12 @@ export class FailureLimiter {
     this.#maxClients = maxClients;
   }
 
-  blocked(client: string | null | undefined, now = Date.now()): boolean {
+  blocked(client: string | null | undefined, now = performance.now()): boolean {
     if (!client) return false;
     return this.#recent(addressBlockOf(client), now).length >= this.#limit;
   }
 
-  fail(client: string | null | undefined, now = Date.now()) {
+  fail(client: string | null | undefined, now = performance.now()) {
     if (!client) return;
     const counted = addressBlockOf(client);
     const recent = this.#recent(counted, now);

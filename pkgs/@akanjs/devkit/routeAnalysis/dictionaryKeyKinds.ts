@@ -1,5 +1,5 @@
 import type { DictionaryTextKind } from "akanjs/client/dictionaryTextGroup";
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import { DictionaryTextKinds } from "./dictionaryTextKinds";
 
 export interface DictionaryKeyKindsRead {

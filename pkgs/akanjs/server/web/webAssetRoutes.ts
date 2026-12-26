@@ -1,4 +1,4 @@
-import { assetHeaders, missingAssetResponse } from "../assetHeaders";
+import { assetHeaders, builtFileCacheControl, missingAssetResponse } from "../assetHeaders";
 import type { HttpRoutes } from "../routeTypes";
 import { resolveStaticPath } from "../staticPath";
 import type { ImageOptimizer } from "./imageOptimizer";
@@ -34,12 +34,15 @@ export class WebAssetRoutes {
       [`${stylesServePrefix}/*`]: (req) => {
         stats.staticAsset += 1;
         const url = new URL(req.url);
-        if (prodMode) {
+        const isStylesheet = url.pathname.endsWith(".css");
+        if (prodMode || !isStylesheet) {
           const filePath = resolveStaticPath(stylesOutputDir, url.pathname.slice(`${stylesServePrefix}/`.length));
           if (filePath) {
+            const contentType = isStylesheet ? "text/css; charset=utf-8" : Bun.file(filePath).type;
             return WebRouteContext.fileResponse(req, filePath, {
-              contentType: "text/css; charset=utf-8",
-              cacheControl: "public, max-age=31536000, immutable",
+              contentType,
+              cacheControl: prodMode ? "public, max-age=31536000, immutable" : "no-store",
+              anyOrigin: contentType.startsWith("font/"),
             });
           }
         }
@@ -71,8 +74,8 @@ export class WebAssetRoutes {
         const filePath = resolveStaticPath(dictOutputDir, url.pathname.slice(`${dictServePrefix}/`.length));
         if (!filePath) return new Response("Not Found", { status: 404 });
         return WebRouteContext.fileResponse(req, filePath, {
-          contentType: "text/javascript; charset=utf-8",
-          cacheControl: prodMode ? "public, max-age=31536000, immutable" : "no-store",
+          contentType: Bun.file(filePath).type || "text/javascript; charset=utf-8",
+          cacheControl: prodMode ? builtFileCacheControl(url.pathname) : "no-store",
         });
       },
       "/_akan/image": (req) => {

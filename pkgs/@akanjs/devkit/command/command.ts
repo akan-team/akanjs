@@ -21,6 +21,7 @@ import {
   type OrderedValue,
 } from "./argMeta";
 import { CommandContainer } from "./dependencyBuilder";
+import { spellFlagValues } from "./flagWords";
 import { formatCommandHelp, formatHelp, usageArgsOf } from "./helpFormatter";
 import { getInternalArgumentValue, internalArgTypes, operandListOf } from "./internalArgs";
 import { assertPromptable, confirm, input, type RerunOf, select } from "./prompt";
@@ -91,7 +92,7 @@ export const excessArgumentHintOf = (commandName: string, argMetas: (ArgMeta | I
 
 let orderedPlace = 0;
 
-const handleOption = (programCommand: Command, argMeta: ArgMeta) => {
+export const handleOption = (programCommand: Command, argMeta: ArgMeta) => {
   const {
     type,
     flag = argMeta.name.slice(0, 1).toLowerCase(),
@@ -198,6 +199,19 @@ const assertEnumChoice = (argMeta: ArgMeta, value: unknown) => {
   );
 };
 
+const assertTypedValue = ({ type }: ArgMeta["argsOption"], label: string, value: unknown) => {
+  const text = String(value);
+  if (type === "boolean" && text !== "true" && text !== "false")
+    throw new CliError("usage", `${label} takes true or false, not '${text}'.`);
+  if (type === "number" && (!text.trim() || Number.isNaN(Number(text))))
+    throw new CliError("usage", `${label} takes a number, not '${text}'.`);
+};
+
+const assertGivenValue = (argMeta: ArgMeta, value: unknown) => {
+  assertEnumChoice(argMeta, value);
+  assertTypedValue(argMeta.argsOption, argLabelOf(argMeta), value);
+};
+
 const inputMessageOf = ({ name, argsOption: { desc, example, ask } }: ArgMeta) =>
   ask ? `${ask}: ` : desc ? `${desc}: ` : `Enter the ${name} value${example ? ` (example: ${example})` : ""}: `;
 
@@ -208,11 +222,11 @@ export const getOptionValue = async (argMeta: ArgMeta, opt: Record<string, unkno
   } = argMeta;
   if (multiple) {
     const values = (opt[argMeta.name] as ListedValue[] | undefined) ?? [];
-    for (const each of values) assertEnumChoice(argMeta, typeof each === "string" ? each : each.value);
+    for (const each of values) assertGivenValue(argMeta, typeof each === "string" ? each : each.value);
     return values.map((each) => convertListedValue(each, type ?? "string"));
   }
   if (opt[argMeta.name] !== undefined) {
-    assertEnumChoice(argMeta, opt[argMeta.name]);
+    assertGivenValue(argMeta, opt[argMeta.name]);
     return convertArgValue(opt[argMeta.name] as string, type ?? "string");
   } else if (defaultValue !== undefined) return defaultValue;
   //? Before the choices: a nullable option left out means something (`--arch`: this computer's), so it is not asked.
@@ -237,12 +251,12 @@ export const getArgumentValue = async (argMeta: ArgMeta, value: string | string[
   const { default: defaultValue, type, nullable } = argMeta.argsOption;
   if (argMeta.argsOption.multiple) {
     const values = operandListOf(value);
-    for (const each of values) assertEnumChoice(argMeta, each);
+    for (const each of values) assertGivenValue(argMeta, each);
     return values.map((each) => convertArgValue(each, type ?? "string"));
   }
   const given = Array.isArray(value) ? value[0] : value;
   if (given !== undefined) {
-    assertEnumChoice(argMeta, given);
+    assertGivenValue(argMeta, given);
     return convertArgValue(given, type ?? "string");
   } else if (defaultValue !== undefined) return defaultValue;
   else if (nullable) return null;
@@ -407,11 +421,15 @@ export const runCommands = async (...commands: CommandCls[]) => {
           const cmdArgs = args.slice(0, args.length - 2);
           const opt = args[args.length - 2] as Record<string, unknown>;
           const json = asksJson(allArgMetas, opt);
-          failure.stream = json ? "error" : "log";
+          failure.stream = json || targetMeta.targetOption.protocol ? "error" : "log";
           failure.report = failureReporterOf(json, onFailure, {
             usage: false,
             given: givenOptionsOf(allArgMetas, opt),
           });
+          if (opt.verbose !== undefined) {
+            assertTypedValue({ type: "boolean" }, "option '--verbose'", opt.verbose);
+            Executor.setVerbose(opt.verbose === "true");
+          }
           checkVersion(targetMeta.targetOption, argValuesOf(allArgMetas, cmdArgs, opt));
           const commandArgs = [] as unknown[];
           if (targetMeta.targetOption.runsOnWorkspaceRoot) await enterWorkspaceRoot();
@@ -442,7 +460,6 @@ export const runCommands = async (...commands: CommandCls[]) => {
               if (apps.length === 1 && apps[0]) process.env.AKAN_PUBLIC_APP_NAME = apps[0].name;
             }
             assignCommandContext(commandContext, argMeta, commandArgs[argMeta.idx]);
-            if ((opt as { verbose?: boolean }).verbose) Executor.setVerbose(true);
           }
           //? Again on the answers: a left-out argument reads as read-only above, then may be answered `apply`.
           checkVersion(targetMeta.targetOption, resolvedValuesOf(allArgMetas, commandArgs));
@@ -462,6 +479,9 @@ export const runCommands = async (...commands: CommandCls[]) => {
   program.exitOverride((error) => {
     throw usageRefusalOf(error);
   });
+  const [runtime = "", entry = "", commandName = "", ...words] = process.argv;
+  const named = program.commands.find((each) => each.name() === commandName);
+  const argv = named ? [runtime, entry, commandName, ...spellFlagValues(named, words)] : process.argv;
   // Handled here, not by the handler above: a rejection reaching the entry's top-level await prints Bun's own trace.
-  await program.parseAsync(process.argv).catch(failure.fail);
+  await program.parseAsync(argv).catch(failure.fail);
 };

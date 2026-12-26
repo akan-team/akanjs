@@ -1,22 +1,26 @@
+/** @internal */
 export const getNonArrayModel = <T>(arraiedModel: T | T[]): [T, number] => {
   let arrDepth = 0;
   let target: T | T[] = arraiedModel;
   while (Array.isArray(target)) {
-    target = target[0] as T;
+    target = target[0];
     arrDepth++;
   }
   return [target, arrDepth];
 };
+/** @internal */
 export const arraiedModel = <T = unknown>(modelRef: T, arrDepth = 0) => {
   let target: T | T[] | T[][] | T[][][] = modelRef;
   for (let i = 0; i < arrDepth; i++) target = [target as T];
   return target;
 };
 
+/** @internal */
 export type ApplyFnToArrayObjectsResult<Input, Output> = Input extends readonly (infer Item)[]
   ? ApplyFnToArrayObjectsResult<Item, Output>[]
   : Output;
 
+/** @internal */
 export const applyFnToArrayObjects = <Input, Fn extends (arg: never) => unknown>(
   arraiedData: Input,
   fn: Fn,

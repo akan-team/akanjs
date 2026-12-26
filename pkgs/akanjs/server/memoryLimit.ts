@@ -2,10 +2,13 @@ import fs from "node:fs";
 import os from "node:os";
 
 // Its own module: `akanjs/server` and the devkit dev host both need it without importing each other's stack.
+/** @internal */
 export class MemoryLimit {
   static readonly #cgroupLimitFiles = ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"];
   /** Host-level cgroup files report effectively-unlimited sentinels; anything this large means "no limit". */
   static readonly #unlimitedSentinelBytes = 1024 ** 5;
+  //? The docs site's page worker settles at about 150 MB: a share near that would replace it for ever.
+  static readonly #leastShareBytes = 256 * 1024 * 1024;
 
   static parsePositiveIntEnv(name: string): number | null {
     const parsed = Number.parseInt(process.env[name] ?? "", 10);
@@ -45,17 +48,22 @@ export class MemoryLimit {
     return null;
   }
 
-  /** Order: MiB env, byte env, `limitFraction` of the container limit, then `fallbackBytes` (`null` = unbounded). */
+  /**
+   * Order: MiB env, byte env, `limitFraction` of the container limit shared by `sharers` processes, then
+   * `fallbackBytes` (`null` = unbounded).
+   */
   static resolveMaxRssBytes({
     megabytesEnv,
     bytesEnv,
     limitFraction,
     fallbackBytes,
+    sharers = 1,
   }: {
     megabytesEnv: string;
     bytesEnv: string;
     limitFraction: number;
     fallbackBytes: number | null;
+    sharers?: number;
   }): number | null {
     const explicitMb = MemoryLimit.parsePositiveIntEnv(megabytesEnv);
     if (explicitMb) return explicitMb * 1024 * 1024;
@@ -64,7 +72,10 @@ export class MemoryLimit {
     if (explicitBytes) return explicitBytes;
 
     const memoryLimitBytes = MemoryLimit.parseBytesEnv("AKAN_MEMORY_LIMIT") ?? MemoryLimit.readCgroupBytes();
-    if (memoryLimitBytes) return Math.floor(memoryLimitBytes * limitFraction);
+    if (memoryLimitBytes) {
+      const together = Math.floor(memoryLimitBytes * limitFraction);
+      return Math.max(Math.floor(together / sharers), Math.min(together, MemoryLimit.#leastShareBytes));
+    }
 
     return fallbackBytes;
   }

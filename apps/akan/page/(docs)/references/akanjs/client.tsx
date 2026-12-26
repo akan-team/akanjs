@@ -402,8 +402,8 @@ export default page()
           {
             name: ".head(node | fn)",
             desc: l.trans({
-              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX.",
-              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다.",
+              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.",
+              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다. CSR 앱은 `<title>`만 읽습니다.",
             }),
             marks: onEvery,
           },
@@ -522,6 +522,14 @@ export default page()
             }),
             marks: onRoot,
           },
+          {
+            name: ".notices(obj)",
+            desc: l.trans({
+              en: "What a page says of a newer version and of a lost line.",
+              ko: "새 버전이 나왔을 때와 연결이 끊겼을 때 페이지가 띄우는 알림입니다.",
+            }),
+            marks: onRoot,
+          },
         ],
       },
     ];
@@ -582,8 +590,8 @@ export default page()
         key: ".fonts(fonts)",
         type: "Font[]",
         desc: l.trans({
-          en: "Fonts to subset and preload. Write the list inline; see `Font / createFont` below.",
-          ko: "subset하고 preload할 폰트입니다. 목록은 인라인으로 씁니다. 아래 `Font / createFont`를 보세요.",
+          en: "Fonts to subset and preload. Write the list out in this file; see `Font / createFont` below.",
+          ko: "subset하고 preload할 폰트입니다. 목록은 이 파일에 값으로 풀어 씁니다. 아래 `Font / createFont`를 보세요.",
         }),
       },
       {
@@ -635,6 +643,15 @@ export default page()
         desc: l.trans({
           en: "Unset, the websocket opens at the first subscribe or message, or on load while `.reconnect()` is on. `true` connects on load. With `false`, call `fetch.instance.connect()` before subscribing.",
           ko: "선언하지 않으면 첫 구독이나 메시지에서 websocket을 열고, `.reconnect()`가 켜져 있으면 로드 시 엽니다. `true`면 로드 시 연결합니다. `false`라면 구독 전에 `fetch.instance.connect()`를 부릅니다.",
+        }),
+      },
+      {
+        key: ".notices({ newVersion?, lineLost? })",
+        type: '{ newVersion?: "whenTyped" | "always" | "never"; lineLost?: boolean }',
+        default: '{ newVersion: "whenTyped", lineLost: true }',
+        desc: l.trans({
+          en: "Says when a deploy or a failed page needs a reload: `whenTyped` asks before losing typed text, `never` shows no toast.",
+          ko: "배포나 페이지 실패로 새로고침이 필요할 때의 알림입니다. `whenTyped`는 입력한 내용이 사라질 때만 묻고, `never`는 토스트를 띄우지 않습니다.",
         }),
       },
     ];
@@ -740,6 +757,14 @@ export default page()
         desc: l.trans({
           en: "`false` answers a Link's prefetch of the page without rendering it; the click renders it. On a layout, it covers every page below.",
           ko: "`false`면 Link의 prefetch에 페이지를 렌더하지 않고 답하며, 클릭하면 렌더합니다. layout에 두면 그 아래 모든 페이지에 적용됩니다.",
+        }),
+      },
+      {
+        key: "pageCache",
+        type: "{ ttl?, tags? }",
+        desc: l.trans({
+          en: "How long (ms) the server keeps the page, and the `tags` by which `PageCacheControl` drops it. A layout's tags add up.",
+          ko: "서버가 페이지를 보관하는 시간(`ttl`, 밀리초)과 `PageCacheControl`이 페이지를 버릴 때 쓰는 `tags`입니다. layout의 tag도 합칩니다.",
         }),
       },
       {
@@ -1040,8 +1065,8 @@ export default page()
         key: "split",
         type: '"auto"',
         desc: l.trans({
-          en: "Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.",
-          ko: "파일마다 둘로 나눕니다. 앱 소스에 나오는 글자는 미리 받고, 나머지는 그 글자가 화면에 나올 때 받습니다.",
+          en: "Cuts each file by letters: Latin and common Hangul, preloaded, and rarer ones, fetched when a page shows one.",
+          ko: "파일을 글자에 따라 나눕니다. 라틴 문자와 자주 쓰는 한글은 미리 받고, 드문 글자는 화면에 나올 때 받습니다.",
         }),
       },
       {
@@ -1135,8 +1160,8 @@ export default page()
       {
         name: "msg.success(key, { key, duration, data })",
         desc: l.trans({
-          en: "A toast from a dictionary key, 3 seconds by default; a `duration` of 0 keeps it until a toast with its `key` replaces it. `info`, `warning`, `error`, `loading` too.",
-          ko: "dictionary key로 toast를 띄웁니다. 기본 3초이며, `duration`이 0이면 같은 `key`의 toast가 대신할 때까지 남습니다. `info`, `warning`, `error`, `loading`도 같습니다.",
+          en: "A toast from a dictionary key. Without `duration` it stays long enough to read, 3 seconds at least; 0 keeps it until a toast with its `key` replaces it. `info`, `warning`, `error`, `loading` too.",
+          ko: "dictionary key로 toast를 띄웁니다. `duration`이 없으면 읽을 만큼, 짧아도 3초 보이고, 0이면 같은 `key`의 toast가 대신할 때까지 남습니다. `info`, `warning`, `error`, `loading`도 같습니다.",
         }),
       },
       {
@@ -1254,8 +1279,8 @@ export default page()
       {
         name: "getAccount<T>()",
         desc: l.trans({
-          en: "Decodes the JWT into the account. Another app's or environment's token reads as signed out.",
-          ko: "JWT를 계정으로 풀어 줍니다. 다른 앱·환경의 token이면 로그아웃 상태로 봅니다.",
+          en: "Decodes the JWT into the account. Another app's or environment's token, or one it cannot read, reads as signed out.",
+          ko: "JWT를 계정으로 풀어 줍니다. 다른 앱·환경의 token이거나 읽을 수 없는 token이면 로그아웃 상태로 봅니다.",
         }),
       },
     ];
@@ -1505,7 +1530,7 @@ export class ProjectStore extends store(sig.project, () => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Two quick moves build on each other.</strong> <code>getPath()</code> and{" "}
+                      <strong>Two quick moves build on each other.</strong> <code>router.getPath()</code> and{" "}
                       <code>window.location</code> keep the old address until the new page is drawn.{" "}
                       <code>router.getDestination()</code> is the address the last <code>push</code> or{" "}
                       <code>replace</code> is loading, so a query value added to it keeps the one before. A move a
@@ -1514,7 +1539,7 @@ export class ProjectStore extends store(sig.project, () => ({
                   ),
                   ko: (
                     <span>
-                      <strong>연달아 한 이동은 서로 이어집니다.</strong> <code>getPath()</code>와{" "}
+                      <strong>연달아 한 이동은 서로 이어집니다.</strong> <code>router.getPath()</code>와{" "}
                       <code>window.location</code>은 새 페이지가 그려질 때까지 이전 주소입니다.{" "}
                       <code>router.getDestination()</code>은 마지막 <code>push</code>나 <code>replace</code>가 불러오는
                       주소라서, 여기에 쿼리 값을 더하면 앞의 값이 남습니다. navigation guard가 아직 붙들고 있는 이동은
@@ -2082,6 +2107,23 @@ export default layout()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Work outside a field is not counted.</strong> A drawing or a picked date held only in a
+                      component's state is lost without a question. Keep it in a store form, or set{" "}
+                      <code>newVersion: "always"</code>.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>입력 필드 밖의 작업은 세지 않습니다.</strong> 그림이나 고른 날짜처럼 컴포넌트 state에만
+                      있는 내용은 묻지 않고 사라집니다. store 폼에 두거나 <code>newVersion: "always"</code>로 정합니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
           </Docs.Description>
         </Scroll.Slide>
@@ -2137,14 +2179,16 @@ export default page()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>devOnly is a literal.</strong> Write <code>true</code> or <code>false</code> directly. On
-                      a <code>_layout.tsx</code> it drops every route under that folder.
+                      <strong>devOnly is a literal.</strong> Write <code>true</code> or <code>false</code> in place or
+                      in a <code>const</code> of the same file; after settings from another file, end with it. On a{" "}
+                      <code>_layout.tsx</code> it drops every route under that folder.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>devOnly는 리터럴로 씁니다.</strong> <code>true</code>나 <code>false</code>를 그대로
-                      적습니다. <code>_layout.tsx</code>에 두면 그 폴더 아래 route가 모두 빠집니다.
+                      <strong>devOnly는 리터럴로 씁니다.</strong> 그 자리나 같은 파일의 <code>const</code>에{" "}
+                      <code>true</code>나 <code>false</code>로 적고, 다른 파일의 설정을 합칠 때는 끝에 적습니다.{" "}
+                      <code>_layout.tsx</code>에 두면 그 폴더 아래 route가 모두 빠집니다.
                     </span>
                   ),
                 })}
@@ -2821,17 +2865,19 @@ export default rootLayout()
                   en: (
                     <span>
                       <strong>Split a font with many letters.</strong> With <code>split: "auto"</code> and{" "}
-                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page showing only the app's own text fetches
-                      the first of two files. List letters that arrive as data in <code>subsetText</code>: a page
-                      needing both files shows its first text sooner but downloads a little more in total.
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page first fetches Latin and the 1,200 most
+                      common Hangul letters, then a file of rarer ones only when it shows one. The files keep their
+                      names when your text changes. Letters in <code>subsetText</code>, or in the files of{" "}
+                      <code>subsetFiles</code>, join the first file.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>와{" "}
-                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 앱 자체의 글만 나오는 페이지는 두
-                      파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에 적습니다. 두 파일이
-                      다 필요한 페이지는 첫 글자가 더 빨리 보이는 대신 전체로는 조금 더 내려받습니다.
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 페이지는 라틴 문자와 가장 많이 쓰는
+                      한글 1,200자를 먼저 받고, 드문 글자의 파일은 그 글자가 나올 때만 받습니다. 앱의 글이 바뀌어도 파일
+                      이름은 그대로입니다. <code>subsetText</code>의 글자와 <code>subsetFiles</code>로 적은 파일의
+                      글자는 첫 파일에 들어갑니다.
                     </span>
                   ),
                 })}
@@ -2861,16 +2907,16 @@ export default rootLayout()
               {l.trans({
                 en: (
                   <span>
-                    <strong>Write the font list inline.</strong> The build reads <code>.fonts([...])</code> from the
-                    source without running it. A list kept in a variable is not subset, and every{" "}
-                    <code>/_akan/fonts</code> request for it returns 404.
+                    <strong>Write the font list out.</strong> The build reads <code>.fonts([...])</code> from the source
+                    without running it, through a <code>const</code> or a spread of one in the same file. A list from{" "}
+                    <code>.map()</code> or another file stops <code>akan verify</code> and <code>akan build</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>폰트 목록은 인라인으로 씁니다.</strong> 빌드는 <code>.fonts([...])</code>를 실행하지 않고
-                    소스에서 읽습니다. 변수에 담은 목록은 subset되지 않고, 그 폰트의 <code>/_akan/fonts</code> 요청은
-                    모두 404가 됩니다.
+                    <strong>폰트 목록은 값으로 풀어 씁니다.</strong> 빌드는 <code>.fonts([...])</code>를 실행하지 않고
+                    소스에서 읽으며, 같은 파일의 <code>const</code>와 그 spread까지 따라갑니다. <code>.map()</code>이나
+                    다른 파일에서 만든 목록은 <code>akan verify</code>와 <code>akan build</code>를 멈춥니다.
                   </span>
                 ),
               })}
@@ -3175,21 +3221,25 @@ export const getSelf = (option?: { unauthorize: string }) => {
             <Docs.IntroTable type={l.trans({ en: "Function", ko: "함수" })} items={authRows} />
             <div>
               {l.trans({
-                en: "Refreshing the token in `libs/shared` is one call to the server and one `setAuth`:",
-                ko: "`libs/shared`의 token 갱신은 서버 호출 한 번과 `setAuth` 한 번입니다:",
+                en: "Signing in from an account module of your own is one call to the server and one `setAuth`:",
+                ko: "직접 만든 계정 모듈의 로그인은 서버 호출 한 번과 `setAuth` 한 번입니다:",
               })}
             </div>
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/shared/ui/Auth/tokenRefresh.util.ts"
-            code={`import { fetch } from "@libs/shared/client";
-import { setAuth } from "akanjs/client";
+            title="apps/koyo/lib/member/member.store.ts"
+            code={`import { setAuth } from "akanjs/client";
+import { store } from "akanjs/store";
 
-export const refreshToken = async () => {
-  const accessToken = await fetch.refreshJwt(null);
-  setAuth({ jwt: accessToken.jwt });
-};`}
+import { fetch, sig } from "../useClient";
+
+export class MemberStore extends store(sig.member, () => ({})) {
+  async signinMember(email: string, password: string) {
+    const { jwt } = await fetch.signinMember(email, password);
+    setAuth({ jwt });
+  }
+}`}
           />
           <Docs.Description>
             <ul className={bulletList}>
@@ -3199,14 +3249,14 @@ export const refreshToken = async () => {
                     <span>
                       <strong>Sign-out swaps the token too.</strong> The <code>libs/shared</code> stores call{" "}
                       <code>setAuth</code> after sign-in, and after sign-out with the token{" "}
-                      <code>fetch.signoutUser()</code> returns.
+                      <code>fetch.signoutUser(…)</code> returns.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>로그아웃도 token을 바꿔 끼웁니다.</strong> <code>libs/shared</code>의 store는 로그인 뒤에{" "}
-                      <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser()</code>가 돌려준 token으로
-                      다시 부릅니다.
+                      <code>setAuth</code>를 부르고, 로그아웃 뒤에도 <code>fetch.signoutUser(…)</code>가 돌려준
+                      token으로 다시 부릅니다.
                     </span>
                   ),
                 })}
@@ -3220,7 +3270,7 @@ export const refreshToken = async () => {
                       credential, reconnect their socket and run <code>router.refresh()</code>, guards included; a token
                       refresh moves none, even with a new role. Call <code>resetAuth</code> after the server ended its
                       session. Clear your stores on the window's <code>akan:auth</code> event with{" "}
-                      <code>detail.fromTab</code>.
+                      <code>event.detail.fromTab</code>.
                     </span>
                   ),
                   ko: (
@@ -3229,7 +3279,7 @@ export const refreshToken = async () => {
                       로그인한 계정이 바뀌면, 같은 origin의 다른 탭도 새 인증을 넘겨받고 socket을 다시 연결한 뒤 guard를
                       포함해 <code>router.refresh()</code>를 합니다. token 갱신에는 역할이 바뀌어도 움직이지 않습니다.{" "}
                       <code>resetAuth</code>는 서버가 세션을 끝낸 뒤에 부르세요. store에 남은 상태는 window의{" "}
-                      <code>akan:auth</code> 이벤트에서 <code>detail.fromTab</code>이 <code>true</code>일 때 직접
+                      <code>akan:auth</code> 이벤트에서 <code>event.detail.fromTab</code>이 <code>true</code>일 때 직접
                       비웁니다.
                     </span>
                   ),

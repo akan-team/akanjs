@@ -264,6 +264,7 @@ describe("createFirebaseMessagingServiceWorker", () => {
       { visible: true, badgeState: { enabled: true, unread: {} } },
     );
     await reading.push({ data: { title: "#chit-chat", url: "/org/o1/chat/c1" } });
+    await reading.push({ data: { title: "#chit-chat", url: "/signin?redirect=%2Forg%2Fo1%2Fchat%2Fc1" } });
     expect(reading.badges).toEqual([]);
 
     const away = runWorker(

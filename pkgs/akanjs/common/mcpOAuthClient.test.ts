@@ -84,6 +84,25 @@ describe("McpOAuthClient.discover", () => {
     });
   });
 
+  test("knows a server that names itself in every answer, and refuses one without its name from that server alone", async () => {
+    const sendsIssOf = async (promise: unknown) => {
+      const found = await McpOAuthClient.discover(
+        readerOf({ [serverUrl]: { ...metadata, authorization_response_iss_parameter_supported: promise } }).reader,
+        mcpUrl,
+      );
+      return found.ok && found.server.sendsIss;
+    };
+    expect(await sendsIssOf(true)).toBe(true);
+    for (const promise of [undefined, false, "true"]) expect(await sendsIssOf(promise)).toBeUndefined();
+    const { issuer } = metadata;
+    for (const sendsIss of [true, false, undefined]) {
+      expect(McpOAuthClient.isAnswerOf({ issuer, sendsIss }, issuer)).toBe(true);
+      expect(McpOAuthClient.isAnswerOf({ issuer, sendsIss }, `${issuer}/`)).toBe(false);
+      for (const none of [null, undefined, ""])
+        expect(McpOAuthClient.isAnswerOf({ issuer, sendsIss }, none)).toBe(!sendsIss);
+    }
+  });
+
   test("falls back to the MCP endpoint's origin as issuer when no resource document is published", async () => {
     const { reader } = readerOf({ [serverUrl]: metadata });
     expect(await McpOAuthClient.discover(reader, mcpUrl)).toMatchObject({ ok: true, server: { resource: mcpUrl } });

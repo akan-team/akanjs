@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
-import { tempDirs, writeText } from "../test/testHelpers";
+import { tempDirs, withExitSeenFirst, writeText } from "../test/testHelpers";
 import { SignalDescriptors } from "./signalDescriptors";
 
 const makeTempRoot = tempDirs("akan-devkit-signal-descriptors-");
@@ -120,6 +120,17 @@ describe("SignalDescriptors", () => {
       '{"trolley":{"endpoint":',
     );
     expect(said).toEqual(["the signals of libs/kit could not be read (the signal broke)"]);
+  });
+
+  test("reads what its process sent last where the exit is seen before that message", async () => {
+    const { root, pieceDir } = await writeScope();
+    const said: string[] = [];
+    const descriptors = new SignalDescriptors(root, ["apps/shop"], { onUnread: (reason) => said.push(reason) });
+
+    expect(
+      await withExitSeenFirst(() => descriptors.inline(pieceOf("crate"), path.join(pieceDir, "crate.fetch.ts"))),
+    ).toContain('{"crate":{"endpoint":');
+    expect(said).toEqual([]);
   });
 
   test("stops a signal that does not finish loading within its time, names its scope once and leaves no process behind", async () => {

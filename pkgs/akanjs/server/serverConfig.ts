@@ -1,6 +1,7 @@
 import type { AkanWebConfig, AkanWebOption } from "akanjs";
 import { AkanError, type BackendEnv, normalizeRoutePrefix } from "akanjs/base";
 import { parseBasePaths } from "akanjs/common";
+import { timerMs } from "../common/timerMs";
 import type { AkanLib } from "./akanLib";
 import type { AkanServerOptions } from "./akanServer";
 import { GatewayConfig } from "./gateway/gatewayConfig";
@@ -76,14 +77,14 @@ export class ServerConfig {
   // Must finish inside the gateway's child-wait budget, or the layer above SIGKILLs this process.
   static defaultShutdownTimeoutMs() {
     const configured = envPositiveNumber("AKAN_SHUTDOWN_TIMEOUT_MS");
-    if (configured) return configured;
+    if (configured) return timerMs(configured);
     return isDevHosted() ? 3_000 : 30_000;
   }
 
   //? A gateway child is SIGKILLed when the gateway's wait runs out, and the log close after the export needs its own share.
   static exportFlushBudgetMs(stoppingSince: number, capMs: number) {
     if (!process.env.AKAN_CHILD_SOCKET) return capMs;
-    const elapsed = Date.now() - stoppingSince;
+    const elapsed = performance.now() - stoppingSince;
     const left = GatewayConfig.childShutdownWaitMs() - elapsed - LogForwarder.closeTimeoutMs - exitMarginMs;
     return Math.max(0, Math.min(capMs, left));
   }

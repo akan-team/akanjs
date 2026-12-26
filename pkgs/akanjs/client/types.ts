@@ -1,3 +1,4 @@
+import { isRecord } from "akanjs/common";
 import type { BaseInsight } from "akanjs/constant";
 import type { FetchInitForm, QuerySetting, SliceMeta } from "akanjs/fetch";
 import type { ReactElement, ReactNode } from "react";
@@ -20,6 +21,7 @@ export interface ReactFontPath {
   declarations?: ReactFontDeclaration[];
 }
 
+/** @internal */
 export interface ReactFontFace {
   font: ReactFont;
   path: ReactFontPath;
@@ -34,16 +36,22 @@ export const loadFonts = <T extends ReactFont[]>(fonts: T) =>
 
 const FONT_URL_PREFIX = "/_akan/fonts";
 
+/** @internal */
 export const getFontVariableName = (font: ReactFont) => font.variable ?? `--font-${font.name}`;
+/** @internal */
 export const getFontFallbackName = (font: ReactFont) => font.fallbackName ?? `${font.name} fallback`;
+/** @internal */
 export const isFontOptimizationEnabled = (font: ReactFont) => font.optimize !== false;
+/** @internal */
 export const isFontPreloadEnabled = (font: ReactFont) => font.preload !== false;
 
+/** @internal */
 export const getFontStyles = (font: ReactFont): ReactFontStyle[] => {
   const styles: ReactFontStyle[] = font.styles?.length ? font.styles : ["normal"];
   return [...new Set(styles)];
 };
 
+/** @internal */
 export const getFontFaces = (font: ReactFont): ReactFontFace[] => {
   const enabledStyles = new Set(getFontStyles(font));
   return font.paths
@@ -61,6 +69,7 @@ export const getFontFaces = (font: ReactFont): ReactFontFace[] => {
     .filter((face) => enabledStyles.has(face.style));
 };
 
+/** @internal */
 export const getOptimizedFontSrc = (font: ReactFont, path: ReactFontPath) => {
   const style = path.style ?? "normal";
   const hash = hashFontConfig({
@@ -91,8 +100,8 @@ const hashFontConfig = (value: unknown) => {
 
 const stableStringify = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>)
+  if (isRecord(value)) {
+    const entries = Object.entries(value)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => a.localeCompare(b));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(",")}}`;
@@ -205,7 +214,7 @@ export interface ReactFont {
   subsets?: ReactFontSubset[];
   subsetText?: string;
   subsetFiles?: string[];
-  /** `"auto"` serves the letters the app's own source uses first, and the rest once a page shows one of them. */
+  /** `"auto"` serves Latin and common Hangul first, and each group of rarer letters once a page shows one of them. */
   split?: "auto";
   subset?: false;
   category?: ReactFontCategory;

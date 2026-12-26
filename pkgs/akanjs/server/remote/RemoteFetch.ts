@@ -11,6 +11,8 @@ export interface RemoteFetchOptions {
   lookup?: RemoteAddressLookup;
   fetchImpl?: (input: URL, init: RequestInit & { tls?: { serverName: string } }) => Promise<Response>;
   timeoutMs?: number;
+  /** For one `tools/call`, which runs work: `timeoutMs` where that is set, else two minutes. */
+  callTimeoutMs?: number;
   maxBytes?: number;
 }
 
@@ -19,6 +21,7 @@ export interface RemoteRequest {
   headers?: Record<string, string>;
   body?: string;
   signal?: AbortSignal;
+  timeoutMs?: number;
   maxBytes?: number;
 }
 
@@ -32,7 +35,9 @@ export interface RemoteResponse {
 // address inside the server's own network, connects to the address it checked, and follows no redirect.
 export class RemoteFetch {
   static readonly timeoutMs = 30_000;
+  static readonly callTimeoutMs = 120_000;
   static readonly maxBytes = 2 * 1024 * 1024;
+  static readonly #neverConnected = new Set(["ECONNREFUSED", "ENOTFOUND"]);
 
   readonly #options: RemoteFetchOptions;
 
@@ -42,6 +47,10 @@ export class RemoteFetch {
 
   get allowsPrivate(): boolean {
     return this.#options.allowPrivate === true;
+  }
+
+  get callTimeoutMs(): number {
+    return this.#options.callTimeoutMs ?? this.#options.timeoutMs ?? RemoteFetch.callTimeoutMs;
   }
 
   /** The url as this fetch would take it, or a `RemoteError` naming why not. */
@@ -57,13 +66,15 @@ export class RemoteFetch {
 
   async send(input: string | URL, request: RemoteRequest = {}): Promise<RemoteResponse> {
     const url = this.parse(input);
-    const { timeoutMs = RemoteFetch.timeoutMs, fetchImpl = fetch } = this.#options;
-    const timeout = AbortSignal.timeout(timeoutMs);
+    const { fetchImpl = fetch } = this.#options;
+    const timeout = AbortSignal.timeout(request.timeoutMs ?? this.#options.timeoutMs ?? RemoteFetch.timeoutMs);
     const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+    let sent = false;
     try {
       const pinned = await this.#pinned(url, signal);
       const headers = new Headers(request.headers);
       for (const [name, value] of Object.entries(pinned.headers)) headers.set(name, value);
+      sent = true;
       const response = await fetchImpl(pinned.url, {
         method: request.method ?? "GET",
         headers,
@@ -81,7 +92,9 @@ export class RemoteFetch {
       return { status: response.status, headers: response.headers, text };
     } catch (error) {
       if (error instanceof RemoteError || request.signal?.aborted) throw error;
-      throw new RemoteError("remoteUnavailable", `${url.host} did not answer: ${RemoteFetch.#reason(error)}`);
+      const unsent = !sent || RemoteFetch.#neverConnected.has(String((error as { code?: unknown } | null)?.code));
+      const message = `${url.host} did not answer: ${RemoteFetch.#reason(error)}`;
+      throw new RemoteError("remoteUnavailable", message, unsent ? { unsent } : undefined);
     }
   }
 

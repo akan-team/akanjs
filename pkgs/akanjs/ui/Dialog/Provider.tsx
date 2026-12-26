@@ -9,6 +9,8 @@ import { usePressable } from "../focusables";
 
 export interface DialogContextType {
   open: boolean;
+  /** The parent passes `open` and it is true: closing is the parent's to do. */
+  isHeld: boolean;
   setOpen: (open: boolean) => void;
   openDialog: () => void;
   closeDialog: () => void;
@@ -22,6 +24,7 @@ export interface DialogContextType {
 
 export const DialogContext = /* @__PURE__ */ sharedContext<DialogContextType>("dialog", {
   open: false,
+  isHeld: false,
   setOpen: (open: boolean) => null,
   openDialog: () => null,
   closeDialog: () => null,
@@ -40,14 +43,15 @@ export interface ProviderProps {
   namespace?: string;
   children?: ReactNode;
 }
-export const Provider = ({
-  className,
-  defaultOpen = false,
-  open = defaultOpen,
-  namespace,
-  children,
-}: ProviderProps) => {
+export const Provider = ({ className, defaultOpen = false, open, namespace, children }: ProviderProps) => {
+  const asked = open ?? defaultOpen;
   const [openState, setOpenState] = useState(defaultOpen);
+  const [lastAsked, setLastAsked] = useState(defaultOpen);
+  //? While rendering, not in an effect: a surface let go of by its parent has to leave in the same commit.
+  if (asked !== lastAsked) {
+    setLastAsked(asked);
+    setOpenState(asked);
+  }
   const dismissRef = useRef<(() => void) | null>(null);
   const registerDismiss = useCallback((dismiss: (() => void) | null) => {
     dismissRef.current = dismiss;
@@ -55,9 +59,6 @@ export const Provider = ({
   const [title, setTitle] = useState<ReactNode>(null);
   const [action, setAction] = useState<ReactNode>(null);
   const suffix = namespace ? capitalize(namespace) : "";
-  useEffect(() => {
-    setOpenState(open);
-  }, [open]);
   st.expose(namespace ? `dialogIn${suffix}` : null, Boolean)
     .desc("Whether this dialog is showing.")
     .value(openState);
@@ -79,6 +80,7 @@ export const Provider = ({
     <DialogContext.Provider
       value={{
         open: openState,
+        isHeld: open === true,
         setOpen: setOpenState,
         openDialog,
         closeDialog,

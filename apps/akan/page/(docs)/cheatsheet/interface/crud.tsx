@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { Code, Divider, Docs, DocsToc } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -556,6 +557,163 @@ export const Card = ({ className, init }: CardProps) => {
         </Scroll.Slide>
         <Divider />
 
+        <Scroll.Slide id="filter-list" title={l.trans({ en: "Filter And Page The List", ko: "목록 거르고 넘기기" })}>
+          <Docs.Title>{l.trans({ en: "Filter And Page The List", ko: "목록 거르고 넘기기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "A filter is one argument carried from the document to a control. Declare it in the filter, let the slice take it, and set it from the screen:",
+                ko: "필터는 document에서 화면의 컨트롤까지 이어지는 인자 하나입니다. filter에 선언하고, slice가 받게 하고, 화면에서 값을 정합니다:",
+              })}
+            </div>
+            <Docs.SubSubTitle>
+              {l.trans({
+                en: "1. The filter and the slice take the argument",
+                ko: "1. filter와 slice가 인자를 받습니다",
+              })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.document.ts"
+            code={`export class PostFilter extends from(cnst.Post, (filter) => ({
+  query: {
+    byStatuses: filter()
+      .opt("statuses", [cnst.PostStatus])
+      .query((statuses, q) => (statuses?.length ? { status: q.oneOf(statuses) } : {})),
+  },
+  sort: {
+    byTitle: { title: 1 },
+  },
+})) {}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.signal.ts"
+            code={`inAdmin: init({ guards: [Admin] })
+  .search("statuses", [cnst.PostStatus])
+  .exec(function (statuses) {
+    return this.postService.queryByStatuses(statuses);
+  }),`}
+          />
+          <Docs.Description>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "2. A control sets it", ko: "2. 컨트롤이 값을 정합니다" })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            language="tsx"
+            title="apps/blog/lib/post/Post.Util.tsx"
+            code={`"use client";
+import { cnst, st } from "@apps/blog/client";
+import { Select } from "akanjs/ui";
+
+interface StatusFilterProps {
+  className?: string;
+}
+export const StatusFilter = ({ className }: StatusFilterProps) => {
+  const [statuses] = st.use.queryArgsOfPostInAdmin();
+  return (
+    <Select
+      className={className}
+      multiple
+      value={statuses ?? []}
+      options={cnst.PostStatus}
+      onChange={(statuses) => {
+        void st.do.setQueryArgsOfPostInAdmin(statuses);
+      }}
+    />
+  );
+};`}
+          />
+          <Docs.Description>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "3. The page puts them together", ko: "3. page가 둘을 함께 놓습니다" })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            language="tsx"
+            title="apps/blog/page/admin/post/_index.tsx"
+            code={`import { fetch, Post } from "@apps/blog/client";
+import { page } from "akanjs/client";
+
+export default page().render(() => {
+  const { postInitInAdmin } = fetch.initPostInAdmin([], { limit: 20, sort: "byTitle" });
+  return (
+    <>
+      <Post.Util.StatusFilter />
+      <Post.Zone.Card init={postInitInAdmin} />
+    </>
+  );
+});`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>The setter reads the list again.</strong> It goes back to page 1, and the numbers of the
+                      list follow the same argument.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>setter가 목록을 다시 읽습니다.</strong> 1페이지로 돌아가고, 목록의 집계도 같은 인자를
+                      따릅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Paging comes with</strong> <code>Load.Units</code>. A control of your own calls{" "}
+                      <code>st.do.setPageOfPostInAdmin(2)</code>, <code>st.do.setSortOfPostInAdmin("latest")</code>, or{" "}
+                      <code>st.do.loadMoreOfPostInAdmin()</code> for a list that grows.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지 넘기기는</strong> <code>Load.Units</code>에 들어 있습니다. 직접 만든 컨트롤은{" "}
+                      <code>st.do.setPageOfPostInAdmin(2)</code>, <code>st.do.setSortOfPostInAdmin("latest")</code>를
+                      부르고, 아래로 이어지는 목록이면 <code>st.do.loadMoreOfPostInAdmin()</code>을 부릅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>More arguments, more</strong> <code>.search()</code>. They reach <code>exec</code> and the
+                      setter in the order you declare them; text search has{" "}
+                      <Link href="/cheatsheet/general/search" className="text-primary">
+                        a page of its own
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>인자가 더 필요하면</strong> <code>.search()</code>를 더합니다. 선언한 순서대로{" "}
+                      <code>exec</code>과 setter에 전달됩니다. 텍스트 검색은{" "}
+                      <Link href="/cheatsheet/general/search" className="text-primary">
+                        별도 문서
+                      </Link>
+                      에 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
         <Scroll.Slide id="create-edit" title={l.trans({ en: "Create And Edit", ko: "생성하고 수정하기" })}>
           <Docs.Title>{l.trans({ en: "Create And Edit", ko: "생성하고 수정하기" })}</Docs.Title>
           <Docs.Description>
@@ -828,6 +986,260 @@ export const Edit = ({ postId }: EditProps) => {
                         생성용 짝은 <code>Model.New</code>입니다.
                       </strong>{" "}
                       <code>modelId</code> 대신 <code>partial</code>로 새 폼의 초깃값을 넘깁니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="author" title={l.trans({ en: "Keep Who Wrote It", ko: "누가 썼는지 남기기" })}>
+          <Docs.Title>{l.trans({ en: "Keep Who Wrote It", ko: "누가 썼는지 남기기" })}</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    The generated <code>createPost</code> does not tell the service who is calling. When a post belongs
+                    to the person who wrote it, let the server fill that in: a field the form does not hold, and an
+                    endpoint of your own that reads the caller.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    자동 생성된 <code>createPost</code>는 누가 부르는지 service에 알려 주지 않습니다. 글에 쓴 사람을
+                    남기려면 서버가 채우게 합니다. 폼에 없는 field 하나와, 호출자를 읽는 엔드포인트 하나면 됩니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "1. The server names the writer", ko: "1. 쓴 사람은 서버가 정합니다" })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.constant.ts"
+            code={`import { ID } from "akanjs/base";
+import { via } from "akanjs/constant";
+
+export class PostInput extends via((field) => ({
+  title: field(String),
+})) {}
+
+export class PostObject extends via(PostInput, (field) => ({
+  author: field(ID, { immutable: true }), // [!code highlight]
+})) {}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.signal.ts"
+            code={`import { Admin, Self, User } from "@libs/shared/srvkit";
+import { endpoint, None, Public, slice } from "akanjs/signal";
+
+import * as cnst from "../cnst";
+import * as srv from "../srv";
+
+export class PostSlice extends slice(
+  srv.post,
+  { guards: { root: Admin, get: Public, cru: Admin, create: None } }, // [!code highlight]
+  (init) => ({
+    inPublic: init({ guards: [Public] }).exec(function () {
+      return this.postService.queryInPublic();
+    }),
+  }),
+) {}
+
+export class PostEndpoint extends endpoint(srv.post, ({ mutation }) => ({
+  writePost: mutation(cnst.Post, { guards: [User] })
+    .body("data", cnst.PostInput)
+    .with(Self) // [!code highlight]
+    .exec(async function (data, self) {
+      return await this.postService.write(data, self.id);
+    }),
+})) {}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.service.ts"
+            code={`import { serve } from "akanjs/service";
+
+import * as db from "../db";
+
+export class PostService extends serve(db.post, () => ({})) {
+  async write(data: db.PostInput, authorId: string) {
+    return await this.createPost({ ...data, author: authorId });
+  }
+}`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>author</code> stands in <code>PostObject</code>, not in <code>PostInput</code>.
+                      </strong>{" "}
+                      So a request that names somebody else changes nothing.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>author</code>는 <code>PostInput</code>이 아니라 <code>PostObject</code>에 둡니다.
+                      </strong>{" "}
+                      요청에 다른 사람의 id를 적어 보내도 쓰이지 않습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>create: None</code> closes <code>createPost</code>,
+                      </strong>{" "}
+                      so <code>writePost</code> is the only way in. Give it its name in <code>post.dictionary.ts</code>,
+                      like any endpoint.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>create: None</code>이 <code>createPost</code>를 닫습니다.
+                      </strong>{" "}
+                      글을 쓰는 길은 <code>writePost</code>뿐입니다. 다른 엔드포인트처럼 이름은{" "}
+                      <code>post.dictionary.ts</code>에 적습니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>Authors who edit their own posts</strong> need a guard on <code>update</code> that
+                      compares <code>author</code> with the caller:{" "}
+                      <Link href="/cheatsheet/general/auth#resource-guard" className="text-primary">
+                        Resource Guards
+                      </Link>
+                      .
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>쓴 사람이 자기 글을 고치게 하려면</strong> <code>update</code>에 <code>author</code>와
+                      호출자를 비교하는 가드를 둡니다.{" "}
+                      <Link href="/cheatsheet/general/auth#resource-guard" className="text-primary">
+                        리소스 가드
+                      </Link>
+                      를 봅니다.
+                    </span>
+                  ),
+                })}
+              </li>
+            </ul>
+            <Docs.SubSubTitle>
+              {l.trans({ en: "2. The same form, your own button", ko: "2. 폼은 그대로, 버튼만 바꿉니다" })}
+            </Docs.SubSubTitle>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/blog/lib/post/post.store.ts"
+            code={`import { router } from "akanjs/client";
+import { store } from "akanjs/store";
+
+import { fetch, sig } from "../useClient";
+
+export class PostStore extends store(sig.post, () => ({})) {
+  async writePost() {
+    const { postForm } = this.pick("postForm");
+    const post = await fetch.writePost(postForm);
+    this.resetPost();
+    router.replace(\`/post/\${post.id}\`);
+  }
+}`}
+          />
+          <Code.Snippet
+            className="w-full"
+            language="tsx"
+            title="apps/blog/lib/post/Post.Util.tsx"
+            code={`"use client";
+import { st, usePage } from "@apps/blog/client";
+import { Button } from "akanjs/ui";
+
+export const Write = () => {
+  const { l } = usePage();
+  const postForm = st.use.postForm();
+  return (
+    <Button disabled={!postForm.title.trim()} onClick={() => st.do.writePost()}>
+      {l("post.signal.writePost")}
+    </Button>
+  );
+};`}
+          />
+          <Code.Snippet
+            className="w-full"
+            language="tsx"
+            title="apps/blog/page/post/new.tsx"
+            code={`import { fetch, Post } from "@apps/blog/client";
+import { page } from "akanjs/client";
+import { Load } from "akanjs/ui";
+
+export default page().render(() => (
+  <Load.Edit
+    slice={fetch.slice.postInPublic}
+    edit={{}}
+    type="form"
+    renderSubmit={false}
+  >
+    <Post.Template.General />
+    <Post.Util.Write />
+  </Load.Edit>
+));`}
+          />
+          <Docs.Description>
+            <ul className={bulletList}>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>{"renderSubmit={false}"}</code> leaves out the form's own Save button.
+                      </strong>{" "}
+                      The rest of the shell stays, the recovered draft included.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>{"renderSubmit={false}"}</code>는 폼에 딸린 저장 버튼만 뺍니다.
+                      </strong>{" "}
+                      쓰던 내용을 되살리는 기능을 비롯한 나머지는 그대로입니다.
+                    </span>
+                  ),
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        <code>resetPost()</code> empties the form
+                      </strong>{" "}
+                      and forgets its draft once the post is saved.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        <code>resetPost()</code>는 저장이 끝난 폼을 비웁니다.
+                      </strong>{" "}
+                      쓰던 내용도 함께 지워집니다.
                     </span>
                   ),
                 })}

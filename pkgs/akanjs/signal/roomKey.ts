@@ -1,4 +1,5 @@
 import { Any, type Cls, type PrimitiveScalar } from "akanjs/base";
+import { isRecord } from "akanjs/common";
 import { type ConstantModelRef, InputParser, serialize } from "akanjs/constant";
 import { canonicalJson, websocketRoomContract } from "../common/websocketContract";
 import type { ArgInfo } from "./endpointInfo";
@@ -10,9 +11,17 @@ export class RoomKey {
       args.map((arg, idx) =>
         arg.argRef === Any
           ? websocketRoomContract.jsonTokenOf(values[idx])
-          : websocketRoomContract.tokenOf(values[idx]),
+          : websocketRoomContract.tokenOf(RoomKey.#entriesUnordered(values[idx])),
       ),
     );
+  }
+
+  //? The order a page or a publisher filled a Map in is no part of the room: as a record, its keys are sorted.
+  static #entriesUnordered(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map((item) => RoomKey.#entriesUnordered(item));
+    const isPlain = isRecord(value) && Object.getPrototypeOf(value) === Object.prototype;
+    const entries = value instanceof Map ? [...value] : isPlain ? Object.entries(value) : null;
+    return entries ? Object.fromEntries(entries.map(([key, item]) => [key, RoomKey.#entriesUnordered(item)])) : value;
   }
 
   //? A publisher's arguments take the subscriber's wire round trip, so parser defaults and relation ids line up.
@@ -43,7 +52,7 @@ export class RoomKey {
       const id = value && typeof value === "object" ? (value as { id?: unknown }).id : undefined;
       return typeof id === "string" ? { id } : (value ?? null);
     });
-    return `${baseId}::${RoomKey.digest(canonicalJson({ internal, query: query ?? null }))}`;
+    return websocketRoomContract.liveOf(baseId, RoomKey.digest(canonicalJson({ internal, query: query ?? null })));
   }
 
   static digest(text: string): string {

@@ -1,23 +1,69 @@
 import { builtinModules } from "node:module";
 import * as path from "node:path";
+import { Logger } from "akanjs/common";
 import ignore from "ignore";
-import ts from "typescript";
 import type { App, Lib, Pkg } from "../command";
 import { importsHead } from "../transforms/moduleSyntax";
 import { FileSys } from "../util/fileSys";
+import { forEachChild, parseSourceWithoutParents, ts } from "../util/typescript";
 import type { PackageJson, TsConfigJson } from "./types";
 
 const testFileRegex = /\.(?:test|spec|fixture)\.[cm]?[tj]sx?$/;
 // `__fixtures__` holds deliberately invalid lint-rule samples, whose imports are violations, not dependencies.
-const skipDirs = ["node_modules", "dist", "build", ".git", ".next", "public", "ios", "android", "__fixtures__"];
+const skipDirs = new Set(["node_modules", ".git", "__fixtures__"]);
+//? Outputs and assets at the root; deeper, each is a route or module name like any other (`page/public/`, `lib/build/`).
+const skipRootDirs = new Set(["dist", "build", ".next", "public", "ios", "android"]);
 const isSkippedPath = (filePath: string) => {
-  const posixPath = filePath.split(path.sep).join("/");
-  return skipDirs.some((dir) => posixPath.includes(`/${dir}/`) || posixPath.startsWith(`${dir}/`));
+  const dirs = filePath.split(path.sep).slice(0, -1);
+  return dirs.some((dir) => skipDirs.has(dir)) || skipRootDirs.has(dirs[0] ?? "");
 };
 const builtinModuleSet = new Set([...builtinModules, ...builtinModules.map((mod) => `node:${mod}`)]);
 const stripShebang = (source: string) => source.replace(/^#!.*(?:\r?\n|$)/, "");
+const importCall = /\bimport\s*\(/;
+
+const everyIsTypeOnly = (elements: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>) =>
+  elements.length > 0 && elements.every((element) => element.isTypeOnly);
+
+const importsIn = (sourceFile: ts.SourceFile) => {
+  const values: string[] = [];
+  const types: string[] = [];
+  const add = (specifier: ts.Node | undefined, isType: boolean) => {
+    if (specifier && ts.isStringLiteral(specifier)) (isType ? types : values).push(specifier.text);
+  };
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node)) {
+      const bindings = node.importClause?.namedBindings;
+      const isType =
+        node.importClause?.isTypeOnly ||
+        (bindings && ts.isNamedImports(bindings) && everyIsTypeOnly(bindings.elements));
+      add(node.moduleSpecifier, !!isType);
+    } else if (ts.isExportDeclaration(node)) {
+      const clause = node.exportClause;
+      add(
+        node.moduleSpecifier,
+        node.isTypeOnly || (!!clause && ts.isNamedExports(clause) && everyIsTypeOnly(clause.elements)),
+      );
+    } else if (ts.isExternalModuleReference(node)) add(node.expression, false);
+    else if (ts.isImportTypeNode(node))
+      add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined, true);
+    else if (ts.isCallExpression(node)) {
+      const { expression } = node;
+      if (
+        expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(expression) && expression.text === "require")
+      )
+        add(node.arguments[0], false);
+    }
+    if (ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node)) values.push("react");
+    forEachChild(node, visit);
+  };
+  forEachChild(sourceFile, visit);
+  return { values, types };
+};
 
 export class TypeScriptDependencyScanner {
+  static readonly #logger = new Logger("DependencyScanner");
+  static readonly #warnedBroken = new Set<string>();
   #fileDependencies = new Map<string, string[]>();
   #fileRuntimeDependencies = new Map<string, string[]>();
   #fileTypeDependencies = new Map<string, string[]>();
@@ -181,18 +227,16 @@ export class TypeScriptDependencyScanner {
 
     this.#visitedFiles.add(filePath);
 
-    try {
-      const fileContent = await FileSys.readText(filePath);
-      const { imports, typeImports } = this.#extractImports(fileContent, filePath);
-      const resolvedImports = await this.#resolveImports(imports, filePath, baseDir);
-      const resolvedTypeImports = await this.#resolveImports(typeImports, filePath, baseDir);
-      const relativePath = path.relative(baseDir, filePath);
-      this.#fileDependencies.set(relativePath, [...new Set([...resolvedImports, ...resolvedTypeImports])]);
-      this.#fileRuntimeDependencies.set(relativePath, resolvedImports);
-      this.#fileTypeDependencies.set(relativePath, resolvedTypeImports);
-    } catch {
-      // Ignore files that cannot be parsed or read during best-effort dependency scanning.
-    }
+    // Listed a moment ago, so one that cannot be read now is most likely gone.
+    const fileContent = await FileSys.readText(filePath).catch(() => null);
+    if (fileContent === null) return;
+    const { imports, typeImports } = this.#extractImports(fileContent, filePath);
+    const resolvedImports = await this.#resolveImports(imports, filePath, baseDir);
+    const resolvedTypeImports = await this.#resolveImports(typeImports, filePath, baseDir);
+    const relativePath = path.relative(baseDir, filePath);
+    this.#fileDependencies.set(relativePath, [...new Set([...resolvedImports, ...resolvedTypeImports])]);
+    this.#fileRuntimeDependencies.set(relativePath, resolvedImports);
+    this.#fileTypeDependencies.set(relativePath, resolvedTypeImports);
   }
 
   async #resolveImports(imports: string[], filePath: string, baseDir: string): Promise<string[]> {
@@ -212,35 +256,31 @@ export class TypeScriptDependencyScanner {
   }
 
   #extractImports(source: string, filePath: string) {
-    const transpiler = filePath.endsWith(".tsx") ? this.#tsxTranspiler : this.#tsTranspiler;
     const scanSource = stripShebang(source);
-    const imports = new Set(
-      transpiler
-        .scanImports(scanSource)
+    const scanned = this.#scanImports(scanSource, filePath);
+    const isWhole = !scanned || importCall.test(scanSource);
+    const text = isWhole ? scanSource : importsHead(scanSource);
+    const { values, types } = importsIn(parseSourceWithoutParents(filePath, text));
+    const imports = new Set(scanned ?? values);
+    return { imports: [...imports], typeImports: [...new Set(types)].filter((importPath) => !imports.has(importPath)) };
+  }
+
+  //* `null` for a file with a syntax error: taken for one without imports, it would cost the manifest what it uses.
+  #scanImports(source: string, filePath: string): string[] | null {
+    const transpiler = filePath.endsWith(".tsx") ? this.#tsxTranspiler : this.#tsTranspiler;
+    try {
+      return transpiler
+        .scanImports(source)
         .map((imp) => imp.path)
-        .filter(Boolean),
-    );
-    const typeImports = new Set<string>();
-
-    const sourceFile = ts.createSourceFile(filePath, importsHead(scanSource), ts.ScriptTarget.Latest, true);
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement)) continue;
-      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
-
-      const importPath = statement.moduleSpecifier.text;
-      const namedBindings = statement.importClause?.namedBindings;
-      const isNamedTypeOnlyImport =
-        namedBindings &&
-        ts.isNamedImports(namedBindings) &&
-        namedBindings.elements.length > 0 &&
-        namedBindings.elements.every((element) => element.isTypeOnly);
-
-      if ((statement.importClause?.isTypeOnly || isNamedTypeOnlyImport) && !imports.has(importPath)) {
-        typeImports.add(importPath);
-      }
+        .filter(Boolean);
+    } catch {
+      if (!TypeScriptDependencyScanner.#warnedBroken.has(filePath))
+        TypeScriptDependencyScanner.#logger.warn(
+          `${path.relative(this.#workspaceRoot, filePath)} has a syntax error; the imports that can still be read count as used`,
+        );
+      TypeScriptDependencyScanner.#warnedBroken.add(filePath);
+      return null;
     }
-
-    return { imports: [...imports], typeImports: [...typeImports] };
   }
 
   #extractCssPluginImports(source: string) {

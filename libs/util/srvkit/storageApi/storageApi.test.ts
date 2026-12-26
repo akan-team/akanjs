@@ -1,6 +1,11 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
+import * as fs from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { getEnv } from "akanjs/base";
+import { AppHosts } from "akanjs/common";
+import { AgentRelayFiles } from "akanjs/service";
 import { BlobStorageApi } from "./blobStorageApi";
+import { ObjectStorageApi } from "./objectStorageApi";
 import type { ObjectStorageOptions } from "./objectStorageApi.helper";
 import { StorageApi } from "./storageApi";
 
@@ -166,10 +171,34 @@ describe("BlobStorageApi keeps every key under its root", () => {
     expect(await new Response(await blob.readData("test/copy.txt")).text()).toBe("source");
     expect(await new Response(await blob.readData("private/c.txt")).text()).toBe("source");
     expect((await blob.getDataList("test/default")).sort()).toEqual([
-      "/api/localFile/getBlob/a.txt",
-      "/api/localFile/getBlob/b.txt",
+      "/api/localFile/getBlob/test/default/a.txt",
+      "/api/localFile/getBlob/test/default/b.txt",
     ]);
-    expect(await blob.getDataList()).toEqual(["/api/localFile/getBlob/test"]);
+    expect(await blob.getDataList("private/")).toEqual(["/api/localFile/getBlob/private/c.txt"]);
+    expect(await blob.getDataList()).toEqual([]);
+    for (const url of [...(await blob.getDataList("test/default")), ...(await blob.getDataList("private/"))])
+      expect(await blob.deleteData(url)).toBe(true);
+    expect(await blob.getDataList("test/default")).toEqual([]);
+    expect(await new Response(await blob.readData("test/copy.txt")).text()).toBe("source");
+  });
+
+  test("copies into and within the private root, and never out of it", async () => {
+    const blob = blobOf();
+    const copyOf = (copyPath: string, pastePath: string) => ({ bucket: "", filename: "", copyPath, pastePath });
+    await Bun.write(sourcePath, "source");
+    await blob.uploadDataFromLocal({ path: "copies/open.txt", localPath: sourcePath });
+    await blob.copyData(copyOf("copies/open.txt", "private/copies/a.txt"));
+    await blob.copyData(copyOf("private/copies/a.txt", "private/copies/b.txt"));
+    await expect(blob.copyData(copyOf("private/copies/a.txt", "copies/a.txt"))).rejects.toThrow(
+      "util.error.privateCopyToPublic",
+    );
+    const filesUnder = async (root: string) =>
+      (await readdir(`${workspace}/confined/${root}`, { recursive: true, withFileTypes: true }))
+        .filter((entry) => entry.isFile() && entry.parentPath.includes("copies"))
+        .map(({ name }) => name)
+        .sort();
+    expect(await filesUnder("server-private")).toEqual(["a.txt", "b.txt"]);
+    expect(await filesUnder("backend")).toEqual(["open.txt"]);
   });
 });
 
@@ -274,12 +303,78 @@ describe("StorageApi streams a body to object storage", () => {
     expect(source.isCanceled).toBe(true);
   });
 
-  test("removes the part of a local file whose source died, and reports it", async () => {
-    const blob = Object.assign(new BlobStorageApi(), {
+  const halfBlob = () =>
+    Object.assign(new BlobStorageApi(), {
       root: `${workspace}/half/backend`,
       privateRoot: `${workspace}/half/server-private`,
       urlPrefix: "/api/localFile/getBlob",
     });
+
+  test("keeps the local file a key holds until the next one arrived whole, and lists no part of it", async () => {
+    const blob = halfBlob();
+    await blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: new Blob(["good"]).stream() });
+    const listed: string[][] = [];
+    const broken = sourceOf(4, { diesAt: 2 }).body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform: async (chunk, controller) => {
+          listed.push((await blob.listObjects()).map(({ path }) => path));
+          controller.enqueue(chunk);
+        },
+      }),
+    );
+    await expect(blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: broken })).rejects.toThrow(
+      "the source died",
+    );
+    expect(listed).toEqual([["test/kept.bin"], ["test/kept.bin"]]);
+    expect(await new Response(await blob.readData("test/kept.bin")).text()).toBe("good");
+    expect(await readdir(`${workspace}/half/backend/.uploading`)).toEqual([]);
+
+    await blob.uploadDataFromReadableStream({ path: "test/kept.bin", body: new Blob(["better"]).stream() });
+    expect(await new Response(await blob.readData("test/kept.bin")).text()).toBe("better");
+  });
+
+  test("keeps the local file a key holds when an upload from disk or a copy breaks off", async () => {
+    const blob = halfBlob();
+    const localPath = `${workspace}/half-next.txt`;
+    await Bun.write(localPath, "better");
+    await blob.uploadDataFromLocal({ path: "next/a.txt", localPath });
+    for (const [path, access] of [
+      ["disk/a.txt", "public"],
+      ["private/disk/a.txt", "private"],
+    ] as const)
+      await blob.uploadDataFromReadableStream({ path, body: new Blob(["good"]).stream(), access });
+    const stores = [
+      () => blob.uploadDataFromLocal({ path: "disk/a.txt", localPath, meta: { by: "me" } }),
+      () => blob.uploadDataFromLocal({ path: "private/disk/a.txt", localPath, access: "private" }),
+      () => blob.copyData({ bucket: "", copyPath: "next/a.txt", pastePath: "disk/a.txt", filename: "" }),
+    ];
+    const real = { ...fs };
+    const write = Bun.write;
+    const breakOff = async (path: string) => {
+      await write(path, "cut");
+      throw new Error("the disk is full");
+    };
+    const diskFull = spyOn(Bun, "write").mockImplementation(breakOff as never);
+    mock.module("node:fs/promises", () => ({ ...real, copyFile: (_: string, path: string) => breakOff(path) }));
+    try {
+      for (const store of stores) await expect(store()).rejects.toThrow("the disk is full");
+    } finally {
+      diskFull.mockRestore();
+      mock.module("node:fs/promises", () => real);
+    }
+    const stored = async () =>
+      await Promise.all(
+        ["disk/a.txt", "private/disk/a.txt"].map(async (path) => await new Response(await blob.readData(path)).text()),
+      );
+    expect(await stored()).toEqual(["good", "good"]);
+    for (const dir of ["backend", "server-private"])
+      expect(await readdir(`${workspace}/half/${dir}/.uploading`)).toEqual([]);
+    for (const store of stores) await store();
+    expect(await stored()).toEqual(["better", "better"]);
+  });
+
+  test("removes the part of a local file whose source died, and reports it", async () => {
+    const blob = halfBlob();
     const outcomes: string[] = [];
     await blob.uploadDataFromStream({
       path: "test/default/1.bin",
@@ -291,6 +386,77 @@ describe("StorageApi streams a body to object storage", () => {
     });
     expect(outcomes).toEqual(["fail"]);
     expect(await blob.getDataSize("test/default/1.bin")).toBeNull();
+  });
+});
+
+describe("ObjectStorageApi on MinIO", () => {
+  const objects = new Map<string, Uint8Array<ArrayBuffer>>();
+  let server: ReturnType<typeof Bun.serve>;
+  let storage: ObjectStorageApi;
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch: async (req) => {
+        const key = decodeURIComponent(new URL(req.url).pathname);
+        if (req.method === "PUT") {
+          objects.set(key, new Uint8Array(await req.arrayBuffer()));
+          return new Response(null, { headers: { etag: '"standin"' } });
+        }
+        if (req.method === "DELETE") {
+          objects.delete(key);
+          return new Response(null, { status: 204 });
+        }
+        const held = objects.get(key);
+        return held ? new Response(held) : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+      },
+    });
+    storage = new ObjectStorageApi("shop", {
+      ...r2("bucket"),
+      service: "minio",
+      region: "us-east-1",
+      host: `localhost:${server.port}`,
+      protocol: "http",
+      endpoint: `http://127.0.0.1:${server.port}`,
+    });
+  });
+  afterAll(() => {
+    server?.stop(true);
+  });
+  const textOf = async (path: string) => await new Response(await storage.readData(path)).text();
+
+  test("stores two uploads of one file name apart, each readable by its path and its address", async () => {
+    const urls = Promise.withResolvers<string>();
+    await storage.uploadDataFromStream({
+      path: "order/1/receipt.txt",
+      body: new Blob(["for Kim"]).stream(),
+      mimetype: "text/plain",
+      updateProgress: () => undefined,
+      uploadSuccess: urls.resolve,
+      uploadFail: urls.reject,
+    });
+    const { url } = await storage.uploadDataFromReadableStream({
+      path: "order/2/receipt.txt",
+      body: new Blob(["for Lee"]).stream(),
+    });
+    const kimUrl = await urls.promise;
+
+    expect([await textOf("order/1/receipt.txt"), await textOf("order/2/receipt.txt")]).toEqual(["for Kim", "for Lee"]);
+    expect(await (await fetch(kimUrl)).text()).toBe("for Kim");
+    expect(await (await fetch(url)).text()).toBe("for Lee");
+    expect(await storage.deleteData(kimUrl)).toBe(true);
+    expect([...objects.keys()]).toEqual(["/bucket/shop/backend/order/2/receipt.txt"]);
+  });
+
+  test("an object an older version stored under the file name alone is still read and deleted by its address", async () => {
+    objects.set("/bucket/invoice.txt", new TextEncoder().encode("from before"));
+    const url = `${storage.urlPrefix}/invoice.txt`;
+    await storage.uploadDataFromReadableStream({ path: "order/3/invoice.txt", body: new Blob(["new"]).stream() });
+
+    expect(await (await fetch(url)).text()).toBe("from before");
+    await expect(textOf("order/4/invoice.txt")).rejects.toThrow();
+    expect(await storage.deleteData(url)).toBe(true);
+    expect(objects.has("/bucket/invoice.txt")).toBe(false);
+    expect(await textOf("order/3/invoice.txt")).toBe("new");
   });
 });
 
@@ -415,5 +581,47 @@ describe("StorageApi.listObjects", () => {
     } finally {
       server.stop(true);
     }
+  });
+});
+
+describe("StorageApi's public address", () => {
+  const options = (name: string, over: Partial<ObjectStorageOptions> = {}): ObjectStorageOptions => ({
+    ...r2(name),
+    service: "s3",
+    region: "ap-northeast-2",
+    ...over,
+  });
+  const sentAs = async (url: string) => {
+    const messages = [{ role: "user" as const, attachments: [{ name: "a.png", mimeType: "image/png", url }] }];
+    const llm = { accepts: { image: true }, fileSource: { host: "http://10.0.0.5:8000/v1" } };
+    const [message] = (await AgentRelayFiles.checked({ messages, tools: [], context: [] }, llm)).messages;
+    return message?.attachments?.[0]?.url;
+  };
+
+  test("is one a chat's file may be sent by, for a bucket, a CDN in front of it and MinIO alike", async () => {
+    const storages = [
+      options("s3-files"),
+      options("cdn-files", { host: "cdn.example.com" }),
+      options("minio-files", { service: "minio", host: "10.0.0.7:9000", protocol: "http" }),
+    ];
+    for (const objectStorageOptions of storages) {
+      const storage = Object.assign(new StorageApi(), { objectStorageOptions });
+      const url = `${storage.urlPrefix}/util/backend/a.png`;
+      expect(await sentAs(url)).toBeUndefined();
+      storage.onInit();
+      expect(await sentAs(url)).toBe(url);
+    }
+    expect(await sentAs("http://10.0.0.7:9000/other-bucket/a.png")).toBeUndefined();
+  });
+
+  test("is its folder alone when the delivery host is the app's own", async () => {
+    AppHosts.declare(["app.example.com"]);
+    const objectStorageOptions = options("own-files", { host: "app.example.com" });
+    const storage = Object.assign(new StorageApi(), { objectStorageOptions });
+    storage.onInit();
+    const url = `${storage.urlPrefix}/${storage.root}/a.png`;
+    expect(await sentAs(url)).toBe(url);
+    expect(await sentAs("https://app.example.com/oauth/authorize")).toBeUndefined();
+    AppHosts.reset();
   });
 });

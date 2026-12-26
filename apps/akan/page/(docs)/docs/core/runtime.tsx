@@ -384,6 +384,15 @@ AKAN_PUBLIC_LOG_LEVEL=info`}
                     ko: "trusted-proxies로 두면 AKAN_TRUSTED_PROXIES에 주소, CIDR 또는 private으로 적은 peer가 보낸 traceparent나 x-request-id를 요청의 id로 씁니다. 설정하지 않으면 link로만 남습니다. 그 프록시는 두 헤더를 덮어쓰거나 지워야 합니다.",
                   }),
                 },
+                {
+                  key: "HTTP_PROXY / HTTPS_PROXY",
+                  type: "URL",
+                  default: l.trans({ en: "unset", ko: "없음" }),
+                  desc: l.trans({
+                    en: "Sends the server's own fetches, remote images too, by name through this proxy, which has to refuse private addresses.",
+                    ko: "원격 이미지를 포함해 서버가 보내는 fetch를 이름 그대로 이 프록시로 보냅니다. 사설 주소는 그 프록시가 거절해야 합니다.",
+                  }),
+                },
               ]}
             />
           </Docs.Description>
@@ -696,8 +705,8 @@ REDIS_URI=redis://redis.internal:6379`}
             />
             <Docs.Alert type="warning">
               {l.trans({
-                en: "Changing the tokenizer rebuilds the index from the mirror on the next boot. Of processes restarted at once, the first rebuilds and the rest wait for it; on SQLite a process waits up to five minutes, so stagger the restart when a rebuild takes longer.",
-                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 색인을 다시 만듭니다. 한꺼번에 재시작하면 첫 프로세스가 다시 만들고 나머지는 기다립니다. SQLite에서는 5분까지 기다리므로, 다시 만드는 데 그보다 오래 걸린다면 재시작을 나눠서 하세요.",
+                en: "Changing the tokenizer writes a new index from the mirror on the next boot, once for all processes restarted together. On SQLite it is written beside the old one, which searches read until the new one is whole; the file needs room for both.",
+                ko: "토크나이저를 바꾸면 다음 부팅에서 미러로부터 새 색인을 만들며, 함께 재시작한 프로세스 전체에서 한 번만 만듭니다. SQLite에서는 기존 색인 옆에 만들고, 완성될 때까지 검색은 기존 색인을 읽습니다. 그동안 파일에는 둘 다 들어갈 공간이 필요합니다.",
               })}
             </Docs.Alert>
           </Docs.Description>
@@ -784,6 +793,15 @@ REDIS_URI=redis://redis.internal:6379`}
                   desc: l.trans({
                     en: "Keep this many rotated files per process key, such as gateway or child-0.",
                     ko: "gateway 또는 child-0 같은 process key별로 보관할 회전 로그 파일 개수입니다.",
+                  }),
+                },
+                {
+                  key: "AKAN_LOG_FILE_MODE",
+                  type: "octal",
+                  default: "600",
+                  desc: l.trans({
+                    en: "The file mode of each log file; 640 lets a log collector's group read it.",
+                    ko: "로그 파일의 권한입니다. 640이면 로그 수집기가 속한 그룹도 읽을 수 있습니다.",
                   }),
                 },
                 {
@@ -1013,8 +1031,8 @@ void run();`}
             />
             <div>
               {l.trans({
-                en: "After enabling it, request /openapi.json from the app origin. In local mode, the document is usually available at localhost:8282/openapi.json. The normal API prefix stays at /api; OpenAPI JSON is served as a framework metadata route.",
-                ko: "활성화한 뒤 앱 origin에서 /openapi.json을 요청하면 됩니다. 로컬 모드에서는 보통 localhost:8282/openapi.json에서 확인할 수 있습니다. 일반 API prefix는 /api를 유지하고, OpenAPI JSON은 프레임워크 메타데이터 route로 제공됩니다.",
+                en: "The document is at the root of the app, beside the API prefix: localhost:8282/openapi.json in local mode.",
+                ko: "문서는 API prefix 안이 아니라 앱의 루트에 있습니다. 로컬 모드에서는 localhost:8282/openapi.json입니다.",
               })}
             </div>
             <Code.Snippet
@@ -1023,6 +1041,32 @@ void run();`}
               language="bash"
               code={`curl http://localhost:8282/openapi.json`}
             />
+            <ul className="my-4 list-disc space-y-2 pl-5">
+              <li>
+                <Docs.CodeText>
+                  {l.trans({
+                    en: "It names the address you read it at, such as `https://myapp.com/api`, so a client made from it needs no base URL. Where a proxy does not pass on the host and the scheme, or the app does not declare the domain, it says `./api`, and some generators then need the address by hand.",
+                    ko: "문서에는 읽은 주소가 `https://myapp.com/api`처럼 그대로 적히므로, 만든 클라이언트에 base URL을 넣을 필요가 없습니다. 프록시가 host와 scheme을 전달하지 않거나 앱에 선언하지 않은 도메인이면 `./api`로 적히고, 생성기에 따라 주소를 직접 넣어야 합니다.",
+                  })}
+                </Docs.CodeText>
+              </li>
+              <li>
+                <Docs.CodeText>
+                  {l.trans({
+                    en: "A query argument declared `Any`, such as the `args` of a root list, is one string of JSON text: `JSON.stringify(value)`.",
+                    ko: "root 목록의 `args`처럼 `Any`로 선언한 query 인자는 JSON 문자열 하나입니다. `JSON.stringify(value)`로 보냅니다.",
+                  })}
+                </Docs.CodeText>
+              </li>
+              <li>
+                <Docs.CodeText>
+                  {l.trans({
+                    en: "A model that a request and an answer describe differently appears twice, the request's as `<Name>Request`.",
+                    ko: "요청과 응답에서 모양이 다른 모델은 두 번 나오며, 요청 쪽 이름은 `<Name>Request`입니다.",
+                  })}
+                </Docs.CodeText>
+              </li>
+            </ul>
             <div className="space-y-1">
               {[
                 {
@@ -1281,11 +1325,46 @@ AKAN_LOG_MAX_FILES=100`}
               </li>
               <li>
                 {l.trans({
+                  en: "Two replicas and the gateway of an app with about 30 pages run in 512 MB, up to about 40 pages a second beside 20 slow downloads. Set 1 GB for twice that. 256 MB is too little for two replicas.",
+                  ko: "페이지가 30개쯤인 앱은 512MB에서 replica 2개와 gateway를 돌리며, 초당 40페이지쯤과 느린 다운로드 20개까지 감당합니다. 그 두 배라면 1GB를 줍니다. 256MB는 replica 2개에 부족합니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
+                  en: "A page worker is replaced before the container runs out of memory. The workers of all replicas share 55% of it; `AKAN_RSC_WORKER_MAX_RSS_MB` sets a limit for each instead.",
+                  ko: "컨테이너의 메모리가 바닥나기 전에 page worker를 교체합니다. 모든 replica의 worker가 컨테이너 메모리의 55%를 나눠 쓰며, `AKAN_RSC_WORKER_MAX_RSS_MB`로 worker마다 한도를 직접 정할 수 있습니다.",
+                })}
+              </li>
+              <li>
+                {l.trans({
                   en: "Memory that stays high right after a burst is not a leak. It falls once requests stop; watch the level it returns to.",
                   ko: "요청이 몰린 직후 메모리가 높은 것은 누수가 아닙니다. 요청이 멈추면 내려가므로, 내려온 뒤의 값을 지켜봅니다.",
                 })}
               </li>
             </ul>
+            <div>{l.trans({ en: "When a process fails:", ko: "프로세스가 실패할 때:" })}</div>
+            <Docs.OptionTable
+              items={[
+                {
+                  key: "AKAN_UPSTREAM_WAIT_MS",
+                  type: "number (ms)",
+                  default: "5000",
+                  desc: l.trans({
+                    en: "How long the gateway holds a request for a replica to be ready before it answers 503.",
+                    ko: "준비된 replica가 없을 때 gateway가 요청을 붙들고 기다리는 시간입니다. 지나면 503입니다.",
+                  }),
+                },
+                {
+                  key: "AKAN_FATAL_UNHANDLED_REJECTION",
+                  type: "0 | 1",
+                  default: "0",
+                  desc: l.trans({
+                    en: "1 ends the process on an unhandled rejection, where it is only logged and reported.",
+                    ko: "1이면 처리되지 않은 rejection에서 프로세스를 끝냅니다. 기본은 기록하고 보고만 합니다.",
+                  }),
+                },
+              ]}
+            />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -1437,26 +1516,38 @@ await ServerHold.during("export", () => this.writeExport(exportId));`}
             </div>
             <Code.Snippet
               className="w-full"
-              title="host: lib/option.ts · app: lib/ticket/ticket.signal.ts"
+              title="host: lib/option.ts"
               code={`admit: async (req) => {
   const session = await sessionOf(req);
   if (!session) return new Response("Sign in first", { status: 401 });
   return { context: { userId: session.userId, role: session.role } };
-},
-
-export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
+},`}
+            />
+            <Code.Snippet
+              className="w-full"
+              title="app: lib/ticket/ticket.signal.ts"
+              code={`export class TicketEndpoint extends endpoint(srv.ticket, ({ query }) => ({
   myTickets: query([cnst.LightTicket], { guards: [Public] })
     .with(HostContext)
-    .exec(async function (host: { userId: string; role: string }) {
-      return await this.ticketService.listOf(host.userId);
+    .exec(async function (host) {
+      const { userId } = host as { userId: string; role: string };
+      return await this.ticketService.listOf(userId);
     }),
 })) {}`}
             />
             <div>
-              {l.trans({
-                en: "The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.",
-                ko: "앱의 MCP 엔드포인트도 같은 방식으로 /apps/ticket/mcp에서 닿습니다. admit이 먼저 실행되므로 도구는 호스트가 지정한 호출자를 HostContext로 읽고, 호스트는 여기서 에이전트를 지정할 수 있습니다. 앱이 직접 토큰을 요구할 때는 리소스와 challenge가 가리키는 메타데이터 문서가 마운트 아래 주소로 표기됩니다.",
-              })}
+              <div>
+                {l.trans({
+                  en: "The app's MCP endpoint is reached the same way, at /apps/ticket/mcp: admit runs first, so a tool reads the caller the host named as HostContext, and the host can name an agent there. When the app asks for a token itself, its resource and the metadata document its challenge points at are named below the mount.",
+                  ko: "앱의 MCP 엔드포인트도 같은 방식으로 /apps/ticket/mcp에서 닿습니다. admit이 먼저 실행되므로 도구는 호스트가 지정한 호출자를 HostContext로 읽고, 호스트는 여기서 에이전트를 지정할 수 있습니다. 앱이 직접 토큰을 요구할 때는 리소스와 challenge가 가리키는 메타데이터 문서가 마운트 아래 주소로 표기됩니다.",
+                })}
+              </div>
+              <div className="mt-2">
+                {l.trans({
+                  en: "Where the app issues no token itself, admit has to sign MCP clients in: answer a call without a valid token with 401, and name the caller of any other in context. A client nobody signed in does not see the guarded tools, and the host's log says so once.",
+                  ko: "앱이 토큰을 직접 발급하지 않으면 admit이 MCP 클라이언트를 로그인시켜야 합니다. 유효한 토큰이 없는 호출에는 401로 답하고, 나머지는 호출자를 context로 알려 주세요. 로그인하지 않은 클라이언트에는 guard가 있는 도구가 보이지 않으며, 호스트 로그가 이를 한 번 알립니다.",
+                })}
+              </div>
             </div>
             <div>
               <div>

@@ -1,7 +1,6 @@
 import path from "node:path";
 import { CliError } from "@akanjs/devkit/command";
 import type { GitChange } from "@akanjs/devkit/workspace/gitStatus";
-import ts from "typescript";
 
 export type VerifyTargetType = "app" | "lib" | "pkg";
 
@@ -69,11 +68,13 @@ export class VerifyScope {
   static async #libImportsIn(workspaceRoot: string, dir: string) {
     const libs = new Set<string>();
     const cwd = path.join(workspaceRoot, dir);
+    //? Asked for here: a command that takes a name alone must not wait for the compiler.
+    const { importedFilesOf } = await import("@akanjs/devkit/util/typescript");
     for await (const file of new Bun.Glob("**/*.{ts,tsx}").scan({ cwd })) {
       if (/(^|[\\/])(node_modules|dist)[\\/]/.test(file)) continue;
       const text = await Bun.file(path.join(cwd, file)).text();
       if (!text.includes("@libs/")) continue;
-      for (const { fileName } of ts.preProcessFile(text, true, true).importedFiles) {
+      for (const fileName of importedFilesOf(text)) {
         const lib = fileName.startsWith("@libs/") ? fileName.split("/")[1] : undefined;
         if (lib && `libs/${lib}` !== dir) libs.add(lib);
       }
@@ -97,6 +98,16 @@ export class VerifyScope {
       .map((target) => ({ ...target, files: changedFilesOf(target.dir) }))
       .filter((target) => target.files.length > 0);
     return new VerifyScope(targets);
+  }
+
+  //? What the typecheck of every app and lib reads from the workspace root.
+  static readonly #rootInputs = new Set(["package.json", "bun.lock", "tsconfig.json", "bunfig.toml"]);
+
+  /** Of a change to such a root file alone, which is in no target: every app and lib, typechecked as a dependent is. */
+  orReadersOf(changes: GitChange[], names: VerifyNames): VerifyScope {
+    if (this.targets.length || !changes.some(({ file }) => VerifyScope.#rootInputs.has(file))) return this;
+    const readers = VerifyScope.#knownTargets(names).filter((target) => target.type !== "pkg");
+    return new VerifyScope(readers.map((target) => ({ ...target, dependent: true })));
   }
 
   static #knownTargets({ apps, libs, pkgs }: VerifyNames): VerifyTarget[] {

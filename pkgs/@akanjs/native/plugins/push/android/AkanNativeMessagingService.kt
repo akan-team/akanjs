@@ -1,5 +1,6 @@
 package com.akanjs.plugins.push
 
+import android.content.Intent
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 
@@ -10,8 +11,15 @@ import com.google.firebase.messaging.RemoteMessage
  */
 class AkanNativeMessagingService : FirebaseMessagingService() {
     @Suppress("OVERRIDE_DEPRECATION")
-    override fun onNewToken(token: String) = PushPlugin.Router.token(token)
+    override fun onNewToken(token: String) = PushPlugin.Router.token(this, token)
+
+    override fun handleIntent(intent: Intent) {
+        SenderNotification.claim(this, intent)
+        super.handleIntent(intent)
+    }
 
     /** Data messages always; notification messages only while the app is in front (Firebase shows them otherwise). */
-    override fun onMessageReceived(message: RemoteMessage) = PushPlugin.Router.message(this, message)
+    override fun onMessageReceived(message: RemoteMessage) {
+        SenderNotification.claimed(this, message)?.show(this) ?: PushPlugin.Router.message(this, message)
+    }
 }

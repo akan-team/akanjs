@@ -1,5 +1,59 @@
 <!-- akan:generated -->
 
+## Worker Processes — `workers` In `akan.config.ts`
+
+Code the server must not load into its own process — a native addon that can crash or block it, a model runtime, a
+long CPU job — is a worker: an entry file an `akan.config.ts` names, built apart from the server and run as a
+process of its own.
+
+```ts
+const config: AppConfig = { workers: { vision: "srvkit/vision.worker.ts" } }; // apps/<app>/akan.config.ts
+```
+
+```ts
+import { AppWorker } from "akanjs/server"; // an adapter under srvkit/
+
+const worker = AppWorker.spawn<VisionReply>("vision", {
+  env: { MODEL_DIR: modelDir },
+  onMessage: (reply) => this.#settle(reply),
+});
+worker.send({ id, frame });
+await worker.stop();
+```
+
+- **The declaration is the whole contract.** A name is letters, digits, `-` and `_`; an entry is a `.ts`, `.mts`,
+  `.js` or `.mjs` path relative to the `akan.config.ts` that declares it. A bad name, an absolute path or another
+  extension stops the config load, and an entry file missing at build stops the build, each naming the key.
+- **A lib declares the workers its own code spawns**, in `libs/<lib>/akan.config.ts`, and every app that depends on
+  the lib builds and runs them with nothing repeated in the app. An app's own entry of the same name wins; two libs
+  an app depends on that name different files for one worker stop the start, test or build until the app's config
+  picks one. `akan test <lib>` runs the lib's workers and those of the libs it depends on.
+- **`akan build` writes `workers/<name>.js`**, each worker an entry of its own bundled like the server (the same
+  externals, the same server env plugin), never a chunk of `server.js`. The image and a desktop app's server carry
+  the folder. In a source run (`akan start`, `akan test`) there is no built file, so the worker runs from its
+  declared source; a worker added to the config needs the dev server restarted.
+- **Keep the entry out of the layer barrel.** A dotted file name (`vision.worker.ts`) or an underscore folder
+  (`srvkit/_vision/`) is left out of the generated `index.ts`, so the server never loads what the worker imports.
+  The entry imports what it needs by path, never the `srvkit` barrel or `server.ts`.
+- **`AppWorker.spawn(name, options)`** starts it with the Bun that runs the server and returns at once.
+  `AppWorker.pathOf(name)` is the file it runs, for code that spawns by hand; an undeclared name throws
+  `AppWorkerError` (`workerNotDeclared`).
+- **The server's env does not reach the worker.** It gets what a process needs to start (`PATH`, `HOME`, the temp
+  folder, `TZ`) plus `options.env`, and Bun loads no `.env` file for it, so a secret of the server is handed over by
+  name or not at all. `inheritEnv: true` hands over everything.
+- **Output is relayed to the server's logger**, line by line: stdout as `info`, stderr as `warn`, under
+  `Worker:<name>` or `options.logger`.
+- **`onMessage` opens an IPC channel**: the worker's `process.send(message)` arrives there, and `worker.send(message)`
+  reaches its `process.on("message")`. Without `onMessage`, `send` throws `workerNotConnected`, as it does while the
+  worker is down.
+- **A worker that exits with an error or on a signal is started again**, after 1s, doubling up to 30s, and back to 1s
+  after a message or a run longer than the cap; `restart: { minMs, maxMs }` sets the delays and `restart: false`
+  leaves it down. An exit with code 0 is the worker finishing: it stays down. `onExit(exitCode)` hears each exit
+  `stop` did not cause, `null` for a signal.
+- **`stop()`** sends SIGTERM, then SIGKILL after 2s, and resolves once the process is gone. When the server process
+  exits, every running worker gets SIGTERM; a server killed with SIGKILL leaves its workers running, so a worker that
+  must not outlive it is given `onMessage` and exits on its own `process.on("disconnect")`.
+
 ## Native Apps — The `native` Section
 
 An app's iOS, Android and desktop (macOS, Windows, Linux) apps are the `native` section of its `akan.config.ts`.
@@ -27,6 +81,8 @@ const config: AppConfig = {
   itself; `native: { desktop: { server: true } }` alone is a whole desktop app that carries its server. Defaults:
   the app's folder name for `appName` and `fileName`, an id made from the repository's and the app's names for
   `appId`, `0.0.1` and `1`.
+- **To let the user choose a person, add the `contact-picker` plugin, not the `contacts` permission**; `calendar`
+  adds an event the same way. Google Play refuses `READ_CONTACTS` where the picker would do.
 - **A target is another app made from the section.** It has the section's shape minus `targets` and overrides it
   field by field: plain objects merge key by key — `ios`, `android`, `desktop`, `deepLinks`, `updates` and the
   objects inside them — and every other value replaces the section's, a list included, so a target's `plugins` or
@@ -60,11 +116,13 @@ const config: AppConfig = {
   `build-android`, `build-desktop`), `dev/<platform>` (the dev builds `start-*` run), `updates` (what
   `publish-update` signs and `pack-update` packs), `web` (the bundle the app loads) and `bin`. It sits outside
   `dist/apps/<app>`, which every `akan build` empties, so a signed release waiting for upload survives the next
-  build; `akan start` leaves it alone too.
+  build; `akan start` leaves it alone too. A release build adds `symbols/`, which its crash reports are read with.
 - **`start-ios` / `start-android` / `start-desktop` run a dev build that loads its pages from `akan start`.** It has
   to be running — except for a desktop app that carries its server, which starts it when none of this checkout
   answers. `--release true` runs a release build of the app's own bundle instead. On macOS it opens the app as the
   Finder does, so camera, microphone and notification prompts name the app, not the terminal.
+  macOS asks for notifications once per bundle id, dev or release: a prompt still open when the app quits is a
+  refusal, undone only in System Settings › Notifications. An app in `/tmp` or `$TMPDIR` cannot ask.
 - **A desktop app builds only for the computer that builds it** — a `.app` on macOS, and an unsigned folder on
   Windows and Linux. `build-desktop --installer true` adds what a person downloads: a per-user NSIS setup on Windows
   (`/S` installs silently), a dmg on macOS, and on Linux an AppImage (it needs `mksquashfs`, and cannot update
@@ -83,6 +141,7 @@ const config: AppConfig = {
   server, signed or not, first searches that server for every secret value of the workspace's server env files and
   refuses with the paths; an env file it cannot evaluate stops the release too, and a debug build is not searched.
   One line then names the identity and the service the app goes to.
+- **`release-ios` signs with what Xcode keeps**; `AKAN_NATIVE_IOS_IDENTITY` and `_PROFILE` choose among several.
 - **A macOS release for download is signed with a Developer ID and notarized.**
   `AKAN_NATIVE_MACOS_IDENTITY` names a keychain identity, or `AKAN_NATIVE_MACOS_CERTIFICATE` +
   `_CERTIFICATE_PASSWORD` a `.p12` the build imports into a keychain of its own (a CI runner);

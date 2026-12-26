@@ -16,6 +16,16 @@ export interface AppInfoResult {
   name: string;
   version: string;
   build: number;
+  /**
+   * The package the app was installed from and is updated by: "deb" for a Debian or Ubuntu package, "pkg" for a Mac's
+   * that device management installs. Absent for every other install, which `updates` can replace.
+   */
+  packagedAs?: "deb" | "pkg" | "msix";
+  /**
+   * The version its package's upgrade installed while this one runs: `relaunch()` starts it. Until then the app is the
+   * old version, and a page or a server file it has not loaded yet is gone. Absent while the installed app is this one.
+   */
+  replacedBy?: { version: string; build: number };
 }
 
 export interface AppApi {
@@ -29,7 +39,7 @@ export interface AppApi {
    * that takes a restart, or to recover an app nobody attends. The web reloads the page; iOS answers UNSUPPORTED.
    */
   relaunch(): Promise<void>;
-  /** Sends the app to the background (Android) or minimizes its window (desktop). */
+  /** Sends the app to the background (Android) or minimizes its window (desktop). iOS has no way to (UNSUPPORTED). */
   minimize(): Promise<void>;
   /** Internal: the page's answer to a beforeQuit event. Use onBeforeQuit(). */
   answerBeforeQuit(args: { id: number; allow?: boolean }): Promise<void>;

@@ -14,22 +14,30 @@ export {
   type McpProtocolVersion,
 };
 
+/** @internal */
 export type McpEra = "modern" | "legacy";
 
+/** @internal */
 export const MCP_META_PREFIX = "io.modelcontextprotocol/";
+/** @internal */
 export const MCP_META_PROTOCOL_VERSION = `${MCP_META_PREFIX}protocolVersion`;
+/** @internal */
 export const MCP_META_CLIENT_CAPABILITIES = `${MCP_META_PREFIX}clientCapabilities`;
+/** @internal */
 export const MCP_META_CLIENT_INFO = `${MCP_META_PREFIX}clientInfo`;
+/** @internal */
 export const MCP_META_SERVER_INFO = `${MCP_META_PREFIX}serverInfo`;
 
-/** MCP Apps (SEP-1865): a tool names a `ui://` resource, and a host that speaks the extension renders it in an iframe. */
+/** @internal MCP Apps (SEP-1865): a tool names a `ui://` resource, and a host that speaks the extension renders it in an iframe. */
 export const MCP_UI_EXTENSION = `${MCP_META_PREFIX}ui`;
+/** @internal */
 export const MCP_UI_MIME_TYPE = "text/html;profile=mcp-app";
 //? Deprecated flat spelling of `_meta.ui.resourceUri`; the official SDK still writes both, and some hosts read only it.
 export const MCP_UI_LEGACY_RESOURCE_URI = "ui/resourceUri";
 
 // This framework's own wire between its server and the view it renders: `_meta` is the one part of a result no host
 // hands to the model.
+/** @internal */
 export const MCP_APP_META = {
   snapshot: "akanjs/snapshot",
   account: "akanjs/account",
@@ -53,12 +61,17 @@ export const MCP_STATIC_APP_META = {
 } as const;
 
 //? Said by a screen's call the server refuses and by its view when a read fails the same way, so the two never differ.
+/** @internal */
 export const MCP_SCREEN_REFUSAL = {
   gated: "This screen is not available to the signed-in account.",
   notFound: "No screen exists for these arguments.",
   failed: "The page failed to load.",
 } as const;
 
+/** The text block of an answer sent in `structuredContent` alone (`legacyTextBlock: false`). */
+export const MCP_STRUCTURED_NOTE = "The result is in this call's structuredContent.";
+
+/** @internal */
 export interface McpAppSnapshotRecord {
   key: string;
   args: Record<string, unknown>;
@@ -67,6 +80,7 @@ export interface McpAppSnapshotRecord {
 
 // `-32020`..`-32099` is reserved by the spec; `-32021` is left out because this server requires no client capability.
 // `-32002` (resource not found) is retired in the modern revision: an unknown resource is `invalidParams`.
+/** @internal */
 export const McpErrorCode = {
   parse: -32700,
   invalidRequest: -32600,
@@ -78,6 +92,7 @@ export const McpErrorCode = {
   headerMismatch: -32020,
   unsupportedProtocolVersion: -32022,
 } as const;
+/** @internal */
 export type McpErrorCodeValue = (typeof McpErrorCode)[keyof typeof McpErrorCode];
 
 export interface McpJsonRpcRequest {
@@ -170,6 +185,7 @@ export interface McpToolResult {
   _meta?: Record<string, unknown>;
 }
 
+/** @internal */
 export interface McpResourceContents {
   uri: string;
   mimeType: string;

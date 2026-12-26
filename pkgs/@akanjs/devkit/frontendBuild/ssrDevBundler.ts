@@ -1,10 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { localeOfFile } from "akanjs/common";
 import { SSR_DEV_DIRNAME, SSR_DEV_ROUTE_PREFIX } from "akanjs/server/hmr/csrDevManifest";
 import { resolveSsrPageEntriesForApp } from "../artifact/implicitRootLayout";
 import { computeRouteSeedIndex } from "../artifact/routeSeedIndex";
 import type { App } from "../command";
 import { StoreBootstrap } from "../transforms/storeBootstrap";
+import { isOneOf } from "../util/isOneOf";
 import { BuildTarget } from "./buildTarget";
 import type { ClientEntryDiscovery } from "./clientBuildTypes";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
@@ -46,7 +48,7 @@ export class SsrDevBundler extends DevRegistryBundler {
     //? The framework barrels narrow as in a route build: `akanjs/ui` whole names every model runtime marker, which
     //? would load every module's store on every page.
     const barrelImports = [...new Set(akanConfig.barrelImports)].filter(
-      (barrel) => barrel && !(externals as readonly string[]).includes(barrel),
+      (barrel) => barrel && !isOneOf(externals, barrel),
     );
     const route = await this.#routeRuntime();
     const routeRuntime = typeof route === "string" ? null : route;
@@ -111,7 +113,8 @@ export class SsrDevBundler extends DevRegistryBundler {
   //? The client runtime of an SSR page inlines no dictionary (`lib/usePage.ts` reads one only when rendering csr), so
   //? a dictionary save is none of this registry's business.
   override isMetadataFile(file: string): boolean {
-    return super.isMetadataFile(file) && !file.endsWith(".dictionary.ts") && path.basename(file) !== "dict.ts";
+    const isText = file.endsWith(".dictionary.ts") || path.basename(file) === "dict.ts" || localeOfFile(file) !== null;
+    return super.isMetadataFile(file) && !isText;
   }
 
   // Run first in the tab, before any client module the payload names: the store registry must exist by then.

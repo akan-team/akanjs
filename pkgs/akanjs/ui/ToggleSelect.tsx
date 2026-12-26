@@ -4,7 +4,7 @@ import { type ComponentType, createElement, Fragment, type ReactNode, useId } fr
 
 import { buttonRecipe } from "./Button";
 import { type ControlNameProps, createOverridableControl, joinIds, useControlName } from "./controlName";
-import { InvalidMessage, invalidMessageOf } from "./Input";
+import { InvalidMessage, invalidMessageOf } from "./InvalidMessage";
 import { useUiOverride, useUiRecipe } from "./UiOverride";
 
 const selectedCls = "border-transparent bg-primary text-primary-foreground hover:bg-primary/90";
@@ -158,9 +158,7 @@ const DefaultMulti = ({
                 isSelected
                   ? (value.filter((i) => i !== option.value) as string[])
                   : ([...value, option.value].sort(
-                      (a, b) =>
-                        options.findIndex((o) => o.value === a) -
-                        items.findIndex((o) => (o as { label: string; value: string }).value === b),
+                      (a, b) => options.findIndex((o) => o.value === a) - options.findIndex((o) => o.value === b),
                     ) as string[]),
               );
             }}

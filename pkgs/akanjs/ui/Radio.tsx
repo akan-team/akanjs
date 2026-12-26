@@ -34,7 +34,7 @@ const DefaultRadio = ({ value, children, disabled, className, onChange, ...namin
           <button
             aria-checked={checked}
             className={cn(
-              "flex items-center gap-2 rounded-field px-2 py-1 text-left transition-colors",
+              "flex max-w-full items-center gap-2 rounded-field px-2 py-1 text-start wrap-anywhere transition-colors",
               !disabled && "hover:bg-muted/60",
               disabled && "cursor-not-allowed opacity-50",
             )}

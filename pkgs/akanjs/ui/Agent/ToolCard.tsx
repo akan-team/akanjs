@@ -19,7 +19,7 @@ export const DefaultToolCard = ({ className, card }: ToolCardProps) => {
     >
       {card.render({ args: card.args, submit: card.submit, cancel: card.dismiss })}
       <button
-        className="self-end text-xs text-foreground/50 hover:text-foreground"
+        className="self-end text-xs text-foreground/60 hover:text-foreground"
         onClick={() => card.dismiss()}
         type="button"
       >

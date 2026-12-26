@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { replicaIdxOf } from "../../common/replicaIdx";
+import { timerMs } from "../../common/timerMs";
 import type { ExportAttrs } from "../../signal/spanExport";
 import { envPositiveNumber } from "../serverEnv";
 import { OtlpSampler } from "./otlpSampler";
@@ -95,6 +96,10 @@ export class OtlpConfigReader {
     }
     if (protocol && protocol !== "http/json")
       this.#warn(`OTLP ${signal} are sent as http/json, not ${protocol}; the collector must accept JSON`);
+    const compression =
+      value(this.#env, `OTEL_EXPORTER_OTLP_${upper}_COMPRESSION`) ?? value(this.#env, "OTEL_EXPORTER_OTLP_COMPRESSION");
+    if (compression && compression !== "none")
+      this.#warn(`OTLP ${signal} are sent uncompressed; the ${compression} compression setting is ignored`);
     return {
       signal,
       url,
@@ -114,7 +119,7 @@ export class OtlpConfigReader {
     const { prefix, ...defaults } = batchSettings[signal];
     const maxQueue = Math.max(1, Math.floor(this.#positive(`${prefix}_MAX_QUEUE_SIZE`) ?? defaults.maxQueue));
     const maxBatch = Math.max(1, Math.floor(this.#positive(`${prefix}_MAX_EXPORT_BATCH_SIZE`) ?? defaults.maxBatch));
-    const delayMs = this.#positive(`${prefix}_SCHEDULE_DELAY`) ?? defaults.delayMs;
+    const delayMs = timerMs(this.#positive(`${prefix}_SCHEDULE_DELAY`) ?? defaults.delayMs);
     return { maxQueue, maxBatch: Math.min(maxQueue, maxBatch), delayMs };
   }
 

@@ -187,7 +187,7 @@ class Parser {
   /** Skips a balanced (), [], {} or <> group starting at the current token. */
   skipGroup(): void {
     const open = this.take().text;
-    const close = ({ "(": ")", "[": "]", "{": "}", "<": ">" } as Record<string, string>)[open]!;
+    const close = { "(": ")", "[": "]", "{": "}", "<": ">" }[open]!;
     let depth = 1;
     while (depth > 0 && this.i < this.tokens.length) {
       const t = this.take().text;
@@ -386,8 +386,7 @@ function union(members: TypeNode[], text: string): TypeNode {
   let node: TypeNode;
   if (rest.length === 0) node = { kind: "unsupported", text, reason: "a type that is only null" };
   else if (rest.length === 1) node = rest[0]!;
-  else if (rest.every((m) => m.kind === "literal"))
-    node = { kind: "literal", values: rest.flatMap((m) => (m as { values: string[] }).values) };
+  else if (rest.every((m) => m.kind === "literal")) node = { kind: "literal", values: rest.flatMap((m) => m.values) };
   else if (rest.every((m) => m.kind === "literal" || m.kind === "ref")) node = { kind: "union", of: rest };
   else node = { kind: "unsupported", text, reason: "unions other than string literals and null are not supported" };
   return nullable ? { kind: "nullable", of: node } : node;

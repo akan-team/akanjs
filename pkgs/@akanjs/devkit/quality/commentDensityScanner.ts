@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import * as typescript from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import { type SourceComment, SourceComments } from "./sourceComments";
 
@@ -42,7 +42,7 @@ export class CommentDensityScanner {
   static #commentLinesOf({ file, sourceFile }: SourceFileInfo) {
     const isRecipe = file.includes("/ui/Recipe/");
     const lines = new Set<number>();
-    for (const comment of SourceComments.of(ts, sourceFile)) {
+    for (const comment of SourceComments.of(typescript, sourceFile)) {
       if (CommentDensityScanner.#isExempt(comment)) continue;
       const contentIdxs = comment.body.flatMap((text, idx) => (text ? [idx] : []));
       //? A recipe's first JSDoc line is its description in the generated AGENTS.md recipe index.
@@ -93,8 +93,8 @@ export class CommentDensityScanner {
     if (/\.(test|spec)\.tsx?$/.test(file) || path.basename(file) === "guards.ts") return false;
     return !sourceFile.statements.every(
       (statement) =>
-        ts.isExportDeclaration(statement) ||
-        (ts.isExpressionStatement(statement) && ts.isStringLiteral(statement.expression)),
+        typescript.ts.isExportDeclaration(statement) ||
+        (typescript.ts.isExpressionStatement(statement) && typescript.ts.isStringLiteral(statement.expression)),
     );
   }
 }

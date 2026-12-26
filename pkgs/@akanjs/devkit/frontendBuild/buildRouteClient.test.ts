@@ -13,10 +13,12 @@ import { BuildTarget } from "./buildTarget";
 import { CLIENT_BUNDLE_NAMING } from "./clientBuildTypes";
 import { ClientEntriesBundler } from "./clientEntriesBundler";
 import { GraphClientEntryDiscovery } from "./clientEntryDiscovery";
+import { DictionaryRoutes } from "./dictionaryRoutes";
 import { RouteClientBuilder } from "./routeClientBuilder";
 import { RouteModulePreloads } from "./routeModulePreloads";
 
 const makeTempRoot = tempDirs("akan-client-entry-");
+const workspaceRoot = path.resolve(import.meta.dir, "../../../..");
 
 const fixtureBarrels = ["@apps/demo/client", "@libs/kit/client"];
 
@@ -155,21 +157,23 @@ describe("route client store bootstrap", () => {
   });
 
   test("keeps start SSR client React imports bare and rewrites resolved fetch imports", () => {
-    const aliases = RouteClientBuilder.resolveSsrClientRuntimeAliases();
+    const aliases = RouteClientBuilder.resolveSsrClientRuntimeAliases(workspaceRoot);
 
     expect(Object.keys(aliases)).not.toEqual(
       expect.arrayContaining(["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"]),
     );
-    expect(aliases[Bun.resolveSync("akanjs/fetch", RouteClientBuilder.resolveAkanServerEntry())]).toBe("akanjs/fetch");
+    expect(aliases[Bun.resolveSync("akanjs/fetch", RouteClientBuilder.resolveAkanServerEntry(workspaceRoot))]).toBe(
+      "akanjs/fetch",
+    );
   });
 
   test("bundles akan fetch into production SSR client chunks", () => {
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false })).toMatchObject({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: false, workspaceRoot })).toMatchObject({
       external: expect.arrayContaining(["akanjs/fetch"]),
       externalSubpaths: ["akanjs/fetch"],
     });
 
-    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true })).toEqual({
+    expect(RouteClientBuilder.resolveSsrClientBundleOptions({ production: true, workspaceRoot })).toEqual({
       target: "bun",
       external: ["react", "react-dom", "react-dom/client", "react/jsx-runtime", "react/jsx-dev-runtime"],
     });
@@ -192,7 +196,7 @@ describe("route client store bootstrap", () => {
     await write(entry, 'export { element } from "dom-conditioned-pkg";\n');
 
     for (const production of [false, true]) {
-      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production });
+      const { target } = RouteClientBuilder.resolveSsrClientBundleOptions({ production, workspaceRoot });
       const built = await Bun.build({ entrypoints: [entry], target, format: "esm" });
 
       expect(built.success).toBe(true);
@@ -327,7 +331,8 @@ describe("route client store bootstrap", () => {
     expect(bundle.externalsByChunkUrl.get(urlA ?? "")).toEqual(["react"]);
     expect(bundle.externalsByChunkUrl.get(urlB ?? "")).toEqual([]);
     expect(bundle.externalsByChunkUrl.get(sharedA ?? "")).toEqual(["akanjs/base"]);
-    expect([...bundle.externalsByChunkUrl.values()].flat()).toContain("tailwind-merge");
+    const [urlLazy] = bundle.lateChunkUrlsByModule.get(path.join(appDir, "common/lazy.ts")) ?? [];
+    expect(bundle.externalsByChunkUrl.get(urlLazy ?? "")).toEqual(["tailwind-merge"]);
   });
 
   test("a route carries the client runtime and stores, but no module UI it never imports", async () => {
@@ -712,6 +717,48 @@ export const getSerializedSignalOf = (name: string) => (name === "base" ? {} : {
         expect(seenNow()).toEqual(["piece:draft"]);
         await ask();
         expect(seenNow()).toEqual(["piece:draft", "piece:tally"]);
+      }, 30_000);
+
+      test("a production build leaves the texts of a file a page opens with import() to that import(); under start the page brings them", async () => {
+        const { root, appDir, app, file } = await describedFixture();
+        await write(file("Shared"), namingDraft);
+        await write(
+          file("Later"),
+          'import { st } from "@apps/demo/client";\nexport const later = () => [st.use.tallyCount(), "later-marker"];\n',
+        );
+        await write(
+          file("Draft"),
+          '"use client";\nimport { shared } from "./Shared";\nexport const Draft = () => [shared, "draft-ui-marker"];\nexport const ask = () => import("./Later");\n',
+        );
+        const buildAs = async (command: "build" | "start") => {
+          const { clientGraph, lateTexts = new Map<string, string>() } = await new RouteClientBuilder({
+            app,
+            seeds: [],
+            entries: [file("Draft")],
+            artifact: {} as never,
+            browser: "chunks",
+            buildTarget: command === "build" ? BuildTarget.production(app) : BuildTarget.dev(app),
+            entriesByRoute: new Map([["/draft", [file("Draft")]]]),
+          }).build();
+          const importsByModule = new Map(clientGraph);
+          const reader = await DictionaryRoutes.forApp(root, "apps/demo", { importsByModule, lateTexts });
+          const outDir = command === "build" ? path.join(root, "dist/apps/demo") : appDir;
+          return {
+            id: lateTexts.get(file("Later")),
+            page: reader.read({ entries: [file("Draft")] }).groups,
+            later: reader.read({ entries: [file("Later")] }).groups,
+            browser: await bundledText(path.join(outDir, ".akan/artifact/client")),
+          };
+        };
+
+        const built = await buildAs("build");
+        expect(built.page).toContain("draft");
+        expect(built.page).not.toContain("tally");
+        expect(built.later).toContain("tally");
+        expect(built.browser).toContain(`globalThis.__AKAN_LATE_TEXTS__?.("${built.id}")`);
+        const started = await buildAs("start");
+        expect(started.page).toEqual(expect.arrayContaining(["draft", "tally"]));
+        expect(started.browser).not.toContain("__AKAN_LATE_TEXTS__");
       }, 30_000);
 
       test("a file asked for with import() on a whole page and on a page loading per module brings no second copy to the whole page", async () => {

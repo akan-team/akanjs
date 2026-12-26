@@ -3,7 +3,9 @@ import { getEnv } from "akanjs/base";
 import { adapt } from "../adapt";
 import { RedisCache } from "./cache.adaptor";
 import { OnceAMinute } from "./onceAMinute";
+import { RedisBroadcasts } from "./redisBroadcasts";
 import { RedisEnvelope } from "./redisEnvelope";
+import { RedisOutbox } from "./redisOutbox";
 import { RedisPulse } from "./redisPulse";
 
 export interface WsSocketData {
@@ -45,6 +47,13 @@ export interface WsRevocationOption {
 }
 export type WsRevocationHandler = (claims: WsCredentialClaims, option?: WsRevocationOption) => void;
 
+/** Pages to take out of the page cache: each one that carries a tag, or is at or under a path. */
+export interface PageCacheDrop {
+  tags?: string[];
+  /** Without a language or a base path; `/` is every page. */
+  paths?: string[];
+}
+
 export interface WebsocketPublishOption {
   /** Only the newest frame for the room matters, so an undelivered older one may be dropped for it. */
   coalesce?: boolean;
@@ -79,6 +88,10 @@ export interface WebsocketAdaptor {
   /** To the app's other servers, each closing its own sockets whose credential carries one of the claims. */
   publishRevocation?(claims: WsCredentialClaims, option?: WsRevocationOption): void;
   onRevocation?(handler: WsRevocationHandler): void;
+  /** To every server of the app, this one included. Answers whether it went out to the others at once. */
+  publishPageDrop?(drop: PageCacheDrop): Promise<boolean>;
+  /** Called with an empty drop, which takes every page, each time drops may have been missed. */
+  onPageDrop?(handler: (drop: PageCacheDrop) => void): void;
   /** Resolves once what another server publishes to the room reaches this one, or sooner if that link is down or stalls. */
   joinRoom(ws: Bun.ServerWebSocket<unknown>, room: string, option?: WebsocketJoinOption): Promise<void>;
   leaveRoom(ws: Bun.ServerWebSocket<unknown>, room: string): Promise<void>;
@@ -87,14 +100,6 @@ export interface WebsocketAdaptor {
   unregisterSocket(ws: Bun.ServerWebSocket<unknown>): Promise<void>;
   /** Publishes waiting for the cross-server link to take them; absent for an adaptor that holds none back. */
   readonly bufferedCount?: number;
-}
-
-interface BufferedMessage {
-  channel: string;
-  roomId: string;
-  message: Buffer;
-  coalesce: boolean;
-  seq: number;
 }
 
 interface HeldRoom {
@@ -106,7 +111,7 @@ interface RedisHandlers {
   event: WsRedisEventHandler | null;
   change: LiveChangeHandler | null;
   recovery: ((rooms: string[]) => void) | null;
-  revocation: WsRevocationHandler | null;
+  pageDrop: ((drop: PageCacheDrop) => void) | null;
 }
 
 interface ChannelHold {
@@ -137,18 +142,12 @@ export class WebSocketRedisAdaptor
   static readonly #shards = 16_384;
   //? A link that stalls without closing would otherwise hold a subscribe's ack for as long as it stalls.
   static readonly #subscribeTimeoutMs = 3_000;
-  readonly #buffer: BufferedMessage[] = [];
-  readonly #maxBufferSize = 10000;
+  readonly #outbox = new RedisOutbox(this);
+  readonly #broadcasts = new RedisBroadcasts(this);
   readonly #rooms = new Map<string, HeldRoom>();
   readonly #socketRooms = new Map<string, Set<string>>();
   readonly #channels = new Map<string, ChannelHold>();
-  readonly #handlers: RedisHandlers = { event: null, change: null, recovery: null, revocation: null };
-  #publisherReady = false;
-  #draining = false;
-  #drained: Promise<void> = Promise.resolve();
-  #retryTimer: ReturnType<typeof setTimeout> | null = null;
-  #retries = 0;
-  #sent = 0;
+  readonly #handlers: RedisHandlers = { event: null, change: null, recovery: null, pageDrop: null };
   #subscriberReady = false;
   /** Whether the subscriber has ever been up, so the first `ready` is a start rather than a recovery. */
   #subscriberStarted = false;
@@ -160,7 +159,7 @@ export class WebSocketRedisAdaptor
   readonly #logs = new OnceAMinute();
 
   get bufferedCount() {
-    return this.#buffer.length;
+    return this.#outbox.size;
   }
 
   #roomChannel(roomId: string) {
@@ -171,24 +170,12 @@ export class WebSocketRedisAdaptor
     return `${this.channelPrefix}ws:change:${refName}`;
   }
 
-  get #revocationChannel() {
-    return `${this.channelPrefix}ws:revoke`;
+  #broadcastChannel(name: "revoke" | "pages") {
+    return `${this.channelPrefix}ws:${name}`;
   }
 
   override async onInit() {
-    //* Not `connect`: ioredis writes a PUBLISH during the handshake and loses it if the handshake fails. It resends what
-    //* a dropped connection left unanswered just before `ready`, so a drain started here goes out behind those.
-    this.publisher.on("ready", () => {
-      this.#publisherReady = true;
-      this.logger.verbose("Publisher connected");
-      this.#cancelRetry();
-      void this.#flushBuffer();
-    });
-    this.publisher.on("close", () => {
-      if (!this.#publisherReady) return;
-      this.#publisherReady = false;
-      this.logger.warn("Publisher disconnected, buffering messages...");
-    });
+    this.#outbox.listen();
     //? One more comes with every try to reach a Redis that is away.
     for (const [link, client] of [
       ["Publisher", this.publisher],
@@ -204,6 +191,7 @@ export class WebSocketRedisAdaptor
     // What other servers published while the subscriber was down is lost, while every socket here stays open.
     this.subscriber.on("close", () => {
       this.#loseSubscriber();
+      this.#broadcasts.disconnected();
       this.#feed?.lost();
       if (!this.#subscriberReady) return;
       this.#subscriberReady = false;
@@ -217,7 +205,7 @@ export class WebSocketRedisAdaptor
       //* A SUBSCRIBE ioredis rejected in an outage included. `ready` fires before Redis answers what ioredis resent, so
       //* no earlier reply vouches for the new connection.
       const replies = [...this.#channels].map(([channel, hold]) => this.#subscribe(channel, hold));
-      if (this.#handlers.revocation) this.#subscribeRevocations();
+      this.#broadcasts.connected();
       const recovering = !this.#subscriberReady && this.#subscriberStarted && this.#channels.size > 0;
       this.#subscriberReady = true;
       this.#subscriberStarted = true;
@@ -258,30 +246,9 @@ export class WebSocketRedisAdaptor
     this.#loseSubscriber();
     this.#subscriberReady = false;
     this.subscriber.disconnect();
-    if (this.publisher) {
-      this.#cancelRetry();
-      //? One deadline for both waits below: a link that stalls without closing answers neither.
-      const stalled = Promise.withResolvers<"stalled">();
-      const timer = setTimeout(() => stalled.resolve("stalled"), 1_000);
-      //? A batch the publisher was cut off under waits in ioredis for Redis to return, which a shutdown must not.
-      if (this.#publisherReady) await Promise.race([this.#flushBuffer(), this.#closed(), stalled.promise]);
-      this.#cancelRetry();
-      const connected = this.#publisherReady;
-      this.#publisherReady = false;
-      //? `disconnect` returns with the socket still writing, and the process exits next, so the rest of a backlog never
-      //? leaves. Redis answers QUIT only after every command ahead of it.
-      const ended = connected
-        ? await Promise.race([this.publisher.quit().catch(() => undefined), this.#closed(), stalled.promise])
-        : undefined;
-      clearTimeout(timer);
-      if (ended === "stalled")
-        this.logger.warn(
-          "Redis did not answer within 1 s of shutdown; cross-server events still being sent may be lost",
-        );
-      //? On a link that already ended, ioredis would arm a 2 s destroy timer that no close ever clears.
-      if (this.publisher.status !== "end") this.publisher.disconnect();
-    }
-    Object.assign(this.#handlers, { event: null, change: null, recovery: null, revocation: null });
+    if (this.publisher) await this.#outbox.close();
+    Object.assign(this.#handlers, { event: null, change: null, recovery: null, pageDrop: null });
+    this.#broadcasts.close();
     this.#rooms.clear();
     this.#socketRooms.clear();
     this.#channels.clear();
@@ -297,24 +264,22 @@ export class WebSocketRedisAdaptor
       this.logger.warn(`Nothing to publish to ${roomId}: the payload has no JSON form`);
       return;
     }
-    this.#send({
+    this.#outbox.send({
       channel: this.#roomChannel(roomId),
       roomId,
       message: RedisEnvelope.pack(this.serverId, bytes ? "bytes" : "json", roomId, payload),
       coalesce,
-      seq: this.#sent++,
     });
   }
 
   publishChange(change: LiveChange): void {
     const id = crypto.randomUUID();
     this.#feed?.wrote(id, change);
-    this.#send({
+    this.#outbox.send({
       channel: this.#changeChannel(change.refName),
       roomId: "",
       message: RedisEnvelope.pack(this.serverId, "change", id, JSON.stringify(change)),
       coalesce: false,
-      seq: this.#sent++,
     });
   }
 
@@ -335,49 +300,45 @@ export class WebSocketRedisAdaptor
   }
 
   #mark(channel: string) {
-    this.#send({
+    this.#outbox.send({
       channel,
       roomId: "",
       message: RedisEnvelope.pack(this.serverId, "mark", crypto.randomUUID(), ""),
       coalesce: false,
-      seq: this.#sent++,
     });
   }
 
   publishRevocation(claims: WsCredentialClaims, { recheck = false }: WsRevocationOption = {}): void {
-    this.#send({
-      channel: this.#revocationChannel,
+    this.#outbox.send({
+      channel: this.#broadcastChannel("revoke"),
       roomId: "",
       message: RedisEnvelope.pack(this.serverId, recheck ? "recheck" : "revoke", "", JSON.stringify(claims)),
       coalesce: false,
-      seq: this.#sent++,
     });
   }
 
-  //? Kept out of `#channels`, whose count decides the room resync and the outage warning: neither means anything here.
   onRevocation(handler: WsRevocationHandler): void {
-    this.#handlers.revocation = handler;
-    if (this.#subscriberReady) this.#subscribeRevocations();
-  }
-
-  #subscribeRevocations() {
-    this.subscriber.subscribe(this.#revocationChannel).catch((err: Error) => {
-      this.logger.warn(`Subscribe to ${this.#revocationChannel} failed: ${err.message}`);
+    this.#broadcasts.on(this.#broadcastChannel("revoke"), {
+      hear: ({ kind, payload }) =>
+        handler(JSON.parse(payload.toString()) as WsCredentialClaims, { recheck: kind === RedisEnvelope.kind.recheck }),
     });
   }
 
-  //? Behind a non-empty buffer a message waits its turn: published now, it would overtake the ones still draining.
-  #send(buffered: BufferedMessage) {
-    if (!this.#publisherReady || this.#draining || this.#buffer.length) {
-      this.#addToBuffer(buffered);
-      void this.#flushBuffer();
-      return;
-    }
-    this.publisher.publish(buffered.channel, buffered.message).catch((err: Error) => {
-      if (this.#refused(buffered, err)) return;
-      this.logger.warn(`Publish failed, buffering: ${err.message}`);
-      this.#requeue([buffered]);
-      void this.#flushBuffer();
+  async publishPageDrop(drop: PageCacheDrop): Promise<boolean> {
+    this.#handlers.pageDrop?.(drop);
+    return await this.#outbox.deliver({
+      channel: this.#broadcastChannel("pages"),
+      roomId: "",
+      message: RedisEnvelope.pack(this.serverId, "pages", "", JSON.stringify(drop)),
+      coalesce: false,
+    });
+  }
+
+  onPageDrop(handler: (drop: PageCacheDrop) => void): void {
+    this.#handlers.pageDrop = handler;
+    this.#broadcasts.on(this.#broadcastChannel("pages"), {
+      hear: ({ payload }) => handler(JSON.parse(payload.toString()) as PageCacheDrop),
+      onListening: () => handler({}),
     });
   }
 
@@ -517,16 +478,11 @@ export class WebSocketRedisAdaptor
       const model = this.#followed.get(channel);
       if (model && ((own && isChange) || unpacked.kind === RedisEnvelope.kind.mark))
         this.#feed?.placed(model, unpacked.roomId);
-      if (own) return;
+      if (own || this.#broadcasts.hear(channel, unpacked)) return;
       if (isChange) {
         const change = JSON.parse(unpacked.payload.toString()) as LiveChange;
         if (model) this.#feed?.heard(change, unpacked.roomId || undefined);
         this.#handlers.change?.(change);
-        return;
-      }
-      const recheck = unpacked.kind === RedisEnvelope.kind.recheck;
-      if (recheck || unpacked.kind === RedisEnvelope.kind.revoke) {
-        this.#handlers.revocation?.(JSON.parse(unpacked.payload.toString()) as WsCredentialClaims, { recheck });
         return;
       }
       // A shard carries other rooms too; a server with nobody in this one stops before reading the payload.
@@ -540,99 +496,5 @@ export class WebSocketRedisAdaptor
     } catch (err) {
       this.logger.warn(`Failed to handle Redis WS message: ${err instanceof Error ? err.message : String(err)}`);
     }
-  }
-
-  #addToBuffer(buffered: BufferedMessage): void {
-    if (buffered.coalesce) {
-      const stale = this.#buffer.findIndex(
-        (item) => item.coalesce && item.roomId === buffered.roomId && item.channel === buffered.channel,
-      );
-      if (stale >= 0) this.#buffer.splice(stale, 1);
-    }
-    if (this.#buffer.length >= this.#maxBufferSize) {
-      this.#buffer.shift();
-      this.logger.warn("Buffer full, dropping oldest message");
-    }
-    this.#buffer.push(buffered);
-  }
-
-  #requeue(failed: BufferedMessage[]) {
-    this.#buffer.push(...failed);
-    this.#buffer.sort((a, b) => a.seq - b.seq);
-    const newest = new Map<string, number>();
-    for (const { coalesce, channel, roomId, seq } of this.#buffer)
-      if (coalesce) newest.set(`${channel}\0${roomId}`, seq);
-    const kept = this.#buffer.filter(
-      ({ coalesce, channel, roomId, seq }) => !coalesce || newest.get(`${channel}\0${roomId}`) === seq,
-    );
-    const over = Math.max(0, kept.length - this.#maxBufferSize);
-    this.#buffer.splice(0, this.#buffer.length, ...kept.slice(over));
-    if (over) this.logger.warn(`Buffer full, dropping the oldest ${over} messages`);
-  }
-
-  #flushBuffer(): Promise<void> {
-    if (!this.#draining && !this.#retryTimer && this.#publisherReady && this.publisher && this.#buffer.length) {
-      this.#draining = true;
-      this.#drained = this.#drain();
-    }
-    return this.#drained;
-  }
-
-  //? Not awaited one by one: ioredis writes commands to its one connection in the order they were issued.
-  async #drain(): Promise<void> {
-    try {
-      while (this.#publisherReady && this.#buffer.length) {
-        this.logger.verbose(`Flushing ${this.#buffer.length} buffered messages`);
-        const batch = this.#buffer.splice(0);
-        const results = await Promise.allSettled(
-          batch.map((buffered) => this.publisher.publish(buffered.channel, buffered.message)),
-        );
-        const failed = batch.filter((buffered, idx) => {
-          const result = results[idx];
-          return result.status === "rejected" && !this.#refused(buffered, result.reason);
-        });
-        if (!failed.length) {
-          this.#retries = 0;
-          continue;
-        }
-        this.#requeue(failed);
-        this.logger.warn(`Flush failed, ${this.#buffer.length} messages remain buffered`);
-        if (this.#publisherReady) this.#retryLater();
-        break;
-      }
-    } finally {
-      this.#draining = false;
-    }
-  }
-
-  //? An ACL refuses the channel on every retry too, and a retried message holds back every one queued behind it.
-  //? Logged per family, not per shard, and again after a minute, so an ACL fixed and broken again is heard.
-  #refused({ channel }: BufferedMessage, err: unknown) {
-    if (!(err instanceof Error) || !err.message.startsWith("NOPERM")) return false;
-    const family = channel.slice(0, channel.lastIndexOf(":"));
-    if (!this.#logs.allows(family)) return true;
-    this.logger.error(`Redis refused a PUBLISH to ${channel}; events on ${family} are being dropped: ${err.message}`);
-    return true;
-  }
-
-  //? An error reply leaves the publisher connected, and a flush on the next send would fail the same way.
-  #retryLater() {
-    this.#retries += 1;
-    this.#retryTimer = setTimeout(
-      () => {
-        this.#retryTimer = null;
-        void this.#flushBuffer();
-      },
-      Math.min(this.#retries * 200, 5000),
-    );
-  }
-
-  #cancelRetry() {
-    if (this.#retryTimer) clearTimeout(this.#retryTimer);
-    this.#retryTimer = null;
-  }
-
-  #closed() {
-    return new Promise<void>((resolve) => this.publisher.once("close", () => resolve()));
   }
 }

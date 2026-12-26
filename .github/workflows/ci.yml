@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "release/[0-9]+.x"]
   workflow_call:
 
 concurrency:
@@ -80,12 +80,15 @@ jobs:
       - name: Lint, with the rules that need types
         if: ${{ !cancelled() }}
         run: bun lint --no-script --type-aware --quiet -f github .
+      - name: Fixed waits in tests only shrink
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/lint
       - name: Dependency audit
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/browserFloor && bun run audit:deps
-      - name: Helm chart
+        run: bun test --isolate ./infra/test/audit ./infra/test/affected ./infra/test/conformance ./infra/test/coverage ./infra/test/speed ./infra/test/browserFloor && bun run audit:deps
+      - name: Helm chart and the deploy pipeline
         if: ${{ !cancelled() }}
-        run: bun test --isolate ./infra/test/chart
+        run: bun test --isolate ./infra/test/chart ./infra/test/pipeline
       - if: ${{ !cancelled() }}
         run: bun run buildAkan
       - name: Generated agent files match their sources
@@ -94,6 +97,11 @@ jobs:
       - name: Akan lint
         if: ${{ !cancelled() }}
         run: bun run runAkan lint-all --no-fix
+      - name: Unchecked casts, suppressions, skipped tests and import cycles only shrink
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/test/health && bun run health --check ${BASE_REF:+--base "origin/$BASE_REF"}
+        env:
+          BASE_REF: ${{ github.base_ref }}
 
   typecheck:
     name: Typecheck
@@ -128,7 +136,7 @@ jobs:
     needs: tested
     if: ${{ !cancelled() && needs.tested.outputs.run == '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -159,6 +167,11 @@ jobs:
       - run: bun run release:typecheck-consumer
       - name: Build the editor extension
         run: DIST_DIR="$RUNNER_TEMP/akan-vscode" bun pkgs/@akanjs/vscode/build.ts
+      # Last, for it writes the versions it publishes into the manifests. The suites it can run first are jobs of their own.
+      - name: Install the packages from a registry, create a workspace and build its app
+        run: bun run akan smoke-registry --test=false --tag=rc --registry=http://127.0.0.1:4873
+      - name: Start that app and ask it for its first page
+        run: bun infra/test/runBuiltApp.ts .akan/e2e/akan-local-smoke/dist/apps/demo /
 
   test:
     name: Test (${{ matrix.package }})
@@ -174,7 +187,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=4 --coverage --junit local/junit/report.xml
+      - name: Measure the processes the suites start, too
+        run: |
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
+      - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4 --coverage --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
       - name: Name the coverage artifact
@@ -209,18 +226,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
       - run: bun run buildAkan
+      - name: Measure the processes the suites start, too
+        run: |
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/code --parallel=4 --coverage --junit local/junit/code.xml
+        run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --coverage --junit local/junit/code.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/native --parallel=4 --coverage --junit local/junit/native.xml
+        run: bun run runAkan test @akanjs/native --timeout 20000 --parallel=4 --coverage --junit local/junit/native.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/language --parallel=4 --coverage --junit local/junit/language.xml
+        run: bun run runAkan test @akanjs/language --timeout 20000 --parallel=4 --coverage --junit local/junit/language.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test @akanjs/vscode --parallel=4 --coverage --junit local/junit/vscode.xml
+        run: bun run runAkan test @akanjs/vscode --timeout 20000 --parallel=4 --coverage --junit local/junit/vscode.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test create-akan-workspace --parallel=4 --coverage --junit local/junit/create-akan-workspace.xml
+        run: bun run runAkan test create-akan-workspace --timeout 20000 --parallel=4 --coverage --junit local/junit/create-akan-workspace.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test use-agentic --parallel=4 --coverage --junit local/junit/use-agentic.xml
+        run: bun run runAkan test use-agentic --timeout 20000 --parallel=4 --coverage --junit local/junit/use-agentic.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -248,13 +269,13 @@ jobs:
       # One job for the four: three of them run in seconds, less than a job of their own spends on setup. Each one
       # runs whatever the one before it did, so a red lib does not hide a red app. Their gitignored env files are
       # the defaults `akan test` seeds, the tracked example for a lib.
-      - run: bun run runAkan test util --junit local/junit/util.xml
+      - run: bun run runAkan test util --timeout 20000 --junit local/junit/util.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test shared --parallel=4 --junit local/junit/shared.xml
+        run: bun run runAkan test shared --timeout 20000 --parallel=4 --junit local/junit/shared.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test minimal --junit local/junit/minimal.xml
+        run: bun run runAkan test minimal --timeout 20000 --junit local/junit/minimal.xml
       - if: ${{ !cancelled() }}
-        run: bun run runAkan test akan --junit local/junit/akan.xml
+        run: bun run runAkan test akan --timeout 20000 --junit local/junit/akan.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -279,7 +300,7 @@ jobs:
       # has a terminal of its own.
       - run: |
           suite() {
-            script -qefc "test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --shard=$1 --junit local/junit/report-${1%/*}.xml" "$RUNNER_TEMP/terminal-${1%/*}.log" > /dev/null
+            script -qefc "test -t 1 && stty cols 120 rows 40 && bun run runAkan test @akanjs/devkit --timeout 20000 --shard=$1 --junit local/junit/report-${1%/*}.xml" "$RUNNER_TEMP/terminal-${1%/*}.log" > /dev/null
           }
           shards=(1/4 2/4 3/4 4/4) pids=() status=0
           for shard in "${shards[@]}"; do suite "$shard" & pids+=($!); done
@@ -330,12 +351,19 @@ jobs:
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - run: bun run buildAkan
-      - run: bun run runAkan test "$PACKAGE" --parallel=4 ${SHARD:+"--shard=$SHARD"} --junit local/junit/report.xml
+      - run: bun run runAkan test "$PACKAGE" --timeout 20000 --parallel=4 ${SHARD:+"--shard=$SHARD"} --junit local/junit/report.xml
         env:
           PACKAGE: ${{ matrix.package }}
           SHARD: ${{ matrix.shard }}
       - if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
-        run: bun run runAkan test @akanjs/code --parallel=4 --junit local/junit/code.xml
+        run: bun run runAkan test @akanjs/code --timeout 20000 --parallel=4 --junit local/junit/code.xml
+      # The one part of @akanjs/native whose outcome is Windows' own: which names an update can write.
+      - name: Unpack a desktop update whose files have names in other alphabets
+        if: ${{ !cancelled() && matrix.package == '@akanjs/cli' }}
+        run: |
+          bun test --isolate ./packages/desktop/test/tar.test.ts
+          bun test --isolate -t "in another alphabet|in plain letters" ./plugins/updates/test/desktop.test.ts ./packages/cli/test/desktop-update.test.ts
+        working-directory: pkgs/@akanjs/native
       - name: Name the junit artifact
         id: junit
         if: ${{ !cancelled() }}
@@ -408,8 +436,22 @@ jobs:
       - name: Bundle size
         if: ${{ !cancelled() }}
         run: bun run testGates --only=bundle
+      - name: Start the build and ask it for two pages
+        if: ${{ !cancelled() }}
+        run: bun infra/test/runBuiltApp.ts dist/apps/minimal / /en/explore
+      - name: The scripts a browser fetches on minimal are the ones the build lists
+        if: ${{ !cancelled() }}
+        run: bun test --isolate ./infra/test/builtApp && bun infra/test/runPageScripts.ts minimal /en/explore /en/memo
+        env:
+          AKAN_PUBLIC_OPERATION_MODE: edge
       - if: ${{ !cancelled() }}
         run: bun run runAkan build akan --fast --check-budget
+      - name: The same for two pages of akan
+        if: ${{ !cancelled() }}
+        run: bun infra/test/runPageScripts.ts akan /en/docs/arch/overview /en/references/ui/core
+      - name: Every name a built script uses is there, in both apps
+        if: ${{ !cancelled() }}
+        run: bun run testGates --only=names
       - name: Browser floor
         if: ${{ !cancelled() }}
         run: bun run testBrowserFloor
@@ -466,22 +508,38 @@ jobs:
             echo "::error::apps/akan/common/errorCodes.ts is behind the akanjs sources. Run bun run error:codes and commit the result."
             exit 1
           fi
-      - run: bun apps/akan/script/generateLlms.ts
-      - name: Fail when the llms mirror is behind the docs pages
+      - name: Write the search index and the llms mirror, as the docs site's deploy does
+        run: bun run docs:files
+      # A merge of a branch from before a file was ignored brings it back, and git goes on tracking it without a word.
+      - name: Fail when git holds a file it is told to ignore
         run: |
-          if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
-            git status --short
-            git --no-pager diff --stat
-            echo "::error::apps/akan/public/llms is behind the docs pages. Run bun apps/akan/script/generateLlms.ts and commit the result."
+          tracked=$(git ls-files --cached --ignored --exclude-standard)
+          if [ -n "$tracked" ]; then
+            echo "$tracked"
+            echo "::error::These files are generated and .gitignore names them. Take them out with git rm --cached."
             exit 1
           fi
       - name: Hold docs entries and table cells to their length limits
         run: |
           bun apps/akan/script/checkDocsWords.ts
           bun apps/akan/script/checkDocsTables.ts
+      # After the sync above: a sample may import what the shared libraries generate.
+      - name: Typecheck the docs' samples and hold their quotes to the files they name
+        run: |
+          bun apps/akan/script/checkDocsQuotes.ts
+          bun apps/akan/script/checkDocsSamples.ts
+      - name: Hold every variable the server reads to a docs page or the list of internal ones
+        run: bun apps/akan/script/checkDocsEnv.ts
       - name: Report release names no docs page mentions
         run: bun apps/akan/script/checkDocsNames.ts
+      # Another branch's names are its own to explain, so only what this one's changesets add fails it.
+      - name: Fail on a name or a breaking line this pull request adds and the docs leave out
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: bun apps/akan/script/checkDocsNames.ts --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
       - name: Keep native core off a page drawing the synced shared lib
+        if: ${{ !cancelled() }}
         working-directory: pkgs/@akanjs/devkit
         run: bun test --isolate ./frontendBuild/nativeCore.test.ts
         env:
@@ -509,6 +567,7 @@ jobs:
             redis: "7.2"
           - postgres: "18"
             redis: "8"
+            coverage: true
     services:
       postgres:
         image: postgres:${{ matrix.postgres }}
@@ -561,5 +620,38 @@ jobs:
       # A service container cannot mount infra/test/postgres-init.sql, so the same file is piped into the container.
       - name: Create the Postgres extensions the search engine needs
         run: docker exec -i ${{ job.services.postgres.id }} psql -U akan -d akan -v ON_ERROR_STOP=1 < infra/test/postgres-init.sql
+      - name: Measure the processes the suites start, too
+        if: matrix.coverage
+        run: |
+          echo "CHILD_COVERAGE_DIR=$GITHUB_WORKSPACE/local/coverage/children" >> "$GITHUB_ENV"
+          echo "BUN_OPTIONS=--preload=$GITHUB_WORKSPACE/infra/test/coverage/childCoverage.preload.ts" >> "$GITHUB_ENV"
       - name: Framework conformance suites
-        run: bun run testConformance --given
+        run: bun run testConformance --given ${{ matrix.coverage && '--coverage' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && matrix.coverage }}
+        with:
+          name: coverage-conformance
+          path: local/coverage/
+          if-no-files-found: warn
+
+  coverage:
+    name: Coverage
+    # Skips the run npm-publish.yml calls, as route-js-budget does: a release adds nothing a pull request was not held to.
+    needs: [tested, test, test-small-packages, conformance]
+    if: ${{ !cancelled() && needs.tested.outputs.run == '' && contains(github.workflow_ref, '/.github/workflows/ci.yml@') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # A pull request is tested as a merge commit, whose first parent is the base: two commits hold its change.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-*
+          path: local/coverage
+      # A red suite leaves lines out of its report, so only green ones hold a pull request to the floor.
+      - run: bun infra/test/runCoverage.ts ${BASE:+"--base=$BASE"}
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && needs.test.result == 'success' && needs.test-small-packages.result == 'success' && needs.conformance.result == 'success' && 'HEAD^1' || '' }}

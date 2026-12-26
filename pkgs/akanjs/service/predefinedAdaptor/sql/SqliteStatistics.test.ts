@@ -1,10 +1,13 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { SqliteIndexKey } from "./SqliteIndexKey";
 import { SqliteRunLengths } from "./SqliteRunLengths";
 import { SqliteStatistics } from "./SqliteStatistics";
 
 const field = (name: string) => `json_extract("_doc", '$.${name}')`;
+//? Before 3.46 SQLite does not say which tables are due, so each that has an index is.
+const dueOnceGathered = (...tables: string[]) => (sqliteSince("3.46.0") ? [] : tables);
 const sorted = `ORDER BY ${field("score")} DESC, "createdAt" DESC LIMIT 20`;
 
 describe("SqliteStatistics", () => {
@@ -58,7 +61,7 @@ describe("SqliteStatistics", () => {
     expect(perOwner).toBeWithin(12, 21);
     expect(perDate).toBe(1);
     expect(statistics.liveShareOf("line")).toBeWithin(0.74, 0.86);
-    expect(statistics.dueOf(db)).toEqual([]);
+    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
   });
 
   test("an owner of few rows is read through its index where the first owners in it have thousands each", async () => {
@@ -97,17 +100,32 @@ describe("SqliteStatistics", () => {
     db.run(`CREATE TABLE "side" ("value" NOT NULL, "id" NOT NULL, PRIMARY KEY ("value", "id")) WITHOUT ROWID`);
     db.run(`INSERT INTO "side" SELECT "createdAt" % 100, "id" FROM "line"`);
     const statistics = await gather();
-    expect(statOf("by_hand")).toBe("30000 1 1");
+    //? Under `analysis_limit` it estimates the rows before 3.46.
+    const rows = sqliteSince("3.46.0") ? "30000" : "\\d{5}";
+    expect(statOf("by_hand")).toMatch(new RegExp(`^${rows} 1 1$`));
     expect(statOf("by_hand_live")).toMatch(/^30000 \d{4} share=80$/);
-    expect(statistics.dueOf(db)).toEqual([]);
-    expect(statOf("side")).toMatch(/^30000 \d{3} 1$/);
+    expect(statistics.dueOf(db).sort()).toEqual(dueOnceGathered("line", "side"));
+    expect(statOf("side")).toMatch(new RegExp(`^${rows} \\d{3} 1$`));
     expect(statOf("line_owner")).toEndWith("share=80");
+  });
+
+  test("an index in mixed directions is counted as the ascending one is, by a sample and whole", async () => {
+    for (const rows of [60_000, 5000]) {
+      fill(rows);
+      db.run(`CREATE INDEX "line_down" ON "line" ("removedAt", ${field("owner")}, "createdAt" DESC)`);
+      await gather();
+      const [down, up] = ["line_down", "line_owner"].map((name) => statOf(name).split(" "));
+      expect(down).toHaveLength(5);
+      expect(down?.slice(0, 2)).toEqual(up?.slice(0, 2) ?? []);
+      expect(Number(down?.[2])).toBeWithin(Number(up?.[2]) / 2, Number(up?.[2]) * 2 + 1);
+      db.close();
+    }
   });
 
   test("the rows an earlier release told of are counted again, and those of this one are not", async () => {
     fill(5000);
     const statistics = await gather();
-    expect(statistics.dueOf(db)).toEqual([]);
+    expect(statistics.dueOf(db)).toEqual(dueOnceGathered("line"));
     db.run(`UPDATE "sqlite_stat1" SET "stat" = replace("stat", 'share=', 'live=')`);
     expect(statistics.dueOf(db)).toEqual(["line"]);
   });
@@ -145,5 +163,16 @@ describe("SqliteIndexKey", () => {
     expect(SqliteIndexKey.of("line", `CREATE INDEX x ON line(createdAt)`)).toBeNull();
     expect(SqliteIndexKey.of("line", `CREATE INDEX "x" ON "line" ("createdAt" DESC)`)).toBeNull();
     expect(SqliteIndexKey.of("line", `CREATE INDEX "x" ON "line" ("id" COLLATE NOCASE)`)).toBeNull();
+    expect(SqliteIndexKey.of("line", `CREATE INDEX "x" ON "line" ("removedAt", "createdAt" DESC)`)).toBeNull();
+  });
+
+  test("a column that descends behind the first one is read without its direction", () => {
+    const definition = `CREATE INDEX "x" ON "line" ("removedAt", "createdAt", "id" DESC)`;
+    expect(SqliteIndexKey.of("line", definition)).toEqual(
+      expect.objectContaining({
+        columns: [`"removedAt"`, `"createdAt"`, `"id"`],
+        order: [`"removedAt"`, `"createdAt"`, `"id" DESC`],
+      }),
+    );
   });
 });

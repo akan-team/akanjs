@@ -1,14 +1,15 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgentEvent } from "../wire";
 import type { CodeAgent } from "./CodeAgent";
 import { CodeAgentRpcHost } from "./CodeAgentRpcHost";
 import { CodeAgentRpcListener } from "./CodeAgentRpcListener";
 
 const dir = mkdtempSync(path.join(tmpdir(), "akan-rpc-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => TestFolders.removeNow(dir));
 
 class FakeAgent {
   seq = 0;
@@ -89,6 +90,20 @@ describe("CodeAgentRpcListener", () => {
     expect(CodeAgentRpcListener.parse("tcp::7000")).toEqual({ hostname: "127.0.0.1", port: 7000 });
     expect(CodeAgentRpcListener.parse("localhost:7000")).toEqual({ hostname: "localhost", port: 7000 });
     expect(() => CodeAgentRpcListener.parse("tcp:nope")).toThrow("--rpc-listen");
+  });
+
+  test("a JSON line that is no command frame is answered as malformed, and the next command still runs", async () => {
+    const lines: string[] = [];
+    const host = new CodeAgentRpcHost(new FakeAgent() as unknown as CodeAgent, (line) => lines.push(line));
+    for (const line of ["null", "42", "[]"]) await host.feed(`${line}\n`);
+    expect(lines.map((line) => JSON.parse(line))).toEqual(
+      Array.from({ length: 3 }, () => ({
+        type: "event",
+        event: { type: "error", message: "malformed command frame", fatal: false, seq: -1 },
+      })),
+    );
+    await host.feed(`${JSON.stringify({ id: "1", command: { type: "get_state" } })}\n`);
+    expect(JSON.parse(lines.at(-1) ?? "")).toMatchObject({ type: "reply", id: "1", ok: true });
   });
 
   test("a bind other machines could reach is refused unless it is asked for", () => {

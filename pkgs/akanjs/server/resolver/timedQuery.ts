@@ -1,4 +1,4 @@
-import type { DocumentTouchOptions } from "akanjs/document";
+import type { DocumentBatchOptions, DocumentTouchOptions } from "akanjs/document";
 import { StatementProbe } from "akanjs/service";
 import { getCurrentTrace } from "akanjs/signal";
 import "../metrics/statementMetrics";
@@ -16,6 +16,11 @@ export const timedQuery = async <T>(model: string, op: string, fn: () => Promise
     if (!call.sent) trace.recordDbQuery(model, op, performance.now() - start);
   }
 };
+export type ManyWriteOptions = DocumentTouchOptions & DocumentBatchOptions;
 export const touchOf = (options?: DocumentTouchOptions) => (options?.touch === false ? { touch: false } : {});
-export const touchArgs = (options?: DocumentTouchOptions): [] | [DocumentTouchOptions] =>
-  options?.touch === false ? [{ touch: false }] : [];
+export const batchOf = (options?: DocumentBatchOptions) => (options?.batches ? { batches: true } : {});
+export const argsOf = <Options extends object>(narrowed: Options): [] | [Options] =>
+  Object.keys(narrowed).length ? [narrowed] : [];
+export const touchArgs = (options?: DocumentTouchOptions) => argsOf<DocumentTouchOptions>(touchOf(options));
+export const manyArgs = (options?: ManyWriteOptions) =>
+  argsOf<ManyWriteOptions>({ ...touchOf(options), ...batchOf(options) });

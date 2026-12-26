@@ -22,7 +22,7 @@ export const PageCSR = <Return,>({ of, loader, render, loading, noCache = false 
     else return loader();
   }, [location.pathname]);
   const [fetchState, setFetchState] = useState<{ fulfilled: boolean; value: Return | null }>(
-    fetchData instanceof Promise ? { fulfilled: false, value: null } : { fulfilled: true, value: fetchData as Return },
+    fetchData instanceof Promise ? { fulfilled: false, value: null } : { fulfilled: true, value: fetchData },
   );
   useEffect(() => {
     if (fetchState.fulfilled || !(fetchData instanceof Promise)) return;

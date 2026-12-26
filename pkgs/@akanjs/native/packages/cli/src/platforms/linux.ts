@@ -1,6 +1,6 @@
 // akan-native build linux: a folder with the Bun runtime, the TAO/WRY shared library and the web app
-// (docs/architecture.md §3.3, §8), and with --installer an AppImage of it (linux-appimage.ts) and a tar.gz that
-// installs it for one user (linux-install.ts).
+// (docs/architecture.md §3.3, §8), with --installer an AppImage of it (linux-appimage.ts) and a tar.gz that installs it
+// for one user (linux-install.ts), and with --package deb a Debian package (linux-deb.ts).
 //
 //   <name>/
 //     <exe>                      bun build --compile (main + plugin host Worker)
@@ -8,7 +8,7 @@
 //     resources/                 platforms/desktop.ts, plus icon.rgba (the window icon) and icon.png (the desktop
 //                                entry's, which the deep links install: packages/desktop/src/deeplinks.ts)
 
-import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { iconArt, windowIcon } from "../lib/icons.ts";
 import { resize } from "../lib/image.ts";
@@ -16,6 +16,7 @@ import type { Launched, LaunchOptions } from "../lib/launch.ts";
 import { dim, log } from "../lib/log.ts";
 import { encodePng } from "../lib/png.ts";
 import type { BuildContext } from "../lib/prepare.ts";
+import { shipShell } from "../lib/symbols.ts";
 import {
   buildNativeLibrary,
   compileExecutable,
@@ -28,6 +29,7 @@ import {
   writeDesktopResources,
 } from "./desktop.ts";
 import { buildAppImage } from "./linux-appimage.ts";
+import { buildDeb } from "./linux-deb.ts";
 import { buildLinuxInstaller } from "./linux-install.ts";
 
 const exePath = (ctx: BuildContext, dir: string) => join(dir, ctx.project.config.app.fileName);
@@ -43,7 +45,7 @@ export async function buildLinux(ctx: BuildContext): Promise<string> {
   mkdirSync(join(dir, "lib"), { recursive: true });
 
   await compileExecutable(ctx, exePath(ctx, dir));
-  cpSync(lib, join(dir, "lib", NATIVE_LIB.linux));
+  await shipShell(ctx, "linux", lib, join(dir, "lib", NATIVE_LIB.linux));
 
   const resources = resourcesOf("linux", dir);
   writeDesktopResources(ctx, resources, "linux");
@@ -56,6 +58,7 @@ export async function buildLinux(ctx: BuildContext): Promise<string> {
     ctx.artifacts.push({ kind: "installer", path: await buildAppImage(ctx, dir) });
     ctx.artifacts.push({ kind: "installer", path: await buildLinuxInstaller(ctx, dir) });
   }
+  if (ctx.linux?.deb) ctx.artifacts.push({ kind: "installer", path: await buildDeb(ctx, dir) });
   const size = await folderSize(dir);
   if (size) log.info(dim(`size ${size}`));
   return dir;

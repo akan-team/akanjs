@@ -18,6 +18,7 @@ import { ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into, type ModelCls, NoDocumentError } from "akanjs/document";
 import {
   adapt,
+  type CacheAdaptor,
   CacheAdaptorRole,
   type DatabaseService,
   EndpointCacheControl,
@@ -330,6 +331,12 @@ const makeSignalContext = ({
     env: {} as never,
     live,
     middleware: middlewareMap,
+  });
+
+const controlOf = (cache: Partial<CacheAdaptor>) =>
+  Object.assign(new EndpointCacheControl(), {
+    cache,
+    database: { afterCommit: async (run: () => Promise<void>) => await run() },
   });
 
 class FakeCacheAdaptor {
@@ -1359,7 +1366,7 @@ describe("SignalContext execution", () => {
         return answer;
       });
     const cache = new FakeCacheAdaptor();
-    const control = Object.assign(new EndpointCacheControl(), { cache });
+    const control = controlOf(cache);
     const call = async (category: string) => {
       const context = makeSignalContext({
         endpointInfo: info,
@@ -1400,11 +1407,9 @@ describe("SignalContext execution", () => {
     expect(await control.invalidate("noSuchEndpoint")).toBe(true);
     expect(livesAboutADay(cache.expiries.get("cacheGeneration:noSuchEndpoint"))).toBe(true);
 
-    const broken = Object.assign(new EndpointCacheControl(), {
-      cache: {
-        set: async () => {
-          throw new Error("cache down");
-        },
+    const broken = controlOf({
+      set: async () => {
+        throw new Error("cache down");
       },
     });
     expect(await broken.invalidate("contextKey")).toBe(false);
@@ -1423,7 +1428,7 @@ describe("SignalContext execution", () => {
           return `${category}-${run}`;
         });
       const cache = new FakeCacheAdaptor();
-      const control = Object.assign(new EndpointCacheControl(), { cache });
+      const control = controlOf(cache);
       const call = async (category: string, option: { headers?: Record<string, string>; timeout?: boolean } = {}) => {
         const context = makeSignalContext({
           endpointInfo: info,
@@ -1678,10 +1683,10 @@ describe("SignalContext execution", () => {
 
     test("stops joining a run older than the fixed cap when the endpoint declares no timeout", async () => {
       const { held, call, started, release } = heldQuery(0);
-      const realNow = Date.now;
+      const realNow = performance.now.bind(performance);
       const first = call("news");
       await started(1);
-      Date.now = () => realNow() + 61_000;
+      const clock = spyOn(performance, "now").mockImplementation(() => realNow() + 61_000);
       try {
         const second = call("news");
         await started(2);
@@ -1689,7 +1694,7 @@ describe("SignalContext execution", () => {
         release(1);
         expect(await (await second).json()).toBe("news-2");
       } finally {
-        Date.now = realNow;
+        clock.mockRestore();
       }
       release(0);
       expect(await (await first).json()).toBe("news-1");

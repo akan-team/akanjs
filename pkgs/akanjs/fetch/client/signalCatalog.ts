@@ -99,6 +99,9 @@ export const makeArgSerializer = (args: SerializedArg[], ErrorCls?: ErrorConstru
           //? "" is a value in a body or query string, but as a path segment it routes to no endpoint.
           if (arg.type === "param" && (value ?? "") === "")
             throw restoreRemoteError({ error: "base.error.requiredArgument", data: { name: arg.name } }, 400, ErrorCls);
+          //? A URL takes either as a step to another route, escaped or not.
+          if (arg.type === "param" && (value === "." || value === ".."))
+            throw restoreRemoteError({ error: "base.error.invalidArgument", data: { name: arg.name } }, 400, ErrorCls);
           return serialize(argRef, arg.arrDepth ?? 0, value, "input", {
             nullable: arg.nullable ?? arg.type === "search",
           });

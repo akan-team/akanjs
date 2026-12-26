@@ -8,7 +8,7 @@ declare global {
 
 const popWaitMs = 1000;
 
-/** The document's location and history, as the routers read and move them. */
+/** @internal The document's location and history, as the routers read and move them. */
 export class CsrLocation {
   //? An MCP App view's document sits at its host's sandbox address, so it reads the screen it draws instead.
   #view: URL | null = null;
@@ -205,4 +205,5 @@ export class CsrLocation {
 
 //? Interned: akan builds inline this module into several client bundles, and they must share one address.
 globalThis.__AKAN_CSR_LOCATION__ ??= new CsrLocation();
+/** @internal */
 export const csrLocation: CsrLocation = globalThis.__AKAN_CSR_LOCATION__;

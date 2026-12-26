@@ -1,123 +1,76 @@
-import { DataList } from "akanjs/base";
+import { type DataList, FIELD_META } from "akanjs/base";
 import type { DynamicRecord } from "akanjs/common";
-import type { BaseInsight, BaseObject } from "akanjs/constant";
+import type { BaseObject } from "akanjs/constant";
 import type { LiveEventPayload } from "akanjs/signal";
 import type { LiveSubscribePolicy } from "../fetch/client/liveReads";
 import { showActionErrorMessage } from "./actionErrorMessage";
-import {
-  liveLiftIndex,
-  liveMoveOf,
-  livePlacementIndex,
-  type LivePlacementProps,
-  type LiveSortableRow,
-} from "./liveInsert";
-import { type OwedRead, owedRead } from "./owedRead";
+import { applyLiveActionOf, type LiveRereadSlot } from "./applyLiveAction";
+import { LiveReread } from "./liveReread";
+import { owedRead } from "./owedRead";
+import type { ReadOrder } from "./ReadOrder";
 import type { SliceListContext } from "./sliceListActions";
 import type { SetGet } from "./types";
 
-type Light = BaseObject;
-interface Insight {
-  count: number;
+interface OwedReread {
+  name: string;
+  order: ReadOrder;
+  read: (signal: AbortSignal) => Promise<void>;
+  isLoading: () => boolean;
 }
 
-const liveWindowsOf =
-  (state: { [key: string]: any }, { namesOfSlice, slice, fetch, refName }: SliceListContext) =>
-  (row: Light): LivePlacementProps => ({
-    list: (state[namesOfSlice.modelList] as DataList<Light>).values as unknown as LiveSortableRow[],
-    row: row as unknown as LiveSortableRow,
-    page: state[namesOfSlice.pageOfModel] as number,
-    limit: state[namesOfSlice.limitOfModel] as number,
-    count: (state[namesOfSlice.modelInsight] as Insight).count,
-    cumulative: state[namesOfSlice.isCumulativeOfModel] as boolean,
-    hasMore: state[namesOfSlice.hasMoreOfModel] as boolean,
-    sortKey: String(state[namesOfSlice.sortOfModel]),
-    allowedSorts: slice.live?.sort ?? [],
-    sorts: fetch.sortValueMap?.get(refName),
-  });
+const owedRereadOf = ({ name, order, read, isLoading }: OwedReread) => {
+  let begun = 0;
+  const reread = new LiveReread({ read: () => missed.run(), order, isLoading });
+  const missed = owedRead(
+    name,
+    () => {
+      begun = order.begun;
+      return read(reread.signal);
+    },
+    () => !order.hasReadSince(begun),
+    () => reread.ask({ isOwn: true }),
+  );
+  reread.signal.addEventListener("abort", missed.stop, { once: true });
+  return { reread, missed };
+};
+
+/** Whether a live list has a counter besides `count`, the only one its events move by themselves. */
+const hasLiveCounters = ({ cnst, slice }: SliceListContext) =>
+  !!slice.live &&
+  Object.entries(cnst.insight[FIELD_META]).some(([key, field]) => key !== "count" && field.getProps().accumulate);
 
 export const sliceLiveActionsOf = (list: SliceListContext) => {
-  const { fetch, cnst, keys, slice, room, roomArgsOf, namesOfSlice, lastPageFrom } = list;
+  const { fetch, keys, slice, requests, room, roomArgsOf, namesOfSlice } = list;
+  const reread: LiveRereadSlot = { open: null, counters: null };
+  const applyRow = applyLiveActionOf(list, reread)[namesOfSlice.applyLiveModel];
+  const isCounting = hasLiveCounters(list);
   let liveWatchers = 0;
-  let liveClosed: { signature: string; at: Date } | null = null;
-  let catchUp: OwedRead | null = null;
-  const closeLiveWatch = () => {
-    catchUp?.stop();
+  let liveClosed: { signature: string; rows: unknown; begun: number } | null = null;
+  const rowsDrawnIn = (self: SetGet) => (self.get() as { [key: string]: unknown })[namesOfSlice.modelInitList];
+  /** One's own new rows whose event is still to come. Somebody else's, here before its event, may not be counted. */
+  const ownRows = new Set<string>();
+  const closeLiveWatch = (self: SetGet) => {
+    ownRows.clear();
+    reread.open?.stop();
+    reread.counters?.stop();
+    reread.open = null;
+    reread.counters = null;
     if (!room.signature) return;
-    liveClosed = { signature: room.signature, at: new Date() };
+    liveClosed = { signature: room.signature, rows: rowsDrawnIn(self), begun: requests.rows.begun };
     room.close();
   };
   const livePauseIdxs = (slice.live?.pauseOn ?? [])
     .map((name) => slice.args.findIndex((arg) => arg.name === name))
     .filter((idx) => idx >= 0);
   return {
-    // Membership was decided server-side; a row is placed only where its position is knowable, else stamped stale.
-    [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload) {
-      const currentState = this.get() as { [key: string]: any };
-      const modelList = currentState[namesOfSlice.modelList] as DataList<Light>;
-      const staleAt = { [namesOfSlice.modelStaleAt]: new Date() };
-      // The refetch in flight may have read before this event, so it cannot be patched in, only remembered.
-      if (event.op === "invalidate" || (currentState[namesOfSlice.modelListLoading] as boolean)) {
-        this.set(staleAt);
-        return;
-      }
-      const modelInsight = currentState[namesOfSlice.modelInsight] as Insight & BaseInsight;
-      const limit = currentState[namesOfSlice.limitOfModel] as number;
-      const isCumulative = currentState[namesOfSlice.isCumulativeOfModel] as boolean;
-      const countedTo = (count: number) => ({
-        [namesOfSlice.modelInsight]: new cnst.insight().set({ ...modelInsight, count }),
-        ...lastPageFrom(count, limit),
-      });
-      if (event.op === "leave") {
-        if (!modelList.has(event.id)) return;
-        this.set({
-          [namesOfSlice.modelList]: new DataList(modelList).delete(event.id).save(),
-          ...countedTo(Math.max(modelInsight.count - 1, 0)),
-          ...staleAt,
-        });
-        return;
-      }
-      const light = event.light ? (new cnst.light().set(event.light) as unknown as Light) : null;
-      const moreIf = (isLeftOut: boolean) => (isLeftOut ? { [namesOfSlice.hasMoreOfModel]: true } : {});
-      // A paged window pushes its last row to the next page; a cumulative or `limit: 0` list keeps every row.
-      const listWith = (row: Light, index: number, rows: DataList<Light> = modelList) => {
-        const inserted = [...rows.slice(0, index), row, ...rows.slice(index)];
-        const kept = isCumulative || !limit ? inserted : inserted.slice(0, limit);
-        return { [namesOfSlice.modelList]: new DataList(kept as Light[]), ...moreIf(kept.length < inserted.length) };
-      };
-      const windowFor = liveWindowsOf(currentState, list);
-      if (event.op === "update") {
-        if (!light) return;
-        const held = modelList.get(event.id);
-        if (!held) {
-          const lifted = liveLiftIndex(windowFor(light));
-          // Not in this window: another page reads the new value when it is fetched.
-          if (lifted === null) return;
-          this.set({ ...listWith(light, lifted), ...staleAt });
-          return;
-        }
-        const move = liveMoveOf(windowFor(light), held as unknown as LiveSortableRow);
-        if (!move) {
-          this.set({ [namesOfSlice.modelList]: new DataList(modelList).set(light).save() });
-          return;
-        }
-        this.set({
-          ...listWith(light, move.index, new DataList(modelList).delete(event.id)),
-          ...(move.isPastTail ? staleAt : {}),
-        });
-        return;
-      }
-      // A row already in the window is an echo of an applied insert, so the count must not rise twice.
-      const placement = light && !modelList.has(event.id) ? livePlacementIndex(windowFor(light)) : null;
-      if (!light || placement === null) {
-        const isNew = !modelList.has(event.id);
-        this.set({
-          ...(isNew ? countedTo(modelInsight.count + 1) : {}),
-          ...moreIf(isNew && !!limit && modelList.length >= limit),
-          ...staleAt,
-        });
-        return;
-      }
-      this.set({ ...listWith(light, placement), ...countedTo(modelInsight.count + 1), ...staleAt });
+    [namesOfSlice.applyLiveModel]: function (this: SetGet, event: LiveEventPayload, { isOwn = false } = {}) {
+      const modelList = (this.get() as { [key: string]: unknown })[namesOfSlice.modelList] as DataList<BaseObject>;
+      const isHere = modelList.has(event.id);
+      const isEcho = !isOwn && ownRows.delete(event.id) && event.op === "enter" && isHere;
+      if (isOwn && !isHere && reread.counters) ownRows.add(event.id);
+      applyRow.call(this, event, { isOwn });
+      // After the rows, whose own read may have begun by now and brings the counters too.
+      if (!isEcho) reread.counters?.ask({ viewers: event.viewers, isOwn });
     },
     // Points this slice's live room at `queryArgs` for one more watcher, or lets one go on null; the last one closes it.
     [namesOfSlice.watchLiveModel]: function (this: SetGet, queryArgs: unknown[] | null) {
@@ -127,7 +80,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         //? A tick later, as StrictMode or a remount lets go and watches again within one commit.
         if (!liveWatchers)
           queueMicrotask(() => {
-            if (!liveWatchers) closeLiveWatch();
+            if (!liveWatchers) closeLiveWatch(this);
           });
         return;
       }
@@ -136,9 +89,9 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // A filled `pauseOn` argument closes the room as null does, until it is cleared.
       const paused = livePauseIdxs.some((idx) => args[idx] != null);
       const signature = paused ? null : JSON.stringify(args);
-      if (signature !== room.signature) closeLiveWatch();
-      const state = this.get() as { [key: string]: any };
-      room.seeded(state[namesOfSlice.modelInitList] as object);
+      if (signature !== room.signature) closeLiveWatch(this);
+      const rows = rowsDrawnIn(this);
+      room.seeded(rows as object);
       if (room.signature) room.verify();
       if (!signature || room.signature) return;
       const self = this as unknown as DynamicRecord;
@@ -147,15 +100,25 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
       // The generated subscriber serializes room args as the list query does; a hand-built id would not.
       const subscribe = fetch[keys.endpoint.subscribeLive] as ((...args: unknown[]) => () => void) | undefined;
       if (!subscribe) return;
-      const missed = owedRead(
-        namesOfSlice.modelList,
-        () => refresh({ invalidate: true, untilAnswered: true }),
-        () => {
-          const now = this.get() as { [key: string]: Date };
-          return now[namesOfSlice.modelInitAt] < now[namesOfSlice.modelStaleAt];
-        },
-      );
-      catchUp = missed;
+      const { reread: again, missed } = owedRereadOf({
+        name: namesOfSlice.modelList,
+        order: requests.rows,
+        read: (signal) => refresh({ invalidate: true, untilAnswered: true, signal }),
+        isLoading: () => requests.isOpen,
+      });
+      reread.open = again;
+      if (isCounting)
+        reread.counters = owedRereadOf({
+          name: namesOfSlice.modelInsight,
+          order: requests.counters,
+          read: async (signal) => {
+            //? Begun before its code is there: an event that comes meanwhile is read for again, as in any slow read.
+            const read = requests.counters.begin();
+            const { readLiveCounters } = await import("./liveCounters");
+            await readLiveCounters(list, this, read, signal);
+          },
+          isLoading: () => requests.isOpen || again.isPlanned,
+        }).reread;
       const policy: LiveSubscribePolicy = {
         crystalize: false,
         // The events missed while the socket was down are gone, so the list is refetched rather than patched. A server
@@ -167,7 +130,7 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         //? Watched again only by the next watch, so a refused room costs one subscribe per mount, never a retry loop.
         onRefused: (error: unknown) => {
           if (room.signature === signature) room.drop();
-          liveClosed = { signature, at: new Date() };
+          liveClosed = { signature, rows: rowsDrawnIn(this), begun: requests.rows.begun };
           this.set({ [namesOfSlice.modelStaleAt]: new Date() });
           const store = this as unknown as { showMessage?: (message: object) => void };
           showActionErrorMessage(error, (content) =>
@@ -176,10 +139,19 @@ export const sliceLiveActionsOf = (list: SliceListContext) => {
         },
       };
       room.open(signature, (reads) => subscribe(...args, (event: unknown) => apply(event), { ...policy, reads }));
-      // Rows older than the room's last close missed the events sent while it was closed, as on a page shown again.
-      const modelInitAt = state[namesOfSlice.modelInitAt] as Date;
-      if (liveClosed?.signature === signature && modelInitAt < liveClosed.at)
-        this.set({ [namesOfSlice.modelStaleAt]: new Date() });
+      // Rows that were there as the room was last closed missed the events sent meanwhile, as on a page shown again.
+      if (
+        liveClosed?.signature !== signature ||
+        liveClosed.rows !== rows ||
+        requests.rows.hasReadSince(liveClosed.begun)
+      )
+        return;
+      this.set({ [namesOfSlice.modelStaleAt]: new Date() });
+      const { begun } = requests.rows;
+      //? After the page's other effects, one of which may read the list for arguments of its own.
+      queueMicrotask(() => {
+        if (requests.rows.begun === begun) again.ask({ isOwn: true });
+      });
     },
   };
 };

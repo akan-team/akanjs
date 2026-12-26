@@ -176,6 +176,13 @@ export default page()
             }),
           },
           {
+            name: l.trans({ en: "end of the share", ko: "공유의 끝" }),
+            desc: l.trans({
+              en: "When it expires, is stopped or another session takes it over, the command says so and exits with 1.",
+              ko: "만료되거나 중지되거나 다른 세션이 이어받으면, 그 이유를 알리고 종료 코드 1로 끝납니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "before the app", ko: "앱보다 먼저" }),
             desc: l.trans({
               en: "The share can open before the app listens. Requests are refused until the port opens.",

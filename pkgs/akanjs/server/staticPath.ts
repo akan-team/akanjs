@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { errorCodeOf } from "../common/errorCodeOf";
 
 const isWithin = (child: string, parent: string) =>
   child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
@@ -27,7 +28,7 @@ export const staysInTree = (baseDir: string, filePath: string): boolean => {
   try {
     real = fs.realpathSync(filePath);
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = errorCodeOf(error);
     return code === "ENOENT" || code === "ENOTDIR";
   }
   const base = path.resolve(baseDir);

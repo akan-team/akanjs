@@ -6,10 +6,14 @@ import { FetchClient } from "akanjs/fetch";
 import {
   type Adaptor,
   type AdaptorCls,
+  AgentSecret,
   getDefaultInjectRegistry,
   getDefaultLiveRegistry,
   InjectError,
   InjectInfo,
+  type LlmOption,
+  type QueueAdaptor,
+  type ScheduleAdaptor,
   type Scheduler,
   type Service,
   type ServiceCls,
@@ -28,6 +32,7 @@ import { SignalRegistry } from "../../signal/signalRegistry";
 import type { AkanLib, DatabaseModule, ScalarModule, ServiceModule } from "../akanLib";
 import { createDefaultAkanOption } from "../akanOption";
 import { MachineAccount } from "../machine/machineAccount";
+import type { JobQueue } from "../metrics/queueGauges";
 import type { WebProxyRegistration } from "../proxy";
 import { CascadeRunner, DatabaseResolver, ServiceResolver, SignalResolver } from "../resolver";
 import { UnmountedRoutes } from "../resolver/unmountedRoutes";
@@ -243,14 +248,14 @@ export class DiLifecycle {
   }
 
   /**
-   * The database and the adaptors it is built on, and nothing else: no service, no signal and no other adaptor starts.
+   * One role's adaptor and those it is built on, and nothing else: no service, no signal and no other adaptor starts.
    * `models` opens each model's store beside it.
    */
-  async initializeDatabase({ models = false }: { models?: boolean } = {}) {
+  async initializeOnly(role: "database" | "queue", { models = false }: { models?: boolean } = {}) {
     await this.#unwound(async () => {
       this.initTimings.clear();
       await this.#initStage("uses", () => this.#initializeUses());
-      const wanted = [this.#predefinedAdaptor.database.refName, ...(models ? this.#modelStores : [])];
+      const wanted = [this.#predefinedAdaptor[role].refName, ...(models ? this.#modelStores : [])];
       await this.#initStage("adaptors", () => this.#initializeAdaptor(wanted));
     });
   }
@@ -307,6 +312,22 @@ export class DiLifecycle {
           })),
         );
     });
+  }
+
+  /** Jobs another server mode runs are named too: they go to the same queue. */
+  jobQueue(): JobQueue {
+    const metas = this.#allModules().map(({ signal: { internal } }) => Object.entries(internal[INTERNAL_META]));
+    const names = metas.flat().flatMap(([key, { type }]) => (type === "process" ? [key] : []));
+    return { queue: this.#ofRole<QueueAdaptor>("queue"), names };
+  }
+
+  async settleJobs(budgetMs: number) {
+    try {
+      this.#ofRole<ScheduleAdaptor>("schedule")?.halt?.();
+      await this.#ofRole<QueueAdaptor>("queue")?.drain?.(budgetMs);
+    } catch (error) {
+      this.logger.warn(`Failed to settle the jobs: ${reasonMessage(error)}`);
+    }
   }
 
   async destroyAll() {
@@ -400,12 +421,23 @@ export class DiLifecycle {
     throwStageFailures("schedule", failures, internals.length);
   }
 
+  async startBackups(isRunning: () => boolean) {
+    if (!process.env.AKAN_BACKUP_SCHEDULE?.trim()) return;
+    const { BackupSchedule } = await import("../ops/backupSchedule");
+    const backups = await BackupSchedule.prepare({
+      scheduler: this.#getScheduler(),
+      getAdaptor: (refName) => this.getAdaptor(refName),
+    });
+    if (isRunning()) backups?.register();
+  }
+
   async runSchedulerInit() {
     await this.#getScheduler()._runInit();
   }
 
+  //? A container that opened one role alone has no scheduler, and no job of its own to end.
   async runSchedulerDestroy() {
-    await this.#getScheduler()._runDestroy();
+    await this.#ofRole<Scheduler>("schedule")?._runDestroy();
   }
 
   async #destroyStages<T extends { logger: Logger }>(
@@ -445,9 +477,13 @@ export class DiLifecycle {
     );
   }
 
+  #ofRole<T>(role: keyof typeof predefinedAdaptorRole): T | undefined {
+    const adaptorCls = this.registry.adaptorRole.get(predefinedAdaptorRole[role]);
+    return adaptorCls ? (this.registry.adaptor.get(adaptorCls) as T | undefined) : undefined;
+  }
+
   getWebsocketAdaptor(): WebsocketAdaptor | undefined {
-    const adaptorCls = this.registry.adaptorRole.get(predefinedAdaptorRole.websocket);
-    return adaptorCls ? (this.registry.adaptor.get(adaptorCls) as WebsocketAdaptor | undefined) : undefined;
+    return this.#ofRole<WebsocketAdaptor>("websocket");
   }
 
   getByClass(cls: ServiceCls): Service;
@@ -495,20 +531,17 @@ export class DiLifecycle {
   }
 
   #getScheduler(): Scheduler {
-    const adaptorCls = this.registry.adaptorRole.get(predefinedAdaptorRole.schedule);
-    const scheduler = adaptorCls ? this.registry.adaptor.get(adaptorCls) : undefined;
+    const scheduler = this.#ofRole<Scheduler>("schedule");
     if (!scheduler) throw new InjectError("notRegistered", "Scheduler is not registered");
-    return scheduler as Scheduler;
+    return scheduler;
   }
 
   async #initializeUses() {
     // `llmOption` is seeded first so the predefined LLM adaptor always resolves its `use`, with or without an app.
-    const entries = [
-      {
-        key: "llmOption",
-        owner: "the framework",
-        value: Object.assign({}, ...this.#libs.map((lib) => lib.option.getLlm(this.#env))) as unknown,
-      },
+    const llmOption = Object.assign({}, ...this.#libs.map((lib) => lib.option.getLlm(this.#env))) as LlmOption;
+    AgentSecret.use(llmOption.apiKey);
+    const entries: { key: string; owner: string; value: unknown }[] = [
+      { key: "llmOption", owner: "the framework", value: llmOption },
       ...this.#libs.flatMap((lib) =>
         lib.option.getUses(this.#env).map(([key, value]) => ({ key, owner: `lib "${lib.name}"`, value })),
       ),

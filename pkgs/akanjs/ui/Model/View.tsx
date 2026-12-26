@@ -25,9 +25,9 @@ export default function View<Full extends { id: string }>({
   const RenderLoadingWrapper = useMemo(
     () =>
       loadingWrapper === null
-        ? ({ children, className }: { children?: any; className?: string }) => children as ReactNode
+        ? ({ children }: { children?: ReactNode; className?: string }) => children
         : (loadingWrapper ??
-          (({ children, className }: { children?: any; className?: string }) => (
+          (({ children }: { children?: ReactNode; className?: string }) => (
             <>
               {children}
               {modelLoading ? <div className="absolute inset-0 animate-pulse" /> : null}

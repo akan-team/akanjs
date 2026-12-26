@@ -2,6 +2,7 @@ import path from "node:path";
 import { SSR_DEV_DIRNAME } from "akanjs/server/hmr/csrDevManifest";
 import type { BunPlugin } from "bun";
 import type { App } from "../command";
+import { DateLocales } from "../transforms/dateLocales";
 import { readModuleSource } from "../transforms/moduleSource";
 import { hasMacroImport, loaderFor } from "../transforms/moduleSyntax";
 import { SignalDescriptors } from "../transforms/signalDescriptors";
@@ -68,8 +69,9 @@ export class CsrDevModuleCompiler {
   static readonly #factoryArgument =
     /(?<![\w$.])(?:require|module|exports|__akanImport|\$RefreshReg\$|\$RefreshSig\$)(?![\w$]|\s*:)/;
   static readonly #helperPatches = [
-    ["__toESM", "(mod, isNodeMode, target)", "toESM"],
-    ["__reExport", "(target, mod, secondTarget)", "reExport"],
+    ["__toESM", "(mod, isNodeMode, target)", "__akan.toESM"],
+    ["__reExport", "(target, mod, secondTarget)", "__akan.reExport"],
+    ["__toCommonJS", "(from)", "(from) => __akan.compiledFromEsm(__bun__toCommonJS(from))"],
   ] as const;
   readonly #app: App;
   readonly #paths: CsrDevPaths;
@@ -208,7 +210,7 @@ export class CsrDevModuleCompiler {
         //? down, and Bun's cjs output keeps `import.meta.env` and spells `import.meta.url` as this disk's `file://` path.
         define: { ...this.#context.define, "import.meta": "__akanMeta" },
         optimizeImports: this.#context.optimizeImports,
-        plugins: [this.#registryPlugin(vendor, misses, macroOutputs)],
+        plugins: [DateLocales.plugin(), this.#registryPlugin(vendor, misses, macroOutputs)],
       });
     } catch (error) {
       if (vendor && error instanceof AggregateError) return await this.#withoutFailed(files, error);
@@ -272,17 +274,19 @@ export class CsrDevModuleCompiler {
     file: string,
     inputs: string[],
     macroOutputs: Map<string, string>,
-  ): Pick<CsrDevCompiledModule, "inlined" | "untracked"> {
+  ): Pick<CsrDevCompiledModule, "inlined" | "data" | "untracked"> {
     const others = [...new Set(inputs)].filter((input) => input !== file && !input.endsWith(".css"));
     const fromPackages = others.every(
       (input) => CsrDevPaths.isVendorFile(input) && (CsrDevPaths.isScript(input) || input.endsWith(".json")),
     );
     const redirected = (this.#context.routeRuntime?.redirectOf(file) ?? null) !== null;
-    if (!fromPackages || redirected || macroOutputs.has(file)) return { untracked: true };
-    if (others.length === 0) return {};
-    return {
-      inlined: Object.fromEntries(others.map((input) => [this.#paths.idOf(input), CsrDevPaths.mtimeOf(input)])),
-    };
+    const stampsOf = (files: string[]) =>
+      Object.fromEntries(files.map((input) => [this.#paths.idOf(input), CsrDevPaths.mtimeOf(input)]));
+    if (!fromPackages || redirected || macroOutputs.has(file)) {
+      const data = others.filter((input) => input.endsWith(".json") && !CsrDevPaths.isVendorFile(input));
+      return { untracked: true, ...(data.length ? { data: stampsOf(data) } : {}) };
+    }
+    return others.length === 0 ? {} : { inlined: stampsOf(others) };
   }
 
   //? A package file that cannot be a CommonJS factory would fail every module built beside it, and no save fixes a
@@ -487,10 +491,10 @@ export class CsrDevModuleCompiler {
     //? preamble, and Bun then emits none. Only a copy there is exempt: one in the preamble is Bun's own, changed.
     const marker = patched.search(/^\/\/ /m);
     const body = marker < 0 ? "" : patched.slice(marker);
-    for (const [name, params, method] of CsrDevModuleCompiler.#helperPatches) {
+    for (const [name, params, ours] of CsrDevModuleCompiler.#helperPatches) {
       const definition = `var ${name} = ${params} => {`;
       if (patched.includes(definition))
-        patched = patched.replace(definition, `var ${name} = __akan.${method}, __bun${name} = ${params} => {`);
+        patched = patched.replace(definition, `var ${name} = ${ours}, __bun${name} = ${params} => {`);
       else if (patched.includes(`${name}(`) && !new RegExp(`\\b(?:var|let|const|function)\\s+${name}\\b`).test(body))
         throw new Error(
           `[csr-dev] ${id}: Bun's ${name} helper no longer reads "${definition}"; CsrDevModuleCompiler must follow`,

@@ -1,5 +1,7 @@
 import { msg } from "@libs/shared/client";
-import type { PushToken } from "@libs/util/webkit";
+import { getLiveSelf } from "@libs/shared/webkit";
+import { untilAnswered } from "@libs/util/common";
+import { PushOff, type PushToken } from "@libs/util/webkit";
 import { dayjs } from "akanjs/base";
 import { store } from "akanjs/store";
 
@@ -15,6 +17,11 @@ export class NotificationStore extends store(sig.notification, () => ({
   pushRegistered: "unknown" as "unknown" | boolean,
   notiSetting: "normal" as cnst.NotiSetting["value"],
 })) {
+  static silent = ["renewPushToken"] satisfies (keyof NotificationStore)[];
+  private static async keepOff(isOff: boolean) {
+    const selfId = getLiveSelf()?.id;
+    if (selfId) await PushOff.keep(selfId, isOff);
+  }
   // action
 
   // A native shell answers `"prompt"` where the browser answers `"default"`, so the caller hands over whatever its
@@ -28,11 +35,17 @@ export class NotificationStore extends store(sig.notification, () => ({
       this.set({ deviceToken: null, pushPermission, pushRegistered: false, ...setting });
       return;
     }
-    const pushRegistered = await fetch.hasNotiDeviceTokenOfSelf(token);
-    this.set({ deviceToken: token, pushPermission, pushRegistered, ...setting });
+    this.set({ deviceToken: token, pushPermission, ...setting });
+    const pushRegistered = await fetch.hasNotiDeviceTokenOfSelf(token, untilAnswered).catch(() => null);
+    if (pushRegistered !== null && this.get().deviceToken === token) this.set({ pushRegistered });
   }
 
-  async registerPushToken({ token, provider, platform, deviceId }: PushToken) {
+  async registerPushToken(pushToken: PushToken) {
+    await this.renewPushToken(pushToken);
+    await NotificationStore.keepOff(false);
+  }
+
+  async renewPushToken({ token, provider, platform, deviceId }: PushToken) {
     await fetch.addNotiDeviceTokenOfSelf({ token, provider, platform, deviceId, updatedAt: dayjs() });
     this.set({ deviceToken: token, pushPermission: "granted", pushRegistered: true });
   }
@@ -40,6 +53,7 @@ export class NotificationStore extends store(sig.notification, () => ({
   async unregisterPushToken(token: string) {
     await fetch.subNotiDeviceTokenOfSelf(token);
     this.set({ pushRegistered: false });
+    await NotificationStore.keepOff(true);
   }
 
   async setNotiSettingOfSelf(userId: string, notiSetting: cnst.NotiSetting["value"]) {

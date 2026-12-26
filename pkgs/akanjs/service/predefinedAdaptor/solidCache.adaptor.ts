@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 import { adapt } from "../adapt";
 import type { CacheAdaptor, CacheSetOptions, CacheValue } from "./cache.adaptor";
 import { SolidDatabase } from "./solidDatabase";
@@ -16,6 +17,11 @@ type CacheEntryRow = CacheRow & { subKey: string };
 
 const CACHE_TABLES = ["_akan_solid_cache", "_akan_solid_cache_hash"] as const;
 const SWEEP_BATCH = 1000;
+//? What Redis counts on from: a number, or a text that spells one. `json_type` fails on a text that is not JSON.
+const IS_COUNTER = `CASE
+  WHEN "valueType" = 'number' THEN 1
+  WHEN "valueType" = 'string' AND json_valid("value") THEN json_type("value") IN ('integer', 'real')
+  ELSE 0 END`;
 const CACHE_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS "_akan_solid_cache" (
     "topic" TEXT NOT NULL,
@@ -152,11 +158,12 @@ export class SolidCache
           "valueType" = 'number',
           "expiresAt" = CASE WHEN ${live} THEN "expiresAt" ELSE excluded."expiresAt" END,
           "updatedAt" = ?5
+         WHERE NOT (${live}) OR ${IS_COUNTER}
          RETURNING "value"`,
         )
         .get(topic, key, by, toEpochMs(option.expireAt), now),
     )) as { value: string } | null;
-    return Number(row?.value);
+    return SolidCache.#countOf(row, topic);
   }
 
   async acquireLease(topic: string, key: string, owner: string, ttlMs: number) {
@@ -319,11 +326,20 @@ export class SolidCache
           "valueType" = 'number',
           "expiresAt" = CASE WHEN ${live} THEN "expiresAt" ELSE excluded."expiresAt" END,
           "updatedAt" = ?6
+         WHERE NOT (${live}) OR ${IS_COUNTER}
          RETURNING "value"`,
         )
         .get(topic, key, subKey, by, toEpochMs(option.expireAt), now),
     )) as { value: string } | null;
-    return Number(row?.value);
+    return SolidCache.#countOf(row, topic);
+  }
+
+  static #countOf(row: { value: string } | null, topic: string) {
+    if (row) return Number(row.value);
+    throw new AkanError(
+      "cacheValueNotNumber",
+      `The value cached in "${topic}" is not a number, so it was left as it is.`,
+    );
   }
 
   #startCleanup() {

@@ -14,6 +14,7 @@ import {
   createFakeExecutor,
   makeCliTempWorkspace,
   tempRoots,
+  TestFolders,
   writeJson,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
@@ -123,7 +124,10 @@ describe("CloudScript", () => {
     const script = CommandContainer.get(CloudScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
-    script.cloudRunner.update = async (...args) => recorder.record("update", ...args);
+    script.cloudRunner.update = async (...args) => {
+      recorder.record("update", ...args);
+      return { from: "9.9.8", to: "9.9.9" };
+    };
 
     await script.update(workspace as never, "dev");
 
@@ -187,7 +191,12 @@ describe("CloudScript", () => {
     const script = CommandContainer.get(AkanReleaseScript);
     const recorder = createCallRecorder();
     const workspace = createFakeExecutor("workspace", {}, recorder);
-    const stableRelease = { version: "4.0.0", sha: "0123456789abcdef0123456789abcdef01234567", notes: "### Major" };
+    const stableRelease = {
+      version: "4.0.0",
+      sha: "0123456789abcdef0123456789abcdef01234567",
+      notes: "### Major",
+      tag: "latest",
+    };
     script.akanReleaseRunner.getAkanPkgs = async () => ["akanjs"];
     script.akanReleaseRunner.checkRelease = async () => {
       recorder.record("checkRelease");
@@ -673,7 +682,7 @@ describe("CloudRunner", () => {
     globalThis.fetch = fetchMock as never;
     const { files, workspace, recorder } = createVersionedWorkspace("3.1.2");
     const refusal =
-      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release.";
+      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release (`--ref release/<major>.x` for a fix of an earlier major).";
 
     try {
       for (const prerelease of ["rc", null]) {
@@ -1068,7 +1077,7 @@ describe("CloudRunner", () => {
         expect(landed(member)).toBe(false);
       expect(readdirSync(path.join(root, "local"))).toEqual([]);
     } finally {
-      rmSync(source, { recursive: true, force: true });
+      TestFolders.removeNow(source);
     }
   });
 
@@ -1428,8 +1437,8 @@ describe("OTA uploads", () => {
       storage.stop(true);
       if (tmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = tmpdir;
-      rmSync(work, { recursive: true, force: true });
-      rmSync(scratch, { recursive: true, force: true });
+      TestFolders.removeNow(work);
+      TestFolders.removeNow(scratch);
     }
   });
 });

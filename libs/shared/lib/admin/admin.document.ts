@@ -1,6 +1,7 @@
 import {
   CacheLock,
   createRefreshSession,
+  getRefreshSession,
   hashPassword,
   revokeRefreshSessionBySid,
   revokeRefreshSessions,
@@ -11,6 +12,7 @@ import {
 import { dayjs } from "akanjs/base";
 import { by, documentQueryHelper, from, into, type SchemaOf } from "akanjs/document";
 import * as cnst from "../cnst";
+import { Err } from "../dict";
 
 export class AdminFilter extends from(cnst.Admin, (filter) => ({
   query: {
@@ -66,6 +68,20 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
   async holdSignup<T>(create: () => Promise<T>) {
     return await new CacheLock(this.adminCache, "adminSignupLock").hold(["admin"], create);
   }
+  //? A save writes the roles whole, so a role taken away would come back with one given at the same moment.
+  async holdRoles<T>(adminId: string, change: () => Promise<T>) {
+    return await new CacheLock(this.adminCache, "adminRolesLock").hold([adminId], change);
+  }
+  //? The claim is not given back: it outlives the write that follows, so of two made at the same moment one is refused.
+  //? A claim without its row is waited out, since that administrator may be gone or was never saved.
+  async claimAccountId(accountId: string) {
+    while (!(await this.existsByAccountId(accountId))) {
+      const expireAt = dayjs().add(3, "second");
+      if (await this.adminCache.setIfAbsent("adminAccountIdClaim", accountId, "claimed", { expireAt })) return;
+      await Bun.sleep(100);
+    }
+    throw new Err("admin.error.accountIdAlreadyExists");
+  }
   async hasAnotherAdmin(accountId: string) {
     const q = documentQueryHelper;
     const exists = await this.Admin.exists(q.all({ accountId: q.ne(accountId) }, q.missing("removedAt")));
@@ -78,6 +94,13 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
     const adminSecret = await this.Admin.pickOne(query, { roles: true, password: true });
     return adminSecret as { id: string; roles: cnst.AdminRole["value"][]; password?: string };
   }
+  /** When the last account of this id was removed; `null` while one is there, or none ever was. */
+  async removedAtOf(accountId: string) {
+    const accounts = await this.Admin.find({ accountId }, { removedAt: true }, { withRemoved: true });
+    const removedAts = accounts.map(({ removedAt }) => removedAt ?? null);
+    if (removedAts.includes(null)) return null;
+    return removedAts.reduce((last, at) => (!last || at?.isAfter(last) ? at : last), null);
+  }
   get signChallenge() {
     return new SignChallenge(this.adminCache, "admin");
   }
@@ -87,6 +110,7 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
     expiresAt: Date,
     userAgent?: string,
     clientId?: string,
+    { resource }: { resource?: string } = {},
   ) {
     return await createRefreshSession(this.adminCache, {
       subject: "admin",
@@ -95,15 +119,19 @@ export class AdminModel extends into(Admin, AdminFilter, cnst.admin, ({ byField 
       expiresAt,
       userAgent,
       clientId,
+      ...(resource ? { resource } : {}),
     });
   }
   async rotateRefreshSession(
     refreshTokenHash: string,
     nextRefreshTokenHash: string,
     nextExpiresAt: Date,
-    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId"> = {},
+    options: Pick<RotateRefreshSessionOptions, "graceMs" | "attemptId" | "caller"> = {},
   ) {
     return await rotateRefreshSession(this.adminCache, refreshTokenHash, nextRefreshTokenHash, nextExpiresAt, options);
+  }
+  async findRefreshSession(refreshTokenHash: string) {
+    return await getRefreshSession(this.adminCache, refreshTokenHash);
   }
   async revokeRefreshSession(adminId: string, sessionId?: string) {
     await revokeRefreshSessionBySid(this.adminCache, "admin", adminId, sessionId);

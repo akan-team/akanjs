@@ -1,11 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AkanError, type BaseEnv, DatabaseModes, resetEnvCache } from "akanjs/base";
 import { type ConstantCls, type ConstantModel, ConstantRegistry, via } from "akanjs/constant";
 import { by, type DatabaseCls, DatabaseRegistry, from, into } from "akanjs/document";
-import { adapt, InjectError, type LlmAdaptor, LlmAdaptorRole, serve, ServiceModel, SolidPubSub } from "akanjs/service";
+import {
+  adapt,
+  AgentSecret,
+  InjectError,
+  type LlmAdaptor,
+  LlmAdaptorRole,
+  serve,
+  ServiceModel,
+  SolidPubSub,
+} from "akanjs/service";
 import { endpoint } from "../../signal/endpoint";
 import type { EndpointBuilder } from "../../signal/endpointInfo";
 import { Public } from "../../signal/guards";
@@ -14,6 +23,7 @@ import { serverSignal } from "../../signal/serverSignal";
 import { SignalFailure } from "../../signal/SignalFailure";
 import { DatabaseSignal, ServiceSignal } from "../../signal/signalRegistry";
 import { slice } from "../../signal/slice";
+import { TestFolders } from "../../test/testFolders";
 import { AkanLib, type AkanLibProps, type DatabaseModule, type ServiceModule } from "../akanLib";
 import { AkanOption } from "../akanOption";
 import { AkanResponse, HostBasePathWebProxy, LocaleWebProxy, type WebProxy } from "../proxy";
@@ -220,7 +230,7 @@ describe("DiLifecycle declaration-to-runtime contract", () => {
       expect(websocket).toBeDefined();
     } finally {
       await lifecycle.destroyAll();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -289,7 +299,7 @@ describe("DiLifecycle declaration-to-runtime contract", () => {
       expect(lifecycle.live.sliceCls.has("serverResolverTestItem")).toBe(false);
     } finally {
       await lifecycle.destroyAll();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -320,7 +330,7 @@ describe("DiLifecycle declaration-to-runtime contract", () => {
       expect(paths).toEqual([]);
     } finally {
       await lifecycle.destroyAll();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
       for (const [key, value] of Object.entries(previous)) {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
@@ -354,7 +364,7 @@ describe("DiLifecycle adaptor overrides", () => {
       expect(turn.text).toBe("faked");
     } finally {
       await lifecycle.destroyAll();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 
@@ -369,19 +379,25 @@ describe("DiLifecycle adaptor overrides", () => {
     );
     const app = libOf(
       "llmAppTest",
-      new AkanOption().setLlm((options) => ({ apiKey: `key-${options.hostname}`, model: "app-model" })),
+      new AkanOption().setLlm((options) => ({
+        apiKey: `key-${options.hostname}-the-replicas-share-01`,
+        model: "app-model",
+      })),
     );
     const lifecycle = new DiLifecycle({ env }, dependency, app);
     try {
       await lifecycle.initializeAll();
       expect(lifecycle.registry.uses.get("llmOption")).toEqual({
-        apiKey: "key-llmOption",
+        apiKey: "key-llmOption-the-replicas-share-01",
         model: "app-model",
         host: "https://lib.example.com",
       });
+      const booted = AgentSecret.keyFor("a-label").toString("hex");
+      AgentSecret.use("key-llmOption-the-replicas-share-01");
+      expect(AgentSecret.keyFor("a-label").toString("hex")).toBe(booted);
     } finally {
       await lifecycle.destroyAll();
-      await rm(tmp, { recursive: true, force: true });
+      await TestFolders.remove(tmp);
     }
   });
 });
@@ -942,24 +958,30 @@ describe("DiLifecycle database mode", () => {
     ).rejects.toThrow("AKAN_DATABASE_MODE names neither");
   });
 
-  test("[CFG-2] refuses a mode whose drivers the build does not carry, naming them", async () => {
-    const drivers = DatabaseModes.drivers as { cluster: readonly string[] };
-    const carried = drivers.cluster;
-    drivers.cluster = [...carried, "akan-driver-that-is-not-installed"];
-    try {
-      const failure = await bootIn({
-        ...deployed,
-        AKAN_DATABASE_MODE: "cluster",
-        AKAN_DATABASE_MODES: undefined,
-      }).catch((error: unknown) => error);
-      expect(AkanError.is(failure, "invalidConfig")).toBe(true);
-      expect(failure).toMatchObject({
-        message: expect.stringContaining("imports akan-driver-that-is-not-installed, which this build does not carry"),
-      });
-    } finally {
-      drivers.cluster = carried;
-    }
-  });
+  test.each([
+    [undefined, 'which this build does not carry. Declare "cluster"'],
+    ["cluster", "not installed here. In the workspace run `bun add akan-driver-that-is-not-installed`"],
+  ])(
+    "[CFG-2] refuses a mode whose drivers are missing, naming them and the way out (declared: %p)",
+    async (declared, wayOut) => {
+      const drivers = DatabaseModes.drivers as { cluster: readonly string[] };
+      const carried = drivers.cluster;
+      drivers.cluster = [...carried, "akan-driver-that-is-not-installed"];
+      try {
+        const failure = await bootIn({
+          ...deployed,
+          AKAN_DATABASE_MODE: "cluster",
+          AKAN_DATABASE_MODES: declared,
+        }).catch((error: unknown) => error);
+        expect(AkanError.is(failure, "invalidConfig")).toBe(true);
+        expect(failure).toMatchObject({
+          message: expect.stringContaining(`imports akan-driver-that-is-not-installed, ${wayOut}`),
+        });
+      } finally {
+        drivers.cluster = carried;
+      }
+    },
+  );
 });
 
 describe("DiLifecycle before init", () => {

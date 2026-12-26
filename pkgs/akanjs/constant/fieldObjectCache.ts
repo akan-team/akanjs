@@ -17,7 +17,7 @@ export class FieldObjectCache<Value> {
   readonly #build: (fieldObj: FieldObject) => Value;
   constructor(build: (fieldObj: FieldObject) => Value) {
     this.#build = build;
-    FieldObjectCache.#caches.push(this as FieldObjectCache<unknown>);
+    FieldObjectCache.#caches.push(this);
   }
   of(fieldObj: FieldObject): Value {
     const cached = this.#byFieldObj.get(fieldObj);

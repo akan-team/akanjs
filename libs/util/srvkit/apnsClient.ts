@@ -1,6 +1,9 @@
 import { createPrivateKey, type KeyObject, sign } from "node:crypto";
 import { type ClientHttp2Session, connect, constants } from "node:http2";
 
+import { outsideCall } from "akanjs/server";
+
+import { hashToken } from "./authToken";
 import type { PushNotificationMessage } from "./pushNotificationServer.type";
 
 export interface ApnsCredentials {
@@ -11,6 +14,7 @@ export interface ApnsCredentials {
   // The app's bundle id, sent as `apns-topic`.
   bundleId: string;
   // Unset: production first, and the sandbox for a token production calls bad (a development build's token).
+  // On a server that holds a copy of production's data, name "sandbox", or its pushes reach real phones.
   environment?: "production" | "sandbox";
 }
 
@@ -36,6 +40,7 @@ interface ApnsResponse {
   status: number;
   reason: string;
   isUnsent?: boolean;
+  providerToken?: string;
 }
 
 interface ApnsLink {
@@ -53,6 +58,8 @@ export class ApnsClient {
   //? Apple refuses a provider token older than an hour and answers TooManyProviderTokenUpdates to one renewed
   //? more often than every 20 minutes, so one token serves 50 minutes.
   static readonly tokenLifetimeMs = 50 * 60 * 1000;
+  static readonly tokenRenewalMs = 20 * 60 * 1000;
+  static readonly tokenRefusals = ["ExpiredProviderToken", "InvalidProviderToken"];
   static readonly requestTimeoutMs = 20_000;
   static readonly idleMs = 30_000;
   static readonly pingTimeoutMs = 3_000;
@@ -113,9 +120,42 @@ export class ApnsClient {
     return value;
   }
 
-  //? The deep link sits at the top level beside `aps`: the native push plugin hands the app every key but `aps`.
-  static payloadOf({ title, subtitle, body, imageUrl, url, tag, badge, sender, data }: PushNotificationMessage) {
-    const secondLine = subtitle ?? sender?.name;
+  //? A token made while this clock was wrong stays refused after it was put right. One that is young by this clock is
+  //? kept: made anew it would be refused again, and Apple counts the renewals.
+  #renewRefusedToken({ reason, providerToken }: ApnsResponse, now = Date.now()) {
+    if (!ApnsClient.tokenRefusals.includes(reason)) return false;
+    const held = this.#providerToken;
+    if (held?.value !== providerToken) return true;
+    const ageMs = now - (held?.issuedAt ?? 0);
+    if (ageMs >= 0 && ageMs < ApnsClient.tokenRenewalMs) return false;
+    this.#providerToken = null;
+    return true;
+  }
+
+  //? The header takes 64 bytes of plain ASCII, and a tag may be any text.
+  static #collapseIdOf(tag: string) {
+    return /^[\x20-\x7e]{1,64}$/.test(tag) ? tag : hashToken(tag);
+  }
+
+  /** The sender's name stands in for a missing `subtitle`, unless the title already says it. */
+  static secondLineOf({ title, subtitle, sender }: Pick<PushNotificationMessage, "title" | "subtitle" | "sender">) {
+    return subtitle ?? (sender?.name === title ? undefined : sender?.name);
+  }
+
+  //? The deep link and sender metadata sit beside `aps`: the native push plugin and iOS NSE read every key outside `aps`.
+  static payloadOf({
+    title,
+    subtitle,
+    body,
+    imageUrl,
+    url,
+    tag,
+    badge,
+    conversationTitle,
+    sender,
+    data,
+  }: PushNotificationMessage) {
+    const secondLine = ApnsClient.secondLineOf({ title, subtitle, sender });
     return {
       aps: {
         alert: { title, ...(secondLine ? { subtitle: secondLine } : {}), body },
@@ -127,6 +167,7 @@ export class ApnsClient {
       ...(data ?? {}),
       ...(url ? { url } : {}),
       ...(imageUrl ? { imageUrl } : {}),
+      ...(conversationTitle ? { conversationTitle } : {}),
       ...(sender ? { sender } : {}),
     };
   }
@@ -151,14 +192,14 @@ export class ApnsClient {
   }
 
   async send(deviceToken: string, message: PushNotificationMessage): Promise<ApnsResult> {
-    const collapseId = message.tag?.slice(0, 64);
+    const collapseId = message.tag && ApnsClient.#collapseIdOf(message.tag);
     const expireAt = message.expireAt && Math.floor(message.expireAt.getTime() / 1000);
     const headers = {
       "apns-priority": "10",
       ...(collapseId ? { "apns-collapse-id": collapseId } : {}),
       ...(expireAt ? { "apns-expiration": String(expireAt) } : {}),
     };
-    return await this.#deliver(deviceToken, ApnsClient.payloadOf(message), headers, collapseId ?? null);
+    return await this.#deliver(deviceToken, ApnsClient.payloadOf(message), headers, collapseId || null);
   }
 
   //? Badge-only still goes as an alert push; priority 5 lets the device take it at its next wake-up.
@@ -214,8 +255,9 @@ export class ApnsClient {
   }
 
   // The token will never be delivered to again, so its owner should stop storing it.
-  static isGone({ status, reason }: { status: number; reason: string }) {
-    return status === 410 || reason === "BadDeviceToken";
+  //? One environment alone calls the token of a build for the other one bad as well, so there only a 410 tells.
+  static isGone({ status, reason }: { status: number; reason: string }, asked?: ApnsEnvironment) {
+    return status === 410 || (!asked && reason === "BadDeviceToken");
   }
 
   close() {
@@ -291,7 +333,15 @@ export class ApnsClient {
     if (this.#streamNum < ApnsClient.streamMaxNum) this.#streamNum += 1;
     else await new Promise<void>((resolve) => this.#waiters.push(resolve));
     try {
-      return await this.#ask(environment, deviceToken, payload, headers);
+      const ask = async () =>
+        await outsideCall("apns", async () => await this.#ask(environment, deviceToken, payload, headers), {
+          outcomeOfAnswer: (response) => {
+            if (response.status === 200 || ApnsClient.isGone(response)) return "ok";
+            return response.reason === "Timeout" ? "timeout" : "failed";
+          },
+        });
+      const response = await ask();
+      return this.#renewRefusedToken(response) ? await ask() : response;
     } finally {
       const next = this.#waiters.shift();
       if (next) next();
@@ -306,6 +356,7 @@ export class ApnsClient {
     headers: Record<string, string>,
   ): Promise<ApnsResponse> {
     const link = await this.#liveLink(environment);
+    let providerToken = "";
     return await new Promise((resolve) => {
       let status = 0;
       let text = "";
@@ -313,14 +364,16 @@ export class ApnsClient {
         clearTimeout(timer);
         resolve(response);
       };
-      const open = () =>
-        link.session.request({
+      const open = () => {
+        providerToken = this.providerToken();
+        return link.session.request({
           ":method": "POST",
           ":path": `/3/device/${deviceToken}`,
-          authorization: `bearer ${this.providerToken()}`,
+          authorization: `bearer ${providerToken}`,
           "content-type": "application/json",
           ...headers,
         });
+      };
       let request: ReturnType<typeof open>;
       try {
         request = open();
@@ -344,7 +397,7 @@ export class ApnsClient {
       request.on("end", () => {
         if (status === 200) return settle({ status, reason: "" });
         try {
-          settle({ status, reason: (JSON.parse(text) as { reason?: string }).reason ?? "Unknown" });
+          settle({ status, reason: (JSON.parse(text) as { reason?: string }).reason ?? "Unknown", providerToken });
         } catch {
           settle({ status, reason: text || "Unknown" });
         }

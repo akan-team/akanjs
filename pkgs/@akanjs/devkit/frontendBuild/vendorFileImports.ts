@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
+import { ModuleRecord } from "../transforms/moduleRecord";
 import { VendorNarrowing } from "./vendorNarrowing";
 import { VENDOR_SPECIFIERS, type VendorSpecifier } from "./vendorSpecifiers";
 
@@ -102,33 +102,23 @@ export class VendorFileImports {
   }
 
   static wholeReexports(barrel: string): string[] {
-    const text = fs.readFileSync(barrel, "utf8");
-    const source = ts.createSourceFile(barrel, text, ts.ScriptTarget.Latest, false);
+    const record = ModuleRecord.ofFile(barrel);
     const sourceOfName = new Map<string, string | null>();
     const starred = new Map<string, string | null>();
     const files = new Set<string>();
-    for (const statement of source.statements) {
-      if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
-      const { moduleSpecifier, exportClause } = statement;
-      if (!moduleSpecifier || !ts.isStringLiteral(moduleSpecifier)) continue;
-      const file = VendorFileImports.#fileOf(path.resolve(path.dirname(barrel), moduleSpecifier.text));
+    for (const { specifier, isType, names, namespace } of record.reexports) {
+      if (isType) continue;
+      const file = VendorFileImports.#fileOf(path.resolve(path.dirname(barrel), specifier));
       if (!file) continue;
       files.add(file);
-      if (!exportClause) {
+      if (!names && !namespace)
         for (const name of VendorFileImports.#exportsOf(file) ?? [])
           if (name !== "default") starred.set(name, starred.has(name) && starred.get(name) !== file ? null : file);
-        continue;
-      }
-      if (!ts.isNamedExports(exportClause)) continue;
-      for (const element of exportClause.elements) {
-        if (element.isTypeOnly) continue;
-        const exported = element.name.text;
-        sourceOfName.set(exported, (element.propertyName ?? element.name).text === exported ? file : null);
-      }
+      for (const { imported, local, isType: isTypeName } of names ?? [])
+        if (!isTypeName) sourceOfName.set(local, imported === local ? file : null);
     }
     //? A name the barrel exports itself shadows the one an `export *` brings in, so no starred file owns it.
-    for (const name of VendorFileImports.#scannedExports(barrel, text))
-      if (!sourceOfName.has(name)) sourceOfName.set(name, null);
+    for (const name of record.exports) if (!sourceOfName.has(name)) sourceOfName.set(name, null);
     const sourceOf = (name: string) => (sourceOfName.has(name) ? sourceOfName.get(name) : starred.get(name)) ?? null;
     return [...files].filter((file) => {
       const names = VendorFileImports.#exportsOf(file);
@@ -138,14 +128,8 @@ export class VendorFileImports {
 
   //? `null` for a file that re-exports with `export *`: its names are not all in its own source.
   static #exportsOf(file: string): string[] | null {
-    const source = fs.readFileSync(file, "utf8");
-    if (/^\s*export\s*\*/m.test(source)) return null;
-    return VendorFileImports.#scannedExports(file, source);
-  }
-
-  static #scannedExports(file: string, source: string): string[] {
-    const loader = file.endsWith(".tsx") || file.endsWith(".jsx") ? "tsx" : "ts";
-    return new Bun.Transpiler({ loader }).scan(source).exports;
+    const record = ModuleRecord.ofFile(file);
+    return record.reexports.some(({ isType, names }) => !isType && !names) ? null : [...record.exports];
   }
 
   static #fileOf(base: string): string | null {

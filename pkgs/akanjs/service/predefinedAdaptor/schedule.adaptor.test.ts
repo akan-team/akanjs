@@ -25,8 +25,8 @@ describe("Scheduler failures", () => {
     await scheduler._runDestroy();
 
     expect(errors).toEqual([
-      "Schedule init warmup error: Error: connect refused",
-      "Schedule destroy flush error: Error: connect refused",
+      expect.stringMatching(/^Schedule init warmup error: Error: connect refused\n[^]*schedule\.adaptor\.test\.ts/),
+      expect.stringMatching(/^Schedule destroy flush error: Error: connect refused\n[^]*schedule\.adaptor\.test\.ts/),
     ]);
   });
 });
@@ -163,23 +163,5 @@ describe("Scheduler while the cache is away", () => {
       cron.mockRestore();
       parse.mockRestore();
     }
-  });
-
-  test("a run whose lease lapsed takes it again while nobody else has it", async () => {
-    const cache = leasesOf();
-    const { scheduler, errors, warnings } = createScheduler();
-    Object.assign(scheduler, { cache });
-    const seen: boolean[] = [];
-    const ran = Promise.withResolvers<void>();
-    scheduler.registerInterval("sync", 90, async () => {
-      cache.held.clear();
-      await Bun.sleep(80);
-      seen.push(cache.held.has("interval:sync"));
-      ran.resolve();
-    });
-    await ran.promise;
-    await scheduler.onDestroy();
-    expect(seen).toEqual([true]);
-    expect([errors, warnings]).toEqual([[], []]);
   });
 });

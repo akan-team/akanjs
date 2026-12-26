@@ -1,3 +1,4 @@
+import { AkanError } from "akanjs/base";
 import type { AgentTool } from "../predefinedAdaptor/agentTools.adaptor";
 import type { AgentWireToolCall, AgentWireToolResult } from "../predefinedAdaptor/llm.adaptor";
 import type { AgentLoopRemote, AgentLoopView } from "./agentLoopTypes";
@@ -28,6 +29,9 @@ export class LoopRemotes {
   /** A remote answers a call with this code once its connection is gone, so the run offers the toolkit again. */
   static readonly disconnected = "remoteDisconnected";
   static readonly declinedCode = "remoteDeclined";
+  //? Told only that a write got no answer, a model makes it twice.
+  static readonly #unfinished =
+    "It may have finished there, or still be running, so read what it changes before you call it again.";
   static readonly #wireSafe = /^[A-Za-z0-9_-]+$/;
 
   readonly #remotes: ReadonlyMap<string, AgentLoopRemote>;
@@ -113,7 +117,9 @@ export class LoopRemotes {
       return LoopAnswer.bounded({ id, name }, answer);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      return { id, name, error: `"${owner}" did not answer: ${message}`, code: LoopRemotes.unavailable };
+      const mayRun = !entry.tool.readOnly && !LoopRemotes.#isUnsent(error);
+      const told = mayRun ? `${message.replace(/\.?$/, ".")} ${LoopRemotes.#unfinished}` : message;
+      return { id, name, error: `"${owner}" did not answer: ${told}`, code: LoopRemotes.unavailable };
     }
   }
 
@@ -133,6 +139,10 @@ export class LoopRemotes {
       ...(LoopRemotes.#isLink(resourceUri) ? { resourceUri } : {}),
     };
     return Object.keys(known).length ? known : null;
+  }
+
+  static #isUnsent(error: unknown): boolean {
+    return AkanError.is(error) && (error.data as { unsent?: unknown } | undefined)?.unsent === true;
   }
 
   static #isLink(value: unknown): value is string {

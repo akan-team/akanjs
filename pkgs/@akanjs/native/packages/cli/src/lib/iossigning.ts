@@ -87,10 +87,10 @@ export function profileCovers(profile: ProvisioningProfile, bundleId: string): "
   return null;
 }
 
-/** The profiles in Xcode's folders; unreadable ones are left out. */
-export async function localProfiles(): Promise<ProvisioningProfile[]> {
+/** The profiles in these folders, Xcode's by default; unreadable ones are left out. */
+export async function localProfiles(folders = profileFolders()): Promise<ProvisioningProfile[]> {
   const profiles: ProvisioningProfile[] = [];
-  for (const dir of profileFolders()) {
+  for (const dir of folders) {
     if (!existsSync(dir)) continue;
     for (const name of readdirSync(dir)) {
       if (!name.endsWith(".mobileprovision")) continue;
@@ -99,6 +99,20 @@ export async function localProfiles(): Promise<ProvisioningProfile[]> {
     }
   }
   return profiles;
+}
+
+/** The profile a setting names alone, or all of `folder` (Xcode's folders without one), read once for the app and its extensions. */
+export function profileSource(folder?: string) {
+  let found: Promise<ProvisioningProfile[]> | null = null;
+  return async (what: string, path: string | undefined): Promise<ProvisioningProfile[]> => {
+    if (path) {
+      if (!existsSync(path)) throw new SigningError(`${what} ${path} not found`);
+      return [await readProfile(path)];
+    }
+    if (folder && !existsSync(folder)) throw new SigningError(`provisioning profile folder ${folder} not found`);
+    found ??= localProfiles(folder ? [folder] : undefined);
+    return await found;
+  };
 }
 
 export interface SigningQuery {
@@ -114,6 +128,12 @@ export interface SigningQuery {
   device?: { udid: string; name?: string };
   /** The entitlements the app asks for, as signing with this profile would request them. */
   entitlementsFor(profile: ProvisioningProfile): Record<string, PlistValue>;
+  /** Where the profiles came from, for a refusal. Default "on this Mac". */
+  place?: string;
+  /** How a profile of one's own is given, for a refusal. Default the app's variable and setting. */
+  giveOne?: string;
+  /** Everything the developer site must have for this app, listed by a refusal so that it is made in one go. */
+  needs?: string[];
   now?: Date;
 }
 
@@ -187,20 +207,23 @@ export function chooseSigning(
   if (!candidates.length) {
     throw new SigningError(
       `no ${q.kinds.join(" or ")} provisioning profile fits ${q.bundleId}` +
-        (skipped.length ? "" : " (none on this Mac covers it)") +
+        (skipped.length ? "" : ` (none ${q.place ?? "on this Mac"} covers it)`) +
         (onlyDevice
           ? `. The ${device} is not in the profile: register it (build once for this device in Xcode, or add it on the developer site), then get the profile again.`
-          : `. Create one with Xcode (a project with this bundle id and your team, built once for the device), or pass signing.provisioningProfile.`),
-      skipped,
+          : `. Create one with Xcode (a project with this bundle id and your team, built once for the device), or ${q.giveOne ?? "name one in AKAN_NATIVE_IOS_PROFILE (signing.provisioningProfile)"}.`),
+      [...skipped, ...(onlyDevice ? [] : (q.needs ?? []))],
     );
   }
   const best = candidates.some((c) => c.exact) ? candidates.filter((c) => c.exact) : candidates;
   const list = () => best.map((c) => `${describe(c.profile)} with ${c.identity.name}`);
   if (new Set(best.map((c) => c.profile.teamId)).size > 1)
-    throw new SigningError(`profiles of several teams fit ${q.bundleId}: choose one with signing.teamId`, list());
+    throw new SigningError(
+      `profiles of several teams fit ${q.bundleId}: choose one with --team or AKAN_NATIVE_IOS_TEAM (signing.teamId)`,
+      list(),
+    );
   if (new Set(best.map((c) => c.identity.hash)).size > 1)
     throw new SigningError(
-      `several certificates can sign with the profile for ${q.bundleId}: choose one with signing.identity`,
+      `several certificates can sign with the profile for ${q.bundleId}: name one, or its SHA-1, in AKAN_NATIVE_IOS_IDENTITY (signing.identity)`,
       list(),
     );
   best.sort((a, b) => b.profile.expires.getTime() - a.profile.expires.getTime());
@@ -249,6 +272,7 @@ export function iosSigningFromEnv(env: Record<string, string | undefined> = proc
     ...(env.AKAN_NATIVE_IOS_WIDGETS_PROFILE !== undefined
       ? { widgetsProvisioningProfile: env.AKAN_NATIVE_IOS_WIDGETS_PROFILE }
       : {}),
+    ...(env.AKAN_NATIVE_IOS_PROFILES !== undefined ? { provisioningProfiles: env.AKAN_NATIVE_IOS_PROFILES } : {}),
     ...(env.AKAN_NATIVE_IOS_TEAM !== undefined ? { teamId: env.AKAN_NATIVE_IOS_TEAM } : {}),
     ...(env.AKAN_NATIVE_IOS_DISTRIBUTION === "ad-hoc" ? { distribution: "ad-hoc" } : {}),
   };

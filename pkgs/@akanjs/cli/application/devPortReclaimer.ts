@@ -1,3 +1,4 @@
+import { errorCodeOf } from "@akanjs/devkit/util/errorCodeOf";
 import { hasPosixSignals, treeKillCommand } from "akanjs/server/lifecycle/hostPlatform";
 import { HostProcessProbe } from "./hostProcessProbe";
 
@@ -138,7 +139,7 @@ export class DevPortReclaimer {
       process.kill(pid, 0);
       return true;
     } catch (error) {
-      return (error as NodeJS.ErrnoException).code === "EPERM";
+      return errorCodeOf(error) === "EPERM";
     }
   }
 }

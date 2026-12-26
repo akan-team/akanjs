@@ -72,7 +72,7 @@ export const addMutationWorkflowSpec: WorkflowSpec = {
       title: "Update service",
       tool: "updateServiceMutation",
       description:
-        "Add the bare verb (archive for archiveMemo): load → chain → return await save(); with `with`/`after`, wrap it in this.transaction() and queue side effects in this.afterCommit(). Under a guard that only checks sign-in, a TODO marks where the acting user's right to the record is checked.",
+        "Add the bare verb (archive for archiveMemo): load → chain → return await save({ refuseOverwrite: true }); with `with`/`after`, wrap it in this.transaction() and queue side effects in this.afterCommit(). Under a guard that only checks sign-in, a TODO marks where the acting user's right to the record is checked.",
     },
     {
       id: "update-signal",
@@ -91,7 +91,8 @@ export const addMutationWorkflowSpec: WorkflowSpec = {
       id: "update-dictionary",
       title: "Update dictionary",
       tool: "updateDictionaryEndpoint",
-      description: "Add the .endpoint() entry with a [en, ko] label, a .desc(), and every .arg() named.",
+      description:
+        "Add the .endpoint() entry: a label and a .desc() in each language of the dictionary, and every .arg() named.",
     },
     {
       id: "add-signal-test",

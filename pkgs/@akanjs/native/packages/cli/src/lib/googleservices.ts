@@ -3,6 +3,7 @@
 // (FirebaseOptions.fromResource). The client is the one for the app's package name; a debug build's
 // suffixed id falls back to the base id's client.
 
+import { errorMessage } from "../../../core/src/errors.ts";
 import { CliError } from "./log.ts";
 
 interface GoogleServices {
@@ -29,7 +30,7 @@ export function googleServicesXml(json: string, packageName: string, fallbackPac
   try {
     parsed = JSON.parse(json) as GoogleServices;
   } catch (error) {
-    throw new CliError(`android.googleServices: not JSON (${(error as Error).message})`);
+    throw new CliError(`android.googleServices: not JSON (${errorMessage(error)})`);
   }
   const clients = parsed.client ?? [];
   const client =

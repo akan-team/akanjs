@@ -83,7 +83,7 @@ export class ReturnResolver {
           }),
         );
       else if (kind === "scalar") {
-        const scalarPlan = FieldPlan.of(field.modelRef as unknown as ConstantCls);
+        const scalarPlan = FieldPlan.of(field.modelRef as ConstantCls);
         if (!scalarPlan.resolvesAsync)
           resolvedValue[key] = ReturnResolver.#resolveSync(valueRecord[key], scalarPlan, field.arrDepth);
         else
@@ -128,7 +128,7 @@ export class ReturnResolver {
       else if (kind === "scalar")
         resolvedValue[key] = ReturnResolver.#resolveSync(
           valueRecord[key],
-          FieldPlan.of(field.modelRef as unknown as ConstantCls),
+          FieldPlan.of(field.modelRef as ConstantCls),
           field.arrDepth,
         );
     }
@@ -216,7 +216,7 @@ export class ReturnResolver {
     }
     const refName = ConstantRegistry.getRefName(modelRef as ConstantCls);
     const isEmpty = value === null || value === undefined;
-    const service = isEmpty ? null : (live.service.get(refName) as unknown as DatabaseService | undefined);
+    const service = isEmpty ? null : (live.service.get(refName) as DatabaseService | undefined);
     if (!isEmpty && !service) throw new SignalContractError("notRegistered", `Service ${refName} is not registered`);
     // Cached as nullable so one entry serves every reference to the document; the refusal below is each field's own.
     const resolved =

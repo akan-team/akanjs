@@ -113,7 +113,7 @@ export class AkanDynamicRules {
                 content: text,
                 display: false,
                 timestamp: Date.now(),
-              } as never,
+              },
             ],
           };
         });

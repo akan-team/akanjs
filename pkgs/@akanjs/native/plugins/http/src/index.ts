@@ -83,7 +83,8 @@ export interface HttpResponse<T = string> extends Omit<NativeResponse, "data"> {
  *   host, port and path are compared separately (urlMatch in @akanjs/native/core; no port = the default port
  *   in allow, any port in deny), e.g. { identifier: "http:default", allow: [{ url: "https://api.example.com/*" }] }.
  *   http:default allows no URL until the app lists them.
- * - Bodies travel over the bridge as text or base64: fine for API calls, not for large downloads.
+ * - Bodies travel over the bridge as text or base64: fine for API calls, not for large downloads. On Android an
+ *   answer that does not fit in the app's memory rejects INTERNAL.
  */
 export interface HttpApi {
   request(options: HttpRequestOptions & { responseType: "json" }): Promise<HttpResponse<unknown>>;

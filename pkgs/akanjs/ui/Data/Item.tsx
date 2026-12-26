@@ -1,15 +1,16 @@
 "use client";
-import { type Dayjs, dayjs } from "akanjs/base";
+import { type Dayjs, dayjs, FIELD_META } from "akanjs/base";
 import { cn, type DataAction, type DataColumn, usePage } from "akanjs/client";
 import { capitalize } from "akanjs/common";
-import type { BaseObject } from "akanjs/constant";
+import type { BaseObject, ConstantCls } from "akanjs/constant";
 import type { SliceMeta } from "akanjs/fetch";
 import { st } from "akanjs/store";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef } from "react";
 import { AiOutlineDelete, AiOutlineEdit, AiOutlineEye, AiOutlineMore } from "react-icons/ai";
 import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
 import { Dropdown } from "../Dropdown";
+import { usePressable } from "../focusables";
 import { ObjectId } from "../ObjectId";
 import { Popconfirm } from "../Popconfirm";
 import { RecentTime } from "../RecentTime";
@@ -19,6 +20,19 @@ import { dictLabel, formatCell } from "./dataText";
 // By the value, not the column name: a date field under any name is a Dayjs, which React refuses as a child.
 const renderCell = (value: unknown) =>
   value instanceof Date || dayjs.isDayjs(value) ? <RecentTime date={value} /> : formatCell(value);
+
+interface EnumTextProps {
+  model: unknown;
+  field: string;
+  value: string;
+}
+const EnumText = ({ model, field, value }: EnumTextProps) => {
+  const { l } = usePage();
+  const cls = (model as object | null)?.constructor as Partial<ConstantCls> | undefined;
+  const enumName = cls?.[FIELD_META]?.[field]?.enum?.refName;
+  const text = enumName ? l._(`${enumName}.${value}`) : value;
+  return text === `${enumName}.${value}` ? value : text;
+};
 
 export const convToAntdColumn = (column: DataColumn<any>) => {
   if (typeof column !== "string")
@@ -58,14 +72,20 @@ export const convToAntdColumn = (column: DataColumn<any>) => {
       key: column,
       dataIndex: column,
       title: capitalize(column),
-      render: (status: string) => <StatusTag status={status} />,
+      render: (status: string, model: unknown) => (
+        <StatusTag status={status}>
+          <EnumText model={model} field={column} value={status} />
+        </StatusTag>
+      ),
     };
   else if (column.includes("role") || column.includes("Role"))
     return {
       key: column,
       dataIndex: column,
       title: capitalize(column),
-      render: (role: string) => <RoleTags role={role} />,
+      render: (role: string | string[], model: unknown) => (
+        <RoleTags role={role} renderRole={(value) => <EnumText model={model} field={column} value={value} />} />
+      ),
     };
   else return { key: column, dataIndex: column, title: capitalize(column), render: renderCell };
 };
@@ -92,6 +112,8 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
   children,
 }: ItemProps<T, Full, Light>) {
   const { l } = usePage();
+  const coverRef = useRef<HTMLDivElement>(null);
+  const pressable = usePressable(coverRef);
   const { sliceName } = slice;
   const strActions = actions
     .filter((action) => typeof action === "string")
@@ -119,7 +141,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
       return (
         <div key={key} className="flex items-baseline justify-between gap-3 text-xs">
           <span className="shrink-0 whitespace-nowrap text-muted-foreground">{title}</span>
-          <span className="truncate text-right text-sm text-foreground/90">
+          <span className="truncate text-end text-sm text-foreground/90">
             {render ? render(value as never, model) : formatCell(value)}
           </span>
         </div>
@@ -137,7 +159,7 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
     <div className={cn("flex h-full flex-col", className)}>
       {children ? (
         <div className="flex justify-center">
-          <div className="relative size-full" onClick={onClick}>
+          <div {...(onClick ? pressable : null)} ref={coverRef} className="relative size-full" onClick={onClick}>
             {children}
             {/* Covers the children so the click lands on the card, not on them. */}
             <div className="absolute inset-0" />
@@ -157,7 +179,11 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
             <div className="min-w-0">{hasId ? <ObjectId id={model.id} /> : null}</div>
             <div className="flex items-center gap-2">
               {isTimeInFooter ? null : time}
-              {hasStatus ? <StatusTag status={(model as unknown as { status: string }).status} /> : null}
+              {hasStatus ? (
+                <StatusTag status={(model as unknown as { status: string }).status}>
+                  <EnumText model={model} field="status" value={(model as unknown as { status: string }).status} />
+                </StatusTag>
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -165,10 +191,11 @@ export default function Item<T extends string, Full extends { id: string }, Ligh
         {hasActions ? (
           <div className="mt-auto flex items-center gap-1 border-t border-border/60 pt-1">
             {isTimeInFooter ? time : null}
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ms-auto flex items-center gap-1">
               {strActions}
               {customActions.length ? (
                 <Dropdown
+                  aria-label={l("base.more")}
                   buttonClassName={buttonRecipe({ variant: "ghost", size: "icon" }, "size-7")}
                   value={<AiOutlineMore className="text-foreground" />}
                   content={customActions.map((action) => (
@@ -209,6 +236,7 @@ export const Action = <T extends string, M extends { id: string }, L extends { i
         outline && "border-dashed",
         className,
       ])}
+      aria-label={l("base.edit")}
       onClick={() => void storeDo[namesOfSlice.editModel](model.id)}
     >
       <AiOutlineEdit key={action} />
@@ -221,6 +249,7 @@ export const Action = <T extends string, M extends { id: string }, L extends { i
         outline && "border-dashed",
         className,
       ])}
+      aria-label={l("base.view")}
       onClick={() => void storeDo[namesOfSlice.viewModel](model.id)}
     >
       <AiOutlineEye key={action} />
@@ -233,6 +262,7 @@ export const Action = <T extends string, M extends { id: string }, L extends { i
     >
       <button
         type="button"
+        aria-label={l("base.remove")}
         className={buttonRecipe({ variant: outline ? "outline" : "ghost", size: "icon" }, [
           "m-1 size-8 text-center",
           outline && "border-dashed",
@@ -263,7 +293,12 @@ const statusColors = {
   resolved: "border-success text-success",
   finished: "border-transparent bg-secondary text-secondary-foreground",
 };
-const StatusTag = ({ status, className }: { status: string; className?: string }) => {
+interface StatusTagProps {
+  status: string;
+  className?: string;
+  children?: ReactNode;
+}
+const StatusTag = ({ status, className, children }: StatusTagProps) => {
   return (
     <div
       className={badgeRecipe({ variant: "outline", size: "sm" }, [
@@ -271,7 +306,7 @@ const StatusTag = ({ status, className }: { status: string; className?: string }
         className,
       ])}
     >
-      {status}
+      {children ?? status}
     </div>
   );
 };
@@ -284,19 +319,23 @@ const roleColors = {
   superAdmin: "border-transparent bg-destructive text-destructive-foreground",
   root: "border-transparent bg-primary text-primary-foreground",
 };
-const RoleTags = ({ role }: { role: string | string[] }) => {
+interface RoleTagsProps {
+  role: string | string[];
+  renderRole?: (role: string) => ReactNode;
+}
+const RoleTags = ({ role, renderRole = (value) => value }: RoleTagsProps) => {
   return Array.isArray(role) ? (
     role.map((role) => (
       <div
-        className={badgeRecipe({ variant: "outline" }, ["mr-1", roleColors[role as keyof typeof roleColors]])}
+        className={badgeRecipe({ variant: "outline" }, ["me-1", roleColors[role as keyof typeof roleColors]])}
         key={role}
       >
-        {role}
+        {renderRole(role)}
       </div>
     ))
   ) : (
-    <div className={badgeRecipe({ variant: "outline" }, ["mr-1", roleColors[role as keyof typeof roleColors]])}>
-      {role}
+    <div className={badgeRecipe({ variant: "outline" }, ["me-1", roleColors[role as keyof typeof roleColors]])}>
+      {renderRole(role)}
     </div>
   );
 };

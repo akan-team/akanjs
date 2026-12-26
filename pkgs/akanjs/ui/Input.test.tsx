@@ -35,14 +35,41 @@ describe("Input", () => {
   });
 });
 
-describe("Enter while an input method composes", () => {
-  const pressEnter = (field: HTMLElement, init: KeyboardEventInit) =>
+describe("A key while an input method composes", () => {
+  const press = (key: string, field: HTMLElement, init: KeyboardEventInit) =>
     act(() => {
       field.focus();
-      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
       if (init.keyCode) Object.defineProperty(event, "keyCode", { value: init.keyCode });
       field.dispatchEvent(event);
     });
+  const pressEnter = press.bind(null, "Enter");
+  const pressEscape = press.bind(null, "Escape");
+
+  test("Escape cancels the conversion and leaves the field alone, in every kind of input", () => {
+    const left: string[] = [];
+    const leave = (name: string) => () => void left.push(name);
+    const { container, unmount } = mount(
+      <>
+        <Input value="にほ" onPressEscape={leave("text")} />
+        <Input.Password value="にほ" onPressEscape={leave("password")} validate={() => true} />
+        <Input.Email value="にほ" onPressEscape={leave("email")} validate={() => true} />
+        <Input.Number value={12} max={10} onPressEscape={leave("number")} onChange={() => undefined} />
+      </>,
+    );
+    const fields = [...container.querySelectorAll<HTMLInputElement>("input")];
+    expect(fields).toHaveLength(4);
+    for (const field of fields) {
+      pressEscape(field, { isComposing: true });
+      pressEscape(field, { keyCode: 229 });
+      expect(document.activeElement).toBe(field);
+    }
+    expect(left).toEqual([]);
+    expect(fields[3].value).toBe("12");
+    for (const field of fields) pressEscape(field, { keyCode: 27 });
+    expect(left).toEqual(["text", "password", "email", "number"]);
+    unmount();
+  });
 
   test("finishes the composition and submits nothing, in every kind of input", () => {
     const sent: string[] = [];

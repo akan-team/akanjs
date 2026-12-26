@@ -16,7 +16,8 @@ const rootAdminInfo: option.AccountInfo = {
 //? imports these fixtures boots its test server with this one.
 configureSignalTest({ env: { rootAdminInfo } satisfies option.ModulesOptions });
 
-const getFetch = async () => await getOrSetupSignalTestFetch<SharedFetch>();
+//? A clone has an address of its own in the harness, so the per-IP limit on sign-in counts one admin, not the file's.
+const getFetch = async () => (await getOrSetupSignalTestFetch<SharedFetch>()).clone() as SharedFetch;
 
 export interface AdminAgent<Fetch = SharedFetch> {
   admin: cnst.Admin;

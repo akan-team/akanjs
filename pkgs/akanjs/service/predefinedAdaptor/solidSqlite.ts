@@ -1,4 +1,5 @@
 import type { Dayjs } from "akanjs/base";
+import { timerMs } from "../../common/timerMs";
 import { defaultSqliteFile } from "./sqlitePath";
 
 export interface SolidConfig {
@@ -19,6 +20,7 @@ export interface SolidEnv {
 
 export type SolidValueType = "string" | "number" | "buffer" | "json";
 
+/** @internal */
 export const getSolidConfig = (env: SolidEnv): Required<SolidConfig> => {
   return {
     // Where the data lives is the deployment's to say, over whatever the build bundled.
@@ -26,9 +28,9 @@ export const getSolidConfig = (env: SolidEnv): Required<SolidConfig> => {
     journalMode: env.solid?.journalMode ?? "WAL",
     busyTimeoutMs: env.solid?.busyTimeoutMs ?? 5000,
     synchronous: env.solid?.synchronous ?? "NORMAL",
-    cleanupIntervalMs: env.solid?.cleanupIntervalMs ?? 60_000,
-    queuePollIntervalMs: env.solid?.queuePollIntervalMs ?? 2000,
-    queueLeaseMs: env.solid?.queueLeaseMs ?? 30_000,
+    cleanupIntervalMs: timerMs(env.solid?.cleanupIntervalMs ?? 60_000),
+    queuePollIntervalMs: timerMs(env.solid?.queuePollIntervalMs ?? 2000),
+    queueLeaseMs: timerMs(env.solid?.queueLeaseMs ?? 30_000),
     queueFailedRetentionMs: env.solid?.queueFailedRetentionMs ?? 7 * 24 * 60 * 60 * 1000,
   };
 };

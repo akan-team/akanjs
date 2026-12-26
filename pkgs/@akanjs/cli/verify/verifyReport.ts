@@ -19,6 +19,7 @@ export interface VerifyResult {
 //* An agent pays for every line on each later turn: no progress, colour or code frame, one capped line per diagnostic.
 export class VerifyReport {
   static readonly lineMax = 280;
+  static readonly #reasonMax = 150;
   static readonly defaultMax = 20;
 
   static text(result: VerifyResult, { max = VerifyReport.defaultMax }: { max?: number } = {}) {
@@ -64,7 +65,7 @@ export class VerifyReport {
       (a, b) => Number(a.severity === "warning") - Number(b.severity === "warning"),
     );
     for (const diagnostic of ordered) {
-      const key = `${diagnostic.code}\0${diagnostic.message}`;
+      const key = `${diagnostic.code}\0${diagnostic.message}\0${diagnostic.detail ?? ""}`;
       groups.set(key, [...(groups.get(key) ?? []), diagnostic]);
     }
     const lines = [...groups.values()].map((group) => VerifyReport.#lineOf(group));
@@ -85,7 +86,18 @@ export class VerifyReport {
       : "";
     const fix = first.fix ? ` fix: ${first.fix}` : "";
     const warning = first.severity === "warning" ? " warning" : "";
-    const line = `${where}${others}${warning} ${first.code} ${first.message}${fix}`.replace(/\s+/g, " ").trim();
-    return line.length <= VerifyReport.lineMax ? line : `${line.slice(0, VerifyReport.lineMax - 1)}…`;
+    const start = `${where}${others}${warning} ${first.code} `;
+    const cause = first.detail?.split("\n").at(-1)?.trim();
+    //? The message gives way, not the cause: TypeScript spells both types out in it before it says what is wrong.
+    const reason = cause ? ` · ${VerifyReport.#clip(cause, VerifyReport.#reasonMax)}` : "";
+    const message = reason
+      ? VerifyReport.#clip(first.message, Math.max(40, VerifyReport.lineMax - start.length - reason.length))
+      : first.message;
+    return VerifyReport.#clip(`${start}${message}${reason}${fix}`, VerifyReport.lineMax);
+  }
+
+  static #clip(text: string, max: number) {
+    const flat = text.replace(/\s+/g, " ").trim();
+    return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
   }
 }

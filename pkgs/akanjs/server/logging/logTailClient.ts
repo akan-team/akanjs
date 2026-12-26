@@ -4,6 +4,7 @@ import { LogControlError } from "./logControlError";
 import { type LogControlRequest, type LogControlResponse, LogControlSocket } from "./logControlSocket";
 import type { LogHubCoverage, LogHubEntry } from "./logHub";
 
+/** @internal */
 export interface LogTailHandlers {
   onRecord: (entry: LogHubEntry) => void;
   onEvent?: (response: LogControlResponse) => void;
@@ -25,6 +26,7 @@ export class LogControlUnavailableError extends AkanError<"logControlUnavailable
 }
 
 // Every non-record line answers the oldest pending request, because the control socket answers in order.
+/** @internal */
 export class LogTailClient {
   static socketPath(runtimeDir: string) {
     return LogControlSocket.pathIn(runtimeDir);
@@ -65,6 +67,7 @@ export class LogTailClient {
   readonly #handlers: LogTailHandlers;
   readonly #pending: { resolve: (response: LogControlResponse) => void; reject: (error: Error) => void }[] = [];
   #socket: Bun.Socket<undefined> | null = null;
+  readonly #decoder = new TextDecoder();
   #inbox = "";
   #closed = false;
 
@@ -117,7 +120,7 @@ export class LogTailClient {
   }
 
   #onData(chunk: Buffer) {
-    this.#inbox += chunk.toString("utf8");
+    this.#inbox += this.#decoder.decode(chunk, { stream: true });
     let newline = this.#inbox.indexOf("\n");
     while (newline >= 0) {
       const line = this.#inbox.slice(0, newline);

@@ -14,4 +14,4 @@ export {
 } from "./RemoteMcp";
 export { type RemoteAuthServer, type RemoteClient, RemoteOAuth, type RemoteTokens } from "./RemoteOAuth";
 export { type RemoteAccess, type RemoteScreen, RemoteSource, type RemoteSourceProps } from "./RemoteSource";
-export { RemoteError, type RemoteErrorCode } from "./remoteError";
+export { RemoteError, type RemoteErrorCode, type RemoteErrorData } from "./remoteError";

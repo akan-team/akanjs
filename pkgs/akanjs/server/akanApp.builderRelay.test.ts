@@ -1,7 +1,8 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { TestFolders } from "../test/testFolders";
 import { AkanApp } from "./akanApp";
 import type { BuilderMessage, BuilderRequest, BuilderResponse } from "./artifact";
 
@@ -23,7 +24,7 @@ const waitFor = async <T>(fn: () => Promise<T | null> | T | null, message: strin
 
 afterEach(async () => {
   process.send = realSend;
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 test("a replica respawned at its index gets only its own builder answer, never its predecessor's", async () => {

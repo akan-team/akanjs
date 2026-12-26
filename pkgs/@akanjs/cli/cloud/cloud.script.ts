@@ -16,11 +16,12 @@ import {
   UpdatePackFolder,
 } from "@akanjs/devkit/mobile";
 import { Logger } from "akanjs/common";
+import { LibraryRunner } from "../library/library.runner";
 import { PackageScript } from "../package/package.script";
 import { UpdateScript } from "../update/update.script";
 import { CloudRunner, type EnvScope } from "./cloud.runner";
 
-export class CloudScript extends script("cloud", [CloudRunner, UpdateScript, PackageScript]) {
+export class CloudScript extends script("cloud", [CloudRunner, LibraryRunner, UpdateScript, PackageScript]) {
   async login(workspace: Workspace, host?: string | null) {
     await this.cloudRunner.login(await GlobalConfig.hostFor(workspace, host), workspace);
   }
@@ -281,11 +282,24 @@ export class CloudScript extends script("cloud", [CloudRunner, UpdateScript, Pac
     });
   }
 
-  async update(workspace: Workspace, tag: string = "latest", { registryUrl }: { registryUrl?: string } = {}) {
+  async update(workspace: Workspace, tag: string | null = null, { registryUrl }: { registryUrl?: string } = {}) {
     const spinner = workspace.spinning("Updating Akan.js packages and CLI...");
-    await this.cloudRunner.update(workspace, tag, { registryUrl });
-    spinner.succeed("Akan.js packages and CLI updated, global version is below");
+    const { from, to } = await this.cloudRunner.update(workspace, tag, { registryUrl });
+    spinner.succeed(
+      `akanjs ${from ? `${from} → ` : ""}${to}, in this workspace and the global CLI, whose version is below. Run \`akan agent install\` next: it brings the agent guide to this release.`,
+    );
     Logger.raw("> Akan version: ");
     await workspace.spawn("akan", ["--version"], { stdio: "inherit" });
+    if (from) await this.#nameLibrariesBehind(workspace, to);
+  }
+  async #nameLibrariesBehind(workspace: Workspace, to: string) {
+    //? The packages have moved by now, so a tag list that cannot be read is no failure of the update.
+    const behind = await this.libraryRunner.librariesBehind(workspace, to).catch(() => []);
+    if (!behind.length) return;
+    const names = behind.map(({ name, version }) => `libs/${name} (${version})`).join(" and ");
+    const commands = behind.map(({ name }) => `\`akan update-library ${name}\``).join(", then ");
+    Logger.rawLog(
+      `Still of an older release: ${names}. To merge this one in, commit your work, then run ${commands}, then \`akan verify\`; your edits stay.`,
+    );
   }
 }

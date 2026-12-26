@@ -1,4 +1,5 @@
-import ts from "typescript";
+import { localNamesOf } from "../transforms/moduleRecord";
+import { forEachChild, ts } from "../util/typescript";
 import { StoreAccessScanner } from "./storeAccessScanner";
 import type { WritingActionIndex } from "./writingActionIndex";
 
@@ -17,14 +18,14 @@ export class WritePlacementScanner {
   }
 
   scan(file: string, workspaceFile: string, sourceFile: ts.SourceFile): WritePlacement | null {
-    const fetchNames = StoreAccessScanner.localNamesOf(sourceFile, "fetch");
+    const fetchNames = localNamesOf(sourceFile, "fetch");
     const stNames = file.startsWith("lib/") ? new Set<string>() : StoreAccessScanner.stNamesOf(sourceFile);
     if (!fetchNames.size && !stNames.size) return null;
     const sites: ts.PropertyAccessExpression[] = [];
     const visit = (node: ts.Node) => {
       if (ts.isPropertyAccessExpression(node) && this.#isWrite(node, workspaceFile, fetchNames, stNames))
         sites.push(node);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     const first = sites[0];

@@ -102,21 +102,30 @@ export class FmtForm {
     return `${indent}return (\n${FmtForm.element(element, `${indent}  `)}\n${indent});`;
   }
 
-  static dictionaryOf(label: readonly [string, string], desc: readonly [string, string]) {
-    const body = `t(${FmtForm.#pair(label)}).desc(${FmtForm.#pair(desc)})`;
+  //? A dictionary takes one text for each language it declares; one without a translation here shows the English.
+  static texts(languages: readonly string[], en: string, ko: string) {
+    return languages.map((language) => (/^ko\b/.test(language) ? ko : en));
+  }
+
+  static list(texts: readonly string[]) {
+    return `[${texts.map((text) => JSON.stringify(text)).join(", ")}]`;
+  }
+
+  static dictionaryOf(label: readonly string[], desc: readonly string[]) {
+    const body = `t(${FmtForm.list(label)}).desc(${FmtForm.list(desc)})`;
     if (FmtForm.fits(`  .of((t) => ${body})`)) return `  .of((t) => ${body})`;
     if (FmtForm.fits(`    ${body},`)) return `  .of((t) =>\n    ${body},\n  )`;
     const descLines = desc.map((text) => `      ${JSON.stringify(text)},`).join("\n");
-    if (FmtForm.fits(`    t(${FmtForm.#pair(label)}).desc([`))
-      return `  .of((t) =>\n    t(${FmtForm.#pair(label)}).desc([\n${descLines}\n    ]),\n  )`;
+    if (FmtForm.fits(`    t(${FmtForm.list(label)}).desc([`))
+      return `  .of((t) =>\n    t(${FmtForm.list(label)}).desc([\n${descLines}\n    ]),\n  )`;
     const labelLines = label.map((text) => `      ${JSON.stringify(text)},`).join("\n");
     return `  .of((t) =>\n    t([\n${labelLines}\n    ]).desc([\n${descLines}\n    ]),\n  )`;
   }
 
   //? `bun fmt` breaks a chain of three calls at each call, whatever its width.
-  static dictionarySlice(key: string, label: readonly [string, string], desc: readonly [string, string]) {
-    const named = `    ${key}: fn(${FmtForm.#pair(label)})`;
-    const described = `      .desc(${FmtForm.#pair(desc)})`;
+  static dictionarySlice(key: string, label: readonly string[], desc: readonly string[]) {
+    const named = `    ${key}: fn(${FmtForm.list(label)})`;
+    const described = `      .desc(${FmtForm.list(desc)})`;
     return [
       FmtForm.fits(named) ? named : `    ${key}: fn([\n${FmtForm.#lines(label, "      ")}\n    ])`,
       FmtForm.fits(described) ? described : `      .desc([\n${FmtForm.#lines(desc, "        ")}\n      ])`,
@@ -124,12 +133,8 @@ export class FmtForm {
     ].join("\n");
   }
 
-  static #lines(pair: readonly [string, string], indent: string) {
-    return pair.map((text) => `${indent}${JSON.stringify(text)},`).join("\n");
-  }
-
-  static #pair(pair: readonly [string, string]) {
-    return `[${pair.map((text) => JSON.stringify(text)).join(", ")}]`;
+  static #lines(texts: readonly string[], indent: string) {
+    return texts.map((text) => `${indent}${JSON.stringify(text)},`).join("\n");
   }
 
   static #indented(line: string, indent: string) {

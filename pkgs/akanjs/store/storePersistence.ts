@@ -1,9 +1,11 @@
 import { Logger } from "akanjs/common";
+import { pageStorage } from "../common/pageStorage";
 import { DraftStore } from "./draftStore";
 import { OpenedForm } from "./openedForm";
 import { PageLeave } from "./pageLeave";
 import type { DraftState } from "./state";
-import type { DraftMeta, StateDerivedMeta } from "./stateBuilder";
+import type { DraftMeta, PersistSessionMeta, StateDerivedMeta } from "./stateBuilder";
+import { tabKeyOf } from "./tabKey";
 
 type StoreStateRecord = Record<string, unknown>;
 
@@ -40,9 +42,8 @@ export class StorePersistence {
       const meta = this.meta.persistSession[key];
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
-      if (meta.kind === "persist") this.#followTabs();
       try {
-        const raw = storage.getItem(meta.storageKey);
+        const raw = meta.kind === "persist" ? this.#readShared(storage, meta) : storage.getItem(meta.storageKey);
         if (raw === null) continue;
         state[key] = meta.parse(JSON.parse(raw));
       } catch (error) {
@@ -52,6 +53,21 @@ export class StorePersistence {
     }
   }
 
+  #readShared(storage: Storage, { storageKey }: PersistSessionMeta) {
+    this.#followTabs();
+    const shared = storage.getItem(storageKey);
+    const own = storage.getItem(tabKeyOf(storageKey));
+    const tail = storageKey.replace(/.*?\.persist/, "");
+    if (own ?? (shared === null && Object.keys(storage).some((key) => key.endsWith(tail)))) void this.#carry();
+    return own ?? shared;
+  }
+
+  //? Loaded for a key a release before 4.0.1 left, until this tab has a value all tabs share.
+  async #carry() {
+    const { carryTabKeys } = await import("./persistedTabs");
+    for (const storageKey of carryTabKeys(this.meta)) await this.#adopt(storageKey);
+  }
+
   //? One storage key holds a whole value, so a tab that kept its old copy would write back every part another changed.
   #followTabs() {
     if (this.#tabsFollowed) return;
@@ -59,16 +75,17 @@ export class StorePersistence {
     const hear = (event: StorageEvent | PageTransitionEvent) => {
       //? A page in the back/forward cache is sent no storage event while it is away.
       if ("persisted" in event) return event.persisted && this.#adopt(null);
-      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key);
+      //? The first value of a key may be one another tab carried over, which changes nothing here.
+      if (event.storageArea === this.#getStorage("persist")) void this.#adopt(event.key, event.oldValue !== null);
     };
     window.addEventListener("storage", hear);
     window.addEventListener("pageshow", hear);
   }
 
   //? Loaded when another tab first writes: most pages close without one.
-  async #adopt(storageKey: string | null) {
+  async #adopt(storageKey: string | null, isChanged?: boolean) {
     const { keptPatchOf } = await import("./persistedTabs");
-    const patch = keptPatchOf(this.meta, this.readState(), storageKey);
+    const patch = keptPatchOf(this.meta, this.readState(), storageKey, isChanged);
     if (!patch) return;
     this.#isFollowing = true;
     this.setState(patch);
@@ -86,10 +103,22 @@ export class StorePersistence {
       const storage = this.#getStorage(meta.kind);
       if (!storage) continue;
       try {
-        storage.setItem(meta.storageKey, JSON.stringify(meta.serialize(next[key])));
+        this.#write(storage, meta, JSON.stringify(meta.serialize(next[key])));
       } catch (error) {
         Logger.warn(`Failed to persist ${meta.kind} state ${key}: ${String(error)}`);
       }
+    }
+  }
+
+  #write(storage: Storage, { kind, storageKey }: PersistSessionMeta, raw: string) {
+    const tabKey = tabKeyOf(storageKey);
+    try {
+      storage.setItem(storageKey, raw);
+      if (kind === "persist") storage.removeItem(tabKey);
+    } catch (error) {
+      //? Full storage takes no new key, but a value in the place this tab already has.
+      if (storage.getItem(tabKey) === null) throw error;
+      storage.setItem(tabKey, raw);
     }
   }
 
@@ -172,11 +201,6 @@ export class StorePersistence {
   };
 
   #getStorage(kind: "persist" | "session") {
-    if (typeof window === "undefined") return null;
-    try {
-      return kind === "persist" ? window.localStorage : window.sessionStorage;
-    } catch {
-      return null;
-    }
+    return pageStorage(kind === "persist" ? "localStorage" : "sessionStorage");
   }
 }

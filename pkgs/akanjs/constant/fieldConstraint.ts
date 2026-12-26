@@ -1,4 +1,5 @@
 import { type Cls, Float, Int } from "akanjs/base";
+import { isEmailShape } from "../common/isEmail";
 import type { FieldPreset } from "./fieldInfo";
 
 export interface ConstrainedField {
@@ -11,11 +12,13 @@ export interface ConstrainedField {
   type?: FieldPreset;
 }
 
+/** @internal */
 export interface FieldListSchema {
   minItems?: number;
   maxItems?: number;
 }
 
+/** @internal */
 export interface FieldValueSchema {
   minimum?: number;
   maximum?: number;
@@ -26,13 +29,6 @@ export interface FieldValueSchema {
 
 const isNumeric = (field: ConstrainedField) => (field.modelRef as Cls) === Int || (field.modelRef as Cls) === Float;
 const isText = (field: ConstrainedField) => field.modelRef === String;
-const whitespace = /\s/;
-const isEmailShape = (value: string): boolean => {
-  const at = value.indexOf("@");
-  if (at < 1 || value.includes("@", at + 1) || whitespace.test(value)) return false;
-  const dot = value.indexOf(".", at + 2);
-  return dot !== -1 && dot < value.length - 1;
-};
 const isSet = (limit: number | undefined): limit is number => typeof limit === "number";
 const outside = (size: number, min: number | undefined, max: number | undefined, unit: string) => {
   if (isSet(min) && size < min) return `at least ${min}${unit}`;
@@ -40,6 +36,7 @@ const outside = (size: number, min: number | undefined, max: number | undefined,
   return null;
 };
 
+/** @internal */
 export const fieldListExpectation = (field: ConstrainedField, list: readonly unknown[]): string | null =>
   outside(list.length, field.minlength, field.maxlength, " items");
 
@@ -50,11 +47,13 @@ export const fieldValueExpectation = (field: ConstrainedField, value: unknown): 
   return length ?? (field.type === "email" && !isEmailShape(value) ? "an email address" : null);
 };
 
+/** @internal */
 export const fieldListSchema = (field: ConstrainedField): FieldListSchema => ({
   ...(isSet(field.minlength) ? { minItems: field.minlength } : {}),
   ...(isSet(field.maxlength) ? { maxItems: field.maxlength } : {}),
 });
 
+/** @internal */
 export const fieldValueSchema = (field: ConstrainedField): FieldValueSchema => {
   if (isNumeric(field))
     return {

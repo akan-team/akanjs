@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, Suspense, type Usable, use, useDeferredValue, useState } from "react";
+import { type ReactNode, Suspense, use, useDeferredValue, useState } from "react";
 import { StandingRead } from "./standingRead";
 import { StreamBoundary, type StreamError } from "./StreamBoundary";
 
@@ -26,4 +26,4 @@ interface ResolveProps<Value> {
   of: PromiseLike<Value>;
   children: (value: Value) => ReactNode;
 }
-const Resolve = <Value,>({ of, children }: ResolveProps<Value>) => children(use(of as Usable<Value>));
+const Resolve = <Value,>({ of, children }: ResolveProps<Value>) => children(use(of));

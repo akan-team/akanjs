@@ -28,6 +28,7 @@ export const BOOLEAN_FLAGS = [
   "installer",
   "sign",
   "notarize",
+  "sandbox",
 ];
 
 /** Flags of every build: the app, the env mode (.env.<mode>), the profile, the web build. */
@@ -39,17 +40,22 @@ export const BUILD_FLAGS = [
   "skip-web-build",
   "aab",
   "installer",
+  "package",
   "device",
   "build",
   "arch",
   "sign",
   "notarize",
+  "sandbox",
 ];
 /** Flags of launching a build (web server, simulators, emulators). */
 export const LAUNCH_FLAGS = ["port", "host", "open", "headless", "device", "avd"];
 
-export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize]`;
-export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>]`;
+export const BUILD_USAGE = `akan-native build <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--debug] [--skip-web-build] [--aab] [--installer] [--package <deb|pkg|msix>] [--device] [--build <n>] [--arch <arm64|x64>] [--sign] [--notarize] [--sandbox]`;
+export const RUN_USAGE = `akan-native run <${PLATFORMS.join("|")}> [--app <dir>] [--mode <mode>] [--release] [--skip-web-build] [--port <n>] [--open] [--headless] [--device <name>] [--avd <name>] [--start <path>] [--sandbox]`;
+
+/** What `--package` makes on each platform. */
+const PACKAGES: Partial<Record<TargetPlatform, string>> = { linux: "deb", macos: "pkg", windows: "msix" };
 
 export interface BuildDefaults {
   /** .env.<mode>, unless --mode */
@@ -115,9 +121,18 @@ export async function buildOptionsFromArgs(
       "--installer is for windows (a setup program), macos (a dmg) and linux (an AppImage and a tar.gz that installs)",
       2,
     );
+  const packageAs = stringFlag(args, "package");
+  if (packageAs !== undefined && packageAs !== PACKAGES[platform])
+    throw new CliError(
+      "--package is deb for linux (Debian and Ubuntu), pkg for macos (what device management installs) and msix for windows (the Microsoft Store and device management)",
+      2,
+    );
+  if (args.flags.sandbox === true && platform !== "macos")
+    throw new CliError("--sandbox is for macos: it signs the app for the App Sandbox, to try it in there", 2);
   const distribution = requestedDistribution(platform, profile, {
     sign: args.flags.sign === true,
     notarize: args.flags.notarize === true,
+    pkg: packageAs === "pkg",
   });
   if (distribution.notice) log.warn(distribution.notice);
   else if (distribution.unused.length && profile === "release" && (platform === "macos" || platform === "windows"))
@@ -149,12 +164,32 @@ export async function buildOptionsFromArgs(
           }
         : {}),
       ...(platform === "windows"
-        ? { windows: { ...(args.flags.installer === true ? { installer: true } : {}), ...distribution.windows } }
+        ? {
+            windows: {
+              ...(args.flags.installer === true ? { installer: true } : {}),
+              ...(packageAs === "msix" ? { msix: true } : {}),
+              ...distribution.windows,
+            },
+          }
         : {}),
       ...(platform === "macos"
-        ? { macos: { ...distribution.macos, ...(args.flags.installer === true ? { dmg: true } : {}) } }
+        ? {
+            macos: {
+              ...distribution.macos,
+              ...(args.flags.installer === true ? { dmg: true } : {}),
+              ...(packageAs === "pkg" ? { pkg: true } : {}),
+              ...(args.flags.sandbox === true ? { sandbox: true } : {}),
+            },
+          }
         : {}),
-      ...(platform === "linux" && args.flags.installer === true ? { linux: { appImage: true } } : {}),
+      ...(platform === "linux"
+        ? {
+            linux: {
+              ...(args.flags.installer === true ? { appImage: true } : {}),
+              ...(packageAs === "deb" ? { deb: true } : {}),
+            },
+          }
+        : {}),
       ...(arch ? { arch: arch as DesktopArch } : {}),
     },
   };
@@ -187,10 +222,9 @@ export async function buildFromArgs(
   args: ParsedArgs,
   defaults: BuildDefaults,
   platformOverride?: TargetPlatform,
-  extra: { devServer?: string; startPath?: string } = {},
 ): Promise<{ ctx: BuildContext; artifact: string; platform: TargetPlatform }> {
   const build = await buildOptionsFromArgs(args, defaults, platformOverride);
-  const targets = { ...build.targets, ...(await iphoneBuild(args, build.task.platform)), ...extra };
+  const targets = { ...build.targets, ...(await iphoneBuild(args, build.task.platform)) };
   const { ctx, artifact, result } = await cli(
     task(build.task, (warnings) => buildIn(build.task, build.profile, build.mode, warnings, targets)),
   );

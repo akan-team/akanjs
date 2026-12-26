@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { readdirSync, readlinkSync } from "node:fs";
+import path from "node:path";
 import { Logger, type LogRecord } from "akanjs/common";
 import { createDocumentQueryHelper, DocumentSchema } from "akanjs/document";
 import { StatementFingerprint, StatementProbe } from "akanjs/service";
@@ -12,6 +14,23 @@ import { openStatementModel, type StatementModel } from "./statementModel.fixtur
 import { StatementPlanCheck } from "./statementPlanCheck";
 
 const q = createDocumentQueryHelper();
+
+const linkOf = (fd: string) => {
+  try {
+    return readlinkSync(`/proc/self/fd/${fd}`);
+  } catch {
+    return "";
+  }
+};
+const openFilesIn = (folder: string) => {
+  const files =
+    process.platform === "linux"
+      ? readdirSync("/proc/self/fd").map(linkOf)
+      : Bun.spawnSync(["lsof", "-Fn", "-p", `${process.pid}`])
+          .stdout.toString()
+          .split("\n");
+  return files.filter((file) => file.includes(folder)).toSorted();
+};
 
 describe("dev query-plan check", () => {
   let large: StatementModel;
@@ -221,6 +240,63 @@ describe("dev query-plan check", () => {
     }
   });
 
+  for (const kind of ConformanceEnv.sqlDrivers("other values plans"))
+    test(`says nothing of values left out whose index was tried (${kind})`, async () => {
+      const owned = sorted().index({ removedAt: 1, ownerId: 1 });
+      const { driver, store, Memo } = await openStatementModel(kind, StatementPlanCheck.minRows + 200, owned);
+      try {
+        await store.updateManyByQuery({ ownerId: q.ne("u1") }, { ownerId: "u0" });
+        if (kind === "postgres") await driver.database.getConnection().execute(`ANALYZE "statMemo"`);
+        statementMetrics.reset();
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoOfOthers", async () => {
+          //? With most rows left, Postgres takes no index at all on a table this small.
+          for (const value of kind === "postgres" ? ["u0"] : ["u0", "u1", "nobody"]) {
+            await Memo.find({ ownerId: q.ne(value) } as never)
+              .sort({ createdAt: -1 })
+              .limit(20);
+            await Memo.findOne({ ownerId: q.notOneOf([value, "none"]) } as never);
+          }
+        });
+        expect(records.map(({ message }) => message)).toEqual([]);
+      } finally {
+        await driver.close();
+      }
+    });
+
+  test("names the index that would hold a slow sum, until it is declared", async () => {
+    const line = "schema.index({ removedAt: 1, ownerId: 1, title: 1, score: 1 });";
+    const heldBy = async (schema: DocumentSchema, thresholdMs: number) => {
+      const { driver, store } = await openStatementModel("sqlite", StatementPlanCheck.minRows + 200, schema);
+      try {
+        records.length = 0;
+        statementMetrics.reset();
+        statementMetrics.slowLog.thresholdMs = thresholdMs;
+        statementMetrics.planCheck = new StatementPlanCheck();
+        await traced("memoScores", async () => {
+          for (let idx = 0; idx < 2; idx++)
+            await store.sum("score", { title: q.ne("memo 3"), ownerId: `u${idx}`, createdAt: q.gte(0) });
+          await store.sum("score", { title: q.ne("memo 3"), ownerId: "u1" });
+          await store.sum("score", { tags: "t1", ownerId: "u1" });
+        });
+        return records.map(({ message }) => message);
+      } finally {
+        statementMetrics.slowLog.thresholdMs = Number.POSITIVE_INFINITY;
+        await driver.close();
+      }
+    };
+    const byOwner = () => sorted().index({ removedAt: 1, ownerId: 1 });
+    const slow = await heldBy(byOwner(), 0);
+    expect(slow.map((message) => /schema\.index\([^;]+;/.exec(message)?.[0])).toEqual([
+      "schema.index({ removedAt: 1, ownerId: 1, title: 1, createdAt: 1, score: 1 });",
+      line,
+    ]);
+    expect(slow[1]).toContain('opens the documents of "statMemo" to add up score:');
+    expect(await heldBy(byOwner(), Number.POSITIVE_INFINITY)).toEqual([]);
+    const held = byOwner().index({ removedAt: 1, ownerId: 1, title: 1, createdAt: 1, score: 1 });
+    expect(await heldBy(held, 0)).toEqual([]);
+  });
+
   for (const kind of ConformanceEnv.sqlDrivers("partial index plans"))
     test(`names the ${kind} indexes that hold only some rows`, async () => {
       const unowned = q.empty("ownerId");
@@ -240,6 +316,34 @@ describe("dev query-plan check", () => {
         await driver.close();
       }
     });
+
+  test.skipIf(process.platform === "win32")("a check that outlasts its database leaves the file closed", async () => {
+    const { driver, Memo } = await openStatementModel("sqlite", 30);
+    const consider = spyOn(StatementPlanCheck.prototype, "consider").mockImplementation(() => undefined);
+    statementMetrics.planCheck = new StatementPlanCheck();
+    await Memo.count({ ownerId: "u1" } as never);
+    const statement = consider.mock.calls[0]?.[1];
+    consider.mockRestore();
+    const main = await driver.database
+      .getConnection()
+      .prepare(`SELECT "file" FROM pragma_database_list WHERE "name" = 'main'`)
+      .get<{ file: string }>();
+    const reopened = await driver.restart();
+    try {
+      const folder = path.basename(path.dirname(main?.file ?? ""));
+      const open = openFilesIn(folder);
+      expect(open.length).toBeGreaterThan(0);
+      const asked = await Promise.allSettled([
+        statement?.planner?.explain(statement.sql, []),
+        statement?.planner?.rowsUpTo("statMemo", 1),
+        statement?.planner?.partialIndexes?.("statMemo"),
+      ]);
+      expect(openFilesIn(folder)).toEqual(open);
+      expect(asked.map(({ status }) => status)).toEqual(["rejected", "rejected", "rejected"]);
+    } finally {
+      await reopened.close();
+    }
+  });
 
   test("holds a test run's findings until flush, once per statement", async () => {
     const small = await openStatementModel("sqlite", 30, sorted());

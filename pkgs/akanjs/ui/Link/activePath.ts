@@ -1,4 +1,5 @@
 import { getPathInfo, ShellState, usePathCtx } from "akanjs/client";
+import { encodeRoutePath } from "akanjs/common";
 
 interface ActiveHrefOptions {
   /** The current location's pathname, locale and basePath included or not. */
@@ -11,7 +12,9 @@ interface ActiveHrefOptions {
   match?: string[];
 }
 
-const pathOf = (url: string, lang: string, prefix: string) => getPathInfo(url, lang, prefix).path || "/";
+//? The address bar holds a Korean path encoded, a link holds it as text.
+const pathOf = (url: string, lang: string, prefix: string) =>
+  encodeRoutePath(getPathInfo(url, lang, prefix).path || "/");
 
 // By segment, so `/org` does not light up on `/organization`; `/` would match every page, so it is always exact.
 const covers = (current: string, target: string, exact: boolean) =>

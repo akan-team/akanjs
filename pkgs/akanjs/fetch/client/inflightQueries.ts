@@ -25,7 +25,7 @@ export class InflightQueries {
 
   //? A joiner's copy is taken as the answer lands, before the caller that started it can change what it was handed.
   claim<T>(key: string, start: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal) {
-    if (signal?.aborted) return Promise.reject(signal.reason) as Promise<T>;
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const existing = this.#entries.get(key);
     const entry = existing ?? this.#start(key, start);
     entry.waiters += 1;

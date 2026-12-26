@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ConfigLock } from "@akanjs/devkit/cloud/configLock";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import type { CodeAgentMcpServerRef } from "../wire";
 import { McpClient } from "./McpClient";
 import { McpOAuth } from "./McpOAuth";
@@ -32,6 +33,8 @@ class FakeProvider {
   readonly #spent = new Set<string>();
   resourceNamed: string | undefined;
   issuerNamed: string | undefined;
+  promisesIss = false;
+  sendsIss = true;
   authorizationEndpoint: string | undefined;
   metadataReads = 0;
 
@@ -68,6 +71,7 @@ class FakeProvider {
         token_endpoint: `${this.origin}/token`,
         ...(this.registerable ? { registration_endpoint: `${this.origin}/register` } : {}),
         code_challenge_methods_supported: this.methods,
+        ...(this.promisesIss ? { authorization_response_iss_parameter_supported: true } : {}),
       });
     }
     if (url.pathname === "/register") return await this.#register(request);
@@ -127,7 +131,7 @@ class FakeProvider {
     const back = new URL(redirect);
     back.searchParams.set("code", code);
     back.searchParams.set("state", url.searchParams.get("state") ?? "");
-    back.searchParams.set("iss", this.origin);
+    if (this.sendsIss) back.searchParams.set("iss", this.origin);
     return Response.redirect(back.href, 302);
   }
 
@@ -181,7 +185,7 @@ beforeAll(() => {
 afterAll(() => {
   if (realHome === undefined) delete process.env.AKAN_CODE_HOME;
   else process.env.AKAN_CODE_HOME = realHome;
-  rmSync(home, { recursive: true, force: true });
+  TestFolders.removeNow(home);
 });
 
 beforeEach(() => {
@@ -320,6 +324,15 @@ describe("MCP sign-in", () => {
     expect(provider.registrations).toHaveLength(1);
     expect(provider.registrations[0]?.redirect_uris?.[0]).toBe(auth.redirectUri);
     expect(McpTokenStore.read(refOf())?.accessToken).toBe("access-1");
+  });
+
+  test("an answer without iss is refused from a server that promises it, and taken from any other", async () => {
+    provider.sendsIss = false;
+    expect((await McpSignIn.run(refOf(), { open: browser })).accessToken).toBe("access-1");
+    provider.promisesIss = true;
+    await expect(McpSignIn.run(refOf(), { open: browser })).rejects.toThrow(/came from no named issuer/);
+    provider.sendsIss = true;
+    expect((await McpSignIn.run(refOf(), { open: browser })).accessToken).toBe("access-2");
   });
 
   test("the token is what makes the server publish its tools", async () => {

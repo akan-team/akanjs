@@ -17,7 +17,8 @@ import {
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileEntry, writeZip } from "../lib/apk.ts";
-import { closureFor, type Library, loadMavenLock, mavenCache, prepareLibraries } from "../lib/maven.ts";
+import { type Library, mavenCache, prepareLibraries } from "../lib/maven.ts";
+import { lockedLibraries } from "../lib/native-lock.ts";
 import {
   androidSdkRoot,
   javaEnv,
@@ -28,9 +29,6 @@ import {
   resolveKotlin,
   TOOLCHAIN,
 } from "../lib/toolchains.ts";
-
-/** The license notices of an Android build with pinned Maven libraries, in the web root. */
-export const LICENSES_FILE = "akan-native-licenses.json";
 
 import { apiVersionsFor, checkApiLevels, formatApiProblems, loadApiVersions } from "../lib/apilevel.ts";
 import { exec, execOrThrow, type ExecResult } from "../lib/exec.ts";
@@ -45,6 +43,7 @@ import {
 } from "../lib/native-plugins.ts";
 import { type AndroidSigning, type BuildContext, nativeAppName, SigningError } from "../lib/prepare.ts";
 import type { AndroidManifest, ResolvedConfig } from "../lib/project.ts";
+import { CLASS_NAME } from "../lib/r8.ts";
 import { PACKAGE_ROOT } from "../lib/root.ts";
 import { kotlinVectorData } from "../lib/vectors.ts";
 
@@ -53,7 +52,8 @@ export const SHELL_SRC = join(PACKAGE_ROOT, "native", "android", "src");
 export const MIN_SDK = 29;
 /** Chromium major: akanjs's page code uses iterator helpers (122); under it every call its fetch client makes throws. */
 export const MIN_WEBVIEW = 122;
-export const TARGET_SDK = TOOLCHAIN.android.compileSdk;
+export const targetSdk = (ctx: BuildContext): number =>
+  ctx.project.config.android?.targetSdk ?? TOOLCHAIN.android.targetSdks[0];
 export const ACTIVITY = "com.akanjs.runtime.AkanNativeActivity";
 
 export interface AndroidTools {
@@ -72,19 +72,20 @@ let buildToolsWarned = false;
 /** SDK tools, pinned build-tools first (CLI-10). No JDK or Kotlin needed: see javaToolchain(). */
 export function androidTools(): AndroidTools {
   const sdk = androidSdkRoot();
-  if (!sdk) throw new ToolchainError("Android SDK not found (set ANDROID_HOME). Run `akan-native doctor android`.");
+  if (!sdk)
+    throw new ToolchainError("Android SDK not found: install Android Studio, or set ANDROID_HOME to the SDK's folder.");
   const bt = resolveBuildTools(sdk);
   if (!bt)
     throw new ToolchainError(
-      `Android build-tools ${TOOLCHAIN.android.buildTools} not found. Run \`akan-native doctor android\`.`,
+      `Android build-tools ${TOOLCHAIN.android.buildTools} not found: sdkmanager "build-tools;${TOOLCHAIN.android.buildTools}"`,
     );
   if (bt.warning && !buildToolsWarned) {
     log.warn(bt.warning);
     buildToolsWarned = true;
   }
-  const androidJar = join(sdk, "platforms", `android-${TARGET_SDK}`, "android.jar");
-  if (!existsSync(androidJar))
-    throw new ToolchainError(`${androidJar} missing: sdkmanager "platforms;android-${TARGET_SDK}"`);
+  const platform = `android-${TOOLCHAIN.android.compileSdk}`;
+  const androidJar = join(sdk, "platforms", platform, "android.jar");
+  if (!existsSync(androidJar)) throw new ToolchainError(`${androidJar} missing: sdkmanager "platforms;${platform}"`);
   return {
     sdk,
     androidJar,
@@ -156,7 +157,7 @@ export function androidManifest(
     android:versionCode="${app.build}"
     android:versionName="${xml(app.version)}">
 
-    <uses-sdk android:minSdkVersion="${MIN_SDK}" android:targetSdkVersion="${TARGET_SDK}" />
+    <uses-sdk android:minSdkVersion="${MIN_SDK}" android:targetSdkVersion="${targetSdk(ctx)}" />
     <uses-permission android:name="android.permission.INTERNET" />
 ${permissions.map((p) => `    <uses-permission android:name="${xml(p)}" />`).join("\n")}
 ${manifestXml.map((x) => `    ${x.replaceAll(`\${applicationId}`, appId)}`).join("\n")}
@@ -295,13 +296,11 @@ export const MAVEN_PROGUARD = `# Pinned Maven libraries (native/android/maven.lo
 -dontwarn com.google.j2objc.annotations.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**`;
 
-/** The closure the plugins' android.maven roots name, downloaded and unpacked; none without roots. */
-export async function mavenLibraries(plugins: NativePlugin<AndroidManifest>[]): Promise<Library[]> {
+/** The locked libraries the plugins' android.maven roots bring, downloaded and unpacked; none without roots. */
+export async function mavenLibraries(plugins: NativePlugin<AndroidManifest>[], appDir: string): Promise<Library[]> {
   const roots = plugins.flatMap(({ native }) => native.maven ?? []);
-  if (!roots.length) return [];
-  const closure = closureFor(loadMavenLock(), roots)!;
-  const libraries = await prepareLibraries(closure.artifacts);
-  log.info(dim(`maven: ${closure.name} closure, ${libraries.length} pinned libraries`));
+  const libraries = await prepareLibraries(lockedLibraries(appDir, roots));
+  if (libraries.length) log.info(dim(`maven: ${libraries.length} pinned libraries`));
   return libraries;
 }
 
@@ -314,6 +313,12 @@ export function mergedServices(libraries: Library[]): Map<string, string[]> {
         .split("\n")
         .map((l) => l.replace(/#.*/, "").trim())
         .filter(Boolean);
+      // kxml2 and xpp3 write two names on one line, with a comma.
+      const other = impls.find((impl) => !impl.split(",").every((name) => CLASS_NAME.test(name.trim())));
+      if (other)
+        throw new CliError(
+          `${lib.coordinate}: META-INF/services/${service.name} holds ${JSON.stringify(other)}, which is no class name`,
+        );
       const list = out.get(service.name) ?? [];
       for (const impl of impls) if (!list.includes(impl)) list.push(impl);
       out.set(service.name, list);
@@ -450,7 +455,7 @@ export async function signingKey(
   }
   if (!ctx.dev) {
     log.warn(
-      "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (pass signing to release(), or set AKAN_NATIVE_ANDROID_KEYSTORE, AKAN_NATIVE_ANDROID_KEY_ALIAS and AKAN_NATIVE_ANDROID_KEYSTORE_PASSWORD for akan-native)",
+      "release build signed with ~/.akan/native/debug.keystore: fine for testing, not for Google Play (`akan release-android` signs with the upload key its environment names)",
     );
   }
   return {
@@ -513,6 +518,7 @@ export function pushResources(res: string, config: Pick<ResolvedConfig, "push">,
       meta("com.google.firebase.messaging.default_notification_color", "resource", "@color/akan_native_push_color"),
     );
   }
+  if (settings.senderPhoto) out.push(meta("com.akanjs.push.sender_photo", "value", "true"));
   return out;
 }
 
@@ -562,7 +568,7 @@ export async function compileAndroidPlugins(
       ...bindings,
     ];
     const jar = join(dir, "classes.jar");
-    const libraries = await mavenLibraries(plugins);
+    const libraries = await mavenLibraries(plugins, appDir);
     const classpath = [tools.androidJar, java.kotlin.stdlib, ...libraries.flatMap((l) => l.jars)].join(":");
     const result = await exec(
       [

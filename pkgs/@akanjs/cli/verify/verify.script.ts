@@ -23,8 +23,14 @@ export class VerifyScript extends script("verify", [WorkspaceRunner, Application
     const names = { apps, libs, pkgs };
     const changes = options.files?.length
       ? options.files.map((file) => ({ code: " M", file: VerifyScript.#relative(workspace, file) }))
-      : ((await GitStatus.changesIn(workspace.workspaceRoot)) ?? []);
-    const scope = VerifyScope.resolve(changes, names, requested);
+      : await GitStatus.changesIn(workspace.workspaceRoot);
+    if (!changes && !requested.length)
+      throw new CliError(
+        "usage",
+        "git could not be read here, so what changed is unknown: name what to verify, as in `akan verify <app-or-lib>`.",
+      );
+    const resolved = VerifyScope.resolve(changes ?? [], names, requested);
+    const scope = options.lintOnly ? resolved : resolved.orReadersOf(changes ?? [], names);
     //? Every step logs through Logger (sync alone writes ~90 VERBOSE lines); the report is the only output.
     const consoleOutput = Logger.consoleOutput;
     Logger.consoleOutput = false;

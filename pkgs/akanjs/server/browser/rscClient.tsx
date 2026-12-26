@@ -3,6 +3,9 @@ import { hydrateRoot } from "react-dom/client";
 import { createFromReadableStream } from "react-server-dom-webpack/client.browser";
 import { AkanError } from "../../base/akanError";
 import { DictionaryAsset } from "../../client/dictionaryAsset";
+import { onReloadedPath } from "../../client/goneChunk";
+import * as LateTexts from "../../client/lateTexts";
+import { pageErrorReporter } from "../../client/pageErrorReporter";
 import { PendingNavigation, type PendingNavigationEntry } from "../../client/pendingNavigation";
 import type {} from "../../client/rscNavigation";
 import { writeRscShallowQuery } from "../../client/rscShallowQuery";
@@ -31,16 +34,11 @@ import { normalizeHref, pageKeyOf, RscClientCache, withoutHash } from "./rscClie
 import {
   type ChunkNavigation,
   chunkRecorderOf,
-  claimChunkReload,
   ifLazyChunkGone,
   isBuildBundle,
-  isLinkFailure,
   lazyLinkFailureKeyOf,
-  navigationOfChunk,
-  noteChunkLoadFailure,
   reportingRootErrors,
 } from "./rscClientChunks";
-import { pageErrorReporter } from "./rscClientErrors";
 import { fetchRscNavigationResponse } from "./rscClientFetch";
 import {
   commitRscPatch,
@@ -56,6 +54,7 @@ import { RscHistory } from "./rscHistory";
 import { readInitialRsc } from "./rscInlineStream";
 import { loadLaterDictionaries, refreshForLateDictionary } from "./rscLateDictionary";
 import { beginMove, forgetMove, isOverLoadingMove, takeOverMove } from "./rscLoadingMove";
+import { watchMoveChunks } from "./rscMoveChunks";
 import { RscFetchFailed, RscRedirectNavigationStarted, RscRouteNotFound } from "./rscMoveErrors";
 import { RscMoveLine } from "./rscMoveLine";
 import {
@@ -83,7 +82,6 @@ declare global {
   var __AKAN_RSC_INITIAL_NOT_FOUND__: boolean | undefined;
   var __AKAN_DICT_URL__: string | undefined;
   var __AKAN_IMPORT__: ((id: string) => Promise<unknown>) | undefined;
-  var __webpack_chunk_load__: ((chunkId: string) => Promise<unknown>) | undefined;
 }
 
 //? Under 'strict-dynamic' a chunk may be imported by a script another script added, as this module is, and not by
@@ -213,13 +211,12 @@ async function fetchRsc(
   }
   if (responseResult.type === "redirected" || responseResult.type === "not-found") return responseResult;
   //? Awaited before the result is returned, so no caller commits a page whose locale the Translator lacks.
-  const dictionaryReady = DictionaryAsset.load(responseResult.response.headers.get(AKAN_RSC_DICTIONARY_HEADER)).catch(
-    (error: unknown) => {
-      throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
-    },
-  );
-  void dictionaryReady.then(loadLaterDictionaries, () => undefined);
   const res = responseResult.response;
+  const texts = res.headers.get(AKAN_RSC_DICTIONARY_HEADER);
+  const dictionaryReady = LateTexts.loadPage(texts, shouldApplyNavigation).catch((error: unknown) => {
+    throw options.keepsPage ? new RscFetchFailed(null, { cause: error }) : error;
+  });
+  void dictionaryReady.then(loadLaterDictionaries, () => undefined);
   if (getRscPayloadStream(res) && !isFlightResponse(res)) throw new RscFetchFailed(res.status, { isForeign: true });
   const body = res.body ? rscBodyOf(res.body, { signal: options.signal, ...options.line }) : null;
   if (body) ({ whole } = body);
@@ -367,6 +364,13 @@ function supersedeKeepingPage(): void {
   parkedRedirect.resume(stillOnItsEntry, navigateAfterRscRedirect);
 }
 
+/** For a move whose page needs another document, which the person was asked about: the page on screen stays theirs. */
+function keepAskedPage(): void {
+  const isBack = !!PendingNavigation.entry()?.traversal && scrollRestoration.returnToShown();
+  supersedeKeepingPage();
+  if (!isBack) RscMoveLine.leaveLost();
+}
+
 function requestSignalOf(navId: number, target: string): AbortSignal {
   latestPageNavId = navId;
   const controller = new AbortController();
@@ -388,29 +392,29 @@ const isLeavingPage = () =>
 const owedRefresh = new RscOwedRefresh(() => globalThis.__AKAN_RSC_REFRESH__?.());
 const settleOwedRefresh = () => void owedRefresh.settle({ dropped: RscDocumentLoad.isUnderWay });
 
-//? A replica a rolling deploy has not reached can send a page whose chunks import a name this document's narrowed
-//? vendors lack, and RSDW keeps the failed load; one reload per chunk keeps a chunk that always fails from looping.
-const loadChunk = globalThis.__webpack_chunk_load__;
-if (loadChunk)
-  globalThis.__webpack_chunk_load__ = (chunkId) => {
-    const loading = loadChunk(chunkId);
-    const navigation = navigationOfChunk(chunkId);
-    loading.catch(noteChunkLoadFailure);
-    if (navigation) loading.catch((error: unknown) => loadDocumentForChunkFailure(chunkId, navigation, error));
-    return loading;
-  };
-
-function loadDocumentForChunkFailure(chunkId: string, navigation: ChunkNavigation, error: unknown): void {
-  if (RscDocumentLoad.isUnderWay || !isBuildBundle()) return;
-  const showsItsPage =
-    navigation.navId === refreshNavId || pageKeyOf(entries.renderedHref) === pageKeyOf(navigation.href);
-  const pending = pendingRequest?.navId === navigation.navId && !showsItsPage;
-  const onScreen = navigation.navId === latestPageNavId && showsItsPage;
-  if (!pending && !(onScreen && navigator.onLine && isLinkFailure(error))) return;
-  if (!claimChunkReload(chunkId)) return;
-  if (pending) RscDocumentLoad.start(navigation.href, navigation.replace(), error);
-  else RscDocumentLoad.start(normalizeHref(window.location.href), true, error);
-}
+const showsPageOf = ({ navId, href }: ChunkNavigation) =>
+  navId === refreshNavId || pageKeyOf(entries.renderedHref) === pageKeyOf(href);
+const forgetKeptPage = (href: string) => {
+  caches.forgetPatch(href);
+  caches.pages.delete(href);
+};
+watchMoveChunks({
+  isCurrent: (navId) => navId === navigationSeq,
+  isAwaited: (navigation) => pendingRequest?.navId === navigation.navId && !showsPageOf(navigation),
+  isShown: showsPageOf,
+  isLatest: (navId) => navId === latestPageNavId,
+  isWaitedFor: ({ href }) => pageKeyOf(PendingNavigation.target() ?? "") === pageKeyOf(href),
+  lose: (href) => {
+    forgetKeptPage(href);
+    RscMoveLine.lose(href);
+  },
+  keepPage: keepAskedPage,
+  giveUp: (href) => {
+    forgetKeptPage(href);
+    supersedeNavigation();
+    RscMoveLine.giveUp();
+  },
+});
 
 //? A rejected `import()` names neither the module that asked nor the one that failed to link, so a lazy chunk counts
 //? as the page on screen's; only a page a navigation's response rendered can hold another build's modules, while a
@@ -420,8 +424,7 @@ function loadDocumentForLazyChunkFailure(error: unknown, goneKey?: string): void
   const navId = navigationSeq;
   if (!goneKey) ifLazyChunkGone(error, (key) => navId === navigationSeq && loadDocumentForLazyChunkFailure(error, key));
   const key = goneKey ?? (shownNode === initialNode ? null : lazyLinkFailureKeyOf(error));
-  if (key && navigator.onLine && claimChunkReload(key))
-    RscDocumentLoad.start(normalizeHref(window.location.href), true, error);
+  if (key && navigator.onLine) RscDocumentLoad.start(null, true, error, key, !!goneKey && onReloadedPath());
 }
 
 // Read by akanjs/client's isRscNavigationFromCache: data that must be current refetches instead of trusting a replay.
@@ -525,7 +528,7 @@ function installRefresh(setThenable: (thenable: RscThenable) => void): void {
     const silence = isRebuild ? undefined : new RscSilence();
     const failed = (error: unknown) => {
       if (!replayed && (isRebuild || !RscFetchFailed.leavesPage(error))) {
-        RscDocumentLoad.start(target, true, error);
+        if (RscDocumentLoad.start(target, true, error)) refreshRetry.settled();
         return;
       }
       console.warn(`[rscClient] ${target} stays as it was last rendered: ${String(error)}`);
@@ -640,6 +643,7 @@ function installNavigate(
 ): void {
   globalThis.__AKAN_RSC_NAVIGATE__ = async (href, asked = {}) => {
     const target = normalizeHref(href);
+    if (RscDocumentLoad.leavesFor(target, asked.replace)) return void supersedeNavigation();
     if (
       asked.shallow &&
       !isOverLoadingMove(asked, entries.renderedHref) &&
@@ -653,7 +657,7 @@ function installNavigate(
     caches.prefetches.prune();
     const navId = supersedeForPageNavigation();
     const signal = requestSignalOf(navId, target);
-    const pending = beginMove(target, entries.renderedHref, options, supersedeKeepingPage);
+    const pending = beginMove(target, RscMoveLine.shownHref(entries.renderedHref), options, supersedeKeepingPage);
     const line = moveLineOf(pending, navId);
     //? A committed page ends it once drawn, and a document load never does: the document is replaced still loading.
     let endsPending = true;
@@ -763,10 +767,10 @@ function installNavigate(
         throw error;
       }
       endsPending = false;
-      RscDocumentLoad.start(target, options.replace, error);
+      if (RscDocumentLoad.start(target, options.replace, error)) keepAskedPage();
     } finally {
       settleRequestOf(navId);
-      if (endsPending) PendingNavigation.end(pending);
+      if (endsPending) RscMoveLine.endedWithoutPage(pending);
       if (replay && navId === navigationSeq && (isBaseOutdated || caches.isOutdated(replay)))
         void globalThis.__AKAN_RSC_REFRESH__?.({ replayed: true });
     }
@@ -782,6 +786,7 @@ const rootOptions = isBuildBundle()
   : undefined;
 const hydrate = () => {
   for (const tag of document.head.querySelectorAll("script[data-akan-boot]")) tag.remove();
+  globalThis.__AKAN_SHOW_PARTS__?.();
   RscEarlyInput.hydrating(() => hydrateRoot(document, createElement(Root), rootOptions));
   scrollRestoration.restoreDocumentLoad(initialRsc.streamed);
 };

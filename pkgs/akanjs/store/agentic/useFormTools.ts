@@ -4,7 +4,7 @@ import { useScopePath, useSurface } from "use-agentic";
 import { useEffect, useRef } from "../hooks";
 import { mountFieldTools } from "./fieldTools";
 
-/** Publishes `fill<Model>Form`: a patch over every writable field, gated per field by the controls on screen. */
+/** @internal Publishes `fill<Model>Form`: a patch over every writable field, gated per field by the controls on screen. */
 export const useFormTools = (refName: string | null, write: (action: string, value: unknown) => void) => {
   const surface = useSurface();
   const scope = useScopePath();

@@ -1,5 +1,7 @@
+import { type DocumentQueryOperator, operandProblem } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { BoundList } from "./BoundList";
+import { listCondition } from "./listCondition";
 import {
   type AkanSqlClient,
   type QueryLeafOps,
@@ -10,7 +12,7 @@ import {
   type SqliteDocumentRow,
   type TransferRow,
 } from "./types";
-import { assertStorableJson, BASE_COLUMN_LEAF, decodeDateValue, isPlainObject, jsonStr, quoteIdent } from "./values";
+import { BASE_COLUMN_LEAF, decodeDateValue, isPlainObject, quoteIdent, storableDoc } from "./values";
 
 export interface RawFilterOperators {
   $ne?: unknown;
@@ -42,6 +44,14 @@ export interface RawFindOptions {
  */
 export class RawDocumentTable {
   static readonly #baseColumns = new Set(["id", "createdAt", "updatedAt", "removedAt"]);
+  static readonly #comparisons: Record<string, DocumentQueryOperator | undefined> = {
+    $ne: "ne",
+    $nin: "notOneOf",
+    $gt: "gt",
+    $gte: "gte",
+    $lt: "lt",
+    $lte: "lte",
+  };
   static readonly #columns = `"id", "createdAt", "updatedAt", "removedAt", "_doc"`;
   readonly name: string;
   readonly #connection: () => AkanSqlClient;
@@ -56,6 +66,18 @@ export class RawDocumentTable {
     this.#connection = connection;
     this.#dialect = dialect;
     this.#lists = new BoundList(dialect);
+  }
+
+  /** Every table of the database that holds documents, one no model owns any more too. */
+  static async namesIn(connection: AkanSqlClient, dialect: SqlDialect) {
+    const rows = await connection
+      .prepare(
+        dialect.name === "postgres"
+          ? `SELECT table_name AS "name" FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = '_doc'`
+          : `SELECT "name" FROM "sqlite_master" WHERE "type" = 'table' AND instr("sql", '"_doc"') > 0`,
+      )
+      .all<{ name: string }>();
+    return rows.map(({ name }) => name).filter((name) => REF_NAME_RE.test(name) && !RESERVED_RE.test(name));
   }
 
   async exists() {
@@ -93,6 +115,20 @@ export class RawDocumentTable {
     return Number(row?.count ?? 0);
   }
 
+  /** How many rows there are, removed ones too, and of them how many lack each path or hold `null` there. */
+  async countMissing(paths: string[]): Promise<{ rows: number; missing: Record<string, number> }> {
+    if (!(await this.exists())) return { rows: 0, missing: {} };
+    const wheres = paths.map((path) => this.#where({ [path]: null }, {}));
+    const counts = wheres.map(({ sql }, idx) => `, COUNT(CASE WHEN ${sql} THEN 1 END) AS "m${idx}"`).join("");
+    const row = await this.#connection()
+      .prepare(`SELECT COUNT(*) AS "count"${counts} FROM ${quoteIdent(this.name)}`)
+      .get<Record<string, unknown>>(...wheres.flatMap(({ params }) => params));
+    return {
+      rows: Number(row?.count ?? 0),
+      missing: Object.fromEntries(paths.map((path, idx) => [path, Number(row?.[`m${idx}`] ?? 0)])),
+    };
+  }
+
   async get(id: string, { lock = false }: Pick<RawFindOptions, "lock"> = {}) {
     if (!(await this.exists())) return null;
     const row = await this.#connection()
@@ -109,7 +145,7 @@ export class RawDocumentTable {
       .prepare(
         `INSERT INTO ${quoteIdent(this.name)} (${RawDocumentTable.#columns}) VALUES (?, ?, ?, ?, ${this.#dialect.docValuePlaceholder()})`,
       )
-      .run(row.id, row.createdAt, row.updatedAt, row.removedAt, this.#json(row._doc));
+      .run(row.id, row.createdAt, row.updatedAt, row.removedAt, storableDoc(row._doc, this.name));
   }
 
   async write(id: string, { _doc, removedAt }: Pick<TransferRow, "_doc" | "removedAt">) {
@@ -118,7 +154,7 @@ export class RawDocumentTable {
       .prepare(
         `UPDATE ${quoteIdent(this.name)} SET "_doc" = ${this.#dialect.docValuePlaceholder()}, "removedAt" = ? WHERE "id" = ?`,
       )
-      .run(this.#json(_doc), removedAt, id);
+      .run(storableDoc(_doc, this.name), removedAt, id);
     return this.#dialect.affectedRows(result) > 0;
   }
 
@@ -136,10 +172,6 @@ export class RawDocumentTable {
 
   async #assertExists() {
     if (!(await this.exists())) throw new DocumentStoreError("tableMissing", `Table "${this.name}" does not exist`);
-  }
-
-  #json(doc: Record<string, unknown>) {
-    return assertStorableJson(jsonStr(doc), this.name);
   }
 
   #where(filter: RawFilter = {}, { after, withRemoved = true }: RawFindOptions): SqlFrag {
@@ -169,6 +201,9 @@ export class RawDocumentTable {
         `Filter "${path}" compares an object; match its leaves by their own paths`,
       );
     return operators.map(([operator, operand]) => {
+      const compared = RawDocumentTable.#comparisons[operator];
+      const problem = compared && operandProblem(path, compared, operand);
+      if (problem) throw new DocumentStoreError("invalidQuery", `${problem} (on "${this.name}")`);
       switch (operator) {
         case "$ne":
           return leaf.ne(path, operand);
@@ -176,11 +211,13 @@ export class RawDocumentTable {
         case "$nin": {
           if (!Array.isArray(operand))
             throw new DocumentStoreError("invalidQuery", `Filter "${path}" ${operator} takes an array`);
-          if (!operand.length) return { sql: operator === "$in" ? "0 = 1" : "1 = 1", params: [] };
-          return (
-            this.#lists.compare(path, operand, { negated: operator === "$nin" }) ??
-            (operator === "$in" ? leaf.inList(path, operand) : leaf.notInList(path, operand))
-          );
+          const negated = operator === "$nin";
+          return listCondition(leaf, path, operand, {
+            negated,
+            holds: (values) =>
+              this.#lists.compare(path, values, { negated }) ??
+              (negated ? leaf.notInList(path, values) : leaf.inList(path, values)),
+          });
         }
         case "$exists":
           return operand ? leaf.exists(path) : leaf.missing(path);

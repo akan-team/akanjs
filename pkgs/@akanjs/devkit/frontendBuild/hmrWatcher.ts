@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Logger } from "akanjs/common";
 import type { ChangeBatch, ChangeKind } from "akanjs/server/buildContract";
+import { CliError } from "../util/cliError";
 import { HmrChangeClassifier } from "./hmrChangeClassifier";
 import { SourceMtimeIndex } from "./sourceMtimeIndex";
 
@@ -14,18 +15,27 @@ export interface WatcherOptions {
   onBatch: (batch: ChangeBatch) => void | Promise<void>;
   /** Delay (ms, default 250) before the mtime re-check; must outlast Bun's ~200ms fs.watch coalescing window. */
   verifyDelayMs?: number;
+  /** The longest a save nothing reports waits (ms, default 2,000); longer where one look at the tree takes over 10 ms. */
   pollMs?: number;
   /** Primed before a build read the sources: a save made during that build is then reported instead of taken as known. */
   baseline?: SourceMtimeIndex;
+  /** Without a baseline: what was written since then (ms since the epoch, default the start) is reported as a change. */
+  since?: number;
 }
 
-// Bun delivers at least one fs.watch event per coalescing window but drops the other paths, so events decide
-// when to look and the SourceMtimeIndex decides what changed.
+// Bun delivers at least one fs.watch event per coalescing window but drops the other paths, so events only hasten
+// a look and the SourceMtimeIndex decides what changed.
 export class HmrWatcher {
+  //? macOS reports a save seconds late or never: in a watch's first second, once another watch of the process closed,
+  //? and for as long as its fseventsd is busy.
+  static readonly pollMs = 2_000;
+  //? A look stats every file on several threads at once, so this keeps it to about a fiftieth of one processor.
+  static readonly #restPerLook = 200;
   readonly #roots: string[];
   readonly #debounceMs: number;
   readonly #verifyDelayMs: number;
-  readonly #pollMs: number | null;
+  readonly #pollMs: number;
+  readonly #since: number | undefined;
   readonly #onBatch: WatcherOptions["onBatch"];
   readonly #logger: Logger;
   readonly #watchers: fs.FSWatcher[] = [];
@@ -39,6 +49,7 @@ export class HmrWatcher {
   #pollTimer: ReturnType<typeof setTimeout> | null = null;
   #windowStartedAt: number | null = null;
   #stopped = false;
+  #priming = false;
   #flushing = false;
   #unreportedChanges = 0;
   #reportedCompensating = false;
@@ -48,7 +59,8 @@ export class HmrWatcher {
     this.#roots = [...new Set(opts.roots.map((r) => path.resolve(r)))];
     this.#debounceMs = opts.debounceMs ?? HmrWatcher.#envDebounceMs() ?? 30;
     this.#verifyDelayMs = opts.verifyDelayMs ?? 250;
-    this.#pollMs = opts.pollMs ?? null;
+    this.#pollMs = opts.pollMs ?? HmrWatcher.pollMs;
+    this.#since = opts.since ?? opts.baseline?.primedAt;
     this.#onBatch = opts.onBatch;
     this.#logger = opts.logger;
     this.#index = opts.baseline?.watches(this.#roots)
@@ -79,20 +91,37 @@ export class HmrWatcher {
         this.#watchers.push(w);
         this.#logger.verbose(`[hmr] watching ${root}`);
       } catch (err) {
-        this.#logger.error(`[hmr] failed to watch ${root}: ${(err as Error).message}`);
+        this.#logger.error(`[hmr] failed to watch ${root}: ${CliError.messageOf(err)}`);
       }
     }
     try {
       if (this.#index.primed) this.#scheduleFlush();
-      else await this.#index.prime();
+      else await this.#prime();
       // At boot: edits under an unreadable root never rebuild, so no later save would surface it.
       this.#reportCoverageGaps();
       this.#logger.verbose(`[hmr] tracking ${this.#index.trackedFileCount} source files for change verification`);
       this.#schedulePoll();
     } catch (err) {
       this.#logger.error(
-        `[hmr] mtime index unavailable; falling back to watcher events alone, which drop concurrent saves: ${(err as Error).message}`,
+        `[hmr] mtime index unavailable; falling back to watcher events alone, which drop concurrent saves: ${CliError.messageOf(err)}`,
       );
+    }
+  }
+
+  async #prime(): Promise<void> {
+    this.#priming = true;
+    try {
+      const written = new Set(await this.#index.prime(this.#since));
+      //? What is left is a removal, which no file's time shows, or an older write reported late.
+      for (const abs of this.#pending.keys())
+        if (!written.has(abs) && this.#index.tracks(abs)) this.#pending.delete(abs);
+      for (const abs of written) {
+        const kind = this.#classifier.classify(abs);
+        if (kind !== "ignore") this.#pending.set(abs, kind);
+      }
+    } finally {
+      this.#priming = false;
+      if (this.#pending.size > 0) this.#scheduleFlush();
     }
   }
 
@@ -133,10 +162,10 @@ export class HmrWatcher {
   #queue(abs: string): void {
     const kind = this.#classifier.classify(abs);
     if (!this.#index.primed) {
-      // Still priming, or priming failed: the payload is the only signal there is.
+      // Priming decides over it once it is through; where priming failed, the payload is the only signal there is.
       if (kind === "ignore") return;
       this.#pending.set(abs, kind);
-      this.#scheduleFlush();
+      if (!this.#priming) this.#scheduleFlush();
       return;
     }
     // An ignored path (a build's .akan/ burst) still marks a coalescing window that may hide a real save.
@@ -188,7 +217,7 @@ export class HmrWatcher {
         try {
           await this.#onBatch({ files, kinds, trace });
         } catch (e) {
-          this.#logger.error(`[hmr] onBatch error: ${(e as Error).message}`);
+          this.#logger.error(`[hmr] onBatch error: ${CliError.messageOf(e)}`);
         }
       }
     } finally {
@@ -206,7 +235,7 @@ export class HmrWatcher {
 
   async #collectDetectedChanges(): Promise<void> {
     const detected = await this.#index.collectChanges().catch((err) => {
-      this.#logger.error(`[hmr] mtime scan failed: ${(err as Error).message}`);
+      this.#logger.error(`[hmr] mtime scan failed: ${CliError.messageOf(err)}`);
       return [] as string[];
     });
     this.#reportCoverageGaps();
@@ -269,11 +298,12 @@ export class HmrWatcher {
   }
 
   #schedulePoll(): void {
-    if (this.#stopped || this.#pollMs === null) return;
+    if (this.#stopped) return;
+    const waitMs = Math.max(this.#pollMs, this.#index.scanMs * HmrWatcher.#restPerLook);
     this.#pollTimer = setTimeout(() => {
       this.#pollTimer = null;
       void this.#verify().finally(() => this.#schedulePoll());
-    }, this.#pollMs);
+    }, waitMs);
     this.#pollTimer.unref();
   }
 

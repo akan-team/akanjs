@@ -449,6 +449,13 @@ export default page()
         }),
       },
       {
+        name: "{ idempotencyKey }",
+        desc: l.trans({
+          en: "Runs a mutation once per key and caller. Signed out, use a random UUID; a repeat gets `base.error.alreadyDone`.",
+          ko: "같은 호출자가 같은 키로 보낸 mutation은 한 번만 실행됩니다. 로그아웃 상태면 무작위 UUID를 쓰고, 다시 보내면 `base.error.alreadyDone`을 받습니다.",
+        }),
+      },
+      {
         name: "{ untilAnswered: true }",
         desc: l.trans({
           en: "For what a page reads by itself: sent until the server is reached, given up after three late answers.",

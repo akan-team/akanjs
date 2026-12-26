@@ -8,6 +8,8 @@ import { sharedContext } from "../client/sharedContext";
 import { SWIPE_BACK_EDGE_PX } from "../webkit/scrollerTakesDrag";
 import { animated } from "./animated";
 
+const edge = { left: "left-0", right: "right-0" } as const;
+
 interface DragActionContextType {
   bind: () => ReactDOMAttributes;
   x: SpringValue<number>;
@@ -109,7 +111,7 @@ const Left = ({ children }: LeftProps) => {
     <animated.div
       {...bind()}
       style={{ touchAction: "pan-y", opacity: leftOpacity, width: leftWidth }}
-      className="absolute inset-y-0 left-0 flex items-center justify-center"
+      className={cn("absolute inset-y-0 flex items-center justify-center", edge.left)}
     >
       {children}
     </animated.div>
@@ -126,7 +128,7 @@ const Right = ({ children }: RightProps) => {
     <animated.div
       {...bind()}
       style={{ opacity: rightOpacity, width: rightWidth }}
-      className="absolute inset-y-0 right-0 flex items-center justify-center"
+      className={cn("absolute inset-y-0 flex items-center justify-center", edge.right)}
     >
       {children}
     </animated.div>

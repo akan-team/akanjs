@@ -86,7 +86,7 @@ describe("Tags", () => {
   test("a tag typed and left is added", async () => {
     const onChange = mock((_tags: string[]) => undefined);
     const { container, unmount } = await mountAsync(<Tags value={["a"]} onChange={onChange} />);
-    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "New Tag")?.click());
+    act(() => [...container.querySelectorAll("button")].find((node) => node.textContent === "base.newTag")?.click());
     const input = container.querySelector("input");
     const key = Object.keys(input ?? {}).find((name) => name.startsWith("__reactProps$"));
     const props = (input as unknown as { [key: string]: { onChange?: (event: unknown) => void } } | null)?.[key ?? ""];
@@ -106,7 +106,7 @@ describe("Tags", () => {
     );
     try {
       const newTag = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find(
-        (node) => node.textContent === "New Tag",
+        (node) => node.textContent === "base.newTag",
       );
       act(() => newTag?.click());
       const input = document.querySelector<HTMLInputElement>('[role="dialog"] input');
@@ -116,6 +116,11 @@ describe("Tags", () => {
       ];
       if (!input || !props) throw new Error("tag input did not open");
       act(() => props.onChange?.({ target: { value: "draft" } }));
+
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", isComposing: true, bubbles: true }));
+      });
+      expect(document.querySelector('[role="dialog"] input')).toBe(input);
 
       act(() => {
         input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));

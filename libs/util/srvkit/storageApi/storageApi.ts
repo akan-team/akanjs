@@ -1,5 +1,5 @@
 import { getEnv } from "akanjs/base";
-import { adapt, BlobStorage } from "akanjs/service";
+import { adapt, AgentRelayFiles, BlobStorage } from "akanjs/service";
 import { Err } from "../../lib/dict";
 import type { ModulesOptions } from "../../lib/option";
 import { SignalTestHarness } from "../signalTestHarness";
@@ -33,7 +33,14 @@ export class StorageApi
   #privateStorage: StorageBackend | null = null;
 
   override onInit() {
-    if (!this.objectStorageOptions) BlobStorage.assertShared("Without `objectStorage`, libs/util storage");
+    if (!this.objectStorageOptions) {
+      BlobStorage.assertShared("Without `objectStorage`, libs/util storage");
+      return;
+    }
+    const urlPrefix = ObjectStorageApi.urlPrefixOf(this.objectStorageOptions);
+    AgentRelayFiles.declareStorage(urlPrefix);
+    //? A delivery host that is the app's own too names files by their folder alone, never as a whole host.
+    AgentRelayFiles.declareStorage(`${urlPrefix}/${ObjectStorageApi.rootOf(getEnv().appName)}`);
   }
 
   get #backend(): StorageBackend {
@@ -53,6 +60,11 @@ export class StorageApi
     if (this.objectStorageOptions)
       throw new Err("util.error.adaptorNotConfigured", { adaptor: "StorageApi", option: "privateStorage" });
     return this.blobStorageApi;
+  }
+
+  /** Whether a private file has somewhere to go: a bucket of its own, or this server's disk when no bucket is set. */
+  get hasPrivateStorage() {
+    return !!this.privateStorageOptions || !this.objectStorageOptions;
   }
 
   #route(path: string, access?: "public" | "private") {
@@ -92,8 +104,15 @@ export class StorageApi
   saveData(request: DownloadRequest) {
     return this.#route(request.path).saveData(request);
   }
-  copyData(request: CopyRequest) {
-    return this.#route(request.pastePath).copyData(request);
+  async copyData(request: CopyRequest) {
+    const { copyPath, pastePath } = request;
+    BlobStorageApi.assertStaysPrivate(request);
+    const source = this.#route(copyPath);
+    const target = this.#route(pastePath);
+    if (source === target) return await target.copyData(request);
+    const mimetype = source instanceof ObjectStorageApi ? await source.getDataType(copyPath) : undefined;
+    const body = await source.readReadyData(copyPath);
+    return (await target.uploadDataFromReadableStream({ path: pastePath, body, mimetype, access: "private" })).url;
   }
   deleteData(url: string) {
     return this.#backend.deleteData(url);

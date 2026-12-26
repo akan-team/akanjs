@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { Logger, toError } from "akanjs/common";
 import { EnvProfile } from "akanjs/server/lifecycle/envProfile";
+import { ChildChannel } from "./childChannel";
 import { ServerEnvEvaluationError } from "./serverEnvEvaluationError";
 
 export interface ServerEnvProfileProps {
@@ -290,6 +291,7 @@ export class ServerEnvProfile {
     let sent: { env: string; lossy: string[]; reads: string[] } | undefined;
     let failure: string | undefined;
     let loadError: unknown;
+    const channel = new ChildChannel();
     const child = Bun.spawn([process.execPath, "--eval", script], {
       cwd,
       env: {
@@ -328,6 +330,7 @@ export class ServerEnvProfile {
           //? The child is gone, and its exit says why.
           .catch(() => undefined);
       },
+      onDisconnect: channel.onDisconnect,
     });
     let timedOut = false;
     const kill = () => child.kill("SIGKILL");
@@ -340,6 +343,7 @@ export class ServerEnvProfile {
       clearTimeout(timer);
       process.off("exit", kill);
     });
+    if (!sent && failure === undefined) await channel.drained();
     if (sent && !timedOut && exitCode === 0)
       return { value: JSON.parse(sent.env) as unknown, lossy: sent.lossy, reads: sent.reads };
     if (loadError) throw loadError;

@@ -7,6 +7,8 @@ export interface LogForwarderOptions {
   maxRecords?: number;
   maxBytes?: number;
   maxQueue?: number;
+  /** Batches handed to the channel that the other process has not taken yet; past it, records wait in the queue. */
+  maxUnsent?: number;
   maxMessageChars?: number;
 }
 
@@ -15,6 +17,7 @@ export class LogForwarder {
   static readonly defaultMaxRecords = 64;
   static readonly defaultMaxBytes = 32 * 1024;
   static readonly defaultMaxQueue = 1_000;
+  static readonly defaultMaxUnsent = 256;
   static readonly defaultMaxMessageChars = 16 * 1024;
   static readonly closeTimeoutMs = 1_000;
 
@@ -23,12 +26,15 @@ export class LogForwarder {
   readonly #maxRecords: number;
   readonly #maxBytes: number;
   readonly #maxQueue: number;
+  readonly #maxUnsent: number;
   readonly #maxMessageChars: number;
   readonly #alwaysOn = isEnvEnabled("AKAN_LOG_STREAM");
   // In an ndjson deployment this process writes nothing itself, so what the stdout level admits must go up.
   readonly #baseSev: number | null = Logger.isNdjson ? logSeverity[Logger.level] : null;
   #queue: LogRecord[] = [];
   #dropped = 0;
+  #unsent = 0;
+  #onAllSent: (() => void) | null = null;
   #timer: ReturnType<typeof setTimeout> | null = null;
   #removeSink: (() => void) | null = null;
   #minSev: number | null = null;
@@ -39,6 +45,7 @@ export class LogForwarder {
     this.#maxRecords = options.maxRecords ?? LogForwarder.defaultMaxRecords;
     this.#maxBytes = options.maxBytes ?? LogForwarder.defaultMaxBytes;
     this.#maxQueue = options.maxQueue ?? LogForwarder.defaultMaxQueue;
+    this.#maxUnsent = options.maxUnsent ?? LogForwarder.defaultMaxUnsent;
     this.#maxMessageChars = options.maxMessageChars ?? LogForwarder.defaultMaxMessageChars;
     if (this.minSev !== null) this.setMinSev(null);
   }
@@ -76,49 +83,62 @@ export class LogForwarder {
       this.#dropped += 1;
     }
     this.#queue.push(this.#clip(record));
-    if (this.#queue.length >= this.#maxRecords) this.flush();
-    else this.#timer ??= setTimeout(() => this.flush(), this.#flushMs);
+    if (this.#queue.length >= this.#maxRecords) this.#sendWaiting();
+    else this.#timer ??= setTimeout(() => this.#sendWaiting(), this.#flushMs);
   }
 
-  pushMany(records: LogRecord[]) {
+  /** `dropped` counts the records that were lost on their way here. */
+  pushMany(records: LogRecord[], dropped = 0) {
+    this.#dropped += dropped;
     for (const record of records) this.push(record);
   }
 
-  flush(onSent?: () => void) {
+  /** Sends all that is queued, however much is still under way: for a process about to end. */
+  flush() {
+    this.#sendWaiting(Number.POSITIVE_INFINITY);
+  }
+
+  //? The channel itself has no limit: what it is handed while the other process is busy stays in this one's memory.
+  #sendWaiting(maxUnsent = this.#maxUnsent) {
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;
-    if (!this.#queue.length) onSent?.();
-    while (this.#queue.length) {
-      const batch: LogRecord[] = [];
-      let bytes = 0;
-      while (this.#queue.length && batch.length < this.#maxRecords) {
-        const next = this.#queue[0] as LogRecord;
-        const size = next.message.length + 200;
-        if (batch.length && bytes + size > this.#maxBytes) break;
-        batch.push(next);
-        bytes += size;
-        this.#queue.shift();
-      }
-      const dropped = this.#dropped;
-      this.#dropped = 0;
-      this.#send(
-        { type: "log.records", records: batch, ...(dropped ? { dropped } : {}), pid: process.pid },
-        this.#queue.length ? undefined : onSent,
-      );
+    while (this.#queue.length && this.#unsent < maxUnsent) this.#sendBatch();
+  }
+
+  #sendBatch() {
+    const batch: LogRecord[] = [];
+    let bytes = 0;
+    while (this.#queue.length && batch.length < this.#maxRecords) {
+      const next = this.#queue[0] as LogRecord;
+      const size = next.message.length + 200;
+      if (batch.length && bytes + size > this.#maxBytes) break;
+      batch.push(next);
+      bytes += size;
+      this.#queue.shift();
     }
+    const dropped = this.#dropped;
+    this.#dropped = 0;
+    this.#unsent += 1;
+    this.#send({ type: "log.records", records: batch, ...(dropped ? { dropped } : {}), pid: process.pid }, () => {
+      this.#unsent -= 1;
+      if (!this.#timer) this.#sendWaiting();
+      if (!this.#unsent) this.#onAllSent?.();
+    });
   }
 
   // Bun IPC loses a large message, and every one queued behind it, when the process exits right after sending it.
   close(): Promise<void> {
     this.#removeSink?.();
     this.#removeSink = null;
+    this.flush();
+    if (!this.#unsent) return Promise.resolve();
     return new Promise((resolve) => {
       const timer = setTimeout(resolve, LogForwarder.closeTimeoutMs);
       timer.unref?.();
-      this.flush(() => {
+      this.#onAllSent = () => {
         clearTimeout(timer);
         resolve();
-      });
+      };
     });
   }
 

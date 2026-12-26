@@ -1,5 +1,6 @@
-import ts from "typescript";
-import { insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
+import { appendToList, type BracketedList, spliceText } from "../transforms/sourceText";
+import { forEachChild, ts } from "../util/typescript";
+import { bracketedList, insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
   expressionName,
   firstObjectReturnedByArrow,
@@ -10,11 +11,10 @@ import {
   sourceFileFor,
 } from "./sourceAst";
 import { findNamedImport } from "./sourceImports";
-import { spliceText } from "./sourceText";
 
 interface ArrayInsertionLocator {
-  projectionStart: number;
-  projectionEnd: number;
+  arrayEnd: number;
+  list: BracketedList | null;
   fields: string[];
 }
 
@@ -37,7 +37,7 @@ const findConstantInputObject = (source: ts.SourceFile, className: string): Obje
   const visit = (node: ts.Node) => {
     if (locator) return;
     if (!ts.isClassDeclaration(node) || node.name?.text !== className) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const viaCall = heritageCall(node);
@@ -45,7 +45,7 @@ const findConstantInputObject = (source: ts.SourceFile, className: string): Obje
     const objectLiteral = callback ? firstObjectReturnedByArrow(callback) : null;
     if (objectLiteral) locator = locatedObject(source, objectLiteral);
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return locator;
 };
 
@@ -54,7 +54,7 @@ const findLightProjectionArray = (source: ts.SourceFile, moduleClassName: string
   const visit = (node: ts.Node) => {
     if (locator) return;
     if (!ts.isClassDeclaration(node) || node.name?.text !== `Light${moduleClassName}`) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const viaCall = heritageCall(node);
@@ -69,14 +69,14 @@ const findLightProjectionArray = (source: ts.SourceFile, moduleClassName: string
       : null;
     if (!projectionArg || !arrayLiteral || !ts.isArrayLiteralExpression(arrayLiteral)) return;
     locator = {
-      projectionStart: projectionArg.getStart(source),
-      projectionEnd: projectionArg.getEnd(),
+      arrayEnd: arrayLiteral.getEnd(),
+      list: bracketedList(source, arrayLiteral.elements, arrayLiteral.getEnd()),
       fields: arrayLiteral.elements
         .map((element) => (ts.isStringLiteralLike(element) ? element.text : null))
         .filter((field): field is string => field !== null),
     };
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return locator;
 };
 
@@ -97,7 +97,7 @@ export const viaBuilderParameterName = (content: string, className: string) => {
   const visit = (node: ts.Node) => {
     if (builderName !== null) return;
     if (!ts.isClassDeclaration(node) || node.name?.text !== className) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const viaCall = heritageCall(node);
@@ -106,7 +106,7 @@ export const viaBuilderParameterName = (content: string, className: string) => {
       builderName = nodeName(callback.parameters[0]?.name);
     }
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return builderName;
 };
 
@@ -123,7 +123,7 @@ export const inspectConstantStructure = (
   if (inputObject) {
     const visit = (node: ts.Node) => {
       if (!ts.isClassDeclaration(node) || node.name?.text !== className) {
-        ts.forEachChild(node, visit);
+        forEachChild(node, visit);
         return;
       }
       const viaCall = heritageCall(node);
@@ -140,7 +140,7 @@ export const inspectConstantStructure = (
           .filter((field): field is AkanConstantFieldStructure => field !== null),
       );
     };
-    ts.forEachChild(source, visit);
+    forEachChild(source, visit);
   }
   return {
     parseValid: !hasParseDiagnostics(source),
@@ -159,7 +159,7 @@ const withBuilderParameter = (content: string, className: string, builderName: s
   const visit = (node: ts.Node) => {
     if (position !== null) return;
     if (!ts.isClassDeclaration(node) || node.name?.text !== className) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const callback = heritageCall(node)?.arguments.find(
@@ -168,7 +168,7 @@ const withBuilderParameter = (content: string, className: string, builderName: s
     if (callback && (ts.isArrowFunction(callback) || ts.isFunctionExpression(callback)) && !callback.parameters.length)
       position = callback.parameters.pos;
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return position === null ? content : spliceText(content, position, position, builderName);
 };
 
@@ -186,12 +186,9 @@ export const insertLightProjectionField = (content: string, moduleClassName: str
   const locator = findLightProjectionArray(source, moduleClassName);
   if (!locator) return null;
   if (locator.fields.includes(fieldName)) return content;
-  const nextFields = [...locator.fields, fieldName];
-  const nextArray =
-    nextFields.length === 0
-      ? "[] as const"
-      : `[\n${nextFields.map((field) => `  ${JSON.stringify(field)},`).join("\n")}\n] as const`;
-  return spliceText(content, locator.projectionStart, locator.projectionEnd, nextArray);
+  const element = JSON.stringify(fieldName);
+  if (locator.list) return appendToList(content, locator.list, element);
+  return spliceText(content, locator.arrayEnd - 1, locator.arrayEnd - 1, element);
 };
 
 export const insertEnumClass = (content: string, enumClassName: string, enumName: string, values: string[]) => {

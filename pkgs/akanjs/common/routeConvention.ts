@@ -9,8 +9,10 @@ const IMPLICIT_LOCALE_SEGMENT = "[lang]";
 // Leaves that attach to their own directory node instead of creating a child route segment.
 const DIRECTORY_SCOPED_LEAVES = new Set(["_layout", "_index", "_overrides"]);
 
+/** @internal */
 export type RouteModuleKind = "page" | "layout" | "overrides";
 
+/** @internal */
 export const PAGE_ROUTE_EXPORTS: ReadonlySet<string> = new Set([
   "default",
   "pageConfig",
@@ -19,9 +21,11 @@ export const PAGE_ROUTE_EXPORTS: ReadonlySet<string> = new Set([
   "Loading",
   "guard",
 ]);
+/** @internal */
 export const LAYOUT_ROUTE_EXPORTS: ReadonlySet<string> = new Set([...PAGE_ROUTE_EXPORTS, "NotFound", "Error"]);
-/** Root-layout exports the generated root layout defines itself: it reads none of them from an app's root layout. */
+/** @internal Root-layout exports the generated root layout defines itself: it reads none of them from an app's root layout. */
 export const GENERATED_ROOT_LAYOUT_EXPORTS: ReadonlySet<string> = new Set(["McpAppRoot", "LevelBoundary"]);
+/** @internal */
 export const ROOT_LAYOUT_ROUTE_EXPORTS: ReadonlySet<string> = new Set([
   ...LAYOUT_ROUTE_EXPORTS,
   "fonts",
@@ -33,16 +37,18 @@ export const ROOT_LAYOUT_ROUTE_EXPORTS: ReadonlySet<string> = new Set([
   "viewport",
   ...GENERATED_ROOT_LAYOUT_EXPORTS,
 ]);
-/** Root-layout exports that are plain config rather than components, so a PascalCase check cannot allow them. */
+/** @internal Root-layout exports that are plain config rather than components, so a PascalCase check cannot allow them. */
 export const RESERVED_ROUTE_CONFIG_EXPORTS: ReadonlySet<string> = new Set(
   [...ROOT_LAYOUT_ROUTE_EXPORTS].filter((name) => name !== "default" && !/^[A-Z]/.test(name)),
 );
 
+/** @internal */
 export function getRouteExports(kind: "page" | "layout", { rootLayout = false } = {}): ReadonlySet<string> {
   if (kind === "page") return PAGE_ROUTE_EXPORTS;
   return rootLayout ? ROOT_LAYOUT_ROUTE_EXPORTS : LAYOUT_ROUTE_EXPORTS;
 }
 
+/** @internal */
 export interface ParsedRouteModuleKey {
   key: string;
   kind: RouteModuleKind;
@@ -55,11 +61,13 @@ export interface ParsedRouteModuleKey {
   isInternalRootLayout: boolean;
 }
 
+/** @internal */
 export interface ValidateSubRoutePageKeyOptions {
   appName?: string;
   filePath?: string;
 }
 
+/** @internal */
 export interface ValidatePageSourceFileOptions {
   filePath?: string;
 }
@@ -67,12 +75,13 @@ export interface ValidatePageSourceFileOptions {
 const toRouteKey = (filePath: string) =>
   filePath.startsWith("./") ? filePath : `./${filePath.split(/[\\/]/).join("/")}`;
 
+/** @internal */
 export function isRouteSourceFile(filePath: string): boolean {
   if (!SOURCE_EXT_RE.test(filePath)) return false;
   return tryParseRouteModuleKey(toRouteKey(filePath)) !== null;
 }
 
-/** `null` when the file is fine, including a non-source asset, which `page/` tolerates. */
+/** @internal `null` when the file is fine, including a non-source asset, which `page/` tolerates. */
 export function getPageSourceFileViolation(filePath: string): string | null {
   if (!SOURCE_EXT_RE.test(filePath)) return null;
 
@@ -91,6 +100,7 @@ export function getPageSourceFileViolation(filePath: string): string | null {
   return null;
 }
 
+/** @internal */
 export function validatePageSourceFile(filePath: string, options: ValidatePageSourceFileOptions = {}): boolean {
   if (!SOURCE_EXT_RE.test(filePath)) return false;
 
@@ -102,6 +112,7 @@ export function validatePageSourceFile(filePath: string, options: ValidatePageSo
   );
 }
 
+/** @internal */
 export function validateSubRoutePageKey(
   key: string,
   basePaths: Iterable<string>,
@@ -125,6 +136,7 @@ export function validateSubRoutePageKey(
   );
 }
 
+/** @internal */
 export function parseRouteModuleKey(key: string): ParsedRouteModuleKey {
   const match = ROUTE_SOURCE_RE.exec(key);
   if (!match) throw new RouteConventionError("invalidRouteKey", `[route-convention] invalid route module key: ${key}`);
@@ -170,6 +182,7 @@ export function parseRouteModuleKey(key: string): ParsedRouteModuleKey {
   };
 }
 
+/** @internal */
 export function tryParseRouteModuleKey(key: string): ParsedRouteModuleKey | null {
   try {
     return parseRouteModuleKey(key);
@@ -178,20 +191,24 @@ export function tryParseRouteModuleKey(key: string): ParsedRouteModuleKey | null
   }
 }
 
+/** @internal */
 export function normalizeRoutePattern(segments: string[]): string {
   const parts = segments.map(routeSegmentToPatternPart).filter((part) => part.length > 0);
   return trimTrailingSlashes(`/${parts.join("/")}`) || "/";
 }
 
+/** @internal */
 export function routeSegmentToPatternPart(segment: string): string {
   if (/^\(.+\)$/.test(segment)) return "";
   return segment.replace(/^\[([^\]]+)\]$/, ":$1");
 }
 
+/** @internal */
 export function routeSegmentToTreePath(segment: string): string {
   return `/${segment.replace(/^\[([^\]]+)\]$/, ":$1")}`;
 }
 
+/** @internal */
 export function compareRouteSpecificity(a: string, b: string): number {
   const as = a.split("/").filter(Boolean);
   const bs = b.split("/").filter(Boolean);
@@ -208,21 +225,24 @@ export function compareRouteSpecificity(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** @internal */
 export const routeParts = (pathOrPattern: string): string[] => pathOrPattern.split("/").filter(Boolean);
 
-//? No page has an address that does not decode (`/%E0%A4%A`), so it matches nothing rather than failing the request.
-const decodeSegment = (value: string): string | null => {
+//? Read alike by the server and a CSR app: a stray `%` is itself, as in a query, and `%E0%A4%A` is no text (`null`).
+/** @internal */
+export const decodeRouteParam = (segment: string): string | null => {
   try {
-    return decodeURIComponent(value);
+    return decodeURIComponent(segment.replace(/%(?![0-9A-Fa-f]{2})/g, "%25"));
   } catch {
     return null;
   }
 };
 
+/** @internal */
 export function matchParts(
   patternParts: readonly string[],
   pathParts: readonly string[],
-  decode: (value: string) => string | null = decodeSegment,
+  decode: (value: string) => string | null = decodeRouteParam,
 ): Record<string, string> | null {
   if (patternParts.length > pathParts.length) return null;
   const params: Record<string, string> = {};
@@ -233,23 +253,60 @@ export function matchParts(
       if (pat !== val) return null;
       continue;
     }
-    const decoded = decode(val);
-    if (decoded === null) return null;
-    params[pat.slice(1)] = decoded;
+    const param = decode(val);
+    if (param === null) return null;
+    params[pat.slice(1)] = param;
   }
   return params;
 }
 
+/** @internal */
 export function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null {
   const patternParts = routeParts(pattern);
   const pathParts = routeParts(pathname);
-  return patternParts.length === pathParts.length ? matchParts(patternParts, pathParts) : null;
+  return patternParts.length === pathParts.length ? matchPageParts(patternParts, pathParts) : null;
 }
 
+/** @internal */
 export function matchRoutePrefix(pattern: string, pathname: string): Record<string, string> | null {
-  return matchParts(routeParts(pattern), routeParts(pathname));
+  return matchPageParts(routeParts(pattern), routeParts(pathname));
 }
 
+const asciiSegment = /^[\w\-.~!$&'()*+,;=:@]*$/;
+
+/** @internal A page's folder or file name as a browser sends it: `소개` as `%EC%86%8C%EA%B0%9C`, `about us` as `about%20us`. */
+export const encodeRouteSegment = (segment: string): string =>
+  //? NFC: macOS can hand over a Korean file name taken apart into its letters, and an address holds it whole.
+  asciiSegment.test(segment) ? segment : encodeURI(segment.normalize("NFC")).replace(/[?#]/g, encodeURIComponent);
+
+/** @internal A path in one spelling: the text an app's own link still holds encoded, and escapes in upper case. */
+export const encodeRoutePath = (path: string): string =>
+  //? Half of a surrogate pair stays as it is: `encodeURI` throws on it.
+  path.replace(/%[0-9A-Fa-f]{2}|[^%\p{Cs}]+|%/gu, (part) => (/^%./.test(part) ? part.toUpperCase() : encodeURI(part)));
+
+/**
+ * Whether a request's segment names the page's. The page's name is encoded for it and the request is never decoded:
+ * `/%61dmin` read as `/admin` would reach a page that a proxy rule on `/admin` guards.
+ * @internal
+ */
+export const isSameRouteSegment = (segment: string, requested: string): boolean =>
+  segment === requested || (!asciiSegment.test(segment) && encodeRouteSegment(segment) === encodeRoutePath(requested));
+
+/** @internal `matchParts` for the pages an app has, whose own segments a request may hold encoded. */
+export const matchPageParts = (
+  patternParts: readonly string[],
+  pathParts: readonly string[],
+  decode?: Parameters<typeof matchParts>[2],
+): Record<string, string> | null => {
+  if (pathParts.every((part) => asciiSegment.test(part))) return matchParts(patternParts, pathParts, decode);
+  const written = patternParts.map((part, idx) => {
+    const requested = pathParts[idx] ?? "";
+    return !part.startsWith(":") && isSameRouteSegment(part, requested) ? requested : part;
+  });
+  return matchParts(written, pathParts, decode);
+};
+
+/** @internal */
 export function assertUniqueRoutePatterns(entries: { key: string; pattern: string }[]): void {
   const byPattern = new Map<string, string>();
   for (const entry of entries) {

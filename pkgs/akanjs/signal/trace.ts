@@ -10,8 +10,10 @@ import {
   round,
 } from "akanjs/common";
 import { markFailureLogged } from "../common/loggedFailure";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { TraceContext } from "../common/TraceContext";
 import { type ErrorReportContext, ErrorReporting } from "./errorReporting";
+import { OwnCall } from "./ownCall";
 import { RequestTrace, type TraceParentRef } from "./requestTrace";
 import { SignalFailure } from "./SignalFailure";
 import { SpanExport } from "./spanExport";
@@ -19,25 +21,30 @@ import { SpanExport } from "./spanExport";
 let traceEnabledCache: boolean | null = null;
 let logContextEnabledCache: boolean | null = null;
 
+/** @internal */
 export const isTraceEnabled = (): boolean => (traceEnabledCache ??= process.env.AKAN_TRACE === "1");
 
+/** @internal */
 export const setTraceEnabled = (enabled: boolean): void => {
   traceEnabledCache = enabled;
 };
 
+/** @internal */
 export const isLogContextEnabled = (): boolean =>
   (logContextEnabledCache ??= !(process.env.AKAN_LOG_CONTEXT === "0" || process.env.AKAN_LOG_CONTEXT === "false"));
 
+/** @internal */
 export const setLogContextEnabled = (enabled: boolean): void => {
   logContextEnabledCache = enabled;
 };
 
+/** @internal */
 export type CanonicalLineMode = "off" | "all" | "slow";
 
 const isOn = (value: string | undefined) => value === "1" || value === "true";
 
 let canonicalModeCache: CanonicalLineMode | null = null;
-/** `AKAN_LOG_CANONICAL`: `1`/`all` writes one line per call, `slow` only for a failed or over-threshold call. */
+/** @internal `AKAN_LOG_CANONICAL`: `1`/`all` writes one line per call, `slow` only for a failed or over-threshold call. */
 export const getCanonicalLineMode = (): CanonicalLineMode => {
   if (canonicalModeCache === null) {
     const value = process.env.AKAN_LOG_CANONICAL;
@@ -45,19 +52,22 @@ export const getCanonicalLineMode = (): CanonicalLineMode => {
   }
   return canonicalModeCache;
 };
+/** @internal */
 export const setCanonicalLineMode = (mode: CanonicalLineMode): void => {
   canonicalModeCache = mode;
 };
 
 let flightEnabledCache: boolean | null = null;
+/** @internal */
 export const isFlightRecorderEnabled = (): boolean => (flightEnabledCache ??= isOn(process.env.AKAN_LOG_FLIGHT));
+/** @internal */
 export const setFlightRecorderEnabled = (enabled: boolean): void => {
   flightEnabledCache = enabled;
   refreshLoggerContextGate();
 };
 
 let flightThresholdCache: number | null = null;
-/** `AKAN_LOG_FLIGHT_MS`: a call at least this long is "slow" for both the recorder and the `slow` canonical mode. */
+/** @internal `AKAN_LOG_FLIGHT_MS`: a call at least this long is "slow" for both the recorder and the `slow` canonical mode. */
 export const getFlightThresholdMs = (): number => {
   if (flightThresholdCache === null) {
     const value = Number(process.env.AKAN_LOG_FLIGHT_MS);
@@ -65,11 +75,13 @@ export const getFlightThresholdMs = (): number => {
   }
   return flightThresholdCache;
 };
+/** @internal */
 export const setFlightThresholdMs = (ms: number): void => {
   flightThresholdCache = ms;
 };
 
 //* `AKAN_PUBLIC_ENV=local` can be baked into an image, so NODE_ENV=production or a non-local mode closes dev surfaces.
+/** @internal */
 export const isLocalDevRuntime = ({
   environment = process.env.AKAN_PUBLIC_ENV,
   operationMode = process.env.AKAN_PUBLIC_OPERATION_MODE ?? "local",
@@ -438,8 +450,7 @@ export class SignalTrace {
   }
 
   static #describeError(error: unknown): string {
-    const text = error instanceof Error ? error.message : String(error);
-    const line = text.split("\n")[0] ?? "";
+    const line = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
     return line.length > CANONICAL_ERROR_CHARS ? `${line.slice(0, CANONICAL_ERROR_CHARS)}…` : line;
   }
 }
@@ -457,6 +468,7 @@ const als = traceProcessStore.__akanTraceAls;
 traceProcessStore.__akanSpanAls ??= new AsyncLocalStorage<OpenSpan>();
 const spanAls = traceProcessStore.__akanSpanAls;
 
+/** @internal */
 export const getCurrentTrace = (): SignalTrace | undefined => als.getStore();
 
 export const reportedTraceOf = (
@@ -481,7 +493,7 @@ interface CrashLine {
 export const logCrash = (trace: SignalTrace | null, { name, type, key, error, status }: CrashLine): void => {
   ErrorReporting.report(error, { source: "server", ...reportedTraceOf(trace), endpoint: `${type}:${key}` });
   if (trace && getCanonicalLineMode() !== "off") return;
-  const message = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
+  const message = OutsideRefusal.messageOf(error).split("\n")[0] ?? "";
   Logger.emit({
     level: "error",
     name,
@@ -490,7 +502,7 @@ export const logCrash = (trace: SignalTrace | null, { name, type, key, error, st
   });
 };
 
-/** Finalizes `trace` after the caller's own catch has run, which is what lets an error log carry the traceId. */
+/** @internal Finalizes `trace` after the caller's own catch has run, which is what lets an error log carry the traceId. */
 export const runTraced = async <T>(trace: SignalTrace | null, fn: () => Promise<T>): Promise<T> => {
   if (!trace) return await fn();
   return await als.run(trace, async () => {
@@ -521,7 +533,12 @@ registerLogContextReader(() => {
   };
 });
 refreshLoggerContextGate();
-TraceContext.registerOutboundReader(() => (als.getStore() ?? RequestTrace.current())?.traceparent);
+const openTrace = () => als.getStore() ?? RequestTrace.current();
+TraceContext.registerOutboundReader(() => openTrace()?.traceparent);
+TraceContext.registerOwnCallReader(() => {
+  const trace = openTrace();
+  return trace && OwnCall.mark(trace.traceId);
+});
 
 export const traceSpan = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
   const trace = getCurrentTrace();
@@ -529,10 +546,12 @@ export const traceSpan = async <T>(name: string, fn: () => Promise<T>): Promise<
   return await trace.span(name, fn);
 };
 
+/** @internal */
 export const traceCache = (hit: boolean): void => {
   getCurrentTrace()?.countCache(hit);
 };
 
+/** @internal */
 export const traceDataLoaderBatch = (keyCount: number): void => {
   getCurrentTrace()?.countDataLoaderBatch(keyCount);
 };
@@ -645,18 +664,20 @@ class TraceAggregator {
 }
 
 traceProcessStore.__akanTraceAggregator ??= new TraceAggregator();
+/** @internal */
 export const traceAggregator: TraceAggregator = traceProcessStore.__akanTraceAggregator;
 
+/** @internal */
 export const getTraceSnapshot = () => traceAggregator.snapshot();
 
 // `AKAN_TRACE_FILE` flushes the snapshot (throttled) for a reader in a realm that cannot reach this aggregator.
 const traceFilePath = process.env.AKAN_TRACE_FILE;
-let lastTraceFlushAt = 0;
+let lastTraceFlushAt = Number.NEGATIVE_INFINITY;
 const TRACE_FLUSH_INTERVAL_MS = 1_000;
 
 const maybeFlushTraceFile = (): void => {
   if (!traceFilePath) return;
-  const now = Date.now();
+  const now = performance.now();
   if (now - lastTraceFlushAt < TRACE_FLUSH_INTERVAL_MS) return;
   lastTraceFlushAt = now;
   void Bun.write(traceFilePath, JSON.stringify(traceAggregator.snapshot())).catch(() => {});

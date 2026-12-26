@@ -1,5 +1,6 @@
 import { script, type Workspace } from "@akanjs/devkit/command";
 import { type AkanMcpInstallTarget, akanMcpInstallTargets, type AkanMcpMode } from "@akanjs/devkit/context/akanContext";
+import { logToStderr } from "@akanjs/devkit/util/logToStderr";
 import { jsonText } from "@akanjs/devkit/workflow";
 import { Logger } from "akanjs/common";
 import { ContextRunner } from "./context.runner";
@@ -45,7 +46,12 @@ export class ContextScript extends script("context", [ContextRunner]) {
   }
 
   async mcp(workspace: Workspace, { mode = "apply" }: { mode?: AkanMcpMode } = {}) {
-    await this.contextRunner.runMcp(workspace, { mode });
+    const restoreLogs = logToStderr();
+    try {
+      await this.contextRunner.runMcp(workspace, { mode });
+    } finally {
+      restoreLogs();
+    }
   }
 
   async mcpCall(
@@ -65,7 +71,13 @@ export class ContextScript extends script("context", [ContextRunner]) {
       }
       parsedArgs = parsed as Record<string, unknown>;
     }
-    const result = await this.contextRunner.callMcpTool(workspace, tool, parsedArgs, { mode });
+    const restoreLogs = logToStderr();
+    let result: unknown;
+    try {
+      result = await this.contextRunner.callMcpTool(workspace, tool, parsedArgs, { mode });
+    } finally {
+      restoreLogs();
+    }
     Logger.rawLog(format === "json" ? jsonText(result) : String(result));
   }
 }

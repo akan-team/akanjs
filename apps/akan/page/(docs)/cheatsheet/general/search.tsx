@@ -731,6 +731,26 @@ export class ProductObject extends via(ProductInput, (field) => ({
               ]}
               rows={sortRows}
             />
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    <strong>On SQLite, a word that very many rows have is ranked among the newest.</strong> With more
+                    than 20,000 matches, <code>"relevance"</code> scores the newest 20,000 and lists the older ones
+                    after them, newest first, even if one fits better. A search with another condition scores every
+                    match, unless that condition is the indexed field of a tenant.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    <strong>SQLite에서는 아주 많은 행에 있는 단어라면 최신 행 안에서 순위를 매깁니다.</strong> 결과가
+                    20,000개를 넘으면 <code>"relevance"</code>는 최신 20,000개만 점수를 매기고, 그보다 오래된 행은 더 잘
+                    맞더라도 그 뒤에 최신순으로 나옵니다. 다른 조건을 함께 걸면 모든 결과에 점수를 매기며, 테넌트처럼
+                    인덱스를 이끄는 필드 조건만 예외입니다.
+                  </span>
+                ),
+              })}
+            </div>
             <Docs.Alert type="warning">
               {l.trans({
                 en: (
@@ -940,14 +960,14 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A tokenizer change is cheap.</strong> The next boot rebuilds the index from its own copy
+                      <strong>A tokenizer change is cheap.</strong> The next boot writes a new index from its own copy
                       of the text without re-reading any model table, so the setting is safe to revisit.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>토크나이저 변경은 가볍습니다.</strong> 다음 부팅 때 모델 테이블을 다시 읽지 않고 인덱스가
-                      보관한 텍스트 사본에서 인덱스를 다시 만들므로, 부담 없이 다시 조정할 수 있습니다.
+                      보관한 텍스트 사본에서 새 인덱스를 만들므로, 부담 없이 다시 조정할 수 있습니다.
                     </span>
                   ),
                 })}
@@ -956,16 +976,18 @@ export class ProductObject extends via(ProductInput, (field) => ({
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A fleet restarted at once rebuilds once.</strong> The first process rebuilds and the rest
-                      wait for it. On SQLite a process waits up to five minutes, so stagger restarts when a rebuild
-                      takes longer.
+                      <strong>On SQLite, a new index is written beside the old one.</strong> The server is ready after a
+                      few seconds, and searches read the old index until the new one is whole, even if the update is
+                      taken back. Until then the file needs room for a second index; without it the old one stays, with
+                      a warning in the log.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>한꺼번에 재시작해도 재생성은 한 번입니다.</strong> 첫 프로세스가 다시 만들고 나머지는
-                      기다립니다. SQLite에서는 5분까지 기다리므로, 다시 만드는 데 그보다 오래 걸린다면 재시작을 나눠서
-                      하세요.
+                      <strong>SQLite에서는 새 인덱스를 기존 인덱스 옆에 만듭니다.</strong> 서버는 몇 초 안에 준비되고,
+                      새 인덱스가 완성될 때까지 검색은 기존 인덱스를 읽습니다. 그 사이 업데이트를 되돌려도 모두
+                      검색됩니다. 완성될 때까지는 파일에 인덱스 하나만큼의 공간이 더 필요하며, 모자라면 기존 인덱스를
+                      계속 쓰고 로그로 경고합니다.
                     </span>
                   ),
                 })}

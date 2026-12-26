@@ -1,18 +1,21 @@
 import type { ReactNode } from "react";
 import { applySecurityHeaders } from "../assetHeaders";
 import { ScriptPolicy, type ScriptPolicySources } from "../scriptPolicy";
+import { systemPageText } from "../shared/systemPage.dictionary";
 import {
   createSubRouteIndexDocument,
   createSystemPageDocument,
   getSubRouteIndexHref,
   type SubRouteIndexOptions,
-  SYSTEM_PAGE_STATUS_COPY,
+  SYSTEM_PAGE_COPY,
   type SystemPageKind,
   type SystemPageOptions,
 } from "../shared/systemPageDocument";
+import { type Unready, UnreadyAnswer } from "../shared/unready";
 
 export interface SystemPageResponseOptions extends SystemPageOptions {
   method?: string;
+  unready?: Unready | null;
 }
 
 export interface SubRouteIndexResponseOptions extends SubRouteIndexOptions {
@@ -21,15 +24,17 @@ export interface SubRouteIndexResponseOptions extends SubRouteIndexOptions {
 
 export { getSystemPageHomeHref } from "../shared/systemPageDocument";
 
-export async function createSystemPageResponse(options: SystemPageResponseOptions): Promise<Response> {
+export async function createSystemPageResponse({ unready, ...options }: SystemPageResponseOptions): Promise<Response> {
   const scriptNonce = options.script ? ScriptPolicy.createNonce() : undefined;
-  return await renderDocumentResponse({
-    status: SYSTEM_PAGE_STATUS_COPY[options.kind].status,
+  const response = await renderDocumentResponse({
+    status: SYSTEM_PAGE_COPY[options.kind].status,
     method: options.method,
     scripts: { nonce: scriptNonce },
     document: () => createSystemPageDocument({ ...options, scriptNonce }),
-    fallbackText: () => createSystemPageFallbackText(options.kind),
+    fallbackText: () => createSystemPageFallbackText(options.kind, options.lang),
   });
+  UnreadyAnswer.name(response.headers, unready);
+  return response;
 }
 
 export async function createSubRouteIndexResponse(options: SubRouteIndexResponseOptions): Promise<Response> {
@@ -51,9 +56,9 @@ export function createSystemPageHeaders(scripts?: ScriptPolicySources, directive
   );
 }
 
-export function createSystemPageFallbackText(kind: SystemPageKind): string {
-  const copy = SYSTEM_PAGE_STATUS_COPY[kind];
-  return `${copy.status} ${copy.eyebrow}`;
+export function createSystemPageFallbackText(kind: SystemPageKind, lang?: string): string {
+  const copy = SYSTEM_PAGE_COPY[kind];
+  return `${copy.status} ${systemPageText(lang, copy.eyebrow)}`;
 }
 
 async function renderDocumentResponse({

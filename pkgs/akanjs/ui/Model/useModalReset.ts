@@ -1,8 +1,8 @@
 "use client";
 import { lowerlize, modelNames, stateSetterName } from "akanjs/common";
 import type { SliceMeta } from "akanjs/fetch";
-import { st } from "akanjs/store";
 import { useEffect, useMemo, useRef } from "react";
+import { modelStateNow, namedStore } from "../namedStore";
 
 // Editors that unmounted while open, waiting one microtask for a remount of the same editor to claim
 // the modal back before the store gets reset. Keyed so a re-keyed list row cancels its own predecessor.
@@ -20,7 +20,6 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen }: ModalReset
   const { refName } = slice;
   const modelName = lowerlize(refName);
   const names = useMemo(() => modelNames(modelName), []);
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
   const ownershipRef = useRef({ wasOpen: false, modalName: modal ?? "edit", modalId });
   useEffect(() => {
     ownershipRef.current = {
@@ -46,11 +45,10 @@ export const useModalReset = ({ slice, modal, modalId, isModalOpen }: ModalReset
       queueMicrotask(() => {
         pendingModalResets.delete(key);
         if (cancelled) return;
-        const state = st.get() as unknown as { [key: string]: unknown };
-        if (state[names.modelModal] !== modalName) return;
-        const formId = (state[names.modelForm] as { id: string | null } | undefined)?.id ?? null;
+        if (modelStateNow(names, "modelModal") !== modalName) return;
+        const formId = (modelStateNow(names, "modelForm") as { id: string | null } | undefined)?.id ?? null;
         if (formId !== (modalId ?? null)) return;
-        void storeDo[stateSetterName(names.modelModal)](null);
+        void namedStore.do[stateSetterName(names.modelModal)](null);
       });
     };
   }, []);

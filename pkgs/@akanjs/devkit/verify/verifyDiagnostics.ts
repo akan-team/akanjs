@@ -7,8 +7,9 @@ import type { MaintainabilityReport } from "../quality/maintainabilityReport";
 import type { QualityWarning } from "../quality/qualityScanner";
 import type { RouteRuntimeWarning } from "../transforms/routeRuntimeCosts";
 import type { TypecheckRecord } from "../typecheck/typeChecker";
+import { NewName } from "../workflow/newName";
 
-export type VerifyStepName = "sync" | "lint" | "typecheck" | "server" | "build" | "ssr";
+export type VerifyStepName = "sync" | "lint" | "typecheck" | "native" | "server" | "build" | "ssr";
 
 export interface VerifyDiagnostic {
   step: VerifyStepName;
@@ -18,6 +19,8 @@ export interface VerifyDiagnostic {
   code: string;
   severity: "error" | "warning";
   message: string;
+  /** What TypeScript adds under the message: each line says why the one above it holds, and the last one is the cause. */
+  detail?: string;
   fix?: string;
 }
 
@@ -26,8 +29,8 @@ type MaintainabilityEntry = ReturnType<typeof MaintainabilityReport.entriesOf>[n
 export class VerifyDiagnostics {
   static fromTypecheck(records: TypecheckRecord[]): VerifyDiagnostic[] {
     return records.map((record) => {
-      //? A TS message chain repeats the head in each elaboration; the first line is the one a fix starts from.
-      const message = record.message.split("\n")[0] ?? record.message;
+      const [message = "", ...chain] = record.message.split("\n");
+      const detail = chain.join("\n").trimEnd();
       return {
         step: "typecheck",
         file: record.file,
@@ -35,7 +38,7 @@ export class VerifyDiagnostics {
         col: record.col,
         code: record.code,
         severity: record.severity,
-        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message }),
+        ...(VerifyDiagnostics.#dictionaryKeyMiss(message) ?? { message, ...(detail ? { detail } : {}) }),
       };
     });
   }
@@ -115,9 +118,10 @@ export class VerifyDiagnostics {
     const [, root, name] = file?.match(VerifyDiagnostics.#srvkitFile) ?? [];
     if (!file || !verb || !root || !name) return null;
     const dict = path.posix.relative(path.posix.dirname(file), `${root}/lib/dict`);
+    const module = NewName.ownModuleOf(name);
     return {
-      message: `Do not ${verb} a raw \`Error\`: an srvkit adapter uses \`Err\` with a key of the ${name} dictionary`,
-      fix: `import { Err } from "${dict}"; add <key>: [en, ko] to .error({}) in ${root}/lib/_${name}/${name}.dictionary.ts; ${verb === "throw" ? "throw " : ""}new Err("${name}.error.<key>")`,
+      message: `Do not ${verb} a raw \`Error\`: an srvkit adapter uses \`Err\` with a key of the ${module} dictionary`,
+      fix: `import { Err } from "${dict}"; add <key>: [en, ko] to .error({}) in ${root}/lib/_${module}/${module}.dictionary.ts; ${verb === "throw" ? "throw " : ""}new Err("${module}.error.<key>")`,
     };
   }
 
@@ -164,6 +168,13 @@ export class VerifyDiagnostics {
 
   static readonly #prefix = /^\[([\w.-]+)\]\s*/;
   static readonly #location = /((?:apps|libs|pkgs)\/[^\s:()`'"]+\.[a-z]+)(?::(\d+)(?::(\d+))?)?/;
+
+  /** One for each line where every line names its own `[code]`, as a check of several files writes them; else one. */
+  static fromMessages(step: VerifyStepName, message: string): VerifyDiagnostic[] {
+    const lines = message.split("\n").filter((line) => line.trim());
+    const isList = lines.length > 1 && lines.every((line) => VerifyDiagnostics.#prefix.test(line));
+    return (isList ? lines : [message]).map((line) => VerifyDiagnostics.fromMessage(step, line));
+  }
 
   static fromMessage(step: VerifyStepName, message: string, code = `akan.${step}`): VerifyDiagnostic {
     const prefix: RegExpExecArray | null = VerifyDiagnostics.#prefix.exec(message);

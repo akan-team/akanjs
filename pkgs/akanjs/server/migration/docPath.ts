@@ -5,7 +5,7 @@ import { DocPathError } from "./docPathError";
 /** What a path holds: `[value]`, or `[]` when it holds nothing — a stored `null` is a value. */
 export type DocSlot = [unknown] | [];
 
-/** Dot paths over a parsed `_doc`; a numeric segment indexes an array. */
+/** @internal Dot paths over a parsed `_doc`; a numeric segment indexes an array. */
 export class DocPath {
   static readonly #unsafe = new Set(["__proto__", "constructor", "prototype"]);
   // `01` would read the key "01" but write the item at 1, so only the canonical spelling indexes an array.
@@ -69,7 +69,7 @@ export class DocPath {
     const segments = DocPath.segments(path);
     let node: Record<string, unknown> | unknown[] = doc;
     for (const segment of segments.slice(0, -1)) {
-      const next = DocPath.#holds(node, segment) ? (node as Record<string, unknown>)[segment] : undefined;
+      const next = DocPath.#holds(node, segment) ? node[segment] : undefined;
       if (next && typeof next === "object") {
         node = next as Record<string, unknown>;
         continue;

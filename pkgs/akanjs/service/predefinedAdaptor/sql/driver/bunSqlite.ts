@@ -1,4 +1,4 @@
-import type { Changes, Database, SQLQueryBindings, Statement } from "bun:sqlite";
+import type { Changes, Database, Statement } from "bun:sqlite";
 import { LoopTurn } from "../../../loopTurn";
 import { StatementFingerprint, type StatementShape } from "../statementFingerprint";
 import { type SentStatement, type StatementPlanner, StatementProbe } from "../statementProbe";
@@ -22,9 +22,20 @@ const changedRows = (changes: Changes) => changes.changes;
 const foundRow = (row: unknown) => (row ? 1 : 0);
 const listedRows = (rows: unknown[]) => rows.length;
 
+//? SQLite refuses a statement before it runs where another process changes the schema again while it reads the last one.
+const sentAgain = <T>(send: () => T): T => {
+  try {
+    return send();
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== "SQLITE_SCHEMA") throw error;
+    return send();
+  }
+};
+
 class BunSqliteStatement implements AkanSqlStatement, SentStatement {
   readonly #reads: boolean;
   readonly shape: StatementShape;
+  heldMs = 0;
   #onReader: { reader: Database; statement: Statement } | null = null;
   constructor(
     readonly sql: string,
@@ -42,21 +53,13 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     this.shape = StatementFingerprint.of(sql);
   }
   async run(...params: unknown[]) {
-    return await this.#execute(params, (statement) => statement.run(...(params as SQLQueryBindings[])), changedRows);
+    return await this.#execute(params, (statement) => statement.run(...params), changedRows);
   }
   async get<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row | null> {
-    return await this.#execute(
-      params,
-      (statement) => (statement.get(...(params as SQLQueryBindings[])) as Row | null) ?? null,
-      foundRow,
-    );
+    return await this.#execute(params, (statement) => (statement.get(...params) as Row | null) ?? null, foundRow);
   }
   async all<Row = Record<string, unknown>>(...params: unknown[]): Promise<Row[]> {
-    return await this.#execute(
-      params,
-      (statement) => statement.all(...(params as SQLQueryBindings[])) as Row[],
-      listedRows,
-    );
+    return await this.#execute(params, (statement) => statement.all(...params) as Row[], listedRows);
   }
 
   readonly #isInTransaction = () => {
@@ -82,7 +85,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
     const attempt = () => {
       startedAt = performance.now();
       try {
-        const result = this.#reads ? this.#read(use) : use(this.statement);
+        const result = sentAgain(() => (this.#reads ? this.#read(use) : use(this.statement)));
         rows = rowsOf(result);
         return result;
       } finally {
@@ -97,6 +100,7 @@ class BunSqliteStatement implements AkanSqlStatement, SentStatement {
       if (this.#reads) return await this.line.outwaitRead(attempt, askedAt);
       return await this.line.outwait(attempt, { owner, askedAt });
     } finally {
+      this.heldMs = ms;
       StatementProbe.sent(this, params, ms, waited ? startedAt - askedAt : 0, rows);
     }
   }
@@ -143,7 +147,7 @@ export class BunSqliteClient implements AkanSqlClient {
     return new BunSqliteStatement(
       sql,
       this.db,
-      this.db.query(sql),
+      sentAgain(() => this.db.query(sql)),
       this.line,
       this.writerOf,
       this.readerOf,

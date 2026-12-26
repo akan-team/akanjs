@@ -1,5 +1,6 @@
 import { modelNames } from "akanjs/common";
-import ts from "typescript";
+import { localNamesOf } from "../transforms/moduleRecord";
+import { forEachChild, getModifiers, ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 
 export interface StoreClass {
@@ -43,7 +44,7 @@ export class StoreSource {
 
   constructor({ file, sourceFile }: Pick<SourceFileInfo, "file" | "sourceFile">) {
     this.file = file;
-    this.#fetchNames = StoreSource.#fetchBindingsOf(sourceFile);
+    this.#fetchNames = localNamesOf(sourceFile, "fetch");
     for (const statement of sourceFile.statements) {
       if (!ts.isClassDeclaration(statement) || !statement.name) continue;
       const refName = StoreSource.#refNameOf(statement);
@@ -53,7 +54,7 @@ export class StoreSource {
       const ownActions = new Set(refName ? StoreSource.generatedWritesOf(refName) : []);
       for (const member of statement.members) {
         if (!ts.isMethodDeclaration(member) || !member.body) continue;
-        const isStatic = !!ts.getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
+        const isStatic = !!getModifiers(member)?.some(({ kind }) => kind === ts.SyntaxKind.StaticKeyword);
         const name = member.name.getText(sourceFile);
         if (!isStatic) ownActions.add(name);
         const method = { store, name, isStatic, body: member.body };
@@ -69,7 +70,7 @@ export class StoreSource {
     const visit = (node: ts.Node) => {
       const target = ts.isCallExpression(node) ? this.targetOf(method, node) : null;
       if (target) targets.push(target);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(method.body);
     return targets;
@@ -107,7 +108,7 @@ export class StoreSource {
         StoreSource.#unwrap(node.initializer).kind === ts.SyntaxKind.ThisKeyword
       )
         aliases.add(node.name.text);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(method);
     return aliases;
@@ -143,18 +144,5 @@ export class StoreSource {
       }
     }
     return undefined;
-  }
-
-  static #fetchBindingsOf(sourceFile: ts.SourceFile) {
-    const names = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      for (const element of bindings.elements)
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === "fetch")
-          names.add(element.name.text);
-    }
-    return names;
   }
 }

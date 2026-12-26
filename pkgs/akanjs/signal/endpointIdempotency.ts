@@ -17,7 +17,7 @@ interface AccountClaims {
   machine?: { kind?: unknown; id?: unknown } | null;
 }
 
-type KeptAnswer = { answer: unknown } | { failure: ErrPayload };
+type KeptAnswer = { answer: unknown } | { failure: ErrPayload } | { done: true };
 
 //* A mutation sent again under the same `Idempotency-Key` — a retry after a lost answer, an outbox draining twice —
 //* runs once: a repeat answers the first run's response, and 409 while that run is still going. It runs after the
@@ -27,8 +27,10 @@ type KeptAnswer = { answer: unknown } | { failure: ErrPayload };
 export class EndpointIdempotency {
   static readonly header = "idempotency-key";
   static readonly keepMs = 24 * 60 * 60_000;
+  static readonly #maxKeyLength = 256;
   static readonly #leaseMs = 30_000;
   static readonly #topic = "idempotency";
+  static readonly #randomUuid = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 
   //? An MCP call's headers are its JSON-RPC envelope's, and its context answers a value where this replays a Response.
   static applies(context: SignalContext): boolean {
@@ -45,13 +47,19 @@ export class EndpointIdempotency {
     const { req } = context.getHttpContext();
     const idempotencyKey = req.headers.get(EndpointIdempotency.header)?.trim();
     if (idempotencyKey) ByteStreamAnswer.refuseIdempotencyKey(context);
-    if (!idempotencyKey || idempotencyKey.length > 256) return await run();
-    //? Anonymous callers share no identity to key on, so one's answer — a session included — would replay to another.
+    if (!idempotencyKey) return await run();
+    if (idempotencyKey.length > EndpointIdempotency.#maxKeyLength)
+      throw new Err.BadRequest("base.error.invalidArgument", {
+        name: "Idempotency-Key",
+        expected: `at most ${EndpointIdempotency.#maxKeyLength} characters`,
+      });
+    //? Signed-out callers share no identity to key on. Only a random UUID is one visitor's own, where `order-1` may be
+    //? another's too, and what is kept under it is that the call was done: its answer would go to whoever holds the key.
     const caller = EndpointIdempotency.#callerOf(context, req);
-    if (!caller) return await run();
+    if (!caller && !EndpointIdempotency.#randomUuid.test(idempotencyKey)) return await run();
     const cache = context.getAdaptor(CacheAdaptorRole) as unknown as CacheAdaptor;
     const args = EndpointIdempotency.#digest(EndpointCacheKeys.textOf(ModelUpdate.sentArgsOf(context)));
-    const key = `${context.key}:${caller}:${args}:${idempotencyKey}`;
+    const key = `${context.key}:${caller ?? "guest"}:${args}:${idempotencyKey}`;
     const owner = `running:${Bun.randomUUIDv7()}`;
     let claimed: boolean;
     try {
@@ -61,7 +69,7 @@ export class EndpointIdempotency {
       return await run();
     }
     if (!claimed) return await EndpointIdempotency.#replay(context, cache, key);
-    return await EndpointIdempotency.#runHolding(context, cache, key, owner, { run, answer });
+    return await EndpointIdempotency.#runHolding(context, cache, key, owner, { run, answer, isNamed: !!caller });
   }
 
   //? An unreadable entry answers 409 rather than running: the key is known to be taken, and the client retries a 409.
@@ -74,6 +82,7 @@ export class EndpointIdempotency {
     }
     const kept = EndpointIdempotency.#decode(stored);
     if (!kept) throw new Err.Conflict("base.error.idempotencyInFlight");
+    if ("done" in kept) throw new Err.Conflict("base.error.alreadyDone");
     if ("failure" in kept) throw Err.fromJSON(kept.failure);
     return context.getHttpContext().res.json(kept.answer);
   }
@@ -92,8 +101,15 @@ export class EndpointIdempotency {
     cache: CacheAdaptor,
     key: string,
     owner: string,
-    { run, answer }: { run: () => Promise<unknown>; answer: (result: unknown) => Promise<unknown> },
+    {
+      run,
+      answer,
+      isNamed,
+    }: { run: () => Promise<unknown>; answer: (result: unknown) => Promise<unknown>; isNamed: boolean },
   ) {
+    const keep = async (kept: KeptAnswer) => {
+      await EndpointIdempotency.#keep(context, cache, key, owner, isNamed ? kept : { done: true });
+    };
     const renew = async () => {
       try {
         await cache.renewLease(EndpointIdempotency.#topic, key, owner, EndpointIdempotency.#leaseMs);
@@ -122,11 +138,11 @@ export class EndpointIdempotency {
     } catch (error) {
       clearInterval(renewal);
       //? The handler ran and its writes stand, so a repeat answers this failure instead of running them again.
-      await EndpointIdempotency.#keep(context, cache, key, owner, { failure: EndpointIdempotency.#failureOf(error) });
+      await keep({ failure: EndpointIdempotency.#failureOf(error) });
       throw error;
     }
     clearInterval(renewal);
-    await EndpointIdempotency.#keep(context, cache, key, owner, { answer: wire ?? null });
+    await keep({ answer: wire ?? null });
     return context.getHttpContext().res.json(wire);
   }
 
@@ -175,12 +191,13 @@ export class EndpointIdempotency {
 
   static #decode(stored: unknown): KeptAnswer | null {
     if (typeof stored !== "string" || !stored.startsWith("{")) return null;
-    let kept: { answer?: unknown; failure?: ErrPayload };
+    let kept: { answer?: unknown; failure?: ErrPayload; done?: boolean };
     try {
-      kept = JSON.parse(stored) as { answer?: unknown; failure?: ErrPayload };
+      kept = JSON.parse(stored) as typeof kept;
     } catch {
       return null;
     }
+    if (kept.done) return { done: true };
     if ("answer" in kept) return { answer: kept.answer };
     return typeof kept.failure?.error === "string" ? { failure: kept.failure } : null;
   }

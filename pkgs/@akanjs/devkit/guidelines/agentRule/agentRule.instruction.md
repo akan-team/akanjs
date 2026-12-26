@@ -35,7 +35,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   transcript — so `option.setAgentRequestPolicy((request, { id, headers, account, ip }) => request)` sees each turn
   after the guard, before the quota and the model (tool names as the page published them), and returns what is
   sent, or throws an `Err` (`agent.error.requestRefused`) to refuse it. `setAgentQuota` and `setAgentUsage` get that
-  same `turn`, and usage comes once per turn the quota passed, `failed` and `aborted` ones too. With no policy set, a turn past
+  same `turn`, and usage comes once per turn the quota passed, `failed` and `aborted` ones too, `estimated` where the
+  provider sent no counts. A quota hook with no answer in 30 seconds refuses the turn. With no policy set, a turn past
   `AgentRelayPolicy.defaultLimits` (5,000 messages, 512 tools, 256 context entries, 8M characters, 64 MiB of
   attachments) is refused with 413; a policy of the app's own keeps them by returning
   `AgentRelayPolicy.capped(request, limits)`, and `(request) => request` lifts them. An error that is not an `Err`
@@ -43,11 +44,14 @@ pages declaring one name never clash, and a registry kept outside the surface re
   runtime (`akan start`, `NODE_ENV` `development` or `test`) shows its message.
   `persist` keeps the transcript across reloads (sessionStorage; `{ storage: "local" }` to outlive the tab),
   default off, and `shortcut={false}` gives the browser back the Cmd/Ctrl+L the launcher otherwise captures.
+  Closed, the chat is its launcher alone: hover, focus, a press, the shortcut or `open` fetches the rest, and a
+  button of the app's own calls `Agent.Chat.preload()` on hover.
   **`persist` also takes a `SessionHistory` of the app's own** — `{ load, save, clear }` — which is how a
   transcript lives on a server instead of in web storage. All three may answer asynchronously; a `load` still in
   flight when the user sends the first message is **dropped, not merged**, because the conversation on screen is
   the one they are having — which makes **sending on mount a race the restore loses**, so an opening prompt waits
-  for `session.isRestoring` to clear or goes into `defaultDraft` and lets the user send it. Saves are chained rather than fired per change, so a slow store cannot land an older
+  for `session.isRestoring` to clear or goes into `defaultDraft` and lets the user send it. Store each message whole:
+  `kept` is the model's thinking, sealed, which its provider wants back. Saves are chained rather than fired per change, so a slow store cannot land an older
   transcript last. **Every session option on the chat — `runner`, `instructions`, `maxTurns`, `compact`,
   `builtins`, `persist`, `onCompact` — is ignored when an enclosing `Agent.Zone` or `AgentProvider` already holds
   a session**: the chat binds to that one, and the options belong to whoever built it.
@@ -109,7 +113,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   whatever settings it needs beyond `LlmOption` travel through the same `setLlm`, read back with
   `use<MyLlmOption>()` from an interface extending it. One that sends some turns to Anthropic under another key
   keeps `AnthropicLlm.of({ apiKey, model, body, betas })` and calls its `chat`: `body` changes each request last
-  (a cache breakpoint, an `effort`), and the instance keeps what its retries learned.
+  (an `effort`), and the instance keeps what its retries learned. `OpenaiLlm` takes a `body` too. Claude is
+  asked to cache the conversation, but not beside a `body` or on a named `host` unless `cache: true` says so.
 - **Two adaptors ship, one per wire — a vendor is a host and a model name, not a protocol.** `OpenaiLlm` is the
   chat-completions dialect (`OpenaiDialect`) pointed at whatever `host` names, so OpenAI, DeepSeek, Groq,
   Together, OpenRouter, Ollama and a self-hosted vLLM are all one class and one `option.setLlm({ host, model })`.
@@ -119,8 +124,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   merged — and `max_tokens` is required. **Both require `model`**: a default would age into a 404, and worse, it
   would decide the vision claim for the app.
 - **A turn's context is data in a user turn, never part of the system prompt.** Both adaptors send
-  `request.context` as a `<turn-context …>` block that ends the turn's last user-role content, after that turn's
-  tool results, so the system prompt is the instructions alone and stays the same text from turn to turn.
+  `request.context` as a `<turn-context …>` block that ends the turn's last user-role content, inside the last tool
+  result for Claude and after it elsewhere, so the system prompt is the instructions alone and stays the same text from turn to turn.
   `agentService.loop` stores it as a `context: true` user message, once, where it first sends it. The
   block closes on a delimiter chosen so its content cannot contain it. A block marked `untrusted: true` holds text
   someone other than the developer or the user may have written; it goes in a `<page-content …>` block of its own,
@@ -137,12 +142,12 @@ pages declaring one name never clash, and a registry kept outside the surface re
   nothing about, and it stays text-only until `option.setLlm({ accepts })` says otherwise — handing bytes to a
   model that cannot decode them kills the whole turn on a 400, where text-only degrades them to a note the model
   can repeat back. A `host` naming OpenAI's own endpoint is the default host by hostname, not a gateway, and an
-  app's own chat-completions adaptor claims through `OpenaiLlm.acceptsOf(llmOption)` instead of copying the rule —
-  a copy that read "any host is a gateway" kept a vision model text-only for an app that spelled out
-  `https://api.openai.com/v1`.
+  app's own chat-completions adaptor claims through `OpenaiLlm.acceptsOf(llmOption)` instead of copying the rule.
 - **A refusal is `agent.error.llmRequestFailed`, and it names the host** — unless the prompt did not fit. It
   carries `{ provider, status }`, the hostname and the HTTP status; the provider's own sentence goes to the server
-  log only, because it can quote an account id or part of a key and `Err` data reaches the browser.
+  log only, because it can quote an account id or part of a key and `Err` data reaches the browser. A busy provider
+  (408, 409, 429, 5xx) is first asked up to twice more, never once part of an answer was shown; `retries: 0` throws at
+  once, for an adaptor that goes on to another key.
   `LlmOverflow.refusal(host, status, reason)` builds it, and reads the one refusal a chat can undo — a prompt past
   the window, recognized from each provider's own sentence — as `agent.error.contextOverflow` with the `limit` and
   `requested` it named, which the relay flags so the chat compacts and asks again. A model that declines on a
@@ -158,7 +163,7 @@ pages declaring one name never clash, and a registry kept outside the surface re
 - **`contextWindow` is declared the same way: `option.setLlm({ contextWindow })`.** Every turn relays it with the
   answer ceiling the adaptor actually sends (`LlmAdaptor.limits` — `AnthropicLlm` always sends one, `OpenaiLlm`
   none), and the chat guards its window with it. It is not a table either; a model id is retired or renamed long
-  before a table notices.
+  before a table notices. `timeoutMs` (120,000) is how long the provider may stay silent, not how long it may answer.
 - **An adaptor answers `null` for "not configured" and *throws* for a refusal it can explain.** The two are
   different things to be told: collapsing both into `null`, the way the adapter convention otherwise reads, left a
   user reading `llmUnavailable` — "no model is configured" — about a conversation that had merely outgrown the
@@ -175,10 +180,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   one. It runs ahead of the built-in, so it is also where an image is downscaled before it costs a megabyte of
   prompt. **What the provider cannot read is replaced by a note naming the file**, never dropped: an attachment the
   model never saw is one it answers about from the filename. An adaptor declares `accepts: { image, document }` and
-  `AgentService.readable` degrades the rest, so a text-only provider needs no attachment code at all — DeepSeek
-  declares none, which is why an image against the *default* provider is refused out loud while an extracted PDF
-  works, `text` being readable by every model there is. Swap in `OpenaiLlm` or `AnthropicLlm` and the same image
-  arrives as an image. `accepts.document` is one boolean over every non-image type, so an adaptor whose API has a
+  `AgentService.readable` degrades the rest, so a text-only provider needs no attachment code at all, and an
+  extracted PDF still works, `text` being readable by every model there is. `accepts.document` is one boolean over every non-image type, so an adaptor whose API has a
   block for only some of them — Anthropic's `document` is PDF and nothing else — names the rest in the text rather
   than dropping them, which is the wire's own rule applied at the one layer that knows which blocks exist. Persisting keeps each
   attachment's name, type, address and `ref` and drops only its content: web storage is a few megabytes, one
@@ -191,8 +194,8 @@ pages declaring one name never clash, and a registry kept outside the surface re
   `<Agent.Chat attachLimits={{ perFileBytes, perMessageBytes, perMessageCount }} />` — because what one request can
   carry belongs to the configured provider and not to the framework. The per-file one is measured on **what the
   reader produced**, not on the file that was picked: a reader that uploads and answers a `url` has already paid
-  what the ceiling exists for, so refusing its 6 MB photo would refuse it for a cost it does not incur. Only the
-  built-in path checks the source size, and there the file itself is the carrier.
+  what the ceiling exists for, so refusing its 6 MB photo would refuse it for a cost it does not incur. The built-in
+  path sends the file itself, a photo over 1 MB redrawn to the 2,576 pixels a model reads.
 - **An app may also build attachments itself and hand them to `session.send([{ role: "user", text, attachments }])`**,
   which is why `MessageAttachment` is exported from `akanjs/ui` — the composer's path is typed by the `AttachReader`
   callback, that one is not, and an object assembled with no nameable type is the one that gets a field wrong.
@@ -206,6 +209,11 @@ pages declaring one name never clash, and a registry kept outside the surface re
   default storage backend serves a path only the app can resolve, the adaptor would hand it over as written, and
   the model answers about a picture it never saw. Send a provider-reachable URL **alone** — paired with bytes it
   costs the provider hop whatever the bytes weigh, for a fetch the provider would have done itself.
+  The relay hands on an address on a public host, or one this app or its storage serves stored files under; any other
+  file is noted as not read. A model whose `host` is on the server's own network gets only the stored files' and what
+  `option.setLlm({ fileOrigins: ["https://cdn.example.com"] })` lists (on the app's own host, with a path). A turn
+  server code builds for `agentService.loop` or `runTurn` is not checked: store a person's file there as bytes, never
+  as an address they sent.
 - **An image type the provider has no block for is refused at the adaptor, not upstream.** `accepts.image` is one
   boolean, so `AgentService.readable` passes every `image/*` through, and the built-in composer reader base64s
   every `image/*` as well — an `AttachReader` answering `null` means "not mine" and falls through to it, so an app
@@ -836,9 +844,11 @@ pages declaring one name never clash, and a registry kept outside the surface re
   calls touched appears once, as it finally stands, on the last result that touched it. What each call did is
   still its own `result`; do not compensate by returning the collection from every write.
 - **The turn cap is a question, not a dead end.** At `maxTurns` the session asks whether to keep going through the
-  same card `askUser` uses, and the answer rides as the user's own turn — so a steer typed instead of the
-  keep-going choice reaches the model as guidance. A host that renders no `pendingQuestion` passes no
-  `continueAsk` and keeps the old failure, because asking with nobody listening would hang.
+  same card `askUser` uses, and the answer rides as the user's own turn — so a steer typed instead
+  reaches the model as guidance. A host that renders no `pendingQuestion` passes no
+  `continueAsk` and still fails.
+- **A model that ends with neither text nor a call** gets `base.agentNoAnswer` on that message, `errorCode`
+  `"noAnswer"`.
 - **`askUser` is a fourth built-in the *session* owns, not the surface.** The answer comes from the conversation
   rather than the screen, so it rides on every turn whatever the page declares, and a zone agent asks inside its
   own transcript. `choices` offers a pick (`multiple` for several) and omitting them asks for free text; the card

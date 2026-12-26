@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { WorkspaceExecutor } from "@akanjs/devkit/executors";
 import { writeText } from "@akanjs/devkit/test/testHelpers";
 import { bilingualDescriptionForField, bilingualLabelForField } from "@akanjs/devkit/workflow";
 import { capitalize, Logger } from "akanjs/common";
+import { TestFolders } from "../test/testHelpers";
 import { VerifyComments } from "./verifyComments";
 
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => TestFolders.remove(root)));
 });
 
 const git = async (root: string, ...args: string[]) => {
@@ -102,6 +103,32 @@ describe("VerifyComments", () => {
       [4, "// TODO see #12"],
       [6, "// TODO the API is odd, see https://example.com"],
       [7, "/* TODO: https://github.com/akan-team/akanjs/issues/3"],
+    ]);
+  });
+
+  test("lets the line that names a method's state transition pass, with its reason or without, and nothing else with an arrow", async () => {
+    const root = await repo({ "src/a.ts": "export const a = 1;\n" });
+    await writeText(
+      path.join(root, "src/a.ts"),
+      [
+        "// draft -> opened",
+        "export const a = 1; // open <-> done",
+        "// draft | paused → closed",
+        "export const b = 1;",
+        "// uploading -> failed: the storage refused the bytes",
+        "export const c = 1;",
+        "// the draft goes -> opened",
+        "export const d = 1;",
+        "// a -> b then saves it",
+        "",
+      ].join("\n"),
+    );
+
+    const found = await VerifyComments.added(root, ["src/a.ts"]);
+
+    expect(found.map(({ line, message }) => [line, message])).toEqual([
+      [7, "// the draft goes -> opened"],
+      [9, "// a -> b then saves it"],
     ]);
   });
 

@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { cardGridRecipe, Code, Divider, Docs, DocsToc, type MatrixGroup, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade" })
@@ -89,6 +90,14 @@ export default page()
         desc: l.trans({
           en: "The date library and its type. Every `Date` field holds a `Dayjs`.",
           ko: "날짜 라이브러리와 그 타입입니다. `Date` 필드의 값은 모두 `Dayjs`입니다.",
+        }),
+      },
+      {
+        name: "TimeZone",
+        href: "#TimeZone",
+        desc: l.trans({
+          en: "The days, weeks, months and years of a place, by its own clocks.",
+          ko: "어떤 곳의 시계로 나눈 하루, 한 주, 한 달, 한 해입니다.",
         }),
       },
       {
@@ -383,6 +392,32 @@ export default page()
         file: l.trans({ en: "(nothing set)", ko: "(설정 없음)" }),
         setting: '"/api" · "/ws"',
         follows: l.trans({ en: "The defaults.", ko: "기본값입니다." }),
+      },
+    ];
+
+    const timeZoneRows = [
+      {
+        name: "TimeZone.of(name)",
+        desc: l.trans({
+          en: 'The zone of an IANA name, as `"Asia/Seoul"`. A name nobody knows throws.',
+          ko: '`"Asia/Seoul"` 같은 IANA 이름의 시간대입니다. 없는 이름이면 에러를 던집니다.',
+        }),
+      },
+      {
+        name: "range(unit, at)",
+        desc: l.trans({
+          en: "The day, week, month or year holding `at`. `to` is the first moment after it; weeks start on Monday.",
+          ko: "`at`이 든 하루, 한 주, 한 달, 한 해입니다. `to`는 그다음 첫 순간이고, 한 주는 월요일에 시작합니다.",
+        }),
+        example: 'const { from, to } = zone.range("week", dayjs());',
+      },
+      {
+        name: "dayOf(at)",
+        desc: l.trans({
+          en: "The day a moment falls on there.",
+          ko: "어떤 순간이 그곳에서 며칠인지 알려 줍니다.",
+        }),
+        example: 'zone.dayOf(dayjs()); // "2026-03-08"',
       },
     ];
 
@@ -1241,26 +1276,27 @@ export class ScreenEndpoint extends endpoint(srv.screen, ({ query }) => ({
             className="w-full"
             title="libs/shared/lib/file/file.signal.ts"
             language="typescript"
-            code={`import { Every } from "@libs/shared/srvkit";
-import { dayjs, ID, Upload } from "akanjs/base";
+            code={`import { Every, Self } from "@libs/shared/srvkit";
+import { ID, Upload } from "akanjs/base";
 import { endpoint } from "akanjs/signal";
 
 import * as cnst from "../cnst";
-import type * as db from "../db";
 import * as srv from "../srv";
 
 export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
-  addFiles: mutation([cnst.File], { guards: [Every], fileUpload: true, mcp: false })
+  addFiles: mutation([cnst.File], {
+    guards: [Every],
+    fileUpload: true,
+    mcp: false,
+    errors: { 400: ["file.error.fileStreamsAndMetasMismatch"], 413: ["file.error.fileTooLarge"] },
+  })
     .body("files", [Upload])
     .body("metas", String)
     .body("type", String)
     .body("parentId", ID, { nullable: true })
-    .exec(async function (files, metas, type, parentId) {
-      const parsedMetas = (global.JSON.parse(metas) as db.FileMeta[]).map((meta) => ({
-        ...meta,
-        lastModifiedAt: dayjs(meta.lastModifiedAt),
-      }));
-      return await this.fileService.addFiles(files, parsedMetas, type, parentId);
+    .with(Self, { nullable: true })
+    .exec(async function (files, metas, type, parentId, self) {
+      return await this.fileService.addFiles(files, this.fileService.metasOf(metas), type, parentId, self?.id);
     }),
 })) {}`}
           />
@@ -1370,13 +1406,13 @@ export class FileEndpoint extends endpoint(srv.file, ({ mutation }) => ({
           </Docs.Description>
           <Code.Snippet
             className="w-full"
-            title="libs/util/lib/__scalar/accessLog/accessLog.constant.ts"
+            title="apps/koyo/lib/__scalar/visit/visit.constant.ts"
             language="typescript"
             code={`import { dayjs, Int } from "akanjs/base";
 import { via } from "akanjs/constant";
 
-export class AccessLog extends via((field) => ({
-  period: field(Int, { default: 0 }),
+export class Visit extends via((field) => ({
+  minutes: field(Int, { default: 0 }),
   at: field(Date, { default: () => dayjs() }),
 })) {}`}
           />
@@ -1436,7 +1472,77 @@ export const dayLabel = (at: Dayjs) => (at.isSame(dayjs(), "day") ? at.format("H
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A page writes dates in its own language, but in the server's time zone.</strong> Show a
+                      time with{" "}
+                      <Link href="/references/ui/display#Time" className="text-primary">
+                        Time
+                      </Link>{" "}
+                      or <code>RecentTime</code>, which move to the visitor's.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>페이지는 날짜를 자기 언어로 쓰지만, 시간대는 서버의 것입니다.</strong> 방문자의 시간대로
+                      바꿔 보여 주는{" "}
+                      <Link href="/references/ui/display#Time" className="text-primary">
+                        Time
+                      </Link>
+                      이나 <code>RecentTime</code>을 쓰세요.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
+          </Docs.Description>
+        </Scroll.Slide>
+        <Divider />
+
+        <Scroll.Slide id="TimeZone" title="TimeZone">
+          <Docs.Title>TimeZone</Docs.Title>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "`dayjs` cuts days at the server's midnight. `TimeZone` cuts them at the midnight of the place you name, also on the days its clocks move, for a monthly summary or a daily limit.",
+                ko: "`dayjs`는 서버의 자정에 날짜를 나눕니다. `TimeZone`은 지정한 곳의 자정에 나누며, 서머타임으로 시계가 바뀌는 날도 맞습니다. 월별 요약이나 하루 한도에 씁니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "One month of expenses, day by day:",
+                ko: "한 달 지출을 날짜별로 셉니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="apps/myapp/lib/expense/expense.document.ts"
+            language="typescript"
+            code={`import { TimeZone } from "akanjs/base";
+import { documentQueryHelper as q, into } from "akanjs/document";
+
+export class ExpenseModel extends into(Expense, ExpenseFilter, cnst.expense, () => ({})) {
+  async tallyMonth(month: string, timeZone: string) {
+    const { from, to } = TimeZone.of(timeZone).range("month", month); // "2026-03"
+    return await this.Expense.group(q.all({ spentAt: q.gte(from) }, { spentAt: q.lt(to) }), {
+      day: { of: "spentAt", timeZone },
+      sum: ["amount"],
+    });
+    // → [{ day: "2026-03-08", count: 3, sum: { amount: 120 }, … }, …]
+  }
+}`}
+          />
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: 'A text names the date by the calendar there: `"2026-03-08"`, `"2026-03"` or `"2026"`. A day whose midnight the clocks skip starts at its first real moment.',
+                ko: '글자로 넘긴 날짜는 그곳의 달력으로 읽습니다: `"2026-03-08"`, `"2026-03"`, `"2026"`. 시계가 자정을 건너뛰는 날은 실제로 있는 첫 순간에 시작합니다.',
+              })}
+            </div>
+            <Docs.IntroTable type={l.trans({ en: "Member", ko: "멤버" })} items={timeZoneRows} />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />
@@ -1650,8 +1756,8 @@ export const publicHost = () => {
             <Docs.Table columns={prefixColumns} rows={prefixRows} stacked />
             <div>
               {l.trans({
-                en: "The OAuth consent page posts to a signal endpoint under the prefix:",
-                ko: "prefix 아래의 signal endpoint로 form을 보내는 OAuth 동의 페이지입니다:",
+                en: "The OAuth consent page, trimmed, posts to a signal endpoint under the prefix:",
+                ko: "prefix 아래의 signal endpoint로 form을 보내는 OAuth 동의 페이지를 줄인 것입니다:",
               })}
             </div>
           </Docs.Description>
@@ -1665,12 +1771,13 @@ import { page } from "akanjs/client";
 import { buttonRecipe } from "akanjs/ui";
 
 export default page()
-  .search("request", String)
-  .render(({ request }) => {
+  .search("request", String, { desc: "The request of this screen." })
+  .render(({ request: requestId }) => {
     const { l } = usePage();
-    const approveAction = \`\${getApiPrefix()}/approveOAuthConsent/\${request ?? ""}\`;
+    const decisionAction = (decision: "approveOAuthConsent" | "denyOAuthConsent") =>
+      \`\${getApiPrefix()}/\${decision}/\${requestId ?? ""}\`;
     return (
-      <form method="post" action={approveAction}>
+      <form method="post" action={decisionAction("approveOAuthConsent")}>
         <button type="submit" className={buttonRecipe({ variant: "primary" })}>
           {l("oauth.approve")}
         </button>

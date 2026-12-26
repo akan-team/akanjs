@@ -38,7 +38,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [field-offset](https://github.com/Diggsey/rust-field-offset) | 0.3.6 | MIT OR Apache-2.0 |  |  | ✓ |
 | [foreign-types](https://github.com/sfackler/foreign-types) | 0.5.0 | MIT/Apache-2.0 | ✓ |  |  |
 | [foreign-types-shared](https://github.com/sfackler/foreign-types) | 0.3.1 | MIT/Apache-2.0 | ✓ |  |  |
-| [form_urlencoded](https://github.com/servo/rust-url) | 1.2.2 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
+| [form_urlencoded](https://github.com/servo/rust-url) | 1.2.3 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [futures-channel](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |  |  | ✓ |
 | [futures-core](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |  |  | ✓ |
 | [futures-executor](https://github.com/rust-lang/futures-rs) | 0.3.34 | MIT OR Apache-2.0 |  |  | ✓ |
@@ -77,7 +77,7 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [memchr](https://github.com/BurntSushi/memchr) | 2.8.3 | Unlicense OR MIT |  |  | ✓ |
 | [memoffset](https://github.com/Gilnaa/memoffset) | 0.9.1 | MIT |  |  | ✓ |
 | [num-conv](https://github.com/jhpratt/num-conv) | 0.2.2 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
-| [objc2](https://github.com/madsmtm/objc2) | 0.6.4 | MIT | ✓ |  |  |
+| [objc2](https://github.com/madsmtm/objc2) | 0.6.5 | MIT | ✓ |  |  |
 | [objc2-app-kit](https://github.com/madsmtm/objc2) | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ✓ |  |  |
 | [objc2-core-foundation](https://github.com/madsmtm/objc2) | 0.3.2 | Zlib OR Apache-2.0 OR MIT | ✓ |  |  |
 | [objc2-encode](https://github.com/madsmtm/objc2) | 4.1.0 | MIT | ✓ |  |  |
@@ -103,14 +103,14 @@ The Rust crates linked into the desktop library, with the license each declares:
 | [soup3](https://gitlab.gnome.org/World/Rust/soup3-rs) | 0.5.0 | MIT |  |  | ✓ |
 | [soup3-sys](https://gitlab.gnome.org/World/Rust/soup3-rs) | 0.5.0 | MIT |  |  | ✓ |
 | [stable_deref_trait](https://github.com/storyyeller/stable_deref_trait) | 1.2.1 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
-| [tao](https://github.com/tauri-apps/tao) | 0.37.0 | Apache-2.0 | ✓ | ✓ | ✓ |
+| [tao](https://github.com/tauri-apps/tao) | 0.37.3 | Apache-2.0 | ✓ | ✓ | ✓ |
 | [thiserror](https://github.com/dtolnay/thiserror) | 1.0.69 | MIT OR Apache-2.0 |  |  | ✓ |
 | [thiserror](https://github.com/dtolnay/thiserror) | 2.0.21 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [time](https://github.com/time-rs/time) | 0.3.55 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [time-core](https://github.com/time-rs/time) | 0.1.9 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [tinystr](https://github.com/unicode-org/icu4x) | 0.8.4 | Unicode-3.0 | ✓ | ✓ | ✓ |
 | [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation) | 1.13.3 | MIT OR Apache-2.0 |  | ✓ |  |
-| [url](https://github.com/servo/rust-url) | 2.5.8 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
+| [url](https://github.com/servo/rust-url) | 2.5.9 | MIT OR Apache-2.0 | ✓ | ✓ | ✓ |
 | [utf8_iter](https://github.com/hsivonen/utf8_iter) | 1.0.4 | Apache-2.0 OR MIT | ✓ | ✓ | ✓ |
 | [webkit2gtk](https://github.com/tauri-apps/webkit2gtk-rs) | 2.0.2 | MIT |  |  | ✓ |
 | [webkit2gtk-sys](https://github.com/tauri-apps/webkit2gtk-rs) | 2.0.2 | MIT |  |  | ✓ |

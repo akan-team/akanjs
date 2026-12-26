@@ -1,6 +1,6 @@
 import { createAst, createFactReader, type FileFacts } from "@akanjs/language";
 import { modelNames } from "akanjs/common";
-import ts from "typescript";
+import { ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 
 interface EndpointShape {

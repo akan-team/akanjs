@@ -1,6 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
-import { importsHead } from "../transforms/moduleSyntax";
+import { ModuleRecord, type ModuleStatement } from "../transforms/moduleRecord";
 import { CliError } from "../util/cliError";
 
 export interface ServerImport {
@@ -44,19 +43,24 @@ export class ClientServerBoundary {
 
   static serverImportsOf(file: string, text: string): ServerImport[] {
     if (ClientServerBoundary.#silencedFile.test(text)) return [];
-    const kind = file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const source = ts.createSourceFile(file, importsHead(text), ts.ScriptTarget.Latest, false, kind);
-    return source.statements.flatMap((statement) => {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) return [];
-      if (!ts.isStringLiteral(statement.moduleSpecifier)) return [];
-      const specifier = statement.moduleSpecifier.text;
-      const found = ClientServerBoundary.rules.find(({ pattern }) => pattern.test(specifier));
-      const comments = ts.getLeadingCommentRanges(text, statement.pos) ?? [];
-      if (!found || comments.some(({ pos, end }) => ClientServerBoundary.#silencedImport.test(text.slice(pos, end))))
-        return [];
-      const { line } = source.getLineAndCharacterOfPosition(statement.getStart(source));
-      return [{ file, line: line + 1, specifier, hint: found.hint }];
+    const record = ModuleRecord.of(file, text);
+    const silenced = (from: number, to: number) => ClientServerBoundary.#silencedImport.test(text.slice(from, to));
+    const imports = record.statements.filter(
+      (statement) => ClientServerBoundary.#isLoaded(statement) && !silenced(statement.fullStart, statement.start),
+    );
+    //? The lint rule takes `import()` of a quoted specifier alone, not of a template.
+    const dynamic = record.dynamicImports.filter(({ start }) => {
+      const lineStart = text.lastIndexOf("\n", start);
+      return text[start] !== "`" && !silenced(text.lastIndexOf("\n", lineStart - 1) + 1, Math.max(lineStart, 0));
     });
+    return [...imports, ...dynamic].flatMap(({ specifier, line }) => {
+      const found = ClientServerBoundary.rules.find(({ pattern }) => pattern.test(specifier));
+      return found ? [{ file, line, specifier, hint: found.hint }] : [];
+    });
+  }
+
+  static #isLoaded({ kind, isType, names }: ModuleStatement) {
+    return !isType && !(kind === "export" && names?.length && names.every((name) => name.isType));
   }
 
   static async find(dirs: string[], workspaceRoot: string): Promise<{ files: number; found: ServerImport[] }> {

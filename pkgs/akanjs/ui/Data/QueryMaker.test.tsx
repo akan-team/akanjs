@@ -27,8 +27,17 @@ const ownerFilterQuery = {
   byManager: [{ type: "search", name: "managerId", refName: "ID", ref: "queryMakerTestOwner" }],
 };
 
+/** A closed list holds no options. */
+const openLists = async () => {
+  await act(async () => {
+    for (const box of document.querySelectorAll('[role="combobox"][aria-expanded="false"]'))
+      box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+};
+
 /** The options portal out of the maker, so a pick is a click on the panel React mounted on `document.body`. */
 const pickOption = async (label: string) => {
+  await openLists();
   // The option's own row carries the click handler; its `.group` wrapper does not, so dispatch on the row.
   const option = [...document.querySelectorAll("[data-akan-overlay] .group > div")].find((node) =>
     node.textContent?.startsWith(label),
@@ -102,6 +111,7 @@ describe("Data.QueryMaker", () => {
     makeStore();
     const { container, unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byTitle" }} />);
 
+    await openLists();
     // The options live in the select's portal, not under the maker itself.
     const options = document.querySelector("[data-akan-overlay]")?.textContent ?? "";
     expect(options).toContain("Any");
@@ -136,7 +146,7 @@ describe("Data.QueryMaker", () => {
     const { container, unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byOwner" }} />);
 
     expect(container.querySelector("input")).toBeNull();
-    await clickButton("Select");
+    await clickButton("base.selectModel");
 
     const modal = document.querySelector("[role=dialog]");
     expect(modal?.textContent).toContain("@ada");
@@ -166,16 +176,16 @@ describe("Data.QueryMaker", () => {
         (node) => node.textContent === text,
       );
 
-    await clickButton("Select");
+    await clickButton("base.selectModel");
     expect(ownerList.mock.calls).toEqual([["any", [], 0, 21, "latest"]]);
     expect(rowsShown()).toHaveLength(20);
-    expect(pagerButton("Prev")?.disabled).toBe(true);
-    expect(pagerButton("Next")?.disabled).toBe(false);
+    expect(pagerButton("base.prev")?.disabled).toBe(true);
+    expect(pagerButton("base.next")?.disabled).toBe(false);
 
-    await clickButton("Next");
+    await clickButton("base.next");
     expect(ownerList.mock.lastCall).toEqual(["any", [], 20, 21, "latest"]);
     expect(rowsShown().map((node) => node.textContent?.slice(0, 8))).toEqual(["@owner20"]);
-    expect(pagerButton("Next")?.disabled).toBe(true);
+    expect(pagerButton("base.next")?.disabled).toBe(true);
 
     await clickButton("@owner20");
     await clickButton("@owner20");
@@ -184,11 +194,11 @@ describe("Data.QueryMaker", () => {
 
     ownerListFails = true;
     try {
-      await clickButton("Prev");
+      await clickButton("base.prev");
       const modal = document.querySelector("[role=dialog]");
       expect(modal?.textContent).toContain("owner list refused");
       expect(rowsShown()).toHaveLength(0);
-      expect(pagerButton("Next")?.disabled).toBe(true);
+      expect(pagerButton("base.next")?.disabled).toBe(true);
     } finally {
       ownerListFails = false;
     }
@@ -200,10 +210,14 @@ describe("Data.QueryMaker", () => {
     ownerRows = [{ id: adaId, nickname: "" }];
     const { unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byOwner" }} />);
 
-    await clickButton("Select");
+    await clickButton("base.selectModel");
     const modal = document.querySelector("[role=dialog]");
     expect(modal?.textContent).toContain(adaId);
-    expect(modal?.textContent).toContain("label() method to LightQueryMakerTestOwner");
+    expect(modal?.textContent).toContain("base.rowsWithoutLabel");
+    const { translate } = await import("akanjs/dictionary");
+    expect(translate("en", "base.rowsWithoutLabel", { model: "owner", light: "LightOwner" })).toBe(
+      'These rows show their id because "owner" has no label. Add a label() method to LightOwner, or mark one field with { text: "title" }.',
+    );
     unmount();
   });
 
@@ -212,12 +226,12 @@ describe("Data.QueryMaker", () => {
     ownerRows = [{ id: adaId, nickname: "ada" }];
     const { unmount } = await mountSuspense(<QueryMaker slice={slice} query={{ queryKey: "byOwner" }} />);
 
-    await clickButton("Select");
+    await clickButton("base.selectModel");
     expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
 
     await pickOption("By Manager");
     const nested = [...document.querySelectorAll("[role=dialog] button")].filter((node) =>
-      node.textContent?.includes("Select"),
+      node.textContent?.includes("base.selectModel"),
     );
     expect(nested).toHaveLength(1);
     await act(async () => {

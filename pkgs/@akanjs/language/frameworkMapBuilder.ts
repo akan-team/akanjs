@@ -1,7 +1,6 @@
 import type { AkanGraphLocation, FrameworkClass, FrameworkFacet, FrameworkImport, FrameworkMap } from "akanjs/common";
-import type * as TS from "typescript";
-import type { Ts } from "./ast";
 import { FrameworkChannelReader, type FrameworkChannelSpec } from "./frameworkChannelReader";
+import { forEachChild, parseSource, type TS, type Ts } from "./typescript";
 
 export interface FrameworkSourcePackage {
   name: string;
@@ -42,16 +41,7 @@ export class FrameworkMapBuilder {
     const { ts, packages, files, channels } = this.#source;
     const sources = new Map<string, TS.SourceFile>();
     for (const [file, text] of [...files].sort(([a], [b]) => byText(a, b)))
-      sources.set(
-        file,
-        ts.createSourceFile(
-          file,
-          text,
-          ts.ScriptTarget.Latest,
-          true,
-          file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-        ),
-      );
+      sources.set(file, parseSource(ts, file, text, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
     const facets = new Map<string, FrameworkFacet>();
     const imports = new Map<string, FrameworkImport>();
     for (const [file, source] of sources) {
@@ -216,7 +206,7 @@ export class FrameworkMapBuilder {
         ts.isStringLiteralLike(node.arguments[0])
       )
         push(node.arguments[0].text, "dynamic", node);
-      ts.forEachChild(node, visit);
+      forEachChild(ts, node, visit);
     };
     visit(source);
     return sites;

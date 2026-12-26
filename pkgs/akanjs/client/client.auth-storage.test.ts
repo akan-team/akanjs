@@ -479,6 +479,24 @@ describe("cookies, headers, and auth", () => {
     expect(getAccount<Record<string, unknown>>()).toEqual({ appName: "test-app", environment: "debug" });
   });
 
+  test("getAccount reads a token it cannot decode as no one's, on the server and in the browser", async () => {
+    const { getAccount } = await import("./cookie");
+    const noOne = { appName: "test-app", environment: "debug" };
+    const encoded = (text: string) => `header.${Buffer.from(text).toString("base64url")}.signature`;
+    for (const token of ["garbage", "a.b.c", "opaque-monitor-token", encoded("not json"), encoded("null")]) {
+      envState.side = "server";
+      requestState.request = new Request("https://example.test", {
+        headers: { cookie: `${authTokenKey()}=${token}` },
+      });
+      expect(getAccount() as unknown).toEqual(noOne);
+      requestState.request = new Request("https://example.test", { headers: { authorization: `Bearer ${token}` } });
+      expect(getAccount() as unknown).toEqual(noOne);
+      envState.side = "client";
+      installBrowserGlobals(`${authTokenKey()}=${token}`);
+      expect(getAccount() as unknown).toEqual(noOne);
+    }
+  });
+
   test("a CSR client is signed in by the token fetch sends, with no cookie anywhere", async () => {
     envState.side = "client";
     envState.renderMode = "csr";
@@ -941,6 +959,8 @@ describe("the account of every tab", () => {
       CookieModule,
       CookieModule,
     ];
+    //? Tabs load it when one first tells: on a busy machine that alone outlasts the wait below.
+    await import("./tabAccount");
     acting.initAuth();
     other.initAuth();
     const moved: number[] = [];

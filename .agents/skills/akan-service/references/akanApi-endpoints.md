@@ -57,6 +57,8 @@ path?: string;
 serverMode?: "federation" | "batch" | "all";
 /** Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from it. */
 timeout?: number;
+/** Jobs of a `process` one server runs at once, 1 unless named. */
+concurrency?: number;
 partial?: _Key[] | readonly _Key[];
 /** Milliseconds to reuse the answer, keyed by endpoint and arguments; unset caches nothing. */
 cache?: number;
@@ -66,12 +68,14 @@ guards?: GuardCls[];
 middlewares?: MiddlewareCls[];
 prefix?: false | string;
 globalPrefix?: false;
-/** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
+/** HTTP verb of a `mutation`, `POST` unless named. */
 method?: HttpMutationMethod;
+/** Lets another site's page post a form to a `mutation`, also with no origin named, as a payment page's return is. */
+crossSite?: true;
 fileUpload?: boolean;
 /** `false` keeps it out of the MCP catalogue (default `true`), and `"agent"` keeps it off `/mcp` while the in-process agent (`AgentToolsRole`, `agentService.loop`) still lists it; curation, not authorization — HTTP still serves it. */
 mcp?: McpShelf;
-/** Overrides what the key implies for a `mutation`'s MCP `destructiveHint`: `true` for one no verb gives away, such as `archiveOrder`, `false` for a `drop…` that loses nothing. */
+/** A `mutation`'s MCP `destructiveHint` where its key misleads: `true` for `archiveOrder`, `false` for a `drop…` that loses nothing. */
 destructive?: boolean;
 /** The errors this endpoint throws on purpose, by status. */
 errors?: EndpointErrors;
@@ -79,4 +83,6 @@ enabled?: InternalEnabled;
 operationMode?: ("cloud" | "edge" | "local" | (string & {}))[];
 /** A `cron` under a host that stops its app when idle (`option.hostApps`). */
 wake?: false | ((this: any) => Date | Promise<Date | null> | null);
+/** The IANA zone a `cron` runs in (`Asia/Seoul`); unset, the server's. */
+timeZone?: string;
 ```

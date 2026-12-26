@@ -50,7 +50,7 @@ const builtinRules: AkanTtsrRule[] = [
     pathGlobs: appOrLibTsx,
     excludeGlobs: testExcludes,
     pattern:
-      /\b(?:bg|text|border|ring|fill|stroke)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/,
+      /\b(?:bg|text|border|ring|fill|stroke)-(?:slate|gray|zinc|neutral|stone|mauve|olive|mist|taupe|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/,
     remediation:
       "Use semantic theme tokens (`bg-primary`, `text-foreground`, `border-border`, `bg-destructive`, `text-muted-foreground`) instead of raw Tailwind palette classes.",
   },

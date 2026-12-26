@@ -1,4 +1,4 @@
-import type { BaseBuildArtifact, CssPayload, HmrTrace, PagesBundlePayload } from "akanjs/server/buildContract";
+import type { BaseBuildArtifact, CssPayload, HmrTrace } from "akanjs/server/buildContract";
 import type { FontOptimizer } from "../frontendBuild";
 
 export type OptimizedFonts = Awaited<ReturnType<FontOptimizer["optimize"]>>;
@@ -45,4 +45,3 @@ export interface BuildBatchResult {
 }
 
 export type BuildBatchMessage = { type: "build-batch-result"; data: BuildBatchResult };
-export type { PagesBundlePayload };

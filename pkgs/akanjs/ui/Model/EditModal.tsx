@@ -5,8 +5,10 @@ import type { ClientEdit, ServerEdit, SliceMeta } from "akanjs/fetch";
 import { type CreateOption, st } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
 import { type ReactNode, type Usable, use, useCallback, useEffect, useMemo } from "react";
+import { modelStateAt } from "../../store/modelState";
 import type { ModalSurfaceProps } from "../Dialog/modalSurface";
 import { Modal } from "../Modal";
+import { namedStore, useModelState } from "../namedStore";
 import DraftBar from "./DraftBar";
 import type { DraftProp } from "./draftScope";
 import { NewFormOrigin } from "./newFormOrigin";
@@ -48,15 +50,13 @@ const EditModel = <Full,>({
   loadingWrapper,
   cancelEdit,
 }: OpenEditorProps<Full>) => {
-  const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => void };
   const { refName } = slice;
   const [modelName, ModelName] = useMemo(() => [lowerlize(refName), capitalize(refName)], []);
   const names = useMemo(() => modelNames(modelName), []);
-  const modelModal = storeUse[names.modelModal]() as string | null;
-  const modelForm = storeUse[names.modelForm]() as { id: string | null; [key: string]: any };
+  const modelModal = useModelState(names, "modelModal");
+  const modelForm = useModelState(names, "modelForm");
   // An upload that settles without touching the form (a failure) must still re-open submit.
-  const modelFormUploading = storeUse[names.modelFormUploading]({ agent: false });
+  const modelFormUploading = useModelState(names, "modelFormUploading", { agent: false });
 
   // This component mounts only while the editor is open, which is what keeps one registration on a list that
   // renders an editor per row: at most one of them is ever open.
@@ -65,7 +65,7 @@ const EditModel = <Full,>({
     .exec(() => cancelEdit?.());
 
   const checkSubmitable = useDebounce(() => {
-    storeDo[names.checkModelSubmitable]();
+    void namedStore.do[names.checkModelSubmitable]();
   });
 
   useEffect(() => {
@@ -74,11 +74,11 @@ const EditModel = <Full,>({
 
   const LoadingWrapper = useMemo(() => {
     return loadingWrapper === false
-      ? ({ children, className }: { children?: any; className?: string }) => children as ReactNode
+      ? ({ children }: { children?: ReactNode; className?: string }) => children
       : typeof loadingWrapper === "function"
         ? loadingWrapper
-        : ({ children, className }: { children?: any; className?: string }) => {
-            const modelFormLoading = storeUse[names.modelFormLoading]();
+        : ({ children, className }: { children?: ReactNode; className?: string }) => {
+            const modelFormLoading = useModelState(names, "modelFormLoading");
             return (
               <div className={cn("", className)}>
                 {children}
@@ -138,9 +138,6 @@ export default function EditModal<Full extends { id: string }>({
   onCancel,
 }: EditModalProps<Full>) {
   const { l, path } = usePage();
-  const storeUse = st.use as { [key: string]: (option?: { agent?: boolean }) => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const storeSel = st.sel as <Ret>(selector: (state: unknown) => Ret) => Ret;
   const modelEdit = ((edit as Promise<any> | { then?: any } | undefined)?.then
     ? use(edit as Usable<any>)
     : edit) as unknown as ServerEdit<string, Full> | Full | undefined;
@@ -148,11 +145,9 @@ export default function EditModal<Full extends { id: string }>({
   const modelName = useMemo(() => lowerlize(refName), []);
   const names = useMemo(() => modelNames(modelName), []);
   const setModelModal = stateSetterName(names.modelModal);
-  const modelModal = storeUse[names.modelModal]() as string | null;
-  const modelFormId = storeSel<string | null>(
-    (state: unknown) => (state as { [key: string]: { id: string | null } })[names.modelForm].id,
-  );
-  const modelFormLoading = storeUse[names.modelFormLoading]() as string | boolean;
+  const modelModal = useModelState(names, "modelModal");
+  const modelFormId = namedStore.sel((state) => modelStateAt(state, names, "modelForm").id);
+  const modelFormLoading = useModelState(names, "modelFormLoading");
   const modalId = id ?? ((modelEdit as DynamicRecord)?.[names.modelObj] as Full | undefined)?.id ?? undefined;
   const opensNewForm = NewFormOrigin.useEditor(modelName, sliceName, modal ?? "edit", !modalId);
   const isModalOpen =
@@ -167,20 +162,20 @@ export default function EditModal<Full extends { id: string }>({
   useModalReset({ slice, modal, modalId, isModalOpen });
 
   const handleCancel = useCallback(() => {
-    const modelForm = (st.get() as DynamicRecord)[names.modelForm] as Full;
+    const modelForm = namedStore.get()[names.modelForm] as Full;
     const form = deepObjectify(modelForm);
-    void storeDo[setModelModal](null);
+    void namedStore.do[setModelModal](null);
     if (typeof onCancel === "function") onCancel(form);
     else if (onCancel === "back") router.back();
-    else if (onCancel === "reset") void storeDo[names.resetModel]();
+    else if (onCancel === "reset") void namedStore.do[names.resetModel]();
     else if (typeof onCancel === "string") router.replace(onCancel);
   }, []);
 
   const Title: () => ReactNode = () => {
-    const modelFormLoading = storeUse[names.modelFormLoading]() as string | boolean;
+    const modelFormLoading = useModelState(names, "modelFormLoading");
     // `fill<Model>Form` belongs to the editor body below, which subscribes the same key — reading it here to
     // label the modal would register that tool a second time.
-    const modelForm = storeUse[names.modelForm]({ agent: false }) as Full;
+    const modelForm = namedStore.use[names.modelForm]({ agent: false }) as Full;
     return modelFormLoading
       ? null
       : renderTitle

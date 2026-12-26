@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { BackendEnv } from "akanjs/base";
@@ -7,6 +7,9 @@ import type { ClientSignal } from "akanjs/fetch";
 import type { DatabaseService } from "akanjs/service";
 import { liveReadHeader } from "../common/websocketContract";
 import { setTestEnv } from "../store/store.fixture";
+import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
+import { until } from "../test/until";
 
 setTestEnv("crossTest");
 const { FetchClient } = await import("akanjs/fetch");
@@ -27,18 +30,11 @@ type CrossItemService = DatabaseService & {
 };
 type Do = Record<string, (...args: unknown[]) => Promise<void>>;
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
-  const { port } = probe;
-  void probe.stop(true);
-  return port as number;
-};
-
 let dir: string;
 beforeAll(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "akan-live-first-read-"));
 });
-afterAll(() => rm(dir, { recursive: true, force: true }));
+afterAll(() => TestFolders.remove(dir));
 
 let port = 0;
 let boots = 0;
@@ -90,16 +86,14 @@ const openPage = () => {
   };
 };
 
-const settled = async (done: () => boolean) => {
-  for (let waited = 0; waited < 100 && !done(); waited += 1) await Bun.sleep(10);
-};
+const settled = async (done: () => boolean) => await until(done, 1_000, 10);
 
 describe("a write between a live list's first read and its subscription", () => {
   let page: ReturnType<typeof openPage>;
   let kept: CrossItem;
 
   beforeEach(async () => {
-    port = freePort();
+    port = TestPort.next();
     await boot();
     kept = await service.createCrossItem({ title: "kept", category: "a" });
     lists = 0;
@@ -201,7 +195,7 @@ describe("a write between a live list's first read and its subscription", () => 
 });
 
 test("a page of a server that stamps no read asks nothing, and is as current as it was before", async () => {
-  port = freePort();
+  port = TestPort.next();
   await boot();
   await service.createCrossItem({ title: "kept", category: "a" });
   lists = 0;

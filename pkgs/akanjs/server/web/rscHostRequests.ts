@@ -21,6 +21,10 @@ export class RscHostRequests {
   readonly calls = new Map<string, RscCall>();
   /** Told each time a worker is done with a request it was sent. */
   onReleased: ((proc: RscProcess) => void) | null = null;
+  /** Told before each request a worker is sent. */
+  onSending: ((proc: RscProcess) => void) | null = null;
+  /** Told each request a worker was sent: a page by its path, any other by its message type. */
+  onSent: ((requestId: string, name: string) => void) | null = null;
   readonly #holders = new Map<string, RscProcess>();
   #queuedSends: RscQueuedSend[] = [];
   #hostPendingChunkOverflowCount = 0;
@@ -56,6 +60,11 @@ export class RscHostRequests {
     return false;
   }
 
+  #hold(requestId: string, proc: RscProcess, name: string): void {
+    this.#holders.set(requestId, proc);
+    this.onSent?.(requestId, name);
+  }
+
   #release(requestId: string): void {
     const holder = this.#holders.get(requestId);
     this.#holders.delete(requestId);
@@ -87,33 +96,50 @@ export class RscHostRequests {
     });
   }
 
-  call<T>(message: (requestId: string) => object): Promise<T> {
+  call<T>(message: (requestId: string) => { type: string }): Promise<T> {
     const requestId = crypto.randomUUID();
     return new Promise<T>((resolve, reject) => {
       this.calls.set(requestId, { resolve: resolve as (value: unknown) => void, reject });
-      const send = () => {
-        if (!this.calls.has(requestId)) return;
-        const { proc } = this.#worker;
-        try {
-          proc.send(message(requestId));
-          this.#holders.set(requestId, proc);
-        } catch (err) {
-          this.settleCall(requestId, (call) =>
-            call.reject(
-              new AkanError(
-                "rscWorkerStopped",
-                `rsc worker send failed: ${err instanceof Error ? err.message : String(err)}`,
-              ),
-            ),
-          );
-        }
-      };
-      this.#worker.wake();
-      if (this.#worker.status === "ready") send();
-      else if (this.#worker.status === "stopped")
-        this.settleCall(requestId, (call) => call.reject(new AkanError("rscWorkerStopped", "rsc worker is stopped")));
-      else this.#queuedSends.push({ requestId, send });
+      this.#sendOrQueue(
+        requestId,
+        (proc) => {
+          if (!this.calls.has(requestId)) return;
+          const sent = message(requestId);
+          proc.send(sent);
+          this.#hold(requestId, proc, sent.type);
+        },
+        (reason) => this.settleCall(requestId, (call) => call.reject(new AkanError("rscWorkerStopped", reason))),
+      );
     });
+  }
+
+  //? The channel to a worker that ends closes some milliseconds before its exit is heard of. What meets it closed was
+  //? never sent, so it waits for the next worker; once, or a worker that ends each time would keep it for ever.
+  #sendOrQueue(requestId: string, send: (proc: RscProcess) => void, fail: (reason: string) => void): void {
+    let mayWait = true;
+    const attempt = () => {
+      const { proc } = this.#worker;
+      this.onSending?.(proc);
+      try {
+        send(proc);
+      } catch (err) {
+        if (!mayWait || !RscHostRequests.#isChannelClosed(err)) {
+          fail(`rsc worker send failed: ${err instanceof Error ? err.message : String(err)}`);
+          return;
+        }
+        mayWait = false;
+        this.#worker.ended(proc);
+        this.#queuedSends.push({ requestId, send: attempt });
+      }
+    };
+    this.#worker.wake();
+    if (this.#worker.status === "ready") attempt();
+    else if (this.#worker.status === "stopped") fail("rsc worker is stopped");
+    else this.#queuedSends.push({ requestId, send: attempt });
+  }
+
+  static #isChannelClosed(err: unknown): boolean {
+    return err instanceof Error && "code" in err && err.code === "ERR_IPC_CHANNEL_CLOSED";
   }
 
   settleCall(requestId: string, fn: (call: RscCall) => void): boolean {
@@ -155,41 +181,30 @@ export class RscHostRequests {
     { clientManifest, clientIp, prefetch, encoding }: RscRenderOptions,
     trace: RscRenderTrace,
   ): void {
-    const send = () => {
+    const send = (proc: RscProcess) => {
       if (!this.pending.has(requestId)) return;
-      try {
-        const headers = RscHostRequests.workerHeaders(req, clientIp);
-        const { url, method } = req;
-        const proc = this.#worker.proc;
-        const named = clientManifest ? this.#revisionOf(proc, clientManifest) : null;
-        proc.send({
-          type: "render",
-          requestId,
-          url,
-          method,
-          headers,
-          manifestRevision: named?.revision,
-          clientManifest: named?.held ? undefined : clientManifest,
-          prefetch,
-          encoding,
-          ...trace,
-        });
-        this.#holders.set(requestId, proc);
-        if (clientManifest && named && !named.held)
-          this.#sentManifest = { proc, manifest: clientManifest, revision: named.revision };
-      } catch (err) {
-        this.resolvePending(requestId, (p) =>
-          p.onError(`rsc worker send failed: ${err instanceof Error ? err.message : String(err)}`, "rscWorkerStopped"),
-        );
-      }
+      const headers = RscHostRequests.workerHeaders(req, clientIp);
+      const { url, method } = req;
+      const named = clientManifest ? this.#revisionOf(proc, clientManifest) : null;
+      proc.send({
+        type: "render",
+        requestId,
+        url,
+        method,
+        headers,
+        manifestRevision: named?.revision,
+        clientManifest: named?.held ? undefined : clientManifest,
+        prefetch,
+        encoding,
+        ...trace,
+      });
+      this.#hold(requestId, proc, new URL(url).pathname);
+      if (clientManifest && named && !named.held)
+        this.#sentManifest = { proc, manifest: clientManifest, revision: named.revision };
     };
-    this.#worker.wake();
-    if (this.#worker.status === "ready") send();
-    else if (this.#worker.status === "stopped") {
-      this.resolvePending(requestId, (p) => p.onError("rsc worker is stopped", "rscWorkerStopped"));
-    } else {
-      this.#queuedSends.push({ requestId, send });
-    }
+    this.#sendOrQueue(requestId, send, (reason) =>
+      this.resolvePending(requestId, (p) => p.onError(reason, "rscWorkerStopped")),
+    );
   }
 
   //? Compared by identity: the route context hands out one copy per route-cache revision and never writes to it.

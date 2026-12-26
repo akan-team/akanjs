@@ -7,12 +7,13 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
 };
 
 //? JSON can spell a query condition's shape, so a plain object an `Any` value carries in is never read as one.
+/** @internal */
 export class RequestValue {
   //? Interned: a built main.js and server.js each bundle a copy, and the parser and the query compiler may sit apart.
   static readonly #key = Symbol.for("akanjs.constant.requestValues");
 
   static get #values(): WeakSet<object> {
-    const holder = globalThis as unknown as Record<symbol, WeakSet<object> | undefined>;
+    const holder = globalThis as Record<symbol, WeakSet<object> | undefined>;
     const values = holder[RequestValue.#key] ?? new WeakSet<object>();
     holder[RequestValue.#key] = values;
     return values;

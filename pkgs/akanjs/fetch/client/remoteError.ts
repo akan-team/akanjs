@@ -25,6 +25,7 @@ export interface ErrorConstructor {
   fromJSON: (payload: ErrorResponsePayload) => RestoredError;
 }
 
+/** @internal */
 export const restoreRemoteError = (
   body: unknown,
   fallbackStatusCode: number,
@@ -32,7 +33,7 @@ export const restoreRemoteError = (
 ): RestoredError => {
   const payload =
     body && typeof body === "object" && "error" in body
-      ? ({ statusCode: fallbackStatusCode, ...(body as Record<string, unknown>) } as ErrorResponsePayload)
+      ? ({ statusCode: fallbackStatusCode, ...body } as ErrorResponsePayload)
       : ({ error: String(body), statusCode: fallbackStatusCode } satisfies ErrorResponsePayload);
   return ErrorCls.fromJSON(payload);
 };

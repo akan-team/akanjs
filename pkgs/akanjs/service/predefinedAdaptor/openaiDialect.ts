@@ -13,11 +13,13 @@ import {
 import { LlmContext } from "./llmContext";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
+import { OpenaiKept, type OpenaiReplay } from "./openaiKept";
 import { eachSseData, inBandStatus, isStreamCut, parseToolArgs, toolCallOf } from "./sseData";
 
 export interface OpenaiToolCall {
   id?: string;
   function?: { name?: string; arguments?: string };
+  extra_content?: unknown;
 }
 interface OpenaiUsage {
   prompt_tokens?: number;
@@ -26,7 +28,10 @@ interface OpenaiUsage {
   prompt_cache_hit_tokens?: number;
 }
 export interface OpenaiAnswer {
-  choices?: { message?: { content?: string | null; tool_calls?: OpenaiToolCall[] }; finish_reason?: string }[];
+  choices?: {
+    message?: { content?: string | null; reasoning_content?: string | null; tool_calls?: OpenaiToolCall[] };
+    finish_reason?: string;
+  }[];
   usage?: OpenaiUsage | null;
 }
 interface OpenaiStreamError {
@@ -41,7 +46,8 @@ interface OpenaiStreamChunk extends OpenaiStreamError {
   choices?: {
     delta?: {
       content?: string | null;
-      tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
+      reasoning_content?: string | null;
+      tool_calls?: (OpenaiToolCall & { index?: number })[];
     };
     finish_reason?: string | null;
   }[];
@@ -53,11 +59,18 @@ interface OpenaiStreamedCall {
   id?: string;
   name?: string;
   args: string;
+  extra?: unknown;
 }
 export interface OpenaiMessage {
   role: "system" | "user" | "assistant" | "tool";
   content: string | OpenaiContentPart[];
-  tool_calls?: { id: string; type: "function"; function: { name: string; arguments: string } }[];
+  tool_calls?: {
+    id: string;
+    type: "function";
+    function: { name: string; arguments: string };
+    extra_content?: object;
+  }[];
+  reasoning_content?: string;
   tool_call_id?: string;
 }
 
@@ -65,20 +78,41 @@ export interface OpenaiMessage {
 export class OpenaiDialect {
   /** Apart from Anthropic's identical set: each is one provider's list, and an unlisted type is a refused request. */
   static readonly imageTypes = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+  //? What servers of this wire call an answer the model ended itself; Together adds `eos`.
+  static readonly #finished = new Set([
+    "stop",
+    "tool_calls",
+    "function_call",
+    "end_turn",
+    "eos",
+    "eos_token",
+    "stop_sequence",
+  ]);
+  //? What they call one that ended early. A reason in neither list is one copy's own word, likelier for an answer that is
+  //? done, so it counts as finished and is logged.
+  static readonly #cuts = [
+    /length|max_|window|incomplete/i, // `length`, Mistral's `model_length`, Gemini's own `MAX_TOKENS`, Z.AI
+    /filter|sensitive|safety|recitation|prohibited|blocklist|spii|guardrail|refusal/i, // Z.AI, Gemini's own, Bedrock, Claude's
+    /resource|abort|cancel|error|repetition/i, // DeepSeek's `insufficient_system_resource` and `aborted`, vLLM, Z.AI
+    /malformed|unexpected|too_many/i, // Gemini's own, for a call that never became one
+  ];
 
+  /** `host` keeps the reasoning another host wrote out of the request; without one, what the history keeps is sent. */
   static requestBody(
     model: string,
     request: LlmTurnRequest,
-    { accepts, stream }: { accepts?: LlmAccepts; stream?: boolean } = {},
+    { accepts, stream, ...replay }: { accepts?: LlmAccepts; stream?: boolean } & OpenaiReplay = {},
   ) {
     return {
       model,
+      //* DeepSeek's switch, which other hosts of thinking models copied: without thinking no reasoning is asked back.
+      ...(replay.mend === "unthought" ? { thinking: { type: "disabled" as const } } : {}),
       //* Without `include_usage` a streamed turn reports no token counts at all; the final chunk carries them.
       ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
       messages: OpenaiDialect.contextual(
         [
           { role: "system" as const, content: OpenaiDialect.systemPrompt(request) },
-          ...OpenaiDialect.#conversation(request.messages, accepts),
+          ...OpenaiDialect.#conversation(request.messages, accepts, replay),
         ],
         request.context,
       ),
@@ -123,13 +157,19 @@ export class OpenaiDialect {
 
   //? A summary whose cut lands on the user's ask would be two user messages in a row, so it opens that ask's message;
   //? a context message joins the user message next to it the same way.
-  static #conversation(messages: AgentWireMessage[], accepts?: LlmAccepts): OpenaiMessage[] {
+  static #conversation(
+    messages: AgentWireMessage[],
+    accepts: LlmAccepts | undefined,
+    replay: OpenaiReplay,
+  ): OpenaiMessage[] {
     const asks = (message?: AgentWireMessage) => message?.role === "user" && !message.summary;
     const conversation: OpenaiMessage[] = [];
     for (const [at, message] of messages.entries()) {
       if (message.summary && asks(messages[at + 1])) continue;
       const before = messages[at - 1];
-      const mapped = OpenaiDialect.providerMessages(message, accepts);
+      const mapped = OpenaiDialect.providerMessages(message, accepts).map((part) =>
+        part.role === "assistant" ? OpenaiKept.replayed(part, message, replay) : part,
+      );
       const last = conversation.at(-1);
       if ((message.context || before?.context) && asks(message) && last?.role === "user" && mapped.length === 1) {
         conversation[conversation.length - 1] = OpenaiDialect.#joined(last, mapped[0]?.content ?? "");
@@ -251,12 +291,13 @@ export class OpenaiDialect {
   static async consumeStream(
     body: ReadableStream<Uint8Array>,
     onDelta: (delta: string) => void,
-    host = "The model provider",
+    host?: string,
     tools: AgentWireTool[] = [],
   ): Promise<LlmTurnAnswer> {
     const open = new Map<number, OpenaiStreamedCall>();
     const calls: OpenaiStreamedCall[] = [];
     let text = "";
+    let reasoning: string | null = null;
     let finish: string | null = null;
     let done = false;
     let failure: Error | null = null;
@@ -277,6 +318,8 @@ export class OpenaiDialect {
         text += choice.delta.content;
         onDelta(choice.delta.content);
       }
+      if (typeof choice.delta?.reasoning_content === "string")
+        reasoning = (reasoning ?? "") + choice.delta.reasoning_content;
       for (const fragment of choice.delta?.tool_calls ?? []) {
         const index = fragment.index ?? 0;
         let call = open.get(index);
@@ -289,6 +332,7 @@ export class OpenaiDialect {
         if (fragment.id) call.id = fragment.id;
         if (fragment.function?.name) call.name = fragment.function.name;
         if (fragment.function?.arguments) call.args += fragment.function.arguments;
+        if (fragment.extra_content) call.extra = fragment.extra_content;
       }
       if (choice.finish_reason) finish = choice.finish_reason;
       //? A gateway such as OpenRouter ends a stream its upstream failed with `finish_reason: "error"`.
@@ -299,12 +343,14 @@ export class OpenaiDialect {
       if (failure) throw failure;
     });
     await failed.catch((error: unknown) => {
-      const streamed = text + calls.map(({ args }) => args).join("");
+      const streamed = (reasoning ?? "") + text + calls.map(({ args }) => args).join("");
       throw LlmSpend.attach(error, usage ? { usage } : LlmSpend.estimate(undefined, { streamed }));
     });
     const toolCalls = [...calls]
       .sort((a, b) => a.index - b.index)
       .flatMap((call) => (call.id && call.name ? [toolCallOf(call.id, call.name, call.args)] : []));
+    const providerContent = OpenaiKept.of(reasoning, calls, host);
+    OpenaiDialect.#noteEnd(host, finish);
     return {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
@@ -316,13 +362,16 @@ export class OpenaiDialect {
         ? "length"
         : OpenaiDialect.stopOf(finish, toolCalls.length),
       ...(usage ? { usage } : {}),
+      ...(providerContent ? { providerContent } : {}),
     };
   }
 
-  static #streamFailure(host: string, error: OpenaiStreamError | string): Error {
+  static readonly #unnamed = "The model provider";
+
+  static #streamFailure(host: string | undefined, error: OpenaiStreamError | string): Error {
     const { message, code, type } = typeof error === "string" ? { message: error } : error;
     return LlmOverflow.refusal(
-      host,
+      host ?? OpenaiDialect.#unnamed,
       inBandStatus(code, type),
       typeof message === "string" && message ? message : "no reason given",
     );
@@ -339,17 +388,29 @@ export class OpenaiDialect {
 
   /** The ceiling wins over the calls that did arrive: a cut-off turn's last call may be missing. */
   static stopOf(finish: string | null | undefined, calls: number): LlmTurnAnswer["stop"] {
-    if (finish === "length") return "length";
+    if (OpenaiDialect.#cutShort(finish)) return "length";
     return finish === "tool_calls" || calls ? "toolUse" : "end";
   }
 
-  //? The reasons a model gives when it finished its calls; `length` and `content_filter` end an answer mid-argument.
   static #finishedByModel(finish: string | null | undefined): boolean {
-    return finish === "tool_calls" || finish === "stop";
+    return !!finish && OpenaiDialect.#finished.has(finish);
   }
 
-  static turnAnswer(answer: OpenaiAnswer): LlmTurnAnswer {
+  static #cutShort(finish: string | null | undefined): boolean {
+    return !!finish && OpenaiDialect.#cuts.some((cut) => cut.test(finish));
+  }
+
+  static #noteEnd(host: string | undefined, finish: string | null | undefined) {
+    if (!finish || finish === "length" || OpenaiDialect.#finished.has(finish)) return;
+    if (OpenaiDialect.#cutShort(finish)) LlmOverflow.cut(host ?? OpenaiDialect.#unnamed, finish);
+    else LlmOverflow.unknownEnd(host ?? OpenaiDialect.#unnamed, finish);
+  }
+
+  static turnAnswer(answer: OpenaiAnswer, host?: string): LlmTurnAnswer {
     const choice = answer.choices?.[0];
+    const calls = (choice?.message?.tool_calls ?? []).map(({ id, extra_content }) => ({ id, extra: extra_content }));
+    const providerContent = OpenaiKept.of(choice?.message?.reasoning_content, calls, host);
+    OpenaiDialect.#noteEnd(host, choice?.finish_reason);
     const toolCalls = (choice?.message?.tool_calls ?? []).flatMap((call) => {
       if (!call.id || !call.function?.name) return [];
       return [toolCallOf(call.id, call.function.name, call.function.arguments)];
@@ -361,6 +422,7 @@ export class OpenaiDialect {
       ...(toolCalls.length ? { toolCalls } : {}),
       stop: cut ? "length" : OpenaiDialect.stopOf(choice?.finish_reason, toolCalls.length),
       ...(answer.usage ? { usage: OpenaiDialect.usageOf(answer.usage) } : {}),
+      ...(providerContent ? { providerContent } : {}),
     };
   }
 

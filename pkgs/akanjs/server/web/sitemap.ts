@@ -1,8 +1,10 @@
 import { type AkanI18nConfig, trimSlashes, trimTrailingSlashes } from "akanjs/common";
+import { encodeRouteSegment } from "../../common/routeConvention";
 import type { RouteSeedEntry } from "../artifact";
 import { localeAlternatePaths } from "../shared/localeAlternates";
 import { isClosedToCrawlers } from "./robots";
 
+/** @internal */
 export interface DefaultSitemapOptions {
   origin: string;
   basePath?: string | null;
@@ -16,6 +18,7 @@ export interface SitemapUrl {
   alternates?: Record<string, string>;
 }
 
+/** @internal */
 export function createSitemapXml(urls: (string | SitemapUrl)[]): string {
   const byUrl = new Map(urls.map((entry) => (typeof entry === "string" ? [entry, {}] : [entry.url, entry.alternates])));
   const lines = [
@@ -36,10 +39,12 @@ export function createSitemapXml(urls: (string | SitemapUrl)[]): string {
   return `${lines.join("\n")}\n`;
 }
 
+/** @internal */
 export function createDefaultSitemapXml(options: DefaultSitemapOptions): string {
   return createSitemapXml(defaultSitemapOf(options));
 }
 
+/** @internal */
 export function createDefaultSitemapUrls(options: DefaultSitemapOptions): string[] {
   return defaultSitemapOf(options).map(({ url }) => url);
 }
@@ -57,6 +62,7 @@ function defaultSitemapOf({ origin, basePath, entries, i18n }: DefaultSitemapOpt
   });
 }
 
+/** @internal */
 export function getSitemapBasePath(
   pathname: string,
   basePaths: readonly string[],
@@ -73,7 +79,7 @@ function staticPathOf(pattern: string, basePath: string): string | null {
   const [lang, ...segments] = pattern.split("/").filter(Boolean);
   if (lang !== ":lang" || segments.some((segment) => segment.startsWith(":"))) return null;
   if (basePath && segments[0] !== basePath) return null;
-  return `/${(basePath ? segments.slice(1) : segments).map(encodePathSegment).join("/")}`;
+  return `/${(basePath ? segments.slice(1) : segments).map(encodeRouteSegment).join("/")}`;
 }
 
 function normalizePathname(pathname: string): string {
@@ -83,10 +89,6 @@ function normalizePathname(pathname: string): string {
 
 function normalizeSegment(value: string): string {
   return trimSlashes(value.trim());
-}
-
-function encodePathSegment(value: string): string {
-  return encodeURIComponent(value).replace(/%2F/gi, "/");
 }
 
 function escapeXml(value: string): string {

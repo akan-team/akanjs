@@ -8,16 +8,19 @@ import {
 } from "akanjs/document";
 import { DeclaredIndexes } from "./DeclaredIndexes";
 import { type Condition, type Conjunct, FilterParts, type Written } from "./FilterParts";
+import { IndexOrder } from "./IndexOrder";
+import { otherValuesOf } from "./otherValues";
 import { compileIndexPredicate, type QueryCompiler } from "./QueryCompiler";
 import type { SqlFrag } from "./types";
 import { encodeSqlValue, holdsObject, inlineParams } from "./values";
 
-/** What a condition leaves of an index on its field: the rows of one value, of each of several, or a stretch. */
-type Hold = "one" | "several" | "stretch";
+/** What a condition leaves of an index on its field: the rows of one value, of each of several, a stretch, or several. */
+type Hold = "one" | "several" | "stretch" | "stretches";
 
 interface Held {
   hold: Hold;
   conditions: Condition[];
+  stretches?: DocumentQuery[];
 }
 
 export interface IndexRoute {
@@ -25,12 +28,18 @@ export interface IndexRoute {
   paths: ReadonlySet<string>;
   /** The conditions it answers by itself. */
   held: SqlFrag;
+  /** The same, one for each stretch of the index it is read in where that is more than one; no row meets two. */
+  stretches: SqlFrag[] | null;
+  /** The order the index gives its rows in, null beside a list of values: Postgres 16 and older sort what those find. */
+  order: string | null;
   /** The condition of an index of part of the rows, as its definition has it. */
   known: string | null;
   /** The rest of the filter. */
   rest: DocumentQuery;
   /** Whether it reads the rows of one value of each field. */
   isExact: boolean;
+  /** How many comparisons `held` makes on the columns of the index. */
+  terms: number;
 }
 
 export interface Routes {
@@ -56,7 +65,7 @@ export class ListRoutes {
   /** Null where one index is known to be the shorter: no range and no list in the filter, or a value one row has. */
   of(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query ?? {});
-    const held = this.#heldOf(conjuncts);
+    const held = this.#withOtherValues(this.#heldOf(conjuncts), conjuncts);
     if (!held || ![...held.values()].some(({ hold }) => hold !== "one")) return null;
     const walks = this.#walksOf(conjuncts, held, sort);
     if (!walks.length) return null;
@@ -68,6 +77,16 @@ export class ListRoutes {
     return isUncertain && !this.#isSingle(held) ? { walks, narrow } : null;
   }
 
+  /**
+   * The index of the sort alone, for a filter no index is known to narrow; null for any other. One may answer it all the
+   * same, as for a field left out or an element of a list. It gives every match to be sorted, and those can be most rows.
+   */
+  unserved(query: DocumentQuery | undefined, sort: Record<string, 1 | -1>): Routes | null {
+    const routes = this.besides(query ?? {}, new Set(), sort);
+    const [walk] = routes?.walks ?? [];
+    return routes && walk && !routes.narrow.length && !walk.paths.size ? routes : null;
+  }
+
   /** The indexes that narrow a filter by a condition on none of `paths`, and those in the order of its sort. */
   besides(query: DocumentQuery, paths: ReadonlySet<string>, sort: Record<string, 1 | -1>): Routes | null {
     const conjuncts = FilterParts.of(query);
@@ -76,27 +95,48 @@ export class ListRoutes {
     return { narrow: this.#narrowOf(conjuncts, held, [{ paths }]), walks: this.#walksOf(conjuncts, held, sort) };
   }
 
+  //? One statement for each stretch: over a condition that joins them with OR, SQLite reads the whole index and Postgres
+  //? marks every row it finds before it gives the first.
+  static rowsOf(route: IndexRoute, table: string, columns: string): SqlFrag {
+    return ListRoutes.#readsOf(route, (sql) => `SELECT ${columns} FROM ${table} WHERE ${sql}`);
+  }
+
+  /** As many of its rows as an answer to "more than `most`?" needs, in the order of the index. */
+  static someOf(route: IndexRoute, table: string, most: number): SqlFrag {
+    const ends = `${route.order ? ` ORDER BY ${route.order}` : ""} LIMIT ${most + 1}`;
+    return ListRoutes.#readsOf(route, (sql) => `(SELECT 1 FROM ${table} WHERE ${sql}${ends})`);
+  }
+
+  static #readsOf({ held, stretches }: IndexRoute, read: (condition: string) => string): SqlFrag {
+    const reads = stretches ?? [held];
+    return {
+      sql: reads.map(({ sql }) => read(sql)).join(" UNION ALL "),
+      params: reads.flatMap(({ params }) => params),
+    };
+  }
+
   #walksOf(conjuncts: Conjunct[], held: Map<string, Held>, sort: Record<string, 1 | -1>): IndexRoute[] {
     const keys = Object.keys(sort);
-    //? `SqliteDialect.createIndex` writes no direction, so an index is in the order of a sort in one direction alone.
-    if (!keys.length || new Set(Object.values(sort)).size > 1) return [];
-    const ordered = ListRoutes.#untied.has(keys[keys.length - 1]) ? keys : [...keys, "id"];
-    const walks = this.#indexes.flatMap(({ fields, where }) => {
-      const columns = Object.keys(fields);
-      const at = columns.indexOf(keys[0]);
-      if (at < 0 || ordered.some((key, idx) => columns[at + idx] !== key)) return [];
-      const lead = columns.slice(0, at);
+    if (!keys.length) return [];
+    const last = keys[keys.length - 1];
+    const terms = Object.entries(sort);
+    const ordered = ListRoutes.#untied.has(last) ? terms : [...terms, ["id", sort[last]] as const];
+    const walks = this.#indexes.flatMap((index) => {
+      const at = IndexOrder.placeOf(index, ordered);
+      if (at < 0 || !IndexOrder.wayOf(index, ordered)) return [];
+      const lead = Object.keys(index.fields).slice(0, at);
       if (!lead.every((column) => column === "removedAt" || held.get(column)?.hold === "one")) return [];
-      return this.#routeOf(held.has(keys[0]) ? [...lead, keys[0]] : lead, conjuncts, held, where) ?? [];
+      const isReached = held.has(keys[0]) && !held.get(keys[0])?.stretches;
+      return this.#routeOf(index, isReached ? [...lead, keys[0]] : lead, conjuncts, held) ?? [];
     });
     return ListRoutes.#widest(walks);
   }
 
   #narrowOf(conjuncts: Conjunct[], held: Map<string, Held>, walks: Pick<IndexRoute, "paths">[]): IndexRoute[] {
-    const narrow = this.#indexes.flatMap(({ fields, where }) => {
-      const columns = ListRoutes.#narrowed(Object.keys(fields), held);
+    const narrow = this.#indexes.flatMap((index) => {
+      const columns = ListRoutes.#narrowed(Object.keys(index.fields), held);
       const isNarrowed = columns.some((column) => column !== "removedAt");
-      return (isNarrowed && this.#routeOf(columns, conjuncts, held, where)) || [];
+      return (isNarrowed && this.#routeOf(index, columns, conjuncts, held)) || [];
     });
     return ListRoutes.#widest(narrow).filter(({ paths }) => !walks.some((walk) => paths.isSubsetOf(walk.paths)));
   }
@@ -117,38 +157,46 @@ export class ListRoutes {
       const hold = column === "removedAt" ? "one" : held.get(column)?.hold;
       if (!hold) break;
       reached.push(column);
-      if (hold === "stretch") break;
+      if (hold === "stretch" || hold === "stretches") break;
     }
     return reached;
   }
 
   /** Null for an index of part of the rows that the filter may match others of. */
   #routeOf(
+    index: DocumentIndexDescriptor,
     columns: string[],
     conjuncts: Conjunct[],
     held: Map<string, Held>,
-    where?: DocumentQuery,
   ): IndexRoute | null {
+    const { where } = index;
     const left = where ? ListRoutes.#leftBy(where, columns, conjuncts) : [];
     if (!left) return null;
-    const conditions: Written[] = columns.flatMap((column) => held.get(column)?.conditions ?? []);
-    const { where: sql, params } = this.#compiler.compile(
-      documentQueryHelper.all(
-        columns.includes("removedAt") && documentQueryHelper.empty("removedAt"),
-        ...conditions.map(({ query }) => query),
-      ),
-    );
+    const conditions = columns.flatMap((column) => held.get(column)?.conditions ?? []);
+    const written = new Set<Written>(conditions);
+    const isLive = columns.includes("removedAt");
     //? SQLite reads a partial index only for a filter that names its condition with the same literals.
     const predicate = where && compileIndexPredicate(this.#compiler, where);
     const known = predicate ? inlineParams(predicate.where, predicate.params) : null;
+    const read = (queries: DocumentQuery[]): SqlFrag => {
+      const { where: sql, params } = this.#compiler.compile(
+        documentQueryHelper.all(isLive && documentQueryHelper.empty("removedAt"), ...queries),
+      );
+      return { sql: known ? `${sql} AND ${known}` : sql, params };
+    };
+    const split = columns.find((column) => held.get(column)?.stretches);
+    const others = conditions.flatMap(({ path, query }) => (path === split ? [] : [query]));
     return {
       paths: new Set([...columns.filter((column) => column !== "removedAt"), ...left]),
       known,
       isExact: columns.every((column) => column === "removedAt" || held.get(column)?.hold === "one"),
-      rest: documentQueryHelper.all(
-        ...conjuncts.filter((part) => !conditions.includes(part)).map(({ query: written }) => written),
-      ),
-      held: { sql: known ? `${sql} AND ${known}` : sql, params },
+      rest: documentQueryHelper.all(...conjuncts.filter((part) => !written.has(part)).map(({ query }) => query)),
+      terms: Number(isLive) + conditions.reduce((sum, { node }) => sum + (node.op === "between" ? 2 : 1), 0),
+      held: read(conditions.map(({ query }) => query)),
+      order: columns.some((column) => held.get(column)?.hold === "several")
+        ? null
+        : this.#compiler.termsBy(IndexOrder.termsOf(index, columns, 1)),
+      stretches: (split && held.get(split)?.stretches?.map((stretch) => read([...others, stretch]))) || null,
     };
   }
 
@@ -191,12 +239,26 @@ export class ListRoutes {
     return held;
   }
 
+  /** Beside another condition on its field, one that leaves values out is tested on the rows the other gives. */
+  #withOtherValues(held: Map<string, Held> | null, conjuncts: Conjunct[]): Map<string, Held> | null {
+    if (!held) return null;
+    for (const conjunct of conjuncts) {
+      if (!("path" in conjunct) || conjunct.path === "removedAt" || held.has(conjunct.path)) continue;
+      const { path, node } = conjunct;
+      const stretches = this.#compiler.isArrayPath(path)
+        ? null
+        : otherValuesOf(path, node, this.#compiler.pathKind(path));
+      if (stretches) held.set(path, { hold: "stretches", conditions: [conjunct], stretches });
+    }
+    return held;
+  }
+
   #holdOf(path: string, { op, value }: DocumentOperatorNode): Hold | null {
     if (this.#compiler.isArrayPath(path)) return null;
     if (op === "empty" || (op === "eq" && value === null)) return "one";
     if (holdsObject(value)) return null;
     const operands = (op !== "eq" && Array.isArray(value) ? value : [value]).map(encodeSqlValue);
-    //? The `+` that keeps a condition off an index also takes the column's INTEGER affinity from it: '5' is then no 5.
+    //? A date column meets a text or a boolean only by its affinity, so a condition with one leads to no index.
     const isComparable = (operand: unknown) =>
       baseDocumentColumns.has(path) ? typeof operand === "number" : !Array.isArray(operand);
     if (!operands.every(isComparable)) return null;

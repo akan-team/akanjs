@@ -25,6 +25,7 @@ import {
 } from "./devHostState";
 import { DevIdleSuspend } from "./devIdleSuspend";
 import { DevMetadataRestart } from "./devMetadataRestart";
+import { DevPort } from "./devPort";
 import { DevRecycler } from "./devRecycler";
 import { DevStartTimeline } from "./devStartTimeline";
 import { ProcessRss } from "./processRss";
@@ -38,7 +39,7 @@ export class AkanAppHost {
   readonly #bootLatch = new DevBootLatch(() => this.#onDevEvent?.({ app: this.app.name, booted: true }));
   #stopping = false;
   //? `pending`: a start is building its first artifact and nothing is on disk; `built`: it is; `settled`: no start runs.
-  #firstArtifact: "pending" | "built" | "settled" = "settled";
+  #firstArtifact: "pending" | "built" | "missing" | "settled" = "settled";
   #builderMessageQueue: Promise<void> = Promise.resolve();
   readonly #backendGraph: BackendImportGraph;
   readonly #statuses: DevBuildStatusBoard;
@@ -123,8 +124,11 @@ export class AkanAppHost {
         onBaseBuilt: (phaseMs) => {
           this.#timeline.baseBuilt(phaseMs);
           //? A builder retried inside one start wrote the artifact again, under a backend that booted on the first.
-          if (this.#firstArtifact === "built") this.#backend.scheduleRestart({ files: [], roles: [] });
-          else if (this.#firstArtifact === "pending") this.#firstArtifact = "built";
+          //? The same for the save that fixed a failed first build: the backend booted without pages, and mounts them at boot.
+          if (this.#firstArtifact === "built" || this.#firstArtifact === "missing")
+            this.#backend.scheduleRestart({ files: [], roles: [] });
+          if (this.#firstArtifact === "pending") this.#firstArtifact = "built";
+          else if (this.#firstArtifact === "missing") this.#firstArtifact = "settled";
         },
         onRestartReady: () => {
           this.logger.verbose("[builder-recovery] builder ready after restart; replaying latest state");
@@ -181,6 +185,8 @@ export class AkanAppHost {
   async start() {
     if (this.#backend.running) await this.#backend.stop();
     if (this.#builder.current) this.#builder.stop();
+    const port = new DevPort(this.env);
+    if (!port.isFree) await port.whenFreeFor(this.app);
     this.#timeline.begin();
     const artifactFile = path.join(BuildTarget.artifactDirOf(this.app.cwdPath), "base-artifact.json");
     //? Beside the build only when nothing is on disk: the backend would boot on an artifact an earlier start left.
@@ -197,13 +203,21 @@ export class AkanAppHost {
       throw error;
     }
     const artifactMissing = this.#firstArtifact === "pending" && !fs.existsSync(artifactFile);
-    this.#firstArtifact = "settled";
+    this.#firstArtifact = artifactMissing ? "missing" : "settled";
     //? The boot build failed and its builder waits for the fix: a backend holding out for the artifact serves no API.
     if (artifactMissing && !this.#stopping) {
       await this.#backend.restarting;
       await this.#backend.stop();
     }
-    if (!this.#backend.running) this.#backend.start();
+    if (!this.#backend.running) {
+      //? Asked again: another start of the app takes the port only once its own build is done.
+      if (!port.isFree)
+        await port.whenFreeFor(this.app).catch(async (error: unknown) => {
+          await this.stop();
+          throw error;
+        });
+      this.#backend.start();
+    }
     this.#idle.arm();
     void this.#warnMissingBin();
     return this;

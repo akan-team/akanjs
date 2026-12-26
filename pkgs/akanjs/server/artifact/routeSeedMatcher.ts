@@ -1,4 +1,4 @@
-import { compareRouteSpecificity, matchParts, routeParts } from "../../common/routeConvention";
+import { compareRouteSpecificity, matchPageParts, routeParts } from "../../common/routeConvention";
 import { isServedLang } from "../shared/servedLang";
 import type { MatchedRoute, RouteSeedEntry } from "./routeSeedIndexStore";
 
@@ -43,7 +43,7 @@ export class RouteSeedMatcher {
   #first(pathParts: string[], isCandidate: (parts: string[]) => boolean): MatchedRoute | null {
     for (const { entry, parts } of this.#bySpecificity) {
       if (!isCandidate(parts)) continue;
-      const params = matchParts(parts, pathParts);
+      const params = matchPageParts(parts, pathParts);
       if (params) return { entry, params };
     }
     return null;

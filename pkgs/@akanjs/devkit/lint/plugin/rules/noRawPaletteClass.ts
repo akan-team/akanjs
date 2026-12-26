@@ -1,8 +1,5 @@
+import { rawPaletteClass } from "../colorClass";
 import { defineRule, stringTextVisitor } from "../ruleKit";
-
-// Bare `bg-neutral` is a semantic token; the numeric suffix is what marks a raw palette class.
-const rawPaletteClass =
-  /(?:^|[\s"'`{([:!])(?:bg|text|border(?:-[tblrxy])?(?:-[se])?|ring(?:-offset)?|fill|stroke|shadow|from|to|via|divide|outline|decoration|placeholder|caret|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:[\s"'`})\]:/!,]|$)/;
 
 export const noRawPaletteClass = defineRule(
   "error",

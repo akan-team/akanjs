@@ -29,13 +29,13 @@
   --neutral: #262626;
   --neutral-foreground: #fafafa;
   --info: #3b82f6;
-  --info-foreground: #ffffff;
+  --info-foreground: #0a0a0a;
   --success: #22c55e;
   --success-foreground: #052e16;
   --warning: #f59e0b;
   --warning-foreground: #1a1a1a;
   --destructive: #ef4444;
-  --destructive-foreground: #fafafa;
+  --destructive-foreground: #0a0a0a;
   --open: #22c55e;
   --open-foreground: #052e16;
   --muted: #262626;
@@ -45,7 +45,7 @@
   --popover: #171717;
   --popover-foreground: #fafafa;
   --border: #262626;
-  --input: #262626;
+  --input: #6f6f6f;
   --ring: #d4d4d4;
 }
 
@@ -63,22 +63,22 @@
   --neutral-foreground: #171717;
   --info: #2563eb;
   --info-foreground: #ffffff;
-  --success: #16a34a;
+  --success: #15803d;
   --success-foreground: #ffffff;
-  --warning: #d97706;
+  --warning: #b45309;
   --warning-foreground: #ffffff;
   --destructive: #dc2626;
   --destructive-foreground: #fafafa;
-  --open: #16a34a;
+  --open: #15803d;
   --open-foreground: #ffffff;
   --muted: #f5f5f5;
-  --muted-foreground: #737373;
+  --muted-foreground: #707070;
   --card: #ffffff;
   --card-foreground: #0a0a0a;
   --popover: #ffffff;
   --popover-foreground: #0a0a0a;
   --border: #e5e5e5;
-  --input: #e5e5e5;
+  --input: #8e8e8e;
   --ring: #0a0a0a;
 }
 
@@ -256,6 +256,39 @@ body.akan-mobile-document {
   .akan-mobile-frame .akan-frame-chrome,
   .akan-mobile-frame .akan-page-content {
     transition-duration: 1ms !important;
+  }
+
+  /* What slides, grows or floats is at its end at once. `animate-spin`, `-pulse` and `-ping` say something is busy, and
+     1ms rather than `none` still fires the `animationend` a leaving overlay waits for. */
+  :is(
+    [class*="animate-fadeInUp"],
+    [class*="animate-fadeInDown"],
+    [class*="animate-fadeInLeft"],
+    [class*="animate-fadeInRight"],
+    [class*="animate-slideDown"],
+    [class*="animate-slideUp"],
+    [class*="animate-translateUp"],
+    [class*="animate-translateLeft"],
+    [class*="animate-translateRight"],
+    [class*="animate-floatUpDown"],
+    [class*="animate-floatDownUp"],
+    [class*="animate-menuOpen"],
+    [class*="animate-menuClose"],
+    [class*="animate-bigger"],
+    [class*="animate-bottomUp"],
+    [class*="animate-checkIn"],
+    [class*="animate-drop"],
+    [class*="animate-flyOut"],
+    [class*="animate-pop"],
+    [class*="animate-scanDown"],
+    [class*="animate-shrink"],
+    [class*="animate-smaller"],
+    [class*="animate-wave"],
+    [class*="animate-zoomIn"]
+  ) {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
   }
 }
 

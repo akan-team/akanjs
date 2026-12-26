@@ -81,6 +81,8 @@ export class SiteSeries {
 
 export interface PlanState {
   epoch: number;
+  /** The schema it was last looked at with after it was slow. */
+  slowEpoch: number;
   pending: boolean;
   dueAt: number;
 }
@@ -96,7 +98,7 @@ export class StatementStat {
   totalMs = 0;
   waitMs = 0;
   rows = 0;
-  readonly admittedAt = Date.now();
+  readonly admittedAt = performance.now();
   readonly buckets = new Float64Array(STATEMENT_BUCKETS_SECONDS.length + 1);
   slowLoggedAt = Number.NEGATIVE_INFINITY;
   slowSuppressed = 0;
@@ -115,7 +117,7 @@ export class StatementStat {
     let plan = this.#plans.get(variant);
     if (!plan) {
       if (this.#plans.size >= MAX_PLAN_VARIANTS && variant !== "") return this.planOf("");
-      plan = { epoch: -1, pending: false, dueAt: 0 };
+      plan = { epoch: -1, slowEpoch: -1, pending: false, dueAt: 0 };
       this.#plans.set(variant, plan);
     }
     return plan;
@@ -185,7 +187,7 @@ export class StatementStat {
       totalMs: this.totalMs,
       waitMs: this.waitMs,
       rows: this.rows,
-      sinceMs: Math.max(0, Date.now() - this.admittedAt),
+      sinceMs: performance.now() - this.admittedAt,
       buckets: [...this.buckets],
       sentBy: sentBy.sort((a, b) => b.totalMs - a.totalMs).slice(0, 3),
     };
@@ -220,9 +222,10 @@ export class StatementMetrics implements StatementSink {
       if (TRANSACTION_CONTROL.test(statement.shape.text)) trace.countDbQuery(elapsedMs);
       else trace.recordDbQuery(series.model, series.op, elapsedMs);
     }
-    if (elapsedMs >= this.slowLog.thresholdMs) this.slowLog.log(stat, series, { durationMs, waitMs, rows, trace });
+    const isSlow = elapsedMs >= this.slowLog.thresholdMs;
+    if (isSlow) this.slowLog.log(stat, series, { durationMs, waitMs, rows, trace });
     if (this.planCheck === undefined) this.planCheck = StatementPlanCheck.fromEnv();
-    this.planCheck?.consider(stat, statement, params, site, series, trace);
+    this.planCheck?.consider(stat, statement, params, site, series, trace, isSlow);
   }
 
   top(limit: number): AkanStatementStat[] {

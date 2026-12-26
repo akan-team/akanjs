@@ -1,9 +1,11 @@
 import { AkanError } from "akanjs/base";
 import { FailureCode, isGuardRefusal, type LogAttrs, readLogContext } from "akanjs/common";
 import type { DatabaseUnavailableErrorCode } from "akanjs/service";
+import { OutsideRefusal } from "../common/outsideRefusal";
 import { isExceptionLike } from "./exception";
 
 // Anything but an `Exception` is generalized: a stack names server paths and a driver message quotes the statement.
+/** @internal */
 export class SignalFailure {
   static readonly message = "Internal Server Error";
   static #detailed: boolean | null = null;
@@ -37,7 +39,13 @@ export class SignalFailure {
   }
 
   static statusOf(error: unknown): number {
-    return isExceptionLike(error) ? error.statusCode : SignalFailure.generalized(error).statusCode;
+    return isExceptionLike(error)
+      ? SignalFailure.#failedStatus(error.statusCode)
+      : SignalFailure.generalized(error).statusCode;
+  }
+
+  static #failedStatus(statusCode: number): number {
+    return statusCode >= 400 && statusCode <= 599 ? statusCode : 500;
   }
 
   static logAttrs(error: unknown): LogAttrs {
@@ -50,9 +58,10 @@ export class SignalFailure {
   }
 
   static generalized(error: unknown): { error: string; statusCode: number; code?: string } {
-    if (!AkanError.is(error)) return { error: SignalFailure.message, statusCode: 500 };
-    const statusCode = error.statusCode >= 400 && error.statusCode <= 599 ? error.statusCode : 500;
-    return { error: AkanError.reasonOf(statusCode), statusCode, code: error.code };
+    const served = OutsideRefusal.served(error);
+    if (!AkanError.is(served)) return { error: SignalFailure.message, statusCode: 500 };
+    const statusCode = SignalFailure.#failedStatus(served.statusCode);
+    return { error: AkanError.reasonOf(statusCode), statusCode, code: served.code };
   }
 
   //? Named as its HTTP body names it, by the rule use-agentic's `codeOfAnswer` reads that body with before a turn's
@@ -111,11 +120,10 @@ export class SignalFailure {
 
   static answer(error: unknown, extra: Record<string, unknown> = {}): Response {
     if (!isExceptionLike(error)) return SignalFailure.response(error, extra);
-    const body = { ...error.toJSON(), ...extra, timestamp: new Date().toISOString() };
-    return new Response(JSON.stringify(body), {
-      status: error.statusCode,
-      headers: SignalFailure.headersOf(error, error.statusCode),
-    });
+    const status = SignalFailure.statusOf(error);
+    const raised = status === error.statusCode ? {} : { statusCode: status };
+    const body = { ...error.toJSON(), ...raised, ...extra, timestamp: new Date().toISOString() };
+    return new Response(JSON.stringify(body), { status, headers: SignalFailure.headersOf(error, status) });
   }
 
   static response(error: unknown, extra: Record<string, unknown> = {}): Response {

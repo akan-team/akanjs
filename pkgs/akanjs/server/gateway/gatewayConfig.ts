@@ -1,10 +1,14 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
+import { Logger } from "akanjs/common";
 import type { AkanChildRole, AkanUpstream } from "akanjs/service";
 import { getApiPrefix, getWsPrefix, normalizeRoutePrefix } from "../../base/baseEnv";
 import type { RestartPolicy } from "../../common/restartSchedule";
+import { timerMs } from "../../common/timerMs";
+import { OwnCall } from "../../signal/ownCall";
 import { getWebConfigFromEnv } from "../buildArtifact";
 import { ClientReportId } from "../clientReportId";
+import { FetchCap } from "../lifecycle/fetchCap";
 import { resolveRuntimeDir } from "../lifecycle/runtimeDir";
 import { UnixSocketPath } from "../lifecycle/unixSocketPath";
 import { isDevHosted } from "../routing/devBuild";
@@ -54,7 +58,7 @@ export class GatewayConfig {
     max: 30_000,
     ...(this.devHosted ? { maxAttempts: GatewayConfig.devMaxChildBootFailures - 1 } : {}),
   };
-  readonly healthTimeoutMs = GatewayConfig.#parseHealthTimeoutMs();
+  readonly healthTimeoutMs = GatewayConfig.#allowedHealthTimeoutMs();
   readonly upstreamWaitMs = GatewayConfig.#parseUpstreamWaitMs();
   /** Child stderr is mostly bundler/runtime noise, kept to the log file; with none it may be a crash's only trace. */
   readonly printChildStderr = process.env.AKAN_CHILD_STDERR === "1";
@@ -76,6 +80,8 @@ export class GatewayConfig {
   readonly solo: boolean;
   //? Made once per gateway, so its replicas sign a page's report id alike and a respawned one still takes the others'.
   readonly #clientReportKey = ClientReportId.operatorKey() ?? randomBytes(32).toString("base64url");
+  //? Never the report key, whose signature over a request's id is handed to its caller.
+  readonly ownCallKey = OwnCall.newKey();
 
   constructor(serverPath: string, options: AkanAppOptions) {
     this.serverPath = GatewayConfig.#resolveServerPath(options.serverPath ?? serverPath);
@@ -147,16 +153,27 @@ export class GatewayConfig {
     return isDevHosted() ? 15_000 : 5_000;
   }
 
+  //? Below two pings a replica is given up before the pong of the ping just sent can be read, whatever its state.
+  static #allowedHealthTimeoutMs() {
+    const least = 2 * GatewayConfig.healthPingMs;
+    const asked = GatewayConfig.#parseHealthTimeoutMs();
+    if (asked >= least) return asked;
+    new Logger("GatewayConfig").warn(
+      `AKAN_HEALTH_TIMEOUT_MS=${asked} is shorter than two health pings; using ${least} ms`,
+    );
+    return least;
+  }
+
   static #parseUpstreamWaitMs() {
     const configured = Number(process.env.AKAN_UPSTREAM_WAIT_MS);
     if (Number.isFinite(configured) && configured >= 0) return configured;
     return isDevHosted() ? 15_000 : 5_000;
   }
 
-  // Must exceed `AkanServer.#defaultShutdownTimeoutMs` so children exit on their own before the gateway stops waiting.
+  // A replica is told of it (`killAt`) and ends within it: a longer `AKAN_SHUTDOWN_TIMEOUT_MS` alone gives it no more.
   static childShutdownWaitMs() {
     const configured = Number(process.env.AKAN_CHILD_SHUTDOWN_WAIT_MS);
-    if (Number.isFinite(configured) && configured > 0) return configured;
+    if (Number.isFinite(configured) && configured > 0) return timerMs(configured);
     return isDevHosted() ? 5_000 : 30_000;
   }
 
@@ -167,10 +184,13 @@ export class GatewayConfig {
       AKAN_REPLICA: this.replica.value,
       AKAN_REPLICA_IDX: String(idx),
       AKAN_APP_DIR: path.dirname(this.serverPath),
+      AKAN_MAIN_FILE: Bun.main,
       SERVER_MODE: role,
       AKAN_API_PREFIX: this.prefix,
       AKAN_WS_PREFIX: this.websocketPrefix,
       AKAN_CLIENT_REPORT_KEY: this.#clientReportKey,
+      ...(this.solo ? {} : { [OwnCall.keyEnv]: this.ownCallKey }),
+      ...FetchCap.handed(),
       ...(this.openapi === undefined ? {} : { AKAN_OPENAPI: this.openapi ? "true" : "false" }),
       ...(this.modules.length ? { AKAN_MODULES: this.modules.join(",") } : {}),
       ...(this.disableModules.length ? { AKAN_DISABLE_MODULES: this.disableModules.join(",") } : {}),

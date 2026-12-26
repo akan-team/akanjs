@@ -1,10 +1,11 @@
 import { type App, type Module, script, type Sys } from "@akanjs/devkit/command";
 import { ModuleExecutor } from "@akanjs/devkit/executors";
 import {
-  assertPlainName,
   createPassedPrimitiveReport,
   generatedFilesForSync,
+  NewName,
   type PrimitiveWriteReport,
+  ScaffoldTarget,
   sourceFile,
   type UiSurface,
 } from "@akanjs/devkit/workflow";
@@ -26,11 +27,13 @@ export class ModuleScript extends script("module", [ModuleRunner, PageScript]) {
     name: string,
     { page = false }: { page?: boolean } = {},
   ): Promise<PrimitiveWriteReport> {
-    assertPlainName("module", name);
+    NewName.assert(NewName.moduleProblem("module", name, await NewName.takenIn(sys, "module", name)));
+    NewName.assert(await ScaffoldTarget.moduleProblem(sys, "module", name));
     const mod = ModuleExecutor.from(sys, name);
+    const pages = page && sys.type === "app" ? { app: sys as App, basePath: null, single: false } : null;
+    if (pages) await this.pageScript.assertNoCrudPage(mod, pages);
     const files = await this.moduleRunner.createModuleTemplate(mod);
-    if (page && sys.type === "app")
-      await this.pageScript.createCrudPage(mod, { app: sys as App, basePath: null, single: false });
+    if (pages) await this.pageScript.createCrudPage(mod, pages);
     await sys.scan();
     return createPassedPrimitiveReport({
       command: "create-module",
@@ -47,7 +50,8 @@ export class ModuleScript extends script("module", [ModuleRunner, PageScript]) {
     name: string,
     { endpoint = true }: { endpoint?: boolean } = {},
   ): Promise<PrimitiveWriteReport> {
-    assertPlainName("service", name);
+    NewName.assert(NewName.moduleProblem("service", name, await NewName.takenIn(sys, "service", name)));
+    NewName.assert(await ScaffoldTarget.moduleProblem(sys, "service", name));
     const service = ModuleExecutor.from(sys, `_${name}`);
     const files = await this.moduleRunner.createService(service, { endpoint });
     await sys.scan();

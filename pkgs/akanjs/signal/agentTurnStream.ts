@@ -1,5 +1,11 @@
 import { EventStream, Logger } from "akanjs/common";
-import type { AgentWireToolCall, LlmLimits, LlmUsage } from "akanjs/service";
+import {
+  AgentKept,
+  type AgentWireProviderContent,
+  type AgentWireToolCall,
+  type LlmLimits,
+  type LlmUsage,
+} from "akanjs/service";
 import { isExceptionLike } from "./exception";
 import { SignalFailure } from "./SignalFailure";
 
@@ -9,12 +15,14 @@ interface StreamedTurn {
   stop?: "end" | "toolUse" | "length";
   usage?: LlmUsage;
   limits?: LlmLimits;
+  providerContent?: AgentWireProviderContent;
 }
 
 type RunTurn = (onDelta: (delta: string) => void, signal: AbortSignal) => Promise<StreamedTurn>;
 
 // use-agentic WIRE.md: one RunnerEvent JSON per SSE `data:` line, ending with `done`. The signal layer passes a raw
 // `Response` through untouched, which is what lets one mutation serve both shapes.
+/** @internal */
 export class AgentTurnStream {
   static #logger = new Logger("AgentTurnStream");
 
@@ -51,10 +59,13 @@ export class AgentTurnStream {
     return { message, code, ...(data ? { data } : {}), ...(overflow ? { overflow } : {}) };
   }
 
-  //? The wire cannot answer a call with its own error, and a browser would run one whose arguments did not parse with
-  //? `{}`, so such a turn is relayed as one cut short.
+  //? A page from before `argsError` would run a call whose arguments did not parse with `{}`, so such a turn still ends
+  //? as one cut short, which runs none; a page that reads `argsError` answers the call with it and goes on.
   static relayable<Turn extends StreamedTurn>(turn: Turn): Turn {
-    return turn.toolCalls?.some((call) => call.argsError) ? { ...turn, stop: "length" } : turn;
+    if (!turn.toolCalls?.some((call) => call.argsError)) return turn;
+    if (turn.stop !== "length") return { ...turn, stop: "length" };
+    //? What is left of an answer the provider cut is closed, never written again.
+    return { ...turn, toolCalls: turn.toolCalls.map(({ argsError: _cut, ...call }) => call) };
   }
 
   static response(run: RunTurn): Response {
@@ -77,11 +88,19 @@ export class AgentTurnStream {
       // An adapter that ignores onDelta still resolves the whole text; deliver it as one late delta.
       if (!streamed && turn.text) stream.write({ type: "text", delta: turn.text });
       const toolCalls = turn.toolCalls ?? [];
-      for (const call of toolCalls) stream.write({ type: "toolCall", id: call.id, name: call.name, args: call.args });
+      for (const { id, name, args, argsError } of toolCalls)
+        stream.write({ type: "toolCall", id, name, args, ...(argsError ? { argsError } : {}) });
       const stop = turn.stop === "length" ? "length" : turn.stop === "toolUse" || toolCalls.length ? "toolUse" : "end";
       const usage = turn.usage ? { input: turn.usage.inputTokens, output: turn.usage.outputTokens } : null;
       const limits = turn.limits && (turn.limits.window || turn.limits.output) ? turn.limits : null;
-      stream.write({ type: "done", stop, ...(usage ? { usage } : {}), ...(limits ? { limits } : {}) });
+      const kept = AgentKept.seal(turn.providerContent);
+      stream.write({
+        type: "done",
+        stop,
+        ...(usage ? { usage } : {}),
+        ...(limits ? { limits } : {}),
+        ...(kept ? { kept } : {}),
+      });
     } catch (error) {
       if (signal.aborted) return;
       if (!isExceptionLike(error))

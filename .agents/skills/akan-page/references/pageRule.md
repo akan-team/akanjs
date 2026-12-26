@@ -53,7 +53,7 @@ What neither the `page` rule nor the `akan-page` skill says.
   `.viewport({ themeColor })`'s. Only `.head()` merges: a `<title>` or `<meta>` inside a component renders beside it, so
   two titles can ship.
 - With no `.head()` a link preview has only the app's name: the root layout writes a description and `og:image` (a path
-  goes out whole).
+  goes out whole). CSR reads only the `<title>`.
 - **The script policy.** An inline `<script>` in a `.head()` is refused unless the page's policy names it:
   `scriptHashes("sha256-…")` for a constant snippet (the page stays cacheable), `nonce={scriptNonce()}` for anything
   else; both from `akanjs/client`, called in the `.head()`. Every HTML response enforces
@@ -70,8 +70,8 @@ What neither the `page` rule nor the `akan-page` skill says.
   time, answering `X-Akan-Cache-Reason: script-hashes`.
 - **`load` and `DOMContentLoaded` can fire before client code runs.** A listener for either is added only after
   checking `document.readyState` (`"complete"` for `load`, not `"loading"` for `DOMContentLoaded`) and calling the
-  handler directly when it already holds. A browser test waits for what the hydrated page does (the result of
-  its action, or a marker a client component sets in an effect), never for navigation's `load`.
+  handler when it already holds. A browser test waits for what the hydrated page does (its action's result, a marker
+  set in an effect), never for navigation's `load`.
 
 ## A Root Layout Inside A CSR Bundle
 
@@ -92,9 +92,9 @@ What neither the `page` rule nor the `akan-page` skill says.
 
 ## `devOnly` And The Legacy Shape
 
-- `.config({ devOnly: true })` keeps a route out of `akan build`. It keeps serving under `akan start` and keeps being
-  typechecked; on a `_layout.tsx` it excludes every route under that directory too. It is a literal because the build
-  reads it off the source without evaluating it.
+- `.config({ devOnly: true })` keeps a route out of `akan build`, not of `akan start` or the typecheck; on a `_layout.tsx`
+  it excludes every route under it. The build reads the source unevaluated, so write a literal; after settings from another
+  file, `{ ...shared, devOnly: false }`.
 - `.config({ keep: true })` on a layout: a native app draws it once for its `transition: "none"` pages, so what it
   draws by the path goes in a `usePage()` component.
 - The legacy shape — `export default async function Page` beside `pageConfig` / `head` / `Loading` exports — fails

@@ -2,10 +2,10 @@
 import { cn, usePage } from "akanjs/client";
 import { formatPhone, isPhoneNumber } from "akanjs/common";
 import { useFieldTool } from "akanjs/store";
-import { memo, type ReactNode } from "react";
+import { type ChangeEvent, type ClipboardEvent, memo, type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { Input, type InputStyleType } from "../Input";
-import { type FieldNameProps, FieldShell } from "./FieldShell";
+import { type FieldInputProps, type FieldNameProps, FieldShell } from "./FieldShell";
 
 export const lengthValidator =
   (
@@ -21,7 +21,7 @@ export const lengthValidator =
         ? l("base.textTooLongError", { maxlength })
         : (validate?.(text) ?? true);
 
-interface TextFieldProps extends FieldNameProps {
+interface TextFieldProps extends FieldNameProps, FieldInputProps {
   label?: string;
   desc?: string;
   labelClassName?: string;
@@ -41,12 +41,14 @@ interface TextFieldProps extends FieldNameProps {
 }
 
 interface TextLikeProps extends TextFieldProps {
-  kind: "text" | "area" | "email" | "password";
+  kind: "text" | "tel" | "area" | "email" | "password";
   controlClassName: string;
   rows?: number;
   nativeMaxLength?: number;
   maxlength: number;
   refuse?: (text: string) => string | null;
+  onRewrite?: (control: HTMLInputElement | HTMLTextAreaElement, text: string) => void;
+  onPaste?: (event: ClipboardEvent<HTMLInputElement>) => void;
   after?: ReactNode;
 }
 const noTransform = (value: string) => value;
@@ -56,6 +58,8 @@ const TextLike = ({
   rows,
   nativeMaxLength,
   refuse,
+  onRewrite,
+  onPaste,
   after,
   label,
   desc,
@@ -73,18 +77,30 @@ const TextLike = ({
   onPressEnter,
   inputClassName,
   inputStyleType,
+  autoComplete = kind === "email" || kind === "tel" ? kind : undefined,
+  name,
+  inputMode,
+  enterKeyHint,
   "aria-label": ariaLabel,
 }: TextLikeProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
+  const controlId = useId();
   const controlProps = {
     ...agentAttrs(onChange),
+    id: controlId,
+    autoComplete,
+    name,
+    inputMode,
+    enterKeyHint,
     inputStyleType,
     value: value ?? "",
     nullable,
     placeholder,
-    onChange: (value: string) => {
-      onChange(transform(value));
+    onChange: (value: string, event?: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const text = transform(value);
+      if (event && text !== value) onRewrite?.(event.target, text);
+      onChange(text);
     },
     disabled,
     className: controlClassName,
@@ -100,11 +116,12 @@ const TextLike = ({
     ) : kind === "password" ? (
       <Input.Password {...controlProps} />
     ) : (
-      <Input {...controlProps} maxLength={nativeMaxLength} />
+      <Input {...controlProps} type={kind === "tel" ? kind : undefined} maxLength={nativeMaxLength} onPaste={onPaste} />
     );
   return (
     <FieldShell
       aria-label={ariaLabel}
+      htmlFor={controlId}
       className={className}
       labelClassName={labelClassName}
       label={label}
@@ -144,12 +161,32 @@ export const Email = ({ placeholder = "example@email.com", maxlength = 80, ...pr
 );
 
 export type PhoneProps = TextFieldProps;
-export const Phone = ({ minlength = 0, maxlength = 13, transform = formatPhone, ...props }: PhoneProps) => {
+export const Phone = ({ minlength = 0, maxlength = 24, transform = formatPhone, ...props }: PhoneProps) => {
   const { l } = usePage();
+  //? React moves the caret to the end when it writes a text the control does not hold, so the control gets it first.
+  const keepCaret: TextLikeProps["onRewrite"] = (control, text) => {
+    if (document.activeElement !== control) return;
+    const digits = transform(control.value.slice(0, control.selectionStart ?? undefined)).replace(/\D/g, "").length;
+    const caret = new RegExp(`^(?:\\D*\\d){${digits}}`).exec(text)?.[0].length ?? text.length;
+    control.value = text;
+    control.setSelectionRange(caret, caret);
+  };
+  //? The browser cuts a paste at `maxlength`, which a number written with its country code is longer than.
+  const pasteWhole: TextLikeProps["onPaste"] = (event) => {
+    const { value, selectionStart, selectionEnd } = event.currentTarget;
+    const kept = [value.slice(0, selectionStart ?? undefined), value.slice(selectionEnd ?? value.length)];
+    const pasted = kept.join(event.clipboardData.getData("text"));
+    const text = transform(pasted);
+    if (pasted.length <= maxlength || text.length > maxlength) return;
+    event.preventDefault();
+    props.onChange(text);
+  };
   return (
     <TextLike
       {...props}
-      kind="text"
+      onRewrite={keepCaret}
+      onPaste={pasteWhole}
+      kind="tel"
       controlClassName="w-full"
       nativeMaxLength={maxlength}
       minlength={minlength}
@@ -170,7 +207,7 @@ export const Password = ({
   onChangeConfirm,
   showConfirm,
   placeholder,
-  maxlength = 20,
+  maxlength = 128,
   ...props
 }: PasswordProps) => {
   const { l } = usePage();
@@ -190,6 +227,7 @@ export const Password = ({
             nullable={nullable}
             placeholder={l("base.passwordConfirm")}
             aria-label={l("base.passwordConfirm")}
+            autoComplete={props.autoComplete}
             onChange={(value) => onChangeConfirm?.(transform(value))}
             disabled={disabled}
             className="w-full"

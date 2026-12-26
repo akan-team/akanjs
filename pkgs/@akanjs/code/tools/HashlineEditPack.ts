@@ -246,7 +246,7 @@ export class HashlineEditPack {
             isError: true,
           };
         const source = readFileSync(absolute, "utf8");
-        const ops = params.edits as HashlineEditOp[];
+        const ops = params.edits;
 
         try {
           if (this.#options.enforceSeenLines !== false) {

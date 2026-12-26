@@ -1,5 +1,6 @@
 import { oauthSubjectOf, type RemoteVault, type ResolvedRemoteOptions, type SerAccount } from "@libs/shared/srvkit";
 import { dayjs } from "akanjs/base";
+import { McpOAuthClient } from "akanjs/common";
 import {
   type RemoteAuthServer,
   type RemoteClient,
@@ -21,24 +22,49 @@ export interface RemoteRef {
   allow?: readonly string[];
 }
 
+interface StoredClient {
+  clientId: string;
+  clientSecret: string;
+  /** Epoch ms; absent on a registration an earlier version stored. */
+  registeredAt?: number;
+}
+
 export class RemoteService extends serve("remote" as const, ({ use, memory }) => ({
   remoteOption: use<ResolvedRemoteOptions>(),
   grants: memory(Map, { of: cnst.RemoteGrant }),
   authorizations: memory(Map, { of: cnst.RemoteAuthorization }),
   clients: memory(Map, { of: String }),
+  unanswered: memory(Map, { of: String }),
   disconnected: memory(Map, { of: Boolean }),
 })) {
   readonly authorizationMinutes = 10;
   readonly grantDays = 90;
   readonly clientDays = 60;
+  readonly unansweredDays = 1;
+  //? A person who only closed the remote's page looks the same as one it refused, so a registration is replaced on that
+  //? sign alone no more than once an hour: remotes limit how many an address may make.
+  readonly reregisterMinutes = 60;
   //? A remote that names no lifetime is asked again within the hour, as an akan server's own tokens last.
   readonly defaultAccessSeconds = 3600;
   readonly renewAheadSeconds = 60;
+  readonly resourceAskMs = 3000;
+  readonly resourceKeptMinutes = { named: 10, unnamed: 1 };
   readonly #renewals = new Map<string, Promise<string | null>>();
+  readonly #resources = new Map<string, { resource: string | null; keptUntil: number }>();
 
   sources(account: SerAccount | null, remotes: readonly RemoteRef[]): RemoteSource[] {
     const subjectId = this.subjectOf(account);
     return remotes.map((remote) => this.source(subjectId, remote));
+  }
+
+  /** The MCP address a server names as its own (RFC 9728), or `null` when it names none or cannot be reached. */
+  async resourceOf(input: string): Promise<string | null> {
+    const kept = this.#resources.get(input);
+    if (kept && kept.keptUntil > Date.now()) return kept.resource;
+    const resource = await this.askResource(input);
+    const minutes = resource ? this.resourceKeptMinutes.named : this.resourceKeptMinutes.unnamed;
+    this.#resources.set(input, { resource, keptUntil: Date.now() + minutes * 60_000 });
+    return resource;
   }
 
   /** The address to send the browser to, or `""` when the remote asked for no sign-in and is connected already. */
@@ -52,7 +78,8 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       return "";
     }
     const server = await this.reached(() => RemoteOAuth.discover(fetcher, url, challenge));
-    const client = await this.clientOf(server);
+    const key = RemoteService.keyOf(subjectId, url);
+    const client = await this.clientOf(server, await this.unanswered.get(key));
     const { verifier, challenge: codeChallenge, state } = RemoteOAuth.pkce();
     const authorization = new cnst.RemoteAuthorization({
       state,
@@ -61,6 +88,7 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       verifier,
       redirectUri,
       issuer: server.issuer,
+      sendsIss: server.sendsIss ?? false,
       tokenEndpoint: server.tokenEndpoint,
       revocationEndpoint: server.revocationEndpoint ?? "",
       resource: server.resource,
@@ -70,6 +98,7 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
     await this.authorizations.set(state, authorization, {
       expireAt: dayjs().add(this.authorizationMinutes, "minute"),
     });
+    await this.unanswered.set(key, client.clientId, { expireAt: dayjs().add(this.unansweredDays, "day") });
     return RemoteOAuth.authorizeUrl(server, {
       clientId: client.clientId,
       redirectUri,
@@ -88,8 +117,9 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
     if (!authorization) throw new Err("remote.error.authorizationNotFound", undefined, { statusCode: 400 });
     if (authorization.subjectId !== subjectId)
       throw new Err("remote.error.authorizationBoundToAnotherAccount", undefined, { statusCode: 403 });
+    await this.unanswered.delete(RemoteService.keyOf(subjectId, authorization.url));
     //? Without the iss check a response from one authorization server can be replayed at another.
-    if (iss && iss !== authorization.issuer)
+    if (!McpOAuthClient.isAnswerOf(authorization, iss))
       throw new Err("remote.error.issuerMismatch", undefined, { statusCode: 400 });
     if (!code) throw new Err("remote.error.authorizationRefused", undefined, { statusCode: 400 });
     const { fetcher, vault } = this.remoteOption;
@@ -97,17 +127,17 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
       authorization,
       RemoteService.registrationOf(authorization.issuer, authorization.redirectUri),
     );
-    const tokens = await this.reached(() =>
-      RemoteOAuth.exchange(fetcher, authorization, {
-        code,
-        verifier: authorization.verifier,
-        redirectUri: authorization.redirectUri,
-        client,
-      }),
+    const { verifier, redirectUri } = authorization;
+    const tokens = await RemoteOAuth.exchange(fetcher, authorization, { code, verifier, redirectUri, client }).catch(
+      async (error: unknown) => {
+        await this.forgetClient(error, authorization);
+        throw RemoteService.refusal(error);
+      },
     );
     const grant = new cnst.RemoteGrant({
       subjectId,
       url: authorization.url,
+      issuer: authorization.issuer,
       tokenEndpoint: authorization.tokenEndpoint,
       revocationEndpoint: authorization.revocationEndpoint,
       resource: authorization.resource,
@@ -186,6 +216,21 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
     }
   }
 
+  private async askResource(input: string): Promise<string | null> {
+    try {
+      const url = new URL(this.endpointOf(input));
+      const { status, text } = await this.remoteOption.fetcher.send(
+        `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`,
+        { signal: AbortSignal.timeout(this.resourceAskMs), maxBytes: 64 * 1024 },
+      );
+      const { resource } = status === 200 ? (JSON.parse(text) as { resource?: unknown }) : {};
+      return typeof resource === "string" ? (URL.parse(resource)?.href ?? null) : null;
+    } catch {
+      //? A refused address, a timeout and a body that is no JSON all mean the same: no server to list.
+      return null;
+    }
+  }
+
   private source(subjectId: string, { name, url: input, description, allow }: RemoteRef): RemoteSource {
     const { fetcher, clientName } = this.remoteOption;
     const url = this.endpointOf(input);
@@ -243,6 +288,8 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
     } catch (error) {
       //? Only a refusal ends the connection: a remote that is down for a minute keeps its grant.
       if (!(error instanceof RemoteError) || error.code !== "remoteOAuth") throw error;
+      const { issuer, clientId } = grant;
+      await this.forgetClient(error, { issuer, clientId, redirectUri: this.remoteOption.redirectUri });
       //? A server that rotates refuses the second use of a refresh token another instance has just spent; that
       //? instance's stored renewal stands.
       const current = await this.grants.get(key);
@@ -308,17 +355,37 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
   }
 
   //? One registration per authorization server and callback, shared by every account: the client is this app.
-  private async clientOf(server: RemoteAuthServer): Promise<RemoteClient> {
+  //? `unanswered` is the client this account was last sent there with, unless it came back: a server that knows the
+  //? client no more says so on its own page, where only the person sees it.
+  private async clientOf(server: RemoteAuthServer, unanswered: string | undefined): Promise<RemoteClient> {
     const { fetcher, redirectUri, clientName, vault } = this.remoteOption;
-    const key = `${server.issuer} ${redirectUri}`;
+    const key = RemoteService.clientKeyOf(server.issuer, redirectUri);
     const registration = RemoteService.registrationOf(server.issuer, redirectUri);
     const known = RemoteService.parseClient(await this.clients.get(key), vault, registration);
-    if (known) return known;
-    const client = await this.reached(() => RemoteOAuth.register(fetcher, server, { redirectUri, clientName }));
-    const clientSecret = vault.seal(client.clientSecret ?? "", registration);
-    const stored = JSON.stringify({ clientId: client.clientId, clientSecret });
-    await this.clients.set(key, stored, { expireAt: dayjs().add(this.clientDays, "day") });
-    return client;
+    const settledAt = dayjs().subtract(this.reregisterMinutes, "minute");
+    if (known && (known.clientId !== unanswered || dayjs(known.registeredAt).isAfter(settledAt))) return known;
+    try {
+      const client = await RemoteOAuth.register(fetcher, server, { redirectUri, clientName });
+      const clientSecret = vault.seal(client.clientSecret ?? "", registration);
+      const stored = JSON.stringify({ clientId: client.clientId, clientSecret, registeredAt: Date.now() });
+      await this.clients.set(key, stored, { expireAt: dayjs().add(this.clientDays, "day") });
+      return client;
+    } catch (error) {
+      if (known) return known;
+      throw RemoteService.refusal(error);
+    }
+  }
+
+  private async forgetClient(
+    error: unknown,
+    { issuer, redirectUri, clientId }: { issuer: string; redirectUri: string; clientId: string },
+  ) {
+    if (!(error instanceof RemoteError) || error.data?.oauthError !== "invalid_client" || !issuer) return;
+    const key = RemoteService.clientKeyOf(issuer, redirectUri);
+    const registration = RemoteService.registrationOf(issuer, redirectUri);
+    const known = RemoteService.parseClient(await this.clients.get(key), this.remoteOption.vault, registration);
+    //? Another account may have registered anew since this one's sign-in or connection began.
+    if (known?.clientId === clientId) await this.clients.delete(key);
   }
 
   private client(record: { clientId: string; clientSecret: string }, context: readonly string[]): RemoteClient {
@@ -344,15 +411,15 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
     stored: string | undefined,
     vault: RemoteVault,
     context: readonly string[],
-  ): RemoteClient | null {
+  ): (RemoteClient & { registeredAt: number }) | null {
     if (!stored) return null;
     try {
-      const { clientId, clientSecret } = JSON.parse(stored) as { clientId?: string; clientSecret?: string };
+      const { clientId, clientSecret, registeredAt = 0 } = JSON.parse(stored) as Partial<StoredClient>;
       if (!clientId) return null;
       const secret = vault.open(clientSecret ?? "", context);
       //? A secret that no longer opens would sign every user in as a public client, which the server refuses.
       if (clientSecret && !secret) return null;
-      return { clientId, ...(secret ? { clientSecret: secret } : {}) };
+      return { clientId, registeredAt, ...(secret ? { clientSecret: secret } : {}) };
     } catch {
       return null;
     }
@@ -384,6 +451,10 @@ export class RemoteService extends serve("remote" as const, ({ use, memory }) =>
     field: "access" | "refresh" | "clientSecret",
   ): string[] {
     return [subjectId, url, field];
+  }
+
+  private static clientKeyOf(issuer: string, redirectUri: string): string {
+    return `${issuer} ${redirectUri}`;
   }
 
   private static registrationOf(issuer: string, redirectUri: string): string[] {

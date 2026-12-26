@@ -1,7 +1,20 @@
 import { createHash } from "node:crypto";
 import { FailureCode } from "akanjs/common";
 import { adapt } from "../adapt";
-import { type AnthropicToolMessage, AnthropicTools } from "./anthropicTools";
+import { AnthropicCache } from "./anthropicCache";
+import { type AnthropicTool, AnthropicTools } from "./anthropicTools";
+import type {
+  AnthropicAnswer,
+  AnthropicAnswerBlock,
+  AnthropicBlock,
+  AnthropicContentBlock,
+  AnthropicMessage,
+  AnthropicSource,
+  AnthropicStreamEvent,
+  AnthropicThinkingReplay,
+  AnthropicTurn,
+  AnthropicUsage,
+} from "./anthropicWire";
 import {
   type AgentWireAttachment,
   type AgentWireContext,
@@ -11,81 +24,20 @@ import {
   type AgentWireToolResult,
   type LlmAccepts,
   type LlmAdaptor,
-  llmCallSignal,
+  type LlmFileSource,
   type LlmLimits,
   type LlmOption,
+  llmProviderOf,
   type LlmTurnAnswer,
   type LlmTurnRequest,
   type LlmUsage,
   pageContentInstruction,
 } from "./llm.adaptor";
+import { LlmCall, type LlmPosting } from "./llmCall";
 import { LlmContext } from "./llmContext";
 import { LlmOverflow } from "./llmOverflow";
 import { LlmSpend } from "./llmSpend";
 import { eachSseData, inBandStatus, isStreamCut, parseToolArgs, toolCallOf } from "./sseData";
-
-type AnthropicSource = { type: "base64"; media_type: string; data: string } | { type: "url"; url: string };
-type AnthropicContentBlock =
-  | { type: "text"; text: string }
-  | { type: "image"; source: AnthropicSource }
-  | { type: "document"; source: AnthropicSource };
-type AnthropicThinkingBlock =
-  | { type: "thinking"; thinking: string; signature: string }
-  | { type: "redacted_thinking"; data: string };
-type AnthropicBlock =
-  | AnthropicContentBlock
-  | AnthropicThinkingBlock
-  | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
-  | { type: "tool_result"; tool_use_id: string; content: string | AnthropicContentBlock[] };
-interface AnthropicMessage {
-  role: "user" | "assistant";
-  content: AnthropicBlock[];
-}
-type AnthropicTurn = AnthropicMessage | AnthropicToolMessage;
-interface AnthropicUsage {
-  input_tokens?: number;
-  output_tokens?: number;
-  cache_read_input_tokens?: number | null;
-  cache_creation_input_tokens?: number | null;
-}
-interface AnthropicAnswerBlock {
-  type?: string;
-  text?: string;
-  id?: string;
-  name?: string;
-  input?: Record<string, unknown>;
-  thinking?: string;
-  signature?: string;
-  data?: string;
-}
-interface AnthropicStopDetails {
-  category?: unknown;
-  explanation?: unknown;
-}
-interface AnthropicAnswer {
-  content?: AnthropicAnswerBlock[];
-  stop_reason?: string;
-  stop_details?: AnthropicStopDetails | null;
-  usage?: AnthropicUsage;
-}
-type AnthropicThinkingReplay = "drop" | "strip";
-interface AnthropicStreamEvent {
-  type?: string;
-  error?: { type?: string; message?: string };
-  message?: { usage?: AnthropicUsage };
-  usage?: AnthropicUsage;
-  index?: number;
-  content_block?: AnthropicAnswerBlock;
-  delta?: {
-    type?: string;
-    text?: string;
-    partial_json?: string;
-    thinking?: string;
-    signature?: string;
-    stop_reason?: string;
-    stop_details?: AnthropicStopDetails | null;
-  };
-}
 
 export type AnthropicRequestBody = ReturnType<typeof AnthropicLlm.requestBody>;
 
@@ -104,6 +56,12 @@ export interface AnthropicLlmOption extends LlmOption {
   body?: (body: AnthropicRequestBody, request: LlmTurnRequest) => AnthropicSentBody;
   /** `anthropic-beta` values what `body` adds needs, sent beside the ones a retry adds. */
   betas?: string[];
+  /**
+   * Whether requests ask the API to keep the conversation so far (`cache_control`), which bills the next one within
+   * five minutes at a tenth of the input price or less, and what is newly kept at 1.25 times it. On when left out,
+   * except on a named `host`, which may refuse the field, and beside a `body`, which may set breakpoints of its own.
+   */
+  cache?: boolean;
 }
 
 /** Anthropic's Messages API, which reads images and PDFs. `model` is required and has no default. */
@@ -113,6 +71,7 @@ export class AnthropicLlm
   }))
   implements LlmAdaptor
 {
+  static readonly defaultHost = "https://api.anthropic.com/v1";
   /** Pinned rather than read from a header the API might move: a revision change is a mapping change, not config. */
   static readonly version = "2023-06-01";
   /** The API refuses a request with no ceiling; a reasoning model may spend all of it thinking, hence `maxTokens`. */
@@ -146,7 +105,7 @@ export class AnthropicLlm
   }
 
   get #host() {
-    return this.llmOption.host ?? "https://api.anthropic.com/v1";
+    return this.llmOption.host ?? AnthropicLlm.defaultHost;
   }
 
   get limits(): LlmLimits {
@@ -156,6 +115,15 @@ export class AnthropicLlm
 
   get accepts(): LlmAccepts {
     return this.llmOption.accepts ?? { image: true, document: true };
+  }
+
+  get #cache(): boolean {
+    const { cache, body, host } = this.llmOption;
+    return cache ?? (!body && (!host || llmProviderOf(host) === llmProviderOf(AnthropicLlm.defaultHost)));
+  }
+
+  get fileSource(): LlmFileSource {
+    return { host: this.#host, origins: this.llmOption.fileOrigins };
   }
 
   async chat(
@@ -173,37 +141,41 @@ export class AnthropicLlm
     try {
       const { accepts } = this;
       const { maxTokens, body } = this.llmOption;
-      const stream = !!onDelta;
-      const response = await this.#send(
+      const streamed = !!onDelta;
+      const { response, stream, call } = await this.#send(
         model,
         AnthropicLlm.#conversationOf(request.messages),
         (thinking, toolChanges) => {
-          const built = AnthropicLlm.requestBody(model, request, { accepts, stream, maxTokens, thinking, toolChanges });
+          const built = AnthropicLlm.requestBody(model, request, {
+            accepts,
+            stream: streamed,
+            maxTokens,
+            thinking,
+            toolChanges,
+            cache: this.#cache,
+          });
           return body ? body(built, request) : built;
         },
-        signal,
+        { streamed, signal, until: request.until },
       );
-      if (!onDelta)
-        return {
-          ...this.#reported(AnthropicLlm.turnAnswer((await response.json()) as AnthropicAnswer, this.#host)),
-          model,
-        };
-      if (!response.body) throw await AnthropicLlm.refusal(this.#host, response);
-      return {
-        ...this.#reported(await AnthropicLlm.consumeStream(response.body, onDelta, this.#host, request.tools)),
-        model,
-      };
+      try {
+        const answer = onDelta
+          ? await AnthropicLlm.consumeStream(call.heard(stream), onDelta, this.#host, request.tools)
+          : AnthropicLlm.turnAnswer((await response.json()) as AnthropicAnswer, this.#host);
+        return { ...this.#reported(answer), model };
+      } finally {
+        call.end();
+      }
     } catch (error) {
       if (!signal?.aborted) LlmOverflow.failed(this.logger, "Anthropic", error);
       throw LlmSpend.attach(error, { model });
     }
   }
 
-  //* An exhausted `max_tokens` can come back with no text and no call; logged so it does not read as a refusal.
   #reported(answer: LlmTurnAnswer): LlmTurnAnswer {
-    if (!answer.text && !answer.toolCalls?.length && answer.stop !== "length")
+    if (!answer.text?.trim() && !answer.toolCalls?.length && answer.stop === "end")
       this.logger.warn(
-        `Anthropic answered with no text and no tool call. If this repeats, raise ${this.#setting}({ maxTokens }) — currently ${this.llmOption.maxTokens ?? AnthropicLlm.defaultMaxTokens}.`,
+        "Anthropic answered with no text and no tool call: the model took its turn as finished. The same request again is answered the same way; a new user message goes on.",
       );
     return answer;
   }
@@ -225,8 +197,8 @@ export class AnthropicLlm
     model: string,
     conversation: string | null,
     bodyOf: (thinking: AnthropicThinkingReplay | undefined, toolChanges: boolean) => AnthropicSentBody,
-    signal?: AbortSignal,
-  ): Promise<Response> {
+    waits: Pick<LlmPosting, "streamed" | "signal" | "until">,
+  ) {
     let thinking: AnthropicThinkingReplay | undefined =
       conversation && this.#dropped.has(conversation) ? "drop" : undefined;
     let toolChanges = !this.#plainTools.has(model);
@@ -241,17 +213,22 @@ export class AnthropicLlm
           ...(this.llmOption.betas ?? []),
         ]),
       ];
-      const response: Response = await fetch(`${this.#host}/messages`, {
-        method: "POST",
+      const { response, call } = await LlmCall.post({
+        ...waits,
+        url: `${this.#host}/messages`,
         headers: betas.length ? { ...this.#headers, "anthropic-beta": betas.join(",") } : this.#headers,
         body: JSON.stringify(body),
-        signal: llmCallSignal(signal),
+        timeoutMs: this.llmOption.timeoutMs,
+        retries: this.llmOption.retries,
+        provider: llmProviderOf(this.#host),
+        logger: this.logger,
       });
-      if (response.ok) {
+      if (response.ok && response.body) {
         if (unproven) this.#sendPlain(model, unproven);
-        return response;
+        return { response, stream: response.body, call };
       }
       const reason = await AnthropicLlm.reasonOf(response);
+      call.end();
       const retry: AnthropicThinkingReplay | null =
         response.status === 400 && (thinking === "drop" || AnthropicLlm.replaysThinking(body.messages))
           ? AnthropicLlm.thinkingRetry(thinking, reason)
@@ -261,7 +238,8 @@ export class AnthropicLlm
         toolChanges = false;
         continue;
       }
-      if (!retry) throw LlmOverflow.refusal(this.#host, response.status, reason);
+      if (!retry)
+        throw LlmOverflow.refusal(this.#host, response.status, reason, LlmCall.retryAfterOf(response.headers));
       if (retry === "drop" && conversation) this.#remember(conversation);
       thinking = retry;
     }
@@ -312,7 +290,12 @@ export class AnthropicLlm
   }
 
   static async refusal(host: string, response: Response): Promise<Error> {
-    return LlmOverflow.refusal(host, response.status, await AnthropicLlm.reasonOf(response));
+    return LlmOverflow.refusal(
+      host,
+      response.status,
+      await AnthropicLlm.reasonOf(response),
+      LlmCall.retryAfterOf(response.headers),
+    );
   }
 
   /** The API answers a refusal as `{ error: { type, message } }`, and the sentence is the half worth printing. */
@@ -330,6 +313,7 @@ export class AnthropicLlm
   /**
    * `thinking: "drop"` needs `thinkingBindingBeta` in the `anthropic-beta` header, and a body that declares tools
    * ahead (`AnthropicTools.engaged`) needs `AnthropicTools.beta`; `toolChanges: false` lists `request.tools` alone.
+   * `cache: true` marks what the next request will send again.
    */
   static requestBody(
     model: string,
@@ -340,12 +324,14 @@ export class AnthropicLlm
       maxTokens,
       thinking,
       toolChanges = true,
+      cache = false,
     }: {
       accepts?: LlmAccepts;
       stream?: boolean;
       maxTokens?: number;
       thinking?: AnthropicThinkingReplay;
       toolChanges?: boolean;
+      cache?: boolean;
     } = {},
   ) {
     const messages =
@@ -354,7 +340,7 @@ export class AnthropicLlm
             message.providerContent ? { ...message, providerContent: undefined } : message,
           )
         : request.messages;
-    const { tools, turns } = AnthropicLlm.#listing(request, messages, accepts, toolChanges);
+    const { tools, turns } = AnthropicLlm.#listing(request, messages, { accepts, toolChanges, cache });
     return {
       model,
       max_tokens: maxTokens ?? AnthropicLlm.defaultMaxTokens,
@@ -373,16 +359,16 @@ export class AnthropicLlm
   static #listing(
     request: LlmTurnRequest,
     messages: AgentWireMessage[],
-    accepts: LlmAccepts | undefined,
-    toolChanges: boolean,
+    { accepts, toolChanges, cache }: { accepts?: LlmAccepts; toolChanges: boolean; cache: boolean },
   ) {
-    const plain = () => ({
-      tools: request.tools.map((tool) => AnthropicTools.definition(tool)),
-      turns: AnthropicLlm.contextual(
-        AnthropicLlm.providerMessages(messages, accepts),
-        request.context,
-      ) as AnthropicTurn[],
-    });
+    const placed = (tools: AnthropicTool[], turns: AnthropicTurn[]) => {
+      if (cache) AnthropicCache.mark(tools, turns, { moving: !!request.context.length });
+      return AnthropicLlm.contextual(turns as AnthropicMessage[], request.context) as AnthropicTurn[];
+    };
+    const plain = () => {
+      const tools = request.tools.map((tool) => AnthropicTools.definition(tool));
+      return { tools, turns: placed(tools, AnthropicLlm.providerMessages(messages, accepts)) };
+    };
     if (!toolChanges || (!request.deferred?.length && !messages.some((message) => message.listed))) return plain();
     const declared = AnthropicTools.declared(request);
     const shown = request.tools.map((tool) => tool.name);
@@ -397,9 +383,10 @@ export class AnthropicLlm
     const ordered = [...declared].sort(
       (a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
     );
-    const sent = AnthropicLlm.contextual(turns as AnthropicMessage[], request.context) as AnthropicTurn[];
+    const tools = ordered.map((tool) => AnthropicTools.definition(tool, !first.includes(tool.name)));
+    const sent = placed(tools, turns);
     if (announced) AnthropicLlm.#announce(sent, announced, new Set(shown), names);
-    return { tools: ordered.map((tool) => AnthropicTools.definition(tool, !first.includes(tool.name))), turns: sent };
+    return { tools, turns: sent };
   }
 
   //? Placed only after a user turn, which the API requires of a system message, so a change that has no place before
@@ -427,15 +414,23 @@ export class AnthropicLlm
     );
   }
 
-  //? After every other block of the last user turn: the API takes text only after that turn's tool results, and what
-  //? changes each turn belongs behind everything a prefix cache can keep.
+  //? At the end of the last user turn: what changes each turn belongs behind everything a prefix cache can keep.
   static contextual(messages: AnthropicMessage[], context: AgentWireContext[]): AnthropicMessage[] {
     const text = LlmContext.of(context);
     if (!text) return messages;
-    const block = { type: "text" as const, text };
     const last = messages[messages.length - 1];
-    if (last?.role !== "user") return [...messages, { role: "user", content: [block] }];
-    return [...messages.slice(0, -1), { role: "user", content: [...last.content, block] }];
+    if (last?.role !== "user") return [...messages, { role: "user", content: [{ type: "text", text }] }];
+    return [...messages.slice(0, -1), { role: "user", content: AnthropicLlm.#ending(last.content, text) }];
+  }
+
+  //? Inside the last tool result, not behind it: Anthropic documents that text of a user's after every tool result
+  //? teaches the model to end its turn there, with an empty answer. The fence says whose text it is.
+  static #ending(content: AnthropicBlock[], text: string): AnthropicBlock[] {
+    const block = { type: "text" as const, text };
+    const last = content.at(-1);
+    if (last?.type !== "tool_result") return [...content, block];
+    const own = typeof last.content === "string" ? [{ type: "text" as const, text: last.content }] : last.content;
+    return [...content.slice(0, -1), { ...last, content: [...own, block] }];
   }
 
   /** The API takes strictly alternating roles, so tool results and the user's next ask merge into one user turn. */
@@ -456,7 +451,9 @@ export class AnthropicLlm
         announced = announced ? AnthropicLlm.#announce(merged, announced, now, declared) : now;
       }
       const last = merged.at(-1);
-      if (last && last.role !== "system" && last.role === mapped.role) last.content.push(...mapped.content);
+      if (last?.role === "user" && message.context)
+        last.content = AnthropicLlm.#ending(last.content, message.text ?? "");
+      else if (last && last.role !== "system" && last.role === mapped.role) last.content.push(...mapped.content);
       else merged.push(mapped);
     }
     // The API refuses a conversation opening on the assistant, and reads one ending there as a prefill to continue.
@@ -480,7 +477,7 @@ export class AnthropicLlm
       return {
         role: "assistant",
         content: AnthropicLlm.replayed(message) ?? [
-          ...(message.text ? [{ type: "text" as const, text: message.text }] : []),
+          ...(message.text?.trim() ? [{ type: "text" as const, text: message.text }] : []),
           ...(message.toolCalls ?? []).map((call) => ({
             type: "tool_use" as const,
             id: call.id,
@@ -507,7 +504,8 @@ export class AnthropicLlm
         blocks.push({ type: "redacted_thinking", data: block.data });
       else if (block?.type === "text" && typeof block.text === "string" && block.text) {
         text += block.text;
-        blocks.push({ type: "text", text: block.text });
+        //? The API refuses the whole conversation over a text block of line breaks alone, one it wrote itself included.
+        if (block.text.trim()) blocks.push({ type: "text", text: block.text });
       } else if (call) {
         calls.delete(call.id);
         blocks.push({ type: "tool_use", id: call.id, name: call.name, input: call.args });
@@ -538,7 +536,7 @@ export class AnthropicLlm
     const notes: string[] = [];
     const blocks = AnthropicLlm.attachmentBlocks(message.attachments ?? [], accepts, notes);
     const text = [message.text, ...notes].filter(Boolean).join("\n\n");
-    return [...(text ? [{ type: "text" as const, text }] : []), ...blocks];
+    return [...(text.trim() ? [{ type: "text" as const, text }] : []), ...blocks];
   }
 
   /** A string while the call returned no file, so a transcript without one posts what it always did. */
@@ -614,13 +612,14 @@ export class AnthropicLlm
         ? [{ id: block.id, name: block.name, args: block.input ?? {} }]
         : [],
     );
-    return {
+    const turn: LlmTurnAnswer = {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
       stop: AnthropicLlm.stopOf(answer.stop_reason, toolCalls.length),
       ...(answer.usage ? { usage: AnthropicLlm.usageOf(answer.usage) } : {}),
       ...(providerContent ? { providerContent } : {}),
     };
+    return AnthropicLlm.#judged(turn, answer.stop_reason, host);
   }
 
   //* Anthropic's `input_tokens` leaves out what was read from or written to the cache; both are prompt, so both count.
@@ -635,9 +634,26 @@ export class AnthropicLlm
     };
   }
 
+  //? Any other reason, one the API adds later included, ended the answer before the model did.
+  static readonly #finished = new Set(["end_turn", "stop_sequence", "tool_use"]);
+  static readonly #windowFull = "model_context_window_exceeded";
+
   static stopOf(reason: string | null | undefined, calls: number): LlmTurnAnswer["stop"] {
-    if (reason === "max_tokens") return "length";
+    if (reason && !AnthropicLlm.#finished.has(reason)) return "length";
     return reason === "tool_use" || calls ? "toolUse" : "end";
+  }
+
+  //? Text a person has read stays, marked as cut; with none the prompt itself left no room, which the chat and the loop
+  //? answer by compacting and asking again.
+  static #judged(answer: LlmTurnAnswer, reason: string | null | undefined, host: string): LlmTurnAnswer {
+    if (!reason || reason === "max_tokens" || AnthropicLlm.#finished.has(reason)) return answer;
+    if (reason !== AnthropicLlm.#windowFull || answer.text?.trim()) {
+      LlmOverflow.cut(host, reason);
+      return answer;
+    }
+    const { usage } = answer;
+    const full = LlmOverflow.filled(host, usage && usage.inputTokens + usage.outputTokens);
+    throw usage ? LlmSpend.attach(full, { usage }) : full;
   }
 
   //* Named SSE events: a block opens with `content_block_start`; a tool call (id, name) then streams `input_json_delta`
@@ -714,7 +730,7 @@ export class AnthropicLlm
     const providerContent = AnthropicLlm.providerContentOf(
       [...blocks.entries()].sort(([a], [b]) => a - b).map(([, block]) => block),
     );
-    return {
+    const turn: LlmTurnAnswer = {
       ...(text ? { text } : {}),
       ...(toolCalls.length ? { toolCalls } : {}),
       stop: isStreamCut(
@@ -731,6 +747,7 @@ export class AnthropicLlm
       ...(Object.keys(usage).length ? { usage: AnthropicLlm.usageOf(usage) } : {}),
       ...(providerContent ? { providerContent } : {}),
     };
+    return AnthropicLlm.#judged(turn, stopReason, host);
   }
 
   /** A tool called with no arguments streams no fragment at all, so an empty string is an empty object. */

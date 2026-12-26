@@ -10,6 +10,7 @@ import { badgeRecipe } from "../Badge";
 import { buttonRecipe } from "../Button";
 import { FieldPart } from "../controlName";
 import { DraggableList } from "../DraggableList";
+import { isEscapePress } from "../enterPress";
 import { Input } from "../Input";
 import { useUiRecipe } from "../UiOverride";
 import { type FieldNameProps, FieldShell } from "./FieldShell";
@@ -66,7 +67,7 @@ export const List = <Item,>({
           <Fragment key={idx}>
             <div className="flex h-full w-full items-center justify-between gap-2">
               <FieldPart word={String(idx + 1)}>{renderItem(item, idx)}</FieldPart>
-              <div className="flex gap-2 border-l border-border pl-2">
+              <div className="flex gap-2 border-s border-border ps-2">
                 <button
                   type="button"
                   aria-label={l("base.removeItem", { name: itemName(name, idx) })}
@@ -290,7 +291,7 @@ export const Tags = ({
               type="button"
               aria-label={l("base.removeItem", { name: val })}
               disabled={disabled}
-              className="ml-1 cursor-pointer opacity-50 duration-200 hover:opacity-100"
+              className="ms-1 cursor-pointer opacity-50 duration-200 hover:opacity-100"
               onClick={(e) => {
                 onChange(tagList.filter((v, i) => i !== idx));
                 if (isLastRowKeyPress(e, idx, tagList.length)) addRef.current?.focus();
@@ -319,7 +320,7 @@ export const Tags = ({
               addTag();
             }}
             onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
+              if (!isEscapePress(e)) return;
               // Left to the input, Escape blurs it, and leaving it adds the tag.
               e.preventDefault();
               closeInput();
@@ -336,7 +337,7 @@ export const Tags = ({
             }}
           >
             <AiOutlinePlus />
-            {l.trans({ en: "New Tag", ko: "태그 추가" })}
+            {l("base.newTag")}
           </button>
         ) : null}
       </div>

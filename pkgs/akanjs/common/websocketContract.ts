@@ -1,17 +1,20 @@
 import { CommonValueError } from "./commonValueError";
 import { decodeJwtPayload } from "./jwtDecode";
 
+/** @internal */
 export interface WebsocketAuthRequest {
   key: string;
   data: [string | null];
 }
 
+/** @internal */
 export interface WebsocketAuthAckData {
   type: "auth";
   revokedRooms: string[];
 }
 
 // The frame carries the raw bearer token; verifying it stays in userland middleware.
+/** @internal */
 export const websocketAuthContract = {
   key: "__auth",
   makeRequest: (jwt: string | null): WebsocketAuthRequest => ({ key: "__auth", data: [jwt] }),
@@ -22,17 +25,20 @@ export const websocketAuthContract = {
   },
 } as const;
 
+/** @internal */
 export interface WebsocketHeartbeatRequest {
   key: string;
   data: [];
 }
 
+/** @internal */
 export interface WebsocketHeartbeatAckData {
   type: "pong";
 }
 
 //? A page cannot hand an open socket the cookie it renewed: the server closes the socket at the credential's `exp`, and
 //? the reconnect's handshake carries the cookie the browser holds by then. Read unverified, it only times the close.
+/** @internal */
 export const websocketCredentialContract = {
   expiredCode: 4401,
   expiredReason: "credential expired",
@@ -50,6 +56,7 @@ export const websocketCredentialContract = {
 
 // A browser cannot send a protocol ping, so an idle socket would be reaped by intermediaries; the ack matters because a
 // half-open socket still accepts `send()`, leaving inbound traffic the only evidence the peer is there.
+/** @internal */
 export const websocketHeartbeatContract = {
   key: "__ping",
   /** Under the 60s idle timeout nginx and most CDNs ship with. */
@@ -104,9 +111,15 @@ const escapeRoomToken = (text: string) =>
   });
 
 export const websocketRoomContract = {
-  /** The label a client files a subscription under; the server joins `roomOf`, and the ack names both. */
+  /**
+   * The label a page before 4.0.1 files a subscription under and looks an ack up by. Two argument lists can share it, so
+   * the server joins `roomOf`, and a newer page matches an ack by its token.
+   */
   idOf: (key: string, args: unknown[]) => `${key}${args.length ? "-" : ""}${args.join("-")}`,
   roomOf: (key: string, tokens: string[]) => (tokens.length ? `${key}-${tokens.join("-")}` : key),
+  //? A token escapes `:`, so the first `::` is where a live room's digest starts.
+  liveOf: (roomId: string, digest: string) => `${roomId}::${digest}`,
+  baseOf: (roomId: string) => roomId.split("::", 1)[0],
   /** For an argument of one declared type; `~` is never an escape's output, so it can stand for an absent value. */
   tokenOf: (value: unknown): string => {
     if (value === null || value === undefined) return "~";
@@ -120,6 +133,7 @@ export const websocketRoomContract = {
   jsonTokenOf: (value: unknown): string => (value === undefined ? "~" : escapeRoomToken(canonicalJson(value))),
 } as const;
 
+/** @internal */
 export interface WebsocketBinaryFrame {
   roomId: string;
   payload: Uint8Array;
@@ -136,6 +150,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 // Not the JSON envelope: `Buffer.toJSON()` spells bytes `{ type: "Buffer", data: number[] }` (3.6x, never restored).
+/** @internal */
 export const websocketBinaryFrameContract = {
   encode: ({ roomId, payload }: WebsocketBinaryFrame): Uint8Array => {
     const room = encoder.encode(roomId);
@@ -162,6 +177,7 @@ export const websocketBinaryFrameContract = {
   },
 } as const;
 
+/** @internal */
 export interface WebsocketBinaryMessage {
   key: string;
   data: unknown[];
@@ -182,6 +198,7 @@ const isByteSlot = (slot: unknown, argCount: number): slot is [number, number] =
   Number.isInteger(slot[1]) &&
   slot[1] >= 0;
 
+/** @internal */
 export const websocketBinaryMessageContract = {
   encode: ({ key, data }: WebsocketBinaryMessage): Uint8Array<ArrayBuffer> | null => {
     const slots = data.flatMap((arg, idx) => (arg instanceof Uint8Array ? [[idx, arg] as const] : []));

@@ -13,7 +13,7 @@ export const General = ({ className }: GeneralProps) => {
   const { l } = usePage();
   return (
     <Layout.Template className={className}>
-      <Field.Text
+      <Field.Email
         label={l("admin.accountId")}
         desc={l("admin.accountId.desc")}
         value={adminForm.accountId}

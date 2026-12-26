@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare class AbortSignals {
     static join(signals: (AbortSignal | null | undefined)[]): {
         signal?: AbortSignal;
@@ -15,6 +16,7 @@ export declare class AbortSignals {
     static isAbortOf(error: unknown, callArgs: unknown[]): boolean;
 }
 
+/** @internal */
 export interface AkanChangeMap extends AkanGraph {
     since: string;
     summary: {
@@ -23,19 +25,23 @@ export interface AkanChangeMap extends AkanGraph {
     unmapped: AkanChangedFile[];
 }
 
+/** @internal */
 export interface AkanChangedFile {
     file: string;
     change: AkanGraphChange;
 }
 
+/** @internal */
 export interface AkanGraph {
     version: 1;
     nodes: AkanGraphNode[];
     edges: AkanGraphEdge[];
 }
 
+/** @internal */
 export type AkanGraphChange = "added" | "changed" | "removed";
 
+/** @internal */
 export interface AkanGraphEdge {
     from: string;
     to: string;
@@ -46,8 +52,10 @@ export interface AkanGraphEdge {
     change?: Exclude<AkanGraphChange, "changed">;
 }
 
+/** @internal */
 export type AkanGraphEdgeKind = "binds" | "calls" | "fetches" | "field" | "guard" | "plugs" | "uses" | "wraps";
 
+/** @internal */
 export interface AkanGraphField {
     name: string;
     type: null | string;
@@ -60,12 +68,14 @@ export interface AkanGraphField {
     change?: AkanGraphChange;
 }
 
+/** @internal */
 export interface AkanGraphLocation {
     file: string;
     line: number;
     column: number;
 }
 
+/** @internal */
 export interface AkanGraphNode {
     id: string;
     kind: AkanGraphNodeKind;
@@ -83,6 +93,7 @@ export interface AkanGraphNode {
     change?: AkanGraphChange;
 }
 
+/** @internal */
 export type AkanGraphNodeKind = "action" | "adaptor" | "component" | "endpoint" | "enum" | "guard" | "internal" | "layout" | "method" | "model" | "query" | "route" | "scalar" | "slice";
 
 export interface AkanI18nConfig {
@@ -91,6 +102,7 @@ export interface AkanI18nConfig {
     localePrefix?: AkanLocalePrefix;
 }
 
+/** @internal */
 export interface AkanI18nConfigInput {
     defaultLocale?: string;
     locales?: readonly string[];
@@ -99,7 +111,14 @@ export interface AkanI18nConfigInput {
 
 export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 
+/** @internal */
 export type Align = "center" | "left" | "right";
+
+export interface AppBuild {
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
+    version: string;
+    build: number;
+}
 
 export declare class AppHosts {
     static declare(hosts: Iterable<string>): void;
@@ -109,6 +128,7 @@ export declare class AppHosts {
     static nameOf(host: string): null | string;
 }
 
+/** @internal */
 export declare class Backoff {
     static delay(attempt: number, { min, max, jitter }?: BackoffPolicy): number;
 }
@@ -170,8 +190,10 @@ export interface CrudEndpointShape {
 
 export type CrudVerb = (typeof crudVerbs)[number];
 
+/** @internal */
 export declare const DEFAULT_AKAN_I18N: AkanI18nConfig;
 
+/** @internal */
 export type DynamicRecord<Value = unknown> = {
     [key: string]: Value;
 };
@@ -226,6 +248,7 @@ export interface ErrRestoreOption {
     timestamp?: string;
 }
 
+/** @internal */
 export declare class EventStream {
     static readonly defaultKeepAliveMs = 15000;
     constructor(onCancel: () => void, { keepAliveMs, keepAliveChunk, maxQueuedBytes, maxDropped, }?: EventStreamOptions);
@@ -242,6 +265,7 @@ export declare class EventStream {
 export declare class EventStreamError extends AkanError<"readerStalled"> {
 }
 
+/** @internal */
 export interface EventStreamOptions {
     keepAliveMs?: number;
     keepAliveChunk?: string;
@@ -249,6 +273,7 @@ export interface EventStreamOptions {
     maxDropped?: number;
 }
 
+/** @internal */
 export declare class FailureCode {
     static isKey(value: unknown): value is string;
     static isToken(value: unknown): value is string;
@@ -274,12 +299,14 @@ export interface FetchPolicy<_Returns = unknown> {
     forwardVisitor?: boolean;
 }
 
+/** @internal */
 export interface FileUploadCapability {
     refName: string;
     endpointKey: string;
     prefix?: string;
 }
 
+/** @internal */
 export interface FrameworkChannel {
     name: string;
     label: string;
@@ -287,12 +314,14 @@ export interface FrameworkChannel {
     messages: FrameworkMessage[];
 }
 
+/** @internal */
 export interface FrameworkClass {
     name: string;
     members: number;
     at: AkanGraphLocation;
 }
 
+/** @internal */
 export interface FrameworkFacet {
     id: string;
     name: string;
@@ -302,6 +331,7 @@ export interface FrameworkFacet {
     classes: FrameworkClass[];
 }
 
+/** @internal */
 export interface FrameworkImport {
     from: string;
     to: string;
@@ -311,6 +341,7 @@ export interface FrameworkImport {
     at: AkanGraphLocation;
 }
 
+/** @internal */
 export interface FrameworkMap {
     version: 1;
     packages: FrameworkPackage[];
@@ -321,6 +352,7 @@ export interface FrameworkMap {
     cycles: string[][];
 }
 
+/** @internal */
 export interface FrameworkMessage {
     type: string;
     at: AkanGraphLocation;
@@ -328,17 +360,20 @@ export interface FrameworkMessage {
     handlers: FrameworkSite[];
 }
 
+/** @internal */
 export interface FrameworkPackage {
     name: string;
     root: string;
 }
 
+/** @internal */
 export interface FrameworkSite {
     owner: string;
     count: number;
     at: AkanGraphLocation;
 }
 
+/** @internal */
 export declare const GENERATED_ROOT_LAYOUT_EXPORTS: ReadonlySet<string>;
 
 export declare class IpLiteral {
@@ -350,6 +385,7 @@ export declare class KeyedQueue {
     run<T>(key: string, work: () => Promise<T>): Promise<T>;
 }
 
+/** @internal */
 export declare const LAYOUT_ROUTE_EXPORTS: ReadonlySet<string>;
 
 export declare class LangChoice {
@@ -371,6 +407,7 @@ export declare class LineReturn {
     static after(ms: null | number, run: (isBack: boolean) => void): () => void;
 }
 
+/** @internal */
 export declare class LocalePath {
     static omits(locale: string, { defaultLocale, localePrefix }: Omit<LocaleRouting, "locales">): boolean;
     static segmentOf(locale: string, i18n: Omit<LocaleRouting, "locales">): string;
@@ -388,8 +425,10 @@ export interface LogAttrs {
     [key: string]: LogAttrValue;
 }
 
+/** @internal */
 export type LogContextReader = () => LogContextSnapshot | undefined;
 
+/** @internal */
 export interface LogContextSnapshot {
     traceId: null | string;
     endpoint: null | string;
@@ -496,20 +535,26 @@ export interface LoggerSinkOptions {
     minLevel?: LogLevel;
 }
 
+/** @internal */
 export declare const MCP_FAILURE_META = "akanjs/failure";
 
+/** @internal */
 export declare const MCP_LEGACY_PRIOR_VERSION = "2025-06-18";
 
+/** @internal */
 export declare const MCP_LEGACY_VERSION = "2025-11-25";
 
+/** @internal */
 export declare const MCP_MODERN_VERSION = "2026-07-28";
 
+/** @internal */
 export declare const MCP_SUPPORTED_VERSIONS: readonly [
     "2026-07-28",
     "2025-11-25",
     "2025-06-18"
 ];
 
+/** @internal */
 export type MarkdownBlock = TableBlock | {
     kind: "code";
     lang?: string;
@@ -531,11 +576,13 @@ export type MarkdownBlock = TableBlock | {
     kind: "rule";
 };
 
+/** @internal */
 export declare class MarkdownBlocks {
     static of(source: string): MarkdownBlock[];
     constructor(source: string);
 }
 
+/** @internal */
 export interface MarkdownItem {
     depth: number;
     ordered: boolean;
@@ -543,6 +590,7 @@ export interface MarkdownItem {
     text: string;
 }
 
+/** @internal */
 export type MarkdownSpan = {
     kind: "code";
     text: string;
@@ -567,12 +615,14 @@ export type MarkdownSpan = {
     text: string;
 };
 
+/** @internal */
 export declare class MarkdownSpans {
     static of(text: string): MarkdownSpan[];
     static isSafeHref(href: string): boolean;
     static plain(text: string): string;
 }
 
+/** @internal */
 export declare class MarkdownTable {
     static at(lines: string[], at: number): null | {
         block: TableBlock;
@@ -580,6 +630,7 @@ export declare class MarkdownTable {
     };
 }
 
+/** @internal */
 export interface McpExposureEndpoint {
     type: string;
     returns: {
@@ -599,6 +650,7 @@ export interface McpExposureEndpoint {
     destructive?: boolean;
 }
 
+/** @internal */
 export interface McpExposureOption {
     refName: string;
     key: string;
@@ -607,6 +659,7 @@ export interface McpExposureOption {
     agent?: boolean;
 }
 
+/** @internal */
 export interface McpFailure {
     code: string;
     statusCode?: number;
@@ -627,6 +680,7 @@ export declare class McpOAuthClient {
     static discover(reader: McpOAuthReader, mcpUrl: string, challenge?: null | string): Promise<McpOAuthDiscovery>;
     static resourceUrls(mcpUrl: string, challenge?: null | string): string[];
     static serverUrls(issuer: string): string[];
+    static isAnswerOf(server: Pick<McpOAuthMetadata, "issuer" | "sendsIss">, iss: null | string | undefined): boolean;
     static registrationBody(registration: McpOAuthRegistration): Record<string, unknown>;
     static authorizeUrl(server: Pick<McpOAuthMetadata, "authorizationEndpoint" | "resource">, request: McpOAuthAuthorization): string;
     static pkce(): Promise<{
@@ -656,6 +710,7 @@ export interface McpOAuthMetadata {
     resourceScopes: string[];
     scopesSupported: string[];
     tokenAuthMethods: string[];
+    sendsIss?: boolean;
 }
 
 export interface McpOAuthReader {
@@ -672,16 +727,18 @@ export interface McpOAuthRegistration {
     applicationType?: "native" | "web";
 }
 
+/** @internal */
 export type McpProtocolVersion = (typeof MCP_SUPPORTED_VERSIONS)[number];
 
 export type McpShelf = "agent" | boolean;
 
+/** @internal */
 export declare class McpWire {
     static readonly protocolVersion = "2025-06-18";
     static request(id: number, method: string, params?: unknown): McpWireRequest;
     static notification(method: string): McpWireRequest;
     static initializeParams(clientName: string, capabilities?: Record<string, unknown>): Record<string, unknown>;
-    static headers({ token, sessionId, extra }?: McpWireHeaders): Record<string, string>;
+    static headers({ token, sessionId, version, extra }?: McpWireHeaders): Record<string, string>;
     static answerOf(text: string, contentType: null | string, id: number): McpWireAnswer | undefined;
     static coded(carrier: unknown): {
         code?: string;
@@ -689,6 +746,7 @@ export declare class McpWire {
     static record(value: unknown): Record<string, unknown> | undefined;
 }
 
+/** @internal */
 export interface McpWireAnswer {
     result?: Record<string, unknown>;
     error?: {
@@ -698,12 +756,15 @@ export interface McpWireAnswer {
     };
 }
 
+/** @internal */
 export interface McpWireHeaders {
     token?: null | string;
     sessionId?: string;
+    version?: string;
     extra?: Record<string, string>;
 }
 
+/** @internal */
 export interface McpWireRequest {
     jsonrpc: "2.0";
     id?: number;
@@ -711,8 +772,10 @@ export interface McpWireRequest {
     params?: unknown;
 }
 
+/** @internal */
 export type ModuleKind = (typeof moduleKinds)[number];
 
+/** @internal */
 export interface ModulePath {
     owner: string;
     kind: ModuleKind;
@@ -722,12 +785,16 @@ export interface ModulePath {
     file: null | string;
 }
 
+/** @internal */
 export type ModuleRole = (typeof moduleRoles)[number];
 
+/** @internal */
 export type ModuleUiRole = (typeof moduleUiRoles)[number];
 
+/** @internal */
 export declare const PAGE_ROUTE_EXPORTS: ReadonlySet<string>;
 
+/** @internal */
 export interface ParsedRouteModuleKey {
     key: string;
     kind: RouteModuleKind;
@@ -740,10 +807,13 @@ export interface ParsedRouteModuleKey {
     isInternalRootLayout: boolean;
 }
 
+/** @internal */
 export declare const RESERVED_ROUTE_CONFIG_EXPORTS: ReadonlySet<string>;
 
+/** @internal */
 export declare const ROOT_LAYOUT_ROUTE_EXPORTS: ReadonlySet<string>;
 
+/** @internal */
 export declare class RemoteAuthCode {
     static readonly alphabet = "BCDFGHJKLMNPQRSTVWXZ";
     static readonly symbolNum = 8;
@@ -753,6 +823,7 @@ export declare class RemoteAuthCode {
     static matches(remoteId: string, typed: string): Promise<boolean>;
 }
 
+/** @internal */
 export declare class RequestLocale {
     static resolve({ localeHeader: rawLocaleHeader, pathHeader, pathname }: RequestLocaleInput, { defaultLocale, locales }: AkanI18nConfig): {
         locale: string;
@@ -760,6 +831,7 @@ export declare class RequestLocale {
     };
 }
 
+/** @internal */
 export interface RequestLocaleInput {
     localeHeader?: null | string;
     pathHeader?: null | string;
@@ -770,6 +842,7 @@ export declare class RestClient {
     readonly baseUrl: string;
     readonly headers: Headers;
     readonly timeout: number | undefined;
+    readonly name: string | undefined;
     constructor(options?: RestClientOptions | string);
     get<Returns>(url: string, options?: RestRequestOptions): Promise<Returns>;
     post<Returns>(url: string, data?: unknown, options?: RestRequestOptions): Promise<Returns>;
@@ -781,9 +854,17 @@ export interface RestClientOptions {
     baseUrl?: string;
     headers?: HeadersInit;
     timeout?: number;
+    name?: string;
 }
 
-export declare class RestRequestError extends AkanError<"requestFailed"> {
+export interface RestRefusal {
+    method: string;
+    host: string;
+    status: number;
+    body: string;
+}
+
+export declare class RestRequestError extends AkanError<"requestFailed", RestRefusal> {
 }
 
 export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers" | "method"> {
@@ -791,10 +872,12 @@ export interface RestRequestOptions extends Omit<RequestInit, "body" | "headers"
     timeout?: number;
 }
 
+/** @internal */
 export interface RestartPolicy extends BackoffPolicy {
     maxAttempts?: number;
 }
 
+/** @internal */
 export declare class RestartSchedule {
     constructor({ jitter, ...policy }?: RestartPolicy);
     get attempts(): number;
@@ -817,6 +900,7 @@ export declare class RouteConventionError extends AkanError<RouteConventionError
 
 export type RouteConventionErrorCode = "implicitLocaleSegment" | "invalidDynamicSegment" | "invalidPageSource" | "invalidRouteKey" | "routeConflict" | "routeOutsideSubRoutes" | "unsupportedCatchAll" | "unsupportedReservedFile";
 
+/** @internal */
 export interface RouteLayer<Render> {
     path: string;
     pathSegments: string[];
@@ -828,10 +912,12 @@ export interface RouteLayer<Render> {
     pageRenderLayouts: Render[];
 }
 
+/** @internal */
 export declare class RouteLayering {
     static of<Render>(route: LayeredRoute<Render>, parent: RouteLayer<Render> | null): RouteLayer<Render>;
 }
 
+/** @internal */
 export type RouteModuleKind = "layout" | "overrides" | "page";
 
 export interface SessionCookieDuplicate {
@@ -855,14 +941,28 @@ export interface SessionRead {
     };
 }
 
+/** @internal */
 export type SnakeCase<S extends string> = S extends `${infer T}_${infer U}` ? `${Lowercase<T>}_${SnakeCase<U>}` : S;
 
+/** @internal */
 export type SnakeCaseObj<T> = {
     [K in keyof T as SnakeCase<K & string>]: T[K] extends object ? SnakeCaseObj<T[K]> : T[K];
 };
 
+/** @internal */
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
 
+export declare class StoreAccountId {
+    static toUuid(accountId: string): string;
+    static fromUuid(uuid: string): string;
+}
+
+export declare class StoredFileUrl {
+    static get prefix(): string;
+    static pathOf(url: string): null | string;
+}
+
+/** @internal */
 export interface TableBlock {
     kind: "table";
     aligns: (Align | null)[];
@@ -890,20 +990,24 @@ export declare class TtlLru<V> {
     clear(): void;
 }
 
+/** @internal */
 export interface ValidatePageSourceFileOptions {
     filePath?: string;
 }
 
+/** @internal */
 export interface ValidateSubRoutePageKeyOptions {
     appName?: string;
     filePath?: string;
 }
 
+/** @internal */
 export interface WebsocketAuthAckData {
     type: "auth";
     revokedRooms: string[];
 }
 
+/** @internal */
 export interface WebsocketAuthRequest {
     key: string;
     data: [
@@ -911,20 +1015,24 @@ export interface WebsocketAuthRequest {
     ];
 }
 
+/** @internal */
 export interface WebsocketBinaryFrame {
     roomId: string;
     payload: Uint8Array;
 }
 
+/** @internal */
 export interface WebsocketBinaryMessage {
     key: string;
     data: unknown[];
 }
 
+/** @internal */
 export interface WebsocketHeartbeatAckData {
     type: "pong";
 }
 
+/** @internal */
 export interface WebsocketHeartbeatRequest {
     key: string;
     data: [
@@ -938,8 +1046,10 @@ export declare const akanLocalePrefixes: readonly [
     "as-needed"
 ];
 
+/** @internal */
 export declare const applyMixins: (derivedCtor: Cls, constructors: (Cls | undefined)[], avoidKeys?: Set<string>) => Cls<unknown>;
 
+/** @internal */
 export declare function assertUniqueRoutePatterns(entries: {
     key: string;
     pattern: string;
@@ -947,6 +1057,7 @@ export declare function assertUniqueRoutePatterns(entries: {
 
 export declare const authTokenKey: () => string;
 
+/** @internal */
 export declare const barrelFacetDirs: readonly [
     "ui",
     "webkit",
@@ -961,12 +1072,16 @@ export declare const capitalize: (str: string) => string;
 
 export declare const clamp: (value: number, min: number, max: number) => number;
 
+/** @internal */
 export declare const clientAddressFromHeaders: (headers: Headers, isTrusted?: (address: string) => boolean) => null | string;
 
+/** @internal */
 export declare const clientPortFromHeaders: (headers: Headers) => null | number;
 
+/** @internal */
 export declare const compareExportNames: (a: string, b: string) => number;
 
+/** @internal */
 export declare function compareRouteSpecificity(a: string, b: string): number;
 
 export declare const crudEndpointsOf: (refName: string) => CrudEndpointShape[];
@@ -978,6 +1093,7 @@ export declare const crudVerbs: readonly [
     "remove"
 ];
 
+/** @internal */
 export declare const databaseStateNames: (refName: string) => {
     model: string;
     modelLoading: string;
@@ -996,15 +1112,22 @@ export declare const decodeJwtPayload: <T = unknown>(jwt: string) => T;
 
 export declare const deepObjectify: <T = unknown>(obj: T | null | undefined, option?: DeepObjectifyOption) => T;
 
+/** @internal */
+export declare const encodeRoutePath: (path: string) => string;
+
+/** @internal */
 export declare const endpointNames: (key: string) => {
     subscribe: string;
     listen: string;
 };
 
+/** @internal */
 export declare const facetBarrelNamesOf: (facet: string, files: string[], dirs: string[]) => string[];
 
+/** @internal */
 export declare const facetBarrelOf: (facet: string, files: string[], dirs: string[]) => string;
 
+/** @internal */
 export declare const fileUploadContract: {
     readonly fields: {
         readonly files: "files";
@@ -1018,6 +1141,7 @@ export declare const fileUploadContract: {
     }[];
 };
 
+/** @internal */
 export declare const formSetterNames: (className: string, key: string) => {
     field: string;
     Field: string;
@@ -1034,6 +1158,7 @@ export declare const formatNumber: (numString: string) => string;
 
 export declare const formatPhone: (value: string) => string;
 
+/** @internal */
 export declare const forwardedHeaders: readonly [
     "x-real-ip",
     "x-forwarded-for",
@@ -1042,8 +1167,10 @@ export declare const forwardedHeaders: readonly [
     "x-forwarded-proto"
 ];
 
+/** @internal */
 export declare const generatedFileGlobs: string[];
 
+/** @internal */
 export declare const generatedLibFacetFiles: readonly [
     "cnst.ts",
     "db.ts",
@@ -1056,20 +1183,25 @@ export declare const generatedLibFacetFiles: readonly [
     "useServer.ts"
 ];
 
+/** @internal */
 export declare const generatedModuleUiIndexPattern: RegExp;
 
+/** @internal */
 export declare const getAllPropertyDescriptors: (objRef: Cls) => {
     [key: string]: PropertyDescriptor;
 };
 
+/** @internal */
 export declare const getBasePathFromPathname: (pathname: string, { basePaths, i18n, headerBasePath, }: {
     basePaths: Iterable<string>;
     i18n?: Pick<AkanI18nConfig, "defaultLocale" | "locales">;
     headerBasePath?: null | string;
 }) => null | string;
 
+/** @internal */
 export declare function getPageSourceFileViolation(filePath: string): null | string;
 
+/** @internal */
 export declare function getRouteExports(kind: "layout" | "page", { rootLayout }?: {
     rootLayout?: boolean | undefined;
 }): ReadonlySet<string>;
@@ -1078,15 +1210,18 @@ export declare const hasErrKey: <Key extends string>(error: unknown, keys: reado
     readonly error: Key;
 };
 
+/** @internal */
 export declare const hostFromRequest: (headers: Headers, url: URL) => string;
 
+/** @internal */
 export declare const internalLibDirs: readonly [
     "__lib",
     "__scalar",
-    "__client"
+    "__client",
+    "__locale"
 ];
 
-export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
+export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined, lang?: string) => string;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 
@@ -1094,16 +1229,21 @@ export declare const isDayjs: typeof dayjs.isDayjs;
 
 export declare const isEmail: (email?: null | string) => boolean;
 
+/** @internal */
 export declare const isGeneratedFile: (relativePath: string) => boolean;
 
+/** @internal */
 export declare const isGuardRefusal: (error: unknown) => error is {
     statusCode: 401 | 403;
 };
 
+/** @internal */
 export declare const isInternalLibDir: (dirname: string) => boolean;
 
+/** @internal */
 export declare const isJsonContentType: (contentType: null | string) => boolean;
 
+/** @internal */
 export declare const isMcpDescribableArg: (arg: {
     refName: string;
 }) => boolean;
@@ -1112,11 +1252,17 @@ export declare const isOwnAuthToken: (jwt: string) => boolean;
 
 export declare const isPhoneNumber: (phone?: null | string) => boolean;
 
+/** @internal */
 export declare const isQueryEqual: (value1: unknown, value2: unknown) => boolean;
 
+/** @internal */
 export declare const isRecord: (value: unknown) => value is Record<string, unknown>;
 
+/** @internal */
 export declare function isRouteSourceFile(filePath: string): boolean;
+
+/** @internal */
+export declare const isSameRouteSegment: (segment: string, requested: string) => boolean;
 
 export declare const isThenable: (value: unknown) => value is PromiseLike<unknown>;
 
@@ -1124,7 +1270,14 @@ export declare const isUnreachable: (error: unknown) => boolean;
 
 export declare const isValidDate: (d: Date | Dayjs | string) => boolean;
 
+/** @internal */
 export declare const legacyAuthTokenKey = "jwt";
+
+/** @internal */
+export declare const localeLibDir = "__locale";
+
+/** @internal */
+export declare const localeOfFile: (file: string) => null | string;
 
 export declare const logFormats: readonly [
     "text",
@@ -1141,6 +1294,7 @@ export declare const logLevels: readonly [
     "error"
 ];
 
+/** @internal */
 export declare const logSeverity: {
     readonly trace: 1;
     readonly verbose: 3;
@@ -1152,10 +1306,13 @@ export declare const logSeverity: {
 
 export declare const lowerlize: (str: string) => string;
 
+/** @internal */
 export declare function matchRoutePattern(pattern: string, pathname: string): Record<string, string> | null;
 
+/** @internal */
 export declare const mcpBaseVerbOf: (refName: string, key: string) => CrudVerb | null;
 
+/** @internal */
 export declare const mcpHintsOf: (key: string, endpoint: {
     type: string;
     destructive?: boolean;
@@ -1166,6 +1323,7 @@ export declare const mcpHintsOf: (key: string, endpoint: {
     openWorldHint: boolean;
 };
 
+/** @internal */
 export declare const mcpRefusalOf: (endpoint: McpExposureEndpoint, { refName, key, readOnly, view, agent }: McpExposureOption) => null | string;
 
 export declare const mergeVersion: (major: number, minor: number, patch: number) => string;
@@ -1177,6 +1335,7 @@ export declare const modelNames: (refName: string) => {
     createModel: string;
     createModelMany: string;
     updateModel: string;
+    changeModel: string;
     removeModel: string;
     modelModel: string;
     modelLoader: string;
@@ -1222,10 +1381,13 @@ export declare const modelNames: (refName: string) => {
     defaultModel: string;
 };
 
+/** @internal */
 export declare const moduleAbstractFileOf: (name: string) => string;
 
+/** @internal */
 export declare const moduleFolderOf: (kind: ModuleKind, name: string) => string;
 
+/** @internal */
 export declare const moduleKindOfLibDir: (dirname: string) => Exclude<ModuleKind, "scalar"> | null;
 
 export declare const moduleKinds: readonly [
@@ -1234,6 +1396,7 @@ export declare const moduleKinds: readonly [
     "scalar"
 ];
 
+/** @internal */
 export declare const moduleNames: (refName: string) => {
     service: string;
     ServiceClass: string;
@@ -1245,18 +1408,23 @@ export declare const moduleNames: (refName: string) => {
     EndpointClass: string;
 };
 
+/** @internal */
 export declare const modulePathOf: (relativePath: string) => ModulePath | null;
 
+/** @internal */
 export declare const moduleRequiredRoleOf: {
     readonly database: "constant";
     readonly service: "service";
     readonly scalar: "constant";
 };
 
+/** @internal */
 export declare const moduleRoleFileOf: (name: string, role: ModuleRole) => string;
 
+/** @internal */
 export declare const moduleRoleOf: (fileName: string) => ModuleRole | null;
 
+/** @internal */
 export declare const moduleRoles: readonly [
     "constant",
     "dictionary",
@@ -1266,6 +1434,7 @@ export declare const moduleRoles: readonly [
     "store"
 ];
 
+/** @internal */
 export declare const moduleRolesOf: {
     readonly database: readonly [
         "constant",
@@ -1288,12 +1457,16 @@ export declare const moduleRolesOf: {
     ];
 };
 
+/** @internal */
 export declare const moduleUiFileOf: (name: string, role: ModuleUiRole) => string;
 
+/** @internal */
 export declare const moduleUiIndexOf: (kind: ModuleKind, name: string, fileNames: readonly string[]) => null | string;
 
+/** @internal */
 export declare const moduleUiRoleOf: (fileName: string) => ModuleUiRole | null;
 
+/** @internal */
 export declare const moduleUiRoles: readonly [
     "Template",
     "Unit",
@@ -1302,6 +1475,7 @@ export declare const moduleUiRoles: readonly [
     "Zone"
 ];
 
+/** @internal */
 export declare const moduleUiRolesOf: {
     readonly database: readonly [
         "Template",
@@ -1320,38 +1494,47 @@ export declare const moduleUiRolesOf: {
     ];
 };
 
+/** @internal */
 export declare const narrowestMcpShelf: (shelves: readonly McpShelf[]) => McpShelf;
 
+/** @internal */
 export declare const normalizeIpAddress: (address: string) => string;
 
+/** @internal */
 export declare function normalizeRoutePattern(segments: string[]): string;
 
 export declare const objectify: <T extends object>(obj: T, keys?: (keyof T)[]) => Partial<T>;
 
+/** @internal */
 export declare const originFromRequest: (headers: Headers, url: URL) => string;
 
+/** @internal */
 export declare const ownerOf: (relativePath: string) => null | string;
 
 export declare function parseAkanI18nEnv(env?: Record<string, string | undefined>): AkanI18nConfig;
 
 export declare const parseBasePaths: (value: Set<string> | null | string | string[] | undefined) => string[];
 
+/** @internal */
 export declare function parseRouteModuleKey(key: string): ParsedRouteModuleKey;
 
 export declare const parseSearchParams: (search: string) => {
     [key: string]: string | string[];
 };
 
+/** @internal */
 export declare const parseSubRouteHosts: (value: null | string | undefined) => Record<string, string[]>;
 
 export declare const pathGet: (path: (number | string)[] | string, obj: unknown, separator?: string, fallback?: unknown) => unknown;
 
+/** @internal */
 export declare const pathGetLoose: (path: readonly string[] | string, obj: unknown, separator?: string, fallback?: unknown) => unknown;
 
 export declare const pathSet: <T>(obj: T, path: readonly PathSegment[] | string, value: unknown) => T;
 
 export declare const plainFieldsOf: (source: object) => Record<string, unknown>;
 
+/** @internal */
 export declare const queryNames: (queryKey: string) => {
     list: string;
     listIds: string;
@@ -1374,16 +1557,21 @@ export declare const randomPick: <T = unknown>(arr: T[] | readonly T[]) => T;
 
 export declare const randomPicks: <T>(arr: T[] | readonly T[], count?: number, allowDuplicate?: boolean) => T[];
 
+/** @internal */
 export declare const readLogContext: () => LogContextSnapshot | undefined;
 
 export declare const readSessionToken: (jar: CookieJar) => SessionRead;
 
+/** @internal */
 export declare const registerLogContextReader: (reader: LogContextReader | null) => void;
 
+/** @internal */
 export declare const replicaIdxOf: (value: string | undefined) => null | number;
 
+/** @internal */
 export declare function resolveAkanI18nConfig(input?: AkanI18nConfigInput): AkanI18nConfig;
 
+/** @internal */
 export declare const resolveFileUploadCapability: (serializedSignal: Record<string, {
     prefix?: string;
     endpoint: Record<string, {
@@ -1391,6 +1579,7 @@ export declare const resolveFileUploadCapability: (serializedSignal: Record<stri
     }>;
 }>) => FileUploadCapability | null;
 
+/** @internal */
 export declare const resolveSubRouteHosts: ({ subRoutes, basePaths, env, }: {
     subRoutes: Record<string, string[]>;
     basePaths: Iterable<string>;
@@ -1404,10 +1593,13 @@ export declare const retiredAuthTokenKeys: () => string[];
 
 export declare const round: (value: number, digits?: number) => number;
 
+/** @internal */
 export declare function routeSegmentToPatternPart(segment: string): string;
 
+/** @internal */
 export declare function routeSegmentToTreePath(segment: string): string;
 
+/** @internal */
 export declare const scalarLibDir = "__scalar";
 
 export declare const sessionTokenContract: {
@@ -1463,6 +1655,7 @@ export declare const sliceNames: (refName: string, suffix?: string) => {
     };
 };
 
+/** @internal */
 export declare const slicePageArgs: readonly [
     {
         readonly name: "skip";
@@ -1484,22 +1677,31 @@ export declare const splitVersion: (version: string) => {
     patch: string;
 };
 
+/** @internal */
 export declare const stateSetterName: (key: string) => string;
 
+/** @internal */
 export declare const toError: (reason: unknown) => Error;
 
+/** @internal */
 export declare const toPathSegments: (path: readonly PathSegment[] | string) => any[];
 
+/** @internal */
 export declare const trimSlashes: (value: string) => string;
 
+/** @internal */
 export declare const trimTrailingSlashes: (value: string) => string;
 
+/** @internal */
 export declare function tryParseRouteModuleKey(key: string): ParsedRouteModuleKey | null;
 
+/** @internal */
 export declare function validatePageSourceFile(filePath: string, options?: ValidatePageSourceFileOptions): boolean;
 
+/** @internal */
 export declare function validateSubRoutePageKey(key: string, basePaths: Iterable<string>, options?: ValidateSubRoutePageKeyOptions): void;
 
+/** @internal */
 export declare const websocketAuthContract: {
     readonly key: "__auth";
     readonly makeRequest: (jwt: null | string) => WebsocketAuthRequest;
@@ -1507,16 +1709,19 @@ export declare const websocketAuthContract: {
     readonly readJwt: (data: unknown) => null | string;
 };
 
+/** @internal */
 export declare const websocketBinaryFrameContract: {
     readonly encode: ({ roomId, payload }: WebsocketBinaryFrame) => Uint8Array;
     readonly decode: (data: ArrayBuffer | Uint8Array) => WebsocketBinaryFrame | null;
 };
 
+/** @internal */
 export declare const websocketBinaryMessageContract: {
     readonly encode: ({ key, data }: WebsocketBinaryMessage) => Uint8Array<ArrayBuffer> | null;
     readonly decode: (data: ArrayBuffer | Uint8Array) => WebsocketBinaryMessage | null;
 };
 
+/** @internal */
 export declare const websocketCredentialContract: {
     readonly expiredCode: 4401;
     readonly expiredReason: "credential expired";
@@ -1524,6 +1729,7 @@ export declare const websocketCredentialContract: {
     readonly expiresAtOf: (jwt: string) => null | number;
 };
 
+/** @internal */
 export declare const websocketHeartbeatContract: {
     readonly key: "__ping";
     readonly intervalMs: 45000;

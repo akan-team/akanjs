@@ -214,9 +214,11 @@
   calls touched appears once, as it finally stands, on the last result that touched it. What each call did is
   still its own `result`; do not compensate by returning the collection from every write.
 - **The turn cap is a question, not a dead end.** At `maxTurns` the session asks whether to keep going through the
-  same card `askUser` uses, and the answer rides as the user's own turn — so a steer typed instead of the
-  keep-going choice reaches the model as guidance. A host that renders no `pendingQuestion` passes no
-  `continueAsk` and keeps the old failure, because asking with nobody listening would hang.
+  same card `askUser` uses, and the answer rides as the user's own turn — so a steer typed instead
+  reaches the model as guidance. A host that renders no `pendingQuestion` passes no
+  `continueAsk` and still fails.
+- **A model that ends with neither text nor a call** gets `base.agentNoAnswer` on that message, `errorCode`
+  `"noAnswer"`.
 - **`askUser` is a fourth built-in the *session* owns, not the surface.** The answer comes from the conversation
   rather than the screen, so it rides on every turn whatever the page declares, and a zone agent asks inside its
   own transcript. `choices` offers a pick (`multiple` for several) and omitting them asks for free text; the card

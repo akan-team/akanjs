@@ -1,13 +1,20 @@
-import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { afterEach, expect, spyOn, test } from "bun:test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { ClientErrorSession } from "../client/clientErrorSession";
 import { BrowserError } from "../signal/browserError";
 import { type ErrorReportContext, ErrorReporting } from "../signal/errorReporting";
+import { TestFolders } from "../test/testFolders";
+import { TestPort } from "../test/testPort";
 import { AkanLib } from "./akanLib";
 import { AkanOption } from "./akanOption";
 import { AkanServer } from "./akanServer";
+import { ROUTE_SEED_INDEX_JSON } from "./artifact";
+import { ClientErrorReport } from "./clientErrorReport";
 import { ClientReportId } from "./clientReportId";
+import { defaultAkanImageConfig } from "./imageConfig";
 import { makeSqliteEnv, serverResolverTestModule } from "./resolver/resolver.contract.fixture";
 
 const pageId = "0af7651916cd43dd8448eb211c80319c";
@@ -21,6 +28,8 @@ const env = {
   SERVER_MODE: "all",
   NODE_ENV: "test",
   AKAN_SSR: "false",
+  AKAN_CSR: undefined,
+  AKAN_CLIENT_REPORT_KEY: undefined,
   AKAN_COMMAND_TYPE: undefined,
   AKAN_CHILD_SOCKET: undefined,
   AKAN_CHILD_WS_PORT: undefined,
@@ -41,17 +50,10 @@ afterEach(async () => {
   setEnv(saved);
 });
 
-const freePort = () => {
-  const probe = Bun.serve({ port: 0, fetch: () => new Response(null) });
-  const { port } = probe;
-  probe.stop(true);
-  return port;
-};
-
-const serve = async (option: AkanOption) => {
+const serve = async (option: AkanOption, extra: Record<string, string> = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "akan-client-report-"));
-  const port = freePort();
-  setEnv({ ...env, AKAN_RUNTIME_DIR: join(dir, "runtime"), PORT: String(port) });
+  const port = TestPort.next();
+  setEnv({ ...env, ...extra, AKAN_RUNTIME_DIR: join(dir, "runtime"), PORT: String(port) });
   const listeners = new Map(processEvents.map((event) => [event, [...process.listeners(event)]]));
   const lib = new AkanLib("clientReportTest", {
     databases: [serverResolverTestModule()],
@@ -65,7 +67,7 @@ const serve = async (option: AkanOption) => {
     for (const event of processEvents)
       for (const listener of process.listeners(event))
         if (!listeners.get(event)?.includes(listener)) process.removeListener(event, listener as never);
-    rmSync(dir, { recursive: true, force: true });
+    TestFolders.removeNow(dir);
   });
   await server.start({ listen: true, schedules: false });
   const origin = `http://127.0.0.1:${port}`;
@@ -127,4 +129,95 @@ test("a server gives a native shell's page an id over the network and takes that
     [null, pageId],
     ["ios", traceId],
   ]);
+}, 30_000);
+
+//? What a browser adds to a request a page sends to its own origin; Bun's `fetch` names no origin.
+const asBrowserPageOf = (origin: string) => {
+  const send = globalThis.fetch;
+  const own = spyOn(globalThis, "fetch").mockImplementation(
+    (async (url: string, init: RequestInit = {}) =>
+      await send(new URL(url, origin), {
+        ...init,
+        headers: { "content-type": "text/plain;charset=UTF-8", origin, "sec-fetch-site": "same-origin" },
+      })) as typeof fetch,
+  );
+  cleanups.push(() => own.mockRestore());
+};
+
+const csrSiteIn = (dir: string) => {
+  const artifactDir = join(dir, ".akan", "artifact");
+  mkdirSync(join(artifactDir, "csr"), { recursive: true });
+  writeFileSync(
+    join(artifactDir, "csr", "index.html"),
+    '<!doctype html><html><head></head><body><div id="root"></div>',
+  );
+  const seeds = [{ routeId: "/:lang/board", pattern: "/:lang/board", seeds: [] }];
+  writeFileSync(join(artifactDir, ROUTE_SEED_INDEX_JSON), JSON.stringify({ entries: seeds, globalLayoutFiles: [] }));
+  writeFileSync(
+    join(artifactDir, "base-artifact.json"),
+    JSON.stringify({
+      ...{ rscClientUrl: "/_akan/rsc-client.js", vendorMap: {}, pagesBundlePath: "server/pages.js" },
+      ...{ pagesBundleBuildId: 1, cssAssets: {}, domains: [], subRoutes: {}, basePaths: [], branches: [] },
+      ...{ i18n: DEFAULT_AKAN_I18N, imageConfig: defaultAkanImageConfig, web: { ssr: false, csr: true } },
+    }),
+  );
+};
+
+test("a web page served as CSR reports for as long as its tab is open, five errors each half hour at most", async () => {
+  const site = mkdtempSync(join(tmpdir(), "akan-client-report-site-"));
+  const cwd = process.cwd();
+  cleanups.push(() => {
+    process.chdir(cwd);
+    TestFolders.removeNow(site);
+  });
+  csrSiteIn(site);
+  process.chdir(site);
+  const reported: [Error, ErrorReportContext][] = [];
+  const send = await serve(
+    new AkanOption()
+      .setErrorReporter((error, context) => void reported.push([error, context]))
+      .setClientReport({ perAddress: 100 }),
+    { AKAN_CSR: "true", NODE_ENV: "production" },
+  );
+  const { origin } = new URL((await send()).url);
+  const opened = await fetch(`${origin}/en/board`, { headers: { "sec-fetch-dest": "document" } });
+  const given = /akan-report;desc=([\w.-]+)/.exec(opened.headers.get("server-timing") ?? "")?.[1];
+  expect([opened.status, ClientReportId.verify(given)]).toEqual([200, expect.stringMatching(/^[0-9a-f]{32}$/)]);
+
+  asBrowserPageOf(origin);
+  const openedAt = Date.now();
+  const clock = spyOn(Date, "now").mockReturnValue(openedAt);
+  cleanups.push(() => clock.mockRestore());
+  const session = new ClientErrorSession(null, given);
+  const failFor = async (hours: number) => {
+    clock.mockReturnValue(openedAt + hours * 60 * 60_000);
+    const due = reported.length + ClientErrorReport.perPageView;
+    for (let i = 0; i < 200; i += 1) session.send(new Error(`${hours} h: feed ${i}`), "error", "/:lang/board");
+    //? One that arrives after the clock has moved on is given another id.
+    while (reported.length < due) await Bun.sleep(5);
+    await Bun.sleep(100);
+    await ErrorReporting.flush();
+  };
+  reported.length = 0;
+  for (const hours of [0.1, 1.5, 10]) await failFor(hours);
+
+  //? Each report is a request of its own, so those sent together arrive in any order.
+  const messages = () => reported.map(([error]) => (error as BrowserError).data.message).sort();
+  expect(messages()).toEqual(
+    [0.1, 1.5, 10]
+      .flatMap((hours) => Array.from({ length: ClientErrorReport.perPageView }, (_, i) => `${hours} h: feed ${i}`))
+      .sort(),
+  );
+  expect(new Set(reported.map(([, { traceId }]) => traceId)).size).toBe(3);
+
+  //? A server started again signs with another key, unless its operator gave it one.
+  reported.length = 0;
+  clock.mockReturnValue(openedAt + 20 * 60 * 60_000);
+  session.send(new Error("before"), "error", "/:lang/board");
+  await Bun.sleep(50);
+  setEnv({ AKAN_CLIENT_REPORT_KEY: "k".repeat(32) });
+  for (const message of ["first after", "second after"]) session.send(new Error(message), "error", "/:lang/board");
+  await Bun.sleep(100);
+  await ErrorReporting.flush();
+  expect(messages()).toEqual(["before", "first after", "second after"]);
 }, 30_000);

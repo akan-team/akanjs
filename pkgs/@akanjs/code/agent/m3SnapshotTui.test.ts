@@ -34,12 +34,12 @@ describe("CodeSnapshotStore", () => {
     expect(patch).toContain("+export const a = 3;");
     expect(patch).toContain("+export const b = 3;");
 
-    const undo1 = await store.stageRevertAsync();
+    const undo1 = await store.stageRevertAsync(undefined, { all: true });
     expect(undo1?.checkpointId).toBe("snap-2");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 2;\n");
     expect(existsSync(path.join(work, "b.ts"))).toBe(false);
 
-    const undo2 = await store.stageRevertAsync();
+    const undo2 = await store.stageRevertAsync(undefined, { all: true });
     expect(undo2?.checkpointId).toBe("snap-1");
     expect(readFileSync(path.join(work, "a.ts"), "utf8")).toBe("export const a = 1;\n");
     expect(store.canRedo).toBe(true);
@@ -57,6 +57,24 @@ describe("CodeSnapshotStore", () => {
 
     await store.reset();
     expect(store.list).toEqual([]);
+  });
+});
+
+describe("an undo in a folder that ignores nothing", () => {
+  test("leaves the record the running session keeps there", async () => {
+    const root = await makeTempRoot();
+    const work = path.join(root, "work");
+    const record = path.join(work, ".akan", "code", "sessions", "s1.jsonl");
+    mkdirSync(path.dirname(record), { recursive: true });
+    writeFileSync(record, "first\n");
+    writeFileSync(path.join(work, "a.ts"), "1\n");
+    const store = new CodeSnapshotStore(work, path.join(root, "stores"));
+    await store.captureAsync("one");
+    writeFileSync(record, "first\nsecond\n");
+    writeFileSync(path.join(work, "a.ts"), "2\n");
+    expect((await store.stageRevertAsync(undefined, { all: true }))?.restored).toEqual(["a.ts"]);
+    expect(readFileSync(record, "utf8")).toBe("first\nsecond\n");
+    await store.dispose();
   });
 });
 

@@ -1,13 +1,14 @@
 "use client";
 import { cn, usePage } from "akanjs/client";
 import { useFieldTool } from "akanjs/store";
-import type { ReactNode } from "react";
+import { type ReactNode, useId } from "react";
 import { agentAttrs } from "../agentAttrs";
 import { FieldPart } from "../controlName";
 import { Input } from "../Input";
-import { type FieldNameProps, FieldShell } from "./FieldShell";
+import { isNumber, keypadOf } from "../typedNumber";
+import { type FieldInputProps, type FieldNameProps, FieldShell } from "./FieldShell";
 
-export interface NumberProps extends FieldNameProps {
+export interface NumberProps extends FieldNameProps, FieldInputProps {
   label?: string;
   desc?: string;
   className?: string;
@@ -20,6 +21,7 @@ export interface NumberProps extends FieldNameProps {
   unit?: string;
   labelClassName?: string;
   inputClassName?: string;
+  /** An emptied field hands over `null` when it is `nullable`, else `NaN`, which no required number is saved with. */
   onChange: (value: number) => void;
   transform?: (value: number) => number;
   validate?: (text: number) => boolean | string;
@@ -46,13 +48,19 @@ export const Number = ({
   unit,
   formatter,
   parser,
+  autoComplete,
+  name,
+  inputMode,
+  enterKeyHint,
   "aria-label": ariaLabel,
 }: NumberProps) => {
   useFieldTool(onChange, { transform, disabled });
   const { l } = usePage();
+  const controlId = useId();
   return (
     <FieldShell
       aria-label={ariaLabel}
+      htmlFor={controlId}
       className={className}
       labelClassName={labelClassName}
       label={label}
@@ -63,6 +71,11 @@ export const Number = ({
     >
       <Input.Number
         {...agentAttrs(onChange)}
+        id={controlId}
+        autoComplete={autoComplete}
+        name={name}
+        inputMode={inputMode}
+        enterKeyHint={enterKeyHint}
         min={min}
         max={max}
         value={value}
@@ -71,7 +84,9 @@ export const Number = ({
         parser={parser}
         placeholder={placeholder}
         onChange={(value) => {
-          onChange(transform(value ?? 0));
+          const next = transform(value ?? NaN);
+          const isEmptied = nullable && value === null && !isNumber(next);
+          onChange(isEmptied ? (null as unknown as number) : next);
         }}
         disabled={disabled}
         className={cn("w-full", "")}
@@ -141,12 +156,12 @@ export const DoubleNumber = ({
       <div className="flex items-center gap-2">
         <FieldPart word="1">
           <Input.Number
+            inputMode={keypadOf(min?.[0])}
             value={value ? value[0] : 0}
             nullable={nullable}
             placeholder={placeholder}
             onChange={(num) => {
-              if (num === null) return;
-              onChange([transform(num), value ? value[1] : 0]);
+              onChange([transform(num ?? NaN), value ? value[1] : 0]);
             }}
             disabled={disabled}
             className={cn("w-full", "")}
@@ -162,11 +177,12 @@ export const DoubleNumber = ({
         {separator}
         <FieldPart word="2">
           <Input.Number
+            inputMode={keypadOf(min?.[1])}
             value={value ? value[1] : 0}
             nullable={nullable}
             placeholder={placeholder}
             onChange={(num) => {
-              onChange([value ? value[0] : 0, transform(num ?? 0)]);
+              onChange([value ? value[0] : 0, transform(num ?? NaN)]);
             }}
             disabled={disabled}
             className={cn("w-full", "")}

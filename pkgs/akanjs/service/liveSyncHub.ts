@@ -9,12 +9,14 @@ import {
   type EqualityConjunct,
 } from "akanjs/document";
 import { canonicalJson } from "../common/websocketContract";
+import { ModelPath, type ModelPathRef } from "../document/modelPath";
 import { LiveRoomLimit } from "./liveRoomLimit";
 import { LiveRoomLimitError } from "./liveRoomLimitError";
 
 /** What happened to one document from one room's point of view — never the CRUD verb that caused it. */
 export type LiveOp = "enter" | "update" | "leave";
 
+/** @internal */
 export interface LiveEvent {
   op: LiveOp;
   id: string;
@@ -48,7 +50,11 @@ interface LiveRoom {
   subscribers: number;
   joinedAt: number;
   /** Its condition in the model's index; an evaluated room without one is scanned on every write. */
-  filed: EqualityConjunct | null;
+  filed: FiledCondition | null;
+}
+
+interface FiledCondition extends EqualityConjunct {
+  at: ModelPathRef;
 }
 
 interface ModelRooms {
@@ -56,7 +62,12 @@ interface ModelRooms {
   invalidating: Set<LiveRoom>;
   scanned: Set<LiveRoom>;
   /** path → `keyAt` key → the rooms a document holding that key there may belong to. */
-  index: Map<string, Map<string, Set<LiveRoom>>>;
+  index: Map<string, FiledRooms>;
+}
+
+interface FiledRooms {
+  at: ModelPathRef;
+  byKey: Map<string, Set<LiveRoom>>;
 }
 
 /**
@@ -78,6 +89,13 @@ export class LiveSyncHub {
 
   roomCountOf(refName: string) {
     return this.#models.get(refName)?.rooms.size ?? 0;
+  }
+
+  /** How many subscriptions the rooms hold on this server; a socket in two of them counts twice. */
+  viewersIn(roomIds: Iterable<string>) {
+    let viewers = 0;
+    for (const roomId of roomIds) viewers += this.#rooms.get(roomId)?.subscribers ?? 0;
+    return viewers;
   }
 
   models(): string[] {
@@ -114,10 +132,11 @@ export class LiveSyncHub {
       rooms: new Set<LiveRoom>(),
       invalidating: new Set<LiveRoom>(),
       scanned: new Set<LiveRoom>(),
-      index: new Map<string, Map<string, Set<LiveRoom>>>(),
+      index: new Map<string, FiledRooms>(),
     };
     const evaluator = new DocumentQueryEvaluator(fields ?? {});
-    const filed = invalidate ? null : LiveSyncHub.#leastCrowded(model, evaluator.equalityConjuncts(query));
+    const least = invalidate ? null : LiveSyncHub.#leastCrowded(model, evaluator.equalityConjuncts(query));
+    const filed = least && { ...least, at: ModelPath.read(fields ?? {}, least.path).at };
     const ceiling = LiveRoomLimit.roomsPerModel;
     if (!filed && ceiling !== null && model.scanned.size + model.invalidating.size >= ceiling)
       this.#refuseOverCeiling(refName, ceiling);
@@ -139,16 +158,17 @@ export class LiveSyncHub {
     if (invalidate) model.invalidating.add(room);
     else if (!room.filed) model.scanned.add(room);
     else {
-      const byKey = model.index.get(room.filed.path) ?? new Map<string, Set<LiveRoom>>();
-      model.index.set(room.filed.path, byKey);
-      for (const key of room.filed.keys) byKey.set(key, (byKey.get(key) ?? new Set<LiveRoom>()).add(room));
+      const { path, at, keys } = room.filed;
+      const { byKey } = model.index.get(path) ?? { byKey: new Map<string, Set<LiveRoom>>() };
+      model.index.set(path, { at, byKey });
+      for (const key of keys) byKey.set(key, (byKey.get(key) ?? new Set<LiveRoom>()).add(room));
     }
     if (!known) this.#onModels?.(this.models());
     return room;
   }
 
   #refuseOverCeiling(refName: string, ceiling: number): never {
-    const now = Date.now();
+    const now = performance.now();
     const warnedAt = this.#ceilingWarnedAt.get(refName);
     if (warnedAt === undefined || now - warnedAt >= LiveSyncHub.#ceilingWarnEveryMs) {
       this.#ceilingWarnedAt.set(refName, now);
@@ -174,7 +194,7 @@ export class LiveSyncHub {
     model.rooms.delete(room);
     model.invalidating.delete(room);
     model.scanned.delete(room);
-    const byKey = room.filed ? model.index.get(room.filed.path) : undefined;
+    const byKey = room.filed ? model.index.get(room.filed.path)?.byKey : undefined;
     for (const key of byKey ? (room.filed?.keys ?? []) : []) {
       const filed = byKey?.get(key);
       filed?.delete(room);
@@ -200,9 +220,9 @@ export class LiveSyncHub {
     };
     for (const room of model.invalidating) matched.push({ room, op: "update" });
     for (const room of model.scanned) visit(room);
-    for (const [path, byKey] of model.index) {
-      const nextKey = DocumentQueryEvaluator.keyAt(path, nextRow);
-      const previousKey = previousRow ? DocumentQueryEvaluator.keyAt(path, previousRow) : null;
+    for (const { at, byKey } of model.index.values()) {
+      const nextKey = DocumentQueryEvaluator.keyAt(at, nextRow);
+      const previousKey = previousRow ? DocumentQueryEvaluator.keyAt(at, previousRow) : null;
       const nextRooms = nextKey === null ? undefined : byKey.get(nextKey);
       for (const room of nextRooms ?? []) visit(room);
       if (previousKey === null || previousKey === nextKey) continue;
@@ -218,7 +238,7 @@ export class LiveSyncHub {
     const room = this.#rooms.get(roomId);
     if (!room || room.invalidate) return true;
     const isIn = (row: DocumentRowView) => {
-      const key = room.filed && DocumentQueryEvaluator.keyAt(room.filed.path, row);
+      const key = room.filed && DocumentQueryEvaluator.keyAt(room.filed.at, row);
       return (!room.filed || room.filed.keys.some((held) => held === key)) && room.evaluator.evaluate(room.routed, row);
     };
     return isIn(next) || (!!previous && isIn(previous));
@@ -228,7 +248,7 @@ export class LiveSyncHub {
   static #leastCrowded(model: ModelRooms, conjuncts: EqualityConjunct[]): EqualityConjunct | null {
     let best: { conjunct: EqualityConjunct; crowd: number } | null = null;
     for (const conjunct of conjuncts) {
-      const byKey = model.index.get(conjunct.path);
+      const byKey = model.index.get(conjunct.path)?.byKey;
       const crowd = conjunct.keys.reduce((sum, key) => sum + (byKey?.get(key)?.size ?? 0) + 1, byKey ? 0 : 1);
       if (!best || crowd < best.crowd) best = { conjunct, crowd };
     }

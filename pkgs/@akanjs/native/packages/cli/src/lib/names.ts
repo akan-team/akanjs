@@ -44,7 +44,7 @@ export function collisions(entries: Named[], what: string): string[] {
   return problems;
 }
 
-/** A plugin's name prefix in generated code, as codegen.ts makes it. */
+/** A plugin's name prefix in generated code. */
 export const pascal = (text: string) =>
   text
     .split(/[^A-Za-z0-9]+/)

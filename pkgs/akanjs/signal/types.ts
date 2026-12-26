@@ -19,14 +19,18 @@ export type CnstLight<S extends ServiceModel> = CnstOf<S>["_Light"];
 export type CnstInsight<S extends ServiceModel> = CnstOf<S>["_Insight"];
 export type CnstDefault<S extends ServiceModel> = CnstOf<S>["_Default"];
 export type CnstDefaultInput<S extends ServiceModel> = CnstOf<S>["_DefaultInput"];
+/** @internal */
 export type CnstDefaultState<S extends ServiceModel> = CnstOf<S>["_DefaultState"];
+/** @internal */
 export type CnstStateLight<S extends ServiceModel> = CnstOf<S>["_StateLight"];
+/** @internal */
 export type CnstStateInsight<S extends ServiceModel> = CnstOf<S>["_StateInsight"];
 export type CnstPurifiedInput<S extends ServiceModel> = CnstOf<S>["_PurifiedInput"];
 export type CnstCapitalizedRefName<S extends ServiceModel> = CnstOf<S>["_CapitalizedRefName"];
 
 export type DbFilter<S extends ServiceModel> = DbOf<S>["_Filter"];
 export type DbDoc<S extends ServiceModel> = DbOf<S>["_Doc"];
+/** @internal */
 export type DbQuery<S extends ServiceModel> = DbOf<S>["_Query"];
 export type DbSort<S extends ServiceModel> = DbOf<S>["_Sort"];
 
@@ -38,12 +42,16 @@ export type SlceCnstLight<S extends SliceCls> = CnstLight<SlceSrv<S>>;
 export type SlceCnstInsight<S extends SliceCls> = CnstInsight<SlceSrv<S>>;
 export type SlceCnstDefault<S extends SliceCls> = CnstDefault<SlceSrv<S>>;
 export type SlceCnstDefaultInput<S extends SliceCls> = CnstDefaultInput<SlceSrv<S>>;
+/** @internal */
 export type SlceCnstDefaultState<S extends SliceCls> = CnstDefaultState<SlceSrv<S>>;
 export type SlceCnstPurifiedInput<S extends SliceCls> = CnstPurifiedInput<SlceSrv<S>>;
 export type SlceCnstCapitalizedRefName<S extends SliceCls> = CnstCapitalizedRefName<SlceSrv<S>>;
+/** @internal */
 export type SlceCnstStateLight<S extends SliceCls> = CnstStateLight<SlceSrv<S>>;
+/** @internal */
 export type SlceCnstStateInsight<S extends SliceCls> = CnstStateInsight<SlceSrv<S>>;
 export type SlceDbFilter<S extends SliceCls> = DbFilter<SlceSrv<S>>;
+/** @internal */
 export type SlceDbQuery<S extends SliceCls> = DbQuery<SlceSrv<S>>;
 export type SlceDbSort<S extends SliceCls> = DbSort<SlceSrv<S>>;
 
@@ -70,6 +78,8 @@ interface TimerOption {
    * the job next has work (`null` for none), and the app is started for the first tick at or after it.
    */
   wake?: false | ((this: any) => Promise<Date | null> | Date | null);
+  /** The IANA zone a `cron` runs in (`Asia/Seoul`); unset, the server's. */
+  timeZone?: string;
   enabled?: InternalEnabled;
 }
 
@@ -101,9 +111,12 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   serverMode?: "federation" | "batch" | "all";
   /**
    * Milliseconds; the server rejects with `base.error.gatewayTimeout` and the client sizes its request budget from
-   * it. Losing the race does not stop the handler, which runs to completion with nobody holding its result.
+   * it. An internal's run fails with `jobTimeout`: its lease is let go, a queue job spends the attempt, and the next run
+   * starts. Neither stops the handler, which runs to completion, beside that next run if need be.
    */
   timeout?: number;
+  /** Jobs of a `process` one server runs at once, 1 unless named. Only 1 keeps their order. */
+  concurrency?: number;
   /**
    * A `process` job that failed its last attempt, with `this` the internal: the dead letter, called once per job on
    * whichever queue ran it. Throwing from it is logged and changes nothing.
@@ -124,8 +137,14 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
   middlewares?: MiddlewareCls[];
   prefix?: false | string;
   globalPrefix?: false;
-  /** HTTP verb of a `mutation`, `POST` unless named; every other endpoint type ignores it. */
+  /** HTTP verb of a `mutation`, `POST` unless named. */
   method?: HttpMutationMethod;
+  /**
+   * Lets another site's page post a form to a `mutation`, also with no origin named, as a payment page's return is. No
+   * cookie reaches it, from any caller, so there is no session to ride: what it does must rest on a signature in the
+   * call, not on who the browser belongs to or where it calls from. Other endpoint types ignore it.
+   */
+  crossSite?: true;
   fileUpload?: boolean;
   /**
    * `false` keeps it out of the MCP catalogue (default `true`), and `"agent"` keeps it off `/mcp` while the in-process
@@ -133,9 +152,8 @@ export interface SignalOption<Response = any, Nullable extends boolean = false, 
    */
   mcp?: McpShelf;
   /**
-   * Overrides what the key implies for a `mutation`'s MCP `destructiveHint`: `true` for one no verb gives away, such as
-   * `archiveOrder`, `false` for a `drop…` that loses nothing. `agentService.loop` refuses a destructive tool unless
-   * `approve` allows it.
+   * A `mutation`'s MCP `destructiveHint` where its key misleads: `true` for `archiveOrder`, `false` for a `drop…` that
+   * loses nothing. `agentService.loop` refuses a destructive tool unless `approve` allows it.
    */
   destructive?: boolean;
   /**
@@ -253,11 +271,12 @@ export interface SerializedSignalMcp {
 
 export type SignalType = "restapi" | "websocket";
 
-/** Where a client's copy of a room stands: the numbering it came from, and the last frame it took. */
+/** @internal Where a client's copy of a room stands: the numbering it came from, and the last frame it took. */
 export type WebsocketRoomCursor = { epoch: string; seq: number };
 /**
  * `since` asks a resubscribe to send what was published after it, if the server still can. `token` numbers one
  * subscribe and comes back on its error frame, so a refusal is matched to the subscribe it answers.
+ * @internal
  */
 export type WebsocketReqData = {
   key: string;
@@ -270,20 +289,25 @@ export type WebsocketReqData = {
   /** The room was accepted before, as `since` says too: it is taken past the limit a new one is refused at. */
   rejoin?: boolean;
 };
+/** @internal */
 export type WebsocketMessageData = { type: "msg"; key: string; data: object | object[] };
 /**
  * `op` is relative to the room, not the database: a row edited out of a filter is `leave` there and `enter` where it
  * joined, a soft delete is `leave` everywhere, and `invalidate` (no document) means refetch.
+ * @internal
  */
 export interface LiveEventPayload {
   op: "enter" | "update" | "leave" | "invalidate";
   id: string;
   light?: object | null;
+  /** How many browsers were told at once, given from a hundred on: a list read again for it waits longer for each. */
+  viewers?: number;
 }
 
 /**
- * `roomId` is the room the server joined, `requestRoomId` the one the client built; they differ only for a live room,
- * whose id also carries the caller's internal arguments. The client re-keys on the pair.
+ * `roomId` is the room the server joined, and every frame of the room carries it. `requestRoomId` is the joined label of
+ * the arguments the client sent, which two rooms can share, so a client matches an ack by its `token`.
+ * @internal
  */
 export type WebsocketSubscribeAck = {
   type: "sub";
@@ -299,14 +323,17 @@ export type WebsocketSubscribeAck = {
   /** The subscribe frame this answers. */
   token?: number;
 };
-/** `seq` numbers the frames one server process delivers for a room, one apart. */
+/** @internal `seq` numbers the frames one server process delivers for a room, one apart. */
 export type WebsocketPublishData = { type: "pub"; roomId: string; data: object | object[] | null; seq?: number };
+/** @internal */
 export type WebsocketAuthAck = { type: "auth"; revokedRooms: string[] };
 /**
  * The room may have missed events another server published, while this socket stayed open and numbered no hole. `seq`
  * numbers it among the room's `pub` frames, so a socket that missed it under backpressure sees a hole instead.
+ * @internal
  */
 export type WebsocketResyncData = { type: "resync"; roomId: string; seq?: number };
+/** @internal */
 export type WebsocketResData =
   | WebsocketMessageData
   | WebsocketSubscribeAck

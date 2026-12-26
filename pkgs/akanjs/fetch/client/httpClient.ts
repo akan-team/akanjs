@@ -9,6 +9,7 @@ import {
   sessionTokenContract,
 } from "akanjs/common";
 import type { HttpMutationMethod, SerializedArg } from "akanjs/signal";
+import { appBuildContract } from "../../common/appBuild";
 import { TraceContext } from "../../common/TraceContext";
 import { liveReadHeader } from "../../common/websocketContract";
 import { EarlyReadsSlot } from "./earlyReads";
@@ -21,7 +22,8 @@ import {
   type RestoredError,
   restoreRemoteError,
 } from "./remoteError";
-import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS } from "./requestScope";
+import { DEFAULT_TIMEOUT_MS, DEFAULT_TRY_TIMEOUT_MS, ownCallHeaders } from "./requestScope";
+import { shellAppBuild } from "./shellAppBuild";
 import { unansweredRead } from "./unansweredRead";
 
 export interface HttpClientOptions {
@@ -82,6 +84,14 @@ const defaultAttempts = 4;
 const reachTimeoutMs = 5_000;
 //? An endpoint that declares a longer `timeout` is slow to begin its answer, never to go on with one.
 const bodySilenceMs = DEFAULT_TRY_TIMEOUT_MS;
+const isSentTo = (server: string, { baseUrl }: FetchOptions): boolean => {
+  if (!baseUrl) return true;
+  try {
+    return new URL(baseUrl).origin === new URL(server).origin;
+  } catch {
+    return true;
+  }
+};
 export class HttpClient {
   static readonly #logger = /* @__PURE__ */ new Logger("HttpClient");
   readonly baseUrl: string;
@@ -99,13 +109,8 @@ export class HttpClient {
     this.#sent.abort(reason);
   }
   //? A call aimed at another server by name has nothing to do with the one the app leaves: a sign-in there goes on.
-  #leftSignal({ baseUrl }: FetchOptions): AbortSignal | null {
-    if (!baseUrl) return this.#sent.signal;
-    try {
-      return new URL(baseUrl).origin === new URL(this.baseUrl).origin ? this.#sent.signal : null;
-    } catch {
-      return this.#sent.signal;
-    }
+  #leftSignal(options: FetchOptions): AbortSignal | null {
+    return isSentTo(this.baseUrl, options) ? this.#sent.signal : null;
   }
   /** The budget every call that names none takes. `false` waits as long as the runtime will. */
   setTimeout(timeout?: number | false) {
@@ -125,9 +130,13 @@ export class HttpClient {
     const traceparent = TraceContext.outbound();
     return traceparent ? { traceparent } : {};
   }
-  static callerHeaders(ownOrigin: boolean): Record<string, string> {
+  static callerHeaders(ownOrigin: boolean, origin?: string): Record<string, string> {
     const asksForTokens = ownOrigin && !HttpClient.#isServerRenderedPage();
-    return { ...HttpClient.traceHeaders(), ...(asksForTokens ? sessionTokenContract.makeHeaders() : {}) };
+    return {
+      ...HttpClient.traceHeaders(),
+      ...ownCallHeaders(origin),
+      ...(asksForTokens ? sessionTokenContract.makeHeaders() : {}),
+    };
   }
   static #isServerRenderedPage() {
     try {
@@ -143,7 +152,9 @@ export class HttpClient {
   }
   // Without `Accept: application/json` a proxy takes this call for a navigation and answers with its own HTML page.
   #makeHeaders(headers: Record<string, string>, options: FetchOptions) {
-    return { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
+    const named = { Accept: "application/json", ...this.#headers, ...headers, ...options.headers };
+    const app = isSentTo(this.baseUrl, options) ? shellAppBuild() : null;
+    return app ? { ...named, Accept: appBuildContract.acceptOf(named.Accept, app) } : named;
   }
   async get<Returns = unknown>(url: string, options: FetchOptions = {}): Promise<Returns> {
     return await this.#request<Returns>(
@@ -569,7 +580,8 @@ export class HttpClient {
   #transportFailure(url: string, body: ErrorResponsePayload, status: number): RestoredError {
     if (typeof window === "undefined")
       HttpClient.#logger.warn(`${body.error} from ${HttpClient.#originAndPath(url)}: ${JSON.stringify(body.details)}`);
-    const error = this.#restoreError(body, status);
+    //? An answer that says it went well and holds none of ours is no success for a handler to pass on.
+    const error = this.#restoreError(body, status < 400 ? 502 : status);
     const toJSON = error.toJSON?.bind(error);
     if (toJSON)
       error.toJSON = () => {
@@ -602,27 +614,34 @@ export class HttpClient {
     const paramPath = paramArgs.length > 0 ? `/${paramArgs.map((arg) => `:${arg.name}`).join("/")}` : "";
     return `${prefix ? `/${prefix}` : ""}/${key}${paramPath}`;
   }
+  //? What has a structure goes as JSON, by the rule `HttpExecutionContext` reads it back with. A Date is ISO text: its own
+  //? spelling drops the milliseconds and carries the caller's time zone.
+  static #addressText(value: unknown, refName?: string): string | undefined {
+    if (refName === "Any") return JSON.stringify(value);
+    if (value instanceof Date) return value.toISOString();
+    return typeof value === "object" ? JSON.stringify(value) : String(value);
+  }
   static makeUrl(path: string, searchArgs: SerializedArg[], argMap: Map<string, unknown>) {
     const searchParams = new URLSearchParams();
-    searchArgs.forEach((arg) => {
-      const argValue = argMap.get(arg.name);
+    searchArgs.forEach(({ name, refName, arrDepth }) => {
+      const argValue = argMap.get(name);
       if (argValue === null || argValue === undefined) return;
-      // `String(value)` would send "[object Object]"; `HttpExecutionContext` parses this back by the same rule.
-      if (arg.refName === "Any") {
-        // A function or symbol stringifies to `undefined`, which `set` would send as "undefined": left out instead.
-        const encoded = JSON.stringify(argValue);
-        if (encoded !== undefined) searchParams.set(arg.name, encoded);
-      } else if (arg.arrDepth && Array.isArray(argValue))
-        argValue.forEach((value) => {
-          searchParams.append(arg.name, String(value));
-        });
-      else searchParams.set(arg.name, String(argValue));
+      if (arrDepth && Array.isArray(argValue)) {
+        //? One JSON array alone is a whole list, as older pages send an `[Any]`; a leading space keeps a lone item one.
+        const mark = argValue.length === 1 && Array.isArray(argValue[0]) ? " " : "";
+        for (const item of argValue)
+          searchParams.append(name, mark + (HttpClient.#addressText(item, refName) ?? "null"));
+        return;
+      }
+      // A function or symbol stringifies to `undefined`, which `set` would send as "undefined": left out instead.
+      const text = HttpClient.#addressText(argValue, refName);
+      if (text !== undefined) searchParams.set(name, text);
     });
     const search = searchParams.toString();
     const searchPath = search ? `?${search}` : "";
     const paramedPath = path.replace(/:(\w+)/g, (match, p1) => {
       const value = argMap.get(p1);
-      return value === null || value === undefined ? match : encodeURIComponent(String(value));
+      return value === null || value === undefined ? match : encodeURIComponent(String(HttpClient.#addressText(value)));
     });
     return `${paramedPath}${searchPath}`;
   }

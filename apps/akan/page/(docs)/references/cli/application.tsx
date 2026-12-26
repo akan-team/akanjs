@@ -9,6 +9,7 @@ import {
 } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 import { Fragment } from "react";
 
 export default page()
@@ -118,6 +119,15 @@ export default page()
         ko: "정확히 이 `AKAN_PUBLIC_*` 값만 넣습니다. JSON 맵이나 스토어 빌드의 `bundle.json`(`web.publicEnv`)입니다.",
       }),
     };
+    const auditOption: ReferenceRow = {
+      name: "--audit",
+      type: "Boolean",
+      defaultValue: "true",
+      desc: l.trans({
+        en: "Ask osv.dev about known vulnerabilities. `--no-audit` leaves it out once, `native.audit: false` always.",
+        ko: "알려진 취약점을 osv.dev에 묻습니다. `--no-audit`은 한 번, `native.audit: false`는 항상 묻지 않습니다.",
+      }),
+    };
     const signOption: ReferenceRow = {
       name: "--sign",
       type: "Boolean",
@@ -221,8 +231,8 @@ export default page()
     const outputNote = (platform: string): ReferenceRow => ({
       name: l.trans({ en: "output", ko: "결과물" }),
       desc: l.trans({
-        en: `Written under \`dist/native/<app>/<target>/build/${platform}\`; the command prints each file's path.`,
-        ko: `\`dist/native/<app>/<target>/build/${platform}\` 아래에 만들어지며, 명령이 파일마다 경로를 출력합니다.`,
+        en: `Written under \`dist/native/<app>/<target>/build/${platform}\`; the command prints each file's path. A release build adds a \`symbols\` folder to keep for reading its crash reports.`,
+        ko: `\`dist/native/<app>/<target>/build/${platform}\` 아래에 만들어지며, 명령이 파일마다 경로를 출력합니다. 릴리스 빌드는 크래시 리포트를 읽을 때 쓸 \`symbols\` 폴더도 만듭니다.`,
       }),
     });
     const devOutputNote = (platform: string): ReferenceRow => ({
@@ -389,6 +399,14 @@ export default page()
               ko: "빌드된 서버가 읽는 비밀 환경변수를 나열하거나, 배포에 넣을 파일로 씁니다.",
             }),
           },
+          {
+            name: ["locale-status", "export-locale"],
+            href: ["#locale-status", "#export-locale"],
+            desc: l.trans({
+              en: "Count the texts each language has, and write the ones it lacks to be translated.",
+              ko: "언어마다 문구가 몇 개 있는지 세고, 없는 문구를 번역하도록 써 줍니다.",
+            }),
+          },
         ],
       },
       {
@@ -464,8 +482,8 @@ export default page()
             type: "String",
             required: "yes",
             desc: l.trans({
-              en: "App name. It is lowercased, and spaces become hyphens.",
-              ko: "앱 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다.",
+              en: "App name in letters, digits and hyphens. It is lowercased, and spaces become hyphens.",
+              ko: "영문자, 숫자, 하이픈으로 된 앱 이름입니다. 소문자로 바뀌고 공백은 하이픈이 됩니다.",
             }),
           },
         ],
@@ -477,6 +495,29 @@ export default page()
             desc: l.trans({
               en: "Start the dev server and open the browser once the app is created.",
               ko: "앱을 만든 직후 개발 서버를 띄우고 브라우저를 엽니다.",
+            }),
+          },
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "own module", ko: "앱의 모듈" }),
+            desc: l.trans({
+              en: "The app's own service module drops the hyphens: `my-blog` gets `lib/_myBlog/`.",
+              ko: "앱 자신의 서비스 모듈 이름에서는 하이픈이 빠집니다. `my-blog`이면 `lib/_myBlog/`입니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "refused names", ko: "거절하는 이름" }),
+            desc: l.trans({
+              en: "A reserved word, a folder name such as `page` or `local`, or the name of a library or package here.",
+              ko: "예약어, `page`나 `local` 같은 폴더 이름, 이 워크스페이스의 라이브러리나 패키지 이름은 거절합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "existing app", ko: "이미 있는 앱" }),
+            desc: l.trans({
+              en: "Refused when `apps/<appName>` holds any file; its env files are in no commit to come back from.",
+              ko: "`apps/<appName>`에 파일이 있으면 거절합니다. env 파일은 커밋에 없어 되돌릴 수 없기 때문입니다.",
             }),
           },
         ],
@@ -512,6 +553,13 @@ akan create-application blog --start true`,
             desc: l.trans({
               en: "Each package the code imports is written into its own `package.json`, at the root's version.",
               ko: "코드가 import하는 패키지를 루트와 같은 버전으로 자기 `package.json`에 적습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "ignored by git", ko: "git이 무시하는 소스" }),
+            desc: l.trans({
+              en: "Warns about a module, page or component git ignores, with the pattern and the line that brings it back.",
+              ko: "git이 무시하는 모듈, 페이지, 컴포넌트를 경고하고, 걸린 패턴과 되돌리는 줄을 알려 줍니다.",
             }),
           },
           {
@@ -645,10 +693,24 @@ akan plan-slice myapp --format json`,
         notes: [
           aliasNote("s"),
           {
+            name: l.trans({ en: "port in use", ko: "이미 쓰는 포트" }),
+            desc: l.trans({
+              en: "Starts nothing and names the holder: exit code 4 when this app already runs there, 2 for anything else.",
+              ko: "아무것도 띄우지 않고 누가 쓰는지 알려 줍니다. 종료 코드는 이 앱이 이미 떠 있으면 4, 그 밖에는 2입니다.",
+            }),
+          },
+          {
             name: l.trans({ en: "plain output", ko: "자동 전환" }),
             desc: l.trans({
               en: "A pipe, a redirect or a terminal with no size switches to `--plain` on its own.",
               ko: "파이프, 리다이렉트, 크기를 알 수 없는 터미널에서는 저절로 `--plain`이 됩니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "dev port", ko: "개발 포트" }),
+            desc: l.trans({
+              en: "8282 plus the app's place in the alphabet. `AKAN_DEV_PORT` sets it for one app; several apps count up from it.",
+              ko: "8282에 앱 이름순 순서를 더한 값입니다. `AKAN_DEV_PORT`로 정하며, 여러 앱을 띄우면 그 값부터 하나씩 올라갑니다.",
             }),
           },
           {
@@ -768,8 +830,8 @@ akan dbup --mode cluster`,
           {
             name: l.trans({ en: "deployed data", ko: "배포된 데이터" }),
             desc: l.trans({
-              en: "For a deployed `single` app, copy its SQLite file and point `SQLITE_DATABASE_PATH` at the copy.",
-              ko: "배포된 `single` 앱이라면 SQLite 파일을 복사하고 `SQLITE_DATABASE_PATH`가 그 복사본을 가리키게 합니다.",
+              en: "From a deployed `single` app, unpack an `ops snapshot`. A copy of its `.db` file lacks the newest rows.",
+              ko: "배포된 `single` 앱에서는 `ops snapshot`을 떠서 풉니다. `.db` 파일만 복사하면 가장 최근의 행이 빠집니다.",
             }),
           },
           {
@@ -781,7 +843,13 @@ akan dbup --mode cluster`,
           },
         ],
         examples: `akan db-export myapp
-SQLITE_DATABASE_PATH=$PWD/backup/myapp-main.db \\
+
+# On the server of a deployed app
+bun main.js ops snapshot --id move --allow-plaintext
+
+# Here, with sqlite/snapshots/move copied from the server
+gunzip move/myapp-main.db.gz
+SQLITE_DATABASE_PATH=$PWD/move/myapp-main.db \\
   akan db-export myapp --dir local/transfer/main`,
       },
       {
@@ -871,8 +939,8 @@ akan script myapp seed.ts`,
         signature:
           "akan migrate <app> [action] [target] [--param <name>=<value>]... [--expect <planHash>] [--items <n>] [--actor <name>] [--json <boolean>]",
         desc: l.trans({
-          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
-          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
+          en: "Sync the app, then run one action on the migrations in `apps/<app>/script/migration/`: `list`, `check`, `indexes` and `prune-indexes` open the database alone, and the others boot the server without a port or schedules. Inside a built container, `bun main.js ops migrate` takes the same actions and options. See the Data Migrations cheatsheet.",
+          ko: "앱을 sync한 뒤 `apps/<app>/script/migration/`의 마이그레이션에 동작 하나를 실행합니다. `list`, `check`, `indexes`, `prune-indexes`는 데이터베이스만 열고, 나머지는 포트와 스케줄 없이 서버를 띄웁니다. 빌드된 컨테이너 안에서는 `bun main.js ops migrate`가 같은 동작과 옵션을 받습니다. 데이터 마이그레이션 치트시트를 보세요.",
         }),
         args: [
           {
@@ -880,10 +948,10 @@ akan script myapp seed.ts`,
             type: "String",
             required: "no",
             defaultValue: "list",
-            enumOrFlag: "list | plan | apply | verify | rollback | indexes | prune-indexes",
+            enumOrFlag: "list | plan | apply | verify | rollback | check | indexes | prune-indexes",
             desc: l.trans({
-              en: "What to do; `plan`, `apply`, `verify` and `rollback` take a target. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.",
-              ko: "할 일입니다. `plan`, `apply`, `verify`, `rollback`은 대상을 받습니다. `indexes`는 이전 릴리스가 만들었지만 이번 릴리스가 더는 선언하지 않아 부팅이 남겨 둔 인덱스를 보여 주고, `prune-indexes`는 그 인덱스를 삭제합니다.",
+              en: "What to do; `plan`, `apply`, `verify` and `rollback` take a target. `check` counts the rows with no value in a required field. `indexes` lists the indexes an earlier release built that this one no longer declares, which a boot keeps; `prune-indexes` drops them.",
+              ko: "할 일입니다. `plan`, `apply`, `verify`, `rollback`은 대상을 받습니다. `check`는 필수 필드에 값이 없는 행을 셉니다. `indexes`는 이전 릴리스가 만들었지만 이번 릴리스가 더는 선언하지 않아 부팅이 남겨 둔 인덱스를 보여 주고, `prune-indexes`는 그 인덱스를 삭제합니다.",
             }),
           },
           {
@@ -975,6 +1043,7 @@ akan script myapp seed.ts`,
 akan migrate myapp plan 202610211000_orderToppings
 akan migrate myapp apply 202610211000_orderToppings --expect <planHash>
 akan migrate myapp rollback 202610211000_orderToppings
+akan migrate myapp check
 akan migrate myapp indexes
 akan migrate myapp prune-indexes
 kubectl exec -n myapp-main deploy/app-deployment -c app -- \\
@@ -1577,8 +1646,8 @@ akan test util --coverage`,
             type: "String",
             enumOrFlag: "local | debug | develop | main",
             desc: l.trans({
-              en: "The environment the server runs in. Without it, the build takes `AKAN_PUBLIC_ENV` from the shell, or from the workspace `.env` when the shell does not set it.",
-              ko: "서버가 실행될 환경입니다. 주지 않으면 셸의 `AKAN_PUBLIC_ENV`를 따르고, 셸에 없으면 워크스페이스 `.env`의 값을 따릅니다.",
+              en: "The environment the server runs in; without it, `AKAN_PUBLIC_ENV` of the shell or the `.env`. Any but `local` needs `AKAN_PUBLIC_REPO_NAME` and `AKAN_PUBLIC_SERVE_DOMAIN` set.",
+              ko: "서버가 실행될 환경입니다. 주지 않으면 셸이나 `.env`의 `AKAN_PUBLIC_ENV`를 따릅니다. `local`이 아니면 `AKAN_PUBLIC_REPO_NAME`과 `AKAN_PUBLIC_SERVE_DOMAIN`이 있어야 합니다.",
             }),
           },
           {
@@ -1611,6 +1680,20 @@ akan test util --coverage`,
         ],
         notes: [
           aliasNote("b"),
+          {
+            name: l.trans({ en: "what to do with it", ko: "빌드한 다음" }),
+            desc: (
+              <>
+                {l.trans({
+                  en: "The folder holds a `Dockerfile` for `docker build`, and also runs with `bun main.js`.",
+                  ko: "폴더에 `docker build`용 `Dockerfile`이 들어 있고, `bun main.js`로도 실행됩니다.",
+                })}{" "}
+                <Link href="/cheatsheet/dev/docker#image" className="font-semibold text-primary hover:underline">
+                  {l.trans({ en: "From build to image", ko: "빌드에서 이미지까지" })}
+                </Link>
+              </>
+            ),
+          },
           {
             name: l.trans({ en: "server env secrets", ko: "서버 env의 비밀 값" }),
             desc: (
@@ -1657,14 +1740,20 @@ akan test util --coverage`,
               <>
                 <div>
                   {l.trans({
-                    en: "The build measures the JavaScript each server route loads: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.",
-                    ko: "빌드는 서버 라우트마다 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 불러오는 파일 수와 함께 보여 줍니다.",
+                    en: "The build measures the JavaScript each server route loads first: the runtime, every client module statically reachable from its page and layouts, and their vendors. The root layout's `System` counts as the SSR shell a server page renders, not the CSR or MCP App shells. It counts the brotli bytes served and prints the largest routes and their file counts.",
+                    ko: "빌드는 서버 라우트마다 처음에 불러오는 JavaScript를 잽니다. 런타임, 그 페이지와 레이아웃에서 정적으로 닿는 모든 클라이언트 모듈, 그리고 그 벤더가 대상이며, 루트 레이아웃의 `System`은 서버 페이지가 그리는 SSR 셸만 셉니다(CSR과 MCP App 셸은 빼고). 실제로 내려보내는 brotli 바이트를 세고, 가장 큰 라우트들을 불러오는 파일 수와 함께 보여 줍니다.",
                   })}
                 </div>
                 <div className="mt-2">
                   {l.trans({
-                    en: "A route more than the larger of 1% and 4KB over its `routeJsBrotliKB` entry in `akan.budget.json` is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.",
-                    ko: "`akan.budget.json`의 `routeJsBrotliKB` 항목을 1%와 4KB 중 큰 값보다 더 넘는 라우트는 초과입니다. 이 여유분은 빌드가 박아 넣는 공개 env 값을 흡수하므로, 한 `--env`로 기록한 예산이 다른 환경에서도 맞습니다.",
+                    en: "A second number stands beside it: what the route opens by itself with `import()` once it has started, such as a lazy part it draws at once or a module an effect loads. The build reads it from the source, so what stands behind an `if` stays out, as does what an event handler or a third-party package opens.",
+                    ko: "그 옆에는 라우트가 시작한 뒤 `import()`로 스스로 여는 양이 따로 나옵니다. 바로 그려지는 지연 로딩 부품이나 이펙트가 불러오는 모듈이 여기에 듭니다. 빌드가 소스를 읽어 구하므로 `if` 뒤에 있는 것은 이 수치에 들지 않고, 이벤트 핸들러나 서드파티 패키지가 여는 것도 빠집니다.",
+                  })}
+                </div>
+                <div className="mt-2">
+                  {l.trans({
+                    en: "`akan.budget.json` holds both: `routeJsBrotliKB` for what a route loads first, and `routeOpenedJsBrotliKB` for what it opens, where a route without an entry opens nothing. A route more than the larger of 1% and 4KB over either is an overage. The slack absorbs the public env values a build inlines, so a budget recorded for one `--env` holds for another.",
+                    ko: "`akan.budget.json`은 둘을 모두 담습니다. `routeJsBrotliKB`는 라우트가 처음에 불러오는 양이고, `routeOpenedJsBrotliKB`는 스스로 여는 양이며 항목이 없는 라우트는 아무것도 열지 않는 것으로 봅니다. 둘 중 하나라도 1%와 4KB 중 큰 값보다 더 넘는 라우트는 초과입니다. 이 여유분은 빌드가 박아 넣는 공개 env 값을 흡수하므로, 한 `--env`로 기록한 예산이 다른 환경에서도 맞습니다.",
                   })}
                 </div>
                 <div className="mt-2">
@@ -1684,6 +1773,7 @@ akan test util --coverage`,
           },
         ],
         examples: `akan build myapp
+akan build myapp --env main
 akan build myapp --write true --fast false --quiet false
 akan build myapp --profile edge
 akan build myapp --check-budget
@@ -1764,6 +1854,44 @@ akan build myapp --raise-budget`,
         examples: `akan secret-env myapp --env main
 akan secret-env myapp --env main --out local/myapp-main.yaml --name myapp-env
 akan secret-env myapp --env main --format dotenv --out local/myapp-main.env`,
+      },
+      {
+        name: "locale-status",
+        signature: "akan locale-status <app>",
+        desc: l.trans({
+          en: "Print, for each language of `i18n.locales`, how many of the app's texts it has, and how many of the descriptions of its API. The framework's and the libraries' texts count with the app's.",
+          ko: "`i18n.locales`의 언어마다 앱의 문구가 몇 개 있는지, API 설명은 몇 개 있는지 출력합니다. 프레임워크와 라이브러리의 문구도 함께 셉니다.",
+        }),
+        examples: "akan locale-status myapp",
+      },
+      {
+        name: "export-locale",
+        signature: "akan export-locale <app> --lang <lang> [--screens <boolean>]",
+        desc: l.trans({
+          en: "Print the texts a language lacks as JSON, each in the words shown in its place. Translate the values and merge them into `lib/__locale/<lang>.json`.",
+          ko: "한 언어에 없는 문구를 JSON으로 출력하며, 값은 그 자리에 지금 보이는 문구입니다. 값을 번역해 `lib/__locale/<lang>.json`에 합칩니다.",
+        }),
+        options: [
+          {
+            name: "--lang",
+            type: "String",
+            desc: l.trans({
+              en: "The language, one of `i18n.locales`.",
+              ko: "언어입니다. `i18n.locales` 중 하나여야 합니다.",
+            }),
+          },
+          {
+            name: "--screens",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Leave out the descriptions of the API, which an MCP client and the API explorer read.",
+              ko: "MCP 클라이언트와 API 탐색기가 읽는 API 설명은 뺍니다.",
+            }),
+          },
+        ],
+        examples: `akan export-locale myapp --lang ja > ja.json
+akan export-locale myapp --lang ja --screens`,
       },
       {
         name: "start-ios",
@@ -1858,7 +1986,7 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
       {
         name: "build-desktop",
         signature:
-          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
+          "akan build-desktop <app> [--target <target>] [--env <env>] [--debug <boolean>] [--installer <boolean>] [--package <deb|pkg|msix>] [--arch <arm64|x64>] [--sign <boolean>] [--notarize <boolean>] [--write <boolean>] [--public-env <file>]",
         desc: (
           <>
             <div>
@@ -1892,6 +2020,15 @@ akan start-desktop myapp --target kiosk --release true --env debug`,
             desc: l.trans({
               en: "Also what a person downloads: on Windows `<file>-<version>-<arch>-setup.exe` with NSIS (`winget install NSIS.NSIS`), on macOS a `.dmg`, on Linux an `.AppImage` (needs `mksquashfs`) and a `.tar.gz` whose `install.sh` installs the folder that updates itself.",
               ko: "내려받을 파일도 만듭니다. Windows는 NSIS로 `<file>-<version>-<arch>-setup.exe`(`winget install NSIS.NSIS`), macOS는 `.dmg`, Linux는 `.AppImage`(`mksquashfs` 필요)와, `install.sh`가 스스로 업데이트하는 폴더를 설치하는 `.tar.gz`입니다.",
+            }),
+          },
+          {
+            name: "--package",
+            type: "String",
+            defaultValue: l.trans({ en: "none", ko: "없음" }),
+            desc: l.trans({
+              en: "Also a package the next one updates: `deb` on Linux, `pkg` for managed Macs, `msix` for the Microsoft Store.",
+              ko: "다음 패키지로 업데이트하는 패키지도 만듭니다. Linux는 `deb`, macOS는 기기 관리용 `pkg`, Windows는 Microsoft Store용 `msix`입니다.",
             }),
           },
           {
@@ -1967,6 +2104,13 @@ akan build-desktop myapp --installer true --env main --sign true --notarize true
               ko: "이 Mac에 Xcode가 둔 인증서와 프로필 중에서 찾습니다. 프로필은 app id와 앱이 요청하는 모든 capability를 덮어야 합니다. 명령이 쓴 서명을 출력합니다.",
             }),
           },
+          {
+            name: l.trans({ en: "naming the signing", ko: "서명 지정" }),
+            desc: l.trans({
+              en: "When several fit: `AKAN_NATIVE_IOS_IDENTITY` (a certificate's name or SHA-1), `AKAN_NATIVE_IOS_PROFILES` (a folder of `.mobileprovision` files, relative to the app folder, searched instead of Xcode's), `AKAN_NATIVE_IOS_PROFILE` and `AKAN_NATIVE_IOS_WIDGETS_PROFILE` (one file each), and `AKAN_NATIVE_IOS_TEAM`, which `--team` overrides. `start-ios` on an iPhone reads them too.",
+              ko: "여럿이 맞으면 환경 변수로 정합니다. `AKAN_NATIVE_IOS_IDENTITY`(인증서 이름이나 SHA-1), `AKAN_NATIVE_IOS_PROFILES`(앱 폴더 기준 `.mobileprovision` 폴더, Xcode의 폴더 대신 찾음), `AKAN_NATIVE_IOS_PROFILE`과 `AKAN_NATIVE_IOS_WIDGETS_PROFILE`(파일 하나씩), `AKAN_NATIVE_IOS_TEAM`(`--team`이 우선)입니다. iPhone에서 돌리는 `start-ios`도 읽습니다.",
+            }),
+          },
           outputNote("ios"),
         ],
         examples: `akan release-ios myapp --target all --env main
@@ -2001,6 +2145,137 @@ akan release-ios myapp --env main --public-env store.env.json`,
         notes: [androidSigningNote, outputNote("android")],
         examples: `akan release-android myapp --target all --env main
 akan release-android myapp --assemble-type apk --target all --env main`,
+      },
+      {
+        name: "add-native-library",
+        signature:
+          "akan add-native-library <library> <app-or-lib> [--plugin <id>] [--repository <url>] [--product <name>] [--no-audit]",
+        desc: l.trans({
+          en: "Give one of your native plugins an outside library: `group:artifact:version` on Maven, `https://<repository>@<version>` for a Swift package, or the `https` address of an XCFramework's `.zip`. It goes into `native/<plugin>/native-plugin.json` in place of another version, and is locked as `lock-native` does. A library that cannot be locked changes nothing.",
+          ko: "네이티브 플러그인에 외부 라이브러리를 넣습니다. Maven은 `group:artifact:version`, Swift 패키지는 `https://<저장소>@<버전>`, XCFramework는 `.zip`의 `https` 주소로 적습니다. `native/<plugin>/native-plugin.json`에 적고(다른 버전이 있으면 바꿉니다) `lock-native`처럼 고정합니다. 고정할 수 없는 라이브러리면 아무것도 바뀌지 않습니다.",
+        }),
+        options: [
+          {
+            name: "--plugin",
+            type: "String",
+            defaultValue: l.trans({ en: "the library's name", ko: "라이브러리 이름" }),
+            desc: l.trans({
+              en: "The plugin that calls the library. A missing one is made, and so is its Kotlin or Swift class, for you to write.",
+              ko: "라이브러리를 부르는 플러그인입니다. 없으면 만들고, 직접 채울 Kotlin이나 Swift 클래스도 만듭니다.",
+            }),
+          },
+          {
+            name: "--product",
+            type: "String",
+            desc: l.trans({
+              en: "What the plugin links of a Swift package, by the name in the vendor's guide. Needed for a package.",
+              ko: "플러그인이 링크할 Swift 패키지의 제품입니다. 회사 안내서에 있는 이름을 적으며, 패키지에는 꼭 필요합니다.",
+            }),
+          },
+          {
+            name: "--repository",
+            type: "String",
+            desc: l.trans({
+              en: "The vendor's Maven address, for a library that Google's repository and Maven Central lack.",
+              ko: "Google 저장소와 Maven Central에 없는 라이브러리를 받을 회사의 Maven 주소입니다.",
+            }),
+          },
+          auditOption,
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "in a lib", ko: "라이브러리에서" }),
+            desc: l.trans({
+              en: "It first says which apps ship the plugin, and locks those. Others get it once their `native.plugins` names it.",
+              ko: "그 플러그인을 싣는 앱을 먼저 알려 주고 고정합니다. 나머지 앱은 `native.plugins`에 적으면 받습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "when it stops", ko: "멈추면" }),
+            desc: l.trans({
+              en: "Stopped halfway, or when one app cannot be locked, it leaves every file as it was.",
+              ko: "도중에 멈추거나 고정할 수 없는 앱이 있으면 모든 파일을 원래대로 둡니다.",
+            }),
+          },
+        ],
+        examples: `akan add-native-library com.example:login:2.1.0 myapp
+akan add-native-library com.example:login:2.1.0 myapp --plugin login --repository https://maven.example.com/
+akan add-native-library https://github.com/example/login-ios@2.1.0 myapp --plugin login --product Login`,
+      },
+      {
+        name: "lock-native",
+        signature: "akan lock-native <app> [--check] [--no-audit] [--accept-signer]",
+        desc: l.trans({
+          en: "Pin the Android and iOS libraries your native plugins bring. It finds what each library needs in turn, writes every file with its SHA-256 into `apps/<app>/native/native.lock.json`, and prints new permissions, components other apps can reach, required device features, licences, hosts and known vulnerabilities. Commit that file. A build only reads it, and stops when it does not fit the plugins.",
+          ko: "네이티브 플러그인이 가져오는 Android와 iOS 라이브러리를 고정합니다. 각 라이브러리에 다시 필요한 것까지 찾아 모든 파일을 SHA-256과 함께 `apps/<app>/native/native.lock.json`에 쓰고, 새 권한, 다른 앱이 부를 수 있는 컴포넌트, 필요한 기기 기능, 라이선스, 받아 오는 호스트, 알려진 취약점을 출력합니다. 이 파일은 커밋합니다. 빌드는 이 파일을 읽기만 하며, 플러그인과 맞지 않으면 멈춥니다.",
+        }),
+        options: [
+          {
+            name: "--check",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Change nothing, and exit with 3 when the file is not right. Made for CI; it needs the network.",
+              ko: "아무것도 바꾸지 않고, 파일이 맞지 않으면 3으로 끝냅니다. CI용이며 네트워크가 필요합니다.",
+            }),
+          },
+          auditOption,
+          {
+            name: "--accept-signer",
+            type: "Boolean",
+            defaultValue: "false",
+            desc: l.trans({
+              en: "Take an iOS framework that another company signed than the locked one, or nobody.",
+              ko: "고정된 것과 다른 회사가 서명했거나 서명이 없는 iOS 프레임워크를 받아들입니다.",
+            }),
+          },
+        ],
+        notes: [
+          {
+            name: l.trans({ en: "when", ko: "실행할 때" }),
+            desc: l.trans({
+              en: "Run it after you change the libraries in a `native-plugin.json`, and when a build asks for it after an update.",
+              ko: "`native-plugin.json`의 라이브러리를 바꾼 뒤, 그리고 업데이트 후 빌드가 요청할 때 실행합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "hashes", ko: "해시" }),
+            desc: l.trans({
+              en: "A locked version keeps its hash: if the server now gives another file, the command stops and names it.",
+              ko: "고정된 버전의 해시는 바뀌지 않습니다. 서버가 다른 파일을 주면 명령이 그 이름을 알리고 멈춥니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "login", ko: "로그인" }),
+            desc: l.trans({
+              en: "For a host that asks for one: `AKAN_NATIVE_LOGIN_<HOST>` holds `<user>:<password>`. Only that host sees it.",
+              ko: "로그인이 필요한 호스트에는 `AKAN_NATIVE_LOGIN_<HOST>`에 `<사용자>:<비밀번호>`를 둡니다. 그 호스트에만 보냅니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "iOS", ko: "iOS" }),
+            desc: l.trans({
+              en: "What iOS needs can only be locked on a Mac with Xcode. Elsewhere that part stays as it is, and what it lacks is printed.",
+              ko: "iOS에 필요한 것은 Xcode가 있는 Mac에서만 고정할 수 있습니다. 다른 곳에서는 그 부분이 그대로 남고, 빠진 것을 출력합니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "vulnerabilities", ko: "취약점" }),
+            desc: l.trans({
+              en: "From osv.dev, for what Google's repository, Maven Central and public GitHub repositories hold. It stops nothing.",
+              ko: "Google 저장소, Maven Central, 공개 GitHub 저장소에 있는 것을 osv.dev에서 확인합니다. 알림일 뿐 아무것도 멈추지 않습니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "sent to osv.dev", ko: "osv.dev에 보내는 것" }),
+            desc: l.trans({
+              en: "Names and versions of those, none from a vendor's own server. Nothing with `--check` or `--no-audit`.",
+              ko: "그것들의 이름과 버전만 보내고, 회사 서버의 것은 보내지 않습니다. `--check`나 `--no-audit`이면 아무것도 보내지 않습니다.",
+            }),
+          },
+        ],
+        examples: `akan lock-native myapp
+akan lock-native myapp --check`,
       },
       {
         name: "update-keygen",

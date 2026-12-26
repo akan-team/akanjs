@@ -2,9 +2,9 @@ import fs from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
 import type { App } from "../command";
-import { importsHead, type NamedItem } from "./moduleSyntax";
+import { ModuleRecord } from "./moduleRecord";
+import type { NamedItem } from "./moduleSyntax";
 
 type Pipe = (source: string, args: { path: string }) => string | Promise<string | null> | null;
 type Census = Map<string, Map<string, Set<string>>>;
@@ -143,9 +143,18 @@ export class ReactIconImports {
   }
 
   #keyOf(namers: Set<string>): string {
-    if (namers.size === 1) return [...namers].join("");
+    const [only] = namers;
+    if (only !== undefined && namers.size === 1) return this.#fromApp(only);
     const own = this.#appDir === null ? null : `${this.#appDir}${path.sep}`;
     return own !== null && [...namers].every((file) => file.startsWith(own)) ? "\0app" : "\0shared";
+  }
+
+  //? Bun names a chunk by the paths of the files in it, and an icon file's path is a hash of what it is called here.
+  #fromApp(file: string): string {
+    return path
+      .relative(this.#appDir ?? this.#outRoot, file)
+      .split(path.sep)
+      .join("/");
   }
 
   #censusOf(): Promise<Census> {
@@ -204,36 +213,18 @@ export class ReactIconImports {
   }
 
   static #importsOf(source: string, importer: string): SetImport[] {
-    const kind = importer.endsWith(".tsx")
-      ? ts.ScriptKind.TSX
-      : importer.endsWith(".ts")
-        ? ts.ScriptKind.TS
-        : ts.ScriptKind.JSX;
-    const head = importsHead(source, ["react-icons/"]);
-    const sourceFile = ts.createSourceFile(importer, head, ts.ScriptTarget.Latest, false, kind);
-    const found: SetImport[] = [];
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.attributes) continue;
-      if (!ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const specifier = statement.moduleSpecifier.text;
-      const clause = statement.importClause;
-      if (!ReactIconImports.#specifier.test(specifier) || !clause || clause.name) continue;
-      if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
-      const bindings = clause.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      if (bindings.elements.some((element) => element.propertyName && !ts.isIdentifier(element.propertyName))) continue;
-      found.push({
-        start: statement.getStart(sourceFile),
-        end: statement.end,
-        specifier,
-        named: bindings.elements.map((element) => ({
-          imported: (element.propertyName ?? element.name).text,
-          local: element.name.text,
-          isType: element.isTypeOnly,
-        })),
-      });
-    }
-    return found;
+    return ModuleRecord.of(importer, source).statements.flatMap(
+      ({ kind, specifier, isType, hasAttributes, default: name, names, start, end }) =>
+        kind === "import" &&
+        names &&
+        !names.some(({ isQuoted }) => isQuoted) &&
+        !name &&
+        !isType &&
+        !hasAttributes &&
+        ReactIconImports.#specifier.test(specifier)
+          ? [{ start, end, specifier, named: names }]
+          : [],
+    );
   }
 
   static #named(item: NamedItem): string {
@@ -288,7 +279,8 @@ export class ReactIconImports {
     const setDir = path.dirname(setFile);
     const lib = path.join(path.dirname(setDir), "lib", "index.mjs");
     if (!fs.existsSync(lib)) return null;
-    const outDir = path.join(this.#outRoot, Bun.hash(path.dirname(setDir)).toString(36), path.basename(setDir));
+    const packageHash = Bun.hash(this.#fromApp(path.dirname(setDir))).toString(36);
+    const outDir = path.join(this.#outRoot, packageHash, path.basename(setDir));
     return { file: setFile, text, spans, outDir, lib: fs.realpathSync(lib) };
   }
 

@@ -1,5 +1,9 @@
+import { isRecord } from "akanjs/common";
 import type { CodeAgentCommand, CodeAgentEvent, CodeAgentReply, CodeAgentRequest } from "../wire";
 import type { CodeAgent } from "./CodeAgent";
+import { parseJsonLine } from "./jsonLines";
+
+const isRequestFrame = (frame: unknown): frame is CodeAgentRequest & { auth?: unknown } => isRecord(frame);
 
 // stdout carries only frames because `consoleToStderr` was imported before the engine (Bun's console bypasses it).
 export class CodeAgentRpcHost {
@@ -64,15 +68,11 @@ export class CodeAgentRpcHost {
   }
 
   async #handle(line: string) {
-    let request: CodeAgentRequest;
-    try {
-      request = JSON.parse(line) as CodeAgentRequest;
-    } catch {
+    const request = parseJsonLine<unknown>(line);
+    if (!isRequestFrame(request))
       return this.#emit({ type: "error", message: "malformed command frame", fatal: false, seq: -1 });
-    }
     // A client that always opens with its token still connects where none is asked for.
-    if (request && typeof request === "object" && "auth" in request && !request.command)
-      return this.#reply({ type: "reply", id: "auth", ok: true });
+    if ("auth" in request && !request.command) return this.#reply({ type: "reply", id: "auth", ok: true });
     try {
       this.#reply({ type: "reply", id: request.id, ok: true, data: await this.#run(request.command, request.id) });
     } catch (error) {

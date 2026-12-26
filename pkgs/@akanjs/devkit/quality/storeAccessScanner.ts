@@ -1,4 +1,5 @@
-import ts from "typescript";
+import { localNamesOf } from "../transforms/moduleRecord";
+import { forEachChild, ts } from "../util/typescript";
 import { ComponentSizeScanner } from "./componentSizeScanner";
 import type { WritingActionIndex } from "./writingActionIndex";
 
@@ -31,20 +32,7 @@ export class StoreAccessScanner {
   }
 
   static stNamesOf(sourceFile: ts.SourceFile) {
-    return StoreAccessScanner.localNamesOf(sourceFile, "st");
-  }
-
-  static localNamesOf(sourceFile: ts.SourceFile, imported: string) {
-    const names = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      for (const element of bindings.elements)
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === imported)
-          names.add(element.name.text);
-    }
-    return names;
+    return localNamesOf(sourceFile, "st");
   }
 
   measure(sourceFile: ts.SourceFile): StoreAccessCount[] {
@@ -60,7 +48,7 @@ export class StoreAccessScanner {
           !this.#isFormSetter(child)
         )
           accessCount += 1;
-        ts.forEachChild(child, visit);
+        forEachChild(child, visit);
       };
       visit(node);
       return {

@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { getModifiers, parseSource, ts } from "../util/typescript";
 import { ExportReach } from "./exportReach";
 import { hasMacroImport } from "./moduleSyntax";
 import { ObjectModule } from "./objectModule";
@@ -70,7 +70,7 @@ export class ModuleParts {
   //? null: the file stays one module (a shape this cannot place, or nothing to gain from parts).
   static read(source: string, file: string): ModuleParts | null {
     if (hasMacroImport(source) || source.includes(SHARED)) return null;
-    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ObjectModule.scriptKindOf(file));
+    const sourceFile = parseSource(file, source, ObjectModule.scriptKindOf(file));
     const parts = new ModuleParts(sourceFile);
     let prologue = true;
     for (const statement of sourceFile.statements) {
@@ -418,6 +418,6 @@ export class ModuleParts {
   }
 
   static #has(node: ts.Node, kind: ts.SyntaxKind) {
-    return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
+    return ts.canHaveModifiers(node) && (getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
   }
 }

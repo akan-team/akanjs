@@ -197,6 +197,20 @@ describe("Binary", () => {
     }
   });
 
+  test("reads every spelling of base64 a sender may use", () => {
+    const hello = [104, 101, 108, 108, 111, 33, 33];
+    for (const text of ["aGVsbG8hIQ==", "aGVsbG8hIQ", "aGVs\r\nbG8h\nIQ==\n"])
+      expect([...(Binary._parse(text) as Uint8Array)]).toEqual(hello);
+    for (const text of ["+/+/", "-_-_"]) expect([...(Binary._parse(text) as Uint8Array)]).toEqual([251, 255, 191]);
+    expect((Binary._parse("") as Uint8Array).length).toBe(0);
+  });
+
+  test("refuses text that is not base64, without repeating it", () => {
+    const png = "iVBORw0KGgo=";
+    for (const text of [`data:image/png;base64,${png}`, "!!!", "ab cd", "aGVsbG8hI", "QQ=", "QQ==QQ==", "a=bc"])
+      expect(() => Binary._parse(text)).toThrow("Invalid Binary value: the text is not base64");
+  });
+
   test("reads a view that does not start at its buffer origin", () => {
     const view = new Uint8Array([9, 9, 1, 2, 3]).subarray(2);
     expect(Binary._serialize(view)).toBe(Binary._serialize(new Uint8Array([1, 2, 3])));

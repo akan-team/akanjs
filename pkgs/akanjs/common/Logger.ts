@@ -6,6 +6,7 @@ export const logLevels = ["trace", "verbose", "debug", "info", "warn", "error"] 
 export type LogLevel = (typeof logLevels)[number];
 
 // OTel SeverityNumber bands: TRACE 1-4, DEBUG 5-8, INFO 9-12, WARN 13-16, ERROR 17-20. `verbose` is TRACE's upper tier.
+/** @internal */
 export const logSeverity = { trace: 1, verbose: 3, debug: 5, info: 9, warn: 13, error: 17 } as const satisfies {
   [key in LogLevel]: number;
 };
@@ -149,7 +150,7 @@ export class Logger {
     if (level === null) return record.message;
     const replicaMsg = record.replicaIdx === null ? "" : `#${record.replicaIdx} `;
     const processMsg = colorizeMap[level](`[${record.name}] ${replicaMsg}${record.pid ?? "window"} -`);
-    const timestampMsg = dayjs(record.at).format("MM/DD/YYYY, HH:mm:ss A");
+    const timestampMsg = dayjs(record.at).locale("en").format("MM/DD/YYYY, HH:mm:ss A");
     const logLevelMsg = colorizeMap[level](level.toUpperCase().padStart(7, " "));
     const contextMsg = record.context ? clc.yellow(`[${record.context}] `) : "";
     const contentMsg = colorizeMap[level](record.message);

@@ -26,11 +26,15 @@ import type { CnstFull, CnstInput, CnstInsight, CnstLight, DbFilter, SignalOptio
 
 export interface LiveSliceOption<ArgName extends string = string> {
   /**
-   * Keys a client may place a new row under itself (default `["latest"]`); any other sort refetches. A key on a
-   * `_doc` field is warned about at boot: SQLite orders it by SQL value and Postgres by jsonb type.
+   * Keys a client may place a new row under itself (default `["latest"]`). Under any other sort the list is read again
+   * a moment later, once for all rows that came meanwhile. A key on a `_doc` field is warned about at boot: SQLite
+   * orders it by SQL value and Postgres by jsonb type.
    */
   sort?: string[];
-  /** Invalidation only: subscribers refetch. Required for `q.raw()`, `q.search()` or `exists`/`missing` on `_doc`. */
+  /**
+   * Invalidation only: subscribers read the list again, as under a sort `sort` does not name. Required for `q.raw()`,
+   * `q.search()` or `exists`/`missing` on `_doc`.
+   */
   fallback?: "invalidate";
   /** `light` sends the row and costs nothing to apply; `id` sends the id alone for a room where the row is bulky. */
   payload?: "light" | "id";
@@ -165,7 +169,7 @@ export class SliceInfo<
       sort: option.sort ?? ["latest"],
       fallback: option.fallback ?? null,
       payload: option.payload ?? "light",
-      pauseOn: (option.pauseOn as string[] | undefined) ?? [],
+      pauseOn: option.pauseOn ?? [],
     };
     return this;
   }
@@ -183,6 +187,7 @@ export class SliceInfo<
   }
 }
 
+/** @internal */
 export const buildSlice =
   <
     T extends string,
@@ -253,10 +258,15 @@ export type SliceInfoParts<S> =
       }
     : SliceInfoEmptyParts;
 export type SliceInfoRefName<S> = SliceInfoParts<S>["refName"];
+/** @internal */
 export type SliceInfoInput<S> = SliceInfoParts<S>["input"];
+/** @internal */
 export type SliceInfoFull<S> = SliceInfoParts<S>["full"];
+/** @internal */
 export type SliceInfoLight<S> = SliceInfoParts<S>["light"];
+/** @internal */
 export type SliceInfoInsight<S> = SliceInfoParts<S>["insight"];
+/** @internal */
 export type SliceInfoFilter<S> = SliceInfoParts<S>["filter"];
 export type SliceInfoSrvs<S> = SliceInfoParts<S>["srvs"];
 export type SliceInfoArgNames<S> = SliceInfoParts<S>["argNames"];

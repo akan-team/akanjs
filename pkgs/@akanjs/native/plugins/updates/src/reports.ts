@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { release as osRelease } from "node:os";
 import { join } from "node:path";
+import { errorName } from "../../../packages/core/src/errors.ts";
 import { isAkanNativeError } from "../../../packages/core/src/index.ts";
 import {
   isBundleId,
@@ -99,14 +100,18 @@ const readText = (path: string): string => {
   }
 };
 
+/** "15.5", or "" where the file cannot be read. */
+export const macosVersion = () =>
+  /<key>ProductVersion<\/key>\s*<string>([^<]*)<\/string>/
+    .exec(readText("/System/Library/CoreServices/SystemVersion.plist"))?.[1]
+    ?.trim() ?? "";
+
 /** "macOS 15.5", "Windows 10.0.26200", "Linux Ubuntu 24.04.1 LTS": printable ASCII, 64 characters at most. */
 export function osLabel(platform: NodeJS.Platform = process.platform): string {
   //? The files, not sw_vers or lsb_release: an app started from the Finder has no PATH to find a tool on.
   const version =
     platform === "darwin"
-      ? /<key>ProductVersion<\/key>\s*<string>([^<]*)<\/string>/.exec(
-          readText("/System/Library/CoreServices/SystemVersion.plist"),
-        )?.[1]
+      ? macosVersion()
       : platform === "linux"
         ? /^PRETTY_NAME="?([^"\n]*)"?$/m.exec(readText("/etc/os-release"))?.[1]
         : undefined;
@@ -255,7 +260,7 @@ export function createUpdateReports(options: UpdateReportsOptions): UpdateReport
     },
     record,
     failed(error, release, reason) {
-      const cancelled = isAkanNativeError(error, "CANCELLED") || (error as Error | null)?.name === "AbortError";
+      const cancelled = isAkanNativeError(error, "CANCELLED") || errorName(error) === "AbortError";
       if (release && !cancelled) record("failed", release, reason);
     },
     flush,

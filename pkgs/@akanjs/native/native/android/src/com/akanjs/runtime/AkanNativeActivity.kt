@@ -68,6 +68,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     private val restoredResults = HashMap<Int, Pair<String, String>>()
     private val permissionResults = HashMap<Int, (Map<String, Boolean>) -> Unit>()
     private var nextRequest = 1000
+    /** The intent a restored activity came with; onNewIntent brings the others. */
+    private var restoredIntent: Intent? = null
 
     /** Read by init.js requests on the WebView's IO thread (initScript). */
     @Volatile private var currentInsets = AkanNativeInsets(0f, 0f, 0f, 0f, false, 0f)
@@ -99,6 +101,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         imeResize = shell.optString("keyboardResize", "resize") != "none" // O6-1: before the page runs
         AkanNativeExternal.extra = shell.optJSONArray("externalSchemes")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
         restorePending(savedInstanceState)
+        if (savedInstanceState != null) restoredIntent = intent
 
         // A WebView too old to parse the page shows a white screen; say what to do instead.
         val chromium = webViewMajor()
@@ -131,8 +134,6 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         server = AkanNativeAssetServer(assets, bridge, ::initScript)
         server.root = AkanNativeApp.bundleRoot() // UP-2: a downloaded bundle, or null for assets/app; once per process
         AkanNativeApp.windows++
-        // A recreated activity (configuration, process restore) brings no new link.
-        AkanNativeLinks.connected(if (savedInstanceState == null) AkanNativeLinks.urlOf(this, intent) else null)
         // akan-native dev --hmr: debuggable builds only; the CLI never writes it into a release build either.
         if (debuggable) server.devServer = AkanNativeAssetServer.devServerOrNull(shell.optString("devServer").ifEmpty { null })
         server.devServer?.let { Log.i(TAG, "pages from $it (akan-native dev --hmr)") }
@@ -145,6 +146,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
                 Log.e(TAG, "plugin $id needs an API this Android version does not have", e)
             }
         }
+        // A recreated activity (configuration, process restore) brings no new link.
+        AkanNativeLinks.connected(if (savedInstanceState == null) AkanNativeLinks.urlOf(this, intent)?.takeUnless { claimed(intent) } else null)
 
         webView.webViewClient = Client()
         webView.webChromeClient = ChromeClient()
@@ -214,13 +217,14 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         super.onNewIntent(intent)
         if (unsupportedWebView) return
         setIntent(intent)
-        // A plugin's own answer (auth-session's callback) is not a deep link for app.urlOpen (R10).
-        val claimed = bridge.plugins().any { runCatching { it.claimsLink(intent) }.getOrDefault(false) }
-        if (!claimed) AkanNativeLinks.urlOf(this, intent)?.let(AkanNativeLinks::open)
+        if (!claimed(intent)) AkanNativeLinks.urlOf(this, intent)?.let(AkanNativeLinks::open)
         for (plugin in bridge.plugins()) runCatching { plugin.onNewIntent(intent) }
         // Dev builds: a relaunch with new env overrides (akan-native run) reloads the page with them.
         if (debuggable && intent.hasExtra(EXTRA_ENV)) webView.reload()
     }
+
+    /** A plugin's own answer (auth-session's callback) is not a deep link for app.urlOpen (R10). */
+    private fun claimed(intent: Intent) = bridge.plugins().any { runCatching { it.claimsLink(intent) }.getOrDefault(false) }
 
     override fun onResume() {
         super.onResume()
@@ -340,6 +344,13 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private val bootJson by lazy { readAsset("akan-native/boot.json").trim() }
 
+    /** boot.json for the page: without the plugins that need a newer Android, so `isSupported()` is false for them. */
+    private val pageBoot by lazy {
+        val missing = AkanNativeGeneratedPlugins.all.map { it.first }.filter { bridge.plugin(it) is AkanNativeUnsupportedPlugin }
+        if (missing.isEmpty()) bootJson
+        else JSONObject(bootJson).apply { for (id in missing) optJSONObject("plugins")?.remove(id) }.toString()
+    }
+
     /** INIT_PREFIX + boot.json + "," + env + ");" (architecture §3.1). Dev builds accept env overrides. */
     private fun initScript(): String {
         // A downloaded bundle brings the env it was published with (UP-2).
@@ -361,7 +372,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         val engine = "window.__AKAN_NATIVE__.origin=\"${AkanNativeAssetServer.ORIGIN}\";window.__AKAN_NATIVE__.engine=\"android-webview\";window.__AKAN_NATIVE__.engineVersion=$version;\n"
         val keyboard = if (imeResize) "" else "window.__AKAN_NATIVE__.keyboardAvoidance=\"page\";\n"
         // A new document starts with the current safe area (N14); later changes are pushed.
-        return INIT_PREFIX + AkanNativeBridge.jsSafe(bootJson) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets)
+        return INIT_PREFIX + AkanNativeBridge.jsSafe(pageBoot) + "," + AkanNativeBridge.jsSafe(env) + INIT_SUFFIX + engine + keyboard + cssInsets(currentInsets)
     }
 
     private fun readAsset(path: String): String = assets.open(path).bufferedReader().use { it.readText() }
@@ -400,6 +411,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
         //? Armed when the page starts, not when it finishes: a bundle stuck in a script never finishes loading.
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            pageStarted = true
             startReadyTimer()
         }
 
@@ -420,6 +432,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
             // subscriptions stop, so what arrives meanwhile waits for the next page (a renderer that
             // ends ends the document, architecture review stage 3).
             bridge.endDocument()
+            // A page in the background is the system's to free, and one that hung on trial was ended by readyTimeout.
+            if (!rendererEnded && (detail.didCrash() || view.windowVisibility == View.VISIBLE)) AkanNativeEnds.pageEnded(detail.didCrash())
             recreate()
             return true
         }
@@ -774,6 +788,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
             else Log.w(TAG, "activity result for ${restored.first}/${restored.second} after process restart dropped")
             return
         }
+        for (plugin in bridge.plugins()) runCatching { plugin.onActivityResult(requestCode, resultCode, data) }
         super.onActivityResult(requestCode, resultCode, data)
     }
 
@@ -804,6 +819,9 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
     override fun registerFile(file: File, mime: String): JSONObject = bridge.registerFile(file, mime)
 
     override fun file(id: String): Pair<File, String>? = bridge.file(id)
+
+    override fun isReplay(intent: Intent): Boolean =
+        intent === restoredIntent || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
 
     override fun captureTarget(name: String): Pair<File, Uri> = AkanNativeFileProvider.target(this, name)
 
@@ -875,6 +893,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
 
     private var rendererProbe: Runnable? = null
 
+    private var rendererEnded = false
     private val readyTimeout = Runnable {
         if (!AkanNativeFeatures.UPDATES || !AkanNativeUpdates.onTrial) return@Runnable
         val (root, report) = AkanNativeUpdates.rollback()
@@ -886,7 +905,8 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         val probe = Runnable {
             if (answered) return@Runnable serveBundle(root)
             report?.let { AkanNativeUpdateReports.amend(it, AkanNativeUpdateReason.HANG) }
-            if (webView.webViewRenderProcess?.terminate() == true) return@Runnable
+            rendererEnded = webView.webViewRenderProcess?.terminate() == true
+            if (rendererEnded) return@Runnable
             startActivity(Intent.makeRestartActivityTask(ComponentName(this, javaClass)))
             Runtime.getRuntime().exit(0)
         }
@@ -894,12 +914,30 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         webView.postDelayed(probe, RENDERER_PROBE_MS)
     }
 
-    /** A bundle on trial must call notifyReady() within updates.readyTimeout of loading. */
+    private var visible = false
+    private var pageStarted = false
+
+    /** A bundle on trial must call notifyReady() within updates.readyTimeout, counted while its page is visible (AkanNativeTrialClock). */
     private fun startReadyTimer() {
         webView.removeCallbacks(readyTimeout)
-        if (!AkanNativeFeatures.UPDATES) return
-        val timeout = AkanNativeUpdates.config?.readyTimeoutMs ?: return
-        if (AkanNativeUpdates.onTrial) webView.postDelayed(readyTimeout, timeout)
+        if (!AkanNativeFeatures.UPDATES || !visible || !pageStarted) return
+        AkanNativeUpdates.runTrial()?.let { webView.postDelayed(readyTimeout, it) }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        if (AkanNativeFeatures.UPDATES && !unsupportedWebView) startReadyTimer()
+    }
+
+    override fun onStop() {
+        visible = false
+        if (AkanNativeFeatures.UPDATES && !unsupportedWebView) {
+            //? A cached process is frozen while the uptime runs on: thawed, the timer would fire before the page had a turn.
+            webView.removeCallbacks(readyTimeout)
+            AkanNativeUpdates.pauseTrial()
+        }
+        super.onStop()
     }
 
     /** Serves another web bundle (null: the APK's own) and loads it from the start. */
@@ -907,6 +945,7 @@ class AkanNativeActivity : Activity(), AkanNativePluginContext.Host {
         webView.removeCallbacks(readyTimeout)
         rendererProbe?.let(webView::removeCallbacks)
         server.root = root
+        if (AkanNativeFeatures.UPDATES) AkanNativeEnds.running(AkanNativeUpdates.active?.bundle)
         webView.loadUrl("${AkanNativeAssetServer.ORIGIN}/")
     }
 

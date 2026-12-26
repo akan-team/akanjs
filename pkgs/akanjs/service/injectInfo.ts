@@ -55,6 +55,7 @@ export interface InjectRegistry {
   endpointCls: Map<string, EndpointCls>;
   endpoint: Map<EndpointCls, Endpoint>;
 }
+/** @internal */
 export const getDefaultInjectRegistry = (): InjectRegistry => ({
   uses: new Map<string, unknown>(),
   adaptorCls: new Map<string, AdaptorCls>(),
@@ -82,6 +83,7 @@ export interface LiveRegistry {
   endpointCls: Map<string, EndpointCls>;
   syncHub: LiveSyncHub;
 }
+/** @internal */
 export const getDefaultLiveRegistry = (): LiveRegistry => ({
   adaptor: new Map<string, Adaptor>(),
   service: new Map<string, Service>(),
@@ -290,8 +292,8 @@ export class InjectInfo<
     }
     // Scoped by the owner's refName, so two services that each name a memory `token` hold two values.
     const topic = `akan:memory:${injectInfo.parentRefName}`;
-    const getter = injectInfo.get as unknown as (value: unknown) => unknown;
-    const setter = injectInfo.set as unknown as (value: unknown) => CacheValue;
+    const getter = injectInfo.get as (value: unknown) => unknown;
+    const setter = injectInfo.set as (value: unknown) => CacheValue;
     const optionOf = (option?: CacheSetOptions): CacheSetOptions | undefined =>
       option ?? (injectInfo.ttl ? { expireAt: dayjs().add(injectInfo.ttl, "millisecond") } : undefined);
     if (!injectInfo.isMap) {
@@ -430,7 +432,7 @@ export const injectionBuilder = (parentRefName: string) => ({
     const write = opts.set as ((value: unknown) => unknown) | undefined;
     const elementRef = (Array.isArray(valueRef) ? valueRef[0] : valueRef) as Cls | undefined;
     const ModelCls =
-      elementRef && ConstantRegistry.has(elementRef) ? (elementRef as unknown as new (obj: object) => object) : null;
+      elementRef && ConstantRegistry.has(elementRef) ? (elementRef as new (obj: object) => object) : null;
     //? deserialize answers plain objects with parsed fields, while the declared type is the class, methods included.
     const instanceOf = (value: unknown) =>
       !ModelCls || value instanceof ModelCls ? value : new ModelCls(value as object);
@@ -497,7 +499,7 @@ export const injectionBuilder = (parentRefName: string) => ({
         const serialized = ConstantRegistry.serialize(valueRef, plain, true) ?? opts.default ?? null;
         return isStructured ? JSON.stringify(serialized) : serialized;
       },
-      default: opts.default as unknown,
+      default: opts.default,
       isMap,
       ttl: opts.ttl,
       parentRefName,

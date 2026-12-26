@@ -117,6 +117,11 @@ describe("LogQueryMatcher.parse", () => {
     expect(LogQueryMatcher.parse({ level: "log" })).toEqual({});
     expect(LogQueryMatcher.parse({ level: "loud", since: "yesterday", limit: "-1" })).toEqual({});
   });
+
+  test("a level named like something every object inherits is no level", () => {
+    for (const level of ["constructor", "toString", "__proto__"])
+      expect(LogQueryMatcher.parse(new URLSearchParams({ level }))).toEqual({});
+  });
 });
 
 describe("LogQueryMatcher promoted records", () => {

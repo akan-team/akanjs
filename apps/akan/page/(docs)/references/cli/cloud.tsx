@@ -391,7 +391,10 @@ akan logout --host https://cloud.example.com`,
             type: "String",
             defaultValue: "latest",
             enumOrFlag: "latest | dev | canary | beta | rc | alpha",
-            desc: l.trans({ en: "Release channel to install from.", ko: "설치할 릴리스 채널입니다." }),
+            desc: l.trans({
+              en: "Release channel to install from. Only a channel named here goes to an older version.",
+              ko: "설치할 릴리스 채널입니다. 더 오래된 버전으로는 채널을 직접 적을 때만 내려갑니다.",
+            }),
           },
           {
             name: "--registry",
@@ -420,17 +423,38 @@ akan logout --host https://cloud.example.com`,
             }),
           },
           {
-            name: l.trans({ en: "global install", ko: "전역 설치" }),
+            name: l.trans({ en: "older release", ko: "더 오래된 릴리스" }),
             desc: l.trans({
-              en: "Installs `@akanjs/cli@<tag>` globally with `bun add -g`, and prints `akan --version` at the end.",
-              ko: "`@akanjs/cli@<tag>`를 `bun add -g`로 전역 설치하고, 끝에 `akan --version`을 출력합니다.",
+              en: "Without `--tag`, a workspace newer than `latest` (on an `rc`) stays as it is, and its tag is named.",
+              ko: "`--tag`가 없고 워크스페이스가 `latest`보다 새 버전이면(예: `rc`) 그대로 두고, 지금 쓰는 태그를 알려 줍니다.",
             }),
           },
           {
-            name: l.trans({ en: "version mismatch", ko: "버전 불일치" }),
+            name: l.trans({ en: "global install", ko: "전역 설치" }),
             desc: l.trans({
-              en: "When the global CLI's major.minor differs from the workspace's `akanjs`, every command that writes to the workspace (sync, the generators, `workflow apply`, `verify`, `lint`, `start`, `build`) is refused until `akan update` moves both; commands that only read warn. `akan update` itself is never refused, and `AKAN_ALLOW_VERSION_MISMATCH=1` runs a refused command anyway.",
-              ko: "전역 CLI의 major.minor가 워크스페이스의 `akanjs`와 다르면, 워크스페이스에 쓰는 명령(sync, 생성기, `workflow apply`, `verify`, `lint`, `start`, `build`)은 `akan update`로 둘을 맞출 때까지 거부되고, 읽기만 하는 명령은 경고만 합니다. `akan update` 자신은 거부되지 않으며, `AKAN_ALLOW_VERSION_MISMATCH=1`이면 거부된 명령도 실행합니다.",
+              en: "Follows the workspace, with `bun add -g`. If either fails, the message says what moved and how to finish.",
+              ko: "워크스페이스 다음에 `bun add -g`로 설치합니다. 한쪽이 실패하면 무엇이 옮겨졌고 어떻게 마치는지 알려 줍니다.",
+            }),
+          },
+          {
+            name: "akan update-library",
+            desc: l.trans({
+              en: "Named in the last line when `libs/util` or `libs/shared` is still of an older release.",
+              ko: "`libs/util`이나 `libs/shared`가 아직 이전 릴리스면 마지막 줄에서 알려 줍니다.",
+            }),
+          },
+          {
+            name: "akan agent install",
+            desc: l.trans({
+              en: "Run it next: it brings the agent guide to the new release.",
+              ko: "이어서 실행합니다. 에이전트 가이드를 새 릴리스에 맞춥니다.",
+            }),
+          },
+          {
+            name: l.trans({ en: "another release", ko: "다른 릴리스" }),
+            desc: l.trans({
+              en: "A global `akan` runs the workspace's own `@akanjs/cli`, whatever its release; only `update` and `create-workspace` run on the global one. `AKAN_ALLOW_VERSION_MISMATCH=1` runs the CLI you started. In a workspace that lists no `@akanjs/cli`, one of another major.minor refuses each command that writes.",
+              ko: "전역 `akan`은 릴리스가 달라도 워크스페이스의 `@akanjs/cli`를 실행하며, `update`와 `create-workspace`만 전역 CLI가 직접 합니다. `AKAN_ALLOW_VERSION_MISMATCH=1`이면 부른 CLI가 그대로 실행합니다. `@akanjs/cli`를 적어 두지 않은 워크스페이스에서는 major.minor가 다른 CLI가 쓰는 명령을 거부합니다.",
             }),
           },
           {

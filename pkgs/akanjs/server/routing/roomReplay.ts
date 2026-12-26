@@ -80,7 +80,7 @@ export class RoomReplay {
   }
 
   /** A socket subscribed here: the room is numbered from now on, and for `retainMs` after its last subscriber left. */
-  watch(roomId: string, now = Date.now()) {
+  watch(roomId: string, now = performance.now()) {
     const room = this.#rooms.get(roomId);
     if (room && this.#held.has(roomId)) this.#hold(roomId, room, now);
     else
@@ -101,7 +101,7 @@ export class RoomReplay {
   }
 
   /** A socket left the room here; its retention counts from the last one to leave. */
-  left(roomId: string, now = Date.now()) {
+  left(roomId: string, now = performance.now()) {
     const room = this.#rooms.get(roomId);
     if (room) this.#release(roomId, room, now);
   }
@@ -118,7 +118,11 @@ export class RoomReplay {
   }
 
   /** The frame to send for one publish; numbered while the room is watched, and kept when this process vouches. */
-  frameOf(publishData: WebsocketPublishData | WebsocketResyncData, subscribed: boolean, now = Date.now()): string {
+  frameOf(
+    publishData: WebsocketPublishData | WebsocketResyncData,
+    subscribed: boolean,
+    now = performance.now(),
+  ): string {
     const { roomId } = publishData;
     this.#sweep(now);
     const room = this.#rooms.get(roomId);

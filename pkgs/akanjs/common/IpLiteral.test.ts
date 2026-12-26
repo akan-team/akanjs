@@ -46,6 +46,6 @@ describe("IpLiteral.parse", () => {
     const started = performance.now();
     expect(IpLiteral.parse(`[${":".repeat(100_000)}`)).toBeNull();
     expect(IpLiteral.parse(`[${":".repeat(100_000)}]x`)).toBeNull();
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

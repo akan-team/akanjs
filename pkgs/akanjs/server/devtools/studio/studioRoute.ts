@@ -1,5 +1,6 @@
 import { Logger } from "akanjs/common";
 import type { ReactNode } from "react";
+import { isOneOf } from "../../../base/isOneOf";
 import {
   type BuildChangesPayload,
   BuilderRpcFailure,
@@ -22,8 +23,8 @@ export interface StudioRouteContext {
   runtime: () => StudioRuntimePayload;
 }
 
-const editors = new Set<StudioEditor>(["vscode", "cursor"]);
-const views = new Set<StudioView>(["erd", "signals", "changes", "runtime", "framework"]);
+const editors: StudioEditor[] = ["vscode", "cursor"];
+const views: StudioView[] = ["erd", "signals", "changes", "runtime", "framework"];
 
 export class StudioRoute {
   static readonly logger = new Logger("StudioRoute");
@@ -37,9 +38,9 @@ export class StudioRoute {
     const view = url.searchParams.get("view");
     const editor = url.searchParams.get("editor");
     return {
-      view: view && views.has(view as StudioView) ? (view as StudioView) : "erd",
+      view: isOneOf(views, view) ? view : "erd",
       module: url.searchParams.get("module") || null,
-      editor: editor && editors.has(editor as StudioEditor) ? (editor as StudioEditor) : "vscode",
+      editor: isOneOf(editors, editor) ? editor : "vscode",
       since: url.searchParams.get("since")?.trim() || null,
     };
   }
@@ -49,7 +50,7 @@ export class StudioRoute {
     const url = new URL(req.url);
     const asked = StudioRoute.queryOf(url);
     const loaded = await this.#load(asked);
-    const landed = "error" in loaded && loaded.unanswered && !views.has(url.searchParams.get("view") as StudioView);
+    const landed = "error" in loaded && loaded.unanswered && !isOneOf(views, url.searchParams.get("view"));
     const query: StudioQuery = landed ? { ...asked, view: "runtime" } : asked;
     const shown = landed ? await this.#load(query) : loaded;
     if ("error" in shown)

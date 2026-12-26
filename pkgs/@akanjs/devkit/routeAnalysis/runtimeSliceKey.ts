@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { RuntimeLexicalScope } from "./runtimeLexicalScope";
 import type { RuntimeNameTable, RuntimeNeed, RuntimeOwner } from "./runtimeNameTable";
 import { uncast } from "./runtimeSyntax";
@@ -165,7 +165,7 @@ export class RuntimeSliceKey {
         found = RuntimeLexicalScope.isReference(node) && this.#lexical.resolve(node) === name;
         return;
       }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(scope);
     return found;

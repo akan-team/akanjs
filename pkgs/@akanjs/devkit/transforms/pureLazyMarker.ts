@@ -1,5 +1,5 @@
 import type { BunPlugin } from "bun";
-import ts from "typescript";
+import { forEachChild, parseSource, ts } from "../util/typescript";
 import { readModuleSource } from "./moduleSource";
 
 //* A view inlines every module its loads reach, so a `lazy()` component that nothing renders (one of a barrel's, or
@@ -27,13 +27,13 @@ export class PureLazyMarker {
   static mark(source: string, filePath: string): string {
     if (!source.includes("lazy(")) return source;
     const kind = /\.[jt]sx$/.test(filePath) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, true, kind);
+    const sourceFile = parseSource(filePath, source, kind);
     const starts: number[] = [];
     const visit = (node: ts.Node) => {
       const call = ts.isVariableDeclaration(node) ? node.initializer : undefined;
       if (call && ts.isCallExpression(call) && ts.isIdentifier(call.expression) && call.expression.text === "lazy")
         starts.push(call.getStart(sourceFile));
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     return starts

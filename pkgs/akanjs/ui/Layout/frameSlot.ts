@@ -29,7 +29,7 @@ export const frameSlotStyles: { [slot in FrameSlotName]: CSSProperties } = {
 
 export const frameSlotContainerClassNames: { [slot in FrameSlotName]: string } = {
   topInset: "fixed inset-x-0 isolate overflow-hidden bg-background",
-  topLeftAction: "fixed left-0 isolate flex aspect-1 items-center justify-center overflow-hidden",
+  topLeftAction: "fixed inset-s-0 isolate flex items-center justify-center overflow-hidden",
   bottomInset: "pointer-events-none fixed inset-x-0 isolate overflow-hidden",
   keyboardInset: "pointer-events-none fixed inset-x-0 isolate overflow-hidden",
 } as const;

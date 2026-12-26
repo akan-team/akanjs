@@ -20,6 +20,7 @@ import {
   type ServerProcess,
   type SpawnOptions,
 } from "../src/server.ts";
+import { OUTPUT_LOG_LIMIT } from "../src/serverOutputLog.ts";
 import { serverPolicyOf, serverPolicyOfSetting } from "../src/serverPolicy.ts";
 
 interface FakeChild extends ServerProcess {
@@ -80,7 +81,10 @@ function setup(options: Partial<DesktopServerOptions> = {}) {
 }
 
 const until = async (check: () => boolean) => {
-  for (let i = 0; i < 100 && !check(); i++) await Bun.sleep(5);
+  for (let turn = 0; !check(); turn++) {
+    if (turn === 100) throw new Error(`still not so after ${turn} turns: ${check}`);
+    await Bun.sleep(5);
+  }
 };
 
 describe("the server a desktop app carries", () => {
@@ -117,6 +121,7 @@ describe("the server a desktop app carries", () => {
       HOME: "/Users/me",
       AKAN_PUBLIC_APP_NAME: "demo",
       BUN_BE_BUN: "1",
+      BUN_ENABLE_CRASH_REPORTING: "0",
       BUN_RUNTIME_TRANSPILER_CACHE_PATH: join(data, "runtime", "transpiler-cache"),
       PORT: "52345",
       AKAN_LISTEN_HOST: "127.0.0.1",
@@ -126,6 +131,15 @@ describe("the server a desktop app carries", () => {
       AKAN_WORKSPACE_ROOT: data,
       AKAN_RUNTIME_DIR: join(data, "runtime"),
     });
+  });
+
+  test("tells the server which run of the app started it, the same one after a restart", async () => {
+    const { server, children } = setup({ session: "this run" });
+    void server.start();
+    await until(() => children.length === 1);
+    children[0]?.exit(1);
+    await until(() => children.length === 2);
+    expect(children.map(({ options }) => options.env?.AKAN_SHELL_SESSION)).toEqual(["this run", "this run"]);
   });
 
   test("hands the server the PATH the host runs with, where the app's own bin comes first (host.ts)", async () => {
@@ -291,9 +305,13 @@ describe("the server a desktop app carries", () => {
     if (!child) throw new Error("no child");
     child.kill = (signal) => void child.killed.push(signal ?? "SIGTERM");
     let stopped = false;
+    const asked = Date.now();
     const stopping = server.stop().then(() => (stopped = true));
     await until(() => child.killed.length > 0);
-    expect(child.sent).toEqual([{ type: "shutdown", signal: "SIGTERM" }]);
+    expect(child.sent).toEqual([{ type: "shutdown", signal: "SIGTERM", killAt: expect.any(Number) }]);
+    const { killAt } = child.sent[0] as { killAt: number };
+    expect(killAt).toBeGreaterThan(asked);
+    expect(killAt).toBeLessThanOrEqual(Date.now() + 1);
     expect(child.killed).toEqual(["SIGKILL"]);
     await Bun.sleep(20);
     expect(stopped).toBe(false);
@@ -743,7 +761,9 @@ if (process.env.MODE === "crash") setInterval(() => existsSync(${JSON.stringify(
     };
     const tool = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0);
     const cleanup = async () => {
-      if (tool() && alive(tool())) process.kill(tool(), "SIGKILL");
+      try {
+        if (tool()) process.kill(tool(), "SIGKILL");
+      } catch {}
       await Bun.sleep(200);
       rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     };
@@ -806,7 +826,7 @@ describe("where the carried server is", () => {
     children[0]?.exit(1);
     await until(() => children.length === 2);
     children[1]?.ready();
-    for (let n = 2; n <= 6; n++) {
+    for (let n = 2; n <= MAX_FAILURES; n++) {
       await until(() => children.length === n);
       children[n - 1]?.exit(1);
     }
@@ -831,6 +851,81 @@ describe("where the carried server is", () => {
     expect(log).toContain("Error: no env file for production");
     expect(log).toContain("exited with 1");
     expect(log).not.toContain("a request log line");
+  });
+
+  test("handlers that throw do not stop the server's life: it restarts, gives up and stops as without them", async () => {
+    const { server, children } = setup({
+      onState: () => {
+        throw new Error("state handler");
+      },
+      onGiveUp: () => {
+        throw new Error("give-up handler");
+      },
+      readyTimeout: 1000,
+    });
+    const started = server.start();
+    for (let n = 1; n <= 5; n++) {
+      await until(() => children.length === n);
+      children[n - 1]?.exit(1);
+    }
+    expect(await started).toEqual({ url: "http://127.0.0.1:52345", ready: false });
+    expect(server.state).toBe("gaveUp");
+    await server.stop();
+    expect(server.state).toBe("stopped");
+    expect(children).toHaveLength(5);
+  });
+
+  test("stopping while a restart waits or a port is picked starts nothing more", async () => {
+    const { server, children } = setup({ restartDelay: () => 30, readyTimeout: 10 });
+    const started = server.start();
+    await until(() => children.length === 1);
+    children[0]?.exit(1);
+    await started;
+    await server.stop();
+    await Bun.sleep(60);
+    expect(children).toHaveLength(1);
+
+    let release = (_port: number) => {};
+    let picks = 0;
+    const picking = setup({
+      freePort: () => (++picks === 1 ? Promise.resolve(52345) : new Promise<number>((resolve) => (release = resolve))),
+      readyTimeout: 60,
+    });
+    const opened = picking.server.start();
+    await until(() => picking.children.length === 1);
+    picking.children[0]?.exit(1);
+    await until(() => picks === 2);
+    await picking.server.stop();
+    release(52346);
+    await opened;
+    expect(picking.children).toHaveLength(1);
+    expect(picking.server.state).toBe("stopped");
+  });
+
+  test("no free port: the page still gets a loopback URL, the last session's port when there was one", async () => {
+    const { server, children } = setup({
+      freePort: () => Promise.reject(new Error("no loopback port")),
+      readyTimeout: 10,
+    });
+    expect(await server.start()).toEqual({ url: "http://127.0.0.1:0", ready: false });
+    expect(children).toHaveLength(1);
+    await server.stop();
+  });
+
+  test("server-output.log moves to .1 once it is past its limit, counting what an earlier session wrote", async () => {
+    const { server, children, root } = setup({ readyTimeout: 1000 });
+    const logs = join(root, "data", "server", "runtime", "logs");
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(join(logs, "server-output.log"), "x".repeat(OUTPUT_LOG_LIMIT + 1));
+    const started = server.start();
+    await until(() => children.length === 1);
+    children[0]?.options.onLine("after the move", "stderr");
+    children[0]?.options.onLine("and one more", "stderr");
+    children[0]?.ready();
+    await started;
+    await server.stop();
+    expect(statSync(join(logs, "server-output.log.1")).size).toBe(OUTPUT_LOG_LIMIT + 1);
+    expect(readFileSync(join(logs, "server-output.log"), "utf8")).toMatch(/^\S+Z after the move\n\S+Z and one more\n$/);
   });
 
   test("the last session's port is not reused while another program answers on it", async () => {

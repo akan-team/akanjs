@@ -237,8 +237,15 @@ const nativeFields = [
     key: "plugins",
     type: "string[]",
     default: "[]",
-    en: "Runtime plugins beyond the ones the permissions bring, by builtin id (iap) or absolute folder.",
-    ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap)나 절대 경로 폴더로 적습니다.",
+    en: "Plugins beyond the ones permissions bring: a builtin id (iap), a folder, or a lib's plugin that has an outside library.",
+    ko: "권한이 가져오는 것 외에 더 싣는 런타임 플러그인이며, 내장 id(iap), 폴더, 외부 라이브러리를 가진 lib 플러그인의 id로 적습니다.",
+  },
+  {
+    key: "values",
+    type: "Record<string, string>",
+    default: "{}",
+    en: "Texts for the placeholders in your plugins and their libraries, such as a vendor's key.",
+    ko: "플러그인과 그 라이브러리의 자리표시자에 넣을 텍스트이며, 회사가 발급한 키 등을 적습니다.",
   },
   {
     key: "deepLinks.schemes",
@@ -287,8 +294,8 @@ const nativeFields = [
     key: "updates.readyTimeout",
     type: "number",
     default: "10000",
-    en: "How long, in ms, a release on trial has to load its first page before it is rolled back.",
-    ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다.",
+    en: "ms a release on trial has to load its first page (on phones, in front) before a rollback. Closed first: two more starts.",
+    ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다. 폰은 앞에 있는 시간만 셉니다. 그 전에 닫히면 두 번 더 시작합니다.",
   },
   {
     key: "updates.report",
@@ -353,6 +360,12 @@ const nativeFields = [
     ko: "입력칸에 포커스가 가면 WebKit이 키보드 위에 띄우는 바를 없애며, 페이지에서는 숨길 수 없습니다. 기본값은 false입니다.",
   },
   {
+    key: "ios.push",
+    type: "{ senderPhoto? }",
+    en: "Draws the sender's photo on a push in place of the app icon; needs an App ID and a profile of its own.",
+    ko: "푸시에 앱 아이콘 대신 보낸 사람의 사진을 그립니다. 전용 App ID와 프로파일이 필요합니다.",
+  },
+  {
     key: "android.sha256CertFingerprints",
     type: "string[]",
     en: "assetlinks.json signing fingerprints: debug for a local build, release for Play Store.",
@@ -366,9 +379,9 @@ const nativeFields = [
   },
   {
     key: "android.push",
-    type: "{ channel?, smallIcon?, color? }",
-    en: "The channel pushes arrive in, the status bar icon (an app-relative PNG) and the accent color.",
-    ko: "푸시가 들어갈 알림 채널, 상태 표시줄 아이콘(앱 폴더 기준 PNG), 강조 색입니다.",
+    type: "{ channel?, smallIcon?, color?, senderPhoto? }",
+    en: "The channel pushes arrive in, the status bar icon (an app-relative PNG), the accent color and the sender's photo.",
+    ko: "푸시가 들어갈 알림 채널, 상태 표시줄 아이콘(앱 폴더 기준 PNG), 강조 색, 보낸 사람 사진입니다.",
   },
   {
     key: "android.autoplay",
@@ -376,6 +389,13 @@ const nativeFields = [
     default: "false",
     en: "Media plays with sound without a tap first, as it does on iOS and the desktop.",
     ko: "iOS·데스크톱처럼 소리 있는 미디어가 터치 없이 재생됩니다.",
+  },
+  {
+    key: "android.targetSdk",
+    type: "36 | 37",
+    default: "36",
+    en: "The Android version whose rules the app follows. Keep 36 to call a server on the local network or read all contacts.",
+    ko: "앱이 따르는 Android 버전의 규칙입니다. 로컬 네트워크의 서버를 부르거나 연락처 전체를 읽는 앱은 36으로 둡니다.",
   },
   {
     key: "android.manifest",
@@ -403,7 +423,7 @@ const nativeFields = [
   },
   {
     key: "desktop.server",
-    type: "boolean | { omit?, profile?, modules?, env?, restart?, watchdog? }",
+    type: "boolean | { omit?, profile?, modules?, env?, restart?, watchdog?, migrate? }",
     default: "false",
     en: "Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.",
     ko: "앱의 서버를 loopback으로 싣고, 페이지는 그 서버만 부릅니다. 켜고 끄려면 다시 설치해야 합니다. 객체로 주면 아래 키대로 바꿔서 싣습니다.",
@@ -447,6 +467,13 @@ const nativeFields = [
     ko: "intervalMs(10000)마다 서버의 health route에 묻고, failures(3)번 답이 없으면 서버를 다시 띄웁니다.",
   },
   {
+    key: "desktop.server.migrate",
+    type: "boolean | { from: string }",
+    default: "false",
+    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id.",
+    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다.",
+  },
+  {
     key: "desktop.recovery",
     type: '"errorPage" | "reload"',
     default: '"errorPage"',
@@ -477,8 +504,15 @@ const nativeFields = [
     key: "desktop.publisher",
     type: "string",
     default: "the app name",
-    en: "Windows: who publishes the app, as the installed app's Publisher and its executable's company name.",
-    ko: "Windows에서 앱을 배포하는 주체이며, 설치된 앱의 게시자와 실행 파일의 회사 이름으로 쓰입니다.",
+    en: "Who publishes the app: the Publisher and the executable's company name on Windows, the Maintainer in a .deb.",
+    ko: "앱을 배포하는 주체입니다. Windows에서는 설치된 앱의 게시자와 실행 파일의 회사 이름, .deb에서는 Maintainer입니다.",
+  },
+  {
+    key: "desktop.msix",
+    type: "{ identity: string; publisher: string }",
+    default: "none",
+    en: "Partner Center's Identity/Name and Publisher, for `--package msix`. Changed later, Windows takes it for another app.",
+    ko: "`--package msix`가 쓰는 Partner Center의 Identity/Name과 Publisher입니다. 나중에 바꾸면 Windows가 다른 앱으로 봅니다.",
   },
   {
     key: "desktop.externalView.allowOrigins",
@@ -507,6 +541,13 @@ const nativeFields = [
     default: "{ default: {} }",
     en: "Several native apps from one Akan app; each takes the fields above, without targets.",
     ko: "Akan 앱 하나에서 만드는 여러 네이티브 앱이며, 각각 targets를 뺀 위 필드를 받습니다.",
+  },
+  {
+    key: "audit",
+    type: "boolean",
+    default: "true",
+    en: "Ask osv.dev about known vulnerabilities when outside libraries are locked. It is sent their names and versions.",
+    ko: "외부 라이브러리를 고정할 때 알려진 취약점을 osv.dev에 묻습니다. 라이브러리의 이름과 버전을 보냅니다.",
   },
 ];
 
@@ -599,8 +640,8 @@ const buildFields = [
     key: "docker",
     type: "string | DockerImageConfig",
     default: "oven/bun:1.5.0-slim@sha256:…",
-    en: "A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, and variants for a second image.",
-    ko: "Dockerfile 전체이거나 그 재료입니다. image, bun install 앞뒤의 preRuns·postRuns, 같은 레이어의 installRuns, command, crossBuild, baseSetup, env, 그리고 두 번째 이미지를 위한 variants입니다.",
+    en: "A whole Dockerfile, or its parts: image, preRuns and postRuns around bun install, installRuns in its layer, command, crossBuild, baseSetup, env, libs, and variants for a second image.",
+    ko: "Dockerfile 전체이거나 그 재료입니다. image, bun install 앞뒤의 preRuns·postRuns, 같은 레이어의 installRuns, command, crossBuild, baseSetup, env, libs, 그리고 두 번째 이미지를 위한 variants입니다.",
   },
 ];
 
@@ -1002,7 +1043,7 @@ export default page()
             </div>
             <Code.Snippet
               className="w-full"
-              title="apps/minimal/akan.config.ts"
+              title="apps/myapp/akan.config.ts"
               code={`import type { AppConfig } from "akanjs";
 
 const config: AppConfig = {};
@@ -1166,10 +1207,24 @@ export const env: ModulesOptions = {
                 }),
               },
               {
-                name: "env.*.type.ts",
+                name: "env.server.ts",
                 desc: l.trans({
-                  en: "The shape of env values, so a missing or misspelled setting is caught while coding.",
-                  ko: "env 값의 형태를 정의해, 빠지거나 이름이 틀린 설정을 코딩 중에 잡습니다.",
+                  en: "Picks the current environment's file. Git tracks it: options every environment shares go here, secrets never.",
+                  ko: "현재 환경의 파일을 고릅니다. git이 추적하므로 모든 환경이 함께 쓰는 옵션은 여기에 두되, 비밀 값은 두지 않습니다.",
+                }),
+              },
+              {
+                name: "env.client.type.ts",
+                desc: l.trans({
+                  en: "The shape of the client values, so a missing or misspelled one is caught while coding.",
+                  ko: "클라이언트 값의 형태를 정의해, 빠지거나 이름이 틀린 값을 코딩 중에 잡습니다.",
+                }),
+              },
+              {
+                name: "env.server.type.ts",
+                desc: l.trans({
+                  en: "Generated: the libraries' own defaults, as `libEnv`. `akan sync` writes it, so put nothing here.",
+                  ko: "생성되는 파일이며, 라이브러리들의 기본값을 `libEnv`로 담습니다. `akan sync`가 쓰므로 여기에는 아무것도 적지 않습니다.",
                 }),
               },
             ]}
@@ -1180,12 +1235,23 @@ export const env: ModulesOptions = {
               ko: "client env와 publicEnv는 다릅니다. env.client.*는 환경별 앱 값을 저장하고, publicEnv는 process.env 중 어떤 이름을 브라우저 빌드에 노출할지 허용하는 목록입니다.",
             })}
           </Docs.Alert>
-          <Docs.Alert type="info">
-            {l.trans({
-              en: "Server env can also include options from shared libraries through env.server.type.ts. This lets an app keep one final server env object while reusing library-level defaults.",
-              ko: "server env는 env.server.type.ts를 통해 shared library의 옵션을 함께 포함할 수 있습니다. 덕분에 앱은 라이브러리 기본값을 재사용하면서 최종 서버 env 객체 하나를 유지할 수 있습니다.",
-            })}
-          </Docs.Alert>
+          <Docs.Description>
+            <div>
+              {l.trans({
+                en: "Git ignores every other server env file, so a team mate's clone never sees an option you set there. Spread one that all environments share over the chosen file:",
+                ko: "나머지 server env 파일은 모두 git이 무시하므로, 거기에 적은 옵션은 팀원의 clone에 없습니다. 모든 환경이 함께 쓰는 옵션은 고른 파일 위에 펼쳐 둡니다:",
+              })}
+            </div>
+          </Docs.Description>
+          <Code.Snippet
+            className="w-full"
+            title="env/env.server.ts"
+            code={`// …the imports and envConfigs the file already has
+export const env = {
+  ...envConfigs[currentEnv as keyof typeof envConfigs],
+  signup: { activateVerifies: [] },
+};`}
+          />
         </Scroll.Slide>
         <Divider />
 
@@ -1673,8 +1739,8 @@ const config: AppConfig = {
           />
           <div>
             {l.trans({
-              en: "A library's externalLibs, trustedDependencies, docker.preRuns, docker.installRuns, docker.postRuns, assets.keepFonts and assets.webOnly carry into every app that mounts it, and its bin into the apps that depend on it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.",
-              ko: "라이브러리의 externalLibs, trustedDependencies, docker.preRuns·docker.installRuns·docker.postRuns, assets.keepFonts·assets.webOnly는 그 라이브러리를 마운트하는 모든 앱에, bin은 그 라이브러리에 의존하는 앱에 적용됩니다. 생성되는 이미지에는 ca-certificates, tzdata, tini만 설치되므로, ffmpeg나 헤드리스 브라우저가 필요한 앱은 직접 선언해야 합니다.",
+              en: "A library's externalLibs, trustedDependencies and docker steps go into every app's image, or with docker.libs: \"used\" only into the apps that use it. Its assets.keepFonts, assets.webOnly and bin always go to the apps that use it. The generated image installs only ca-certificates, tzdata and tini, so an app that needs ffmpeg or a headless browser declares it.",
+              ko: '라이브러리의 externalLibs, trustedDependencies와 docker 단계는 모든 앱의 이미지에 들어가고, docker.libs: "used"면 그 라이브러리를 쓰는 앱에만 들어갑니다. assets.keepFonts, assets.webOnly, bin은 언제나 쓰는 앱에만 적용됩니다. 생성되는 이미지에는 ca-certificates, tzdata, tini만 설치되므로, ffmpeg나 헤드리스 브라우저가 필요한 앱은 직접 선언해야 합니다.',
             })}
           </div>
           <ul className="my-4 list-disc space-y-2 pl-5">
@@ -1840,7 +1906,8 @@ const config: AppConfig = {
                     <strong>The build writes a .dockerignore.</strong> A build started by hand in{" "}
                     <code>dist/apps/&lt;app&gt;</code> writes its database beside <code>main.js</code>, so{" "}
                     <code>sqlite</code>, <code>local</code>, <code>runtime</code>, <code>data</code>, the image cache
-                    and <code>node_modules</code> stay out of the image.
+                    and <code>node_modules</code> stay out of the image. The next build leaves <code>sqlite</code>,{" "}
+                    <code>local</code> and <code>data</code> as they are and says so.
                   </span>
                 ),
                 ko: (
@@ -1848,7 +1915,8 @@ const config: AppConfig = {
                     <strong>빌드가 .dockerignore를 씁니다.</strong> <code>dist/apps/&lt;app&gt;</code>에서 직접 실행한
                     빌드는 <code>main.js</code> 옆에 데이터베이스를 쓰므로, <code>sqlite</code>, <code>local</code>,{" "}
                     <code>runtime</code>, <code>data</code>, 이미지 캐시, <code>node_modules</code>는 이미지에 들어가지
-                    않습니다.
+                    않습니다. 다음 빌드는 <code>sqlite</code>, <code>local</code>, <code>data</code>를 그대로 두고,
+                    그렇게 했다고 알립니다.
                   </span>
                 ),
               })}
@@ -2351,8 +2419,8 @@ export default config;`}
               {
                 title: l.trans({ en: "i18n", ko: "다국어" }),
                 desc: l.trans({
-                  en: 'Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL.',
-                  ko: 'locale 기본값은 en과 ko이며 기본 locale은 en입니다. defaultLocale은 locales 안에 있어야 합니다. localePrefix: "as-needed"로 두면 기본 locale은 locale 세그먼트 없이 제공하고, 기본값 "always"는 모든 URL에 세그먼트를 둡니다.',
+                  en: 'Locales default to en and ko with en first, and defaultLocale must be one of locales. localePrefix: "as-needed" serves the default locale without its locale segment; the default, "always", keeps it on every URL. An iOS or macOS app draws the system\'s own controls, such as an alert\'s buttons, in these languages too.',
+                  ko: 'locale 기본값은 en과 ko이며 기본 locale은 en입니다. defaultLocale은 locales 안에 있어야 합니다. localePrefix: "as-needed"로 두면 기본 locale은 locale 세그먼트 없이 제공하고, 기본값 "always"는 모든 URL에 세그먼트를 둡니다. iOS·macOS 앱은 알림창 버튼 같은 시스템 컨트롤도 이 언어들로 보여 줍니다.',
                 }),
               },
             ].map(({ title, desc }) => (

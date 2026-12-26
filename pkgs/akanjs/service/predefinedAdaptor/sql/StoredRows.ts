@@ -1,4 +1,7 @@
+import { FIELD_META } from "akanjs/base";
 import type { Logger } from "akanjs/common";
+import { baseDocumentColumns } from "akanjs/document";
+import { UnsetFields } from "../../../common/unsetFields";
 import { DocumentStoreError } from "../../documentStoreError";
 import type { DocumentRowCodec } from "./DocumentRowCodec";
 import type { SqlDocumentStore } from "./SqlDocumentStore";
@@ -9,7 +12,7 @@ import type {
   ReadValues,
   SqliteDocumentRow,
 } from "./types";
-import { stableJson } from "./values";
+import { isLostInJson, stableJson } from "./values";
 
 export type StoredRow = Omit<SqliteDocumentRow, "id">;
 
@@ -85,13 +88,17 @@ export class StoredRows {
       return doc;
     }
     const changes: DocumentRecord = {};
+    const unset = new Set(UnsetFields.of(doc));
     for (const field of new Set([...read.keys(), ...held.keys()]))
-      if (read.get(field) !== held.get(field)) changes[field] = doc[field];
+      if (!unset.has(field) && (read.get(field) !== held.get(field) || isLostInJson(doc[field])))
+        changes[field] = doc[field];
+    //? Compared, a field set to what it read as while unset would look unchanged.
+    for (const field of UnsetFields.givenOn(doc)) if (!saved?.storedIn.has(field)) changes[field] = doc[field];
     return changes;
   }
 
-  /** A field its read left out is not among them: nobody can say it changed. */
-  readValuesOf(doc: DocumentRecord, fields: string[]): ReadValues {
+  /** A changed field its read left out is not among them, as nobody can say it changed; one of `reliedOn` is refused. */
+  readValuesOf(doc: DocumentRecord, changed: string[], reliedOn: readonly string[] = []): ReadValues {
     const read = (doc as Record<symbol, StoredRead | undefined>)[StoredRows.storedRow];
     if (!read)
       throw new DocumentStoreError(
@@ -99,14 +106,24 @@ export class StoredRows {
         `a ${this.#store.table} that was never read cannot be saved with refuseOverwrite: it holds nothing to compare`,
       );
     const storedIn = this.#savedOf(doc)?.storedIn;
-    const byRow = Map.groupBy(fields, (field) => storedIn?.get(field) ?? read);
-    return new Map(
+    const byRow = Map.groupBy(new Set([...changed, ...reliedOn]), (field) => storedIn?.get(field) ?? read);
+    const values = new Map(
       [...byRow].flatMap(([row, names]) => {
         const known = "fields" in row ? names.filter((field) => row.fields.includes(field)) : names;
-        const values = this.#encodedRow(row, String(doc.id));
-        return known.map((field) => [field, values.get(field)] as const);
+        const held = this.#encodedRow(row, String(doc.id));
+        return known.map((field) => [field, held.get(field)] as const);
       }),
     );
+    const declared = this.#store.database.doc[FIELD_META];
+    const unread = reliedOn.filter(
+      (field) => !values.has(field) || !Object.hasOwn(declared, field) || baseDocumentColumns.has(field),
+    );
+    if (unread.length)
+      throw new DocumentStoreError(
+        "invalidDocument",
+        `refuseOverwrite cannot compare ${unread.join(", ")} of this ${this.#store.table}: only a field it was read with can be named`,
+      );
+    return values;
   }
 
   /** The fields of `expected` that `stored` holds another value of. */
@@ -164,6 +181,7 @@ export class StoredRows {
   /** `doc` given everything `fresh` was read with, so its next save starts from there. */
   refreshed<Doc extends DocumentRecord>(doc: Doc, fresh: DocumentRecord & Record<symbol, StoredRead>): Doc {
     Object.assign(doc, fresh);
+    UnsetFields.hold(doc, UnsetFields.standInsOf(fresh));
     Reflect.deleteProperty(doc, StoredRows.readRemoved);
     Reflect.deleteProperty(doc, StoredRows.#savedFields);
     return this.withStoredRow(doc, fresh[StoredRows.storedRow]);

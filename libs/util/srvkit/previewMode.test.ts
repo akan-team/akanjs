@@ -7,25 +7,10 @@ void mock.module("nodemailer", () => ({
     return { sendMail: async () => ({ accepted: ["x"] }) };
   },
 }));
-void mock.module("solapi", () => ({
-  SolapiMessageService: class {
-    async send() {
-      sdkCalls.push("solapi.send");
-    }
-  },
-}));
-void mock.module("firebase-admin", () => ({
-  apps: [],
-  messaging: () => ({
-    sendEachForMulticast: async () => {
-      sdkCalls.push("firebase.sendEachForMulticast");
-      return { successCount: 1, failureCount: 0, responses: [{ success: true }] };
-    },
-  }),
-}));
 
 const { DiscordApi } = await import("./discordApi");
 const { EmailApi } = await import("./emailApi");
+const { FcmClient } = await import("./fcmClient");
 const { PreviewMode } = await import("./previewMode");
 const { PurpleApi } = await import("./purpleApi");
 const { PushNotificationServer } = await import("./pushNotificationServer");
@@ -103,7 +88,7 @@ describe("external sends while the preview marker is set", () => {
 
     expect(await api.sendPhoneCode("010-1234-5678", "929292", "hash")).toBe(true);
     expect(await new PurpleApi().send("01099998888", "x")).toBe(true);
-    expect(sdkCalls).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("***5678");
     expect(lines.join("\n")).not.toContain("929292");
@@ -121,9 +106,8 @@ describe("external sends while the preview marker is set", () => {
   });
 
   test("push reaches neither FCM nor APNs and reports no sent, failed or gone token", async () => {
-    const api = Object.assign(new PushNotificationServer(), {
-      firebase: { type: "service_account", project_id: "p", private_key_id: "k", private_key: "x", client_email: "c" },
-    });
+    const api = new PushNotificationServer();
+    const fcmSend = spyOn(FcmClient.prototype, "send");
     const lines = loggedBy(api);
     const result = await api.sendEach(
       [
@@ -134,7 +118,8 @@ describe("external sends while the preview marker is set", () => {
     );
 
     expect(result).toEqual({ successCount: 0, failureCount: 0, invalidTokens: [] });
-    expect(sdkCalls).toEqual([]);
+    expect(fcmSend).not.toHaveBeenCalled();
+    fcmSend.mockRestore();
     expect(lines).toEqual(["Push skipped in a preview: 2 devices."]);
   });
 

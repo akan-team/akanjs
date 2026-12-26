@@ -1,3 +1,4 @@
+import { isOneOf } from "../../base/isOneOf";
 import { OAuthErrors } from "./OAuthErrors";
 import { OAuthToken } from "./OAuthToken";
 import type { OAuthClientCredential } from "./oauthTypes";
@@ -33,9 +34,7 @@ export class OAuthRevocation {
       ok: true,
       params: {
         token,
-        ...(OAuthRevocation.hints.includes(hint as OAuthTokenTypeHint)
-          ? { tokenTypeHint: hint as OAuthTokenTypeHint }
-          : {}),
+        ...(isOneOf(OAuthRevocation.hints, hint) ? { tokenTypeHint: hint } : {}),
         client,
       },
     };

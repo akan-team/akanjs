@@ -1,3 +1,6 @@
+import { DESKTOP_OSES } from "../../../core/src/boot.ts";
+import { isPerOs } from "./desktopentry.ts";
+
 const MANIFEST_KEYS: Record<string, readonly string[]> = {
   "": [
     "$schema",
@@ -5,6 +8,7 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "id",
     "apiVersion",
     "methods",
+    "optional",
     "events",
     "coalesce",
     "codegen",
@@ -19,10 +23,24 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "defaultScope",
     "dependencies",
   ],
-  ios: ["methods", "events", "web", "sources", "class", "frameworks", "infoPlist", "privacyApis", "entitlements"],
+  ios: [
+    "methods",
+    "events",
+    "unsupported",
+    "web",
+    "sources",
+    "class",
+    "frameworks",
+    "swiftPackages",
+    "xcframeworks",
+    "infoPlist",
+    "privacyApis",
+    "entitlements",
+  ],
   android: [
     "methods",
     "events",
+    "unsupported",
     "web",
     "sources",
     "class",
@@ -31,7 +49,9 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
     "manifestXml",
     "proguard",
     "maven",
+    "mavenRepositories",
     "minSdk",
+    "launched",
     "res",
   ],
   desktop: ["methods", "events", "web", "module", "unsupported"],
@@ -42,10 +62,18 @@ const MANIFEST_KEYS: Record<string, readonly string[]> = {
 export function unknownManifestKeys(manifest: object): string[] {
   const out: string[] = [];
   for (const key of Object.keys(manifest)) if (!MANIFEST_KEYS[""]!.includes(key)) out.push(key);
+  const check = (entry: unknown, keys: readonly string[], at: string) => {
+    if (!entry || typeof entry !== "object") return;
+    for (const key of Object.keys(entry)) if (!keys.includes(key)) out.push(`${at}.${key}`);
+  };
   for (const platform of ["ios", "android", "desktop", "macos"]) {
     const entry = (manifest as Record<string, unknown>)[platform];
-    if (!entry || typeof entry !== "object") continue;
-    for (const key of Object.keys(entry)) if (!MANIFEST_KEYS[platform]!.includes(key)) out.push(`${platform}.${key}`);
+    const keys = MANIFEST_KEYS[platform]!;
+    if (platform !== "desktop" || !isPerOs(entry)) check(entry, keys, platform);
+    else {
+      check(entry, DESKTOP_OSES, "desktop");
+      for (const os of DESKTOP_OSES) check(entry[os], keys, `desktop.${os}`);
+    }
   }
   return out;
 }

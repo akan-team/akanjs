@@ -49,7 +49,7 @@ export class DictionaryPackState {
     let best: PairCost | null = null;
     for (let x = 0; x < alive.length; x++)
       for (let y = x + 1; y < alive.length; y++) {
-        const [p, q] = [alive[x] as number, alive[y] as number];
+        const [p, q] = [alive[x], alive[y]];
         const both = this.#count(p, q);
         const cost =
           (this.#bytes[q] ?? 0) * (this.#count(p, p) - both) +
@@ -67,7 +67,7 @@ export class DictionaryPackState {
   }
 
   #fits({ p, q }: PairCost): boolean {
-    const [rp, rq] = [this.#routes[p] as Uint32Array, this.#routes[q] as Uint32Array];
+    const [rp, rq] = [this.#routes[p], this.#routes[q]];
     const [bp, bq] = [this.#bytes[p] ?? 0, this.#bytes[q] ?? 0];
     for (let word = 0; word < this.#words; word++) {
       const [onlyP, onlyQ] = [(rp[word] ?? 0) & ~(rq[word] ?? 0), (rq[word] ?? 0) & ~(rp[word] ?? 0)];
@@ -83,7 +83,7 @@ export class DictionaryPackState {
   }
 
   #merge({ p, q }: PairCost): true {
-    const [rp, rq] = [this.#routes[p] as Uint32Array, this.#routes[q] as Uint32Array];
+    const [rp, rq] = [this.#routes[p], this.#routes[q]];
     const [bp, bq] = [this.#bytes[p] ?? 0, this.#bytes[q] ?? 0];
     for (let word = 0; word < this.#words; word++) {
       this.#add(word, (rp[word] ?? 0) & ~(rq[word] ?? 0), bq);
@@ -106,10 +106,10 @@ export class DictionaryPackState {
 
   #countRow(p: number) {
     const size = this.#groups.length;
-    const rp = this.#routes[p] as Uint32Array;
+    const rp = this.#routes[p];
     for (let q = 0; q < size; q++) {
       if (!this.#alive[q]) continue;
-      const rq = this.#routes[q] as Uint32Array;
+      const rq = this.#routes[q];
       let count = 0;
       for (let word = 0; word < this.#words; word++)
         count += DictionaryPackState.#popcount((rp[word] ?? 0) & (rq[word] ?? 0));

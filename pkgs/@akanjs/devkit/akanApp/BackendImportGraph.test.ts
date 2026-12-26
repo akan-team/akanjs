@@ -71,6 +71,19 @@ describe("BackendImportGraph", () => {
     expect(await empty.touchedBy([path.join(emptyDir, "main.ts")])).toBeNull();
   });
 
+  test("holds a data file the backend imports, so its save restarts the server", async () => {
+    const { graph, cwdPath } = await makeGraph({
+      "main.ts": 'import "./server";\n',
+      "server.ts": 'import cities from "./common/cities.json";\nexport default cities;\n',
+      "common/cities.json": '["Seoul"]\n',
+      "common/unread.json": "[]\n",
+    });
+    const file = (rel: string) => path.join(cwdPath, rel);
+    expect(await graph.touchedBy([file("common/cities.json"), file("common/unread.json")])).toEqual([
+      file("common/cities.json"),
+    ]);
+  });
+
   test("walks a worker the backend starts by path, from the entry the CLI published", async () => {
     const { graph, cwdPath } = await makeGraph({
       "main.ts": "export default 1;\n",

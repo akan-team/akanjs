@@ -23,17 +23,18 @@ export class ProcessRun {
   ): Promise<string> {
     let stdout = "";
     let stderr = "";
-    const record = (data: Buffer) => {
-      logs.push(data.toString());
-      if (echo) Logger.raw(chalk.dim(data.toString()));
+    const record = (text: string) => {
+      logs.push(text);
+      if (echo) Logger.raw(chalk.dim(text));
     };
-    proc.stdout?.on("data", (data: Buffer) => {
-      stdout += data.toString();
-      record(data);
+    //? Decoded by the stream: a character cut by the end of a chunk would come out broken on both sides.
+    proc.stdout?.setEncoding("utf8").on("data", (text: string) => {
+      stdout += text;
+      record(text);
     });
-    proc.stderr?.on("data", (data: Buffer) => {
-      stderr += data.toString();
-      record(data);
+    proc.stderr?.setEncoding("utf8").on("data", (text: string) => {
+      stderr += text;
+      record(text);
     });
     //? `close` waits for the output to end, which a process the command left behind may hold open for good.
     let drain: NodeJS.Timeout | undefined;

@@ -7,7 +7,7 @@ export const columnKey = (column: DataColumn<any>) => (typeof column === "string
 const columnValue = (column: DataColumn<any>, model: Record<string, unknown>) => {
   if (typeof column === "string") return model[column];
   const raw = model[column.key as string];
-  return column.value ? column.value(raw, model as never) : raw;
+  return column.value ? column.value(raw, model) : raw;
 };
 
 const csvCell = (value: unknown) => {

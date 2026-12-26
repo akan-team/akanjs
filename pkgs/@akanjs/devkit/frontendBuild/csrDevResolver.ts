@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
+import { DateLocales } from "../transforms/dateLocales";
 import { CsrDevPaths } from "./csrDevPaths";
 import type { CsrDevContext } from "./csrDevTypes";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -95,7 +96,11 @@ export class CsrDevResolver {
       external: [...(this.#context.externals ?? [])],
       define: this.#context.define,
       optimizeImports: this.#context.optimizeImports,
-      plugins: [CsrDevResolver.#prepassEntryOf(entryFiles), PagesBundleBuilder.createCssStubPlugin()],
+      plugins: [
+        DateLocales.plugin(),
+        CsrDevResolver.#prepassEntryOf(entryFiles),
+        PagesBundleBuilder.createCssStubPlugin(),
+      ],
     });
     this.#record((result.metafile as unknown as PrepassMetafile).inputs);
     this.#prepassDone = true;

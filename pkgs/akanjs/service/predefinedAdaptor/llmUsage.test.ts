@@ -374,6 +374,20 @@ describe("LLM usage", () => {
     });
   });
 
+  test("what a model thought before its stream was cut is in that estimate too", async () => {
+    const thought = "I weigh one way against the other. ".repeat(20);
+    let pulled = 0;
+    const cut = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled++) return controller.error(new Error("socket closed"));
+        const frame = { choices: [{ delta: { reasoning_content: thought } }] };
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(frame)}\n\n`));
+      },
+    });
+    const failure = await OpenaiDialect.consumeStream(cut, () => {}).catch((error: unknown) => error);
+    expect(LlmSpend.of(failure)?.usage?.outputTokens).toBe(LlmSpend.tokensOf(thought));
+  });
+
   test("a stream cut after the provider's final counts keeps them rather than an estimate", async () => {
     const frames = [
       { choices: [{ delta: { content: "A whole answer, every word of it" }, finish_reason: "stop" }] },

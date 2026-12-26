@@ -1,6 +1,7 @@
 import { breakpointAt, type InsetBreakpoint, ShellState } from "akanjs/client";
 import { type Account, getDefaultAccount } from "akanjs/fetch";
 import type { SignalType } from "akanjs/signal";
+import { pageStorage } from "../common/pageStorage";
 import { ShellMirror } from "./shellMirror";
 import { store } from "./store";
 import { StoreRegistry } from "./storeRegistry";
@@ -8,7 +9,7 @@ import { StoreRegistry } from "./storeRegistry";
 const defaultMessage = {
   type: "info" as "info" | "success" | "error" | "warning" | "loading",
   content: "",
-  duration: 3, // seconds
+  duration: undefined as number | undefined, // seconds
   key: Math.random().toString(36).slice(2, 15),
 };
 
@@ -29,7 +30,7 @@ export class BaseStore extends store("base" as const, () => ({
 })) {
   setDevMode(value: boolean) {
     this.set({ devMode: value });
-    localStorage.setItem("devMode", value.toString());
+    pageStorage("localStorage")?.setItem("devMode", value.toString());
   }
   setWindowSize() {
     if (typeof window === "undefined") return;

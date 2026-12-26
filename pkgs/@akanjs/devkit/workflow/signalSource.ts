@@ -1,4 +1,5 @@
-import ts from "typescript";
+import { spliceText } from "../transforms/sourceText";
+import { ts } from "../util/typescript";
 import { insertOrderedFieldLine, locatedObject } from "./fieldOrder";
 import {
   factoryArrowOf,
@@ -9,7 +10,6 @@ import {
   propertyName,
   sourceFileFor,
 } from "./sourceAst";
-import { spliceText } from "./sourceText";
 
 export interface FactoryParamPlan {
   mode: "destructure" | "positional";

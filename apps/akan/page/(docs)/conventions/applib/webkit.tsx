@@ -58,8 +58,8 @@ export default page()
           ko: "서버와 클라이언트 양쪽에서 도는 순수 코드이며 외부 의존성이 없습니다. 같은 폴더의 `common/*`과 `akanjs/base`만 import하고, `Err`는 쓸 수 없습니다.",
         }),
         example: l.trans({
-          en: "libs/util/common/isHttpUri.ts\n// camelCase file, filename equals the single export",
-          ko: "libs/util/common/isHttpUri.ts\n// 파일명은 camelCase, export 하나와 같은 이름",
+          en: "libs/util/common/formatBytes.ts\n// camelCase file, filename equals the single export",
+          ko: "libs/util/common/formatBytes.ts\n// 파일명은 camelCase, export 하나와 같은 이름",
         }),
       },
       {
@@ -80,8 +80,8 @@ export default page()
           ko: "`node:*`, `Bun`, `process.env`, 비밀값, 서버 SDK 중 하나라도 건드리는 코드입니다.",
         }),
         example: l.trans({
-          en: "libs/util/srvkit/cloudflareApi.ts\n// camelCase file, PascalCase class",
-          ko: "libs/util/srvkit/cloudflareApi.ts\n// 파일명은 camelCase, 클래스는 PascalCase",
+          en: "libs/util/srvkit/discordApi.ts\n// camelCase file, PascalCase class",
+          ko: "libs/util/srvkit/discordApi.ts\n// 파일명은 camelCase, 클래스는 PascalCase",
         }),
       },
       {
@@ -187,8 +187,8 @@ export default page()
           ko: "나머지 헬퍼, 래퍼, 맵입니다. 파일 하나에 export 하나를 두고, 이름은 파일명과 같게 합니다.",
         }),
         example: l.trans({
-          en: "libs/shared/webkit/downloadFile.ts  // exports downloadFile",
-          ko: "libs/shared/webkit/downloadFile.ts  // downloadFile을 export",
+          en: "libs/shared/webkit/addFileUntilActive.ts  // exports addFileUntilActive",
+          ko: "libs/shared/webkit/addFileUntilActive.ts  // addFileUntilActive를 export",
         }),
       },
     ];
@@ -597,8 +597,8 @@ export const copyText = (value: string) => {
                       <strong>
                         Check <code>@libs/shared/webkit</code> first.
                       </strong>{" "}
-                      It already ships <code>downloadFile</code>, <code>downloadData</code> for a JSON export and{" "}
-                      <code>addFileUntilActive</code>, which uploads a file and waits until it is ready.
+                      It already ships <code>addFileUntilActive</code>, which uploads a file and waits until it is
+                      ready, and <code>useAutoSubmit</code>, which submits a code once it is complete.
                     </span>
                   ),
                   ko: (
@@ -606,8 +606,8 @@ export const copyText = (value: string) => {
                       <strong>
                         먼저 <code>@libs/shared/webkit</code>을 확인하세요.
                       </strong>{" "}
-                      <code>downloadFile</code>, JSON 내보내기용 <code>downloadData</code>, 파일을 올리고 준비될 때까지
-                      기다리는 <code>addFileUntilActive</code>가 이미 있습니다.
+                      파일을 올리고 준비될 때까지 기다리는 <code>addFileUntilActive</code>, 인증번호가 다 채워지면 한 번
+                      제출하는 <code>useAutoSubmit</code>이 이미 있습니다.
                     </span>
                   ),
                 })}
@@ -703,19 +703,19 @@ export const useViewportWidth = () => {
               {l.trans({
                 en: (
                   <span>
-                    The <code>downloadFile</code> helper in <code>libs/shared</code> wraps <code>file-saver</code>:
+                    A <code>downloadFile</code> helper of your own wraps <code>file-saver</code>:
                   </span>
                 ),
                 ko: (
                   <span>
-                    <code>libs/shared</code>의 <code>downloadFile</code>은 <code>file-saver</code>를 감쌉니다:
+                    직접 만든 <code>downloadFile</code>이 <code>file-saver</code>를 감쌉니다:
                   </span>
                 ),
               })}
             </div>
             <Code.Snippet
               className="w-full"
-              title="libs/shared/webkit/downloadFile.ts"
+              title="apps/koyo/webkit/downloadFile.ts"
               code={`"use client";
 import { saveAs } from "file-saver";
 
@@ -807,7 +807,7 @@ export const downloadFile = async (url: string, filename: string) => {
               code={`"use client";
 
 import { usePage } from "@apps/koyo/client";
-import { downloadFile } from "@libs/shared/webkit";
+import { downloadFile } from "@apps/koyo/webkit";
 import { Button } from "akanjs/ui";
 
 export const DownloadButton = () => {
@@ -825,15 +825,15 @@ export const DownloadButton = () => {
                   en: (
                     <span>
                       <strong>Barrel path only.</strong> Write <code>@libs/shared/webkit</code> or{" "}
-                      <code>@apps/koyo/webkit</code>. A deeper path such as{" "}
-                      <code>@libs/shared/webkit/downloadFile</code> fails lint in pages and module files.
+                      <code>@apps/koyo/webkit</code>. A deeper path such as <code>@apps/koyo/webkit/downloadFile</code>{" "}
+                      fails lint in pages and module files.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>barrel 경로만 씁니다.</strong> <code>@libs/shared/webkit</code>이나{" "}
-                      <code>@apps/koyo/webkit</code>으로 씁니다. <code>@libs/shared/webkit/downloadFile</code>처럼 더
-                      깊은 경로는 페이지와 모듈 파일에서 lint 에러가 납니다.
+                      <code>@apps/koyo/webkit</code>으로 씁니다. <code>@apps/koyo/webkit/downloadFile</code>처럼 더 깊은
+                      경로는 페이지와 모듈 파일에서 lint 에러가 납니다.
                     </span>
                   ),
                 })}

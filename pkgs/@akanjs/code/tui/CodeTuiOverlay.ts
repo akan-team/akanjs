@@ -52,10 +52,6 @@ export class CodeTuiOverlay {
     return this.#picker;
   }
 
-  get genericPicker() {
-    return this.#genericPicker;
-  }
-
   block(width: number, height: number) {
     if (this.#genericPicker) return this.#genericPickerBlock(width, height);
     if (this.#picker) return this.#pickerBlock(width, height);

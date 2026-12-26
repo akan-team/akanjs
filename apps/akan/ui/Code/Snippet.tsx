@@ -1,5 +1,6 @@
 import "./styles.css";
 
+import { shownCode } from "@apps/akan/common";
 import { cn } from "akanjs/client";
 import type { BundledLanguage } from "shiki";
 
@@ -41,24 +42,12 @@ export const Snippet = ({
   );
 };
 
-function getCopyText(trimmedCode: string, language: BundledLanguage): string {
-  const lines = trimmedCode.split("\n");
-  const result: string[] = [];
-  let skipCount = 0;
-  for (const line of lines) {
-    if (skipCount > 0) {
-      skipCount--;
-      continue;
-    }
-    const multiDeleteMatch = /\/\/\s*\[!code\s+--:(\d+)\]/.exec(line);
-    if (multiDeleteMatch) {
-      skipCount = parseInt(multiDeleteMatch[1], 10) - 1;
-      continue;
-    }
-    if (/\/\/\s*\[!code\s+--\]/.test(line)) continue;
-    //? only a shell comment is dropped; in TS a leading # is a private field and in markdown a heading
-    if (language === "bash" && /^\s*#/.test(line)) continue;
-    result.push(line.replace(/\s*\/\/\s*\[!code[^\]]*\]/g, ""));
-  }
-  return result.join("\n");
-}
+//? only a shell comment is dropped; in TS a leading # is a private field and in markdown a heading
+const getCopyText = (code: string, language: BundledLanguage) => {
+  const shown = shownCode(code);
+  if (language !== "bash") return shown;
+  return shown
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+};

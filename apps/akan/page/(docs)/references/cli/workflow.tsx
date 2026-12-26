@@ -654,6 +654,13 @@ akan workflow report apply-20260921103000-a1b2c3`,
             }),
           },
           {
+            name: l.trans({ en: "lint, on any workspace", ko: "lint, 모든 워크스페이스" }),
+            desc: l.trans({
+              en: "Also mends the commit hook, and a devcontainer whose extensions and settings no editor reads.",
+              ko: "커밋 훅과, 에디터가 읽지 못하는 자리에 확장과 설정을 둔 devcontainer도 고칩니다.",
+            }),
+          },
+          {
             name: "dictionary",
             desc: l.trans({
               en: "Report only: finds missing dictionary labels and points at `akan add-field`.",
@@ -663,8 +670,8 @@ akan workflow report apply-20260921103000-a1b2c3`,
           {
             name: "module-shape",
             desc: l.trans({
-              en: "Report only: finds a malformed module or a missing abstract and points at `akan create-module`.",
-              ko: "고치지 않고 보고만 하며, 모양이 어긋난 모듈이나 빠진 abstract를 찾아 `akan create-module`을 알려 줍니다.",
+              en: "Report only: names the files a module lacks and points at `akan guideline show moduleOverview`.",
+              ko: "고치지 않고 보고만 하며, 모듈에 빠진 파일과 `akan guideline show moduleOverview`를 알려 줍니다.",
             }),
           },
           {
@@ -927,13 +934,13 @@ akan repair dictionary --app koyo --module icecreamOrder --format json`,
               {l.trans({
                 en: (
                   <span>
-                    Eight workflows ship with the CLI. <code>akan workflow list</code> prints each with when to use it,
+                    Nine workflows ship with the CLI. <code>akan workflow list</code> prints each with when to use it,
                     and <code>{"akan workflow explain <name>"}</code> adds its inputs, steps and validation commands.
                   </span>
                 ),
                 ko: (
                   <span>
-                    CLI에는 워크플로 여덟 개가 들어 있습니다. <code>akan workflow list</code>는 각각을 언제 쓰는지 보여
+                    CLI에는 워크플로 아홉 개가 들어 있습니다. <code>akan workflow list</code>는 각각을 언제 쓰는지 보여
                     주고, <code>{"akan workflow explain <name>"}</code>은 입력, 단계, 검증 명령까지 보여 줍니다.
                   </span>
                 ),

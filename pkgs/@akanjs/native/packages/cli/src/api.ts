@@ -81,6 +81,7 @@ export {
 /** How a desktop app's launcher keeps the server it carries running: desktop.server's restart and watchdog. */
 export type { ServerPolicy } from "../../desktop/src/serverPolicy.ts";
 export type { DevOptions, DevSession, LiveDevSession } from "./api-dev.ts";
+export { binaryHash, lockLibraries, lockProblem, outsideLibraries, type PluginLibraries } from "./api-lock.ts";
 export type {
   AppUpdatePack,
   PublishCheckOptions,
@@ -91,6 +92,9 @@ export type {
 export { API_VERSION } from "./lib/api-version.ts";
 /** A build's bundle.json, and the manifest and envelope of a release, as a signer or server reads them. */
 export type { BundleInfo, NativeApi } from "./lib/compat.ts";
+export type { LockReport } from "./lib/lock-libraries.ts";
+export { mavenProblems } from "./lib/maven-manifest.ts";
+export { type SwiftNeeds, swiftProblems } from "./lib/swift-needs.ts";
 export type { ManifestRelease, UpdateEnvelope, UpdateFile, UpdateManifest } from "./lib/updates.ts";
 /**
  * The update protocol as the apps run it, for a signer or a server that checks what it publishes or registers: the
@@ -268,7 +272,7 @@ export function run(
               ...(options.onReady ? { onReady: options.onReady } : {}),
             }
           : {}),
-      } as never);
+      });
     } catch (error) {
       throw toAkanNativeError(error, "DEVICE_FAILED");
     }

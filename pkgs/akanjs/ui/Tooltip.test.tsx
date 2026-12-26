@@ -31,10 +31,11 @@ describe("Tooltip", () => {
     const bubble = document.body.querySelector('[role="tooltip"]');
     expect(bubble?.textContent).toBe("Copy id");
     expect(container.contains(bubble)).toBe(false);
-    expect(container.querySelector("[aria-describedby]")?.getAttribute("aria-describedby")).toBe(bubble?.id ?? "");
+    expect(button.getAttribute("aria-describedby")).toBe(bubble?.id ?? "");
 
     act(() => button.blur());
     expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+    expect(button.hasAttribute("aria-describedby")).toBe(false);
     unmount();
   });
 

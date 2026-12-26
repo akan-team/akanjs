@@ -1,5 +1,7 @@
-import ts from "typescript";
-import { bilingualDescriptionForField, bilingualLabelForField, titleize } from "./fieldLabel";
+import { DEFAULT_AKAN_I18N } from "akanjs/common";
+import { lineStartAt, spliceText } from "../transforms/sourceText";
+import { forEachChild, ts } from "../util/typescript";
+import { bilingualDescriptionForField, bilingualLabelForField, textsIn, titleize } from "./fieldLabel";
 import { insertOrderedFieldLine, locatedObject, type ObjectInsertionLocator } from "./fieldOrder";
 import {
   callExpressionName,
@@ -8,7 +10,6 @@ import {
   hasParseDiagnostics,
   sourceFileFor,
 } from "./sourceAst";
-import { lineStartAt, spliceText } from "./sourceText";
 
 export interface AkanDictionaryStructure {
   parseValid: boolean;
@@ -71,12 +72,12 @@ const findDictionaryStageObject = (
   const visit = (node: ts.Node) => {
     if (locator) return;
     if (!ts.isCallExpression(node) || callExpressionName(node) !== stage) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const typeArgument = node.typeArguments?.[0];
     if (!typeArgument || typeArgument.getText(source) !== typeName) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const callback = node.arguments.find((arg) => ts.isArrowFunction(arg) || ts.isFunctionExpression(arg));
@@ -88,7 +89,7 @@ const findDictionaryStageObject = (
       };
     }
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return locator;
 };
 
@@ -104,22 +105,39 @@ export const inspectDictionaryStructure = (content: string, moduleClassName: str
   };
 };
 
-const dictionaryModelFieldLine = (fieldName: string) => {
-  const label = bilingualLabelForField(fieldName);
-  const desc = bilingualDescriptionForField(fieldName);
-  return `${fieldName}: t([${JSON.stringify(label.en)}, ${JSON.stringify(label.ko)}]).desc([${JSON.stringify(
-    desc.en,
-  )}, ${JSON.stringify(desc.ko)}]),`;
+const dictionaryMakers = new Set(["modelDictionary", "scalarDictionary", "serviceDictionary"]);
+
+export const dictionaryLanguagesOf = (content: string): string[] => {
+  const languagesIn = (node: ts.Node): string[] | undefined => {
+    if (ts.isCallExpression(node) && dictionaryMakers.has(callExpressionName(node) ?? "")) {
+      const [languages] = node.arguments;
+      if (languages && ts.isArrayLiteralExpression(languages) && languages.elements.length)
+        return languages.elements.map((element) => (ts.isStringLiteralLike(element) ? element.text : ""));
+    }
+    return forEachChild(node, languagesIn);
+  };
+  return languagesIn(sourceFileFor("dictionary.ts", content)) ?? DEFAULT_AKAN_I18N.locales;
+};
+
+const dictionaryModelFieldLine = (fieldName: string, languages: string[]) => {
+  const label = textsIn(languages, bilingualLabelForField(fieldName));
+  return `${fieldName}: t(${label}).desc(${textsIn(languages, bilingualDescriptionForField(fieldName))}),`;
 };
 
 export const insertDictionaryModelField = (content: string, moduleClassName: string, fieldName: string) => {
   const source = sourceFileFor("dictionary.ts", content);
   const locator = findDictionaryModelObject(source, moduleClassName);
   if (!locator) return null;
-  return insertOrderedFieldLine(content, locator, fieldName, dictionaryModelFieldLine(fieldName), {
-    fieldIndent: "    ",
-    closingIndent: "  ",
-  });
+  return insertOrderedFieldLine(
+    content,
+    locator,
+    fieldName,
+    dictionaryModelFieldLine(fieldName, dictionaryLanguagesOf(content)),
+    {
+      fieldIndent: "    ",
+      closingIndent: "  ",
+    },
+  );
 };
 
 export const hasDictionaryModelField = (content: string, moduleClassName: string, fieldName: string) => {
@@ -156,7 +174,7 @@ const dictionaryChainOf = (node: ts.Node): ts.CallExpression | undefined => {
     protectedDictionaryChainOrder.some((method) => chainMethodsForCall(node).includes(method))
   )
     return node;
-  return ts.forEachChild(node, dictionaryChainOf);
+  return forEachChild(node, dictionaryChainOf);
 };
 
 const chainMethodNames = (call: ts.Expression): ts.Identifier[] => {
@@ -165,6 +183,8 @@ const chainMethodNames = (call: ts.Expression): ts.Identifier[] => {
   return [...chainMethodNames(call.expression.expression), ...(ts.isIdentifier(name) ? [name] : [])];
 };
 
+const plainKey = /^[A-Za-z_$][\w$]*$/;
+
 //* Located on the parsed chain, never by text search: the sample dictionary's header comment mentions `.error()`.
 export const insertDictionaryEnum = (content: string, enumClassName: string, enumName: string, values: string[]) => {
   if (content.includes(`.enum<${enumClassName}>("${enumName}"`)) return content;
@@ -172,8 +192,12 @@ export const insertDictionaryEnum = (content: string, enumClassName: string, enu
   if (hasParseDiagnostics(source)) return null;
   const chain = dictionaryChainOf(source);
   if (!chain) return null;
+  const languages = dictionaryLanguagesOf(content);
   const enumBlock = `  .enum<${enumClassName}>("${enumName}", (t) => ({\n${values
-    .map((value) => `    ${value}: t([${JSON.stringify(titleize(value))}, ${JSON.stringify(titleize(value))}]),`)
+    .map((value) => {
+      const label = titleize(value);
+      return `    ${plainKey.test(value) ? value : JSON.stringify(value)}: t(${textsIn(languages, { en: label, ko: label })}),`;
+    })
     .join("\n")}\n  }))\n`;
   const later = chainMethodNames(chain).find((name) => name.text === "error" || name.text === "translate");
   if (!later) return spliceText(content, chain.getEnd(), chain.getEnd(), `\n${enumBlock.trimEnd()}`);

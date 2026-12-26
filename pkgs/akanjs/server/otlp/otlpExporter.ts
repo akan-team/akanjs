@@ -2,6 +2,7 @@ import { Logger, type LoggerSinkEntry } from "akanjs/common";
 import { RequestTrace } from "../../signal/requestTrace";
 import { type ExportSpan, SpanExport, type SpanExportSink } from "../../signal/spanExport";
 import { getCurrentTrace } from "../../signal/trace";
+import { ProcessExit } from "../lifecycle/processExit";
 import { type Fetch, OtlpBatcher } from "./otlpBatcher";
 import { type OtlpConfig, OtlpConfigReader } from "./otlpConfig";
 import { OtlpEncode, type OtlpLogItem } from "./otlpEncode";
@@ -11,7 +12,7 @@ type Env = Record<string, string | undefined>;
 const loggerName = "Otlp";
 
 // Pinned to `process`: the worker's app bundle and the framework runtime may each load this module.
-const slot = process as unknown as { __akanOtlpExporter?: OtlpExporter };
+const slot = process as { __akanOtlpExporter?: OtlpExporter };
 
 const spanOf = (traceId: string): { spanId: string; sampled: boolean } | null => {
   const trace = getCurrentTrace();
@@ -78,8 +79,8 @@ export class OtlpExporter {
 
   static exitAfterFlush(code: number): void {
     const exporter = slot.__akanOtlpExporter;
-    if (!exporter) process.exit(code);
-    void exporter.stop().finally(() => process.exit(code));
+    if (!exporter) return ProcessExit.with(code);
+    void exporter.stop().finally(() => ProcessExit.with(code));
   }
 
   stop(budgetMs = OtlpExporter.shutdownBudgetMs): Promise<void> {

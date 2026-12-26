@@ -169,7 +169,9 @@ describe("RepairRunner", () => {
     const report = JSON.parse(output) as RepairReport;
 
     expect(report.diagnostics.map((diagnostic) => diagnostic.code)).toContain("module-shape-invalid");
-    expect(report.nextActions.map((action) => action.command).join("\n")).toContain("akan create-module");
+    expect(report.nextActions.map((action) => action.command).join("\n")).toContain(
+      "akan guideline show moduleOverview",
+    );
   });
 
   test("runs nothing for an app, target or module the workspace does not have", async () => {

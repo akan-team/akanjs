@@ -222,8 +222,8 @@ export default page()
       {
         name: "source",
         desc: l.trans({
-          en: "`server` for a 5xx answer, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.",
-          ko: "5xx 응답은 `server`, 렌더에 실패한 페이지는 `render`, 잡히지 않은 예외와 처리되지 않은 rejection은 `process`, 브라우저 보고는 `client`입니다.",
+          en: "`server` for a 5xx answer or a failed job, `render` for a page that failed to render, `process` for an uncaught exception or unhandled rejection, `client` for a browser report.",
+          ko: "5xx 응답과 실패한 작업은 `server`, 렌더에 실패한 페이지는 `render`, 잡히지 않은 예외와 처리되지 않은 rejection은 `process`, 브라우저 보고는 `client`입니다.",
         }),
       },
       {
@@ -236,8 +236,8 @@ export default page()
       {
         name: "endpoint",
         desc: l.trans({
-          en: "`<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`.",
-          ko: "5xx로 응답한 endpoint의 `<type>:<key>`입니다. 예: `query:orderTotal`.",
+          en: "`<type>:<key>` of the endpoint that answered 5xx, such as `query:orderTotal`, or `internal:<key>` of the failed job.",
+          ko: "5xx로 응답한 endpoint의 `<type>:<key>`(예: `query:orderTotal`)이거나, 실패한 작업의 `internal:<key>`입니다.",
         }),
       },
       {
@@ -267,8 +267,8 @@ export default page()
       {
         name: "kind",
         desc: l.trans({
-          en: "`uncaught`, `caught` or `recoverable` from React, `error` from `window.onerror`, `rejection` from an unhandled rejection.",
-          ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, 처리되지 않은 rejection의 `rejection`입니다.",
+          en: "React's `uncaught`, `caught` and `recoverable`, `window.onerror`'s `error`, `rejection`, or a native app's last `crash`.",
+          ko: "React가 알린 `uncaught`, `caught`, `recoverable`, `window.onerror`의 `error`, `rejection`, 네이티브 앱의 지난 실행이 죽은 `crash`입니다.",
         }),
       },
       {
@@ -295,8 +295,8 @@ export default page()
       {
         name: "shell",
         desc: l.trans({
-          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error` instead of `Browser error`.",
-          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Browser error` 대신 `Native <shell> page error`로 기록합니다.",
+          en: "`ios`, `android`, `macos`, `windows` or `linux` when a native app's page sent it, taken only from a shell origin; `null` for a page a browser opened. The server logs such a report as `Native <shell> page error`, a crash as `Native <shell> app error`, by name and message alone: the frames are in `stack`.",
+          ko: "네이티브 앱의 페이지가 보냈다면 `ios`, `android`, `macos`, `windows`, `linux` 중 하나이며, shell origin에서 온 것만 받습니다. 브라우저가 연 페이지는 `null`입니다. 서버는 이런 보고를 `Native <shell> page error`로, 크래시는 `Native <shell> app error`로 기록합니다. 로그에는 이름과 메시지만 남고, 프레임은 `stack`에 있습니다.",
         }),
       },
     ];
@@ -582,13 +582,13 @@ export class Order extends by(cnst.Order) {
               className="w-full"
               title="apps/myapp/lib/order/order.service.ts"
               code={`async addItem(orderId: string, productId: string, quantity: number) {
-  const order = await this.getOrder(orderId);
-  if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
-
   const product = await this.productService.loadProduct(productId);
   if (!product) throw new Err.NotFound("order.error.productNotFound");
 
-  return await order.addItem(product, quantity).save();
+  return await this.changeOrder(orderId, (order) => {
+    if (order.status !== "draft") throw new Err.Conflict("order.error.notDraft");
+    return order.addItem(product, quantity);
+  });
 }`}
             />
             <ul className="my-4 list-disc space-y-2 pl-5">
@@ -691,7 +691,7 @@ export class Order extends by(cnst.Order) {
             <Code.Snippet
               className="w-full"
               title="apps/myapp/lib/order/order.document.ts"
-              code={`addItem(product: cnst.Product, quantity: number) {
+              code={`addItem(product: db.Product, quantity: number) {
   if (product.stock < quantity) {
     throw new Err("order.error.stockNotEnough", {
       productName: product.name,
@@ -826,7 +826,6 @@ export const AddItem = ({ className, orderId, productId }: AddItemProps) => {
       type="button"
       className={buttonRecipe({ variant: "primary" }, className)}
       onClick={() => st.do.addItemToOrder(orderId, productId, 3)}
-      type="button"
     >
       {l("order.signal.addItemToOrder")}
     </button>
@@ -1104,14 +1103,16 @@ export const option = new AkanOption<ModulesOptions>()
                 {l.trans({
                   en: (
                     <span>
-                      <strong>Never a 4xx.</strong> An <code>Err</code> the user can fix is an answer, not a fault, so
-                      it never reaches the reporter.
+                      <strong>Never a 4xx, but every failed job.</strong> An <code>Err</code> the user can fix is an
+                      answer, not a fault, so it never reaches the reporter. A cron, interval or queue job answers
+                      nobody, so each run that throws is reported, retries included.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>4xx는 보내지 않습니다.</strong> 사용자가 고칠 수 있는 <code>Err</code>는 장애가 아니라
-                      응답이므로 reporter에 가지 않습니다.
+                      <strong>4xx는 보내지 않고, 실패한 작업은 모두 보냅니다.</strong> 사용자가 고칠 수 있는{" "}
+                      <code>Err</code>는 장애가 아니라 응답이므로 reporter에 가지 않습니다. cron·interval·큐 작업에는
+                      응답받을 사람이 없으므로, 에러를 던진 실행은 재시도까지 모두 보고합니다.
                     </span>
                   ),
                 })}
@@ -1199,17 +1200,41 @@ export const option = new AkanOption<ModulesOptions>()
                   <span>
                     With <code>setClientReport</code>, each sampled page view sends its React root's uncaught, caught
                     and recoverable errors, <code>window.onerror</code> and unhandled rejections to{" "}
-                    <code>/_akan/client-report</code>, at most five each. Without the option the route does not exist.
-                    The server takes a report only with the signed id it gave that page view, for 30 to 60 minutes after
-                    serving the page.
+                    <code>/_akan/client-report</code>, at most five each half hour. Without the option the route does
+                    not exist.
                   </span>
                 ),
                 ko: (
                   <span>
                     <code>setClientReport</code>를 켜면, 표본으로 뽑힌 페이지 뷰가 React root의 uncaught·caught·
-                    recoverable 에러와 <code>window.onerror</code>, 처리되지 않은 rejection을 페이지 뷰마다 다섯 개까지{" "}
-                    <code>/_akan/client-report</code>로 보냅니다. 옵션이 없으면 그 route가 없습니다. 서버는 그 페이지
-                    뷰에 준 서명된 id가 있는 보고만, 페이지를 내보낸 뒤 30~60분 동안 받습니다.
+                    recoverable 에러와 <code>window.onerror</code>, 처리되지 않은 rejection을 30분마다 다섯 개까지{" "}
+                    <code>/_akan/client-report</code>로 보냅니다. 옵션이 없으면 그 route가 없습니다.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: "The server takes a report only with a signed id it gave that page, good for 30 to 60 minutes. A page that sends an older one is given the next, and sends the report again with it.",
+                ko: "서버는 그 페이지에 준 서명된 id가 있는 보고만 받고, id는 30~60분 동안 통합니다. 더 오래된 id를 보낸 페이지는 새 id를 받아 그 보고를 다시 보냅니다.",
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    A native app's page loads from <code>app://localhost</code> (iOS, macOS, Linux) or{" "}
+                    <code>https://app.localhost</code> (Android, Windows), so it starts without an id. At the first of
+                    those errors, or a failed native plugin call, it asks <code>GET /_akan/client-report</code> for one.
+                    The ask counts against <code>perAddress</code> and is drawn against <code>sampleRate</code>.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    네이티브 앱의 페이지는 <code>app://localhost</code>(iOS, macOS, Linux)나{" "}
+                    <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. 위의
+                    에러나 네이티브 plugin 호출 실패가 처음 나면 <code>GET /_akan/client-report</code>로 id를
+                    요청합니다. 이 요청은 <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
                   </span>
                 ),
               })}
@@ -1218,20 +1243,39 @@ export const option = new AkanOption<ModulesOptions>()
               {l.trans({
                 en: (
                   <span>
-                    A native app's page loads from <code>app://localhost</code> (iOS, macOS, Linux) or{" "}
-                    <code>https://app.localhost</code> (Android, Windows), so it starts without an id. At its first{" "}
-                    <code>window.onerror</code> or unhandled rejection, which covers React's uncaught and recoverable
-                    errors and a failed native plugin call, it asks <code>GET /_akan/client-report</code> for one. The
-                    ask counts against <code>perAddress</code> and is drawn against <code>sampleRate</code>.
+                    That page also reports, once, an earlier run that ended badly: a native crash, an Android app that
+                    stopped answering, or a page process that ended in front. It names the version that ended and its
+                    frames, never the exception's message. The release's <code>symbols</code> folder turns them into
+                    files and lines. Declare crash data in the store forms and <code>native.ios.privacy</code>.
                   </span>
                 ),
                 ko: (
                   <span>
-                    네이티브 앱의 페이지는 <code>app://localhost</code>(iOS, macOS, Linux)나{" "}
-                    <code>https://app.localhost</code>(Android, Windows)에서 열리므로 처음에는 id가 없습니다. React의
-                    uncaught·recoverable 에러와 실패한 네이티브 plugin 호출을 포함해 첫 <code>window.onerror</code>나
-                    처리되지 않은 rejection이 나면 <code>GET /_akan/client-report</code>로 id를 요청합니다. 이 요청은{" "}
-                    <code>perAddress</code>에 세고 <code>sampleRate</code>로 표본을 뽑습니다.
+                    그 페이지는 나쁘게 끝난 지난 실행도 한 번 보고합니다. 네이티브 코드의 크래시, 응답이 없어 Android가
+                    끝낸 앱, 앞에 있을 때 끝난 페이지 프로세스입니다. 보고에는 끝난 버전과 프레임이 있고 예외 메시지는
+                    없습니다. 프레임의 파일과 줄은 릴리스의 <code>symbols</code> 폴더로 찾습니다. 스토어 개인정보 양식과{" "}
+                    <code>native.ios.privacy</code>에 크래시 데이터를 적으세요.
+                  </span>
+                ),
+              })}
+            </div>
+            <div>
+              {l.trans({
+                en: (
+                  <span>
+                    Bun, which runs a desktop app, has a crash report of its own. It tells Bun's makers about Bun,
+                    whatever <code>setClientReport</code> says. Akan turns it off on macOS and for the server an app
+                    carries; a Windows app still sends it unless{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code> was set before it started.
+                  </span>
+                ),
+                ko: (
+                  <span>
+                    데스크톱 앱을 실행하는 Bun에는 자체 크래시 리포트가 따로 있습니다. <code>setClientReport</code>와
+                    상관없이 Bun 개발팀에 Bun에 대해 알리는 보고입니다. Akan은 macOS에서, 그리고 앱에 함께 싣는 서버에서
+                    이를 끕니다. Windows 앱은 시작하기 전에{" "}
+                    <code className="wrap-anywhere">BUN_ENABLE_CRASH_REPORTING=0</code>이 설정되어 있지 않으면 여전히
+                    보냅니다.
                   </span>
                 ),
               })}
@@ -1261,15 +1305,15 @@ export const option = new AkanOption<ModulesOptions>()
                   en: (
                     <span>
                       <strong>Reports it did not ask for.</strong> It keeps only a <code>text/plain</code> POST of 8 KB
-                      or less, from the app's own origin or a native app's shell origin, carrying that page view's id.
-                      Every request gets the same empty 204.
+                      or less, from the app's own origin or a native app's shell origin, carrying an id it gave. One of
+                      these with no such id is answered with a new one, everything else with the same empty 204.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>요청하지 않은 보고.</strong> 앱 자신의 origin이나 네이티브 앱의 shell origin에서 온 8 KB
-                      이하의 <code>text/plain</code> POST로, 그 페이지 뷰의 id를 실은 것만 받습니다. 모든 요청에 같은 빈
-                      204로 답합니다.
+                      이하의 <code>text/plain</code> POST로, 서버가 준 id를 실은 것만 받습니다. 그런 id가 없는 보고에는
+                      새 id로, 나머지 요청에는 모두 같은 빈 204로 답합니다.
                     </span>
                   ),
                 })}
@@ -1313,15 +1357,17 @@ export const option = new AkanOption<ModulesOptions>()
                   en: (
                     <span>
                       <strong>An id another deployment signed.</strong> By default an id is good only within one
-                      gateway's replicas, or one solo process until restart. With several gateways or pods, set the
-                      secret <code>AKAN_CLIENT_REPORT_KEY</code>, 32 characters or more, the same on each.
+                      gateway's replicas, or one solo process until restart, and a page that sends another is given a
+                      new one. With several gateways or pods, set the secret <code>AKAN_CLIENT_REPORT_KEY</code>, 32
+                      characters or more, the same on each.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>다른 배포가 서명한 id.</strong> 기본으로 id는 한 gateway의 replica들 안에서만, 혼자 도는
-                      서버라면 재시작 전까지 그 프로세스에서만 통합니다. gateway나 pod가 둘 이상이면 비밀값{" "}
-                      <code>AKAN_CLIENT_REPORT_KEY</code>를 32자 이상으로, 모두에 같은 값으로 설정하세요.
+                      서버라면 재시작 전까지 그 프로세스에서만 통하고, 다른 id를 보낸 페이지는 새 id를 받습니다.
+                      gateway나 pod가 둘 이상이면 비밀값 <code>AKAN_CLIENT_REPORT_KEY</code>를 32자 이상으로, 모두에
+                      같은 값으로 설정하세요.
                     </span>
                   ),
                 })}
@@ -1332,7 +1378,8 @@ export const option = new AkanOption<ModulesOptions>()
                     <span>
                       <strong>What the limits leave.</strong> Each server process counts alone, so N replicas take up to
                       N times <code>perServer</code>. Visitors behind one address share its <code>perAddress</code>, and
-                      all visitors one <code>perServer</code>: past it, that minute's reports are dropped.
+                      all visitors one <code>perServer</code>: past it, that minute's reports are dropped. A native app
+                      keeps a crash that was turned away for its next start.
                     </span>
                   ),
                   ko: (
@@ -1340,7 +1387,7 @@ export const option = new AkanOption<ModulesOptions>()
                       <strong>한도가 남기는 것.</strong> 서버 프로세스마다 따로 세므로 replica가 N개면{" "}
                       <code>perServer</code>의 N배까지 받습니다. 한 주소 뒤의 방문자들은 그 주소의{" "}
                       <code>perAddress</code>를, 모든 방문자는 <code>perServer</code> 하나를 나눠 씁니다. 한도를 넘으면
-                      그 분의 나머지 보고는 버립니다.
+                      그 분의 나머지 보고는 버립니다. 네이티브 앱은 거절된 크래시를 다음 시작까지 보관합니다.
                     </span>
                   ),
                 })}
@@ -1373,8 +1420,7 @@ export const option = new AkanOption<ModulesOptions>()
                     <strong>Pages that send nothing.</strong> The id comes in the page's <code>Server-Timing</code>{" "}
                     header, which a script sees only on <code>localhost</code> and over HTTPS. A page a shared cache may
                     reuse (<code>AKAN_HTML_CACHE_CONTROL</code> set to <code>public, max-age=…</code> or{" "}
-                    <code>off</code>) carries no id. A tab open past those 30 to 60 minutes has its reports dropped
-                    until the next document load.
+                    <code>off</code>) carries no id, and a page that came without one never asks.
                   </span>
                 ),
                 ko: (
@@ -1382,8 +1428,7 @@ export const option = new AkanOption<ModulesOptions>()
                     <strong>아무것도 보내지 않는 페이지.</strong> id는 페이지의 <code>Server-Timing</code> 헤더에 실려
                     오는데, 이 헤더는 <code>localhost</code>와 HTTPS에서만 script에 보입니다. 공유 캐시가 다시 쓸 수
                     있는 페이지(<code>AKAN_HTML_CACHE_CONTROL</code>을 <code>public, max-age=…</code>나 <code>off</code>
-                    로 둔 경우)는 id를 싣지 않습니다. 그 30~60분보다 오래 열어 둔 탭의 보고는 문서를 다시 불러올 때까지
-                    버려집니다.
+                    로 둔 경우)는 id를 싣지 않고, id 없이 온 페이지는 요청하지도 않습니다.
                   </span>
                 ),
               })}

@@ -186,8 +186,8 @@ export default page()
           {
             name: "baseline",
             desc: l.trans({
-              en: "Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Lint compares it with its copy at its default branch's fork point, or with the breaches it already had where that commit has none, and fails in a clone without that history, so CI checks out with `fetch-depth: 0`.",
-              ko: "워크스페이스가 이 검사를 처음 들일 때 `akan lint`가 막는 위반을 앱, 라이브러리, 패키지마다 규칙별로 기록합니다. lint는 이 파일을 기본 브랜치에서 갈라진 시점의 사본과, 그 커밋에 사본이 없으면 그 코드에 이미 있던 위반과 비교하고, 그 히스토리가 없는 클론에서는 실패하므로 CI는 `fetch-depth: 0`으로 체크아웃합니다.",
+              en: "Records, per rule, the breaches `akan lint` refuses in each app, lib and package when a workspace adopts that gate. Commit it: a checkout without it fails on every one. Lint compares it with its copy at the default branch's fork point, or with the breaches of that commit's code, so CI checks out with `fetch-depth: 0`.",
+              ko: "워크스페이스가 이 검사를 처음 들일 때 `akan lint`가 막는 위반을 앱, 라이브러리, 패키지마다 규칙별로 기록합니다. 이 파일이 없는 체크아웃에서는 그 위반이 모두 실패하므로 커밋합니다. lint는 이 파일을 기본 브랜치에서 갈라진 시점의 사본이나 그 커밋의 코드에 있던 위반과 비교하므로, CI는 `fetch-depth: 0`으로 체크아웃합니다.",
             }),
           },
           {
@@ -516,6 +516,13 @@ akan quality baseline`,
         desc: l.trans({
           en: "`akan quality runtime` only, as a note: a file imports a framework component that reads models by name (a relation `Field`, `Load`, `Model`, `Data`, `Signal`, `Constant.Doc`), so each page listed loads the whole client runtime.",
           ko: "`akan quality runtime`에서만 노트로 뜹니다. 파일이 모델을 이름으로 읽는 프레임워크 컴포넌트(관계 `Field`, `Load`, `Model`, `Data`, `Signal`, `Constant.Doc`)를 import해서, 나열된 페이지가 클라이언트 런타임 전체를 불러옵니다.",
+        }),
+      },
+      {
+        name: "akan.style.no-css",
+        desc: l.trans({
+          en: "`akan verify`: a class in a `className` reads as Tailwind's, and the app's stylesheet makes no CSS of it.",
+          ko: "`akan verify`: `className`의 클래스가 Tailwind 클래스처럼 보이지만, 앱의 스타일시트가 만드는 CSS가 없습니다.",
         }),
       },
       {

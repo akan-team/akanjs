@@ -1,13 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { DocCorpus } from "./docCorpus";
+import { writeDocCorpus } from "./docCorpus.spec";
 
 /**
  * Read against the real generated corpus rather than a fixture, because what this parser is coupled to is the
  * exact header `generateLlms.ts` writes. A fixture would keep passing after the generator changed shape, which is
  * the one failure worth catching here.
  */
-process.env.AKAN_APP_DIR = path.resolve(import.meta.dir, "..");
+const corpus = await writeDocCorpus();
+afterAll(corpus.remove);
 const entries = await new DocCorpus().entries();
 
 describe("DocCorpus", () => {
@@ -31,18 +33,28 @@ describe("DocCorpus", () => {
   });
 
   test("summarizes with prose rather than with the title again", () => {
-    // `## Content` opens by repeating the page title, so the literal first paragraph is the one thing a list
-    // result already shows. Every page must summarize as something else.
+    // `## Content` opens with a heading that repeats the page title, the one thing a list result already shows.
     expect(entries.filter((entry) => !entry.summary)).toEqual([]);
     expect(entries.filter((entry) => entry.summary === entry.title)).toEqual([]);
     const signal = entries.find((entry) => entry.href === "/references/akanjs/signal");
     expect(signal?.summary).toContain("declares the API boundary around a service");
+    const sessions = entries.find((entry) => entry.href === "/cheatsheet/general/session");
+    expect(sessions?.summary).toContain("opens a session");
   });
 
-  test("keeps the full page as the body, code examples included", () => {
-    const quickstart = entries.find((entry) => entry.href === "/docs/intro/quickstart");
-    expect(quickstart?.body).toContain("## Content");
-    expect(quickstart?.body).toContain("## Code Examples");
+  test("keeps the full page as the body, each sample where the page shows it", () => {
+    const { body = "" } = entries.find((entry) => entry.href === "/cheatsheet/general/session") ?? {};
+    const places = ["## Content", "### Keeping A Session Alive", "<Auth.User />", "### Cookie-Only Sessions"];
+    const at = places.map((text) => body.indexOf(text));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual(at.toSorted((a, b) => a - b));
+  });
+
+  test("shows a sample as it stands after its change, without the marks the site draws it by", () => {
+    expect(entries.filter(({ body }) => body.includes("[!code")).map(({ href }) => href)).toEqual([]);
+    const relation = entries.find((entry) => entry.href === "/docs/tutorials/relation");
+    expect(relation?.body).toContain(".query((statuses, serveType, q) => ({");
+    expect(relation?.body).not.toContain(".query((statuses, q) => ({");
   });
 
   test("serves an empty corpus rather than throwing when the docs were never generated", async () => {
@@ -50,7 +62,7 @@ describe("DocCorpus", () => {
     try {
       expect(await new DocCorpus().entries()).toEqual([]);
     } finally {
-      process.env.AKAN_APP_DIR = path.resolve(import.meta.dir, "..");
+      process.env.AKAN_APP_DIR = corpus.appDir;
     }
   });
 });

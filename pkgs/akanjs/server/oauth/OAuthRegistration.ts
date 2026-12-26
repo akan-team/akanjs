@@ -32,9 +32,10 @@ export class OAuthRegistration {
         "invalid_redirect_uri",
         `Redirect URI "${rejected}" must be HTTPS, a loopback HTTP address, or use an allowed private-use scheme.`,
       );
-    const grantTypes = OAuthRegistration.#subset(meta.grant_types, OAuthRegistration.grantTypes, [
-      "authorization_code",
-    ]);
+    //? RFC 7591 §2 reads a client that names no grants as `authorization_code` alone, but clients in use name none and
+    //? refresh. §3.2.1 lets a server register more than was asked, and the answer tells the client.
+    const supported = OAuthRegistration.grantTypes;
+    const grantTypes = OAuthRegistration.#subset(meta.grant_types, supported, supported);
     if (!grantTypes)
       return OAuthRegistration.#fail(
         "invalid_client_metadata",
@@ -79,8 +80,8 @@ export class OAuthRegistration {
     return Array.isArray(value) && value.every((entry) => typeof entry === "string");
   }
 
-  static #subset(value: unknown, allowed: readonly string[], fallback: string[]): string[] | null {
-    if (value === undefined) return fallback;
+  static #subset(value: unknown, allowed: readonly string[], fallback: readonly string[]): string[] | null {
+    if (value === undefined) return [...fallback];
     if (!OAuthRegistration.#strings(value) || !value.length) return null;
     return value.every((entry) => allowed.includes(entry)) ? [...new Set(value)] : null;
   }

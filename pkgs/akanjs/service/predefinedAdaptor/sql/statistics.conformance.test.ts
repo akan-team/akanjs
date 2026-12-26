@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { ID, Int } from "akanjs/base";
 import { ConstantRegistry, via } from "akanjs/constant";
@@ -11,11 +12,12 @@ import {
   into,
 } from "akanjs/document";
 import { ConformanceEnv, type SqlDriver, type SqlDriverKind } from "../../../test/conformance";
+import { sqliteSince } from "../../../test/sqliteSince";
 import { Scheduler } from "../schedule.adaptor";
-import { RETRY_INTERVAL_KEY } from "../searchIndex";
 import { queryPlanOf, sentQueries } from "./sentStatements.fixture";
 import { SqlDocumentStore } from "./SqlDocumentStore";
 import type { SqliteDatabase } from "./SqliteDatabase";
+import { SqliteStatistics } from "./SqliteStatistics";
 
 const q = createDocumentQueryHelper();
 
@@ -177,6 +179,16 @@ describe("statistics of a table with removed rows (sqlite)", () => {
     expect(await planOf(() => store.find({}, { limit: 20 }))).toContain("statRow_removedAt_createdAt");
   });
 
+  test("a boot asks for the statistics of one table at a time, never with the indexes of all of them", async () => {
+    await openStore(() => false);
+    const prepared = spyOn(Database.prototype, "prepare");
+    await driver.database.indexesBuilt?.("statRow");
+    const asked = prepared.mock.calls.map(([sql]) => String(sql)).filter((sql) => sql.includes(`"sqlite_stat1"`));
+    prepared.mockRestore();
+    expect(asked.length).toBeGreaterThan(0);
+    for (const sql of asked) expect(await queryPlanOf(driver, { sql, params: [] })).toBe("SCAN sqlite_stat1");
+  });
+
   test("a table that fills after the boot reads a selective filter through its index before any statistics", async () => {
     driver = await ConformanceEnv.openSqlDriver("sqlite");
     const store = await bootOn(driver, schemaOf().index({ owner: 1, note: 1 }));
@@ -209,7 +221,7 @@ describe("statistics of a table with removed rows (sqlite)", () => {
   test("a table that fills after the boot is told what it holds within a minute, and one of few rows is left", async () => {
     const registered = spyOn(Scheduler.prototype, "registerInterval");
     driver = await ConformanceEnv.openSqlDriver("sqlite");
-    const everyMinute = registered.mock.calls.find(([key]) => key === RETRY_INTERVAL_KEY)?.[2];
+    const everyMinute = registered.mock.calls.find(([key]) => key === SqliteStatistics.intervalKey)?.[2];
     registered.mockRestore();
     const store = await bootOn(driver);
     const openPage = () => store.find({ phase: "open" }, byScore);
@@ -262,6 +274,8 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       isOver = true;
       return longest;
     };
+    //? A boot that gathered left its limit on the connection, and before 3.46 every boot gathers.
+    await connection.execute("PRAGMA analysis_limit = 0");
     const whole = await longestStop(() => connection.execute(`ANALYZE "statRow"`));
     const stops: number[] = [];
     for (let round = 0; round < 3; round++) {
@@ -291,7 +305,10 @@ describe("statistics of a table with removed rows (sqlite)", () => {
       .execute(`UPDATE "sqlite_stat1" SET "stat" = ? WHERE "idx" = 'statRow_removedAt_createdAt'`, [kept]);
     driver = await driver.restart();
     await bootOn(driver);
-    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(kept);
+    //? Before 3.46 every boot gathers them again (`SqliteStatistics`).
+    expect((await statisticsOf()).find(({ idx }) => idx === "statRow_removedAt_createdAt")?.stat).toBe(
+      sqliteSince("3.46.0") ? kept : "4000 520 1 share=50",
+    );
   });
 });
 

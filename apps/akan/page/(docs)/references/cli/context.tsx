@@ -400,6 +400,13 @@ akan mcp --mode apply`,
           }),
         },
         {
+          name: l.trans({ en: "which CLI", ko: "실행하는 CLI" }),
+          desc: l.trans({
+            en: "The workspace's own, from `node_modules/.bin`; one on `PATH` only when the workspace has none.",
+            ko: "`node_modules/.bin`에 있는 워크스페이스의 CLI이며, 거기에 없을 때만 `PATH`의 것을 씁니다.",
+          }),
+        },
+        {
           name: l.trans({ en: "New workspaces", ko: "새 워크스페이스" }),
           desc: l.trans({
             en: "`akan create-workspace` runs this for all three with `--force`, so it starts in `apply` mode.",
@@ -493,6 +500,17 @@ akan mcp-call plan_workflow --mode plan --args '{"workflow":"add-field","inputs"
         meaning: l.trans({
           en: "The same check for a library root.",
           ko: "라이브러리 루트에 대한 같은 점검입니다.",
+        }),
+      },
+      {
+        code: "workspace-path-apostrophe",
+        level: l.trans({
+          en: "warning (error when the home folder has one too)",
+          ko: "경고 (홈 폴더 경로에도 있으면 오류)",
+        }),
+        meaning: l.trans({
+          en: 'The workspace path has an apostrophe, so your own `with { type: "macro" }` imports cannot load.',
+          ko: '워크스페이스 경로에 작은따옴표가 있어, 직접 쓴 `with { type: "macro" }` import를 불러올 수 없습니다.',
         }),
       },
       {

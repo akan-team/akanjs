@@ -19,7 +19,10 @@ export interface CacheAdaptor {
   getDel<T extends CacheValue = CacheValue>(topic: string, key: string): Promise<T | undefined>;
   /** Writes only where nothing live is stored, and answers whether this call wrote. */
   setIfAbsent(topic: string, key: string, value: CacheValue, option?: CacheSetOptions): Promise<boolean>;
-  /** Adds `by` and answers the sum. A counter this call creates takes `expireAt`; a live one keeps its own. */
+  /**
+   * Adds `by` and answers the sum. A counter this call creates takes `expireAt`; a live one keeps its own. A live value
+   * that is not a number is left as it is, and the call throws.
+   */
   incr(topic: string, key: string, by?: number, option?: CacheSetOptions): Promise<number>;
   /** Takes the lease for `owner` when nobody else holds a live one; the holder calling again renews it. */
   acquireLease(topic: string, key: string, owner: string, ttlMs: number): Promise<boolean>;

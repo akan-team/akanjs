@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TestFolders } from "./testFolders";
@@ -79,7 +79,7 @@ test("reads", () => {
       stderr: "pipe",
     });
     const [stderr, exitCode] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
-    rmSync(app, { recursive: true, force: true });
+    TestFolders.removeNow(app);
 
     expect(stderr).toContain("3 pass");
     expect(exitCode).toBe(0);

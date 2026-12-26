@@ -16,6 +16,13 @@ describe("explainAkanCommand", () => {
     expect(explainAkanCommand("add-enum-field")).toContain("without editing generated files");
   });
 
+  test("names the target of a create command the way the command takes it", () => {
+    for (const command of ["create-module", "create-scalar", "create-service"])
+      expect(explainAkanCommand(command)).toContain(`akan ${command} <name> <app-or-lib>`);
+    for (const command of ["create-view", "create-unit", "create-template"])
+      expect(explainAkanCommand(command)).toContain(`akan ${command} <app-or-lib>:<module>`);
+  });
+
   test("points an unknown command at akan --help", () => {
     expect(explainAkanCommand("nope")).toContain("Run `akan --help`");
   });

@@ -16,7 +16,7 @@ export const Attach = ({ className, label, onPick }: AttachProps) => {
     <>
       <button
         aria-label={label}
-        className={cn("shrink-0 text-foreground/50 hover:text-foreground", className)}
+        className={cn("shrink-0 text-foreground/60 hover:text-foreground", className)}
         onClick={() => ref.current?.click()}
         title={label}
         type="button"
@@ -38,6 +38,17 @@ export const Attach = ({ className, label, onPick }: AttachProps) => {
   );
 };
 
+interface RemoveChipProps {
+  label?: string;
+  onClick: () => void;
+}
+
+const RemoveChip = ({ label, onClick }: RemoveChipProps) => (
+  <button aria-label={label} className="text-foreground/60 hover:text-foreground" onClick={onClick} type="button">
+    <AiOutlineClose />
+  </button>
+);
+
 export interface ChipsProps {
   className?: string;
   // Host-supplied, so the preview is read defensively: a chip that throws takes the whole transcript down.
@@ -48,9 +59,18 @@ export interface ChipsProps {
   /** Files still being read, drawn as placeholders beside the staged ones. */
   pending?: number;
   pendingLabel?: string;
+  onRemovePending?: (index: number) => void;
 }
 
-export const Chips = ({ className, attachments, onRemove, removeLabel, pending = 0, pendingLabel }: ChipsProps) => (
+export const Chips = ({
+  className,
+  attachments,
+  onRemove,
+  removeLabel,
+  pending = 0,
+  pendingLabel,
+  onRemovePending,
+}: ChipsProps) => (
   <div className={cn("flex flex-wrap gap-1", className)}>
     {attachments.map((attachment, idx) => (
       <span
@@ -69,25 +89,17 @@ export const Chips = ({ className, attachments, onRemove, removeLabel, pending =
           />
         ) : null}
         <span className="max-w-32 truncate">{attachment.name}</span>
-        {onRemove ? (
-          <button
-            aria-label={removeLabel}
-            className="text-foreground/40 hover:text-foreground"
-            onClick={() => onRemove(idx)}
-            type="button"
-          >
-            <AiOutlineClose />
-          </button>
-        ) : null}
+        {onRemove ? <RemoveChip label={removeLabel} onClick={() => onRemove(idx)} /> : null}
       </span>
     ))}
     {Array.from({ length: pending }, (_, idx) => (
       <span
-        className="flex animate-pulse items-center gap-1 rounded-field bg-muted px-2 py-0.5 text-xs text-foreground/50"
+        className="flex animate-pulse items-center gap-1 rounded-field bg-muted px-2 py-0.5 text-xs text-foreground/60"
         key={`pending-${idx}`}
       >
         <AiOutlinePaperClip />
         <span className="max-w-32 truncate">{pendingLabel}</span>
+        {onRemovePending ? <RemoveChip label={removeLabel} onClick={() => onRemovePending(idx)} /> : null}
       </span>
     ))}
   </div>

@@ -1,4 +1,6 @@
-import { tunnelResetCodeOf, type TunnelStream, type TunnelStreamLink, tunnelTargetUrl, wsBytes } from "./tunnelStream";
+import { dialWebSocket } from "../dialWebSocket";
+import { WsPipe } from "../routing/wsPipe";
+import { tunnelResetCodeOf, type TunnelStream, type TunnelStreamLink, tunnelTargetUrl } from "./tunnelStream";
 import { type TunnelHeaderList, type TunnelOpenFrame, tunnelWireContract, tunnelWsPayload } from "./tunnelWire";
 
 // Negotiated per connection: replayed, they make the local server answer a handshake never asked of it.
@@ -15,7 +17,7 @@ export class TunnelWebsocketStream implements TunnelStream {
   readonly #open: TunnelOpenFrame;
   readonly #link: TunnelStreamLink;
   readonly #origin: string;
-  #ws: WebSocket | null = null;
+  #ws: Bun.WebSocket | null = null;
   #closed: boolean = false;
   #settle: () => void = () => undefined;
 
@@ -44,10 +46,10 @@ export class TunnelWebsocketStream implements TunnelStream {
     }
     await new Promise<void>((resolve) => {
       this.#settle = resolve;
-      const ws = new WebSocket(url, {
+      const ws = dialWebSocket(url, {
         headers: dialHeaders,
         ...(protocols ? { protocols: protocols.split(",").map((one) => one.trim()) } : {}),
-      } as unknown as string[]);
+      });
       ws.binaryType = "arraybuffer";
       this.#ws = ws;
       ws.onopen = () => {
@@ -58,8 +60,12 @@ export class TunnelWebsocketStream implements TunnelStream {
       ws.onerror = (event) => {
         // A failed dial never opens, so this is the only place a refused local origin is reported.
         if (!this.#ws || this.#closed) return;
-        const error = (event as unknown as { error?: unknown }).error;
-        this.#link.sendFrame({ type: "reset", streamId, code: tunnelResetCodeOf(error), message: "origin websocket" });
+        this.#link.sendFrame({
+          type: "reset",
+          streamId,
+          code: tunnelResetCodeOf(event.error),
+          message: "origin websocket",
+        });
         this.#finish();
       };
       ws.onclose = (event) => {
@@ -91,7 +97,7 @@ export class TunnelWebsocketStream implements TunnelStream {
       return;
     }
     if (decoded.kind === tunnelWsPayload.binary) {
-      ws.send(wsBytes(decoded.data));
+      ws.send(decoded.data);
       return;
     }
     const { code, reason } = JSON.parse(new TextDecoder().decode(decoded.data) || "{}") as {
@@ -99,7 +105,7 @@ export class TunnelWebsocketStream implements TunnelStream {
       reason?: string;
     };
     // 1005 is "no status received", which a close frame may not carry on the wire.
-    ws.close(code && code !== 1005 ? code : undefined, reason);
+    ws.close(code && code !== 1005 ? WsPipe.closeCode(code) : undefined, reason);
   }
 
   end() {

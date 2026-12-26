@@ -1,7 +1,9 @@
 import { Any, type BackendEnv } from "akanjs/base";
-import { clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
+import { type AppBuild, clientPortFromHeaders, normalizeIpAddress, TrustedProxy } from "akanjs/common";
 import type { Adaptor, AdaptorCls, InjectRegistry, LiveRegistry } from "akanjs/service";
+import { appBuildContract } from "../common/appBuild";
 import { websocketRoomContract } from "../common/websocketContract";
+import { CallEnd } from "../service/callEnd";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { carriedClientIps } from "./carriedClientIps";
 import { CrossSiteGuard } from "./CrossSiteGuard";
@@ -82,7 +84,7 @@ export class SignalContext<
     this.endpointInfo = endpointInfo;
     if (ctx) this.ctx = ctx;
     else if (this.transport === "http") this.ctx = new HttpExecutionContext(reqOrWsReq as Bun.BunRequest) as Ctx;
-    else this.ctx = new WebSocketExecutionContext(reqOrWsReq as WebSocketRequest) as Ctx;
+    else this.ctx = new WebSocketExecutionContext(reqOrWsReq as WebSocketRequest, key) as Ctx;
     this.adaptor = adaptor;
     this.#registry = registry;
     this.#env = env;
@@ -95,6 +97,8 @@ export class SignalContext<
         : (getCurrentTrace() ?? SignalTrace.create(key, endpointInfo.type, origin ?? this.transport));
     if (this.trace && this.transport === "http")
       this.trace.applyDebugHeader((reqOrWsReq as { headers?: Headers }).headers?.get?.("x-akan-debug"));
+    const app = this.trace && this.getAppBuild();
+    if (app) this.trace?.setAttr("appBuild", appBuildContract.textOf(app));
   }
 
   getAdaptor<T extends Adaptor>(adaptorCls: AdaptorCls<T>): T {
@@ -115,7 +119,8 @@ export class SignalContext<
     // frame rides a socket whose upgrade route already refused a cross-site Origin (ApiRouter).
     if (this.endpointInfo.type === "mutation" && this.transport === "http") {
       const httpCtx = this.getHttpContext();
-      CrossSiteGuard.assertOrigin(httpCtx.req, httpCtx.url, this.key);
+      if (this.endpointInfo.signalOption.crossSite === true) CrossSiteGuard.leaveSession(httpCtx.req);
+      else CrossSiteGuard.assertOrigin(httpCtx.req, httpCtx.url, this.key);
     }
     // Leaving a room is never refused: a client held there could not get out.
     const admitting = this.#isLeavingRoom() ? undefined : EndpointRateLimit.admit(this, "ip");
@@ -242,8 +247,11 @@ export class SignalContext<
   }
   async #exec() {
     const handler = { hasBegun: false };
+    const answer = () => this.#answer(handler);
     try {
-      return await this.#answer(handler);
+      return await (this.transport === "http"
+        ? CallEnd.within(() => this.getHttpContext().req.signal, answer)
+        : answer());
     } catch (error) {
       if (handler.hasBegun && this.endpointInfo.type === "mutation") SignalFailure.notePartlyDone(error);
       throw error;
@@ -391,6 +399,12 @@ export class SignalContext<
     if (this.transport === "http") return this.getHttpContext<{ [key: string]: T }>().req[key] ?? null;
     return this.getWebSocketContext<{ [key: string]: T }>().ws.data[key] ?? null;
   }
+  /** The installed app this call names itself as; `null` for a browser. */
+  getAppBuild(): AppBuild | null {
+    if (this.transport === "websocket")
+      return this.getWebSocketContext<{ appBuild?: AppBuild | null }>().ws.data?.appBuild ?? null;
+    return appBuildContract.readAccept(this.getHttpContext().req.headers?.get?.("accept"));
+  }
   /**
    * What a proxy recorded before the socket peer (behind the gateway every peer is the gateway), IPv4 unwrapped from
    * `::ffff:`; `null`, never a placeholder, when neither is known.
@@ -438,10 +452,13 @@ export class SignalContext<
     this.#assertPubsub();
     return RoomKey.idOf(key, this.endpointInfo.args, this.args);
   }
-  /** The label the client built from its own arguments, which the subscribe ack echoes back as `requestRoomId`. */
+  /**
+   * The label the client built from its own arguments, which the subscribe ack echoes back as `requestRoomId`. From the
+   * arguments as they arrived: a parsed one can print differently, or be one the client's version does not send.
+   */
   getRequestRoomId(key: string) {
     this.#assertPubsub();
-    return websocketRoomContract.idOf(key, this.args);
+    return websocketRoomContract.idOf(key, this.getWebSocketContext().data);
   }
   /**
    * Digests the caller's internal arguments and the resolved query into the id, so subscribers of an `inSelf` slice or

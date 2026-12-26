@@ -228,7 +228,8 @@ describe("a static app's HTML step", () => {
       records: [],
       route: { params: {}, searchParams: {} },
     };
-    const realNow = Date.now;
+    const realNow = performance.now.bind(performance);
+    const clock = spyOn(performance, "now");
     const context = {
       logger: { warn: (message: string) => void warnings.push(message) },
       artifact: { i18n: { defaultLocale: "en" } },
@@ -238,7 +239,7 @@ describe("a static app's HTML step", () => {
     const rsc = {
       listPagePrompts: async () => [{ kind: "app", name: "showBoard", pattern: "/:lang/board", static: true }],
       drawPagePrompt: async () => {
-        Date.now = () => realNow() + SsrStaticApp.deadlineMs + 1;
+        clock.mockImplementation(() => realNow() + SsrStaticApp.deadlineMs + 1);
         return { run, drawn: { flight: new Uint8Array(), needsBrowser: false } };
       },
     } as unknown as RscWorker;
@@ -254,7 +255,7 @@ describe("a static app's HTML step", () => {
       expect(html).not.toHaveBeenCalled();
       expect(warnings).toEqual(['static app "showBoard" sent no HTML: its draw used up the deadline']);
     } finally {
-      Date.now = realNow;
+      clock.mockRestore();
       html.mockRestore();
     }
   });

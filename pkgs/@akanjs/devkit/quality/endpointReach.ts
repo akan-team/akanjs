@@ -1,5 +1,5 @@
 import path from "node:path";
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import type { SourceFileInfo } from "./qualityScanner";
 import { ServiceLoopCallScanner } from "./serviceLoopCallScanner";
 
@@ -82,7 +82,7 @@ export class EndpointReach {
             calls.push([field.slice(0, -"Service".length), name.text]);
         }
       }
-      ts.forEachChild(child, visit);
+      forEachChild(child, visit);
     };
     visit(node);
     return calls;

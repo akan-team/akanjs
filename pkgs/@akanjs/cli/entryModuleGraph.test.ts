@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from "bun:test";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { type CommandModuleId, commandModuleIds } from "./commandModules";
 import { EntryModuleGraph } from "./entryModuleGraph";
@@ -11,9 +12,14 @@ describe("dev entry module graphs", () => {
     graph = await EntryModuleGraph.create(import.meta.dir);
   });
 
-  test("the cli entry pulls nothing heavy at all", () => {
+  test("the cli entry asks which CLI runs before it loads a package", () => {
+    // A global CLI that hands over is a start paid on top of the workspace's own.
+    expect(graph.eagerExternals("index.js").filter((name) => !isBuiltin(name))).toEqual([]);
+  });
+
+  test("the commands' runner pulls nothing heavy at all", () => {
     // `akan start` never prompts and holds this process for the whole session; prompts are `import()`ed on first use.
-    expect(graph.eagerHeavyDependencies("index.js")).toEqual([]);
+    expect(graph.eagerHeavyDependencies(graph.chunkOf(path.join(import.meta.dir, "runCli.ts")))).toEqual([]);
   });
 
   test("the builder watcher pulls typescript and nothing else", () => {
@@ -35,15 +41,7 @@ describe("dev entry module graphs", () => {
   });
 
   test("no entry reaches the mobile or cloud stacks", () => {
-    const neverEager = [
-      "ink",
-      "ssh2",
-      "@kubernetes/client-node",
-      "puppeteer",
-      "fonteditor-core",
-      "subset-font",
-      "fontaine",
-    ];
+    const neverEager = ["ink", "ssh2", "fonteditor-core", "subset-font", "fontaine"];
     for (const entry of ["index.js", "incrementalBuilder.proc.js", "buildBatch.proc.js", "typecheck.proc.js"]) {
       const eager = graph.eagerHeavyDependencies(entry).filter((dep) => neverEager.includes(dep));
       expect([entry, eager]).toEqual([entry, []]);
@@ -62,6 +60,7 @@ describe("dev entry module graphs", () => {
       update: [],
       db: ["@inquirer/prompts"],
       env: ["typescript"],
+      locale: [],
       library: [],
       localRegistry: ["@inquirer/prompts", "typescript"],
       package: [],

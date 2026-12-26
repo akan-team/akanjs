@@ -1,3 +1,4 @@
+/** @internal */
 export class AbortSignals {
   static readonly #noop = () => undefined;
   static readonly #reasons = new WeakSet<object>();

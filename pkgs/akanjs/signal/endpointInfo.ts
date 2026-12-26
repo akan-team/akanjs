@@ -7,7 +7,6 @@ import {
   ENDPOINT_META,
   type EnumInstance,
   getNonArrayModel,
-  isEnum,
   type PromiseOrObject,
 } from "akanjs/base";
 import { trimSlashes } from "akanjs/common";
@@ -24,6 +23,7 @@ import type {
   UploadableClientArg,
 } from "akanjs/constant";
 import type { ServiceModel } from "akanjs/service";
+import { isEnumRef } from "../constant/refKind";
 import { ByteStreamAnswer } from "./byteStreamAnswer";
 import { EndpointErrorContract } from "./endpointErrorContract";
 import { type InternalArgCls, Ws } from "./internalArg";
@@ -123,14 +123,13 @@ export class EndpointInfo<
         "invalidArgOption",
         `"${name}": maxItems is a positive number of items, for a list argument such as [ID]`,
       );
-    const isArgEnum = isEnum(singleArg);
-    const argRef = isArgEnum ? (singleArg as EnumInstance).type : singleArg;
+    const enumRef = isEnumRef(singleArg) ? singleArg : undefined;
     return {
       type,
       name,
-      argRef: argRef as ConstantFieldType,
+      argRef: enumRef ? enumRef.type : (singleArg as ConstantFieldType),
       arrDepth,
-      enum: isArgEnum ? (singleArg as EnumInstance) : undefined,
+      enum: enumRef,
       option,
     };
   }
@@ -139,12 +138,11 @@ export class EndpointInfo<
     Nullable extends boolean = false,
   >(modelRef: Returns, signalOption: SignalOption<Returns, Nullable> = {}): ReturnInfo<Returns, Nullable> {
     const [singleReturn, arrDepth] = getNonArrayModel(modelRef as Cls);
-    const isReturnEnum = isEnum(singleReturn);
-    const returnRef = isReturnEnum ? (singleReturn as EnumInstance).type : singleReturn;
+    const enumRef = isEnumRef(singleReturn) ? singleReturn : undefined;
     return {
-      returnRef: returnRef as Returns,
+      returnRef: (enumRef ? enumRef.type : singleReturn) as Returns,
       arrDepth,
-      enum: isReturnEnum ? (singleReturn as EnumInstance) : undefined,
+      enum: enumRef,
       nullable: (signalOption.nullable ?? false) as Nullable,
     };
   }
@@ -362,18 +360,7 @@ export class EndpointInfo<
   > {
     if (this.execFn) throw new SignalDeclarationError("handlerAlreadySet", "Query function is already set");
     this.execFn = execFn as unknown as (...args: [...ServerArgs, ...InternalArgs]) => PromiseOrObject<any>;
-    return this as unknown as EndpointInfo<
-      ReqType,
-      Srvs,
-      ArgNames,
-      Args,
-      InternalArgs,
-      ServerArgs,
-      Returns,
-      ClientReturnsOf<Returns>,
-      ReturnType<ExecFn>,
-      Nullable
-    >;
+    return this;
   }
 
   getPath(key: string) {
@@ -426,6 +413,7 @@ export type BuildEndpoint<SrvModule extends ServiceModel = ServiceModel> = {
   ) => EndpointInfo<"message", SrvMap<SrvModule>, [], [], [], [], Returns, ExecMissing, never, Nullable>;
 };
 
+/** @internal */
 export const buildEndpoint = {
   query: <Returns extends ConstantFieldTypeInput, Nullable extends boolean = false>(
     returnRef: Returns,
@@ -494,13 +482,16 @@ export type EndpointInfoParts<E> =
       }
     : EndpointInfoEmptyParts;
 export type EndpInfoReqType<E> = EndpointInfoParts<E>["reqType"];
+/** @internal */
 export type EndpInfoSrvs<E> = EndpointInfoParts<E>["srvs"];
 export type EndpInfoArgNames<E> = EndpointInfoParts<E>["argNames"];
 export type EndpInfoArgs<E> = EndpointInfoParts<E>["args"];
+/** @internal */
 export type EndpInfoInternalArgs<E> = EndpointInfoParts<E>["internalArgs"];
 export type EndpInfoServerArgs<E> = EndpointInfoParts<E>["serverArgs"];
 export type EndpInfoReturnRef<E> = EndpointInfoParts<E>["returnRef"];
 export type EndpInfoClientReturns<E> = EndpointInfoParts<E>["clientReturns"];
+/** @internal */
 export type EndpInfoServerReturns<E> = EndpointInfoParts<E>["serverReturns"];
 export type EndpInfoNullable<E> = EndpointInfoParts<E>["nullable"];
 

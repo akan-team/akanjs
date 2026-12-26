@@ -1,3 +1,4 @@
+import { isOneOf } from "../../../packages/core/src/args.ts";
 import { AkanNativeError } from "../../../packages/core/src/index.ts";
 import type { AnnouncePriority } from "./index.ts";
 
@@ -29,10 +30,10 @@ export function checkAnnounce(options: unknown): { text: string; priority: Annou
   if (text === undefined || text === null) throw new AkanNativeError("INVALID_ARGS", "text is required");
   if (typeof text !== "string") throw new AkanNativeError("INVALID_ARGS", "text must be a string");
   if (text.trim() === "") throw new AkanNativeError("INVALID_ARGS", "text must not be empty");
-  if (priority !== undefined && priority !== null && !(PRIORITIES as readonly unknown[]).includes(priority)) {
+  if (priority !== undefined && priority !== null && !isOneOf(PRIORITIES, priority)) {
     throw new AkanNativeError("INVALID_ARGS", `priority must be one of ${PRIORITIES.join(", ")}`);
   }
-  return { text, priority: (priority as AnnouncePriority | null | undefined) ?? "polite" };
+  return { text, priority: priority ?? "polite" };
 }
 
 const regions = new Map<AnnouncePriority, HTMLElement>();

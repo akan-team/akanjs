@@ -1,7 +1,11 @@
-import { afterEach, beforeEach } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { afterAll, afterEach, beforeAll, beforeEach, spyOn } from "bun:test";
+import fs from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "../../../akanjs/test/testFolders";
+
+export { TestFolders };
 
 // Executors are imported on first use: they load akanjs/base, which patches the String/Boolean/Date globals.
 const executors = () => import("@akanjs/devkit/executors");
@@ -76,6 +80,34 @@ export const createFakeExecutor = <Extra extends object = object>(
     scanSync: (...args: unknown[]) => Promise<{ name: string }>;
   };
 
+//? Windows can show a child's exit before the last message it sent and before its channel closes.
+export const withExitSeenFirst = async <T>(run: () => Promise<T>): Promise<T> => {
+  type Callback = (...args: never[]) => unknown;
+  const spawn = Bun.spawn;
+  const after = (callback?: Callback) =>
+    callback && ((...args: never[]) => void setTimeout(() => callback(...args), 50));
+  const late = spyOn(Bun, "spawn").mockImplementation(((
+    command: string[],
+    options: { ipc?: Callback; onDisconnect?: Callback },
+  ) =>
+    spawn(command, {
+      ...options,
+      ipc: after(options.ipc),
+      onDisconnect: after(options.onDisconnect),
+    } as Parameters<typeof Bun.spawn>[1])) as typeof Bun.spawn);
+  try {
+    return await run();
+  } finally {
+    late.mockRestore();
+  }
+};
+
+/**
+ * For temporary apps that need this package's `node_modules` above them. A glob passes over a folder whose name begins
+ * with a dot, so the tests beside them that read the package's sources never meet an app that is being removed.
+ */
+export const checkoutTempDir = path.join(import.meta.dir, "../local/.apps");
+
 const killedRunMs = 60 * 60_000;
 
 //? A run that was killed removed nothing, and what it left in a package's own folder is there for every later run.
@@ -103,21 +135,8 @@ export const makeCliTempWorkspace = async (parentDir = os.tmpdir()) => {
   return { root, workspace };
 };
 
-//? Windows refuses to delete the folder a process ended in, or a file it held open, until a moment after that process
-//? exits, and Bun's `rm` ignores `maxRetries` there.
-const removeOnceReleased = async (root: string) => {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await rm(root, { recursive: true, force: true });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EBUSY" || attempt >= 30) throw error;
-      await Bun.sleep(100);
-    }
-  }
-};
-
 // Registers the afterEach that removes the root of every value the returned tracker was handed.
-export const tempRoots = (remove = removeOnceReleased) => {
+export const tempRoots = (remove = TestFolders.remove) => {
   const roots: string[] = [];
   afterEach(async () => {
     await Promise.all(roots.splice(0).map((root) => remove(root)));
@@ -156,6 +175,21 @@ export const writeText = async (filePath: string, content: string) => {
   await writeFile(filePath, content);
 };
 
+/** A source last saved a minute ago, so that no watcher begun now can take it for a save of this moment. */
+export const seedOld = async (root: string, rel: string, content = "export const x = 1;\n") => {
+  const abs = path.join(root, rel);
+  await writeText(abs, content);
+  const before = new Date(Date.now() - 60_000);
+  await utimes(abs, before, before);
+  return abs;
+};
+
+export const until = async (seen: () => boolean, timeoutMs: number) => {
+  const deadline = Date.now() + timeoutMs;
+  while (!seen() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20));
+  return seen();
+};
+
 export const writeJson = async (filePath: string, value: object) => {
   await writeText(filePath, `${JSON.stringify(value, null, 2)}\n`);
 };
@@ -172,13 +206,17 @@ export const printedInOwnProcess = async (script: string, cwd: string): Promise<
 };
 
 export const heldMtimeIndex = () => {
-  const primes: PromiseWithResolvers<void>[] = [];
+  const primes: PromiseWithResolvers<string[]>[] = [];
   const scans: PromiseWithResolvers<string[]>[] = [];
   class SourceMtimeIndex {
     #primed = false;
     readonly trackedFileCount = 0;
     readonly coverageGaps: { path: string; code: string }[] = [];
     readonly hasUnsettledDirs = false;
+    readonly scanMs = 0;
+    tracks() {
+      return true;
+    }
     settlesIn() {
       return 0;
     }
@@ -186,10 +224,11 @@ export const heldMtimeIndex = () => {
       return this.#primed;
     }
     async prime() {
-      const gate = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<string[]>();
       primes.push(gate);
-      await gate.promise;
+      const written = await gate.promise;
       this.#primed = true;
+      return written;
     }
     collectChanges() {
       const scan = Promise.withResolvers<string[]>();
@@ -200,14 +239,25 @@ export const heldMtimeIndex = () => {
   return { SourceMtimeIndex, primes, scans };
 };
 
-//? FSEvents drops what lands before its stream is up, so the save repeats until the watcher has acted on one.
-export const saveUntil = async (file: string, seen: () => boolean, timeoutMs = 5_000) => {
-  const deadline = Date.now() + timeoutMs;
-  for (let n = 0; !seen() && Date.now() < deadline; n++) {
-    await writeFile(file, `export const x = ${n};\n`);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return seen();
+/** Stands in for `fs.watch` in the test file that calls it: a watcher hears what the returned function reports, and nothing else. */
+export const reportsByHand = () => {
+  type Listener = (event: string, filename: string) => void;
+  const listeners = new Map<string, Listener>();
+  const watching = { on: () => watching, close: () => undefined };
+  const watch = spyOn(fs, "watch");
+  beforeAll(() => {
+    watch.mockImplementation(((root: string, _options: object, listener: Listener) => {
+      listeners.set(root, listener);
+      return watching;
+    }) as unknown as typeof fs.watch);
+  });
+  beforeEach(() => listeners.clear());
+  afterAll(() => watch.mockRestore());
+  return (root: string, ...files: string[]) => {
+    const listener = listeners.get(path.resolve(root));
+    if (!listener) throw new Error(`nothing watches ${root}`);
+    for (const file of files) listener("change", path.relative(root, file));
+  };
 };
 
 const repoRoot = path.resolve(import.meta.dir, "../../../..");

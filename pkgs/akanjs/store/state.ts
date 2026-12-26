@@ -84,7 +84,7 @@ type _StateDefault<S extends SliceCls> = SlceCnstDefault<S>;
 type _StateFilter<S extends SliceCls> = SlceDbFilter<S>;
 type _StateSort<S extends SliceCls> = SlceDbSort<S>;
 
-type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
+export type BaseState<RefName extends string, Full, _Default = DefaultOf<Full>> = {
   [K in RefName]: Full | null;
 } & {
   [K in `${RefName}Loading`]: string | boolean;
@@ -163,6 +163,7 @@ export type DefaultState<
 > = BaseState<_RefName, _Full, _Default> &
   DefaultSliceStateFields<SlceCls, _RefName, _CapitalizedRefName, _Full, _Light, _Insight, _Default, _Sort>;
 
+/** @internal */
 export const createDatabaseState = (refName: string) => {
   const cnst = ConstantRegistry.getDatabase(refName);
   const names = databaseStateNames(refName);
@@ -201,6 +202,7 @@ const sliceStateDefaults = (
   queryArgsOfModel: [],
   sortOfModel: "latest",
 });
+/** @internal */
 export const createSliceState = (refName: string, slice: { [key: string]: SerializedSlice }) => {
   const cnst = ConstantRegistry.getDatabase(refName);
   const sliceState: Record<string, unknown> = {};

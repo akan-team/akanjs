@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { DEFAULT_AKAN_I18N } from "akanjs/common";
 import type { RouteClientCache, RouteSeedIndex } from "../artifact";
 import type { BaseBuildArtifact, DictAsset, RenderState } from "../buildArtifact";
 import { WebRouteContext } from "./webRouteContext";
@@ -15,11 +16,15 @@ const assetOf = (lang: string, files: number): DictAsset => ({
   },
 });
 
-const contextOf = (artifact: Partial<BaseBuildArtifact>, groupsOf: Record<string, string[]> = {}) =>
+const contextOf = (
+  artifact: Partial<BaseBuildArtifact>,
+  groupsOf: Record<string, string[]> = {},
+  renderState: Partial<RenderState> = {},
+) =>
   new WebRouteContext({
     artifact: { dictAssets: { en: assetOf("en", 3), ko: assetOf("ko", 3) }, ...artifact } as BaseBuildArtifact,
     prodMode: true,
-    renderState: {} as RenderState,
+    renderState: renderState as RenderState,
     subRoutes: {},
     seedIndex: {} as RouteSeedIndex,
     routeCache: { dictionaryGroupsOf: (routeId: string) => groupsOf[routeId] } as unknown as RouteClientCache,
@@ -27,6 +32,23 @@ const contextOf = (artifact: Partial<BaseBuildArtifact>, groupsOf: Record<string
   });
 
 const headers = new Headers();
+
+describe("WebRouteContext's own pages", () => {
+  test("speak the address's language and wear the theme the reader chose", async () => {
+    const context = contextOf({ i18n: DEFAULT_AKAN_I18N, basePaths: [] }, {}, { cssAssets: {} });
+    const open = async (cookie: string) => {
+      const req = new Request("https://shop.test/ko/nope", { headers: cookie ? { cookie } : {} });
+      const answers = [
+        await context.notFoundPageResponse(req, new URL(req.url)),
+        await context.errorPageResponse(req, "/ko/nope", new Error("broken"), "/"),
+      ];
+      return await Promise.all(answers.map(async (answer) => /<html[^>]*>/.exec(await answer.text())?.[0]));
+    };
+    expect(await open("theme=light")).toEqual(Array(2).fill('<html lang="ko" data-theme="light">'));
+    expect(await open("theme=system")).toEqual(Array(2).fill('<html lang="ko">'));
+    expect(await open("")).toEqual(Array(2).fill('<html lang="ko">'));
+  });
+});
 
 describe("WebRouteContext.dictionaryUrlsOf", () => {
   test("names the files the build packed for the route, in the request's language", () => {

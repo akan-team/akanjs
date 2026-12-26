@@ -1,7 +1,7 @@
-import { Logger, type LogLevel, type LogRecord, logSeverity } from "../../common/Logger";
+import { Logger, logLevels, type LogRecord, logSeverity } from "../../common/Logger";
 import { TraceContext } from "../../common/TraceContext";
 
-/** Fields AND together; a list inside a field is an OR. */
+/** @internal Fields AND together; a list inside a field is an OR. */
 export interface LogQuery {
   minSev?: number;
   text?: string;
@@ -18,6 +18,7 @@ export interface LogQuery {
 
 const durationUnitMs = { ms: 1, s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const;
 
+/** @internal */
 export class LogQueryMatcher {
   readonly query: LogQuery;
   readonly #name: RegExp[] | null;
@@ -79,7 +80,8 @@ export class LogQueryMatcher {
   static parseMinSev(value: string | undefined): number | undefined {
     if (value === undefined || value === "") return undefined;
     if (/^\d+$/.test(value)) return Number(value);
-    return value in logSeverity ? logSeverity[value as LogLevel] : undefined;
+    const level = logLevels.find((name) => name === value);
+    return level && logSeverity[level];
   }
 
   /** Lists take repeated keys or comma-separated values; `level` is sugar for `minSev`; `since` takes a duration. */

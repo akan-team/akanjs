@@ -1,6 +1,6 @@
 import { Any, Binary, type Cls, ID, PrimitiveRegistry, Upload } from "akanjs/base";
 import { serialize } from "akanjs/constant";
-import { admitArgItems, deserializeArg } from "./argDeserializer";
+import { admitUpload, deserializeArg } from "./argDeserializer";
 import { CrossSiteGuard } from "./CrossSiteGuard";
 import type { ArgInfo, EndpointInfo } from "./endpointInfo";
 import { Exception } from "./exception";
@@ -22,12 +22,17 @@ export class HttpExecutionContext<Appended = unknown> {
     if (!this.#url) this.#url = new URL(this.req.url);
     return this.#url;
   }
-  /** The read side of `HttpClient.makeUrl`'s `Any` rule: the query string carries the value JSON-encoded. */
-  static #parseAny(name: string, raw: string | string[] | null): unknown {
-    if (raw === null) return null;
-    if (Array.isArray(raw)) return raw.map((value) => HttpExecutionContext.#parseAny(name, value));
+  /** The read side of `HttpClient.makeUrl`: a value with a structure is JSON, and a list is one text an item. */
+  static #searchValue({ name, argRef, arrDepth }: ArgInfo, raw: string | string[] | null): unknown {
+    if (raw === null || (argRef !== Any && arrDepth < 2 && PrimitiveRegistry.has(argRef as Cls))) return raw;
+    if (!Array.isArray(raw)) return HttpExecutionContext.#parseJson(name, raw);
+    const items = raw.map((text) => HttpExecutionContext.#parseJson(name, text));
+    const isWhole = items.length === 1 && Array.isArray(items[0]) && !raw[0]?.startsWith(" ");
+    return isWhole ? items[0] : items;
+  }
+  static #parseJson(name: string, text: string): unknown {
     try {
-      return JSON.parse(raw);
+      return JSON.parse(text);
     } catch {
       throw new Exception.BadRequest(`Invalid JSON in "${name}"`);
     }
@@ -52,6 +57,9 @@ export class HttpExecutionContext<Appended = unknown> {
         });
         //? Prototype-free: a field named `__proto__` would otherwise swap the record's prototype, not add a key.
         this.body = Object.create(null) as RuntimeRecord;
+        //? A form has no part to name an empty list with, so the client's `[]` arrives as nothing at all.
+        for (const { name, argRef, arrDepth, option } of endpointInfo.args)
+          if (argRef === Upload && arrDepth && !option?.nullable) this.body[name] = [];
         for (const [key, value] of formData.entries()) {
           const argInfo = endpointInfo.args.find((arg) => arg.name === key && arg.type === "body");
           if (argInfo && argInfo.argRef === Upload) {
@@ -104,13 +112,9 @@ export class HttpExecutionContext<Appended = unknown> {
       case "param":
         return deserializeArg(arg, raw);
       case "body":
-        if (arg.argRef !== Upload) return deserializeArg(arg, raw);
-        admitArgItems(arg, raw);
-        return raw;
+        return arg.argRef === Upload ? admitUpload(arg, raw) : deserializeArg(arg, raw);
       case "search": {
-        const value =
-          arg.argRef === Any ? HttpExecutionContext.#parseAny(arg.name, raw as string | string[] | null) : raw;
-        const result = deserializeArg(arg, value);
+        const result = deserializeArg(arg, HttpExecutionContext.#searchValue(arg, raw as string | string[] | null));
         this.searchParams[arg.name] = result;
         return result;
       }

@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type ts from "typescript";
 import { loadTypescript, type TypeScript } from "../util/loadTypescript";
+import type { ts } from "../util/typescript";
 
 interface Edit {
   start: number;
@@ -52,7 +52,11 @@ export class VerifyPrivateMethods {
 
   //? Every store's actions land on one merged object, and a lib's module file is mixed into the app's of the same
   //? name, so a name another of those classes declares would silently replace one or the other at runtime.
-  static async #namesBeside(typescript: TypeScript, root: string, file: string): Promise<Set<string>> {
+  static async #namesBeside(
+    { ts, forEachChild, parseSourceWithoutParents }: TypeScript,
+    root: string,
+    file: string,
+  ): Promise<Set<string>> {
     const base = path.posix.basename(file);
     const pattern = base.endsWith(".store.ts") ? "{apps,libs}/**/*.store.ts" : `{apps,libs}/**/${base}`;
     const names = new Set<string>();
@@ -60,13 +64,12 @@ export class VerifyPrivateMethods {
       const other = found.replaceAll("\\", "/");
       if (other === file || VerifyPrivateMethods.#isIgnored(other)) continue;
       const text = await Bun.file(path.join(root, other)).text();
-      const source = typescript.createSourceFile(other, text, typescript.ScriptTarget.Latest, false);
+      const source = parseSourceWithoutParents(other, text);
       const visit = (node: ts.Node) => {
-        if (typescript.isClassLike(node))
+        if (ts.isClassLike(node))
           for (const { name } of node.members)
-            if (name && (typescript.isIdentifier(name) || typescript.isPrivateIdentifier(name)))
-              names.add(name.text.replace(/^#/, ""));
-        typescript.forEachChild(node, visit);
+            if (name && (ts.isIdentifier(name) || ts.isPrivateIdentifier(name))) names.add(name.text.replace(/^#/, ""));
+        forEachChild(node, visit);
       };
       visit(source);
     }
@@ -80,19 +83,14 @@ export class VerifyPrivateMethods {
     text: string,
     beside: ReadonlySet<string> = new Set(),
   ): { text: string; renamed: string[] } {
-    const source = typescript.createSourceFile(
-      fileName,
-      text,
-      typescript.ScriptTarget.Latest,
-      true,
-      typescript.ScriptKind.TS,
-    );
+    const { ts, forEachChild, parseSource } = typescript;
+    const source = parseSource(fileName, text, ts.ScriptKind.TS);
     const edits: Edit[] = [];
     const renamed: string[] = [];
     const visit = (node: ts.Node) => {
-      if (typescript.isClassLike(node))
+      if (ts.isClassLike(node))
         renamed.push(...VerifyPrivateMethods.#renameIn(typescript, source, node, edits, beside));
-      typescript.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(source);
     if (!edits.length) return { text, renamed };
@@ -103,7 +101,7 @@ export class VerifyPrivateMethods {
   }
 
   static #renameIn(
-    typescript: TypeScript,
+    { ts, forEachChild, getModifiers }: TypeScript,
     source: ts.SourceFile,
     cls: ts.ClassLikeDeclaration,
     edits: Edit[],
@@ -112,39 +110,38 @@ export class VerifyPrivateMethods {
     const methods = new Map<string, ts.MethodDeclaration[]>();
     const taken = new Set<string>(beside);
     for (const member of cls.members) {
-      if (typescript.isConstructorDeclaration(member))
+      if (ts.isConstructorDeclaration(member))
         for (const parameter of member.parameters)
-          if (typescript.getModifiers(parameter)?.length && typescript.isIdentifier(parameter.name))
-            taken.add(parameter.name.text);
+          if (getModifiers(parameter)?.length && ts.isIdentifier(parameter.name)) taken.add(parameter.name.text);
       const name = member.name;
       if (!name) continue;
-      if (typescript.isPrivateIdentifier(name)) {
-        if (typescript.isMethodDeclaration(member)) methods.set(name.text, [...(methods.get(name.text) ?? []), member]);
-      } else if (typescript.isIdentifier(name) || typescript.isStringLiteral(name)) taken.add(name.text);
+      if (ts.isPrivateIdentifier(name)) {
+        if (ts.isMethodDeclaration(member)) methods.set(name.text, [...(methods.get(name.text) ?? []), member]);
+      } else if (ts.isIdentifier(name) || ts.isStringLiteral(name)) taken.add(name.text);
     }
     if (!methods.size) return [];
     const references = new Map<string, ts.PrivateIdentifier[]>();
     const brandChecked = new Set<string>();
     const collect = (node: ts.Node, shadowed: ReadonlySet<string>) => {
       let inScope = shadowed;
-      if (node !== cls && typescript.isClassLike(node)) {
+      if (node !== cls && ts.isClassLike(node)) {
         const own = node.members.flatMap((member) =>
-          member.name && typescript.isPrivateIdentifier(member.name) ? [member.name.text] : [],
+          member.name && ts.isPrivateIdentifier(member.name) ? [member.name.text] : [],
         );
         if (own.length) inScope = new Set([...shadowed, ...own]);
       }
-      if (typescript.isPrivateIdentifier(node) && !inScope.has(node.text)) {
+      if (ts.isPrivateIdentifier(node) && !inScope.has(node.text)) {
         const parent = node.parent;
         if (
-          typescript.isBinaryExpression(parent) &&
+          ts.isBinaryExpression(parent) &&
           parent.left === node &&
-          parent.operatorToken.kind === typescript.SyntaxKind.InKeyword
+          parent.operatorToken.kind === ts.SyntaxKind.InKeyword
         )
           brandChecked.add(node.text);
-        else if (typescript.isPropertyAccessExpression(parent) && parent.name === node)
+        else if (ts.isPropertyAccessExpression(parent) && parent.name === node)
           references.set(node.text, [...(references.get(node.text) ?? []), node]);
       }
-      typescript.forEachChild(node, (child) => collect(child, inScope));
+      forEachChild(node, (child) => collect(child, inScope));
     };
     for (const member of cls.members) collect(member, new Set());
     const renamed: string[] = [];
@@ -152,7 +149,7 @@ export class VerifyPrivateMethods {
       const bare = privateName.slice(1);
       if (taken.has(bare) || brandChecked.has(privateName)) continue;
       for (const declaration of declarations) {
-        const firstModifier = typescript.getModifiers(declaration)?.[0];
+        const firstModifier = getModifiers(declaration)?.[0];
         const insertAt = (firstModifier ?? declaration.asteriskToken ?? declaration.name).getStart(source);
         edits.push({ start: insertAt, end: insertAt, text: "private " });
         edits.push({ start: declaration.name.getStart(source), end: declaration.name.getEnd(), text: bare });

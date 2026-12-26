@@ -1,5 +1,6 @@
 import { isNotFoundView, router } from "akanjs/client";
 import { AgenticSurface, type SurfaceSource, type ToolEntry, ToolReturn } from "use-agentic";
+import { isOneOf } from "../../base/isOneOf";
 import { InlineToken } from "../../common/inlineToken";
 import { AgentNavigate } from "../agentic/AgentNavigate";
 import { AgentBridge } from "./AgentBridge";
@@ -304,9 +305,7 @@ export class StoreSurfaceSource implements SurfaceSource {
       run: (args: Record<string, unknown>) => {
         this.#bridge ??= AgentBridge.of();
         const key = String(args.key);
-        const stateKey =
-          this.#bridge.readableKeys(viewKey).includes(key) ||
-          (AgentBridge.routeKeys as readonly string[]).includes(key);
+        const stateKey = this.#bridge.readableKeys(viewKey).includes(key) || isOneOf(AgentBridge.routeKeys, key);
         const resource = stateKey ? undefined : this.#surface.snapshot(view).resources.find(({ name }) => name === key);
         if (!resource) return this.#bridge.read(key, viewKey);
         if (resource.error !== undefined) throw new AgentSurfaceError("resourceFailed", resource.error);
@@ -323,6 +322,7 @@ export class StoreSurfaceSource implements SurfaceSource {
   }
 }
 
+/** @internal */
 export interface StoreSurface {
   bridge: AgentBridge;
   source: StoreSurfaceSource;
@@ -331,7 +331,7 @@ export interface StoreSurface {
 
 const SURFACE_KEY = Symbol.for("akanjs.store.agentSurface");
 
-/** Once per runtime, lazily; never attached on the server, where one global surface would span requests. */
+/** @internal Once per runtime, lazily; never attached on the server, where one global surface would span requests. */
 export const ensureStoreSurface = (): StoreSurface => {
   const holder = globalThis as typeof globalThis & { [SURFACE_KEY]?: StoreSurface };
   if (!holder[SURFACE_KEY]) {

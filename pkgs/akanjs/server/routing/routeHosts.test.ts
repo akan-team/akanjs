@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AppHosts } from "akanjs/common";
+import { TestFolders } from "../../test/testFolders";
 import { RouteHosts } from "./routeHosts";
 
 Object.assign(process.env, {
@@ -43,7 +44,7 @@ describe("RouteHosts", () => {
       expect(AppHosts.allows("help.example.com:443")).toBe(true);
       expect(AppHosts.allows("blog.example.com")).toBe(false);
     } finally {
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 
@@ -55,8 +56,8 @@ describe("RouteHosts", () => {
       expect(RouteHosts.declare(missing.artifactDir)).toEqual([]);
       expect(RouteHosts.declare(broken.artifactDir)).toEqual([]);
     } finally {
-      await rm(missing.root, { recursive: true, force: true });
-      await rm(broken.root, { recursive: true, force: true });
+      await TestFolders.remove(missing.root);
+      await TestFolders.remove(broken.root);
     }
   });
 
@@ -92,7 +93,7 @@ describe("RouteHosts", () => {
     } finally {
       process.chdir(cwd);
       await server.stop();
-      await rm(root, { recursive: true, force: true });
+      await TestFolders.remove(root);
     }
   });
 });

@@ -2,6 +2,7 @@ import "../test/registerDom";
 import { afterEach, beforeAll, describe, expect, mock, spyOn, test } from "bun:test";
 import { installMockHost, type MockHost } from "@akanjs/native/core/testing";
 import { Logger } from "akanjs/common";
+import { until } from "../test/until";
 import { NativeThemeColor } from "./nativeThemeColor";
 
 let host: MockHost | null = null;
@@ -30,11 +31,9 @@ describe("NativeThemeColor", () => {
     host = installMockHost({ platform: "ios", plugins: { appearance: { methods: { setThemeColor: () => {} } } } });
     NativeThemeColor.follow("#0c1e3e");
     NativeThemeColor.follow("#0C1E3E");
-    await settle();
     NativeThemeColor.follow("#ffffff");
-    await settle();
     NativeThemeColor.follow(null);
-    await settle();
+    await until(() => sent().length === 3);
     expect(sent().map((request) => request.args)).toEqual([
       { color: "#0c1e3e" },
       { color: "#ffffff" },
@@ -59,7 +58,7 @@ describe("NativeThemeColor", () => {
     });
     NativeThemeColor.follow("#111111");
     NativeThemeColor.follow("#eeeeee");
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await until(() => taken.length === 2);
     expect(taken).toEqual(["#111111", "#eeeeee"]);
   });
 
@@ -79,7 +78,7 @@ describe("NativeThemeColor", () => {
     });
     NativeThemeColor.follow("#222222");
     NativeThemeColor.follow("#dddddd");
-    await settle();
+    await until(() => sent().length === 2);
     expect(sent().map((request) => request.args)).toEqual([{ color: "#222222" }, { color: "#dddddd" }]);
     expect(warn).toHaveBeenCalledTimes(1);
   });

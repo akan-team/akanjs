@@ -1,10 +1,11 @@
 import { ConfigValueError } from "./configValueError";
 import { DatabaseModes } from "./databaseModes";
 import { ServerOrigin } from "./serverOrigin";
+import { shellBoot } from "./shellBoot";
 
 type ProcessEnvLike = { env?: Record<string, string | undefined> };
 
-const globalWithProcess = globalThis as unknown as { process?: ProcessEnvLike };
+const globalWithProcess = globalThis as { process?: ProcessEnvLike };
 
 globalWithProcess.process ??= {};
 globalWithProcess.process.env ??= {};
@@ -81,7 +82,7 @@ type RoutePrefixOverride = { api?: string; ws?: string };
 
 const globalWithPrefix = globalThis as typeof globalThis & { __AKAN_PREFIX__?: RoutePrefixOverride };
 
-/** Leading slash, no trailing slash; a blank value or a bare `/` (it would swallow every page route) is no prefix. */
+/** @internal Leading slash, no trailing slash; a blank value or a bare `/` (it would swallow every page route) is no prefix. */
 export const normalizeRoutePrefix = (value: string | undefined | null): string | undefined => {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
@@ -115,6 +116,7 @@ const globalWithMount = globalThis as typeof globalThis & { __AKAN_MOUNT__?: str
  * The path a host serves this app under (`/apps/ticket`), or `""` at the origin's root. A browser reads it off the
  * document's `<base data-akan-mount>`, which the server writes for a request a host forwarded; a server has none, as
  * the host takes the path off before the request reaches it.
+ * @internal
  */
 export const getMountPath = (): string => {
   //? Security: a string only. An element with this id is a property of `window` too, and its text would become the
@@ -130,7 +132,7 @@ export const getMountPath = (): string => {
   return mount;
 };
 
-/** `AkanApp` rewrites `process.env` for the replica it runs in-process, after this module may already have cached. */
+/** @internal `AkanApp` rewrites `process.env` for the replica it runs in-process, after this module may already have cached. */
 export const resetEnvCache = () => {
   cachedEnv = undefined;
   movedEnv = undefined;
@@ -140,8 +142,7 @@ export const resetEnvCache = () => {
 //* A desktop app that carries its own server learns the loopback port only at launch, so the value the shell hands the
 //* page in `__AKAN_NATIVE__.env` outranks the one built into the bundle.
 const csrServerUrl = (): URL | null => {
-  const runtime = (globalThis as { __AKAN_NATIVE__?: { env?: Record<string, string | undefined> } }).__AKAN_NATIVE__
-    ?.env?.PUBLIC_AKAN_SERVER_URL;
+  const runtime = shellBoot()?.env?.PUBLIC_AKAN_SERVER_URL;
   const [key, value] = runtime
     ? ["PUBLIC_AKAN_SERVER_URL", runtime]
     : ["AKAN_PUBLIC_SERVER_URL", process.env.AKAN_PUBLIC_SERVER_URL];
@@ -164,7 +165,7 @@ const devServerOrigin = () => `http://localhost:${process.env.AKAN_PUBLIC_SERVER
 
 //* A release build has no gateway behind it, so in local mode it calls the dev server itself.
 const nativeDevServerUrl = (operationMode: BaseEnv["operationMode"]): URL | null => {
-  const platform = (globalThis as { __AKAN_NATIVE__?: { platform?: string } }).__AKAN_NATIVE__?.platform;
+  const platform = shellBoot()?.platform;
   if (operationMode !== "local" || !platform || platform === "web") return null;
   return new URL(devServerOrigin());
 };
@@ -210,7 +211,7 @@ export const getEnv = (): ClientEnv => {
   return movedEnv;
 };
 
-/** The origin of the server the app was built or launched to call, whichever server it switched to since. */
+/** @internal The origin of the server the app was built or launched to call, whichever server it switched to since. */
 export const getHomeServerOrigin = (): string => {
   cachedEnv ??= homeEnv();
   return new URL(cachedEnv.serverHttpUri).origin;

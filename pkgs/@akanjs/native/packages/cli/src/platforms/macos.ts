@@ -1,5 +1,6 @@
 // akan-native build macos: a .app with the Bun runtime, the TAO/WRY dylib and the web app
-// (docs/architecture.md §3.3, §8).
+// (docs/architecture.md §3.3, §8), with --installer a dmg of it (lib/dmg.ts), and with --package pkg a package for device
+// management (macos-pkg.ts).
 //
 //   <Name>.app/Contents/
 //     Info.plist
@@ -13,22 +14,25 @@
 
 import {
   closeSync,
-  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
+  readFileSync,
   readSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
+import { binaryInfo } from "../lib/addons.ts";
 import { buildDmg } from "../lib/dmg.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { icns, iconArt, macosIconImage } from "../lib/icons.ts";
 import type { Launched, LaunchOptions } from "../lib/launch.ts";
-import { dim, log } from "../lib/log.ts";
+import { CliError, dim, log } from "../lib/log.ts";
+import { linkLibrary } from "../lib/macho.ts";
+import { INHERITED_SANDBOX, isProgram, sandboxEntitlements } from "../lib/macossandbox.ts";
 import {
   appEntitlements,
   assessGatekeeper,
@@ -40,27 +44,33 @@ import {
   writeEntitlements,
   zipForNotary,
 } from "../lib/macossigning.ts";
-import { mergePlist } from "../lib/nativeconfig.ts";
+import { fillValues } from "../lib/native-values.ts";
+import { languagePlist, mergePlist } from "../lib/nativeconfig.ts";
 import { permissionPlist } from "../lib/permissions.ts";
 import { type PlistValue, toPlist } from "../lib/plist.ts";
 import type { BuildContext } from "../lib/prepare.ts";
 import { SigningError } from "../lib/prepare.ts";
 import type { Project } from "../lib/project.ts";
 import { devIdentity } from "../lib/signing.ts";
+import { shipShell } from "../lib/symbols.ts";
+import { compareVersions } from "../lib/toolchains.ts";
 import { hostArch } from "../lib/updates.ts";
 import {
   buildNativeLibrary,
   compileExecutable,
   folderSize,
   launchExecutable,
+  markSandboxed,
   NATIVE_LIB,
   requireHost,
   targetArch,
   writeDesktopResources,
 } from "./desktop.ts";
+import { buildPkg } from "./macos-pkg.ts";
 import { launchThroughLaunchServices } from "./macosLaunch.ts";
 
-export const MACOS_MIN = "26.0";
+/** An app's WKWebView is the system's, whatever Safari is installed: 15.4 is the first with iOS_MIN's WebKit (18.4). */
+export const MACOS_MIN = "15.4";
 
 const MACOS_OWNED_KEYS = [
   "CFBundleExecutable",
@@ -77,6 +87,9 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   requireHost("macos");
   const { project, outDir } = ctx;
   const { config } = project;
+  const sandbox = !!ctx.macos?.sandbox;
+  if (sandbox && (ctx.macos?.dmg || ctx.macos?.pkg || ctx.macos?.notarize))
+    throw new CliError("a build for the App Sandbox is one to try on this Mac: it takes no dmg, no .pkg and no notary");
   const lib = await buildNativeLibrary("macos", !ctx.dev, targetArch(ctx));
 
   const appPath = join(outDir, `${config.app.name}.app`);
@@ -86,7 +99,7 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   for (const dir of ["MacOS", "Frameworks", "Resources"]) mkdirSync(join(contents, dir), { recursive: true });
 
   await compileExecutable(ctx, join(contents, "MacOS", exe));
-  cpSync(lib, join(contents, "Frameworks", NATIVE_LIB.macos));
+  await shipShell(ctx, "macos", lib, join(contents, "Frameworks", NATIVE_LIB.macos));
 
   const resources = join(contents, "Resources");
   const entries = macosInfoPlistEntries(project);
@@ -101,52 +114,46 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
       if (ctx.macos?.notarize && ctx.dev) throw new SigningError("a debug build is never notarized: build a release");
       writeDesktopResources(ctx, resources, "macos", { signing: shellSigning(identity) });
 
+      if (sandbox) {
+        markSandboxed(join(resources, "boot.json"));
+        linkLibrary(join(contents, "MacOS", exe), `@executable_path/../Frameworks/${NATIVE_LIB.macos}`);
+      }
+
       const art = iconArt(config);
       if (art) writeFileSync(join(resources, "AppIcon.icns"), icns(macosIconImage(art)));
-      writeFileSync(
-        join(contents, "Info.plist"),
-        toPlist({
-          CFBundleDevelopmentRegion: "en",
-          CFBundleExecutable: exe,
-          CFBundleIdentifier: config.app.id,
-          CFBundleName: config.app.name,
-          CFBundleDisplayName: config.app.name,
-          CFBundlePackageType: "APPL",
-          CFBundleShortVersionString: config.app.version,
-          CFBundleVersion: String(config.app.build),
-          CFBundleInfoDictionaryVersion: "6.0",
-          LSMinimumSystemVersion: MACOS_MIN,
-          NSHighResolutionCapable: true,
-          NSSupportsAutomaticGraphicsSwitching: true,
-          ...(art ? { CFBundleIconFile: "AppIcon" } : {}),
-          ...(config.deepLinks.schemes.length
-            ? { CFBundleURLTypes: [{ CFBundleURLName: config.app.id, CFBundleURLSchemes: config.deepLinks.schemes }] }
-            : {}),
-          ...entries,
-        }),
-      );
+      writeFileSync(join(contents, "Info.plist"), toPlist(macosAppInfo(project, !!art)));
 
       log.step(`sign: ${identity.name}`);
       // Extended attributes break signing (Tauri clears them too, QA1940). Inner code first, then the bundle (no --deep).
       await execOrThrow(["xattr", "-cr", appPath], { echo: false });
       //? The hardened runtime and its entitlements only mean something under a certificate Apple issued.
       const team = identity.kind === "development" || identity.kind === "distribution";
-      for (const addon of carriedNativeCode(resources)) await codesign(identity, addon, { hardened: team });
+      for (const warning of newerThanTheApp(resources, carriedNativeCode(resources))) log.warn(warning);
+      const gen = join(outDir, "gen");
+      await signCarriedCode(identity, resources, { hardened: team, ...(sandbox ? { inherited: gen } : {}) });
       await codesign(identity, join(contents, "Frameworks", NATIVE_LIB.macos), { hardened: team });
-      const entitlements = team
-        ? writeEntitlements(
-            join(outDir, "gen"),
-            appEntitlements(entries, (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>),
-          )
-        : undefined;
-      await codesign(identity, appPath, { hardened: team, ...(entitlements ? { entitlements } : {}) });
-      await execOrThrow(["/usr/bin/codesign", "--verify", "--deep", "--strict", appPath], { echo: false });
+      const own = (config.native?.macos?.entitlements ?? {}) as Record<string, PlistValue>;
+      const rights = team ? appEntitlements(entries, own) : own;
+      const entitlements = sandbox
+        ? writeEntitlements(gen, sandboxEntitlements(entries, rights))
+        : team
+          ? writeEntitlements(gen, rights)
+          : undefined;
+      const signBundle = async (bundle: string) => {
+        await codesign(identity, bundle, { hardened: team, ...(entitlements ? { entitlements } : {}) });
+        await execOrThrow(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], { echo: false });
+      };
+      await signBundle(appPath);
       ctx.signedAs =
         identity.kind === "distribution" ? "distribution" : identity.kind === "development" ? "development" : "adhoc";
       if (identity.kind !== "distribution" && !ctx.dev)
         log.warn(
           "not signed with a Developer ID: Gatekeeper blocks this app once it is downloaded to another Mac (pass --sign with AKAN_NATIVE_MACOS_IDENTITY or AKAN_NATIVE_MACOS_CERTIFICATE set)",
         );
+
+      //? Before the app is stapled: the ticket is of this copy's signature, and the package's copy has another.
+      if (ctx.macos?.pkg)
+        ctx.artifacts.push({ kind: "installer", path: await buildPkg(ctx, appPath, MACOS_MIN, signBundle) });
 
       const notarization = ctx.macos?.notarize;
       if (notarization) {
@@ -190,6 +197,29 @@ export async function buildMacos(ctx: BuildContext): Promise<string> {
   );
 }
 
+export function macosAppInfo(project: Pick<Project, "config" | "plugins">, icon: boolean): Record<string, PlistValue> {
+  const { app, deepLinks } = project.config;
+  return {
+    ...languagePlist(app.locales),
+    CFBundleExecutable: app.fileName,
+    CFBundleIdentifier: app.id,
+    CFBundleName: app.name,
+    CFBundleDisplayName: app.name,
+    CFBundlePackageType: "APPL",
+    CFBundleShortVersionString: app.version,
+    CFBundleVersion: String(app.build),
+    CFBundleInfoDictionaryVersion: "6.0",
+    LSMinimumSystemVersion: MACOS_MIN,
+    NSHighResolutionCapable: true,
+    NSSupportsAutomaticGraphicsSwitching: true,
+    ...(icon ? { CFBundleIconFile: "AppIcon" } : {}),
+    ...(deepLinks.schemes.length
+      ? { CFBundleURLTypes: [{ CFBundleURLName: app.id, CFBundleURLSchemes: deepLinks.schemes }] }
+      : {}),
+    ...macosInfoPlistEntries(project),
+  };
+}
+
 /** shell.json `signing`: secure-storage keeps its items in-process only under a team's signature. */
 /** The usage texts of the plugins and app permissions, with usageDescriptions' texts, then native.macos.infoPlist. */
 export function macosInfoPlistEntries({
@@ -197,7 +227,11 @@ export function macosInfoPlistEntries({
   plugins,
 }: Pick<Project, "config" | "plugins">): Record<string, PlistValue> {
   const usage: Record<string, PlistValue> = {};
-  for (const plugin of plugins) Object.assign(usage, plugin.manifest.macos?.infoPlist ?? {});
+  for (const { manifest } of plugins)
+    Object.assign(
+      usage,
+      fillValues(manifest.macos?.infoPlist ?? {}, config.native?.values ?? {}, `plugin ${manifest.id}`),
+    );
   Object.assign(usage, permissionPlist(config.permissions, "macos", config.app.name)); // C8
   for (const key of Object.keys(usage)) if (config.usageDescriptions[key]) usage[key] = config.usageDescriptions[key]!;
   const app = (config.native?.macos?.infoPlist ?? {}) as Record<string, PlistValue>;
@@ -226,6 +260,29 @@ export function carriedNativeCode(resources: string): string[] {
       .map((file) => join(dir, file))
       .filter(isMachO);
   });
+}
+
+/** The carried files built for a later macOS than the app opens on, which clang does unless it is told the version. */
+export function newerThanTheApp(resources: string, files: string[]): string[] {
+  return files.flatMap((file) => {
+    const needs = binaryInfo(readFileSync(file))?.minimumOs;
+    return needs && compareVersions(needs, MACOS_MIN) > 0
+      ? [
+          `${relative(resources, file)} is built for macOS ${needs} and later, and the app opens from ${MACOS_MIN}: build it with MACOSX_DEPLOYMENT_TARGET=${MACOS_MIN}`,
+        ]
+      : [];
+  });
+}
+
+/** Signs what the app carries. In the sandbox (`inherited`: where its rights are written) a program runs as part of the app. */
+export async function signCarriedCode(
+  identity: ResolvedMacosIdentity,
+  resources: string,
+  { hardened, inherited }: { hardened: boolean; inherited?: string },
+): Promise<void> {
+  const rights = inherited && writeEntitlements(inherited, INHERITED_SANDBOX, "inherited.plist");
+  for (const file of carriedNativeCode(resources))
+    await codesign(identity, file, { hardened, ...(rights && isProgram(file) ? { entitlements: rights } : {}) });
 }
 
 function isMachO(file: string): boolean {

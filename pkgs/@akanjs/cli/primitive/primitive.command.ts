@@ -1,5 +1,4 @@
 import { command, formatOption, printReport, Workspace } from "@akanjs/devkit/command";
-import type { UiSurface } from "@akanjs/devkit/workflow";
 import { PrimitiveScript } from "./primitive.script";
 
 export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({ public: target }) => ({
@@ -15,7 +14,7 @@ export class PrimitiveCommand extends command("primitive", [PrimitiveScript], ({
     })
     .option("format", String, formatOption("markdown", "o"))
     .exec(async function (workspace, app, module, surface, format) {
-      const report = await this.primitiveScript.createUi(workspace, { app, module, surface: surface as UiSurface });
+      const report = await this.primitiveScript.createUi(workspace, { app, module, surface });
       printReport(report, format);
     }),
   addField: target({ desc: "Add a source-limited field to a module constant and dictionary" })

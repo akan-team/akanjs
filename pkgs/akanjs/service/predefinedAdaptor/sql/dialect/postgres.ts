@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import type { DocumentUpdateOperator } from "akanjs/document";
+import { type DocumentUpdateOperator } from "akanjs/document";
+import { ModelPath, type ModelPathRef } from "../../../../document/modelPath";
 import type { CreateIndexProps, PathKind, SqlDialect, SqlFrag } from "../types";
-import { holdsObject, jsonStr, likePattern, quoteIdent } from "../values";
+import { arrayLiteral, holdsObject, jsonStr, likePattern, quoteIdent } from "../values";
 
 export class PostgresDialect implements SqlDialect {
   readonly name = "postgres" as const;
@@ -52,22 +53,21 @@ export class PostgresDialect implements SqlDialect {
     if (part && part === part.trim() && part.toUpperCase() !== "NULL" && !/[{}",\\]/.test(part)) return part;
     return `"${part.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
   }
-  #path(path: string) {
-    return `'{${path
-      .split(".")
+  #path(path: ModelPathRef) {
+    return `'{${ModelPath.namesOf(path)
       .map((part) => PostgresDialect.#element(part).replaceAll("'", "''"))
       .join(",")}}'`;
   }
-  #jsonb(path: string) {
+  #jsonb(path: ModelPathRef) {
     return `(${this.docColumn()} #> ${this.#path(path)})`;
   }
-  #text(path: string) {
+  #text(path: ModelPathRef) {
     return `(${this.docColumn()} #>> ${this.#path(path)})`;
   }
   // SQLite's answers are the contract (live sync's evaluator is pinned to them): a declared string compares as text in
   // byte order, as jsonb follows the collation ("a" before "B"); the rest stays jsonb with JSON null read as SQL NULL,
   // so a null leaves `<>`, `<` and `NOT IN`, sorts first, and never collides in a unique index.
-  #value(path: string, kind: PathKind) {
+  #value(path: ModelPathRef, kind: PathKind) {
     return kind === "text" ? `(${this.#text(path)} COLLATE "C")` : `NULLIF(${this.#jsonb(path)}, 'null'::jsonb)`;
   }
   // Against a non-string operand a declared string compares as jsonb, where "5" and 5 differ — as they do in SQLite.
@@ -78,53 +78,59 @@ export class PostgresDialect implements SqlDialect {
     return kind === "text" ? "?" : "?::text::jsonb";
   }
   #bind(value: unknown, kind: PathKind) {
-    return kind === "text" ? value : jsonStr(value);
+    if (kind === "text") return value;
+    //? JSON has no infinity and would bind a null, below every number: one past the largest double stands for it.
+    return value === Number.POSITIVE_INFINITY
+      ? "1e999"
+      : value === Number.NEGATIVE_INFINITY
+        ? "-1e999"
+        : jsonStr(value);
   }
-  #binary(path: string, operator: string, value: unknown, kind: PathKind): SqlFrag {
+  #binary(path: ModelPathRef, operator: string, value: unknown, kind: PathKind): SqlFrag {
     const operandKind = this.#operandKind(kind, [value]);
     return {
       sql: `${this.#value(path, operandKind)} ${operator} ${this.#operand(operandKind)}`,
       params: [this.#bind(value, operandKind)],
     };
   }
-  #list(path: string, operator: "IN" | "NOT IN", values: unknown[], kind: PathKind): SqlFrag {
+  #list(path: ModelPathRef, operator: "IN" | "NOT IN", values: unknown[], kind: PathKind): SqlFrag {
     const operandKind = this.#operandKind(kind, values);
     return {
       sql: `${this.#value(path, operandKind)} ${operator} (${values.map(() => this.#operand(operandKind)).join(", ")})`,
       params: values.map((value) => this.#bind(value, operandKind)),
     };
   }
-  extract(path: string, kind: PathKind = "json") {
+  extract(path: ModelPathRef, kind: PathKind = "json") {
     return this.#value(path, kind);
   }
-  sumOf(path: string) {
+  sumOf(path: ModelPathRef) {
     return `COALESCE(SUM(${this.numberOf(path)}), 0)`;
   }
-  numberOf(path: string) {
+  numberOf(path: ModelPathRef) {
     return `CASE WHEN jsonb_typeof(${this.#jsonb(path)}) = 'number' THEN ${this.#text(path)}::numeric END`;
   }
-  projectExpr(path: string) {
+  projectExpr(path: ModelPathRef) {
     return this.#jsonb(path);
   }
   // jsonb arrives as its text (`PostgresDatabase` parses it no further), so a stored string stays a string.
   decodeProjected(value: unknown) {
     return typeof value === "string" ? JSON.parse(value) : value;
   }
-  eq(path: string, value: unknown, kind: PathKind = "json"): SqlFrag {
+  eq(path: ModelPathRef, value: unknown, kind: PathKind = "json"): SqlFrag {
     return value === null
       ? { sql: `${this.#value(path, kind)} IS NULL`, params: [] }
       : this.#binary(path, "=", value, kind);
   }
-  ne(path: string, value: unknown, kind: PathKind = "json"): SqlFrag {
+  ne(path: ModelPathRef, value: unknown, kind: PathKind = "json"): SqlFrag {
     return value === null
       ? { sql: `${this.#value(path, kind)} IS NOT NULL`, params: [] }
       : this.#binary(path, "<>", value, kind);
   }
-  compare(path: string, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind: PathKind = "json"): SqlFrag {
+  compare(path: ModelPathRef, op: "gt" | "gte" | "lt" | "lte", value: unknown, kind: PathKind = "json"): SqlFrag {
     const operators = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
     return this.#binary(path, operators[op], value, kind);
   }
-  between(path: string, from: unknown, to: unknown, kind: PathKind = "json"): SqlFrag {
+  between(path: ModelPathRef, from: unknown, to: unknown, kind: PathKind = "json"): SqlFrag {
     const operandKind = this.#operandKind(kind, [from, to]);
     const value = this.#value(path, operandKind);
     const operand = this.#operand(operandKind);
@@ -133,23 +139,23 @@ export class PostgresDialect implements SqlDialect {
       params: [this.#bind(from, operandKind), this.#bind(to, operandKind)],
     };
   }
-  inList(path: string, values: unknown[], kind: PathKind = "json"): SqlFrag {
+  inList(path: ModelPathRef, values: unknown[], kind: PathKind = "json"): SqlFrag {
     return this.#list(path, "IN", values, kind);
   }
-  notInList(path: string, values: unknown[], kind: PathKind = "json"): SqlFrag {
+  notInList(path: ModelPathRef, values: unknown[], kind: PathKind = "json"): SqlFrag {
     return this.#list(path, "NOT IN", values, kind);
   }
-  exists(path: string): SqlFrag {
+  exists(path: ModelPathRef): SqlFrag {
     return { sql: `${this.#jsonb(path)} IS NOT NULL`, params: [] };
   }
-  missing(path: string): SqlFrag {
+  missing(path: ModelPathRef): SqlFrag {
     return { sql: `${this.#jsonb(path)} IS NULL`, params: [] };
   }
-  empty(path: string, kind: PathKind = "json"): SqlFrag {
+  empty(path: ModelPathRef, kind: PathKind = "json"): SqlFrag {
     return this.eq(path, null, kind);
   }
   // `@>` on a missing value is NULL where SQLite's `EXISTS` says false; the `AND` fixes that and keeps the GIN index.
-  arrayHas(path: string, value: unknown): SqlFrag {
+  arrayHas(path: ModelPathRef, value: unknown): SqlFrag {
     const list = this.#jsonb(path);
     const items = Array.isArray(value) ? value : [value];
     if (!items.some(holdsObject))
@@ -159,12 +165,22 @@ export class PostgresDialect implements SqlDialect {
       params: [jsonStr(items), ...items.map(jsonStr)],
     };
   }
+  //? One subquery for all objects: with one for each, 1,200 of them took Postgres 18 over ten seconds for six rows. The
+  //? `@>` of each stays beside it, as only that reads a GIN index.
+  arrayHasAny(path: ModelPathRef, values: unknown[]): SqlFrag | null {
+    if (!values.every(holdsObject)) return null;
+    const list = this.#jsonb(path);
+    return {
+      sql: `((${values.map(() => `${list} @> ?::text::jsonb`).join(" OR ")}) AND ${list} IS NOT NULL AND ${PostgresDialect.#isElementOf(list, "= ANY(?::jsonb[])")})`,
+      params: [...values.map((value) => jsonStr([value])), arrayLiteral(values.map(jsonStr))],
+    };
+  }
   // `@>` alone takes `{ a: 1 }` for a part of `{ a: 1, b: 2 }`.
-  static #isElementOf(list: string) {
-    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE '[]'::jsonb END) "held" WHERE "held" = ?::text::jsonb)`;
+  static #isElementOf(list: string, compared = "= ?::text::jsonb") {
+    return `EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${list}) = 'array' THEN ${list} ELSE '[]'::jsonb END) "held" WHERE "held" ${compared})`;
   }
   // SQLite's LIKE folds ASCII letters only. ILIKE and lower() follow the locale and would also fold "É" into "é".
-  contains(path: string, value: unknown): SqlFrag {
+  contains(path: ModelPathRef, value: unknown): SqlFrag {
     return {
       sql: `translate(${this.#text(path)}, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') LIKE ? ESCAPE '\\'`,
       params: [likePattern(String(value).replace(/[A-Z]/g, (char) => char.toLowerCase()))],
@@ -186,8 +202,9 @@ export class PostgresDialect implements SqlDialect {
     // An array field is matched with `@>`, which a btree cannot serve.
     if (!unique && columns.length === 1 && column.isArray)
       return `${create} USING GIN (${this.#jsonb(column.path)} jsonb_path_ops)${predicate}`;
-    // `NULLS FIRST` as `orderTerm` sorts: an ascending sort scans the index forward, a descending one backward.
-    return `${create} (${columns.map(({ expr }) => `${expr} NULLS FIRST`).join(", ")})${predicate}`;
+    // The NULLs as `orderTerm` sorts them: an ascending sort scans the index forward, a descending one backward.
+    const keys = columns.map(({ expr, descending }) => `${expr} ${descending ? "DESC NULLS LAST" : "NULLS FIRST"}`);
+    return `${create} (${keys.join(", ")})${predicate}`;
   }
   // A concurrent build that failed leaves its index behind, marked invalid. Postgres keeps no statement, so `definition`
   // is the catalog's form without the index and table names, a column by name: a copy of the table numbers them afresh.
@@ -199,7 +216,7 @@ export class PostgresDialect implements SqlDialect {
       params: [quoteIdent(table)],
     };
   }
-  applyUpdate(acc: string, op: DocumentUpdateOperator, path: string, value: unknown): SqlFrag {
+  applyUpdate(acc: string, op: DocumentUpdateOperator, path: ModelPathRef, value: unknown): SqlFrag {
     const p = this.#path(path);
     // Reads target the param-free original `_doc`, so folding never duplicates placeholders; `acc` is only written.
     const jsonbAt = `(${this.docColumn()}) #> ${p}`;
@@ -244,6 +261,14 @@ export class PostgresDialect implements SqlDialect {
       case "setOnInsert":
         return { sql: acc, params: [] };
     }
+  }
+  // The set function makes a parent that is missing and does nothing under one that is `null`. With an empty path
+  // `jsonb_set` hands the document back.
+  openParents(parents: ModelPathRef[]) {
+    return parents.reduce<string>((acc, parent) => {
+      const p = `${this.#path(parent)}::text[]`;
+      return `jsonb_set(${acc}, CASE jsonb_typeof(${this.#jsonb(parent)}) WHEN 'null' THEN ${p} ELSE '{}'::text[] END, '{}'::jsonb, false)`;
+    }, this.docColumn());
   }
   // `||` replaces a top-level key whole, the way a full rewrite did, where a nested `set` would merge into it.
   mergeDocument(set: [field: string, json: string][], removed: string[]): SqlFrag {

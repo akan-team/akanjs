@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isRecord } from "akanjs/common";
 import type { App } from "../command";
 import { AppPublicEnv } from "../frontendBuild/appPublicEnv";
 import { DevEnv } from "../workspace/devEnv";
@@ -88,12 +89,13 @@ export class NativePublicEnv {
   static async load(file: string): Promise<PublicEnv> {
     const source = Bun.file(file);
     if (!(await source.exists())) throw new Error(`--public-env ${file} does not exist.`);
-    const json = (await source.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!json || typeof json !== "object" || Array.isArray(json))
+    const json: unknown = await source.json().catch(() => null);
+    if (!isRecord(json))
       throw new Error(`--public-env ${file} is not a JSON object of AKAN_PUBLIC_* values or a bundle.json.`);
-    const isBundle = json.schema === 1 && typeof json.web === "object";
-    const map = isBundle ? (json.web as { publicEnv?: Record<string, unknown> }).publicEnv : json;
-    if (!map) throw new Error(`--public-env ${file} is a bundle.json from a build that recorded no public env.`);
+    const web = json.schema === 1 && isRecord(json.web) ? json.web : null;
+    const map = web ? web.publicEnv : json;
+    if (!isRecord(map))
+      throw new Error(`--public-env ${file} is a bundle.json from a build that recorded no public env.`);
     const derived = Object.keys(map).filter((key) => NativePublicEnv.derivedKeys.includes(key));
     if (derived.length)
       throw new Error(`--public-env ${file} sets ${derived.join(", ")}, which akan.config.ts decides.`);

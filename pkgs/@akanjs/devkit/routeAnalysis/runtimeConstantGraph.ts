@@ -31,10 +31,6 @@ export class RuntimeConstantGraph {
     });
   }
 
-  get table() {
-    return this.#table;
-  }
-
   factOf({ scope, module }: RuntimeOwner): RuntimeConstantFact | null {
     return this.#table.constantsOf(scope).find((fact) => fact.module === module) ?? null;
   }

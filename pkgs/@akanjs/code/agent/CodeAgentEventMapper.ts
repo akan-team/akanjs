@@ -235,7 +235,7 @@ export class CodeAgentEventMapper {
   }
 
   #mapMessage(event: Extract<AgentSessionEvent, { type: "message_end" }>): CodeAgentEventBody[] {
-    const message = event.message as { role?: string; content?: unknown };
+    const message = event.message;
     if (message.role !== "assistant" && message.role !== "user") return [];
     const text = CodeAgentEventMapper.#renderContent(message.content);
     if (!text) return [];
@@ -274,7 +274,7 @@ export class CodeAgentEventMapper {
   static #renderToolText(value: unknown): string {
     if (typeof value === "string") return value;
     if (value && typeof value === "object" && "content" in value)
-      return CodeAgentEventMapper.#renderContent((value as { content: unknown }).content);
+      return CodeAgentEventMapper.#renderContent(value.content);
     return value === undefined ? "" : JSON.stringify(value);
   }
 }

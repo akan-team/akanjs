@@ -88,6 +88,34 @@ describe.each(journals)("a SQLite file (%s) another process has locked", (journa
     expect(await titles()).toEqual(["later-1", "later-2"]);
   });
 
+  test("lets other writes past the work that waits for minutes, and they wait no longer for it", async () => {
+    await open({ busyTimeoutMs: 100 });
+    other.db.run("BEGIN IMMEDIATE");
+    const patient = database.searchFile.patiently(new AbortController().signal, async () => {
+      await insert("behind");
+      await insertPair("behind");
+    });
+    for (const write of [insert, insertPair])
+      expect(await write("asked").catch((error: unknown) => error)).toMatchObject({ code: "databaseLocked" });
+    other.db.run("COMMIT");
+    await patient;
+    expect(await titles()).toEqual(["behind", "behind-1", "behind-2"]);
+  });
+
+  test("holds up no stop of the work that waits for minutes", async () => {
+    await open();
+    other.db.run("BEGIN IMMEDIATE");
+    const stop = new AbortController();
+    const stopped = [insert, insertPair].map(async (write) =>
+      database.searchFile.patiently(stop.signal, async () => await write("behind")).catch((error: unknown) => error),
+    );
+    await Bun.sleep(10);
+    stop.abort();
+    for (const error of await Promise.all(stopped)) expect(error).toMatchObject({ code: "databaseLocked" });
+    other.db.run("COMMIT");
+    expect(await titles()).toEqual([]);
+  });
+
   test("starts beside a process that is still preparing it, however short a write's own wait is", async () => {
     await open({ busyTimeoutMs: 20 });
     const held = other.holdForTurns();

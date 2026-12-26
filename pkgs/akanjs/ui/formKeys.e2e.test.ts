@@ -25,11 +25,18 @@ describe.skipIf(!enabled)("a form in a browser, with the keyboard alone", () => 
     expect(run.clear).toBe("button base.clear");
     expect(run.cleared).toMatchObject({ flavor: null, at: "combobox Flavor" });
     expect(run.chip).toBe("button base.removeItem nuts");
-    expect(run.unchipped).toMatchObject({ toppings: [], at: "combobox Toppings" });
-    expect(run.searched).toMatchObject({ toppings: ["mango"], at: "combobox Toppings" });
-    expect([run.day, run.from, run.to]).toEqual(["Date Day", "Date Period From", "Date Period To"]);
+    // Chrome's versions differ in the role they give an `<input role="combobox">`.
+    const toppings = expect.stringMatching(/^(textbox|combobox) Toppings$/);
+    expect(run.unchipped).toMatchObject({ toppings: [], at: toppings });
+    expect(run.searched).toMatchObject({ toppings: ["mango"], at: toppings });
+    expect([run.day, run.from, run.to]).toEqual(["Date Day", "Date Period base.dateFrom", "Date Period base.dateTo"]);
     // An arrow steps the part the browser's language writes first: the month in English, the year in Korean.
     expect(["2026-02-02", "2027-01-02"]).toContain(run.dated.day);
     expect(["2026-02-02,2026-02-03", "2027-01-02,2027-01-03"]).toContain(run.dated.period.join());
+    const typedYears = ["0002", "0020", "0203"].map((year) => `${year}-03-15 2026-03-15`);
+    expect(run.year).toEqual([...typedYears, "2031-03-15 2031-03-15"]);
+    expect(run.number.at(1)).toBe("-1 -1");
+    expect(run.number.slice(-2)).toEqual(["-1,000 -1000", "-1000 -1000"]);
+    expect(run.bound.slice(-2)).toEqual(["9000 9000", "5000 5000"]);
   }, 60_000);
 });

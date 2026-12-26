@@ -11,6 +11,7 @@ import {
   getArgumentValue,
   getTargetMetas,
 } from "@akanjs/devkit/command";
+import { AkanContextAnalyzer } from "@akanjs/devkit/context/akanContext";
 import { AppExecutor, LibExecutor, PkgExecutor } from "@akanjs/devkit/executors";
 import {
   createCallRecorder,
@@ -18,6 +19,7 @@ import {
   createTempApp,
   createTempLib,
   createTempPackage,
+  isolateEnv,
   tempRoots,
   writeText,
 } from "@akanjs/devkit/test/testHelpers";
@@ -330,7 +332,11 @@ describe("ApplicationScript", () => {
   test("createApplication refuses an app name that is not one plain path segment before writing", async () => {
     const script = CommandContainer.get(ApplicationScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const workspace = createFakeExecutor(
+      "workspace",
+      { getExecs: async () => [["shop"], ["util"], ["tool"]] },
+      recorder,
+    );
     script.applicationRunner.createApplication = async (...args) => {
       recorder.record("createApplication", ...args);
       return createFakeExecutor("app", { scanSync: async () => undefined }, recorder) as never;
@@ -338,10 +344,66 @@ describe("ApplicationScript", () => {
 
     for (const name of ["..", "../x", "a/b", "/tmp/x", ""])
       await expect(script.createApplication(name, workspace as never)).rejects.toThrow(
-        `${JSON.stringify(name)} is no app name; use letters, digits, - and _, starting with a lowercase letter or digit`,
+        `${JSON.stringify(name)} is no app name: it becomes a folder and part of a host name`,
       );
+    for (const [name, reason] of [
+      ["my_app", "Use my-app"],
+      ["2048", "starting with a letter"],
+      ["class", "reserved word"],
+      ["base", "the generated files already use"],
+      ["util", "is the name of libs/util"],
+      ["tool", "is the name of pkgs/tool"],
+      ["page", 'an app has a folder "page" inside'],
+      ["dist", "is never searched for apps and libraries"],
+    ] as const)
+      await expect(script.createApplication(name, workspace as never)).rejects.toThrow(reason);
 
     expect(recorder.names()).toEqual([]);
+  });
+
+  test("createApplication gives an app with a hyphen a module of its own that syncs", async () => {
+    const { root, workspace } = track(await createTempApp("demo"));
+    await CommandContainer.get(ApplicationScript).createApplication("my-app", workspace);
+
+    const read = async (file: string) => await Bun.file(path.join(root, "apps/my-app", file)).text();
+    expect(await read("lib/_myApp/myApp.service.ts")).toContain("class MyAppService extends serve(");
+    expect(await read("lib/srv.ts")).toContain("export const myApp = ServiceModel.from(MyAppService);");
+    expect(await read("server.ts")).toContain('new AkanServer("my-app", env');
+  });
+
+  test("sync leaves the record that doctor reads the freshness of generated files from", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    expect((await freshness()).status).toBe("unknown");
+
+    await CommandContainer.get(ApplicationScript).sync(app);
+    expect(await freshness()).toMatchObject({
+      status: "fresh",
+      message: expect.stringContaining("refreshed for demo at "),
+      targets: [{ target: "demo", reason: "Generated files were refreshed by akan sync demo." }],
+    });
+  });
+
+  test("sync that fails leaves a record too, so doctor names it until the next one passes", async () => {
+    const { workspace, app } = track(await createTempApp("demo"));
+    const script = CommandContainer.get(ApplicationScript);
+    const freshness = async () => (await AkanContextAnalyzer.doctor(workspace)).generatedFilesFreshness;
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
+
+    const scan = spyOn(app, "scanSync").mockRejectedValue(new Error("lib/post has two constants"));
+    await expect(script.sync(app)).rejects.toThrow("lib/post has two constants");
+    expect(await freshness()).toMatchObject({
+      status: "stale",
+      message: expect.stringContaining("The last sync failed for demo at "),
+      refreshCommand: "akan sync demo",
+      verifyingCommands: ["akan verify demo"],
+      targets: [{ target: "demo", status: "stale", reason: "The last akan sync demo failed." }],
+    });
+
+    scan.mockRestore();
+    await script.sync(app);
+    expect((await freshness()).status).toBe("fresh");
   });
 
   test("studio prints the URL of the view asked for on the app's running dev server", async () => {
@@ -416,7 +478,7 @@ describe("ApplicationScript", () => {
       outputDir: "dist/apps/demo",
       artifactDir: "dist/apps/demo/.akan/artifact",
       environment: "main",
-      routeJs: [{ routeId: "/:lang", files: 1, rawBytes: 27, brotliBytes: 9 }],
+      routeJs: [{ routeId: "/:lang", files: 1, rawBytes: 27, brotliBytes: 9, opened: { files: 0, brotliBytes: 0 } }],
       routeJsWarnings: [warning],
     }));
     const printed = spyOn(Logger, "rawLog").mockImplementation(() => undefined);
@@ -942,6 +1004,30 @@ const runsSignalTargetTests = async ({ live }: { live: boolean }) => {
   );
 };
 
+describe("ApplicationRunner.start", () => {
+  isolateEnv();
+
+  test("refused for the server that already runs, it leaves the files that server reads", async () => {
+    const { app } = track(await createTempApp("demo"));
+    const answers: Record<string, object> = {
+      "/_akan/app/health": { status: "running", pid: 4242 },
+      "/_akan/app/info": { appName: "demo", workspaceRoot: app.workspace.workspaceRoot },
+    };
+    using server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: (req) => Response.json(answers[new URL(req.url).pathname] ?? {}),
+    });
+    app.getDevPort = async () => server.port ?? 0;
+    const served = `${app.cwdPath}/.akan/artifact/client/app.js`;
+    await writeText(served, "x");
+
+    await expect(new ApplicationRunner().start(app)).rejects.toThrow("demo already runs at");
+
+    expect(existsSync(served)).toBe(true);
+  });
+});
+
 describe("ApplicationRunner", () => {
   test("validates app script filenames and spawns bun with command env", async () => {
     const { app } = track(await createTempApp("demo"));
@@ -1101,7 +1187,7 @@ describe("ApplicationRunner", () => {
 
     expect(spawn).not.toHaveBeenCalled();
     expect(printed).toHaveBeenCalledWith(
-      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts.",
+      "No *.test.ts or *.spec.ts file in apps/demo, so no test ran. A signal test goes beside its module, as lib/<model>/<model>.signal.test.ts, and one that draws a component beside that component, as <Component>.ui.test.tsx.",
     );
   });
 

@@ -2,6 +2,7 @@ import { usePage } from "@apps/akan/client";
 import { badgeRecipe, cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
+import { Link } from "akanjs/ui";
 
 export default page()
   .config({ transition: "fade", rscPatchHeadSafe: true })
@@ -857,14 +858,14 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>single is unchanged.</strong> It always runs one pod on its SQLite volume, because that
-                      ReadWriteOnce volume cannot be mounted by a second pod.
+                      <strong>single always runs one pod.</strong> One container owns the SQLite file in this mode, so a
+                      deploy stops the old pod before it starts the new one, and the app is away in between.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>single은 그대로입니다.</strong> 항상 SQLite 볼륨 위의 pod 하나로 실행합니다. 그
-                      ReadWriteOnce 볼륨은 두 번째 pod가 마운트할 수 없기 때문입니다.
+                      <strong>single은 언제나 pod 하나로 실행합니다.</strong> 이 모드에서는 컨테이너 하나가 SQLite
+                      파일을 맡으므로, 배포할 때 기존 pod를 멈춘 뒤 새 pod를 띄우고 그 사이에는 앱이 멈춥니다.
                     </span>
                   ),
                 })}
@@ -912,17 +913,19 @@ volumes:
                   en: (
                     <span>
                       <strong>Postgres may go away and come back.</strong> While it refuses connections, calls that need
-                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and the
-                      server finds it again by itself. A write whose connection ended before the answer is{" "}
-                      <code>databaseUnanswered</code>: it may be stored, so look before you send it again.
+                      it answer 503 <code>databaseUnreachable</code> with <code>Retry-After</code> at once, and so does
+                      a page that fails on such a call. The server reconnects by itself. A write whose connection ended
+                      before the answer is <code>databaseUnanswered</code>: it may be stored, so look before you send it
+                      again.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>Postgres는 끊겼다가 돌아올 수 있습니다.</strong> 연결을 거절하는 동안 DB가 필요한 호출은
-                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답하고, 서버가
-                      스스로 다시 연결합니다. 답이 오기 전에 연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다.
-                      이미 저장되었을 수 있으니 다시 보내기 전에 확인합니다.
+                      곧바로 <code>Retry-After</code>와 함께 503 <code>databaseUnreachable</code>로 답합니다. 그 호출
+                      없이는 그릴 수 없는 페이지도 같은 503으로 답합니다. 서버는 스스로 다시 연결합니다. 답이 오기 전에
+                      연결이 끊긴 쓰기는 <code>databaseUnanswered</code>입니다. 이미 저장되었을 수 있으니 다시 보내기
+                      전에 확인합니다.
                     </span>
                   ),
                 })}
@@ -970,6 +973,28 @@ volumes:
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>
+                        On SQLite, never delete the <code>-wal</code> file to make room.
+                      </strong>{" "}
+                      The log names a full disk as <code>SQLITE_FULL</code>. The last writes may be only in that file
+                      beside the database, also after the server stopped, and the next start reads them from there.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>
+                        SQLite에서는 자리를 비우려고 <code>-wal</code> 파일을 지우지 않습니다.
+                      </strong>{" "}
+                      디스크가 가득 차면 로그에 <code>SQLITE_FULL</code>이 남습니다. 서버가 멈춘 뒤에도 마지막 쓰기는
+                      데이터베이스 옆의 이 파일에만 있을 수 있고, 다음 시작이 거기서 읽습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
 
             <Docs.SubSubTitle>{l.trans({ en: "When Redis is away", ko: "Redis가 끊겼을 때" })}</Docs.SubSubTitle>
@@ -1000,14 +1025,27 @@ volumes:
                 {l.trans({
                   en: (
                     <span>
-                      <strong>A rate limit is counted by each process.</strong> Callers are let in up to the limit once
-                      per process, not once in all, so an outage loosens a limit and never locks people out.
+                      <strong>
+                        A{" "}
+                        <Link href="/conventions/module/signal#rate-limits" className="text-primary">
+                          rate limit
+                        </Link>{" "}
+                        is counted by each process.
+                      </strong>{" "}
+                      Callers are let in up to the limit once per process, not once in all, so an outage loosens a limit
+                      and never locks people out.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>rate limit은 프로세스마다 따로 셉니다.</strong> 한도가 전체가 아니라 프로세스마다 하나씩
-                      적용됩니다. 끊긴 동안 한도는 느슨해지지만 사용자가 막히지는 않습니다.
+                      <strong>
+                        <Link href="/conventions/module/signal#rate-limits" className="text-primary">
+                          rate limit
+                        </Link>
+                        은 프로세스마다 따로 셉니다.
+                      </strong>{" "}
+                      한도가 전체가 아니라 프로세스마다 하나씩 적용됩니다. 끊긴 동안 한도는 느슨해지지만 사용자가
+                      막히지는 않습니다.
                     </span>
                   ),
                 })}
@@ -1200,15 +1238,20 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                 {l.trans({
                   en: (
                     <span>
-                      <strong>From a deployed single app,</strong> copy its SQLite file, point{" "}
-                      <code>SQLITE_DATABASE_PATH</code> at the copy, and run <code>db-export</code>.
+                      <strong>From a deployed single app, move the data first and change the mode last.</strong> Take a{" "}
+                      <code>bun main.js ops snapshot</code> on its server, unpack it, point{" "}
+                      <code>SQLITE_DATABASE_PATH</code> at that file, and run <code>db-export</code>. A copied{" "}
+                      <code>.db</code> file lacks its newest rows. The chart keeps the old <code>sqlite-data</code>{" "}
+                      claim until you delete it.
                     </span>
                   ),
                   ko: (
                     <span>
-                      <strong>배포된 single 앱에서 옮길 때는</strong> SQLite 파일을 복사하고,{" "}
-                      <code>SQLITE_DATABASE_PATH</code>가 그 복사본을 가리키게 한 뒤 <code>db-export</code>를
-                      실행합니다.
+                      <strong>배포된 single 앱에서는 데이터를 먼저 옮기고 모드는 마지막에 바꿉니다.</strong> 서버에서{" "}
+                      <code>bun main.js ops snapshot</code>을 떠서 풀고, <code>SQLITE_DATABASE_PATH</code>가 그 파일을
+                      가리키게 한 뒤 <code>db-export</code>를 실행합니다. 실행 중인 앱의 <code>.db</code> 파일만
+                      복사하면 가장 최근의 행이 빠집니다. 차트는 기존 <code>sqlite-data</code> claim을 그대로 두므로, 새
+                      모드로 모두 옮긴 것을 확인한 뒤 지웁니다.
                     </span>
                   ),
                 })}
@@ -1448,7 +1491,7 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                           <strong>Postgres and Redis are yours to run.</strong> The chart in infra/app reaches this
                           stage when a branch sets <code>database.mode: cluster</code>, and reads both URLs from a
                           Secret; there is no Redis or Postgres manifest under infra/. In single mode it keeps one pod,
-                          because a ReadWriteOnce volume cannot be mounted by a second pod.
+                          because one container owns the SQLite file there.
                         </span>
                       ),
                       ko: (
@@ -1456,7 +1499,7 @@ AKAN_DATABASE_MODE=cluster POSTGRES_URL=postgres://… REDIS_URI=redis://… \\
                           <strong>Postgres와 Redis는 직접 운영합니다.</strong> infra/app의 차트는 branch에{" "}
                           <code>database.mode: cluster</code>를 설정하면 이 단계까지 가고, 두 URL은 Secret에서 읽습니다.
                           infra/ 아래에 Redis나 Postgres 매니페스트는 없습니다. single 모드에서는 pod를 하나로
-                          유지합니다. ReadWriteOnce 볼륨은 두 번째 pod가 마운트할 수 없기 때문입니다.
+                          유지합니다. 이 모드에서는 컨테이너 하나가 SQLite 파일을 맡기 때문입니다.
                         </span>
                       ),
                     })}

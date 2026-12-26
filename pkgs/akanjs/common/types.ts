@@ -43,8 +43,8 @@ export interface FetchPolicy<_Returns = unknown> {
   onRefused?: (error: unknown) => void;
   /**
    * Tries again when the server is unreachable, restarting (502/503), too slow (504) or limiting (429, after its
-   * Retry-After). A mutation retries under one `Idempotency-Key`, which the server runs once; `false` turns a client's
-   * default off.
+   * Retry-After). A mutation retries under one `Idempotency-Key`, which the server runs once; one of a caller with no
+   * session is sent once. `false` turns a client's default off.
    */
   retry?: RetryPolicy | false;
   /**
@@ -64,7 +64,11 @@ export interface FetchPolicy<_Returns = unknown> {
    * else has changed one of them since.
    */
   changed?: ChangedFields;
-  /** Sent as `Idempotency-Key` on a mutation: a server that already ran it with this key answers that run's result. */
+  /**
+   * Sent as `Idempotency-Key` on a mutation, in 256 characters at most: a server that already ran it with this key for
+   * this caller answers that run's result. A signed-out call runs once under a random UUID alone, and a repeat of it is
+   * refused with 409 `base.error.alreadyDone`, since that run's answer is not kept.
+   */
   idempotencyKey?: string;
   /**
    * Lets this mutation run while a page renders, where it is otherwise refused: opening a link to the page performs
@@ -93,11 +97,14 @@ export interface FetchPolicy<_Returns = unknown> {
   forwardVisitor?: boolean;
 }
 
+/** @internal */
 export type SnakeCase<S extends string> = S extends `${infer T}_${infer U}` ? `${Lowercase<T>}_${SnakeCase<U>}` : S;
+/** @internal */
 export type SnakeCaseObj<T> = {
   [K in keyof T as SnakeCase<K & string>]: T[K] extends object ? SnakeCaseObj<T[K]> : T[K];
 };
+/** @internal */
 export type SnakeMsg<Msg> = SnakeCaseObj<Msg>;
 
-/** Name-based dispatch over a generated surface: `as DynamicRecord` to index, then cast the read, never `as any`. */
+/** @internal Name-based dispatch over a generated surface: `as DynamicRecord` to index, then cast the read, never `as any`. */
 export type DynamicRecord<Value = unknown> = { [key: string]: Value };

@@ -1,4 +1,4 @@
-import ts from "typescript";
+import { forEachChild, ts } from "../util/typescript";
 import { RuntimeLexicalScope } from "./runtimeLexicalScope";
 
 type Held = "translator" | "plain" | "unknown";
@@ -151,7 +151,7 @@ export class TranslatorBindings {
           const binding = this.#scope.resolve(node);
           if (binding) uses.set(binding, [...(uses.get(binding) ?? []), TranslatorBindings.#useOf(node)]);
         }
-        ts.forEachChild(node, visit);
+        forEachChild(node, visit);
       };
       visit(this.#sourceFile);
       this.#uses = uses;

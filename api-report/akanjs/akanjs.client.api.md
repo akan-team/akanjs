@@ -3,10 +3,13 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export declare const ANDROID_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 
+/** @internal */
 export type AkanFrameCssVarName = "--akan-bottom-inset" | "--akan-bottom-safe-area" | "--akan-content-height" | "--akan-overlay-bottom" | "--akan-overlay-top" | "--akan-page-padding-bottom" | "--akan-page-padding-top" | "--akan-top-inset" | "--akan-top-safe-area" | `--akan-${"bottom" | "top"}-inset-${InsetBreakpoint}` | `--akan-${"bottom" | "top"}-inset-visibility-${InsetBreakpoint}` | `--akan-${"bottom" | "top"}-inset-visibility`;
 
+/** @internal */
 export type AkanFrameCssVars = CSSProperties & {
     [name in AkanFrameCssVarName]?: string;
 };
@@ -41,6 +44,7 @@ export interface AllDictionary {
 
 export type AnimatedDivProps = AnimatedComponent<"div"> extends ForwardRefExoticComponent<AnimatedProps<infer P>> ? P : never;
 
+/** @internal */
 export declare const BreakpointWatch: ({ drawn, scope }: BreakpointWatchProps) => null;
 
 export declare class ClientRouteError extends AkanError<ClientRouteErrorCode> {
@@ -59,7 +63,7 @@ export interface ClientRuntime {
 export declare class ClientRuntimeError extends AkanError<ClientRuntimeErrorCode> {
 }
 
-export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered";
+export type ClientRuntimeErrorCode = "clientOnly" | "deviceNotLoaded" | "dictionaryLate" | "dictionaryNotFound" | "nonErrorRefusal" | "offsiteRefused" | "routerNotInitialized" | "runtimeNotRegistered" | "scriptNotLoaded";
 
 export interface ContainerTransition {
     containerStyle: TransitionStyle;
@@ -69,6 +73,7 @@ export interface ContainerTransition {
 
 export type CsrContextType = RouteState & UseCsrTransition;
 
+/** @internal */
 export declare class CsrLocation {
     constructor();
     view(href: string): void;
@@ -163,8 +168,10 @@ export interface CsrTransitionStyles {
     bottomSafeArea: SafeAreaTransition | null;
 }
 
+/** @internal */
 export declare const DEFAULT_BOTTOM_INSET = 60;
 
+/** @internal */
 export declare const DEFAULT_TOP_INSET = 48;
 
 export type DataAction = "edit" | "remove" | "view" | ReactElement | null | undefined;
@@ -239,6 +246,7 @@ export interface ErrPayload extends ErrRestoreOption {
     data?: Record<string, unknown>;
 }
 
+/** @internal */
 export declare class FieldFocus {
     static focus(name: string, option?: FieldFocusOption): boolean;
     static find(name: string): HTMLElement | null;
@@ -258,6 +266,7 @@ export interface FrameContentViewportState {
     height: number;
 }
 
+/** @internal */
 export type FrameLayer = "bottomChrome" | "keyboard" | "overlay" | "page" | "topChrome";
 
 export interface FrameLayerZIndex {
@@ -302,6 +311,7 @@ export type FrameSlotScope = "layout" | "page";
 
 export type FrameSlotType = "bottomInset" | "topInset";
 
+/** @internal */
 export interface FrameSnapshot {
     location: Location;
     pageState: PageState;
@@ -320,12 +330,14 @@ export interface FrameViewportState {
 
 export type GenerateHead = (props: PageProps) => PromiseOrObject<Head | null | undefined>;
 
+/** @internal */
 export interface GetOption {
     unauthorize: string;
 }
 
 export type Head = ReactNode;
 
+/** @internal */
 export type HeadProps = PageProps;
 
 export interface History {
@@ -351,6 +363,7 @@ export declare class Href {
     };
 }
 
+/** @internal */
 export declare const IOS_KEYBOARD_ANIMATION_EASING = "cubic-bezier(0.38, 0.7, 0.125, 1)";
 
 export type InsetBreakpoint = "base" | TailwindBreakpoint;
@@ -404,6 +417,7 @@ export interface LayoutExtra {
     children: ReactNode;
 }
 
+/** @internal */
 export interface LayoutFallbackRoute {
     path: string;
     pathSegments: string[];
@@ -428,6 +442,7 @@ export interface LayoutModule {
     theme?: string;
     reconnect?: boolean;
     wsConnect?: boolean;
+    notices?: PageNotices;
     layoutStyle?: "mobile" | "web";
     viewport?: RouteViewport;
     Loading?: LayoutLoadingRender;
@@ -462,6 +477,7 @@ export interface Location {
     entryId?: string;
 }
 
+/** @internal */
 export interface LocationState {
     location: Location;
     prevLocation: Location | null;
@@ -561,9 +577,15 @@ export declare const Noto_Sans_KR: (_data: unknown) => null;
 
 export type PageActivity = "current" | "hidden" | "pending" | "prev";
 
+/** @internal */
 export interface PageActivityState {
     activity: PageActivity;
     focused: boolean;
+}
+
+export interface PageCacheConfig {
+    ttl?: number;
+    tags?: readonly string[];
 }
 
 export interface PageConfig {
@@ -580,6 +602,7 @@ export interface PageConfig {
     rscPatchHeadSafe?: boolean;
     prefetch?: boolean;
     canonicalQuery?: boolean;
+    pageCache?: PageCacheConfig;
     stackOn?: string;
     topSafeAreaColor?: string;
     bottomSafeAreaColor?: string;
@@ -628,6 +651,11 @@ export interface PageModule {
     generateHead?: GenerateHead;
     Loading?: PageLoadingRender;
     guard?: RouteGuard;
+}
+
+export interface PageNotices {
+    newVersion?: "always" | "never" | "whenTyped";
+    lineLost?: boolean;
 }
 
 export type PageOverlayConfig = "bottom" | "top" | boolean;
@@ -725,6 +753,7 @@ export interface ReactFontDeclaration {
 
 export type ReactFontDisplay = "auto" | "block" | "fallback" | "optional" | "swap";
 
+/** @internal */
 export interface ReactFontFace {
     font: ReactFont;
     path: ReactFontPath;
@@ -764,6 +793,7 @@ export type ResolveHead = (props: PageProps) => PromiseOrObject<ResolveHeadResul
 
 export type ResolveHeadResult = Head | ResolvedHead | null | undefined;
 
+/** @internal */
 export interface ResolvePageStateOptions {
     configChain?: PageConfig[];
     path: string;
@@ -804,6 +834,7 @@ export declare class RootLayoutDefinition<Args extends RouteArgsShape = Record<n
     theme(theme: string): this;
     reconnect(on?: boolean): this;
     wsConnect(on?: boolean): this;
+    notices(notices: PageNotices): this;
     layoutStyle(style: "mobile" | "web"): this;
     viewport(viewport: RouteViewport): this;
     protected extendModule(module: PageModule & LayoutModule): PageModule & LayoutModule;
@@ -924,6 +955,7 @@ export declare class RouteGuards {
     static compose(...guards: (RouteGuard | undefined)[]): RouteGuard | undefined;
 }
 
+/** @internal */
 export interface RouteGuide {
     pathSegment: string;
     pathRoute?: PathRoute;
@@ -1067,6 +1099,7 @@ export interface RouterInstance {
     makeRedirect?: (href: string, options: RouteOptions, make: () => void) => void;
 }
 
+/** @internal */
 export interface RouterProps {
     push: (path: string) => void;
     replace: (path: string) => void;
@@ -1074,6 +1107,7 @@ export interface RouterProps {
     back: () => Promise<void> | void;
 }
 
+/** @internal */
 export type SafeAreaInsets = {
     top: number;
     bottom: number;
@@ -1083,6 +1117,7 @@ export interface SafeAreaTransition {
     containerStyle: TransitionStyle;
 }
 
+/** @internal */
 export declare class ScreenBreakpoint {
     static readonly cookie = "akan-breakpoint";
     static readonly names: readonly InsetBreakpoint[];
@@ -1106,6 +1141,7 @@ export interface ShellMessage {
     key: string;
 }
 
+/** @internal */
 export declare class ShellState {
     static readonly keys: readonly [
         "path",
@@ -1124,7 +1160,7 @@ export declare class ShellState {
     static subscribe(listener: () => void): () => void;
     static use<Key extends keyof ShellStateValue>(key: Key): ShellStateValue[Key];
     static useSelect<Value>(pick: (state: ShellStateValue) => Value): Value;
-    static messagesWith(messages: ShellMessage[], message: ShellMessage): ShellMessage[];
+    static messagesWith(messages: ShellMessage[], sent: UntimedMessage): ShellMessage[];
     static showMessage(message: Omit<Partial<ShellMessage>, "content"> & {
         content: string | string[];
     }): void;
@@ -1133,6 +1169,7 @@ export declare class ShellState {
     static onMount(listener: () => void): () => void;
 }
 
+/** @internal */
 export interface ShellStateValue {
     path: string;
     pathname: string;
@@ -1153,6 +1190,7 @@ export type SsrRenderMode = "block" | "static" | "stream";
 
 export type TailwindBreakpoint = (typeof insetBreakpoints)[number][0];
 
+/** @internal */
 export interface ThemeColorTag {
     content: string;
     media?: string;
@@ -1169,15 +1207,18 @@ export interface TransMessageOption {
     data?: Record<string, unknown>;
 }
 
+/** @internal */
 export interface TransitionAction {
     type: "bottomChrome" | "keyboard" | "page" | "safeArea" | "topChrome" | (string & {});
     run: (ctx: TransitionActionContext) => Promise<void> | void;
 }
 
+/** @internal */
 export interface TransitionActionContext {
     plan: TransitionPlan;
 }
 
+/** @internal */
 export interface TransitionPlan {
     id: number;
     intent: NavigationIntent;
@@ -1232,6 +1273,7 @@ export interface UserMenuItem {
     onClick?: () => void;
 }
 
+/** @internal */
 export declare class ViewportMeta {
     static content(viewport: RouteViewport | undefined, { native }?: {
         native?: boolean;
@@ -1275,12 +1317,14 @@ export interface WebAppManifestIcon {
 
 export declare const authTokenKey: () => string;
 
+/** @internal */
 export declare const breakpointAt: (widthPx: number) => InsetBreakpoint;
 
 export declare const breakpointQuery: (name: TailwindBreakpoint, { below }?: {
     below?: boolean;
 }) => string;
 
+/** @internal */
 export declare const clearRscNavigationCache: () => void;
 
 export declare const clearStoredAuthToken: (origin?: null | string) => Promise<void>;
@@ -1293,12 +1337,16 @@ export declare const cookies: () => Map<string, CookieEntry>;
 
 export declare const createFont: (_data: unknown) => null;
 
+/** @internal */
 export declare const csrContext: import("react").Context<CsrContextType>;
 
+/** @internal */
 export declare const csrLocation: CsrLocation;
 
+/** @internal */
 export declare function debugFrame(event: string, payload?: DebugPayload): void;
 
+/** @internal */
 export declare const defaultPageState: PageState;
 
 export declare const desktopPlatform: () => "linux" | "macos" | "windows" | null;
@@ -1307,6 +1355,7 @@ export declare const fetch: RuntimeFetch;
 
 export declare const focusField: (name: string, option?: FieldFocusOption) => boolean;
 
+/** @internal */
 export declare const frameScopeContext: import("react").Context<"kept" | "page">;
 
 export declare const getAccount: <AddData = unknown>() => Account<AddData>;
@@ -1315,18 +1364,24 @@ export declare const getAuthToken: () => string | undefined;
 
 export declare const getCookie: (key: string) => string | undefined;
 
+/** @internal */
 export declare const getExplicitPageConfigKeys: (configChain?: PageConfig[]) => Partial<Record<keyof PageConfig, boolean>>;
 
+/** @internal */
 export declare const getFontFaces: (font: ReactFont) => ReactFontFace[];
 
+/** @internal */
 export declare const getFontFallbackName: (font: ReactFont) => string;
 
+/** @internal */
 export declare const getFontStyles: (font: ReactFont) => ReactFontStyle[];
 
+/** @internal */
 export declare const getFontVariableName: (font: ReactFont) => string;
 
 export declare const getHeader: (key: string) => string | undefined;
 
+/** @internal */
 export declare const getOptimizedFontSrc: (font: ReactFont, path: ReactFontPath) => string;
 
 export declare const getPathInfo: (requestUrl: string, lang: string, prefix: string, localePrefix?: AkanLocalePrefix | undefined) => {
@@ -1341,12 +1396,14 @@ export declare const getSessionClaims: () => string | undefined;
 
 export declare const getStoredAuthToken: (origin?: null | string) => Promise<string | undefined>;
 
+/** @internal */
 export declare const getWebManifestBasePath: (pathname: string, basePaths: readonly string[], headerBasePath?: null | string) => null | string | undefined;
 
 export declare const headers: () => Map<string, string>;
 
 export declare const initAuth: ({ jwt }?: InitAuthOption) => void;
 
+/** @internal */
 export declare const insetAt: (inset: PageConfig["topInset"], width?: number) => number;
 
 export declare const insetBreakpoints: readonly [
@@ -1372,14 +1429,18 @@ export declare const insetBreakpoints: readonly [
     ]
 ];
 
+/** @internal */
 export declare const insetsByBreakpoint: (inset: PageConfig["topInset"]) => {
     [bp in InsetBreakpoint]: number;
 };
 
+/** @internal */
 export declare const isClientRuntimeRegistered: () => boolean;
 
+/** @internal */
 export declare const isFontOptimizationEnabled: (font: ReactFont) => boolean;
 
+/** @internal */
 export declare const isFontPreloadEnabled: (font: ReactFont) => boolean;
 
 export declare const isMcpView: () => boolean;
@@ -1390,22 +1451,29 @@ export declare const isNativeApp: () => boolean;
 
 export declare const isNativeShell: () => boolean;
 
+/** @internal */
 export declare const isNativeTarget: () => boolean;
 
 export declare const isNotFoundView: () => boolean;
 
+/** @internal */
 export declare const isPageKeyboardAvoidance: () => boolean;
 
+/** @internal */
 export declare const isRedirectMove: (options: RouteOptions | undefined) => boolean;
 
+/** @internal */
 export declare const isRouteControl: (error: unknown) => boolean;
 
 export declare const isRouteDefinition: (value: unknown) => value is RouteDefinition;
 
+/** @internal */
 export declare const isRscNavigationFromCache: () => boolean;
 
+/** @internal */
 export declare const keptPageActivityContext: import("react").Context<PageActivityState>;
 
+/** @internal */
 export declare const keptPathContext: import("react").Context<PathContextType>;
 
 export declare const layout: () => LayoutDefinition<Record<never, never>>;
@@ -1446,6 +1514,7 @@ export declare const makePageProto: <Dict extends {
     };
 };
 
+/** @internal */
 export declare const mergePageConfigs: (configChain?: PageConfig[]) => PageConfig;
 
 export declare const msg: RuntimeMsg;
@@ -1454,6 +1523,7 @@ export declare const nativeKeyboardEasing: () => "cubic-bezier(0.2, 0, 0, 1)" | 
 
 export declare const nativePlatform: () => "android" | "ios" | null;
 
+/** @internal */
 export declare const navigateRsc: (href: string, options?: {
     replace?: boolean;
     scrollToTop?: boolean;
@@ -1466,14 +1536,19 @@ export declare const openExternalUrl: (url: string) => Promise<void>;
 
 export declare const page: () => PageDefinition<Record<never, never>, Record<never, never>>;
 
+/** @internal */
 export declare const pageActivityContext: import("react").Context<PageActivityState>;
 
+/** @internal */
 export declare const pathContext: import("react").Context<PathContextType>;
 
+/** @internal */
 export declare const prefetchRsc: (href: string, priority?: PrefetchPriority) => (() => void) | undefined;
 
+/** @internal */
 export declare const readCssSafeAreaInsets: () => SafeAreaInsets;
 
+/** @internal */
 export declare const refreshRsc: () => Promise<void> | undefined;
 
 export declare const registerClientRuntime: <Runtime>(runtime: Runtime, { scope }?: {
@@ -1486,6 +1561,7 @@ export declare const removeCookie: (key: string, options?: {
 
 export declare const resetAuth: ({ sessionEnded }?: ResetAuthOption) => void;
 
+/** @internal */
 export declare const resolvePageState: ({ configChain, path, basePath, platform, deviceSafeArea, cssSafeArea, width, }: ResolvePageStateOptions) => PageState;
 
 export declare const resolveRouteModule: (mod: RouteModuleSource, key: string, { kind, pattern }?: ResolveRouteModuleOption) => ResolvedRouteModule & {
@@ -1496,10 +1572,12 @@ export declare const resolveServerUrl: (url: string) => string;
 
 export declare const rootLayout: () => RootLayoutDefinition<Record<never, never>>;
 
+/** @internal */
 export declare const routeArgsMarker: unique symbol;
 
 export declare const routeDefinitionMarker: unique symbol;
 
+/** @internal */
 export declare const routeLoadingAtPressMarker: unique symbol;
 
 export declare const router: Router;
@@ -1522,6 +1600,7 @@ export declare const setCookie: (key: string, value: string, { path, sameSite, s
 
 export declare const setServerOrigin: (origin: null | string, option?: SetServerOriginOption) => Promise<void>;
 
+/** @internal */
 export declare const sharedContext: <T>(name: string, initial: T) => Context<T>;
 
 export declare const sig: Record<PropertyKey, unknown>;
@@ -1532,6 +1611,7 @@ export declare const storage: {
     removeItem: (key: string) => Promise<undefined | void>;
 };
 
+/** @internal */
 export declare const toManifestJson: (value: unknown) => unknown;
 
 export declare const transitionTypes: readonly [
@@ -1546,14 +1626,17 @@ export declare const useCsr: () => CsrContextType;
 
 export declare const usePage: ClientRuntime["usePage"];
 
+/** @internal */
 export declare const usePageActivityState: () => PageActivityState;
 
 export declare const usePathCtx: () => PathContextType;
 
 export declare const usePendingNavigation: () => PendingLocation | null;
 
+/** @internal */
 export declare const validatePageConfig: (routeKey: string, config?: PageConfig) => void;
 
+/** @internal */
 export declare const webManifestHref: (basePath?: null | string) => string;
 ```
 
@@ -1732,4 +1815,8 @@ interface ToastProps {
     root?: string;
     duration?: number;
 }
+
+type UntimedMessage = Omit<ShellMessage, "duration"> & {
+    duration?: number;
+};
 ```

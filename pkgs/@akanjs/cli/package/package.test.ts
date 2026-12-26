@@ -19,12 +19,19 @@ describe("PackageScript", () => {
   test("creates a package named name or @scope/name, and refuses any other name before writing", async () => {
     const script = CommandContainer.get(PackageScript);
     const recorder = createCallRecorder();
-    const workspace = createFakeExecutor("workspace", {}, recorder);
+    const workspace = createFakeExecutor("workspace", { getExecs: async () => [["shop"], ["util"], []] }, recorder);
     script.packageRunner.createPackage = async (_workspace, pkgName) => recorder.record("createPackage", pkgName);
 
     for (const name of ["..", "../x", "@scope/../x", "@scope/x/y", "a/b", "@/x", "/tmp/x", "./x", ".x", "_x", "X", ""])
       await expect(script.createPackage(workspace as never, name)).rejects.toThrow(
         `${JSON.stringify(name)} is no package name; use name or @scope/name, each of lowercase letters, digits, -, . and _, starting with a letter or digit`,
+      );
+    for (const [name, holder] of [
+      ["shop", "apps/shop"],
+      ["util", "libs/util"],
+    ] as const)
+      await expect(script.createPackage(workspace as never, name)).rejects.toThrow(
+        `"${name}" is no package name: "${name}" is the name of ${holder}`,
       );
     expect(recorder.names()).toEqual([]);
 
@@ -198,10 +205,12 @@ describe("PackageRunner", () => {
     await writeText(`${root}/pkgs/@sample/tool/index.ts`, 'import "lodash";\nexport const value = 1;\n');
     await writeText(`${root}/pkgs/@sample/tool/README.md`, "# Tool\n");
     await writeText(`${root}/pkgs/@sample/tool/README.ko.md`, "# Tool KO\n");
+    await writeText(`${root}/LICENSE`, "MIT License\n");
     const runner = new PackageRunner();
 
     await runner.buildPackage(pkg);
 
+    expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/LICENSE`).text()).toBe("MIT License\n");
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/custom-build.txt`).text()).toBe("ok");
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/README.md`).text()).toBe("# Tool\n");
     expect(await Bun.file(`${root}/dist/pkgs/@sample/tool/README.ko.md`).text()).toBe("# Tool KO\n");
@@ -611,6 +620,23 @@ describe("PackageRunner", () => {
     const result = await new PackageRunner().verifyDistPackage(pkg);
 
     expect(result).toEqual({ name: "@sample/tool", version: "1.2.3", files: 2, size: 1234 });
+  });
+
+  test("rejects a dist package that names a licence and carries no licence text", async () => {
+    const { dist, pkg } = await writeDistWithPackedPaths(["package.json"]);
+    const manifest = { name: "@sample/tool", version: "1.2.3", publishConfig: { access: "public" } };
+    const verify = async (license?: string) => {
+      await writeJson(`${dist}/package.json`, { ...manifest, license });
+      return await new PackageRunner().verifyDistPackage(pkg);
+    };
+
+    await expect(verify("MIT")).rejects.toThrow(
+      "@sample/tool is MIT and its dist carries no LICENSE; the build copies the one at the workspace root",
+    );
+    await expect(verify("UNLICENSED")).resolves.toMatchObject({ name: "@sample/tool" });
+    await expect(verify()).resolves.toMatchObject({ name: "@sample/tool" });
+    await writeText(`${dist}/LICENSE`, "MIT License\n");
+    await expect(verify("MIT")).resolves.toMatchObject({ name: "@sample/tool" });
   });
 
   test("rejects dist package bins that still point at TypeScript sources", async () => {

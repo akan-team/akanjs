@@ -1,6 +1,6 @@
 ---
 name: akan-transport
-description: "Guard and tune endpoints on the wire: writing a Can<Verb><Model> guard, deadlines, cache, idempotency, rate limits, server-to-server calls, body types, bytes and HTTP verbs."
+description: "Guard and tune endpoints on the wire: writing a Can<Verb><Model> guard, deadlines, cache, idempotency, rate limits, server-to-server calls, webhooks, body types, bytes and HTTP verbs."
 ---
 
 # Akan transport
@@ -16,10 +16,10 @@ description: "Guard and tune endpoints on the wire: writing a Can<Verb><Model> g
 
 - `{ timeout: <ms> }` is the deadline on both ends.
 - `{ cache }` only on a `query` with no internal argument, capped at one day; `invalidate(endpoint, args?)` drops
-  it early through a plugged `EndpointCacheControl`.
+  it early through a plugged `EndpointCacheControl`; pages: `PageCacheControl`.
 - `{ rateLimit: { calls, windowMs?, by? } }` per endpoint, `option.setRateLimit` per app, `plug(RateLimit)` for a
   business key.
-- A mutation repeated under one `Idempotency-Key` header runs once and replays its first answer.
+- A signed-in caller's mutation repeated under one `Idempotency-Key` header runs once and replays its first answer.
 - A browser send that changes nothing read back (typing status, a cursor move) passes `{ keepsReads: true }`, so it
   neither ends in-flight query sharing nor drops prefetched pages.
 - `{ method: "PATCH" | "PUT" | "DELETE" }` moves a mutation off `POST` — only when a foreign protocol forces it.

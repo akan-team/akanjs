@@ -3,7 +3,10 @@ import { msg, ShellState, Translator, usePage } from "akanjs/client";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HeldMessages } from "../../client/heldMessages";
+import type { PageNotices } from "../../client/pageNotices";
+import { timerMs } from "../../common/timerMs";
 import { Toast, type ToastMessage, type ToastType } from "../Toast";
+import { useNotices } from "./useNotices";
 
 interface MsgOption {
   key?: string;
@@ -18,14 +21,24 @@ interface ArmedMessage {
 
 // An override with no exit animation never fires `onClosed`, so a leaving message is dropped after this anyway.
 const exitGraceMs = 2000;
+const readAgainMs = 1000;
 
-export const Messages = () => {
+//? After a tap a phone holds `:hover` until the next tap elsewhere, which would keep the toast up.
+const isBeingRead = (toasts: Element) =>
+  toasts.contains(document.activeElement) || (matchMedia("(hover: hover)").matches && toasts.matches(":hover"));
+
+interface MessagesProps {
+  notices?: PageNotices;
+}
+export const Messages = ({ notices }: MessagesProps) => {
   const messages = ShellState.use("messages");
   const pageState = ShellState.use("pageState");
   const { l, lang } = usePage();
+  const drawer = useNotices(notices);
   const [portalElement, setPortalElement] = useState<HTMLElement | null>(null);
   const [leavingKeys, setLeavingKeys] = useState<string[]>([]);
   const timers = useRef(new Map<string, ArmedMessage>());
+  const toastsRef = useRef<HTMLDivElement>(null);
 
   const dropMessage = (key: string) => {
     const armed = timers.current.get(key);
@@ -44,6 +57,13 @@ export const Messages = () => {
       timers.current.set(key, { message: armed.message, timeoutId: setTimeout(() => dropMessage(key), exitGraceMs) });
     }
     setLeavingKeys((keys) => (keys.includes(key) ? keys : [...keys, key]));
+  };
+
+  const endCountdown = (key: string) => {
+    const armed = timers.current.get(key);
+    if (armed && toastsRef.current && isBeingRead(toastsRef.current))
+      armed.timeoutId = setTimeout(() => endCountdown(key), readAgainMs);
+    else startLeaving(key);
   };
 
   useEffect(() => {
@@ -66,7 +86,9 @@ export const Messages = () => {
         message,
         //? A duration of 0 or less keeps the message until one with its key replaces it, as antd's `duration: 0` does.
         timeoutId:
-          message.duration > 0 ? setTimeout(() => startLeaving(message.key), message.duration * 1000) : undefined,
+          message.duration > 0
+            ? setTimeout(() => endCountdown(message.key), timerMs(message.duration * 1000))
+            : undefined,
       });
     }
     for (const [key, armed] of [...running]) {
@@ -99,7 +121,7 @@ export const Messages = () => {
           ShellState.showMessage({
             type,
             key: option.key,
-            duration: option.duration ?? 3,
+            duration: option.duration,
             content: l(msgKey as "base.new", option.data),
           });
         const ready = Translator.ready(lang, msgKey);
@@ -122,12 +144,13 @@ export const Messages = () => {
   if (!portalElement) return null;
   const toastMessages: ToastMessage[] = messages.map((message) => ({
     ...message,
+    content: drawer ? drawer.contentOf(message, l) : message.content,
     leaving: leavingKeys.includes(message.key),
   }));
   // Portalled: `#pageContainers` is `isolation: isolate`, so no z-index inside it rises above a body-level overlay.
   return createPortal(
     // Mounted before any message: a reader speaks what is added to a live region, not one that arrives already filled.
-    <div aria-live="polite" className="contents">
+    <div ref={toastsRef} aria-live="polite" className="contents">
       {toastMessages.length ? (
         <Toast
           messages={toastMessages}

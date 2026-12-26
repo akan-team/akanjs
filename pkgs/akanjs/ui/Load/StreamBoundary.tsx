@@ -1,7 +1,7 @@
 "use client";
-import { isMcpView, isRouteControl, router, Translator, usePageActivityState } from "akanjs/client";
+import { isMcpView, isRouteControl, router, usePageActivityState } from "akanjs/client";
 import { Component, type ReactNode, useEffect, useRef } from "react";
-import { pageLocale } from "../../client/makePageProto";
+import { LoadFailed } from "./LoadFailed";
 
 export type StreamError = ReactNode | ((error: unknown, retry: () => void) => ReactNode);
 
@@ -30,6 +30,10 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
     return props.resetKey === state.resetKey ? null : { resetKey: props.resetKey, failure: null };
   }
 
+  get ofLostPart() {
+    return this.props.error === undefined ? "hold" : undefined;
+  }
+
   override render() {
     const { failure } = this.state;
     if (!failure) return this.props.children;
@@ -45,7 +49,8 @@ export class StreamBoundary extends Component<StreamBoundaryProps, StreamBoundar
   #notice(failure: unknown) {
     const { error } = this.props;
     if (typeof error === "function") return error(failure, retry);
-    return error === undefined ? <LoadFailed error={failure} /> : error;
+    if (error !== undefined) return error;
+    return <LoadFailed error={failure} onRetry={isMcpView() ? undefined : retry} />;
   }
 }
 
@@ -62,27 +67,4 @@ const AskOnReturn = () => {
     retry();
   }, [activity]);
   return null;
-};
-
-const LoadFailed = ({ error }: { error: unknown }) => {
-  const lang = pageLocale();
-  return (
-    <div role="alert" className="flex w-full flex-col items-center justify-center gap-3 px-6 py-8 text-center text-sm">
-      <p className="text-foreground/55">{Translator.translateByLocale(lang, "base.loadFailed")}</p>
-      {process.env.NODE_ENV === "production" ? null : (
-        <p className="max-w-md font-mono text-xs break-words text-foreground/40">
-          {error instanceof Error ? error.message : String(error)}
-        </p>
-      )}
-      {isMcpView() ? null : (
-        <button
-          type="button"
-          onClick={retry}
-          className="rounded-field border border-border px-3 py-1.5 text-xs font-medium text-foreground/70"
-        >
-          {Translator.translateByLocale(lang, "base.retry")}
-        </button>
-      )}
-    </div>
-  );
 };

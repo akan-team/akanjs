@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { BunPlugin } from "bun";
-import ts from "typescript";
+import { parseSourceWithoutParents, ts } from "../util/typescript";
+import { ModuleRecord } from "./moduleRecord";
 import { readModuleSource } from "./moduleSource";
 
 //* Without splitting, Bun (1.4.4 included) wraps a module that only an `import()` reaches, and the wrapper runs its ESM
@@ -48,24 +49,19 @@ export class SideEffectImportOrder {
     esModules = new Map<string, Promise<boolean>>(),
   ): Promise<string> {
     if (!/\bimport\s*["']/.test(source)) return source;
-    const sourceFile = ts.createSourceFile(filePath, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
-    const literals = sourceFile.statements.flatMap((statement) =>
-      ts.isImportDeclaration(statement) &&
-      !statement.importClause &&
-      !statement.attributes &&
-      ts.isStringLiteral(statement.moduleSpecifier)
-        ? [statement.moduleSpecifier]
-        : [],
+    const bare = ModuleRecord.of(filePath, source).statements.filter(
+      ({ kind, default: name, namespace, names, hasAttributes }) =>
+        kind === "import" && !name && !namespace && !names && !hasAttributes,
     );
     const late = await Promise.all(
-      literals.map((literal) => SideEffectImportOrder.#runsLate(literal.text, filePath, esModules)),
+      bare.map(({ specifier }) => SideEffectImportOrder.#runsLate(specifier, filePath, esModules)),
     );
-    return literals
+    return bare
       .filter((_, idx) => late[idx])
       .reverse()
       .reduce(
-        (rewritten, literal) =>
-          `${rewritten.slice(0, literal.getStart(sourceFile))}${JSON.stringify(`${SideEffectImportOrder.#prefix}${literal.text}`)}${rewritten.slice(literal.end)}`,
+        (rewritten, { specifier, specifierStart, specifierEnd }) =>
+          `${rewritten.slice(0, specifierStart)}${JSON.stringify(`${SideEffectImportOrder.#prefix}${specifier}`)}${rewritten.slice(specifierEnd)}`,
         source,
       );
   }
@@ -87,13 +83,7 @@ export class SideEffectImportOrder {
   static async #isEsModule(filePath: string) {
     const file = Bun.file(filePath);
     if (!/\.m?js$/.test(filePath) || !(await file.exists())) return false;
-    const sourceFile = ts.createSourceFile(
-      filePath,
-      readModuleSource(filePath),
-      ts.ScriptTarget.Latest,
-      false,
-      ts.ScriptKind.JS,
-    );
+    const sourceFile = parseSourceWithoutParents(filePath, readModuleSource(filePath), ts.ScriptKind.JS);
     return ts.isExternalModule(sourceFile);
   }
 

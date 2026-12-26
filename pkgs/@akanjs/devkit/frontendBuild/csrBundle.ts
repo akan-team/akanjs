@@ -1,6 +1,8 @@
 import type { App } from "../command";
 import { type BarrelImportsPluginOptions, createBarrelImportsPlugin } from "../transforms/barrelImportsPlugin";
 import { createBrowserDirnamePlugin } from "../transforms/browserDirnamePlugin";
+import { DateLocales } from "../transforms/dateLocales";
+import { RuntimeImports } from "../transforms/runtimeImports";
 import { SideEffectImportOrder } from "../transforms/sideEffectImportOrder";
 import type { BuildTarget } from "./buildTarget";
 import { PagesBundleBuilder } from "./pagesBundleBuilder";
@@ -17,7 +19,13 @@ export class CsrBundle {
       conditions: target.conditions,
       optimizeImports,
       // A raw `.css` in the route graph is Tailwind source; the base artifact's compiled sheet is the only stylesheet.
-      plugins: [PagesBundleBuilder.createCssStubPlugin(), createBrowserDirnamePlugin(), SideEffectImportOrder.plugin()],
+      plugins: [
+        DateLocales.plugin(),
+        RuntimeImports.plugin(target),
+        PagesBundleBuilder.createCssStubPlugin(),
+        createBrowserDirnamePlugin(),
+        SideEffectImportOrder.plugin(),
+      ],
     };
   }
 

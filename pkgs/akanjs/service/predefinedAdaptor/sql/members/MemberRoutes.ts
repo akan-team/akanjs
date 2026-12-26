@@ -1,4 +1,10 @@
-import { baseDocumentColumns, type DocumentQuery, documentQueryHelper, isDocumentQueryNode } from "akanjs/document";
+import {
+  baseDocumentColumns,
+  type DocumentQuery,
+  documentQueryHelper,
+  isDocumentQueryNode,
+  isNoValue,
+} from "akanjs/document";
 import { type Condition, type Conjunct, FilterParts } from "../FilterParts";
 import type { IndexRoute, ListRoutes } from "../ListRoutes";
 import type { SqlFrag } from "../types";
@@ -215,8 +221,9 @@ export class MemberRoutes {
     for (const part of conjuncts) {
       if (!("path" in part) || part.path !== key.path) continue;
       const { op, value } = part.node;
-      const values = op === "eq" ? [value] : op === "empty" ? [null] : op === "oneOf" ? (value as unknown[]) : [];
-      if (values?.length !== 1 || isUnstorable(values[0]) || holdsObject(values[0])) continue;
+      const listed = op === "oneOf" ? ((value as unknown[]) ?? []).filter((item) => !isNoValue(item)) : [];
+      const values = op === "eq" ? [value] : op === "empty" ? [null] : listed;
+      if (values.length !== 1 || isUnstorable(values[0]) || holdsObject(values[0])) continue;
       const sql = this.#options.engine.equals(key, values[0]);
       if (sql) return { sql, part };
     }
@@ -253,7 +260,7 @@ export class MemberRoutes {
     return documentQueryHelper.all(...parts.map(({ query }) => query));
   }
 
-  /** The paths a filter names anywhere whose conditions read the same with a `+` before the field. */
+  /** The paths a filter names anywhere whose conditions read the same without an index. */
   static pathsOf(query: DocumentQuery, isList: (path: string) => boolean): Set<string> {
     const [paths, kept] = [new Set<string>(), new Set<string>()];
     const visit = (part: DocumentQuery) => {
@@ -266,7 +273,7 @@ export class MemberRoutes {
         if (!("path" in conjunct)) continue;
         const { path, node } = conjunct;
         paths.add(path);
-        //? A `+` takes the column's INTEGER affinity from it, so only a number still compares the same.
+        //? A date column meets a text or a boolean only by its affinity; a number needs none.
         const operands = (Array.isArray(node.value) ? node.value : [node.value]).map(encodeSqlValue);
         const isSame = operands.every(
           (operand) => operand === undefined || operand === null || Number.isFinite(operand),

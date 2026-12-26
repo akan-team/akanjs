@@ -59,7 +59,7 @@ export const EndpointCollapse = ({
           <div className="flex flex-wrap items-center gap-2">
             {badge}
             <span className="font-mono text-sm font-medium break-all">{title}</span>
-            <span className="ml-auto flex flex-wrap items-center gap-1.5">
+            <span className="ms-auto flex flex-wrap items-center gap-1.5">
               {guardsOf(endpoint).map((guard) => (
                 <span className={getGuardBadgeClassName(guard)} key={guard}>
                   {guard}
@@ -68,7 +68,7 @@ export const EndpointCollapse = ({
               {extraBadge}
             </span>
           </div>
-          {label ? <div className="text-sm text-foreground/55">{label}</div> : null}
+          {label ? <div className="text-sm text-foreground/60">{label}</div> : null}
         </div>
       }
     >
@@ -146,13 +146,10 @@ export const WsEndpoint = ({ doc, test, ...props }: WsEndpointProps & { doc: Rea
   );
 };
 
-export type Messages = string | boolean | object[] | null;
+export type Messages = string | number | boolean | (object | null)[];
 
-export const appendMessage = (prev: Messages, data: unknown): Messages =>
-  typeof data === "boolean"
-    ? data
-    : typeof data === "string"
-      ? `${prev as string}\n${data}`
-      : typeof data === "object"
-        ? [...((prev as object[] | null)?.length ? [...(prev as object[])] : []), data as object]
-        : (data as string);
+export const appendMessage = (prev: Messages, data: unknown): Messages => {
+  if (typeof data === "string" || (data === null && prev && typeof prev === "string")) return `${prev}\n${data}`;
+  if (typeof data === "object") return [...(Array.isArray(prev) ? prev : []), data];
+  return typeof data === "number" || typeof data === "boolean" ? data : String(data);
+};

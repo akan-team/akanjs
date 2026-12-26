@@ -1,6 +1,7 @@
 import { IpBytes } from "./IpBytes";
 import { IpLiteral } from "./IpLiteral";
 
+/** @internal */
 export const forwardedHeaders = [
   "x-real-ip",
   "x-forwarded-for",
@@ -9,6 +10,7 @@ export const forwardedHeaders = [
   "x-forwarded-proto",
 ] as const;
 
+/** @internal */
 export const normalizeIpAddress = (address: string): string => IpBytes.normalize(address);
 
 /**
@@ -29,6 +31,7 @@ export const addressBlockOf = (address: string): string => {
  * Without `isTrusted`: `x-real-ip`, else the leftmost `x-forwarded-for` entry. With it: `x-forwarded-for` walked from
  * the nearest hop past every address it vouches for, and `x-real-ip` only when there is none. `null`, never a
  * placeholder, when nothing names an address.
+ * @internal
  */
 export const clientAddressFromHeaders = (headers: Headers, isTrusted?: (address: string) => boolean): string | null => {
   const hops = (headers.get("x-forwarded-for") ?? "").split(",").filter((hop) => hop.trim());
@@ -46,6 +49,7 @@ export const clientAddressFromHeaders = (headers: Headers, isTrusted?: (address:
   return realIp ? IpLiteral.parse(realIp) : null;
 };
 
+/** @internal */
 export const clientPortFromHeaders = (headers: Headers): number | null => {
   const port = Number(headers.get("x-forwarded-port"));
   return Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;

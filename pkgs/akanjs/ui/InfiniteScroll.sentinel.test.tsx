@@ -1,5 +1,6 @@
 import "../test/registerDom";
 import { afterEach, describe, expect, test } from "bun:test";
+import path from "node:path";
 import { act, useState } from "react";
 import { InfiniteScroll } from "./InfiniteScroll";
 import { mountAsync, waitFor } from "./testHelpers.fixture";
@@ -70,4 +71,18 @@ describe("InfiniteScroll with its sentinel still on screen after a load", () => 
     expect(asked).toBe(1);
     unmount();
   });
+
+  test("offers a retry after a load that failed, and asks again by itself once the line is back", async () => {
+    const proc = Bun.spawn([process.execPath, path.join(import.meta.dir, "InfiniteScroll.failure.fixture.tsx")], {
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    const stdout = await new Response(proc.stdout).text();
+    expect(JSON.parse(stdout.trim().split("\n").at(-1) || "{}")).toEqual({
+      failed: { rows: 4, alert: true },
+      failedAgain: { rows: 4, alert: true },
+      back: { rows: 8, alert: false },
+      uncaught: ["the line is down", "the line is down"],
+    });
+  }, 30_000);
 });

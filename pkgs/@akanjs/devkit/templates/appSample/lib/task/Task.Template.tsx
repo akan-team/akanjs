@@ -8,19 +8,11 @@ import { st, usePage } from "@apps/${dict.appName}/client";
 import { cn } from "akanjs/client";
 import { Field, Layout } from "akanjs/ui";
 
-// ===== Task.Template.tsx =====
-// Convention: lib/<module>/ — PascalCase .tsx, Template suffix = form/edit template component.
-// Uses akanjs/ui Field and Layout components: the framework convention for controlled form UIs.
-// "use client" directive required — form events (onChange) are client-side only.
-// Uses st.use.taskForm() — auto-generated form state bound to the model (handles create + edit).
-// Auto-generated setters: st.do.setTitleOnTask, st.do.setContentOnTask, st.do.setDueOnTask.
-// Invoked by Akan's data-loading zone chain: Task.Zone → Load.Edit → Task.Template.
-
-interface TaskEditProps {
+interface GeneralProps {
   className?: string;
 }
 
-export const General = ({ className }: TaskEditProps) => {
+export const General = ({ className }: GeneralProps) => {
   const taskForm = st.use.taskForm();
   const { l } = usePage();
 

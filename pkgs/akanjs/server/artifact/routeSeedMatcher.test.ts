@@ -67,6 +67,16 @@ describe("RouteSeedMatcher", () => {
     expect(matcher.match("/en/explore/a%20b")?.params).toEqual({ lang: "en", id: "a b" });
   });
 
+  test("a segment whose escapes are no text names no page, and the layouts above it are still found", () => {
+    const matcher = RouteSeedMatcher.of(["/:lang", "/:lang/explore", "/:lang/explore/:id"].map(entryOf));
+    expect(matcher.match("/en/explore/%E0%A4%A")).toBeNull();
+    expect(matcher.matchPrefix("/en/explore/%E0%A4%A")).toEqual({
+      entry: entryOf("/:lang/explore"),
+      params: { lang: "en" },
+    });
+    expect(matcher.matchPrefix("/%E0%A4%A")).toBeNull();
+  });
+
   test("compiles once per entries array, and again for a new array or one that grew", () => {
     const own = entries.slice(0, 3);
     const first = RouteSeedMatcher.of(own);
@@ -74,5 +84,14 @@ describe("RouteSeedMatcher", () => {
     own.push(entryOf("/:lang/late"));
     expect(RouteSeedMatcher.of(own)).not.toBe(first);
     expect(RouteSeedMatcher.of(own).match("/en/late")?.entry.pattern).toBe("/:lang/late");
+  });
+
+  test("a page named in Korean outranks a param beside it at the address a browser sends", () => {
+    const matcher = RouteSeedMatcher.of(["/:lang/:slug", "/:lang/소개", "/:lang/admin"].map(entryOf));
+    expect(matcher.match("/ko/%EC%86%8C%EA%B0%9C")?.entry.pattern).toBe("/:lang/소개");
+    expect(matcher.match("/ko/%61dmin")).toEqual({
+      entry: entryOf("/:lang/:slug"),
+      params: { lang: "ko", slug: "admin" },
+    });
   });
 });

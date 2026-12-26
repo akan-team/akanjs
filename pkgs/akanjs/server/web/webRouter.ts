@@ -32,6 +32,7 @@ import { FileNamePath } from "./fileNamePath";
 import { HtmlResultCache } from "./htmlResultCache";
 import { RscWorker, type RscWorkerStatus } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
+import type { StoredFiles } from "./storedFiles";
 import { WebArtifact } from "./webArtifact";
 import { WebCsrSurface } from "./webCsrSurface";
 import { WebDocumentRoute } from "./webDocumentRoute";
@@ -142,7 +143,11 @@ export class WebRouter {
         devShell: this.#dev?.csrShell ?? null,
         builderRpc: () => this.#builderRpc,
       });
-      htmlCache = new HtmlResultCache({ prodMode: this.#prodMode, devRegistry: this.#dev !== null });
+      htmlCache = new HtmlResultCache({
+        prodMode: this.#prodMode,
+        devRegistry: this.#dev !== null,
+        site: () => ({ locales: artifact.i18n.locales, basePaths: artifact.basePaths }),
+      });
       this.#htmlCache = htmlCache;
       this.#rscRoute = new WebRscRoute(this.#context, { rsc, importMapKey });
       this.#document = new WebDocumentRoute(this.#context, {
@@ -162,11 +167,11 @@ export class WebRouter {
     }
   }
 
-  async initializeRoute() {
+  async initializeRoute({ storedFiles = null }: { storedFiles?: StoredFiles | null } = {}) {
     const context = this.#context;
     if (this.#prebuilt) context.routeCache.seed(this.#prebuilt);
 
-    const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc });
+    const parts = new WebSurfaceParts(context, { artifactDir: this.#artifactDir, rsc: this.#rsc, storedFiles });
     const { csrDir: csrOutputDir, siteFiles } = parts;
     const fileNames = new FileNamePath(context);
     const drawPage = SessionRefresh.answering((req: Request) => this.#document.render(req, new URL(req.url)));
@@ -209,6 +214,9 @@ export class WebRouter {
   }
   refreshHmrState(): void {
     this.#dev?.hmr.refreshRegistryState();
+  }
+  get hmrReplay(): Promise<void> | null {
+    return this.#dev?.hmr.builderRpc.replay.taken ?? null;
   }
   get hmrRuntime(): string | undefined {
     return this.#dev?.scripts.runtime;

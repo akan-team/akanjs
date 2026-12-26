@@ -11,6 +11,7 @@ import { isDevBuild } from "./routing/devBuild";
 
 export { evaluateAkanConsoleInput, isAkanConsoleInputComplete } from "./consoleSession";
 
+/** @internal */
 export interface AkanConsoleOptions {
   prompt?: string;
   globals?: Record<string, unknown>;
@@ -109,6 +110,7 @@ const createAkanConsoleLogCommands = (appName: string, runtimeDir: string): Reco
   };
 };
 
+/** @internal */
 export interface AkanConsoleContext extends Record<string, unknown> {
   server: AkanServer;
   env: AkanServer["env"];
@@ -120,12 +122,11 @@ export interface AkanConsoleContext extends Record<string, unknown> {
   debug: () => ReturnType<AkanServer["inspectConsole"]>;
 }
 
+/** @internal */
 export const assertAkanConsoleAllowed = (env: Partial<Pick<BaseEnv, "environment" | "operationMode">> = {}) => {
-  const environment = env.environment ?? ((process.env.AKAN_PUBLIC_ENV ?? "debug") as BaseEnv["environment"]);
+  const environment = env.environment ?? process.env.AKAN_PUBLIC_ENV ?? "debug";
   const operationMode =
-    env.operationMode ??
-    ((process.env.AKAN_PUBLIC_OPERATION_MODE ??
-      (environment === "local" ? "local" : "cloud")) as BaseEnv["operationMode"]);
+    env.operationMode ?? process.env.AKAN_PUBLIC_OPERATION_MODE ?? (environment === "local" ? "local" : "cloud");
   const isProductionLike =
     environment === "main" || operationMode === "cloud" || operationMode === "edge" || !isDevBuild();
   if (!isProductionLike || process.env.AKAN_CONSOLE === "1") return;
@@ -140,6 +141,7 @@ export const assertAkanConsoleAllowed = (env: Partial<Pick<BaseEnv, "environment
   );
 };
 
+/** @internal */
 export const getAkanConsoleMethods = (value: unknown): string[] => {
   const names = new Set<string>();
   let proto =
@@ -165,7 +167,7 @@ const createAkanConsoleContext = (server: AkanServer, globals: Record<string, un
   return {
     server,
     env: server.env,
-    get: server.get.bind(server) as AkanServer["get"],
+    get: server.get.bind(server),
     service: server.getService.bind(server),
     signal: server.getSignal.bind(server),
     adaptor: server.getAdaptor.bind(server),
@@ -175,6 +177,7 @@ const createAkanConsoleContext = (server: AkanServer, globals: Record<string, un
   };
 };
 
+/** @internal */
 export const startAkanConsole = async (server: AkanServer, options: AkanConsoleOptions = {}) => {
   const session = new AkanConsoleSession({
     context: createAkanConsoleContext(server, options.globals),

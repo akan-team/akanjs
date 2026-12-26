@@ -41,6 +41,7 @@ import { AkanCodeServices, type AkanCodeSystemPrompt } from "./AkanCodeServices"
 import { CodeAgentAsks } from "./CodeAgentAsks";
 import { CodeAgentAutoCompact } from "./CodeAgentAutoCompact";
 import { CodeAgentBackground } from "./CodeAgentBackground";
+import { CodeAgentChanges } from "./CodeAgentChanges";
 import { CodeAgentEventMapper } from "./CodeAgentEventMapper";
 import { CodeAgentFrames } from "./CodeAgentFrames";
 import { CodeAgentGate } from "./CodeAgentGate";
@@ -96,6 +97,7 @@ export interface CodeAgentOptions {
   sessionDir?: string;
   systemPrompt?: AkanCodeSystemPrompt;
   allowedCommands?: string[];
+  changes?: CodeAgentChanges;
 }
 
 const codeAgentCoordinatorPrompt = [
@@ -120,7 +122,22 @@ const textOf = (content: unknown) => {
     .trim();
 };
 
+/** A path is read here rather than by the host, so a browser and a terminal hand the core the same thing. */
+const attachmentsOf = async (images: CodeAgentImage[] | undefined) =>
+  await Promise.all(
+    (images ?? []).map(async (image) => {
+      if ("data" in image) return { type: "image" as const, data: image.data, mimeType: image.mime };
+      const file = Bun.file(image.path);
+      return {
+        type: "image" as const,
+        data: Buffer.from(await file.arrayBuffer()).toString("base64"),
+        mimeType: file.type || "image/png",
+      };
+    }),
+  );
+
 export class CodeAgent {
+  readonly changes: CodeAgentChanges;
   readonly #profile: CodeAgentProfile;
   readonly #gate: CodeAgentGate;
   readonly #mapper = new CodeAgentEventMapper();
@@ -149,7 +166,8 @@ export class CodeAgent {
     waitForIdle: async () => await this.waitForIdle(),
   });
 
-  private constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine) {
+  private constructor(profile: CodeAgentProfile, policy?: CodePolicyEngine, changes = new CodeAgentChanges()) {
+    this.changes = changes;
     this.#profile = profile;
     this.#gate = new CodeAgentGate(profile, policy);
     this.#autoCompact = new CodeAgentAutoCompact(() => this.#require(), profile.limits.contextTokens);
@@ -163,7 +181,7 @@ export class CodeAgent {
     const cwd = options.cwd ?? workspaceRoot;
     const sessionDir = options.sessionDir ?? akanCodePaths.sessionsDir(workspaceRoot);
     const policy = CodePolicyEngine.load(workspaceRoot);
-    const agent = new CodeAgent(options.profile, policy);
+    const agent = new CodeAgent(options.profile, policy, options.changes);
     if (AkanCodeEnv.get("AKAN_CODE_PERSIST_APPROVALS") === "1" && options.profile.session.store === "file") {
       const persisted = new CodeApprovalCache().list(workspaceRoot);
       if (persisted.length) agent.#gate.allowed.allow(persisted);
@@ -196,6 +214,7 @@ export class CodeAgent {
       workspace: options.workspace,
       cwd,
       profile: options.profile,
+      changes: agent.changes,
       apps: options.apps ?? [],
       ...(options.catalog ? { catalog: options.catalog } : {}),
       ...(sandbox ? { sandbox } : {}),
@@ -234,6 +253,7 @@ export class CodeAgent {
           ...akan.extensions,
           ...safeguards.extensions(),
           ...(options.extensions ?? []),
+          agent.changes.extension(cwd),
         ],
         ...systemPromptOf(options),
       }),
@@ -459,7 +479,7 @@ export class CodeAgent {
     const session = this.#require();
     // From the first prompt, not the answer, so the session is not nameless while it is worth watching.
     if (!session.sessionName && message.trim()) this.setName(codeAgentSessionName(message));
-    const attachments = await CodeAgent.#attachments(images);
+    const attachments = await attachmentsOf(images);
     const options = attachments.length ? { images: attachments } : {};
     const withdraw = this.#inputs.add(message, origin);
     try {
@@ -676,22 +696,6 @@ export class CodeAgent {
     });
   }
 
-  /** A path is read here rather than by the host, so a browser and a terminal hand the core the same thing. */
-  static async #attachments(images: CodeAgentImage[] | undefined) {
-    if (!images?.length) return [];
-    return await Promise.all(
-      images.map(async (image) => {
-        if ("data" in image) return { type: "image" as const, data: image.data, mimeType: image.mime };
-        const file = Bun.file(image.path);
-        return {
-          type: "image" as const,
-          data: Buffer.from(await file.arrayBuffer()).toString("base64"),
-          mimeType: file.type || "image/png",
-        };
-      }),
-    );
-  }
-
   #require() {
     if (!this.#session) throw new Error("CodeAgent is not started");
     return this.#session;
@@ -701,7 +705,10 @@ export class CodeAgent {
     return {
       name: "akan-profile-gate",
       factory: (pi: ExtensionAPI) => {
-        pi.on("tool_call", async (event) => {
+        pi.on("tool_call", async (event, { signal }) => {
+          await this.changes.released(signal);
+          if (signal?.aborted)
+            return this.#refuse(event.toolCallId, event.toolName, event.input, "The turn was stopped.");
           const verdict = this.#gate.verdict(event.toolName, event.input);
           if (verdict.block) return this.#refuse(event.toolCallId, event.toolName, event.input, verdict.block);
           if (!verdict.approval) return undefined;

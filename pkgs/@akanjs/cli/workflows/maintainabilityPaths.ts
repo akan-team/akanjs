@@ -4,6 +4,7 @@ import {
   type MaintainabilityRuleId,
 } from "@akanjs/devkit/quality/maintainabilityContract";
 import { camelToKebabCase } from "@akanjs/devkit/util/camelToKebabCase";
+import { isOneOf } from "@akanjs/devkit/util/isOneOf";
 import type { WorkflowSpec } from "@akanjs/devkit/workflow";
 import { workflowSpecs } from "@akanjs/devkit/workflow/specs";
 import { sysInputs } from "@akanjs/devkit/workflow/specs/shared";
@@ -25,7 +26,7 @@ export class MaintainabilityPaths {
   }
 
   static isRule(rule: string): rule is MaintainabilityRuleId {
-    return (MaintainabilityContract.ruleIds as readonly string[]).includes(rule);
+    return isOneOf(MaintainabilityContract.ruleIds, rule);
   }
 
   commandsOf(target: string): MaintainabilityCommands {

@@ -110,15 +110,13 @@ export class WebArtifact {
 
   static #resolveArtifactPath(artifactPath: string, artifactDir: string): string {
     if (!path.isAbsolute(artifactPath)) return path.resolve(artifactDir, artifactPath);
-    if (fs.existsSync(artifactPath)) return artifactPath;
 
     const marker = `${path.sep}.akan${path.sep}artifact${path.sep}`;
     const markerIndex = artifactPath.lastIndexOf(marker);
-    if (markerIndex >= 0) {
-      const rel = artifactPath.slice(markerIndex + marker.length);
-      return path.resolve(artifactDir, rel);
-    }
-
-    return path.resolve(artifactDir, "server", path.basename(artifactPath));
+    const own = markerIndex < 0 ? null : path.resolve(artifactDir, artifactPath.slice(markerIndex + marker.length));
+    //? A build copied elsewhere on its own machine still finds the original, whose modules load a second React.
+    if (own && fs.existsSync(own)) return own;
+    if (fs.existsSync(artifactPath)) return artifactPath;
+    return own ?? path.resolve(artifactDir, "server", path.basename(artifactPath));
   }
 }

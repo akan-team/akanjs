@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
   createRouteCacheEntry,
   createRouteCacheKey,
@@ -12,7 +12,6 @@ import {
   resolveHtmlCacheControl,
   resolvePublicRouteCacheEntryDecision,
   resolveRouteCacheStoreTtl,
-  shouldInvalidateRouteCacheEntry,
   shouldStoreRouteCache,
 } from "./cachePolicy";
 
@@ -286,16 +285,6 @@ describe("route cache policy helpers", () => {
     ).toMatchObject({ cacheable: false, reason: "render-not-found" });
   });
 
-  test("matches route cache invalidations by tag and path prefix", () => {
-    const metadata = { pathname: "/docs/intro", routeId: "/:lang/docs/intro", tags: ["docs", "intro"] };
-
-    expect(shouldInvalidateRouteCacheEntry(metadata, { tags: ["docs"] })).toBe(true);
-    expect(shouldInvalidateRouteCacheEntry(metadata, { tags: ["blog"] })).toBe(false);
-    expect(shouldInvalidateRouteCacheEntry(metadata, { paths: ["/docs"] })).toBe(true);
-    expect(shouldInvalidateRouteCacheEntry(metadata, { paths: ["/docs-private"] })).toBe(false);
-    expect(shouldInvalidateRouteCacheEntry(metadata, { paths: ["/:lang/docs"] })).toBe(true);
-  });
-
   test("evicts least recently used entries and expires stale entries", async () => {
     const cache = new LruTtlCache<string>(2);
     cache.set("a", "A", 30);
@@ -390,6 +379,25 @@ describe("route cache policy helpers", () => {
     expect(cache.size).toBe(1);
     expect(cache.byteSize).toBe(4);
     expect(cache.get("live")).toBe("1234");
+  });
+
+  test("expires by the time that passed, whatever the machine's clock was set to meanwhile", () => {
+    const cache = new LruTtlCache<string>(10);
+    const started = performance.now();
+    const clock = spyOn(performance, "now").mockReturnValue(started);
+    try {
+      cache.set("page", "P", 30);
+      cache.set("swept", "S", 30);
+      setSystemTime(new Date(Date.now() - 3_600_000));
+      clock.mockReturnValue(started + 29_000);
+      expect(cache.get("page")).toBe("P");
+      clock.mockReturnValue(started + 31_000);
+      expect(cache.get("page")).toBeNull();
+      expect(cache.sweepExpired()).toBe(1);
+    } finally {
+      setSystemTime();
+      clock.mockRestore();
+    }
   });
 
   test("sweeps entries whose expiry does not follow map order", async () => {

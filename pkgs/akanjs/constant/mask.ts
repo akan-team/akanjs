@@ -1,4 +1,5 @@
 import { type Cls, FIELD_META, getNonArrayModel, type PrimitiveAgentFace, PrimitiveRegistry } from "akanjs/base";
+import { isRecord } from "akanjs/common";
 import type { FieldObject } from "./fieldInfo";
 import { FieldPlan, type FieldPlanEntry } from "./fieldPlan";
 
@@ -7,12 +8,13 @@ export interface MaskModel {
   name: string;
 }
 
+/** @internal */
 export const maskFieldsOf = (model: MaskModel): FieldObject | null => {
   const fields = (model as unknown as { [key: symbol]: unknown })[FIELD_META];
   return fields && typeof fields === "object" ? (fields as FieldObject) : null;
 };
 
-/** The `hidden`/`secret` fields `value` still carries; `visual` is cost, not secrecy, so it never counts as a leak. */
+/** @internal The `hidden`/`secret` fields `value` still carries; `visual` is cost, not secrecy, so it never counts as a leak. */
 export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>): string[] => {
   const entries = FieldPlan.find(model)?.entries ?? [];
   return entries.filter(({ key, kind }) => kind === "masked" && key in value).map(({ key }) => key);
@@ -23,20 +25,19 @@ export const leakingFieldsOf = (model: MaskModel, value: Record<string, unknown>
  * class, so a spread or JSON copy masks the same; unlike `resolveReturn` it loads no relation.
  */
 export const mask = (model: MaskModel, value: unknown): unknown => {
-  if (value === null || value === undefined || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item: unknown) => mask(model, item));
+  if (!isRecord(value)) return value;
   const plan = FieldPlan.find(model);
   if (!plan) return value;
-  const source = value as Record<string, unknown>;
   const masked: Record<string, unknown> = {};
   for (const entry of plan.entries) {
-    if (entry.kind === "masked" || entry.visual || !(entry.key in source)) continue;
-    masked[entry.key] = maskField(entry, source[entry.key]);
+    if (entry.kind === "masked" || entry.visual || !(entry.key in value)) continue;
+    masked[entry.key] = maskField(entry, value[entry.key]);
   }
   return masked;
 };
 
-/** The primitive's `agent.read` through `arrDepth` array levels when it declares an agent face; the value otherwise. */
+/** @internal The primitive's `agent.read` through `arrDepth` array levels when it declares an agent face; the value otherwise. */
 export const agentRead = (modelRef: unknown, value: unknown, arrDepth = 0): unknown => {
   const face = PrimitiveRegistry.agentOf(modelRef);
   return face ? readThrough(face, value, arrDepth) : value;
@@ -65,18 +66,18 @@ const maskMapValues = (of: unknown, value: unknown): unknown => {
 /**
  * Drops only `hidden`/`secret`, for a saved form draft: `visual` is the user's work and a key the metadata does not
  * name (`id`) must survive. `for...in` because Date fields are enumerable prototype accessors.
+ * @internal
  */
 export const stripSecrets = (model: MaskModel, value: unknown): unknown => {
-  if (value === null || value === undefined || typeof value !== "object") return value;
   if (Array.isArray(value)) return value.map((item: unknown) => stripSecrets(model, item));
+  if (!isRecord(value)) return value;
   const plan = FieldPlan.find(model);
   if (!plan) return value;
-  const source = value as Record<string, unknown>;
   const stripped: Record<string, unknown> = {};
-  for (const key in source) {
+  for (const key in value) {
     const entry = plan.entryOf(key);
     if (entry?.kind === "masked") continue;
-    stripped[key] = entry?.isClass ? stripSecrets(entry.field.modelRef, source[key]) : source[key];
+    stripped[key] = entry?.isClass ? stripSecrets(entry.field.modelRef, value[key]) : value[key];
   }
   return stripped;
 };

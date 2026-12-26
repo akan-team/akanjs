@@ -20,8 +20,10 @@ const decodeNestedValue = (value: unknown, entry: FieldPlanEntry): unknown => {
   const result: Record<string, unknown> = {};
   for (const nestedEntry of plan.entries) {
     const nested = source[nestedEntry.key];
-    result[nestedEntry.key] =
-      nested === undefined ? missingFieldValue(defaults, nestedEntry.key) : decodeFieldValue(nested, nestedEntry);
+    const isMissing = nested === undefined || (nested === null && !nestedEntry.field.nullable);
+    result[nestedEntry.key] = isMissing
+      ? missingFieldValue(defaults, nestedEntry.key)
+      : decodeFieldValue(nested, nestedEntry);
   }
   for (const [key, nested] of Object.entries(source)) {
     if (!(key in result)) result[key] = nested;

@@ -13,24 +13,21 @@ export interface RscRenderRequest extends RscRenderTrace {
   prefetch?: boolean;
 }
 
+/** @internal */
 export function isAkanRedirectError(error: unknown): error is AkanRedirectError {
   return (
     typeof error === "object" &&
     error !== null &&
     "digest" in error &&
-    (error as { digest?: unknown }).digest === "AKAN_REDIRECT" &&
+    error.digest === "AKAN_REDIRECT" &&
     "location" in error &&
-    typeof (error as { location?: unknown }).location === "string" &&
+    typeof error.location === "string" &&
     "status" in error &&
-    typeof (error as { status?: unknown }).status === "number"
+    typeof error.status === "number"
   );
 }
 
+/** @internal */
 export function isAkanNotFoundError(error: unknown): error is AkanNotFoundError {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    (error as { digest?: unknown }).digest === "AKAN_NOT_FOUND"
-  );
+  return typeof error === "object" && error !== null && "digest" in error && error.digest === "AKAN_NOT_FOUND";
 }

@@ -1,8 +1,10 @@
+import { colorClass } from "../colorClass";
 import { defineRule, stringTextVisitor } from "../ruleKit";
 
 // Slots that survived into the semantic vocabulary (`primary`, `info`, `success`, `warning`, `neutral`) are not matched.
-export const daisyuiColorSlot =
-  /(?:^|[\s"'`{([:!])(?:bg|text|border(?:-[tblrxy])?(?:-[se])?|ring(?:-offset)?|fill|stroke|shadow|from|to|via|divide|outline|decoration|placeholder|caret|accent)-(?:base-(?:100|200|300|content)|(?:primary|secondary|accent|neutral|info|success|warning|error)-content|error)(?:[\s"'`})\]:/!,]|$)/;
+export const daisyuiColorSlot = colorClass(
+  "base-(?:100|200|300|content)|(?:primary|secondary|accent|neutral|info|success|warning|error)-content|error",
+);
 
 export const noDaisyuiColorSlot = defineRule(
   "error",

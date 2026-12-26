@@ -49,7 +49,7 @@ export default page()
           en: "An action or a capability instead of a table. Nothing to list, edit, or keep until tomorrow.",
           ko: "테이블이 아니라 동작이나 기능을 맡습니다. 나열하거나 고치거나 내일까지 남겨 둘 데이터가 없습니다.",
         }),
-        code: "sign · encrypt · stream · authorize",
+        code: "sign · verify · stream · authorize",
       },
       {
         title: l.trans({ en: "What It Leaves Out", ko: "없는 것" }),
@@ -73,8 +73,8 @@ export default page()
       {
         name: "_security",
         desc: l.trans({
-          en: "JWT signing and verification, AES encryption, refresh-token minting. Server-only: no store, no UI.",
-          ko: "JWT 서명과 검증, AES 암복호화, refresh token 발급을 맡습니다. 서버 전용이라 store도 UI도 없습니다.",
+          en: "JWT signing and verification, refresh-token minting. Server-only: no endpoint, no store, no UI.",
+          ko: "JWT 서명과 검증, refresh token 발급을 맡습니다. 서버 전용이라 endpoint도 store도 UI도 없습니다.",
         }),
         example: "libs/util/lib/_security",
       },
@@ -87,18 +87,26 @@ export default page()
         example: "libs/shared/lib/_oauth",
       },
       {
-        name: "_doc",
+        name: "_sign",
         desc: l.trans({
-          en: "Serves the Akan.js docs to agents over MCP. It reads a generated folder and writes nothing.",
-          ko: "Akan.js 문서를 MCP로 에이전트에게 제공합니다. 생성된 폴더를 읽기만 하고 아무것도 쓰지 않습니다.",
+          en: "Sign-up and sign-in, step by step: passwords, codes, SSO. The one with forms of its own.",
+          ko: "비밀번호, 인증번호, SSO까지 가입과 로그인의 절차입니다. 자기 폼을 가진 module입니다.",
         }),
-        example: "apps/akan/lib/_doc",
+        example: "libs/shared/lib/_sign",
+      },
+      {
+        name: "_remote",
+        desc: l.trans({
+          en: "A user's connections to other servers, whose tools an agent running here may call.",
+          ko: "여기서 도는 에이전트가 툴을 부를 수 있도록, 사용자가 다른 서버에 맺은 연결입니다.",
+        }),
+        example: "libs/shared/lib/_remote",
       },
       {
         name: "_localFile",
         desc: l.trans({
-          en: "Streams a public blob back as an HTTP `Response` from a custom path. Four files, one endpoint.",
-          ko: "지정한 경로로 들어온 요청에 공개 blob을 HTTP `Response`로 스트리밍합니다. 파일 네 개, endpoint 하나입니다.",
+          en: "Streams a public blob back as an HTTP `Response` from a custom path, with one endpoint.",
+          ko: "지정한 경로로 들어온 요청에 공개 blob을 HTTP `Response`로 스트리밍합니다. endpoint는 하나입니다.",
         }),
         example: "libs/util/lib/_localFile",
       },
@@ -111,12 +119,12 @@ export default page()
         example: "libs/util/lib/_util\nlibs/shared/lib/_shared",
       },
       {
-        name: ["_akan", "_minimal"],
+        name: "_<app>",
         desc: l.trans({
-          en: "An app's root container. `_akan` is still the empty scaffold; `_minimal` adds four bench endpoints.",
-          ko: "앱의 루트 컨테이너입니다. `_akan`은 아직 빈 스캐폴드이고, `_minimal`은 벤치마크 endpoint 네 개를 더했습니다.",
+          en: "Your app's root container, an empty scaffold until the app needs a store or a job of its own.",
+          ko: "앱의 루트 컨테이너입니다. 앱 자신의 store나 작업이 생기기 전까지는 빈 스캐폴드입니다.",
         }),
-        example: "apps/akan/lib/_akan\napps/minimal/lib/_minimal",
+        example: "apps/myapp/lib/_myapp",
       },
     ];
 
@@ -128,22 +136,16 @@ export default page()
     ];
     const withTest = { store: false, test: true, util: false, zone: false };
     const withStore = { store: true, test: false, util: false, zone: false };
-    const emptyStoreNote = l.trans({ en: "The store is the empty scaffold.", ko: "store는 빈 스캐폴드입니다." });
+    const withAll = { store: true, test: true, util: true, zone: true };
     const optionalGroups = [
       {
         label: l.trans({ en: "Feature modules", ko: "기능 module" }),
         rows: [
           { name: "_security", marks: withTest },
           { name: "_oauth", marks: withTest },
-          {
-            name: "_doc",
-            desc: l.trans({
-              en: "Tests its service: `doc.service.test.ts`.",
-              ko: "service를 직접 테스트합니다: `doc.service.test.ts`.",
-            }),
-            marks: withTest,
-          },
-          { name: "_localFile", marks: { store: false, test: false, util: false, zone: false } },
+          { name: "_localFile", marks: withTest },
+          { name: "_sign", marks: withAll },
+          { name: "_remote", marks: withAll },
         ],
       },
       {
@@ -151,8 +153,11 @@ export default page()
         rows: [
           { name: "_util", marks: withStore },
           { name: "_shared", marks: withStore },
-          { name: "_akan", desc: emptyStoreNote, marks: withStore },
-          { name: "_minimal", desc: emptyStoreNote, marks: withStore },
+          {
+            name: "_<app>",
+            desc: l.trans({ en: "The store is the empty scaffold.", ko: "store는 빈 스캐폴드입니다." }),
+            marks: withStore,
+          },
         ],
       },
     ];
@@ -162,34 +167,23 @@ export default page()
         name: "_security",
         title: l.trans({ en: "The Floor", ko: "바닥" }),
         desc: l.trans({
-          en: "Its service holds two secrets and hands back signed or encrypted strings. Nothing on screen renders it, so there is no store and no component.",
-          ko: "service는 secret 두 개를 들고 서명하거나 암호화한 문자열을 돌려줄 뿐입니다. 화면에 그려지는 것이 없으니 store도 component도 없습니다.",
+          en: "Its service holds one secret and hands back signed strings. Other services call it; nothing on screen does, so there is no store and no component.",
+          ko: "service는 secret 하나를 들고 서명한 문자열을 돌려줄 뿐입니다. 다른 service가 부르고 화면은 부르지 않으니 store도 component도 없습니다.",
         }),
         files: [
-          { file: "abstract.md", note: l.trans({ en: "What it owns, and four rules", ko: "맡는 일과 규칙 네 개" }) },
-          { file: "dictionary.ts", note: l.trans({ en: "Endpoint labels", ko: "endpoint label" }) },
+          { file: "abstract.md", note: l.trans({ en: "What it owns, and its rules", ko: "맡는 일과 규칙" }) },
+          { file: "dictionary.ts", note: l.trans({ en: "Error keys", ko: "error key" }) },
           {
             file: "service.ts",
-            note: l.trans({ en: "About 75 lines holding two secrets", ko: "secret 두 개를 쥔 75줄 남짓" }),
+            note: l.trans({ en: "About 60 lines holding one secret", ko: "secret 하나를 쥔 60줄 남짓" }),
           },
           {
             file: "signal.ts",
-            note: l.trans({
-              en: (
-                <span>
-                  One mutation, <code>encrypt</code>
-                </span>
-              ),
-              ko: (
-                <span>
-                  mutation 하나, <code>encrypt</code>
-                </span>
-              ),
-            }),
+            note: l.trans({ en: "Both classes empty: no endpoint", ko: "두 class 모두 비어 있고 endpoint가 없음" }),
           },
           {
-            file: "signal.test.ts",
-            note: l.trans({ en: "Boots the barrel and calls it", ko: "barrel을 부팅해 호출" }),
+            file: "service.test.ts",
+            note: l.trans({ en: "What it signs and what it refuses", ko: "서명하는 것과 거절하는 것" }),
           },
         ],
       },
@@ -213,7 +207,7 @@ export default page()
         files: [
           {
             file: "abstract.md",
-            note: l.trans({ en: "Eight rules and a workflow chain", ko: "규칙 여덟 개와 workflow 체인" }),
+            note: l.trans({ en: "Its rules and a workflow chain", ko: "규칙들과 workflow 체인" }),
           },
           {
             file: "dictionary.ts",
@@ -235,8 +229,8 @@ export default page()
           {
             file: "service.ts",
             note: l.trans({
-              en: "About 500 lines: PKCE, rotation, revocation",
-              ko: "500줄 남짓: PKCE, 토큰 교체, 폐기",
+              en: "Over 500 lines: PKCE, rotation, revocation",
+              ko: "500줄 이상: PKCE, 토큰 교체, 폐기",
             }),
           },
           {
@@ -279,7 +273,6 @@ export default page()
         }),
         example: `export class SecurityService extends serve("security" as const, ({ use }) => ({
   jwtSecret: use<string>(),
-  aeskey: use<string>(),
 })) {}`,
       },
       {
@@ -296,24 +289,24 @@ export default page()
       {
         name: "<service>.store.ts",
         desc: l.trans({
-          en: "Only when the feature has client state. Four of the eight have one; two are empty scaffolds.",
-          ko: "client state가 있을 때만 씁니다. 여덟 중 넷에 있고, 그중 둘은 빈 스캐폴드입니다.",
+          en: "Only when the feature has client state. `_security` and `_oauth` have none.",
+          ko: "client state가 있을 때만 씁니다. `_security`와 `_oauth`에는 없습니다.",
         }),
         example: "libs/util/lib/_util/util.store.ts",
       },
       {
         name: "<service>.signal.test.ts",
         desc: l.trans({
-          en: "Boots the barrel and calls the endpoints through `fetch`. `_security` and `_oauth` have one.",
-          ko: "barrel 전체를 부팅하고 `fetch`로 endpoint를 호출합니다. `_security`와 `_oauth`에 있습니다.",
+          en: "Boots the barrel and calls the endpoints through `fetch`, as `_oauth` does.",
+          ko: "`_oauth`처럼 barrel 전체를 부팅하고 `fetch`로 endpoint를 호출합니다.",
         }),
         example: "libs/shared/lib/_oauth/oauth.signal.test.ts",
       },
       {
         name: ["<Service>.Util.tsx", "<Service>.Zone.tsx"],
         desc: l.trans({
-          en: "Rare: none of the eight has one. The two UI pages of this section explain why.",
-          ko: "드뭅니다. 여덟 중 하나도 없습니다. 이유는 이 섹션의 UI 문서 두 개에 있습니다.",
+          en: "Rare: only `_sign` and `_remote` have them. The two UI pages of this section explain why.",
+          ko: "드뭅니다. `_sign`과 `_remote`에만 있습니다. 이유는 이 섹션의 UI 문서 두 개에 있습니다.",
         }),
       },
     ];
@@ -366,7 +359,7 @@ export default page()
           en: "No table, no document file, no slice. An action, a protocol, an integration, or a library's own root.",
           ko: "테이블도 document 파일도 slice도 없습니다. 동작, 프로토콜, 연동, 또는 라이브러리 자신의 루트입니다.",
         }),
-        examples: "security · oauth · localFile · doc",
+        examples: "security · oauth · sign · localFile",
       },
       {
         title: l.trans({ en: "Scalar Module", ko: "Scalar module" }),
@@ -488,20 +481,20 @@ export default page()
         </Scroll.Slide>
         <Divider />
 
-        <Scroll.Slide id="real-modules" title={l.trans({ en: "The Eight That Exist", ko: "지금 있는 여덟 개" })}>
-          <Docs.Title>{l.trans({ en: "The Eight That Exist", ko: "지금 있는 여덟 개" })}</Docs.Title>
+        <Scroll.Slide id="real-modules" title={l.trans({ en: "Modules To Read", ko: "읽어 볼 모듈" })}>
+          <Docs.Title>{l.trans({ en: "Modules To Read", ko: "읽어 볼 모듈" })}</Docs.Title>
           <Docs.Description>
             <div>
               {l.trans({
-                en: "This workspace has eight service modules, and reading them is faster than reading a description. They range from a server-only primitive to a whole authorization server, plus the empty root container each app and lib carries.",
-                ko: "이 워크스페이스에는 service module이 여덟 개 있고, 설명을 읽기보다 실물을 보는 편이 빠릅니다. 서버 전용 primitive부터 인가 서버 하나 전체까지 있고, 앱과 라이브러리마다 빈 루트 컨테이너가 하나씩 있습니다.",
+                en: "Reading one is faster than reading a description. The shared libraries `util` and `shared`, whose source a workspace holds once they are installed, range from a server-only primitive to a whole authorization server.",
+                ko: "설명을 읽기보다 실물을 보는 편이 빠릅니다. 설치하면 워크스페이스에 소스가 들어오는 공유 라이브러리 `util`과 `shared`에는 서버 전용 primitive부터 인가 서버 하나 전체까지 있습니다.",
               })}
             </div>
             <Docs.IntroTable type={l.trans({ en: "Module", ko: "모듈" })} items={realModules} />
             <div>
               {l.trans({
-                en: "Only four files are in every one of them. Here is which of the eight carry the optional ones:",
-                ko: "여덟 개 모두에 있는 파일은 네 개뿐입니다. 선택 파일을 가진 module은 다음과 같습니다:",
+                en: "Four files are in every one of them. These carry the optional ones too:",
+                ko: "네 가지 파일은 모든 module에 있습니다. 선택 파일까지 가진 module은 다음과 같습니다:",
               })}
             </div>
             <Docs.Matrix
@@ -515,14 +508,14 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    <strong>Not one of the eight has a Util or a Zone.</strong> That is not an accident of this
-                    workspace; the two UI pages explain why the files are rare and what goes there instead.
+                    <strong>Few have a Util or a Zone.</strong> The two UI pages explain why the files are rare and what
+                    goes there instead.
                   </span>
                 ),
                 ko: (
                   <span>
-                    <strong>여덟 개 중 Util이나 Zone을 가진 것은 하나도 없습니다.</strong> 이 워크스페이스만의 우연이
-                    아닙니다. 왜 드문지, 대신 무엇을 쓰는지는 UI 문서 두 개에 있습니다.
+                    <strong>Util이나 Zone을 가진 것은 드뭅니다.</strong> 왜 드문지, 대신 무엇을 쓰는지는 UI 문서 두 개에
+                    있습니다.
                   </span>
                 ),
               })}
@@ -558,14 +551,14 @@ export default page()
               {l.trans({
                 en: (
                   <span>
-                    Put a small feature module, <code>_security</code>, beside the largest, <code>_oauth</code>: both
-                    have the same five kinds of file. What changes is how much each file holds:
+                    Put a small feature module, <code>_security</code>, beside a large one, <code>_oauth</code>: both
+                    have the same kinds of file. What changes is how much each file holds:
                   </span>
                 ),
                 ko: (
                   <span>
-                    작은 기능 module인 <code>_security</code>와 가장 큰 <code>_oauth</code>를 나란히 놓으면 파일 종류는
-                    똑같이 다섯입니다. 다른 것은 각 파일이 담는 양입니다:
+                    작은 기능 module인 <code>_security</code>와 큰 <code>_oauth</code>를 나란히 놓으면 파일 종류는
+                    똑같습니다. 다른 것은 각 파일이 담는 양입니다:
                   </span>
                 ),
               })}

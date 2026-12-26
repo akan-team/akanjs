@@ -30,10 +30,11 @@ describe("ScalarScript", () => {
 
     for (const name of ["..", "../..", "money/..", "a/b", `${root}/apps/demo`, ""]) {
       await expect(script.removeScalar(app, name)).rejects.toThrow(`${JSON.stringify(name)} is no scalar name`);
-      await expect(script.createScalar(app, name)).rejects.toThrow(
-        "use letters, digits, - and _, starting with a letter",
-      );
+      await expect(script.createScalar(app, name)).rejects.toThrow("starting with a lowercase letter");
     }
+
+    await expect(script.createScalar(app, "geo-point")).rejects.toThrow("Use geoPoint");
+    await expect(script.createScalar(app, "string")).rejects.toThrow("the generated files already use");
 
     expect(await filesOf()).toEqual(before);
     await script.removeScalar(app, "money");
@@ -42,20 +43,17 @@ describe("ScalarScript", () => {
 });
 
 describe("ScalarRunner", () => {
-  test("applies scalar templates without overwriting existing scalar files", async () => {
+  test("writes the scalar's files, and refuses to write them over the ones there", async () => {
     const { app } = track(await createTempApp("demo"));
     const runner = new ScalarRunner();
 
-    await runner.applyScalarTemplate(app, "money");
-    const constantPath = `${app.cwdPath}/lib/__scalar/money/money.constant.ts`;
-    const abstractPath = `${app.cwdPath}/lib/__scalar/money/money.abstract.md`;
-    expect(await Bun.file(constantPath).exists()).toBe(true);
-    expect(await Bun.file(abstractPath).text()).toStartWith("# money Abstract\n");
-    const original = await Bun.file(constantPath).text();
+    const { constant, abstract } = await runner.applyScalarTemplate(app, "money");
+    expect(constant.content).toContain("export class Money");
+    expect(abstract.content).toStartWith("# money Abstract\n");
 
+    const constantPath = `${app.cwdPath}/lib/__scalar/money/money.constant.ts`;
     await Bun.write(constantPath, "custom constant");
-    await runner.applyScalarTemplate(app, "money");
+    await expect(runner.applyScalarTemplate(app, "money")).rejects.toThrow("a scaffold overwrites nothing");
     expect(await Bun.file(constantPath).text()).toBe("custom constant");
-    expect(original).toContain("export class Money");
   });
 });

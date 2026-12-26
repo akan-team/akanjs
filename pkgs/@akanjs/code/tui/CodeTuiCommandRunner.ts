@@ -3,7 +3,7 @@ import path from "node:path";
 import { AkanCodeEnv } from "@akanjs/devkit/codeAgent";
 import type { CodeAgent } from "../agent/CodeAgent";
 import { CodeApprovalCache } from "../agent/CodePolicyEngine";
-import type { CodeSnapshotStore } from "../agent/CodeSnapshotStore";
+import type { CodeSnapshotRevertResult, CodeSnapshotStore } from "../agent/CodeSnapshotStore";
 import { SubagentPool } from "../agent/SubagentPool";
 import { WorkspaceTrust } from "../agent/WorkspaceTrust";
 import { McpServerConfig } from "../tools/McpServerConfig";
@@ -19,6 +19,7 @@ import type { CodeTuiOverlay } from "./CodeTuiOverlay";
 
 interface CodeTuiCommandRunnerHost {
   say: (text: string) => void;
+  note: (text: string) => void;
   fail: (error: unknown) => void;
   leave: (exit: CodeTuiExit) => void;
   openBrowser: (url: string) => void;
@@ -28,6 +29,7 @@ interface CodeTuiCommandRunnerHost {
 }
 
 export class CodeTuiCommandRunner {
+  static readonly #listedFiles = 20;
   readonly #agent: CodeAgent;
   readonly #transcript: CodeTranscript;
   readonly #overlay: CodeTuiOverlay;
@@ -307,28 +309,24 @@ export class CodeTuiCommandRunner {
       .catch((error: unknown) => this.#host.fail(error));
   }
 
-  undo() {
-    const store = this.#host.snapshots?.();
-    if (!store) return this.#host.say("no checkpoint to undo yet");
-    void store
-      .stageRevertAsync()
-      .then((result) => {
-        if (!result) return this.#host.say("no checkpoint to undo yet");
-        this.#host.say(
-          `undid to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
-        );
-      })
-      .catch((error: unknown) => this.#host.fail(error));
+  undo(argument: string) {
+    const wanted = argument.trim();
+    if (wanted && wanted !== "all") return this.#host.say(`/undo takes nothing or "all" · /rewind picks a checkpoint`);
+    this.#goBack("undid", undefined, wanted === "all");
   }
 
   redo() {
     const store = this.#host.snapshots?.();
     if (!store) return this.#host.say("nothing to redo");
+    const busy = this.#stillWriting(store);
+    if (busy) return this.#host.say(busy);
     void store
       .redoAsync()
       .then((result) => {
         if (!result) return this.#host.say("nothing to redo");
-        this.#host.say(`redid (${result.restored.length} restored, ${result.deleted.length} removed)`);
+        this.#host.note(
+          CodeTuiCommandRunner.#revertNote("redid", result, { kept: "left alone, changed since the undo" }),
+        );
       })
       .catch((error: unknown) => this.#host.fail(error));
   }
@@ -336,20 +334,11 @@ export class CodeTuiCommandRunner {
   rewind(argument: string) {
     const store = this.#host.snapshots?.();
     const snapshots = store?.list ?? [];
-    if (!store || !snapshots.length) return this.#host.say("no checkpoints recorded in this session yet");
-    const wanted = argument.trim();
-    if (wanted) {
-      void store
-        .stageRevertAsync(wanted)
-        .then((result) => {
-          if (!result) return this.#host.say(`no checkpoint named "${wanted}"`);
-          this.#host.say(
-            `rewound to ${result.checkpointId} (${result.restored.length} restored, ${result.deleted.length} removed) · /redo restores`,
-          );
-        })
-        .catch((error: unknown) => this.#host.fail(error));
-      return;
-    }
+    if (!snapshots.length) return this.#host.say("no checkpoints recorded in this session yet");
+    const words = argument.split(/\s+/).filter(Boolean);
+    const all = words.at(-1) === "all";
+    const wanted = (all ? words.slice(0, -1) : words).join(" ");
+    if (wanted) return this.#goBack("rewound", wanted, all);
     this.#overlay.openPicker(
       `checkpoints · ${snapshots.length}`,
       [...snapshots].reverse().map((snap) => ({
@@ -357,8 +346,61 @@ export class CodeTuiCommandRunner {
         label: snap.id,
         detail: snap.label,
       })),
-      (id) => this.rewind(id),
+      (id) => this.#goBack("rewound", id, all),
     );
+  }
+
+  #goBack(done: "undid" | "rewound", checkpointId: string | undefined, all: boolean) {
+    const missing = checkpointId ? `no checkpoint named "${checkpointId}"` : "no checkpoint to undo yet";
+    const store = this.#host.snapshots?.();
+    if (!store) return this.#host.say(missing);
+    const busy = this.#stillWriting(store);
+    if (busy) return this.#host.say(busy);
+    void store
+      .stageRevertAsync(checkpointId, { all })
+      .then((result) => {
+        if (!result) return this.#host.say(missing);
+        this.#host.note(
+          CodeTuiCommandRunner.#revertNote(`${done} to ${result.checkpointId} · /redo takes this back`, result, {
+            kept: "left alone, changed by you or another program",
+            all: " · /undo all takes these back too",
+            again: ` · /rewind ${result.checkpointId}${all ? " all" : ""} tries again`,
+          }),
+        );
+      })
+      .catch((error: unknown) => this.#host.fail(error));
+  }
+
+  //? The next write of what still runs would undo the undo.
+  #stillWriting(store: CodeSnapshotStore) {
+    if (this.#agent.isStreaming) return "the agent still works on this turn · esc stops it, then undo";
+    if (this.#agent.background.running().length)
+      return "a background task still runs and may write · /tasks lists it, /abort all stops it";
+    return store.isChanging ? "the check after the turn still runs and may fix files · try again when it is done" : "";
+  }
+
+  static #revertNote(
+    done: string,
+    { restored, deleted, putBack, leftOut, failed, kept }: CodeSnapshotRevertResult,
+    say: { kept: string; all?: string; again?: string },
+  ) {
+    if (![restored, deleted, putBack, leftOut, failed, kept].some((files) => files.length))
+      return `${done}\nno file had changed`;
+    const listed = (label: string, files: string[], hint = "") => {
+      if (!files.length) return [];
+      const names = files.slice(0, CodeTuiCommandRunner.#listedFiles).map((file) => `\`${file}\``);
+      const more = files.length - names.length;
+      return [`${label}: ${names.join(", ")}${more ? ` and ${more} more` : ""}${hint}`];
+    };
+    return [
+      done,
+      ...listed("restored", restored),
+      ...listed("removed", deleted),
+      ...listed("put back as you or another program left it", putBack, say.all),
+      ...listed(say.kept, kept, say.all),
+      ...listed("left alone, the checkpoint has no copy", leftOut),
+      ...listed("not taken back, the file or its folder may be locked", failed, say.again),
+    ].join("\n");
   }
 
   tasks() {

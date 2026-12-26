@@ -34,7 +34,7 @@ describe("MutationSource", () => {
       [
         "  async archive(taskId: string) {",
         "    const task = await this.getTask(taskId);",
-        "    return await task.archive().save();",
+        "    return await task.archive().save({ refuseOverwrite: true });",
         "  }",
       ].join("\n"),
     );
@@ -51,7 +51,7 @@ describe("MutationSource", () => {
         "  async archive(taskId: string) {",
         "    return await this.transaction(async () => {",
         "      const task = await this.getTask(taskId);",
-        "      await task.archive().save();",
+        "      await task.archive().save({ refuseOverwrite: true });",
         "      await this.boardService.touchBoard(task.id);",
         "      await this.afterCommit(() => this.notiService.sendArchived(task));",
         "      return task;",
@@ -82,7 +82,7 @@ describe("MutationSource", () => {
         "  async archive(taskId: string, selfId: string) {",
         "    const task = await this.getTask(taskId);",
         "    // TODO: User admits any signed-in caller; refuse a selfId that may not archive this task.",
-        "    return await task.archive().save();",
+        "    return await task.archive().save({ refuseOverwrite: true });",
         "  }",
       ].join("\n"),
     );
@@ -93,7 +93,7 @@ describe("MutationSource", () => {
   });
 
   test("names the model's id in the dictionary with the model's own Korean label", () => {
-    expect(sourceOf().dictionaryEntryOf("할 일")).toContain(
+    expect(sourceOf().dictionaryEntryOf(["en", "ko"], "할 일")).toContain(
       'taskId: t(["Task ID", "할 일 ID"]).desc(["Task ID", "할 일 ID"]),',
     );
   });

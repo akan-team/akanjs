@@ -68,12 +68,15 @@ export const libRootAllowedDirs = new Set([
 export const rootAllowedFiles = { app: appRootAllowedFiles, lib: libRootAllowedFiles } as const;
 export const rootAllowedDirs = { app: appRootAllowedDirs, lib: libRootAllowedDirs } as const;
 
+//? `local/` is gitignored scratch: a test's temporary workspace there has a package.json of its own.
+export const unsearchedDirs: readonly string[] = ["node_modules", "dist", "public", "webkit", "local"];
+
 //? `option.ts` is the one file there a person writes: sync scaffolds nothing over it.
 export const libFacetRootAllowedFiles = new Set<string>([...generatedLibFacetFiles, "option.ts"]);
 
 export const isAllowedLibFacetRootFile = (filename: string) => libFacetRootAllowedFiles.has(filename);
 
-const testSuffix = /\.(test|spec)(\.tsx?)$/;
+const testSuffix = /(?:\.ui)?\.(test|spec)(\.tsx?)$/;
 
 export const libFacetRootHintOf = (filename: string) =>
   testSuffix.test(filename)
@@ -85,7 +88,8 @@ export const moduleTestTargetOf = (filename: string) =>
   testSuffix.test(filename) ? filename.replace(testSuffix, "$2") : null;
 
 export const moduleTestHint =
-  "a module test is named after the one module file it covers (<model>.<role>.test.ts); add a describe block to " +
+  "a module test is named after the one module file it covers (<model>.<role>.test.ts, or <Model>.<Role>.ui.test.tsx " +
+  "where it draws a component); add a describe block to " +
   "that file's suite instead, or move a suite that drives several modules into srvkit/";
 
 export { barrelFacetDirs };

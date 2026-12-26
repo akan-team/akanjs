@@ -110,6 +110,7 @@ describe("Field.Parent", () => {
       />,
     );
     expect(triggerOf(container).textContent).toContain("Acme");
+    await click(triggerOf(container));
     expect(rowsOf()).toEqual(["Acme"]);
     expect(lightCalls).toEqual([]);
     unmount();

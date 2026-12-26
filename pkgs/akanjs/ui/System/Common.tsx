@@ -4,6 +4,7 @@ import {
   type InsetBreakpoint,
   insetBreakpoints,
   insetsByBreakpoint,
+  type PageNotices,
   type PageState,
   type RootLayoutProps,
   type RouteViewport,
@@ -32,15 +33,13 @@ export interface ProviderProps {
   reconnect?: boolean;
   /** `true` opens the WebSocket at load, unset at its first emit or subscribe, `false` leaves it to the app. */
   wsConnect?: boolean;
+  /** What a page says of a newer version of the app and of a lost line, instead of its defaults. */
+  notices?: PageNotices;
   /** SSR server only: every locale seeds the RSC-worker Translator; the browser loads its locale's built asset. */
   allDictionary?: Record<string, Record<string, Record<string, unknown>>>;
   /** Root route component for CSR page loading. */
   of: (props: unknown) => ReactNode | null;
 }
-
-export const Common = () => {
-  return null;
-};
 
 /** An SSR document links the URL its server answers, where `start_url`, `scope` and icons resolve; a CSR bundle,
  *  which no server serves in a native shell, carries the manifest inline. */

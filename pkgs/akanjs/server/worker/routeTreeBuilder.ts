@@ -29,6 +29,7 @@ import {
   resolveRouteModule,
   type RouteModuleSource,
 } from "../../client/route/resolveRouteModule";
+import { declaredArgsOf } from "../../client/route/routeArgs";
 import { RouteHead } from "../../client/route/RouteHead";
 import { ScreenBreakpoint } from "../../client/screenBreakpoint";
 import { matchRoutePrefix } from "../../common/routeConvention";
@@ -180,7 +181,7 @@ export class RouteTreeBuilder {
       targetRouteMap.set(targetPath, {
         ...(targetRouteMap.get(targetPath) ?? { path: targetPath, children: new Map<string, Route>() }),
         renderOverrides: this.#makeOverridesRender(filePath, loader),
-      } as Route);
+      });
       return;
     }
 
@@ -193,7 +194,7 @@ export class RouteTreeBuilder {
             renderPage: routeRender,
             pageIncludesOwnLayout: parsed.leaf === "_index",
           }),
-    } as Route);
+    });
   }
 
   #getPathRoutes(route: Route, parent: RouteLayer<RouteRender> | null = null, parentHead?: ResolveHead): PathRoute[] {
@@ -289,19 +290,24 @@ export class RouteTreeBuilder {
     };
     const loadSynced = async () => {
       const { module: mod } = await loadModule();
-      routeRender.Loading = mod.Loading as never;
-      if (kind === "layout") syncFallbacks(mod as LayoutModule);
+      routeRender.Loading = mod.Loading;
+      if (kind === "layout") syncFallbacks(mod);
       return mod;
     };
     const pageConfigOf = async () => {
       const { module: mod } = await loadModule();
       return "pageConfig" in mod ? mod.pageConfig : undefined;
     };
+    //? Off the render, not the chain: a generated root layout has none and only carries the args of the layout it wraps.
+    const argNamesOf = async (read: "param" | "search") => {
+      const args = declaredArgsOf((await loadModule()).module.default) ?? [];
+      return args.filter((arg) => arg.kind === read).map((arg) => arg.name);
+    };
     const routeRender: RouteRender & LevelBoundaryOwner & McpAppRootOwner = {
       isAsync: true,
       resolveLoading: async () => {
         const { module: mod } = await loadModule();
-        routeRender.Loading = mod.Loading as never;
+        routeRender.Loading = mod.Loading;
       },
       render: async (props: LayoutProps | PageProps) => {
         const mod = await loadSynced();
@@ -327,14 +333,8 @@ export class RouteTreeBuilder {
       guard: async (props) => {
         await (await loadModule()).module.guard?.(props);
       },
-      getSearchNames: async () => {
-        const { definition } = await loadModule();
-        return definition?.args.filter((arg) => arg.kind === "search").map((arg) => arg.name) ?? [];
-      },
-      getParamNames: async () => {
-        const { definition } = await loadModule();
-        return definition?.args.filter((arg) => arg.kind === "param").map((arg) => arg.name) ?? [];
-      },
+      getSearchNames: async () => await argNamesOf("search"),
+      getParamNames: async () => await argNamesOf("param"),
       getBreakpointWatch: async () => {
         const drawn = ScreenBreakpoint.drawnOf((await loadModule()).module.default);
         return drawn ? { drawn, scope: kind === "page" ? "page" : "all" } : null;
@@ -363,15 +363,15 @@ export class RouteTreeBuilder {
     const loadModule = RouteTreeBuilder.#makeLazyModule(key, "overrides", loader);
     return {
       isAsync: true,
-      render: (async ({ children }: LayoutProps) => {
+      render: async ({ children }: LayoutProps) => {
         const { module: mod } = await loadModule();
         if (!mod.default)
           throw new AkanError(
             "invalidRoute",
             `[route-convention] ${key} generated override wrapper has no default export`,
           );
-        return createElement(mod.default as never, { children } as never);
-      }) as RouteRender["render"],
+        return createElement(mod.default, { children } as never);
+      },
       getSearchNames: () => [],
       getParamNames: () => [],
     };

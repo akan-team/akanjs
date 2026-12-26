@@ -1,4 +1,5 @@
 import type { Cls, PromiseOrObject } from "akanjs/base";
+import type { AppBuild } from "akanjs/common";
 import type { SignalContext } from "./signalContext";
 
 export interface InternalArg<ArgType = unknown> {
@@ -19,10 +20,17 @@ export class Res implements InternalArg {
   }
 }
 
-/** Whatever the account middleware resolved for this call, or `null` for an anonymous one. */
+/** @internal Whatever the account middleware resolved for this call, or `null` for an anonymous one. */
 export class CallerAccount implements InternalArg<unknown> {
   getArg(context: SignalContext): unknown {
     return context.get("account") ?? null;
+  }
+}
+
+/** The installed app that sent this call, `null` for a browser. It is the app's own word, so no guard may rest on it. */
+export class CallerApp implements InternalArg<AppBuild | null> {
+  getArg(context: SignalContext): AppBuild | null {
+    return context.getAppBuild();
   }
 }
 
@@ -49,7 +57,8 @@ export class Ip implements InternalArg<string | null> {
 
 /**
  * `socketId` is the one minted at the handshake — never mint your own, it would not match the room bookkeeping.
- * `on`/`off` register cleanup for unsubscribe or socket close.
+ * `on`/`off` register cleanup for unsubscribe or socket close. A `key` as the third argument of `on` replaces what this
+ * endpoint registered under it before, on the same room or, for a `message`, on the same socket.
  */
 export class Ws implements InternalArg {
   getArg(context: SignalContext) {

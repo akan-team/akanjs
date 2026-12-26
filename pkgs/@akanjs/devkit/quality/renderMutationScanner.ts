@@ -1,4 +1,5 @@
-import ts from "typescript";
+import { localNamesOf } from "../transforms/moduleRecord";
+import { forEachChild, ts } from "../util/typescript";
 import type { QualityWarning, SourceFileInfo } from "./qualityScanner";
 import type { SignalMutationIndex } from "./signalMutationIndex";
 
@@ -22,7 +23,7 @@ export class RenderMutationScanner {
   }
 
   #scanRoute({ file, sourceFile }: SourceFileInfo): QualityWarning[] {
-    const fetchNames = RenderMutationScanner.#fetchBindingsOf(sourceFile);
+    const fetchNames = localNamesOf(sourceFile, "fetch");
     if (!fetchNames.size) return [];
     const functions = RenderMutationScanner.#functionsOf(sourceFile);
     const calls = new Set<ts.CallExpression>();
@@ -32,7 +33,7 @@ export class RenderMutationScanner {
       if (this.#isRenderMutation(file, node, fetchNames)) calls.add(node);
       const helper = follow ? RenderMutationScanner.#helperOf(node, functions) : undefined;
       if (helper) helpers.add(helper);
-      ts.forEachChild(node, (child) => visit(child, follow));
+      forEachChild(node, (child) => visit(child, follow));
     };
     for (const body of RenderMutationScanner.#renderBodiesOf(sourceFile, functions)) visit(body, true);
     for (const helper of helpers) visit(helper, false);
@@ -123,19 +124,6 @@ export class RenderMutationScanner {
     );
   }
 
-  static #fetchBindingsOf(sourceFile: ts.SourceFile) {
-    const names = new Set<string>();
-    for (const statement of sourceFile.statements) {
-      if (!ts.isImportDeclaration(statement) || statement.importClause?.isTypeOnly) continue;
-      const bindings = statement.importClause?.namedBindings;
-      if (!bindings || !ts.isNamedImports(bindings)) continue;
-      for (const element of bindings.elements)
-        if (!element.isTypeOnly && (element.propertyName ?? element.name).text === "fetch")
-          names.add(element.name.text);
-    }
-    return names;
-  }
-
   static #functionsOf(sourceFile: ts.SourceFile) {
     const functions = new Map<string, ts.Node>();
     for (const statement of sourceFile.statements) {
@@ -176,7 +164,7 @@ export class RenderMutationScanner {
           const body = bodyOf(argument);
           if (body) bodies.push(body);
         }
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     visit(sourceFile);
     return bodies;

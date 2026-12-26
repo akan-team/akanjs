@@ -68,6 +68,7 @@ const CSRProvider = ({
   layoutStyle = "web",
   reconnect = getEnv().operationMode === "local",
   wsConnect,
+  notices,
   of,
 }: CSRProviderProps) => {
   return (
@@ -93,7 +94,7 @@ const CSRProvider = ({
               {children}
             </CSRWrapper>
           </Client.Wrapper>
-          <Client.Inner />
+          <Client.Inner notices={notices} />
           <CSRInner />
           <Client.Bridge
             lang={lang}
@@ -245,9 +246,7 @@ const CSRWrapper = ({
         </TopChromeLayer>
         <TopChromeLayer
           id="topLeftActionContainer"
-          className={cn(
-            "akan-frame-chrome aspect-1 pointer-events-none fixed top-0 isolate flex items-center justify-center",
-          )}
+          className={cn("akan-frame-chrome pointer-events-none fixed top-0 isolate flex items-center justify-center")}
           style={topLeftAction?.containerStyle}
         >
           <CSRFrameSlotTargets slot="topLeftAction" />
@@ -379,8 +378,8 @@ const CSRFrameSlotTargets = ({ slot }: { slot: FrameSlotTarget }) => {
             inert={hidden}
             aria-hidden={hidden ? true : undefined}
             className={cn(
-              slot === "topInset" && "absolute top-0 left-0 isolate size-full",
-              slot === "topLeftAction" && "absolute left-0 isolate flex h-full items-center justify-center",
+              slot === "topInset" && "absolute inset-s-0 top-0 isolate size-full",
+              slot === "topLeftAction" && "absolute inset-s-0 isolate flex h-full items-center justify-center",
               slot === "topLeftAction" && pageType === "current" && "pointer-events-auto",
               (slot === "bottomInset" || slot === "keyboardInset") && "absolute inset-x-0 bottom-0 isolate h-full",
               pageType === "cached" && "hidden",
@@ -526,7 +525,7 @@ const CSRPageContainer = ({ node, prefix, layoutStyle }: CSRPageContainerProps) 
               : { zIndex }),
           }}
           className={cn(
-            "absolute top-0 left-0 isolate w-screen",
+            "absolute inset-s-0 top-0 isolate w-screen",
             pageType !== "current" && "absolute",
             pageType === "cached" && "hidden",
             (pageType === "prev" || pageType === "pending") && "pointer-events-none",

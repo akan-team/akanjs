@@ -50,7 +50,7 @@ export const mcpAppViewRuntime = () => {
       else jar.set(name, pair.slice(at + 1).trim());
     },
   });
-  const origin = (window as unknown as { __AKAN_EMBED__?: { origin?: string } }).__AKAN_EMBED__?.origin;
+  const origin = window.__AKAN_EMBED__?.origin;
   if (!origin || document.baseURI.startsWith(`${origin}/`)) return;
   const absolute = (url: string) => (url.startsWith("/") && !url.startsWith("//") ? `${origin}${url}` : url);
   const valueOf = (el: Element, name: string, value: unknown) => {

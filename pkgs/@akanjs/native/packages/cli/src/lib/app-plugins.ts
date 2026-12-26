@@ -1,5 +1,6 @@
 // What every akanjs page may call: routing, lifecycle, links, storage, the device facts the runtime reads, the system
 // sheet useCamera asks camera-or-library with, and the splash the CSR runtime hides once the first page is drawn.
+/** @internal */
 export const BASE_PLUGINS = [
   "app",
   "app-state",
@@ -17,6 +18,7 @@ export const BASE_PLUGINS = [
 
 export const SINGLE_INSTANCE = "single-instance";
 
+/** @internal */
 export interface AppFeatures {
   deepLinkSchemes: boolean;
   desktopServer: boolean;
@@ -33,13 +35,13 @@ export const SINGLE_INSTANCE_WARNINGS = {
   desktopServer: () =>
     "desktop.server without the single-instance plugin: every launch starts another server on the same data",
 } as const;
-export type SingleInstanceNeed = keyof typeof SINGLE_INSTANCE_WARNINGS;
 
 export const singleInstanceNeeds = (features: Pick<AppFeatures, "deepLinkSchemes" | "desktopServer">) =>
   (["deepLinks", "desktopServer"] as const).filter((need) =>
     need === "deepLinks" ? features.deepLinkSchemes : features.desktopServer,
   );
 
+/** @internal */
 export function appPlugins(
   features: AppFeatures,
   permissionPlugins: readonly string[],

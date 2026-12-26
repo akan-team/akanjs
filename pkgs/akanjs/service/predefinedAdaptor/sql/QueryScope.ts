@@ -7,12 +7,15 @@ import {
 } from "akanjs/document";
 import { DocumentStoreError } from "../../documentStoreError";
 import { PLANNED_PER_RUN } from "./driver/postgres";
+import { FilterParts } from "./FilterParts";
 import type { LeadingNulls } from "./LeadingNulls";
 import { ListRace } from "./ListRace";
-import type { ListRoutes } from "./ListRoutes";
+import { ListRoutes, type Routes } from "./ListRoutes";
 import type { FoundMatches, FoundRows } from "./members/MemberReads";
 import { MemberRoutes } from "./members/MemberRoutes";
+import { NewestMatches } from "./NewestMatches";
 import type { QueryCompiler } from "./QueryCompiler";
+import { SearchRace } from "./SearchRace";
 import type { DeepPageSql, FindManyOptions, SearchJoin, SortOption, SqlDialect, SqlFrag } from "./types";
 import { quoteIdent } from "./values";
 import type { WholeRead } from "./WholeRead";
@@ -71,6 +74,12 @@ export class QueryScope {
     this.#wholeRead = wholeRead;
   }
 
+  /** Whether a text search is all the filter asks. */
+  static isSearch(query: DocumentQuery | undefined) {
+    const [asked, ...others] = FilterParts.of(query ?? {});
+    return !!asked && !others.length && isDocumentQueryNode(asked.query) && asked.query.kind === "search";
+  }
+
   static isSteady(raws: string[]) {
     return raws.every((raw) => raw === QueryScope.#liveUnindexed);
   }
@@ -92,9 +101,23 @@ export class QueryScope {
         tail: `${each.sql} ${order}${page.sql}`,
         args: [...each.params, ...page.params],
       };
-    const isPlain = !joins.length && !raws.length;
+    const raceOf = () => {
+      if (!joins.length) return this.raceOf(query, options);
+      const [{ hits, ...join }] = joins;
+      const newest = Object.keys(options.sort ?? {}).length ? null : hits?.newest;
+      if (!newest) return this.#searchRaceOf(query, options, joins);
+      if (options.sample || limitValue <= 0 || skipValue < 0 || !Number.isSafeInteger(limitValue + skipValue))
+        return null;
+      return new NewestMatches(newest.beyond, () => {
+        const found = [{ ...join, ...newest.page({ sql: where, params }, limitValue, skipValue) }];
+        return {
+          tail: `FROM ${quoteIdent(this.#table)}${this.joinSql(found)} ${order}`,
+          args: this.joinParams(found),
+        };
+      });
+    };
     return {
-      race: isPlain ? this.raceOf(query, options) : null,
+      race: raws.length ? null : raceOf(),
       deep: time && isDeep && this.#dialect.name === "sqlite" ? this.#deepPage(where, params, time, order, page) : null,
       // A bare `*` would drag the join subquery's `rid`/`score` into the row.
       star: joins.length ? `${quoteIdent(this.#table)}.*` : "*",
@@ -114,9 +137,14 @@ export class QueryScope {
   /** The order Postgres walks an index of the sort for, and how far to look along it for a page of `rows`. */
   walkOf(sort: Record<string, 1 | -1>, rows: number): { order: string; looks: number } | null {
     const lead = rows > 0 && rows <= QueryScope.#ledRows ? this.#leadingNulls?.of({}, sort) : null;
-    if (!lead?.length) return null;
-    const order = `${this.#ledBy(lead, sort)}, ${this.#compiler.orderBy(sort)}`;
+    if (!lead) return null;
+    const order = this.#ledBy(lead, sort);
     return { order, looks: QueryScope.#ledRows * QueryScope.#passedPerLed };
+  }
+
+  /** The order that has the newest match first, read from an index of the filter where one has it. */
+  newestOrder(query: DocumentQuery, { withRemoved }: DocumentScopeOptions = {}) {
+    return this.#pageOrder(query, { limit: 1, withRemoved }, []);
   }
 
   page(limit: number, skip: number): SqlFrag {
@@ -146,22 +174,25 @@ export class QueryScope {
     const [limit, skip] = [Number(options.limit ?? 0), Number(options.skip ?? 0)];
     if (options.sample || options.withRemoved || !Number.isSafeInteger(limit + skip)) return null;
     const keys = QueryScope.#keysOf(options.sort);
-    const routes = this.#listRoutes?.of(query, keys);
+    const routes =
+      this.#listRoutes?.of(query, keys) ??
+      (this.#dialect.name === "postgres" ? this.#listRoutes?.unserved(query, keys) : null);
     if (!routes) return null;
     const race = { table: this.#table, routes, rows: limit && limit + skip };
     const page = this.#page(limit, skip);
     const order = this.#compiler.orderBy(keys);
-    const readBy = ({ sql, params }: SqlFrag, by = order) => ({
-      tail: `FROM ${quoteIdent(this.#table)} WHERE ${sql} ORDER BY ${by}${page.sql}`,
-      args: [...params, ...page.params],
+    const table = quoteIdent(this.#table);
+    const readBy = ({ sql, params }: SqlFrag, by = order, from: SqlFrag = { sql: table, params: [] }) => ({
+      tail: `FROM ${from.sql} WHERE ${sql} ORDER BY ${by}${page.sql}`,
+      args: [...from.params, ...params, ...page.params],
     });
     if (this.#dialect.name === "postgres") {
       //? Postgres walks along the sort only for one that names `removedAt`.
       const others = [...routes.walks.slice(1), ...routes.narrow];
       const isServed = !limit || limit + skip > QueryScope.#ledRows || others.some(({ isExact }) => isExact);
       const lead = this.#leadingNulls?.of({}, keys);
-      if (isServed || !lead?.length || this.#leadingNulls?.of(query, keys).length) return null;
-      const led = `${this.#ledBy(lead, keys)}, ${order}`;
+      if (isServed || !lead || this.#leadingNulls?.of(query, keys)) return null;
+      const led = this.#ledBy(lead, keys);
       const filter = this.#filterOf(query);
       return new ListRace({
         ...race,
@@ -169,10 +200,14 @@ export class QueryScope {
         order: led,
         looksOnce: QueryScope.#ledRows * QueryScope.#passedPerLed,
         walk: () => readBy(filter, led),
-        through: () => readBy(filter),
+        through: (route) => {
+          if (!route.stretches) return readBy(filter);
+          const { sql, params } = ListRoutes.rowsOf(route, table, "*");
+          return readBy(filter, order, { sql: `(${sql}) AS ${table}`, params });
+        },
       });
     }
-    const contested = new Set([...routes.walks, ...routes.narrow].flatMap(({ paths }) => [...paths]));
+    const contested = QueryScope.#pathsOf(routes);
     return new ListRace({
       ...race,
       filter: this.#filterOf(query),
@@ -181,17 +216,56 @@ export class QueryScope {
         const { sql, params } = this.#filterOf(query, { unindexed: contested.difference(paths) });
         return readBy({ sql: known ? `${known} AND ${sql}` : sql, params });
       },
-      through: ({ held, rest }) => {
-        const { sql, params } = this.#filterOf(rest, {
+      through: (route) => {
+        const found = ListRoutes.rowsOf(route, table, "rowid");
+        const { sql, params } = this.#filterOf(route.rest, {
           unindexed: contested,
           live: QueryScope.#liveUnindexed,
         });
         return readBy({
-          sql: `rowid IN (SELECT rowid FROM ${quoteIdent(this.#table)} WHERE ${held.sql}) AND ${sql}`,
-          params: [...held.params, ...params],
+          sql: `rowid IN (${found.sql}) AND ${sql}`,
+          params: [...found.params, ...params],
         });
       },
     });
+  }
+
+  /** How to read a page of a text search in the order of a sort that an index gives; null for any other. */
+  #searchRaceOf(
+    query: DocumentQuery | undefined,
+    { limit, skip, sort, sample }: FindManyOptions,
+    [{ hits }]: SearchJoin[],
+  ): SearchRace | null {
+    const [size, from] = [Number(limit ?? 0), Number(skip ?? 0)];
+    if (!hits || !size || sample || !Number.isSafeInteger(size + from)) return null;
+    if (!Object.keys(sort ?? {}).length) return null;
+    const keys = QueryScope.#keysOf(sort);
+    const routes = this.#listRoutes?.besides(query ?? {}, new Set(), keys);
+    const [route] = routes?.walks ?? [];
+    if (!routes || !route) return null;
+    const { sql, params } = this.#filterOf(query, { unindexed: QueryScope.#pathsOf(routes).difference(route.paths) });
+    const filter = {
+      sql: `${route.known ? `${route.known} AND ` : ""}${sql} AND ${hits.holds.sql}`,
+      params: [...params, ...hits.holds.params],
+    };
+    const order = this.#compiler.orderBy(keys);
+    const page = this.#page(size, from);
+    return new SearchRace({
+      table: this.#table,
+      hits,
+      route,
+      filter,
+      order,
+      rows: size + from,
+      walk: () => ({
+        tail: `FROM ${quoteIdent(this.#table)} WHERE ${filter.sql} ORDER BY ${order}${page.sql}`,
+        args: [...filter.params, ...page.params],
+      }),
+    });
+  }
+
+  static #pathsOf({ walks, narrow }: Routes) {
+    return new Set([...walks, ...narrow].flatMap(({ paths }) => [...paths]));
   }
 
   #filterOf(
@@ -211,7 +285,7 @@ export class QueryScope {
     if (!each || each.queries.length > QueryScope.#eachValues) return null;
     if (each.queries.length * rows > QueryScope.#eachValueRows) return null;
     const table = quoteIdent(this.#table);
-    const order = `ORDER BY ${this.#ledBy(each.lead, keys)}, ${this.#compiler.orderBy(keys)} LIMIT ${rows}`;
+    const order = `ORDER BY ${this.#ledBy(each.lead, keys)} LIMIT ${rows}`;
     const pages = each.queries.map((one) => this.safeQuery(one, operation, options));
     return {
       sql: `FROM (${pages.map(({ where }) => `(SELECT * FROM ${table} WHERE ${where} ${order})`).join(" UNION ALL ")}) AS ${table}`,
@@ -223,9 +297,9 @@ export class QueryScope {
     return sort && Object.keys(sort).length ? sort : QueryScope.#latest;
   }
 
-  #ledBy(lead: string[], keys: Record<string, 1 | -1>) {
-    const [direction] = Object.values(keys);
-    return lead.map((path) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), direction)).join(", ");
+  #ledBy(lead: Record<string, 1 | -1>, keys: Record<string, 1 | -1>) {
+    const led = Object.entries(lead).map(([path, way]) => this.#dialect.orderTerm(this.#compiler.fieldExpr(path), way));
+    return [...led, this.#compiler.orderBy(keys)].join(", ");
   }
 
   // One statement, so the time found and the rows read from it are of the same moment.
@@ -256,7 +330,9 @@ export class QueryScope {
   //? time the parameter is bound, so only the offset, which it leaves a parameter, keeps one prepared statement.
   #page(limit: number, skip: number): SqlFrag {
     if (!limit && !skip) return { sql: "", params: [] };
-    return { sql: `${limit ? ` LIMIT ${limit}` : ""} OFFSET ?`, params: [this.#offset(skip)] };
+    //? SQLite reads an OFFSET after a LIMIT alone, and -1 there is no limit.
+    const all = this.#dialect.name === "sqlite" ? " LIMIT -1" : "";
+    return { sql: `${limit ? ` LIMIT ${limit}` : all} OFFSET ?`, params: [this.#offset(skip)] };
   }
 
   //? What the offset written into the text read as: none when it is not a number, and on Postgres a fraction rounded
@@ -338,7 +414,7 @@ export class QueryScope {
     if (!this.#leadingNulls || !Number(limit ?? 0) || withRemoved || joins.length) return order;
     const keys = QueryScope.#keysOf(sort);
     const lead = this.#leadingNulls.of(query, keys);
-    return lead.length ? `${this.#ledBy(lead, keys)}, ${order}` : order;
+    return lead ? this.#ledBy(lead, keys) : order;
   }
 
   // Scores sort best-first ascending (bm25 is negative; Postgres negates its rank), `id` keeping paging stable on ties.

@@ -10,9 +10,10 @@ import {
   androidWidgetProviderXml,
   androidWidgetReceiverXml,
 } from "../src/lib/android-widgets.ts";
+import { extensionInfoPlist } from "../src/lib/ios-extension.ts";
 import type { ResolvedConfig } from "../src/lib/project.ts";
-import { swiftString, swiftWidgetBundle, widgetConfigProblems, widgetExtensionInfoPlist } from "../src/lib/widgets.ts";
-import { appIosEntitlements, appWidgetEntries } from "../src/platforms/ios-widgets.ts";
+import { appIosEntitlements, appWidgetEntries, widgetExtension } from "../src/lib/widget-extension.ts";
+import { swiftString, swiftWidgetBundle, widgetConfigProblems } from "../src/lib/widgets.ts";
 
 const base: AkanNativeConfig = {
   app: { id: "com.akanjs.w", name: "W", version: "1.0.0" },
@@ -138,17 +139,22 @@ describe("widget extension inputs", () => {
   });
 
   test("the extension's Info.plist matches the app's versions and names the App Group", () => {
-    const plist = widgetExtensionInfoPlist({
-      appId: "com.akanjs.w.debug",
-      displayName: "W Dev",
-      version: "1.2.0",
-      build: "7",
-      minimumOs: "18.4",
-      device: true,
-      buildEnvironment: { DTSDKName: "iphoneos26.5" },
-      widgets: { kinds },
-    });
+    const plist = extensionInfoPlist(
+      {
+        appId: "com.akanjs.w.debug",
+        displayName: "W Dev",
+        version: "1.2.0",
+        build: "7",
+        languages: { CFBundleDevelopmentRegion: "ko", CFBundleLocalizations: ["ko", "en"] },
+        minimumOs: "18.4",
+        device: true,
+        buildEnvironment: { DTSDKName: "iphoneos26.5" },
+      },
+      widgetExtension({ kinds }, { appId: "com.akanjs.w.debug", appDir: "/app", pluginIds: new Set(["widget"]) }),
+    );
     expect(plist).toMatchObject({
+      CFBundleDevelopmentRegion: "ko",
+      CFBundleLocalizations: ["ko", "en"],
       CFBundleIdentifier: "com.akanjs.w.debug.widgets",
       CFBundleExecutable: "AkanNativeWidgets",
       CFBundlePackageType: "XPC!",

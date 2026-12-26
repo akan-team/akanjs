@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import ts from "typescript";
 import { MaintainabilityLimits } from "../quality/maintainabilityLimits";
+import { createProgram, forEachChild, parseConfig, readConfigFile, ts } from "../util/typescript";
 
 export interface ErrorCodeRow {
   code: string | null;
@@ -74,12 +74,12 @@ export class ErrorCodeScan {
     this.#dir = akanjsDir;
     this.#roots = ErrorCodeScan.#rootsOf(akanjsDir);
     const configPath = path.join(akanjsDir, "tsconfig.json");
-    const config = ts.sys.fileExists(configPath) ? ts.readConfigFile(configPath, ts.sys.readFile).config : {};
-    const parsed = ts.parseJsonConfigFileContent(config, ts.sys, akanjsDir, undefined, configPath);
-    this.#program = ts.createProgram({
-      rootNames: [...this.#roots].map((file) => path.join(akanjsDir, file)),
-      options: { ...parsed.options, noEmit: true },
-    });
+    const config = existsSync(configPath) ? readConfigFile(configPath).config : {};
+    const parsed = parseConfig(config, akanjsDir, undefined, configPath);
+    this.#program = createProgram(
+      [...this.#roots].map((file) => path.join(akanjsDir, file)),
+      { ...parsed.options, noEmit: true },
+    );
     this.#checker = this.#program.getTypeChecker();
     const base = this.#program.getSourceFile(path.join(akanjsDir, "base", "akanError.ts"));
     const akanError = base?.statements.find(
@@ -416,7 +416,7 @@ export class ErrorCodeScan {
     const classes: ClassNode[] = [this.#akanError];
     const visit = (node: ts.Node) => {
       if (isClassNode(node) && node !== this.#akanError && this.#descendsFromAkanError(node)) classes.push(node);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     for (const sourceFile of this.#ownSources()) visit(sourceFile);
     return classes;
@@ -461,7 +461,7 @@ export class ErrorCodeScan {
     const found: ts.NewExpression[] = [];
     const visit = (node: ts.Node) => {
       if (ts.isNewExpression(node)) found.push(node);
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
     };
     for (const sourceFile of this.#ownSources()) visit(sourceFile);
     return found;

@@ -234,9 +234,7 @@ export const RestApiTry = ({
     setResponse({ status: "loading", data: null });
     try {
       const requestFetch = getRequestFetch();
-      const fetchFn = (requestFetch as unknown as Record<string, RestApiFetchFn>)[endpointKey].bind(requestFetch) as (
-        ...args: [...args: unknown[], option: { token?: string; crystalize?: boolean }]
-      ) => Promise<unknown>;
+      const fetchFn = (requestFetch as unknown as Record<string, RestApiFetchFn>)[endpointKey].bind(requestFetch);
       const data = await fetchFn(...getArgData(), { token: tryJwt || undefined, crystalize: false });
       if (data instanceof Response) await data.body?.cancel();
       setResponse({ status: "success", data: data instanceof Response ? ByteStream.infoOf(data) : data });
@@ -253,7 +251,7 @@ export const RestApiTry = ({
           {requestPath}
         </span>
         <Copy text={`${httpUri ?? ""}${requestPath}`}>
-          <button className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/50")} type="button">
+          <button className={buttonRecipe({ variant: "ghost", size: "xs" }, "text-foreground/60")} type="button">
             <AiOutlineCopy />
           </button>
         </Copy>

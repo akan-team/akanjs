@@ -4,6 +4,7 @@
 // bridge may request (S6 only asks for permissions the manifest declares). Same idea as dioxus
 // `[permissions]` (dioxus/packages/cli/src/config/manifest_mapper.rs:125-195), fewer kinds.
 
+import { isOneOf } from "../../../core/src/args.ts";
 import type { NativeValue } from "../config.ts";
 import { CliError } from "./log.ts";
 
@@ -27,6 +28,7 @@ const USAGE_KEYS: Record<string, readonly string[]> = {
 
 const capitalized = (name: string) => name.slice(0, 1).toUpperCase() + name.slice(1);
 
+/** @internal */
 export function usagePlistKeys(descriptions: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
     Object.entries(descriptions).flatMap(([name, text]) =>
@@ -46,9 +48,15 @@ interface AppPermission {
   web: readonly PermissionName[];
 }
 
-// microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
+// barcode, microphone and speech bring no plugin: the page's own getUserMedia and webkitSpeechRecognition use them. Speech
 // recognition listens through the microphone, and WebKit refuses it without both usage texts.
+/** @internal */
 export const APP_PERMISSIONS = {
+  barcode: {
+    plugins: [],
+    usage: { cameraUsageDescription: "$(PRODUCT_NAME) requires access to the camera to scan codes." },
+    web: ["camera"],
+  },
   camera: {
     plugins: ["camera"],
     usage: {
@@ -88,6 +96,7 @@ export const APP_PERMISSIONS = {
     web: ["microphone", "speech"],
   },
 } as const satisfies Record<string, AppPermission>;
+/** @internal */
 export type AppPermissionName = keyof typeof APP_PERMISSIONS;
 
 interface WebPermission {
@@ -123,6 +132,7 @@ const WEB_PERMISSIONS: Record<PermissionName, WebPermission> = {
   speech: { usageName: "speechRecognitionUsageDescription", macos: true, android: [], androidFeatures: [] },
 };
 
+/** @internal */
 export interface PermissionContribution {
   permission: AppPermissionName;
   plugins?: string[];
@@ -133,6 +143,7 @@ export interface PermissionContribution {
   androidFeatures?: string[];
 }
 
+/** @internal */
 export interface AppPermissionSettings {
   plugins: string[];
   usageDescriptions: Record<string, string>;
@@ -148,6 +159,7 @@ const builtinContribution = (permission: AppPermissionName): PermissionContribut
   return { permission, plugins: [...plugins], usageDescriptions: { ...usage } };
 };
 
+/** @internal */
 export function appPermissionSettings(input: {
   permissions: readonly AppPermissionName[];
   contributions: readonly PermissionContribution[];
@@ -161,7 +173,12 @@ export function appPermissionSettings(input: {
       warnings.push(`Permission '${permission}' has no native plugin yet; the app ships without it.`);
     return used;
   });
-  const descriptions: Record<string, string> = Object.assign({}, ...applied.map((c) => c.usageDescriptions ?? {}));
+  // Two permissions may use one device, and Apple asks that its text names every use.
+  const descriptions: Record<string, string> = {};
+  for (const [name, text] of applied.flatMap((c) => Object.entries(c.usageDescriptions ?? {}))) {
+    const told = descriptions[name];
+    if (!told?.includes(text)) descriptions[name] = told ? `${told} ${text}` : text;
+  }
   const web = input.permissions.flatMap((permission): readonly PermissionName[] => APP_PERMISSIONS[permission].web);
   return {
     plugins: applied.flatMap((contribution) => contribution.plugins ?? []),
@@ -192,7 +209,7 @@ export function validatePermissions(raw: unknown): PermissionsConfig {
     throw new CliError(`permissions must be an object like { camera: "Scan documents." }`);
   const out: PermissionsConfig = {};
   for (const [name, value] of Object.entries(raw)) {
-    if (!(PERMISSION_NAMES as readonly string[]).includes(name)) {
+    if (!isOneOf(PERMISSION_NAMES, name)) {
       throw new CliError(
         `permissions.${name} is not supported (use ${PERMISSION_NAMES.join(", ")}; plugins declare their own)`,
       );
@@ -200,7 +217,7 @@ export function validatePermissions(raw: unknown): PermissionsConfig {
     if (value !== true && (typeof value !== "string" || value.trim() === "")) {
       throw new CliError(`permissions.${name} must be true or the usage text shown to the user`);
     }
-    out[name as PermissionName] = value;
+    out[name] = value;
   }
   return out;
 }

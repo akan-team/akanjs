@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TestFolders } from "@akanjs/devkit/test/testHelpers";
 import { CodeTuiFiles } from "./CodeTuiFiles";
 
 //? A repo of its own: CI unpacks the workspace from a tarball without `.git`, so the checkout lists nothing.
@@ -18,7 +19,7 @@ describe("CodeTuiFiles", () => {
   });
 
   afterAll(async () => {
-    await rm(repoRoot, { recursive: true, force: true });
+    await TestFolders.remove(repoRoot);
   });
 
   test("matches a file by any part of its path, shortest first", async () => {

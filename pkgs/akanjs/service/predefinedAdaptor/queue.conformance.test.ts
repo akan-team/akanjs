@@ -1,67 +1,50 @@
+import { Database } from "bun:sqlite";
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import path from "node:path";
-import type { Redis } from "ioredis";
+import { AkanError } from "akanjs/base";
 import { ConformanceEnv } from "../../test/conformance";
 import type { AkanJob } from "../ipcTypes";
-import { BullQueue, type QueueAdaptor } from "./queue.adaptor";
-import { RedisLink } from "./redisLink";
+import type { BullQueue } from "./queue.adaptor";
+import { newBackend, openQueue, type QueueKind } from "./queue.conformance.fixture";
 import { SolidQueue } from "./solidQueue.adaptor";
-import { getSolidConfig } from "./solidSqlite";
 
 // Solid's answers are the contract, except where `PLAN.md` decided otherwise (D9: priority reads the way bullmq reads
 // it). A known divergence is `test.failingIf(<kind>)` with its id from `local/database-modes/01-multiple-redis.md`.
 
-type QueueKind = "solid" | "bull";
+const instanceEntry = path.join(import.meta.dir, "queue.conformance.instance.ts");
 
-interface OpenedQueue {
-  queue: QueueAdaptor;
-  close: () => Promise<void>;
-}
-
-/** One place both instances of a test meet: a SQLite file for Solid, a key prefix on the shared Redis for bullmq. */
-const newBackend = async (kind: QueueKind) => {
-  if (kind === "solid") {
-    const { dir, remove } = await ConformanceEnv.tempDir("akan-queue");
-    return { location: path.join(dir, "queue.db"), remove };
+/** Has another process take the next "mail" job and kills it while the job runs, as a container out of memory is. */
+const killedMidRun = async (kind: QueueKind, location: string, leaseMs: number) => {
+  const child = Bun.spawn(["bun", instanceEntry], {
+    cwd: path.join(import.meta.dir, "../.."),
+    env: { ...ConformanceEnv.isolatedProcessEnv(), AKAN_TEST_QUEUE: JSON.stringify({ kind, location, leaseMs }) },
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  let said = "";
+  for await (const chunk of child.stdout) {
+    said += new TextDecoder().decode(chunk);
+    if (said.includes("\n")) break;
   }
-  return {
-    location: ConformanceEnv.uniqueName("queue-conformance").replaceAll("_", "-"),
-    remove: async () => undefined,
-  };
+  child.kill("SIGKILL");
+  await child.exited;
+  return said.trim();
 };
 
-const openQueue = async (kind: QueueKind, location: string, { leaseMs = 30_000 } = {}): Promise<OpenedQueue> => {
-  if (kind === "solid") {
-    const queue = new SolidQueue();
-    Object.assign(queue, {
-      config: getSolidConfig({
-        solid: { filePath: location, queuePollIntervalMs: 20, cleanupIntervalMs: 60_000, queueLeaseMs: leaseMs },
-      }),
-      queueName: "queue-conformance",
-      workerId: ConformanceEnv.uniqueName("worker"),
-      logger: { error: () => undefined, warn: () => undefined, verbose: () => undefined },
-    });
-    await queue.onInit();
-    return { queue, close: async () => await queue.onDestroy() };
+/** What a server finds after the one that runs the job stood still: a run whose lease is over. */
+const loseLease = async (queue: SolidQueue | BullQueue, location: string, id: string) => {
+  if (!(queue instanceof SolidQueue)) {
+    await queue.redis.del(`${queue.prefix}:mail:${id}:lock`);
+    return;
   }
-  const { Redis } = await import("ioredis");
-  const client: Redis = new Redis(ConformanceEnv.url("redis") as string, { lazyConnect: true });
-  await client.connect();
-  const queue = new BullQueue();
-  Object.assign(queue, { redis: client, link: new RedisLink(client, queue.logger), prefix: location });
-  await queue.onInit();
-  return {
-    queue,
-    close: async () => {
-      await (queue as unknown as { onDestroy(): Promise<void> | void }).onDestroy();
-      client.disconnect();
-    },
-  };
+  const db = new Database(location);
+  db.query(`UPDATE "_akan_solid_jobs" SET "lockedUntil" = 0 WHERE "id" = ?`).run(id);
+  db.close();
 };
 
-const until = async (condition: () => boolean, timeoutMs = 3_000) => {
+const until = async (condition: () => boolean | Promise<boolean>, timeoutMs = 3_000) => {
   const deadline = Date.now() + timeoutMs;
-  while (!condition()) {
+  while (!(await condition())) {
     if (Date.now() > deadline) throw new Error(`condition not met within ${timeoutMs}ms`);
     await Bun.sleep(10);
   }
@@ -96,15 +79,14 @@ const steppedTimeline = (queue: SolidQueue): Timeline => {
 const kinds: QueueKind[] = ["solid", ...(ConformanceEnv.has("queue conformance", "redis") ? (["bull"] as const) : [])];
 
 for (const kind of kinds) {
-  const onBull = kind === "bull";
-
   describe(`queue conformance (${kind})`, () => {
     const cleanups: (() => Promise<void>)[] = [];
-    const open = async (location: string, options?: { leaseMs?: number }) => {
+    const openHeard = async (location: string, options?: { leaseMs?: number }) => {
       const opened = await openQueue(kind, location, options);
       cleanups.push(opened.close);
-      return opened.queue;
+      return opened;
     };
+    const open = async (location: string, options?: { leaseMs?: number }) => (await openHeard(location, options)).queue;
     const backend = async () => {
       const created = await newBackend(kind);
       cleanups.push(created.remove);
@@ -148,6 +130,349 @@ for (const kind of kinds) {
       await until(() => runs.length >= 20);
       await Bun.sleep(50);
       expect(runs.sort((a, b) => a.localeCompare(b))).toEqual(ids.sort((a, b) => a.localeCompare(b)));
+    });
+
+    describe("a worker with a concurrency", () => {
+      const busyWorker = (queue: Awaited<ReturnType<typeof open>>, options?: { concurrency: number }) => {
+        const seen = { ids: [] as string[], order: [] as unknown[], now: 0, most: 0 };
+        queue.registerProcessWorker(
+          "mail",
+          async (job: AkanJob) => {
+            seen.ids.push(job.id);
+            seen.order.push(...(job.data as unknown[]));
+            seen.now += 1;
+            seen.most = Math.max(seen.most, seen.now);
+            await Bun.sleep(50);
+            seen.now -= 1;
+          },
+          options,
+        );
+        return seen;
+      };
+      const enqueue = async (queue: Awaited<ReturnType<typeof open>>, count: number) => {
+        const ids: string[] = [];
+        for (let idx = 0; idx < count; idx++) ids.push((await queue.registerProcessQueue("mail", [idx])).id);
+        return ids;
+      };
+
+      test("runs that many jobs at once and never more", async () => {
+        const queue = await open(await backend());
+        await enqueue(queue, 20);
+        const seen = busyWorker(queue, { concurrency: 5 });
+        await until(() => seen.ids.length === 20 && !seen.now, 10_000);
+        expect(seen.most).toBeWithin(4, 6);
+      }, 20_000);
+
+      test("fills up again for jobs that come one by one", async () => {
+        const queue = await open(await backend());
+        const seen = busyWorker(queue, { concurrency: 5 });
+        await Promise.all(
+          Array.from({ length: 10 }, async (_, idx) => await queue.registerProcessQueue("mail", [idx])),
+        );
+        await until(() => seen.ids.length === 10 && !seen.now, 10_000);
+        expect(seen.most).toBeWithin(4, 6);
+      }, 20_000);
+
+      test("runs one job after another in their order without it", async () => {
+        const queue = await open(await backend());
+        await enqueue(queue, 8);
+        const seen = busyWorker(queue);
+        await until(() => seen.ids.length === 8 && !seen.now, 10_000);
+        expect({ most: seen.most, order: seen.order }).toEqual({ most: 1, order: [0, 1, 2, 3, 4, 5, 6, 7] });
+      }, 20_000);
+
+      test("runs no job twice where two servers run five each", async () => {
+        const location = await backend();
+        const [first, second] = [await open(location), await open(location)];
+        const ids = await enqueue(first, 30);
+        const [one, two] = [busyWorker(first, { concurrency: 5 }), busyWorker(second, { concurrency: 5 })];
+        await until(() => one.ids.length + two.ids.length >= 30 && !one.now && !two.now, 10_000);
+        expect([...one.ids, ...two.ids].sort()).toEqual(ids.sort());
+        expect(Math.max(one.most, two.most)).toBeLessThanOrEqual(5);
+      }, 20_000);
+
+      describe("that stood still for longer than its lease", () => {
+        const leaseMs = 300;
+        const standingStill = async (concurrency: number, attempts: number, end: (job: AkanJob) => void) => {
+          const queue = await open(await backend(), { leaseMs });
+          const jobNum = Math.max(1, concurrency - 1);
+          const seen = { runs: [] as number[], ended: 0, failed: [] as string[] };
+          const stoodStill = Promise.withResolvers<void>();
+          queue.registerProcessWorker(
+            "mail",
+            async (job: AkanJob) => {
+              seen.runs.push(job.attemptsMade);
+              if (seen.runs.length === jobNum) {
+                await Bun.sleep(50);
+                Bun.sleepSync(leaseMs * 2);
+                stoodStill.resolve();
+              }
+              await stoodStill.promise;
+              await Bun.sleep(leaseMs * 3);
+              seen.ended += 1;
+              end(job);
+            },
+            { concurrency, onFailed: (job) => void seen.failed.push(job.id) },
+          );
+          for (let idx = 0; idx < jobNum; idx++) await queue.registerProcessQueue("mail", [idx], { attempts });
+          return { queue, seen, jobNum };
+        };
+
+        test.each([
+          [1, 1],
+          [1, 2],
+          [5, 1],
+          [5, 2],
+        ])(
+          "runs each job once, at %i with %i attempt(s)",
+          async (concurrency, attempts) => {
+            const { seen, jobNum } = await standingStill(concurrency, attempts, () => undefined);
+            await until(() => seen.ended >= jobNum, 10_000);
+            await Bun.sleep(leaseMs * 5);
+            expect(seen).toEqual({ runs: Array.from({ length: jobNum }, () => 1), ended: jobNum, failed: [] });
+          },
+          30_000,
+        );
+
+        test.each([1, 5])(
+          "spends no attempt on it, at %i",
+          async (concurrency) => {
+            const { seen, jobNum } = await standingStill(concurrency, 2, ({ attemptsMade }) => {
+              if (attemptsMade === 1) throw new Error("refused at first");
+            });
+            await until(() => seen.ended >= jobNum * 2, 10_000);
+            await Bun.sleep(leaseMs * 5);
+            expect({ ...seen, runs: seen.runs.toSorted() }).toEqual({
+              runs: [1, 2].flatMap((run) => Array.from({ length: jobNum }, () => run)),
+              ended: jobNum * 2,
+              failed: [],
+            });
+          },
+          30_000,
+        );
+      });
+
+      test("ends on a stop what ends in time and puts the rest back, no attempt spent", async () => {
+        const location = await backend();
+        const queue = await open(location);
+        const seen: string[] = [];
+        const run = (hangs: number[]) => async (job: AkanJob) => {
+          const [idx = -1] = job.data as number[];
+          seen.push(`${idx} run ${job.attemptsMade}`);
+          await Bun.sleep(hangs.includes(idx) ? 5_000 : 100);
+          seen.push(`${idx} done`);
+        };
+        await enqueue(queue, 8);
+        queue.registerProcessWorker("mail", run([1, 3]), { concurrency: 5 });
+        await until(() => seen.length === 5, 10_000);
+        await queue.drain(600);
+        expect(seen.toSorted()).toEqual([
+          "0 done",
+          "0 run 1",
+          "1 run 1",
+          "2 done",
+          "2 run 1",
+          "3 run 1",
+          "4 done",
+          "4 run 1",
+        ]);
+        seen.length = 0;
+        const next = await open(location);
+        next.registerProcessWorker("mail", run([]), { concurrency: 5 });
+        await until(() => seen.length === 10, 10_000);
+        expect(seen.toSorted()).toEqual([1, 3, 5, 6, 7].flatMap((idx) => [`${idx} done`, `${idx} run 1`]));
+      }, 30_000);
+    });
+
+    describe("its numbers", () => {
+      const none = { waiting: 0, delayed: 0, running: 0, failed: 0 };
+      const statsOf = async (queue: Awaited<ReturnType<typeof open>>) => {
+        const [stats] = await queue.stats(["mail"]);
+        if (!stats) throw new Error("no numbers of mail");
+        return stats;
+      };
+
+      test("count the jobs of each name by state, as another server sees them", async () => {
+        const location = await backend();
+        const [server, other] = [await open(location), await open(location)];
+        const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
+        const failed: string[] = [];
+        const run = async (job: AkanJob) => {
+          const [kind] = job.data as string[];
+          if (kind !== "slow") throw new Error("refused");
+          await finished;
+        };
+        const worker = server.registerProcessWorker("mail", run, { onFailed: (job) => void failed.push(job.id) });
+        await server.registerProcessQueue("mail", ["broken"]);
+        await server.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 60_000 });
+        await server.registerProcessQueue("mail", ["slow"]);
+        await server.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+        for (let idx = 0; idx < 3; idx++) await server.registerProcessQueue("mail", ["next"]);
+        await until(() => failed.length === 1);
+        await until(async () => (await statsOf(other)).running > 0);
+        const [mail, invoice] = await other.stats(["mail", "invoice"]);
+        expect(mail).toMatchObject({ name: "mail", waiting: 3, delayed: 2, running: 1, failed: 1 });
+        expect(invoice).toEqual({ name: "invoice", ...none, oldestWaitingMs: 0 });
+        const closed = worker.close();
+        finish();
+        await closed;
+      });
+
+      test("tell how long the first job has been due, the one others pass among them", async () => {
+        const queue = await open(await backend());
+        await queue.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+        expect((await statsOf(queue)).oldestWaitingMs).toBe(0);
+        await queue.registerProcessQueue("mail", ["passed"], { priority: 9 });
+        await Bun.sleep(150);
+        await queue.registerProcessQueue("mail", ["first"], { priority: 1 });
+        await queue.registerProcessQueue("mail", ["plain"]);
+        const { waiting, delayed, oldestWaitingMs } = await statsOf(queue);
+        expect({ waiting, delayed }).toEqual({ waiting: 3, delayed: 1 });
+        expect(oldestWaitingMs).toBeWithin(140, 3_000);
+      });
+
+      test.if(kind === "bull")("leave the arguments of the first jobs in Redis", async () => {
+        const queue = (await open(await backend())) as BullQueue;
+        await queue.registerProcessQueue("mail", ["x".repeat(1_000_000)]);
+        await queue.registerProcessQueue("mail", ["x".repeat(1_000_000)], { priority: 1 });
+        const { stream } = queue.redis;
+        const before = stream.bytesRead;
+        expect((await statsOf(queue)).waiting).toBe(2);
+        expect(stream.bytesRead - before).toBeWithin(1, 10_000);
+      });
+
+      test("count a retry as due from the end of its backoff", async () => {
+        const queue = await open(await backend());
+        const worker = queue.registerProcessWorker("mail", async () => {
+          throw new Error("refused");
+        });
+        await queue.registerProcessQueue("mail", ["retried"], { attempts: 2, backoff: 600 });
+        await until(async () => (await statsOf(queue)).delayed > 0);
+        await worker.close();
+        await Bun.sleep(700);
+        expect((await statsOf(queue)).oldestWaitingMs).toBeLessThan(500);
+      });
+    });
+
+    describe("a job that failed for good", () => {
+      const failing = async (location: string, options?: { leaseMs?: number }) => {
+        const queue = await open(location, options);
+        const seen = { runs: [] as number[], failed: [] as string[], isMended: false };
+        queue.registerProcessWorker(
+          "mail",
+          async (job: AkanJob) => {
+            seen.runs.push(job.attemptsMade);
+            if (!seen.isMended) throw new Error(`refused ${(job.data as string[])[0]}`);
+          },
+          { onFailed: (job) => void seen.failed.push(job.id) },
+        );
+        return { queue, seen };
+      };
+
+      test("is listed, the latest first, and runs again with all its attempts", async () => {
+        const { queue, seen } = await failing(await backend());
+        const { id } = await queue.registerProcessQueue("mail", ["ann"], { attempts: 2 });
+        await until(() => seen.failed.length === 1);
+        const [job, ...others] = await queue.failedJobs("mail");
+        expect(others).toEqual([]);
+        expect(job).toMatchObject({ id, name: "mail", attempts: 2, args: ["ann"] });
+        expect(job?.error).toContain("refused ann");
+        expect(Date.now() - (job?.failedAt.getTime() ?? 0)).toBeWithin(0, 3_000);
+
+        await Bun.sleep(5);
+        const { id: laterId } = await queue.registerProcessQueue("mail", ["ben"]);
+        await until(() => seen.failed.length === 2);
+        expect((await queue.failedJobs("mail")).map((failed) => failed.id)).toEqual([laterId, id]);
+        expect((await queue.failedJobs("mail", 1)).map((failed) => failed.id)).toEqual([laterId]);
+
+        seen.runs.length = 0;
+        expect(await queue.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.failed.length === 3);
+        expect(seen.runs).toEqual([1, 2]);
+        seen.isMended = true;
+        expect(await queue.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.runs.length === 3);
+        expect(seen.runs).toEqual([1, 2, 1]);
+        expect((await queue.failedJobs("mail")).map((failed) => failed.id)).toEqual([laterId]);
+        expect(await queue.rerunFailed("mail", id)).toBe(false);
+      });
+
+      test("is dropped by its id, and only where it failed", async () => {
+        const location = await backend();
+        const { queue, seen } = await failing(location);
+        const { id } = await queue.registerProcessQueue("mail", ["ann"]);
+        const { id: waitingId } = await queue.registerProcessQueue("mail", ["later"], { delay: 60_000 });
+        await until(() => seen.failed.length === 1);
+        expect(await queue.rerunFailed("invoice", id)).toBe(false);
+        expect(await queue.dropFailed("invoice", id)).toBe(false);
+        expect(await queue.rerunFailed("mail", waitingId)).toBe(false);
+        expect(await queue.dropFailed("mail", waitingId)).toBe(false);
+        expect(await queue.dropFailed("mail", id)).toBe(true);
+        expect(await queue.dropFailed("mail", id)).toBe(false);
+        expect((await queue.stats(["mail"]))[0]).toMatchObject({ delayed: 1, failed: 0 });
+      });
+
+      test("keeps the failure of its second run though the first is on and ends well", async () => {
+        const [location, leaseMs] = [await backend(), 500];
+        const [server, other] = [await open(location, { leaseMs }), await open(location, { leaseMs })];
+        const [first, second, filler] = [0, 1, 2].map(() => Promise.withResolvers<void>());
+        const seen = { runs: 0, fills: 0, failed: [] as string[] };
+        const onFailed = (_job: AkanJob, error: unknown) => void seen.failed.push((error as Error).message);
+        const run = async (job: AkanJob) => {
+          if ((job.data as string[])[0] === "filler") {
+            seen.fills += 1;
+            return await filler?.promise;
+          }
+          seen.runs += 1;
+          if (seen.runs === 1) return await first?.promise;
+          await second?.promise;
+          throw new Error("the second run was refused");
+        };
+        server.registerProcessWorker("mail", run, { concurrency: 2, onFailed });
+        const { id } = await server.registerProcessQueue("mail", ["ann"]);
+        await server.registerProcessQueue("mail", ["filler"]);
+        await until(() => seen.runs === 1 && seen.fills === 1);
+        await loseLease(server, location, id);
+        other.registerProcessWorker("mail", async () => undefined, { onFailed });
+        await until(() => seen.failed.length === 1, 10_000);
+        await other.drain();
+
+        filler?.resolve();
+        expect(await server.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.runs === 2, 10_000);
+        first?.resolve();
+        await Bun.sleep(leaseMs * 4);
+        second?.resolve();
+        await until(() => seen.failed.length === 2, 10_000);
+        expect(seen.runs).toBe(2);
+        const [job, ...others] = await server.failedJobs("mail");
+        expect(others).toEqual([]);
+        expect(job).toMatchObject({ id, attempts: 1 });
+        expect(job?.error).toContain("the second run was refused");
+      }, 60_000);
+
+      test.if(kind === "bull")("leaves no key behind for a name it does not know", async () => {
+        const queue = (await open(await backend())) as BullQueue;
+        expect(await queue.failedJobs("mial")).toEqual([]);
+        await Bun.sleep(100);
+        expect(await queue.redis.exists(`${queue.prefix}:mial:meta`)).toBe(0);
+      });
+
+      test("runs again though the process that ran it was killed", async () => {
+        const location = await backend();
+        const leaseMs = 1_000;
+        const producer = await open(location, { leaseMs });
+        const { id } = await producer.registerProcessQueue("mail", ["ann"]);
+        await killedMidRun(kind, location, leaseMs);
+        const { queue, seen } = await failing(location, { leaseMs });
+        await until(() => seen.failed.length === 1, 15_000);
+        expect(await queue.failedJobs("mail")).toMatchObject([{ id, attempts: 1 }]);
+        expect(seen.runs).toEqual([]);
+        seen.isMended = true;
+        expect(await queue.rerunFailed("mail", id)).toBe(true);
+        await until(() => seen.runs.length === 1);
+        expect(seen.runs).toEqual([1]);
+      }, 30_000);
     });
 
     test("[Q-3] priority: no priority first, then the smallest number (D9)", async () => {
@@ -243,19 +568,210 @@ for (const kind of kinds) {
       expect(second - first).toBeGreaterThanOrEqual(90);
     });
 
-    test.skipIf(onBull)("a job whose worker died mid-run is picked up once its lease runs out", async () => {
-      const location = await backend();
-      const dead = await open(location, { leaseMs: 100 });
-      const rescuer = await open(location, { leaseMs: 100 });
-      const rescued: string[] = [];
-      await dead.registerProcessQueue("mail", ["stuck"], { attempts: 2 });
-      //? A claim nothing runs is what a dead process leaves: a live one renews the lease for as long as its job runs.
-      if (!(dead instanceof SolidQueue) || !(await dead.claimJob("mail"))) throw new Error("the job was not claimed");
-      rescuer.registerProcessWorker("mail", async (job: AkanJob) => {
-        rescued.push(job.id);
+    test("a job reads the number of its run, the first being 1, in the worker and in onFailed", async () => {
+      const queue = await open(await backend());
+      const seen: string[] = [];
+      queue.registerProcessWorker(
+        "mail",
+        async (job) => {
+          seen.push(`run ${job.attemptsMade} of ${job.opts?.attempts}`);
+          throw new Error("refused");
+        },
+        { onFailed: (job) => void seen.push(`failed after ${job.attemptsMade}`) },
+      );
+      await queue.registerProcessQueue("mail", [], { attempts: 3 });
+      await until(() => seen.length === 4);
+      expect(seen).toEqual(["run 1 of 3", "run 2 of 3", "run 3 of 3", "failed after 3"]);
+    });
+
+    test("a job that fails for good is logged with its stack, one that is tried again is not", async () => {
+      const { queue, lines } = await openHeard(await backend());
+      let runs = 0;
+      const sendMail = async () => {
+        runs++;
+        throw new TypeError(`refused ${runs}`);
+      };
+      queue.registerProcessWorker("mail", sendMail);
+      const { id } = await queue.registerProcessQueue("mail", [], { attempts: 2 });
+      await until(() => lines.length > 0);
+      await Bun.sleep(50);
+      expect(lines).toEqual([
+        expect.stringMatching(new RegExp(`^error .*mail/${id}: TypeError: refused 2\\n.*sendMail`)),
+      ]);
+    });
+
+    describe("a job whose process is killed", () => {
+      //? A lease long enough that a busy machine never lets a living worker's lapse.
+      const leaseMs = 1_500;
+      const rescue = async (location: string, run: (job: AkanJob) => Promise<unknown>) => {
+        const seen: string[] = [];
+        const queue = await open(location, { leaseMs });
+        queue.registerProcessWorker(
+          "mail",
+          async (job) => {
+            seen.push(`run ${job.attemptsMade}`);
+            await run(job);
+          },
+          {
+            onFailed: (job, error) =>
+              void seen.push(
+                `failed after ${job.attemptsMade}: ${AkanError.is(error, "jobStalled") ? "jobStalled" : String(error)}`,
+              ),
+          },
+        );
+        return seen;
+      };
+
+      test("runs no more once its attempts are spent, and reaches onFailed as jobStalled", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        const { id } = await producer.registerProcessQueue("mail", ["pay"]);
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        const seen = await rescue(location, async () => undefined);
+        await until(() => seen.length > 0, 20_000);
+        await Bun.sleep(100);
+        expect({ id, seen }).toEqual({ id, seen: ["failed after 1: jobStalled"] });
+      }, 40_000);
+
+      test("runs again while an attempt is left, and never more often than its attempts in all", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        await producer.registerProcessQueue("mail", ["pay"], { attempts: 2 });
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        const seen = await rescue(location, async () => {
+          throw new Error("refused");
+        });
+        await until(() => seen.length === 2, 20_000);
+        await Bun.sleep(300);
+        expect(seen).toEqual(["run 2", "failed after 2: Error: refused"]);
+      }, 40_000);
+
+      test("runs as often as its attempts say when each run is killed", async () => {
+        const location = await backend();
+        const producer = await open(location, { leaseMs });
+        await producer.registerProcessQueue("mail", ["pay"], { attempts: 3 });
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 1");
+        expect(await killedMidRun(kind, location, leaseMs)).toBe("running 2");
+        const seen = await rescue(location, async () => undefined);
+        await until(() => seen.length > 0, 20_000);
+        expect(seen).toEqual(["run 3"]);
+      }, 60_000);
+    });
+
+    describe("a queue that is drained", () => {
+      test("ends its running job and starts no other, which the next instance finds", async () => {
+        const location = await backend();
+        const queue = await open(location);
+        const started: unknown[] = [];
+        const running = Promise.withResolvers<void>();
+        const paid = Promise.withResolvers<void>();
+        queue.registerProcessWorker("mail", async (job) => {
+          started.push(job.data);
+          running.resolve();
+          await paid.promise;
+        });
+        await queue.registerProcessQueue("mail", ["first"]);
+        await queue.registerProcessQueue("mail", ["second"]);
+        await running.promise;
+        const drained = queue.drain(20_000);
+        //? What still runs of a server, an endpoint or a `destroy` internal, may queue a job meanwhile.
+        await queue.registerProcessQueue("mail", ["third"]);
+        await Bun.sleep(50);
+        paid.resolve();
+        await drained;
+        expect(started).toEqual([["first"]]);
+
+        const next = await open(location);
+        next.registerProcessWorker("mail", async (job) => void started.push(job.data));
+        await until(() => started.length === 3);
+        await Bun.sleep(50);
+        expect(started).toEqual([["first"], ["second"], ["third"]]);
+      }, 30_000);
+
+      test.each([
+        ["the budget", [400]],
+        ["the least budget it was given", [20_000, 400]],
+      ])(
+        "puts a job back that runs on past %s, ahead of the others and its attempt not spent",
+        async (_, budgets) => {
+          const location = await backend();
+          const { queue, lines } = await openHeard(location);
+          const seen: string[] = [];
+          const running = Promise.withResolvers<void>();
+          const late = Promise.withResolvers<void>();
+          const onFailed = (job: AkanJob) => void seen.push(`${(job.data as string[])[0]} failed`);
+          queue.registerProcessWorker(
+            "mail",
+            async (job) => {
+              seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
+              running.resolve();
+              await late.promise;
+              throw new Error("the database is closed by now");
+            },
+            { onFailed },
+          );
+          const { id } = await queue.registerProcessQueue("mail", ["long"]);
+          await queue.registerProcessQueue("mail", ["next"]);
+          await running.promise;
+          const since = performance.now();
+          await Promise.all(budgets.map((budgetMs) => queue.drain(budgetMs)));
+          expect(performance.now() - since).toBeWithin(250, 1_000);
+          expect(lines).toEqual([`warn Stopping with jobs still running, which go back to the queue: mail/${id}`]);
+
+          const next = await open(location);
+          next.registerProcessWorker(
+            "mail",
+            async (job) => {
+              seen.push(`${(job.data as string[])[0]} ${job.attemptsMade}`);
+            },
+            { onFailed },
+          );
+          await until(() => seen.length === 3);
+          late.resolve();
+          await Bun.sleep(100);
+          expect(seen).toEqual(["long 1", "long 1", "next 1"]);
+          expect(lines).toHaveLength(1);
+        },
+        30_000,
+      );
+
+      test("waits for the onFailed of its last job", async () => {
+        const queue = await open(await backend());
+        const running = Promise.withResolvers<void>();
+        let told = false;
+        queue.registerProcessWorker(
+          "mail",
+          async () => {
+            running.resolve();
+            await Bun.sleep(50);
+            throw new Error("refused");
+          },
+          {
+            onFailed: async () => {
+              await Bun.sleep(100);
+              told = true;
+            },
+          },
+        );
+        await queue.registerProcessQueue("mail", []);
+        await running.promise;
+        await queue.drain(20_000);
+        expect(told).toBe(true);
+      }, 30_000);
+
+      test("is done at once with no job running", async () => {
+        const queue = await open(await backend());
+        let ran = false;
+        queue.registerProcessWorker("mail", async () => {
+          ran = true;
+        });
+        await queue.registerProcessQueue("mail", []);
+        await until(() => ran);
+        await Bun.sleep(50);
+        const since = performance.now();
+        await queue.drain(20_000);
+        expect(performance.now() - since).toBeLessThan(500);
       });
-      await until(() => rescued.length === 1);
-      expect(rescued).toHaveLength(1);
     });
   });
 }

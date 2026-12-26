@@ -18,9 +18,6 @@ export interface TunnelStream {
   reset: () => void;
 }
 
-// lib.dom's WebSocket.send refuses a Uint8Array<ArrayBufferLike>, though nothing here is SharedArrayBuffer-backed.
-export const wsBytes = (data: Uint8Array) => data as unknown as Uint8Array<ArrayBuffer>;
-
 const refusedCodes = new Set(["ConnectionRefused", "ECONNREFUSED"]);
 
 // Bun reports a failed dial only through `error.name` / `error.code`; the message is prose.

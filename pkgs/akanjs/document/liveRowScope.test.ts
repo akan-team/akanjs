@@ -34,6 +34,9 @@ describe("LiveRowScope", () => {
     );
     expect(LiveRowScope.conflictOf({ removedAt: dayjs() })).toBe("removedAt eq compares a value no live row holds");
     expect(LiveRowScope.conflictOf({ removedAt: { gt: 0 } })).toBe("removedAt gt compares a value no live row holds");
+    expect(LiveRowScope.conflictOf({ removedAt: q.oneOf([dayjs(), null]) })).toBe(
+      "removedAt oneOf compares a value no live row holds",
+    );
   });
 
   test("lets an IS NULL form through, and what it cannot read", () => {
@@ -51,6 +54,7 @@ describe("LiveRowScope", () => {
       q.not(q.exists("removedAt")),
       q.not(q.any({ title: "a" }, q.exists("removedAt"))),
       { removedAt: q.oneOf([]) },
+      { removedAt: q.oneOf([null]) },
       { createdAt: q.gt(dayjs(0)) },
       q.exists("title"),
       q.raw(`"removedAt" IS NOT NULL`),

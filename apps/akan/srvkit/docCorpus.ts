@@ -31,8 +31,7 @@ export class DocCorpus extends adapt("docCorpus" as const, () => ({})) {
     const files = await this.#walk(root);
     const entries = await Promise.all(files.map(async (file) => this.#parse(await readFile(file, "utf8"))));
     const found = entries.filter((entry): entry is DocCorpusEntry => !!entry);
-    if (!found.length)
-      this.logger.warn(`No documentation pages under ${root}; run \`bun apps/akan/script/generateLlms.ts\`.`);
+    if (!found.length) this.logger.warn(`No documentation pages under ${root}; run \`bun run docs:files\`.`);
     return found.sort((a, b) => a.href.localeCompare(b.href));
   }
 
@@ -77,20 +76,16 @@ export class DocCorpus extends adapt("docCorpus" as const, () => ({})) {
   /**
    * The first paragraph that actually says something about the page.
    *
-   * The generator opens `## Content` by repeating the page title, so taking the literal first paragraph gave every
-   * summary as the title again — which is the one thing a list result already shows. Headings, list items, and
-   * anything too short to be a sentence are skipped for the same reason: the summary exists so an agent can choose
-   * between pages without reading them, and a summary that repeats the title chooses nothing.
+   * Headings, code, list items, and anything too short to be a sentence are skipped: the summary exists so an agent
+   * can choose between pages without reading them, and a summary that repeats the title chooses nothing.
    */
   static #summary(content: string, title: string) {
     return (
       content
+        .replace(/^```[\s\S]*?^```$/gm, "")
         .split("\n\n")
         .map((paragraph) => paragraph.trim())
-        .find(
-          (paragraph) =>
-            paragraph.length > 40 && paragraph !== title && !paragraph.startsWith("#") && !paragraph.startsWith("-"),
-        ) ?? ""
+        .find((paragraph) => paragraph.length > 40 && paragraph !== title && !/^(#|-|\*\*)/.test(paragraph)) ?? ""
     );
   }
 }

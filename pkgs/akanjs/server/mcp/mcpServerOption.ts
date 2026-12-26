@@ -37,7 +37,8 @@ export interface McpServerOption {
   auth?: McpAuthOption;
   /**
    * Per-caller budget for tools/call, resources/read and prompts/get: 120/min and 8 in flight per process by default;
-   * `false` disables. `AKAN_MCP_RATE_LIMIT` (`<calls>[/<seconds>]` or `off`), `AKAN_MCP_CONCURRENT`.
+   * `false` disables. A client that hangs up frees its place, and its caller may have four times as many handlers still
+   * running. `AKAN_MCP_RATE_LIMIT` (`<calls>[/<seconds>]` or `off`), `AKAN_MCP_CONCURRENT`.
    */
   rateLimit?: McpRateLimitOption | false;
   /** Characters a page prompt may attach before its lists are cut; 60,000 by default. `AKAN_MCP_PROMPT_BUDGET`. */
@@ -50,8 +51,8 @@ export interface McpServerOption {
   apps?: boolean;
   /**
    * Speak the modern `2026-07-28` revision (`server/discover`) beside the legacy ones. On unless the build serves views
-   * and a page declares `.app()`, since claude.ai renders a view only for a server it reached through `initialize`.
-   * `AKAN_MCP_MODERN`.
+   * and a page declares `.app()`, since claude.ai renders a view only for a server it reached through `initialize`, or
+   * `search` is set, since that revision forbids a listing that grows. `AKAN_MCP_MODERN`.
    */
   modern?: boolean;
   /**
@@ -61,7 +62,8 @@ export interface McpServerOption {
   shelves?: Record<string, McpShelfOption>;
   /**
    * The root lists only `listed`, plus `findTools`, which adds the tools it finds to that caller's listing (announced
-   * with `notifications/tools/list_changed`), and `readTool`, which runs any read-only tool by name.
+   * with `notifications/tools/list_changed`), and `readTool`, which runs any read-only tool by name. Under `modern: true`
+   * a client of that revision keeps the listing it was first given.
    */
   search?: McpSearchOption;
   /** `declared` ships `structuredContent` only for a tool publishing an `outputSchema`; `always` (default) for every one. */

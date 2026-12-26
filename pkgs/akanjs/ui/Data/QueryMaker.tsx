@@ -2,7 +2,6 @@
 import { cn, fetch, usePage } from "akanjs/client";
 import type { QuerySetting, SliceMeta } from "akanjs/fetch";
 import type { SerializedArg } from "akanjs/signal";
-import { st } from "akanjs/store";
 import { useDebounce } from "akanjs/webkit";
 import { useRef, useState } from "react";
 import { Select } from "../Select";
@@ -11,6 +10,7 @@ import { sliceNamesOf } from "../sliceNamesOf";
 import { dictLabel } from "./dataText";
 import RefPicker from "./RefPicker";
 import "../modelRuntime";
+import { namedStore } from "../namedStore";
 
 interface QueryMakerProps {
   className?: string;
@@ -65,7 +65,6 @@ export const isReadyQuery = (args: SerializedArg[], values: unknown[]) =>
 export const useQueryMaker = ({ slice, query, onApply }: QueryMakerProps): QueryMakerState => {
   const { refName, sliceName } = slice;
   const { setQueryArgsOfModel } = sliceNamesOf(refName, sliceName).namesOfSlice;
-  const storeDo = st.do as unknown as { [key: string]: (...args: unknown[]) => Promise<void> };
   const filterQuery = fetch.filterQueryMap?.get(refName) ?? {};
   const queryKeys = Object.entries(filterQuery)
     .filter(([, args]) => args.every(isFillableArg))
@@ -78,7 +77,7 @@ export const useQueryMaker = ({ slice, query, onApply }: QueryMakerProps): Query
   const applyRef = useRef<(setting: ResolvedQuerySetting) => void>(() => undefined);
   applyRef.current = (setting) => {
     if (onApply) onApply(setting);
-    else void storeDo[setQueryArgsOfModel](setting.queryKey, setting.args);
+    else void namedStore.do[setQueryArgsOfModel](setting.queryKey, setting.args);
   };
   // Debounced because a text arg writes on every keystroke, and each write is a round trip.
   const applyQuery = useDebounce((setting: ResolvedQuerySetting) => {

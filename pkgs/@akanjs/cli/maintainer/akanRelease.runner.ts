@@ -7,6 +7,7 @@ import { confirm, input } from "@inquirer/prompts";
 import { Logger } from "akanjs/common";
 import { getNpmRegistryUrl, getPublishedVersions, npmRegistryArgs, npmRegistryEnv } from "../npmRegistry";
 import { PackageRunner } from "../package/package.runner";
+import type { ReleaseRuns } from "./releaseRuns";
 import { StableRelease, type StableReleasePlan } from "./stableRelease";
 
 interface SettlePlatformTestsOptions {
@@ -128,7 +129,7 @@ export class AkanReleaseRunner extends runner("akanRelease") {
   static #refuseNpmPublish({ registryUrl, packTo }: AkanReleaseTarget) {
     if (registryUrl || packTo) return;
     throw new Error(
-      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release. Pass --pack-to to pack what it would publish, or --registry local to publish to a local registry.",
+      "npm takes the Akan packages only from the npm-publish workflow: push to `rc` for an rc, or run `gh workflow run npm-publish.yml --ref main -f dry_run=false` for a stable release (`--ref release/<major>.x` for a fix of an earlier major). Pass --pack-to to pack what it would publish, or --registry local to publish to a local registry.",
     );
   }
   async #treeProblems(workspace: Workspace) {
@@ -145,8 +146,13 @@ export class AkanReleaseRunner extends runner("akanRelease") {
       problems.push("HEAD is on no remote branch");
     return problems;
   }
-  async checkStableRelease(workspace: Workspace, akanPkgs: string[]): Promise<StableReleasePlan> {
+  async checkStableRelease(
+    workspace: Workspace,
+    akanPkgs: string[],
+    { runs }: { runs?: ReleaseRuns } = {},
+  ): Promise<StableReleasePlan> {
     const problems = await this.#treeProblems(workspace);
+    const sha = (await workspace.spawn("git", ["rev-parse", "HEAD"])).trim();
     const versions = await Promise.all(
       akanPkgs.map(
         async (name) => ((await workspace.readJson(`pkgs/${name}/package.json`)) as { version: string }).version,
@@ -169,6 +175,11 @@ export class AkanReleaseRunner extends runner("akanRelease") {
     const published = await Promise.all(akanPkgs.map((name) => getPublishedVersions(name)));
     const taken = akanPkgs.filter((_, idx) => published[idx]?.versions.includes(version));
     if (taken.length) problems.push(`npm already has ${taken.map((name) => `${name}@${version}`).join(", ")}`);
+    const line = StableRelease.lineOf((await workspace.spawn("git", ["branch", "--show-current"])).trim());
+    const tagProblem = StableRelease.isStable(version)
+      ? StableRelease.tagProblemOf({ version, line, published: published.flatMap((entry) => entry ?? []) })
+      : null;
+    if (tagProblem) problems.push(tagProblem);
     const changelog = path.join(workspace.workspaceRoot, "pkgs/akanjs/CHANGELOG.md");
     const notes = (await Bun.file(changelog).exists())
       ? StableRelease.notesOf(await Bun.file(changelog).text(), version)
@@ -178,11 +189,16 @@ export class AkanReleaseRunner extends runner("akanRelease") {
       problems.push(
         `the changelog entry of ${version} is ${notes.length} characters, and a GitHub release takes ${StableRelease.notesLimit}`,
       );
+    if (runs) {
+      const tree = (await workspace.spawn("git", ["rev-parse", "HEAD^{tree}"])).trim();
+      const problem = await runs.ciProblemOf({ sha, tree });
+      if (problem) problems.push(problem);
+    }
     if (problems.length || !notes)
       throw new Error(
         `akanjs ${version} cannot be released from this commit:\n${problems.map((problem) => `  - ${problem}`).join("\n")}`,
       );
-    return { version, sha: (await workspace.spawn("git", ["rev-parse", "HEAD"])).trim(), notes };
+    return { version, sha, notes, tag: StableRelease.tagOf(line) };
   }
   async checkRelease(
     workspace: Workspace,
@@ -217,10 +233,11 @@ export class AkanReleaseRunner extends runner("akanRelease") {
       ? `${releaseVersion}-${prerelease}`
       : `${majorVersion}.${minorVersion}.${patchVersion}`;
     const targetVersionPrefix = isOfficialRelease ? `${majorVersion}.${minorVersion}` : prereleasePrefix;
-    const tag = distTag ?? (isOfficialRelease ? "latest" : (prerelease ?? patchVersion.split("-").at(1) ?? "dev"));
     //? A stable release on npm is the version `changeset version` wrote, never the next free patch.
     const stable =
       isOfficialRelease && !registry ? (stableRelease ?? (await this.checkStableRelease(workspace, akanPkgs))) : null;
+    const tag =
+      distTag ?? stable?.tag ?? (isOfficialRelease ? "latest" : (prerelease ?? patchVersion.split("-").at(1) ?? "dev"));
     const published = await Promise.all(akanPkgs.map((library) => getPublishedVersions(library, registry)));
     if (prerelease) {
       const released = published

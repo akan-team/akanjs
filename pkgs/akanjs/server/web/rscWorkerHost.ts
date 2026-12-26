@@ -17,6 +17,7 @@ import type { RouteCacheInvalidation, RouteCacheRenderState } from "../shared/ca
 import { ForwardedError, type SerializedError } from "../shared/forwardedError";
 import { PackedChunk } from "../shared/packedChunk";
 import type { RscRenderOptions, RscTraceMetadata } from "../shared/ssrTypes";
+import type { Unready } from "../shared/unready";
 import type { RscPagePromptDrawn } from "../worker/rscStaticApp";
 import { type RscAdoptedBundle, RscHostReloads, type RscWorkerReloadInput } from "./rscHostReloads";
 import type { RscRedirectMethod, RscRedirectStatus, RscRenderResult } from "./rscHostRenderStream";
@@ -24,6 +25,7 @@ import { RscHostRequests } from "./rscHostRequests";
 import { RscWorkerIdle } from "./rscWorkerIdle";
 import { type RscProcess, RscWorkerProcess, type RscWorkerStatus } from "./rscWorkerProcess";
 import { RscWorkerRecycler } from "./rscWorkerRecycler";
+import { RscWorkerWatch } from "./rscWorkerWatch";
 
 export type { RscAdoptedBundle, RscReloadFailure, RscWorkerReloadInput } from "./rscHostReloads";
 export {
@@ -114,12 +116,14 @@ export function projectRscWorkerProcessMetrics(metrics: AkanMetricsReport): Akan
 type RscInMsg =
   | { type: "hello" }
   | { type: "ready" }
+  | { type: "alive" }
   | { type: "reloaded"; buildId: number; reloadId?: number; pagesBundlePath?: string }
   | {
       type: "meta";
       requestId: string;
       theme?: AkanTheme;
       status?: number;
+      unready?: Unready | null;
       trace?: RscTraceMetadata;
       encoding?: ContentEncoding;
     }
@@ -156,6 +160,7 @@ type RscInMsg =
       type: "error";
       requestId: string;
       message: string;
+      unready?: Unready | null;
       buildId?: number;
       reloadId?: number;
       running?: RscAdoptedBundle;
@@ -171,6 +176,7 @@ export class RscWorker {
   readonly #requests: RscHostRequests;
   readonly #recycler: RscWorkerRecycler;
   readonly #idle: RscWorkerIdle;
+  readonly #watch: RscWorkerWatch;
   readonly #reloads: RscHostReloads;
   readonly #families = new MetricAggregate();
   //? Sends a booting replacement could not take: a worker the host falls back to gets them again.
@@ -196,6 +202,7 @@ export class RscWorker {
     this.#requests = requests;
     this.#recycler = recycler;
     this.#idle = new RscWorkerIdle(worker, requests, recycler, logger);
+    this.#watch = new RscWorkerWatch(worker, requests, logger);
     this.#reloads = new RscHostReloads(read, worker, recycler);
     this.ready = worker.ready;
   }
@@ -218,7 +225,7 @@ export class RscWorker {
     clientManifest: ClientManifest | undefined,
     deadlineMs: number,
   ): Promise<RscPagePromptDrawn> {
-    const deadlineAt = Date.now() + deadlineMs;
+    const deadlineAt = performance.now() + deadlineMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -232,7 +239,7 @@ export class RscWorker {
       requestId,
       input,
       clientManifest,
-      deadlineMs: Math.max(0, deadlineAt - Date.now()),
+      deadlineMs: Math.max(0, deadlineAt - performance.now()),
     }));
     try {
       return await Promise.race([drawn, expired]);
@@ -274,6 +281,7 @@ export class RscWorker {
     this.#worker.killed = true;
     this.#worker.status = "stopped";
     this.#idle.stop();
+    this.#watch.stop();
     this.#worker.restart.cancel();
     this.#recycler.stop();
     //? Already told to stop: a second SIGTERM would end one that is flushing its telemetry.
@@ -368,6 +376,9 @@ export class RscWorker {
         if (this.#logLevel !== null) this.#sendLogLevel();
         this.#reloads.adoptInit();
         return;
+      case "alive":
+        this.#watch.onAlive();
+        return;
       case "reloaded":
         this.#reloads.onReloaded(message, proc);
         return;
@@ -378,6 +389,7 @@ export class RscWorker {
         this.#requests.pending.get(message.requestId)?.onMeta?.({
           theme: message.theme,
           status: message.status,
+          unready: message.unready,
           trace: message.trace,
           encoding: message.encoding,
         });
@@ -450,7 +462,9 @@ export class RscWorker {
         )
           return;
         if (message.manifestRevision !== undefined) this.#requests.forgetManifest();
-        this.#requests.resolvePending(message.requestId, (p) => p.onError(String(message.message)));
+        this.#requests.resolvePending(message.requestId, (p) =>
+          p.onError(String(message.message), undefined, message.unready),
+        );
         return;
     }
   }

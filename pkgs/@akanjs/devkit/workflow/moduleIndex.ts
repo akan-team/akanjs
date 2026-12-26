@@ -1,8 +1,8 @@
 import { access } from "node:fs/promises";
 import path from "node:path";
-import ts from "typescript";
 import type { Workspace } from "../command";
 import type { AkanModuleContext } from "../context/akanContext";
+import { diagnosticText, forEachChild, syntaxErrorsOf, ts } from "../util/typescript";
 import { moduleComponentName, moduleSourcePaths } from "./modulePaths";
 import {
   callExpressionName,
@@ -62,15 +62,10 @@ const fileExists = async (filePath: string) => {
 };
 
 const parseDiagnosticsFor = (source: ts.SourceFile, filePath: string): WorkflowDiagnostic[] => {
-  const parseDiagnostics =
-    (source as ts.SourceFile & { parseDiagnostics?: readonly ts.DiagnosticWithLocation[] }).parseDiagnostics ?? [];
-  return parseDiagnostics.map((diagnostic) => ({
+  return syntaxErrorsOf(source).map((diagnostic) => ({
     severity: "error",
     code: "module-index-typescript-parse-error",
-    message: `TypeScript parse diagnostic TS${diagnostic.code} in ${filePath}: ${ts.flattenDiagnosticMessageText(
-      diagnostic.messageText,
-      "\n",
-    )}`,
+    message: `TypeScript parse diagnostic TS${diagnostic.code} in ${filePath}: ${diagnosticText(diagnostic)}`,
     context: { target: filePath, paths: [filePath] },
   }));
 };
@@ -163,7 +158,7 @@ const parseConstantIndex = (filePath: string, content: string, moduleClassName: 
 
   const visit = (node: ts.Node) => {
     if (!ts.isClassDeclaration(node) || !node.name) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const className = node.name.text;
@@ -215,7 +210,7 @@ const parseConstantIndex = (filePath: string, content: string, moduleClassName: 
       }
     }
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
 
   if (!inputClass) {
     diagnostics.push({
@@ -268,16 +263,16 @@ const parseDictionaryIndex = (filePath: string, content: string, moduleClassName
 
   const visit = (node: ts.Node) => {
     if (modelFound || !ts.isCallExpression(node)) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     if (callExpressionName(node) !== "model") {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     const typeArgument = node.typeArguments?.[0];
     if (!typeArgument || typeArgument.getText(source) !== moduleClassName) {
-      ts.forEachChild(node, visit);
+      forEachChild(node, visit);
       return;
     }
     modelFound = true;
@@ -308,7 +303,7 @@ const parseDictionaryIndex = (filePath: string, content: string, moduleClassName
       sourceSpan: spanFor(source, filePath, node),
     };
   };
-  ts.forEachChild(source, visit);
+  forEachChild(source, visit);
   return { index, diagnostics, modelFound };
 };
 

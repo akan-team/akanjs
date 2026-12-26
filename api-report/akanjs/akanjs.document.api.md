@@ -3,6 +3,7 @@
 Generated from the declaration emit by `bun run api:report`. Do not edit it by hand.
 
 ```ts
+/** @internal */
 export type BaseFilterKey = BaseFilterQueryKey | BaseFilterSortKey;
 
 export type BaseFilterQueryKey = "any";
@@ -41,6 +42,7 @@ export declare class CacheDatabase<_T = unknown> {
     hincr(topic: string, key: string, subKey: string, by?: number, option?: CacheSetOptions): Promise<number>;
 }
 
+/** @internal */
 export interface ConstantFilterMeta {
     query: {
         [key: string]: FilterInfo;
@@ -48,6 +50,7 @@ export interface ConstantFilterMeta {
     sort: Record<string, unknown>;
 }
 
+/** @internal */
 export declare const DEFAULT_FILTER_ARG_MAX_ITEMS = 1000;
 
 export type DataInputOf<Input = any, Obj = any> = {
@@ -69,10 +72,12 @@ export type DatabaseCls<Schema = unknown> = Cls<Schema, {
     [FIELD_META]: FieldObject;
 }>;
 
+/** @internal */
 export type DatabaseInstance<T extends string = string, Input = any, Doc = any, Obj = any, Insight = any, Filter extends FilterInstance = FilterInstance, _CapitalizedRefName extends string = Capitalize<T>, _QueryOfDoc = QueryOf<Doc>, _Query = ExtractQuery<Filter>, _Sort = ExtractSort<Filter>, _DocumentObj = DocumentModel<Obj>, _DataInput = DataInputOf<Input, _DocumentObj>, _FindQueryOption = FindQueryOption<_Sort, Obj>, _ListQueryOption = ListQueryOption<_Sort, Obj>> = DatabaseInstanceWithQuerySort<T, Input, Doc, Obj, Insight, _Query, _Sort, _CapitalizedRefName, _QueryOfDoc, _DocumentObj, _DataInput, _FindQueryOption, _ListQueryOption>;
 
 export type DatabaseInstanceOf<DatabaseRef extends DatabaseCls> = DatabaseRef extends new (...args: never[]) => infer Instance ? Instance : never;
 
+/** @internal */
 export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any, Doc = any, Obj = any, Insight = any, Query = ExtractQuery<FilterInstance>, Sort = ExtractSort<FilterInstance>, _CapitalizedRefName extends string = Capitalize<T>, _QueryOfDoc = QueryOf<Doc>, _DocumentObj = DocumentModel<Obj>, _DataInput = DataInputOf<Input, _DocumentObj>, _FindQueryOption = FindQueryOption<Sort, Obj>, _ListQueryOption = ListQueryOption<Sort, Obj>> = {
     logger: Logger;
     __model: Mdl<Doc, Obj, _DocumentObj>;
@@ -84,11 +89,12 @@ export type DatabaseInstanceWithQuerySort<T extends string = string, Input = any
     __create: (data: _DataInput) => Promise<Doc>;
     __createMany: (data: _DataInput[]) => Promise<Doc[]>;
     __update: (id: string, data: Partial<Doc>) => Promise<Doc>;
+    __change: (id: string, change: (doc: Doc) => Doc) => Promise<Doc>;
     __remove: (id: string) => Promise<Doc>;
-    __removeMany: (query: _QueryOfDoc) => Promise<UpdateResult>;
+    __removeMany: (query: _QueryOfDoc, options?: DocumentBatchOptions) => Promise<UpdateResult>;
     __removeOne: (query: _QueryOfDoc) => Promise<UpdateResult>;
     __purgeMany: (query: _QueryOfDoc, options?: DocumentPurgeOptions) => Promise<number>;
-    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
+    __updateMany: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions & DocumentBatchOptions) => Promise<UpdateResult>;
     __updateOne: (query: _QueryOfDoc, update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions) => Promise<UpdateResult>;
     __list(query: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<Doc[]>;
     __listIds(query: _QueryOfDoc, queryOption?: _ListQueryOption): Promise<string[]>;
@@ -151,6 +157,7 @@ export declare class DatabaseRegistry {
     static getDatabase<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
     }): AllowEmpty extends true ? DatabaseModel | undefined : DatabaseModel;
+    static getDatabases(): DatabaseModel[];
     static setScalar(refName: string, Model: DatabaseCls): void;
     static getScalar<AllowEmpty extends boolean = false>(refName: string, { allowEmpty }?: {
         allowEmpty?: AllowEmpty;
@@ -163,12 +170,16 @@ export interface DefaultDocMtds<TDocument> {
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentSaveOptions): Promise<this>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<this>;
     toJSON(): DocumentModel<TDocument>;
     toObject(): DocumentModel<TDocument>;
 }
 
 export type Doc<M = unknown> = HydratedDocumentWithId<DocumentModel<M>>;
+
+export interface DocumentBatchOptions {
+    batches?: boolean;
+}
 
 export declare class DocumentDeclarationError extends AkanError<DocumentDeclarationErrorCode> {
 }
@@ -205,8 +216,10 @@ export interface DocumentIndexDescriptor {
     fields: Record<string, "text" | -1 | 1 | boolean>;
     unique?: boolean;
     where?: DocumentQuery;
+    directed?: true;
 }
 
+/** @internal */
 export type DocumentOperatorNode = Extract<DocumentQueryNode, {
     kind: "op";
 }>;
@@ -233,10 +246,10 @@ export type DocumentQueryErrorCode = "invalidQuery" | "loaderBatchMismatch" | "u
 export declare class DocumentQueryEvaluator {
     constructor(fields?: FieldObject);
     static unevaluableReason(query: DocumentQuery | undefined): null | string;
-    static rowViewOf({ id, createdAt, updatedAt, removedAt, ...payload }: Record<string, unknown>): DocumentRowView;
+    static rowViewOf(document: Record<string, unknown>): DocumentRowView;
     evaluate(query: DocumentQuery | undefined, row: DocumentRowView): boolean;
     equalityConjuncts(query: DocumentQuery | undefined): EqualityConjunct[];
-    static keyAt(path: string, row: DocumentRowView): null | string;
+    static keyAt(path: ModelPathRef, row: DocumentRowView): null | string;
 }
 
 export type DocumentQueryHelper = ReturnType<typeof createDocumentQueryHelper>;
@@ -277,8 +290,8 @@ export interface DocumentRowView {
 
 export type DocumentSaveHook<Doc = unknown> = (this: Doc, next?: () => void, type?: CRUDEventType, previous?: Doc) => PromiseOrObject<void>;
 
-export interface DocumentSaveOptions extends DocumentTouchOptions {
-    refuseOverwrite?: boolean;
+export interface DocumentSaveOptions<Field extends string = never> extends DocumentTouchOptions {
+    refuseOverwrite?: boolean | readonly Field[];
 }
 
 export declare class DocumentSchema<Doc = unknown> {
@@ -289,7 +302,7 @@ export declare class DocumentSchema<Doc = unknown> {
     post<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePre<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
     removePost<HookDoc = Doc>(type: SaveEventType, hook: DocumentSaveHook<HookDoc>): this;
-    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "fields">): this;
+    index(fields: DocumentIndexDescriptor["fields"], options?: Omit<DocumentIndexDescriptor, "directed" | "fields">): this;
     createIndex(name: string): DocumentIndexBuilder<this>;
 }
 
@@ -348,6 +361,7 @@ export type ExtractQuery<Filter extends FilterInstance> = {
 
 export type ExtractSort<Filter extends FilterInstance> = keyof Filter["sort"];
 
+/** @internal */
 export interface FilterArgInfo {
     name: string;
     argRef: ConstantFieldType;
@@ -358,6 +372,7 @@ export interface FilterArgInfo {
     maxItems: number;
 }
 
+/** @internal */
 export interface FilterArgProps {
     nullable?: boolean;
     ref?: string;
@@ -440,6 +455,7 @@ export type FilterInstance<Query extends {
     sort: Sort;
 };
 
+/** @internal */
 export interface FilterKeyProps {
     type?: "database";
 }
@@ -469,6 +485,7 @@ export type GroupDateKey<Raw> = KeysHolding<Raw, Dayjs>;
 
 export interface GroupDay<Raw = any> {
     of: GroupDateKey<Raw>;
+    timeZone?: string;
     utcOffset?: number;
 }
 
@@ -497,6 +514,7 @@ export interface ListQueryOption<Sort = never, Obj = any> {
     select?: DocumentProjection<Obj>;
 }
 
+/** @internal */
 export declare class LiveRowScope {
     static conflictOf(query: DocumentQuery | undefined, negated?: boolean): null | string;
 }
@@ -531,9 +549,9 @@ export type Mdl<Doc, Raw, _RawDoc = DocumentModel<Raw>, _RawQuery extends Docume
     group<const Options extends GroupOptions<_RawDoc>>(query: _RawQuery, options: Options): Promise<DocumentGroup<_RawDoc, Options>[]>;
     latestPer(query: _RawQuery, options: LatestPerOptions<_RawDoc>): Promise<Doc[]>;
     updateOne(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
-    updateMany(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentScopeOptions & DocumentTouchOptions): Promise<UpdateResult>;
+    updateMany(query: _RawQuery, update: DocumentUpdateInput<_RawDoc>, options?: DocumentScopeOptions & DocumentTouchOptions & DocumentBatchOptions): Promise<UpdateResult>;
     removeOne(query: _RawQuery): Promise<UpdateResult>;
-    removeMany(query: _RawQuery): Promise<UpdateResult>;
+    removeMany(query: _RawQuery, options?: DocumentBatchOptions): Promise<UpdateResult>;
     purgeMany(query: _RawQuery, options?: DocumentPurgeOptions): Promise<number>;
     updateById(id: string, update: DocumentUpdateInput<_RawDoc>, options?: DocumentUpdateOptions): Promise<UpdateResult>;
     removeById(id: string): Promise<UpdateResult>;
@@ -588,13 +606,14 @@ export type SchemaOf<Mdl = unknown, Doc = unknown> = DocumentSchema<Doc> & {
 
 export type SearchColumn = (typeof searchColumns)[number];
 
+/** @internal */
 export interface SqlFragment {
     sql: string;
     params: unknown[];
 }
 
-export interface UpdateChain<Doc = any> {
-    set(update: DocumentUpdateInput<Doc>, options?: DocumentTouchOptions): Promise<UpdateResult>;
+export interface UpdateChain<Doc = any, Options = DocumentTouchOptions> {
+    set(update: DocumentUpdateInput<Doc>, options?: Options): Promise<UpdateResult>;
 }
 
 export interface UpdateResult {
@@ -606,18 +625,22 @@ export interface UpdateResult {
 
 export declare const assertFilterFitsCrud: (refName: string, queryKey: string, className: string) => void;
 
+/** @internal */
 export declare const baseDocumentColumns: Set<string>;
 
 export declare function by<ModelCls extends ConstantModelCls>(modelRef: ModelCls): DatabaseCls<DocModelFor<ModelCls>>;
 export declare function by<ModelCls extends ConstantModelCls, AddDbModel extends DatabaseCls>(modelRef: ModelCls, addRef: AddDbModel): DatabaseCls<DocumentActionsOf<AddDbModel, DocActionOmitKeyFor<ModelCls> & string> & DocModelFor<ModelCls>>;
 export declare function by<ModelCls extends ConstantModelCls, const AddDbModels extends DatabaseCls[]>(modelRef: ModelCls, ...addRefs: AddDbModels): DatabaseCls<ByInstance<ModelCls, AddDbModels>>;
 
+/** @internal */
 export declare const convertAggregateMatch: (query: unknown) => {
     [k: string]: unknown;
 };
 
+/** @internal */
 export declare const createArrayElementLoader: <K, V>(model: LoaderModel, fieldName?: string, defaultQuery?: QueryOf<unknown>) => DataLoader<K, V, K>;
 
+/** @internal */
 export declare const createArrayLoader: <K, V>(model: LoaderModel, fieldName?: string, defaultQuery?: QueryOf<unknown>) => DataLoader<K, V, K>;
 
 export declare const createDocumentId: (now?: number) => DocumentId;
@@ -664,8 +687,10 @@ export declare const createDocumentUpdateHelper: () => {
     setOnInsert: (value: unknown) => DocumentUpdateNode;
 };
 
+/** @internal */
 export declare const createLoader: <Key, Value>(model: LoaderModel, fieldName?: string, defaultQuery?: QueryOf<unknown>) => DataLoader<Key, Value, Key>;
 
+/** @internal */
 export declare const createQueryLoader: <Key, Value>(model: LoaderModel, queryKeys: string[], defaultQuery?: QueryOf<unknown>) => DataLoader<Key, Value, Key>;
 
 export declare const documentQueryHelper: {
@@ -697,6 +722,7 @@ export declare const documentQueryHelper: {
     when: (condition: unknown, query: DocumentQuery) => DocumentQuery;
 };
 
+/** @internal */
 export declare const documentUpdateHelper: {
     set: (value: unknown) => DocumentUpdateNode;
     unset: () => DocumentUpdateNode;
@@ -710,8 +736,10 @@ export declare const documentUpdateHelper: {
     setOnInsert: (value: unknown) => DocumentUpdateNode;
 };
 
+/** @internal */
 export declare const encodeDocumentValue: (value: unknown) => unknown;
 
+/** @internal */
 export declare const fieldValueProblem: (path: string, value: unknown) => null | string;
 
 export declare const fillMissingFilterArgs: (filterInfo: FilterInfo, args: unknown[]) => any[];
@@ -724,19 +752,23 @@ export declare const from: <Full extends BaseObject, BuildFilter extends (filter
 ], [
 ], Full>) => FilterInstance, LibFilters extends FilterCls[], _Filter extends ReturnType<BuildFilter>, _MergedFilter extends FilterInstance = MergedFilterInstance<Full, LibFilters, _Filter>, _Query = ExtractQuery<_MergedFilter>, _Sort = ExtractSort<_MergedFilter>>(modelRef: Cls<Full>, buildFilter: BuildFilter, ...libFilterRefs: LibFilters) => FilterCls<_MergedFilter, _Query, _Sort>;
 
+/** @internal */
 export declare const getFilterArgInfos: (filterInfo: FilterInfo) => FilterArgInfo[];
 
 export declare const getFilterInfoByKey: <ArgNames extends string[] = [
 ], Args extends any[] = any[], Model = any>(modelRef: FilterCls, key: string) => FilterInfo<ArgNames, Args, Model>;
 
+/** @internal */
 export declare const getFilterMeta: <AllowEmpty extends boolean = false>(filterRef: Cls<unknown, {
     [FILTER_META]?: ConstantFilterMeta;
 }> | FilterCls, { allowEmpty }?: {
     allowEmpty?: AllowEmpty;
 }) => AllowEmpty extends true ? ConstantFilterMeta | undefined : ConstantFilterMeta;
 
+/** @internal */
 export declare const getFilterSortByKey: (modelRef: FilterCls, key: string) => unknown;
 
+/** @internal */
 export declare const getLoaderInfos: (modelRef: ModelCls) => {
     [key: string]: LoaderInfo;
 };
@@ -745,13 +777,19 @@ export declare const into: <Doc, FilterRef extends FilterCls, T extends string, 
     ...AddDbModels
 ]) => ModelCls<IntoModelActions<T, _CapitalizedRefName, Doc, Raw, Insight, _Query, _Sort, _QueryOfDoc>, ReturnType<_LoaderBuilder>>;
 
+/** @internal */
 export declare const isBuiltQueryNode: (node: object) => boolean;
 
 export declare const isDocumentId: (value: unknown) => value is DocumentId;
 
+/** @internal */
 export declare const isDocumentQueryNode: (value: unknown) => value is DocumentQueryNode;
 
+/** @internal */
 export declare const isDocumentUpdateNode: (value: unknown) => value is DocumentUpdateNode;
+
+/** @internal */
+export declare const isNoValue: (value: unknown) => boolean;
 
 export declare const makeLoaderBuilder: <Doc>() => {
     byField: <Key extends keyof Doc & string>(fieldName: Key, defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Doc[Key]>;
@@ -759,16 +797,24 @@ export declare const makeLoaderBuilder: <Doc>() => {
     byQuery: <Key extends keyof Doc & string>(queryKeys: readonly Key[], defaultQuery?: QueryOf<unknown>, option?: LoaderOption) => LoaderInfo<Doc, Key, Pick<Doc, Key>>;
 };
 
+/** @internal */
+export declare const operandProblem: (path: string, op: DocumentQueryOperator, value: unknown) => null | string;
+
+/** @internal */
 export declare const operatorShorthandOf: (value: unknown) => DocumentOperatorNode[] | null;
 
+/** @internal */
 export declare const queryNodeProblem: (node: DocumentQueryNode) => null | string;
 
+/** @internal */
 export declare const queryOperatorKeys: Set<string>;
 
+/** @internal */
 export declare const resolveDocumentUpdate: <T>(update: DocumentUpdateInput<T>) => DocumentUpdate<T>;
 
 export declare const resolveFilterQuery: (filterRef: FilterCls, queryKey?: null | string, args?: null | unknown[]) => QueryOf<any>;
 
+/** @internal */
 export declare const sanitizeJson: (value: unknown) => unknown;
 
 export declare const searchColumns: readonly [
@@ -778,6 +824,7 @@ export declare const searchColumns: readonly [
     "filter"
 ];
 
+/** @internal */
 export declare const splitFilterArgs: (filterInfo: FilterInfo, args: unknown[]) => {
     queryArgs: any[];
     queryOption: Record<string, unknown>;
@@ -824,7 +871,7 @@ interface ChainableHydratedMethods<TDocument> extends Omit<DefaultDocMtds<TDocum
     refresh(): Promise<this>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): this;
-    save(options?: DocumentSaveOptions): Promise<this>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<this>;
 }
 
 type ConstantModelCls = DocumentConstantModelRef<unknown>;
@@ -894,7 +941,7 @@ type HydratedDocumentMethods<TDocument, Self> = Omit<DefaultDocMtds<TDocument>, 
     refresh(): Promise<Self>;
     isModified(field?: keyof TDocument & string): boolean;
     set(data: Partial<TDocument>): Self;
-    save(options?: DocumentSaveOptions): Promise<Self>;
+    save(options?: SaveOptionsOf<TDocument>): Promise<Self>;
 };
 
 type HydratedDocumentWithId<TDocument> = TDocument & {
@@ -958,6 +1005,8 @@ type MergedFilterInstance<Full, LibFilters extends FilterCls[], Filter extends F
     sort: FilterSort<LibFilters, Filter>;
 };
 
+type ModelPathRef = readonly (number | string)[] | string;
+
 type ModelTypeOf<ModelCls> = ModelCls extends {
     _ModelType: infer ModelType;
 } ? ModelType : never;
@@ -1003,7 +1052,10 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
 } & {
     [K in `query${CapitalizedK}`]: (...args: _Args) => _QueryOfDoc;
 } & {
-    [K in `remove${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
+    [K in `remove${CapitalizedK}`]: (...args: [
+        ..._Args,
+        options?: DocumentBatchOptions
+    ]) => Promise<UpdateResult>;
 } & {
     [K in `removeOne${CapitalizedK}`]: (...args: _Args) => Promise<UpdateResult>;
 } & {
@@ -1012,10 +1064,12 @@ type QueryMethodOfKey<CapitalizedK extends string, Doc, Insight, _Args extends a
         options?: DocumentPurgeOptions
     ]) => Promise<number>;
 } & {
-    [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
+    [K in `update${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc, DocumentTouchOptions & DocumentBatchOptions>;
 } & {
     [K in `updateOne${CapitalizedK}`]: (...args: _Args) => UpdateChain<Doc>;
 };
+
+type SaveOptionsOf<TDocument> = DocumentSaveOptions<Exclude<keyof TDocument & string, "createdAt" | "id" | "removedAt" | "updatedAt">>;
 
 type StrictDocumentActions<T> = string extends keyof T ? T[string] extends never ? Record<never, never> : GetActionObject<T> : GetActionObject<T>;
 

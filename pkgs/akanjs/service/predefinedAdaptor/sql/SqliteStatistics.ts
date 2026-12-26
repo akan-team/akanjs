@@ -22,6 +22,8 @@ export interface GatheredStatistics {
 //? table and sorts it for the newest one, since it prices a page as if it were read to the end. So the figure is the
 //? one a page costs: past sqrt(page * live) matches, walking the sort reads fewer rows than sorting the matches does.
 export class SqliteStatistics {
+  static readonly intervalKey = "sqliteStatistics";
+  static readonly intervalMs = 60_000;
   static readonly #pageRows = 20;
   //? What SQLite prices a sorted row at, in read ones, which is where a filter and a walk come out even.
   static readonly #sortedRowCost = 2.6;
@@ -195,11 +197,18 @@ export class SqliteStatistics {
   }
 
   static #exists(db: Database) {
-    return SqliteStatistics.#all(db, `SELECT 1 FROM "sqlite_master" WHERE "name" = 'sqlite_stat1'`).length > 0;
+    return SqliteStatistics.#all(db, "SELECT 1 FROM pragma_table_info('sqlite_stat1')").length > 0;
   }
 
   static #read(db: Database, table?: string): IndexStatistics[] {
     if (!SqliteStatistics.#exists(db)) return [];
+    //? Without the definitions, which SQLite finds only by reading those of every table.
+    if (table)
+      return SqliteStatistics.#all<IndexStatistics>(
+        db,
+        `SELECT "tbl" AS "table", "idx" AS "name", "stat", NULL AS "definition" FROM "sqlite_stat1" WHERE "tbl" = ?`,
+        table,
+      );
     return SqliteStatistics.#all<IndexStatistics>(
       db,
       `SELECT s."tbl" AS "table", s."idx" AS "name", s."stat" AS "stat", m."sql" AS "definition"

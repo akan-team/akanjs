@@ -28,7 +28,7 @@ export const DefaultEmpty = ({ className = "", icon, description, children, minH
         <div className="flex size-14 items-center justify-center rounded-full bg-muted text-3xl text-foreground/35">
           {icon ?? <AiOutlineInbox />}
         </div>
-        <p className="text-sm text-foreground/55">{description ?? l("base.noData")}</p>
+        <p className="max-w-full text-sm break-words text-foreground/60">{description ?? l("base.noData")}</p>
       </div>
       {children}
     </div>

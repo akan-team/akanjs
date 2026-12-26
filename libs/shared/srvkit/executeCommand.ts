@@ -40,7 +40,8 @@ export const executeCommandStream = (
               logger?.warn(`Failed to kill the process group of a timed-out command: ${String(error)}`);
           }
           const late = new Error(`Command timed out after ${timeoutMs}ms: ${programOf(command)}`);
-          reject(Object.assign(late, { stdout, stderr }));
+          const printed = capture ? { stdout: capture.stdout.text, stderr: capture.stderr.text } : { stdout, stderr };
+          reject(Object.assign(late, printed));
         }, timeoutMs)
       : null;
 
@@ -48,15 +49,16 @@ export const executeCommandStream = (
     let stderr = "";
     const callbacks: Promise<unknown>[] = [];
 
-    proc.stdout.on("data", (data: Buffer) => {
-      const chunk = data.toString();
+    //? A piece ends anywhere, also inside a letter of several bytes: the decoder of the stream holds that part back.
+    proc.stdout.setEncoding("utf8");
+    proc.stderr.setEncoding("utf8");
+    proc.stdout.on("data", (chunk: string) => {
       logger?.debug(chunk);
       if (capture) capture.stdout.append(chunk);
       else stdout += chunk;
       if (onStdout) callbacks.push(Promise.resolve(onStdout(chunk)));
     });
-    proc.stderr.on("data", (data: Buffer) => {
-      const chunk = data.toString();
+    proc.stderr.on("data", (chunk: string) => {
       logger?.debug(chunk);
       if (capture) capture.stderr.append(chunk);
       else stderr += chunk;

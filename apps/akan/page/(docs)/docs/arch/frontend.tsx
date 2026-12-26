@@ -314,7 +314,7 @@ export default page()
           en: "A map, editor or chart sits behind a ui/<Folder>/index_.tsx and lazy() pair, with a server-safe index.tsx beside it. Merging the pair into one file breaks RSC.",
           ko: "지도, 에디터, 차트는 ui/<Folder>/index_.tsx와 lazy() 쌍 뒤에 두고, 옆에 서버에서 안전한 index.tsx를 둡니다. 이 쌍을 한 파일로 합치면 RSC가 깨집니다.",
         }),
-        code: "ui/Map/index_.tsx + lazy()",
+        code: "ui/Map/index_.tsx · ui/Map/index.tsx",
       },
     ];
 

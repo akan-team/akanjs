@@ -10,6 +10,7 @@ import { type ReactNode, useEffect, useMemo, useRef } from "react";
 import { seedOpen } from "../../store/openSeq";
 import { Empty } from "../Empty";
 import { Loading } from "../Loading";
+import { modelStateNow, namedStore, useModelState } from "../namedStore";
 import Stream from "./Stream";
 import type { StreamError } from "./StreamBoundary";
 
@@ -39,34 +40,30 @@ function Render<T extends string, Full extends { id: string }>({
   renderView,
 }: RenderProps<T, Full>) {
   const loadedId = useRef<string | null>(null);
-  const storeUse = st.use as { [key: string]: () => unknown };
-  const storeDo = st.do as unknown as { [key: string]: (...args: any[]) => Promise<void> };
-  const storeGet = st.get as unknown as <T>() => { [key: string]: T };
   const { refName } = view;
   const names = modelNames(refName);
-  const model = storeUse[refName]() as Full | null;
+  const model = useModelState(names, "model") as Full | null;
   const cnst = ConstantRegistry.getDatabase(refName);
-  const modelLoading = storeUse[names.modelLoading]() as string | boolean;
+  const modelLoading = useModelState(names, "modelLoading");
   const modelObj = (view as DynamicRecord)[names.modelObj] as Full;
   const modelViewAt = (view as DynamicRecord)[names.modelViewAt] as Date;
   if (
     !modelLoading &&
     model?.id === modelObj.id &&
-    storeGet<Date>()[names.modelViewAt].getTime() >= modelViewAt.getTime()
+    modelStateNow(names, "modelViewAt").getTime() >= modelViewAt.getTime()
   )
     loadedId.current = modelObj.id;
 
-  const modelInit = useMemo(() => {
+  const modelInit = useMemo((): Full | null => {
     const modelObj = (view as DynamicRecord)[names.modelObj] as Full;
     if (loadedId.current === modelObj.id) return model;
-    return new cnst.full().set(modelObj) as unknown as Full;
+    return new cnst.full().set(modelObj);
   }, [view]);
 
   useEffect(() => {
     if (loadedId.current === modelObj.id) {
-      const held = storeGet<unknown>();
-      if (held[names.modelLoading] || (held[refName] as Full | null)?.id !== modelObj.id) return;
-      if ((held[names.modelViewAt] as Date).getTime() >= modelViewAt.getTime()) return;
+      if (modelStateNow(names, "modelLoading") || modelStateNow(names, "model")?.id !== modelObj.id) return;
+      if (modelStateNow(names, "modelViewAt").getTime() >= modelViewAt.getTime()) return;
       // Not `seedOpen`: the page refreshed under whatever is open, an edit form of this record included.
       st.set({ [refName]: new cnst.full().set(modelObj), [names.modelViewAt]: modelViewAt });
       return;
@@ -83,10 +80,10 @@ function Render<T extends string, Full extends { id: string }>({
   useEffect(() => {
     // A payload older than the last local write is an RSC-cache replay, so the model hydrated above is stale.
     // `<refName>StaleAt` is the root slice's stamp, absent only when the signal declares no slice.
-    const modelStaleAt = storeGet<Date | undefined>()[sliceNames(refName).state.modelStaleAt];
-    if (!modelStaleAt || storeGet<Date>()[names.modelViewAt].getTime() >= modelStaleAt.getTime()) return;
-    if (storeGet<string | boolean>()[names.modelLoading]) return;
-    void storeDo[names.viewModel](modelObj.id);
+    const modelStaleAt = namedStore.get()[sliceNames(refName).state.modelStaleAt] as Date | undefined;
+    if (!modelStaleAt || modelStateNow(names, "modelViewAt").getTime() >= modelStaleAt.getTime()) return;
+    if (modelStateNow(names, "modelLoading")) return;
+    void namedStore.do[names.viewModel](modelObj.id);
   }, [modelViewAt, modelObj.id]);
 
   const renderModel = loadedId.current === modelObj.id ? model : modelInit;

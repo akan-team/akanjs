@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
+import { AkanError } from "akanjs/base";
 import { Logger } from "akanjs/common";
 import type { BaseBuildArtifact } from "../buildArtifact";
 import { MetricExposition } from "../metrics/metricExposition";
@@ -78,6 +79,22 @@ describe("RscWorker messages", () => {
       await until(() => rsc.getMetrics().rscInFlightRenderCount === 0);
     });
   }, 15_000);
+
+  test("a worker that answers the host's pings stays, and one a page never gives back is replaced", async () => {
+    const env = { NODE_ENV: "production", AKAN_RSC_WORKER_HUNG_SECONDS: "2" };
+    await withMessagesWorker(env, async (rsc) => {
+      const pid = rsc.getMetrics().rscWorkerPid;
+      await Bun.sleep(3_000);
+      expect(rsc.getMetrics()).toMatchObject({ rscWorkerPid: pid, rscWorkerRestartCount: 0 });
+
+      const looped = await rsc
+        .renderWithMeta(new Request("http://localhost/en/looping"))
+        .catch((error: unknown) => error);
+      expect(AkanError.is(looped, "rscWorkerFailed")).toBe(true);
+      expect((await messagesOf(rsc, "http://localhost/en/cached")).body.toString()).toContain("cached body");
+      expect(rsc.getMetrics().rscWorkerRestartCount).toBe(1);
+    });
+  }, 20_000);
 
   test("a stored render replays in one message the bytes it streamed in several, and counts as that many bytes", async () => {
     const env = { AKAN_RSC_RESULT_CACHE: "1", AKAN_RSC_RESULT_CACHE_PATHS: "/en/streamed" };
