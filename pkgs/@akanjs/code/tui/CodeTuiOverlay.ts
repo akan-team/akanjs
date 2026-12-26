@@ -1,6 +1,7 @@
 import type { CodeAgent } from "../agent/CodeAgent";
 import type { CodeSessionEntry } from "../agent/CodeSessionIndex";
 import type { CodeTranscript } from "../wire";
+import { CodeTuiApproval } from "./CodeTuiApproval";
 import { CodeTuiDiff } from "./CodeTuiDiff";
 import { type CodeTuiLine, CodeTuiLines, type CodeTuiRow, type CodeTuiSpan } from "./CodeTuiLines";
 import { CodeTuiMarkdown } from "./CodeTuiMarkdown";
@@ -245,13 +246,17 @@ export class CodeTuiOverlay {
     this.#host.render();
   }
 
-  openRows(title: string, rows: CodeTuiRow[]) {
+  /** The whole of the call that waits for an approval. */
+  openCall = () => {
+    const approval = this.#transcript.approval;
+    const rows = approval ? CodeTuiApproval.rows(approval) : [];
+    if (!approval || !rows.length) return;
     this.#picker = null;
     this.#genericPicker = null;
-    this.#overlay = { title, text: "", rows };
+    this.#overlay = { title: CodeTuiApproval.title(approval), text: "", rows };
     this.#overlayAt = 0;
     this.#host.render();
-  }
+  };
 
   dismiss() {
     this.#lines = null;
