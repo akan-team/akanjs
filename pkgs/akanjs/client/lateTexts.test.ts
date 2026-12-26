@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, jest, type Mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, jest, type Mock, spyOn, test } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -17,7 +17,10 @@ const mounted = scope.__AKAN_MOUNT__;
 scope.__AKAN_MOUNT__ = root;
 //? The same files for a test that reads an address off the mount: on Windows a folder's path is none (`C:` is a scheme).
 const host = "/host";
-const page = { window: { location: new URL("https://example.test/memo") }, navigator: { onLine: true } };
+const page = {
+  window: Object.assign(new EventTarget(), { location: new URL("https://example.test/memo") }),
+  navigator: { onLine: true },
+};
 const before = Object.fromEntries(
   Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
 );
@@ -30,6 +33,9 @@ const served = async (url: string, _init?: RequestInit) => {
 const asked = spyOn(globalThis, "fetch").mockImplementation(served as unknown as typeof fetch) as unknown as Mock<
   typeof served
 >;
+//? The longest wait before each try, so a test counts the seconds; a page takes one between that and its half.
+const spread = spyOn(Math, "random").mockReturnValue(1);
+const isLimit = (ms: number) => ms >= LateTexts.waitMs;
 const turns = async () => {
   for (let turn = 0; turn < 50; turn++) await Promise.resolve();
 };
@@ -48,6 +54,7 @@ afterAll(() => {
   else scope.__AKAN_MOUNT__ = mounted;
   delete (globalThis as Record<string, unknown>)[lateTextsGlobal];
   asked.mockRestore();
+  spread.mockRestore();
   for (const [name, held] of Object.entries(before))
     if (held) Object.defineProperty(globalThis, name, held);
     else delete (globalThis as Record<string, unknown>)[name];
@@ -159,7 +166,9 @@ describe("LateTexts", () => {
 
     expect([shown("lf", "memo.title"), shown("lf", "user.title")]).toEqual(["memo lf 2", "user lf 2"]);
     expect(shown("lf", "base.title")).toBe("base lf 1");
-    expect(asked.mock.calls).toEqual([[`${root}${currentTextsUrlOf("lf")}`, { cache: "no-store" }]]);
+    expect(asked.mock.calls).toEqual([
+      [`${root}${currentTextsUrlOf("lf")}`, { cache: "no-store", signal: expect.any(AbortSignal) }],
+    ]);
     expect(onLoaded).toHaveBeenCalledTimes(3);
   });
 
@@ -179,14 +188,15 @@ describe("LateTexts", () => {
     expect([shown("lj", "memo.title"), shown("lj", "user.title")]).toEqual(["memo lj 1", "user lj 1"]);
   });
 
-  test("a part waits while no text comes, asks once for however many open it, and goes on when they do", async () => {
+  test("a part waits while no text comes, asks once for however many open it, and not at every tab's moment", async () => {
     const { pageOf, writeCurrent } = writeBuild("lg", "1", { waitingPart: ["missing"] });
     TranslatorState.get().activeLocale = "lg";
     await DictionaryAsset.load(pageOf("base"));
     asked.mockImplementation(refused);
+    spread.mockReturnValueOnce(0).mockReturnValueOnce(0.5);
     const waits: number[] = [];
     const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
-      if (ms === LateTexts.waitMs) return 0;
+      if (isLimit(ms)) return 0;
       waits.push(ms);
       if (waits.length === 7) {
         writeCurrent();
@@ -203,7 +213,7 @@ describe("LateTexts", () => {
       later.mockRestore();
     }
 
-    expect(waits).toEqual([500, 1_000, 2_000, 4_000, 8_000, 8_000, 8_000]);
+    expect(waits).toEqual([250, 750, 2_000, 4_000, 8_000, 8_000, 8_000]);
     expect(shown("lg", "memo.title")).toBe("memo lg 1");
     expect(onLoaded).toHaveBeenCalledTimes(1);
   });
@@ -228,7 +238,10 @@ describe("LateTexts", () => {
       await pass(LateTexts.waitMs, 1);
       await pass(LateTexts.waitMs, 2);
       await pass(LateTexts.againMs.first, 2);
-      await pass(LateTexts.waitMs, 3);
+      await pass(LateTexts.waitMs, 2);
+      await pass(LateTexts.silentMs.first - 2 * LateTexts.waitMs - LateTexts.againMs.first, 2);
+      await pass(2 * LateTexts.againMs.first, 2);
+      await pass(LateTexts.waitMs, 2);
       await opened;
       expect(shown("lh", "memo.title")).toBe("memo lh 1");
     } finally {
@@ -245,7 +258,7 @@ describe("LateTexts", () => {
     let tries = 0;
     const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
       //? Past these the part waits in vain: a loop that never ends would not let the test's own limit run.
-      if (ms !== LateTexts.waitMs && tries++ < 5) queueMicrotask(run);
+      if (!isLimit(ms) && tries++ < 5) queueMicrotask(run);
       return 0;
     }) as unknown as typeof setTimeout);
     try {
@@ -266,7 +279,7 @@ describe("LateTexts", () => {
   test("a tab left open over two deploys may load itself anew once for each", async () => {
     TranslatorState.get().activeLocale = "l2";
     const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
-      if (ms !== LateTexts.waitMs) queueMicrotask(run);
+      if (!isLimit(ms)) queueMicrotask(run);
       return 0;
     }) as unknown as typeof setTimeout);
     const kept = new Map<string, string>();
@@ -278,7 +291,6 @@ describe("LateTexts", () => {
         setItem: (key: string, to: string) => kept.set(key, to),
       },
     });
-    Object.assign(window, { addEventListener: () => undefined, removeEventListener: () => undefined });
     const reloadFor = async (build: string) => {
       scope.__AKAN_MOUNT__ = root;
       await DictionaryAsset.load(writeBuild("l2", build, { [`tabPart${build}`]: ["missing"] }).pageOf("base"));
@@ -306,10 +318,9 @@ describe("LateTexts", () => {
     scope.__AKAN_MOUNT__ = host;
     let tries = 0;
     const later = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms: number) => {
-      if (ms !== LateTexts.waitMs && tries++ < 5) queueMicrotask(run);
+      if (!isLimit(ms) && tries++ < 5) queueMicrotask(run);
       return 0;
     }) as unknown as typeof setTimeout);
-    Object.assign(window, { addEventListener: () => undefined });
     watchChunkFetches();
     const entries = spyOn(performance, "getEntriesByType").mockImplementation((() => [
       { type: "reload" },
@@ -334,5 +345,348 @@ describe("LateTexts", () => {
     fs.renameSync(fileOf("/away.js"), fileOf(next.urlOf("user")));
     await LateTexts.loadPage(next.pageOf("base"));
     expect(shown("li", "user.title")).toBe("user li 2");
+  });
+
+  describe("a server slow with the newest texts", () => {
+    const texts = new TextEncoder().encode(JSON.stringify({ memo: { title: { t: "늦은 메모" } } }));
+    //? Asks for them alone, half a second at a time: `ask` answers each request, by the second it came at.
+    const openLate = async (
+      lang: string,
+      ask: (body: ReadableStreamDefaultController<Uint8Array>) => Promise<void>,
+    ) => {
+      TranslatorState.get().activeLocale = lang;
+      await DictionaryAsset.load(writeBuild(lang, "1", { [`${lang}Part`]: ["missing"] }).pageOf("base"));
+      const line = { now: 0, asks: [] as number[], open: 0, most: 0, took: null as number | null };
+      asked.mockImplementation((_url, init) => {
+        line.asks.push(line.now);
+        line.most = Math.max(line.most, ++line.open);
+        return new Promise<Response>((resolve, reject) => {
+          let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+          init?.signal?.addEventListener("abort", () => {
+            line.open--;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+          const stream = new ReadableStream<Uint8Array>({ start: (opened) => void (body = opened) });
+          if (body) void ask(body).then(() => resolve(new Response(stream)));
+        });
+      });
+      jest.useFakeTimers();
+      void open(`${lang}Part`)?.then(() => (line.took = line.now));
+      await turns();
+      return {
+        line,
+        pass: async (seconds: number) => {
+          for (const end = line.now + seconds; line.now < end;) {
+            line.now += 0.5;
+            jest.advanceTimersByTime(500);
+            await turns();
+          }
+        },
+      };
+    };
+    const after = (seconds: number) => new Promise<void>((resolve) => setTimeout(resolve, seconds * 1_000));
+    const send = (body: ReadableStreamDefaultController<Uint8Array>) => {
+      body.enqueue(texts);
+      body.close();
+    };
+    let gone: Mock<typeof DictionaryAsset.addPart>;
+    beforeEach(() => {
+      gone = spyOn(DictionaryAsset, "addPart").mockRejectedValue(new Error("gone"));
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+      gone.mockRestore();
+    });
+
+    test("a cold server is waited for over the one request, whether its answer or only its texts come late", async () => {
+      const { line, pass } = await openLate("sa", async (body) => {
+        await after(12);
+        send(body);
+      });
+      await pass(12);
+      expect(line).toMatchObject({ asks: [0], took: 12 });
+      expect(shown("sa", "memo.title")).toBe("늦은 메모");
+      jest.useRealTimers();
+
+      const late = await openLate("sb", (body) => Promise.resolve(void after(12).then(() => send(body))));
+      await late.pass(12);
+      expect(late.line).toMatchObject({ asks: [0], took: 12 });
+    });
+
+    test("one that is silent for longer is asked once more and given longer", async () => {
+      const { line, pass } = await openLate("sc", async (body) => {
+        await after(45);
+        send(body);
+      });
+      await pass(80);
+      expect(line).toMatchObject({ asks: [0, 32], most: 1, took: 77 });
+    });
+
+    test("one that hangs costs a tab one request at a time, ended after 30 and 60 seconds, the same for the next build", async () => {
+      let isHanging = true;
+      const answer = async (body: ReadableStreamDefaultController<Uint8Array>) => {
+        if (isHanging) await new Promise(() => undefined);
+        send(body);
+      };
+      const { line, pass } = await openLate("sd", answer);
+      await pass(167.5);
+      isHanging = false;
+      await pass(0.5);
+      expect(line).toMatchObject({ asks: [0, 32, 100, 168], most: 1, took: 168 });
+      jest.useRealTimers();
+
+      isHanging = true;
+      const next = await openLate("se", answer);
+      await next.pass(32);
+      expect(next.line.asks).toEqual([0, 32]);
+      isHanging = false;
+      await next.pass(68);
+      expect(next.line.took).toBe(100);
+    });
+
+    test("a line that breaks off between two pieces is given up sooner", async () => {
+      let isBroken = true;
+      const { line, pass } = await openLate("sf", async (body) => {
+        if (isBroken) body.enqueue(texts.slice(0, 5));
+        else send(body);
+        isBroken = false;
+      });
+      await pass(11);
+      expect(line).toMatchObject({ asks: [0, 10.5], took: 10.5 });
+    });
+
+    test("a try that waits is made at once when the browser's line is back", async () => {
+      let isCut = true;
+      const { line, pass } = await openLate("sg", async (body) => {
+        if (isCut) body.error(new TypeError("network"));
+        else send(body);
+      });
+      await pass(1);
+      isCut = false;
+      expect(line).toMatchObject({ asks: [0, 0.5], took: null });
+      window.dispatchEvent(new Event("online"));
+      await turns();
+      expect(line).toMatchObject({ asks: [0, 0.5, 1], took: 1 });
+    });
+  });
+
+  test("a part's own files that hang are not asked for again while they do", async () => {
+    const { pageOf } = writeBuild("lx", "1", { hungPart: ["memo"] });
+    TranslatorState.get().activeLocale = "lx";
+    await DictionaryAsset.load(pageOf("base"));
+    const own = Promise.withResolvers<void>();
+    const added = spyOn(DictionaryAsset, "addPart").mockReturnValue(own.promise);
+    asked.mockImplementation(refused);
+    jest.useFakeTimers();
+    try {
+      const opened = open("hungPart");
+      for (const wait of [500, 1_000, 2_000])
+        for (const ms of [LateTexts.waitMs, wait]) {
+          await turns();
+          jest.advanceTimersByTime(ms);
+        }
+      await turns();
+      expect([added.mock.calls.length, asked.mock.calls.length]).toEqual([1, 3]);
+      own.resolve();
+      await opened;
+    } finally {
+      jest.useRealTimers();
+      added.mockRestore();
+    }
+  });
+
+  test("a slow line that still brings the newest texts is waited for by every try, over the one request", async () => {
+    const { pageOf } = writeBuild("lw", "1", { slowPart: ["missing"] });
+    TranslatorState.get().activeLocale = "lw";
+    await DictionaryAsset.load(pageOf("base"));
+    const gone = spyOn(DictionaryAsset, "addPart").mockRejectedValue(new Error("gone"));
+    let line: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const signals: (AbortSignal | null | undefined)[] = [];
+    asked.mockImplementation((_url, init) => {
+      signals.push(init?.signal);
+      return Promise.resolve(new Response(new ReadableStream<Uint8Array>({ start: (opened) => void (line = opened) })));
+    });
+    const texts = new TextEncoder().encode(JSON.stringify({ memo: { title: { t: "천천히" } } }));
+    jest.useFakeTimers();
+    try {
+      const opened = open("slowPart");
+      await turns();
+      for (const byte of texts) {
+        jest.advanceTimersByTime(LateTexts.silentMs.between - 1_000);
+        line?.enqueue(new Uint8Array([byte]));
+        await turns();
+      }
+      line?.close();
+      await turns();
+      jest.useRealTimers();
+      expect(signals).toHaveLength(1);
+      await opened;
+      expect(shown("lw", "memo.title")).toBe("천천히");
+    } finally {
+      jest.useRealTimers();
+      gone.mockRestore();
+    }
+  });
+
+  describe("on the way to a page of a newer build", () => {
+    //? A file that is asked for and does not come until `arrive`, as from a server that hangs on it.
+    const held = (url: string) => {
+      const gate = Promise.withResolvers<void>();
+      const askedFor = Promise.withResolvers<void>();
+      const name = `__AKAN_HELD_${Bun.hash(url)}`;
+      Object.assign(globalThis, { [name]: { gate: gate.promise, ask: askedFor.resolve } });
+      const file = fileOf(url);
+      fs.writeFileSync(file, `${name}.ask();\nawait ${name}.gate;\n${fs.readFileSync(file, "utf8")}`);
+      return { arrive: gate.resolve, asked: askedFor.promise };
+    };
+    const openOn = async (lang: string, late: Record<string, string[]>) => {
+      TranslatorState.get().activeLocale = lang;
+      await DictionaryAsset.load(writeBuild(lang, "1", late).pageOf("base"));
+      for (const part of Object.keys(late)) await open(part);
+      return writeBuild(lang, "2", late);
+    };
+    const titles = (lang: string) => ["base", "user"].map((group) => shown(lang, `${group}.title`));
+    const limits: (() => void)[] = [];
+    const withLimits = async (run: () => Promise<void>) => {
+      limits.length = 0;
+      const timers = spyOn(globalThis, "setTimeout").mockImplementation(((
+        pass: (value?: unknown) => void,
+        ms: number,
+        value?: unknown,
+      ) => {
+        if (ms === LateTexts.waitMs) limits.push(() => pass(value));
+        return 0;
+      }) as unknown as typeof setTimeout);
+      try {
+        await run();
+      } finally {
+        timers.mockRestore();
+      }
+    };
+    const passLimit = async () => {
+      for (const pass of limits.splice(0)) pass();
+      await turns();
+    };
+
+    test("the screen keeps its texts until those of the parts open on it are in, then takes all at once", async () => {
+      const next = await openOn("na", { shownPart: ["user"] });
+      const user = held(next.urlOf("user"));
+
+      const sights = new Set<string>();
+      const loading = LateTexts.loadPage(next.pageOf("base"));
+      await user.asked;
+      expect(titles("na")).toEqual(["base na 1", "user na 1"]);
+      user.arrive();
+      for (let turn = 0; turn < 100 && sights.size < 2; turn++, await Bun.sleep(1))
+        for (let draw = 0; draw < 200; draw++, await Promise.resolve()) sights.add(titles("na").join(", "));
+      await loading;
+
+      expect([...sights]).toEqual(["base na 1, user na 1", "base na 2, user na 2"]);
+    });
+
+    test("a move left for another page puts nothing in under that one", async () => {
+      const late = { leftPart: ["user"] };
+      const next = await openOn("nf", late);
+      const user = held(next.urlOf("user"));
+      let isLeft = false;
+
+      const left = LateTexts.loadPage(next.pageOf("base"), () => !isLeft);
+      await user.asked;
+      isLeft = true;
+      await LateTexts.loadPage(writeBuild("nf", "1", late).pageOf("memo"));
+      user.arrive();
+      await left;
+
+      expect([...titles("nf"), shown("nf", "memo.title")]).toEqual(["base nf 1", "user nf 1", "memo nf 1"]);
+    });
+
+    test("a page asks for no newest texts where it holds them, nor for a part's where its own file holds every one", async () => {
+      const late = { filledPart: ["user"] };
+      TranslatorState.get().activeLocale = "ng";
+      const own = writeBuild("ng", "1", late);
+      await DictionaryAsset.load(own.pageOf("base"));
+      own.drop("user");
+      writeBuild("ng", "2", late).writeCurrent();
+      await open("filledPart");
+      expect(asked).toHaveBeenCalledTimes(1);
+      await LateTexts.loadPage(own.pageOf("memo"));
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      const next = writeBuild("ng", "3", late);
+      next.drop("user");
+      await LateTexts.loadPage(`${next.urlOf("whole")},${next.urlOf("list")}`);
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(titles("ng")).toEqual(["base ng 3", "user ng 3"]);
+    });
+
+    test("the page waits no longer than for a part, and texts that come later still go in", async () => {
+      const next = await openOn("nb", { hangingPart: ["user"] });
+      const user = held(next.urlOf("user"));
+      asked.mockImplementation(() => new Promise(() => undefined));
+
+      await withLimits(async () => {
+        const loading = LateTexts.loadPage(next.pageOf("base"));
+        await user.asked;
+        for (const waits of [1, 2]) {
+          expect(limits.length).toBeGreaterThan(0);
+          expect([waits, ...titles("nb")]).toEqual([waits, "base nb 1", "user nb 1"]);
+          await passLimit();
+        }
+        await loading;
+      });
+      expect(shown("nb", "base.title")).toBe("base nb 2");
+      expect(DictionaryAsset.holdsGroup("nb", "user")).toBe(false);
+
+      user.arrive();
+      for (let turn = 0; turn < 100 && !DictionaryAsset.holdsGroup("nb", "user"); turn++) await Bun.sleep(5);
+      expect(titles("nb")).toEqual(["base nb 2", "user nb 2"]);
+    });
+
+    test("a part whose own file is gone there takes the newest build's texts with the page", async () => {
+      const next = await openOn("nc", { lostPart: ["user"], keptPart3: ["memo"] });
+      next.drop("user");
+      const answer = Promise.withResolvers<Response>();
+      const isAsked = Promise.withResolvers<void>();
+      asked.mockImplementation(() => {
+        isAsked.resolve();
+        return answer.promise;
+      });
+
+      const loading = LateTexts.loadPage(next.pageOf("base"));
+      await isAsked.promise;
+      expect([...titles("nc"), shown("nc", "memo.title")]).toEqual(["base nc 1", "user nc 1", "memo nc 1"]);
+      answer.resolve(Response.json({ user: { title: { t: "user nc 3" } }, memo: { title: { t: "memo nc 3" } } }));
+      await loading;
+
+      expect([...titles("nc"), shown("nc", "memo.title")]).toEqual(["base nc 2", "user nc 3", "memo nc 2"]);
+    });
+
+    test("a page whose own file does not come leaves the screen the texts it has", async () => {
+      const next = await openOn("nd", { stayingPart: ["user"] });
+      next.drop("memo");
+
+      await expect(LateTexts.loadPage(`${next.pageOf("base")},${next.urlOf("memo")}`)).rejects.toThrow();
+
+      expect(titles("nd")).toEqual(["base nd 1", "user nd 1"]);
+    });
+
+    test("a part opened during the wait shows its texts on both pages", async () => {
+      const late = { waitedPart: ["user"], openedMeanwhile: ["memo"] };
+      TranslatorState.get().activeLocale = "ne";
+      await DictionaryAsset.load(writeBuild("ne", "1", late).pageOf("base"));
+      await open("waitedPart");
+      const next = writeBuild("ne", "2", late);
+      const user = held(next.urlOf("user"));
+
+      const loading = LateTexts.loadPage(next.pageOf("base"));
+      await user.asked;
+      await open("openedMeanwhile");
+      expect(shown("ne", "memo.title")).toBe("memo ne 1");
+      user.arrive();
+      await loading;
+      for (let turn = 0; turn < 100 && !DictionaryAsset.holdsGroup("ne", "memo"); turn++) await Bun.sleep(5);
+
+      expect([...titles("ne"), shown("ne", "memo.title")]).toEqual(["base ne 2", "user ne 2", "memo ne 2"]);
+    });
   });
 });
