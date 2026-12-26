@@ -150,6 +150,29 @@ describe("BootReads, replaying it at the next start", () => {
     expect(BootReads.take(`${origin}/api/self`, { headers: signed })).toBeNull();
   });
 
+  test("names the build that runs now for a read an earlier build recorded, and the app's own request finds it", async () => {
+    const recorded = "application/json;akan-app=ios-1.4.1+56";
+    const shell = globalThis as { __AKAN_NATIVE__?: unknown };
+    shell.__AKAN_NATIVE__ = { platform: "ios", app: { version: "1.4.2", build: 57 } };
+    try {
+      const reads = [
+        {
+          url: `${origin}/api/self`,
+          headers: { Accept: recorded, "Content-Type": "application/json" },
+          isSigned: true,
+        },
+      ];
+      BootReads.replay({ ...record(), reads }, { jwt, origins: [origin] });
+      const answer = await new HttpClient(origin).get("/api/self", {
+        headers: { Authorization: `Bearer ${jwt}`, "Content-Type": "application/json" },
+      });
+      expect(answer).toEqual({ url: `${origin}/api/self`, nth: 1 });
+      expect(sent.map((read) => read.headers.Accept)).toEqual(["application/json;akan-app=ios-1.4.2+57"]);
+    } finally {
+      delete shell.__AKAN_NATIVE__;
+    }
+  });
+
   test("sends nothing for another account's record, nor once the app's own boot has begun", () => {
     BootReads.replay(record(), { jwt: jwtOf({ id: "u2" }), origins: [origin] });
     BootReads.replay(record(), { jwt: null, origins: [origin] });

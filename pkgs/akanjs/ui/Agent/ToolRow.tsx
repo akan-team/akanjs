@@ -22,7 +22,7 @@ const payloadOf = ({ result, changes, error }: ToolCallResult) => ({
 
 const stepGlyph = { pending: "○", running: "●", done: "✓", error: "✕" } as const;
 const stepTone = {
-  pending: "text-foreground/40",
+  pending: "text-foreground/60",
   running: "animate-pulse text-warning",
   done: "text-success",
   error: "text-destructive",
@@ -35,7 +35,7 @@ const StepList = ({ steps }: StepListProps) => {
   const settled = steps.filter((step) => step.status === "done" || step.status === "error").length;
   return (
     <details className="px-2 pb-1">
-      <summary className="cursor-pointer font-mono text-[10px] text-foreground/50">
+      <summary className="cursor-pointer font-mono text-[10px] text-foreground/60">
         {settled}/{steps.length}
       </summary>
       <ul className="mt-1 flex flex-col gap-0.5">
@@ -43,7 +43,7 @@ const StepList = ({ steps }: StepListProps) => {
           <li className="flex items-baseline gap-2 text-[10px]" key={step.id}>
             <span className={cn("shrink-0", stepTone[step.status])}>{stepGlyph[step.status]}</span>
             <span className="truncate">{step.label}</span>
-            {step.detail ? <span className="truncate text-foreground/50">{step.detail}</span> : null}
+            {step.detail ? <span className="truncate text-foreground/60">{step.detail}</span> : null}
           </li>
         ))}
       </ul>
@@ -79,10 +79,10 @@ export const DefaultToolRow = ({ className, name, args, result, progress }: Tool
         </span>
       ) : null}
       {!progress && args && Object.keys(args).length ? (
-        <span className="truncate font-mono text-[10px] text-foreground/50">{JSON.stringify(args)}</span>
+        <span className="truncate font-mono text-[10px] text-foreground/60">{JSON.stringify(args)}</span>
       ) : null}
       {result?.error ? <span className="truncate text-[10px] text-destructive">{result.error}</span> : null}
-      <span className="ml-auto flex shrink-0 items-baseline gap-2 text-[10px] text-foreground/40">
+      <span className="ml-auto flex shrink-0 items-baseline gap-2 text-[10px] text-foreground/60">
         {result?.changes?.length ? <span>Δ {result.changes.length}</span> : null}
         {result ? <span>{l("base.agentTokens", { count: tokenCount(ToolOutput.tokensOf(result)) })}</span> : null}
       </span>
@@ -104,7 +104,7 @@ export const DefaultToolRow = ({ className, name, args, result, progress }: Tool
         className="flex cursor-pointer items-baseline gap-2 px-2 py-1"
         title={l("base.agentToolResult")}
       >
-        <span className="shrink-0 text-[8px] text-foreground/40 transition-transform group-open:rotate-90">▶</span>
+        <span className="shrink-0 text-[8px] text-foreground/60 transition-transform group-open:rotate-90">▶</span>
         {head}
       </summary>
       <pre className="scrollbar-thin max-h-64 overflow-auto border-t border-foreground/5 px-2 py-1.5 font-mono text-[10px] break-all whitespace-pre-wrap text-foreground/70">

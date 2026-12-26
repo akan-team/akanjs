@@ -191,6 +191,13 @@ describe("ContentHtml", () => {
       doc(paragraph({ type: "autolink", version: 1, url: "https://example.com", children: [text("example.com")] })),
     );
     expect(autolink).toContain('target="_blank"');
+    expect(autolink).toContain("truncate");
+    expect(link("https://example.com/a")).not.toContain("truncate");
+    const pasted = (url: string, label = url) =>
+      ContentHtml.render(doc(paragraph({ type: "autolink", version: 1, url, children: [text(label)] })));
+    expect(pasted("https://a.com/%EA%B0%95%EB%82%A8")).toContain(">https://a.com/강남</a>");
+    expect(pasted("https://a.com/%E2%80%AEtxt")).toContain(">https://a.com/%E2%80%AEtxt</a>");
+    expect(pasted("https://a.com/%EA%B0%95", "a.com/%EA%B0%95")).toContain(">a.com/%EA%B0%95</a>");
   });
 
   test("draws a mention's avatar the way the editor's chip does", () => {

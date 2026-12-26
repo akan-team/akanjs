@@ -66,9 +66,7 @@ export const Label = ({ className, id, htmlFor, label, desc, unit, nullable, mod
         </span>
       ) : null}
       {desc ? <Help desc={desc} /> : null}
-      {nullable ? (
-        <span className="text-sm text-muted-foreground">{l.trans({ en: "(optional)", ko: "(선택)" })}</span>
-      ) : null}
+      {nullable ? <span className="text-sm text-muted-foreground">{l("base.optional")}</span> : null}
     </span>
   );
 };

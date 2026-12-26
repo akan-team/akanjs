@@ -402,8 +402,8 @@ export default page()
           {
             name: ".head(node | fn)",
             desc: l.trans({
-              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX.",
-              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다.",
+              en: "The `<title>`, `<meta>` and `<link>` tags, written as JSX. A CSR app reads the `<title>` alone.",
+              ko: "`<title>`, `<meta>`, `<link>` 태그를 JSX로 적습니다. CSR 앱은 `<title>`만 읽습니다.",
             }),
             marks: onEvery,
           },
@@ -1048,8 +1048,8 @@ export default page()
         key: "split",
         type: '"auto"',
         desc: l.trans({
-          en: "Cuts each file in two: the letters your app's source uses, preloaded, and the rest, fetched when a page shows one.",
-          ko: "파일마다 둘로 나눕니다. 앱 소스에 나오는 글자는 미리 받고, 나머지는 그 글자가 화면에 나올 때 받습니다.",
+          en: "Cuts each file by letters: Latin and common Hangul, preloaded, and rarer ones, fetched when a page shows one.",
+          ko: "파일을 글자에 따라 나눕니다. 라틴 문자와 자주 쓰는 한글은 미리 받고, 드문 글자는 화면에 나올 때 받습니다.",
         }),
       },
       {
@@ -2831,19 +2831,19 @@ export default rootLayout()
                   en: (
                     <span>
                       <strong>Split a font with many letters.</strong> With <code>split: "auto"</code> and{" "}
-                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page showing only the app's own text fetches
-                      the first of two files. List letters that arrive as data in <code>subsetText</code>, or files of
-                      them in <code>subsetFiles</code>: a page needing both files shows its first text sooner but
-                      downloads a little more in total.
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>, a page first fetches Latin and the 1,200 most
+                      common Hangul letters, then a file of rarer ones only when it shows one. The files keep their
+                      names when your text changes. Letters in <code>subsetText</code>, or in the files of{" "}
+                      <code>subsetFiles</code>, join the first file.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>글자가 많은 폰트는 나눕니다.</strong> <code>split: "auto"</code>와{" "}
-                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 앱 자체의 글만 나오는 페이지는 두
-                      파일 중 첫 파일만 받습니다. 데이터로 들어오는 글자는 <code>subsetText</code>에, 그 글자를 담은
-                      파일은 <code>subsetFiles</code>에 적습니다. 두 파일이 다 필요한 페이지는 첫 글자가 더 빨리 보이는
-                      대신 전체로는 조금 더 내려받습니다.
+                      <code>{'subsets: ["latin", "ks-x-1001"]'}</code>를 함께 쓰면 페이지는 라틴 문자와 가장 많이 쓰는
+                      한글 1,200자를 먼저 받고, 드문 글자의 파일은 그 글자가 나올 때만 받습니다. 앱의 글이 바뀌어도 파일
+                      이름은 그대로입니다. <code>subsetText</code>의 글자와 <code>subsetFiles</code>로 적은 파일의
+                      글자는 첫 파일에 들어갑니다.
                     </span>
                   ),
                 })}

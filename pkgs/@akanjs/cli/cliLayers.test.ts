@@ -25,7 +25,7 @@ const violationsOf = async () => {
   };
   for await (const scanned of new Bun.Glob("**/*.{command,runner}.ts").scan({ cwd: cliDir })) {
     const file = scanned.split(path.sep).join("/");
-    if (file.includes("node_modules/")) continue;
+    if (/(^|\/)(node_modules|local)\//.test(file)) continue;
     const specifiers = specifiersOf(await Bun.file(path.join(cliDir, file)).text());
     if (file.endsWith(".runner.ts")) {
       if (specifiers.some((specifier) => /\.script$/.test(specifier))) found["runner imports a script"].push(file);

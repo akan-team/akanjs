@@ -233,7 +233,7 @@ export const MentionPickerDialog = ({ label, children, onClose }: MentionPickerD
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+    <div data-editor-overlay="" className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div
         ref={dialogRef}
@@ -292,6 +292,7 @@ export const MentionMenuList = ({
         <div key={section.source.refName}>
           {showGroups ? (
             <div
+              data-editor-menu-group=""
               className={cn(
                 "flex items-center gap-1.5 px-2 pt-2 pb-1 text-[13px] font-semibold text-foreground/70",
                 sectionIdx > 0 && "mt-1 border-t border-border",
@@ -306,6 +307,8 @@ export const MentionMenuList = ({
               key={option.key}
               type="button"
               ref={(el) => option.setRefElement(el)}
+              data-editor-menu-row=""
+              data-active={index === selectedIndex ? "" : undefined}
               className={cn(
                 "flex w-full items-center rounded px-2 text-left transition-colors",
                 isWide ? "gap-3 py-2" : "gap-2 py-1.5",

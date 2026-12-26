@@ -101,6 +101,12 @@ export type AkanLocalePrefix = (typeof akanLocalePrefixes)[number];
 
 export type Align = "center" | "left" | "right";
 
+export interface AppBuild {
+    platform: "android" | "ios" | "linux" | "macos" | "windows";
+    version: string;
+    build: number;
+}
+
 export declare class AppHosts {
     static declare(hosts: Iterable<string>): void;
     static reset(): void;
@@ -1099,10 +1105,11 @@ export declare const hostFromRequest: (headers: Headers, url: URL) => string;
 export declare const internalLibDirs: readonly [
     "__lib",
     "__scalar",
-    "__client"
+    "__client",
+    "__locale"
 ];
 
-export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined) => string;
+export declare const interpolateTranslation: (message: string, data: Record<string, unknown> | undefined, lang?: string) => string;
 
 export declare const isAuthTokenKey: (key: string) => boolean;
 
@@ -1143,6 +1150,11 @@ export declare const isUnreachable: (error: unknown) => boolean;
 export declare const isValidDate: (d: Date | Dayjs | string) => boolean;
 
 export declare const legacyAuthTokenKey = "jwt";
+
+export declare const localeLibDir = "__locale";
+
+/** @internal */
+export declare const localeOfFile: (file: string) => null | string;
 
 export declare const logFormats: readonly [
     "text",

@@ -57,7 +57,7 @@ export default page()
         }),
       },
       {
-        name: ["Req", "Res", "Ip", "HostContext", "Ws"],
+        name: ["Req", "Res", "Ip", "CallerApp", "HostContext", "Ws"],
         desc: l.trans({
           en: "Internal arguments: handler arguments the server fills in, such as the request.",
           ko: "내부 인자(internal argument)입니다. 요청 객체처럼 호출자가 아니라 서버가 채워 주는 핸들러 인자입니다.",
@@ -309,6 +309,14 @@ export default page()
             desc: l.trans({
               en: "The caller's IP as the nearest proxy recorded it, or `null`.",
               ko: "가장 가까운 프록시가 기록한 호출자 IP입니다. 알 수 없으면 `null`입니다.",
+            }),
+            marks: { http: true, ws: true },
+          },
+          {
+            name: "CallerApp",
+            desc: l.trans({
+              en: "The installed app that calls, `{ platform, version, build }`, or `null` for a browser. It is the app's own word.",
+              ko: "호출한 설치 앱의 `{ platform, version, build }`이고, 브라우저면 `null`입니다. 앱이 스스로 밝힌 값입니다.",
             }),
             marks: { http: true, ws: true },
           },

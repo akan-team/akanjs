@@ -62,7 +62,25 @@ export const dictionary = modelDictionary(["en", "ko"])
       accountId: t(["Account ID", "아이디"]).desc(["Account ID Description", "아이디 설명"]),
       password: t(["Password", "패스워드"]).desc(["Password Description", "패스워드 설명"]),
     })),
-    signoutAdmin: fn(["Sign out Admin", "관리자 로그아웃"]),
+    signoutAdmin: fn(["Sign out Admin", "관리자 로그아웃"])
+      .desc([
+        "Sign out the administrator, and the member signed in beside them",
+        "관리자와 그 옆에 로그인된 회원을 함께 로그아웃하는 API",
+      ])
+      .arg((t) => ({
+        pushDeviceId: t(["Push Device ID", "푸시 기기 ID"]).desc([
+          "The installation whose push token leaves with the session",
+          "세션과 함께 푸시 토큰을 지울 설치본",
+        ]),
+        refreshToken: t(["Refresh Token", "리프레시 토큰"]).desc([
+          "The admin session to end when the access token has run out; empty where the cookie carries it",
+          "접근 토큰이 만료됐을 때 끝낼 관리자 세션. 쿠키가 싣는 곳에서는 비운다",
+        ]),
+        userRefreshToken: t(["User Refresh Token", "회원 리프레시 토큰"]).desc([
+          "The session of the member signed in beside; empty where the cookie carries it",
+          "옆에 로그인된 회원의 세션. 쿠키가 싣는 곳에서는 비운다",
+        ]),
+      })),
     refreshAdminJwt: fn(["Refresh Admin JWT", "관리자 JWT 갱신"]).arg((t) => ({
       refreshToken: t(["Refresh Token", "리프레시 토큰"]).desc(["Refresh Token", "리프레시 토큰"]),
       attemptId: t(["Attempt ID", "시도 ID"]).desc([
@@ -128,4 +146,8 @@ export const dictionary = modelDictionary(["en", "ko"])
     noAccessToSetPassword: ["No access to set password", "비밀번호를 설정할 권한이 없습니다"],
     noRefreshToken: ["No refresh token", "리프레시 토큰이 없습니다"],
     notAllowed: ["Not allowed", "허용되지 않습니다"],
+  })
+  .translate({
+    signinToContinue: ["Sign in to continue", "계속하려면 로그인하세요"],
+    orSignin: ["or", "또는"],
   });
