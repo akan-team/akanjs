@@ -66,6 +66,11 @@ export interface DesktopContext {
    */
   readonly appLocalDataDir: string;
   /**
+   * The folder a Mac app shares with its share sheet entry (native.incoming.share), or null: a build that no team
+   * signed has no entry, nor has another system's.
+   */
+  readonly appGroupDir: string | null;
+  /**
    * The executables the app carries (desktop.bin, akanjs `bin`), or null. The host puts the folder first on
    * process.env.PATH, which node:child_process and `Bun.spawn(cmd, { env: process.env })` use; a Bun.spawn or
    * Bun.which without `env` reads the environment the app started with, so name a file here or pass the env.

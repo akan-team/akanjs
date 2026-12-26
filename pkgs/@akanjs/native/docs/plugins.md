@@ -298,7 +298,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - Tauri dialog는 모바일에서 폴더 선택을 지원하지 않는다. Electrobun에는 저장 대화상자가 없다.
 - **secure-storage**
   - iOS·macOS는 Keychain을 쓴다.
-  - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다.
+  - Android는 Keystore AES-GCM 키로 값을 암호화해 SharedPreferences에 저장한다. EncryptedSharedPreferences는 AndroidX(security-crypto)라서 직접 구현한다. 저장 공간이 가득 차면 SharedPreferences는 지운 값이 든 옛 파일을 다음 실행 때 되살리므로, 그때는 지운 암호문을 그 파일 안에서 덮어쓴다(`RemovedSecrets.kt`).
   - 잠근 비밀 값(`setLocked`·`getLocked`, #1512): 시스템이 본인을 확인한 뒤에만 값을 준다. `set`의 옵션으로 두면 이전 셸이 옵션을 무시하고 그냥 저장하므로 메서드를 따로 뒀고, manifest의 `optional`이라 nativeApi는 그대로다. macOS와 휴대폰에서 된다. 없는 키는 묻지 않고 null이고, 저장·교체·삭제는 묻지 않으며, 읽을 때마다 묻는다.
     - macOS: 셸 op `locked.*`(`native/desktop/src/locked.rs`)이 데이터 보호 키체인에 `WhenPasscodeSetThisDeviceOnly`와 `kSecAccessControlUserPresence`로 둔다. Touch ID나 암호로 열린다.
     - 이 키체인은 프로파일이 보증하는 앱 id가 있어야 열린다. 셸은 매번 자기 서명에서 `com.apple.application-identifier`를 먼저 찾고, 없으면 키체인을 부르지 않고 -34018을 준다. 프로파일 없는 빌드는 boot.json에서 두 메서드를 빼므로 `isSupported`가 false다.
@@ -373,7 +373,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `share` | P1 ✓ | `share({ title, text, url, files: [url] }) → { completed, target? }`, `canShare()` | ✓ | `web` | ✓ | ✓ |
-| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `takeArrived`는 akanjs가 부른다. 항목은 `account` 플러그인이 알려 준 사람의 것이라 그 플러그인이 있어야 한다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (파일) | ✓ | ✓ |
+| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `setTargets({ targets })`는 Android만. `takeArrived`는 akanjs가 부른다. 항목은 `account` 플러그인이 알려 준 사람의 것이라 그 플러그인이 있어야 한다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (공유는 팀 서명) | ✓ | ✓ |
 | `shortcuts` | P3 ✓ | `set({ shortcuts: [{ id, title, url, icon }] })`: 페이지가 아는 항목(최근 대화 등)을 설정의 `shortcuts` 뒤에 붙인다. 부를 때마다 앞의 목록을 대신하고, 로그아웃하면 사라지므로 `account` 플러그인이 있어야 한다. 데스크톱은 macOS와 Windows만, 고정 목록인 Linux와 .msix는 `UNSUPPORTED` | – (매니페스트의 `shortcuts`) | ✓ | ✓ | ✓ |
 | `opener` | P1 ✓ | `openUrl(url)`, `canOpenUrl(url)`, `openSettings()`. 데스크톱은 `openPath`, `revealInFolder`, `moveToTrash` 추가(이후) | ✓ | ✓ | ✓ | △ (`canOpenUrl` UNSUPPORTED) |
 | `browser` (인앱 브라우저) | P2 ✓ | `open({ url, toolbarColor })`, `close()`, 이벤트 `finished` | ✓ | – | ✓ | ✓ |
@@ -386,8 +386,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - macOS: `applicationDockMenu:`로 앱이 켜져 있는 동안만 나온다(`native/desktop/src/shortcuts.rs`). Windows: `ICustomDestinationList`의 작업이며 `--akan-shortcut=<이름>`으로 앱을 다시 시작한다(`win/shortcuts.rs`). Linux: 데스크톱 항목의 `Actions`(`packages/desktop/src/shortcuts.ts`). 인자에는 주소가 아니라 이름만 실린다: 다른 프로그램이 이 앱을 어떤 인자로든 시작할 수 있기 때문이다. 모르는 이름은 창만 앞으로 부른다.
 - **incoming** (다른 앱이 보낸 것과 앱으로 연 파일)
   - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다. 항목마다 스레드가 따로라서, 답하지 않는 앱이 다른 항목을 막지 않는다.
+  - Android의 바로 공유: `setTargets`가 받은 목록을 `share:` 동적 바로가기로 올리고, `res/xml/akan_shortcuts.xml`의 `<share-target>`과 같은 카테고리를 붙인다. 사진은 플러그인이 받아(4 MB, 5초) 가운데 2/3에 놓은 적응형 아이콘으로 만든다. 못 받으면 앱 아이콘이다. 개수는 바로가기 한도에서 아이콘 메뉴 몫 네 개를 뺀 만큼이다. 누른 대상은 `EXTRA_SHORTCUT_ID`로 오는데 아무 앱이나 적을 수 있으므로, 지금 올라가 있는 것만 `item.target`이 된다. 대상은 올린 사람에게만 보인다: 세션이 끝난 사이에 온 항목을 다른 사람이 받으면 `target`이 빠진다.
+  - 로그아웃하거나 목록에서 빠지면 대상을 지운다. 사람이 공유 목록에 고정한 것은 앱이 지울 수 없어서, 카테고리를 다른 것으로 바꿔 목록에서 빼고 이름과 사진을 앱의 것으로 덮은 뒤 끈다(빈 카테고리는 바꾸지 않은 것으로 읽힌다). 오래 남는(long-lived) 바로가기로 만들지 않으므로 시스템이 따로 보관하지 않는다.
   - 이 앱 자신의 provider를 가리키는 URI(`0@authority` 꼴 포함)와 `file:`은 받지 않는다. 다른 앱이 이 앱의 비공개 파일을 끌어내는 길이 된다.
   - iOS: 공유 확장(`native/ios/Share`, `<bundle id>.share`)이 App Group의 `akan-native-inbox/<id>/`에 같은 형식으로 쓰고, 앱이 앞으로 나올 때 읽는다. 확장은 메모리 한도가 작으므로 `loadFileRepresentation`이 준 파일을 그대로 복사한다. 확장이 앱을 여는 공개 API는 없어서, 앱이 알림 권한을 이미 받은 경우에만 알림으로 이어 준다.
+  - macOS: 같은 확장을 `Contents/PlugIns/Share.appex`로 넣는다(`platforms/macos-extensions.ts`). 화면만 AppKit이고(`native/macos/Share`) 나머지 Swift는 iOS와 함께 쓴다. 확장은 언제나 샌드박스이고, 앱과 `<팀 id>.<앱 id>` 그룹을 나눈다. 팀 id로 시작하는 그룹은 등록도 프로파일도 필요 없지만, 팀의 서명이 없으면 macOS가 "다른 앱의 데이터" 권한을 묻는다. 그래서 팀이 없는 빌드(애드혹, `signing setup`)는 확장을 빼고 그렇게 알린다. 디버그 빌드는 앱 id가 같으므로 그룹에 `.debug`가 붙는다.
+  - macOS가 확장에 건네는 것은 iOS와 다르다. 텍스트 뷰의 선택은 `public.rtf`만 있고, Finder의 파일은 이름 없이 `public.file-url`과 파일 타입으로 온다. 텍스트 파일도 `public.plain-text`이므로 조건은 주소가 있는 것을 글로 세지 않는다. 확장은 파일을 주소에서 복사하고, 읽지 못하면 iOS처럼 `loadFileRepresentation`을 쓴다. 앱은 그룹 폴더를 읽고(`src/sharedInbox.ts`), 폴더의 변화와 창이 앞으로 나올 때 새 항목을 알아챈다. 연 파일의 JSON 보관함은 그대로다.
   - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
   - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
   - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).
@@ -429,7 +433,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
-| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
+| `local-notifications` | P2 ✓ | `schedule([{ id, title, body, at \| every, data, buttons, group }])`, `cancel`, `getPending`, `getDelivered`, `removeDelivered`, `createChannel`, 권한, 이벤트 `received`, `action` | △ | ✓ | ✓ | ✓ |
 | `push` (`@akanjs/native/plugins/push`) | ✓ (akanjs O6-2) | `register() → { token, provider, platform }`, `unregister`, 권한, `setForegroundPresentation`, 이벤트 `token`, `received`, `action`. 데스크톱만: `connect`, 이벤트 `revoked` | – | ✓ (Windows·Linux도, 앱 서버와의 연결) | ✓ (APNs) | ✓ (옵트인 FCM) |
 | `badge` | P3 ✓ | `set({ count })`, `clear()`, `checkPermission()`, `requestPermission()` | △ | ✓ (Dock, `dock.setBadge` op) | ✓ | – |
 
@@ -439,6 +443,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 예약 목록을 SharedPreferences에 저장하고, `BOOT_COMPLETED`에서 다시 등록한다. 재부팅하면 알람이 사라지기 때문이다 (`…/LocalNotificationRestoreReceiver.java:30-40`).
     - `canScheduleExactAlarms()`가 false면 부정확 알람으로 대신한다 (`…/LocalNotificationManager.java:374-396`).
     - `POST_NOTIFICATIONS`는 런타임 권한이다. 알림 탭은 `onNewIntent`로 들어온다 (C2, C3).
+  - 버튼(#1509 8단계): `buttons`는 푸시 묶음과 같은 모양의 배열(1~3개)이고, 제목은 페이지가 자기 언어로 고른 뒤 보낸다. 어느 버튼이든 앱을 연다. `action`은 푸시와 같은 자리에 `actionId`(본문은 `"tap"`), `text`, `message`를 갖고, 전부터 있던 `id`·`title`·`body`·`data`도 그대로다.
+    - iOS·macOS: 카테고리 이름이 `akan.local.` + 버튼 JSON이라, 앞선 실행의 알림도 자기 버튼을 말한다. 시스템은 카테고리 목록을 통째로만 받으므로 iOS에서는 push와 함께 `AkanNativeNoticeButtons.change`로 차례대로 바꾼다. 기다리거나 보이는 알림이 쓰지 않는 것은 뺀다.
+    - Android: 본문과 버튼이 같은 일회용 토큰을 쓰므로 하나만 전해진다. 입력을 받는 인텐트만 바뀔 수 있고(`FLAG_MUTABLE`) 자기 액티비티를 가리킨다. 답한 알림은 트레이에 남으므로 다시 올린 뒤 지운다(`AkanNativeNotices.end`).
+    - Windows: 버튼의 `arguments`에 알림 전체가 들어간다(토스트가 이미 사라졌을 수 있다). XML이 5,000바이트를 넘으면 `INVALID_ARGS`다(`notify_toast.rs`).
+    - Linux: 서버의 `GetCapabilities`에 `actions`가 있을 때만 단다. 규격에 입력란이 없어 `text`는 오지 않는다.
+  - `group`은 iOS·macOS의 `threadIdentifier`, Android의 그룹과 요약 알림이다. Windows·Linux·웹은 무시한다.
   - 매일·매주 반복은 기기의 현지 시각을 지킨다: 웹·Android·Windows·Linux는 첫 시각의 현지 시각(`clock`)을 함께 저장하고, 시간대나 시계가 바뀌면 다음 시각을 다시 잡는다(`src/schedule.ts` `Series`, `ReminderSeries.kt`, `notify_schedule.rs`; 공용 벡터 `test/vectors/series.json`). iOS·macOS는 calendar trigger가 그렇게 한다.
   - iOS
     - 반복 간격은 60초 이상이어야 한다.
@@ -448,7 +458,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
     - 답을 기다리는 동안의 두 번째 `requestAuthorization`은 `UNErrorDomain` 1로 바로 실패한다. 그래서 플러그인은 열린 프롬프트를 `prompt`로 답하고, 요청들이 그 답 하나를 함께 기다린다.
     - `/private/tmp`(ad-hoc·Developer ID 서명 모두)와 `$TMPDIR`(ad-hoc) 아래의 앱은 상태가 0이고, 요청은 같은 오류로 실패한다(`usernoted`: "Failed to find or validate client").
   - Windows의 클릭: 앱마다 정해진 COM 클래스(`msix.ts` `toastActivator`, `win/toast_activator.rs`)로 온다. 앱이 꺼져 있으면 Windows가 `-ToastActivated -Embedding`으로 앱을 띄워 부른다. .msix는 매니페스트에, 그 밖의 설치는 앱이 켜질 때마다 `HKCU\Software\Classes`에 적는다: `CLSID\{…}\LocalServer32`(실행 파일)와 `AppUserModelId\<id>`의 `CustomActivator`. 클래스를 등록하지 못하면(관리자 권한으로 켠 앱: Windows가 사용자별 COM 클래스를 보지 않는다) 전처럼 앱이 켜져 있을 때만 토스트의 `Activated`로 온다. 둘을 함께 쓰면 페이지가 같은 클릭을 두 번 받는다. 클래스가 받는 글은 눌린 자리의 `launch`(버튼이 생기면 그 `arguments`) 그대로다.
-  - Windows의 예약(`win/notify_keep.rs`, `notify_kept.rs`): 켜져 있는 앱이 자기 알림을 직접 띄우고(이벤트와 오류가 전과 같다), Windows는 2초 뒤로 잡은 사본(`ScheduledToastNotification`)을 갖는다. 앱은 띄우기 직전에 사본을 거둔다. 거둘 사본이 없으면 Windows가 먼저 띄운 것이다. 반복은 다음 32번의 사본을 두고 앱이 켜질 때마다 채운다(Windows의 반복은 다시 알림뿐이다). 앱 하나에 4096개까지라 이른 순서로 4000개만 맡긴다. 취소·교체·다시 켤 때마다 사본을 대기 목록에 맞춘다. 패키지 없는 앱은 토스트를 한 번 띄운 뒤에야 예약할 수 있어, 보이지 않는 토스트를 하나 띄우고 지운다.
+  - Windows의 예약(`win/notify_keep.rs`, `notify_kept.rs`): 켜져 있는 앱이 자기 알림을 직접 띄우고(이벤트와 오류가 전과 같다), Windows는 2초 뒤로 잡은 사본(`ScheduledToastNotification`)을 갖는다. 앱은 띄우기 직전에 사본을 거둔다. 거둘 사본이 없으면 Windows가 먼저 띄운 것이다. 반복은 다음 32번의 사본을 두고 앱이 켜질 때마다 채운다(Windows의 반복은 다시 알림뿐이다). 앱 하나에 4096개까지라 이른 순서로 4000개만 맡긴다. Windows가 거절한 알림(너무 긴 글 등)은 그것만 빠진다. 취소·교체·다시 켤 때마다 사본을 대기 목록에 맞춘다. 패키지 없는 앱은 토스트를 한 번 띄운 뒤에야 예약할 수 있어, 보이지 않는 토스트를 하나 띄우고 지운다.
   - Windows는 예약 시각에서 5분이 지나면 띄우지 않고 버리며, 버렸다고 알려 주지 않는다. 그래서 로그인한 때(`WTSINFO.LogonTime`)나 마지막 절전에서 깬 때가 그 5분 뒤이고 알림 센터에도 없으면 버려진 것으로 보고 다음 실행 때 늦게 띄운다. 그 뒤에 한 번 더 절전한 PC에서는 알 수 없어 띄우지 않는다.
   - Windows의 제거: 설치 프로그램으로 설치한 앱은 제거 프로그램이 예약과 알림 센터를 비우고(`forget-notifications.ps1`) 위의 키를 지운다. .msix는 Windows가 지운다. 앱 폴더만 옮겨 쓰는 경우에는 제거 프로그램이 없어서, 폴더를 지워도 맡긴 사본이 남아 때가 되면 뜬다(반복은 32번까지).
 - **push** (akanjs 준비 O6-2, 2026-09-27)

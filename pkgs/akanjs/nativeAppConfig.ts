@@ -321,8 +321,17 @@ export interface AkanNativeSettings {
   devtools?: boolean;
   /** Directives extend the default policy, a string replaces it (`"strict"` is the native preset), false ships none. */
   csp?: false | string | Record<string, string | string[]>;
-  /** The URL patterns `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` lifts the limit. */
+  /**
+   * The URL patterns a link and `opener` may open. Default https, `mailto:` and `tel:` links; `["*"]` is every web, mail
+   * and phone link. Another app's scheme is named: `["https://*:*", "sms:*"]`.
+   */
   openUrls?: string[];
+  /**
+   * What `filesystem` may touch in the documents folder (`base: "documents"`), which on a phone is the app's own and on
+   * a computer the person's: globs below it, `["My App/**"]` for one folder and what is in it, `["**"]` for all of it.
+   * Neither reaches a name that starts with a dot unless it writes the dot. Default none.
+   */
+  documentPaths?: string[];
   /**
    * Widgets and Live Activities; Android draws home screen widgets and ongoing notifications. `kinds` the widget
    * gallery offers, drawn from what the page stores with `widget` (`akanjs/client/native/widget`), and
@@ -331,12 +340,12 @@ export interface AkanNativeSettings {
    */
   widgets?: AkanNativeConfig["widgets"];
   /**
-   * Puts the app into the system's share sheet for what `share` names (Android and iOS), and among the apps that open
-   * the files `documents` names (every platform). An item is kept on the device until the page is done with it:
+   * Puts the app into the system's share sheet for what `share` names (Android, iOS and macOS), and among the apps that
+   * open the files `documents` names (every platform). An item is kept on the device until the page is done with it:
    * `useIncoming()` (`akanjs/webkit`) lists them, and `page`, a route of this app, opens when one arrives. A web app
    * installed from the browser declares `shareTarget()` and `fileHandlers` in its web manifest. With `share` an iOS
    * device build signs the extension ("<appId>.share") with its own profile; both App IDs need the App Group
-   * (`appGroup`).
+   * (`appGroup`). A macOS build has the extension only when it is signed with an Apple certificate.
    */
   incoming?: { page: string } & NonNullable<AkanNativeConfig["incoming"]>;
   /**

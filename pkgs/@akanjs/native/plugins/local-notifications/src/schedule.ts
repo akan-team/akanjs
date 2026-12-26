@@ -3,7 +3,8 @@
 // string without an offset is local time in JS, and Swift/Kotlin parsers disagree on such forms.
 
 import { invalidArgs } from "../../../packages/core/src/args.ts";
-import type { NotificationData, Repeat } from "./index.ts";
+import { drawnButtons } from "../../../packages/core/src/noticeButtons.ts";
+import type { NotificationButton, NotificationButtons, NotificationData, Repeat } from "./index.ts";
 
 export const REPEATS: readonly Repeat[] = ["minute", "hour", "day", "week"];
 
@@ -18,6 +19,9 @@ export interface ScheduledNotification {
   at: number;
   every?: Repeat;
   channelId?: string;
+  /** Each title in one language. */
+  buttons?: NotificationButtons;
+  group?: string;
   data?: NotificationData;
 }
 
@@ -133,6 +137,44 @@ export function stillDue(series: Series, now: number): number {
   return at > now && inPlace && at - now <= STEP[every] + HOUR ? at : firstAfter(series, now);
 }
 
+const MOST_BUTTONS = 3;
+/** What the "action" event says of the notification itself. */
+const TAP = "tap";
+
+const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
+
+const areDrawn = (buttons: unknown): buttons is NotificationButtons =>
+  Array.isArray(buttons) &&
+  buttons.length > 0 &&
+  buttons.length <= MOST_BUTTONS &&
+  buttons.every(
+    (button) =>
+      isPlainObject(button) &&
+      isText(button.id) &&
+      button.id !== TAP &&
+      isText(button.title) &&
+      (button.input === undefined || typeof button.input === "boolean"),
+  ) &&
+  new Set(buttons.map(({ id }) => id)).size === buttons.length;
+
+const isTitle = (value: unknown): value is NotificationButton["title"] =>
+  isText(value) || (isPlainObject(value) && Object.values(value).every(isText));
+
+function drawnFrom(buttons: unknown, index: number, language: string): NotificationButtons {
+  const set = Array.isArray(buttons) ? buttons.filter((button) => button !== undefined) : [];
+  if (set.every((button) => isPlainObject(button) && isTitle(button.title))) {
+    const drawn = drawnButtons(set as NotificationButton[], language).map(({ id, title, input }) => ({
+      id,
+      title,
+      ...(input ? { input } : {}),
+    }));
+    if (areDrawn(drawn)) return drawn;
+  }
+  throw invalidArgs(
+    `notifications[${index}].buttons must be one to ${MOST_BUTTONS} of { id, title }, each with an id of its own and none "${TAP}"`,
+  );
+}
+
 /** For hosts in JS (web, desktop): the arguments normalizeSchedule produced, checked again at the bridge. */
 export function checkScheduled(args: unknown): ScheduledNotification[] {
   const list = (args as { notifications?: unknown } | null | undefined)?.notifications;
@@ -148,6 +190,8 @@ export function checkScheduled(args: unknown): ScheduledNotification[] {
         typeof n.at === "number" &&
         Number.isFinite(n.at) &&
         (n.every === undefined || REPEATS.includes(n.every as Repeat)) &&
+        (n.buttons === undefined || areDrawn(n.buttons)) &&
+        (n.group === undefined || isText(n.group)) &&
         (n.data === undefined || isPlainObject(n.data)),
     );
   if (!ok) throw invalidArgs("schedule: expected the notifications normalizeSchedule() produces");
@@ -177,14 +221,19 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * - at + every: at sets the phase (09:00 for a daily reminder) and must be less than one interval
  *   away, because an iOS repeating trigger cannot start later than its next matching time.
  *   A past at continues the series at its next occurrence.
+ * Buttons get their titles in `language`.
  */
-export function normalizeSchedule(args: unknown, now: number): { notifications: ScheduledNotification[] } {
+export function normalizeSchedule(
+  args: unknown,
+  now: number,
+  language = "",
+): { notifications: ScheduledNotification[] } {
   const list = (args as { notifications?: unknown } | null | undefined)?.notifications;
   if (!Array.isArray(list) || list.length === 0) throw invalidArgs("schedule: notifications must be a non-empty array");
   const seen = new Set<number>();
   const notifications = list.map((raw, i): ScheduledNotification => {
     if (!isPlainObject(raw)) throw invalidArgs(`notifications[${i}] must be an object`);
-    const { id, title, body, at, every, channelId, data } = raw;
+    const { id, title, body, at, every, channelId, buttons, group, data } = raw;
     if (!isInt32(id)) throw invalidArgs(`notifications[${i}].id must be a 32-bit integer`);
     if (seen.has(id)) throw invalidArgs(`notifications[${i}].id ${id} is used twice`);
     seen.add(id);
@@ -195,6 +244,8 @@ export function normalizeSchedule(args: unknown, now: number): { notifications: 
       throw invalidArgs(`notifications[${i}].every must be one of ${REPEATS.join(", ")}`);
     if (channelId !== undefined && (typeof channelId !== "string" || channelId === ""))
       throw invalidArgs(`notifications[${i}].channelId must be a non-empty string`);
+    if (group !== undefined && !isText(group))
+      throw invalidArgs(`notifications[${i}].group must be a non-empty string`);
     if (data !== undefined) {
       if (!isPlainObject(data)) throw invalidArgs(`notifications[${i}].data must be a plain JSON object`);
       try {
@@ -228,6 +279,8 @@ export function normalizeSchedule(args: unknown, now: number): { notifications: 
     const out: ScheduledNotification = { id, title, body: body ?? "", at: first };
     if (every) out.every = every as Repeat;
     if (channelId) out.channelId = channelId as string;
+    if (buttons !== undefined) out.buttons = drawnFrom(buttons, i, language);
+    if (group !== undefined) out.group = group;
     if (data) out.data = JSON.parse(JSON.stringify(data)) as NotificationData;
     return out;
   });

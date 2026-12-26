@@ -42,6 +42,14 @@ export const shareRules = (share: IncomingShareConfig) => ({
   maxFiles: share.maxFiles ?? DEFAULT_MAX_FILES,
 });
 
+/** The MIME types Android knows a single shared thing by. */
+export const androidShareTypes = (share: IncomingShareConfig): string[] => [
+  ...new Set([...(share.text || share.links ? ["text/plain"] : []), ...androidFileTypes(share)]),
+];
+
+const androidFileTypes = ({ files = [] }: IncomingShareConfig) =>
+  files.flatMap((type) => (type === "text/csv" ? [type, "text/comma-separated-values"] : [type]));
+
 /** What the Android manifest says of `incoming`: the filters of the activity, and the rules the plugin checks against. */
 export function androidIncoming({ share, documents }: IncomingConfig = {}): {
   activity: string[];
@@ -56,11 +64,8 @@ export function androidIncoming({ share, documents }: IncomingConfig = {}): {
 
 function androidShare(share: IncomingShareConfig | undefined): { activity: string[]; application: string[] } {
   if (!share) return { activity: [], application: [] };
-  const files = (share.files ?? []).flatMap((type) =>
-    type === "text/csv" ? [type, "text/comma-separated-values"] : [type],
-  );
+  const files = androidFileTypes(share);
   const rules = shareRules(share);
-  const one = [...new Set([...(share.text || share.links ? ["text/plain"] : []), ...files])];
   const filter = (action: string, types: string[]) =>
     [
       "<intent-filter>",
@@ -70,7 +75,10 @@ function androidShare(share: IncomingShareConfig | undefined): { activity: strin
       "</intent-filter>",
     ].join("\n            ");
   return {
-    activity: [filter("SEND", one), ...(files.length && rules.maxFiles > 1 ? [filter("SEND_MULTIPLE", files)] : [])],
+    activity: [
+      filter("SEND", androidShareTypes(share)),
+      ...(files.length && rules.maxFiles > 1 ? [filter("SEND_MULTIPLE", files)] : []),
+    ],
     application: [
       `<meta-data android:name="com.akanjs.incoming.share" android:value="${escapeXml(JSON.stringify(rules))}" />`,
     ],
