@@ -88,7 +88,7 @@ export class CsrLinkOpening {
   static hold(front: Location, href: string, options: RouteOptions | undefined): "kept" | "again" | null {
     if (VisitorMove.isPressed || isRedirectMove(options) || serverStepOf(options) || options?.shallow) return null;
     const mover = RouteRun.askerOf(options);
-    if (mover && CsrLinkOpening.#left.has(mover)) {
+    if (mover && mover !== front.entryId && CsrLinkOpening.#left.has(mover)) {
       CsrLinkOpening.#owed.set(mover, { href, options });
       return "kept";
     }

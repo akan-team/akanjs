@@ -538,4 +538,16 @@ export const foundWalks: { [visit: string]: Walk } = {
       { after: "rest", does: "switch" },
     ],
   },
+  "a link called off by a press on the page it was opened over, which leaves by itself": {
+    opensOn: "/a",
+    pages: [
+      { name: "a", transition: "none", sends: { by: "layoutGuard", how: "replace", to: "/b", ms: 0 } },
+      { name: "b", transition: "stack" },
+      { name: "e", transition: "stack" },
+    ],
+    moves: [
+      { after: 10, does: "link", to: "/e" },
+      { after: 16, does: "replace", to: "/a" },
+    ],
+  },
 };
