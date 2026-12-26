@@ -3,6 +3,7 @@ import { type Dayjs, dayjs } from "akanjs/base";
 import { registerClientRuntime } from "akanjs/client";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { nameOf, roleOf } from "../test/ui/accessible";
 import { DatePicker } from "./DatePicker";
 import { Field } from "./Field";
 import { Select } from "./Select";
@@ -16,7 +17,9 @@ declare global {
     due: string | null;
     amount: string;
   };
+  var heard: (element: Element) => string;
 }
+globalThis.heard = (element) => `${roleOf(element)} ${nameOf(element)}`;
 
 const l = Object.assign(
   (key: string, param: Record<string, unknown> = {}) => [key, ...Object.values(param)].join(" "),

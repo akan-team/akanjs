@@ -12,5 +12,4 @@ An app on macOS talks to Bluetooth LE devices as one on a phone does, with the s
   go of its own and leaves the other's.
 - With `reconnect: true` a device comes back after Bluetooth was off, and after the Mac slept.
 
-On Windows and Linux `bluetooth.isSupported("connect")` is still false. It is a preview: no real Mac has tried it with a
-device yet. An app without the permission is built as before.
+It is a preview: no real Mac has tried it with a device yet. An app without the permission is built as before.

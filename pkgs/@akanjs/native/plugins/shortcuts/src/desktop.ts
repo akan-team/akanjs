@@ -52,8 +52,11 @@ export function createDesktopShortcuts(platform: NodeJS.Platform = process.platf
       keepsForAccount({
         left: () => ({}),
         forget() {
-          own(ctx).set([]);
-          refresh(ctx);
+          try {
+            own(ctx).set([]);
+          } finally {
+            refresh(ctx);
+          }
         },
       });
       //? The shell takes a command once its window is there.

@@ -341,6 +341,22 @@ describe("routing and history hooks", () => {
     expect(hook.current.getScrollTop(hashLocation)).toBe(77);
     hook.unmount();
   });
+
+  test("useHistory remembers the scroll of the pages last left, not of each one a long visit went through", async () => {
+    const { useHistory } = await import("./useHistory");
+    installWindow({ href: "https://example.test/en/items/0" });
+    const itemAt = (id: number) =>
+      ({ href: `/en/items/${id}`, pathname: `/en/items/${id}`, hash: "", pathRoute: detailRoute }) as Location;
+    const hook = renderHook(() => useHistory([itemAt(0)]));
+    for (let id = 1; id <= 1_000; id++)
+      hook.current.setHistoryForward({ type: "replace", location: itemAt(id), scrollTop: id, scrollToTop: true });
+
+    const { scrollMap, idxMap } = hook.current.history.current;
+    expect([scrollMap.size, idxMap.size]).toEqual([200, 200]);
+    expect(hook.current.getScrollTop(itemAt(999))).toBe(1_000);
+    expect(hook.current.getScrollTop(itemAt(1))).toBe(0);
+    hook.unmount();
+  });
 });
 
 describe("promise and timer hooks", () => {

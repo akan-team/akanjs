@@ -15,6 +15,7 @@ type RadioEvent = NativeEvent &
   (
     | ({ event: "state" } & ShellState)
     | ({ event: "found" } & BluetoothDevice)
+    | ({ event: "scanError" } & LinkFailure)
     | ({ event: "lost"; id: string } & LinkFailure)
     | { event: "changed"; id: string }
     | ({ event: "value"; id: string; value: string } & CharacteristicOf)
@@ -93,6 +94,7 @@ export class ComputerRadio {
   heard(news: NativeEvent, told: (on: boolean, state: Settled | undefined) => void) {
     const event = news as RadioEvent;
     if (event.event === "found") return this.scan.heard(event);
+    if (event.event === "scanError") return this.scan.failed(event);
     if (event.event !== "state") {
       const device = this.#devices.get(event.id);
       if (event.event === "lost") device?.lost(event);

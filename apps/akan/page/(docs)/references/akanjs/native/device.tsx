@@ -670,6 +670,12 @@ openDiary();`}
               desc: l.trans({ en: "Bluetooth was switched on or off.", ko: "블루투스가 켜지거나 꺼졌습니다." }),
             },
           ]}
+          notes={[
+            l.trans({
+              en: "A preview on every system: no real phone or computer has tried it with a device yet.",
+              ko: "모든 시스템에서 미리 보기입니다. 아직 실제 폰이나 컴퓨터로 기기와 통신해 보지 못했습니다.",
+            }),
+          ]}
         />
         <NativeFeature
           id="local-network"

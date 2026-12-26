@@ -2,6 +2,10 @@
 import type { History, Location } from "akanjs/client";
 import { useCallback, useRef } from "react";
 import { PageArrival } from "../client/pageArrival";
+import { keepRecent } from "../common/keepRecent";
+
+//? A move sets two at most, and no browser goes back further than 100 entries.
+const KEPT_HREFS = 200;
 
 export interface setForwardOptions {
   type: "push" | "replace" | "popForward";
@@ -38,10 +42,10 @@ export const useHistory = (
   const setHistoryForward = useCallback(({ type, location, scrollTop = 0, scrollToTop = false }: setForwardOptions) => {
     const currentLocation = history.current.locations[history.current.idx] as Location | undefined;
     PageArrival.leave(type === "replace" ? undefined : currentLocation?.entryId);
-    if (currentLocation) history.current.scrollMap.set(currentLocation.href, scrollTop);
-    if (scrollToTop) history.current.scrollMap.set(location.href, 0);
+    if (currentLocation) keepRecent(history.current.scrollMap, currentLocation.href, scrollTop, KEPT_HREFS);
+    if (scrollToTop) keepRecent(history.current.scrollMap, location.href, 0, KEPT_HREFS);
     history.current.type = "forward";
-    history.current.idxMap.set(location.href, history.current.idx);
+    keepRecent(history.current.idxMap, location.href, history.current.idx, KEPT_HREFS);
     if (type === "push")
       history.current.locations = [...history.current.locations.slice(0, history.current.idx + 1), location];
     else if (type === "replace")
@@ -54,17 +58,17 @@ export const useHistory = (
     const { locations, idx, idxMap } = history.current;
     history.current.locations = [...locations.slice(0, idx), ...under, locations[idx]];
     history.current.idx = idx + under.length;
-    idxMap.set(locations[idx].href, history.current.idx);
+    keepRecent(idxMap, locations[idx].href, history.current.idx, KEPT_HREFS);
   }, []);
   const setHistoryBack = useCallback(({ location, scrollTop = 0, scrollToTop = false }: setBackOptions) => {
     const prevLocation = history.current.locations[history.current.idx - 1] as Location | undefined;
     //? Two backs in one leave may both arrive here, and a frame with no page under it to draw is a blank app.
     if (!prevLocation) return;
     PageArrival.leave(location.entryId);
-    if (scrollToTop) history.current.scrollMap.set(prevLocation.href, 0);
+    if (scrollToTop) keepRecent(history.current.scrollMap, prevLocation.href, 0, KEPT_HREFS);
     history.current.type = "back";
-    history.current.scrollMap.set(location.href, scrollTop);
-    history.current.idxMap.set(location.href, history.current.idx);
+    keepRecent(history.current.scrollMap, location.href, scrollTop, KEPT_HREFS);
+    keepRecent(history.current.idxMap, location.href, history.current.idx, KEPT_HREFS);
     if (location.pathRoute.pageState.cache) history.current.cachedLocationMap.set(location.pathRoute.path, location);
     history.current.idx--;
   }, []);
@@ -72,7 +76,7 @@ export const useHistory = (
   const setHistoryJump = useCallback((idx: number, scrollTop = 0) => {
     const currentLocation = history.current.locations[history.current.idx] as Location | undefined;
     PageArrival.leave(currentLocation?.entryId);
-    if (currentLocation) history.current.scrollMap.set(currentLocation.href, scrollTop);
+    if (currentLocation) keepRecent(history.current.scrollMap, currentLocation.href, scrollTop, KEPT_HREFS);
     history.current.type = idx < history.current.idx ? "back" : "forward";
     history.current.idx = idx;
   }, []);

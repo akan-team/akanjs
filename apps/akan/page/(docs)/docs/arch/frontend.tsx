@@ -685,6 +685,24 @@ export default page()
                   ),
                 })}
               </li>
+              <li>
+                {l.trans({
+                  en: (
+                    <span>
+                      <strong>A browser fills a form in again by itself.</strong> Firefox does after a reload, Chrome on
+                      the way back. Your <code>onChange</code> hears of it as of typing, so it can run before anyone
+                      pressed a key.
+                    </span>
+                  ),
+                  ko: (
+                    <span>
+                      <strong>브라우저가 폼을 스스로 다시 채우기도 합니다.</strong> Firefox는 새로고침 뒤에, Chrome은
+                      뒤로 갔을 때 그렇게 합니다. 이때도 입력했을 때처럼 <code>onChange</code>가 불리므로, 아무도 키를
+                      누르지 않았는데 실행될 수 있습니다.
+                    </span>
+                  ),
+                })}
+              </li>
             </ul>
             <div>
               {l.trans({
