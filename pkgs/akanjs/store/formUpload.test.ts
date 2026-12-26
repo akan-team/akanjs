@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, jest, spyOn, test } from "bun:test";
 import { resetEnvCache, SLICE_META } from "akanjs/base";
-import { Logger } from "akanjs/common";
+import { fileUploadContract, Logger } from "akanjs/common";
 import { ConstantRegistry, type ProtoFile, via } from "akanjs/constant";
 import type { ClientSignal } from "akanjs/fetch";
 import { formUploadOf } from "./formUploadOf";
@@ -45,7 +45,7 @@ const idsOf = (files: ProtoFile[] | null) => (files ?? []).map((file) => file.id
 const picked = [new File(["a"], "a.png")];
 let rootIndex = 0;
 
-const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) => {
+const makeInstance = ({ appHandlers = {}, appEndpoints = {} } = {}) => {
   const uploads: Deferred[] = [];
   const reads: string[] = [];
   const policies: unknown[] = [];
@@ -57,11 +57,16 @@ const makeInstance = ({ uploadName = "uploadFiles", appEndpoints = {} } = {}) =>
   const sent: unknown[] = [];
   const handlers: { [key: string]: unknown } = {
     serializedSignal: { upFile: { endpoint: { addFiles: { fileUpload: true }, ...appEndpoints } } },
-    [uploadName]: (...args: unknown[]) =>
-      new Promise<ProtoFile[]>((resolve, reject) => {
-        sent.push(args.slice(1));
-        uploads.push({ resolve, reject });
-      }),
+    instance: {
+      handler: {
+        [fileUploadContract.handlerKey]: (_name: string, _fileList: File[], ...args: unknown[]) =>
+          new Promise<ProtoFile[]>((resolve, reject) => {
+            sent.push(args);
+            uploads.push({ resolve, reject });
+          }),
+      },
+    },
+    ...appHandlers,
     createUpPost: async (data: unknown) => {
       if (saving.fails) throw new Error("the server is restarting");
       saved.push(data);
@@ -126,7 +131,7 @@ afterEach(() => {
 });
 
 describe("upload<Field>On<Model> pending state", () => {
-  test("uploads through `uploadFiles` as its model", async () => {
+  test("uploads as its model", async () => {
     const { instance, uploads, sent } = makeInstance();
     const done = instance.do.uploadImageOnUpPost(picked);
     uploads[0]?.resolve([fileOf("f1")]);
@@ -134,15 +139,17 @@ describe("upload<Field>On<Model> pending state", () => {
     expect(sent).toEqual([["upPost", ""]]);
   });
 
-  test("uploads through the model's own call where an app endpoint is named `uploadFiles`", async () => {
+  test("still uploads where an app endpoint is named `uploadFiles`, and never calls that endpoint", async () => {
+    const appUploadFiles = jest.fn();
     const { instance, uploads, sent, state } = makeInstance({
-      uploadName: "addUpPostFiles",
+      appHandlers: { uploadFiles: appUploadFiles },
       appEndpoints: { uploadFiles: {} },
     });
     const done = instance.do.uploadImageOnUpPost(picked);
     uploads[0]?.resolve([fileOf("f1")]);
     await done;
-    expect(sent).toHaveLength(1);
+    expect(sent).toEqual([["upPost", ""]]);
+    expect(appUploadFiles).not.toHaveBeenCalled();
     expect(state().upPostForm.image.id).toBe("f1");
   });
 

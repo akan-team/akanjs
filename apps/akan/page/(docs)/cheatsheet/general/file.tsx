@@ -446,19 +446,22 @@ export default page()
         en: (
           <>
             <strong>
-              A link goes through <code>resolveServerUrl</code>.
+              In a native app, a tag of your own takes <code>resolveServerUrl(file.url)</code>.
             </strong>{" "}
-            The stored <code>url</code> is relative to the server, and a page a native shell or a desktop app serves is
-            on another origin. <code>Image</code> already resolves it.
+            The stored <code>url</code> is relative to the server, and the app's page is on another origin. That goes
+            for a plain <code>{"<img>"}</code>, <code>{"<video>"}</code>, <code>{"<audio>"}</code> or{" "}
+            <code>{"<a>"}</code>, for <code>opener</code> and for <code>share</code>'s link. <code>Image</code> already
+            resolves it.
           </>
         ),
         ko: (
           <>
             <strong>
-              링크는 <code>resolveServerUrl</code>을 거칩니다.
+              네이티브 앱에서 직접 쓴 태그에는 <code>resolveServerUrl(file.url)</code>을 넣습니다.
             </strong>{" "}
-            저장된 <code>url</code>은 서버 기준 상대 경로이고, 네이티브 셸이나 데스크톱 앱이 띄운 페이지는 origin이
-            다릅니다. <code>Image</code>는 이미 이렇게 풀어 씁니다.
+            저장된 <code>url</code>은 서버 기준 상대 경로이고, 앱의 페이지는 origin이 다릅니다. <code>{"<img>"}</code>,{" "}
+            <code>{"<video>"}</code>, <code>{"<audio>"}</code>, <code>{"<a>"}</code> 태그와 <code>opener</code>,{" "}
+            <code>share</code>의 링크가 그렇습니다. <code>Image</code>는 이미 이렇게 풀어 씁니다.
           </>
         ),
       }),
@@ -566,13 +569,13 @@ export default page()
       l.trans({
         en: (
           <>
-            <strong>No flag, no helpers.</strong> Without it, <code>add&lt;Model&gt;Files</code> throws "File upload is
-            not configured".
+            <strong>No flag, no helpers.</strong> Without it, <code>fetch.uploadFiles</code> throws "File upload is not
+            configured".
           </>
         ),
         ko: (
           <>
-            <strong>플래그가 없으면 헬퍼도 동작하지 않습니다.</strong> 이때 <code>add&lt;Model&gt;Files</code>는 "File
+            <strong>플래그가 없으면 헬퍼도 동작하지 않습니다.</strong> 이때 <code>fetch.uploadFiles</code>는 "File
             upload is not configured" 오류를 던집니다.
           </>
         ),

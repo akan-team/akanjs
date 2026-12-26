@@ -53,8 +53,8 @@ export class RenderMutationScanner {
   #isRenderMutation(file: string, node: ts.Node, fetchNames: Set<string>): node is ts.CallExpression {
     if (!ts.isCallExpression(node)) return false;
     const name = RenderMutationScanner.#endpointOf(node.expression, fetchNames);
-    if (!name || !this.#mutations.isMutation(file, name)) return false;
-    return !RenderMutationScanner.#optsIn(node, this.#mutations.policyIndexOf(file, name));
+    const policyIndex = name ? this.#mutations.policyIndexOf(file, name) : null;
+    return policyIndex !== null && !RenderMutationScanner.#optsIn(node, policyIndex);
   }
 
   static #isEventHandler(node: ts.Node) {
@@ -74,8 +74,7 @@ export class RenderMutationScanner {
   }
 
   //? The runtime reads only the policy slot, and a value there this cannot evaluate (a variable, a call) may opt in.
-  static #optsIn(call: ts.CallExpression, policyIndex: number | null) {
-    if (policyIndex === null) return false;
+  static #optsIn(call: ts.CallExpression, policyIndex: number) {
     const leading = call.arguments.slice(0, policyIndex + 1);
     if (leading.some((argument) => ts.isSpreadElement(argument))) return true;
     const policy = leading[policyIndex];

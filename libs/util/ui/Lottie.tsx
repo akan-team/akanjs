@@ -1,4 +1,5 @@
 "use client";
+import { resolveServerUrl } from "akanjs/client";
 import { lazy } from "akanjs/webkit";
 import { useEffect, useState } from "react";
 
@@ -17,7 +18,7 @@ export const Lottie = ({ path, width = 200, height = 200, loop = true, className
 
   useEffect(() => {
     const fetchData = async () => {
-      const response = await fetch(path);
+      const response = await fetch(resolveServerUrl(path));
       const data = (await response.json()) as object;
       setAnimationData(data);
     };

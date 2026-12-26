@@ -1,7 +1,7 @@
+import { fileUploadContract } from "akanjs/common";
 import { ConstantRegistry, serialize } from "akanjs/constant";
 import type { FetchBridge, FetchBridgeCall, FetchClient } from "akanjs/fetch";
 import type { SerializedReturns } from "akanjs/signal";
-import { UPLOAD_HANDLER_KEY } from "../../fetch/client/uploadCall";
 
 /** What each endpoint answers, by its name on `fetch`: a value, or a function of the arguments that may throw an `Err`. */
 export interface Answers {
@@ -53,7 +53,7 @@ export class EndpointAnswers implements FetchBridge {
     for (const { endpoint } of Object.values(serializedSignal))
       for (const [name, { type }] of Object.entries(endpoint))
         if (type === "message") handler[name] = (...args: unknown[]) => void this.#ask(name, args);
-    handler[UPLOAD_HANDLER_KEY] = (name, ...args) => this.#ask(name as string, args);
+    handler[fileUploadContract.handlerKey] = (name, ...args) => this.#ask(name as string, args);
   }
 
   #has(name: string) {
