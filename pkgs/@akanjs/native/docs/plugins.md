@@ -373,7 +373,7 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
 | 플러그인 | 단계 | API 초안 | Web | macOS | iOS | Android |
 |---|---|---|---|---|---|---|
 | `share` | P1 ✓ | `share({ title, text, url, files: [url] }) → { completed, target? }`, `canShare()` | ✓ | `web` | ✓ | ✓ |
-| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `takeArrived`는 akanjs가 부른다. 항목은 `account` 플러그인이 알려 준 사람의 것이라 그 플러그인이 있어야 한다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (파일) | ✓ | ✓ |
+| `incoming` | P2 ✓ | `list() → { items, receiving }`, `done({ id })`, 이벤트 `changed`. `setTargets({ targets })`는 Android만. `takeArrived`는 akanjs가 부른다. 항목은 `account` 플러그인이 알려 준 사람의 것이라 그 플러그인이 있어야 한다. 설정은 `incoming.share`와 `incoming.documents` | ✓ (GET, 파일은 Chromium) | ✓ (공유는 팀 서명) | ✓ | ✓ |
 | `shortcuts` | P3 ✓ | `set({ shortcuts: [{ id, title, url, icon }] })`: 페이지가 아는 항목(최근 대화 등)을 설정의 `shortcuts` 뒤에 붙인다. 부를 때마다 앞의 목록을 대신하고, 로그아웃하면 사라지므로 `account` 플러그인이 있어야 한다. 데스크톱은 macOS와 Windows만, 고정 목록인 Linux와 .msix는 `UNSUPPORTED` | – (매니페스트의 `shortcuts`) | ✓ | ✓ | ✓ |
 | `opener` | P1 ✓ | `openUrl(url)`, `canOpenUrl(url)`, `openSettings()`. 데스크톱은 `openPath`, `revealInFolder`, `moveToTrash` 추가(이후) | ✓ | ✓ | ✓ | △ (`canOpenUrl` UNSUPPORTED) |
 | `browser` (인앱 브라우저) | P2 ✓ | `open({ url, toolbarColor })`, `close()`, 이벤트 `finished` | ✓ | – | ✓ | ✓ |
@@ -386,8 +386,12 @@ Expo SDK는 클론하지 않았다. Expo에만 있는 기능에는 †를 붙였
   - macOS: `applicationDockMenu:`로 앱이 켜져 있는 동안만 나온다(`native/desktop/src/shortcuts.rs`). Windows: `ICustomDestinationList`의 작업이며 `--akan-shortcut=<이름>`으로 앱을 다시 시작한다(`win/shortcuts.rs`). Linux: 데스크톱 항목의 `Actions`(`packages/desktop/src/shortcuts.ts`). 인자에는 주소가 아니라 이름만 실린다: 다른 프로그램이 이 앱을 어떤 인자로든 시작할 수 있기 때문이다. 모르는 이름은 창만 앞으로 부른다.
 - **incoming** (다른 앱이 보낸 것과 앱으로 연 파일)
   - Android: `incoming.share`가 액티비티의 `ACTION_SEND`·`ACTION_SEND_MULTIPLE` 필터와 `com.akanjs.incoming.share` meta-data가 된다. 보낸 앱의 URI는 잠깐만 읽히므로 받자마자 `noBackupFilesDir/akan-native-inbox/<id>/`에 복사한다. `tmp-` 폴더에 쓰고 이름을 바꾸므로 반만 복사된 항목은 읽히지 않는다. 항목마다 스레드가 따로라서, 답하지 않는 앱이 다른 항목을 막지 않는다.
+  - Android의 바로 공유: `setTargets`가 받은 목록을 `share:` 동적 바로가기로 올리고, `res/xml/akan_shortcuts.xml`의 `<share-target>`과 같은 카테고리를 붙인다. 사진은 플러그인이 받아(4 MB, 5초) 가운데 2/3에 놓은 적응형 아이콘으로 만든다. 못 받으면 앱 아이콘이다. 개수는 바로가기 한도에서 아이콘 메뉴 몫 네 개를 뺀 만큼이다. 누른 대상은 `EXTRA_SHORTCUT_ID`로 오는데 아무 앱이나 적을 수 있으므로, 지금 올라가 있는 것만 `item.target`이 된다. 대상은 올린 사람에게만 보인다: 세션이 끝난 사이에 온 항목을 다른 사람이 받으면 `target`이 빠진다.
+  - 로그아웃하거나 목록에서 빠지면 대상을 지운다. 사람이 공유 목록에 고정한 것은 앱이 지울 수 없어서, 카테고리를 다른 것으로 바꿔 목록에서 빼고 이름과 사진을 앱의 것으로 덮은 뒤 끈다(빈 카테고리는 바꾸지 않은 것으로 읽힌다). 오래 남는(long-lived) 바로가기로 만들지 않으므로 시스템이 따로 보관하지 않는다.
   - 이 앱 자신의 provider를 가리키는 URI(`0@authority` 꼴 포함)와 `file:`은 받지 않는다. 다른 앱이 이 앱의 비공개 파일을 끌어내는 길이 된다.
   - iOS: 공유 확장(`native/ios/Share`, `<bundle id>.share`)이 App Group의 `akan-native-inbox/<id>/`에 같은 형식으로 쓰고, 앱이 앞으로 나올 때 읽는다. 확장은 메모리 한도가 작으므로 `loadFileRepresentation`이 준 파일을 그대로 복사한다. 확장이 앱을 여는 공개 API는 없어서, 앱이 알림 권한을 이미 받은 경우에만 알림으로 이어 준다.
+  - macOS: 같은 확장을 `Contents/PlugIns/Share.appex`로 넣는다(`platforms/macos-extensions.ts`). 화면만 AppKit이고(`native/macos/Share`) 나머지 Swift는 iOS와 함께 쓴다. 확장은 언제나 샌드박스이고, 앱과 `<팀 id>.<앱 id>` 그룹을 나눈다. 팀 id로 시작하는 그룹은 등록도 프로파일도 필요 없지만, 팀의 서명이 없으면 macOS가 "다른 앱의 데이터" 권한을 묻는다. 그래서 팀이 없는 빌드(애드혹, `signing setup`)는 확장을 빼고 그렇게 알린다. 디버그 빌드는 앱 id가 같으므로 그룹에 `.debug`가 붙는다.
+  - macOS가 확장에 건네는 것은 iOS와 다르다. 텍스트 뷰의 선택은 `public.rtf`만 있고, Finder의 파일은 이름 없이 `public.file-url`과 파일 타입으로 온다. 텍스트 파일도 `public.plain-text`이므로 조건은 주소가 있는 것을 글로 세지 않는다. 확장은 파일을 주소에서 복사하고, 읽지 못하면 iOS처럼 `loadFileRepresentation`을 쓴다. 앱은 그룹 폴더를 읽고(`src/sharedInbox.ts`), 폴더의 변화와 창이 앞으로 나올 때 새 항목을 알아챈다. 연 파일의 JSON 보관함은 그대로다.
   - iOS가 앱을 목록에 넣는 조건(`NSExtensionActivationRule`)은 `share-extension.ts`가 MIME 타입을 UTI로 옮겨 만든다. 표에 없는 타입은 상위 타입으로 넓게 받고, 맞지 않는 파일은 확장이 `type`으로 뺀다.
   - 텍스트에서 링크를 나누는 규칙은 TS, Kotlin, Swift가 `test/vectors/shared-text.json`으로 함께 검사된다. Swift 쪽 보관함과 조건도 `scripts/native-vectors.ts swift`가 실행한다.
   - `incoming.documents`는 `kind: "open"`으로 들어온다. 타입은 파일 이름의 확장자를 먼저 보고, 없으면 시스템이 알려 준 MIME을 본다(`packages/core/src/fileTypes.ts`의 `openedType`, 세 언어가 같은 vectors).

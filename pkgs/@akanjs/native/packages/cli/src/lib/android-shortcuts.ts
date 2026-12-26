@@ -21,12 +21,19 @@ export interface AndroidShortcutsInput {
   /** Whether the app has an icon, which stands for an entry without one. */
   icon: boolean;
   locales: readonly string[];
+  /** The MIME types a share may go straight to one of the page's targets with (incoming.setTargets). */
+  shareTypes: readonly string[];
 }
+
+/** What a target's shortcut and the share-target name alike (ShareTargets.kt). */
+const SHARE_CATEGORY = "com.akanjs.incoming.TARGET";
+/** The one the filters of incoming.share are on. */
+const SHARE_ACTIVITY = "com.akanjs.runtime.AkanNativeActivity";
 
 /** Writes the resources and answers what the activity's manifest entry says of them. */
 export function writeAndroidShortcuts(shortcuts: readonly ShortcutConfig[], input: AndroidShortcutsInput): string[] {
-  if (!shortcuts.length) return [];
-  const { res, appDir, appId, locales } = input;
+  const { res, appDir, appId, locales, shareTypes } = input;
+  if (!shortcuts.length && !shareTypes.length) return [];
   const write = (folder: string, name: string, data: string | Uint8Array) => {
     mkdirSync(join(res, folder), { recursive: true });
     writeFileSync(join(res, folder, name), data);
@@ -41,7 +48,7 @@ export function writeAndroidShortcuts(shortcuts: readonly ShortcutConfig[], inpu
           `    <string name="akan_shortcut_${i}">${androidStringText(shortcutTitleIn(entry, locale, locales))}</string>`,
       ),
     );
-  write("values", "akan_shortcuts.xml", strings());
+  if (shortcuts.length) write("values", "akan_shortcuts.xml", strings());
   //? The first language has a folder of its own too: without it a phone in that language takes another one it also lists.
   if (shortcuts.some(({ title }) => typeof title !== "string"))
     for (const locale of locales) write(valuesFolder(locale), "akan_shortcuts.xml", strings(locale));
@@ -59,10 +66,20 @@ export function writeAndroidShortcuts(shortcuts: readonly ShortcutConfig[], inpu
       "    </shortcut>",
     ].join("\n");
   });
+  const target = [
+    `    <share-target android:targetClass="${SHARE_ACTIVITY}">`,
+    ...shareTypes.map((type) => `        <data android:mimeType="${escapeXml(type)}" />`),
+    `        <category android:name="${SHARE_CATEGORY}" />`,
+    "    </share-target>",
+  ];
   write(
     "xml",
     "akan_shortcuts.xml",
-    xml("shortcuts", entries, ' xmlns:android="http://schemas.android.com/apk/res/android"'),
+    xml(
+      "shortcuts",
+      [...entries, ...(shareTypes.length ? target : [])],
+      ' xmlns:android="http://schemas.android.com/apk/res/android"',
+    ),
   );
   return ['<meta-data android:name="android.app.shortcuts" android:resource="@xml/akan_shortcuts" />'];
 }

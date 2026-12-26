@@ -453,8 +453,8 @@ export interface AkanNativeConfig {
   localNetwork?: LocalNetworkConfig;
   /**
    * What other apps may send to this one: the incoming plugin keeps it on the device until the page is done with it.
-   * `share` counts on Android and iOS: an iOS device build needs the App Group on the App IDs of the app and of
-   * "<bundle id>.share", and a profile for each. `documents` count on every platform.
+   * `share` counts on Android, iOS and macOS: an iOS device build needs the App Group on the App IDs of the app and of
+   * "<bundle id>.share", and a profile for each; a macOS build a team's signature. `documents` count on every platform.
    */
   incoming?: IncomingConfig;
   /**

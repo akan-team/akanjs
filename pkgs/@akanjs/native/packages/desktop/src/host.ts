@@ -22,7 +22,7 @@ import { createEnds, type DesktopEnds, endsDir } from "./ends.ts";
 import { cstr, FRAME_EVENT, FRAME_HEADER, FRAME_IPC, openNative, resolvePaths } from "./ffi.ts";
 import { fileArguments } from "./fileTypes.ts";
 import { appWindows, createLifecycle, type Lifecycle } from "./lifecycle.ts";
-import { appDataDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
+import { appDataDir, appGroupDir, appLocalDataDir, reservedDirs, serverDataDir } from "./paths.ts";
 import { bringToFront, type DesktopPlugin, useShellOpenLimit } from "./plugin.ts";
 import { appLauncher, nextRelaunchDelay, relaunchAfterExit } from "./relaunch.ts";
 import { replacedBy } from "./replaced.ts";
@@ -122,6 +122,7 @@ interface ShellJson {
   fileTypes?: FileType[];
   shortcuts?: ListedShortcut[];
   externalSchemes?: string[];
+  appGroup?: string;
   recovery?: "errorPage" | "reload";
   devServer?: string;
   startPath?: string;
@@ -619,6 +620,7 @@ export function startHost(plugins: DesktopPlugin[]): void {
       devServer: devServerOf(boot.dev === true, shellConfig),
       appDataDir: appDataDir(boot.app.id),
       appLocalDataDir: appLocalDataDir(boot.app.id),
+      appGroupDir: shellConfig.appGroup ? appGroupDir(shellConfig.appGroup) : null,
       binDir,
       commands: createCommands({ binDir }),
       server: server.serverStatus?.status ?? null,

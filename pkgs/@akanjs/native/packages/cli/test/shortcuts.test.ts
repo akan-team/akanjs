@@ -10,12 +10,14 @@ import { parsePlist } from "../src/lib/plist.ts";
 import { decodePng, encodePng } from "../src/lib/png.ts";
 import { builtShortcuts, desktopShortcuts, shortcutProblems } from "../src/lib/shortcuts.ts";
 import { parseXml } from "../src/lib/xml.ts";
+import { ACTIVITY } from "../src/platforms/android.ts";
 import { desktopEntry as appImageEntry } from "../src/platforms/linux-appimage.ts";
 import { installScript } from "../src/platforms/linux-install.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "akan-shortcuts-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
+const TARGETS = join(import.meta.dir, "../../../plugins/incoming/android/ShareTargets.kt");
 const locales = ["en", "ko"];
 const compose: ShortcutConfig = {
   id: "compose",
@@ -143,7 +145,7 @@ describe("iOS", () => {
 });
 
 describe("Android", () => {
-  const write = (shortcuts: ShortcutConfig[], icon = true) => {
+  const write = (shortcuts: ShortcutConfig[], icon = true, shareTypes: string[] = []) => {
     const res = mkdtempSync(join(dir, "res-"));
     const activity = writeAndroidShortcuts(shortcuts, {
       res,
@@ -151,6 +153,7 @@ describe("Android", () => {
       appId: "com.acme.notes.debug",
       icon,
       locales,
+      shareTypes,
     });
     return { res, activity, read: (path: string) => readFileSync(join(res, path), "utf8") };
   };
@@ -180,6 +183,21 @@ describe("Android", () => {
     const bare = write([plain], false);
     expect(bare.read("xml/akan_shortcuts.xml")).not.toContain("android:icon");
     expect(existsSync(join(bare.res, "values-ko"))).toBe(false);
+  });
+
+  test("a share may go straight to a target of the page, with what the app takes", () => {
+    const { res, activity, read } = write([], true, ["text/plain", "image/*"]);
+    expect(activity).toHaveLength(1);
+    const [target] = parseXml(read("xml/akan_shortcuts.xml")).children;
+    expect(target?.attrs).toEqual([["android:targetClass", ACTIVITY]]);
+    expect(target?.children.map(({ name, attrs }) => [name, attrs[0]?.[1]])).toEqual([
+      ["data", "text/plain"],
+      ["data", "image/*"],
+      ["category", /CATEGORY = "([^"]+)"/.exec(readFileSync(TARGETS, "utf8"))?.[1]],
+    ]);
+    expect(existsSync(join(res, "values"))).toBe(false);
+    const both = write([inbox], true, ["text/plain"]).read("xml/akan_shortcuts.xml");
+    expect(parseXml(both).children.map(({ name }) => name)).toEqual(["shortcut", "share-target"]);
   });
 
   test("an app that lists none writes nothing", () => {

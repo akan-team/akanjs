@@ -9,6 +9,7 @@ import { createFromNodeStream } from "react-server-dom-webpack/client.node";
 import { TestFolders } from "../../test/testFolders";
 import { outletClientManifest, outletSsrModuleMap } from "../browser/rscOutletManifest.fixture";
 import type { BaseBuildArtifact } from "../buildArtifact";
+import { ScriptPolicy } from "../scriptPolicy";
 import type { SsrLateControl } from "../shared/ssrTypes";
 import { RscWorker } from "./rscWorkerHost";
 import { SsrFromRscRenderer } from "./ssrFromRscRenderer";
@@ -19,6 +20,7 @@ interface Rendered {
   controlAtShell: SsrLateControl | null;
   cacheable: boolean;
   payload: Uint8Array;
+  scriptHashes: string[] | undefined;
 }
 
 const readsWindowId = "routecontent/readsWindow";
@@ -132,6 +134,7 @@ const withRouteContentWorker = async (
         status,
         controlAtShell,
         cacheable: (await result.cacheState).cacheable,
+        scriptHashes: result.trace?.scriptHashes,
         payload: new Uint8Array(await payload),
       };
     });
@@ -329,6 +332,11 @@ describe("SSR head of a not-found or error view", () => {
       expect(found.status).toBe(200);
       //? Chromium reads a manifest link only among <head>'s children.
       expect(headTags(found.html).inHead('<link rel="manifest" href="/manifest.webmanifest"/>')).toBe(true);
+      const [register] = ScriptPolicy.executableScriptsOf(found.html).filter(({ text }) =>
+        text.includes("/_akan/share"),
+      );
+      expect(headTags(found.html).inHead(`<script>${register?.text}</script>`)).toBe(true);
+      expect(found.scriptHashes).toEqual([ScriptPolicy.hashOf(register?.text ?? "")]);
       expect(headTags(found.html)).toMatchObject({
         titles: ["mew – Dex"],
         descriptions: ["Every creature"],
