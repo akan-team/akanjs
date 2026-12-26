@@ -115,8 +115,8 @@ export default page()
           ko: "`bond: true`면 Android, Windows, Linux에서 장치를 페어링합니다.",
         }),
         text: l.trans({
-          en: "iOS and macOS ask by themselves when the app reads a protected value.",
-          ko: "iOS와 macOS는 앱이 보호된 값을 읽을 때 스스로 묻습니다.",
+          en: "On Windows the question is in English only. iOS and macOS ask by themselves when the app reads a protected value.",
+          ko: "Windows에서는 질문이 영어로만 나옵니다. iOS와 macOS는 앱이 보호된 값을 읽을 때 스스로 묻습니다.",
         }),
       },
       {

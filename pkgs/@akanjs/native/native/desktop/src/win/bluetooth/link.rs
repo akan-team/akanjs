@@ -416,8 +416,17 @@ fn pairing_answer(status: DevicePairingResultStatus) -> Result<String, String> {
   }
 }
 
+/// Whoever is near can name a device: its name stays one short line of the question, and cannot turn the text around it.
+fn in_one_line(name: &str) -> String {
+  const LONGEST: usize = 60;
+  let turns = |c: char| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+  let words: String = name.chars().filter(|&c| c.is_whitespace() || !(c.is_control() || turns(c))).collect();
+  let line = words.split_whitespace().collect::<Vec<_>>().join(" ");
+  if line.chars().count() <= LONGEST { line } else { line.chars().take(LONGEST - 1).chain(['…']).collect() }
+}
+
 fn question(name: &str, pin: &str) -> String {
-  let name = own_name(name).unwrap_or("this device");
+  let name = own_name(name).map(in_one_line).filter(|name| !name.is_empty()).unwrap_or_else(|| "this device".into());
   if pin.is_empty() { format!("Pair with {name}?") } else { format!("Pair with {name}?\n\n{pin}") }
 }
 
@@ -480,5 +489,16 @@ mod tests {
     assert_eq!(pairing_answer(DevicePairingResultStatus::Failed), Err("NOT_FOUND: Windows did not pair the device (19)".into()));
     assert_eq!(question("Strap", "123456"), "Pair with Strap?\n\n123456");
     assert_eq!(question("Bluetooth c0:98:e5:49:00:01", ""), "Pair with this device?");
+  }
+
+  #[test]
+  fn a_device_writes_no_line_of_its_own_into_the_question() {
+    assert_eq!(question("Strap?\n\nPress OK to update", "123456"), "Pair with Strap? Press OK to update?\n\n123456");
+    assert_eq!(question("A\r\n\t \u{2028}\u{2029}\u{85}B\u{0}\u{1b}[1m", ""), "Pair with A B[1m?");
+    assert_eq!(question("\u{202e}partS\u{202c}\u{2066}\u{2069}\u{200f}\u{61c}", ""), "Pair with partS?");
+    assert_eq!(question("\u{202e}\n", ""), "Pair with this device?");
+    assert_eq!(question("심박계 👩‍⚕️", ""), "Pair with 심박계 👩‍⚕️?");
+    let long = question(&"가".repeat(248), "");
+    assert_eq!(long, format!("Pair with {}…?", "가".repeat(59)));
   }
 }
