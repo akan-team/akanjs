@@ -1870,6 +1870,384 @@ describe("AkanServer start that fails part way", () => {
   });
 });
 
+//? In the order they were first called; what was never called is left out.
+const calledInOrder = (spies: Record<string, { mock: { invocationCallOrder: number[] } }>) =>
+  Object.entries(spies)
+    .flatMap(([name, { mock }]) => mock.invocationCallOrder.slice(0, 1).map((at) => ({ name, at })))
+    .sort((a, b) => a.at - b.at)
+    .map(({ name }) => name);
+
+describe("AkanServer order", () => {
+  const partsOf = async () => {
+    const [
+      { ServerHold, SolidPubSub },
+      { DiLifecycle },
+      { ParentChannel },
+      { ServerLogging },
+      { OtlpExporter },
+      { ServerListener },
+      { ServerMetrics },
+    ] = await Promise.all([
+      import("akanjs/service"),
+      import("./di/diLifecycle"),
+      import("./lifecycle/parentChannel"),
+      import("./logging/serverLogging"),
+      import("./otlp/otlpExporter"),
+      import("./routing/serverListener"),
+      import("./serverMetrics"),
+    ]);
+    return {
+      DiLifecycle,
+      OtlpExporter,
+      ParentChannel,
+      ServerHold,
+      ServerListener,
+      ServerLogging,
+      ServerMetrics,
+      SolidPubSub,
+    };
+  };
+
+  test("a stop lets what came in finish, then takes the web surface, the container and last its own log down", async () => {
+    const parts = await partsOf();
+    const web = await webServer();
+    await web.writeSeedIndex();
+    await web.start();
+    const routerDispose = spyOn(web.WebRouter.prototype, "dispose");
+    const spies = {
+      metrics: spyOn(parts.ServerMetrics.prototype, "stop"),
+      liveEvents: spyOn(parts.SolidPubSub.prototype, "clearEventHandler"),
+      jobs: spyOn(parts.DiLifecycle.prototype, "settleJobs"),
+      answers: spyOn(parts.ServerListener.prototype, "drain"),
+      port: spyOn(parts.ServerListener.prototype, "close"),
+      heldWork: spyOn(parts.ServerHold, "settled"),
+      webSurface: routerDispose,
+      container: web.destroyAll,
+      telemetry: spyOn(parts.OtlpExporter, "shutdown"),
+      log: spyOn(parts.ServerLogging.prototype, "stop"),
+    };
+
+    try {
+      await web.replica.stop();
+
+      expect(calledInOrder(spies)).toEqual(Object.keys(spies));
+      expect(web.replica.status).toBe("stopped");
+    } finally {
+      for (const spy of Object.values(spies)) if (spy !== web.destroyAll) spy.mockRestore();
+      await web.restore();
+    }
+  }, 30_000);
+
+  test("a start opens its port after onServe, says it is ready, and runs the init schedule last", async () => {
+    const parts = await partsOf();
+    const { replica, schedulerInit, restore } = await listeningServer();
+    const spies = {
+      log: spyOn(parts.ServerLogging.prototype, "startTransport"),
+      onServe: spyOn(parts.DiLifecycle.prototype, "serveAll"),
+      port: spyOn(parts.ServerListener.prototype, "listen"),
+      metrics: spyOn(parts.ServerMetrics.prototype, "start"),
+      schedule: spyOn(parts.DiLifecycle.prototype, "registerSchedule"),
+      ready: spyOn(parts.ParentChannel.prototype, "ready"),
+      backups: spyOn(parts.DiLifecycle.prototype, "startBackups"),
+      initSchedule: schedulerInit,
+    };
+    const called = () => {
+      const names = calledInOrder(spies);
+      for (const spy of Object.values(spies)) spy.mockClear();
+      return names;
+    };
+
+    try {
+      await replica.start({ listen: true, web: false });
+      expect(called()).toEqual(Object.keys(spies));
+      await replica.stop();
+
+      await replica.start({ listen: false });
+      expect(called()).toEqual(Object.keys(spies).filter((name) => name !== "port"));
+      await replica.stop();
+
+      await replica.start({ listen: false, schedules: false });
+      expect(called()).toEqual(["log", "metrics", "ready"]);
+    } finally {
+      for (const spy of Object.values(spies)) if (spy !== schedulerInit) spy.mockRestore();
+      await restore();
+    }
+  });
+});
+
+describe("AkanServer stop that has nothing to stop, or fails", () => {
+  test("a stop on a server that never started only warns", async () => {
+    const { replica, destroyAll, restore } = await listeningServer();
+    const warn = spyOn(replica.logger, "warn");
+
+    try {
+      await replica.stop();
+      expect(warn.mock.calls).toEqual([["AkanServer is not running. Cannot stop."]]);
+      expect(destroyAll).not.toHaveBeenCalled();
+      expect(replica.status).toBe("stopped");
+    } finally {
+      warn.mockRestore();
+      await restore();
+    }
+  });
+
+  test("a stop whose cleanup fails says so while its log is still open, ends stopped, and the server starts again", async () => {
+    const { DiLifecycle } = await import("./di/diLifecycle");
+    const { ServerLogging } = await import("./logging/serverLogging");
+    const { replica, destroyAll, served, restore } = await listeningServer();
+    const error = spyOn(replica.logger, "error");
+    const logStop = spyOn(ServerLogging.prototype, "stop");
+
+    try {
+      await replica.start({ listen: true, web: false });
+      //? Windows removes no folder whose database file is open, so what the start opened is closed before the failure.
+      destroyAll.mockImplementationOnce(async function (this: InstanceType<typeof DiLifecycle>) {
+        await this.destroyAll();
+        throw new Error("the database is locked");
+      });
+      await expect(replica.stop()).rejects.toThrow("the database is locked");
+
+      expect(error.mock.calls).toEqual([["Error during shutdown: the database is locked"]]);
+      expect(calledInOrder({ failure: error, logClosed: logStop })).toEqual(["failure", "logClosed"]);
+      expect(replica.status).toBe("stopped");
+      expect(await served()).toBe(false);
+
+      await replica.start({ listen: true, web: false });
+      expect(await served()).toBe(true);
+    } finally {
+      error.mockRestore();
+      logStop.mockRestore();
+      await restore();
+    }
+  });
+});
+
+describe("AkanServer stopped while its services come up to serve", () => {
+  test("a stop that lands in onServe opens no port, says no ready and runs no schedule", async () => {
+    const { ServerResolverTestService } = await loadRuntime();
+    const { ParentChannel } = await import("./lifecycle/parentChannel");
+    const { replica, destroyAll, schedulerInit, served, restore } = await listeningServer();
+    const ready = spyOn(ParentChannel.prototype, "ready");
+    const outside = AsyncLocalStorage.snapshot();
+    const stopped = Promise.withResolvers<string>();
+    const onServe = spyOn(ServerResolverTestService.prototype, "onServe").mockImplementation(async () => {
+      void outside(() => replica.stop()).then(() => stopped.resolve(replica.status));
+    });
+
+    try {
+      expect(await replica.start({ listen: true, web: false })).toBe(replica);
+      expect(await stopped.promise).toBe("stopped");
+      expect(destroyAll).toHaveBeenCalledTimes(1);
+      expect(ready).not.toHaveBeenCalled();
+      expect(schedulerInit).not.toHaveBeenCalled();
+      expect(await served()).toBe(false);
+    } finally {
+      onServe.mockRestore();
+      ready.mockRestore();
+      await restore();
+    }
+  });
+});
+
+describe("AkanServer stopped while its web surface mounts", () => {
+  const stopFrom = (server: { stop(): Promise<void> }) => {
+    const outside = AsyncLocalStorage.snapshot();
+    const stopped = Promise.withResolvers<void>();
+    return { stopped: stopped.promise, land: () => void outside(() => server.stop()).then(stopped.resolve) };
+  };
+
+  test("a stop that lands before the surface is reached makes no router", async () => {
+    const { ServerResolverTestService } = await loadRuntime();
+    const web = await webServer();
+    await web.writeSeedIndex();
+    const { stopped, land } = stopFrom(web.replica);
+    const create = spyOn(web.WebRouter, "create");
+    const onInit = spyOn(ServerResolverTestService.prototype, "onInit").mockImplementation(async () => land());
+
+    try {
+      expect(await web.start()).toBe(web.replica);
+      await stopped;
+      expect(create).not.toHaveBeenCalled();
+      expect(web.unwound()).toMatchObject({ status: "stopped", destroyed: 1, routersDisposed: 0, workersKilled: 0 });
+      expect(await web.served()).toBe(false);
+    } finally {
+      onInit.mockRestore();
+      create.mockRestore();
+      await web.restore();
+    }
+  }, 30_000);
+
+  test("a stop that lands while the router is made disposes that router, and the next start serves", async () => {
+    const web = await webServer();
+    await web.writeSeedIndex();
+    const { stopped, land } = stopFrom(web.replica);
+    const createRouter = web.WebRouter.create.bind(web.WebRouter);
+    const create = spyOn(web.WebRouter, "create").mockImplementationOnce(async (inputs) => {
+      land();
+      return await createRouter(inputs);
+    });
+
+    try {
+      expect(await web.start()).toBe(web.replica);
+      await stopped;
+      expect(web.unwound()).toEqual({
+        status: "stopped",
+        destroyed: 1,
+        routersDisposed: 1,
+        workersKilled: 1,
+        logSocket: false,
+      });
+      expect(await web.served()).toBe(false);
+
+      await web.start();
+      expect(web.replica.status).toBe("running");
+      expect(await web.served()).toBe(true);
+    } finally {
+      create.mockRestore();
+      await web.restore();
+    }
+  }, 30_000);
+
+  test("a stop that lands while the router is made behind an open port answers the held page 503", async () => {
+    const held = await heldWebServer();
+    const { stopped, land } = stopFrom(held.replica);
+    const createRouter = held.WebRouter.create.bind(held.WebRouter);
+    const create = spyOn(held.WebRouter, "create").mockImplementationOnce(async (inputs) => {
+      land();
+      return await createRouter(inputs);
+    });
+
+    try {
+      const starting = held.start();
+      await held.listening;
+      const page = held.get("/cached");
+      await held.reached;
+      held.artifact.resolve(0);
+
+      expect(await page).toMatchObject({ status: 503, body: expect.stringContaining("the server stopped before") });
+      expect(await starting).toBe(held.replica);
+      await stopped;
+      expect(held.unwound()).toEqual({
+        status: "stopped",
+        destroyed: 1,
+        routersDisposed: 1,
+        workersKilled: 1,
+        logSocket: false,
+      });
+      expect(held.readies()).toEqual([{ rscWorker: "starting", webPending: true }]);
+      expect(held.schedulerInit).not.toHaveBeenCalled();
+    } finally {
+      create.mockRestore();
+      await held.restore();
+    }
+  }, 30_000);
+});
+
+describe("AkanServer web surface that is not there", () => {
+  test("serves the api alone and says why when the build has no web artifact, or no CSR document", async () => {
+    const { replica, port, restore } = await listeningServer();
+    const { WebCsrRouter } = await import("./web/webCsrRouter");
+    const { WebRouter } = await import("./web/webRouter");
+    const create = spyOn(WebRouter, "create").mockImplementation(async () => null);
+    const createCsr = spyOn(WebCsrRouter, "create").mockImplementation(async () => null);
+    const warn = spyOn(replica.logger, "warn");
+    const api = async () => (await fetch(`http://127.0.0.1:${port}/api/serverResolverTestItem/titles`)).status;
+    const page = async () => (await fetch(`http://127.0.0.1:${port}/en`)).status;
+
+    try {
+      replica.web = { ssr: true, csr: true };
+      await replica.start({ listen: true });
+      expect(warn.mock.calls.flat()).toEqual(["web off: no build artifact under .akan/artifact; serving api only"]);
+      expect(replica.web).toEqual({ ssr: false, csr: false });
+      expect(await page()).toBe(404);
+      expect(await api()).toBeLessThan(500);
+      await replica.stop();
+
+      warn.mockClear();
+      replica.web = { ssr: false, csr: true };
+      await replica.start({ listen: true });
+      expect(warn.mock.calls.flat()).toEqual([
+        "AKAN_CSR is on, but this build has no CSR document to serve: serving the api only",
+      ]);
+      expect(replica.web).toEqual({ ssr: false, csr: false });
+      expect(await page()).toBe(404);
+    } finally {
+      for (const spy of [create, createCsr, warn]) spy.mockRestore();
+      await restore();
+    }
+  });
+
+  test("serves the CSR document alone with SSR off", async () => {
+    const { replica, port, restore } = await listeningServer();
+    const { WebCsrRouter } = await import("./web/webCsrRouter");
+    const routes = { "/*": () => new Response("the CSR document") };
+    const createCsr = spyOn(WebCsrRouter, "create").mockImplementation(async () =>
+      Object.assign(Object.create(WebCsrRouter.prototype), { routes: () => routes }),
+    );
+
+    try {
+      replica.web = { ssr: false, csr: true };
+      await replica.start({ listen: true });
+      expect(replica.web).toEqual({ ssr: false, csr: true });
+      expect(await (await fetch(`http://127.0.0.1:${port}/en`)).text()).toBe("the CSR document");
+    } finally {
+      createCsr.mockRestore();
+      await restore();
+    }
+  });
+});
+
+describe("AkanServer init and listen as two calls", () => {
+  test("listens on what init prepared, and on nothing once the server stopped or has no routes", async () => {
+    const { replica, served, restore } = await listeningServer();
+    const refused = async () => AkanError.is(await replica.listen().catch((error: unknown) => error), "notInitialized");
+
+    try {
+      await replica.init({ web: false });
+      expect(replica.status).toBe("initialized");
+      expect(await served()).toBe(false);
+      expect(await replica.listen()).toBe(replica);
+      expect(await served()).toBe(true);
+      await replica.stop();
+
+      expect(await refused()).toBe(true);
+      await replica.init({ routes: false });
+      expect(replica.status).toBe("initialized");
+      expect(await refused()).toBe(true);
+      await replica.stop();
+
+      await replica.openDatabase();
+      expect(replica.status).toBe("initialized");
+      expect(await refused()).toBe(true);
+      expect(await served()).toBe(false);
+      await replica.stop();
+    } finally {
+      await restore();
+    }
+  });
+
+  test("an openDatabase that fails leaves the server stopped, and it opens on the next call", async () => {
+    const { DiLifecycle } = await import("./di/diLifecycle");
+    const { replica, restore } = await listeningServer();
+    const initializeOnly = spyOn(DiLifecycle.prototype, "initializeOnly").mockImplementationOnce(async () => {
+      throw new Error("the database is locked");
+    });
+
+    try {
+      await expect(replica.openDatabase()).rejects.toThrow("the database is locked");
+      expect(replica.status).toBe("stopped");
+
+      expect(await replica.openDatabase()).toBe(replica);
+      expect(replica.status).toBe("initialized");
+      await replica.stop();
+      expect(replica.status).toBe("stopped");
+    } finally {
+      initializeOnly.mockRestore();
+      await restore();
+    }
+  });
+});
+
 describe("AkanServer console process", () => {
   test("brings services up but runs no internal init, schedule or queue worker", async () => {
     const { AkanServer, createLib } = await loadRuntime();
