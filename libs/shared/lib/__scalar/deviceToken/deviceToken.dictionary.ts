@@ -16,6 +16,10 @@ export const dictionary = scalarDictionary(["en", "ko"])
       "The sign-in session that registered the token",
       "토큰을 등록한 로그인 세션",
     ]),
+    draws: t(["Draws", "그릴 수 있는 것"]).desc([
+      "What the app on the device draws in a push",
+      "기기의 앱이 푸시에 그릴 수 있는 것",
+    ]),
     updatedAt: t(["Updated At", "갱신 시각"]).desc([
       "When the device last registered the token",
       "기기가 토큰을 마지막으로 등록한 시각",

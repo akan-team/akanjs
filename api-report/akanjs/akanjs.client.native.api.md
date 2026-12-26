@@ -90,6 +90,7 @@ export interface NativePushToken {
     token: string;
     provider: PushProvider;
     platform: "android" | "ios" | "linux" | "macos" | "windows";
+    draws?: string[];
 }
 
 export interface Photo extends FileRef {
@@ -137,6 +138,7 @@ export interface Position {
 
 export interface PushAction {
     actionId: string;
+    text?: string;
     message: PushMessage;
 }
 
@@ -246,7 +248,7 @@ export declare const opener: import("akanjs/client/native.ts").Plugin<OpenerApi,
 
 export declare const preferences: import("akanjs/client/native.ts").Plugin<PreferencesApi, Record<never, never>>;
 
-export declare const push: import("akanjs/client/native.ts").Plugin<PushApi, PushEvents>;
+export declare const push: Plugin<PushApi, PushEvents>;
 
 export declare function releaseFile(file: FileRef | string): Promise<boolean>;
 

@@ -1,4 +1,4 @@
-# What a person does at the screen of a Windows PC, for runWindowsPackage.ts (windowsHand.ts). It is asked with the files
+# What a person does at the screen of a Windows PC, for windowsAppRun.ts (windowsHand.ts). It is asked with the files
 # 1.json, 2.json and so on of $Folder, each JSON { act, one, two }, and answers with JSON { result, error } in
 # 1.answer.json and so on, until it is asked to leave.
 param([Parameter(Mandatory)][string]$Folder)
@@ -156,12 +156,25 @@ function Open-NotificationCenter([string]$how) {
   }
 }
 
+# The center shows one notification of an app and "+2 notifications" for the others. Of two that came at once, which one
+# that is differs from run to run.
+function Open-Groups {
+  foreach ($window in Get-Shown | Where-Object { $_.Current.ClassName -match 'CoreWindow|ControlCenter' }) {
+    $window.FindAll($within, [Windows.Automation.Condition]::TrueCondition) |
+      Where-Object { $_.Current.Name -match '^\+\d+ notification' } | Select-Object -First 1 | ForEach-Object {
+        Click-Middle $_ | Out-Null
+        return $true
+      }
+  }
+}
+
 # Do Not Disturb, which is on at a hosted runner, shows no banner: the notification is in the notification center then.
 function Find-Notification([string]$text) {
   try { return Find-OnScreen $text 5 } catch { }
   foreach ($how in 'link', 'clock', 'keys') {
     try { Open-NotificationCenter $how } catch { }
     try { return Find-OnScreen $text 6 } catch { $last = $_ }
+    try { if (Open-Groups) { return Find-OnScreen $text 6 } } catch { $last = $_ }
     Save-Picture (Join-Path $Folder "$next-center-by-$how.png")
   }
   throw $last

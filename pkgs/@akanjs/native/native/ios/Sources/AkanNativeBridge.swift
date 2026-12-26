@@ -21,6 +21,9 @@ final class AkanNativeBridge: NSObject {
     let acl = AkanNativeAcl.load(AkanNativeResources.json("boot.json"))
     /// boot.json `plugins`: what each plugin declares natively on iOS (the L2 declaration gate).
     private let declarations = AkanNativeResources.json("boot.json")["plugins"] as? [String: Any] ?? [:]
+    /// The background page's: methods of its plugins that show something (boot.json `windowed`), refused whatever the
+    /// plugin does.
+    var windowed: [String: [String]] = [:]
     /// "plugin\0event" of events whose payload is a snapshot (plugins[].coalesce): only the latest of a
     /// burst is sent (architecture review stage 4).
     private lazy var coalescing: Set<String> = {
@@ -46,6 +49,20 @@ final class AkanNativeBridge: NSObject {
     }
 
     func plugin(_ id: String) -> AkanNativePlugin? { plugins[id] }
+
+    /// boot.json for the page, without what a plugin cannot do here (AkanNativePlugin.unsupported).
+    func pageBoot(_ text: String) -> String {
+        let refused = plugins.mapValues(\.unsupported).filter { !$0.value.isEmpty }
+        guard !refused.isEmpty, var boot = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any],
+              var told = boot["plugins"] as? [String: Any] else { return text }
+        for (id, methods) in refused {
+            guard var decl = told[id] as? [String: Any], let declared = decl["methods"] as? [String] else { continue }
+            decl["methods"] = declared.filter { !methods.contains($0) }
+            told[id] = decl
+        }
+        boot["plugins"] = told
+        return Self.encode(boot) ?? text
+    }
 
     // JS: await webkit.messageHandlers.akanNative.postMessage(JSON.stringify(request)) → JSON text
     func receive(_ message: WKScriptMessage, reply: @escaping @MainActor (Any?, String?) -> Void) {
@@ -138,6 +155,8 @@ final class AkanNativeBridge: NSObject {
             if before > 0 && after == 0 { plugin.stopListening(event) }
             return call.resolve()
         }
+        if windowed[pluginId]?.contains(method) == true { return call.reject(.unsupported, "\(pluginId).\(method) needs a window on the screen") }
+        guard !plugin.unsupported.contains(method) else { return call.reject(.unsupported, "\(pluginId).\(method)() is not supported by this app") }
         plugin.handle(call)
     }
 

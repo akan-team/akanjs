@@ -59,7 +59,7 @@ describe("Desktop push", () => {
       });
       const phoneCalls = toPhones.mock.calls.map(([targets]) => targets);
       toPhones.mockRestore();
-      expect(phoneCalls).toEqual([[{ token: phone.token, provider: "apns" }]]);
+      expect(phoneCalls).toMatchObject([[{ token: phone.token, provider: "apns" }]]);
       expect(outcome).toMatchObject({ targetUserIds: [agent.user.id], tokenNum: 2, successCount: 2, prunedTokens: [] });
       await until(() => desktop.shown.length === 1);
       expect(desktop.shown).toMatchObject([
@@ -81,6 +81,17 @@ describe("Desktop push", () => {
         { title: "Unread", badge: 7 },
         { title: null, badge: 0 },
       ]);
+    });
+
+    it("gives a desktop a push with buttons without them, whatever its token says it draws", async () => {
+      const { agent, desktop } = await setup();
+      await agent.fetch.addNotiDeviceTokenOfSelf({ ...desktop.deviceToken, draws: ["buttons:chat"] });
+      await desktop.comeBack();
+      const outcome = await push(agent.user.id, "Mina", { url: "/chat/1", tag: "chat-1", buttons: "chat" });
+      expect(outcome).toMatchObject({ tokenNum: 1, successCount: 1 });
+      await until(() => desktop.shown.length === 1);
+      expect(desktop.shown).toMatchObject([{ title: "Mina", body: "body", url: "/chat/1", tag: "chat-1" }]);
+      expect(desktop.shown[0]).not.toHaveProperty("buttons");
     });
 
     it("sends nothing to a desktop whose owner turned notifications off", async () => {

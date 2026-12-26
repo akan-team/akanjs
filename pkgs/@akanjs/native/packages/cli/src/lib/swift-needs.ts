@@ -75,7 +75,7 @@ export function swiftProblems(entry: { swiftPackages?: unknown; xcframeworks?: u
   return [...each("swiftPackages", packageProblem), ...each("xcframeworks", xcframeworkProblem)];
 }
 
-const iosOf = ({ manifest }: ResolvedPlugin): Partial<IosManifest> =>
+export const iosOf = ({ manifest }: ResolvedPlugin): Partial<IosManifest> =>
   manifest.ios && typeof manifest.ios === "object" ? manifest.ios : {};
 
 export const packagesOf = (plugins: ResolvedPlugin[]) => plugins.flatMap((plugin) => iosOf(plugin).swiftPackages ?? []);

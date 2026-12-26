@@ -276,7 +276,7 @@ pkgs/@akanjs/native/examples/sample/src/selftest.ts
 pkgs/@akanjs/native/packages/cli/src/api-dev.ts
 pkgs/@akanjs/native/packages/cli/src/api.ts
 pkgs/@akanjs/native/packages/cli/src/commands/plugin.ts
-  casts 2
+  casts 1
 pkgs/@akanjs/native/packages/cli/src/commands/test.ts
   casts 1
 pkgs/@akanjs/native/packages/cli/src/lib/acl.ts
@@ -400,7 +400,9 @@ pkgs/@akanjs/native/plugins/autostart/src/desktop.ts
 pkgs/@akanjs/native/plugins/camera/src/web.ts
   casts 3
 pkgs/@akanjs/native/plugins/device/src/desktop.ts
-  casts 4
+  casts 2
+pkgs/@akanjs/native/plugins/device/src/desktopLanguage.ts
+  casts 2
 pkgs/@akanjs/native/plugins/device/src/web.ts
   casts 7
 pkgs/@akanjs/native/plugins/dialog/src/desktop.ts

@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import type { PluginLibraries, SwiftNeeds } from "akanjs/native/api";
+import type { IosNeeds, PluginLibraries } from "akanjs/native/api";
 import type { App } from "../command";
 import type { NativePlatform } from "./mobileTarget";
 import { NativeApi } from "./nativeApi";
@@ -15,8 +15,8 @@ export interface NativePluginFolder {
   owner: string;
   /** Its manifest's `android`, where it asks Maven for libraries. */
   android?: PluginLibraries;
-  /** Its manifest's `ios`, where it brings Swift packages or frameworks. */
-  ios?: SwiftNeeds;
+  /** Its manifest's `ios`, where it brings Swift packages, frameworks or extensions. */
+  ios?: IosNeeds;
 }
 
 export interface UnnamedNativePlugin extends NativePluginFolder {
@@ -27,8 +27,9 @@ export interface UnnamedNativePlugin extends NativePluginFolder {
 
 //* An app's and its libs' own native plugins, each in `native/<id>/` beside its `native-plugin.json`. Every mobile and
 //* desktop target of the app ships them (the manifest says per platform what runs there); a lib's reach only the apps
-//* that depend on it, and where one brings outside libraries, on Android or iOS, only a target that names it: their
-//* size, terms and permissions are the app's to take on.
+//* that depend on it, and where one brings outside libraries, on Android or iOS, or an iOS extension, only a target
+//* that names it: their size, terms and permissions, and an App ID and a profile for each extension, are the app's to
+//* take on.
 export class NativePluginFolders {
   static readonly folder = "native";
 
@@ -45,7 +46,7 @@ export class NativePluginFolders {
         const { id, android, ios } = (await manifest.json()) as {
           id?: unknown;
           android?: PluginLibraries | null;
-          ios?: SwiftNeeds | null;
+          ios?: IosNeeds | null;
         };
         if (id !== name)
           throw new Error(`${where}/native-plugin.json has id ${JSON.stringify(id)}; name the folder after its id.`);
@@ -54,7 +55,7 @@ export class NativePluginFolders {
           dir: path.join(base, name),
           owner,
           ...(android?.maven || android?.mavenRepositories ? { android } : {}),
-          ...(ios?.swiftPackages || ios?.xcframeworks ? { ios } : {}),
+          ...(ios?.swiftPackages || ios?.xcframeworks || ios?.extensions ? { ios } : {}),
         };
       }),
     );
@@ -94,7 +95,7 @@ export class NativePluginFolders {
 
   /**
    * What the app of a target with these `native.plugins` ships: all of the folders, but on Android and iOS a lib's with
-   * outside libraries for that platform only when it is named. `pluginsWith` is every plugin of its config when the
+   * outside libraries or an extension for that platform only when it is named. `pluginsWith` is every plugin of its config when the
    * given folders are shipped.
    */
   static async forPlatform(
@@ -108,7 +109,10 @@ export class NativePluginFolders {
       named.some((spec) => spec === id || path.resolve(app.cwdPath, spec) === path.resolve(dir));
     const asksFor = ({ android, ios }: NativePluginFolder) =>
       platform === "ios"
-        ? [...(ios?.swiftPackages ?? []), ...(ios?.xcframeworks ?? [])].map(({ url }) => url)
+        ? [
+            ...[...(ios?.swiftPackages ?? []), ...(ios?.xcframeworks ?? [])].map(({ url }) => url),
+            ...(ios?.extensions ?? []).map(({ name }) => `the extension ${name}`),
+          ]
         : [...(android?.maven ?? []), ...(android?.mavenRepositories ?? []).map(({ url }) => url)];
     const asking = folders.filter(
       (plugin) => plugin.owner.startsWith("libs/") && asksFor(plugin).length && !isNamed(plugin),

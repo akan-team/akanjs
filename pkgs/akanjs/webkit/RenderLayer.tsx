@@ -32,6 +32,7 @@ import { CsrDeparture } from "./CsrDeparture";
 import { CsrFrameDump } from "./csrFrameDump";
 import { CsrGuards } from "./CsrGuards";
 import { CsrHead } from "./CsrHead";
+import { CsrLinkOpening } from "./CsrLinkOpening";
 import { CsrPageErrors } from "./CsrPageErrors";
 import { CsrPageReadiness } from "./csrPageReadiness";
 import { CsrRefresh } from "./csrRefresh";
@@ -363,6 +364,8 @@ function startRun(input: LayerRunInput, owned: boolean): RenderedRoute {
     };
     return (drawn as Promise<ReactNode>).then(
       async (node) => {
+        //? A layout that keeps is the link's page's as well.
+        if (!routeRender.keep) await CsrLinkOpening.backOn(entryId);
         if (!layout && isDrawing(node)) return node;
         const end = await endOf(isDrawing(node));
         if (end === "again") return await passOver();

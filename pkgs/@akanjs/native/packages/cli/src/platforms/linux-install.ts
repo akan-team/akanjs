@@ -24,12 +24,15 @@
 
 import { chmodSync, cpSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ListedShortcut } from "../../../core/src/shortcuts.ts";
 import { INSTALLED_MARKER } from "../../../desktop/src/deeplinks.ts";
 import { entryMimeTypes } from "../../../desktop/src/fileTypes.ts";
+import { entryActions } from "../../../desktop/src/shortcuts.ts";
 import { documentTypes } from "../lib/documents.ts";
 import { execOrThrow } from "../lib/exec.ts";
 import { CliError, log } from "../lib/log.ts";
 import type { BuildContext } from "../lib/prepare.ts";
+import { builtShortcuts, desktopShortcuts } from "../lib/shortcuts.ts";
 import { targetArch } from "./desktop.ts";
 
 export interface LinuxInstallInput {
@@ -39,6 +42,7 @@ export interface LinuxInstallInput {
   version: string;
   /** The launcher entry's MimeType: the link schemes and the file types that open the app. */
   mimeTypes: string;
+  shortcuts?: readonly ListedShortcut[];
 }
 
 /** A POSIX sh single-quoted word: nothing in it expands, and a quote ends the word, is escaped, and starts it again. */
@@ -100,6 +104,27 @@ FILE_NAME=${shellQuote(input.fileName)}
 VERSION=${shellQuote(input.version)}
 MIME_TYPES=${shellQuote(input.mimeTypes)}
 ${COMMON}`;
+}
+
+/** The shell function that writes the launcher entry; an app without shortcuts has no line of them. */
+function writeEntry(shortcuts: readonly ListedShortcut[] = []): string {
+  const { key, groups } = entryActions(shortcuts, (argument) => argument);
+  const line = (text: string) =>
+    text.startsWith("Exec=")
+      ? `    printf 'Exec="%s" %s\\n' "$(desktop_quote "$APP/$FILE_NAME")" ${shellQuote(text.slice("Exec=".length))}\n`
+      : `    printf '%s\\n' ${shellQuote(text)}\n`;
+  return `
+write_entry() {
+  mkdir -p "$DATA_HOME/applications" || return
+  {
+    printf '%s\\n' '[Desktop Entry]' 'Type=Application' "Name=$ENTRY_NAME"
+    printf 'Exec="%s" %%u\\n' "$(desktop_quote "$APP/$FILE_NAME")"
+    printf '%s\\n' "Icon=$APP_ID" "StartupWMClass=$APP_ID" 'Terminal=false' 'Categories=Utility;'
+    if [ -n "$MIME_TYPES" ]; then printf '%s\\n' "MimeType=$MIME_TYPES"; fi
+${key.map(line).join("")}    printf '%s\\n' '${INSTALLED_MARKER}'
+${groups.map(line).join("")}  } > "$ENTRY.tmp-$$" && mv -f "$ENTRY.tmp-$$" "$ENTRY"
+}
+`;
 }
 
 const INSTALL = `
@@ -199,18 +224,9 @@ cp "$HERE/uninstall.sh" "$PARENT/uninstall.sh" && chmod 755 "$PARENT/uninstall.s
 desktop_quote() {
   printf '%s' "$1" | sed -e 's/[\\\\"\`$]/\\\\&/g' -e 's/\\\\/\\\\\\\\/g' -e 's/%/%%/g'
 }
+`;
 
-write_entry() {
-  mkdir -p "$DATA_HOME/applications" || return
-  {
-    printf '%s\\n' '[Desktop Entry]' 'Type=Application' "Name=$ENTRY_NAME"
-    printf 'Exec="%s" %%u\\n' "$(desktop_quote "$APP/$FILE_NAME")"
-    printf '%s\\n' "Icon=$APP_ID" "StartupWMClass=$APP_ID" 'Terminal=false' 'Categories=Utility;'
-    if [ -n "$MIME_TYPES" ]; then printf '%s\\n' "MimeType=$MIME_TYPES"; fi
-    printf '%s\\n' '${INSTALLED_MARKER}'
-  } > "$ENTRY.tmp-$$" && mv -f "$ENTRY.tmp-$$" "$ENTRY"
-}
-
+const REGISTER = `
 # The desktop file each type opens with, one "<type> <file>" a line; the app does the same at a start that adds a type
 # (packages/desktop/src/fileTypes.ts keepOpeners).
 opener() {
@@ -415,19 +431,21 @@ else
 fi
 `;
 
-export const installScript = (input: LinuxInstallInput): string => `${head(input)}${INSTALL}`;
+export const installScript = (input: LinuxInstallInput): string =>
+  `${head(input)}${INSTALL}${writeEntry(input.shortcuts)}${REGISTER}`;
 
 export const uninstallScript = (input: LinuxInstallInput): string => `${head(input)}${UNINSTALL}`;
 
 /** Writes the tar.gz beside the app folder and answers its path. */
 export async function buildLinuxInstaller(ctx: BuildContext, folder: string): Promise<string> {
   const { app, deepLinks, incoming } = ctx.project.config;
-  const input = {
+  const input: LinuxInstallInput = {
     id: app.id,
     name: app.name,
     fileName: app.fileName,
     version: app.version,
     mimeTypes: entryMimeTypes(deepLinks.schemes, documentTypes(incoming?.documents)),
+    shortcuts: desktopShortcuts(builtShortcuts(ctx.project), app.locales),
   };
   const top = `${app.fileName}-${app.version}-${targetArch(ctx)}`;
   const gen = join(ctx.outDir, "gen");

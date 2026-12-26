@@ -18,14 +18,16 @@ interface FcmAndroidOptions {
 export interface FcmPayload {
   // A push without one is silent.
   notification?: { title: string; body: string; imageUrl?: string };
-  android?: Partial<FcmAndroidOptions> & { priority?: "normal"; collapseKey?: string };
+  android?: Partial<FcmAndroidOptions> & { priority?: "normal" | "high"; collapseKey?: string };
   webpush?: {
-    notification: Record<string, unknown>;
+    notification?: Record<string, unknown>;
     headers: Record<string, string>;
     /** Takes the place of the message's own `data` in a browser. */
     data?: Record<string, string>;
   };
   data?: Record<string, string>;
+  /** What one phone's `data` holds besides. */
+  dataOf?: (token: string) => Record<string, string>;
   fcmOptions?: { analyticsLabel?: string };
 }
 
@@ -123,9 +125,15 @@ export class FcmSender {
     const link = this.#connect();
     const responses: FcmSendResponse[] = [];
     const queue = tokens.entries();
+    const messageTo = (token: string) =>
+      payload.dataOf ? { ...message, data: { ...message.data, ...payload.dataOf(token) } } : message;
     const sendRest = async () => {
       for (const [idx, token] of queue)
-        responses[idx] = await this.#ask(link, access.token, JSON.stringify({ message: { token, ...message } }));
+        responses[idx] = await this.#ask(
+          link,
+          access.token,
+          JSON.stringify({ message: { token, ...messageTo(token) } }),
+        );
     };
     await Promise.all(Array.from({ length: Math.min(tokens.length, FcmSender.streamMaxNum) }, sendRest));
     link.session.close();

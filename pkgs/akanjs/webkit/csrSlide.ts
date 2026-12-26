@@ -72,7 +72,7 @@ export class CsrSlide {
     if (kind === "replace" && to.entryId && to.pathRoute.pageState.transition === "none") {
       const route = CsrSlide.#routeOf(from);
       const { transition, responsiveTransition } = CsrSlide.#stateOf(route);
-      const isStillAlways = transition === "none" && !responsiveTransition;
+      const isStillAlways = (transition === "none" && !responsiveTransition) || CsrSlide.#isSeated(from);
       if (isStillAlways || to.pathRoute.pageState.cache) CsrSlide.#routes.delete(to.entryId);
       else CsrSlide.#routes.set(to.entryId, route);
     }
@@ -125,7 +125,7 @@ export class CsrSlide {
     for (const id of CsrSlide.#seats.keys()) if (!ids.has(id)) CsrSlide.#seats.delete(id);
   }
   static #seatIdOf(key: string) {
-    return key.replace(/^\d+:/, "");
+    return key.replace(/^\d+:| \d+$/g, "");
   }
   //? A `cache` page is mounted under its path, whichever entry shows it.
   static #isSeated({ entryId, pathRoute }: Location) {

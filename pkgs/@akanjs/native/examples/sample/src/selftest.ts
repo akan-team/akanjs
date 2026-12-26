@@ -18,6 +18,7 @@ import { authSession } from "@akanjs/native/plugins/auth-session";
 import { autostart } from "@akanjs/native/plugins/autostart";
 import { badge } from "@akanjs/native/plugins/badge";
 import { biometric } from "@akanjs/native/plugins/biometric";
+import { bluetooth, connectDevice, pickDevice } from "@akanjs/native/plugins/bluetooth";
 import { browser } from "@akanjs/native/plugins/browser";
 import { calendar } from "@akanjs/native/plugins/calendar";
 import { camera } from "@akanjs/native/plugins/camera";
@@ -1187,6 +1188,27 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     assert(isAkanNativeError(await rejects(secureStorage.set({ key: "", value: "x" })), "INVALID_ARGS"), "bad args");
     return secureStorage.implementation("get");
   });
+  await check("guarded secrets", async () => {
+    const key = "selftest.guarded";
+    const read = () => secureStorage.getLocked({ key, reason: "run the self-test" });
+    if (!secureStorage.isSupported("setLocked")) {
+      assert(isAkanNativeError(await rejects(read()), "UNSUPPORTED"), "expected UNSUPPORTED");
+      return "UNSUPPORTED";
+    }
+    if (!(await biometric.isAvailable()).deviceCredential) {
+      const refused = await rejects(secureStorage.setLocked({ key, value: "one" }));
+      assert(isAkanNativeError(refused, "PERMISSION_DENIED"), `kept without a screen lock: ${refused}`);
+      assert((await read()).value === null, "read what was refused");
+      return "PERMISSION_DENIED without a screen lock";
+    }
+    //? Only what asks nobody: reading a kept one shows the system's prompt.
+    await secureStorage.setLocked({ key, value: "one" });
+    await secureStorage.setLocked({ key, value: "two" });
+    assert(!(await secureStorage.keys()).keys.includes(key), "keys lists a guarded secret");
+    await secureStorage.remove({ key });
+    assert((await read()).value === null, "read after remove");
+    return "kept, replaced and removed";
+  });
   await check("biometric status", async () => {
     if (!biometric.isSupported("isAvailable")) {
       assert(isAkanNativeError(await rejects(biometric.isAvailable()), "UNSUPPORTED"), "expected UNSUPPORTED");
@@ -1243,6 +1265,23 @@ export async function runSelftest(): Promise<{ pass: boolean; platform: string; 
     const looks = ["android", "ios", "macos"].includes(platform);
     assert(code === (looks ? "NOT_ALLOWED" : "UNSUPPORTED"), code);
     return code;
+  });
+
+  //? A scan would ask the person, and nobody answers here.
+  await check("bluetooth without asking", async () => {
+    if (platform === "web") {
+      assert(!bluetooth.isSupported("startScan"), "no browser scans");
+      return `pickDevice ${bluetooth.isSupported("pickDevice")}`;
+    }
+    assert(isAkanNativeError(await rejects(pickDevice()), "UNSUPPORTED"), "only a browser has a list of its own");
+    if (platform === "windows" || platform === "linux") {
+      assert(!bluetooth.isSupported("connect"), "not there yet");
+      assert(isAkanNativeError(await rejects(connectDevice("any")), "UNSUPPORTED"), "expected UNSUPPORTED");
+      return "UNSUPPORTED";
+    }
+    const { state } = await bluetooth.getState();
+    assert(["on", "off", "prompt", "denied", "unsupported"].includes(state), state);
+    return state;
   });
 
   await check("contacts", async () => {

@@ -3,10 +3,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test }
 import * as base from "akanjs/base";
 import { Logger } from "akanjs/common";
 import { setTestEnv } from "../store/store.fixture";
+import { csrLocation } from "./csrLocation";
 import type { NavigationAttempt } from "./navigationGuards";
 import { PendingNavigation } from "./pendingNavigation";
 import type { RouteManifest, RouteOptions, RouterInstance } from "./router";
 import { serverMoveOptions } from "./serverMove";
+import { VisitorMove } from "./visitorMove";
 
 const origin = "http://localhost";
 const env = { side: "client" as "client" | "server", operationMode: "local" };
@@ -363,6 +365,102 @@ describe("a deep link", () => {
     expect(calls).toEqual([]);
     expect(router.enterDeepLink("/gone/1")).toBe(true);
     expect(doneOf(calls)).toEqual(["push /en/office/gone/1"]);
+  });
+});
+
+describe("a deep link an SSR app opens page by page", () => {
+  const routes: RouteManifest = {
+    routes: ["/:lang/home", "/:lang/docs", "/:lang/docs/:id", "/:lang/desk"],
+    stackOn: { "/:lang/docs/:id": "/docs" },
+  };
+
+  /** A shell whose pages come when they are answered; a newer move takes the place of the one on its way. */
+  const answeringRouter = () => {
+    showAddress("/en/home");
+    const calls: Call[] = [];
+    const asked: { land: () => void; refuse: () => void }[] = [];
+    let last: object | null = null;
+    const ask =
+      (kind: "push" | "replace") =>
+      (href: string): Promise<void> => {
+        calls.push([kind, href]);
+        const move = {};
+        last = move;
+        return new Promise<void>((resolve, reject) => {
+          asked.push({
+            land: () => {
+              if (last === move) csrLocation[kind]({}, href);
+              resolve();
+            },
+            refuse: () => reject(new Error("no such page")),
+          });
+        });
+      };
+    const router = routerOver(calls, { type: "ssr", routes, shell: { push: ask("push"), replace: ask("replace") } });
+    const settled = async () => {
+      for (let round = 0; round < 10; round++) await Promise.resolve();
+    };
+    const answer = async (does: "land" | "refuse") => {
+      asked.shift()?.[does]();
+      await settled();
+    };
+    return { calls, router, answer };
+  };
+
+  test("is not taken the place of by a page it leaves that moves by itself while the next one is on its way", async () => {
+    const { calls, router, answer } = answeringRouter();
+    using timers = heldTimers();
+    router.enterDeepLink("/docs/7");
+    router.replace("/desk");
+    await answer("land");
+    expect([doneOf(calls), csrLocation.href]).toEqual([["push /en/docs"], "/en/docs"]);
+
+    timers.next();
+    router.replace("/desk");
+    await answer("land");
+    expect([doneOf(calls), csrLocation.href]).toEqual([["push /en/docs", "push /en/docs/7"], "/en/docs/7"]);
+    await expect(router.navigation()).resolves.toBeUndefined();
+  });
+
+  test("lets the page under it leave between two steps, and opens its own over where that led", async () => {
+    const { calls, router, answer } = answeringRouter();
+    using timers = heldTimers();
+    router.enterDeepLink("/docs/7");
+    await answer("land");
+    router.replace("/desk");
+    await answer("land");
+    timers.next();
+    await answer("land");
+    expect(doneOf(calls)).toEqual(["push /en/docs", "replace /en/desk", "push /en/docs/7"]);
+  });
+
+  test("whose page is refused leaves the page on screen free to move, as it asked to", async () => {
+    const { calls, router, answer } = answeringRouter();
+    router.enterDeepLink("/docs");
+    router.replace("/desk");
+    await answer("refuse");
+    expect(doneOf(calls)).toEqual(["push /en/docs", "replace /en/desk"]);
+  });
+
+  test("leaves the page on screen no say in what the visitor pressed over the link", async () => {
+    const { calls, router, answer } = answeringRouter();
+    router.enterDeepLink("/docs");
+    router.replace("/desk");
+    VisitorMove.make(() => router.push("/home"));
+    await answer("refuse");
+    expect(doneOf(calls)).toEqual(["push /en/docs", "push /en/home"]);
+  });
+
+  test("gives way to a press, and to a back that has nothing under it", async () => {
+    const { calls, router } = answeringRouter();
+    router.enterDeepLink("/docs");
+    VisitorMove.make(() => router.replace("/desk"));
+    expect(doneOf(calls)).toEqual(["push /en/docs", "replace /en/desk"]);
+
+    const back = answeringRouter();
+    back.router.enterDeepLink("/docs");
+    back.router.backOrFallback("/home");
+    expect(doneOf(back.calls)).toEqual(["push /en/docs", "replace /en/home"]);
   });
 });
 

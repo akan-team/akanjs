@@ -1,5 +1,5 @@
 import { usePage } from "@apps/akan/client";
-import { cardGridRecipe, Code, Divider, Docs, DocsToc, panelRecipe } from "@apps/akan/ui";
+import { cardGridRecipe, Code, Divider, Docs, DocsToc, NativeMore, panelRecipe } from "@apps/akan/ui";
 import { Scroll } from "@libs/util/ui";
 import { page } from "akanjs/client";
 
@@ -1235,6 +1235,7 @@ export default page()
               })}
             </div>
             <Docs.IntroTable type={l.trans({ en: "Field", ko: "필드" })} items={keyboardStateRows} />
+            <NativeMore to="app#keyboard" />
           </Docs.Description>
         </Scroll.Slide>
         <Divider />

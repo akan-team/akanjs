@@ -42,6 +42,7 @@ export class CsrStack {
   static retainLimit = 3;
   static #seq = 0;
   static readonly #ahead = new Set<string>();
+  static readonly #anew = new Map<string, number>();
   static readonly #session = Math.random().toString(36).slice(2, 8);
   /** How long after the app was last left a fresh start of it opens on the stack it had, not on its index page. */
   static resumeLimitMs = 6 * 60 * 60 * 1000;
@@ -236,7 +237,8 @@ export class CsrStack {
 
   /** The key a page is mounted under: of its generation, the page on screen at the last change keeping its own. */
   static #mountKeyOf({ history: { account }, phase }: CsrStackState, location: Location, pageType: CsrPageType) {
-    const key = CsrStack.keyOf(location);
+    const times = CsrStack.#anew.get(location.pathRoute.path);
+    const key = `${CsrStack.keyOf(location)}${times ? ` ${times}` : ""}`;
     const { leaving } = account ?? {};
     const kept = !!leaving && CsrStack.#isLeaving(leaving, location) && (pageType === "current" || phase !== "idle");
     const generation = (kept ? leaving.generation : account?.generation) ?? 0;
@@ -252,6 +254,11 @@ export class CsrStack {
     if (!pageState.cache || !location.entryId || history.cachedLocationMap.has(path)) return;
     history.cachedLocationMap.set(path, location);
     CsrStack.#ahead.add(location.entryId);
+  }
+
+  /** Mounts a page not shown yet from its start: a `cache` page, mounted under its path, would go on with its render. */
+  static mountAnew({ pathRoute: { path, pageState } }: Location) {
+    if (pageState.cache) CsrStack.#anew.set(path, (CsrStack.#anew.get(path) ?? 0) + 1);
   }
 
   /** Whether a held page has been on screen: one only drawn ahead is drawn ahead again, out of sight, until drawn. */

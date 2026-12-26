@@ -12,6 +12,7 @@ import {
 } from "akanjs/client";
 import { Logger } from "akanjs/common";
 import { createElement, type ReactNode, useEffect, useState } from "react";
+import { whenIdle } from "../client/whenIdle";
 import { WebkitError } from "./webkitError";
 
 /**
@@ -119,11 +120,9 @@ export class CsrLazyRoute {
   }
 
   //? One module per idle moment: evaluating a screen's module holds the main thread, and the screen on show may be
-  //? waiting to draw what its reads bring back. A WebView without requestIdleCallback waits a fixed moment instead.
+  //? waiting to draw what its reads bring back.
   static #drain() {
     if (CsrLazyRoute.#isDraining) return;
-    const whenIdle = (run: () => void) =>
-      typeof requestIdleCallback === "function" ? requestIdleCallback(run) : setTimeout(run, 200);
     const next = () => {
       const load = CsrLazyRoute.#waiting.shift();
       if (!load) {

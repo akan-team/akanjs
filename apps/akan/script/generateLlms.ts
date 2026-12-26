@@ -2,6 +2,8 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseSource, ts } from "../../../pkgs/@akanjs/devkit/util/typescript";
 import { shownCode } from "../common/shownCode";
+import { NativeLines } from "./nativeLines";
+import { NativePages } from "./nativePages";
 
 type Lang = "en" | "ko";
 type LocalizedText = Record<Lang, string>;
@@ -117,9 +119,10 @@ const p0ExactHrefs = new Set([
   "/references/akanjs/client",
   "/references/akanjs/webkit",
   "/references/akanjs/errors",
+  "/references/akanjs/native/overview",
 ]);
 
-const p1Prefixes = ["/conventions/", "/references/ui/", "/docs/tutorials/"];
+const p1Prefixes = ["/conventions/", "/references/ui/", "/references/akanjs/native/", "/docs/tutorials/"];
 
 const representativeHrefs = [
   "/docs/intro/quickstart",
@@ -139,7 +142,9 @@ const representativeHrefs = [
 ];
 
 //? A page that renders generated data has no literal for the reader to find, so its rows are written from the data.
-const generatedLinesOf = async (href: string) => {
+const generatedLinesOf = async (href: string, sourceFile: ts.SourceFile) => {
+  if (href === "/references/akanjs/native/overview")
+    return NativeLines.overview(NativePages.in(sourceFile).tables.flatMap(({ ids }) => ids));
   if (href !== "/references/akanjs/errors") return [];
   const { errorCodes } = await import("../common/errorCodes");
   return [
@@ -899,10 +904,18 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
       return false;
     }
 
+    if (ts.isJsxAttribute(node) && node.name.getText(sourceFile) === "code") {
+      const tag = node.parent.parent;
+      const code = getJsxAttributeString(tag, "code", sourceFile);
+      if (tag.tagName.getText(sourceFile) !== "NativeFeature" || !code) return true;
+      pushCode([{ title: "Example", language: "ts", code: code.trim() }]);
+      return false;
+    }
+
     if (!ts.isJsxOpeningElement(node) && !ts.isJsxSelfClosingElement(node)) return true;
 
     const tagName = node.tagName.getText(sourceFile);
-    if (tagName === "Scroll.Slide") {
+    if (tagName === "Scroll.Slide" || tagName === "NativeFeature") {
       const id = getJsxAttributeString(node, "id", sourceFile);
       const title = getJsxAttributeText(node, "title", sourceFile)?.en;
       if (id && title) {
@@ -910,8 +923,15 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
         headings.push({ id, title });
         section = { id, title, textNum: 0 };
         lines.push({ text: title, indent: "", scope: scopeOf(), owner, isHeading: true });
+        if (tagName === "NativeFeature")
+          for (const line of NativeLines.card(id, getJsxAttributeString(node, "from", sourceFile))) pushText(line);
       }
       return true;
+    }
+
+    if (tagName === "NativeMore") {
+      const to = getJsxAttributeString(node, "to", sourceFile);
+      if (to) pushText(`Every call and event, and where each works: /references/akanjs/native/${to}`);
     }
 
     if (tagName === "Code.Snippet") {
@@ -941,7 +961,7 @@ const extractPage = async (filePath: string, menuMeta: Map<string, MenuMeta>): P
   const shownText = flatten(shown.map(({ text }) => text).join(" "));
   const unplaced = lines.slice(shownNum).filter((line) => isKept(line) && !shownText.includes(flatten(line.text)));
   const kept = unique([...shown, ...unplaced]);
-  const generated = await generatedLinesOf(href);
+  const generated = await generatedLinesOf(href, sourceFile);
 
   return {
     href,

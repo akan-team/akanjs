@@ -172,6 +172,20 @@ while try FileManager.default.contentsOfDirectory(atPath: home.path).allSatisfy(
 intake.cancel()
 check("a closed sheet", { if case .failure(is CancellationError) = $0 { true } else { false } }(await copying.result), true)
 check("leaves nothing", [ids().joined(), "\(try FileManager.default.contentsOfDirectory(atPath: home.path).filter { $0.hasPrefix(IncomingInbox.tmp) }.count)"], ["", "0"])
+let linking = NSItemProvider()
+linking.registerDataRepresentation(forTypeIdentifier: "public.url", visibility: .all) { done in
+    let work = Progress(totalUnitCount: 1)
+    work.cancellationHandler = { done(nil, CocoaError(.userCancelled)) }
+    return work
+}
+item.attachments = [linking]
+item.attributedContentText = NSAttributedString(string: "Example")
+let second = AkanShareIntake(inbox: inbox, rules: all)
+let reading = Task { try await second.save([item]) }
+while try FileManager.default.contentsOfDirectory(atPath: home.path).allSatisfy({ !$0.hasPrefix(IncomingInbox.tmp) }) { await Task.yield() }
+second.cancel()
+check("nor does one closed while its link is read", { if case .failure(is CancellationError) = $0 { true } else { false } }(await reading.result), true)
+check("which had a title already", ids(), [])
 
 let board = desk.appendingPathComponent("Plan.board")
 try Data("plan".utf8).write(to: board)

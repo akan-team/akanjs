@@ -40,7 +40,7 @@ jobs:
     steps:
       - env:
           NAMED: ${{ inputs.suites }}
-          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e firefox-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package macos-15-app android-37-app speed speed-since-release
+          SUITES: dev-registry-e2e dev-stability library-modes browser-e2e firefox-e2e random-plans desktop-e2e gates host-bound packages-macos docker-image native-vectors advisories native-compile native-selftest deb-package mac-package windows-package windows-setup macos-15-app android-37-app speed speed-since-release
         run: |
           read -ra named <<<"$NAMED"
           unknown=()
@@ -526,6 +526,40 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The other form people get: a setup program, whose app Windows knows only from what is in the registry.
+  windows-setup:
+    name: A Windows setup program installed and removed (${{ matrix.system }})
+    if: ${{ !inputs.suites || contains(format(' {0} ', inputs.suites), ' windows-setup ') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows 11, arm64
+            os: windows-11-arm
+          - system: Windows Server, x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      # One of the two images has it.
+      - name: NSIS
+        run: test -x "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis --version 3.11.0 --no-progress -y
+        timeout-minutes: 5
+      - run: rustup toolchain install --no-self-update
+        working-directory: pkgs/@akanjs/native/native/desktop
+        timeout-minutes: 10
+      - run: bun infra/test/runWindowsSetup.ts
+        timeout-minutes: 40
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-setup-${{ matrix.os }}
+          path: ${{ runner.temp }}/windows-setup/
+          retention-days: 7
+          if-no-files-found: ignore
+
   # The earliest macOS an app opens on, which no other job and no developer's Mac runs: a call that came later than it
   # ends the app here and nowhere else.
   macos-15-app:
@@ -735,6 +769,7 @@ jobs:
       - deb-package
       - mac-package
       - windows-package
+      - windows-setup
       - macos-15-app
       - android-37-app
       - speed-since-release

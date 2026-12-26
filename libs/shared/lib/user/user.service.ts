@@ -645,6 +645,11 @@ export class UserService extends serve(db.user, ({ use, service }) => ({
   async isDesktopOfUser(userId: string, token: string) {
     return await this.userModel.isDesktop(userId, token);
   }
+  /** Whether this person may still act through that session, which a sign-out, a restriction or its age ends. */
+  async isSignedInOn(userId: string, sessionId: string) {
+    const sessions = await this.userModel.listRefreshSessions(userId);
+    return sessions.some(({ id }) => id === sessionId) && !!(await this.findSignableSelf(userId));
+  }
   get desktopInbox() {
     return this.userModel.desktopInbox;
   }
