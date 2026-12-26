@@ -287,8 +287,8 @@ const nativeFields = [
     key: "updates.readyTimeout",
     type: "number",
     default: "10000",
-    en: "How long, in ms, a release on trial has to load its first page before it is rolled back.",
-    ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다.",
+    en: "ms a release on trial has to load its first page (on phones, in front) before a rollback. Closed first: two more starts.",
+    ko: "시험 실행 중인 릴리스가 첫 페이지를 로드하기까지의 시간(ms)이며, 넘기면 되돌립니다. 폰은 앞에 있는 시간만 셉니다. 그 전에 닫히면 두 번 더 시작합니다.",
   },
   {
     key: "updates.report",
@@ -403,7 +403,7 @@ const nativeFields = [
   },
   {
     key: "desktop.server",
-    type: "boolean | { omit?, profile?, modules?, env?, restart?, watchdog? }",
+    type: "boolean | { omit?, profile?, modules?, env?, restart?, watchdog?, migrate? }",
     default: "false",
     en: "Carries the app's server on loopback, the only backend its pages call; switching takes a reinstall. The object form carries it with some changes, the keys below.",
     ko: "앱의 서버를 loopback으로 싣고, 페이지는 그 서버만 부릅니다. 켜고 끄려면 다시 설치해야 합니다. 객체로 주면 아래 키대로 바꿔서 싣습니다.",
@@ -445,6 +445,13 @@ const nativeFields = [
     default: "false",
     en: "Asks the server's health route every intervalMs (10000) and restarts it after failures (3) missed answers.",
     ko: "intervalMs(10000)마다 서버의 health route에 묻고, failures(3)번 답이 없으면 서버를 다시 띄웁니다.",
+  },
+  {
+    key: "desktop.server.migrate",
+    type: "boolean | { from: string }",
+    default: "false",
+    en: "Applies the data migrations a computer has not run before the server serves; { from } leaves out those before that id.",
+    ko: "그 컴퓨터에서 아직 돌지 않은 데이터 마이그레이션을 서버가 응답하기 전에 적용합니다. { from }은 그 id보다 앞선 것을 뺍니다.",
   },
   {
     key: "desktop.recovery",

@@ -57,6 +57,11 @@ export interface IapProduct {
     offers: IapOffer[];
 }
 
+export interface IapReplacement {
+    transactionId: string;
+    mode?: IapReplaceMode;
+}
+
 export interface IapTransaction {
     id: string;
     productId: string;
@@ -94,6 +99,7 @@ export interface Photo extends FileRef {
 export interface PickDirectoryOptions {
     limit?: number;
     forServer?: boolean;
+    restoreKey?: string;
 }
 
 export interface PickDirectoryResult {
@@ -107,6 +113,7 @@ export interface PickFilesOptions {
     types?: string[];
     multiple?: boolean;
     forServer?: boolean;
+    restoreKey?: string;
 }
 
 export interface PickedFile extends FileRef {

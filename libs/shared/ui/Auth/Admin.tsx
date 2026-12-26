@@ -16,7 +16,7 @@ export const Admin = () => {
       }}
       render={({ mePromise }) => (
         <>
-          <Bridge mePromise={mePromise} />
+          <Bridge mePromise={mePromise} meId={account.me?.id ?? null} />
           <AdminModule.Util.TokenRefresh />
         </>
       )}

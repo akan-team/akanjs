@@ -30,7 +30,14 @@ import {
   stopSource,
 } from "./documents.ts";
 import type { Lifecycle } from "./lifecycle.ts";
-import type { DesktopContext, DesktopPlugin, DesktopServerStatus, Launch, NativeEvent } from "./plugin.ts";
+import type {
+  DesktopContext,
+  DesktopPlugin,
+  DesktopServerStatus,
+  Launch,
+  NativeEvent,
+  RegisterFileOptions,
+} from "./plugin.ts";
 
 export { CallIds } from "./documents.ts";
 
@@ -71,7 +78,7 @@ export interface HostServices {
   builtins?: Record<string, (req: BridgeRequest, window: number, signal: AbortSignal) => unknown>;
   /** Windows by last focus, most recent first (SH-6). For EmitTarget "focused". */
   focusOrder?(): number[];
-  registerFile(path: string, mime: string): FileRef;
+  registerFile(path: string, mime: string, options?: RegisterFileOptions): FileRef;
   /** Stops serving a FileRef ($bridge.release). False when the URL is not one of this session's. */
   releaseFile?(url: string): boolean;
   shell?(op: string, args?: Record<string, unknown>): Promise<unknown>;
@@ -204,7 +211,7 @@ function pluginContexts(
         spawn: commands.spawn,
         server: services.server ?? null,
         emit: (event, data, target) => deliver(plugin.id, event, data, target),
-        registerFile: (path, mime) => services.registerFile(path, mime),
+        registerFile: (path, mime, options) => services.registerFile(path, mime, options),
         shell: (op, args) =>
           services.shell
             ? services.shell(op, args)

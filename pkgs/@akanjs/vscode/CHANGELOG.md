@@ -1,5 +1,12 @@
 # @akanjs/vscode
 
+## 0.3.1
+
+### Patch Changes
+
+- b9eba2b: After a module folder is deleted or renamed, go to definition and the names derived from it follow without "Akan: Reindex".
+  - @akanjs/language@4.0.1
+
 ## 0.3.0
 
 ### Minor Changes

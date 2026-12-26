@@ -4,9 +4,6 @@ import { mergeRegister } from "@lexical/utils";
 import { COMMAND_PRIORITY_LOW, SELECTION_CHANGE_COMMAND } from "lexical";
 import { useEffect, useRef, useState } from "react";
 
-/** The layer every floating editor control sits on: above a Modal or BottomSheet hosting the editor. */
-export const editorOverlayLayer = "z-[9999]";
-
 /**
  * What a floating control is anchored to, re-read inside an editor read on every update and selection change —
  * and, while one is showing, on scroll and resize, since its rect is viewport-relative. `resolve` returns null
