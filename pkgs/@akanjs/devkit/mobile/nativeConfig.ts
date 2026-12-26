@@ -18,6 +18,7 @@ import {
   appPermissionSettings,
   appPlugins,
   type CapabilityPermission,
+  CARRIED_SERVER,
   connectUrls,
   folderFileName,
 } from "akanjs/native/config";
@@ -59,6 +60,7 @@ export interface NativeConfigResult {
   warnings: string[];
 }
 
+type AppPolicy = Parameters<typeof connectUrls>[0];
 type NativeIos = NonNullable<NonNullable<AkanNativeConfig["native"]>["ios"]>;
 
 export class NativeConfig {
@@ -70,6 +72,8 @@ export class NativeConfig {
     ["places", "location"],
     ["recording", "microphone"],
   ];
+  //? A carried server's port is known at launch only.
+  static readonly #carriedServer = "http://127.0.0.1:*";
   static readonly #alwaysText = "NSLocationAlwaysAndWhenInUseUsageDescription";
   static readonly #handlerNeeds: Record<BackgroundKind, readonly [plugin: string, setting: string]> = {
     push: ["push", '`native.permissions: ["push"]`'],
@@ -166,7 +170,7 @@ export class NativeConfig {
       devtools: target.devtools ? true : undefined,
     });
     const csp = NativeConfig.#csp(target, NativeConfig.#plainOrigins(publicEnv, env, !!desktopServer));
-    const openUrls = target.openUrls ?? NativeConfig.defaultOpenUrls;
+    const reach = { openUrls: target.openUrls ?? NativeConfig.defaultOpenUrls, csp, carried: !!desktopServer };
     const config: AkanNativeConfig = {
       app: {
         id: resolveAppId(target.appId, platform),
@@ -184,7 +188,7 @@ export class NativeConfig {
         {
           identifier: "app",
           description: `The plugins ${target.appName} ships, each with its default permissions`,
-          permissions: NativeConfig.#permissions(pluginIds, target, { openUrls, csp }, warnings),
+          permissions: NativeConfig.#permissions(pluginIds, target, reach, warnings),
         },
       ],
       ...(csp ? { security: { csp } } : {}),
@@ -302,17 +306,24 @@ export class NativeConfig {
   static #permissions(
     pluginIds: string[],
     target: AkanNativeTarget,
-    { openUrls, csp }: { openUrls: readonly string[]; csp: Parameters<typeof connectUrls>[0] },
+    { openUrls, csp, carried }: { openUrls: readonly string[]; csp: AppPolicy; carried: boolean },
     warnings: string[],
   ) {
     return pluginIds.flatMap((id): (string | CapabilityPermission)[] => {
       if (id === "opener" && !openUrls.includes("*"))
         return [{ identifier: "opener:default", allow: openUrls.map((url) => ({ url })) }];
       if (id === "transfers")
-        return [{ identifier: "transfers:default", allow: connectUrls(csp).map((url) => ({ url })) }];
+        return [{ identifier: "transfers:default", allow: NativeConfig.#transferServers(csp, carried) }];
       if (id === "external-view") return NativeConfig.#externalView(target, warnings);
       return [`${id}:default`];
     });
+  }
+
+  //? The page's policy is written into the build and has to allow every port the carried server may get.
+  static #transferServers(csp: AppPolicy, carried: boolean) {
+    return connectUrls(csp).map((url) => ({
+      url: carried && url === NativeConfig.#carriedServer ? CARRIED_SERVER : url,
+    }));
   }
 
   //? `external-view:default` alone opens no origin and leaves out evaluate and sendKey (the plugin's manifest).
@@ -339,7 +350,7 @@ export class NativeConfig {
     return url.origin;
   }
 
-  //? https: and wss: cover a cloud API, so only plain-http origins are named; a carried server's port comes at launch.
+  //? https: and wss: cover a cloud API, so only plain-http origins are named.
   static #plainOrigins(publicEnv: Record<string, string | undefined>, env: NativeEnv | undefined, carried: boolean) {
     const origins = new Set<string>();
     const pinned = publicEnv.AKAN_PUBLIC_SERVER_URL;
@@ -347,7 +358,7 @@ export class NativeConfig {
     const environment = publicEnv.AKAN_PUBLIC_ENV ?? env ?? "debug";
     const mode = publicEnv.AKAN_PUBLIC_OPERATION_MODE ?? (environment === "local" ? "local" : "cloud");
     if (mode === "local") origins.add("http://localhost:*");
-    if (carried) origins.add("http://127.0.0.1:*");
+    if (carried) origins.add(NativeConfig.#carriedServer);
     return [...origins];
   }
 
