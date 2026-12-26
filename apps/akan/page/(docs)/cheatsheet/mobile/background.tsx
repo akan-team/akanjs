@@ -476,14 +476,15 @@ export default background({
                   en: (
                     <span>
                       <strong>It is help, not a promise.</strong> A phone delivers a silent push when it sees fit, a few
-                      an hour at most, and an iPhone none after the user swiped the app away. Read the server again when
-                      the app opens.
+                      an hour at most, and an iPhone none after the user swiped the app away. Browsers and desktop apps
+                      are skipped. Read the server again when the app opens.
                     </span>
                   ),
                   ko: (
                     <span>
                       <strong>도움이지 약속이 아닙니다.</strong> 휴대폰은 조용한 푸시를 알맞은 때에 한 시간에 몇 번만
-                      전하고, iPhone은 사용자가 앱을 밀어서 끄면 전하지 않습니다. 앱이 열리면 서버를 다시 읽습니다.
+                      전하고, iPhone은 사용자가 앱을 밀어서 끄면 전하지 않습니다. 브라우저와 데스크톱 앱은 건너뜁니다.
+                      앱이 열리면 서버를 다시 읽습니다.
                     </span>
                   ),
                 })}
