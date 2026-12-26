@@ -205,6 +205,21 @@ describe("rscClient lazy chunk that is gone from a page with something typed on 
     expect([asked.length, reloadedAt]).toEqual([1, [`${origin}/untyped`]]);
   });
 
+  test("a chunk whose one reload brought the old build back is asked about, and loads nothing by itself", async () => {
+    const gone = chunkUrl("rolled-a1");
+    probeAnswers.set(gone, 404);
+    sessionStorage.setItem("akan.rsc.chunkReloads", JSON.stringify([`import() ${chromiumGone(gone).message}`]));
+    await navigate("/rolled");
+    answer = false;
+    await rejectImport(chromiumGone(gone));
+    expect([asked.map(({ isUnsure }) => isUnsure), reloadedAt]).toEqual([[true], []]);
+
+    answer = true;
+    await rejectImport(chromiumGone(gone));
+    act(() => asked[1]?.reload());
+    expect(reloadedAt).toEqual([`${origin}/rolled`]);
+  });
+
   test("a document a reload loaded asks whatever is typed, and never loads itself again", async () => {
     const [first, second] = [chunkUrl("again-a1"), chunkUrl("again-b1")];
     for (const url of [first, second]) probeAnswers.set(url, 404);
