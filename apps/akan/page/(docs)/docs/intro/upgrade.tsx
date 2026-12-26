@@ -80,6 +80,13 @@ export default page()
         }),
       },
       {
+        name: "akan update-library <lib>",
+        desc: l.trans({
+          en: "Merges the release into `libs/util` and `libs/shared`, if you have them. Resolve the conflicts it lists.",
+          ko: "`libs/util`과 `libs/shared`가 있으면 새 릴리스를 병합합니다. 알려 주는 충돌은 해결합니다.",
+        }),
+      },
+      {
         name: "akan repair lint",
         desc: l.trans({
           en: "Moves lint and formatting off Biome in one run, and lists what it left for you. Commit what it changed.",
@@ -464,6 +471,13 @@ export default page()
         desc: l.trans({
           en: "Stored without the place they were taken. `upload: { keepPhotoPlace: true }` keeps it.",
           ko: "찍은 장소를 지우고 저장합니다. `upload: { keepPhotoPlace: true }`면 그대로 둡니다.",
+        }),
+      },
+      {
+        name: l.trans({ en: "A sign-in address", ko: "로그인 주소" }),
+        desc: l.trans({
+          en: "New ones are stored in lower case, and any spelling finds an older one. Your own exact lookup needs `spellAccountId`.",
+          ko: "새 주소는 소문자로 저장하고, 예전 주소는 어떻게 쳐도 찾습니다. 직접 정확히 비교하는 코드에는 `spellAccountId`를 씁니다.",
         }),
       },
       {
@@ -1060,6 +1074,8 @@ export default page()
               language="bash"
               code={`bun upgrade
 akan update
+akan update-library util
+akan update-library shared
 akan repair lint
 git add -A && git commit -m "chore: akan 4.0, lint and format on bun"
 

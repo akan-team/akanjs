@@ -22,7 +22,7 @@ const reading = async (
         any: true,
       })),
     { holder: 1, id: "a", isBound },
-    "1",
+    ["1"],
   );
 
 const holding = { state: "idle in transaction" };
@@ -70,7 +70,7 @@ describe("PostgresWaits", () => {
 
   test("names the one that builds where another holds the lock for it, and nobody who holds nothing up", async () => {
     const waits = await reading(4, { 4: holding, 5: { under: 4 } });
-    expect([waits.isHeldUp, waits.isIdle]).toEqual([false, false]);
+    expect([waits.isHeldUp, waits.idle]).toEqual([false, []]);
     expect(waits.told).toBe("process 5 of Postgres (app, working on an index for 12 s)");
   });
 });

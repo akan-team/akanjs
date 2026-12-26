@@ -227,7 +227,8 @@ export interface AgentLoopOptions {
    * Summarizes all but the last `keep` messages (6), a batch's results counting as one, once the round's request,
    * tools, instructions and context included, is estimated at `at` tokens, and also when a round's call fails as
    * `agent.error.contextOverflow`, which is then asked again once. A refusal whose data carries `limit` and
-   * `requested`, in any one unit, lowers `at` for the rest of the run to where the request would fit.
+   * `requested`, in any one unit, lowers `at` for the rest of the run to where the request would fit. The summary is
+   * written from up to a quarter of `at`, 3,000 tokens at the least, shared over what the summarized messages hold.
    */
   compact?: { at: number; keep?: number };
   /**

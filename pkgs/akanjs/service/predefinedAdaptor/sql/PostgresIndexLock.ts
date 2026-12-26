@@ -29,7 +29,8 @@ interface Watch extends Looks {
 /** What is waited for: since when, when that was last told, and since when the lock's holder does nothing. */
 interface Wait {
   name: string;
-  lock: string;
+  /** SQL expressions for the keys of the locks, which are taken all or none. */
+  locks: string[];
   since: number;
   lookedAt: number;
   toldAt: number;
@@ -65,13 +66,13 @@ export class PostgresIndexLock {
     this.#props = props;
   }
 
-  /** Runs `work` on one connection while no other process works on the index `name`, unless that has made it needless. */
-  async hold(name: string, work: IndexWork, isNeedless = async () => false) {
+  /** Runs `work` for the index `name` on one connection while no other process holds any of `keys`, unless it is needless by then. */
+  async hold(name: string, keys: string[], work: IndexWork, isNeedless = async () => false) {
     const pool = this.#props.pool();
     const holder = pool.pooled ? pool.lone() : null;
-    const lock = `hashtext(current_schema() || '${`akan:index:${name}`.replaceAll("'", "''")}')`;
+    const locks = keys.map((key) => `hashtext(current_schema() || '${key.replaceAll("'", "''")}')`);
     const since = performance.now();
-    const wait: Wait = { name, lock, since, lookedAt: since, toldAt: 0, idleSince: 0 };
+    const wait: Wait = { name, locks, since, lookedAt: since, toldAt: 0, idleSince: 0 };
     const { least, most } = PostgresIndexLock.#retryMs;
     try {
       //? Asked for again rather than waited for: a statement that waits keeps its snapshot, and the holder's
@@ -102,7 +103,7 @@ export class PostgresIndexLock {
   //? connection it was taken.
   async #within(pool: PostgresPool, wait: Wait, work: IndexWork): Promise<Outcome> {
     return await PostgresTransaction.onOne(pool, async (send, isCut) => {
-      const holder = await PostgresWaits.take(send, wait.lock, { within: "session" });
+      const holder = await PostgresWaits.takeForSession(send, wait.locks);
       if (!holder) return await this.#lookAtHolder(send, wait, pool.pooled);
       const watcher = pool.lone();
       const ask: PostgresSend = async (text) => await watcher.run(async (sql) => [...(await sql.unsafe(text))]);
@@ -111,8 +112,8 @@ export class PostgresIndexLock {
         const worker = this.#workerUnder(holder, { isBound: false });
         return await pool.patiently(async () => await this.#watched({ worker, ask, wait }, run));
       } finally {
-        if (!isCut() && !(await PostgresWaits.giveBack(send, wait.lock, holder)))
-          await this.#giveBackBeside(pool, wait.lock, holder);
+        if (!isCut() && !(await PostgresWaits.giveBack(send, wait.locks, holder)))
+          await this.#giveBackBeside(pool, wait.locks, holder);
         await watcher.end({ atOnce: true });
       }
     });
@@ -120,12 +121,12 @@ export class PostgresIndexLock {
 
   //? A pooler cannot be asked for the connection that has the lock. The more are taken at once, the sooner it is one of
   //? them. If it is busy for long, the lock stays there until a server that wants it finds it unused.
-  async #giveBackBeside(pool: PostgresPool, lock: string, holder: number) {
+  async #giveBackBeside(pool: PostgresPool, locks: string[], holder: number) {
     for (let atOnce = 2, given = false; atOnce <= 16 && !given; atOnce *= 2) {
       const pools = Array.from({ length: atOnce }, () => pool.lone());
       const giving = pools.map(
         async (one) =>
-          await PostgresTransaction.onOne(one, async (send) => await PostgresWaits.giveBack(send, lock, holder)).catch(
+          await PostgresTransaction.onOne(one, async (send) => await PostgresWaits.giveBack(send, locks, holder)).catch(
             () => false,
           ),
       );
@@ -155,7 +156,7 @@ export class PostgresIndexLock {
           await held("RELEASE look");
         }
       };
-      const pid = await PostgresWaits.take(held, wait.lock, { within: "transaction" });
+      const pid = await PostgresWaits.takeForTransaction(held, wait.locks);
       if (!pid) return await this.#lookAtHolder(within, wait, true);
       const watcher = pool.lone();
       const ask: PostgresSend = async (text) => {
@@ -254,7 +255,7 @@ export class PostgresIndexLock {
       const { waits, send } = await look();
       if (!waits) continue;
       //? Sent long ago and unknown to Postgres: it waits in the pooler.
-      const isUnseen = !waits.first && !!sentAt && sentAt === state.sentAt;
+      const isUnseen = !waits.first.length && !!sentAt && sentAt === state.sentAt;
       if (starve && isUnseen && performance.now() - sentAt > PostgresIndexLock.times.starved) return starve();
       if (waits.isCircle) {
         if (!state.gaveWay) this.#tellGivingWay(wait, waits);
@@ -271,7 +272,7 @@ export class PostgresIndexLock {
   //? seldom once the build runs.
   #looking({ worker, ask, within, wait }: Watch) {
     const over = async (send: PostgresSend) => ({
-      waits: await PostgresWaits.ofWorker(send, worker, wait.lock).catch(() => null),
+      waits: await PostgresWaits.ofWorker(send, worker, wait.locks).catch(() => null),
       send,
     });
     let asked: ReturnType<typeof over> | null = null;
@@ -283,7 +284,7 @@ export class PostgresIndexLock {
       if (answer) return answer;
       if (!within || performance.now() < withinFrom) return { waits: null, send: ask };
       const seen = await over(within);
-      if (seen.waits?.first) withinFrom = performance.now() + PostgresIndexLock.times.within;
+      if (seen.waits?.first.length) withinFrom = performance.now() + PostgresIndexLock.times.within;
       return seen;
     };
   }
@@ -306,13 +307,13 @@ export class PostgresIndexLock {
     //? Over the only connection of a pooler nothing is seen while an index is built on it.
     if (unseen > PostgresIndexLock.times.unseen) wait.idleSince = 0;
     wait.lookedAt = now;
-    const waits = await PostgresWaits.ofLock(ask, wait.lock).catch(() => null);
-    if (!waits?.first) return "held";
+    const waits = await PostgresWaits.ofLocks(ask, wait.locks).catch(() => null);
+    if (!waits?.first.length) return "held";
     if (waits.isIndexing) wait.idleSince = 0;
-    else if (waits.isIdle) wait.idleSince ||= now;
+    else if (waits.idle.length) wait.idleSince ||= now;
     this.#tell(wait, wait.since, waits.told);
     if (isPooled && wait.idleSince && now - wait.idleSince >= PostgresIndexLock.times.abandoned)
-      await this.#release(ask, wait, waits.first);
+      for (const holder of waits.idle) await this.#release(ask, wait, holder);
     return "held";
   }
 
