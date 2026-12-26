@@ -180,6 +180,27 @@ function Find-Notification([string]$text) {
   throw $last
 }
 
+# A field or a button of the notification `title`. The notification center folds it: an arrow beside the title opens it.
+function Find-Part([string]$title, $kind, [string]$name) {
+  $says = New-Match ([Windows.Automation.AutomationElement]::NameProperty) $title
+  $type = [Windows.Automation.AutomationElement]::ControlTypeProperty
+  $isButton = New-Match $type ([Windows.Automation.ControlType]::Button)
+  $until = (Get-Date).AddSeconds(8)
+  do {
+    foreach ($window in Get-Shown) {
+      try {
+        if (-not $window.FindFirst($within, $says)) { continue }
+        $found = $window.FindAll($within, (New-Match $type $kind)) | Where-Object { -not $name -or $_.Current.Name -eq $name } | Select-Object -First 1
+        if ($found) { return $found }
+        $arrow = $window.FindAll($within, $isButton) | Where-Object { $_.Current.Name -match '^(Expand|See more|Show more)' } | Select-Object -First 1
+        if ($arrow) { Click-Middle $arrow | Out-Null }
+      } catch { }
+    }
+    Start-Sleep -Milliseconds 600
+  } while ((Get-Date) -lt $until)
+  throw "the notification '$title' has no $($kind.ProgrammaticName) '$name'. The windows:`n     $(Get-Windows)"
+}
+
 # A PC that nobody used yet asks for its owner's privacy settings, over the whole screen and before there is a taskbar.
 function Close-FirstQuestions {
   $kind = [Windows.Automation.AutomationElement]::ClassNameProperty
@@ -243,6 +264,19 @@ function Invoke-Act {
       # A banner and the center slide in: it is asked again where it is once it stands still.
       Start-Sleep -Milliseconds 600
       return Click-Middle (Find-OnScreen $asked.one 2)
+    }
+    'press' {
+      # "Reply=On my way": this text into its field first.
+      $button, $text = $asked.two -split '=', 2
+      Find-Notification $asked.one | Out-Null
+      Start-Sleep -Milliseconds 600
+      if ($text) {
+        Click-Middle (Find-Part $asked.one ([Windows.Automation.ControlType]::Edit)) | Out-Null
+        [Windows.Forms.SendKeys]::SendWait($text)
+        Start-Sleep -Milliseconds 300
+        Save-Picture (Join-Path $Folder "$next-typed.png")
+      }
+      return Click-Middle (Find-Part $asked.one ([Windows.Automation.ControlType]::Button) $button)
     }
     'picture' { Save-Picture $asked.one; return $asked.one }
   }

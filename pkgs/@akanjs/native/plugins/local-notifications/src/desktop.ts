@@ -33,9 +33,10 @@ import { defineDesktopPlugin, type DesktopContext, type NativeEvent } from "../.
 import type {
   DeliveredNotification,
   LocalNotificationsApi,
-  LocalNotificationsEvents,
+  LocalNotificationsNativeEvents,
   NotificationData,
   NotificationEvent,
+  NotificationPress,
   PendingNotification,
   Repeat,
 } from "./index.ts";
@@ -76,8 +77,8 @@ const BUFFER = 16;
 
 export function createDesktopNotifications(platform: NodeJS.Platform = process.platform) {
   const received = new Set<(e: NotificationEvent) => void>();
-  const action = new Set<(e: NotificationEvent) => void>();
-  const pendingActions: NotificationEvent[] = [];
+  const action = new Set<(e: NotificationPress) => void>();
+  const pendingActions: NotificationPress[] = [];
 
   const permission = createNotificationPermission("local-notifications");
   const list = async (ctx: DesktopContext, op: "notify.pending" | "notify.delivered") =>
@@ -89,14 +90,19 @@ export function createDesktopNotifications(platform: NodeJS.Platform = process.p
     const event = eventOf(r);
     if (e.event === "received") for (const listener of received) listener(event);
     else if (e.event === "action") {
+      const press: NotificationPress = {
+        ...event,
+        actionId: typeof e.actionId === "string" ? e.actionId : "tap",
+        ...(typeof e.text === "string" ? { text: e.text } : {}),
+      };
       if (action.size === 0) {
-        pendingActions.push(event);
+        pendingActions.push(press);
         if (pendingActions.length > BUFFER) pendingActions.shift();
-      } else for (const listener of action) listener(event);
+      } else for (const listener of action) listener(press);
     }
   };
 
-  return defineDesktopPlugin<LocalNotificationsApi, LocalNotificationsEvents>({
+  return defineDesktopPlugin<LocalNotificationsApi, LocalNotificationsNativeEvents>({
     id: "local-notifications",
     setup(ctx) {
       // From launch: a click that started the app arrives before any page listens.
@@ -128,6 +134,8 @@ export function createDesktopNotifications(platform: NodeJS.Platform = process.p
             body: n.body,
             at: n.at,
             ...(n.every ? { every: n.every } : {}),
+            ...(n.buttons ? { buttons: n.buttons } : {}),
+            ...(n.group ? { group: n.group } : {}),
             ...(n.data ? { data: JSON.stringify(n.data) } : {}),
           })),
         });

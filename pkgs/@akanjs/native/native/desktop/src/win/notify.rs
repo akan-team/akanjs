@@ -17,26 +17,29 @@
 //! first op, and its uninstaller removes them (packages/cli/src/platforms/windows-installer-script.ts).
 //! A toast is tagged with the id (the same id replaces it), grouped as GROUP, and carries its
 //! request JSON as the launch argument, so the history lists it like the macOS center does.
-//! Events: "received" when one is shown while the app runs; "action" when it is clicked, whenever it was shown.
+//! Events: "received" when one is shown while the app runs; "action" when it or a button of it is clicked, whenever it
+//! was shown.
 //! What comes due while the app is closed Windows shows itself (notify_keep.rs).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use windows::core::{IInspectable, HRESULT, HSTRING, PCWSTR};
+use windows::core::{IInspectable, Interface, HRESULT, HSTRING, PCWSTR};
 use windows::Data::Xml::Dom::XmlDocument;
-use windows::Foundation::TypedEventHandler;
+use windows::Foundation::{IPropertyValue, TypedEventHandler};
 use windows::Win32::Foundation::{ERROR_NOT_FOUND, ERROR_SUCCESS, FILETIME, HANDLE, SYSTEMTIME};
 use windows::Win32::Security::{GetTokenInformation, TokenElevationType, TokenElevationTypeFull, TOKEN_ELEVATION_TYPE};
 use windows::Win32::System::Registry::{RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime, TzSpecificLocalTimeToSystemTime};
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-use windows::UI::Notifications::{NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier};
+use windows::UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager, ToastNotifier};
 
 use super::notify_keep::{epoch_ms, ticks, KEEPER};
 use super::registry;
 use crate::json;
 use crate::notify_schedule::{self as schedule, event, Item};
+use crate::notify_toast;
 
 /// The toasts' group: other toasts of the app (none yet) are left alone.
 pub const GROUP: &str = "akan-native.ln";
@@ -238,47 +241,33 @@ fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 
 // ───────────────────────── toasts ─────────────────────────
 
-/// Text for XML: escaped, without the control characters XML 1.0 does not allow.
-fn xml(text: &str) -> String {
-  let mut out = String::with_capacity(text.len());
-  for c in text.chars() {
-    match c {
-      '&' => out.push_str("&amp;"),
-      '<' => out.push_str("&lt;"),
-      '>' => out.push_str("&gt;"),
-      '"' => out.push_str("&quot;"),
-      '\'' => out.push_str("&apos;"),
-      '\t' | '\n' | '\r' => out.push(c),
-      c if (c as u32) < 0x20 => {}
-      c => out.push(c),
-    }
-  }
-  out
-}
-
-/// Whether a toast's `launch` text is a request of this plugin's.
-fn ours(launch: &str) -> bool {
-  json::parse(launch).is_ok_and(|v| v.get("ours").and_then(|o| o.as_bool()) == Some(true))
-}
-
 /// A click Windows brings through the app's COM class.
-fn clicked(launch: &str) {
-  if ours(launch) {
-    crate::push_event(&event("action", launch));
+fn clicked(argument: &str, typed: &HashMap<String, String>) {
+  if let Some(event) = notify_toast::clicked(argument, |field| typed.get(field).cloned()) {
+    crate::push_event(&event);
   }
+}
+
+/// A click the shown toast hears itself.
+fn heard(args: &IInspectable) -> windows::core::Result<()> {
+  let args: ToastActivatedEventArgs = args.cast()?;
+  let typed = args.UserInput()?;
+  let field = |name: &str| typed.Lookup(&HSTRING::from(name)).and_then(|v| v.cast::<IPropertyValue>()?.GetString()).map(|text| text.to_string()).ok();
+  if let Some(event) = notify_toast::clicked(&args.Arguments()?.to_string(), field) {
+    crate::push_event(&event);
+  }
+  Ok(())
 }
 
 /// A notification's toast. A click brings `launch` back.
 pub fn content(item: &Item, launch: &str) -> windows::core::Result<XmlDocument> {
-  let body = if item.body.is_empty() { String::new() } else { format!("<text>{}</text>", xml(&item.body)) };
   let doc = XmlDocument::new()?;
-  doc.LoadXml(&HSTRING::from(format!(r#"<toast launch="{}"><visual><binding template="ToastGeneric"><text>{}</text>{body}</binding></visual></toast>"#, xml(launch), xml(&item.title))))?;
+  doc.LoadXml(&HSTRING::from(notify_toast::content(item, launch)))?;
   Ok(doc)
 }
 
 fn show(item: &Item) -> Result<(), String> {
   let app = registered()?;
-  let action = event("action", &item.json(None));
   let toast = (|| -> windows::core::Result<ToastNotification> {
     let toast = ToastNotification::CreateToastNotification(&content(item, &item.json(Some(schedule::now_ms())))?)?;
     toast.SetTag(&HSTRING::from(item.id.as_str()))?;
@@ -286,10 +275,7 @@ fn show(item: &Item) -> Result<(), String> {
     // A click on the toast (or on it in Action Center) while the app runs; on a thread-pool thread. The COM class
     // must be the only one that hears it: the page would get the same click twice.
     if !app.has_activator {
-      toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(move |_, _| {
-        crate::push_event(&action);
-        Ok(())
-      }))?;
+      toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(|_, args| args.as_ref().map_or(Ok(()), heard)))?;
     }
     app.notifier()?.Show(&toast)?;
     Ok(toast)
@@ -334,7 +320,7 @@ pub fn history(app: &App) -> Result<Vec<(String, String)>, String> {
     }
     let Ok(launch) = toast.Content().and_then(|c| c.DocumentElement()).and_then(|e| e.GetAttribute(&HSTRING::from("launch"))) else { continue };
     let launch = launch.to_string();
-    if ours(&launch) {
+    if notify_toast::is_ours(&launch) {
       out.push((toast.Tag().map(|tag| tag.to_string()).unwrap_or_default(), launch));
     }
   }
@@ -387,6 +373,9 @@ fn at_clock(clock: f64) -> f64 {
 
 fn run(op: &str, cmd: &json::V, resources: Option<&Path>) -> Result<String, String> {
   let app = app(cmd, resources)?;
+  if op == "notify.add" {
+    notify_toast::check(&schedule::items(cmd)?)?;
+  }
   if let Some(result) = schedule::op(op, cmd) {
     return result;
   }
