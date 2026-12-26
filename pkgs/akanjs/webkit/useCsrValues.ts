@@ -30,6 +30,7 @@ import { CsrRefresh } from "./csrRefresh";
 import { CsrServer } from "./CsrServer";
 import { CsrSlide } from "./csrSlide";
 import { CsrStack } from "./CsrStack";
+import { FragmentLanding } from "./FragmentLanding";
 import { NativeNavigation } from "./nativeNavigation";
 import { RouteRun } from "./RouteRun";
 import { useCsrKeyboard } from "./useCsrKeyboard";
@@ -201,7 +202,8 @@ const useCsrRouter = ({ refs, nav, navigation }: RouterParts) => {
         CsrPendingNavigation.end();
         if (cancelled) NativeNavigation.turnedBack();
         if (!pageContentRef.current) return;
-        pageContentRef.current.scrollTop = getScrollTop(location);
+        if (location.hash) FragmentLanding.start(location, () => pageContentRef.current);
+        else pageContentRef.current.scrollTop = getScrollTop(location) ?? 0;
         return;
       }
       //? A page a link opened may send the visitor on before it shows: the pages under it are under that one too.
