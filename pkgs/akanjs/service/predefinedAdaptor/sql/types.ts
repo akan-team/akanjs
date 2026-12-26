@@ -320,6 +320,13 @@ export interface SearchHits {
   holds: SqlFrag;
   /** The live rows of the model among them, for a count alone; absent while the index may lack some or hold others. */
   live?: SqlFrag;
+  /** The newest of them, scored; absent where the rest of the filter could refuse some. */
+  newest?: NewestHits;
+}
+
+export interface NewestHits extends SqlFrag {
+  /** Returns a row where there are more matches than these. */
+  beyond: SqlFrag;
 }
 
 /** A subquery exposing `rid` and a `score` that sorts best-first ascending. */

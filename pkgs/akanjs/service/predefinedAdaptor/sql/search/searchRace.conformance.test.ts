@@ -221,9 +221,9 @@ const describeDriver = (kind: SqlDriverKind, tokenizer?: string) => {
       expect(await planOf(q.all({ phase: "stuck" }, q.search("common")), latest)).toMatchObject(
         tokenizer ? { isScored: false, looks: 2 } : { isScored: true, looks: 1 },
       );
-      const unindexed: NonNullable<FindManyOptions["sort"]>[] = [{}, { headline: 1 }];
-      for (const sort of unindexed)
-        expect(await planOf(q.search("common"), sort)).toMatchObject({ isScored: true, looks: 0 });
+      //? By relevance it is asked whether there are more matches than are scored.
+      expect(await planOf(q.search("common"), {})).toMatchObject({ isScored: true, looks: 1 });
+      expect(await planOf(q.search("common"), { headline: 1 })).toMatchObject({ isScored: true, looks: 0 });
     });
   });
 };

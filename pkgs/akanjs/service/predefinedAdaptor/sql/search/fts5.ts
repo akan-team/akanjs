@@ -25,6 +25,8 @@ const FTS_COLUMNS = [...searchColumns, SCOPE_COLUMN];
 // bm25 looks at every phrase of the expression for every hit: 40 values still save two thirds, 400 double the time.
 const MAX_SCOPE_TOKENS = 64;
 const MAX_SCOPE_TESTS = 8;
+//? Scoring 180,000 matches takes 440 ms and these 43, and among so many the best scores are shared by thousands.
+const MOST_SCORED = 20_000;
 
 /** The SQLite index: an fts5 table with `search_doc` as its external content. */
 export class Fts5SearchEngine implements SearchEngine {
@@ -205,7 +207,7 @@ export class Fts5SearchEngine implements SearchEngine {
       ]);
   }
 
-  join({ ref, text, prefix, columns, weights, scopes = [], isWhole }: SearchQuery): SearchFound | null {
+  join({ ref, text, prefix, columns, weights, scopes = [], isWhole, isAll }: SearchQuery): SearchFound | null {
     const words = Fts5SearchEngine.matchExpression(text, {
       prefix,
       columns: columns?.length ? columns : searchColumns,
@@ -227,19 +229,30 @@ export class Fts5SearchEngine implements SearchEngine {
     const isOneModel = this.#indexesScope && scopes.some(([value, ...others]) => value === "" && !others.length);
     const ofModel = `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?`;
     const fid = `(SELECT "fid" FROM ${DOC_TABLE} WHERE "ref" = ? AND "refId" = ${quoteIdent(ref)}."id")`;
+    const params = [match, ref, ...tested.flat().map((token) => ` ${token} `)];
     // bm25 takes no bind parameters, so the weights are interpolated; the compiler has proven them numeric.
+    const scored =
+      `SELECT d."refId" AS rid, bm25(${FTS_TABLE}, ${weights.join(", ")}, 0) AS score ` +
+      `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
+      `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")}`;
     return {
-      sql:
-        `(SELECT d."refId" AS rid, bm25(${FTS_TABLE}, ${weights.join(", ")}, 0) AS score ` +
-        `FROM ${FTS_TABLE} JOIN ${DOC_TABLE} d ON d."fid" = ${FTS_TABLE}."rowid" ` +
-        `WHERE ${FTS_TABLE} MATCH ? AND d."ref" = ?${tests.join("")})`,
-      params: [match, ref, ...tested.flat().map((token) => ` ${token} `)],
+      sql: `(${scored})`,
+      params,
       hits: {
         count: { sql: `SELECT count(*) AS "hits" ${matching}`, params: [match] },
         holds: { sql: `${fid} IN (SELECT rowid ${matching})`, params: [ref, match] },
         ...(isWhole && {
           live: isOneModel ? { sql: matching, params: [match] } : { sql: ofModel, params: [match, ref] },
         }),
+        ...(isAll &&
+          lists.length === scopes.length && {
+            newest: {
+              //? fts5 gives its matches from the newest row back without a sort.
+              sql: `(${scored} ORDER BY ${FTS_TABLE}."rowid" DESC LIMIT ${MOST_SCORED})`,
+              params,
+              beyond: { sql: `SELECT 1 ${matching} LIMIT 1 OFFSET ${MOST_SCORED}`, params: [match] },
+            },
+          }),
       },
     };
   }
